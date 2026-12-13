@@ -24,7 +24,8 @@ import com.fasterxml.jackson.databind.node.ObjectNode;
  * A stand-in for the {@code claude} program that replays a recorded session (a fixture of this package: the lines the
  * real CLI wrote, {@code "dir":"out"}, and the lines it read, {@code "dir":"in"}, in order). Each {@code in} line waits
  * for a line from standard input; each {@code out} line is written with {@code ${CWD}} put back as the folder it runs
- * in, and the answer to a control request of the agent's carries the id the agent used. Every line it reads is
+ * in, the answer to a control request of the agent's carries the id the agent used, and a user message's uuid (in its
+ * echo, the assistant lines and the result) is the one the agent sent it under. Every line it reads is
  * appended to {@link #RECEIVED} in that folder, and its arguments to {@link #ARGV}, for the tests to check.
  *
  * <p>{@code auth} as the first argument after the fixture answers {@code claude auth status} with the second
@@ -78,6 +79,7 @@ public final class FakeClaudeCli {
         ObjectMapper m = new ObjectMapper();
         List<String> fixture = Files.readAllLines(Path.of(args[0]), StandardCharsets.UTF_8);
         Map<String, String> ids = new HashMap<>(); // recorded request id -> the agent's
+        Map<String, String> uuids = new HashMap<>(); // recorded user message uuid -> the agent's
         BufferedReader in = new BufferedReader(new InputStreamReader(System.in, StandardCharsets.UTF_8));
         for (String raw : fixture) {
             if (raw.isBlank()) {
@@ -101,6 +103,10 @@ public final class FakeClaudeCli {
                     ids.put(
                             line.path("request_id").asText(),
                             received.path("request_id").asText());
+                } else if (line.path("type").asText().equals("user")
+                        && line.hasNonNull("uuid")
+                        && received.hasNonNull("uuid")) {
+                    uuids.put(line.get("uuid").asText(), received.get("uuid").asText());
                 }
                 continue;
             }
@@ -114,7 +120,11 @@ public final class FakeClaudeCli {
                     write = copy;
                 }
             }
-            out.println(write.toString().replace("${CWD}", jsonEscaped(cwd.toString())));
+            String text = write.toString().replace("${CWD}", jsonEscaped(cwd.toString()));
+            for (Map.Entry<String, String> u : uuids.entrySet()) {
+                text = text.replace(u.getKey(), u.getValue()); // the echo and the result name the agent's uuids
+            }
+            out.println(text);
         }
         while (in.readLine() != null) {
             // the session stays open until the agent closes it, as the real CLI does between turns

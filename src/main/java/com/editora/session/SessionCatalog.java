@@ -64,6 +64,11 @@ import org.jspecify.annotations.Nullable;
  * build made and never wrote over) is renamed {@code index.json.v2.bak.stale} at this build's first write: from then on
  * the index holds links the copy lacks, and the older build copies afresh only when no copy is there.
  *
+ * <p><b>Schema 2 → 3</b> adds {@link SessionRecord#markedDone}, written only when set. An older build copies a schema-3
+ * index to {@code index.json.v3.bak} and writes it without the marks; back here, a chat still in the index gets its
+ * mark back from that copy unless it had a turn since (its {@code updatedAt} is newer than the copy's). Both copies,
+ * {@code .v2.bak} and {@code .v3.bak}, are read newest first and retired as above.
+ *
  * <p>Thread-safe. The app holds one catalog for every window. Listeners are called on the thread that made the
  * change, after it is written, with the whole list as it then is; a UI hands that to its own thread.
  */
@@ -75,8 +80,14 @@ public final class SessionCatalog {
     /** The old resume history in the config directory, imported by {@link #importLegacy}. */
     public static final String LEGACY_FILE_NAME = "agent-sessions.json";
 
-    /** 2: side sessions' links ({@code parentId}, {@code startedBy}, {@code notesSeenAt}). */
-    public static final int SCHEMA_VERSION = 2;
+    /**
+     * 3: a chat marked done ({@code markedDone}, G11 of docs/ade-ccd-gaps-2026-12-11.md). 2: side sessions' links
+     * ({@code parentId}, {@code startedBy}, {@code notesSeenAt}).
+     */
+    public static final int SCHEMA_VERSION = 3;
+
+    /** The oldest schema whose downgrade copy ({@code index.json.v<n>.bak}) this build reads back: 2, the links. */
+    static final int FIRST_COPIED_SCHEMA = 2;
 
     /**
      * How many levels a family has below its top chat: a side session may start its own, which may not (D6). A chat
@@ -190,17 +201,23 @@ public final class SessionCatalog {
 
     private boolean legacyImported;
 
+    /**
+     * When the index was last written before this catalog read it (epoch milliseconds; 0 with no index): an old
+     * history entry stamped after it was made or used by a build without the catalog, after a downgrade.
+     */
+    private long indexWrittenAt;
+
     /** True when the index on disk could be neither read nor kept: then it is never written over. */
     private boolean readOnly;
 
     /**
      * Whether this catalog has written the index yet: the first write retires a downgrade's copy ({@link
-     * #retireBackup}), as {@code .restored} when {@link #restoredFrom} gave links back, else as {@code .stale}.
+     * #retireBackup}), as {@code .restored} when {@link #restoredFrom} gave something back, else as {@code .stale}.
      */
     private boolean wrote;
 
-    /** The downgrade's copy this load restored links from; null for none. */
-    private @Nullable Path restoredFrom;
+    /** The downgrade's copies this load restored links or done marks from; empty for none. */
+    private Set<Path> restoredFrom = Set.of();
 
     /** The catalog in {@code configDir}, read now; save failures are logged. */
     public SessionCatalog(Path configDir) {
@@ -259,6 +276,16 @@ public final class SessionCatalog {
             throw new IllegalArgumentException("Not a session id: " + id);
         }
         return directory.resolve(id + TRANSCRIPT_SUFFIX);
+    }
+
+    /**
+     * Where chat {@code id}'s pictures live: {@code sessions/<id>.images}, beside its log ({@link TranscriptImageStore}),
+     * and removed with the chat.
+     *
+     * @throws IllegalArgumentException when {@code id} is not a valid session id
+     */
+    public Path imagesFolder(String id) {
+        return TranscriptImageStore.folderOf(transcriptFile(id));
     }
 
     /**
@@ -464,6 +491,7 @@ public final class SessionCatalog {
                 for (String id : removed) {
                     try {
                         files.deleteIfExists(transcriptFile(id));
+                        TranscriptImageStore.deleteFolder(imagesFolder(id)); // its pictures go with it
                     } catch (IOException e) {
                         saveFailures.accept(e);
                     }
@@ -475,9 +503,11 @@ public final class SessionCatalog {
     }
 
     /**
-     * Brings in the chats of the old {@code agent-sessions.json}, once: after an import that found the file, later
-     * calls do nothing. A chat already in the catalog (by id or agent session id) is not added again. A missing or
-     * unreadable old file imports nothing and is tried again next time. The old file is never changed.
+     * Brings in the chats of the old {@code agent-sessions.json}: all of them the first time the file is found, and
+     * after that the ones an older build made or used since this build last wrote the index (a downgrade and back,
+     * which "data survives releases" covers). A chat already in the catalog (by id or agent session id) is not added
+     * again, so a chat deleted here does not come back unless an older build used it later. A missing or unreadable
+     * old file imports nothing and is tried again next time. The old file is never changed.
      *
      * @return how many chats were added
      */
@@ -485,10 +515,11 @@ public final class SessionCatalog {
         List<SessionRecord> snapshot;
         int added = 0;
         synchronized (this) {
-            if (legacyImported) {
+            boolean again = legacyImported;
+            Path legacy = configDir.resolve(LEGACY_FILE_NAME);
+            if (again && !touchedSince(legacy, indexWrittenAt)) {
                 return 0;
             }
-            Path legacy = configDir.resolve(LEGACY_FILE_NAME);
             switch (LegacySessionImport.read(legacy)) {
                 case LegacySessionImport.Result.Missing missing -> {
                     return 0;
@@ -499,6 +530,9 @@ public final class SessionCatalog {
                 }
                 case LegacySessionImport.Result.Found found -> {
                     for (SessionRecord r : found.records()) {
+                        if (again && r.updatedAt() <= indexWrittenAt) {
+                            continue; // seen at the first import, or written here as the mirror
+                        }
                         String acpId = r.acpSessionId();
                         boolean known = records.containsKey(r.id())
                                 || (acpId != null
@@ -510,11 +544,23 @@ public final class SessionCatalog {
                     }
                 }
             }
+            if (again && added == 0) {
+                return 0; // nothing new: the index is not even rewritten
+            }
             legacyImported = true;
             snapshot = saveAndSnapshot();
         }
         notifyListeners(snapshot);
         return added;
+    }
+
+    /** Whether {@code file} was written after {@code millis}. A file that cannot be read is taken as touched. */
+    private static boolean touchedSince(Path file, long millis) {
+        try {
+            return Files.getLastModifiedTime(file).toMillis() > millis;
+        } catch (IOException e) {
+            return Files.exists(file);
+        }
     }
 
     /** True once the old history has been imported (and the index says so). */
@@ -694,21 +740,24 @@ public final class SessionCatalog {
     }
 
     /**
-     * After this build's first write of a schema-2 index: moves {@code index.json.v2.bak} out of the way, so that the
-     * next downgrade's older build makes a fresh copy (it copies only when none is there) instead of leaving one that
-     * lacks the links made since. The copy this load restored from becomes {@code .restored}, any other {@code
-     * .stale}; both stay on disk, never read again.
+     * After this build's first write: moves each downgrade copy ({@code index.json.v2.bak}, {@code .v3.bak}) out of the
+     * way, so that the next downgrade's older build makes a fresh copy (it copies only when none is there) instead of
+     * leaving one that lacks the links and done marks made since. A copy this load restored from becomes {@code
+     * .restored}, any other {@code .stale}; both stay on disk, never read again.
      */
     private void retireBackup() {
-        Path backup = directory.resolve(INDEX_FILE_NAME + ".v" + SCHEMA_VERSION + ".bak");
-        if (!Files.exists(backup, java.nio.file.LinkOption.NOFOLLOW_LINKS)) {
-            return;
-        }
-        String suffix = backup.equals(restoredFrom) ? ".restored" : ".stale";
-        try {
-            Files.move(backup, directory.resolve(backup.getFileName() + suffix), StandardCopyOption.REPLACE_EXISTING);
-        } catch (IOException e) {
-            LOG.log(Level.WARNING, "Could not rename " + backup + " after writing the index", e);
+        for (int v = SCHEMA_VERSION; v >= FIRST_COPIED_SCHEMA; v--) {
+            Path backup = directory.resolve(INDEX_FILE_NAME + ".v" + v + ".bak");
+            if (!Files.exists(backup, java.nio.file.LinkOption.NOFOLLOW_LINKS)) {
+                continue;
+            }
+            String suffix = restoredFrom.contains(backup) ? ".restored" : ".stale";
+            try {
+                Files.move(
+                        backup, directory.resolve(backup.getFileName() + suffix), StandardCopyOption.REPLACE_EXISTING);
+            } catch (IOException e) {
+                LOG.log(Level.WARNING, "Could not rename " + backup + " after writing the index", e);
+            }
         }
     }
 
@@ -718,6 +767,7 @@ public final class SessionCatalog {
         }
         JsonNode root;
         try {
+            indexWrittenAt = Files.getLastModifiedTime(index).toMillis();
             root = mapper.readTree(new String(Files.readAllBytes(index), StandardCharsets.UTF_8));
         } catch (JacksonException e) {
             setAside("not JSON: " + e.getOriginalMessage());
@@ -746,9 +796,10 @@ public final class SessionCatalog {
             links |= r.hasParent();
         }
         legacyImported = parsed.legacyImported();
-        // Schema 1 → 2: the chats come as they are, all top-level; the next change writes them as schema 2.
-        restoredFrom = parsed.schemaVersion() < SCHEMA_VERSION ? restoreLinks() : null;
-        links |= restoredFrom != null;
+        // An older schema: the chats come as they are (all top-level, none done); the next change writes the current
+        // one. A downgrade's copies give back what the older build dropped.
+        restoredFrom = parsed.schemaVersion() < SCHEMA_VERSION ? restoreFromCopies() : Set.of();
+        links |= !restoredFrom.isEmpty();
         if (links) {
             int dropped = dropBrokenLinks();
             if (dropped > 0) {
@@ -757,53 +808,74 @@ public final class SessionCatalog {
             }
         }
         snapshot();
-        if (restoredFrom != null) {
-            save(); // written as schema 2 at once; the first write renames the copy .restored
+        if (!restoredFrom.isEmpty()) {
+            save(); // written as the current schema at once; the first write renames the copy .restored
         }
     }
 
     /**
-     * After a downgrade: a build that only knew schema 1 kept the schema-2 index as {@code index.json.v2.bak} and
-     * wrote this one without the side sessions' links. Gives each chat still here that had a link in the copy its
-     * {@code parentId}, {@code startedBy} and {@code notesSeenAt} back; chats the older build deleted stay deleted,
-     * and a link whose parent went is dropped by {@link #dropBrokenLinks}. An unreadable copy restores nothing.
+     * After a downgrade: an older build kept the newer index as {@code index.json.v<n>.bak} (its {@code keepNewer}) and
+     * wrote this one without what it did not know. Reads each copy, the newest schema first, and gives each chat still
+     * here what it had in the copy:
      *
-     * @return the copy when it gave back at least one link (renamed {@code .restored} once the index is written), else
-     *     null; any other copy is renamed {@code .stale} at the first write
+     * <ul>
+     *   <li>its side session link ({@code parentId}, {@code startedBy} and {@code notesSeenAt}), when it has none now (a
+     *       link whose parent went is dropped by {@link #dropBrokenLinks});
+     *   <li>its done mark, when it has had no activity since the copy ({@code updatedAt} not newer): a turn in the older
+     *       build clears it, as it would have here.
+     * </ul>
+     *
+     * Chats the older build deleted stay deleted. An unreadable copy restores nothing.
+     *
+     * @return the copies that gave something back (renamed {@code .restored} once the index is written); any other
+     *     copy is renamed {@code .stale} at the first write
      */
-    private @Nullable Path restoreLinks() {
-        Path backup = directory.resolve(INDEX_FILE_NAME + ".v" + SCHEMA_VERSION + ".bak");
-        if (!Files.isRegularFile(backup)) {
-            return null;
-        }
-        JsonNode root;
-        try {
-            root = mapper.readTree(Files.readAllBytes(backup));
-        } catch (IOException e) {
-            LOG.log(Level.WARNING, "Not restoring side sessions from " + backup, e);
-            return null;
-        }
-        if (root == null || !root.isObject()) {
-            return null;
-        }
-        int restored = 0;
-        for (SessionRecord kept : SessionCatalogJson.read(root).records()) {
-            SessionRecord now = records.get(kept.id());
-            if (now != null
-                    && !now.hasParent()
-                    && (kept.hasParent() || kept.startedBy() != now.startedBy() || kept.notesSeenAt() > 0)) {
-                records.put(
-                        now.id(),
-                        now.withParent(kept.parentId(), kept.startedBy()).withNotesSeenAt(kept.notesSeenAt()));
-                restored++;
+    private Set<Path> restoreFromCopies() {
+        Set<Path> used = new LinkedHashSet<>();
+        int links = 0;
+        int done = 0;
+        for (int v = SCHEMA_VERSION; v >= FIRST_COPIED_SCHEMA; v--) {
+            Path backup = directory.resolve(INDEX_FILE_NAME + ".v" + v + ".bak");
+            if (!Files.isRegularFile(backup)) {
+                continue;
+            }
+            JsonNode root;
+            try {
+                root = mapper.readTree(Files.readAllBytes(backup));
+            } catch (IOException e) {
+                LOG.log(Level.WARNING, "Not restoring from " + backup, e);
+                continue;
+            }
+            if (root == null || !root.isObject()) {
+                continue;
+            }
+            int before = links + done;
+            for (SessionRecord kept : SessionCatalogJson.read(root).records()) {
+                SessionRecord now = records.get(kept.id());
+                if (now == null) {
+                    continue;
+                }
+                if (!now.hasParent()
+                        && (kept.hasParent() || kept.startedBy() != now.startedBy() || kept.notesSeenAt() > 0)) {
+                    now = now.withParent(kept.parentId(), kept.startedBy()).withNotesSeenAt(kept.notesSeenAt());
+                    links++;
+                }
+                if (kept.markedDone() && !now.markedDone() && now.updatedAt() <= kept.updatedAt()) {
+                    now = now.withMarkedDone(true);
+                    done++;
+                }
+                records.put(now.id(), now);
+            }
+            if (links + done > before) {
+                used.add(backup);
             }
         }
-        if (restored == 0) {
-            return null;
+        if (!used.isEmpty()) {
+            int l = links;
+            int d = done;
+            LOG.info(() -> "Restored " + l + " side session links and " + d + " done marks after a downgrade");
         }
-        int count = restored;
-        LOG.info(() -> "Restored " + count + " side session links from " + backup.getFileName() + " after a downgrade");
-        return backup;
+        return used;
     }
 
     /** Moves an unreadable index aside so the next write cannot destroy it; never writes over it if that fails. */

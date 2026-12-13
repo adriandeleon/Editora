@@ -210,7 +210,7 @@ class StyleContrastTest {
     void textThatMustBeReadUsesTheMutedRoleNotSubtle() throws Exception {
         Pattern subtle = Pattern.compile("-fx-(text-)?fill\\s*:\\s*-color-fg-subtle\\b");
         List<String> problems = new ArrayList<>();
-        for (String sheet : List.of("app.css", "syntax.css", "editor-themes/adaptive.css")) {
+        for (String sheet : List.of("app.css", "ade.css", "syntax.css", "editor-themes/adaptive.css")) {
             Matcher rule = Pattern.compile("([^{}]+)\\{([^{}]*)\\}").matcher(read(sheet));
             while (rule.find()) {
                 if (!subtle.matcher(rule.group(2)).find()) {
@@ -830,17 +830,29 @@ class StyleContrastTest {
     }
 
     /**
-     * The ADE sidebar row's indicators (docs/ade-sessions.md, "The row's indicators"): the pull request's open, merged
+     * The ADE sidebar row's indicators (docs/ade-sessions.md, "The sidebar's rows"): the pull request's open, merged
      * and closed hues and the unread dot's blue are ladders of the app theme's ground, and stand 3:1 (a graphic, WCAG
      * 1.4.11) off the default and subtle grounds and a selected row's tint of every bundled app theme. Draft, a pull
      * request not read yet and the working ring take the theme's muted ink; waiting on you and failed are the amber and
-     * red fills under the on-emphasis ink ({@link #inkOnAnEmphasisFillIsTheThemesOnEmphasisColour}).
+     * red fills under the on-emphasis ink ({@link #inkOnAnEmphasisFillIsTheThemesOnEmphasisColour}). The six project
+     * dots on the headings (P6) are held to the same 3:1.
      */
     @Test
     void theAdeRowIndicatorsStandOffEveryBundledThemesGround() throws Exception {
         String app = read("app.css");
         List<String> problems = new ArrayList<>();
-        for (String token : List.of("-ade-pr-open", "-ade-pr-merged", "-ade-pr-closed", "-ade-dot-unread")) {
+        for (String token : List.of(
+                "-ade-pr-open",
+                "-ade-pr-merged",
+                "-ade-pr-closed",
+                "-ade-dot-unread",
+                "-ade-autofix",
+                "-ade-project-0",
+                "-ade-project-1",
+                "-ade-project-2",
+                "-ade-project-3",
+                "-ade-project-4",
+                "-ade-project-5")) {
             Matcher decl = Pattern.compile(Pattern.quote(token) + ":\\s*ladder\\(-color-bg-default,([^;]+)\\);")
                     .matcher(app);
             assertTrue(decl.find(), token + " is a ladder of the app theme's ground");

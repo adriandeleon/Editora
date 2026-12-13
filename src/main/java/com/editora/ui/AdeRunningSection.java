@@ -6,10 +6,13 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.RejectedExecutionException;
+import java.util.function.Consumer;
 
 import javafx.animation.Animation;
 import javafx.animation.PauseTransition;
 import javafx.application.Platform;
+import javafx.beans.value.ObservableDoubleValue;
+import javafx.geometry.Bounds;
 import javafx.geometry.Pos;
 import javafx.scene.AccessibleRole;
 import javafx.scene.Node;
@@ -18,6 +21,7 @@ import javafx.scene.control.Button;
 import javafx.scene.control.ContextMenu;
 import javafx.scene.control.Label;
 import javafx.scene.control.MenuItem;
+import javafx.scene.control.ScrollPane;
 import javafx.scene.input.KeyCode;
 import javafx.scene.layout.HBox;
 import javafx.scene.layout.Priority;
@@ -54,16 +58,29 @@ final class AdeRunningSection {
     /** How soon a scan follows a Stop, so the row goes once the app has. */
     static final Duration AFTER_STOP = Duration.millis(600);
 
+    /** The most of the pane's height the rows take before they scroll ({@link #limitTo}). */
+    static final double SHARE = 0.4;
+
     /** The commands of the section's rows; titles are {@code command.<id>}. */
     static final String OPEN = "ade.run.openApp";
+
+    /** The system browser's Open: Shift+Open, the row menu and this command (docs/ade-browser.md, B5). */
+    static final String OPEN_IN_BROWSER = "ade.run.openAppInBrowser";
 
     static final String SHOW_LOG = "ade.run.showAppLog";
     static final String STOP = "ade.run.stopApp";
 
     private final AdePaneHost host;
     final VBox view;
+
+    /** What shows an address in the ADE's Preview pane; null: nothing does, so Open is the system browser's. */
+    private @Nullable Consumer<String> preview;
+
     private final Label heading = new Label();
     private final VBox rows = new VBox();
+    /** The rows, scrolled: a folder with many listening processes must not push the pane past its window. */
+    private final ScrollPane scroller = new ScrollPane(rows);
+
     private final Label empty = new Label();
     private final Map<Long, Row> shown = new LinkedHashMap<>();
     private final PauseTransition next = new PauseTransition(EVERY);
@@ -90,7 +107,11 @@ final class AdeRunningSection {
         rows.getStyleClass().add("ade-running-rows");
         rows.setAccessibleRole(AccessibleRole.PARENT);
         rows.setAccessibleText(tr("ade.running.list"));
-        view = UiZoom.spacing(new VBox(heading, rows, empty), 4);
+        scroller.setFitToWidth(true);
+        scroller.setHbarPolicy(ScrollPane.ScrollBarPolicy.NEVER);
+        scroller.setFocusTraversable(false); // the rows are the stops; the scroller only moves them into view
+        scroller.getStyleClass().add("ade-running-scroll");
+        view = UiZoom.spacing(new VBox(heading, scroller, empty), 4);
         view.getStyleClass().add("ade-running");
         next.setOnFinished(e -> tick());
         // A pane shown for the first time joins its window after enter(): scan once it is there.
@@ -219,7 +240,35 @@ final class AdeRunningSection {
         String text = a == null ? tr("ade.running.looking") : a.isEmpty() ? tr("ade.running.none") : "";
         empty.setText(text);
         AdeFolderPane.shown(empty, !text.isEmpty());
-        AdeFolderPane.shown(rows, a != null && !a.isEmpty());
+        AdeFolderPane.shown(scroller, a != null && !a.isEmpty());
+    }
+
+    /**
+     * Caps the rows at {@link #SHARE} of {@code paneHeight}; past that they scroll. Without a cap, forty listening
+     * processes made the section taller than the window, which then drew the pane over its own title bar.
+     */
+    void limitTo(ObservableDoubleValue paneHeight) {
+        scroller.maxHeightProperty()
+                .bind(javafx.beans.binding.Bindings.createDoubleBinding(
+                        () -> Math.max(0, paneHeight.get() * SHARE), paneHeight));
+    }
+
+    /** The rows' scroller (tests). */
+    ScrollPane scroller() {
+        return scroller;
+    }
+
+    /** Scrolls {@code row} into sight: the keyboard reached it. */
+    private void reveal(Node row) {
+        double content = rows.getBoundsInLocal().getHeight();
+        double viewport = scroller.getViewportBounds().getHeight();
+        if (content <= viewport) {
+            return;
+        }
+        Bounds b = row.getBoundsInParent();
+        double top = scroller.getVvalue() * (content - viewport);
+        double y = b.getMinY() < top ? b.getMinY() : b.getMaxY() > top + viewport ? b.getMaxY() - viewport : top;
+        scroller.setVvalue(y / (content - viewport));
     }
 
     // --- actions -----------------------------------------------------------------------------------------------------
@@ -239,8 +288,30 @@ final class AdeRunningSection {
         return a == null || a.isEmpty() ? null : a.getFirst();
     }
 
-    /** Opens {@code app}'s first port in the browser; false when it listens on none. */
+    /** Sets what shows an address in the ADE's Preview pane: Open goes there (docs/ade-browser.md, B5). */
+    void setPreview(@Nullable Consumer<String> preview) {
+        this.preview = preview;
+    }
+
+    /**
+     * Opens {@code app}'s first port in the ADE's Preview pane, or in the system browser where there is none; false
+     * when it listens on no port.
+     */
     boolean open(AdeRunningApps.@Nullable App app) {
+        if (app == null || app.ports().isEmpty()) {
+            return false;
+        }
+        Consumer<String> p = preview;
+        if (p == null) {
+            host.openUrl(url(app.ports().getFirst()));
+        } else {
+            p.accept(url(app.ports().getFirst()));
+        }
+        return true;
+    }
+
+    /** Opens {@code app}'s first port in the system browser; false when it listens on none. */
+    boolean openInBrowser(AdeRunningApps.@Nullable App app) {
         if (app == null || app.ports().isEmpty()) {
             return false;
         }
@@ -299,7 +370,7 @@ final class AdeRunningSection {
             if (!host.confirmStop(tr("ade.running.stopTitle"), question)) {
                 return false;
             }
-            host.stopProcess(app.pid());
+            host.stopProcess(app.pid(), app.started());
         }
         if (active && !inFlight) {
             next.setDuration(AFTER_STOP);
@@ -314,6 +385,7 @@ final class AdeRunningSection {
             case AGENT -> tr("ade.running.byAgent");
             case IDE -> tr("ade.running.byIde");
             case OUTSIDE -> tr("ade.running.outside");
+            case ADE -> tr("ade.running.byAde");
         };
     }
 
@@ -323,12 +395,17 @@ final class AdeRunningSection {
         return tr("ade.running.detail", ports, sourceWords(app.source()), app.pid());
     }
 
-    /** Moves the keyboard to the first row; false when there is none. */
+    /**
+     * Moves the keyboard to the first row; false when there is none. The rows are the scroller's content, in the scene
+     * only once the scroller has its skin (at the pulse after it first shows): a focus asked before that went nowhere,
+     * so the skin is made now.
+     */
     boolean focus() {
         Row first = shown.isEmpty() ? null : shown.values().iterator().next();
         if (first == null) {
             return false;
         }
+        scroller.applyCss();
         first.name.requestFocus();
         return true;
     }
@@ -373,7 +450,18 @@ final class AdeRunningSection {
                 b.getStyleClass().addAll("flat", "small");
                 b.setMinWidth(Region.USE_PREF_SIZE);
             }
-            open.setOnAction(e -> open(app));
+            // Open shows the app in the Preview pane; Shift+Open in the system browser, as the menu's row does.
+            boolean[] shift = {false};
+            open.addEventFilter(javafx.scene.input.MouseEvent.MOUSE_RELEASED, e -> shift[0] = e.isShiftDown());
+            open.addEventFilter(javafx.scene.input.KeyEvent.KEY_RELEASED, e -> shift[0] = e.isShiftDown());
+            open.setOnAction(e -> {
+                if (shift[0]) {
+                    openInBrowser(app);
+                } else {
+                    open(app);
+                }
+                shift[0] = false;
+            });
             log.setOnAction(e -> showLog(app));
             stop.setOnAction(e -> stopApp(app));
             CommandTips.name(open, OPEN, () -> tr("ade.running.openTip", app.name(), url(firstPort())));
@@ -382,6 +470,11 @@ final class AdeRunningSection {
             box = UiZoom.spacing(new HBox(glyph, text, open, log, stop), 6);
             box.setAlignment(Pos.CENTER_LEFT);
             box.getStyleClass().add("ade-running-row");
+            box.focusWithinProperty().addListener((o, was, now) -> {
+                if (now) {
+                    reveal(box);
+                }
+            });
             box.setOnContextMenuRequested(e -> {
                 menu().show(box, e.getScreenX(), e.getScreenY());
                 e.consume();
@@ -415,6 +508,7 @@ final class AdeRunningSection {
             List<MenuItem> items = new ArrayList<>();
             if (open.isVisible()) {
                 items.add(RowMenus.row(OPEN, Icons.open(), () -> open(app)));
+                items.add(RowMenus.row(OPEN_IN_BROWSER, null, () -> openInBrowser(app)));
             }
             if (log.isVisible()) {
                 items.add(RowMenus.row(SHOW_LOG, null, () -> showLog(app)));

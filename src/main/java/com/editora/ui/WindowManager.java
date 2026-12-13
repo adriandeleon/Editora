@@ -53,8 +53,6 @@ import com.editora.command.KeyDispatcher;
 import com.editora.command.KeymapManager;
 import com.editora.command.TextInputKeymap;
 import com.editora.config.ConfigManager;
-import com.editora.config.HistoryRevision;
-import com.editora.config.PathKeys;
 import com.editora.config.Project;
 import com.editora.config.ProjectManager;
 import com.editora.config.ProjectSettings;
@@ -68,7 +66,9 @@ import com.editora.editor.EditorBuffer;
 import com.editora.editor.UiZoom;
 import com.editora.editor.highlight.GrammarRegistry;
 import com.editora.git.GitService;
+import com.editora.history.HistoryRevision;
 import com.editora.i18n.Messages;
+import com.editora.io.PathKeys;
 import com.editora.maven.ArchetypeCatalog;
 import com.editora.mcp.McpBridge;
 import com.editora.perf.AfterFirstPaint;
@@ -2368,9 +2368,152 @@ public class WindowManager {
         broadcastSettingsApplied();
     }
 
+    /**
+     * The ADE's switch for Editora's tools in chats ({@code view.toggleMcp}, the IDE's MCP server switch; adl's answer
+     * to observation 3 of the 2026-12-11 re-check): turning it on asks the IDE's security notice first, over
+     * {@code owner}. Saved and applied in every window; with no IDE window, the next chat starts the server
+     * ({@link WindowMcpSupport#ensureForAde}), and turned off, the server stops. Returns the switch as it is now, or
+     * null when the notice was declined (nothing changed). FX thread.
+     */
+    @Nullable
+    Boolean toggleMcpFromAde(javafx.stage.@Nullable Window owner) {
+        Settings settings = shared.getSettings();
+        boolean on = !settings.isMcpSupport();
+        if (on && !WindowMcpSupport.confirmEnableMcp(owner)) {
+            return null;
+        }
+        settings.setMcpSupport(on);
+        shared.saveSettings();
+        for (Holder h : new ArrayList<>(windows)) {
+            h.controller.applyMcpSupport(); // the IDE's own switch re-applies its window; here, every window's
+            h.controller.settingsWindow().syncMcpCheck();
+        }
+        broadcastSettingsApplied(); // the ADE follows; turned off, a server no window owns stops
+        return on;
+    }
+
+    /**
+     * The ADE first-run card's "Editora's tools" line, ticked as AI goes on: the MCP server on, after the IDE's security
+     * notice, asked over {@code owner}. Returns whether it is on now (true at once when it was already). FX thread.
+     */
+    boolean turnOnMcpFromAde(javafx.stage.@Nullable Window owner) {
+        return shared.getSettings().isMcpSupport() || Boolean.TRUE.equals(toggleMcpFromAde(owner));
+    }
+
+    /**
+     * The ADE's switch for {@code agentPreferEditoraTools} ({@code agent.togglePreferEditoraTools}): saved and
+     * applied in every window. A Claude Code CLI chat reads it as its agent starts. Returns the switch as it is now.
+     * FX thread.
+     */
+    boolean togglePreferEditoraToolsFromAde() {
+        Settings settings = shared.getSettings();
+        boolean on = !settings.isAgentPreferEditoraTools();
+        settings.setAgentPreferEditoraTools(on);
+        shared.saveSettings();
+        broadcastSettingsApplied();
+        return on;
+    }
+
+    /**
+     * The ADE's {@code theme.setAppTheme}: as the IDE's picker does, the app theme {@code name} with the editor theme
+     * that goes with it, saved and applied in every window and the ADE. FX thread.
+     */
+    void setAppThemeFromAde(String name) {
+        Settings settings = shared.getSettings();
+        settings.setTheme(name);
+        Themes.applyAppTheme(name);
+        settings.setEditorTheme(EditorThemes.defaultFor(name)); // the app theme drives the editor theme
+        settings.setEditorThemeUserSet(false);
+        shared.saveSettings();
+        themesChanged();
+    }
+
+    /** The ADE's {@code theme.setEditorTheme}: the editor theme {@code name} only, as the IDE's picker sets it. */
+    void setEditorThemeFromAde(String name) {
+        Settings settings = shared.getSettings();
+        settings.setEditorTheme(name);
+        settings.setEditorThemeUserSet(true);
+        shared.saveSettings();
+        themesChanged();
+    }
+
+    /** The ADE's {@code theme.reloadUserThemes}: the user theme folders read again, then {@code done}. FX thread. */
+    void reloadUserThemesFromAde(Runnable done) {
+        UserThemes.reload(shared.getConfigDir(), () -> {
+            for (Holder h : new ArrayList<>(windows)) {
+                h.controller.settingsWindow().syncThemes();
+            }
+            done.run();
+        });
+    }
+
+    /** A theme was picked in the ADE: every window re-applies it, and their Settings windows show it. */
+    private void themesChanged() {
+        broadcastSettingsApplied();
+        for (Holder h : new ArrayList<>(windows)) {
+            h.controller.settingsWindow().syncThemes();
+        }
+    }
+
     /** Opens {@code url} for the ADE, as a window's links do. FX thread. */
     void openUrlFromAde(String url) {
-        ExternalLinks.open(url, null, null, hostServices::showDocument, file -> openInIde(file, 0), status -> {});
+        // No host services (a test's window manager): there is no browser to open it in.
+        HostServices host = hostServices;
+        ExternalLinks.open(
+                url, null, null, host == null ? null : host::showDocument, file -> openInIde(file, 0), status -> {});
+    }
+
+    /** The settings the ADE's own setting commands read and write ({@code ade.changeSetting}). */
+    Settings settingsForAde() {
+        return shared.getSettings();
+    }
+
+    /**
+     * A setting changed from the ADE's palette ({@code ade.changeSetting}, W4): saved, applied in every window and the
+     * ADE, and shown in every open Settings window, as a Settings row's change is. FX thread.
+     */
+    void settingChangedFromAde() {
+        shared.saveSettings();
+        broadcastSettingsApplied();
+        for (Holder h : new ArrayList<>(windows)) {
+            SettingsWindow open = h.controller().settingsWindow;
+            if (open != null) {
+                open.syncAll();
+            }
+        }
+    }
+
+    /** The ADE's Report a Problem, made on first use; the IDE's own window, over the ADE's (ADE UI/UX review, W7). */
+    private @Nullable ReportProblemWindow adeReportProblem;
+
+    /** The ADE's Help ▸ Report a Problem…: the IDE's Report a Problem window over {@code owner}, no IDE window needed. */
+    void reportProblemFromAde(javafx.stage.Window owner) {
+        ReportProblemWindow window = adeReportProblem;
+        if (window == null) {
+            window = ReportProblemWindow.forConfigDir(
+                    shared.getConfigDir(), () -> pluginManager, shared::getSettings, this::openUrlFromAde);
+            adeReportProblem = window;
+        }
+        window.show(owner);
+    }
+
+    /**
+     * The ADE's View ▸ Settings… (ADE UI/UX review 2026-12-11, W4): the Settings window of the IDE window used last, on
+     * AI Agent ▸ ADE sessions. False, opening nothing, when no IDE window is open: the ADE then offers its own settings.
+     * The Settings window is the IDE window's, so it is placed over that window. FX thread.
+     */
+    boolean showAdeSettingsFromAde() {
+        Holder last = lastFocused != null ? findHolderOf(lastFocused) : focusedHolder();
+        if (last == null) {
+            return false;
+        }
+        last.controller().settingsWindow().showAdeSessions(last.stage());
+        return true;
+    }
+
+    /** As {@link #showAdeSettingsFromAde}, opening an IDE window first when none is open. FX thread. */
+    void showAdeSettingsInIde() {
+        inIdeOn(null, mc -> mc.settingsWindow().showAdeSessions(mc.stage));
     }
 
     /**

@@ -42,13 +42,29 @@ class TranscriptLogTest {
         return o;
     }
 
+    /** The hover row of a message says when it was sent: a prompt and a reply keep their time in the log. */
+    @Test
+    void aPromptAndAReplyKeepWhenTheyWereShown() {
+        long at = 1_797_000_000_000L;
+        assertEquals(
+                TranscriptEvent.UserPrompt.sentAt("fix it", null, true, at),
+                back(new TranscriptEvent.UserPrompt("fix it", null, false, 2).stamped(at)));
+        assertEquals(new TranscriptEvent.AgentText("done", at), back(new TranscriptEvent.AgentText("done", at)));
+        assertEquals(
+                TranscriptEvent.UNKNOWN_TIME,
+                ((TranscriptEvent.AgentText) TranscriptLog.parse("{\"v\":1,\"type\":\"reply\",\"text\":\"x\"}")).at(),
+                "a line written before times were kept: not known");
+    }
+
     @Test
     void everyEntryIsWrittenAndReadBack() {
         assertEquals(
-                new TranscriptEvent.UserPrompt("fix it", "ctx", true),
+                TranscriptEvent.UserPrompt.sentAt("fix it", "ctx", true, TranscriptEvent.UNKNOWN_TIME),
                 back(new TranscriptEvent.UserPrompt("fix it", "ctx", false, 3)),
-                "a prompt comes back to recall, numbered again by the model");
-        assertEquals(new TranscriptEvent.AgentText("done"), back(new TranscriptEvent.AgentText("done")));
+                "a prompt comes back to recall, numbered again by the model; never stamped, so no time");
+        assertEquals(
+                new TranscriptEvent.AgentText("done", TranscriptEvent.UNKNOWN_TIME),
+                back(new TranscriptEvent.AgentText("done")));
         assertEquals(new TranscriptEvent.Thought("hmm"), back(new TranscriptEvent.Thought("hmm")));
         assertEquals(new TranscriptEvent.ToolLine("ls"), back(new TranscriptEvent.ToolLine("ls")));
         assertEquals(new TranscriptEvent.Line("note"), back(new TranscriptEvent.Line("note")));
@@ -62,13 +78,13 @@ class TranscriptLogTest {
                 back(new TranscriptEvent.Permission(1, new AcpJson.PermissionRequest("Run ls?", List.of(), null))));
         TranscriptEvent.TurnActions none = new TranscriptEvent.TurnActions(() -> {}, () -> {}, () -> {}, () -> {});
         assertEquals(new TranscriptLog.Note("summary", "2"), back(new TranscriptEvent.TurnSummary(1, 2, none)));
+        List<TranscriptEvent.FileChange> changed = List.of(
+                new TranscriptEvent.FileChange(Path.of("src", "A.java"), false, 1, 2),
+                new TranscriptEvent.FileChange(Path.of("b.txt"), true, 3, 0));
+        // The paths come back too, so a closed session's preview links them (C12).
         assertEquals(
-                new TranscriptLog.Note("files", "A.java, b.txt"),
-                back(new TranscriptEvent.TurnFiles(
-                        1,
-                        List.of(
-                                new TranscriptEvent.FileChange(Path.of("src", "A.java"), false, 1, 2),
-                                new TranscriptEvent.FileChange(Path.of("b.txt"), true, 3, 0)))));
+                new TranscriptLog.Note("files", "A.java, b.txt", 0, changed),
+                back(new TranscriptEvent.TurnFiles(1, changed)));
     }
 
     @Test
@@ -154,7 +170,9 @@ class TranscriptLogTest {
                         "",
                         line(new TranscriptEvent.AgentText("two"))));
         assertEquals(
-                List.of(new TranscriptEvent.AgentText("one"), new TranscriptEvent.AgentText("two")),
+                List.of(
+                        new TranscriptEvent.AgentText("one", TranscriptEvent.UNKNOWN_TIME),
+                        new TranscriptEvent.AgentText("two", TranscriptEvent.UNKNOWN_TIME)),
                 TranscriptLog.read(file));
     }
 
@@ -204,5 +222,68 @@ class TranscriptLogTest {
     @Test
     void aSnippetIsOneLine() {
         assertEquals("a b c", TranscriptLog.snippet("a\n  b\tc", 0, 1));
+    }
+
+    @Test
+    void aPromptKeepsItsUuidAndWhetherItWasSentDuringTheTurnAndAMessageMarkIsKept() {
+        String prompt =
+                TranscriptLog.line(new TranscriptEvent.UserPrompt("also", null, false).sentAs("p-1", true), s -> s);
+        org.junit.jupiter.api.Assertions.assertNotNull(prompt);
+        TranscriptEvent.UserPrompt back = (TranscriptEvent.UserPrompt) TranscriptLog.parse(prompt);
+        org.junit.jupiter.api.Assertions.assertNotNull(back);
+        org.junit.jupiter.api.Assertions.assertEquals("p-1", back.messageId());
+        org.junit.jupiter.api.Assertions.assertTrue(back.duringTurn());
+        String plain = TranscriptLog.line(new TranscriptEvent.UserPrompt("one", null, false), s -> s);
+        org.junit.jupiter.api.Assertions.assertNotNull(plain);
+        org.junit.jupiter.api.Assertions.assertFalse(plain.contains("\"during\""), plain);
+
+        String mark = TranscriptLog.line(new TranscriptEvent.MessageMark("m-1"), s -> s);
+        org.junit.jupiter.api.Assertions.assertNotNull(mark);
+        org.junit.jupiter.api.Assertions.assertEquals(
+                new TranscriptEvent.MessageMark("m-1"), TranscriptLog.parse(mark));
+    }
+
+    /**
+     * A side session started from a chat keeps its card in the chat's log: its id, title and when, but never its
+     * state, which the catalog holds. A line without a chat is dropped, and a title is redacted as the rest.
+     */
+    @Test
+    void aSideSessionStartedKeepsItsCardButNotItsState() {
+        TranscriptEvent.SideStarted started =
+                new TranscriptEvent.SideStarted("c-1", "Port the test", 1_797_000_000_000L);
+        assertEquals(started, back(started));
+        assertFalse(line(started).contains("status"), "the state is the catalog's: " + line(started));
+        assertNull(TranscriptLog.parse("{\"v\":1,\"type\":\"sideStarted\",\"title\":\"t\"}"), "no chat named");
+        String hidden = TranscriptLog.line(started, x -> x.replace("Port", "****"));
+        assertNotNull(hidden);
+        assertTrue(hidden.contains("**** the test"), hidden);
+    }
+
+    /**
+     * {@link TranscriptLog#keeps} says yes exactly for the events {@link TranscriptLog#line} writes a line for. The ADE's
+     * log filters on it, so an event kind added to one and not the other is lost from the log (a question's answer, an
+     * Auto-fix result and a side session's card were, when the pictures change and those met).
+     */
+    @Test
+    void keepsAgreesWithLineForEveryKindOfEntry() {
+        List<TranscriptEvent> events = List.of(
+                new TranscriptEvent.UserPrompt("go", null, false),
+                new TranscriptEvent.AgentText("hi", 0),
+                new TranscriptEvent.AgentText("", 0),
+                new TranscriptEvent.Line("a line"),
+                new TranscriptEvent.AutofixResult("pushed abc123", false),
+                new TranscriptEvent.SideStarted("child", "Side", 10),
+                new TranscriptEvent.Chapter("Tests", 10),
+                new TranscriptEvent.Proposal("p1", "Side", "brief", true, 10),
+                new TranscriptEvent.MessageMark("m-1"),
+                new TranscriptEvent.PermissionSettled(1, com.editora.agent.AcpQuestions.DECLINE_OPTION),
+                new TranscriptEvent.PermissionSettled(
+                        2, com.editora.agent.AcpQuestions.answered(java.util.Map.of("Q?", "A"))),
+                new TranscriptEvent.PermissionSettled(3, "allow_once"),
+                new TranscriptEvent.PermissionSettled(4, null),
+                new TranscriptEvent.Busy(true));
+        for (TranscriptEvent e : events) {
+            assertEquals(TranscriptLog.line(e, UnaryOperator.identity()) != null, TranscriptLog.keeps(e), e.toString());
+        }
     }
 }

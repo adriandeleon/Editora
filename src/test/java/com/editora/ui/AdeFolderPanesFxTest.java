@@ -15,6 +15,7 @@ import java.util.concurrent.Executor;
 import javafx.event.Event;
 import javafx.scene.Node;
 import javafx.scene.Scene;
+import javafx.scene.control.Button;
 import javafx.scene.control.TreeItem;
 import javafx.scene.input.KeyCode;
 import javafx.scene.input.KeyEvent;
@@ -278,6 +279,69 @@ class AdeFolderPanesFxTest {
     }
 
     /**
+     * Gap G12: Attach Selection to Prompt puts the terminal's text on the shown session's prompt as a "Terminal: …"
+     * chip, sent as a fenced block; {@code terminal_read} reads the calling chat's folder's terminal with secrets
+     * hidden, and is refused for a folder the pane keeps no terminal for or a chat it does not know.
+     */
+    @Test
+    void theTerminalsTextGoesToThePromptAndToTerminalRead() throws Exception {
+        TranscriptModel first = new TranscriptModel();
+        host.live.add(one);
+        List<@Nullable AgentMention> attached = new CopyOnWriteArrayList<>();
+        CommandRegistry registry = new CommandRegistry();
+        AdePanes panes = FxTestSupport.callOnFx(() -> {
+            AdePanes p = panes();
+            p.setAttachToPrompt(attached::add);
+            p.register(registry);
+            p.follow(first, one);
+            p.show("terminal");
+            return p;
+        });
+        Await.until(() -> host.shells.size() == 1, "the chat's shell started");
+        String token = "ghp_" + "a".repeat(36);
+        host.shells.getFirst().connector().emit("$ printenv\r\nGH_TOKEN=" + token + "\r\nHOME=/home/ada\r\n$ ");
+        AdeTerminalPane pane = FxTestSupport.callOnFx(() -> (AdeTerminalPane) panes.pane("terminal"));
+        TerminalPanel shown = Objects.requireNonNull(FxTestSupport.callOnFx(pane::shownTerminal));
+        Await.until(() -> onFx(() -> shown.activeView() != null), "the terminal");
+        var view = Objects.requireNonNull(FxTestSupport.callOnFx(shown::activeView));
+        Await.until(() -> view.tailText(5).contains("HOME="), "the output");
+
+        FxTestSupport.runOnFx(() -> registry.run(AdeTerminalPane.ATTACH));
+        Await.until(() -> attached.size() == 1, "attached");
+        AgentMention m = Objects.requireNonNull(attached.getFirst());
+        assertEquals(AgentMention.Kind.TERMINAL, m.kind());
+        assertEquals(tr("ade.terminal.attachChip", "$ printenv"), m.label());
+        String text = Objects.requireNonNull(m.text());
+        assertTrue(text.contains("```console\n$ printenv\n"), text);
+        assertTrue(text.strip().endsWith("```"), text);
+        List<AcpJson.Attachment> sent = AgentCoordinator.readAttachments(List.of(m), one, false, why -> {}, null, null);
+        assertEquals("editora:terminal", sent.getFirst().uri());
+        assertEquals(text, sent.getFirst().text(), "sent as the fenced block");
+
+        AdeTerminalReads reads = new AdeTerminalReads(
+                id -> switch (id) {
+                    case "chat-one" -> one;
+                    case "chat-two" -> two;
+                    default -> null;
+                },
+                panes::terminalTabs,
+                java.util.Map.of());
+        com.editora.mcp.McpChats.Reply<com.editora.mcp.McpTerminals.Read> read = reads.read("chat-one", 10, null);
+        com.editora.mcp.McpTerminals.Read r = Objects.requireNonNull(read.value(), String.valueOf(read.refusal()));
+        assertEquals(one.toString(), r.folder());
+        assertEquals(1, r.tabs().size());
+        assertTrue(r.tabs().getFirst().active());
+        assertTrue(r.text().contains("HOME=/home/ada"), r.text());
+        assertFalse(r.text().contains(token), "the token is hidden");
+        assertTrue(r.hidden() >= 1);
+
+        assertNull(reads.read("chat-one", 10, "no such tab").value(), "a tab that is not there");
+        assertTrue(Objects.requireNonNull(reads.read("chat-two", 10, null).refusal())
+                .contains("no terminal open"));
+        assertNull(reads.read("chat-gone", 10, null).value(), "a chat the window does not run");
+    }
+
+    /**
      * ADE review 2026-12-10, T7: the Terminal pane's terminals kept the font and colours they were made with; a theme,
      * font or terminal-settings change now reaches every kept terminal, shown or not, as it reaches the IDE's.
      */
@@ -424,9 +488,20 @@ class AdeFolderPanesFxTest {
                     com.editora.terminal.TerminalKeys.reachesEditora("C-M-k", command, ide, false),
                     command + " stays with the IDE terminal's shell");
         }
+        for (String command : List.of(
+                AdeSessions.NEW_SESSION,
+                AdeSessions.FOCUS_CHAT,
+                "agent.toggleChats",
+                AdeSessions.PREVIOUS_CHAT,
+                AdeSessions.NEXT_CHAT,
+                AdeSessions.SELECT_MODE)) {
+            assertTrue(
+                    com.editora.terminal.TerminalKeys.reachesEditora("C-S-n", command, ide, ade, false),
+                    command + " passes: the chat chords are in the decided set (F4, 2026-12-11)");
+        }
         assertFalse(
-                com.editora.terminal.TerminalKeys.reachesEditora("C-M-k", AdeSessions.NEW_SESSION, ide, ade, false),
-                "not in the decided set");
+                com.editora.terminal.TerminalKeys.reachesEditora("C-S-n", AdeSessions.SELECT_MODEL, ide, ade, false),
+                "a chat command outside the set stays with the shell");
         List<String> kept = new ArrayList<>(ide);
         kept.add("-ade.*");
         assertFalse(com.editora.terminal.TerminalKeys.reachesEditora("C-M-k", AdeSessions.REWIND, kept, ade, false));
@@ -492,7 +567,7 @@ class AdeFolderPanesFxTest {
         Await.until(() -> onFx(() -> pane.viewerText().startsWith("class A")), "the viewer shows the file");
         FxTestSupport.runOnFx(() -> {
             assertFalse(pane.viewer().isEditable(), "read-only");
-            pane.viewer().positionCaret(pane.viewerText().indexOf("int"));
+            pane.viewer().moveTo(pane.viewerText().indexOf("int"));
             Event.fireEvent(
                     pane.tree(), new KeyEvent(KeyEvent.KEY_PRESSED, "", "", KeyCode.ENTER, false, false, false, false));
             assertEquals(List.of("file one src/A.java:2"), host.opened, "Enter: the IDE, at the viewer's line");
@@ -528,6 +603,65 @@ class AdeFolderPanesFxTest {
             pane.tree().getSelectionModel().clearSelection();
             pane.openInIde();
             assertEquals("tool one project", host.opened.getLast(), "no file selected: the IDE's Project tree");
+        });
+    }
+
+    /**
+     * ADE UI/UX review 2026-12-11, W26: the Files pane's filter lists the folder's files whose path matches, whatever
+     * the tree has read, and Changed only lists the files the agent changed; with neither, the tree is back.
+     */
+    @Test
+    void theFilesPaneFiltersByPathAndListsTheChangedFilesOnly() throws Exception {
+        Path deep = Files.createDirectories(one.resolve("src/main/java/ex"));
+        Path greeter = Files.writeString(deep.resolve("Greeter.java"), "class Greeter {}\n");
+        Files.writeString(deep.resolve("Main.java"), "class Main {}\n");
+        Path readme = Files.writeString(one.resolve("README.md"), "# one\n");
+        Files.createDirectories(one.resolve("build"));
+        Files.writeString(one.resolve("build/Greeter.class"), "x");
+        Files.writeString(one.resolve(".gitignore"), "build/\n");
+        TranscriptModel chat = new TranscriptModel();
+        chat.add(edit(readme));
+        AdePanes panes = FxTestSupport.callOnFx(() -> {
+            AdePanes p = panes();
+            p.follow(chat, one);
+            p.show("files");
+            return p;
+        });
+        AdeFilesPane pane = FxTestSupport.callOnFx(() -> (AdeFilesPane) panes.pane("files"));
+        FxTestSupport.runOnFx(() -> {
+            assertTrue(pane.filterField().isVisible());
+            assertFalse(pane.filtering());
+            pane.filterField().setText("greet");
+            pane.applyFilter(); // as the pause after typing does
+        });
+        Await.until(() -> onFx(() -> pane.matches().getItems().size() == 1), "the match, found off the FX thread");
+        FxTestSupport.runOnFx(() -> {
+            assertEquals(greeter, pane.matches().getItems().getFirst(), "ignored build output left out");
+            assertTrue(pane.filtering());
+            pane.matches().getSelectionModel().select(0);
+            Event.fireEvent(
+                    pane.matches(),
+                    new KeyEvent(KeyEvent.KEY_PRESSED, "", "", KeyCode.ENTER, false, false, false, false));
+            assertTrue(host.opened.getLast().startsWith("file one src/main/java/ex/Greeter.java:"), "Enter opens it");
+
+            pane.filterField().setText("");
+            pane.changedOnlyButton().setSelected(true);
+            assertEquals(List.of(readme), pane.matches().getItems(), "Changed only: the agent's files");
+            pane.filterField().setText("nothing like it");
+            pane.applyFilter();
+            assertTrue(pane.matches().getItems().isEmpty());
+            assertEquals(
+                    tr("ade.filesPane.noMatch"),
+                    ((javafx.scene.control.Label) pane.matches().getPlaceholder()).getText());
+
+            chat.add(edit(greeter));
+            pane.filterField().setText("");
+            pane.applyFilter();
+            assertEquals(2, pane.matches().getItems().size(), "a newly changed file joins the list");
+
+            pane.changedOnlyButton().setSelected(false);
+            assertFalse(pane.filtering());
+            assertTrue(pane.matches().getItems().isEmpty(), "neither on: the tree again");
         });
     }
 
@@ -637,10 +771,149 @@ class AdeFolderPanesFxTest {
     @Test
     void theViewerSaysWhyAFileIsNotShown() throws IOException {
         Path binary = Files.write(tmp.resolve("x.bin"), new byte[] {0, 1, 2, 0, 0, 3});
-        assertEquals(tr("ade.filesPane.binary"), AdeFilesPane.readText(binary));
-        assertEquals(tr("ade.filesPane.gone"), AdeFilesPane.readText(tmp.resolve("missing.txt")));
+        assertEquals(new AdeFilesPane.Shown(tr("ade.filesPane.binary"), null), AdeFilesPane.readShown(binary));
+        assertEquals(
+                new AdeFilesPane.Shown(tr("ade.filesPane.gone"), null),
+                AdeFilesPane.readShown(tmp.resolve("missing.txt")));
         Path big = Files.write(tmp.resolve("big.txt"), new byte[AdeFilesPane.MAX_VIEW_BYTES + 1]);
-        assertEquals(tr("ade.filesPane.tooLarge", AdeFilesPane.MAX_VIEW_BYTES / 1024), AdeFilesPane.readText(big));
+        assertEquals(
+                new AdeFilesPane.Shown(tr("ade.filesPane.tooLarge", AdeFilesPane.MAX_VIEW_BYTES / 1024), null),
+                AdeFilesPane.readShown(big),
+                "a sentence of why is never coloured as the file's language");
+    }
+
+    /**
+     * adl 2026-12-11: the Files pane showed bare names and its viewer plain text. Each row now carries the Project
+     * tree's glyph for its type (a folder its folder glyph), and the viewer colours the file with the editor's grammar.
+     */
+    @Test
+    void theFilesPaneShowsFileGlyphsAndColoursTheViewer() throws Exception {
+        Path src = Files.createDirectories(one.resolve("src"));
+        Path a = Files.writeString(src.resolve("A.java"), "class A {\n  int x = 1; // one\n}\n");
+        Files.writeString(one.resolve("pom.xml"), "<project/>\n");
+        Path notes = Files.writeString(one.resolve("notes.txt"), "plain words\n");
+        AdePanes panes = FxTestSupport.callOnFx(() -> {
+            AdePanes p = panes();
+            p.follow(new TranscriptModel(), one);
+            p.show("files");
+            return p;
+        });
+        AdeFilesPane pane = FxTestSupport.callOnFx(() -> (AdeFilesPane) panes.pane("files"));
+        Await.until(() -> onFx(() -> pane.tree().getRoot().getChildren().size() == 3), "the folder listed");
+        Await.until(
+                () -> onFx(() -> {
+                    pane.tree().layout();
+                    return glyphOf(pane.tree(), "pom.xml") != null && glyphOf(pane.tree(), "src") != null;
+                }),
+                "the rows drawn");
+        FxTestSupport.runOnFx(() -> {
+            Node pom = Objects.requireNonNull(glyphOf(pane.tree(), "pom.xml"));
+            assertTrue(pom.getStyleClass().contains("ade-file-icon"), "a file wears its type's glyph");
+            assertFalse(pom.lookupAll(".toolbar-icon").isEmpty(), "drawn as the Project tree draws it");
+            Node folder = Objects.requireNonNull(glyphOf(pane.tree(), "src"));
+            assertTrue(folder.getStyleClass().contains("ade-folder-icon"), "a folder its folder glyph");
+            assertEquals(
+                    FileIcons.iconKeyFor("pom.xml"),
+                    AdeFilesPane.glyphKey("pom.xml", false),
+                    "the glyph is the IDE's for the type");
+            assertEquals("/", AdeFilesPane.glyphKey("src", true));
+            assertTrue(
+                    AdeFilesPane.glyphKey("notes.md.gpg", false).endsWith("+lock"),
+                    "an encrypted file of a known type keeps the IDE's lock, so a reused cell redraws it");
+            assertTrue(pane.viewer().getStyleClass().contains("editor-area"), "the editor theme's ground and ink");
+            Objects.requireNonNull(child(pane.tree().getRoot(), "src")).setExpanded(true);
+        });
+        Await.until(() -> onFx(() -> pane.loaded(src) != null), "src listed");
+        FxTestSupport.runOnFx(() ->
+                pane.tree().getSelectionModel().select(child(Objects.requireNonNull(pane.loaded(src)), "A.java")));
+        Await.until(() -> onFx(() -> pane.viewerText().startsWith("class A")), "the viewer shows the file");
+        FxTestSupport.runOnFx(() -> {
+            assertEquals(a, pane.viewing());
+            String text = pane.viewerText();
+            assertTrue(
+                    pane.viewer().getStyleAtPosition(text.indexOf("class") + 1).contains("keyword"),
+                    "Java's keyword in the editor's token class: "
+                            + pane.viewer().getStyleAtPosition(1));
+            assertTrue(
+                    pane.viewer().getStyleAtPosition(text.indexOf("// one") + 2).contains("comment"),
+                    "and its comment");
+            pane.tree().getSelectionModel().select(child(pane.tree().getRoot(), "notes.txt"));
+        });
+        Await.until(() -> onFx(() -> pane.viewerText().startsWith("plain")), "a plain text file");
+        FxTestSupport.runOnFx(() -> {
+            assertEquals(notes, pane.viewing());
+            pane.filterField().setText("A.java");
+            pane.applyFilter();
+        });
+        Await.until(() -> onFx(() -> pane.matches().getItems().size() == 1), "the match");
+        Await.until(
+                () -> onFx(() -> {
+                    pane.matches().layout();
+                    return pane.matches().lookupAll(".list-cell").stream()
+                            .anyMatch(c -> c instanceof javafx.scene.control.ListCell<?> cell
+                                    && cell.getGraphic() != null
+                                    && cell.getGraphic().getStyleClass().contains("ade-file-icon"));
+                }),
+                "a match wears its glyph too");
+    }
+
+    /**
+     * A file past {@link AdeFilesPane#COLOUR_BEFORE_SHOWN} is shown at once and coloured after (its tokens take a few
+     * hundred ms on the panes' one I/O thread); another file starts at its top, not at the caret the last one had.
+     */
+    @Test
+    void aBigFileIsShownThenColouredAndAnotherFileStartsAtItsTop() throws Exception {
+        StringBuilder code = new StringBuilder("class Big {\n");
+        while (code.length() <= AdeFilesPane.COLOUR_BEFORE_SHOWN) {
+            code.append("    int field").append(code.length()).append(" = 1; // note\n");
+        }
+        code.append("}\n");
+        Files.writeString(one.resolve("Big.java"), code.toString());
+        Files.writeString(one.resolve("Small.java"), "class Small {}\n");
+        AdePanes panes = FxTestSupport.callOnFx(() -> {
+            AdePanes p = panes();
+            p.follow(new TranscriptModel(), one);
+            p.show("files");
+            return p;
+        });
+        AdeFilesPane pane = FxTestSupport.callOnFx(() -> (AdeFilesPane) panes.pane("files"));
+        Await.until(() -> onFx(() -> pane.tree().getRoot().getChildren().size() == 2), "the folder listed");
+        FxTestSupport.runOnFx(
+                () -> pane.tree().getSelectionModel().select(child(pane.tree().getRoot(), "Big.java")));
+        Await.until(() -> onFx(() -> pane.viewerText().startsWith("class Big")), "the big file shown");
+        Await.until(
+                () -> onFx(() -> pane.viewer().getStyleAtPosition(2).contains("keyword")),
+                "and coloured once its tokens come");
+        FxTestSupport.runOnFx(() -> {
+            pane.viewer().moveTo(pane.viewerText().length() - 3);
+            pane.tree().getSelectionModel().select(child(pane.tree().getRoot(), "Small.java"));
+        });
+        Await.until(() -> onFx(() -> pane.viewerText().startsWith("class Small")), "the next file");
+        FxTestSupport.runOnFx(() -> assertEquals(0, pane.viewer().getCaretPosition(), "another file: its top"));
+    }
+
+    @Test
+    void theViewersColoursStopAtTheCapAndAtAnUnknownLanguage() {
+        Path java = tmp.resolve("A.java");
+        assertNotNull(AdeFilesPane.colours(java, "class A {}\n"), "a known language is coloured");
+        assertNull(AdeFilesPane.colours(tmp.resolve("x.unknown-type"), "words\n"), "no grammar: plain");
+        assertNull(AdeFilesPane.colours(java, ""), "nothing to colour");
+        assertNull(
+                AdeFilesPane.colours(java, "x".repeat(AdeFilesPane.MAX_HIGHLIGHT_CHARS + 1)),
+                "past the cap: plain, so a big file costs no tokenizing");
+    }
+
+    /** The glyph of the tree row named {@code name}: the first child of the cell's graphic, or null. */
+    private static @Nullable Node glyphOf(javafx.scene.control.TreeView<Path> tree, String name) {
+        for (Node n : tree.lookupAll(".tree-cell")) {
+            if (n instanceof javafx.scene.control.TreeCell<?> cell
+                    && name.equals(cell.getText())
+                    && cell.getGraphic() instanceof javafx.scene.Parent g
+                    && !g.getChildrenUnmodifiable().isEmpty()) {
+                return g.getChildrenUnmodifiable().getFirst();
+            }
+        }
+        return null;
     }
 
     // --- Run / Test ------------------------------------------------------------------------------------------------
@@ -663,7 +936,8 @@ class AdeFolderPanesFxTest {
                                     .toExternalForm(),
                             AdeRunTestPane.class
                                     .getResource("/com/editora/styles/app.css")
-                                    .toExternalForm());
+                                    .toExternalForm(),
+                            AdeRunTestPane.class.getResource(AdeChrome.ADE_CSS).toExternalForm());
             stage.setScene(scene);
             stage.show();
             stages.add(stage);
@@ -738,11 +1012,13 @@ class AdeFolderPanesFxTest {
         FxTestSupport.runOnFx(() -> {
             assertFalse(badge.isVisible(), "the run ended: no badge");
             assertEquals(
-                    "✖ "
-                            + tr(
+                    tr( // the catalog's pattern, not a glyph glued on in code (UI/UX review 2026-12-11, W15)
+                            "ade.runTestPane.shown",
+                            "✖",
+                            tr(
                                     "ade.runTestPane.summary",
                                     tr("ade.runTestPane.state.failed"),
-                                    tr("ade.runTestPane.counts", 1, 1, 0)),
+                                    tr("ade.runTestPane.counts", 1, 1, 0))),
                     pane.summaryText(),
                     "how it went, in a glyph and in words");
             List<AdeRunTestPane.Row> rows = pane.rows();
@@ -765,6 +1041,68 @@ class AdeFolderPanesFxTest {
             assertEquals(tr("ade.runTestPane.none"), pane.summaryText());
             assertEquals(tr("ade.runTestPane.ideNote"), pane.noteText(), "an IDE window runs that folder's tests");
         });
+    }
+
+    /**
+     * ADE UI/UX review 2026-12-11, W24: the Run pane has Run Tests, which runs the folder's tests and says why when it
+     * cannot, and Ask the Agent on a failed test, which drafts a prompt with the test and its failure. V9: no run, no
+     * empty list.
+     */
+    @Test
+    void runTestsRunsTheFolderAndAskTheAgentDraftsAFailedTestsPrompt() throws Exception {
+        Files.writeString(one.resolve("go.mod"), "module ex\n");
+        TranscriptModel chat = new TranscriptModel();
+        List<String> drafted = new ArrayList<>();
+        AdePanes panes = FxTestSupport.callOnFx(() -> {
+            AdePanes p = panes();
+            p.setAskAgent(drafted::add);
+            p.follow(chat, one);
+            p.show("runTest");
+            return p;
+        });
+        AdeRunTestPane pane = FxTestSupport.callOnFx(() -> (AdeRunTestPane) panes.pane("runTest"));
+        FxTestSupport.runOnFx(() -> {
+            assertFalse(pane.list().isVisible() || pane.list().isManaged(), "V9: no run, no empty list");
+            assertFalse(pane.askAgent(), "no failed test: nothing to ask");
+            assertTrue(drafted.isEmpty());
+            // P7: with no run yet, Run Tests is the empty pane's next action, and the heading's own waits for a run.
+            assertFalse(pane.runTestsButton().isVisible());
+            Button next = pane.nextActions().getFirst();
+            assertTrue(next.isVisible());
+            assertEquals(tr("ade.runTestPane.runTests"), next.getText());
+            next.fire();
+        });
+        BuildService.Listener build = Objects.requireNonNull(host.build, "Run Tests started the folder's run");
+        FxTestSupport.runOnFx(() -> {
+            build.onOutput("{\"Action\":\"run\",\"Package\":\"ex\",\"Test\":\"TestShout\"}", false);
+            build.onOutput(
+                    "{\"Action\":\"output\",\"Package\":\"ex\",\"Test\":\"TestShout\",\"Output\":\"want HI\\n\"}",
+                    false);
+            build.onOutput("{\"Action\":\"fail\",\"Package\":\"ex\",\"Test\":\"TestShout\",\"Elapsed\":0.02}", false);
+            build.onExit(1);
+        });
+        Await.until(() -> onFx(() -> pane.summaryText().startsWith("✖")), "the run ended failed");
+        FxTestSupport.runOnFx(() -> {
+            assertFalse(pane.runTestsButton().isDisabled(), "the run ended: it can run again");
+            assertTrue(pane.list().isVisible());
+            assertFalse(pane.askButton().isVisible(), "no row selected: no failure shown to ask about");
+            pane.list().getSelectionModel().select(0);
+            assertTrue(pane.askButton().isVisible(), "a failed test's detail has Ask the Agent");
+            pane.askButton().fire();
+            assertEquals(1, drafted.size());
+            AdeRunTestPane.Row row = pane.rows().getFirst();
+            String prompt = drafted.getFirst();
+            assertTrue(
+                    prompt.startsWith(tr("ade.ask.testPrompt", row.name()))
+                            || prompt.startsWith(
+                                    tr("ade.ask.testAtPrompt", row.name(), "x").split("x")[0]),
+                    prompt);
+            assertTrue(prompt.contains("want HI"), "the failure's output goes with it: " + prompt);
+
+            panes.follow(chat, two); // no build there
+            pane.runTestsButton().fire();
+        });
+        Await.until(() -> onFx(() -> !pane.runNoteText().isEmpty()), "why it could not run");
     }
 
     /**
@@ -891,11 +1229,13 @@ class AdeFolderPanesFxTest {
         Await.until(() -> onFx(() -> pane.summaryText().startsWith("✔")), "the run passed");
         FxTestSupport.runOnFx(() -> {
             assertEquals(
-                    "✔ "
-                            + tr(
+                    tr(
+                            "ade.runTestPane.shown",
+                            "✔",
+                            tr(
                                     "ade.runTestPane.summary",
                                     tr("ade.runTestPane.state.passed"),
-                                    tr("ade.runTestPane.counts", 2, 0, 0)),
+                                    tr("ade.runTestPane.counts", 2, 0, 0))),
                     pane.summaryText());
             AdeRunTestPane.Row selected = pane.list().getSelectionModel().getSelectedItem();
             assertNotNull(selected, "a refresh keeps the selected test");
@@ -1065,7 +1405,8 @@ class AdeFolderPanesFxTest {
         FxTestSupport.runOnFx(() -> {
             assertEquals(1, pane.rows().size(), "only the files the chat touched");
             assertEquals(a, pane.rows().getFirst().file());
-            assertEquals(tr("ade.problemsPane.summary", 0, 1, 0, 1), pane.summaryText());
+            // No language server runs here (tests): the problems' own source says who found them (W25).
+            assertEquals(tr("ade.problemsPane.summaryBy", 0, 1, 0, 1, "test"), pane.summaryText());
             assertEquals(
                     tr("ade.problemsPane.row", tr("ade.problemsPane.severity.warning"), "A.java", 3, "unused x"),
                     pane.spoken(pane.rows().getFirst()),
@@ -1162,8 +1503,69 @@ class AdeFolderPanesFxTest {
             // list that said "No problems." again. One sentence now.
             chat.add(edit(one.resolve("A.java")));
             pane.refresh();
-            assertEquals(tr("ade.problemsPane.clean", 1), pane.summaryText());
+            // ADE UI/UX review 2026-12-11, W25: with no language server for the file, "No problems" read as a clean
+            // bill when nothing had looked. It says so now; with one, it names who checked.
+            assertEquals(tr("ade.problemsPane.unchecked", 1), pane.summaryText());
             assertEquals("", ((javafx.scene.control.Label) pane.list().getPlaceholder()).getText());
+            assertFalse(pane.list().isVisible() || pane.list().isManaged(), "V9: no problem, no empty list");
+            assertFalse(pane.askButton().isVisible(), "nothing to ask about");
+            pane.servers(services -> List.of("Eclipse JDT", "SonarLint"));
+            pane.refresh();
+            assertEquals(tr("ade.problemsPane.cleanBy", 1, "Eclipse JDT, SonarLint"), pane.summaryText());
+        });
+    }
+
+    /** W25: who checked the files is the servers that run, else the sources the problems name, else nobody. */
+    @Test
+    void whoCheckedIsTheRunningServersElseTheProblemsSources() {
+        Path a = one.resolve("A.java");
+        List<AdeProblemsPane.Row> rows = List.of(
+                new AdeProblemsPane.Row(a, diagnostic(0, LspDiagnostic.Severity.ERROR, "x")),
+                new AdeProblemsPane.Row(a, new LspDiagnostic(1, 0, 1, 1, LspDiagnostic.Severity.ERROR, "y", "", " ")),
+                new AdeProblemsPane.Row(a, diagnostic(2, LspDiagnostic.Severity.ERROR, "z")));
+        assertEquals("test", AdeProblemsPane.checkedBy(List.of(), rows), "each source once, blanks left out");
+        assertEquals("jdtls", AdeProblemsPane.checkedBy(List.of("jdtls"), rows), "the servers running say it");
+        assertEquals("", AdeProblemsPane.checkedBy(List.of(), List.of()));
+        assertEquals(List.of(), AdeProblemsPane.serversOf(host.services(one)), "no language server started");
+    }
+
+    /**
+     * ADE UI/UX review 2026-12-11, W24: Ask the Agent on a problem drafts a prompt with its severity, file, line and
+     * message for the session's composer; nothing is sent, and with no session nothing is drafted.
+     */
+    @Test
+    void askTheAgentDraftsAProblemsPromptWithItsFileAndLine() throws Exception {
+        Path a = Files.createDirectories(one.resolve("src")).resolve("A.java");
+        Files.writeString(a, "class A {}\n");
+        TranscriptModel chat = new TranscriptModel();
+        chat.add(edit(a));
+        ProjectServices services = host.services(one);
+        services.diagnostics().accept(a, List.of(diagnostic(6, LspDiagnostic.Severity.ERROR, "cannot find x")));
+        List<String> drafted = new ArrayList<>();
+        AdePanes panes = FxTestSupport.callOnFx(() -> {
+            AdePanes p = panes();
+            p.setAskAgent(drafted::add);
+            p.follow(chat, one);
+            p.show("problems");
+            return p;
+        });
+        FxTestSupport.runOnFx(() -> {
+            AdeProblemsPane pane = (AdeProblemsPane) Objects.requireNonNull(panes.pane("problems"));
+            assertTrue(pane.list().isVisible() && pane.askButton().isVisible());
+            com.editora.command.CommandRegistry registry = new com.editora.command.CommandRegistry();
+            panes.register(registry);
+            registry.run(AdePanes.ASK_AGENT); // nothing selected: the first problem
+            assertEquals(
+                    List.of(AdeAskAgent.problem(
+                            tr("ade.problemsPane.severity.error"), "src/A.java", 7, "cannot find x", "test")),
+                    drafted);
+            assertTrue(drafted.getFirst().contains("src/A.java:7")
+                    && drafted.getFirst().contains("cannot find x"));
+            pane.askButton().fire();
+            assertEquals(2, drafted.size(), "the button under the list does the same");
+            panes.follow((TranscriptModel) null, one);
+            pane.askAgent();
+            assertEquals(2, drafted.size(), "no session: nothing drafted");
         });
     }
 
@@ -1252,7 +1654,8 @@ class AdeFolderPanesFxTest {
                                     .toExternalForm(),
                             AdeFilesPane.class
                                     .getResource("/com/editora/styles/app.css")
-                                    .toExternalForm());
+                                    .toExternalForm(),
+                            AdeFilesPane.class.getResource(AdeChrome.ADE_CSS).toExternalForm());
             stage.setScene(scene);
             stage.show();
             stages.add(stage);
@@ -1298,14 +1701,6 @@ class AdeFolderPanesFxTest {
             assertEquals(tr("ade.terminalPane.preview"), terminal.placeholderText());
             panes.followChat(null);
             assertEquals(tr("ade.folderPane.noSession"), terminal.placeholderText(), "no chat: no session is open");
-
-            panes.show("tasks");
-            AdeTasksPane tasks = (AdeTasksPane) Objects.requireNonNull(panes.pane("tasks"));
-            assertEquals(tr("ade.pane.noSession"), tasks.placeholderText());
-            panes.followChat(new AdePane.Context(chat, one, null, record));
-            assertEquals(tr("ade.pane.unopened"), tasks.placeholderText());
-            panes.followChat(new AdePane.Context(chat, one, null, null));
-            assertEquals(tr("ade.tasksPane.empty"), tasks.placeholderText(), "a chat with a session: its lists");
 
             // The Plan pane says the same of a preview, not that no session is open while the chat shows (U14).
             panes.followChat(null);

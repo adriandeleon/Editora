@@ -907,6 +907,29 @@ public final class GitHubService {
         return call(lookups, false, branchChecksCall, cancel -> cli.branchChecks(calls(dir, cancel)), onResult);
     }
 
+    /**
+     * One Auto-fix poll of pull request {@code number} in {@code dir} ({@link ForgeCli#prWatch}), answered on the FX
+     * thread. A background call like {@link #branchChecks}: on the lookup lane, not counted, not written to the
+     * transcript. Unlike it, a newer poll does not cancel an older one, since each watched pull request polls on its
+     * own. On GitHub's primary rate limit the answer carries the reset time ({@link ForgeCli#rateLimitReset}), read
+     * in the same task.
+     */
+    public ProcessRunner.Cancellation prWatch(
+            Path dir, @Nullable String prUrl, int number, PrWatchMemo memo, Consumer<PrWatchAnswer> onResult) {
+        return call(
+                lookups,
+                false,
+                null,
+                cancel -> {
+                    ForgeCli.Calls c = calls(dir, cancel);
+                    PrWatchAnswer a = cli.prWatch(c, prUrl, number, memo);
+                    return a.outcome() == PrWatchAnswer.Outcome.PRIMARY_LIMIT
+                            ? a.withReset(cli.rateLimitReset(c, prUrl))
+                            : a;
+                },
+                onResult);
+    }
+
     // --- issues ----------------------------------------------------------------------------------
 
     /** Result of an issue list. */

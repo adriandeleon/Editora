@@ -89,9 +89,8 @@ import javafx.stage.Window;
 import javafx.stage.WindowEvent;
 import javafx.util.Duration;
 
+import com.editora.base.PathDisplay;
 import com.editora.command.KeyDispatcher;
-import com.editora.config.PathDisplay;
-import com.editora.config.PathKeys;
 import com.editora.config.PersonalNote;
 import com.editora.config.WorkspaceState;
 import com.editora.coverage.CoverageReport;
@@ -102,12 +101,14 @@ import com.editora.editor.RowReasons;
 import com.editora.editor.UiZoom;
 import com.editora.editor.notes.NoteDraft;
 import com.editora.editor.notes.PersonalNoteTooltip;
+import com.editora.fold.FoldRegions;
 import com.editora.git.BlameParser;
 import com.editora.git.GitChanges;
 import com.editora.git.GitFileStatus;
 import com.editora.git.GitService;
 import com.editora.git.LineHistory;
 import com.editora.index.SymbolIndex;
+import com.editora.io.PathKeys;
 import com.editora.io.Trash;
 import com.editora.io.WatchServices;
 import com.editora.lsp.JavaProjectSettings;
@@ -127,7 +128,6 @@ import com.editora.search.SearchService;
 import com.editora.template.NewFileCatalog;
 import com.editora.template.NewFileType;
 import com.editora.text.EncryptedNames;
-import com.editora.text.FoldRegions;
 import com.editora.text.LspDiagnostic;
 import com.editora.todo.TodoService;
 import com.editora.vfs.Vfs;
@@ -2755,7 +2755,7 @@ public class ProjectPanel extends VBox implements ToolWindowContent {
         styleOnlyDirs = Set.copyOf(style);
         watchKeys.entrySet().removeIf(entry -> {
             if (!desired.contains(entry.getValue())) {
-                entry.getKey().cancel();
+                cancelWatch(entry.getKey());
                 return true;
             }
             return false;
@@ -2791,12 +2791,26 @@ public class ProjectPanel extends VBox implements ToolWindowContent {
         try {
             watchWork.execute(() -> {
                 for (WatchKey key : watchKeys.keySet()) {
-                    key.cancel();
+                    cancelWatch(key);
                 }
                 watchKeys.clear();
             });
         } catch (RejectedExecutionException disposedMeanwhile) {
             watchKeys.clear();
+        }
+    }
+
+    /**
+     * Cancels {@code key}. A key whose service {@link #dispose} is closing meanwhile throws {@link
+     * ClosedWatchServiceException} from {@code cancel()} (the JDK's poller answers every request with it once it shuts
+     * down), which reached the uncaught-exception handler on the watch worker; the service's close cancels the key
+     * anyway.
+     */
+    static void cancelWatch(WatchKey key) {
+        try {
+            key.cancel();
+        } catch (ClosedWatchServiceException closing) {
+            // the service is closing: its keys go with it
         }
     }
 

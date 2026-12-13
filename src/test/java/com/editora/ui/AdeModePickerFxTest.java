@@ -5,6 +5,9 @@ import java.nio.file.Path;
 import java.util.List;
 import java.util.Optional;
 import java.util.concurrent.Callable;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicLong;
 
 import javafx.scene.control.MenuItem;
@@ -13,7 +16,7 @@ import javafx.scene.control.Tooltip;
 import com.editora.ade.AdeController;
 import com.editora.agent.AcpAgentRegistry;
 import com.editora.agent.FakeAcpAgent;
-import com.editora.session.SessionCatalog;
+import com.editora.session.SessionCatalogs;
 import com.editora.session.SessionRecord;
 import com.editora.session.TranscriptEvent;
 import com.editora.session.TranscriptModel;
@@ -130,9 +133,7 @@ class AdeModePickerFxTest {
     }
 
     private static SessionRecord recordOf(AdeSessions sessions, String id) {
-        SessionCatalog catalog = sessions.catalog();
-        assertNotNull(catalog);
-        return catalog.find(id).orElseThrow();
+        return ListedChats.recordOf(sessions, id);
     }
 
     private static void awaitDone(AdeSessions sessions, String id) throws InterruptedException {
@@ -180,6 +181,45 @@ class AdeModePickerFxTest {
 
     private boolean echoed(String text) {
         return fx.ade().messages().stream().anyMatch(m -> m.text().equals(text));
+    }
+
+    /**
+     * CI run 48844978450, shard 3: this class's first-turn wait read the new chat's record before the catalog listed it
+     * (the catalog adds it on its own thread) and failed with "No value present" instead of looking again. With the
+     * catalog held, the read must wait, not fail: the reader is seen parked, not ended, then gets the record.
+     */
+    @Test
+    void aChatTheCatalogListsLateIsWaitedForNotFailedOn() throws Exception {
+        AdeSessions sessions = openAde("ok");
+        CountDownLatch release = new CountDownLatch(1);
+        SessionCatalogs.of(fx.shared).run(c -> {
+            try {
+                release.await(); // the catalog's queue waits here: the new chat's add comes after
+            } catch (InterruptedException e) {
+                Thread.currentThread().interrupt();
+            }
+        });
+        try {
+            String id = start(sessions, request(project, "hi #echo", null, null));
+            assertTrue(sessions.catalog().find(id).isEmpty(), "held: the catalog has not listed the shown chat");
+            CompletableFuture<SessionRecord> read = new CompletableFuture<>();
+            Thread reader = Thread.ofPlatform().name("listed-chat-reader").start(() -> {
+                try {
+                    read.complete(recordOf(sessions, id));
+                } catch (Throwable t) {
+                    read.completeExceptionally(t);
+                }
+            });
+            Await.until(
+                    () -> reader.getState() == Thread.State.TIMED_WAITING || read.isDone(),
+                    "the reader to wait for the listing");
+            assertFalse(read.isDone(), "the read gave up on a chat the catalog had not listed yet: " + read);
+            release.countDown();
+            assertEquals(id, read.get(30, TimeUnit.SECONDS).id());
+            awaitDone(sessions, id);
+        } finally {
+            release.countDown();
+        }
     }
 
     @Test
@@ -485,6 +525,52 @@ class AdeModePickerFxTest {
         });
         FxTestSupport.runOnFx(
                 () -> assertEquals("Code", modeOf(again.composer()).name()));
+    }
+
+    /**
+     * ADE re-check 2026-12-11: a chat shown read-only from its log, before it is opened (often the first chat a window
+     * shows), had no model or mode chip; the composer showed only the agent's name, Attach files and Send. The chips
+     * show the model and mode the chat starts with, and a pick there is what a prompt resumes it with.
+     */
+    @Test
+    void aChatShownFromItsLogShowsItsModelAndModeAndAPickThereAppliesAsItResumes() throws Exception {
+        AdeSessions sessions = openAde("plan");
+        String id = start(sessions, request(project, "one", "m2", "code"));
+        awaitDone(sessions, id);
+        FxTestSupport.runOnFx(() -> fx.ade().close());
+        Await.until(() -> onFx(() -> fx.ade() == null), "the window closed");
+
+        AdeSessions again = showAde();
+        SessionRecord kept = recordOf(again, id);
+        FxTestSupport.runOnFx(() -> {
+            again.show(kept);
+            assertEquals(null, again.chat(id), "shown from its log: no agent runs for it");
+            AdeComposer composer = again.composer();
+            assertTrue(composer.modeChip().isVisible(), "the mode chip shows");
+            assertTrue(composer.modelChip().isVisible(), "the model chip shows");
+            AdeAgentChoices.State mode = modeOf(composer);
+            assertEquals("Code", mode.name(), "the chat's own mode, by the name its agent gave it");
+            assertTrue(mode.enabled());
+            assertTrue(mode.later(), "a pick waits for the agent to start");
+            assertEquals("Model Two", modelOf(composer).name());
+            assertFalse(composer.effortChip().isVisible(), "an effort level only while an agent runs");
+
+            pickRow(composer.modeChip(), "Ask");
+            assertEquals("Ask", modeOf(composer).name(), "the chip follows the pick");
+            assertTrue(echoed(tr("ade.choice.mode.later", "Ask")));
+        });
+        Await.until(() -> "ask".equals(recordOf(again, id).mode()), "the pick is in the record");
+        assertEquals("m2", recordOf(again, id).model(), "the model stays");
+
+        FxTestSupport.runOnFx(() -> {
+            again.composer().setText("two");
+            again.composer().submit(); // a prompt to a chat shown from its log resumes it
+        });
+        Await.until(
+                () -> onFx(() -> again.chat(id) != null
+                        && replies(again.chat(id).transcript()).contains("MODE[ask] PROMPT[[two]]")),
+                "the resumed agent runs the prompt in the mode picked on the preview");
+        FxTestSupport.runOnFx(() -> assertEquals("Ask", modeOf(again.composer()).name()));
     }
 
     @Test

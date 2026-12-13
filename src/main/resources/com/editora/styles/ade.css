@@ -1,0 +1,1250 @@
+/* Editora ADE window (docs/ade-ui-design.md, "Visual system"): every rule for the ADE's own regions, moved out of
+   app.css. The ADE scene (AdeController) and every dialog (Dialogs.styled) load it after app.css, so the state
+   tokens app.css defines on .root (-state-*, -state-key) and the theme's -color-* tokens resolve here as there.
+   Only looked-up colours: no hex literal (AdeCssTest holds that), so every bundled theme draws the ADE.
+
+   The visual system (P1 of docs/ade-redesign-proposals-2026-12-12.md), which AdeCssTest pins:
+   - One surface per region. Regions part by tone, never by a border: the frame (-ade-frame, the theme's subtle
+     ground: Porcelain in Editora Light) carries the header, the sessions sidebar, the pane stripe, the status bar
+     and the gutters between columns; the paper (-ade-paper, the default ground) carries the transcript and the side
+     pane. Nothing inside a region draws a second box: lists and trees have no border of their own.
+   - Spacing on a 4/8 px grid, 2 px as the half step of a dense row.
+   - Four type sizes: 12 px meta, 13.5 px UI (the window's own size), 14.5 px transcript body, 15 px titles. They are
+     pixels in this sheet, and UiZoom scales every length of it, so they follow the UI zoom.
+   - Radii 8 px; 4 px only for a key cap; pills 1em.
+   - The accent (Caret) marks the one main action and live work; periwinkle (-state-key) is for keys alone. */
+/* -ade-paper and -ade-frame are defined on .root in app.css, beside the other -ade- tokens. */
+.ade-window { -fx-font-size: 13.5px; }
+
+/* The ADE Preview pane's console strip: errors and failed requests in the semantic red, so they track the theme. */
+.ade-preview-console-list .list-cell.ade-preview-console-error,
+.ade-preview-console-list .list-cell.ade-preview-console-failed-request {
+    -fx-text-fill: -state-red;
+}
+.ade-preview-console-list .list-cell.ade-preview-console-error:selected,
+.ade-preview-console-list .list-cell.ade-preview-console-failed-request:selected {
+    -fx-text-fill: -color-fg-emphasis;
+}
+/* The ADE's prompt card sits 4 px low (its translate); its row goes with it. */
+.ade-transcript .ade-prompt-entry > .chat-message-bar { -fx-translate-y: 4; }
+.agent-panel .ade-subagent-row {
+    -fx-padding: 0 0 0 8;
+    -fx-border-color: transparent transparent transparent -color-border-default;
+    -fx-border-width: 0 0 0 2;
+    -fx-border-insets: 0 0 0 12;
+}
+.agent-panel .ade-subagent-text { -fx-padding: 0 8 8 24; -fx-text-fill: -color-fg-default; }
+.ade-composer .agent-suggestions {
+    -fx-border-color: -color-border-default;
+    -fx-border-radius: 8;
+    -fx-background-radius: 8;
+}
+.ade-composer .agent-suggestion-title { -fx-text-fill: -color-fg-default; }
+.ade-composer .agent-suggestion-detail { -fx-text-fill: -color-fg-muted; -fx-font-size: 12px; }
+.ade-composer .agent-suggestions .list-cell:selected { -fx-background-color: -color-accent-subtle; }
+/* ADE window transcript (AdeTranscript): a reading column in a virtual flow. It carries .agent-panel too, so the
+   cells it shares with the AI Agent panel (tool, permission and turn-summary cards) keep the rules above; these
+   rules are what the ADE draws its own way, after Claude Code Desktop: the prompt as a card on the right, compact
+   tool rows, the wrap-up card, the pinned task list and the working row. */
+.ade-transcript { -fx-background-color: -ade-paper; }
+.ade-transcript-scroll,
+.ade-transcript-flow { -fx-background-color: transparent; }
+.ade-transcript .ade-entry { -fx-padding: 4 16 4 16; }
+.ade-transcript .ade-prompt {
+    -fx-background-color: -ade-frame;
+    -fx-border-color: transparent;
+    -fx-font-size: 14.5px;
+    -fx-background-radius: 8;
+    -fx-border-radius: 8;
+    -fx-padding: 8 12 8 12;
+    -fx-translate-y: 4;
+}
+/* A prompt that Rewind to here took back: muted, with its chip ("↶ Rewound") saying so in words as well. */
+.ade-transcript .ade-prompt.ade-rewound { -fx-border-style: segments(4, 3); -fx-opacity: 0.75; }
+.ade-transcript .ade-prompt.ade-rewound .agent-user-text { -fx-text-fill: -color-fg-muted; }
+.ade-transcript .ade-rewound-chip { -fx-text-fill: -color-fg-muted; -fx-font-size: 12px; }
+.ade-transcript .ade-reply .markdown-preview-wrap { -fx-padding: 4 2 4 2; -fx-background-color: transparent; -fx-font-size: 14.5px; }
+.ade-transcript .ade-reply .markdown-preview { -fx-padding: 0; -fx-spacing: 8; -fx-background-color: transparent; }
+.ade-transcript .ade-reply-plain { -fx-text-fill: -color-fg-default; -fx-padding: 4 2 4 2; -fx-font-size: 14.5px; }
+/* Find in the transcript: the entry holding the match found (ADE review 2026-12-10, U16). */
+.ade-transcript .ade-find-hit { -fx-background-color: -color-accent-subtle; -fx-background-radius: 8; }
+/* A closed chat read from its log: the line with its title and Open over the transcript (U17). */
+.ade-past-header { -fx-background-color: -ade-frame; }
+.ade-past-title { -fx-font-weight: bold; }
+.ade-transcript .ade-tool {
+    -fx-background-color: transparent;
+    -fx-border-color: transparent transparent transparent -color-border-muted;
+    -fx-border-width: 0 0 0 2;
+    -fx-border-radius: 0;
+    -fx-padding: 0 4 0 8;
+}
+.ade-transcript .ade-tool:hover { -fx-background-color: -color-bg-subtle; }
+.ade-transcript .ade-line { -fx-text-fill: -color-fg-muted; }
+.ade-transcript .ade-tool-line { -fx-padding: 0 0 0 8; }
+.ade-transcript .ade-empty-title { -fx-font-size: 15px; -fx-font-weight: bold; -fx-text-fill: -color-fg-default; }
+.ade-transcript .ade-empty-lead { -fx-text-fill: -color-fg-muted; -fx-text-alignment: center; }
+/* The turn's two cards. The task list is pinned over the transcript: the live plan, or a plan waiting for approval.
+   The recap sits in the last turn's footer once the turn is over: a question and its buttons. Accent while a
+   turn works or waits; muted once it is done, since a finished turn proves nothing (ICON-18: green only says
+   verified); the danger colour when it failed. The glyph's shape says the state as well as its colour (ACC-05). */
+.ade-transcript .ade-box { -fx-padding: 8 16 8 16; }
+.ade-transcript .ade-task-card {
+    -fx-background-color: -ade-frame;
+}
+.ade-transcript .ade-box-ask { -fx-padding: 2 0 0 20; }
+.ade-transcript .ade-box-title { -fx-font-weight: bold; -fx-text-fill: -color-fg-default; }
+.ade-transcript .ade-box-glyph { -fx-font-weight: bold; -fx-text-fill: -state-accent; }
+.ade-transcript .ade-box:complete .ade-box-title { -fx-text-fill: -color-fg-muted; -fx-font-weight: normal; }
+.ade-transcript .ade-box:complete .ade-box-glyph { -fx-text-fill: -color-fg-muted; }
+.ade-transcript .ade-box:failed .ade-box-glyph,
+.ade-transcript .ade-box:failed .ade-box-title { -fx-text-fill: -state-red; }
+.ade-transcript .ade-box-head:focused { -fx-background-color: -color-bg-default; -fx-background-radius: 8; }
+.ade-transcript .ade-box-question { -fx-font-weight: bold; -fx-text-fill: -color-fg-default; }
+.ade-transcript .ade-box-rows { -fx-padding: 0 0 0 20; }
+.ade-transcript .ade-box-files { -fx-padding: 0 0 0 20; }
+.ade-transcript .ade-box-actions { -fx-padding: 2 0 0 20; }
+.ade-transcript .ade-box-why { -fx-text-fill: -color-fg-muted; }
+/* A recap button the agent offered that Editora will not run: shown as text, never as a button. */
+.ade-transcript .ade-box-offered { -fx-text-fill: -color-fg-muted; -fx-padding: 0 4 0 4; }
+/* A recap action that cannot act now (gap G3): drawn as a disabled button, but still one, so its tooltip says why. */
+.ade-transcript .ade-box-ask .button:blocked { -fx-opacity: 0.45; }
+/* Commit…'s question: the first line's length, warned past 72 characters. */
+.ade-commit-count { -fx-text-fill: -color-fg-muted; }
+.ade-commit-count:warn { -fx-text-fill: -state-amber; }
+.ade-commit-note { -fx-text-fill: -color-fg-muted; }
+/* The plan card (AdePlanCard): one card in the transcript for a plan that waits for approval, in the app's "needs
+   you" amber while it waits; once answered it stays, quiet, so the approved plan can be read again (U2). */
+.ade-transcript .ade-plan-card.ade-plan-needs-you {
+    -fx-background-color: -state-amber-bg;
+    -fx-border-color: -state-amber-emphasis;
+    -fx-background-radius: 8;
+    -fx-border-radius: 8;
+    -fx-padding: 8 12 8 12;
+}
+.ade-transcript .ade-plan-card.ade-plan-needs-you:answered {
+    -fx-background-color: -ade-frame;
+    -fx-border-color: transparent;
+}
+.ade-transcript .ade-plan-card:answered .ade-box-title { -fx-text-fill: -color-fg-muted; -fx-font-weight: normal; }
+.ade-transcript .ade-plan-card:answered .ade-box-glyph { -fx-text-fill: -color-fg-muted; }
+.ade-transcript .ade-plan-card .markdown-preview-wrap,
+.ade-transcript .ade-plan-card .markdown-preview { -fx-padding: 0; -fx-background-color: transparent; }
+.ade-transcript .ade-plan-card-note { -fx-text-fill: -color-fg-muted; }
+.ade-transcript .ade-plan-card .ade-box-actions { -fx-padding: 2 0 0 0; }
+/* More is a menu button: sized as the small buttons beside it (.button.small does not reach it). */
+.ade-transcript .ade-plan-card .menu-button.ade-plan-more { -fx-font-size: 12px; -fx-padding: 4 8 4 8; }
+/* A side session's note in its parent's transcript (AdeSideNoteCard, docs/ade-side-sessions.md "The note"): quiet once
+   its turn ended, amber while it waits on you; the glyph's shape says the state as well (ACC-05). A failed one's glyph
+   and status use the danger colour; done stays muted, since an ended turn proves nothing (ICON-18). */
+.ade-transcript .ade-side-note {
+    -fx-background-color: -ade-frame;
+    -fx-background-radius: 8;
+    -fx-border-color: transparent;
+    -fx-border-radius: 8;
+    -fx-padding: 8 12 8 12;
+}
+.ade-transcript .ade-side-note.ade-side-note-needs-you {
+    -fx-background-color: -state-amber-bg;
+    -fx-border-color: -state-amber-emphasis;
+}
+.ade-transcript .ade-side-note-ended .ade-box-glyph { -fx-text-fill: -color-fg-muted; }
+.ade-transcript .ade-side-note-failed .ade-box-glyph,
+.ade-transcript .ade-side-note-failed .ade-side-note-status { -fx-text-fill: -state-red; }
+.ade-transcript .ade-side-note-status { -fx-text-fill: -color-fg-muted; }
+/* A side session this chat started (docs/ade-side-sessions.md, "Linked side sessions"): its state now, words led by a
+   glyph (ACC-05). Waiting on you is amber and failed red, as in the sidebar; working takes the accent; the rest the
+   muted ink. */
+.ade-transcript .ade-side-link-status { -fx-text-fill: -color-fg-muted; }
+.ade-transcript .ade-side-link-working .ade-side-link-status { -fx-text-fill: -color-accent-fg; }
+.ade-transcript .ade-side-link-needs-you .ade-side-link-status { -fx-text-fill: -state-amber; }
+.ade-transcript .ade-side-link-failed .ade-side-link-status { -fx-text-fill: -state-red; }
+.ade-transcript .ade-side-note-quote { -fx-padding: 2 0 0 20; -fx-text-fill: -color-fg-default; }
+.ade-transcript .ade-side-note-detail { -fx-padding: 0 0 0 20; -fx-text-fill: -color-fg-muted; -fx-font-family: monospace; }
+.ade-transcript .ade-side-note-actions { -fx-padding: 2 0 0 20; }
+/* A side session the agent proposed (AdeProposalCard, docs/ade-side-sessions.md "Proposals"): the side note's card,
+   its brief folded; once started, dismissed or gone it is one muted line. */
+.ade-transcript .ade-proposal .ade-proposal-more { -fx-padding: 0 0 0 20; }
+.ade-transcript .ade-proposal-ended { -fx-background-color: transparent; -fx-border-color: transparent; -fx-padding: 0; }
+.ade-transcript .ade-proposal-ended .ade-line { -fx-text-fill: -color-fg-muted; }
+/* A chapter divider (mark_chapter, docs/ade-transcript.md "Chapters"): a rule each side of its title and time. */
+.ade-transcript .ade-chapter { -fx-padding: 8 0 4 0; }
+.ade-transcript .ade-chapter .separator { -fx-opacity: 0.7; }
+.ade-transcript .ade-chapter-title { -fx-text-fill: -color-fg-muted; -fx-font-weight: bold; -fx-font-size: 12px; }
+/* Summary's "N steps" line: a run of tool calls folded; it opens on a click (docs/ade-transcript.md). */
+.ade-transcript .button.ade-steps {
+    -fx-text-fill: -color-fg-muted;
+    -fx-padding: 2 8 2 8;
+    -fx-font-size: 12px;
+}
+.ade-transcript .button.ade-steps:hover { -fx-text-fill: -color-fg-default; }
+/* The card the keyboard is on (Alt+↑ / Alt+↓, T11): its menu opens with the Menu key. */
+.ade-transcript .ade-prompt-entry:cursor > .ade-bubble-row > .ade-prompt,
+.ade-transcript .ade-tool:cursor,
+.ade-transcript .ade-reply-card:cursor > .ade-reply,
+.ade-transcript .ade-line:cursor,
+.ade-transcript .ade-failure:cursor,
+.ade-transcript .ade-plan-card:cursor {
+    -fx-border-color: -state-accent;
+    -fx-border-width: 1;
+    -fx-border-radius: 8;
+}
+.ade-transcript .ade-plan-progress { -fx-pref-height: 6; }
+.ade-transcript .ade-plan-progress > .bar { -fx-background-color: -state-accent; -fx-background-insets: 0; -fx-padding: 2; }
+/* While a turn works: the accent spinner and "Working…" under the last entry. */
+.ade-transcript .ade-busy { -fx-padding: 4 16 8 16; }
+.ade-transcript .ade-busy-text { -fx-text-fill: -color-fg-muted; }
+.ade-transcript .ade-busy-spinner > .spinner { -fx-background-color: transparent; }
+.ade-transcript .ade-busy-spinner > .spinner > .segment { -fx-background-color: -state-accent; }
+/* While a permission or a plan waits (C9): the working row says "Waiting on you" in the amber of a card that waits. */
+.ade-transcript .ade-busy:needs-you .ade-busy-text { -fx-text-fill: -state-amber-emphasis; }
+/* "↓ Latest" over the transcript's bottom right while the user reads further up and more arrived (C2); amber,
+   "↓ Waiting on you", while a permission or a plan waits. */
+.ade-transcript .ade-latest {
+    -fx-background-radius: 1em;
+    -fx-border-radius: 1em;
+}
+.ade-transcript .ade-latest:needs-you {
+    -fx-background-color: -state-amber-bg;
+    -fx-border-color: -state-amber-emphasis;
+    -fx-text-fill: -color-fg-default;
+}
+/* The first line while the oldest entries are no longer shown (C11). */
+.ade-transcript .ade-earlier { -fx-padding: 4 16 8 16; -fx-font-style: italic; }
+/* A needs-you note whose side session went on (C29): no longer amber. */
+.ade-transcript .ade-side-note.ade-side-note-answered .ade-side-note-status { -fx-text-fill: -color-fg-muted; }
+/* A long prompt, plan, subagent message or report, folded (C1, C13, C26): its show or fold link under it. */
+.ade-transcript .ade-fold-link { -fx-padding: 2 0 0 0; }
+/* An ended subagent's report, the last row of its open card (C3), and its messages rendered as Markdown (C13). */
+.ade-transcript .ade-subagent-report { -fx-padding: 4 8 8 24; }
+.ade-transcript .ade-subagent-report-head { -fx-font-weight: bold; }
+.ade-transcript .ade-subagent-markdown { -fx-padding: 0 8 0 0; }
+/* ---- The ADE window (docs/ade-launch.md, docs/ade-ui-design.md): the M3 skeleton. State tokens only (ICON-07). ---- */
+.ade-header {
+    -fx-background-color: -ade-frame;
+    -fx-padding: 4 8 4 12;
+}
+.ade-window .window-header { -fx-background-color: -ade-frame; }
+.ade-title {
+    -fx-font-weight: bold;
+    -fx-font-size: 15px;
+}
+/* "⚠ 2 waiting": the sessions waiting on you, in the header; runs Go to Next Waiting (ADE UI/UX review, W5). */
+.button.ade-needs-you-pill {
+    -fx-background-color: transparent;
+    -fx-border-color: -state-amber;
+    -fx-border-radius: 8;
+    -fx-background-radius: 8;
+    -fx-padding: 2 8 2 8;
+    -fx-text-fill: -state-amber;
+    -fx-cursor: hand;
+}
+.button.ade-needs-you-pill:hover { -fx-background-color: -color-bg-subtle; }
+.ade-sidebar { -fx-background-color: -ade-frame; }
+.ade-side-pane { -fx-background-color: -ade-paper; }
+.ade-column-title {
+    -fx-font-weight: bold;
+    -fx-font-size: 15px;
+}
+.ade-placeholder {
+    -fx-text-fill: -color-fg-muted;
+}
+.ade-status-bar {
+    -fx-background-color: -ade-frame;
+    -fx-padding: 4 12 4 12;
+}
+.ade-status-bar .ade-echo { -fx-font-size: 12px; }
+/* The columns' split: the frame shows between the papers as a 4 px gutter, with no grip drawn on it (the pointer still
+   turns into the resize arrows over it). */
+.ade-columns,
+.ade-split-pane {
+    -fx-background-color: -ade-frame;
+    -fx-background-insets: 0;
+    -fx-border-width: 0;
+    -fx-padding: 0;
+}
+.ade-columns > .split-pane-divider,
+.ade-split-pane > .split-pane-divider {
+    -fx-background-color: -ade-frame;
+    -fx-border-width: 0;
+    -fx-padding: 0 2 0 2;
+}
+.ade-columns > .split-pane-divider > .horizontal-grabber,
+.ade-columns > .split-pane-divider > .vertical-grabber,
+.ade-split-pane > .split-pane-divider > .horizontal-grabber,
+.ade-split-pane > .split-pane-divider > .vertical-grabber { -fx-background-color: transparent; }
+/* While it is dragged the gutter takes the accent's tint, so the hand sees what it holds. */
+.ade-columns > .split-pane-divider:pressed,
+.ade-split-pane > .split-pane-divider:pressed { -fx-background-color: -color-accent-muted; }
+/* The pane stripe on the frame, no edge line: the tone parts it from the paper beside it. */
+.tool-stripe.ade-pane-stripe { -fx-background-color: -ade-frame; -fx-border-width: 0; -fx-padding: 8 4 8 4; }
+.ade-pane-stripe .ade-pane-button { -fx-background-radius: 8; }
+/* The sessions sidebar, the middle column and the composer (docs/ade-sessions.md). */
+/* The list is the sidebar's own ground: no border, no ground of its own (one surface per region). */
+.ade-sessions {
+    -fx-background-color: transparent;
+    -fx-background-insets: 0;
+    -fx-padding: 0;
+    -fx-border-width: 0;
+}
+.ade-sessions .list-cell { -fx-background-color: transparent; -fx-padding: 4 8 4 8; -fx-background-radius: 8; }
+.ade-sessions .list-cell:filled:selected { -fx-background-color: -state-sel; }
+/* From the keyboard the focused row is outlined: the selection alone does not say the list has focus (smoke F1). */
+.ade-sessions:focus-visible .list-cell:focused {
+    -fx-border-color: -focus-ring;
+    -fx-border-width: 1;
+    -fx-border-radius: 8;
+}
+.ade-sessions .ade-session-group-cell { -fx-padding: 12 8 2 8; }
+.ade-session-group { -fx-font-weight: bold; -fx-text-fill: -color-fg-muted; -fx-font-size: 12px; }
+/* A project's or a folder's heading (docs/ade-projects.md): a chevron that folds it, its name, its count, and a +
+   shown on hover or focus; under All projects the headings step in. */
+.ade-sessions .ade-session-heading-cell { -fx-padding: 8 8 2 2; }
+.ade-sessions .ade-session-heading-cell.ade-session-nested { -fx-padding: 2 8 2 16; }
+.ade-group-heading { -fx-alignment: center-left; -fx-spacing: 4; }
+.ade-group-chevron, .ade-group-new { -fx-padding: 0 4 0 4; -fx-text-fill: -color-fg-muted; }
+.ade-group-name { -fx-font-weight: bold; -fx-text-fill: -color-fg-default; }
+.ade-group-count { -fx-text-fill: -color-fg-muted; -fx-font-size: 12px; }
+.ade-group-add-project { -fx-font-size: 12px; }
+.ade-session-place { -fx-text-fill: -color-fg-muted; -fx-font-size: 12px; }
+/* Side sessions (docs/ade-side-sessions.md, "The sidebar"): one indent under the chat that heads their family, whose
+   row has a chevron that folds them and a "⑂ N" badge; a top chat shown only for a matching side session is muted. */
+.ade-sessions .list-cell.ade-session-child { -fx-padding: 4 8 4 24; }
+.ade-family-chevron { -fx-padding: 0 2 0 0; }
+.ade-family-badge { -fx-text-fill: -color-fg-muted; -fx-font-size: 12px; }
+.ade-session-muted .ade-session-title, .ade-session-muted .ade-session-detail { -fx-opacity: 0.6; }
+.ade-session-title { -fx-text-fill: -color-fg-default; }
+.ade-session-title.ade-session-unread { -fx-font-weight: bold; }
+.ade-session-detail { -fx-text-fill: -color-fg-muted; -fx-font-size: 12px; }
+/* A session marked done (G11): a ✓ before its title, the title and second line dimmed; the trailing marks stay. */
+.ade-session-done .ade-session-title, .ade-session-done .ade-session-detail { -fx-opacity: 0.55; }
+.ade-session-done-mark { -fx-text-fill: -color-fg-muted; -fx-font-size: 12px; }
+/* The filter row's Hide done switch (G11), a small ✓ toggle after the filter box. */
+.ade-hide-done { -fx-padding: 4 8 4 8; -fx-background-radius: 8; -fx-text-fill: -color-fg-muted; }
+.ade-hide-done:selected { -fx-background-color: -state-sel; -fx-text-fill: -color-accent-fg; }
+/* The Active / Archived switch at the top of the sidebar (ADE UI/UX review 2026-12-11, W9): two text segments, the one
+   listed washed in the selection tint, as the review scope switch's. */
+.ade-sessions-view {
+    -fx-padding: 4 8 4 8;
+    -fx-background-radius: 8;
+    -fx-font-size: 12px;
+    -fx-font-weight: bold;
+    -fx-text-fill: -color-fg-muted;
+}
+.ade-sessions-view:hover { -fx-text-fill: -color-fg-default; }
+.ade-sessions-view:selected { -fx-background-color: -state-sel; -fx-text-fill: -color-accent-fg; }
+/* A row's Go to Session digit, shown while its modifiers are held (W13): a small key cap before the title. */
+.ade-session-digit {
+    -fx-padding: 0 4 0 4;
+    -fx-background-color: -color-bg-subtle;
+    -fx-background-radius: 4;
+    -fx-border-color: -color-border-default;
+    -fx-border-radius: 4;
+    -fx-font-size: 12px;
+    -fx-font-weight: bold;
+    -fx-text-fill: -color-fg-default;
+}
+.ade-row-indicators { -fx-alignment: center-right; }
+.ade-sessions .ade-row-pr, .ade-sessions .ade-row-more {
+    -fx-padding: 0 0.1em 0 0.1em;
+    -fx-background-color: transparent;
+    -fx-background-insets: 0;
+}
+.ade-sessions .ade-row-more { -fx-text-fill: -color-fg-muted; -fx-font-weight: bold; }
+.ade-sessions .ade-row-more:hover { -fx-text-fill: -color-fg-default; }
+.ade-pr-icon {
+    -fx-fill: transparent;
+    -fx-stroke: -color-fg-muted;
+    -fx-stroke-width: 1.5;
+    -fx-stroke-line-cap: round;
+    -fx-stroke-line-join: round;
+}
+.ade-pr-icon.ade-pr-open { -fx-stroke: -ade-pr-open; }
+.ade-pr-icon.ade-pr-merged { -fx-stroke: -ade-pr-merged; }
+.ade-pr-icon.ade-pr-closed { -fx-stroke: -ade-pr-closed; }
+.ade-pr-icon.ade-pr-draft { -fx-stroke: -ade-pr-draft; }
+.ade-pr-icon.ade-pr-unknown { -fx-stroke: -ade-pr-draft; -fx-stroke-dash-array: 2 2; }
+.ade-pr-icon.ade-pr-none { -fx-stroke: -color-fg-muted; }
+.ade-pr-ready-badge {
+    -fx-background-color: -state-violet;
+    -fx-background-radius: 1em;
+    -fx-text-fill: -color-bg-default;
+    -fx-font-size: 0.55em;
+    -fx-font-weight: bold;
+    -fx-padding: 0 0.2em 0 0.2em;
+    -fx-translate-x: 0.35em;
+    -fx-translate-y: 0.25em;
+}
+/* Auto-fix on a row: the wrench plain while watching, in a ring while a turn runs, struck through when paused or
+   stopped (its shape as well as its colour, ACC-05). */
+.ade-autofix-badge {
+    -fx-translate-x: 0.4em;
+    -fx-translate-y: -0.3em;
+    -fx-background-color: -color-bg-default;
+    -fx-background-radius: 1em;
+    -fx-padding: 0.05em;
+}
+.ade-autofix-wrench { -fx-fill: -ade-autofix; }
+.ade-autofix-badge.ade-autofix-fixing {
+    -fx-border-color: -ade-autofix;
+    -fx-border-width: 1;
+    -fx-border-radius: 1em;
+}
+.ade-autofix-badge.ade-autofix-paused .ade-autofix-wrench,
+.ade-autofix-badge.ade-autofix-stopped .ade-autofix-wrench { -fx-fill: -color-fg-muted; }
+.ade-autofix-slash { -fx-stroke: -color-fg-default; -fx-stroke-width: 1.2; }
+/* Auto-fix's card in the transcript: the prompt it sent, under what it was about; and the turn's result. */
+.ade-prompt.ade-autofix-card { -fx-border-color: transparent transparent transparent -ade-autofix; -fx-border-width: 0 0 0 2; }
+.ade-autofix-result { -fx-text-fill: -color-fg-muted; }
+.ade-autofix-result.ade-autofix-stopped { -fx-text-fill: -color-fg-default; -fx-font-weight: bold; }
+.ade-dot {
+    -fx-font-size: 0.7em;
+    -fx-font-weight: bold;
+    -fx-alignment: center;
+    -fx-padding: 0;
+    -fx-background-radius: 1em;
+    -fx-border-radius: 1em;
+    -fx-min-width: 0;
+    -fx-pref-width: 0;
+    -fx-max-width: 0;
+    -fx-min-height: 0;
+    -fx-pref-height: 0;
+    -fx-max-height: 0;
+}
+.ade-dot.ade-dot-unread, .ade-dot.ade-dot-working {
+    -fx-min-width: 0.85em;
+    -fx-pref-width: 0.85em;
+    -fx-max-width: 0.85em;
+    -fx-min-height: 0.85em;
+    -fx-pref-height: 0.85em;
+    -fx-max-height: 0.85em;
+}
+.ade-dot.ade-dot-unread { -fx-background-color: -ade-dot-unread; }
+.ade-dot.ade-dot-working { -fx-border-color: -ade-dot-working; -fx-border-width: 1.5; }
+.ade-dot.ade-dot-needs-you, .ade-dot.ade-dot-failed {
+    -fx-min-width: 1.6em;
+    -fx-pref-width: 1.6em;
+    -fx-max-width: 1.6em;
+    -fx-min-height: 1.6em;
+    -fx-pref-height: 1.6em;
+    -fx-max-height: 1.6em;
+    -fx-text-fill: -color-fg-emphasis;
+}
+.ade-dot.ade-dot-needs-you { -fx-background-color: -state-amber-emphasis; }
+.ade-dot.ade-dot-failed { -fx-background-color: -state-red-emphasis; }
+/* P6 sidebar rows (docs/ade-ui-design.md, "The sidebar's rows"): the state glyph first, then the title on up to two
+   lines and a meta line by state; Pin, Rename, Archive and "…" over the row's end under the pointer or on the
+   keyboard's row; a colour dot on each project's heading; the Active / Archived switch as a segmented control. */
+.ade-segmented {
+    -fx-background-color: -color-neutral-muted;
+    -fx-background-radius: 8;
+    -fx-padding: 2;
+}
+.ade-segmented .ade-sessions-view { -fx-font-weight: normal; -fx-background-insets: 0; }
+.ade-segmented .ade-sessions-view:selected {
+    -fx-background-color: -ade-paper;
+    -fx-text-fill: -color-fg-default;
+    -fx-font-weight: bold;
+}
+/* The glyph's slot is one title line high, so the glyph sits beside the title's first line however many it takes. */
+.ade-sessions .ade-row-indicators { -fx-min-height: 1.3em; }
+/* +N −M as Editora's Git views count them: added lines green, removed lines in the muted ink (a deletion is not a
+   failure, ICON-18; .git-count-deleted). */
+.ade-session-added { -fx-text-fill: -state-green; }
+.ade-session-removed { -fx-text-fill: -color-fg-muted; }
+/* Working: an open ring in the accent, as a spinner draws it. It does not turn: it pulses on the window's one clock (P11). */
+.ade-dot.ade-dot-working {
+    -fx-border-color: -color-accent-fg -color-accent-fg -color-accent-fg transparent;
+    -fx-border-width: 1.5;
+    -fx-min-width: 1.1em;
+    -fx-pref-width: 1.1em;
+    -fx-max-width: 1.1em;
+    -fx-min-height: 1.1em;
+    -fx-pref-height: 1.1em;
+    -fx-max-height: 1.1em;
+}
+/* Done: a muted check, not green (green means only "verified", ICON-18). Idle: a hollow dot. */
+.ade-dot.ade-dot-done {
+    -fx-font-size: 1em;
+    -fx-text-fill: -color-fg-muted;
+    -fx-min-width: 1.2em;
+    -fx-pref-width: 1.2em;
+    -fx-max-width: 1.2em;
+    -fx-min-height: 1.2em;
+    -fx-pref-height: 1.2em;
+    -fx-max-height: 1.2em;
+}
+.ade-dot.ade-dot-idle {
+    -fx-border-color: -color-fg-muted;
+    -fx-border-width: 1.2;
+    -fx-min-width: 0.6em;
+    -fx-pref-width: 0.6em;
+    -fx-max-width: 0.6em;
+    -fx-min-height: 0.6em;
+    -fx-pref-height: 0.6em;
+    -fx-max-height: 0.6em;
+}
+/* Failing checks: a red "×" badge on the pull request's icon, where ready to merge has its violet check. */
+.ade-pr-ready-badge.ade-pr-failing-badge { -fx-background-color: -state-red-emphasis; }
+/* The row actions sit on the row's own ground, so they cover the end of the title under them, not beside it. */
+.ade-row-actions { -fx-background-color: -ade-frame; -fx-background-radius: 8; -fx-padding: 0 0 0 4; }
+.ade-sessions .list-cell:filled:selected .ade-row-actions { -fx-background-color: -ade-frame, -state-sel; }
+.ade-row-actions .button.ade-icon-button {
+    -fx-padding: 2;
+    -fx-min-width: 24;
+    -fx-pref-width: 24;
+    -fx-max-width: 24;
+    -fx-min-height: 24;
+    -fx-pref-height: 24;
+    -fx-max-height: 24;
+}
+.ade-row-actions .button.ade-row-pin-on .icon-line { -fx-stroke: -color-accent-fg; }
+.ade-row-pinned .icon-line { -fx-stroke: -color-fg-muted; -fx-stroke-width: 1.2; }
+.ade-project-dot {
+    -fx-background-radius: 1em;
+    -fx-min-width: 8;
+    -fx-pref-width: 8;
+    -fx-min-height: 8;
+    -fx-pref-height: 8;
+}
+.ade-project-dot-0 { -fx-background-color: -ade-project-0; }
+.ade-project-dot-1 { -fx-background-color: -ade-project-1; }
+.ade-project-dot-2 { -fx-background-color: -ade-project-2; }
+.ade-project-dot-3 { -fx-background-color: -ade-project-3; }
+.ade-project-dot-4 { -fx-background-color: -ade-project-4; }
+.ade-project-dot-5 { -fx-background-color: -ade-project-5; }
+.ade-center { -fx-background-color: -ade-paper; }
+/* The split view (docs/ade-sessions.md): a strip over each side; the focused side's has a filled dot, a word, bold
+   text and a heavier edge, the other a hollow dot (not colour alone, ACC-05). Its split is the columns' (above). */
+.ade-side-mark {
+    -fx-padding: 0.2em 0.6em 0.2em 0.6em;
+    -fx-text-fill: -color-fg-muted;
+    -fx-border-color: transparent transparent -color-border-default transparent;
+    -fx-border-width: 0 0 1 0;
+}
+/* Where a session dragged from the sidebar would land (G11): the side, or the half of the closed split, outlined in the
+   accent over a light wash of it. Off the layout and under the pointer's events. */
+.ade-drop-target {
+    -fx-background-color: -color-accent-subtle;
+    -fx-border-color: -color-accent-emphasis;
+    -fx-border-width: 2;
+    -fx-border-radius: 8;
+    -fx-background-radius: 8;
+    -fx-opacity: 0.6;
+}
+/* Clean Up Worktrees… (G15): the footer's total, and the progress line under it. */
+.ade-cleanup-footer { -fx-text-fill: -color-fg-muted; }
+.ade-cleanup-progress { -fx-text-fill: -color-fg-default; }
+.ade-side-focused > .ade-side-mark {
+    -fx-text-fill: -color-fg-default;
+    -fx-font-weight: bold;
+    -fx-border-color: -state-accent transparent -color-border-default transparent;
+    -fx-border-width: 3 0 1 0;
+}
+/* The session header over the transcript (docs/ade-sessions.md, "The session header"): title, breadcrumb, state,
+   usage, Review and ⋯ (P9, below). */
+.ade-session-header { -fx-background-color: -ade-paper; }
+/* The side sessions in a chat's header: the parent's menu and a side session's link back (docs/ade-side-sessions.md). */
+.ade-header-side-sessions { -fx-padding: 0 4 0 4; }
+.ade-header-parent { -fx-text-fill: -color-fg-muted; -fx-padding: 0 4 0 4; }
+.ade-header-parent:hover { -fx-text-fill: -color-accent-fg; }
+/* Gone back into the base: a fact about the branch, not a pass or a find, so not green (ICON-18). */
+.ade-header-went-back { -fx-text-fill: -color-fg-muted; -fx-font-style: italic; }
+/* P9 header (docs/ade-ui-design.md, "The session header"): one row on the paper, the one place for the session. The
+   title in the title size, edited in place; the chips (the breadcrumb, the state pill) on the frame's tone, fully
+   round; Review on the frame with its count in the accent; ⋯ an icon button. Each state has its own glyph as well as
+   its colour (ACC-05): amber is "needs you", red "failed", the accent live work, the rest muted (ICON-18). */
+.ade-session-header .ade-header-title {
+    -fx-font-size: 15px;
+    -fx-font-weight: bold;
+    -fx-text-fill: -color-fg-default;
+    -fx-cursor: text;
+    -fx-padding: 2 4 2 4;
+    -fx-background-radius: 8;
+}
+.ade-session-header .ade-header-title:hover { -fx-background-color: -ade-frame; }
+.ade-session-header .ade-header-title:focused { -fx-background-color: -state-sel; }
+.ade-session-header .ade-header-title-field { -fx-font-size: 15px; -fx-font-weight: bold; }
+.menu-button.ade-header-crumb {
+    -fx-background-color: -ade-frame;
+    -fx-background-radius: 1em;
+    -fx-padding: 2 8 2 8;
+}
+.menu-button.ade-header-crumb:hover,
+.menu-button.ade-header-crumb:showing { -fx-background-color: -color-neutral-muted; }
+.menu-button.ade-header-crumb > .label { -fx-text-fill: -color-fg-muted; -fx-font-size: 12px; -fx-padding: 0; }
+.ade-header-crumb > .arrow-button,
+.ade-header-more > .arrow-button { -fx-padding: 0; }
+.ade-header-crumb > .arrow-button > .arrow,
+.ade-header-more > .arrow-button > .arrow { -fx-padding: 0; visibility: hidden; }
+.ade-state-pill {
+    -fx-background-color: -ade-frame;
+    -fx-background-radius: 1em;
+    -fx-padding: 2 8 2 8;
+}
+.ade-state-pill .ade-state-glyph,
+.ade-state-pill .ade-state-text { -fx-text-fill: -color-fg-muted; -fx-font-size: 12px; }
+.ade-state-pill.ade-state-working { -fx-background-color: -state-accent-bg; }
+.ade-state-pill.ade-state-working .ade-state-glyph,
+.ade-state-pill.ade-state-working .ade-state-text { -fx-text-fill: -state-accent; }
+.ade-state-pill.ade-state-needs-you { -fx-background-color: -state-amber-bg; }
+.ade-state-pill.ade-state-needs-you .ade-state-glyph,
+.ade-state-pill.ade-state-needs-you .ade-state-text { -fx-text-fill: -state-amber; }
+.ade-state-pill.ade-state-failed { -fx-background-color: -state-red-bg; }
+.ade-state-pill.ade-state-failed .ade-state-glyph,
+.ade-state-pill.ade-state-failed .ade-state-text { -fx-text-fill: -state-red; }
+/* The ADE's one ring (AdeUsageRing, P12): the plan's usage here in the header, the context in use on the composer's
+   bar (.ade-context-ring, no padding). A thin track and the share in the accent; amber near a limit, red at it. */
+.ade-usage-ring { -fx-padding: 4; }
+.ade-usage-ring.ade-context-ring { -fx-padding: 0; }
+.ade-usage-ring-track { -fx-fill: transparent; -fx-stroke: -color-border-default; -fx-stroke-width: 2.5; }
+.ade-usage-ring-used {
+    -fx-fill: transparent;
+    -fx-stroke: -color-accent-emphasis;
+    -fx-stroke-width: 2.5;
+    -fx-stroke-line-cap: butt;
+}
+.ade-usage-ring.plan-warn .ade-usage-ring-used,
+.ade-usage-ring.context-warn .ade-usage-ring-used { -fx-stroke: -state-amber; }
+.ade-usage-ring.plan-danger .ade-usage-ring-used,
+.ade-usage-ring.context-danger .ade-usage-ring-used { -fx-stroke: -state-red; }
+.button.ade-header-review {
+    -fx-background-color: -ade-frame;
+    -fx-background-radius: 8;
+    -fx-padding: 4 12 4 12;
+    -fx-graphic-text-gap: 8;
+}
+.button.ade-header-review:hover { -fx-background-color: -color-neutral-muted; }
+.ade-header-review-count {
+    -fx-background-color: -color-accent-emphasis;
+    -fx-text-fill: -color-fg-emphasis;
+    -fx-background-radius: 1em;
+    -fx-padding: 0 4 0 4;
+    -fx-min-width: 16;
+    -fx-alignment: center;
+    -fx-font-size: 12px;
+}
+/* The side panes (docs/ade-side-panes.md): Plan and Tasks. A task's status is a glyph of its own shape as well as a
+   colour (ACC-05); a priority is a word in a neutral pill, never a colour alone. */
+/* ADE Diff pane: the agent's changes or the branch, per file, with Keep/Undo per hunk. */
+/* The pane's lists and trees are the pane's paper: no border, no ground of their own (one surface per region). */
+.ade-diff-list,
+.ade-plan-list,
+.ade-tasks-list,
+.ade-run-list,
+.ade-problems-list,
+.ade-files-tree,
+.ade-preview-console-list,
+.ade-pr-pane .list-view { -fx-border-width: 0; }
+.ade-diff-list { -fx-background-color: transparent; -fx-background-insets: 0; -fx-padding: 0; }
+.ade-diff-list .list-cell { -fx-background-color: transparent; -fx-padding: 2 4 2 4; }
+.ade-diff-list .list-cell:filled:selected .agent-diff { -fx-border-color: -state-accent; }
+.ade-diff-list .list-cell:filled:selected .ade-diff-file { -fx-text-fill: -state-accent; }
+.ade-diff-summary { -fx-text-fill: -color-fg-muted; -fx-font-size: 12px; }
+.ade-diff-file { -fx-font-weight: bold; -fx-text-fill: -color-fg-default; }
+.ade-diff-detail { -fx-text-fill: -color-fg-muted; -fx-font-size: 12px; }
+.ade-diff-hunk-head { -fx-padding: 2 8 2 8; }
+.ade-diff-hunk-line { -fx-text-fill: -color-fg-muted; -fx-font-size: 12px; }
+.ade-diff-kept { -fx-text-fill: -color-fg-muted; -fx-font-size: 12px; -fx-font-weight: bold; }
+/* A hunk is a card of the frame's tone on the pane's paper, no border; the one selected is ringed in the accent. */
+.ade-diff-pane .agent-diff {
+    -fx-border-color: transparent;
+    -fx-border-radius: 8;
+    -fx-background-color: -ade-frame;
+    -fx-background-radius: 8;
+}
+.ade-diff-pane .agent-diff-line {
+    -fx-font-family: "JetBrains Mono";
+    -fx-font-size: 12px;
+    -fx-padding: 0 8 0 8;
+    -fx-text-fill: -color-fg-default;
+}
+.ade-diff-pane .agent-diff-line.added { -fx-background-color: -state-green-bg; }
+/* A removed line is not "broken": neutral, as in the diff viewer (ICON-18). */
+.ade-diff-pane .agent-diff-line.removed { -fx-background-color: -color-neutral-subtle; }
+.ade-diff-pane .agent-diff-more { -fx-text-fill: -color-fg-muted; -fx-padding: 2 8 2 8; }
+.ade-plan-list,
+.ade-tasks-list { -fx-background-color: transparent; -fx-background-insets: 0; -fx-padding: 0; }
+.ade-plan-list .list-cell,
+.ade-tasks-list .list-cell { -fx-background-color: transparent; -fx-padding: 4 4 4 4; }
+.ade-plan-list .list-cell:filled:selected,
+.ade-tasks-list .list-cell:filled:selected { -fx-background-color: -state-sel; }
+.ade-plan-pane-progress { -fx-font-weight: bold; }
+.ade-plan-pane .ade-plan-progress,
+.ade-tasks-pane .ade-plan-progress { -fx-pref-height: 6; }
+.ade-plan-pane .ade-plan-progress > .bar,
+.ade-tasks-pane .ade-plan-progress > .bar { -fx-background-color: -state-accent; -fx-background-insets: 0; -fx-padding: 2; }
+.ade-plan-glyph { -fx-font-weight: bold; }
+.ade-plan-pane-waiting-head { -fx-font-weight: bold; }
+.ade-plan-pane-waiting { -fx-pref-height: 160; }
+.ade-plan-priority {
+    -fx-text-fill: -color-fg-muted;
+    -fx-border-color: -color-border-default;
+    -fx-border-radius: 1em;
+    -fx-padding: 0 8 0 8;
+    -fx-font-size: 12px;
+}
+.ade-plan-priority-high { -fx-font-weight: bold; -fx-text-fill: -color-fg-default; }
+.ade-tasks-head { -fx-font-weight: bold; -fx-text-fill: -color-fg-default; }
+.ade-tasks-head.ade-tasks-finished,
+.ade-tasks-head.ade-tasks-stopped { -fx-font-weight: normal; }
+.ade-tasks-head.ade-tasks-working { -fx-text-fill: -state-accent; }
+.ade-tasks-entries { -fx-text-fill: -color-fg-muted; -fx-font-size: 12px; }
+.ade-pane-stripe { -fx-padding: 8 0 8 0; }
+/* The folder panes (docs/ade-side-panes.md): Terminal, Files, Run / Test, Problems. Every status is a glyph of its own
+   shape and a word as well as a colour (ACC-05). */
+.ade-folder-pane-where { -fx-font-weight: bold; -fx-text-fill: -color-fg-default; }
+.ade-folder-pane-note { -fx-font-size: 12px; }
+.ade-run-list,
+.ade-problems-list,
+.ade-files-tree { -fx-background-color: transparent; -fx-background-insets: 0; }
+.ade-run-list .list-cell,
+.ade-problems-list .list-cell { -fx-background-color: transparent; -fx-padding: 4 4 4 4; }
+.ade-run-list .list-cell:filled:selected,
+.ade-problems-list .list-cell:filled:selected { -fx-background-color: -state-sel; }
+/* The Run pane's Running section: one row per app, its glyph in the accent colour; where it came from is a word too. */
+.ade-running-heading { -fx-font-weight: bold; -fx-text-fill: -color-fg-muted; -fx-font-size: 12px; }
+.ade-running-row { -fx-padding: 2 0 2 0; }
+.ade-running-scroll, .ade-running-scroll > .viewport { -fx-background-color: transparent; }
+.ade-running-scroll { -fx-padding: 0; -fx-background-insets: 0; -fx-border-width: 0; }
+.ade-running-glyph { -fx-text-fill: -state-accent; }
+.ade-running-name { -fx-font-weight: bold; -fx-text-fill: -color-fg-default; }
+.ade-run-summary { -fx-font-weight: bold; -fx-text-fill: -color-fg-default; }
+.ade-run-summary.ade-run-running { -fx-text-fill: -state-accent; }
+.ade-run-summary.ade-run-failed { -fx-text-fill: -state-red; }
+.ade-run-summary.ade-run-passed { -fx-text-fill: -state-green; }
+.ade-run-summary.ade-run-none { -fx-font-weight: normal; -fx-text-fill: -color-fg-muted; }
+.ade-test-glyph,
+.ade-problem-glyph,
+.ade-file-mark { -fx-font-weight: bold; }
+.ade-test-failed .ade-test-glyph,
+.ade-test-error .ade-test-glyph,
+.ade-problem-error .ade-problem-glyph { -fx-text-fill: -state-red; }
+.ade-test-passed .ade-test-glyph { -fx-text-fill: -state-green; }
+.ade-test-running .ade-test-glyph { -fx-text-fill: -state-accent; }
+.ade-test-skipped .ade-test-glyph { -fx-text-fill: -color-fg-muted; }
+.ade-problem-warning .ade-problem-glyph { -fx-text-fill: -state-amber; }
+.ade-problem-where { -fx-font-weight: bold; }
+.ade-file-touched .ade-file-mark,
+.ade-dir-touched .ade-file-mark { -fx-text-fill: -state-accent; }
+.ade-files-viewer-title { -fx-text-fill: -color-fg-muted; -fx-font-size: 12px; }
+.ade-file-viewer,
+.ade-run-detail { -fx-font-family: "JetBrains Mono", "monospace"; -fx-font-size: 12px; }
+/* The Files pane's glyphs: the IDE Project tree's, in its colours (a folder in the accent, a file muted). */
+.ade-folder-icon .icon-line { -fx-stroke: -color-accent-fg; }
+.ade-file-icon .toolbar-icon { -fx-fill: -color-fg-muted; }
+/* The viewer is the editor's code view (.editor-area: the editor theme's ground and token colours), framed as a field:
+   the frame's padding keeps the code's ground inside its border (a VirtualizedScrollPane lays out past its insets). */
+.ade-file-viewer-frame { -fx-border-width: 0; -fx-padding: 0; }
+.ade-file-viewer { -fx-padding: 4 8 4 8; }
+.ade-empty .ade-empty-title { -fx-font-size: 15px; -fx-font-weight: bold; -fx-text-fill: -color-fg-default; }
+.ade-empty .ade-placeholder { -fx-text-alignment: center; }
+/* AI is off: the first run's Turn on AI card (ADE review 2026-12-10, U1). */
+/* The empty column scrolls on a short window (C30), centred while it fits. */
+.ade-empty-scroll, .ade-empty-scroll > .viewport { -fx-background-color: transparent; }
+.ade-empty .ade-agents-install { -fx-text-fill: -color-fg-muted; -fx-text-alignment: center; }
+/* The first run's recent projects (G18): a numbered list to start a session in, then Other folder…. */
+.ade-empty .ade-recent { -fx-padding: 8 0 0 0; }
+.ade-empty .ade-recent-title { -fx-font-weight: bold; -fx-text-fill: -color-fg-muted; }
+.ade-empty .ade-recent-row { -fx-padding: 4 8 4 8; }
+.ade-empty .ade-recent-digit { -fx-text-fill: -color-fg-muted; }
+.ade-empty .ade-recent-name { -fx-text-fill: -color-fg-default; -fx-font-weight: bold; }
+.ade-empty .ade-recent-detail { -fx-text-fill: -color-fg-muted; -fx-font-size: 12px; }
+.ade-ai-card {
+    -fx-background-color: -ade-frame;
+    -fx-border-color: transparent;
+    -fx-border-radius: 8;
+    -fx-background-radius: 8;
+}
+.ade-ai-card .ade-ai-card-title { -fx-font-weight: bold; -fx-text-fill: -color-fg-default; }
+/* New Side Session: which chat it starts from, and the parent's uncommitted files it will not see. */
+.ade-new-side-of { -fx-font-weight: bold; -fx-text-fill: -color-fg-default; }
+/* The New session dialog: a typed path that is not a folder (ADE review 2026-12, L5). */
+.ade-new-session-error { -fx-text-fill: -state-red; }
+.ade-composer { -fx-background-color: -ade-paper; }
+/* P3 decision dock (docs/ade-ui-design.md, "Decision dock"): what blocks the agent sits on top of the composer's field
+   until answered, on the amber of "waiting on you" (ICON-18: amber is "not durable yet"), its top corners round, the
+   field's square below it so the two read as one. Allow once is the region's one accent; the ⏎ on it and the chord
+   chip say how to press it from the keyboard (periwinkle is for keys alone). */
+.ade-dock {
+    -fx-background-color: -state-amber-bg;
+    -fx-background-radius: 8 8 0 0;
+    -fx-padding: 8 8 8 12;
+}
+.ade-dock-scroll,
+.ade-dock-scroll > .viewport { -fx-background-color: transparent; -fx-background-insets: 0; -fx-padding: 0; }
+.ade-dock .ade-dock-card { -fx-background-color: transparent; -fx-border-color: transparent; -fx-padding: 0; }
+.ade-dock .ade-dock-question .ade-decision-words { -fx-fill: -color-fg-default; -fx-font-size: 13.5px; }
+.ade-dock .ade-dock-question .ade-decision-code,
+.ade-decision-record .ade-decision-code {
+    -fx-fill: -color-fg-default;
+    -fx-font-family: "JetBrains Mono", "monospace";
+    -fx-font-size: 12px;
+}
+.ade-dock .ade-dock-question { -fx-font-weight: bold; -fx-text-fill: -color-fg-default; }
+.ade-dock .ade-dock-meta { -fx-text-fill: -color-fg-muted; -fx-font-size: 12px; }
+.ade-dock .ade-dock-glyph { -fx-text-fill: -state-amber-emphasis; -fx-font-weight: bold; }
+.ade-dock .ade-dock-enter { -fx-text-fill: -color-fg-emphasis; -fx-font-size: 12px; -fx-padding: 0 0 0 4; }
+.ade-dock .menu-button.ade-dock-more,
+.ade-dock .button.ade-dock-reject { -fx-text-fill: -color-fg-default; }
+.ade-dock .button.ade-dock-step { -fx-padding: 0 4 0 4; -fx-font-size: 12px; -fx-text-fill: -color-fg-muted; }
+.ade-dock .agent-tool-output { -fx-padding: 4 0 0 0; }
+.ade-dock .ade-box-actions { -fx-padding: 0; }
+.ade-dock .agent-question-form-compact .agent-question-option { -fx-padding: 0; }
+.ade-dock .agent-question-form-compact .agent-question-description { -fx-font-size: 12px; -fx-padding: 0 0 0 24; }
+/* The line the transcript keeps where a decision was asked: amber while it waits in the dock, then muted. */
+.ade-decision-record { -fx-padding: 2 8 2 8; }
+.ade-decision-record .ade-decision-words { -fx-fill: -color-fg-muted; -fx-font-size: 13.5px; }
+.ade-decision-record .ade-decision-code { -fx-fill: -color-fg-muted; }
+.ade-decision-record .ade-decision-glyph,
+.ade-decision-record .ade-decision-time { -fx-text-fill: -color-fg-muted; }
+.ade-decision-record:waiting .ade-decision-glyph,
+.ade-decision-record:waiting .ade-decision-words { -fx-fill: -state-amber-emphasis; -fx-text-fill: -state-amber-emphasis; }
+/* The plan usage limits at the sidebar's foot (docs/ade-plan-usage.md): a folded line with a thin bar, rows per
+   window when unfolded; amber past a warning threshold, red at the limit, each said in words too (ACC-05). */
+.ade-plan-usage { -fx-padding: 8 0 0 0; }
+.button.ade-plan-usage-toggle { -fx-padding: 4 8 4 8; -fx-alignment: center-left; }
+.ade-plan-usage-name { -fx-text-fill: -color-fg-default; -fx-font-size: 12px; }
+.ade-plan-usage-summary,
+.ade-plan-usage-chevron,
+.ade-plan-usage-note { -fx-text-fill: -color-fg-muted; -fx-font-size: 12px; }
+.ade-plan-usage.plan-warn .ade-plan-usage-summary { -fx-text-fill: -state-amber; }
+.ade-plan-usage.plan-danger .ade-plan-usage-summary { -fx-text-fill: -state-red; }
+.ade-plan-usage-window { -fx-text-fill: -color-fg-default; -fx-font-size: 12px; }
+.ade-plan-usage-details { -fx-padding: 0 8 4 8; }
+.ade-plan-usage-bar { -fx-pref-height: 5; }
+.ade-plan-usage-bar > .track { -fx-background-color: -color-neutral-muted; -fx-background-insets: 0; }
+.ade-plan-usage-bar.plan-warn > .bar { -fx-background-color: -state-amber; }
+.ade-plan-usage-bar.plan-danger > .bar { -fx-background-color: -state-red; }
+/* The PR and checks banner over the transcript, and the PR pane (docs/ade-side-panes.md, "The PR pane"). */
+.ade-pr-banner { -fx-background-color: -ade-frame; }
+.ade-pr-banner-glyph { -fx-font-weight: bold; -fx-text-fill: -color-fg-muted; }
+.ade-pr-banner-fail .ade-pr-banner-glyph { -fx-text-fill: -state-red; }
+.ade-pr-banner-pass .ade-pr-banner-glyph { -fx-text-fill: -state-green; }
+.ade-pr-banner-merged .ade-pr-banner-glyph { -fx-text-fill: -state-accent; }
+.ade-pr-title { -fx-font-weight: bold; -fx-text-fill: -color-fg-default; }
+.ade-pr-state { -fx-text-fill: -color-fg-muted; }
+.ade-pr-heading { -fx-font-weight: bold; -fx-text-fill: -color-fg-muted; -fx-font-size: 12px; }
+.ade-pr-pane .list-cell { -fx-background-color: transparent; -fx-padding: 4 4 4 4; }
+.ade-pr-pane .list-cell:filled:selected { -fx-background-color: -state-sel; }
+.ade-check-fail { -fx-text-fill: -state-red; }
+.ade-check-pass { -fx-text-fill: -state-green; }
+/* Pending, cancelled and skipped checks take the muted ink: none of them is broken or a warning (ICON-18). */
+.ade-check-pending, .ade-check-cancel, .ade-check-skipping { -fx-text-fill: -color-fg-muted; }
+.ade-echo-action { -fx-padding: 0; }
+/* ---- P1 visual system: icon buttons, the empty states, and region edges (docs/ade-ui-design.md, "Visual system").
+   Last in the sheet so these win a tie with the rules above. ---- */
+/* An icon button (Show IDE window, the sidebar's New session): square on the grid, 8 px radius, its glyph muted until
+   pointed at. Its tooltip and accessible name carry its words and chord (TBAR-01, TBAR-03). */
+.button.ade-icon-button {
+    -fx-padding: 4;
+    -fx-background-radius: 8;
+    -fx-border-radius: 8;
+    -fx-min-width: 28;
+    -fx-min-height: 28;
+}
+.button.ade-icon-button .icon-line { -fx-stroke: -color-fg-muted; -fx-stroke-width: 1.5; }
+.button.ade-icon-button:hover .icon-line { -fx-stroke: -color-fg-default; }
+/* The sidebar's +: the one main action of its region, filled in the accent (Caret), its glyph in the on-accent ink. */
+.button.ade-icon-button.accent .icon-line { -fx-stroke: -color-fg-emphasis; -fx-stroke-width: 1.8; }
+/* An empty state: a calm column on the paper, the title in the title size, the rest muted, one action in the accent
+   with its chord beside it as a key chip (periwinkle is for keys alone). */
+.ade-empty .ade-placeholder { -fx-text-fill: -color-fg-muted; }
+.ade-empty .ade-empty-meta,
+.ade-empty .ade-agents-found,
+.ade-empty .ade-agents-install { -fx-font-size: 12px; }
+.ade-chord-chip {
+    -fx-text-fill: -state-key;
+    -fx-background-color: -state-key-bg;
+    -fx-background-radius: 4;
+    -fx-padding: 2 4 2 4;
+    -fx-font-family: "JetBrains Mono", "monospace";
+    -fx-font-size: 12px;
+}
+.ade-empty .ade-recent-row { -fx-background-radius: 8; }
+.ade-keymap-card.welcome-keymap-card {
+    -fx-background-color: -ade-frame;
+    -fx-border-color: transparent;
+    -fx-background-radius: 8;
+    -fx-border-radius: 8;
+    -fx-padding: 16;
+}
+/* The side pane's column: its title row and the pane under it on the one paper. */
+.ade-side-pane .ade-panes { -fx-background-color: -ade-paper; }
+/* ---- P10 Jump To… (Ctrl+K): the palette's rows for a session, a project and a place found in a transcript
+   (docs/ade-ui-design.md, "Jump"). One line each, the palette's 36 px row: the kind as a quiet tag, the title, the
+   detail muted after it, the words found in the accent, and "Archived" as a pill. Theme tokens only. ---- */
+.command-palette .ade-jump-tag {
+    -fx-font-size: 12px;
+    -fx-text-fill: -color-fg-muted;
+    -fx-background-color: -color-bg-subtle;
+    -fx-background-radius: 1em;
+    -fx-padding: 0 8 0 8;
+}
+.command-palette .ade-jump-tag-text { -fx-text-fill: -color-accent-fg; }
+.command-palette .ade-jump-detail { -fx-text-fill: -color-fg-muted; -fx-font-size: 12px; }
+.command-palette .ade-jump-found { -fx-text-fill: -color-accent-fg; -fx-font-weight: bold; }
+.command-palette .ade-jump-archived {
+    -fx-font-size: 12px;
+    -fx-text-fill: -color-fg-muted;
+    -fx-border-color: -color-border-default;
+    -fx-border-radius: 1em;
+    -fx-padding: 0 8 0 8;
+}
+.command-palette .ade-jump-placeholder { -fx-text-fill: -color-fg-muted; -fx-padding: 12; }
+/* P2 turns (docs/ade-transcript.md, "Turns"; docs/ade-ui-design.md, "Turns"): each turn is the prompt as a quiet bubble
+   at the column's end, the agent's work as one muted line that opens to its steps, the answer as prose, and one footer
+   with the files it changed, Review, Undo, how long it took and Copy. The ticker under the transcript says what a
+   running turn does now. */
+.ade-transcript .ade-prompt {
+    -fx-background-color: -ade-frame;
+    -fx-background-radius: 8 8 4 8;
+    -fx-border-radius: 8 8 4 8;
+}
+.ade-transcript .ade-work {
+    -fx-padding: 2 4 2 4;
+    -fx-background-radius: 8;
+    -fx-cursor: hand;
+}
+.ade-transcript .ade-work:hover { -fx-background-color: -color-bg-subtle; }
+.ade-transcript .ade-work:focused { -fx-background-color: -color-bg-subtle; -fx-border-color: -state-accent; -fx-border-radius: 8; }
+.ade-transcript .ade-work-chevron,
+.ade-transcript .ade-ticker-chevron { -fx-text-fill: -color-fg-muted; -fx-font-size: 12px; }
+.ade-transcript .ade-work-text .ade-work-words { -fx-fill: -color-fg-muted; -fx-font-size: 12px; }
+.ade-transcript .ade-work-text .ade-work-code { -fx-fill: -color-fg-default; -fx-font-family: "JetBrains Mono"; -fx-font-size: 12px; }
+.ade-transcript .ade-work:failed .ade-work-glyph { -fx-text-fill: -state-red; -fx-font-weight: bold; -fx-font-size: 12px; }
+.ade-transcript .ade-work:failed .ade-work-text .ade-work-words { -fx-fill: -state-red; }
+.ade-transcript .ade-work-rule {
+    -fx-pref-height: 1;
+    -fx-max-height: 1;
+    -fx-background-color: -color-border-muted;
+}
+.ade-transcript .ade-ticker { -fx-padding: 4 16 8 16; -fx-cursor: hand; }
+.ade-transcript .ade-ticker:focused .ade-busy-text { -fx-underline: true; }
+.ade-transcript .ade-turn-footer { -fx-padding: 4 0 8 0; }
+.ade-transcript .ade-footer-row .button.ade-file-chip {
+    -fx-background-color: -ade-frame;
+    -fx-background-radius: 8;
+    -fx-border-color: transparent;
+    -fx-padding: 2 8 2 8;
+    -fx-font-size: 12px;
+    -fx-text-fill: -color-fg-default;
+}
+.ade-transcript .ade-footer-row .button.ade-file-chip:hover { -fx-background-color: -color-bg-subtle; }
+.ade-transcript .ade-footer-row .button.ade-file-chip-more { -fx-text-fill: -color-fg-muted; }
+.ade-transcript .ade-footer-row .button.ade-footer-action { -fx-font-size: 12px; }
+.ade-transcript .ade-footer-meta { -fx-text-fill: -color-fg-muted; -fx-font-size: 12px; }
+.ade-transcript .ade-footer-copy { -fx-opacity: 0.7; }
+.ade-transcript .ade-footer-copy:hover,
+.ade-transcript .ade-footer-copy:focused { -fx-opacity: 1; }
+.ade-transcript .ade-recap .ade-box-ask { -fx-padding: 0; }
+.ade-transcript .ade-recap-line { -fx-text-fill: -color-fg-muted; -fx-font-size: 12px; }
+.ade-transcript .ade-recap-line:failed { -fx-text-fill: -state-red; }
+/* P7 side pane (docs/ade-redesign-proposals-2026-12-12.md; docs/ade-side-panes.md, "The rail"). The rail's badges say
+   what a closed pane has for the session shown: a count in a pill (Diff in the accent, Problems amber or red with an
+   error), done/total for the plan in a quiet pill, and a dot for a run (green) or the pull request's checks (green,
+   amber, red; the accent with none). Each says the same in words in its button's name, never by colour alone. */
+.ade-rail-badge {
+    -fx-background-radius: 1em;
+    -fx-padding: 0 4 0 4;
+    -fx-font-size: 12px;
+    -fx-font-weight: bold;
+    -fx-text-fill: -color-fg-emphasis;
+}
+.ade-rail-badge.ade-rail-accent { -fx-background-color: -color-accent-emphasis; }
+.ade-rail-badge.ade-rail-warn { -fx-background-color: -state-amber-emphasis; }
+.ade-rail-badge.ade-rail-error { -fx-background-color: -state-red-emphasis; }
+.ade-rail-badge.ade-rail-pass { -fx-background-color: -state-green-emphasis; }
+.ade-rail-badge.ade-rail-muted { -fx-background-color: -color-neutral-muted; -fx-text-fill: -color-fg-default; }
+.ade-rail-badge.ade-rail-dot {
+    -fx-padding: 0;
+    -fx-min-width: 8;
+    -fx-pref-width: 8;
+    -fx-max-width: 8;
+    -fx-min-height: 8;
+    -fx-pref-height: 8;
+    -fx-max-height: 8;
+}
+/* Below 1,100 px the pane lies over the transcript from the right: no scrim, a shadow on its edge parts it. */
+.ade-side-pane.ade-pane-overlay { -fx-effect: dropshadow(gaussian, -shadow-card, 16, 0.12, -4, 0); }
+/* An empty pane offers its next action (the Run pane's Run Tests and Run App), not a sentence alone. */
+.ade-next-actions { -fx-padding: 8 0 8 0; -fx-spacing: 8; }
+/* ---- P4 composer (docs/ade-ui-design.md, "Composer"): one rounded card on the paper with a hairline ring, 12 px
+   radius. In it: what is attached as chips, the borderless field, then a bar of chips (+, place, agent, model, mode,
+   effort), the context ring and one round button (Send, Stop, Queue). The queued prompts sit over the card as compact
+   rows. While the decision dock is up (P3) the card's top corners go square and the dock's round ones join it. ---- */
+.ade-composer-card {
+    -fx-background-color: -ade-paper;
+    -fx-background-radius: 12;
+    -fx-border-color: -color-border-default;
+    -fx-border-radius: 12;
+    -fx-padding: 8 8 8 12;
+}
+/* The card draws the focus ring while its field is focused: the field itself is borderless (ICON-12, one ring). */
+.ade-composer-card:field-focus { -fx-border-color: -focus-ring; }
+.ade-composer:docked .ade-composer-card {
+    -fx-background-radius: 0 0 12 12;
+    -fx-border-radius: 0 0 12 12;
+}
+.ade-composer .ade-dock { -fx-background-radius: 12 12 0 0; }
+.ade-composer-card .ade-composer-input,
+.ade-composer-card .ade-composer-input:focused,
+.ade-composer-card .ade-composer-input .content,
+.ade-composer-card .ade-composer-input .scroll-pane,
+.ade-composer-card .ade-composer-input .scroll-pane > .viewport {
+    -fx-background-color: transparent;
+    -fx-background-insets: 0;
+    -fx-border-width: 0;
+    -fx-effect: null;
+}
+.ade-composer-card .ade-composer-input { -fx-padding: 0; -fx-font-size: 14.5px; }
+/* The placeholder stays while the field has the focus, as it usually does: it is what the field is for. */
+.ade-composer-card .ade-composer-input,
+.ade-composer-card .ade-composer-input:focused { -fx-prompt-text-fill: -color-fg-muted; }
+.ade-composer-card .ade-composer-input .content { -fx-padding: 4 0 4 0; }
+.ade-composer-card .ade-composer-input:focus-visible { -fx-border-width: 0; }
+/* What is attached, over the field: quiet chips on the frame's tone, a × to take each off. */
+.ade-composer .agent-chip {
+    -fx-background-color: -ade-frame;
+    -fx-border-color: transparent;
+    -fx-background-radius: 1em;
+    -fx-border-radius: 1em;
+    -fx-padding: 2 2 2 8;
+}
+.ade-composer .agent-chip-label { -fx-font-size: 12px; -fx-text-fill: -color-fg-default; }
+.ade-composer .agent-chip-remove {
+    -fx-padding: 0 4 0 4;
+    -fx-font-size: 12px;
+    -fx-text-fill: -color-fg-muted;
+}
+/* The bar's chips: pills on the frame's tone, muted text, no dropdown-button chrome, a small caret. A mode that skips
+   approval prompts is amber and marked ⚠ in its text too (ACC-05). */
+.menu-button.ade-composer-chip,
+.label.ade-composer-agent {
+    -fx-background-color: -ade-frame;
+    -fx-background-insets: 0;
+    -fx-background-radius: 1em;
+    -fx-border-color: transparent;
+    -fx-border-radius: 1em;
+    -fx-padding: 4 8 4 8;
+    -fx-font-size: 12px;
+    -fx-effect: null;
+}
+.menu-button.ade-composer-chip { -fx-padding: 0 8 0 4; }
+.menu-button.ade-composer-chip > .label { -fx-text-fill: -color-fg-muted; -fx-padding: 4 0 4 4; }
+.label.ade-composer-agent { -fx-text-fill: -color-fg-muted; }
+.menu-button.ade-composer-chip:hover { -fx-background-color: -color-bg-inset; }
+.menu-button.ade-composer-chip:hover > .label { -fx-text-fill: -color-fg-default; }
+.menu-button.ade-composer-chip > .arrow-button { -fx-background-color: transparent; -fx-padding: 0 0 0 4; }
+.menu-button.ade-composer-chip > .arrow-button > .arrow {
+    -fx-background-color: -color-fg-muted;
+    -fx-padding: 2 4 2 4;
+    -fx-scale-x: 0.75;
+    -fx-scale-y: 0.75;
+}
+.menu-button.ade-composer-chip:focus-visible { -fx-border-color: -focus-ring; }
+.menu-button.ade-composer-chip.ade-composer-chip-warn { -fx-background-color: -state-amber-bg; }
+.menu-button.ade-composer-chip.ade-composer-chip-warn > .label { -fx-text-fill: -state-amber-emphasis; }
+.menu-button.ade-composer-chip.ade-composer-chip-warn > .arrow-button > .arrow { -fx-background-color: -state-amber-emphasis; }
+/* The add button: the + glyph, muted, round on hover. */
+.button.ade-composer-add {
+    -fx-background-radius: 1em;
+    -fx-padding: 4;
+    -fx-min-width: 28;
+    -fx-min-height: 28;
+}
+.button.ade-composer-add .icon-line { -fx-stroke: -color-fg-muted; -fx-stroke-width: 1.5; }
+.button.ade-composer-add:hover .icon-line { -fx-stroke: -color-fg-default; }
+/* The context ring is the ADE's one ring (AdeUsageRing): its rules are with the header's, above. */
+/* The one round button: the accent, its glyph in the on-accent ink; one size in its three states. */
+.button.ade-composer-send {
+    -fx-background-color: -color-accent-emphasis;
+    -fx-background-insets: 0;
+    -fx-background-radius: 1em;
+    -fx-border-color: transparent;
+    -fx-padding: 0;
+    -fx-min-width: 28;
+    -fx-pref-width: 28;
+    -fx-max-width: 28;
+    -fx-min-height: 28;
+    -fx-pref-height: 28;
+    -fx-max-height: 28;
+    -fx-effect: null;
+}
+.button.ade-composer-send:hover { -fx-background-color: -color-accent-fg; }
+.button.ade-composer-send:disabled { -fx-opacity: 0.5; }
+.button.ade-composer-send .icon-line { -fx-stroke: -color-fg-emphasis; -fx-stroke-width: 1.8; }
+.button.ade-composer-send .ade-glyph-stop .icon-line { -fx-fill: -color-fg-emphasis; }
+/* The queued prompts over the card (ADE review 2026-12-10, decision 3): compact rows on the frame's tone, the prompt
+   cut to one line, then Send now · Edit · Remove as quiet text buttons. */
+.ade-queue-row {
+    -fx-background-color: -ade-frame;
+    -fx-border-color: transparent;
+    -fx-border-radius: 8;
+    -fx-background-radius: 8;
+    -fx-padding: 0 4 0 12;
+}
+.ade-queue-text { -fx-text-fill: -color-fg-default; -fx-font-size: 12px; }
+/* "Queue paused" over the rows while Stop or a failed turn holds them (UI/UX review 2026-12-11, C14). */
+.ade-queue-paused { -fx-text-fill: -color-fg-muted; -fx-font-size: 12px; -fx-padding: 0 0 0 4; }
+.button.ade-queue-button { -fx-text-fill: -color-fg-muted; -fx-padding: 2 8 2 8; -fx-font-size: 12px; }
+.button.ade-queue-button:hover { -fx-text-fill: -color-fg-default; }
+/* The plan limit line over the card: amber near a limit, red at it, ⚠ in its words (ACC-05). */
+.ade-composer-limit-warn { -fx-text-fill: -state-amber; -fx-font-size: 12px; -fx-padding: 0 0 0 4; }
+.ade-composer-limit-warn.ade-composer-limit-danger { -fx-text-fill: -state-red; }
+/* P11 liveness (docs/ade-ui-design.md, "Motion"): AdeMotion pulses the working ring and the header's state glyph by their
+   opacity, and flashes a background session's row once when it finishes or starts waiting. The flash is a tint under the
+   row's words, as wide as the row's selection; its strength is its opacity, so it lays nothing out. Reduced motion
+   (Settings' "Reduce motion in the ADE", or the system's): no pulse, no flash, and the ticker's still ring below. */
+.ade-row-flash {
+    -fx-background-insets: -4 -8 -4 -8;
+    -fx-background-radius: 8;
+}
+.ade-row-flash.ade-row-flash-done { -fx-background-color: -state-accent-bg; }
+.ade-row-flash.ade-row-flash-needs-you { -fx-background-color: -state-amber-bg; }
+.ade-row-flash.ade-row-flash-failed { -fx-background-color: -state-red-bg; }
+/* The ticker's glyph under reduced motion: the working ring that does not turn, at the spinner's size. */
+.ade-dot.ade-dot-working.ade-busy-still { -fx-font-size: 12px; }
+/* P8 review mode (docs/ade-ui-design.md, "Review mode"; docs/ade-side-panes.md, "Review mode"). The ship track after the
+   header's state pill: a step done is the accent's tint with the accent's ink, the step now is the accent with its
+   emphasis ink, a step to come is the frame's tone with muted ink, each a round pill whose name says the same in words.
+   Review mode lays three columns over the middle column: the files and the summary on the frame, the wide diff on the
+   paper; a review comment under its line is the keyboard's periwinkle wash, as the mock-up's comment bubble. */
+.ade-ship-track { -fx-alignment: center-left; }
+.button.ade-track-step {
+    -fx-background-color: -ade-frame;
+    -fx-background-radius: 1em;
+    -fx-background-insets: 0;
+    -fx-border-width: 0;
+    -fx-padding: 2 8 2 8;
+    -fx-text-fill: -color-fg-muted;
+    -fx-font-size: 12px;
+    -fx-effect: null;
+}
+.button.ade-track-step:hover { -fx-background-color: -color-neutral-muted; }
+.button.ade-track-step.ade-track-done { -fx-background-color: -state-accent-bg; -fx-text-fill: -state-accent; }
+.button.ade-track-step.ade-track-on { -fx-background-color: -state-accent; -fx-text-fill: -color-fg-emphasis; }
+.button.ade-track-step.ade-track-on:hover { -fx-background-color: -color-accent-emphasis; }
+.ade-review-mode { -fx-background-color: -ade-paper; }
+.ade-review-top {
+    -fx-background-color: -ade-frame;
+    -fx-border-color: -color-border-muted;
+    -fx-border-width: 0 0 1 0;
+}
+.ade-review-heading { -fx-font-weight: bold; -fx-text-fill: -color-fg-default; }
+.ade-review-session { -fx-text-fill: -color-fg-muted; }
+.button.ade-review-back { -fx-padding: 2 8 2 4; }
+.ade-review-files-column,
+.ade-review-side { -fx-background-color: -ade-frame; }
+.ade-review-side-scroll,
+.ade-review-side-scroll > .viewport { -fx-background-color: -ade-frame; -fx-background-insets: 0; -fx-padding: 0; }
+.ade-review-side-scroll { -fx-border-color: -color-border-muted; -fx-border-width: 0 0 0 1; }
+.ade-review-files-column { -fx-border-color: -color-border-muted; -fx-border-width: 0 1 0 0; }
+.ade-review-files { -fx-background-color: transparent; -fx-background-insets: 0; -fx-padding: 0; -fx-border-width: 0; }
+.ade-review-files .list-cell { -fx-background-color: transparent; -fx-padding: 4 8 4 8; -fx-background-radius: 8; }
+.ade-review-files .list-cell:filled:selected { -fx-background-color: -ade-paper; }
+.ade-review-files .list-cell:filled:hover { -fx-background-color: -state-sel; }
+.ade-review-file-name { -fx-text-fill: -color-fg-default; -fx-font-size: 12px; }
+.ade-review-file-state { -fx-font-size: 12px; -fx-text-fill: -color-fg-muted; }
+/* Each state has its own glyph (+ new, − deleted, ● changed); green would say "verified" (ICON-18). */
+.ade-review-file-new { -fx-text-fill: -state-accent; }
+.ade-review-file-changed { -fx-text-fill: -color-fg-muted; }
+.ade-review-file-reviewed .icon-line { -fx-stroke: -state-accent; }
+.ade-review-count,
+.ade-review-why { -fx-text-fill: -color-fg-muted; -fx-font-size: 12px; }
+.ade-review-side-heading { -fx-font-weight: bold; -fx-text-fill: -color-fg-default; -fx-font-size: 12px; }
+.ade-review-summary { -fx-text-fill: -color-fg-default; -fx-font-size: 12px; }
+.ade-review-summary:empty { -fx-text-fill: -color-fg-muted; }
+.ade-review-message { -fx-font-family: "JetBrains Mono"; -fx-font-size: 12px; }
+/* The wide diff: each line's number leads its gutter text; a hovered line is picked out. */
+.ade-diff-wide .ade-diff-wide-line:hover { -fx-background-color: -state-sel; }
+.ade-review-comment {
+    -fx-background-color: -state-key-bg;
+    -fx-background-radius: 8;
+    -fx-border-color: transparent transparent transparent -state-key;
+    -fx-border-width: 0 0 0 4;
+    -fx-border-radius: 8;
+}
+.ade-review-comment-author { -fx-text-fill: -state-key; -fx-font-weight: bold; -fx-font-size: 12px; }
+.ade-review-comment-body { -fx-text-fill: -color-fg-default; -fx-font-size: 12px; }
+.ade-review-comment-meta,
+.ade-review-comment-where { -fx-text-fill: -color-fg-muted; -fx-font-size: 12px; }
+.ade-review-comment-editor {
+    -fx-background-color: -ade-paper;
+    -fx-background-radius: 8;
+    -fx-border-color: -state-key;
+    -fx-border-radius: 8;
+    -fx-border-width: 1;
+}
+/* P5 start screen (docs/ade-ui-design.md, "Start screen"): the middle column with no session, and over one after New
+   Session. A title, then P4's composer card, larger: the field, then a bar of chips (project, base branch, New
+   worktree or In the folder, agent, model, mode) and the round Send. Under it Start from an issue and More options…,
+   then Needs you and Recent sessions as quiet cards on the paper, each led by its state glyph (in words too, ACC-05). */
+.ade-start .ade-start-title { -fx-font-size: 15px; -fx-font-weight: bold; -fx-text-fill: -color-fg-default; }
+.ade-start-card { -fx-padding: 12 8 8 12; }
+.ade-start-card .ade-start-input { -fx-font-size: 14.5px; }
+.toggle-button.ade-start-worktree {
+    -fx-background-color: -ade-frame;
+    -fx-background-insets: 0;
+    -fx-background-radius: 1em;
+    -fx-border-color: transparent;
+    -fx-border-radius: 1em;
+    -fx-padding: 4 12 4 12;
+    -fx-font-size: 12px;
+    -fx-text-fill: -color-fg-muted;
+    -fx-effect: null;
+}
+.toggle-button.ade-start-worktree:hover { -fx-background-color: -color-bg-inset; -fx-text-fill: -color-fg-default; }
+.toggle-button.ade-start-worktree:selected { -fx-background-color: -color-accent-subtle; -fx-text-fill: -color-accent-fg; }
+.toggle-button.ade-start-worktree:focus-visible { -fx-border-color: -focus-ring; }
+.ade-start-links .hyperlink, .ade-start-back { -fx-font-size: 12px; }
+.ade-start-back { -fx-text-fill: -color-fg-muted; }
+.button.ade-start-issue { -fx-font-size: 12px; -fx-text-fill: -color-fg-muted; -fx-padding: 2 8 2 8; }
+.button.ade-start-issue:hover { -fx-text-fill: -color-fg-default; }
+.ade-start-section-title { -fx-font-size: 12px; -fx-font-weight: bold; -fx-text-fill: -color-fg-muted; -fx-padding: 8 0 2 8; }
+.button.ade-start-session {
+    -fx-background-color: transparent;
+    -fx-background-radius: 8;
+    -fx-border-color: transparent;
+    -fx-padding: 4 8 4 8;
+}
+.button.ade-start-session:hover { -fx-background-color: -ade-frame; }
+.button.ade-start-session:focus-visible { -fx-border-color: -focus-ring; -fx-border-radius: 8; }
+.ade-start-session-title { -fx-font-size: 13.5px; -fx-text-fill: -color-fg-default; }
+.ade-start-session-meta { -fx-font-size: 12px; -fx-text-fill: -color-fg-muted; }
+.ade-start-session-glyph { -fx-font-size: 13.5px; -fx-text-fill: -color-fg-muted; }
+.ade-start-session-glyph.state-working { -fx-text-fill: -color-accent-emphasis; }
+.ade-start-session-glyph.state-needs-you { -fx-text-fill: -state-amber; }
+.ade-start-session-glyph.state-failed { -fx-text-fill: -state-red; }
+
+/* ---- P12 density (docs/ade-ui-design.md, "Density and reading width"): Settings' "Density" puts .ade-compact on the
+   window's root (.ade-window) while it is Compact, and these rules tighten the spacing of the sidebar's rows, the
+   transcript, the header, the composer, the rail and the status bar; nothing is set per node. Comfortable is the
+   spacing above. Where the code sets a padding or a gap, the same value is written here too: a rule that stops matching
+   gives a node its initial value, not the code's, so Compact turned off must find Comfortable's rule. Still on the
+   4/8 grid, 2 px as the half step of a dense row. ---- */
+.ade-session-header { -fx-padding: 4 12 4 16; -fx-min-height: 44; }
+.ade-composer { -fx-padding: 4 16 12 16; }
+.ade-compact .ade-sessions .list-cell { -fx-padding: 2 8 2 8; }
+.ade-compact .ade-sessions .ade-session-group-cell { -fx-padding: 8 8 2 8; }
+/* The generic rule above outranks the base indents (same specificity, later), so each keeps its own here. */
+.ade-compact .ade-sessions .ade-session-heading-cell { -fx-padding: 4 8 2 2; }
+.ade-compact .ade-sessions .ade-session-heading-cell.ade-session-nested { -fx-padding: 2 8 2 16; }
+.ade-compact .ade-sessions .list-cell.ade-session-child { -fx-padding: 2 8 2 24; }
+.ade-compact .ade-transcript .ade-entry { -fx-padding: 2 16 2 16; }
+.ade-compact .ade-transcript .ade-prompt { -fx-padding: 4 12 4 12; }
+.ade-compact .ade-transcript .ade-reply .markdown-preview { -fx-spacing: 4; }
+.ade-compact .ade-transcript .ade-reply .markdown-preview-wrap,
+.ade-compact .ade-transcript .ade-reply-plain { -fx-padding: 2 2 2 2; }
+.ade-compact .ade-transcript .ade-turn-footer { -fx-padding: 2 0 4 0; }
+.ade-compact .ade-transcript .ade-ticker { -fx-padding: 2 16 4 16; }
+.ade-compact .ade-header { -fx-padding: 2 8 2 12; }
+.ade-compact .ade-session-header { -fx-padding: 2 12 2 16; -fx-min-height: 36; }
+.ade-compact .ade-session-header .button.ade-header-review { -fx-padding: 2 8 2 8; }
+.ade-compact .ade-composer { -fx-padding: 2 16 8 16; }
+.ade-compact .ade-composer-card { -fx-padding: 4 8 4 12; }
+.ade-compact .ade-composer-card.ade-start-card { -fx-padding: 8 8 4 12; }
+.ade-compact .tool-stripe.ade-pane-stripe { -fx-padding: 4 2 4 2; -fx-spacing: 4; }
+.ade-compact .ade-status-bar { -fx-padding: 2 12 2 12; }
+/* P8: review mode's file rows and the ship track's steps (their Comfortable values are P8's rules above). */
+.ade-compact .ade-review-files .list-cell { -fx-padding: 2 8 2 8; }
+.ade-compact .button.ade-track-step { -fx-padding: 0 8 0 8; }

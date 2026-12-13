@@ -159,6 +159,21 @@ public final class TranscriptModel {
     /** The turn that failed last: it has no plan to approve. */
     private int failedTurn = -1;
 
+    /** Turns whose times are kept ({@link #turnMillis}), the newest. */
+    public static final int MAX_TURN_TIMES = 1_000;
+
+    /**
+     * When each turn began to work and last stopped, epoch milliseconds, by its number: the newest {@link
+     * #MAX_TURN_TIMES}. {@link TranscriptEvent.Busy} is state, so a view attached later sees only the last one; this is
+     * how it still says how long each turn worked (docs/ade-transcript.md, "Turns").
+     */
+    private final Map<Integer, long[]> turnTimes = new LinkedHashMap<>() {
+        @Override
+        protected boolean removeEldestEntry(Map.Entry<Integer, long[]> eldest) {
+            return size() > MAX_TURN_TIMES;
+        }
+    };
+
     /** A model whose plans are timed by the system clock. */
     public TranscriptModel() {
         this(InstantSource.system());
@@ -224,16 +239,33 @@ public final class TranscriptModel {
             throw new IllegalArgumentException(
                     "use the model's own method for " + event.getClass().getSimpleName());
         }
-        TranscriptEvent shown = event;
-        if (event instanceof TranscriptEvent.UserPrompt prompt) {
+        if (event instanceof TranscriptEvent.MessageMark mark) {
+            // Not an entry: only where each prompt's turn would resume is kept (resumePoint), so a long chat's marks
+            // take no room from what it shows.
+            lastMark = mark.id();
+            broadcast(mark);
+            return;
+        }
+        TranscriptEvent shown = stamped(event);
+        if (shown instanceof TranscriptEvent.UserPrompt prompt && prompt.duringTurn() && turn > 0) {
+            shown = prompt.numbered(turn); // sent into the turn that runs (G4): that turn's, starting none
+        } else if (shown instanceof TranscriptEvent.UserPrompt prompt) {
             // A plan is its turn's: views drop the last one as a prompt starts the next turn, and so does the replay.
             state.remove(TranscriptEvent.Plan.class);
             turn++;
             shown = prompt.numbered(turn); // the turn it starts names it to Rewind to here
+            if (lastMark != null) {
+                resumePoints.put(turn, lastMark);
+            } else if (turn == 1) {
+                resumePoints.put(turn, CONVERSATION_START);
+            } // else not known: the turns before left no mark (a log from before marks were kept)
             waitingPlan = -1; // a prompt answers a waiting plan in its own words
         } else if (event instanceof TranscriptEvent.Failure) {
             waitingPlan = -1; // a failed turn has no plan to approve (review round 2, A3)
             failedTurn = turn;
+        }
+        if (shown instanceof TranscriptEvent.Busy busy) {
+            timeTurn(busy.busy());
         }
         if (shown.isState()) {
             state.put(shown.getClass(), shown);
@@ -247,6 +279,18 @@ public final class TranscriptModel {
     }
 
     /**
+     * {@code event} with its time filled in from the clock when it says {@link TranscriptEvent#NOW}: a prompt, a
+     * reply's chunk (the hover row of a message, docs/agent-message-hover.md). Anything else as it is.
+     */
+    private TranscriptEvent stamped(TranscriptEvent event) {
+        return switch (event) {
+            case TranscriptEvent.UserPrompt p when p.at() == TranscriptEvent.NOW -> p.stamped(clock.millis());
+            case TranscriptEvent.AgentText t when t.at() == TranscriptEvent.NOW -> t.stamped(clock.millis());
+            default -> event;
+        };
+    }
+
+    /**
      * Shows a permission request in every view; {@code onAnswer} hears the first answer from any of them (the chosen
      * option's id), or null when it ends unanswered. Returns its id.
      */
@@ -255,6 +299,7 @@ public final class TranscriptModel {
         pending.put(id, onAnswer);
         if (request.sessionId() != null) {
             pendingFrom.put(id, request.sessionId());
+            rewait(request.sessionId()); // a subagent that asks waits on the user: not time it worked (V8)
         }
         TranscriptEvent.Permission event = new TranscriptEvent.Permission(id, request);
         keep(event);
@@ -268,7 +313,10 @@ public final class TranscriptModel {
      */
     public boolean settlePermission(long id, @Nullable String optionId) {
         Consumer<@Nullable String> waiting = pending.remove(id);
-        pendingFrom.remove(id);
+        String from = pendingFrom.remove(id);
+        if (from != null) {
+            rewait(from);
+        }
         if (waiting == null) {
             return false;
         }
@@ -277,6 +325,41 @@ public final class TranscriptModel {
         waiting.accept(optionId);
         broadcast(event);
         return true;
+    }
+
+    /**
+     * {@code next} with its waits on the user brought up to now (ADE UI/UX review 2026-12-11, V8), from those of
+     * {@code was}: a wait begins as the run asks the user something (a permission, or {@link
+     * SubagentRun#REQUIRES_ACTION}) and ends as nothing is asked any more or the run stops.
+     */
+    private SubagentRun waited(SubagentRun next, SubagentRun was) {
+        boolean waiting = next.active()
+                && (SubagentRun.REQUIRES_ACTION.equals(next.state()) || pendingFrom.containsValue(next.id()));
+        Instant since = was.waitingSince();
+        java.time.Duration waited = was.waited();
+        if (waiting && since == null) {
+            since = clock.instant();
+        } else if (!waiting && since != null) {
+            Instant now = clock.instant();
+            waited = waited.plus(java.time.Duration.between(since, now.isBefore(since) ? since : now));
+            since = null;
+        }
+        return next.withWaits(waited, since);
+    }
+
+    /**
+     * Run {@code runId}'s waits brought up to now: a wait that began or ended is told to the views, so a card's time
+     * stops while the run waits on the user and goes on after.
+     */
+    private void rewait(String runId) {
+        Run r = runs.get(runId);
+        if (r != null) {
+            SubagentRun next = waited(r.now, r.now);
+            if (!java.util.Objects.equals(next.waitingSince(), r.now.waitingSince())
+                    || !next.waited().equals(r.now.waited())) {
+                changed(r, next);
+            }
+        }
     }
 
     /** How many permission requests wait for an answer. */
@@ -386,6 +469,9 @@ public final class TranscriptModel {
     public void clear() {
         cancelPermissions();
         entries.clear();
+        resumePoints.clear();
+        lastMark = null;
+        dropped = false;
         calls.clear();
         runs.clear();
         pendingLinks.clear();
@@ -395,10 +481,45 @@ public final class TranscriptModel {
         waitingPlan = -1;
         answeredPlanTurn = -1;
         failedTurn = -1;
+        turnTimes.clear();
+        busySince = -1;
         tail = null;
         entryChars = 0;
+        latestWithImages = null;
         state.put(TranscriptEvent.Title.class, new TranscriptEvent.Title(""));
         broadcast(new TranscriptEvent.Cleared());
+    }
+
+    /** When the agent began to work, epoch milliseconds, while it works; -1 while it does not. */
+    private long busySince = -1;
+
+    /**
+     * Notes when the agent began to work ({@code busy}) or stopped: a stop keeps the span under the turn that runs then,
+     * which a prompt sent just after the agent began still names.
+     */
+    private void timeTurn(boolean busy) {
+        long now = clock.millis();
+        if (busy) {
+            if (busySince < 0) {
+                busySince = now;
+            }
+            return;
+        }
+        if (busySince < 0) {
+            return; // a stop with no start seen: how long it worked is not known
+        }
+        turnTimes.put(turn, new long[] {busySince, now}); // the turn's last span of work
+        busySince = -1;
+    }
+
+    /**
+     * How long turn {@code turn} worked, from the {@link TranscriptEvent.Busy}(true) that began its work to the
+     * Busy(false) that ended it, in milliseconds; -1 while it works, or when that is not known (a turn read from a log,
+     * or past the newest {@link #MAX_TURN_TIMES}).
+     */
+    public long turnMillis(int turn) {
+        long[] times = turnTimes.get(turn);
+        return times == null ? -1 : Math.max(0, times[1] - times[0]);
     }
 
     /** The chat's title, "" for none yet. */
@@ -429,6 +550,8 @@ public final class TranscriptModel {
      */
     public void restartTurns() {
         turn = 0;
+        resumePoints.clear();
+        lastMark = null;
     }
 
     /**
@@ -447,6 +570,41 @@ public final class TranscriptModel {
             }
         }
         return null;
+    }
+
+    /**
+     * A picture of the transcript: {@code toolTitle} the title of the tool that returned it, null for a prompt's;
+     * {@code index} its place among the {@code count} pictures of that entry.
+     */
+    public record Picture(
+            com.editora.agent.TranscriptImage image,
+            @Nullable String toolTitle,
+            int index,
+            int count) {}
+
+    /**
+     * The newest picture the transcript holds: a tool's result's last, or a prompt's last attachment, whichever came
+     * later; null for none. Kept as entries arrive, so asking costs nothing (Open Latest Image, docs/ade-transcript.md
+     * "Images").
+     */
+    public @Nullable Picture lastImage() {
+        TranscriptEvent latest = latestWithImages;
+        if (latest == null) {
+            return null;
+        }
+        TranscriptEvent e = resolved(latest);
+        List<com.editora.agent.TranscriptImage> images = switch (e) {
+            case TranscriptEvent.ToolCall c -> c.call().images();
+            case TranscriptEvent.UserPrompt p -> p.images();
+            default -> List.of();
+        };
+        if (images.isEmpty()) {
+            return null;
+        }
+        String title = e instanceof TranscriptEvent.ToolCall c
+                ? (c.call().title() == null ? "" : c.call().title())
+                : null;
+        return new Picture(images.getLast(), title, images.size() - 1, images.size());
     }
 
     /** The newest turn's plan, or null when no plan was sent (or the chat was cleared since). */
@@ -560,7 +718,7 @@ public final class TranscriptModel {
                 was.latestStep(),
                 was.messages(),
                 was.textChars());
-        return changed(r, next);
+        return changed(r, waited(next, r.now));
     }
 
     /**
@@ -583,22 +741,23 @@ public final class TranscriptModel {
         changed(
                 r,
                 new SubagentRun(
-                        was.id(),
-                        toolCallId,
-                        was.title(),
-                        was.description(),
-                        was.state(),
-                        was.stopReason(),
-                        was.error(),
-                        was.cancellable(),
-                        was.started(),
-                        was.ended(),
-                        was.calls(),
-                        was.running(),
-                        was.failed(),
-                        was.latestStep(),
-                        was.messages(),
-                        was.textChars()));
+                                was.id(),
+                                toolCallId,
+                                was.title(),
+                                was.description(),
+                                was.state(),
+                                was.stopReason(),
+                                was.error(),
+                                was.cancellable(),
+                                was.started(),
+                                was.ended(),
+                                was.calls(),
+                                was.running(),
+                                was.failed(),
+                                was.latestStep(),
+                                was.messages(),
+                                was.textChars())
+                        .waitsOf(was));
     }
 
     /**
@@ -659,22 +818,23 @@ public final class TranscriptModel {
             }
         }
         SubagentRun next = new SubagentRun(
-                was.id(),
-                was.toolCallId(),
-                was.title(),
-                was.description(),
-                was.state(),
-                was.stopReason(),
-                was.error(),
-                was.cancellable(),
-                was.started(),
-                was.ended(),
-                calls,
-                Math.max(0, running),
-                Math.max(0, failed),
-                latest,
-                messages,
-                textChars);
+                        was.id(),
+                        was.toolCallId(),
+                        was.title(),
+                        was.description(),
+                        was.state(),
+                        was.stopReason(),
+                        was.error(),
+                        was.cancellable(),
+                        was.started(),
+                        was.ended(),
+                        calls,
+                        Math.max(0, running),
+                        Math.max(0, failed),
+                        latest,
+                        messages,
+                        textChars)
+                .waitsOf(was);
         r.now = next;
         bound();
         if (runs.get(runId) == r) {
@@ -759,22 +919,23 @@ public final class TranscriptModel {
                 e.setValue(ended);
                 SubagentRun was = r.now;
                 r.now = new SubagentRun(
-                        was.id(),
-                        was.toolCallId(),
-                        was.title(),
-                        was.description(),
-                        was.state(),
-                        was.stopReason(),
-                        was.error(),
-                        was.cancellable(),
-                        was.started(),
-                        was.ended(),
-                        was.calls(),
-                        Math.max(0, was.running() - 1),
-                        was.failed() + 1,
-                        was.latestStep(),
-                        was.messages(),
-                        was.textChars());
+                                was.id(),
+                                was.toolCallId(),
+                                was.title(),
+                                was.description(),
+                                was.state(),
+                                was.stopReason(),
+                                was.error(),
+                                was.cancellable(),
+                                was.started(),
+                                was.ended(),
+                                was.calls(),
+                                Math.max(0, was.running() - 1),
+                                was.failed() + 1,
+                                was.latestStep(),
+                                was.messages(),
+                                was.textChars())
+                        .waitsOf(was);
                 broadcast(new TranscriptEvent.SubagentStep(r.now, new TranscriptEvent.ToolCall(ended)));
             }
         }
@@ -806,7 +967,10 @@ public final class TranscriptModel {
             String joined =
                     (last instanceof TranscriptEvent.Thought t ? t.text() : ((TranscriptEvent.AgentText) last).text())
                             + kept;
-            r.texts.add(thought ? new TranscriptEvent.Thought(joined) : new TranscriptEvent.AgentText(joined));
+            r.texts.add(
+                    last instanceof TranscriptEvent.AgentText first
+                            ? new TranscriptEvent.AgentText(joined, first.at())
+                            : new TranscriptEvent.Thought(joined));
         } else {
             r.texts.add(thought ? new TranscriptEvent.Thought(kept) : new TranscriptEvent.AgentText(kept));
             runEntries++;
@@ -852,9 +1016,18 @@ public final class TranscriptModel {
         }
     }
 
+    /** The newest entry with a picture (a tool call's first event, or a prompt), or null: {@link #lastImage}. */
+    private @Nullable TranscriptEvent latestWithImages;
+
     private void keep(TranscriptEvent event) {
+        if (event instanceof TranscriptEvent.UserPrompt p && !p.images().isEmpty()) {
+            latestWithImages = p;
+        }
         if (event instanceof TranscriptEvent.ToolCall t) {
             Call kept = calls.get(t.call().id());
+            if (!t.call().images().isEmpty()) {
+                latestWithImages = kept != null ? kept.first : t;
+            }
             if (kept != null) {
                 // An update of a kept call: merged into its state, which a replay gives in the call's place.
                 int before = kept.now.chars();
@@ -895,11 +1068,23 @@ public final class TranscriptModel {
         }
     }
 
+    /** Whether its bounds dropped entries since it was made or last cleared. */
+    private boolean dropped;
+
+    /**
+     * Whether its bounds ({@link #MAX_ENTRIES}, {@link #MAX_CHARS}) dropped its oldest entries since it was made or last
+     * cleared: a view that attaches now does not get the chat from its start (ADE UI/UX review 2026-12-11, C11).
+     */
+    public boolean droppedEarlier() {
+        return dropped;
+    }
+
     private boolean over() {
         return entries.size() + runEntries > MAX_ENTRIES || entryChars > MAX_CHARS;
     }
 
     private void dropOldest() {
+        dropped = true;
         TranscriptEvent gone = entries.pollFirst();
         if (gone instanceof TranscriptEvent.ToolCall t) {
             Call c = calls.get(t.call().id());
@@ -952,6 +1137,36 @@ public final class TranscriptModel {
         return false;
     }
 
+    /**
+     * Where the agent's conversation resumes for a rewind to prompt turn {@code turn} (docs/ade-sessions.md, "Rewinding
+     * the conversation"): the last {@link TranscriptEvent.MessageMark} before that turn's prompt, or {@link
+     * #CONVERSATION_START} for the chat's first prompt. Null when it is not known: no such turn, or the turns before it
+     * named no message (shown from a log written before marks were kept). Marks are not entries: a view hears them as
+     * they come, and the model keeps only these points.
+     */
+    public @Nullable String resumePoint(int turn) {
+        return resumePoints.get(turn);
+    }
+
+    /** {@link #resumePoint} by prompt turn: the last message named before each prompt (G6). */
+    private final java.util.Map<Integer, String> resumePoints = new java.util.HashMap<>();
+
+    /** The last message the agent named ({@link TranscriptEvent.MessageMark}); null before any. */
+    private @Nullable String lastMark;
+
+    /** {@link #resumePoint}'s answer for a rewind to before the conversation's first prompt. */
+    public static final String CONVERSATION_START = "";
+
+    /** The uuid prompt turn {@code turn} was sent under, or null when it has none or is no longer kept. */
+    public @Nullable String promptMessageId(int turn) {
+        for (TranscriptEvent e : entries) {
+            if (e instanceof TranscriptEvent.UserPrompt p && !p.duringTurn() && p.turn() == turn) {
+                return p.messageId();
+            }
+        }
+        return null;
+    }
+
     /** Characters the kept entries hold, as the bound counts them (tests). */
     long entryChars() {
         return entryChars;
@@ -966,9 +1181,9 @@ public final class TranscriptModel {
         tail = null;
         TranscriptEvent last = entries.pollLast();
         entries.addLast(
-                last instanceof TranscriptEvent.Thought
-                        ? new TranscriptEvent.Thought(joined.toString())
-                        : new TranscriptEvent.AgentText(joined.toString()));
+                last instanceof TranscriptEvent.AgentText first
+                        ? new TranscriptEvent.AgentText(joined.toString(), first.at()) // when the reply began
+                        : new TranscriptEvent.Thought(joined.toString()));
     }
 
     /** The text of a reply or thought chunk; null for any other event. */

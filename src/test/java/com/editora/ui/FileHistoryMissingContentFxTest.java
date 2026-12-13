@@ -7,10 +7,10 @@ import java.util.function.Consumer;
 
 import javafx.scene.layout.BorderPane;
 
-import com.editora.config.HistoryRevision;
 import com.editora.config.Settings;
 import com.editora.diff.DiffEngine;
 import com.editora.diff.DiffModels;
+import com.editora.history.HistoryRevision;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;

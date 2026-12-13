@@ -35,9 +35,37 @@ class TranscriptModelTest {
         }
     }
 
+    /** A fixed time the tests' clocks give. */
+    private static final long T0 = 1_797_000_000_000L;
+
+    /**
+     * The model stamps a prompt and a reply with its clock when they come (the hover row says when a message was
+     * sent, docs/agent-message-hover.md); a reply's joined chunks keep the first one's time, and an event that knows
+     * its own time (a log read back) or that its time is not known keeps that.
+     */
+    @Test
+    void promptsAndRepliesAreStampedWhenTheyComeAndAJoinedReplyKeepsItsFirstTime() {
+        long[] now = {T0};
+        TranscriptModel model = new TranscriptModel(() -> Instant.ofEpochMilli(now[0]));
+        model.add(new TranscriptEvent.UserPrompt("Why?", null, false));
+        now[0] = T0 + 1_000;
+        model.add(new TranscriptEvent.AgentText("Because "));
+        now[0] = T0 + 5_000;
+        model.add(new TranscriptEvent.AgentText("of this."));
+        model.add(TranscriptEvent.UserPrompt.sentAt("Old", null, true, T0 - 60_000));
+        model.add(new TranscriptEvent.AgentText("replayed", TranscriptEvent.UNKNOWN_TIME));
+        assertEquals(
+                List.of(
+                        new TranscriptEvent.UserPrompt("Why?", null, false, 1).stamped(T0),
+                        new TranscriptEvent.AgentText("Because of this.", T0 + 1_000),
+                        new TranscriptEvent.UserPrompt("Old", null, true, 2).stamped(T0 - 60_000),
+                        new TranscriptEvent.AgentText("replayed", TranscriptEvent.UNKNOWN_TIME)),
+                model.entries());
+    }
+
     @Test
     void aLateViewIsGivenTheEntriesJoinedThenTheLatestState() {
-        TranscriptModel model = new TranscriptModel();
+        TranscriptModel model = new TranscriptModel(InstantSource.fixed(Instant.ofEpochMilli(T0)));
         Recorder early = new Recorder();
         model.attach(early);
         model.add(new TranscriptEvent.ModelLabel("deepseek-chat"));
@@ -53,8 +81,8 @@ class TranscriptModelTest {
         model.attach(late);
         assertEquals(
                 List.of(
-                        new TranscriptEvent.UserPrompt("Why?", null, false, 1), // numbered: turn 1
-                        new TranscriptEvent.AgentText("Because of this."),
+                        new TranscriptEvent.UserPrompt("Why?", null, false, 1).stamped(T0), // turn 1, sent at T0
+                        new TranscriptEvent.AgentText("Because of this.", T0),
                         new TranscriptEvent.ModelLabel("deepseek-reasoner"),
                         new TranscriptEvent.Busy(true)),
                 late.seen);
@@ -64,7 +92,7 @@ class TranscriptModelTest {
 
     @Test
     void chunksKeepJoiningAcrossALateAttachAndStopAtTheNextEntry() {
-        TranscriptModel model = new TranscriptModel();
+        TranscriptModel model = new TranscriptModel(InstantSource.fixed(Instant.ofEpochMilli(T0)));
         for (int i = 0; i < 1_000; i++) {
             model.add(new TranscriptEvent.Thought("t"));
         }
@@ -77,7 +105,7 @@ class TranscriptModelTest {
         assertEquals(
                 List.of(
                         new TranscriptEvent.Thought("t".repeat(1_000) + "!"),
-                        new TranscriptEvent.AgentText("ab"),
+                        new TranscriptEvent.AgentText("ab", T0),
                         new TranscriptEvent.Line("done")),
                 model.entries());
     }
@@ -371,5 +399,46 @@ class TranscriptModelTest {
         assertEquals(
                 "Edit".length() + "out".length() + "sed".length() + "A.java".length() + 4,
                 new TranscriptEvent.ToolCall(call).chars());
+    }
+
+    @Test
+    void aPromptSentDuringATurnJoinsItAndARewindResumesAtTheLastMessageBeforeAPrompt() {
+        TranscriptModel model = new TranscriptModel(InstantSource.fixed(Instant.ofEpochMilli(T0)));
+        model.add(new TranscriptEvent.UserPrompt("one", null, false).sentAs("p-1", false));
+        model.add(new TranscriptEvent.AgentText("A"));
+        model.add(new TranscriptEvent.MessageMark("m-1"));
+        model.add(new TranscriptEvent.UserPrompt("also", null, false).sentAs("p-1b", true));
+        model.add(new TranscriptEvent.MessageMark("m-2"));
+        model.add(new TranscriptEvent.UserPrompt("two", null, false).sentAs("p-2", false));
+        model.add(new TranscriptEvent.AgentText("B"));
+        model.add(new TranscriptEvent.MessageMark("m-3"));
+
+        assertEquals(2, model.turn(), "the prompt sent during turn 1 started none");
+        List<Integer> turns = model.entries().stream()
+                .filter(e -> e instanceof TranscriptEvent.UserPrompt)
+                .map(e -> ((TranscriptEvent.UserPrompt) e).turn())
+                .toList();
+        assertEquals(List.of(1, 1, 2), turns);
+        assertEquals(
+                TranscriptModel.CONVERSATION_START,
+                model.resumePoint(1),
+                "nothing before it: a rewind to the first prompt starts the conversation again");
+        assertEquals("m-2", model.resumePoint(2), "after the message that answered the prompt sent during turn 1");
+        assertEquals("p-2", model.promptMessageId(2));
+        assertNull(model.resumePoint(3), "no such turn");
+        assertTrue(
+                model.entries().stream().noneMatch(e -> e instanceof TranscriptEvent.MessageMark),
+                "marks take no room from what the chat shows");
+        model.restartTurns();
+        assertNull(model.resumePoint(2), "a replay numbers its prompts again, and names their points again");
+    }
+
+    @Test
+    void aRewindPointIsNotKnownWhenAnEarlierTurnLeftNoMark() {
+        TranscriptModel model = new TranscriptModel(InstantSource.fixed(Instant.ofEpochMilli(T0)));
+        model.add(new TranscriptEvent.UserPrompt("one", null, false)); // from a log written before marks were kept
+        model.add(new TranscriptEvent.AgentText("A"));
+        model.add(new TranscriptEvent.UserPrompt("two", null, false).sentAs("p-2", false));
+        assertNull(model.resumePoint(2));
     }
 }

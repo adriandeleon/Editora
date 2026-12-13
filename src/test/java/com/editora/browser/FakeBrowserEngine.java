@@ -2,10 +2,15 @@ package com.editora.browser;
 
 import java.time.Duration;
 import java.util.List;
+import java.util.Map;
 import java.util.OptionalLong;
+import java.util.Set;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.CopyOnWriteArrayList;
+import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.function.Consumer;
+import java.util.function.Predicate;
 
 import com.editora.testkit.Await;
 import org.jspecify.annotations.Nullable;
@@ -29,6 +34,13 @@ public final class FakeBrowserEngine implements BrowserEngine {
     /** Runs at the start of each {@link #close} when set. */
     volatile @Nullable Runnable onClose;
 
+    /**
+     * While set and not yet counted down, a tab opened from now on has its {@link Tab#navigate} load the page and then
+     * wait for it before returning: the page is there, but its caller hears that the load ended late, as a thread a
+     * busy machine has not run yet would.
+     */
+    public volatile @Nullable CountDownLatch holdLoadEnds;
+
     /** A step a test puts in a call of the engine's. */
     @FunctionalInterface
     interface Hook {
@@ -48,6 +60,16 @@ public final class FakeBrowserEngine implements BrowserEngine {
     /** How many exit listeners {@code browsers} has: what a closed pane left behind. */
     public static int exitListeners(ChatBrowsers browsers) {
         return browsers.exitListenerCount();
+    }
+
+    /** How many listeners hear {@code browsers}' driving: what a closed pane left behind. */
+    public static int drivingListeners(ChatBrowsers browsers) {
+        return browsers.drivingListenerCount();
+    }
+
+    /** {@code log} heard an error {@code text}, as a page's uncaught exception (tests outside this package). */
+    public static void error(PageLog log, String text) {
+        log.message(System.currentTimeMillis(), PageLog.Level.ERROR, text, "", List.of());
     }
 
     /** No app browser again. */
@@ -92,6 +114,7 @@ public final class FakeBrowserEngine implements BrowserEngine {
             throw new BrowserException(BrowserException.Reason.EXITED, "the socket closed");
         }
         Tab t = new Tab("T" + opened.size());
+        t.loadEnds = holdLoadEnds;
         opened.add(t);
         return t;
     }
@@ -156,8 +179,98 @@ public final class FakeBrowserEngine implements BrowserEngine {
         /** What {@link #navigate} throws next, once. */
         public volatile @Nullable BrowserException failNavigate;
 
+        /**
+         * Where the next pages {@link #navigate}d to redirect, as their server would answer: a place the guard stops
+         * fails the navigation as the browser's does ({@code net::ERR_ABORTED}); null: none.
+         */
+        public volatile @Nullable String redirectTo;
+
+        /** Where the page goes by itself once {@link #navigate} loaded it (a script), through the guard; null: none. */
+        public volatile @Nullable String afterLoad;
+
+        /** Whether a {@link #watch}'s settle waits until its thread is interrupted (a click's wait the user stops). */
+        public volatile boolean hangSettle;
+
+        /** Whether {@link #navigate} waits until its thread is interrupted (a call the user stops). */
+        public volatile boolean hangNavigate;
+
+        /** What {@link #onNavigated} waits for before it adds its listener (a slow connection); null: none. */
+        public volatile @Nullable CountDownLatch holdOnNavigated;
+
+        /** Whether {@link #onNavigated} was called (it may still wait on {@link #holdOnNavigated}). */
+        public volatile boolean navigatedAsked;
+
+        /** What a {@link #navigate} that loaded its page waits for before it returns (the engine's holdLoadEnds). */
+        volatile @Nullable CountDownLatch loadEnds;
+
+        /** The page's elements, for {@link #elements}; the boxes of those that have one; the password fields. */
+        public volatile List<Element> elements = List.of();
+
+        public final Map<Integer, Rect> boxes = new ConcurrentHashMap<>();
+        public final Set<Integer> passwords = ConcurrentHashMap.newKeySet();
+
+        /** What a mouse release does to the page (a click's effect), or null. */
+        public volatile @Nullable Runnable onRelease;
+
+        /** The guard's rule and listener, once {@link #guard} was called. */
+        public volatile @Nullable Predicate<String> allowed;
+
+        private volatile @Nullable Consumer<String> blocked;
+
+        /** The tab's console and network, as {@link #log} gives it once asked; a test records into it. */
+        public final PageLog pageLog = new PageLog();
+
+        private volatile boolean logOn;
+        private double clock;
+
         Tab(String id) {
             this.id = id;
+        }
+
+        /** The page logged {@code text} at {@code level} ({@code error}, {@code warning}, {@code log}, …). */
+        public void console(String level, String text) {
+            pageLog.message(System.currentTimeMillis(), PageLog.level(level), text, url, List.of());
+        }
+
+        /** As {@link #console(String, String)}, thrown at {@code where} ({@code url:line:column}). */
+        public void console(String level, String text, String where) {
+            pageLog.message(System.currentTimeMillis(), PageLog.level(level), text, where, List.of());
+        }
+
+        /**
+         * The page asked for {@code target} with {@code method}, answered {@code status} in 12 ms (0: not yet, {@link
+         * #answer} later). Returns the request's id.
+         */
+        public synchronized String request(String method, String target, int status) {
+            String id = "r" + (clock += 1);
+            pageLog.sent(id, System.currentTimeMillis(), clock, method, target, "Fetch", List.of(), false);
+            if (status > 0) {
+                answer(id, status);
+            }
+            return id;
+        }
+
+        /** Request {@code id}, sent at its time on the fake clock, is answered {@code status} 12 ms later. */
+        public synchronized void answer(String id, int status) {
+            double sent = Double.parseDouble(id.substring(1));
+            pageLog.responded(id, status, "", List.of());
+            pageLog.finished(id, sent + 0.012);
+        }
+
+        /** The page asked for {@code target}, which failed with {@code error}. */
+        public synchronized void failedRequest(String target, String error) {
+            String id = "r" + (clock += 1);
+            pageLog.sent(id, System.currentTimeMillis(), clock, "GET", target, "Fetch", List.of(), false);
+            pageLog.failed(id, error, false, clock + 0.001);
+        }
+
+        /** The main frame loads a new document at {@code target}: the strip's page starts again. */
+        public synchronized void newPage(String target) {
+            String id = "d" + (clock += 1);
+            pageLog.sent(id, System.currentTimeMillis(), clock, "GET", target, "Document", List.of(), true);
+            pageLog.responded(id, 200, "OK", List.of());
+            pageLog.finished(id, clock + 0.002);
+            moveTo(target);
         }
 
         private void record(String call) {
@@ -194,12 +307,43 @@ public final class FakeBrowserEngine implements BrowserEngine {
         @Override
         public void navigate(String to, Duration timeout) throws BrowserException {
             record("navigate " + to);
+            if (hangNavigate) {
+                try {
+                    new java.util.concurrent.CountDownLatch(1).await();
+                } catch (InterruptedException e) {
+                    Thread.currentThread().interrupt();
+                    throw new BrowserException(BrowserException.Reason.TIMEOUT, to + ": interrupted", e);
+                }
+            }
             BrowserException fail = failNavigate;
             if (fail != null) {
                 failNavigate = null;
                 throw fail;
             }
+            String redirect = redirectTo;
+            if (redirect != null) {
+                Predicate<String> rule = allowed;
+                if (rule != null && !rule.test(redirect)) {
+                    tryToGo(redirect); // stopped, and the guard's listener hears it
+                    throw new BrowserException(BrowserException.Reason.PAGE_FAILED, to + ": net::ERR_ABORTED");
+                }
+                moveTo(redirect);
+                return;
+            }
             moveTo(to);
+            String then = afterLoad;
+            if (then != null) {
+                tryToGo(then);
+            }
+            CountDownLatch held = loadEnds;
+            if (held != null) {
+                try {
+                    held.await();
+                } catch (InterruptedException e) {
+                    Thread.currentThread().interrupt();
+                    throw new BrowserException(BrowserException.Reason.TIMEOUT, to + ": interrupted", e);
+                }
+            }
         }
 
         @Override
@@ -236,6 +380,19 @@ public final class FakeBrowserEngine implements BrowserEngine {
         }
 
         @Override
+        public void colorScheme(@Nullable String scheme) {
+            colorScheme = scheme;
+            record("colorScheme " + (scheme == null ? "system" : scheme));
+        }
+
+        private volatile @Nullable String colorScheme;
+
+        @Override
+        public @Nullable String colorScheme() {
+            return colorScheme;
+        }
+
+        @Override
         public void viewport(int width, int height, boolean mobile) {
             record("viewport " + width + "x" + height + (mobile ? " mobile" : ""));
         }
@@ -264,6 +421,10 @@ public final class FakeBrowserEngine implements BrowserEngine {
         public void mouse(MouseEvent e) {
             record("mouse " + e.action() + " " + Math.round(e.x()) + "," + Math.round(e.y()) + " " + e.button() + " "
                     + e.clicks() + " " + e.modifiers());
+            Runnable effect = onRelease;
+            if (e.action() == MouseAction.RELEASED && effect != null) {
+                effect.run();
+            }
         }
 
         @Override
@@ -293,9 +454,108 @@ public final class FakeBrowserEngine implements BrowserEngine {
         }
 
         @Override
-        public Runnable onNavigated(Consumer<String> listener) {
+        public Runnable onNavigated(Consumer<String> listener) throws BrowserException {
+            navigatedAsked = true;
+            CountDownLatch hold = holdOnNavigated;
+            if (hold != null) {
+                try {
+                    hold.await();
+                } catch (InterruptedException e) {
+                    Thread.currentThread().interrupt();
+                    throw new BrowserException(BrowserException.Reason.TIMEOUT, "onNavigated: interrupted", e);
+                }
+            }
             navigated.add(listener);
             return () -> navigated.remove(listener);
+        }
+
+        /** The page tried to go to {@code to}: the guard lets it, or stops it as the browser's would. */
+        public void tryToGo(String to) {
+            Predicate<String> rule = allowed;
+            Consumer<String> told = blocked;
+            if (rule != null && !rule.test(to)) {
+                if (told != null) {
+                    told.accept(to);
+                }
+                return;
+            }
+            moveTo(to);
+        }
+
+        @Override
+        public List<Element> elements() {
+            record("elements");
+            return elements;
+        }
+
+        @Override
+        public @Nullable Rect scrollTo(int ref) {
+            record("scrollTo " + ref);
+            return boxes.get(ref);
+        }
+
+        @Override
+        public boolean focus(int ref) {
+            record("focus " + ref);
+            return boxes.containsKey(ref);
+        }
+
+        @Override
+        public boolean password(int ref) {
+            return passwords.contains(ref);
+        }
+
+        @Override
+        public boolean selectAll(int ref) {
+            record("selectAll " + ref);
+            return boxes.containsKey(ref);
+        }
+
+        @Override
+        public Picture screenshot(@Nullable Rect clip, int maxSide) {
+            record("screenshot " + (clip == null ? "page" : Math.round(clip.width()) + "x" + Math.round(clip.height()))
+                    + " " + maxSide);
+            return new Picture(new byte[] {(byte) 0x89, 'P', 'N', 'G'}, 1, 1);
+        }
+
+        @Override
+        public void guard(Predicate<String> rule, Consumer<String> stopped) {
+            boolean first = allowed == null;
+            allowed = rule;
+            blocked = stopped;
+            if (first) {
+                record("guard");
+            }
+        }
+
+        @Override
+        public PageLog log() {
+            if (!logOn) {
+                logOn = true;
+                record("log");
+            }
+            return pageLog;
+        }
+
+        @Override
+        public @Nullable PageLog loggedSoFar() {
+            return logOn ? pageLog : null;
+        }
+
+        @Override
+        public Watch watch() {
+            return new Watch() {
+                @Override
+                public boolean settle(Duration start, Duration load) throws InterruptedException {
+                    if (hangSettle) {
+                        new java.util.concurrent.CountDownLatch(1).await();
+                    }
+                    return false;
+                }
+
+                @Override
+                public void close() {}
+            };
         }
     }
 }

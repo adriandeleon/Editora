@@ -11,9 +11,9 @@ import java.util.concurrent.atomic.AtomicReference;
 
 import javafx.application.Platform;
 
-import com.editora.config.HistoryRevision;
 import com.editora.history.HistoryBlobStore;
 import com.editora.history.HistoryRetention.RetentionPolicy;
+import com.editora.history.HistoryRevision;
 import com.editora.history.HistoryService;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Tag;

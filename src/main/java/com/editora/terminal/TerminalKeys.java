@@ -63,15 +63,17 @@ public final class TerminalKeys {
                 || token.equals("C-S-pagedown")) {
             return false;
         }
+        boolean own = commandId != null && (commandId.equals("tool.terminal") || commandId.startsWith("terminal."));
+        if (!own && kept(token, commandId, ideCommands)) {
+            // "-ade.*" or "-C-M-x": the user keeps it with the shell (never the way out of it), a Cmd chord on macOS
+            // too: checked after the Cmd rule, "-agent.newSession" let ⇧⌘U through on macOS (CI, 2026-12-13).
+            return false;
+        }
         if (mac && token.contains("Cmd-")) {
             return true;
         }
         if (commandId == null) {
             return false;
-        }
-        boolean own = commandId.equals("tool.terminal") || commandId.startsWith("terminal.");
-        if (!own && kept(token, commandId, ideCommands)) {
-            return false; // "-ade.*" or "-C-M-x": the user keeps it with the shell (never the way out of it)
         }
         if (listsChord(token, ideCommands)) {
             return true;
@@ -168,7 +170,7 @@ public final class TerminalKeys {
             String e = entry == null ? "" : entry.strip();
             if (e.length() > 1 && e.startsWith("-")) {
                 String what = e.substring(1);
-                if (what.contains(".") ? named(commandId, what) : what.equals(token)) {
+                if (what.contains(".") ? commandId != null && named(commandId, what) : what.equals(token)) {
                     return true;
                 }
             }

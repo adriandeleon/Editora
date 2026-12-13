@@ -21,7 +21,7 @@ import javafx.scene.layout.VBox;
 import javafx.scene.paint.Color;
 import javafx.scene.shape.Rectangle;
 
-import com.editora.config.PathDisplay;
+import com.editora.base.PathDisplay;
 import com.editora.dap.DapModels;
 import com.editora.editor.UiZoom;
 import org.jspecify.annotations.Nullable;

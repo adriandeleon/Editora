@@ -18,6 +18,7 @@ import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.junit.jupiter.api.Assumptions.assumeTrue;
 
 /**
  * A session worktree's snapshot (docs/ade-worktrees.md, "Snapshots") against a real repository: saved before a
@@ -114,6 +115,43 @@ class AdeWorktreeSnapshotsTest {
         assertFalse(Files.exists(tree.resolve("junk.log")), "ignored files are not kept");
         assertEquals("agent/snap", git(tree, "branch", "--show-current").strip(), "on its branch, made again");
         assertFalse(exists(repo, ref), "the snapshot ref goes once the worktree is back");
+    }
+
+    @Test
+    void aSubfolderProjectReachedThroughALinkComesBackInItsSubfolder() throws Exception {
+        // macOS's temp folder is /var, a link to /private/var, and git names the top by its real path: the restored
+        // chat must still work in the project's subfolder, not at the worktree's top.
+        Path real = Files.createDirectories(dir.resolve("real"));
+        Path link = dir.resolve("link");
+        try {
+            Files.createSymbolicLink(link, real);
+        } catch (IOException | UnsupportedOperationException e) {
+            assumeTrue(false, "symbolic links unavailable: " + e);
+        }
+        Path top = Files.createDirectories(real.resolve("lrepo"));
+        git(top, "init", "-q", "-b", "main");
+        git(top, "config", "core.autocrlf", "false");
+        git(top, "config", "user.email", "editora-test@example.invalid");
+        git(top, "config", "user.name", "Editora Test");
+        git(top, "config", "commit.gpgsign", "false");
+        Files.writeString(Files.createDirectories(top.resolve("app")).resolve("a.txt"), "a\n");
+        git(top, "add", ".");
+        git(top, "commit", "-q", "-m", "first");
+        Path project = link.resolve("lrepo").resolve("app");
+        AdeWorktrees.Made made = AdeWorktrees.create(AdeWorktrees.SYSTEM, project, "sub", "sub", null)
+                .made();
+        assertNotNull(made);
+        SessionRecord record = SessionRecord.create("claude", project.toString(), "sub", 1L)
+                .withWorktree(made.folder().toString(), made.branch(), made.base());
+        Files.writeString(made.folder().resolve("a.txt"), "a changed\n");
+
+        AdeWorktreeFlow.Gone gone = remove(AdeWorktrees.SYSTEM, record);
+        assertNull(gone.error(), gone.said());
+        AdeWorktreeSnapshots.Restored back = AdeWorktreeSnapshots.restore(AdeWorktrees.SYSTEM, gone.record());
+
+        assertNotNull(back.folder(), back.detail());
+        assertEquals("app", back.folder().getFileName().toString(), "the chat works in the project's subfolder");
+        assertEquals("a changed\n", Files.readString(back.folder().resolve("a.txt")));
     }
 
     @Test

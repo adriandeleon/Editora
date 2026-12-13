@@ -115,11 +115,14 @@ class AdeRewindSessionsFxTest {
                 "turn " + turns + " done");
     }
 
-    /** Rewind to Here has a row in the Session menu, so it can be found there and not only in the palette. */
+    /**
+     * Rewind to Here has a row in the Session menu, so it can be found there and not only in the palette: in its Plan
+     * and Turn submenu, with the turn's other commands, since New Side Session took the last top-level row of 20.
+     */
     @Test
     void rewindHasASessionMenuRow() throws Exception {
         AdeSessions sessions = openAde();
-        assertTrue(FxTestSupport.callOnFx(() -> sessions.menuRows().contains(AdeSessions.REWIND)));
+        assertTrue(FxTestSupport.callOnFx(() -> sessions.allMenuCommands().contains(AdeSessions.REWIND)));
     }
 
     @Test

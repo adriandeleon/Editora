@@ -7,6 +7,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
 import java.util.concurrent.Callable;
+import java.util.concurrent.CountDownLatch;
 
 import com.editora.ade.AdeController;
 import com.editora.agent.AcpAgentRegistry;
@@ -105,14 +106,27 @@ class AdeWorktreeSessionsFxTest {
         }
     }
 
-    /** Asks for a chat in the project with a worktree ({@code name} "" picks one); returns its record once made. */
+    /**
+     * Asks for a chat in the project with a worktree ({@code name} "" picks one); returns its record once made.
+     *
+     * <p>It waits for a chat other than the one shown before it asked: with a chat already shown, waiting for "a chat
+     * shown" returned that one at once, while the new worktree was still being made. The test went on (and ended)
+     * with {@code git worktree add} still writing the new worktree's {@code .git/worktrees/} folder, which the
+     * {@code @TempDir} deletion then failed on.
+     */
     private SessionRecord startInWorktree(AdeSessions sessions, String prompt, String name) throws Exception {
+        String before = FxTestSupport.callOnFx(sessions::shownId);
         FxTestSupport.runOnFx(() -> {
             sessions.askNewSession = folders -> Optional.of(
                     new AdeNewSessionDialog.Request(project, AcpAgentRegistry.AgentDef.CLAUDE, prompt, true, name));
             fx.ade().registry().run(AdeSessions.NEW_SESSION);
         });
-        Await.until(() -> onFx(() -> sessions.shownId() != null), "the chat started");
+        Await.until(
+                () -> onFx(() -> {
+                    String shown = sessions.shownId();
+                    return shown != null && !shown.equals(before);
+                }),
+                "the chat started");
         String id = FxTestSupport.callOnFx(sessions::shownId);
         // Its first turn ended: archiving a working chat asks first (L6), which is not what these tests ask about.
         Await.until(
@@ -149,7 +163,7 @@ class AdeWorktreeSessionsFxTest {
             assertEquals("", asked.branchName());
             assertEquals("", asked.baseBranch(), "the branch checked out");
             tree.branch.setText("my-fix");
-            tree.base.setText(" release ");
+            tree.base.getEditor().setText(" release ");
             assertEquals("my-fix", form.request().branchName());
             assertEquals("release", form.request().baseBranch());
 
@@ -181,10 +195,10 @@ class AdeWorktreeSessionsFxTest {
                             : new AdeWorktreeChoice.Remembered(false, null),
                     () -> null);
             assertTrue(form.tree.worktree.isSelected());
-            assertEquals("develop", form.tree.base.getText(), "the base the project's last session used");
+            assertEquals("develop", form.tree.base.getEditor().getText(), "the base the project's last session used");
             form.pick(other);
             assertFalse(form.tree.worktree.isSelected(), "that project's last session ran in the folder");
-            assertEquals("", form.tree.base.getText());
+            assertEquals("", form.tree.base.getEditor().getText());
         });
     }
 
@@ -192,9 +206,9 @@ class AdeWorktreeSessionsFxTest {
     void aChatWithAWorktreeWorksInItsOwnBranchAndIsRecorded() throws Exception {
         AdeSessions sessions = openAde();
         SessionRecord r = startInWorktree(sessions, "Fix the parser #echo", "");
-        Path tree = dir.resolve("project-agent-fix-the-parser-echo");
+        Path tree = dir.resolve("project-agent-fix-the-parser");
         assertEquals(project.toString(), r.projectFolder());
-        assertEquals("agent/fix-the-parser-echo", r.branch());
+        assertEquals("agent/fix-the-parser", r.branch());
         assertEquals("main", r.baseBranch());
         // Regression (ADE review round 2, W5): the base left blank resolves to the branch checked out, which the
         // record keeps; the next dialog pre-filled it, so a session cut after a branch switch came from the old one.
@@ -217,8 +231,7 @@ class AdeWorktreeSessionsFxTest {
         assertNotNull(r.worktreeFolder());
         assertEquals(tree.toRealPath(), Path.of(r.worktreeFolder()).toRealPath());
         assertEquals(
-                "agent/fix-the-parser-echo",
-                git(tree, "branch", "--show-current").strip());
+                "agent/fix-the-parser", git(tree, "branch", "--show-current").strip());
         FxTestSupport.runOnFx(() -> {
             AdeChat chat = sessions.chat(r.id());
             assertNotNull(chat);
@@ -273,9 +286,9 @@ class AdeWorktreeSessionsFxTest {
         assertEquals(tr("ade.worktree.remove.delete"), q.action(), "the red button names the loss");
         assertEquals(tr("ade.worktree.remove.uncommitted", tree.toString(), "agent/dirty", 1), q.message());
         Await.until(
-                () -> onFx(() ->
-                        tr("ade.worktree.kept", "agent/dirty").equals(fx.ade().echoText())),
-                "no: the worktree is kept");
+                () -> onFx(() -> tr("ade.session.archivedKept", AdeSessionList.titleOf(r))
+                        .equals(fx.ade().echoText())),
+                "no: the worktree is kept, and the message says the Undo is the archive's (V7)");
         assertEquals("edited by the agent\n", Files.readString(tree.resolve("a.txt")), "nothing lost");
         assertEquals(tree.toString(), recordOf(sessions, r.id()).worktreeFolder());
         FxTestSupport.runOnFx(() -> {
@@ -632,6 +645,38 @@ class AdeWorktreeSessionsFxTest {
         } finally {
             Dialogs.answerWith(null);
         }
+    }
+
+    /**
+     * Regression (a flaky teardown, 2026-12-11): a second {@link #startInWorktree} returned the first chat's record
+     * at once, while the second worktree was still being made, so the test ended with {@code git worktree add} still
+     * writing {@code project/.git/worktrees/project-agent-second} and the temp folder could not be deleted. It returns
+     * the chat it asked for, once that worktree's git has ended.
+     */
+    @Test
+    void aSecondWorktreeChatIsWaitedForUntilItsWorktreeIsMade() throws Exception {
+        AdeSessions sessions = openAde();
+        SessionRecord first = startInWorktree(sessions, "first #echo", "first");
+        CountDownLatch added = new CountDownLatch(1);
+        FxTestSupport.runOnFx(() -> {
+            AdeWorktrees.Git system = sessions.worktrees.git;
+            sessions.worktrees.git = (at, slow, env, args) -> {
+                try {
+                    return system.run(at, slow, env, args);
+                } finally {
+                    if (List.of(args).contains("add") && List.of(args).contains("agent/second")) {
+                        added.countDown();
+                    }
+                }
+            };
+        });
+
+        SessionRecord second = startInWorktree(sessions, "second #echo", "second");
+
+        assertEquals(0, added.getCount(), "the second worktree's git add has ended");
+        assertEquals("agent/second", second.branch(), "the chat asked for, not the one shown before");
+        assertFalse(first.id().equals(second.id()));
+        assertTrue(Files.isDirectory(Path.of(second.worktreeFolder())));
     }
 
     /**

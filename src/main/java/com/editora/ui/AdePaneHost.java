@@ -32,6 +32,14 @@ interface AdePaneHost {
      */
     ProjectServicesRegistry.@Nullable Lease lease(Path folder);
 
+    /**
+     * {@code folder}'s services when something holds them already (an agent's tools, a pane on screen), without
+     * taking a lease or starting any: what the rail's badges read (P7). Null when none are live, the default.
+     */
+    default com.editora.project.@Nullable ProjectServices liveServices(Path folder) {
+        return null;
+    }
+
     /** Opens {@code file} at {@code line} (1-based; 0 for none) in the IDE window on {@code folder}. */
     void openInIde(Path folder, Path file, int line);
 
@@ -68,6 +76,18 @@ interface AdePaneHost {
     /** The IDE tool window {@link #showInIde} shows a run's output in. */
     String RUN = "run";
 
+    /**
+     * Serves {@code file} of {@code folder} on this computer with the HTML preview's live-reload server and returns its
+     * address, for the Preview pane (docs/ade-browser.md, "Links to the rest of Editora"); null where it cannot (the
+     * folder is one the server refuses, or a host with none). Blocking: never on the FX thread.
+     */
+    default @Nullable String serveHtml(Path folder, Path file) {
+        return null;
+    }
+
+    /** {@code file} changed on disk: a page of it, or of its site, served by {@link #serveHtml} reloads. */
+    default void htmlChanged(Path file) {}
+
     /** What finds the processes listening on a port in a folder: none by default (tests of other panes). */
     default ListeningScan listening() {
         return ListeningScan.NONE;
@@ -103,11 +123,18 @@ interface AdePaneHost {
         return false;
     }
 
+    /** When process {@code pid} started, or null when it is gone or the system does not say. Blocking. */
+    default java.time.@Nullable Instant startOf(long pid) {
+        return null;
+    }
+
     /**
      * Ends process {@code pid} and what it started: politely, then forcibly after a grace period. Refuses a process
-     * that is not the user's. Does nothing by default. FX thread; does not block.
+     * that is not the user's, one that started at another time than {@code started} (its id was given to a new process
+     * since the scan), and Editora itself, what launched it and what it started. Does nothing by default. FX thread;
+     * does not block.
      */
-    default void stopProcess(long pid) {}
+    default void stopProcess(long pid, java.time.@Nullable Instant started) {}
 
     /**
      * The app's browser for the Preview pane (docs/ade-browser.md): one per app, its process started on first use;
@@ -115,6 +142,26 @@ interface AdePaneHost {
      */
     default com.editora.browser.@Nullable ChatBrowsers browsers() {
         return null;
+    }
+
+    /**
+     * The run configurations the IDE saved for the project at {@code project} (its windows' store, read from disk); empty
+     * when the folder is no IDE project: run configurations belong to projects (G13). Blocking: never on the FX thread.
+     */
+    default List<com.editora.config.RunConfiguration> runConfigurations(Path project) {
+        return List.of();
+    }
+
+    /**
+     * Starts {@code config} of the project at {@code project} in {@code folder} with no IDE window ({@link
+     * AdeConfigRuns}); {@code done} hears null once it started, else why not, on the FX thread. Refuses by default.
+     */
+    default void startConfiguration(
+            com.editora.config.RunConfiguration config,
+            Path project,
+            Path folder,
+            java.util.function.Consumer<@Nullable String> done) {
+        done.accept(com.editora.i18n.Messages.tr("ade.configs.cannotStart"));
     }
 
     /** Where the Running section scans: never the FX thread in the app. {@link #io} by default. */

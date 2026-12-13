@@ -14,6 +14,7 @@ import java.util.function.Consumer;
 
 import com.editora.history.HistoryBlobStore;
 import com.editora.history.HistoryMoves;
+import com.editora.history.HistoryRevision;
 import com.editora.history.HistoryService;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;

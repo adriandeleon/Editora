@@ -163,17 +163,34 @@ final class AdeWorktreeFlow {
             @Nullable String base,
             Consumer<AdeWorktrees.Made> made,
             Runnable without) {
+        create(folder, task, name, base, made, why -> {
+            echo.get().error(why);
+            echo.get().sayWithAction(why, tr("ade.worktree.startWithout"), without);
+        });
+    }
+
+    /**
+     * {@link #create(Path, String, String, String, Consumer, Runnable)}, with {@code failed} told why when the worktree
+     * cannot be made (a side session an agent asked for: its call is answered with the reason, and nothing is offered).
+     */
+    void create(
+            Path folder,
+            String task,
+            @Nullable String name,
+            @Nullable String base,
+            Consumer<AdeWorktrees.Made> made,
+            Consumer<String> failed) {
         echo.get().say(tr("ade.worktree.making"));
         AdeWorktrees.Git commands = git;
-        OffFx.then(SITE, () -> AdeWorktrees.create(commands, folder, task, name, base), answer -> {
+        String prefix = prefix();
+        OffFx.then(SITE, () -> AdeWorktrees.create(commands, folder, task, name, base, prefix), answer -> {
             AdeWorktrees.Outcome outcome = answer.value();
             AdeWorktrees.Made done = outcome == null ? null : outcome.made();
             if (done == null) {
                 String why = outcome != null
                         ? outcome.detail()
                         : tr("ade.worktree.failed", String.valueOf(answer.failure()));
-                echo.get().error(why);
-                echo.get().sayWithAction(why, tr("ade.worktree.startWithout"), without);
+                failed.accept(why);
                 return;
             }
             // A checkout of a trusted project's own repository is trusted with it, as the IDE's worktree chats are.
@@ -182,7 +199,10 @@ final class AdeWorktreeFlow {
                 shared.saveTrust();
                 trusted.accept(done.folder());
             }
-            echo.get().say(tr("ade.worktree.made", done.branch(), done.base()));
+            // The session header's breadcrumb says where the session works (its tooltip is this line): the status bar
+            // does not repeat it, the Message Log keeps it (P9).
+            echo.get().unsay(tr("ade.worktree.making"));
+            echo.get().note(tr("ade.worktree.made", done.branch(), done.base()));
             made.accept(done);
         });
     }
@@ -373,6 +393,102 @@ final class AdeWorktreeFlow {
         return folder == null || (!uses.back(r, folder) && uses.unsaved(folder).isEmpty() && !uses.ideWindowOn(folder));
     }
 
+    /** The ids of the sessions whose worktree is being removed or made again now (Clean Up Worktrees…). */
+    Set<String> busy() {
+        return Set.copyOf(working);
+    }
+
+    /** One worktree Clean Up Worktrees… removed or could not: the record as it now is, or why not. */
+    record Cleaned(
+            AdeWorktreeCleanup.Found found,
+            SessionRecord record,
+            @Nullable String error,
+            String said) {}
+
+    /** What {@link #removeEach} tells as it goes. FX thread. */
+    interface Progress {
+        /** Worktree {@code index} of {@code count}, {@code found}, is about to go. */
+        void removing(int index, int count, AdeWorktreeCleanup.Found found);
+
+        /** It went, or could not ({@link Cleaned#error}). */
+        void removed(Cleaned cleaned);
+
+        /** The last one is done, or {@code stop} said to stop after the one before: {@code gone} went. */
+        void finished(int gone, boolean stopped);
+    }
+
+    /**
+     * Clean Up Worktrees… (G15): removes the worktrees {@code picked}, one at a time, each the way archiving removes one
+     * after its question: what it holds read again, its snapshot ref first, {@code git worktree remove} (with {@code
+     * --force} only for uncommitted files, which the snapshot keeps), its branch kept when it has commits of its own.
+     * Before each it checks again that it may go ({@link AdeWorktreeCleanup#blocked}: its session came back or runs, an
+     * IDE window, unsaved edits, a removal under way), and skips it if not. {@code stop} is asked before each, so Cancel
+     * stops after the one under way. {@code live}: the chats whose agent runs in a window. FX thread; the git off it.
+     */
+    void removeEach(
+            List<AdeWorktreeCleanup.Found> picked,
+            Supplier<Set<String>> live,
+            java.util.function.BooleanSupplier stop,
+            Progress progress) {
+        removeNext(picked, 0, 0, live, stop, progress);
+    }
+
+    private void removeNext(
+            List<AdeWorktreeCleanup.Found> picked,
+            int index,
+            int gone,
+            Supplier<Set<String>> live,
+            java.util.function.BooleanSupplier stop,
+            Progress progress) {
+        if (index >= picked.size() || stop.getAsBoolean()) {
+            progress.finished(gone, index < picked.size());
+            return;
+        }
+        AdeWorktreeCleanup.Found f = picked.get(index);
+        SessionRecord r = AdeWorktreeCleanup.recordFor(f, System.currentTimeMillis());
+        AdeWorktreeCleanup.Blocked blocked = AdeWorktreeCleanup.blocked(f, live.get(), uses, working);
+        if (blocked != null || !working.add(r.id())) {
+            String why = blocked == null ? AdeWorktreeCleanup.Blocked.BUSY.reason() : blocked.reason();
+            progress.removed(new Cleaned(f, r, why, ""));
+            removeNext(picked, index + 1, gone, live, stop, progress);
+            return;
+        }
+        progress.removing(index, picked.size(), f);
+        AdeWorktrees.Git commands = git;
+        BeforeRemoval before = beforeRemoval;
+        OffFx.then(SITE, () -> cleanOne(commands, f, r, before), answer -> {
+            working.remove(r.id());
+            Cleaned c =
+                    answer.value() != null ? answer.value() : new Cleaned(f, r, String.valueOf(answer.failure()), "");
+            progress.removed(c);
+            removeNext(picked, index + 1, c.error() == null ? gone + 1 : gone, live, stop, progress);
+        });
+    }
+
+    /** One of {@link #removeEach}'s removals: never throws. Blocking. */
+    private static Cleaned cleanOne(
+            AdeWorktrees.Git git, AdeWorktreeCleanup.Found f, SessionRecord r, BeforeRemoval before) {
+        String branch = f.branch() == null ? "HEAD" : f.branch();
+        try {
+            AdeWorktrees.State state = AdeWorktrees.state(git, f.folder(), branch, f.base());
+            if (state.gone()) {
+                return new Cleaned(f, r.withWorktree(null, r.branch(), r.baseBranch()), null, "");
+            }
+            Gone g = removeNow(git, r, f.folder(), branch, state, before);
+            if (g.error() != null) {
+                return new Cleaned(f, r, tr("ade.worktree.removeFailed", branch, g.error()), "");
+            }
+            SessionRecord now = g.record();
+            String said = g.said();
+            if (f.record() == null && now.worktreeSnapshot() != null) {
+                said = said + " " + tr("ade.worktree.snapshotKept", now.worktreeSnapshot()); // no session reopens it
+            }
+            return new Cleaned(f, now, null, said);
+        } catch (Exception e) {
+            return new Cleaned(f, r, tr("ade.worktree.removeFailed", branch, String.valueOf(e.getMessage())), "");
+        }
+    }
+
     /** What each of {@code records}' worktrees holds, by record id. Blocking. */
     private static Map<String, AdeWorktrees.State> states(AdeWorktrees.Git git, List<SessionRecord> records) {
         Map<String, AdeWorktrees.State> out = new LinkedHashMap<>();
@@ -472,7 +588,8 @@ final class AdeWorktreeFlow {
         }
         echo.get().say(tr("ade.worktree.restoring"));
         AdeWorktrees.Git commands = git;
-        OffFx.then(SITE, () -> AdeWorktreeSnapshots.restore(commands, record), answer -> {
+        String prefix = prefix();
+        OffFx.then(SITE, () -> AdeWorktreeSnapshots.restore(commands, record, prefix), answer -> {
             working.remove(record.id());
             landed(record, answer.value(), answer.failure(), restored, without);
         });
@@ -507,10 +624,16 @@ final class AdeWorktreeFlow {
         }
         echo.get().say(tr("ade.worktree.restoring"));
         AdeWorktrees.Git commands = git;
-        OffFx.then(SITE, () -> AdeWorktreeSnapshots.remake(commands, record), answer -> {
+        String prefix = prefix();
+        OffFx.then(SITE, () -> AdeWorktreeSnapshots.remake(commands, record, prefix), answer -> {
             working.remove(record.id());
             landed(record, answer.value(), answer.failure(), restored, without);
         });
+    }
+
+    /** The branch prefix a new worktree gets: the ADE's setting, checked as a Git ref prefix (G14). FX thread. */
+    String prefix() {
+        return AgentWorktrees.prefixOf(shared.getSettings());
     }
 
     /** The question before a removed worktree is made again from its {@code branch}. Pure. */

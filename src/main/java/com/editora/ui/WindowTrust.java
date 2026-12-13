@@ -4,7 +4,7 @@ import java.nio.file.Path;
 import java.util.List;
 import java.util.Objects;
 
-import com.editora.config.PathKeys;
+import com.editora.io.PathKeys;
 
 import static com.editora.i18n.Messages.tr;
 

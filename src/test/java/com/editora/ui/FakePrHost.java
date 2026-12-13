@@ -45,10 +45,92 @@ final class FakePrHost implements AdePrHost {
         done.accept(where);
     }
 
+    /** The open issues {@link #openIssues} answers (the start screen's Start from an issue, P5). */
+    volatile List<com.editora.github.IssueListParser.Issue> issues = List.of();
+
+    @Override
+    public void openIssues(
+            Path folder, Forge forge, int limit, Consumer<List<com.editora.github.IssueListParser.Issue>> done) {
+        calls.add("issues " + forge.id());
+        done.accept(issues);
+    }
+
     @Override
     public void status(Path folder, Forge forge, int number, boolean threads, Consumer<AdePr.Status> done) {
         calls.add("status " + number + (threads ? " threads" : ""));
         done.accept(status);
+    }
+
+    /** What an Auto-fix poll answers; a queue when set, else {@link #watchAnswer}. */
+    volatile com.editora.github.PrWatchAnswer watchAnswer = com.editora.github.PrWatchAnswer.failed("no answer set");
+
+    /** Answers queued for the next polls, first first. */
+    final java.util.Deque<com.editora.github.PrWatchAnswer> watchAnswers =
+            new java.util.concurrent.ConcurrentLinkedDeque<>();
+
+    /** Holds each Auto-fix poll's answer until the test runs it. */
+    boolean holdWatch;
+
+    final List<Runnable> heldWatches = new CopyOnWriteArrayList<>();
+
+    @Override
+    public void watch(
+            Path folder,
+            Forge forge,
+            @Nullable String url,
+            int number,
+            com.editora.github.PrWatchMemo memo,
+            Consumer<com.editora.github.PrWatchAnswer> done) {
+        calls.add("watch " + number);
+        com.editora.github.PrWatchAnswer a = watchAnswers.isEmpty() ? watchAnswer : watchAnswers.poll();
+        if (holdWatch) {
+            heldWatches.add(() -> done.accept(a));
+            return;
+        }
+        done.accept(a);
+    }
+
+    /** What {@link #worktree} answers. */
+    volatile AdePrHost.Worktree worktree = new AdePrHost.Worktree("agent/fix", List.of(), "");
+
+    /** What {@link #conflictFiles} answers. */
+    volatile List<String> conflicts = List.of();
+
+    /** What {@link #isAncestor} answers. */
+    volatile @Nullable Boolean ancestor = Boolean.TRUE;
+
+    /** Whether {@link #worktree} holds its answer until the test runs {@link #heldWorktree}. */
+    volatile boolean holdWorktree;
+
+    /** The held worktree answer's delivery; null when none is held. */
+    @Nullable
+    Runnable heldWorktree;
+
+    @Override
+    public void worktree(Path folder, Consumer<AdePrHost.Worktree> done) {
+        calls.add("worktree");
+        if (holdWorktree) {
+            AdePrHost.Worktree w = worktree;
+            heldWorktree = () -> done.accept(w);
+            return;
+        }
+        done.accept(worktree);
+    }
+
+    @Override
+    public void conflictFiles(Path folder, String base, Consumer<List<String>> done) {
+        calls.add("conflicts " + base);
+        done.accept(conflicts);
+    }
+
+    @Override
+    public void isAncestor(Path folder, String branch, String older, String newer, Consumer<@Nullable Boolean> done) {
+        calls.add("ancestor " + older + " " + newer);
+        done.accept(ancestor);
+    }
+
+    long watchCalls() {
+        return calls.stream().filter(c -> c.startsWith("watch")).count();
     }
 
     @Override

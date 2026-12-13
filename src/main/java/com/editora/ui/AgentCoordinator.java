@@ -28,14 +28,14 @@ import javafx.stage.Window;
 import com.editora.agent.AcpAgentRegistry;
 import com.editora.agent.AcpClient;
 import com.editora.agent.AcpJson;
+import com.editora.base.PathDisplay;
 import com.editora.config.AgentSessionHistory;
-import com.editora.config.PathDisplay;
-import com.editora.config.PathKeys;
 import com.editora.editor.EditorBuffer;
 import com.editora.editor.UiZoom;
 import com.editora.git.RelativeTime;
 import com.editora.io.AtomicFileWrite;
 import com.editora.io.DocumentWriteSequencer;
+import com.editora.io.PathKeys;
 import com.editora.perf.OffFx;
 import com.editora.process.ProcessRunner;
 import com.editora.review.AgentPromptBlocks;
@@ -119,6 +119,23 @@ final class AgentCoordinator implements AcpClient.Host {
          */
         default List<AcpJson.McpServer> editoraTools() {
             return List.of();
+        }
+
+        /**
+         * More folders the agent works in beside {@link #projectRoot} (absolute; an ADE session's extra folders, G16),
+         * each trusted: sent as the session's {@code additionalDirectories}. None by default. FX thread.
+         */
+        default List<String> extraFolders() {
+            return List.of();
+        }
+
+        /**
+         * What the Editora Agent's chat may do with side sessions (docs/ade-side-sessions.md, S4): an ADE chat's, the
+         * service its other agents reach over MCP through {@link #editoraTools}; null (the AI Agent panel, D11): the
+         * agent offers no session tools. FX thread, as the agent starts.
+         */
+        default com.editora.mcp.McpChats.@Nullable Sessions sideSessions() {
+            return null;
         }
 
         /**
@@ -260,6 +277,15 @@ final class AgentCoordinator implements AcpClient.Host {
         }
 
         /**
+         * Hands {@code then}, on the FX thread, the side sessions among the catalog's chats: by agent session id, the
+         * title of the chat that started each (docs/ade-side-sessions.md, "The sidebar": the Chats column's second
+         * line). Read off the FX thread; none by default.
+         */
+        default void sideSessionParents(Consumer<java.util.Map<String, String>> then) {
+            then.accept(java.util.Map.of());
+        }
+
+        /**
          * Moves this window's chat into a new worktree at {@code place} (a new branch from the one checked out at
          * {@code root}): adds the worktree, carries the uncommitted changes over to it (they leave {@code root}),
          * runs {@code moved} (the chat now belongs there), then opens the worktree in its window, which reopens the
@@ -294,6 +320,15 @@ final class AgentCoordinator implements AcpClient.Host {
         /** The branch checked out in this window's repository ("" when unknown). */
         default String currentBranch() {
             return "";
+        }
+
+        /**
+         * The worktree folders of the ADE's sessions, as the session catalog records them, normalized: a session's
+         * worktree on any branch prefix counts as an agent worktree here (G14). {@code found} gets them on the FX
+         * thread; none by default.
+         */
+        default void sessionWorktrees(java.util.function.Consumer<java.util.Set<Path>> found) {
+            found.accept(java.util.Set.of());
         }
 
         /**
@@ -473,6 +508,8 @@ final class AgentCoordinator implements AcpClient.Host {
             panel.setOnOpenLink(host::openExternalUrl);
             panel.setOnDetach(this::toggleDetach);
             panel.setOnOpenLocation(this::openLocation);
+            panel.setOnShowInAde(ops::openAde); // a subagent's steps (docs/ade-side-sessions.md, D1)
+            panel.setOnStopSubagent(run -> session.cancelSubagent(run));
             panel.setOnReviewDiff(path -> {
                 try {
                     ops.reviewFile(Path.of(path));
@@ -827,9 +864,12 @@ final class AgentCoordinator implements AcpClient.Host {
         String context = withContext && !activeAgent().inProcess() ? activeBufferContext() : null;
         String attachedNote = attachedLine(attached);
         transcript.add(new TranscriptEvent.UserPrompt(
-                text,
-                context == null ? (attachedNote.isEmpty() ? null : attachedNote.strip()) : context + attachedNote,
-                false));
+                        text,
+                        context == null
+                                ? (attachedNote.isEmpty() ? null : attachedNote.strip())
+                                : context + attachedNote,
+                        false)
+                .withImages(attachedImages(attached)));
         if (transcript.title().isEmpty()) {
             transcript.add(new TranscriptEvent.Title(sessionLabel(text)));
         }
@@ -1129,7 +1169,10 @@ final class AgentCoordinator implements AcpClient.Host {
 
     // --- the Chats column ---------------------------------------------------------------------------------
 
-    /** This repository's agent worktrees ({@code agent/…} branches) by folder, as last listed. FX thread. */
+    /**
+     * This repository's agent worktrees by folder, as last listed: the IDE's worktree chats ({@code agent/…} branches)
+     * and the ADE's sessions' (by the catalog's records, any prefix). FX thread.
+     */
     private Map<Path, com.editora.git.GitWorktrees.Worktree> agentTrees = Map.of();
 
     /** Re-shows the Chats column when an agent in any window starts or stops working (held: see AgentActivity). */
@@ -1143,23 +1186,39 @@ final class AgentCoordinator implements AcpClient.Host {
             refreshChats();
             return;
         }
-        ops.worktrees(root, trees -> {
-            agentTrees = agentWorktrees(trees);
-            refreshChats();
-        });
+        ops.worktrees(
+                root,
+                trees -> ops.sessionWorktrees(sessions -> {
+                    agentTrees = agentWorktrees(trees, sessions);
+                    refreshChats();
+                }));
     }
 
     /** The linked work trees on an {@code agent/…} branch, by their folder. Pure. */
     static Map<Path, com.editora.git.GitWorktrees.Worktree> agentWorktrees(
             List<com.editora.git.GitWorktrees.Worktree> trees) {
+        return agentWorktrees(trees, java.util.Set.of());
+    }
+
+    /**
+     * The linked work trees that are agent worktrees, by their folder: an IDE worktree chat's (an {@code agent/…}
+     * branch), or an ADE session's, found by the folder its record names ({@code sessions}, normalized), whatever
+     * branch prefix made it (G14). Pure.
+     */
+    static Map<Path, com.editora.git.GitWorktrees.Worktree> agentWorktrees(
+            List<com.editora.git.GitWorktrees.Worktree> trees, java.util.Set<Path> sessions) {
         Map<Path, com.editora.git.GitWorktrees.Worktree> out = new java.util.LinkedHashMap<>();
         for (com.editora.git.GitWorktrees.Worktree t : trees) {
-            if (!t.main() && AgentWorktrees.isAgentBranch(t.branch())) {
-                try {
-                    out.put(Path.of(t.path()).toAbsolutePath().normalize(), t);
-                } catch (RuntimeException notAPath) {
-                    // left out
+            if (t.main()) {
+                continue;
+            }
+            try {
+                Path at = Path.of(t.path()).toAbsolutePath().normalize();
+                if (AgentWorktrees.isAgentBranch(t.branch()) || sessions.contains(at)) {
+                    out.put(at, t);
                 }
+            } catch (RuntimeException notAPath) {
+                // left out
             }
         }
         return out;
@@ -1298,13 +1357,26 @@ final class AgentCoordinator implements AcpClient.Host {
     /** The history the Chats column lists, once read; null before. FX thread. */
     private @Nullable ObservableList<AgentSessionHistory.Entry> chatHistory;
 
+    /**
+     * By agent session id, the title of the chat that started each side session in the ADE's catalog
+     * (docs/ade-side-sessions.md: the Chats column stays flat, a side session's second line names its parent). FX
+     * thread.
+     */
+    private java.util.Map<String, String> sideSessionParents = java.util.Map.of();
+
+    /** A chat row's second line: the chat that started it when it is a side session, its worktree, when it ran. */
+    private String chatDetail(AgentSessionHistory.Entry e) {
+        String base = sessionDetailShort(e, Instant.now().getEpochSecond());
+        com.editora.git.GitWorktrees.Worktree tree = treeOf(e);
+        String detail =
+                tree == null ? base : worktreeDetail(tree.branch(), AgentActivity.of(Path.of(tree.path())), base);
+        String parent = sideSessionParents.get(e.sessionId());
+        return parent == null ? detail : tr("agent.chats.sideSessionOf", parent) + " · " + detail;
+    }
+
     /** Gives the panel's Chats column its rows, its actions, and keeps it current as chats are used. FX thread. */
     private void wireChats(AgentSessionsSidebar chats) {
-        chats.setDetail(e -> {
-            String base = sessionDetailShort(e, Instant.now().getEpochSecond());
-            com.editora.git.GitWorktrees.Worktree tree = treeOf(e);
-            return tree == null ? base : worktreeDetail(tree.branch(), AgentActivity.of(Path.of(tree.path())), base);
-        });
+        chats.setDetail(this::chatDetail);
         // Weak: the map outlives windows, and must not keep a closed one's coordinator.
         AgentActivity.addListener(new javafx.beans.WeakInvalidationListener(activityListener));
         chats.setActions(new AgentSessionsSidebar.Actions() {
@@ -1427,6 +1499,13 @@ final class AgentCoordinator implements AcpClient.Host {
             ops.countInAde(root, n -> {
                 if (panel == shown) {
                     shown.chats().setInAde(n);
+                }
+            });
+            // The list stays flat: a side session's second line names the chat that started it.
+            ops.sideSessionParents(parents -> {
+                if (panel == shown && !parents.equals(sideSessionParents)) {
+                    sideSessionParents = parents;
+                    shown.chats().setDetail(this::chatDetail); // drawn again
                 }
             });
         }
@@ -1804,6 +1883,11 @@ final class AgentCoordinator implements AcpClient.Host {
     /** Most characters an attached diff or problem list sends. */
     static final int MAX_ATTACHMENT_CHARS = 100_000;
 
+    /** {@code text}, cut to {@link #MAX_ATTACHMENT_CHARS}. Pure. */
+    static String capped(String text) {
+        return text.length() > MAX_ATTACHMENT_CHARS ? text.substring(0, MAX_ATTACHMENT_CHARS) : text;
+    }
+
     /** Rows each kind adds to the @ list. */
     static final int MENTION_ROWS = 8;
 
@@ -1904,6 +1988,24 @@ final class AgentCoordinator implements AcpClient.Host {
                             AgentMention.Kind.GIT_DIFF, tr("agent.mention.gitChanges"), "", null, 0, null))));
         }
         panel.setStarters(starters);
+    }
+
+    /**
+     * The pictures among {@code attached} (an uploaded file with a picture's extension), as the prompt card shows them
+     * (docs/ade-transcript.md, "Images"). Reads nothing: each is read off the FX thread when it is shown or logged.
+     */
+    static List<com.editora.agent.TranscriptImage> attachedImages(List<AgentMention> attached) {
+        List<com.editora.agent.TranscriptImage> out = new ArrayList<>();
+        for (AgentMention m : attached) {
+            Path file = m.path();
+            if (m.kind() == AgentMention.Kind.UPLOAD && file != null && AgentMention.isImage(file)) {
+                String name = file.getFileName() == null
+                        ? file.toString()
+                        : file.getFileName().toString();
+                out.add(com.editora.agent.TranscriptImage.ofFile(file, name, mimeOf(name)));
+            }
+        }
+        return out;
     }
 
     /** "\nAttached: Foo.java, Problems in open files" under the echoed prompt, or "" for none. Pure. */
@@ -2095,6 +2197,9 @@ final class AgentCoordinator implements AcpClient.Host {
                         }
                     }
                 }
+                case TERMINAL ->
+                    out.add(new AcpJson.Attachment(
+                            "editora:terminal", m.label(), capped(m.text() == null ? "" : m.text())));
                 case GIT_DIFF -> {
                     Path root = projectRoot != null ? projectRoot : folder;
                     String diff =

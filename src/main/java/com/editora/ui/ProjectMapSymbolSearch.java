@@ -12,8 +12,8 @@ import java.util.Set;
 import java.util.function.BiConsumer;
 import java.util.function.Consumer;
 
-import com.editora.config.PathKeys;
 import com.editora.index.SymbolIndex;
+import com.editora.io.PathKeys;
 import com.editora.lsp.LspManager;
 import com.editora.perf.OffFx;
 import com.editora.search.ProjectWalk;

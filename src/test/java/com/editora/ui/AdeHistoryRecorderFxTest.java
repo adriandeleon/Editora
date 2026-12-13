@@ -7,8 +7,8 @@ import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicInteger;
 
-import com.editora.config.HistoryRevision;
-import com.editora.config.PathKeys;
+import com.editora.history.HistoryRevision;
+import com.editora.io.PathKeys;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeAll;
@@ -74,6 +74,20 @@ class AdeHistoryRecorderFxTest {
         assertEquals(1, kept(file).size());
         assertEquals("", recorder.bucketKey(null));
         assertEquals("", recorder.bucketKey(dir), "a folder that is no project files under the global bucket");
+    }
+
+    /**
+     * The IDE windows hear of a copy before the write goes ahead: {@code done} ran first, so a caller woken by it (the
+     * agent's write, or this test's thread) could still find them unaware (CI shard 4, "expected: <1> but was: <0>").
+     */
+    @Test
+    void theIdeWindowsHearOfACopyBeforeTheWriteGoesAhead() throws Exception {
+        AdeHistoryRecorder recorder = recorder();
+        Path file = Files.writeString(dir.resolve("b.txt"), "before\n");
+        CompletableFuture<Integer> heardWhenDone = new CompletableFuture<>();
+        FxTestSupport.runOnFx(
+                () -> recorder.recordDurably(file, "before\n", null, ok -> heardWhenDone.complete(changed.get())));
+        assertEquals(1, heardWhenDone.get(30, TimeUnit.SECONDS), "told before done ran");
     }
 
     @Test

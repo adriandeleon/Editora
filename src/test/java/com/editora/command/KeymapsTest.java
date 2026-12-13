@@ -25,6 +25,7 @@ import org.junit.jupiter.api.Test;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.junit.jupiter.api.Assertions.fail;
 
@@ -528,7 +529,6 @@ class KeymapsTest {
         List<String> ids = new ArrayList<>(List.of(
                 "tool.adeDiff",
                 "tool.adePlan",
-                "tool.adeTasks",
                 "tool.adeTerminal",
                 "tool.adeFiles",
                 "tool.adeRunTest",
@@ -607,9 +607,26 @@ class KeymapsTest {
     @Test
     void theAdeChordsAreTheDesignsOnEachPlatform() {
         Map<String, String> cua = load("/com/editora/keymaps/cua.json");
-        assertEquals("tool.adeDiff", cua.get("C-M-1"));
-        assertEquals("tool.adePr", cua.get("C-M-8"));
-        assertEquals("tool.adePreview", cua.get("C-M-9"), "the Preview pane (docs/ade-browser.md)");
+        // ADE UI/UX review 2026-12-11, W19/W20: Diff 1, Plan 2, Terminal 3, Files 4, Run 5, Problems 6, PR 7,
+        // Preview 8, the stripe's order; Tasks is the Plan pane's now and has no key of its own.
+        List<String> panes = List.of(
+                "tool.adeDiff",
+                "tool.adePlan",
+                "tool.adeTerminal",
+                "tool.adeFiles",
+                "tool.adeRunTest",
+                "tool.adeProblems",
+                "tool.adePr",
+                "tool.adePreview");
+        Map<String, String> cuaMac = load("/com/editora/keymaps/cua.mac.json");
+        for (int n = 1; n <= panes.size(); n++) {
+            assertEquals(panes.get(n - 1), cua.get("C-M-" + n), "C-M-" + n);
+            assertEquals(panes.get(n - 1), cuaMac.get("M-Cmd-" + n), "M-Cmd-" + n);
+        }
+        assertNull(cua.get("C-M-9"), "no ninth pane");
+        for (String resource : allKeymapResources()) {
+            assertFalse(load(resource).containsValue("tool.adeTasks"), resource + ": Tasks is no pane of its own");
+        }
         assertEquals("ade.nextWaiting", cua.get("C-M-w"));
         assertEquals("agent.permission.allow", cua.get("C-M-y"));
         assertEquals("agent.permission.allowAlways", cua.get("C-M-S-y"));
@@ -663,6 +680,74 @@ class KeymapsTest {
                                             .contains("TAB")),
                     resource + ": Next Mode is not on a Tab key");
             assertFalse(map.containsValue("agent.selectModel"), resource + ": the model picker has no chord");
+        }
+    }
+
+    /**
+     * ADE UI/UX review 2026-12-11, C19: the plan card's Implement and Reject had no chord. Implement is Ctrl+Alt+Shift+I
+     * and Reject Ctrl+Alt+Shift+X, the permission's Reject with Shift (⌘⌥⇧I and ⌘⌥⇧X), in all nine keymaps. Each chord
+     * is bound once, to that command alone, and no sequence starts with it.
+     */
+    @Test
+    void thePlanCommandsHaveChordsNothingElseUses() {
+        List<String> resources = allKeymapResources();
+        assertEquals(9, resources.size(), resources.toString());
+        for (String resource : resources) {
+            Map<String, String> map = load(resource);
+            boolean mac = resource.endsWith(".mac.json");
+            Map<String, String> chords = Map.of(
+                    mac ? "M-Cmd-S-i" : "C-M-S-i", "ade.plan.implement",
+                    mac ? "M-Cmd-S-x" : "C-M-S-x", "ade.plan.reject");
+            chords.forEach((chord, id) -> {
+                assertEquals(id, map.get(chord), resource + " " + chord);
+                assertEquals(
+                        1, map.values().stream().filter(id::equals).count(), resource + ": " + id + " has one chord");
+                assertTrue(
+                        map.keySet().stream().noneMatch(other -> other.startsWith(chord + " ")),
+                        resource + ": no sequence starts with " + chord);
+            });
+        }
+    }
+
+    /**
+     * ADE UI/UX review 2026-12-11, W6: the ADE runs Find in Transcript on the keymap's Find and Search Sessions on its
+     * Find in Files, wherever the focus is (AdeController's key aliases), which needs each on one key, not a sequence.
+     */
+    @Test
+    void findAndFindInFilesAreOneKeyInEveryKeymap() {
+        for (String resource : allKeymapResources()) {
+            Map<String, String> map = load(resource);
+            for (String id : List.of("find.show", "search.inFiles")) {
+                assertTrue(
+                        map.entrySet().stream()
+                                .anyMatch(e ->
+                                        e.getValue().equals(id) && !e.getKey().contains(" ")),
+                        resource + " binds " + id + " to one key");
+            }
+        }
+    }
+    /**
+     * P10 of docs/ade-redesign-proposals-2026-12-12.md: the ADE's Jump To… is Ctrl+K in the CUA keymap and ⌘K in its
+     * macOS one, where nothing else takes it. The other keymaps keep their own Ctrl+K (Emacs' kill-line, IntelliJ's
+     * Commit, the VS Code and Sublime chord prefix); there the ADE opens Jump To… on their Search Everywhere key
+     * (AdeController.KEY_ALIASES), which every keymap binds to one key.
+     */
+    @Test
+    void jumpToIsCtrlKWhereItIsFreeAndSearchEverywhereEverywhere() {
+        assertEquals("ade.jump", load("/com/editora/keymaps/cua.json").get("C-k"));
+        assertEquals("ade.jump", load("/com/editora/keymaps/cua.mac.json").get("Cmd-k"));
+        assertEquals("edit.killLine", load("/com/editora/keymaps/emacs.json").get("C-k"), "Emacs keeps kill-line");
+        assertEquals("tool.commit", load("/com/editora/keymaps/intellij.json").get("C-k"), "IntelliJ keeps Commit");
+        for (String resource : allKeymapResources()) {
+            Map<String, String> map = load(resource);
+            assertTrue(
+                    map.entrySet().stream()
+                            .anyMatch(e -> e.getValue().equals("search.everywhere")
+                                    && !e.getKey().contains(" ")),
+                    resource + " binds search.everywhere to one key, which opens Jump To… in the ADE");
+            assertTrue(
+                    map.values().stream().filter("ade.jump"::equals).count() <= 1,
+                    resource + " binds ade.jump at most once");
         }
     }
 }

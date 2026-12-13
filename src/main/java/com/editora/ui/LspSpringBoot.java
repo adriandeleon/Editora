@@ -14,8 +14,8 @@ import java.util.function.Consumer;
 import javafx.application.Platform;
 
 import com.editora.build.SpringBoot;
-import com.editora.config.PathKeys;
 import com.editora.editor.EditorBuffer;
+import com.editora.io.PathKeys;
 import com.editora.lsp.LspManager;
 import com.editora.lsp.LspServerRegistry;
 import com.editora.lsp.SpringBootServer;

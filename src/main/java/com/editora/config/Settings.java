@@ -61,7 +61,7 @@ public class Settings {
     }
 
     /** Current on-disk schema version of {@code settings.json}; bump when the format changes (+ a migration). */
-    public static final int SCHEMA_VERSION = 215;
+    public static final int SCHEMA_VERSION = 222;
 
     private int schemaVersion = SCHEMA_VERSION;
 
@@ -658,12 +658,64 @@ public class Settings {
     private String adeSidebarSort = ADE_SORT_PROJECT;
     /** After you answer a session waiting on you in the ADE, the next one waiting comes forward. */
     private boolean adeAutoAdvance = true;
+    /** The ADE keeps the computer from sleeping while one of its sessions works (docs/ade-sessions.md). */
+    private boolean adeKeepAwake = true;
+    /**
+     * Every turn's work shows open in the ADE transcript, while it runs and once it ended; off (the default) a finished
+     * turn's work folds to its one line (docs/ade-transcript.md, "Turns"; P2 of the ADE redesign, D1).
+     */
+    private boolean adeAlwaysExpandWork;
+    /**
+     * The ADE window does not move: no pulse while a session works, no flash on a row, no fade as something appears
+     * (docs/ade-ui-design.md, "Motion"; P11 of the ADE redesign). Off (the default) it follows the system's
+     * reduced-motion setting.
+     */
+    private boolean adeReduceMotion;
+    /**
+     * How tightly the ADE window is spaced: {@link #ADE_DENSITY_COMFORTABLE} (the default) or {@link
+     * #ADE_DENSITY_COMPACT}, tighter rows in the sidebar, the transcript, the header, the composer and the rail
+     * (docs/ade-ui-design.md, "Density and reading width"; P12 of the ADE redesign).
+     */
+    private String adeDensity = ADE_DENSITY_COMFORTABLE;
+    /**
+     * How wide the ADE transcript's reading column is at most, before the UI zoom: one of {@link
+     * #ADE_READING_WIDTH_CHOICES}, {@link #ADE_READING_NORMAL} (720 px) by default (P12 of the ADE redesign).
+     */
+    private String adeReadingWidth = ADE_READING_NORMAL;
+    /**
+     * What Enter (Send) does in a Claude Code session of the ADE while a turn runs: {@link #ADE_ENTER_QUEUE} (the
+     * prompt waits for the turn to end) or {@link #ADE_ENTER_STEER} (it goes into the turn; docs/ade-sessions.md).
+     */
+    private String adeEnterDuringTurn = ADE_ENTER_QUEUE;
+    /**
+     * What the branch of a new ADE session's worktree starts with ({@code agent/fix-login}); may be empty. Only new
+     * worktrees take it: a session finds its own by the branch its record names (docs/ade-worktrees.md).
+     */
+    private String adeBranchPrefix = ADE_BRANCH_PREFIX_DEFAULT;
+    /** An ADE session is archived when its pull request merges (its worktree is left; removing it is its own step). */
+    private boolean adeArchiveOnMerge = true;
     /** When the ADE posts a desktop notification for a session waiting on you: one of {@link #ADE_NOTIFY_CHOICES}. */
     private String adeNotifyNeedsYou = ADE_NOTIFY_NOT_VIEWING;
     /** When the ADE posts a desktop notification for a session whose turn ended. */
     private String adeNotifyDone = ADE_NOTIFY_NOT_VIEWING;
     /** When the ADE posts a desktop notification for a session whose turn failed. */
     private String adeNotifyFailed = ADE_NOTIFY_NOT_VIEWING;
+    /** Auto-fix turns per pull request in a rolling hour, 1 to 10 (docs/ade-autofix.md, D6). */
+    private int adeAutofixPerHour = ADE_AUTOFIX_PER_HOUR;
+    /** Auto-fix stops once the same check fails on this many heads it pushed, 2 to 10 (D6). */
+    private int adeAutofixStopAfter = ADE_AUTOFIX_STOP_AFTER;
+    /** Whether a merge conflict with the base wakes a chat Auto-fix watches (D1). */
+    private boolean adeAutofixConflicts = true;
+    /** Whose review comments wake a chat Auto-fix watches: one of {@link #ADE_AUTOFIX_COMMENT_CHOICES} (D2). */
+    private String adeAutofixComments = ADE_AUTOFIX_COMMENTS_WRITE;
+    /** Check names (globs, {@code *} and {@code ?}, comma-separated) Auto-fix never acts on, in every project (D12). */
+    private String adeAutofixIgnoredChecks = "";
+    /** Turn Auto-fix on for a pull request opened or adopted from the ADE (D11). */
+    private boolean adeAutofixNewPrs = false;
+    /** When the ADE posts a desktop notification for what Auto-fix did: pushed, held, paused or stopped. */
+    private String adeNotifyAutofix = ADE_NOTIFY_NOT_VIEWING;
+    /** When the ADE posts a desktop notification as an Auto-fix turn starts (never, by default). */
+    private String adeNotifyAutofixStarted = ADE_NOTIFY_OFF;
     /**
      * The mode a new ADE session starts in, by agent id ({@code claude-cli} → {@code auto}): the New session dialog's
      * last choice for that agent. An agent absent starts in its own default.
@@ -4306,6 +4358,120 @@ public class Settings {
         this.adeAutoAdvance = adeAutoAdvance;
     }
 
+    public boolean isAdeKeepAwake() {
+        return adeKeepAwake;
+    }
+
+    public void setAdeKeepAwake(boolean adeKeepAwake) {
+        this.adeKeepAwake = adeKeepAwake;
+    }
+
+    public boolean isAdeAlwaysExpandWork() {
+        return adeAlwaysExpandWork;
+    }
+
+    public void setAdeAlwaysExpandWork(boolean adeAlwaysExpandWork) {
+        this.adeAlwaysExpandWork = adeAlwaysExpandWork;
+    }
+
+    public boolean isAdeReduceMotion() {
+        return adeReduceMotion;
+    }
+
+    public void setAdeReduceMotion(boolean adeReduceMotion) {
+        this.adeReduceMotion = adeReduceMotion;
+    }
+
+    /** The ADE's spacing as it always was (the default). */
+    public static final String ADE_DENSITY_COMFORTABLE = "comfortable";
+    /** The ADE's tighter spacing: more rows and more of the transcript on the screen. */
+    public static final String ADE_DENSITY_COMPACT = "compact";
+    /** The ADE's densities, in the order the Settings row and the palette list them. */
+    public static final List<String> ADE_DENSITY_CHOICES = List.of(ADE_DENSITY_COMFORTABLE, ADE_DENSITY_COMPACT);
+
+    /** The ADE window's density: one of {@link #ADE_DENSITY_CHOICES}. */
+    public String getAdeDensity() {
+        return ADE_DENSITY_CHOICES.contains(adeDensity) ? adeDensity : ADE_DENSITY_COMFORTABLE;
+    }
+
+    public void setAdeDensity(@Nullable String value) {
+        this.adeDensity = value != null && ADE_DENSITY_CHOICES.contains(value) ? value : ADE_DENSITY_COMFORTABLE;
+    }
+
+    /** The ADE transcript's reading column at 600 px. */
+    public static final String ADE_READING_NARROW = "narrow";
+    /** The ADE transcript's reading column at 720 px (the default). */
+    public static final String ADE_READING_NORMAL = "normal";
+    /** The ADE transcript's reading column at 960 px. */
+    public static final String ADE_READING_WIDE = "wide";
+    /** The ADE transcript's reading column as wide as the transcript. */
+    public static final String ADE_READING_FULL = "full";
+    /** The ADE's reading widths, narrowest first, as the Settings row and the palette list them. */
+    public static final List<String> ADE_READING_WIDTH_CHOICES =
+            List.of(ADE_READING_NARROW, ADE_READING_NORMAL, ADE_READING_WIDE, ADE_READING_FULL);
+
+    /** The ADE transcript's reading width: one of {@link #ADE_READING_WIDTH_CHOICES}. */
+    public String getAdeReadingWidth() {
+        return ADE_READING_WIDTH_CHOICES.contains(adeReadingWidth) ? adeReadingWidth : ADE_READING_NORMAL;
+    }
+
+    public void setAdeReadingWidth(@Nullable String value) {
+        this.adeReadingWidth = value != null && ADE_READING_WIDTH_CHOICES.contains(value) ? value : ADE_READING_NORMAL;
+    }
+
+    /**
+     * The reading column's width in logical pixels at 100 % zoom for {@code choice}: 600, 720, 960, or
+     * {@link Double#MAX_VALUE} for {@link #ADE_READING_FULL}; an unknown choice is {@link #ADE_READING_NORMAL}'s. Pure.
+     */
+    public static double adeReadingColumn(@Nullable String choice) {
+        return switch (choice == null ? ADE_READING_NORMAL : choice) {
+            case ADE_READING_NARROW -> 600;
+            case ADE_READING_WIDE -> 960;
+            case ADE_READING_FULL -> Double.MAX_VALUE;
+            default -> 720;
+        };
+    }
+
+    /** Enter while a turn runs queues the prompt for after it (the default). */
+    public static final String ADE_ENTER_QUEUE = "queue";
+    /** Enter while a turn runs sends the prompt into it, in a session whose agent takes one (the Claude Code CLI). */
+    public static final String ADE_ENTER_STEER = "steer";
+    /** What Enter while a turn runs may do, in the order the Settings row and the palette list them. */
+    public static final List<String> ADE_ENTER_CHOICES = List.of(ADE_ENTER_QUEUE, ADE_ENTER_STEER);
+
+    /** What Enter does while a turn runs: one of {@link #ADE_ENTER_CHOICES}. */
+    public String getAdeEnterDuringTurn() {
+        return ADE_ENTER_CHOICES.contains(adeEnterDuringTurn) ? adeEnterDuringTurn : ADE_ENTER_QUEUE;
+    }
+
+    public void setAdeEnterDuringTurn(@Nullable String value) {
+        this.adeEnterDuringTurn = value != null && ADE_ENTER_CHOICES.contains(value) ? value : ADE_ENTER_QUEUE;
+    }
+
+    /** The branch prefix a new ADE session's worktree gets when none is set: {@code agent/}. */
+    public static final String ADE_BRANCH_PREFIX_DEFAULT = "agent/";
+
+    /**
+     * The branch prefix of a new ADE session's worktree, as stored (may be empty); the ADE checks it as a Git ref
+     * prefix before use and takes {@link #ADE_BRANCH_PREFIX_DEFAULT} for one that is not.
+     */
+    public String getAdeBranchPrefix() {
+        return adeBranchPrefix == null ? ADE_BRANCH_PREFIX_DEFAULT : adeBranchPrefix;
+    }
+
+    /** Null keeps the default; anything else is kept stripped, an empty prefix included. */
+    public void setAdeBranchPrefix(@Nullable String prefix) {
+        this.adeBranchPrefix = prefix == null ? ADE_BRANCH_PREFIX_DEFAULT : prefix.strip();
+    }
+
+    public boolean isAdeArchiveOnMerge() {
+        return adeArchiveOnMerge;
+    }
+
+    public void setAdeArchiveOnMerge(boolean adeArchiveOnMerge) {
+        this.adeArchiveOnMerge = adeArchiveOnMerge;
+    }
+
     /** An ADE notification is never posted. */
     public static final String ADE_NOTIFY_OFF = "off";
     /** An ADE notification is posted unless you are looking at that session in the ADE window (the default). */
@@ -4343,6 +4509,100 @@ public class Settings {
 
     public void setAdeNotifyFailed(@Nullable String value) {
         this.adeNotifyFailed = adeNotifyOf(value);
+    }
+
+    /** Auto-fix's default turns per pull request in a rolling hour. */
+    public static final int ADE_AUTOFIX_PER_HOUR = 3;
+    /** Auto-fix's default count of pushed heads the same check may fail on before it stops. */
+    public static final int ADE_AUTOFIX_STOP_AFTER = 3;
+    /** No review comment wakes the chat. */
+    public static final String ADE_AUTOFIX_COMMENTS_OFF = "off";
+    /** Comments from people who can write to the repository wake it (the default). */
+    public static final String ADE_AUTOFIX_COMMENTS_WRITE = "writeAccess";
+    /** Comments from people who can write, and from apps, wake it. */
+    public static final String ADE_AUTOFIX_COMMENTS_APPS = "writeAccessAndApps";
+    /** The comment choices, in the order the Settings row and the palette list them. */
+    public static final List<String> ADE_AUTOFIX_COMMENT_CHOICES =
+            List.of(ADE_AUTOFIX_COMMENTS_OFF, ADE_AUTOFIX_COMMENTS_WRITE, ADE_AUTOFIX_COMMENTS_APPS);
+
+    public int getAdeAutofixPerHour() {
+        return Math.clamp(adeAutofixPerHour, 1, 10);
+    }
+
+    public void setAdeAutofixPerHour(int value) {
+        this.adeAutofixPerHour = Math.clamp(value, 1, 10);
+    }
+
+    public int getAdeAutofixStopAfter() {
+        return Math.clamp(adeAutofixStopAfter, 2, 10);
+    }
+
+    public void setAdeAutofixStopAfter(int value) {
+        this.adeAutofixStopAfter = Math.clamp(value, 2, 10);
+    }
+
+    public boolean isAdeAutofixConflicts() {
+        return adeAutofixConflicts;
+    }
+
+    public void setAdeAutofixConflicts(boolean value) {
+        this.adeAutofixConflicts = value;
+    }
+
+    public String getAdeAutofixComments() {
+        return ADE_AUTOFIX_COMMENT_CHOICES.contains(adeAutofixComments)
+                ? adeAutofixComments
+                : ADE_AUTOFIX_COMMENTS_WRITE;
+    }
+
+    public void setAdeAutofixComments(@Nullable String value) {
+        this.adeAutofixComments =
+                value != null && ADE_AUTOFIX_COMMENT_CHOICES.contains(value) ? value : ADE_AUTOFIX_COMMENTS_WRITE;
+    }
+
+    public String getAdeAutofixIgnoredChecks() {
+        return adeAutofixIgnoredChecks;
+    }
+
+    public void setAdeAutofixIgnoredChecks(@Nullable String value) {
+        this.adeAutofixIgnoredChecks = value == null ? "" : value.strip();
+    }
+
+    /** {@code value}, Settings' comma-separated globs, as a list without blanks. */
+    public static List<String> globsOf(String value) {
+        List<String> out = new ArrayList<>();
+        for (String g : value.split(",")) {
+            if (!g.isBlank()) {
+                out.add(g.strip());
+            }
+        }
+        return List.copyOf(out);
+    }
+
+    public boolean isAdeAutofixNewPrs() {
+        return adeAutofixNewPrs;
+    }
+
+    public void setAdeAutofixNewPrs(boolean value) {
+        this.adeAutofixNewPrs = value;
+    }
+
+    public String getAdeNotifyAutofix() {
+        return adeNotifyOf(adeNotifyAutofix);
+    }
+
+    public void setAdeNotifyAutofix(@Nullable String value) {
+        this.adeNotifyAutofix = adeNotifyOf(value);
+    }
+
+    public String getAdeNotifyAutofixStarted() {
+        return adeNotifyAutofixStarted != null && ADE_NOTIFY_CHOICES.contains(adeNotifyAutofixStarted)
+                ? adeNotifyAutofixStarted
+                : ADE_NOTIFY_OFF;
+    }
+
+    public void setAdeNotifyAutofixStarted(@Nullable String value) {
+        this.adeNotifyAutofixStarted = value != null && ADE_NOTIFY_CHOICES.contains(value) ? value : ADE_NOTIFY_OFF;
     }
 
     /** The mode a new ADE session starts in, by agent id (the New session dialog's last choice). */

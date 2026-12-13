@@ -175,6 +175,51 @@ class SessionCatalogMigrationTest {
         assertEquals(1, SessionCatalog.open(config).list().size());
     }
 
+    @Test
+    void aChatAnOlderBuildMadeAfterTheImportComesInWhenThisBuildRunsAgain() throws IOException {
+        legacy(SCHEMA_2);
+        SessionCatalog catalog = SessionCatalog.open(config);
+        catalog.delete(catalog.findByAcpSessionId("s-old").orElseThrow().id());
+        long indexAt = 1_700_000_500_000L;
+        Files.setLastModifiedTime(index(), java.nio.file.attribute.FileTime.fromMillis(indexAt));
+        // A downgrade: the older build knows only agent-sessions.json. It starts a chat, after the index was written.
+        Path old = legacy("""
+                { "schemaVersion": 2, "sessions": [
+                  { "sessionId": "s-0310", "cwd": "/home/u/c", "label": "Made in 0.31.0", "updatedAt": 1700000600,
+                    "agentId": "claude" },
+                  { "sessionId": "s-new", "cwd": "/home/u/a", "label": "Newest chat", "updatedAt": 1700000200,
+                    "agentId": "gemini" },
+                  { "sessionId": "s-old", "cwd": "/home/u/b", "label": "Older chat", "updatedAt": 1700000100,
+                    "agentId": "claude" }
+                ] }
+                """);
+        Files.setLastModifiedTime(old, java.nio.file.attribute.FileTime.fromMillis(1_700_000_600_000L));
+
+        SessionCatalog back = SessionCatalog.open(config);
+
+        assertTrue(back.findByAcpSessionId("s-0310").isPresent(), "the older build's chat is listed again");
+        assertEquals(
+                "Made in 0.31.0",
+                back.findByAcpSessionId("s-0310").orElseThrow().title());
+        assertTrue(back.findByAcpSessionId("s-old").isEmpty(), "a chat deleted here, not used since, stays deleted");
+        assertEquals(2, back.list().size());
+        assertEquals(0, SessionCatalog.open(config).importLegacy(), "and only once");
+    }
+
+    @Test
+    void aMirrorWrittenAfterTheIndexAddsNothingAndRewritesNothing() throws IOException {
+        legacy(SCHEMA_2);
+        SessionCatalog.open(config);
+        Files.setLastModifiedTime(index(), java.nio.file.attribute.FileTime.fromMillis(1_700_000_500_000L));
+        byte[] before = Files.readAllBytes(index());
+        // This build wrote the mirror after the index (a prompt's remember): every entry is known here.
+        Files.setLastModifiedTime(
+                config.resolve("agent-sessions.json"), java.nio.file.attribute.FileTime.fromMillis(1_700_000_900_000L));
+
+        assertEquals(0, SessionCatalog.open(config).importLegacy());
+        assertTrue(java.util.Arrays.equals(before, Files.readAllBytes(index())), "not rewritten");
+    }
+
     // ---- the catalog's own schema: 1 → 2 ----
 
     private static final String CATALOG_SCHEMA_1 = """
@@ -189,6 +234,9 @@ class SessionCatalogMigrationTest {
                 "prNumber" : 7, "forge" : "github" }
             ] }
             """;
+
+    /** The copy an older build keeps of this build's index. */
+    private static final String COPY = "index.json.v" + SessionCatalog.SCHEMA_VERSION + ".bak";
 
     private Path writeIndex(String json) throws IOException {
         Files.createDirectories(index().getParent());
@@ -221,7 +269,7 @@ class SessionCatalogMigrationTest {
         assertTrue(catalog.rename("r", "Checked"));
 
         String written = Files.readString(index());
-        assertTrue(written.contains("\"schemaVersion\" : 2"), written);
+        assertTrue(written.contains("\"schemaVersion\" : " + SessionCatalog.SCHEMA_VERSION), written);
         assertFalse(
                 written.contains("parentId") || written.contains("startedBy") || written.contains("notesSeenAt"),
                 "no side sessions, so only the schema number is new");
@@ -231,8 +279,8 @@ class SessionCatalogMigrationTest {
     }
 
     /**
-     * What a build that only knows schema 1 does with a schema-2 index ({@code SessionCatalog.keepNewer} there): it
-     * copies the index to {@code index.json.v2.bak} when no such copy exists, reads every chat (fields it does not
+     * What a build that only knows schema 1 does with this build's index ({@code SessionCatalog.keepNewer} there): it
+     * copies the index to {@code index.json.v<schema>.bak} ({@link #COPY}) when no such copy exists, reads every chat (fields it does not
      * know are ignored), and at its next change writes them back as schema 1 without the links.
      */
     private void downgradeAndChange(java.util.function.Consumer<com.fasterxml.jackson.databind.node.ArrayNode> change)
@@ -244,7 +292,7 @@ class SessionCatalogMigrationTest {
         com.fasterxml.jackson.databind.node.ArrayNode sessions =
                 (com.fasterxml.jackson.databind.node.ArrayNode) root.get("sessions");
         for (var entry : sessions) {
-            ((ObjectNode) entry).remove(List.of("parentId", "startedBy", "notesSeenAt"));
+            ((ObjectNode) entry).remove(List.of("parentId", "startedBy", "notesSeenAt", "markedDone"));
         }
         change.accept(sessions);
         Files.writeString(index(), json.writerWithDefaultPrettyPrinter().writeValueAsString(root));
@@ -252,14 +300,14 @@ class SessionCatalogMigrationTest {
 
     /** The older build started and closed with no change: it made its copy, only if none was there. */
     private void downgradeWithoutChange() throws IOException {
-        Path backup = index().resolveSibling("index.json.v2.bak");
+        Path backup = index().resolveSibling(COPY);
         if (!Files.exists(backup)) {
             Files.copy(index(), backup);
         }
     }
 
     private Path stale() {
-        return index().resolveSibling("index.json.v2.bak.stale");
+        return index().resolveSibling(COPY + ".stale");
     }
 
     @Test
@@ -297,9 +345,11 @@ class SessionCatalogMigrationTest {
         assertEquals(
                 List.of(child.id()),
                 back.children(top).stream().map(SessionRecord::id).toList());
-        assertTrue(Files.readString(index()).contains("\"schemaVersion\" : 2"), "written at once");
-        assertFalse(Files.exists(index().resolveSibling("index.json.v2.bak")), "so a later downgrade keeps a new copy");
-        assertTrue(Files.exists(index().resolveSibling("index.json.v2.bak.restored")));
+        assertTrue(
+                Files.readString(index()).contains("\"schemaVersion\" : " + SessionCatalog.SCHEMA_VERSION),
+                "written at once");
+        assertFalse(Files.exists(index().resolveSibling(COPY)), "so a later downgrade keeps a new copy");
+        assertTrue(Files.exists(index().resolveSibling(COPY + ".restored")));
         assertEquals(back.list(), new SessionCatalog(config).list(), "and it holds");
     }
 
@@ -330,7 +380,7 @@ class SessionCatalogMigrationTest {
     @Test
     void anUnreadableBackupRestoresNothingAndIsRetiredAtTheFirstWrite() throws IOException {
         writeIndex(CATALOG_SCHEMA_1);
-        Path backup = Files.writeString(index().resolveSibling("index.json.v2.bak"), "{ not json");
+        Path backup = Files.writeString(index().resolveSibling(COPY), "{ not json");
 
         SessionCatalog catalog = new SessionCatalog(config);
 
@@ -345,7 +395,7 @@ class SessionCatalogMigrationTest {
     @Test
     void aBackupWithNoLinksOrBesideASchema2IndexIsLeftUntilTheFirstWrite() throws IOException {
         writeIndex(CATALOG_SCHEMA_1);
-        Path backup = Files.writeString(index().resolveSibling("index.json.v2.bak"), CATALOG_SCHEMA_1);
+        Path backup = Files.writeString(index().resolveSibling(COPY), CATALOG_SCHEMA_1);
 
         SessionCatalog first = new SessionCatalog(config);
         assertEquals(CATALOG_SCHEMA_1, Files.readString(index()), "nothing to restore, nothing written");
@@ -354,7 +404,8 @@ class SessionCatalogMigrationTest {
         assertFalse(Files.exists(backup), "written: the copy lacks what comes next, so it goes");
         assertEquals(CATALOG_SCHEMA_1, Files.readString(stale()));
 
-        writeIndex(CATALOG_SCHEMA_1.replace("\"schemaVersion\" : 1", "\"schemaVersion\" : 2"));
+        writeIndex(CATALOG_SCHEMA_1.replace(
+                "\"schemaVersion\" : 1", "\"schemaVersion\" : " + SessionCatalog.SCHEMA_VERSION));
         Files.writeString(backup, "[]");
         SessionCatalog second = new SessionCatalog(config);
         assertEquals(3, second.list().size());
@@ -375,7 +426,7 @@ class SessionCatalogMigrationTest {
         String top = catalog.list().getFirst().id();
         downgradeAndChange(sessions -> {}); // a link-less copy, and a schema-1 index
         SessionCatalog back = new SessionCatalog(config);
-        assertTrue(Files.exists(index().resolveSibling("index.json.v2.bak")), "nothing restored, not written yet");
+        assertTrue(Files.exists(index().resolveSibling(COPY)), "nothing restored, not written yet");
 
         SessionRecord child = SessionRecord.create("claude", "/w", "Port", 2L).withParent(top, StartedBy.USER);
         back.add(child); // the first write retires the old copy

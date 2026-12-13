@@ -18,12 +18,32 @@ import org.jspecify.annotations.Nullable;
 import static com.editora.i18n.Messages.tr;
 
 /**
- * What the ADE's middle column shows with no transcript: a chat not open here (its title, what it did, its folder,
- * Open), no chat at all (New session, the agents found here, and Turn on AI while AI is off), and the first launch's
- * keymap question. Static builders: the caller puts the box in a side and keeps what the side shows. FX thread.
+ * What the ADE's middle column shows for a chat not open here: its title, what it did, its folder, and Open; and the
+ * first launch's keymap question, which the start screen ({@link AdeStartScreen}, P5) shows under its composer. With no
+ * session at all the column shows the start screen, which took the place of the "No session open" state. Static
+ * builders: the caller puts the box in a side and keeps what the side shows. FX thread.
+ *
+ * <p>Drawn in the ADE's visual system (docs/ade-ui-design.md, "Visual system"): a calm column centred on the paper, no
+ * wider than {@link #COLUMN_WIDTH}, a title in the title size, one sentence in the muted ink, and one main action in
+ * the accent.
  */
 final class AdeEmptyStates {
     private AdeEmptyStates() {}
+
+    /** How wide an empty state's column grows, at 100 % zoom: a reading measure, not the column's whole width. */
+    static final double COLUMN_WIDTH = 520;
+
+    /** The style class of the column every empty state is drawn in. */
+    static final String EMPTY = "ade-empty";
+
+    /** {@code box} as an empty state's column: centred, at most {@link #COLUMN_WIDTH} wide, padded on the grid. */
+    private static VBox asColumn(VBox box, double spacing) {
+        UiZoom.spacing(box, spacing);
+        box.setAlignment(Pos.CENTER);
+        box.getStyleClass().add(EMPTY);
+        UiZoom.padding(box, 24);
+        return box;
+    }
 
     /** A chat not open here, titled {@code title}: what it did, its folder, and Open, which runs {@code open}. */
     static VBox closed(String title, SessionRecord record, Runnable open) {
@@ -40,55 +60,12 @@ final class AdeEmptyStates {
         openButton.setOnAction(e -> open.run());
         Label hint = new Label(tr("ade.session.openHint"));
         hint.getStyleClass().add("ade-placeholder");
-        VBox box = UiZoom.spacing(new VBox(heading, what, folder, openButton, hint), 8);
-        box.setAlignment(Pos.CENTER);
-        box.getStyleClass().add("ade-empty");
-        UiZoom.padding(box, 24);
-        return box;
-    }
-
-    /**
-     * No chat: New session, which runs {@code newSession}, with its {@code chord} when it has one, and the
-     * {@code keymapCard} under it when the keymap is still to be chosen.
-     */
-    static VBox empty(@Nullable String chord, Runnable newSession, @Nullable Region keymapCard) {
-        return empty(chord, newSession, keymapCard, null, null);
-    }
-
-    /**
-     * As {@link #empty(String, Runnable, Region)}, with {@code aiCard} (AI is off: Turn on AI) over New session, and
-     * {@code agents}, the agents found on this computer, under it (ADE review 2026-12-10, U1 and U11).
-     */
-    static VBox empty(
-            @Nullable String chord,
-            Runnable newSession,
-            @Nullable Region keymapCard,
-            @Nullable Region aiCard,
-            @Nullable Label agents) {
-        Label heading = new Label(tr("ade.empty.title"));
-        heading.getStyleClass().add("ade-empty-title");
-        Label body = new Label(tr("ade.empty.body"));
-        body.getStyleClass().add("ade-placeholder");
-        body.setWrapText(true);
-        Button add = new Button(tr("ade.session.new.button"));
-        add.getStyleClass().add("accent");
-        add.setOnAction(e -> newSession.run());
-        Label hint = new Label(chord == null ? "" : tr("ade.empty.chord", chord));
-        hint.getStyleClass().add("ade-placeholder");
-        VBox box = UiZoom.spacing(new VBox(heading, body), 10);
-        if (aiCard != null) {
-            box.getChildren().add(aiCard); // a chat cannot run until AI is on: say so before New session (U1)
-        }
-        box.getChildren().addAll(add, hint);
-        if (agents != null) {
-            box.getChildren().add(agents);
-        }
-        if (keymapCard != null) {
-            box.getChildren().add(keymapCard); // an ADE-only first launch: the IDE's Welcome page never shows
-        }
-        box.setAlignment(Pos.CENTER);
-        box.getStyleClass().add("ade-empty");
-        UiZoom.padding(box, 24);
+        hint.getStyleClass().add("ade-empty-meta");
+        what.setWrapText(true);
+        folder.getStyleClass().add("ade-empty-meta");
+        VBox box = asColumn(new VBox(heading, what, folder, openButton, hint), 8);
+        UiZoom.maxWidth(heading, COLUMN_WIDTH);
+        UiZoom.maxWidth(what, COLUMN_WIDTH);
         return box;
     }
 

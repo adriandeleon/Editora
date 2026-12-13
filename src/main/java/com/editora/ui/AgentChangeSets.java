@@ -176,6 +176,15 @@ final class AgentChangeSets {
     private volatile @Nullable Runnable onChanged;
 
     /**
+     * A counter of writes and keeps: each file's last agent write and last keep take the next number, so a write after
+     * a keep is told from a keep after a write without reading any text ({@link #toReview}).
+     */
+    private long ticks;
+
+    private final Map<Path, Long> lastWrite = new HashMap<>();
+    private final Map<Path, Long> lastKeep = new HashMap<>();
+
+    /**
      * Who hears that what is left to review may have changed: an agent wrote a file, or a change was kept. Called on
      * the thread that changed it, holding this object's lock: the listener only schedules its work.
      */
@@ -191,10 +200,29 @@ final class AgentChangeSets {
         changed();
     }
 
+    /**
+     * Others who hear the same as {@link #setOnChanged}'s listener, which belongs to the chat (the header, the Diff
+     * pane): the ADE rail's Diff badge (P7). Same thread and lock; each only schedules its work.
+     */
+    private final java.util.List<Runnable> watchers = new java.util.concurrent.CopyOnWriteArrayList<>();
+
+    /** Adds a watcher of what is left to review; see {@link #watchers}. */
+    void addWatcher(Runnable watcher) {
+        watchers.add(watcher);
+    }
+
+    /** Removes a watcher {@link #addWatcher} added. */
+    void removeWatcher(Runnable watcher) {
+        watchers.remove(watcher);
+    }
+
     private void changed() {
         Runnable listener = onChanged;
         if (listener != null) {
             listener.run();
+        }
+        for (Runnable w : watchers) {
+            w.run();
         }
     }
 
@@ -212,6 +240,7 @@ final class AgentChangeSets {
         }
         String old = reviewed.put(file, baseline);
         heldChars += baseline.length() - (old == null ? 0 : old.length());
+        lastKeep.put(file, ++ticks);
         trim(null);
         changed();
     }
@@ -221,6 +250,7 @@ final class AgentChangeSets {
         for (Map.Entry<Path, String> e : texts.entrySet()) {
             String old = reviewed.put(e.getKey(), e.getValue());
             heldChars += e.getValue().length() - (old == null ? 0 : old.length());
+            lastKeep.put(e.getKey(), ++ticks);
         }
         trim(null);
         changed();
@@ -241,6 +271,27 @@ final class AgentChangeSets {
             }
         }
         return out;
+    }
+
+    /**
+     * How many files the kept turns wrote since you last kept or reviewed them: the ADE rail's Diff badge (P7 of
+     * docs/ade-redesign-proposals-2026-12-12.md). Read from counters, never from any text, so it is cheap to ask after
+     * every write. A file you kept part of counts as kept; the Diff pane lists what is left of it.
+     */
+    synchronized int toReview() {
+        java.util.Set<Path> files = new java.util.HashSet<>();
+        for (Turn t : turns) {
+            files.addAll(t.before().keySet());
+        }
+        int n = 0;
+        for (Path file : files) {
+            Long kept = lastKeep.get(file);
+            Long written = lastWrite.get(file);
+            if (kept == null || (written != null && written > kept)) {
+                n++;
+            }
+        }
+        return n;
     }
 
     /** Turn {@code number} as it is kept now, or null once it was dropped (or changed no file). */
@@ -289,6 +340,8 @@ final class AgentChangeSets {
             Path file = e.getKey();
             if (turns.stream().noneMatch(kept -> kept.before().containsKey(file))) {
                 heldChars -= length(reviewed.remove(file)); // what no kept turn wrote has nothing to compare against
+                lastWrite.remove(file);
+                lastKeep.remove(file);
             }
         }
         if (dropped == acp) {
@@ -306,6 +359,7 @@ final class AgentChangeSets {
 
     /** Keeps {@code text} as {@code file}'s text before {@code t}; true on the turn's first write to it. */
     private boolean remember(Turn t, Path file, @Nullable String text) {
+        lastWrite.put(file, ++ticks);
         changed(); // a write: what is left to review may have changed, first write or not
         if (t.before().containsKey(file)) {
             return false;

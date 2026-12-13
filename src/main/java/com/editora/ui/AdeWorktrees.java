@@ -1,5 +1,6 @@
 package com.editora.ui;
 
+import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.HashSet;
@@ -9,6 +10,7 @@ import java.util.Map;
 import java.util.Set;
 
 import com.editora.git.GitService;
+import com.editora.io.PathContainment;
 import com.editora.process.ProcessRunner;
 import org.jspecify.annotations.Nullable;
 
@@ -134,13 +136,25 @@ final class AdeWorktrees {
      * {@link Problem#NO_BASE}). Blocking.
      */
     static Outcome create(Git git, Path folder, String task, @Nullable String name, @Nullable String base) {
+        return create(git, folder, task, name, base, AgentWorktrees.BRANCH_PREFIX);
+    }
+
+    /**
+     * {@link #create(Git, Path, String, String, String)} on a branch {@code prefix + name} (the ADE's branch prefix
+     * setting, checked already: {@link AgentWorktrees#prefixOf}; may be empty). Blocking.
+     */
+    static Outcome create(
+            Git git, Path folder, String task, @Nullable String name, @Nullable String base, String prefix) {
         ProcessRunner.Result top = git.run(folder, false, "rev-parse", "--show-toplevel");
         if (!top.ok() || top.out().isBlank()) {
             return Outcome.failed(Problem.NOT_A_REPO, tr("ade.worktree.notRepo", folder.toString()));
         }
         Path repo = Path.of(top.out().strip()).toAbsolutePath().normalize();
-        Path inRepo = folder.toAbsolutePath().normalize();
-        Path relative = inRepo.startsWith(repo) ? repo.relativize(inRepo) : Path.of("");
+        // Git names the top by its real path (macOS: /private/var for /var; on Windows the spelling can differ too), so
+        // the folder is compared by its real path as well, or a subfolder project would work at the top.
+        Path realRepo = real(repo);
+        Path inRepo = real(folder);
+        Path relative = inRepo.startsWith(realRepo) ? realRepo.relativize(inRepo) : Path.of("");
         ProcessRunner.Result hasCommit = git.run(repo, false, "rev-parse", "--verify", "--quiet", "HEAD^{commit}");
         if (!hasCommit.ok()) {
             return Outcome.failed(Problem.NO_COMMIT, tr("ade.worktree.noCommit"));
@@ -174,15 +188,15 @@ final class AdeWorktrees {
         for (int attempt = 0; ; attempt++) {
             Set<String> branches = takenBranches(git, repo);
             if (asked != null) {
-                String clean = AgentWorktrees.name(asked);
-                AgentWorktrees.Place wanted = AgentWorktrees.place(repo, clean, p -> false);
+                String clean = AgentWorktrees.typed(asked);
+                AgentWorktrees.Place wanted = AgentWorktrees.placeNamed(repo, clean, prefix, p -> false);
                 if (branches.contains(wanted.branch()) || Files.exists(wanted.folder())) {
                     return Outcome.failed(Problem.BRANCH_EXISTS, tr("ade.worktree.branchExists", wanted.branch()));
                 }
                 place = wanted;
             } else {
                 place = AgentWorktrees.place(
-                        repo, task, p -> branches.contains(p.branch()) || Files.exists(p.folder()));
+                        repo, task, prefix, p -> branches.contains(p.branch()) || Files.exists(p.folder()));
             }
             added = git.run(
                     repo,
@@ -206,6 +220,15 @@ final class AdeWorktrees {
         Path made = place.folder().toAbsolutePath().normalize();
         Path chat = relative.toString().isEmpty() ? made : made.resolve(relative);
         return new Outcome(new Made(chat, made, place.branch(), from, Math.max(0, changes)), null, "");
+    }
+
+    /** {@code p}'s real path, its missing tail kept; its absolute normal form when even that cannot be resolved. */
+    static Path real(Path p) {
+        try {
+            return PathContainment.realOrNearest(p);
+        } catch (IOException | RuntimeException e) {
+            return p.toAbsolutePath().normalize();
+        }
     }
 
     /**
@@ -329,7 +352,8 @@ final class AdeWorktrees {
 
     /**
      * Removes the worktree whose folder (or a folder in it) is {@code folder}: {@code git worktree remove}, with
-     * {@code --force} when {@code force} (its uncommitted files go). Its branch goes too when no commit is only on it
+     * {@code --force} when {@code force} (its uncommitted files go). {@code branch} is the session's own, as its record
+     * names it: the caller never passes another. Its branch goes too when no commit is only on it
      * ({@code state.unpushed} 0) and the worktree's HEAD was on it: nothing is lost then. A branch with commits of its
      * own, or of a worktree whose HEAD had moved off it, is kept. Blocking.
      */
@@ -361,7 +385,13 @@ final class AdeWorktrees {
         }
         boolean deleted = false;
         // A HEAD off the branch keeps the branch: a snapshot made from that HEAD is restored beside it (W1).
-        if (state.known() && state.unpushed() == 0 && !state.offBranch() && AgentWorktrees.isAgentBranch(branch)) {
+        // The branch is the session's own, as its record names it (whatever prefix it was made with: G14); never by
+        // its prefix, which the user may change. Git refuses to delete one a worktree still has checked out.
+        if (state.known()
+                && state.unpushed() == 0
+                && !state.offBranch()
+                && !branch.isBlank()
+                && com.editora.git.GitSafety.isSafeRevision(branch)) {
             deleted = git.run(from, false, GitService.guarded(List.of("branch", "-D"), branch))
                     .ok();
         }

@@ -7,6 +7,8 @@ import java.util.function.Consumer;
 import com.editora.github.ChecksParser;
 import com.editora.github.Forge;
 import com.editora.github.PrCreateArgs;
+import com.editora.github.PrWatchAnswer;
+import com.editora.github.PrWatchMemo;
 import com.editora.process.ProcessRunner;
 import org.jspecify.annotations.Nullable;
 
@@ -34,6 +36,42 @@ interface AdePrHost {
      */
     void status(Path folder, Forge forge, int number, boolean threads, Consumer<AdePr.Status> done);
 
+    /**
+     * A chat's folder as Auto-fix reads it before a turn: the branch checked out and the uncommitted files.
+     *
+     * @param branch the branch checked out ({@code ""}: detached, or git could not tell)
+     * @param dirty the paths {@code git status --porcelain} lists
+     * @param error why git could not tell ({@code ""} when it could)
+     */
+    record Worktree(String branch, java.util.List<String> dirty, String error) {
+        public Worktree {
+            dirty = java.util.List.copyOf(dirty);
+        }
+    }
+
+    /** Reads {@code folder}'s branch and uncommitted files with git, answered on the FX thread. */
+    void worktree(Path folder, Consumer<Worktree> done);
+
+    /**
+     * The files that conflict between {@code folder}'s HEAD and {@code origin/<base>} after a fetch, worked out without
+     * touching the worktree ({@code git merge-tree --write-tree --name-only}, Git 2.38 or later); empty when git cannot
+     * tell. FX thread answer.
+     */
+    void conflictFiles(Path folder, String base, Consumer<java.util.List<String>> done);
+
+    /**
+     * Whether commit {@code older} is an ancestor of {@code newer} in {@code folder}'s repository, after fetching
+     * {@code branch}: null when git cannot tell (a commit it does not have). FX thread answer.
+     */
+    void isAncestor(Path folder, String branch, String older, String newer, Consumer<@Nullable Boolean> done);
+
+    /**
+     * One Auto-fix poll of pull request {@code number} on {@code forge} at {@code url} ({@link
+     * com.editora.github.ForgeCli#prWatch}): read-only, silent, answered on the FX thread. {@code memo} is the watch's.
+     */
+    void watch(
+            Path folder, Forge forge, @Nullable String url, int number, PrWatchMemo memo, Consumer<PrWatchAnswer> done);
+
     /** Pushes {@code branch} from {@code folder}, setting its upstream when it has none. */
     void push(Path folder, String branch, Consumer<ProcessRunner.Result> done);
 
@@ -48,6 +86,16 @@ interface AdePrHost {
 
     /** Opens {@code file} at {@code line} (1-based) in the IDE window on {@code folder}. */
     void openInIde(Path folder, Path file, int line);
+
+    /**
+     * The open issues of {@code folder}'s repository on {@code forge}, at most {@code limit}, as the forge's client
+     * lists them (the start screen's Start from an issue, P5 of docs/ade-redesign-proposals-2026-12-12.md); none when it
+     * cannot tell. FX thread answer. A host that lists none answers at once.
+     */
+    default void openIssues(
+            Path folder, Forge forge, int limit, Consumer<List<com.editora.github.IssueListParser.Issue>> done) {
+        done.accept(List.of());
+    }
 
     /** Stops what the host keeps (the forge services' threads). */
     default void dispose() {}

@@ -8,13 +8,13 @@ import java.util.function.Consumer;
 import java.util.logging.Level;
 import java.util.logging.Logger;
 
-import com.editora.config.HistoryRevision;
-import com.editora.config.PathKeys;
 import com.editora.config.Project;
 import com.editora.config.SharedConfig;
 import com.editora.crypto.EncryptedFiles;
 import com.editora.history.HistoryMoves;
 import com.editora.history.HistoryRetention;
+import com.editora.history.HistoryRevision;
+import com.editora.io.PathKeys;
 import com.editora.text.EncryptedNames;
 import com.editora.vfs.Vfs;
 import org.jspecify.annotations.Nullable;
@@ -37,7 +37,10 @@ final class AdeHistoryRecorder {
     private final SharedConfig shared;
     private final Runnable changed;
 
-    /** {@code changed} runs after a copy is filed (the IDE windows refresh their history). */
+    /**
+     * {@code changed} runs after a copy is filed (the IDE windows refresh their history), before {@code done} lets the
+     * write go ahead.
+     */
     AdeHistoryRecorder(SharedConfig shared, Runnable changed) {
         this.shared = shared;
         this.changed = changed;
@@ -90,8 +93,8 @@ final class AdeHistoryRecorder {
                                 bucket.putAll(wanted);
                             }
                             shared.saveHistory(saved -> {
+                                changed.run(); // first: whoever done wakes finds the IDE windows told
                                 done.accept(Boolean.TRUE.equals(saved));
-                                changed.run();
                             });
                         });
     }

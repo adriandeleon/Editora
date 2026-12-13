@@ -6,9 +6,12 @@ import java.time.Duration;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
+import java.util.Map;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
 import java.util.concurrent.RejectedExecutionException;
+import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.BiPredicate;
 import java.util.function.Consumer;
@@ -24,15 +27,20 @@ import javafx.application.Platform;
 import javafx.beans.property.ReadOnlyBooleanWrapper;
 import javafx.beans.value.ChangeListener;
 import javafx.beans.value.ObservableBooleanValue;
+import javafx.beans.value.ObservableIntegerValue;
 import javafx.beans.value.ObservableValue;
 import javafx.geometry.Point2D;
 import javafx.geometry.Pos;
 import javafx.scene.AccessibleRole;
 import javafx.scene.Scene;
 import javafx.scene.control.Button;
-import javafx.scene.control.ChoiceBox;
 import javafx.scene.control.Label;
+import javafx.scene.control.MenuButton;
+import javafx.scene.control.MenuItem;
+import javafx.scene.control.RadioMenuItem;
+import javafx.scene.control.SeparatorMenuItem;
 import javafx.scene.control.TextField;
+import javafx.scene.control.ToggleGroup;
 import javafx.scene.image.Image;
 import javafx.scene.image.ImageView;
 import javafx.scene.input.Clipboard;
@@ -53,16 +61,18 @@ import javafx.scene.layout.StackPane;
 import javafx.scene.layout.VBox;
 import javafx.stage.Stage;
 import javafx.stage.Window;
-import javafx.util.StringConverter;
 
 import com.editora.base.Os;
 import com.editora.browser.BrowserException;
 import com.editora.browser.BrowserTab;
 import com.editora.browser.ChatBrowsers;
+import com.editora.browser.PageLog;
 import com.editora.command.Command;
 import com.editora.command.CommandRegistry;
 import com.editora.command.KeyDispatcher;
 import com.editora.editor.ControlNames;
+import com.editora.editor.MenuChords;
+import com.editora.editor.RowReasons;
 import com.editora.editor.UiZoom;
 import com.editora.session.TranscriptModel;
 import org.jspecify.annotations.Nullable;
@@ -79,7 +89,12 @@ import static com.editora.i18n.Messages.tr;
  * come only while the pane is on screen and its window is not minimised ({@link #follow} with {@code null}, the
  * window's iconified state); the tab runs on, without frames, while hidden. The page takes the keyboard, as a terminal
  * does: the ADE's own commands ({@code tool.ade*}, {@code ade.*}, the palette, region cycling, the permission answers)
- * still reach the window, and Shift+Esc leaves the page for the address. FX thread unless a method says otherwise.
+ * still reach the window, and Shift+Esc leaves the page for the address.
+ *
+ * <p>Under the page, the console strip ({@link AdePreviewConsole}, B4) lists the page's errors and failed requests and
+ * counts them on the stripe button. Showing a tab is what asks for its console and network ({@link BrowserTab#log}): a
+ * tab the pane never showed records none. Off screen, the pane still follows the chat shown ({@link #offScreenChat}),
+ * so the count is that chat's, but it turns nothing on. FX thread unless a method says otherwise.
  */
 final class AdePreviewPane implements AdePane {
 
@@ -89,6 +104,11 @@ final class AdePreviewPane implements AdePane {
     static final String FORWARD = "ade.preview.forward";
     static final String RELOAD = "ade.preview.reload";
     static final String ADDRESS = "ade.preview.address";
+    static final String CONSOLE = "ade.preview.console";
+    /** Opens the page shown in the user's own browser (ADE UI/UX review 2026-12-11, W28). */
+    static final String OPEN_EXTERNAL = "ade.preview.openInBrowser";
+
+    static final String POP_OUT = "ade.preview.popOut";
 
     /** How long an address the user opened may take to load before the pane says so. */
     static final Duration LOAD = Duration.ofSeconds(30);
@@ -121,6 +141,44 @@ final class AdePreviewPane implements AdePane {
         }
     }
 
+    /**
+     * The colour scheme the page is told the user prefers ({@code prefers-color-scheme}, gap G13): the system's (no
+     * emulation), light or dark. Set on the chat's tab through CDP {@code Emulation.setEmulatedMedia} and kept by that
+     * tab while it lives.
+     */
+    enum Scheme {
+        SYSTEM(null),
+        LIGHT("light"),
+        DARK("dark");
+
+        /** The media feature's value; null for none (the system's). */
+        final @Nullable String value;
+
+        Scheme(@Nullable String value) {
+            this.value = value;
+        }
+
+        String title() {
+            return tr("ade.previewPane.scheme." + name().toLowerCase(Locale.ROOT));
+        }
+
+        /** The scheme a tab reports ({@link BrowserTab#colorScheme}); the system's for any other value. */
+        static Scheme of(@Nullable String value) {
+            for (Scheme s : values()) {
+                if (java.util.Objects.equals(s.value, value)) {
+                    return s;
+                }
+            }
+            return SYSTEM;
+        }
+    }
+
+    /** The colour-scheme commands (Preview: Light, Dark, System Colour Scheme), by scheme. */
+    static final String SCHEME_LIGHT = "ade.preview.schemeLight";
+
+    static final String SCHEME_DARK = "ade.preview.schemeDark";
+    static final String SCHEME_SYSTEM = "ade.preview.schemeSystem";
+
     /** What the page area says instead of a page. */
     enum Empty {
         NONE,
@@ -131,6 +189,10 @@ final class AdePreviewPane implements AdePane {
     }
 
     private final AdePaneHost host;
+
+    /** Tells the HTML preview's server of the agent's writes while the pane shows the chat (B5). */
+    private final AdeHtmlReloads reloads;
+
     private final Supplier<@Nullable ChatBrowsers> browsers;
     private final Consumer<Runnable> fx;
 
@@ -148,13 +210,49 @@ final class AdePreviewPane implements AdePane {
 
     private final AdePreviewFrames frames;
 
+    /** The console strip under the page (B4). */
+    private final AdePreviewConsole console;
+
     private final VBox root;
     private final Button back = new Button();
     private final Button forward = new Button();
     private final Button reload = new Button();
+    /** Open in Your Browser, in the address row (W28): it was offered only once the browser was gone. */
+    private final Button external = new Button();
+
+    private final Button popOut = new Button();
+
+    /** The page's own window while it is popped out (B5); null while the page is in the pane. */
+    private @Nullable Stage popped;
+
+    /** What the pane shows in the page's place while it is popped out. */
+    private final VBox poppedNote = new VBox();
+
     private final TextField address = new TextField();
-    private final ChoiceBox<Preset> size = new ChoiceBox<>();
+    /** The size list: the page's size, then its colour scheme (G13), each a group of radio rows. */
+    private final MenuButton size = new MenuButton();
+
+    private final ToggleGroup sizes = new ToggleGroup();
+    private final ToggleGroup schemes = new ToggleGroup();
+    private final Map<Preset, RadioMenuItem> sizeRows = new java.util.EnumMap<>(Preset.class);
+    private final Map<Scheme, RadioMenuItem> schemeRows = new java.util.EnumMap<>(Scheme.class);
+    /** The colour scheme the shown chat's tab has. */
+    private Scheme scheme = Scheme.SYSTEM;
+
     private final Label status = new Label();
+
+    /** "The agent is using this page", with Stop, while the chat's agent is in a browser tool call (B3). */
+    private final HBox driving = new HBox();
+
+    private final Label drivingText = new Label();
+    private final Button takeOver = new Button();
+
+    /** Whether the agent is driving the tab followed: the user's input to the page is dropped meanwhile. FX thread. */
+    private boolean agentDriving;
+
+    /** What stops hearing which chats' agents drive their tabs; null until a browser is there to hear. */
+    private @Nullable Runnable stopDriving;
+
     private final StackPane stage = new StackPane();
     private final Pane page = new Pane();
     private final ImageView image = new ImageView();
@@ -179,6 +277,9 @@ final class AdePreviewPane implements AdePane {
 
     /** Bumped on each chat change: a reply for an earlier chat is dropped (PERF-03). */
     private long chatGeneration;
+
+    /** The chat generation whose running apps were looked for; -1 for none. */
+    private long offered = -1;
 
     /** Whether the pane is on screen, following a chat (not {@link #follow} with null). */
     private boolean shown;
@@ -225,37 +326,26 @@ final class AdePreviewPane implements AdePane {
     /** {@code browsers} gives the app's browsers (null: none here); {@code fx} runs on the FX thread. */
     AdePreviewPane(AdePaneHost host, Supplier<@Nullable ChatBrowsers> browsers, Consumer<Runnable> fx) {
         this.host = host;
+        this.reloads = new AdeHtmlReloads(host::htmlChanged);
         this.browsers = browsers;
         this.fx = fx;
         this.frames = new AdePreviewFrames(decoder, fx, this::showFrame);
+        this.console = new AdePreviewConsole(fx);
+        console.setSourceOpener(this::openSource);
 
         iconButton(back, Icons.chevronLeft(), BACK, () -> go(-1));
         iconButton(forward, Icons.chevronRight(), FORWARD, () -> go(1));
         iconButton(reload, Icons.refresh(), RELOAD, this::reloadPage);
+        iconButton(external, Icons.openInTab(), OPEN_EXTERNAL, this::openExternally);
+        iconButton(popOut, Icons.detach(), POP_OUT, this::popOut);
         address.setPromptText(tr("ade.previewPane.addressPrompt"));
         address.setAccessibleText(tr("ade.previewPane.address"));
         address.getStyleClass().add("ade-preview-address");
         address.setOnAction(e -> open(address.getText()));
         HBox.setHgrow(address, Priority.ALWAYS);
         address.setMinWidth(0);
-        size.getItems().setAll(Preset.values());
-        size.setValue(Preset.FIT);
-        size.setConverter(new StringConverter<>() {
-            @Override
-            public String toString(@Nullable Preset p) {
-                return p == null ? "" : p.title();
-            }
-
-            @Override
-            public Preset fromString(String s) {
-                return Preset.FIT;
-            }
-        });
-        size.setAccessibleText(tr("ade.previewPane.size"));
-        ControlNames.tip(size, tr("ade.previewPane.size"));
-        size.getStyleClass().add("ade-preview-size");
-        size.valueProperty().addListener((o, was, now) -> setPreset(now == null ? Preset.FIT : now));
-        HBox row = UiZoom.spacing(new HBox(back, forward, reload, address, size), 4);
+        buildSizeList();
+        HBox row = UiZoom.spacing(new HBox(back, forward, reload, address, external, size, popOut), 4);
         row.setAlignment(Pos.CENTER_LEFT);
         row.getStyleClass().add("ade-preview-row");
 
@@ -302,10 +392,109 @@ final class AdePreviewPane implements AdePane {
         });
         windowOf.addListener((o, was, now) -> windowChanged(now));
 
-        root = UiZoom.spacing(UiZoom.padding(new VBox(row, status, stage), 4, 8, 8, 8), 6);
+        drivingText.setText(tr("ade.previewPane.driving"));
+        drivingText.setAccessibleRole(AccessibleRole.TEXT);
+        drivingText.getStyleClass().add("ade-preview-driving-text");
+        drivingText.setMinWidth(0);
+        HBox.setHgrow(drivingText, Priority.ALWAYS);
+        drivingText.setMaxWidth(Double.MAX_VALUE);
+        takeOver.setText(tr("ade.previewPane.stopAgent"));
+        takeOver.setAccessibleText(tr("ade.previewPane.stopAgent.tip"));
+        ControlNames.tip(takeOver, tr("ade.previewPane.stopAgent.tip"));
+        takeOver.getStyleClass().addAll("small", "ade-preview-take-over");
+        takeOver.setOnAction(e -> takeOver());
+        driving.getChildren().addAll(drivingText, takeOver);
+        driving.setAlignment(Pos.CENTER_LEFT);
+        driving.getStyleClass().add("ade-preview-driving");
+        UiZoom.spacing(driving, 6);
+        driving.setVisible(false);
+        driving.setManaged(false);
+
+        Label poppedText = new Label(tr("ade.previewPane.poppedOut"));
+        poppedText.getStyleClass().add("ade-placeholder");
+        poppedText.setWrapText(true);
+        poppedText.setFocusTraversable(true); // reachable, so a screen reader reads where the page went
+        poppedText.setAccessibleRole(AccessibleRole.TEXT);
+        Button bringBack = new Button(tr("ade.previewPane.bringBack"));
+        bringBack.getStyleClass().add("small");
+        bringBack.setOnAction(e -> bringBack());
+        poppedNote.getChildren().addAll(poppedText, bringBack);
+        poppedNote.getStyleClass().add("ade-preview-popped");
+        UiZoom.spacing(poppedNote, 8);
+        UiZoom.padding(poppedNote, 12, 12, 12, 12);
+        VBox.setVgrow(poppedNote, Priority.ALWAYS);
+
+        root = UiZoom.spacing(UiZoom.padding(new VBox(row, status, driving, stage, console.view()), 4, 8, 8, 8), 6);
         root.getStyleClass().add("ade-preview-pane");
         showEmpty(Empty.NO_CHAT);
         refreshButtons();
+    }
+
+    // --- pop out ----------------------------------------------------------------------------------------------------
+
+    /**
+     * Pop out (docs/ade-browser.md, B5): the page goes to a window of its own, which can be larger than the pane and
+     * stays up when the pane does not show; the pane says so, with Bring back. The address row and the console stay in
+     * the pane. Closing the window brings the page back. Already out, the window comes to the front.
+     */
+    void popOut() {
+        Stage out = popped;
+        if (out != null) {
+            out.toFront();
+            return;
+        }
+        Scene here = root.getScene();
+        Window owner = here == null ? null : here.getWindow();
+        double w = Math.max(UiZoom.px(800), stage.getWidth());
+        double h = Math.max(UiZoom.px(600), stage.getHeight());
+        int at = root.getChildren().indexOf(stage);
+        root.getChildren().set(at, poppedNote);
+        javafx.scene.layout.BorderPane holder = new javafx.scene.layout.BorderPane(stage);
+        holder.getStyleClass().add("ade-preview-pane");
+        Scene scene = new Scene(holder, w, h);
+        if (here != null) {
+            scene.getStylesheets().setAll(here.getStylesheets()); // the window's theme
+            holder.getStyleClass().addAll(here.getRoot().getStyleClass());
+        }
+        Stage window = new Stage();
+        window.titleProperty()
+                .bind(address.textProperty().map(a -> tr("ade.previewPane.poppedTitle", a.isBlank() ? "" : a)));
+        if (owner != null) {
+            window.initOwner(owner);
+        }
+        window.setScene(scene);
+        WindowPlacement.centerOnOwner(window, owner, w, h);
+        window.setOnHidden(e -> returned(holder));
+        popped = window;
+        window.show();
+        page.requestFocus();
+    }
+
+    /** Bring back: closes the page's own window, which puts the page back in the pane. */
+    void bringBack() {
+        Stage out = popped;
+        if (out != null) {
+            out.hide(); // → returned
+        }
+    }
+
+    /** The page's window closed: the page is the pane's again, and frames follow the pane as before. */
+    private void returned(javafx.scene.layout.BorderPane holder) {
+        if (popped == null) {
+            return;
+        }
+        popped = null;
+        holder.setCenter(null);
+        int at = root.getChildren().indexOf(poppedNote);
+        if (at >= 0) {
+            root.getChildren().set(at, stage);
+        }
+        castIfShown();
+    }
+
+    /** Whether the page is in its own window. */
+    boolean poppedOut() {
+        return popped != null;
     }
 
     private static void iconButton(Button b, javafx.scene.Node icon, String command, Runnable action) {
@@ -339,12 +528,16 @@ final class AdePreviewPane implements AdePane {
         }
         shown = true;
         folder = chat.folder();
+        reloads.follow(chat.transcript(), chat.folder()); // what the agent writes reloads a page the pane serves
         if (id == null) {
             leaveChat();
             showEmpty(Empty.NO_CHAT);
             return;
         }
         if (id.equals(chatId)) {
+            if (emptyState == Empty.NO_PAGE && offered != chatGeneration) {
+                offerRunningApps(chatGeneration); // followed off screen: not looked for yet
+            }
             castIfShown(); // back on screen
             return;
         }
@@ -357,15 +550,50 @@ final class AdePreviewPane implements AdePane {
         if (b == null) {
             return;
         }
+        hearDriving(b);
+        refreshDriving();
+        adoptTab(b, id, generation);
+    }
+
+    /**
+     * The chat shown changed while the pane is off screen: it follows that chat for the stripe's count, without frames,
+     * and turns on nothing (a log the chat's tab records already is counted). Shown again, it shows that chat.
+     */
+    @Override
+    public void offScreenChat(@Nullable Context chat) {
+        String id = chat == null || chat.record() == null ? null : chat.record().id();
+        if (disposed || shown || java.util.Objects.equals(id, chatId)) {
+            return;
+        }
+        leaveChat();
+        folder = chat == null ? null : chat.folder();
+        showEmpty(id == null ? Empty.NO_CHAT : Empty.NO_PAGE);
+        if (id == null) {
+            return;
+        }
+        chatId = id;
+        long generation = ++chatGeneration;
+        offered = -1; // the running apps are looked for once it shows
+        ChatBrowsers b = browsers.get();
+        if (b == null) {
+            return;
+        }
+        hearDriving(b);
+        refreshDriving();
+        if (tab == null) {
+            adoptTab(b, id, generation);
+        }
+    }
+
+    /** Shows chat {@code id}'s tab if it has one: one the pane opened before, or the agent's. */
+    private void adoptTab(ChatBrowsers b, String id, long generation) {
         run(loads, () -> {
             try {
                 if (b.hasTab(id)) {
                     BrowserTab t = b.tab(id);
-                    String url = t.url();
                     fx.accept(() -> {
                         if (generation == chatGeneration) {
-                            adopt(t);
-                            showUrl(url);
+                            adopt(t, true);
                         }
                     });
                 }
@@ -375,10 +603,53 @@ final class AdePreviewPane implements AdePane {
         });
     }
 
+    // --- the agent driving (B3) -----------------------------------------------------------------------------------
+
+    private void hearDriving(ChatBrowsers b) {
+        if (stopDriving != null) {
+            return;
+        }
+        stopDriving = b.onDriving(id -> fx.accept(() -> {
+            if (!disposed && id.equals(chatId)) {
+                refreshDriving();
+            }
+        }));
+    }
+
+    /**
+     * Shows whether the agent is driving the chat's tab; the first call of an agent that opened the tab itself has the
+     * pane show it.
+     */
+    private void refreshDriving() {
+        ChatBrowsers b = browsers.get();
+        String id = chatId;
+        boolean on = b != null && id != null && b.driving(id);
+        agentDriving = on;
+        driving.setVisible(on);
+        driving.setManaged(on);
+        if (b != null && id != null && tab == null) {
+            adoptTab(b, id, chatGeneration);
+        }
+        watchLog(); // the agent's browser_console may have turned the log on
+    }
+
+    /** Stop: the agent's calls on the tab are cancelled, and the page is the user's again. */
+    private void takeOver() {
+        ChatBrowsers b = browsers.get();
+        String id = chatId;
+        if (b != null && id != null) {
+            b.stopDriving(id);
+        }
+        page.requestFocus();
+    }
+
     /** The pane left the screen: frames stop; the chat and its tab are kept for when it shows again. */
     private void hide() {
         shown = false;
-        stopCast();
+        if (popped == null) { // a popped-out page still shows, in its own window
+            stopCast();
+        }
+        reloads.follow(null, null);
     }
 
     /** Lets go of the chat followed: its frames stop and its navigations are no longer heard. */
@@ -392,6 +663,11 @@ final class AdePreviewPane implements AdePane {
         chatGeneration++;
         chatId = null;
         tab = null;
+        showScheme(Scheme.SYSTEM);
+        console.follow(null);
+        agentDriving = false;
+        driving.setVisible(false);
+        driving.setManaged(false);
         pageWidth = 0;
         pageHeight = 0;
         image.setImage(null);
@@ -402,8 +678,14 @@ final class AdePreviewPane implements AdePane {
         refreshButtons();
     }
 
-    /** {@code t} is the chat's tab: its navigations fill the address, and its frames show when the pane does. */
-    private void adopt(BrowserTab t) {
+    /**
+     * {@code t} is the chat's tab: its navigations fill the address, and its frames show when the pane does. With
+     * {@code showItsUrl} (a tab the pane did not open: the agent's, or one opened before) the address also shows the
+     * page the tab is on. That is read after the pane hears the tab's navigations, not before: a page that loads in
+     * between (the agent's first call, which made the tab, opening its app) would otherwise reach neither, and the
+     * address would keep about:blank.
+     */
+    private void adopt(BrowserTab t, boolean showItsUrl) {
         if (tab == t) {
             castIfShown();
             return;
@@ -414,17 +696,39 @@ final class AdePreviewPane implements AdePane {
         }
         stopCast();
         tab = t;
+        showScheme(Scheme.of(t.colorScheme())); // the tab keeps its scheme while it lives
         long generation = chatGeneration;
         run(calls, () -> {
             try {
-                Runnable off = t.onNavigated(url -> fx.accept(() -> {
-                    if (generation == chatGeneration) {
-                        showUrl(url);
+                AtomicInteger heard = new AtomicInteger();
+                Runnable off = t.onNavigated(url -> {
+                    heard.incrementAndGet();
+                    fx.accept(() -> {
+                        if (generation == chatGeneration) {
+                            showUrl(url);
+                        }
+                    });
+                });
+                int seen = heard.get();
+                String now = null;
+                BrowserException unread = null;
+                if (showItsUrl) {
+                    try {
+                        now = t.url();
+                    } catch (BrowserException e) {
+                        unread = e;
                     }
-                }));
+                }
+                String at = now;
+                BrowserException why = unread;
                 fx.accept(() -> {
                     if (generation == chatGeneration && tab == t) {
                         stopNavigated = off;
+                        if (why != null) {
+                            failed(generation, why);
+                        } else if (at != null && heard.get() == seen) {
+                            showUrl(at); // no navigation since it was read: a later one shows itself
+                        }
                     } else {
                         off.run();
                     }
@@ -464,6 +768,10 @@ final class AdePreviewPane implements AdePane {
             setStatus(typed.isBlank() ? "" : tr("ade.previewPane.badAddress", typed.strip()));
             return;
         }
+        ChatBrowsers known = browsers.get();
+        if (known != null) {
+            known.openedByUser(id, url); // a site the user opens is the chat's: its agent may open it too (B5 rule)
+        }
         address.setText(url);
         shownAddress = url;
         lastUrl = url;
@@ -479,9 +787,10 @@ final class AdePreviewPane implements AdePane {
         run(loads, () -> {
             try {
                 BrowserTab t = b.tab(id);
+                t.log(); // before the page loads, so the strip has its first requests too (B4)
                 fx.accept(() -> {
                     if (generation == chatGeneration) {
-                        adopt(t);
+                        adopt(t, false);
                     }
                 });
                 t.navigate(url, LOAD);
@@ -578,6 +887,37 @@ final class AdePreviewPane implements AdePane {
         });
     }
 
+    /** Says {@code sentence} under the address row, as the pane's own status (a link it could not open). */
+    void say(String sentence) {
+        setStatus(sentence);
+    }
+
+    /**
+     * Opens the file of the chat's folder where console line {@code line}'s error was thrown, at its line, in the IDE
+     * window on the folder (docs/ade-browser.md, "Links to the rest of Editora"); says so under the address row when
+     * the page's address is no file of the folder. The file is looked for off the FX thread.
+     */
+    private void openSource(AdePreviewConsole.Line line) {
+        Path f = folder;
+        if (f == null) {
+            return;
+        }
+        long generation = chatGeneration;
+        run(loads, () -> {
+            AdePreviewSources.Source source = AdePreviewSources.of(line.where(), f);
+            fx.accept(() -> {
+                if (generation != chatGeneration) {
+                    return;
+                }
+                if (source == null) {
+                    setStatus(tr("ade.previewPane.console.noSource", AdePreviewConsole.shortWhere(line.where())));
+                } else {
+                    host.openInIde(f, source.file(), source.line());
+                }
+            });
+        });
+    }
+
     /** What went wrong in generation {@code generation}'s chat, said where it belongs. */
     private void failed(long generation, BrowserException e) {
         if (generation != chatGeneration) {
@@ -598,6 +938,7 @@ final class AdePreviewPane implements AdePane {
     private void exited() {
         stopCast();
         tab = null;
+        console.follow(null);
         image.setImage(null);
         showEmpty(Empty.EXITED);
         refreshButtons();
@@ -620,13 +961,44 @@ final class AdePreviewPane implements AdePane {
 
     /** Asks for frames when the pane shows a tab on screen, in a window that is not minimised; stops them if not. */
     private void castIfShown() {
-        if (shown && tab != null && windowOpen()) {
+        watchLog();
+        if ((shown || popped != null) && tab != null && windowOpen()) {
             if (!casting) {
                 cast();
             }
         } else {
             stopCast();
         }
+    }
+
+    /**
+     * The strip follows the tab's console and network. Shown on screen, the pane asks for them ({@link BrowserTab#log}:
+     * the user is looking at the page); off screen it only reads a log something else asked for.
+     */
+    private void watchLog() {
+        BrowserTab t = tab;
+        if (t == null) {
+            console.follow(null);
+            return;
+        }
+        PageLog kept = t.loggedSoFar();
+        if (kept != null || !shown) {
+            console.follow(kept);
+            return;
+        }
+        long generation = chatGeneration;
+        run(calls, () -> {
+            try {
+                PageLog l = t.log();
+                fx.accept(() -> {
+                    if (generation == chatGeneration && tab == t) {
+                        console.follow(l);
+                    }
+                });
+            } catch (BrowserException e) {
+                LOG.log(Level.FINE, "The preview's console could not start", e); // the page's own call says why
+            }
+        });
     }
 
     private boolean windowOpen() {
@@ -701,13 +1073,100 @@ final class AdePreviewPane implements AdePane {
     }
 
     private void setPreset(Preset p) {
+        RadioMenuItem row = sizeRows.get(p);
+        if (row != null && !row.isSelected()) {
+            row.setSelected(true);
+        }
         if (p == preset) {
             return;
         }
         preset = p;
+        refreshSizeText();
         if (casting) {
             cast();
         }
+    }
+
+    /**
+     * The size list: Fit, Phone, Tablet and Desktop, then the colour scheme the page is told the user prefers (Light,
+     * Dark, System; G13). One button, as before, naming the size and, when it is not the system's, the scheme.
+     */
+    private void buildSizeList() {
+        size.getStyleClass().add("ade-preview-size");
+        ControlNames.tip(size, tr("ade.previewPane.size"));
+        for (Preset p : Preset.values()) {
+            RadioMenuItem sizeRow = new RadioMenuItem(p.title());
+            sizeRow.setToggleGroup(sizes);
+            sizeRow.setSelected(p == preset);
+            sizeRow.setOnAction(e -> setPreset(p));
+            sizeRows.put(p, sizeRow);
+            size.getItems().add(sizeRow);
+        }
+        MenuItem heading = RowReasons.placeholder(new MenuItem(tr("ade.previewPane.scheme")));
+        size.getItems().addAll(new SeparatorMenuItem(), heading);
+        for (Scheme sc : Scheme.values()) {
+            RadioMenuItem row = new RadioMenuItem(sc.title());
+            row.setToggleGroup(schemes);
+            row.setSelected(sc == scheme);
+            row.setOnAction(e -> chooseScheme(sc));
+            MenuChords.tag(
+                    row,
+                    switch (sc) {
+                        case LIGHT -> SCHEME_LIGHT;
+                        case DARK -> SCHEME_DARK;
+                        case SYSTEM -> SCHEME_SYSTEM;
+                    });
+            schemeRows.put(sc, row);
+            size.getItems().add(row);
+        }
+        size.setOnShowing(e -> {
+            boolean noTab = tab == null;
+            for (RadioMenuItem row : schemeRows.values()) {
+                RowReasons.because(row, noTab ? "ade.previewPane.schemeNoPage" : null);
+            }
+        });
+        refreshSizeText();
+    }
+
+    /** The size button's words: the size, and the colour scheme unless it is the system's. */
+    private void refreshSizeText() {
+        String text = scheme == Scheme.SYSTEM
+                ? preset.title()
+                : tr("ade.previewPane.sizeAndScheme", preset.title(), scheme.title());
+        size.setText(text);
+        size.setAccessibleText(tr("ade.previewPane.sizeAccessible", preset.title(), scheme.title()));
+    }
+
+    /**
+     * Tells the shown chat's tab the page's colour scheme ({@code prefers-color-scheme}), which the tab keeps while it
+     * lives (G13). False with no tab: there is no page to tell.
+     */
+    boolean chooseScheme(Scheme next) {
+        BrowserTab t = tab;
+        if (t == null) {
+            showScheme(scheme);
+            return false;
+        }
+        showScheme(next);
+        long generation = chatGeneration;
+        run(calls, () -> {
+            try {
+                t.colorScheme(next.value);
+            } catch (BrowserException e) {
+                fx.accept(() -> failed(generation, e));
+            }
+        });
+        return true;
+    }
+
+    /** The list shows {@code sc} as the tab's scheme. */
+    private void showScheme(Scheme sc) {
+        scheme = sc;
+        RadioMenuItem row = schemeRows.get(sc);
+        if (row != null && !row.isSelected()) {
+            row.setSelected(true);
+        }
+        refreshSizeText();
     }
 
     /** The pane's window, once it has one: frames follow whether it shows and whether it is minimised. */
@@ -827,6 +1286,9 @@ final class AdePreviewPane implements AdePane {
                 action == BrowserTab.MouseAction.MOVED ? 0 : Math.max(1, e.getClickCount()),
                 modifiers(e));
         if (action == BrowserTab.MouseAction.MOVED) {
+            if (agentDriving) {
+                return;
+            }
             if (move.getAndSet(event) == null) {
                 run(calls, () -> {
                     BrowserTab.MouseEvent latest = move.getAndSet(null);
@@ -838,7 +1300,7 @@ final class AdePreviewPane implements AdePane {
             return;
         }
         move.set(null); // a press or release goes where it happened, not after an older move
-        run(calls, () -> send(t, () -> t.mouse(event)));
+        input(t, () -> t.mouse(event));
     }
 
     private static BrowserTab.Button button(MouseButton b) {
@@ -860,7 +1322,7 @@ final class AdePreviewPane implements AdePane {
         double dx = -e.getDeltaX();
         double dy = -e.getDeltaY(); // JavaFX counts up as positive; the page, down
         int mods = AdePreviewKeys.modifiers(e.isAltDown(), e.isControlDown(), e.isMetaDown(), e.isShiftDown());
-        run(calls, () -> send(t, () -> t.wheel(at.getX(), at.getY(), dx, dy, mods)));
+        input(t, () -> t.wheel(at.getX(), at.getY(), dx, dy, mods));
     }
 
     private static int modifiers(KeyEvent e) {
@@ -902,7 +1364,7 @@ final class AdePreviewPane implements AdePane {
         }
         BrowserTab.KeyEvent down = AdePreviewKeys.raw(e.getCode(), true, modifiers(e));
         if (down != null) {
-            run(calls, () -> send(t, () -> t.key(down)));
+            input(t, () -> t.key(down));
         }
     }
 
@@ -911,7 +1373,7 @@ final class AdePreviewPane implements AdePane {
         BrowserTab t = tab;
         BrowserTab.KeyEvent up = AdePreviewKeys.raw(e.getCode(), false, modifiers(e));
         if (t != null && up != null) {
-            run(calls, () -> send(t, () -> t.key(up)));
+            input(t, () -> t.key(up));
         }
     }
 
@@ -923,12 +1385,10 @@ final class AdePreviewPane implements AdePane {
         }
         BrowserTab.KeyEvent typed = AdePreviewKeys.typed(e.getCharacter(), modifiers(e));
         if (typed != null) {
-            run(
-                    calls,
-                    () -> send(t, () -> {
-                        t.key(typed);
-                        t.key(AdePreviewKeys.up(typed));
-                    }));
+            input(t, () -> {
+                t.key(typed);
+                t.key(AdePreviewKeys.up(typed));
+            });
         }
     }
 
@@ -945,40 +1405,36 @@ final class AdePreviewPane implements AdePane {
         }
         String text = composed.toString();
         int caret = Math.clamp(e.getCaretPosition(), 0, text.length());
-        run(
-                calls,
-                () -> send(t, () -> {
-                    if (!committed.isEmpty()) {
-                        t.insertText(committed);
-                    }
-                    t.compose(text, caret, caret);
-                }));
+        input(t, () -> {
+            if (!committed.isEmpty()) {
+                t.insertText(committed);
+            }
+            t.compose(text, caret, caret);
+        });
     }
 
     private void copy(BrowserTab t, boolean cut) {
-        run(
-                calls,
-                () -> send(t, () -> {
-                    String text = t.selection();
-                    if (text.isEmpty()) {
-                        return;
-                    }
-                    fx.accept(() -> {
-                        ClipboardContent content = new ClipboardContent();
-                        content.putString(text);
-                        Clipboard.getSystemClipboard().setContent(content);
-                    });
-                    if (cut) {
-                        t.key(new BrowserTab.KeyEvent(true, "Backspace", "Backspace", 8, "", 0));
-                        t.key(new BrowserTab.KeyEvent(false, "Backspace", "Backspace", 8, "", 0));
-                    }
-                }));
+        input(t, () -> {
+            String text = t.selection();
+            if (text.isEmpty()) {
+                return;
+            }
+            fx.accept(() -> {
+                ClipboardContent content = new ClipboardContent();
+                content.putString(text);
+                Clipboard.getSystemClipboard().setContent(content);
+            });
+            if (cut) {
+                t.key(new BrowserTab.KeyEvent(true, "Backspace", "Backspace", 8, "", 0));
+                t.key(new BrowserTab.KeyEvent(false, "Backspace", "Backspace", 8, "", 0));
+            }
+        });
     }
 
     private void paste(BrowserTab t) {
         String text = Clipboard.getSystemClipboard().getString();
         if (text != null && !text.isEmpty()) {
-            run(calls, () -> send(t, () -> t.insertText(text)));
+            input(t, () -> t.insertText(text));
         }
     }
 
@@ -994,6 +1450,17 @@ final class AdePreviewPane implements AdePane {
     /** A call to the tab, on {@link #calls}: a failure is logged, as input to a page that went is no loss. */
     private interface Call {
         void run() throws BrowserException;
+    }
+
+    /**
+     * The user's input to the page, sent on {@link #calls}; dropped while the agent drives the page (read here, on the
+     * FX thread, as the input happens, so an input from before Stop is never sent after it).
+     */
+    private void input(BrowserTab t, Call call) {
+        if (agentDriving) {
+            return;
+        }
+        run(calls, () -> send(t, call));
     }
 
     private void send(BrowserTab t, Call call) {
@@ -1043,6 +1510,7 @@ final class AdePreviewPane implements AdePane {
 
     /** Lists the chat's running apps under the no-page state, each a button that opens it here. */
     private void offerRunningApps(long generation) {
+        offered = generation;
         Path f = folder;
         if (f == null) {
             return;
@@ -1086,6 +1554,7 @@ final class AdePreviewPane implements AdePane {
         back.setDisable(!has);
         forward.setDisable(!has);
         reload.setDisable(!has && lastUrl.isEmpty());
+        external.setDisable(lastUrl.isEmpty());
         address.setDisable(chatId == null);
         size.setDisable(chatId == null);
     }
@@ -1106,15 +1575,29 @@ final class AdePreviewPane implements AdePane {
         return busy.getReadOnlyProperty();
     }
 
+    /** The page's errors and failed requests, as the strip counts them: the stripe button's number (B4). */
+    @Override
+    public ObservableIntegerValue count() {
+        return console.count();
+    }
+
     @Override
     public void dispose() {
+        bringBack();
         leaveChat();
+        reloads.follow(null, null);
         disposed = true;
         Runnable stop = stopExit;
         stopExit = null;
         if (stop != null) {
             stop.run(); // the browser outlives the pane
         }
+        Runnable deaf = stopDriving;
+        stopDriving = null;
+        if (deaf != null) {
+            deaf.run();
+        }
+        console.dispose();
         windowChanged(null);
         calls.shutdown();
         decoder.shutdown();
@@ -1128,12 +1611,30 @@ final class AdePreviewPane implements AdePane {
         registry.register(Command.of(BACK, () -> on(shown, p -> p.go(-1))));
         registry.register(Command.of(FORWARD, () -> on(shown, p -> p.go(1))));
         registry.register(Command.of(RELOAD, () -> on(shown, AdePreviewPane::reloadPage)));
+        registry.register(Command.of(SCHEME_LIGHT, () -> on(shown, p -> p.chooseScheme(Scheme.LIGHT))));
+        registry.register(Command.of(SCHEME_DARK, () -> on(shown, p -> p.chooseScheme(Scheme.DARK))));
+        registry.register(Command.of(SCHEME_SYSTEM, () -> on(shown, p -> p.chooseScheme(Scheme.SYSTEM))));
+        registry.register(Command.of(CONSOLE, () -> on(shown, p -> p.console.toggle())));
+        registry.register(Command.of(OPEN_EXTERNAL, () -> on(shown, AdePreviewPane::openExternally)));
+        registry.register(Command.of(POP_OUT, () -> on(shown, AdePreviewPane::popOut)));
+        registry.register(Command.of(AdePreviewConsole.COPY, () -> on(shown, p -> p.console.copySelected())));
+        registry.register(Command.of(AdePreviewConsole.OPEN_SOURCE, () -> on(shown, p -> p.console.openSource())));
         registry.register(Command.of(
                 ADDRESS,
                 () -> on(shown, p -> {
                     p.address.requestFocus();
                     p.address.selectAll();
                 })));
+    }
+
+    /** Opens the page shown, else the last one opened, in the user's own browser (W28); false with none. */
+    boolean openExternally() {
+        String url = lastUrl;
+        if (url.isEmpty()) {
+            return false;
+        }
+        host.openUrl(url);
+        return true;
     }
 
     private static void on(Supplier<@Nullable AdePreviewPane> shown, Consumer<AdePreviewPane> action) {
@@ -1147,6 +1648,10 @@ final class AdePreviewPane implements AdePane {
 
     Empty emptyState() {
         return emptyState;
+    }
+
+    Button externalButton() {
+        return external;
     }
 
     String emptyText() {
@@ -1168,8 +1673,19 @@ final class AdePreviewPane implements AdePane {
         return address;
     }
 
-    ChoiceBox<Preset> sizeChoice() {
+    /** The size list (tests). */
+    MenuButton sizeList() {
         return size;
+    }
+
+    /** Picks size {@code p}, as its row in the size list does (tests). */
+    void choosePreset(Preset p) {
+        setPreset(p);
+    }
+
+    /** The colour scheme the list shows for the shown chat's tab (tests). */
+    Scheme scheme() {
+        return scheme;
     }
 
     Pane page() {
@@ -1197,11 +1713,32 @@ final class AdePreviewPane implements AdePane {
         return frames;
     }
 
+    /**
+     * Runs {@code task} on the tab's calls thread, after every call queued before it: once it is done, a screencast's
+     * stop has reached the tab, and no frame of it is counted any more.
+     */
+    Future<?> onCallsThread(Runnable task) {
+        return calls.submit(task);
+    }
+
     Button backButton() {
         return back;
     }
 
+    /** Whether "the agent is using this page" shows (tests). */
+    boolean drivingShown() {
+        return driving.isVisible() && driving.isManaged();
+    }
+
+    Button takeOverButton() {
+        return takeOver;
+    }
+
     Button reloadButton() {
         return reload;
+    }
+
+    AdePreviewConsole console() {
+        return console;
     }
 }

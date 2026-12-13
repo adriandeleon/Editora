@@ -1,0 +1,23 @@
+# The ADE's reading width (P12 of docs/ade-redesign-proposals-2026-12-12.md): Settings' "Reading width" at Wide
+# (960 px) with the UI zoom at 125 %, so the answer's column is 1,200 px; the prompt's bubble and the work line keep to
+# it. Played by the stand-in agent from fixtures/ade-agent.jsonl. Taken for docs/ade-ui-design.md, "Density and
+# reading width".
+#@ trust ..
+#@ timeout 300
+set spellCheck false
+set updateCheck false
+set lspSupport false
+set lspInstallPrompts false
+set keymap "cua"
+set uiZoom 125
+set adeReadingWidth "wide"
+fakeagent ${fixtures}/fixtures/ade-agent.jsonl
+size 1840 1000
+start
+ade ${workspace}
+adestart ${workspace}|no||Explain where Local History keeps its snapshots
+adewait DONE ^Explain
+adeopen ^Explain
+retext ^Worked 0 s$ => Worked 6 s
+retext ^0 s$ => 6 s
+shot ${out}/p12-wide-125${suffix}.png

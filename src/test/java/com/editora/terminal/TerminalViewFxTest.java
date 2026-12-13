@@ -701,6 +701,57 @@ class TerminalViewFxTest {
         assertFalse(screen().contains("133"), "the marks are not drawn");
     }
 
+    /**
+     * Attach Selection to Prompt (the ADE, gap G12): with nothing selected, the last command with its output, from the
+     * command's mark; with marks and no command, nothing is taken twice; with a selection, the selection.
+     */
+    @Test
+    void thePromptTextIsTheLastCommandWithItsOutputOrTheSelection() throws Exception {
+        open();
+        connector.emit("\u001b]133;A\u0007$ \u001b]133;B\u0007make\r\n\u001b]133;C\u0007cc -o app\r\n"
+                + "error: no main\r\n\u001b]133;D;1\u0007\u001b]133;A\u0007$ ");
+        await(() -> call(() -> view.lastCommandOutput()) != null, "the output marks");
+        java.util.concurrent.CompletableFuture<String> taken = new java.util.concurrent.CompletableFuture<>();
+        fx(() -> {
+            view.promptText(taken::complete);
+            return null;
+        });
+        assertEquals("$ make\ncc -o app\nerror: no main", taken.get(10, TimeUnit.SECONDS));
+
+        fx(() -> {
+            view.selectAll();
+            return null;
+        });
+        await(() -> call(view::hasSelection), "a selection");
+        java.util.concurrent.CompletableFuture<String> selected = new java.util.concurrent.CompletableFuture<>();
+        fx(() -> {
+            view.promptText(selected::complete);
+            return null;
+        });
+        assertTrue(selected.get(10, TimeUnit.SECONDS).contains("error: no main"), "the selection");
+    }
+
+    /** {@code terminal_read}'s text (G12): the last rows down to the cursor, history included, at most as asked. */
+    @Test
+    void theTailIsTheLastRowsDownToTheCursor() throws Exception {
+        open();
+        StringBuilder out = new StringBuilder();
+        for (int i = 0; i < 60; i++) {
+            out.append("row ").append(i).append("\r\n");
+        }
+        out.append("$ ");
+        connector.emit(out.toString());
+        await(() -> screen().contains("row 59"), "the output");
+        String tail = java.util.concurrent.CompletableFuture.supplyAsync(() -> view.tailText(3))
+                .get(10, TimeUnit.SECONDS); // off the FX thread, as the MCP server reads it
+        assertEquals("row 58\nrow 59\n$", tail);
+        String more = java.util.concurrent.CompletableFuture.supplyAsync(() -> view.tailText(50))
+                .get(10, TimeUnit.SECONDS);
+        assertTrue(
+                more.startsWith("row 11\n"),
+                () -> "history included: " + more.lines().findFirst().orElse(""));
+    }
+
     @Test
     void promptJumpsScrollBackThroughHistoryAndReturn() throws Exception {
         open();

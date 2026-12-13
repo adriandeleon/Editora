@@ -952,6 +952,14 @@ final class Icons {
         return line("M8 3.4v9.2M3.4 8h9.2");
     }
 
+    /**
+     * UI Kit line "IDE window": a window with code brackets in it — the ADE's Show IDE window, the way back to the
+     * editor (docs/ade-ui-design.md, "Visual system").
+     */
+    static Node ideWindow() {
+        return line("M2.5 3.5h11v9h-11zM2.5 6h11M6.6 7.9L5 9.4l1.6 1.5M9.4 7.9L11 9.4l-1.6 1.5");
+    }
+
     /** Material "check" / done — "Resolve" note context-menu item. */
     static Node check() {
         return line("M3 8.6l3.2 3.2L13 4.6");
@@ -1145,6 +1153,11 @@ final class Icons {
     /** A page with a down arrow — export a document (the Map's PDF…). */
     static Node exportDocument() {
         return line("M4.5 2.5h4.6l2.9 2.9v8.1h-7.5zM9.1 2.5v2.9h2.9M8.25 6.8v4.6M6.5 9.7l1.75 1.75L10 9.7");
+    }
+
+    /** A paper clip: attach files (the ADE composer's Attach files…, its clip alone on a short bar). */
+    static Node attach() {
+        return line("M10.6 4.6v6.1a2.6 2.6 0 0 1-5.2 0V3.9a1.7 1.7 0 0 1 3.4 0v6.6a.8.8 0 0 1-1.6 0V5.2");
     }
 
     /** A picture: frame, hills and sun — export an image (the Map's Export ▸ PNG / SVG). */

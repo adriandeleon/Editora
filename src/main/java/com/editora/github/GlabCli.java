@@ -485,6 +485,12 @@ final class GlabCli implements ForgeCli {
         return new GitHubService.BranchChecks(true, pr, GlabJson.jobs(jobs.out()));
     }
 
+    /** {@link GlPrWatch#poll}: the merge request, its notes, and its jobs while the pipeline runs or has failed. */
+    @Override
+    public PrWatchAnswer prWatch(Calls c, @Nullable String prUrl, int number, PrWatchMemo memo) {
+        return GlPrWatch.poll(c, number, memo);
+    }
+
     @Override
     public PrViewParser.@Nullable PrDetail currentBranchPr(Calls c, boolean logged) {
         String[] args = {

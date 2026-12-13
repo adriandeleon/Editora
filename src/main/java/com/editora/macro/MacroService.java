@@ -1,17 +1,16 @@
 package com.editora.macro;
 
 import java.util.List;
+import java.util.function.Supplier;
 
-import com.editora.config.ConfigManager;
-import com.editora.config.MacroStore;
 import org.jspecify.annotations.Nullable;
 
 /**
  * Per-window model of keyboard macros: owns the {@link MacroRecorder} and the {@link MacroPlayer} cursor,
- * tracks the just-recorded ("last") macro, and reads/writes the app-global saved macros through the window's
- * {@link ConfigManager} (which delegates the store to the shared config). UI-agnostic — delivering a step
- * (running a command, firing a key) is the caller's job, so this class depends only on lower layers (config
- * + the pure macro model).
+ * tracks the just-recorded ("last") macro, and reads/writes the app-global saved macros through the
+ * {@link MacroStore} and save action it is given (the window's config, which delegates the store to the shared
+ * config). UI-agnostic — delivering a step (running a command, firing a key) is the caller's job, so this class
+ * depends only on the pure macro model, not on the config package.
  */
 public final class MacroService {
 
@@ -21,7 +20,8 @@ public final class MacroService {
     /** The cycle-check key of the unsaved last recording (it has no id). */
     public static final String LAST_KEY = "\u0000last";
 
-    private final ConfigManager config;
+    private final Supplier<MacroStore> store;
+    private final Runnable save;
     private final MacroRecorder recorder = new MacroRecorder();
     private final MacroPlayer player = new MacroPlayer();
     /** The macro just recorded in this window — the target of "replay last" until another is recorded. */
@@ -33,8 +33,10 @@ public final class MacroService {
      */
     private boolean consequence;
 
-    public MacroService(ConfigManager config) {
-        this.config = config;
+    /** {@code store} gives the saved macros; {@code save} writes them after a change. */
+    public MacroService(Supplier<MacroStore> store, Runnable save) {
+        this.store = store;
+        this.save = save;
     }
 
     public MacroPlayer player() {
@@ -144,7 +146,7 @@ public final class MacroService {
     }
 
     private MacroStore store() {
-        return config.getMacroStore();
+        return store.get();
     }
 
     public List<Macro> saved() {
@@ -177,7 +179,7 @@ public final class MacroService {
         Macro m = new Macro(id, "", lastMacro.steps());
         store.put(m);
         store.lastId = id;
-        config.saveMacros();
+        save.run();
         return m;
     }
 
@@ -202,14 +204,14 @@ public final class MacroService {
         if (unnamed != null && !unnamed.id().equals(id) && unnamed.steps().equals(source.steps())) {
             store.removeById(unnamed.id());
         }
-        config.saveMacros();
+        save.run();
         return m;
     }
 
     public boolean delete(String id) {
         boolean removed = store().removeById(id);
         if (removed) {
-            config.saveMacros();
+            save.run();
         }
         return removed;
     }

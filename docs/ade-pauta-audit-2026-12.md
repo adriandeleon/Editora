@@ -32,11 +32,19 @@ stripe, the `tool.adeDiff` … `tool.adePr` commands (in Window ▸ Side Panes, 
 the stripe's TBAR rows, which were not judged again here. The pane commands have no chord in any keymap yet, so
 TABS-13's "bound as the design's table says" is still open.
 
+**Jump To… (P10, 2026-12-13).** The palette also opens to jump (`ade.jump`, Ctrl+K): the same `CommandPalette` card,
+with the sessions, projects and transcript places listed beside the commands. The rows below stay true: `palette.show`
+still opens it on the commands alone, the whole registry with an empty query and the "Run command…" prompt (PAL-01,
+PAL-02, PAL-04, PAL-10); the jump keeps the palette's 620 px card, 36 px rows and keys, and every command is still in
+its list (`AdeJumpFxTest`, `CommandPaletteJumpFxTest.aPaletteWithNoSourceIsTheIdePaletteItWas`). Its ranking and the
+transcripts' search run off the FX thread (PERF-01). Its chord is the CUA keymaps' free Ctrl+K and every keymap's
+Search Everywhere key, shown on its menu row and palette line from the keymap (MENU-02, KBD-13).
+
 ## Failed MUSTs
 
 | ID | Base | Now | Evidence at base | Fix in this pull request |
 |----|------|-----|------------------|--------------------------|
-| WIN-03 | fail | pass | The menu bar sat in a `VBox` under a decorated title bar on every OS (`AdeController.java:274`); the stage was never `EXTENDED` (`AdeWindows.java:46`) and the bar never `useSystemMenuBar` on macOS (`AdeController.java:369`). | `AdeWindows.open` makes the stage `EXTENDED` when `ExtendedWindow.enabled` says so (the IDE's rule and setting); the header is a `HeaderBar` with the menu bar on its left (`AdeChrome.titleBar`). The bar is a `MainMenuBar`, so macOS gets the system menu bar. `AdeExtendedWindowFxTest`. |
+| WIN-03 | fail | pass | The menu bar sat in a `VBox` under a decorated title bar on every OS (`AdeController.java:274`); the stage was never `EXTENDED` (`AdeWindows.java:46`) and the bar never `useSystemMenuBar` on macOS (`AdeController.java:369`). | `AdeWindows.open` makes the stage `EXTENDED` when `ExtendedWindow.enabled` says so (the IDE's rule and setting); the header is a `HeaderBar` with the menu bar on its left (`AdeChrome.titleBar`); since P9 it carries the menu, the ADE mark, the waiting count and Show IDE window, and no session title (`AdeController.header`, `AdeSessionHeaderFxTest.theTitleBarDoesNotRepeatTheSession`). The bar is a `MainMenuBar`, so macOS gets the system menu bar. `AdeExtendedWindowFxTest`. |
 | MENU-02 | fail | pass | Menu-bar rows were plain `MenuItem`s tagged by `MenuChords.tag`, which sets a display-only accelerator (`AdeController.java:378`, `MenuChords.java:151`): an accelerator on a menu-bar row, and no `CustomMenuItem` row. | The bar is built by `MainMenuBar` from an ADE table (`MainMenuBar(…, table)`, `AdeChrome.menus`): `CustomMenuItem` rows of icon, title, spacer and chord in-window, title plus chord on the macOS bar, no accelerators. `AdePautaChromeFxTest.everyMenuBarRowIsACommandRowWithItsChord`. |
 | MENU-15 | fail | pass | With MENU-02: the bar's chords were accelerator text, not a chord label of the row's own. | `menu-item-chord` labels from `MainMenuBar`, refreshed on a keymap switch (`AdeController.settingsApplied`, reached from `WindowManager.broadcastSettingsApplied`). Show IDE Window shows the chord that runs it (`window.openAde`). Same test. |
 | PAL-01 | fail | pass | The window had no Command Palette and no `palette.show` (`AdeController.java:383-389`). | A `CommandPalette` over the window's registry in an `OverlayHost` on a `StackPane` scene root; `palette.show` registered and in View. `AdePautaChromeFxTest.theCommandPaletteOpensOnItsChordAndListsQuit`. |
@@ -72,10 +80,10 @@ None of these is fixed in this pull request.
 
 | ID | Level | What to look at in the running window |
 |----|-------|---------------------------------------|
-| KBD-15 | MUST | Tab through the window. Show IDE window is out of the Tab order on purpose: `ade.showIde`, its menu row and the palette reach it (`AdeController.java:347`). The composer is a `TextArea`, so Tab inserts a tab there and Ctrl+Tab leaves it: check that Send is reachable. Not recorded. |
+| KBD-15 | MUST | Tab through the window. Show IDE window is out of the Tab order on purpose: `ade.showIde`, its menu row and the palette reach it (`AdeController.java:614-617`). Since P9 the session header's title is a Tab stop (F2, Enter or Space renames in place) and its breadcrumb, Review and ⋯ are buttons in the Tab order (`AdeSessionHeader`). The composer is a `TextArea`, so Tab inserts a tab there and Ctrl+Tab leaves it: check that Send is reachable. Not recorded. |
 | MENU-08 | MUST | Open a session row's menu, press Esc, type: the keys reach the list. Not recorded. |
 | ACC-05 | SHOULD | Each session state has its own glyph and shape (working spinner, `!` in a circle, ✓, ⊗: `AdeSessionList.glyph`, `app.css` `.ade-status-*`); the echo area's red and amber always carry words. Not recorded. |
-| ACC-04 | SHOULD | The transcript's busy spinner under reduced motion. Not recorded. |
+| ACC-04 | SHOULD | Under reduced motion (the system's, or Settings' **Reduce motion in the ADE**) the transcript's ticker shows a still ring for its spinner, and the P11 pulse, flashes and fades are off (`AdeMotion`, `AdeLivenessFxTest`); the rail's busy badge still turns. Not recorded. |
 | MENU-17 | SHOULD | F10 opens the ADE's first menu in each keymap. Not recorded. |
 
 ## Exceptions
@@ -110,7 +118,7 @@ None of these is fixed in this pull request.
 | ICON-15, ICON-16, ICON-17 | MUST | pass (app) | The theme is the user-agent sheet, switched app-wide. The scene's fill now follows a switch too (`AdeController.settingsApplied`). |
 | ICON-18 | SHOULD | pass | Done is grey, waiting amber, failed red, working accent (`app.css:7862-7873`); nothing green. |
 | ICON-19, ICON-20 | MUST | pass | No icon of the ADE's own; menu-bar icons are the IDE's `MenuBarIcons` per command. |
-| TBAR-01 | MUST | pass | No icon-only button in the ADE's own code; Show IDE window sets its tooltip and accessible text from one string (`AdeController.java:345-346`). |
+| TBAR-01 | MUST | pass | No icon-only button in the ADE's own code; Show IDE window sets its tooltip and accessible text from one string (`AdeController.java:616-617`); the session header's ⋯ (P9) says "More session actions" in both (`AdeSessionHeader`, `AdeSessionHeaderFxTest.everyControlOfTheHeaderHasAName`). |
 | TBAR-02, TBAR-04 … TBAR-19, TBAR-12, TBAR-13 | MUST/SHOULD | limited | No toolbar and no tool window stripe yet: the header holds one labelled button. The pane stripe comes with M4. |
 | TABS-01 … TABS-09, TABS-12 | MUST/SHOULD | limited | The window holds no tabs the user opens and closes. |
 | MENU-01 | MUST | pass | Every row runs its id through the registry and is titled from the command (`AdeController.java:375-381` at base; `MainMenuBar` now). |
@@ -121,7 +129,7 @@ None of these is fixed in this pull request.
 | CONF-02, CONF-03, CONF-04, CONF-13 | MUST | pass | `Confirm.ask` names the session, words the red button Delete, answers Cancel on Esc and close, and opens on Cancel. |
 | CONF-14 | MUST | pass | New session's buttons are Start and `Dialogs.cancel()`; Rename's stock buttons are worded by `Dialogs.styled`. |
 | MLOG-02, MLOG-03, MLOG-05, MLOG-08 | SHOULD | pass | Now: `view.messageLog`, the overlay card's cancel and outside click, `StatusSeverity`, the IDE's card. Fail at base with DIAG-01. |
-| PAL-04 … PAL-10 | SHOULD | pass | The IDE's `CommandPalette`; it re-renders its chips on a keymap switch (`settingsApplied`). Fail at base with PAL-01. |
+| PAL-04 … PAL-10 | SHOULD | pass | The IDE's `CommandPalette`; it re-renders its chips on a keymap switch (`settingsApplied`). Fail at base with PAL-01. Opened to jump (P10) it keeps the card's size, rows and keys; `palette.show` keeps the empty query and the "Run command…" prompt. |
 
 **Alpha labelling (Editora convention).** The header carries the Alpha pill with an accessible name
 (`AdeController.java:334-336`, `ade.alpha.accessible`), the IDE's `window.openAde` description says "(alpha)"

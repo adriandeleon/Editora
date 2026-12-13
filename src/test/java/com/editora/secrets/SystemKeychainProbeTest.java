@@ -13,8 +13,11 @@ import static org.junit.jupiter.api.Assertions.fail;
 
 /**
  * The real keychain of the machine running the test — skipped unless {@code EDITORA_REAL_KEYCHAIN_PROBE=1} is set,
- * because it writes to it. CI sets it on the macOS and Windows pure-test jobs, so those two backends run for real
- * on every pull request; Linux lanes skip it (listed in {@code scripts/ci/expected-skips-linux.txt}).
+ * because it writes to it. CI sets it on the macOS and Windows pure-test jobs, and on Linux runs it again in its
+ * shard inside {@code scripts/ci/with-secret-service.sh} (a private session bus and a throw-away gnome-keyring), so
+ * all three backends run for real. A plain local {@code mvn test} skips it (listed in
+ * {@code scripts/ci/expected-skips-linux.txt}); to try the Linux one without touching your own keyring:
+ * {@code EDITORA_REAL_KEYCHAIN_PROBE=1 scripts/ci/with-secret-service.sh ./mvnw test -Dtest=SystemKeychainProbeTest}.
  *
  * <p>It files one throw-away item under its own service, "Editora probe" (never the "Editora" service the app
  * uses), reads it, overwrites it and deletes it, and deletes it again in {@code finally} whatever failed. It builds

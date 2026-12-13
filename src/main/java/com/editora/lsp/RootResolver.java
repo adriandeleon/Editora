@@ -12,7 +12,7 @@ import java.util.concurrent.ConcurrentHashMap;
 import java.util.regex.Pattern;
 import java.util.stream.Stream;
 
-import com.editora.config.PathKeys;
+import com.editora.io.PathKeys;
 import com.editora.search.DependencyDirs;
 import com.editora.vfs.Vfs;
 import com.editora.web.SiteRoots;

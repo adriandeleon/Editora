@@ -15,6 +15,7 @@ import javafx.scene.input.KeyCode;
 import javafx.scene.input.KeyEvent;
 
 import com.editora.ade.AdeController;
+import com.editora.base.Os;
 import com.editora.command.KeymapManager;
 import com.editora.config.AdeWindowState;
 import com.editora.config.Settings;
@@ -25,6 +26,8 @@ import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.EnumSource;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
@@ -62,6 +65,7 @@ class AdePautaChromeFxTest {
             });
             fx.dispose();
         }
+        Os.override(null);
     }
 
     private AdeController openAde() throws Exception {
@@ -123,14 +127,14 @@ class AdePautaChromeFxTest {
     }
 
     @Test
-    void theComposersSendAndTheShowArchivedBoxAreCommands() throws Exception {
+    void theComposersSendAndTheArchivedSwitchAreCommands() throws Exception {
         AdeController ade = openAde();
         FxTestSupport.runOnFx(() -> {
             assertTrue(ade.registry().get("agent.send").isPresent(), "Send is a command (KBD-01)");
             AdeSessionList list = FxTestSupport.field((AdeSessions) ade.content(), "list");
             assertFalse(list.showsArchived());
             ade.registry().run("ade.showArchived");
-            assertTrue(list.showsArchived(), "the command ticks the Show archived box (KBD-01)");
+            assertTrue(list.showsArchived(), "the command switches the sidebar to Archived (KBD-01)");
             ade.registry().run("ade.showArchived");
             assertFalse(list.showsArchived());
         });
@@ -216,12 +220,21 @@ class AdePautaChromeFxTest {
         FxTestSupport.runOnFx(() -> assertFalse(fx.ade().statusBarShown()));
     }
 
-    @Test
-    void everyMenuBarRowIsACommandRowWithItsChord() throws Exception {
+    /**
+     * Run as each OS (through {@link Os#override}): in-window (Windows, Linux) a row is a {@link CustomMenuItem} that
+     * lays out its chord; on the macOS system menu bar AppKit draws text only, so a row is a plain {@link MenuItem}
+     * with the chord in its text. Neither carries an accelerator (MENU-02).
+     */
+    @ParameterizedTest
+    @EnumSource(Os.Kind.class)
+    void everyMenuBarRowIsACommandRowWithItsChord(Os.Kind os) throws Exception {
+        Os.override(os);
         AdeController ade = openAde();
         FxTestSupport.runOnFx(() -> {
             MenuBar bar = (MenuBar) ade.stage().getScene().lookup(".ade-menu-bar");
             assertNotNull(bar, "the window has a menu bar");
+            boolean system = bar.isUseSystemMenuBar();
+            assertEquals(os == Os.Kind.MAC, system, "the menus are the system menu bar only on macOS");
             List<String> ids = new ArrayList<>();
             for (Menu menu : bar.getMenus()) {
                 if (menu.getOnShowing() != null) {
@@ -233,13 +246,19 @@ class AdePautaChromeFxTest {
                     }
                     if (item instanceof Menu submenu) { // Window's Side Panes: its rows are command rows too
                         for (MenuItem row : submenu.getItems()) {
-                            assertTrue(row instanceof CustomMenuItem, "a submenu row lays out its chord (MENU-02)");
+                            if (row instanceof SeparatorMenuItem) {
+                                continue; // a CustomMenuItem too, so it would pass for a command row in-window
+                            }
+                            assertCommandRow(
+                                    row,
+                                    system,
+                                    menu.getText() + " > " + submenu.getText() + " > "
+                                            + MainMenuBar.displayTextOf(row));
                             ids.add(MainMenuBar.displayTextOf(row));
                         }
                         continue;
                     }
-                    assertTrue(item instanceof CustomMenuItem, "an in-window row lays out its chord (MENU-02)");
-                    assertEquals(null, item.getAccelerator(), "no accelerator on a menu-bar row (MENU-02)");
+                    assertCommandRow(item, system, menu.getText() + " > " + MainMenuBar.displayTextOf(item));
                     ids.add(MainMenuBar.displayTextOf(item));
                 }
             }
@@ -381,19 +400,54 @@ class AdePautaChromeFxTest {
                             com.editora.i18n.Messages.tr("ade.menu.branch"),
                             com.editora.i18n.Messages.tr("ade.menu.pr"),
                             com.editora.i18n.Messages.tr("ade.menu.cards"),
-                            com.editora.i18n.Messages.tr("ade.menu.agent")),
+                            com.editora.i18n.Messages.tr("ade.menu.agent"),
+                            com.editora.i18n.Messages.tr("ade.menu.worktrees"),
+                            com.editora.i18n.Messages.tr("ade.menu.goTo")),
                     java.util.List.copyOf(subs.keySet()));
+            // Review, Copy Branch Name (the header's, P9), Commit… (G3), Merge, Cherry-pick, Push, both hand-offs, Open
+            // in IDE, and Where the Session Runs… (ADE vs Claude Code Desktop, G18).
             assertEquals(
-                    7, subs.get(com.editora.i18n.Messages.tr("ade.menu.branch")).size(), subs.toString());
+                    10,
+                    subs.get(com.editora.i18n.Messages.tr("ade.menu.branch")).size(),
+                    subs.toString());
+            assertTrue(
+                    subs.get(com.editora.i18n.Messages.tr("ade.menu.branch"))
+                            .contains(com.editora.i18n.Messages.tr("ade.menutitle.ade.commit")),
+                    "Commit… is titled as the menu's other rows, without its \"Session:\" prefix");
+            // Open PR, Fix Checks, Refresh PR, Auto-fix's switch (docs/ade-autofix.md, AF2), Auto-fix Anyway and Turn
+            // Off Auto-fix for Every Session (AF4).
             assertEquals(
-                    3, subs.get(com.editora.i18n.Messages.tr("ade.menu.pr")).size(), subs.toString());
-            // The cards' seven, and Find in Transcript (ADE review 2026-12-10, U16).
+                    6, subs.get(com.editora.i18n.Messages.tr("ade.menu.pr")).size(), subs.toString());
+            // The cards' seven, Rewind to Here (side sessions S2), Find in Transcript (ADE review 2026-12-10, U16),
+            // and the transcript's three views, Export Transcript… and Copy as Markdown (G9).
             assertEquals(
-                    8, subs.get(com.editora.i18n.Messages.tr("ade.menu.cards")).size(), subs.toString());
-            // Choose Mode, Next Mode, Choose Model (docs/ade-sessions.md, "Mode and model").
+                    14, subs.get(com.editora.i18n.Messages.tr("ade.menu.cards")).size(), subs.toString());
+            // Choose Mode, Next Mode, Choose Model (docs/ade-sessions.md, "Mode and model"), then Tools and MCP Servers
+            // (G17), Add Folder and Remove Folder (G16).
             assertEquals(
-                    3, subs.get(com.editora.i18n.Messages.tr("ade.menu.agent")).size(), subs.toString());
+                    6, subs.get(com.editora.i18n.Messages.tr("ade.menu.agent")).size(), subs.toString());
+            // Clean Up Worktrees… (G15 of docs/ade-ccd-gaps-2026-12-11.md).
+            assertEquals(
+                    1,
+                    subs.get(com.editora.i18n.Messages.tr("ade.menu.worktrees")).size(),
+                    subs.toString());
+            // Previous, Next, Next Waiting and Focus Session: moved under Go To to make room for G11's rows.
+            assertEquals(
+                    4, subs.get(com.editora.i18n.Messages.tr("ade.menu.goTo")).size(), subs.toString());
         });
+    }
+
+    /**
+     * A menu-bar row as its bar draws it: in-window a {@link CustomMenuItem} that lays out its chord, on the macOS
+     * system menu bar a plain item whose text carries it; never with an accelerator (MENU-02).
+     */
+    private static void assertCommandRow(MenuItem row, boolean systemMenuBar, String what) {
+        if (systemMenuBar) {
+            assertFalse(row instanceof CustomMenuItem, what + " on the system menu bar is text AppKit can draw");
+        } else {
+            assertTrue(row instanceof CustomMenuItem, what + " in the window lays out its chord (MENU-02)");
+        }
+        assertEquals(null, row.getAccelerator(), "no accelerator on a menu-bar row (MENU-02)");
     }
 
     private static MenuItem rowTitled(MenuBar bar, String title) {

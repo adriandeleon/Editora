@@ -13,6 +13,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
 import static org.junit.jupiter.api.Assertions.assertArrayEquals;
+import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNull;
@@ -137,6 +138,39 @@ class EncryptedFileStoreTest {
         assertArrayEquals(key, EncryptedFileStore.decodeKey(text));
         assertThrows(IllegalArgumentException.class, () -> EncryptedFileStore.decodeKey("format=2\nkey=00\n"));
         assertThrows(IllegalArgumentException.class, () -> EncryptedFileStore.decodeKey("format=1\nkey=0011\n"));
+    }
+
+    @Test
+    void plainTextThatIsNotAListOfSecretsIsRefused() {
+        for (String plain : new String[] {"no equals sign\n", "=6869\n", "a=not hex\n"}) {
+            SecretStoreException e = assertThrows(
+                    SecretStoreException.class,
+                    () -> EncryptedFileStore.decode(plain.getBytes(StandardCharsets.UTF_8)),
+                    plain);
+            assertTrue(e.getMessage().contains("not a list of secrets"), e.getMessage());
+        }
+        assertEquals(Map.of(), assertDoesNotThrow(() -> EncryptedFileStore.decode(new byte[0])), "empty: no secrets");
+    }
+
+    @Test
+    void aKeyFileWithoutAKeyOrWithAStrayLineIsRefused() {
+        IllegalArgumentException noKey =
+                assertThrows(IllegalArgumentException.class, () -> EncryptedFileStore.decodeKey("format=1\n"));
+        assertEquals("no key", noKey.getMessage());
+        IllegalArgumentException stray =
+                assertThrows(IllegalArgumentException.class, () -> EncryptedFileStore.decodeKey("format=1\nkey\n"));
+        assertEquals("not a key=value line", stray.getMessage());
+    }
+
+    @Test
+    void aDataFileThatCannotBeReadIsReportedWithItsPath() throws Exception {
+        EncryptedFileStore store = new EncryptedFileStore(cfg);
+        assertEquals("encrypted file", store.name());
+        store.write("a", "FAKE");
+        Files.delete(store.dataFile());
+        Files.createDirectory(store.dataFile()); // exists, but reading it fails
+        SecretStoreException e = assertThrows(SecretStoreException.class, () -> store.read("a"));
+        assertTrue(e.getMessage().startsWith("cannot read " + store.dataFile()), e.getMessage());
     }
 
     @Test

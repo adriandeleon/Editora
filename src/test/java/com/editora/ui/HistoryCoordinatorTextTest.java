@@ -8,7 +8,7 @@ import java.util.Map;
 import java.util.Set;
 import java.util.stream.Collectors;
 
-import com.editora.config.HistoryRevision;
+import com.editora.history.HistoryRevision;
 import com.editora.ui.HistoryCoordinator.RestoreResult;
 import org.junit.jupiter.api.Test;
 

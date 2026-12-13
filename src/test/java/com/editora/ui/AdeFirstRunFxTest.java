@@ -125,6 +125,31 @@ class AdeFirstRunFxTest {
         return catalog.list().size();
     }
 
+    /**
+     * C30 (ADE UI/UX review 2026-12-11): no agent found says how to install one with a link to the guide. The empty
+     * state's New session button, which C30 also made the main button only when it was the next step, gave way to the
+     * start screen's composer (P5): there AI off keeps Send disabled and Turn on AI is the one accent
+     * ({@link AdeStartScreenFxTest#theFirstRunCardsStillAppearOnTheStartScreen}).
+     */
+    @Test
+    void noAgentSaysHowToInstallOne() throws Exception {
+        List<String> opened = new java.util.ArrayList<>();
+        FxTestSupport.runOnFx(() -> {
+            AdeFirstRun.AgentsLine agents = new AdeFirstRun.AgentsLine(opened::add);
+            agents.show(List.of());
+            assertTrue(agents.noneFound());
+            assertTrue(agents.installHint().isVisible());
+            javafx.scene.control.Hyperlink guide =
+                    (javafx.scene.control.Hyperlink) find(agents.installHint(), "ade-agents-guide");
+            assertNotNull(guide);
+            guide.fire();
+            assertEquals(List.of(AdeFirstRun.agentGuideUrl()), opened);
+            agents.show(List.of("Claude Code"));
+            assertFalse(agents.installHint().isVisible());
+            assertEquals(tr("ade.agents.found", "Claude Code"), agents.line().getText());
+        });
+    }
+
     @Test
     void withAiOffTheEmptyStateOffersTurnOnAiAndStartMakesNoChat() throws Exception {
         start(false);
@@ -214,11 +239,14 @@ class AdeFirstRunFxTest {
         FxTestSupport.runOnFx(() -> {
             Settings settings = new Settings();
             int[] turnedOn = {0};
-            AdeFirstRun ai = new AdeFirstRun(() -> settings, () -> {
-                turnedOn[0]++;
-                settings.setAiEnabled(true);
-                settings.setAgentSupport(true);
-            });
+            AdeFirstRun ai = new AdeFirstRun(
+                    () -> settings,
+                    () -> {
+                        turnedOn[0]++;
+                        settings.setAiEnabled(true);
+                        settings.setAgentSupport(true);
+                    },
+                    () -> false);
             Label fields = new Label("fields");
             Parent content = (Parent) AdeNewSessionDialog.withAiCard(fields, ai);
             Node card = find(content, "ade-ai-card");
@@ -236,10 +264,13 @@ class AdeFirstRunFxTest {
     void theNewSessionWindowFitsTheFieldsOnceTheCardGoes() throws Exception {
         FxTestSupport.runOnFx(() -> {
             Settings settings = new Settings();
-            AdeFirstRun ai = new AdeFirstRun(() -> settings, () -> {
-                settings.setAiEnabled(true);
-                settings.setAgentSupport(true);
-            });
+            AdeFirstRun ai = new AdeFirstRun(
+                    () -> settings,
+                    () -> {
+                        settings.setAiEnabled(true);
+                        settings.setAgentSupport(true);
+                    },
+                    () -> false);
             Label fields = new Label("fields");
             Parent content = (Parent) AdeNewSessionDialog.withAiCard(fields, ai);
             Stage stage = new Stage();

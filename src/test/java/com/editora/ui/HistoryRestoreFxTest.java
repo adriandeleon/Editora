@@ -16,16 +16,16 @@ import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.Consumer;
 import java.util.function.Predicate;
 
-import com.editora.config.HistoryRevision;
-import com.editora.config.PathKeys;
 import com.editora.config.Settings;
 import com.editora.editor.EditorBuffer;
 import com.editora.editor.TabContent;
 import com.editora.history.HistoryBlobStore;
+import com.editora.history.HistoryRevision;
 import com.editora.history.HistoryService;
 import com.editora.io.AtomicFileWrite;
 import com.editora.io.DelegatingFileOperations;
 import com.editora.io.DocumentWriteSequencer;
+import com.editora.io.PathKeys;
 import com.editora.testkit.Await;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Tag;

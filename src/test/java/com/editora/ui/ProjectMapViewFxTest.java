@@ -59,12 +59,12 @@ import javafx.scene.text.FontWeight;
 import javafx.scene.text.Text;
 import javafx.stage.Stage;
 
-import com.editora.config.FileIdentity;
 import com.editora.config.NoteScope;
 import com.editora.config.PersonalNote;
 import com.editora.config.TextAnchor;
 import com.editora.editor.ControlNames;
 import com.editora.editor.notes.NoteDraft;
+import com.editora.io.FileIdentity;
 import com.editora.pdf.PdfExportService;
 import org.apache.pdfbox.Loader;
 import org.apache.pdfbox.pdmodel.PDDocument;

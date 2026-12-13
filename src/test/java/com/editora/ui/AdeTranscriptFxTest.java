@@ -62,6 +62,9 @@ class AdeTranscriptFxTest {
     private AdeTranscript shown(TranscriptModel model) throws Exception {
         AdeTranscript view = FxTestSupport.callOnFx(() -> {
             AdeTranscript t = new AdeTranscript(model, location -> {});
+            // These tests are about the cards: each turn's work shows open, as with the setting on (P2's own tests
+            // are AdeTurnsFxTest).
+            t.setAlwaysExpandWork(true);
             Stage stage = new Stage();
             stage.setScene(new Scene(new StackPane(t), 900, 700));
             stage.show();
@@ -73,10 +76,10 @@ class AdeTranscriptFxTest {
         return view;
     }
 
-    /** Waits for the flow to lay out a cell for every entry (each test's chat fits in its window). */
+    /** Waits for the flow to lay out a cell for every entry shown (each test's chat fits in its window). */
     private static void awaitBuilt(AdeTranscript view) throws InterruptedException {
         FxTestSupport.awaitFxCondition(
-                () -> view.entries().stream().allMatch(e -> e.node != null), "a cell for every entry");
+                () -> view.shownEntries().stream().allMatch(e -> e.node != null), "a cell for every entry shown");
     }
 
     static AcpJson.ToolCall call(String id, String title, String status) {
@@ -150,9 +153,8 @@ class AdeTranscriptFxTest {
             assertEquals(1, retried.get());
             assertTrue(retry.isDisabled());
 
-            // The turn summary: one line of history, its file linked.
-            String line = textOf(entries.get(7).node);
-            assertTrue(line.contains(tr("agent.summary.files", 1)) && line.contains("Main.java"), line);
+            // The turn summary: data for the turn's footer, never shown itself (P2).
+            assertFalse(view.shownEntries().contains(entries.get(7)));
 
             // The plan, live in the pinned task list, and the working row.
             AdeTurnCards box = view.turnCards();
@@ -169,11 +171,16 @@ class AdeTranscriptFxTest {
             AdeTurnCards box = view.turnCards();
             assertEquals(AdeTurnCards.State.DONE, box.state());
             assertFalse(box.open(), "the task list folds to its line once the turn ends");
-            assertTrue(view.wrapUpLast(), "the wrap-up card ends the transcript");
-            // The recap's buttons are the wrap-up's Review and Undo; Keep All stays on the IDE panel's card.
+            assertTrue(view.footerLast(), "the turn's footer ends the transcript");
+            // The footer's buttons are Review and Undo; Keep All stays on the IDE panel's card.
             assertEquals(
                     List.of(tr("agent.summary.review"), tr("agent.summary.undo")),
-                    box.askButtons().stream().map(Button::getText).toList());
+                    AdeTurnsFxTest.footerActions(view).stream()
+                            .map(Button::getText)
+                            .toList());
+            assertEquals(
+                    List.of("Main.java"),
+                    AdeTurnsFxTest.chips(view).stream().map(Button::getText).toList());
             assertEquals(0, kept.get());
         });
     }
@@ -195,14 +202,15 @@ class AdeTranscriptFxTest {
         FxTestSupport.runOnFx(() -> model.add(new TranscriptEvent.Busy(false)));
         FxTestSupport.awaitFxCondition(() -> !view.rendering(), "the finished reply's render");
         FxTestSupport.runOnFx(() -> {
-            assertEquals(3, view.entries().size(), "the prompt, the reply and the turn's wrap-up card");
-            assertInstanceOf(AdeTranscriptEntry.WrapUp.class, view.entries().getLast());
+            assertEquals(2, view.entries().size(), "the prompt and the reply");
+            assertTrue(view.footerLast(), "then the turn's footer");
             AdeTranscriptEntry.Reply reply =
                     (AdeTranscriptEntry.Reply) view.entries().get(1);
             assertFalse(reply.open, "the turn ended: the next chunk starts a new reply");
             model.add(new TranscriptEvent.AgentText("Next."));
-            assertEquals(4, view.entries().size());
-            assertInstanceOf(AdeTranscriptEntry.Reply.class, view.entries().get(2), "above the wrap-up card");
+            assertEquals(3, view.entries().size());
+            assertInstanceOf(AdeTranscriptEntry.Reply.class, view.entries().get(2));
+            assertTrue(view.footerLast(), "above the footer");
         });
     }
 
@@ -232,10 +240,17 @@ class AdeTranscriptFxTest {
             assertEquals(5, entries.size(), "prompt, tool, two requests, reply: " + entries);
             AgentToolCard tool = assertInstanceOf(AgentToolCard.class, entries.get(1).node);
             assertEquals("completed", tool.status());
-            AgentPermissionCard answeredCard = assertInstanceOf(AgentPermissionCard.class, entries.get(2).node);
-            assertTrue(answeredCard.answered(), "the request answered before the view came shows answered");
-            assertEquals("allow_once", answeredCard.answeredKind());
-            AgentPermissionCard waiting = assertInstanceOf(AgentPermissionCard.class, entries.get(3).node);
+            AdeDecisionRecord answeredLine = assertInstanceOf(AdeDecisionRecord.class, entries.get(2).node);
+            assertEquals(
+                    "✓ " + tr("ade.dock.record.allowedOnce", "Run mvn test"),
+                    answeredLine.text(),
+                    "the request answered before the view came shows answered");
+            assertEquals("", answeredLine.timeText(), "when it was answered is not known to this view");
+            assertInstanceOf(AdeDecisionRecord.class, entries.get(3).node);
+            // The one still waiting is in the decision dock (P3).
+            assertSame(entries.get(3), view.dock().shown());
+            AgentPermissionCard waiting = view.dock().card();
+            assertNotNull(waiting);
             assertFalse(waiting.answered());
             assertTrue(view.permissionPending());
 
@@ -349,6 +364,74 @@ class AdeTranscriptFxTest {
         });
     }
 
+    private static List<String> buttonNames(Node bar) {
+        List<String> out = new ArrayList<>();
+        for (Node n : ((Parent) bar).getChildrenUnmodifiable()) {
+            if (n instanceof Button b) {
+                out.add(b.getAccessibleText());
+            }
+        }
+        return out;
+    }
+
+    /**
+     * As in Claude Code Desktop, a prompt card and a reply have a row under them, shown on hover or focus: when they
+     * were sent, Copy, and on a prompt Edit (into the composer) and Rewind to here (docs/agent-message-hover.md). The
+     * times are the model's, so a chat opened again from its log still says when.
+     */
+    @Test
+    void aPromptAndAReplyHaveAHoverRowWithTheirTimeAndButtons() throws Exception {
+        long at = System.currentTimeMillis() - 60_000;
+        TranscriptModel model = new TranscriptModel(() -> java.time.Instant.ofEpochMilli(at));
+        AdeTranscript view = shown(model);
+        List<String> edited = new ArrayList<>();
+        FxTestSupport.runOnFx(() -> {
+            view.setOnRewind(turn -> {});
+            view.setOnEditPrompt(edited::add);
+            model.add(new TranscriptEvent.UserPrompt("Rename Foo", null, false));
+            model.add(new TranscriptEvent.AgentText("Done."));
+            model.add(new TranscriptEvent.Busy(false));
+        });
+        awaitBuilt(view);
+        String time = ChatMessageBar.timeText(
+                at,
+                System.currentTimeMillis(),
+                java.time.ZoneId.systemDefault(),
+                java.util.Locale.getDefault(java.util.Locale.Category.FORMAT));
+        FxTestSupport.runOnFx(() -> {
+            Node prompt = view.entries().get(0).node;
+            Node bar = prompt.lookup("." + ChatMessageBar.STYLE);
+            assertNotNull(bar, "the prompt card has a hover row");
+            assertEquals(0.0, bar.getOpacity(), "hidden until hovered or focused");
+            assertEquals(
+                    time,
+                    java.util.Objects.requireNonNull(ChatMessageBar.time(bar)).getText());
+            assertEquals(
+                    List.of(tr("agent.copyMessage"), tr("ade.message.copyToComposer"), tr("ade.rewind.button")),
+                    buttonNames(bar));
+            for (Node n : ((Parent) bar).getChildrenUnmodifiable()) {
+                if (n instanceof Button b && tr("ade.message.copyToComposer").equals(b.getAccessibleText())) {
+                    b.fire();
+                }
+            }
+            assertEquals(List.of("Rename Foo"), edited, "Edit gives the prompt's text to the composer");
+
+            AdeTranscriptEntry.Reply reply =
+                    (AdeTranscriptEntry.Reply) view.entries().get(1);
+            assertNotNull(AdeTranscriptEntry.Reply.content(reply.node), "the reply renders inside its card");
+            Node replyBar = reply.node.lookup("." + ChatMessageBar.STYLE);
+            assertNotNull(replyBar, "the reply has a hover row");
+            assertEquals(
+                    time,
+                    java.util.Objects.requireNonNull(ChatMessageBar.time(replyBar))
+                            .getText());
+            assertEquals(List.of(tr("agent.copyMessage")), buttonNames(replyBar));
+        });
+        FxTestSupport.awaitFxCondition(
+                () -> ((AdeTranscriptEntry.Reply) view.entries().get(1)).renderedChars == "Done.".length(),
+                "the reply rendered in its card");
+    }
+
     /**
      * ADE full review 2026-12-10, U10: each prompt card has a ↶ button, shown on hover or focus, that rewinds to that
      * prompt; a prompt rewound already has none.
@@ -372,10 +455,12 @@ class AdeTranscriptFxTest {
             Button button = AdeTranscriptEntry.Prompt.rewindButton(first);
             assertTrue(button != null, "the first prompt has a ↶ button");
             assertEquals(tr("ade.rewind.button"), button.getAccessibleText());
-            assertEquals(0.0, button.getOpacity(), "hidden until hovered or focused");
+            Node bar = button.getParent(); // the prompt's hover row, which holds it (docs/agent-message-hover.md)
+            assertTrue(bar.getStyleClass().contains(ChatMessageBar.STYLE), "on the prompt's hover row");
+            assertEquals(0.0, bar.getOpacity(), "hidden until hovered or focused");
             assertTrue(button.isFocusTraversable(), "yet the keyboard finds it");
             button.requestFocus();
-            assertEquals(1.0, button.getOpacity(), "shown once it has the keyboard");
+            assertEquals(1.0, bar.getOpacity(), "shown once it has the keyboard");
             button.fire();
             assertEquals(List.of(1), rewound);
             model.add(new TranscriptEvent.Rewound(1, 2, "Rewound"));
@@ -482,8 +567,11 @@ class AdeTranscriptFxTest {
         FxTestSupport.runOnFx(() -> {
             assertEquals(
                     List.of(tr("agent.summary.review"), tr("agent.summary.undo")),
-                    view.turnCards().askButtons().stream().map(Button::getText).toList());
-            names.scene(view.getScene(), "a chat's transcript, Review and Undo");
+                    AdeTurnsFxTest.footerActions(view).stream()
+                            .map(Button::getText)
+                            .toList(),
+                    "the turn's footer: Review and Undo (P2)");
+            names.scene(view.getScene(), "a chat's transcript, its work line, footer, Review and Undo");
             AdeTranscriptEntry.Prompt prompt =
                     (AdeTranscriptEntry.Prompt) view.entries().get(0);
             names.rows(prompt.menu(view).getItems(), "a prompt card's menu");
@@ -597,9 +685,10 @@ class AdeTranscriptFxTest {
                 FxTestSupport.callOnFx(() -> panel.pendingPermissions().getFirst());
         clock.addAndGet(AgentCoordinator.PERMISSION_GRACE_NANOS + 1);
         FxTestSupport.runOnFx(() -> {
-            AgentPermissionCard adeCard =
-                    assertInstanceOf(AgentPermissionCard.class, ade.entries().getLast().node);
-            adeCard.buttons().getLast().fire(); // Reject
+            AgentPermissionCard adeCard = ade.dock().card(); // the ADE's request waits in the dock (P3)
+            assertNotNull(adeCard);
+            assertNotNull(adeCard.dockReject());
+            adeCard.dockReject().fire();
             assertEquals("reject", heard.get());
             assertFalse(panel.permissionPending(), "the panel's card is settled by the ADE's answer");
             assertEquals("reject_once", panelCard.answeredKind());
@@ -614,12 +703,13 @@ class AdeTranscriptFxTest {
         clock.addAndGet(AgentCoordinator.PERMISSION_GRACE_NANOS + 1);
         FxTestSupport.runOnFx(() -> {
             assertTrue(ade.permissionPending());
+            AgentPermissionCard adeCard = ade.dock().card();
+            assertNotNull(adeCard);
             assertTrue(panel.answerPermission("allow_once"));
             assertEquals("allow", heard.get());
             assertFalse(ade.permissionPending(), "the ADE's card is settled by the panel's answer");
-            AgentPermissionCard adeCard =
-                    assertInstanceOf(AgentPermissionCard.class, ade.entries().getLast().node);
             assertEquals("allow_once", adeCard.answeredKind());
+            assertFalse(ade.dock().waits(), "the dock lets go of it");
             assertFalse(ade.answerPermission("reject_once"), "nothing left to answer");
             assertEquals(0, model.pendingPermissions());
         });

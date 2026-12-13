@@ -1,0 +1,32 @@
+# The ADE transcript's turns (P2 of docs/ade-redesign-proposals-2026-12-12.md): a turn at work, with the ticker under
+# the transcript, and a finished one, its work folded to one line and opened, with its footer. Played by the stand-in
+# agent from fixtures/ade-agent.jsonl. Taken for docs/ade-transcript.md and docs/ade-ui-design.md, "Turns".
+#@ trust ..
+#@ timeout 360
+set spellCheck false
+set updateCheck false
+set lspSupport false
+set lspInstallPrompts false
+set keymap "cua"
+fakeagent ${fixtures}/fixtures/ade-agent.jsonl
+size 1280 820
+start
+ade ${workspace}
+adestart ${workspace}|yes|shelf-trim|Trim the spaces around item names and quantities in the shelf sample
+adewait DONE ^Trim
+adestart ${workspace}|yes|findbar-wait|Make the FindBar test wait for the highlight pass, not a fixed time
+adewait WORKING ^Make
+adeopen ^Make
+# The stand-in agent answers at once; a real turn takes seconds.
+retext ^Thought for 0\.0 s$ => Thought for 4.1 s
+shot ${out}/p2-running${suffix}.png
+
+adeopen ^Trim
+retext ^Worked 0 s$ => Worked 41 s
+retext ^0 s$ => 41 s
+shot ${out}/p2-done${suffix}.png
+
+clicksel .ade-work
+retext ^Worked 0 s$ => Worked 41 s
+retext ^0 s$ => 41 s
+shot ${out}/p2-open${suffix}.png

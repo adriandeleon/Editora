@@ -6,9 +6,9 @@ import java.util.List;
 
 import com.editora.editor.EditorBuffer;
 import com.editora.editor.highlight.TextMateHighlighter.Symbol;
+import com.editora.fold.FoldRegions;
+import com.editora.fold.FoldRegions.Region;
 import com.editora.lsp.SymbolNode;
-import com.editora.text.FoldRegions;
-import com.editora.text.FoldRegions.Region;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;

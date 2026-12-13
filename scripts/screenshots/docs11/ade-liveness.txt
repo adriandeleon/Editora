@@ -1,0 +1,37 @@
+# The ADE's liveness (P11 of docs/ade-redesign-proposals-2026-12-12.md; docs/ade-ui-design.md, "Motion"): a session at
+# work, its sidebar row's ring and the header's state pill caught at the dim end of their one shared pulse; then a
+# background session's row flashing as its turn finishes (in the accent) and as another begins waiting (amber).
+# Played by the stand-in agent from fixtures/ade-agent.jsonl; `ademotion` holds the window's motion clock still for
+# each picture. Taken for docs/ade-ui-design.md, "Motion" (docs/images/ade-redesign-2026-12-12/p11-*.png).
+#@ trust ..
+#@ timeout 420
+set spellCheck false
+set updateCheck false
+set lspSupport false
+set lspInstallPrompts false
+set keymap "cua"
+fakeagent ${fixtures}/fixtures/ade-agent.jsonl
+size 1280 820
+start
+ade ${workspace}
+adestart ${workspace}|yes|shelf-trim|Trim the spaces around item names and quantities in the shelf sample
+adewait DONE ^Trim
+adestart ${workspace}|no||Explain how Local History stores its snapshots
+adewait DONE ^Explain
+adestart ${workspace}|yes|findbar-wait|Make the FindBar test wait for the highlight pass, not a fixed time
+adewait WORKING ^Make
+adeopen ^Make
+retext ^Thought for 0\.0 s$ => Thought for 4.1 s
+ademotion pulse 0.5
+shot ${out}/p11-working${suffix}.png
+
+# Another session is shown; the one at work finishes in the background: its row flashes once, in the accent.
+adeopen ^Trim
+adestatus DONE unread ^Make
+ademotion flash 450
+shot ${out}/p11-flash-done${suffix}.png 0 0 320 420
+
+# And one begins waiting on you: amber.
+adestatus NEEDS_YOU unread ^Explain
+ademotion flash 450
+shot ${out}/p11-flash-waiting${suffix}.png 0 0 320 420

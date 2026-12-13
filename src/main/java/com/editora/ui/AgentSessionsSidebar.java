@@ -262,6 +262,11 @@ final class AgentSessionsSidebar extends VBox {
         list.refresh();
     }
 
+    /** The second line of {@code entry}'s row (tests). */
+    String detailOf(AgentSessionHistory.Entry entry) {
+        return detail.apply(entry);
+    }
+
     /** The chats to list (this project's); shown newest first, filtered by the search field. */
     void setEntries(List<AgentSessionHistory.Entry> entries) {
         this.entries = List.copyOf(entries);
@@ -417,8 +422,10 @@ final class AgentSessionsSidebar extends VBox {
             setContextMenu(menu);
             boolean isCurrent = item.sessionId().equals(current);
             pseudoClassStateChanged(CURRENT, isCurrent);
-            setAccessibleText(
-                    title.getText() + ", " + sub.getText() + (isCurrent ? ", " + tr("agent.chats.currentChat") : ""));
+            String second = sub.getText();
+            setAccessibleText(title.getText()
+                    + (second == null || second.isBlank() ? "" : ", " + second)
+                    + (isCurrent ? ", " + tr("agent.chats.currentChat") : ""));
         }
     }
 }

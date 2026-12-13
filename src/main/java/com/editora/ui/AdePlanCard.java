@@ -9,15 +9,9 @@ import javafx.scene.Node;
 import javafx.scene.control.Label;
 import javafx.scene.layout.HBox;
 import javafx.scene.layout.Region;
-import javafx.scene.layout.StackPane;
 import javafx.scene.layout.VBox;
 
-import com.editora.editor.PressableLabel;
 import com.editora.editor.UiZoom;
-import com.editora.editor.markdown.MarkdownRenderer;
-import com.editora.editor.markdown.MathImages;
-import com.editora.perf.BlockingSites;
-import com.editora.perf.OffFx;
 import com.editora.session.TranscriptEvent;
 import org.jspecify.annotations.Nullable;
 
@@ -26,8 +20,9 @@ import static com.editora.i18n.Messages.tr;
 /**
  * A plan the agent asked to have approved, as one card in the ADE transcript (docs/ade-transcript.md, "Plan
  * actions"; ADE review 2026-12-10, U2): its head says where it stands ("Plan ready for review", then how it was
- * answered), its body is the plan itself, rendered as Markdown and folded past {@link #FOLD_LINES} lines, and while it
- * waits it holds the plan's actions, which {@link AdeTurnCards} owns and moves into the card of the plan that waits.
+ * answered), its body is the plan itself, rendered as Markdown and folded past {@link #FOLD_LINES} lines. While it
+ * waits, the plan's actions, which {@link AdeTurnCards} owns, are in the decision dock over the composer (P3,
+ * {@link AdeDecisionDock}): the card stays as the plan to read, amber until it is answered.
  *
  * <p>A plan request (Claude Code's {@code ExitPlanMode}) carries the plan as text, and the card shows it. A turn that
  * ended in plan mode wrote its plan as its reply, right above the card, so the card says so instead of showing it
@@ -38,8 +33,8 @@ final class AdePlanCard extends VBox {
     /** Lines of a plan shown before "Show the whole plan". */
     static final int FOLD_LINES = 20;
 
-    /** Name the plan's Markdown is parsed under, off the FX thread (PERF-01). */
-    static final String PARSE_SITE = "AdePlanCard.parse";
+    /** Characters of a plan shown before "Show the whole plan", however few its lines. */
+    static final int FOLD_CHARS = 6_000;
 
     private static final PseudoClass ANSWERED = PseudoClass.getPseudoClass("answered");
     private static final PseudoClass REJECTED = PseudoClass.getPseudoClass("rejected");
@@ -53,7 +48,6 @@ final class AdePlanCard extends VBox {
     private final String text;
     private final @Nullable Consumer<String> onLink;
     private boolean answered;
-    private boolean whole;
 
     /**
      * A card for a plan whose text is {@code text} (Markdown; "" when the plan is the agent's reply above it).
@@ -81,6 +75,8 @@ final class AdePlanCard extends VBox {
         UiZoom.spacing(body, 4);
         actions.getStyleClass().add("ade-plan-card-actions");
         UiZoom.spacing(actions, 4);
+        actions.setVisible(false); // the ADE's plan actions wait in the decision dock (P3) unless put here
+        actions.setManaged(false);
         getChildren().addAll(head, body, actions);
         showBody();
     }
@@ -146,16 +142,34 @@ final class AdePlanCard extends VBox {
 
     /** Whether the whole plan shows, not its first {@link #FOLD_LINES} lines (tests). */
     boolean wholeShown() {
-        return whole || lines(text) <= FOLD_LINES;
+        AdeFoldedText f = folded;
+        return f == null || f.wholeShown();
     }
 
     /** Shows the whole plan, as "Show the whole plan" does. */
     void showWhole() {
-        if (!whole) {
-            whole = true;
-            showBody();
+        AdeFoldedText f = folded;
+        if (f != null) {
+            f.showWhole();
         }
     }
+
+    /** Folds a long plan again, as "Fold the plan" does (ADE UI/UX review 2026-12-11, C26). */
+    void fold() {
+        AdeFoldedText f = folded;
+        if (f != null) {
+            f.fold();
+        }
+    }
+
+    /** The plan's text as it shows (tests); null for a plan that is the reply above. */
+    @Nullable
+    AdeFoldedText folded() {
+        return folded;
+    }
+
+    /** The plan's text, folded past {@link #FOLD_LINES} lines where a block ends; "" says the plan is the reply above. */
+    private @Nullable AdeFoldedText folded;
 
     private void showBody() {
         if (text.isEmpty()) {
@@ -165,47 +179,18 @@ final class AdePlanCard extends VBox {
             body.getChildren().setAll(above);
             return;
         }
-        boolean folded = !wholeShown();
-        String md = folded ? head(text, FOLD_LINES) : text;
-        // The text, wrapped, until its render lands: the card has its height from the start.
-        Label plain = new Label(md);
-        plain.setWrapText(true);
-        plain.getStyleClass().add("ade-reply-plain");
-        StackPane holder = new StackPane(plain);
-        holder.getStyleClass().addAll("agent-message", "ade-plan-card-text");
-        StackPane.setAlignment(plain, Pos.TOP_LEFT);
-        body.getChildren().setAll(holder);
-        if (folded) {
-            PressableLabel all = new PressableLabel(this::showWhole);
-            all.setText(tr("ade.planCard.showWhole", lines(text)));
-            all.setAccessibleText(all.getText());
-            all.getStyleClass().addAll("agent-tool-location", "ade-plan-card-whole");
-            body.getChildren().add(all);
-        }
-        boolean math = MathImages.isEnabled();
-        OffFx.then(PARSE_SITE, () -> parsed(md, math), answer -> {
-            org.commonmark.node.Node doc = answer.value();
-            if (doc == null || holder.getChildren().getFirst() != plain) {
-                return; // could not parse: the text stays; or shown whole meanwhile
-            }
-            try {
-                Node rendered = MarkdownRenderer.renderDocument(
-                        doc, null, onLink, MarkdownRenderer.ImagePolicy.DATA_ONLY, null, false);
-                holder.getChildren().setAll(rendered);
-                StackPane.setAlignment(rendered, Pos.TOP_LEFT);
-            } catch (RuntimeException ex) {
-                // the plain text stays
-            }
-        });
-    }
-
-    private static org.commonmark.node.@Nullable Node parsed(String md, boolean math) {
-        BlockingSites.enter(PARSE_SITE);
-        try {
-            return MarkdownRenderer.parseForRender(md, math);
-        } catch (RuntimeException ex) {
-            return null;
-        }
+        AdeFoldedText f = new AdeFoldedText(
+                text,
+                true,
+                FOLD_LINES,
+                FOLD_CHARS,
+                AdeFoldedText.Words.PLAN,
+                onLink,
+                "ade-reply-plain",
+                "agent-message",
+                "ade-plan-card-text");
+        folded = f;
+        body.getChildren().setAll(f);
     }
 
     /** Lines in {@code s}. Pure. */

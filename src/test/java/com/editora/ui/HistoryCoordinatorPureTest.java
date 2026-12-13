@@ -11,7 +11,7 @@ import java.util.Map;
 import java.util.Set;
 
 import com.editora.config.HistoryPurgeHold;
-import com.editora.config.HistoryRevision;
+import com.editora.history.HistoryRevision;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 

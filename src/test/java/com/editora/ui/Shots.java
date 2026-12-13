@@ -393,6 +393,16 @@ public final class Shots {
                                         () -> Application.setUserAgentStylesheet(Themes.stylesheetFor(th)));
                                 settle(800);
                             }
+                            if (seed.containsKey("uiZoom")) { // App.start's UiZoom.init, which the fixture skips
+                                int zoom = Integer.parseInt(seed.get("uiZoom").trim());
+                                String th = seed.getOrDefault("theme", "\"Editora Light\"")
+                                        .replace("\"", "");
+                                FxTestSupport.runOnFx(() -> {
+                                    Themes.userAgentStylesheetFor(th); // the theme the zoomed sheet is made from
+                                    Themes.applyUiZoom(zoom);
+                                });
+                                settle(800);
+                            }
                         }
                         case "project" -> {
                             int before = FxTestSupport.callOnFx(
@@ -649,6 +659,30 @@ public final class Shots {
                                     Duration.ofSeconds(30));
                             settle(300);
                         }
+                        case "ademotion" -> { // ademotion pulse <phase 0-1> | flash <ms>: the window's motion clock
+                            // (P11) held still for the picture: at that point of the pulse's beat (0.5 is its
+                            // dimmest), or that long after the newest row's flash began
+                            String[] q = arg.split("\\s+", 2);
+                            double v = Double.parseDouble(q[1]);
+                            FxTestSupport.runOnFx(() -> {
+                                AdeMotion.Clock clock = adeSessions().motion();
+                                long now = clock.now();
+                                long at;
+                                if (q[0].equals("pulse")) {
+                                    at = now
+                                            - Math.floorMod(now, AdeMotion.PULSE_MILLIS)
+                                            + Math.round(v * AdeMotion.PULSE_MILLIS);
+                                } else {
+                                    long began = adeSessions().list().flashes().newest();
+                                    if (began < 0) {
+                                        System.out.println("  !! no row flashes");
+                                    }
+                                    at = (began < 0 ? now : began) + Math.round(v);
+                                }
+                                clock.freezeForShot(at);
+                            });
+                            settle(200);
+                        }
                         case "adepane" -> { // adepane <pane>: shows that side pane, focused (diff, plan, tasks, …)
                             FxTestSupport.runOnFx(() -> {
                                 var a = fx.ade();
@@ -888,8 +922,8 @@ public final class Shots {
                             });
                             settle(300);
                         }
-                        case "retext" -> { // retext <regex> <replacement…>: rewrite matching Labeled text in every
-                            // window
+                        case "retext" -> { // retext <regex> <replacement…>: rewrite matching Labeled text, field text
+                            // and TextFlow runs in every window
                             String rx = arg.split(" => ", 2)[0];
                             String rep = arg.contains(" => ") ? arg.split(" => ", 2)[1] : "";
                             FxTestSupport.runOnFx(() -> {
@@ -903,6 +937,14 @@ public final class Shots {
                                                         .find())
                                             l.setText(l.getText().replaceAll(rx, rep));
                                         if (n instanceof TextInputControl t
+                                                && t.getText() != null
+                                                && Pattern.compile(rx)
+                                                        .matcher(t.getText())
+                                                        .find())
+                                            t.setText(t.getText().replaceAll(rx, rep));
+                                        // A run of a TextFlow (the ADE's work line): words not in a Labeled.
+                                        if (n instanceof javafx.scene.text.Text t
+                                                && t.getParent() instanceof javafx.scene.text.TextFlow
                                                 && t.getText() != null
                                                 && Pattern.compile(rx)
                                                         .matcher(t.getText())

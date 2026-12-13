@@ -1,5 +1,6 @@
 package com.editora.ui;
 
+import java.lang.management.ManagementFactory;
 import java.util.List;
 
 import javafx.scene.Node;
@@ -39,6 +40,13 @@ class AdeTranscriptCostFxTest {
      * each, within the cache, which is the bound.
      */
     static final int NODES_HELD_AFTER_JUMPS = AdeTranscript.NODE_CACHE;
+
+    /**
+     * Bytes the FX thread allocates for 25 reply chunks of 51 characters each, the render they ask for not counted
+     * (measured 30–60 KB, short reply or 51 KB one): the chunks' own text and the two builders that grow with the
+     * reply. A render run inside the chunk that asked for it was 35 MB here at 51 KB.
+     */
+    static final long CHUNKS_BYTES = 512 * 1024;
 
     @BeforeAll
     static void boot() throws Exception {
@@ -95,8 +103,8 @@ class AdeTranscriptCostFxTest {
             assertEquals(
                     TranscriptModel.MAX_ENTRIES,
                     entries,
-                    "four entries a turn (the call's two updates are one) and the last turn's wrap-up card, within the"
-                            + " bound");
+                    "four entries a turn (the call's two updates are one), within the bound, under the line that says"
+                            + " earlier turns are not shown (C11); each turn's work line and footer are the view's own");
             assertTrue(FxTestSupport.callOnFx(view::atEnd), "a late view opens at the end of the chat");
             assertTrue(built > 0 && built <= NODES_BUILT_AT_ATTACH, "nodes built to show the end: " + built);
             assertTrue(nodes <= SCENE_NODES, "scene nodes: " + nodes);
@@ -138,12 +146,172 @@ class AdeTranscriptCostFxTest {
             FxTestSupport.runOnFx(() -> {
                 print("live_entries", view.entries().size());
                 print("live_nodes_held", view.nodesHeld());
-                assertEquals(TranscriptModel.MAX_ENTRIES, view.entries().size(), "the oldest go past the bound");
+                assertEquals(
+                        TranscriptModel.MAX_ENTRIES + 1,
+                        view.entries().size(),
+                        "the oldest go past the bound; the first line says so (C11)");
                 assertTrue(view.chars() <= TranscriptModel.MAX_CHARS);
                 assertTrue(view.nodesHeld() <= AdeTranscript.NODE_CACHE, "nodes held: " + view.nodesHeld());
                 assertTrue(view.following() && view.atEnd(), "it kept following the end");
             });
         } finally {
+            FxTestSupport.runOnFx(stage[0]::close);
+        }
+    }
+
+    /**
+     * A subagent of 500 steps, streamed live with its card on screen (docs/ade-side-sessions.md, A2): folded, it is one
+     * entry and one card however many steps it has; open, its steps are entries of their own, virtualised like the
+     * rest, so the nodes held stay within the cache; folded again, they are gone.
+     */
+    @Test
+    void aFiveHundredStepSubagentFoldedIsOneNode() throws Exception {
+        TranscriptModel model = new TranscriptModel();
+        Stage[] stage = new Stage[1];
+        AdeTranscript view = FxTestSupport.callOnFx(() -> {
+            AdeTranscript t = new AdeTranscript(model, location -> {});
+            t.setAlwaysExpandWork(true); // the turn's work open: its subagent card shows (P2)
+            stage[0] = new Stage();
+            stage[0].setScene(new Scene(new StackPane(t), 900, 700));
+            stage[0].show();
+            t.attach();
+            return t;
+        });
+        try {
+            FxTestSupport.runOnFx(() -> {
+                fill(model, 0, 5);
+                model.add(new TranscriptEvent.ToolCall(
+                        new AcpJson.ToolCall("task", "Agent: Explore", "think", "in_progress", List.of(), "", null)));
+                model.subagent(new AcpJson.SubagentPatch(
+                        "chat/a", "Explore", "Explore", true, "running", null, null, true, null));
+                model.linkSubagent("chat/a", "task");
+            });
+            long start = System.nanoTime();
+            for (int batch = 0; batch < 5; batch++) { // 5 × 100 steps, a pulse between, as a stream comes
+                int from = batch * 100;
+                FxTestSupport.runOnFx(() -> {
+                    for (int i = from; i < from + 100; i++) {
+                        String id = "step-" + i;
+                        model.subagentStep(
+                                "chat/a",
+                                new TranscriptEvent.ToolCall(new AcpJson.ToolCall(
+                                        id, "Read File" + i + ".java", "read", "in_progress", List.of(), "", null)));
+                        model.subagentStep(
+                                "chat/a",
+                                new TranscriptEvent.ToolCall(
+                                        new AcpJson.ToolCall(id, null, null, "completed", List.of(), "", null)));
+                    }
+                });
+                OnFx.pulses(1);
+            }
+            long streamNanos = System.nanoTime() - start;
+            FxTestSupport.runOnFx(() -> view.flow().layout());
+            FxTestSupport.runOnFx(() -> {
+                List<AdeTranscriptEntry> runs = view.entries().stream()
+                        .filter(e -> e instanceof AdeTranscriptEntry.Run || e instanceof AdeTranscriptEntry.RunRow)
+                        .toList();
+                print("subagent_500_stream_ms", streamNanos / 1e6);
+                print("subagent_500_folded_entries", runs.size());
+                assertEquals(1, runs.size(), "folded: one entry for 500 steps");
+                AdeTranscriptEntry.Run run = (AdeTranscriptEntry.Run) runs.getFirst();
+                assertEquals(500, run.run.calls());
+                AgentSubagentCard card = (AgentSubagentCard) run.node;
+                assertTrue(card != null, "its card is on screen");
+                int nodes = countNodes(card);
+                print("subagent_500_folded_card_nodes", nodes);
+                assertTrue(nodes <= 40, "the card's own nodes, whatever its steps: " + nodes);
+                assertEquals("Read File499.java", card.line().getText(), "its latest step");
+
+                view.toggleRun(run);
+                assertEquals(
+                        1 + 500,
+                        view.entries().stream()
+                                .filter(e ->
+                                        e instanceof AdeTranscriptEntry.Run || e instanceof AdeTranscriptEntry.RunRow)
+                                .count(),
+                        "open: its 500 calls are entries of their own");
+            });
+            OnFx.pulses(1);
+            FxTestSupport.runOnFx(() -> {
+                print("subagent_500_open_nodes_held", view.nodesHeld());
+                assertTrue(view.nodesHeld() <= AdeTranscript.NODE_CACHE, "nodes held: " + view.nodesHeld());
+                AdeTranscriptEntry.Run run = (AdeTranscriptEntry.Run) view.entries().stream()
+                        .filter(e -> e instanceof AdeTranscriptEntry.Run)
+                        .findFirst()
+                        .orElseThrow();
+                view.toggleRun(run);
+                assertTrue(view.entries().stream().noneMatch(e -> e instanceof AdeTranscriptEntry.RunRow));
+            });
+        } finally {
+            FxTestSupport.runOnFx(stage[0]::close);
+        }
+    }
+
+    /**
+     * A streamed chunk costs the transcript the same however long its reply (transcript streaming cost after the F4
+     * folds, 2026-12-11): a render due at once is posted, never run inside the chunk that asked for it. A paragraph
+     * that never settles is rendered whole each time, 35 MB at 51 KB; run inside the chunks, renders back to back
+     * charged each one that much and stretched every turn they ran in.
+     */
+    @Test
+    void aStreamedChunkCostsTheSameHoweverLongTheReply() throws Exception {
+        long[] shortReply = streamedChunks(1);
+        long[] longReply = streamedChunks(1_000);
+        print("chunks_25_bytes_short_reply", shortReply[0]);
+        print("chunks_25_bytes_long_reply", longReply[0]);
+        assertEquals(0, shortReply[1], "renders run inside the chunks, short reply");
+        assertEquals(0, longReply[1], "renders run inside the chunks, 51 KB reply");
+        assertTrue(shortReply[0] <= CHUNKS_BYTES, "bytes for 25 chunks, short reply: " + shortReply[0]);
+        assertTrue(longReply[0] <= CHUNKS_BYTES, "bytes for 25 chunks, 51 KB reply: " + longReply[0]);
+        assertTrue(longReply[2] > 0, "the posted render ran after them");
+    }
+
+    /**
+     * Streams a reply of {@code before} chunks into a shown transcript, lets its node be built, then 25 more chunks
+     * while a render is due at once (the throttle's first request; in a live stream, any chunk a render interval after
+     * the last render). Answers the bytes the FX thread allocated for the 25, the renders run inside them, and the
+     * renders run in the pulses after.
+     */
+    private static long[] streamedChunks(int before) throws Exception {
+        TranscriptModel model = new TranscriptModel();
+        Stage[] stage = new Stage[1];
+        AdeTranscript view = FxTestSupport.callOnFx(() -> {
+            AdeTranscript t = new AdeTranscript(model, location -> {});
+            stage[0] = new Stage();
+            stage[0].setScene(new Scene(new StackPane(t), 900, 700));
+            stage[0].show();
+            t.attach();
+            return t;
+        });
+        String chunk = "Some words of the reply, with `code` and **bold**. ";
+        try {
+            OnFx.pulses(2);
+            FxTestSupport.runOnFx(() -> {
+                model.add(new TranscriptEvent.Busy(true));
+                model.add(new TranscriptEvent.UserPrompt("Go", null, false));
+                for (int i = 0; i < before; i++) { // its node is built at the next pulse: no render asked for yet
+                    model.add(new TranscriptEvent.AgentText(chunk));
+                }
+            });
+            OnFx.pulses(2);
+            long[] out = new long[3];
+            FxTestSupport.runOnFx(() -> {
+                com.sun.management.ThreadMXBean mx =
+                        (com.sun.management.ThreadMXBean) ManagementFactory.getThreadMXBean();
+                int renders = view.renders();
+                long bytes = mx.getCurrentThreadAllocatedBytes();
+                for (int i = 0; i < 25; i++) {
+                    model.add(new TranscriptEvent.AgentText(chunk));
+                }
+                out[0] = mx.getCurrentThreadAllocatedBytes() - bytes;
+                out[1] = view.renders() - renders;
+                out[2] = view.renders();
+            });
+            OnFx.pulses(2);
+            out[2] = FxTestSupport.callOnFx(view::renders) - out[2];
+            return out;
+        } finally {
+            FxTestSupport.runOnFx(() -> model.add(new TranscriptEvent.Busy(false)));
             FxTestSupport.runOnFx(stage[0]::close);
         }
     }

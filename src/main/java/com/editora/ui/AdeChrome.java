@@ -9,6 +9,7 @@ import java.util.function.Supplier;
 
 import javafx.scene.Node;
 import javafx.scene.Scene;
+import javafx.scene.control.Button;
 import javafx.scene.control.Label;
 import javafx.scene.control.MenuBar;
 import javafx.scene.layout.HeaderBar;
@@ -36,6 +37,20 @@ import static com.editora.i18n.Messages.tr;
 public final class AdeChrome {
 
     private AdeChrome() {}
+
+    /** The ADE's own stylesheet: every {@code .ade-} rule, built on the theme's tokens (docs/ade-ui-design.md). */
+    public static final String ADE_CSS = "/com/editora/styles/ade.css";
+
+    /**
+     * The stylesheets an ADE scene is built with, at 100 %, in order: {@code app.css} (the tokens on {@code .root},
+     * the cells the ADE shares with the IDE) and then {@link #ADE_CSS}, so an ADE rule wins a tie with an
+     * {@code app.css} one. A scene takes each through {@code UiZoom.sheet}.
+     */
+    public static List<String> sheets() {
+        return List.of(
+                AdeChrome.class.getResource("/com/editora/styles/app.css").toExternalForm(),
+                AdeChrome.class.getResource(ADE_CSS).toExternalForm());
+    }
 
     /**
      * One menu of the bar: its title's catalog key, its rows (command ids, {@code null} for a separator, {@link
@@ -147,11 +162,17 @@ public final class AdeChrome {
     /**
      * Command {@code id}'s menu title in the ADE window, when it has one of its own: "Open Session" for the Session
      * menu's "Session: Open", "Next Session" for the IDE's "Agent: Next Chat" (M6 smoke S11). Null: the command's own
-     * menu title. Read at each refresh, so it follows the language.
+     * menu title. Read at each refresh, so it follows the language. The window's Command Palette shows the same title
+     * (ADE UI/UX review 2026-12-11, W1).
      */
-    static @Nullable String ownTitle(String id) {
+    public static @Nullable String ownTitle(String id) {
         String key = OWN_TITLE + id;
         return Messages.keys().contains(key) ? tr(key) : null;
+    }
+
+    /** {@code title} and {@code chord} as a tooltip names a command, "Go to Next Waiting (Ctrl+Alt+W)"; alone without. */
+    public static String withChord(String title, @Nullable String chord) {
+        return CommandTips.withChord(title, chord);
     }
 
     /** {@code sentence}, why a command cannot run, as the menu bar's reason; null for none. */
@@ -189,6 +210,27 @@ public final class AdeChrome {
             return all;
         };
     }
+
+    /**
+     * The header's Show IDE window: an icon button (the IDE window glyph), flat, out of the Tab order ({@code
+     * ade.showIde}, its menu row and the palette reach it, KBD-15), that runs {@code action}. The caller sets its tooltip
+     * and accessible name with the chord (TBAR-01, TBAR-03), and sets them again on a keymap change.
+     */
+    public static Button showIdeButton(Runnable action) {
+        Button b = Icons.button(
+                Icons.ideWindow(),
+                tr("ade.showIde.button"),
+                action,
+                "flat",
+                "button-icon",
+                ICON_BUTTON,
+                "ade-show-ide");
+        b.setFocusTraversable(false);
+        return b;
+    }
+
+    /** The style class of the ADE's icon buttons (ade.css draws them square, 8 px radius, the glyph muted). */
+    public static final String ICON_BUTTON = "ade-icon-button";
 
     /**
      * Whether a window built now draws its menu bar in its title bar: the setting is on (it starts on) and the OS is
@@ -278,6 +320,14 @@ public final class AdeChrome {
                 line.getStyleClass().add("status-echo-warn");
             }
             log.add(text, severity, System.currentTimeMillis());
+        }
+
+        /**
+         * Keeps {@code text} in the Message Log only, the line left as it is: a fact the window shows elsewhere (the
+         * session header's breadcrumb, P9). The Message Log still has every message (DIAG-01).
+         */
+        public void note(String text) {
+            log.add(text, MessageLog.Severity.INFO, System.currentTimeMillis());
         }
 
         /** The line's text. */

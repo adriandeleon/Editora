@@ -8,10 +8,10 @@ import javafx.collections.FXCollections;
 import javafx.collections.ObservableList;
 
 import com.editora.config.AgentSessionHistory;
-import com.editora.config.HistoryRevision;
-import com.editora.config.PathKeys;
 import com.editora.editor.EditorBuffer;
+import com.editora.history.HistoryRevision;
 import com.editora.io.DocumentWriteSequencer;
+import com.editora.io.PathKeys;
 import com.editora.session.SessionCatalogs;
 import org.jspecify.annotations.Nullable;
 
@@ -341,6 +341,49 @@ final class AgentOpsHost implements AgentCoordinator.Ops {
         SessionCatalogs.of(shared).run(catalog -> {
             int n = AdeProjects.countIn(new AdeProjects.Matcher(projects), root, catalog.list());
             javafx.application.Platform.runLater(() -> then.accept(n));
+        });
+    }
+
+    @Override
+    public void sessionWorktrees(java.util.function.Consumer<java.util.Set<Path>> found) {
+        SessionCatalogs.of(mc.config.shared())
+                .run(catalog -> {
+                    java.util.Set<Path> out = new java.util.HashSet<>();
+                    for (com.editora.session.SessionRecord r : catalog.list()) {
+                        String tree = r.worktreeFolder();
+                        if (tree != null && !tree.isBlank()) {
+                            try {
+                                out.add(Path.of(tree).toAbsolutePath().normalize());
+                            } catch (RuntimeException notAPath) {
+                                // a record written on another OS names no folder here
+                            }
+                        }
+                    }
+                    javafx.application.Platform.runLater(() -> found.accept(out));
+                })
+                .whenComplete((done, failure) -> {
+                    if (failure
+                            != null) { // no catalog: only the IDE's own worktree chats are listed, never none at all
+                        javafx.application.Platform.runLater(() -> found.accept(java.util.Set.of()));
+                    }
+                });
+    }
+
+    @Override
+    public void sideSessionParents(java.util.function.Consumer<java.util.Map<String, String>> then) {
+        SessionCatalogs.of(mc.config.shared()).run(catalog -> {
+            java.util.Map<String, String> parents = new java.util.HashMap<>();
+            for (com.editora.session.SessionRecord r : catalog.list()) {
+                String acp = r.acpSessionId();
+                String parentId = r.parentId();
+                if (acp != null && parentId != null) {
+                    // Its title as the ADE's sidebar shows it, without loading the sidebar's class in the IDE.
+                    catalog.find(parentId)
+                            .ifPresent(p ->
+                                    parents.put(acp, p.title().isBlank() ? tr("ade.session.untitled") : p.title()));
+                }
+            }
+            javafx.application.Platform.runLater(() -> then.accept(parents));
         });
     }
 

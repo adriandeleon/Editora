@@ -31,9 +31,9 @@ import javafx.scene.layout.Priority;
 import javafx.scene.layout.Region;
 import javafx.scene.layout.VBox;
 
-import com.editora.config.PathDisplay;
-import com.editora.config.PathKeys;
+import com.editora.base.PathDisplay;
 import com.editora.editor.UiZoom;
+import com.editora.io.PathKeys;
 import com.editora.text.LanguageNames;
 import com.editora.text.LanguageRegistry;
 import com.editora.text.LspDiagnostic;

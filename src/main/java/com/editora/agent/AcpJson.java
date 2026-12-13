@@ -101,8 +101,30 @@ public final class AcpJson {
         return newSessionParams(m, cwd, List.of());
     }
 
-    /** An MCP server the client gives the agent: started by the agent as {@code command args} over stdio. */
-    public record McpServer(String name, String command, List<String> args) {}
+    /**
+     * An MCP server the client gives the agent: started by the agent as {@code command args} over stdio, with
+     * {@code env} added to its environment (ACP's {@code env} list; an ADE chat's token goes there, never in
+     * {@code args}, which any local user can read).
+     */
+    public record McpServer(String name, String command, List<String> args, java.util.Map<String, String> env) {
+
+        public McpServer {
+            args = List.copyOf(args);
+            env = java.util.Collections.unmodifiableMap(new java.util.LinkedHashMap<>(env));
+        }
+
+        /** A server started with no variables of its own. */
+        public McpServer(String name, String command, List<String> args) {
+            this(name, command, args, java.util.Map.of());
+        }
+
+        /** This server with {@code name}={@code value} added to its environment. */
+        public McpServer withEnv(String name, String value) {
+            java.util.Map<String, String> more = new java.util.LinkedHashMap<>(env);
+            more.put(name, value);
+            return new McpServer(this.name, command, args, more);
+        }
+    }
 
     /** {@code session/new} with {@code servers} for the agent to start (ACP's stdio {@code McpServer}s). */
     public static ObjectNode newSessionParams(ObjectMapper m, String cwd, List<McpServer> servers) {
@@ -112,6 +134,37 @@ public final class AcpJson {
         return p;
     }
 
+    /**
+     * {@code params} with {@code folders} (absolute) as {@code additionalDirectories}: more folders the session works
+     * in beside its {@code cwd} (G16). Editora's Claude Code adapter passes each as {@code --add-dir}; an agent that does
+     * not know the field ignores it. Nothing is added for none. Returns {@code params}.
+     */
+    public static ObjectNode withAdditionalDirectories(ObjectNode params, List<String> folders) {
+        if (!folders.isEmpty()) {
+            ArrayNode dirs = params.putArray(ADDITIONAL_DIRECTORIES);
+            folders.forEach(dirs::add);
+        }
+        return params;
+    }
+
+    /**
+     * Editora's ACP extension method (an underscore name, as ACP keeps those for extensions) that asks a session's
+     * agent for its MCP servers and their state (G17): {@code {sessionId}} → {@code {mcpServers: [{name, status,
+     * error?, scope?}]}}, the Claude Code CLI's own {@code mcp_status} answer. An agent that does not know it answers
+     * "method not found".
+     */
+    public static final String MCP_STATUS = "_editora/mcp_status";
+
+    /**
+     * Editora's ACP extension method that turns one of the session's MCP servers off or on (G17): {@code {sessionId,
+     * serverName, enabled}}. The Claude Code CLI's {@code mcp_toggle}, which it keeps per folder, for every later
+     * session there too.
+     */
+    public static final String MCP_TOGGLE = "_editora/mcp_toggle";
+
+    /** The session parameter that names more folders than {@code cwd} ({@link #withAdditionalDirectories}). */
+    public static final String ADDITIONAL_DIRECTORIES = "additionalDirectories";
+
     private static ArrayNode mcpServers(ObjectMapper m, List<McpServer> servers) {
         ArrayNode arr = m.createArrayNode();
         for (McpServer s : servers) {
@@ -120,7 +173,8 @@ public final class AcpJson {
             o.put("command", s.command());
             ArrayNode args = o.putArray("args");
             s.args().forEach(args::add);
-            o.putArray("env");
+            ArrayNode env = o.putArray("env");
+            s.env().forEach((k, v) -> env.addObject().put("name", k).put("value", v));
         }
         return arr;
     }
@@ -140,6 +194,30 @@ public final class AcpJson {
         p.put("cwd", cwd);
         p.set("mcpServers", mcpServers(m, servers));
         return p;
+    }
+
+    /** The key of Editora's own facts in an ACP {@code _meta} (a message's uuid, a fork, a rewind). */
+    public static final String EDITORA = "editora";
+
+    /** The {@code sessionUpdate} of Editora's message mark ({@link UpdateKind#MESSAGE_MARK}). */
+    public static final String MESSAGE_UPDATE = "_editora_message";
+
+    /** Editora's method that writes a message to a running turn (the Claude Code CLI agent's). */
+    public static final String STEER = "_editora/session/steer";
+
+    /** Editora's method that rewinds a session's conversation (the Claude Code CLI agent's). */
+    public static final String REWIND = "_editora/session/rewind";
+
+    /** {@code params} with {@code _meta.editora.<key>} set to {@code value}: {@code params} itself. */
+    public static ObjectNode withEditora(ObjectNode params, String key, JsonNode value) {
+        ObjectNode meta = params.has("_meta") && params.get("_meta").isObject()
+                ? (ObjectNode) params.get("_meta")
+                : params.putObject("_meta");
+        ObjectNode editora = meta.has(EDITORA) && meta.get(EDITORA).isObject()
+                ? (ObjectNode) meta.get(EDITORA)
+                : meta.putObject(EDITORA);
+        editora.set(key, value);
+        return params;
     }
 
     /** {@code session/prompt}: one text content block. */
@@ -241,14 +319,17 @@ public final class AcpJson {
         return p;
     }
 
-    /** {@code session/request_permission} response: the user picked {@code optionId}, or cancelled (null). */
+    /**
+     * {@code session/request_permission} response: the user picked {@code optionId}, or cancelled (null). An answered
+     * question ({@link AcpQuestions#answered}) is its option with the answers in {@code _meta}.
+     */
     public static ObjectNode permissionOutcome(ObjectMapper m, @Nullable String optionId) {
         ObjectNode outcome = m.createObjectNode();
         if (optionId == null) {
             outcome.put("outcome", "cancelled");
         } else {
             outcome.put("outcome", "selected");
-            outcome.put("optionId", optionId);
+            AcpQuestions.putOption(m, outcome, optionId);
         }
         ObjectNode r = m.createObjectNode();
         r.set("outcome", outcome);
@@ -279,6 +360,11 @@ public final class AcpJson {
          * patch, {@code text} the child's id.
          */
         SUBAGENT,
+        /**
+         * Editora's own ({@code _editora_message}): the uuid ({@code text}) of a message of the agent's conversation
+         * just shown, where a rewind of the conversation may resume (docs/ade-sessions.md, "Rewinding the conversation").
+         */
+        MESSAGE_MARK,
         /** Anything unrecognized (forward-compatible: ignored by the UI). */
         OTHER
     }
@@ -309,7 +395,24 @@ public final class AcpJson {
             List<PlanEntry> planEntries,
             @Nullable ToolCall toolCall,
             @Nullable SubagentPatch subagent,
-            @Nullable String childSession) {
+            @Nullable String childSession,
+            @Nullable String messageId,
+            boolean duringTurn) {
+
+        /**
+         * An update with no message id: {@code messageId} is the uuid Editora gave a replayed prompt
+         * ({@code _meta.editora.messageId}), and {@code duringTurn} says it was sent while a turn ran.
+         */
+        public Update(
+                @Nullable String sessionId,
+                UpdateKind kind,
+                String text,
+                List<PlanEntry> planEntries,
+                @Nullable ToolCall toolCall,
+                @Nullable SubagentPatch subagent,
+                @Nullable String childSession) {
+            this(sessionId, kind, text, planEntries, toolCall, subagent, childSession, null, false);
+        }
 
         public Update(@Nullable String sessionId, UpdateKind kind, String text, List<PlanEntry> planEntries) {
             this(sessionId, kind, text, planEntries, null);
@@ -413,6 +516,8 @@ public final class AcpJson {
      * @param diffs the changes its {@code diff} blocks carry, worked out for the panel
      * @param problems the errors and warnings in the files it changed, once it changed them (the Editora Agent says,
      *     in {@code _meta.editora}); null when not known
+     * @param images the pictures its {@code content} blocks carry (a screenshot), in order; empty for none
+     *     (docs/ade-transcript.md, "Images")
      */
     public record ToolCall(
             String id,
@@ -423,7 +528,26 @@ public final class AcpJson {
             String output,
             @Nullable String command,
             List<DiffPreview> diffs,
-            @Nullable Problems problems) {
+            @Nullable Problems problems,
+            List<TranscriptImage> images) {
+
+        public ToolCall {
+            images = List.copyOf(images);
+        }
+
+        /** A call with no pictures. */
+        public ToolCall(
+                String id,
+                @Nullable String title,
+                @Nullable String kind,
+                @Nullable String status,
+                List<Location> locations,
+                String output,
+                @Nullable String command,
+                List<DiffPreview> diffs,
+                @Nullable Problems problems) {
+            this(id, title, kind, status, locations, output, command, diffs, problems, List.of());
+        }
 
         public ToolCall(
                 String id,
@@ -448,7 +572,17 @@ public final class AcpJson {
             String title,
             List<PermissionOption> options,
             @Nullable ToolCall toolCall,
-            @Nullable String sessionId) {
+            @Nullable String sessionId,
+            List<AcpQuestions.Question> questions) {
+
+        public PermissionRequest {
+            questions = List.copyOf(questions);
+        }
+
+        public PermissionRequest(
+                String title, List<PermissionOption> options, @Nullable ToolCall toolCall, @Nullable String sessionId) {
+            this(title, options, toolCall, sessionId, List.of());
+        }
 
         public PermissionRequest(String title, List<PermissionOption> options, @Nullable ToolCall toolCall) {
             this(title, options, toolCall, null);
@@ -456,7 +590,15 @@ public final class AcpJson {
 
         /** This request with another {@code title}, shown on its card. */
         public PermissionRequest titled(String shown) {
-            return new PermissionRequest(shown, options, toolCall, sessionId);
+            return new PermissionRequest(shown, options, toolCall, sessionId, questions);
+        }
+
+        /**
+         * Whether it asks the user questions ({@link AcpQuestions}) rather than for a permission: its card is the
+         * question card, and no permission rule ever answers it.
+         */
+        public boolean isQuestion() {
+            return !questions.isEmpty();
         }
     }
 
@@ -470,7 +612,8 @@ public final class AcpJson {
                 permissionTitle(params),
                 parsePermissionOptions(params),
                 call == null ? null : toolCall(call),
-                textOf(params, "sessionId"));
+                textOf(params, "sessionId"),
+                AcpQuestions.ofRequest(params));
     }
 
     /** A command the agent offers ({@code available_commands_update}): typed as {@code /name}. */
@@ -548,7 +691,25 @@ public final class AcpJson {
                 new Update(sessionId, UpdateKind.AGENT_MESSAGE, contentText(update), List.of());
             case "agent_thought_chunk" ->
                 new Update(sessionId, UpdateKind.AGENT_THOUGHT, contentText(update), List.of());
-            case "user_message_chunk" -> new Update(sessionId, UpdateKind.USER_MESSAGE, contentText(update), List.of());
+            case "user_message_chunk" -> {
+                JsonNode editora = update.path("_meta").path(EDITORA);
+                yield new Update(
+                        sessionId,
+                        UpdateKind.USER_MESSAGE,
+                        contentText(update),
+                        List.of(),
+                        null,
+                        null,
+                        null,
+                        textOf(editora, "messageId"),
+                        editora.path("duringTurn").asBoolean(false));
+            }
+            case MESSAGE_UPDATE -> {
+                String id = textOf(update, "messageId");
+                yield id == null || id.isBlank()
+                        ? new Update(sessionId, UpdateKind.OTHER, "", List.of())
+                        : new Update(sessionId, UpdateKind.MESSAGE_MARK, id, List.of());
+            }
             case "tool_call" ->
                 new Update(
                         sessionId,
@@ -748,6 +909,7 @@ public final class AcpJson {
         }
         StringBuilder output = new StringBuilder();
         List<DiffPreview> diffs = new ArrayList<>();
+        List<TranscriptImage> images = new ArrayList<>();
         JsonNode content = update.get("content");
         if (content != null && content.isArray()) {
             for (JsonNode block : content) {
@@ -769,6 +931,10 @@ public final class AcpJson {
                                 textOf(block, "oldText"),
                                 block.get("newText").asText()));
                     }
+                    continue;
+                }
+                if (images.size() < MAX_IMAGES && image(block) instanceof TranscriptImage picture) {
+                    images.add(picture);
                     continue;
                 }
                 String piece = "content".equals(textOf(block, "type")) ? textOf(block.get("content"), "text") : null;
@@ -811,7 +977,35 @@ public final class AcpJson {
                 output.toString(),
                 command,
                 List.copyOf(diffs),
-                problems);
+                problems,
+                images);
+    }
+
+    /** Most pictures one tool call keeps; a result of more lists the rest as nothing. */
+    static final int MAX_IMAGES = 8;
+
+    /**
+     * The picture a tool call's {@code content} item carries: ACP's {@code {"type": "content", "content": {"type":
+     * "image", "data": …, "mimeType": …}}}, or an MCP image block as it is ({@code {"type": "image", …}}). Null for
+     * any other item, a type a transcript does not show, or data that is not base64. Decoded here, on the agent's
+     * reader thread, never on the FX thread.
+     */
+    static @Nullable TranscriptImage image(JsonNode block) {
+        JsonNode image = "content".equals(textOf(block, "type")) ? block.get("content") : block;
+        if (image == null || !"image".equals(textOf(image, "type"))) {
+            return null;
+        }
+        String mime = textOf(image, "mimeType");
+        if (!TranscriptImage.shownType(mime)) {
+            return null;
+        }
+        String uri = textOf(image, "uri");
+        String name = "";
+        if (uri != null && !uri.isBlank()) {
+            int slash = uri.lastIndexOf('/');
+            name = slash >= 0 ? uri.substring(slash + 1) : uri;
+        }
+        return TranscriptImage.ofBase64(name, java.util.Objects.requireNonNull(mime), textOf(image, "data"));
     }
 
     private static String planText(JsonNode update) {

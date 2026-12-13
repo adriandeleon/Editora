@@ -49,6 +49,29 @@ public interface AdeWindow {
 
         /** What fills {@code window}'s sessions sidebar and middle column; asked once, as the window is built. */
         Content content(AdeWindow window);
+
+        /** Opens {@code url} as a window's links do: a page of the user guide in this build's own copy, when it has one. */
+        default void openUrl(String url) {}
+
+        /** Opens Report a Problem over {@code owner} (ADE UI/UX review 2026-12-11, W7). */
+        default void reportProblem(javafx.stage.Window owner) {}
+
+        /**
+         * Opens an IDE window's Settings on AI Agent ▸ ADE sessions over {@code owner} and returns true; false, opening
+         * nothing, when no IDE window is open (W4).
+         */
+        default boolean showAdeSettings(javafx.stage.Window owner) {
+            return false;
+        }
+
+        /** Shows an IDE window, opening one when none is, and its Settings on AI Agent ▸ ADE sessions (W4). */
+        default void showAdeSettingsInIde() {}
+
+        /**
+         * The window changed a setting in the shared settings (its View ▸ Toggle Compact Density, P12): saved and
+         * applied in every window, an open Settings window included, as a Settings row's change is.
+         */
+        default void settingChanged() {}
     }
 
     /**
@@ -115,6 +138,14 @@ public interface AdeWindow {
             return center();
         }
 
+        /**
+         * How many sessions wait on you (a permission or a question): the header's "⚠ 2 waiting" pill and the title
+         * bar say it (ADE UI/UX review 2026-12-11, W5). FX thread.
+         */
+        default javafx.beans.value.ObservableIntegerValue waiting() {
+            return new javafx.beans.property.SimpleIntegerProperty();
+        }
+
         /** Puts what the content keeps in {@code ade-state.json} (the split view) into {@code state}. */
         default void saveState(AdeWindowState state) {}
 
@@ -148,6 +179,15 @@ public interface AdeWindow {
         /** Sets what runs when an answer of {@link #unavailable} may have changed: the menu bar reads them again. */
         default void setOnAvailabilityChanged(Runnable changed) {}
 
+        /**
+         * Sets who hears review mode open (true) and close (false) over the middle column (P8): the window hides the
+         * side pane column while it shows and brings it back as it was after.
+         */
+        default void setOnReviewMode(java.util.function.Consumer<Boolean> changed) {}
+
+        /** Closes review mode when it shows (a side pane asked for, P8); nothing otherwise. */
+        default void closeReviewMode() {}
+
         /** Whether the window may close now: {@code false} keeps it open (the user kept chats that work). */
         boolean mayClose();
 
@@ -156,6 +196,15 @@ public interface AdeWindow {
 
         /** The settings or the keymap changed: what the content shows from them follows. */
         default void settingsApplied() {}
+
+        /**
+         * What the window's jump palette lists besides its commands (Ctrl+K; P10 of
+         * docs/ade-redesign-proposals-2026-12-12.md): the sessions, the projects and the transcripts' text. Null: the
+         * jump lists the commands only.
+         */
+        default PaletteJump.@Nullable Source jumpSource() {
+            return null;
+        }
     }
 
     /**
@@ -178,8 +227,22 @@ public interface AdeWindow {
         /** Moves the keyboard focus into the pane shown. */
         void focus();
 
+        /**
+         * Sets what hides the column: the column's hide button and a press of the open pane's stripe button run it, as
+         * the IDE's tool window header and stripe do (ADE UI/UX review 2026-12-11, W21).
+         */
+        default void setOnHide(Runnable hide) {}
+
         /** The keymap or the language changed: the stripe's names and chords follow (TBAR-03, TBAR-12). */
         default void settingsApplied() {}
+
+        /**
+         * Sets who hears that the panes follow another session: its catalog record id, each time it changes to another
+         * session (never for none). The window shows that session's pane as it was left, or closes it for a session
+         * it has no memory of (P7 of docs/ade-redesign-proposals-2026-12-12.md). Told at once of the session followed
+         * now, when there is one.
+         */
+        default void setOnSession(Consumer<String> session) {}
     }
 
     /** The window's echo area, at the left of its status bar (WIN-16). */
@@ -203,6 +266,15 @@ public interface AdeWindow {
 
         /** Says {@code text} as a warning: in amber (WIN-16). */
         default void warn(String text) {
+            say(text);
+        }
+
+        /**
+         * Keeps {@code text} in the Message Log without showing it on the line: a fact the session header shows already
+         * ("Worktree on agent/x, cut from main." is the breadcrumb's tooltip; P9). Said on the line where there is no
+         * header to show it.
+         */
+        default void note(String text) {
             say(text);
         }
     }

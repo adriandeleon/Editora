@@ -60,6 +60,10 @@ final class AgentPromptAssist {
 
     private BiConsumer<String, Consumer<List<AgentMention>>> mentionSource = (q, then) -> {};
     private Supplier<List<AgentPanel.SlashCommand>> slashSource = List::of;
+    /** A muted last row of the {@code /} list (the ADE's, while its agent has offered no commands); null: none. */
+    private Supplier<@Nullable String> slashNote = () -> null;
+    /** A last row of the {@code @} list (the ADE's, while a folder is first read); null: none. */
+    private Supplier<@Nullable String> mentionNote = () -> null;
     /** Saves a pasted picture to a file of its own, off the FX thread, and answers it (null: not saved). */
     private BiConsumer<Image, Consumer<@Nullable Path>> savePicture = (image, then) -> then.accept(null);
     /** Counts @ queries, so a late answer to an old one is dropped. */
@@ -88,6 +92,22 @@ final class AgentPromptAssist {
     /** Sets what the {@code /} list offers. */
     void setSlashSource(Supplier<List<AgentPanel.SlashCommand>> source) {
         this.slashSource = source;
+    }
+
+    /**
+     * Sets the row said under the {@code /} list's commands, asked each time the list shows (null: no row). Choosing
+     * it closes the list. The IDE panel sets none.
+     */
+    void setSlashNote(Supplier<@Nullable String> note) {
+        this.slashNote = note;
+    }
+
+    /**
+     * Sets the row said under the {@code @} list's rows, asked each time the source answers (null: no row), so a list
+     * with nothing to offer yet can say why. Choosing it closes the list. The IDE panel sets none.
+     */
+    void setMentionNote(Supplier<@Nullable String> note) {
+        this.mentionNote = note;
     }
 
     /** Sets how a pasted picture is saved to a file to attach. */
@@ -335,6 +355,7 @@ final class AgentPromptAssist {
                     rows.add(new AgentSuggestions.Suggestion("/" + c.name(), c.description(), () -> runSlash(c)));
                 }
             }
+            addNote(rows, slashNote.get());
             suggestions.show(rows);
             return;
         }
@@ -346,8 +367,16 @@ final class AgentPromptAssist {
             for (AgentMention m : found) {
                 rows.add(new AgentSuggestions.Suggestion(m.label(), m.detail(), () -> chooseMention(t, m)));
             }
+            addNote(rows, mentionNote.get());
             suggestions.show(rows);
         });
+    }
+
+    /** Adds {@code note}, when there is one, as the list's last row: it says something, and choosing it closes. */
+    private void addNote(List<AgentSuggestions.Suggestion> rows, @Nullable String note) {
+        if (note != null) {
+            rows.add(new AgentSuggestions.Suggestion(note, "", suggestions::hide));
+        }
     }
 
     private void chooseMention(Trigger t, AgentMention m) {

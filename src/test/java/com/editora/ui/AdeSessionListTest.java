@@ -6,7 +6,7 @@ import java.util.Arrays;
 import java.util.List;
 import java.util.Set;
 
-import com.editora.config.PathDisplay;
+import com.editora.base.PathDisplay;
 import com.editora.config.Project;
 import com.editora.session.SessionRecord;
 import org.junit.jupiter.api.BeforeAll;
@@ -62,6 +62,8 @@ class AdeSessionListTest {
                         (g.nested() ? "  " : "") + (g.collapsed() ? "▸ " : "# ") + g.name() + " (" + g.count() + ")";
                     case AdeSessionList.Item i ->
                         i.place() == null ? i.record().title() : i.record().title() + " @ " + i.place();
+                    case AdeSessionList.Proposed p ->
+                        "  proposed " + p.proposal().title();
                 })
                 .toList();
     }

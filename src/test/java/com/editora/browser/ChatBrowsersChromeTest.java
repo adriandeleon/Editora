@@ -242,8 +242,11 @@ class ChatBrowsersChromeTest {
     @Test
     void aPageThatDoesNotFinishLoadingTimesOutWithItsTitleShown() throws Exception {
         BrowserTab tab = browsers.tab("chat-a");
+        tab.navigate(base + "x", LOAD); // the tab's renderer is up: the budget below is the slow page's alone
+        // Its image never comes, so it never loads however long the wait. The wait need only outlast the navigation's
+        // commit: 800 ms did not on a loaded two-core Windows machine (Page.navigate had no answer in 800 ms).
         BrowserException e =
-                assertThrows(BrowserException.class, () -> tab.navigate(base + "slowpage", Duration.ofMillis(800)));
+                assertThrows(BrowserException.class, () -> tab.navigate(base + "slowpage", Duration.ofSeconds(3)));
         assertEquals(BrowserException.Reason.TIMEOUT, e.reason());
         assertTrue(e.detail().contains("did not finish loading"), e.detail());
         assertEquals("Page slowpage", tab.title(), "the page is there; an image is still coming");
@@ -272,6 +275,33 @@ class ChatBrowsersChromeTest {
         CdpTab lost = (CdpTab) browsers.tab("chat-c");
         long pid = browsers.engine().pid().orElseThrow();
         assertExitedSoon(lost, () -> ProcessHandle.of(pid).ifPresent(ProcessHandle::destroyForcibly));
+    }
+
+    /**
+     * As a navigation's wait: a click's wait for the page it started (B3's {@code watch}) ends at once when the browser
+     * goes, not after its 30 s load limit.
+     */
+    @Test
+    void anActionsWaitForItsPageEndsAtOnceWhenTheBrowserGoes() throws Exception {
+        CdpTab tab = (CdpTab) browsers.tab("chat-a");
+        tab.navigate(base, LOAD);
+        try (BrowserTab.Watch watch = tab.watch()) {
+            ObjectNode go = new ObjectMapper().createObjectNode().put("url", base + "slowpage");
+            ((CdpEngine) browsers.engine()).call(tab.session(), "Page.navigate", go); // as a click on a link would
+            CompletableFuture<Boolean> settled = CompletableFuture.supplyAsync(() -> {
+                try {
+                    return watch.settle(Duration.ofSeconds(5), Duration.ofSeconds(60));
+                } catch (InterruptedException e) {
+                    throw new IllegalStateException(e);
+                }
+            });
+            Await.until(() -> titleOf(tab).equals("Page slowpage"), "the page is there, its image still coming");
+            long pid = browsers.engine().pid().orElseThrow();
+            long t0 = System.nanoTime();
+            ProcessHandle.of(pid).ifPresent(ProcessHandle::destroyForcibly);
+            assertTrue(settled.get(10, TimeUnit.SECONDS), "it had started");
+            assertTrue(Duration.ofNanos(System.nanoTime() - t0).toSeconds() < 5, "at once, not at the load limit");
+        }
     }
 
     private String load(BrowserTab tab) throws BrowserException {
@@ -312,13 +342,15 @@ class ChatBrowsersChromeTest {
 
     /**
      * Review of #2278: a real browser's command line names its profile, so its watchdog ends it when Editora ends (its
-     * stdin closed here by hand, as the OS closes it when the JVM dies), with every process of its tree.
+     * stdin closed here by hand, as the OS closes it when the JVM dies), with every process of its tree. On the port
+     * only, since D7: a piped browser ends with its pipe ({@code CdpPipeChromeTest}).
      */
     @Test
     @DisabledOnOs(value = OS.WINDOWS, disabledReason = "no watchdog on Windows")
     void theWatchdogEndsARealBrowserWhenEditoraEnds() throws Exception {
         String program = ChromiumProcess.program("", Browsers::chromiumPrograms, Files::isExecutable);
-        ChromiumProcess chrome = ChromiumProcess.start(program, dir.resolve("watched"), Duration.ofSeconds(20));
+        ChromiumProcess chrome = ChromiumProcess.start(
+                program, dir.resolve("watched"), Duration.ofSeconds(20), ChromiumProcess.Transport.PORT);
         List<ProcessHandle> tree = chrome.process().toHandle().descendants().toList();
         Process watchdog = chrome.watchdog();
         assertTrue(watchdog != null);
@@ -454,6 +486,26 @@ class ChatBrowsersChromeTest {
             tab.frameShown(ignored.getFirst().ack()); // late, and nothing
         }
         tab.stopScreencast();
+    }
+
+    /**
+     * Found by D7's port-against-pipe benchmark: closing the engine while frames came deadlocked. {@code close} held the
+     * engine's lock while it marked the tabs closed, which takes a tab's frame lock; the connection's thread held the
+     * frame lock while it acknowledged a frame, which took the engine's lock. A tab's frame work no longer waits for it.
+     */
+    @Test
+    void aTabsFrameWorkNeverWaitsForTheEnginesLock() throws Exception {
+        BrowserTab tab = browsers.tab("chat-a");
+        tab.navigate(base + "spin", LOAD);
+        List<BrowserTab.Frame> held = new CopyOnWriteArrayList<>();
+        tab.screencast(400, 300, held::add); // never acknowledged: the stop acknowledges them under the frame lock
+        Await.until(() -> !held.isEmpty(), "a frame", LOAD);
+        Thread stop = Thread.ofPlatform().start(tab::stopScreencast);
+        synchronized (browsers.engine()) { // as close() holds it
+            stop.join(10_000);
+            assertFalse(stop.isAlive(), "the stop acknowledged its frames without the engine's lock");
+        }
+        stop.join();
     }
 
     /** What {@code read} gives, or "" while the browser cannot say. */

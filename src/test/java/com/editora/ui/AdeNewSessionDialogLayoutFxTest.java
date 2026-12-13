@@ -140,7 +140,7 @@ class AdeNewSessionDialogLayoutFxTest {
                         AcpAgentRegistry.AgentDef.CLAUDE,
                         folder -> AdeWorktreeChoice.Remembered.DEFAULT,
                         agent -> AdeNewSessionDialog.Offer.NONE,
-                        new AdeFirstRun(() -> settings, () -> {}));
+                        new AdeFirstRun(() -> settings, () -> {}, () -> false));
             } finally {
                 closed.countDown();
             }
@@ -356,5 +356,51 @@ class AdeNewSessionDialogLayoutFxTest {
             String[] parts = line.split(" -> ", -1);
             assertEquals(parts[0], parts[1], "drawn whole: " + line);
         }
+    }
+
+    /**
+     * G6: New Side Session of a Claude Code session offers "Start with this session's conversation", off by default;
+     * on, the request forks the parent's agent session. Another agent picked turns it off.
+     */
+    @Test
+    void aClaudeCodeParentsSideSessionMayStartWithItsConversation() throws Exception {
+        FxTestSupport.runOnFx(() -> {
+            AdeNewSessionDialog.Form form = new AdeNewSessionDialog.Form(
+                    List.of(),
+                    AcpAgentRegistry.AgentDef.CLAUDE_CLI,
+                    folder -> AdeWorktreeChoice.Remembered.DEFAULT,
+                    () -> null);
+            form.side(new AdeNewSessionDialog.Side("Parent", null, "parent-session"));
+            form.content();
+            assertTrue(form.fork.isVisible());
+            assertFalse(form.fork.isSelected(), "off by default: the brief alone, as before");
+            assertEquals(Messages.tr("ade.newSideSession.fork"), form.fork.getText());
+            assertFalse(form.fork.getAccessibleHelp().isBlank());
+            assertEquals(null, form.request().forkFrom());
+
+            form.fork.setSelected(true);
+            assertEquals("parent-session", form.request().forkFrom());
+
+            form.agents.setValue(AcpAgentRegistry.AgentDef.CLAUDE);
+            assertTrue(form.fork.isDisable(), "only the Claude Code CLI copies its conversation");
+            assertFalse(form.fork.isSelected());
+            assertEquals(null, form.request().forkFrom());
+        });
+    }
+
+    /** G6: a parent that cannot be forked (another agent) shows no such box. */
+    @Test
+    void anotherAgentsSideSessionHasNoConversationToStartWith() throws Exception {
+        FxTestSupport.runOnFx(() -> {
+            AdeNewSessionDialog.Form form = new AdeNewSessionDialog.Form(
+                    List.of(),
+                    AcpAgentRegistry.AgentDef.CLAUDE,
+                    folder -> AdeWorktreeChoice.Remembered.DEFAULT,
+                    () -> null);
+            form.side(new AdeNewSessionDialog.Side("Parent", null));
+            assertFalse(form.fork.isVisible());
+            assertFalse(form.fork.isManaged());
+            assertEquals(null, form.request().forkFrom());
+        });
     }
 }

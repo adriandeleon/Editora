@@ -10,6 +10,7 @@ import java.util.regex.Pattern;
 
 import com.editora.editops.Commenter;
 import com.editora.editops.Indenter;
+import com.editora.fold.FoldRegions;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;

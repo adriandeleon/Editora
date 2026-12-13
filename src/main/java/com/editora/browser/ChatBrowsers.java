@@ -1,10 +1,15 @@
 package com.editora.browser;
 
+import java.net.URI;
 import java.nio.file.Path;
 import java.time.Duration;
+import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
+import java.util.Set;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.Executors;
 import java.util.concurrent.RejectedExecutionException;
@@ -104,6 +109,35 @@ public final class ChatBrowsers {
     private final List<Consumer<BrowserException>> exitListeners = new CopyOnWriteArrayList<>();
 
     private final Map<String, BrowserTab> tabs = new HashMap<>(); // guarded by this
+
+    /** The agent's tool calls under way on each chat's tab, by what stops each ({@link #drive}). */
+    private final Map<String, List<Runnable>> driving = new HashMap<>(); // guarded by this
+
+    private final List<Consumer<String>> drivingListeners = new CopyOnWriteArrayList<>();
+
+    /**
+     * What the user said of sites in each chat's tab (docs/ade-browser.md, "Which sites the agent may open"): kept
+     * outside this object's lock, which a start holds for seconds, because the tab's guard reads it on the browser's
+     * event thread.
+     */
+    private final Map<String, Sites> sites = new ConcurrentHashMap<>();
+
+    /** One chat's sites: those the user opened in its tab, and the hosts the user allowed, once or for it, or denied. */
+    private static final class Sites {
+        /** Scheme, host and port ({@code https://example.com:443}) of each address the user opened. */
+        final Set<String> opened = ConcurrentHashMap.newKeySet();
+
+        final Set<String> allowed = ConcurrentHashMap.newKeySet();
+        final Set<String> denied = ConcurrentHashMap.newKeySet();
+
+        /** The host allowed once: for the page the agent opened, until it opens another. */
+        volatile @Nullable String once;
+    }
+
+    private Sites sites(String chatId) {
+        return sites.computeIfAbsent(chatId, k -> new Sites());
+    }
+
     private long lastUse; // the clock's nanoseconds, guarded by this
     private @Nullable ScheduledFuture<?> idleCheck; // guarded by this
     private volatile @Nullable BrowserException lastExit;
@@ -142,7 +176,7 @@ public final class ChatBrowsers {
                 tab = tabOf(chatId);
             } catch (BrowserException e) {
                 if (e.reason() != BrowserException.Reason.EXITED || !wasRunning) {
-                    throw e; // a start that failed is not tried twice (it can take PORT_WAIT each time)
+                    throw e; // a start that failed is not tried twice (it can take START_WAIT each time)
                 }
                 // It went between the check and the call (a kill not yet noticed): once more, on a new browser.
                 engine.close();
@@ -194,6 +228,159 @@ public final class ChatBrowsers {
         return exitListeners.size();
     }
 
+    // --- B3: the agent driving a chat's tab ------------------------------------------------------------------------
+
+    /**
+     * The agent of chat {@code chatId} started a tool call on its tab; {@code stop} cancels it (the user took over).
+     * Returns what ends it, which the call runs once it is done. The Preview pane says the agent is driving while any
+     * runs ({@link #onDriving}).
+     */
+    public Runnable drive(String chatId, Runnable stop) {
+        synchronized (this) {
+            driving.computeIfAbsent(chatId, k -> new ArrayList<>()).add(stop);
+        }
+        drivingChanged(chatId);
+        return () -> {
+            boolean was;
+            synchronized (this) {
+                List<Runnable> calls = driving.get(chatId);
+                was = calls != null && calls.remove(stop);
+                if (calls != null && calls.isEmpty()) {
+                    driving.remove(chatId);
+                }
+            }
+            if (was) {
+                drivingChanged(chatId);
+            }
+        };
+    }
+
+    /** Whether the agent of chat {@code chatId} is in a tool call on its tab now. */
+    public synchronized boolean driving(String chatId) {
+        return driving.containsKey(chatId);
+    }
+
+    /** The user took over chat {@code chatId}'s tab: its tool calls under way are cancelled. False when none ran. */
+    public boolean stopDriving(String chatId) {
+        List<Runnable> calls;
+        synchronized (this) {
+            List<Runnable> now = driving.get(chatId);
+            calls = now == null ? List.of() : List.copyOf(now);
+        }
+        for (Runnable stop : calls) {
+            stop.run();
+        }
+        return !calls.isEmpty();
+    }
+
+    /**
+     * {@code listener} hears the id of each chat whose agent starts or stops driving its tab, on the caller's thread,
+     * until the returned stop runs.
+     */
+    public Runnable onDriving(Consumer<String> listener) {
+        drivingListeners.add(listener);
+        return () -> drivingListeners.remove(listener);
+    }
+
+    /** How many listeners hear the driving (tests). */
+    int drivingListenerCount() {
+        return drivingListeners.size();
+    }
+
+    private void drivingChanged(String chatId) {
+        for (Consumer<String> l : drivingListeners) {
+            try {
+                l.accept(chatId);
+            } catch (RuntimeException e) {
+                LOG.log(Level.WARNING, "ADE browser: a driving listener failed", e);
+            }
+        }
+    }
+
+    /**
+     * The user opened {@code url} in chat {@code chatId}'s tab from the address row: its site may be opened in that
+     * tab from now on, by the agent as well (docs/ade-browser.md, "Which sites the agent may open"), and its host is no
+     * longer denied. Kept until the chat's tab closes. Any thread; never waits for a start.
+     */
+    public void openedByUser(String chatId, String url) {
+        String site = site(url);
+        if (site != null) {
+            Sites s = sites(chatId);
+            s.opened.add(site);
+            String host = SiteRule.hostOf(url);
+            if (host != null) {
+                s.denied.remove(host);
+            }
+        }
+    }
+
+    /** Whether the user opened {@code url}'s site in chat {@code chatId}'s tab ({@link #openedByUser}). Any thread. */
+    public boolean userOpened(String chatId, String url) {
+        String site = site(url);
+        Sites s = sites.get(chatId);
+        return site != null && s != null && s.opened.contains(site);
+    }
+
+    /**
+     * The user answered a site card in chat {@code chatId}: {@code host} is allowed for the chat until its tab closes
+     * ({@code forChat}), or once, for the page the agent opens now. Any thread.
+     */
+    void allowSite(String chatId, String host, boolean forChat) {
+        Sites s = sites(chatId);
+        s.denied.remove(host);
+        if (forChat) {
+            s.allowed.add(host);
+        } else {
+            s.once = host;
+        }
+    }
+
+    /** The user denied {@code host} in chat {@code chatId}: its pages do not load in the chat's tab. Any thread. */
+    void denySite(String chatId, String host) {
+        Sites s = sites(chatId);
+        s.allowed.remove(host);
+        s.denied.add(host);
+        if (host.equals(s.once)) {
+            s.once = null;
+        }
+    }
+
+    /** Ends chat {@code chatId}'s Allow once: the agent opens another page. Any thread. */
+    void endOnce(String chatId) {
+        Sites s = sites.get(chatId);
+        if (s != null) {
+            s.once = null;
+        }
+    }
+
+    /** Whether the user allowed {@code host} in chat {@code chatId}, for the chat or once. Any thread. */
+    boolean siteAllowed(String chatId, String host) {
+        Sites s = sites.get(chatId);
+        return s != null && (s.allowed.contains(host) || host.equals(s.once));
+    }
+
+    /** Whether the user denied {@code host} in chat {@code chatId}. Any thread. */
+    boolean siteDenied(String chatId, String host) {
+        Sites s = sites.get(chatId);
+        return s != null && s.denied.contains(host);
+    }
+
+    /** {@code url}'s scheme, host and port ({@code https://example.com:443}) for http and https; else null. */
+    static @Nullable String site(String url) {
+        try {
+            URI u = new URI(url.strip());
+            String scheme = u.getScheme() == null ? "" : u.getScheme().toLowerCase(Locale.ROOT);
+            String host = u.getHost();
+            if (host == null || !(scheme.equals("http") || scheme.equals("https"))) {
+                return null;
+            }
+            int port = u.getPort() >= 0 ? u.getPort() : scheme.equals("https") ? 443 : 80;
+            return scheme + "://" + host.toLowerCase(Locale.ROOT) + ":" + port;
+        } catch (java.net.URISyntaxException e) {
+            return null;
+        }
+    }
+
     /** Closes chat {@code chatId}'s tab, off the caller's thread. */
     void close(String chatId) {
         // On the worker, never the caller's thread: a start in progress holds the lock for seconds (the FX thread
@@ -202,6 +389,7 @@ public final class ChatBrowsers {
             BrowserTab t;
             synchronized (this) {
                 t = tabs.remove(chatId);
+                sites.remove(chatId);
             }
             if (t != null) {
                 t.close();

@@ -11,6 +11,7 @@ import javafx.scene.Node;
 import javafx.scene.control.Button;
 import javafx.scene.control.ButtonBar;
 import javafx.scene.control.ButtonType;
+import javafx.scene.control.CheckBox;
 import javafx.scene.control.ComboBox;
 import javafx.scene.control.Dialog;
 import javafx.scene.control.Label;
@@ -26,7 +27,7 @@ import javafx.stage.Window;
 import javafx.util.StringConverter;
 
 import com.editora.agent.AcpAgentRegistry;
-import com.editora.config.PathDisplay;
+import com.editora.base.PathDisplay;
 import com.editora.editor.ControlNames;
 import com.editora.editor.UiZoom;
 import org.jspecify.annotations.Nullable;
@@ -43,12 +44,14 @@ import static com.editora.i18n.Messages.tr;
  * <p>The Project combo lists the IDE's projects by name in the sessions sidebar's order, then the other folders the
  * catalog knows, then no project; Other folder… picks one more (docs/ade-projects.md, section 3). It shows the name;
  * its tooltip and accessible text say the path. Started from a sidebar heading, the dialog opens on that heading's
- * project with the focus in First prompt.
+ * project with the focus in First prompt; with nothing selected, on the window's project, else the IDE's active one,
+ * else the one used last ({@link Places#fallback}).
  *
  * <p>The worktree row ({@link AdeWorktreeChoice}) shows only for a folder in a Git repository, set as the project's
  * last session chose, on for a project with none (decision 3 of docs/ade-plan.md): the chat then works on a branch
  * {@code agent/<name>} of its own, cut from the base (docs/ade-worktrees.md). The name comes from the first prompt
- * unless one is typed; the base is the branch the project has checked out unless one is typed.
+ * unless one is typed, and the row says it before Start; the base is the branch the project has checked out unless
+ * another is picked or typed.
  *
  * <p>The Model and Mode rows offer what the agent offered when it last ran in the ADE (an agent's lists are known only
  * after {@code session/new}; the Claude Code CLI's modes before it ever ran), after the agent's own default; each is
@@ -70,7 +73,57 @@ final class AdeNewSessionDialog {
             String branchName,
             String baseBranch,
             @Nullable String model,
-            @Nullable String mode) {
+            @Nullable String mode,
+            List<Path> extraFolders,
+            @Nullable String forkFrom) {
+
+        Request {
+            extraFolders = List.copyOf(extraFolders);
+        }
+
+        /** A chat with {@code extraFolders} (G16) that starts fresh, its agent's conversation empty. */
+        Request(
+                @Nullable Path folder,
+                AcpAgentRegistry.AgentDef agent,
+                String prompt,
+                boolean worktree,
+                String branchName,
+                String baseBranch,
+                @Nullable String model,
+                @Nullable String mode,
+                List<Path> extraFolders) {
+            this(folder, agent, prompt, worktree, branchName, baseBranch, model, mode, extraFolders, null);
+        }
+
+        /**
+         * A chat with no extra folders; {@code forkFrom}, when set, is the agent session whose conversation a side
+         * session starts with (G6, the Claude Code CLI only).
+         */
+        Request(
+                @Nullable Path folder,
+                AcpAgentRegistry.AgentDef agent,
+                String prompt,
+                boolean worktree,
+                String branchName,
+                String baseBranch,
+                @Nullable String model,
+                @Nullable String mode,
+                @Nullable String forkFrom) {
+            this(folder, agent, prompt, worktree, branchName, baseBranch, model, mode, List.of(), forkFrom);
+        }
+
+        /** A chat with no extra folders that starts fresh. */
+        Request(
+                @Nullable Path folder,
+                AcpAgentRegistry.AgentDef agent,
+                String prompt,
+                boolean worktree,
+                String branchName,
+                String baseBranch,
+                @Nullable String model,
+                @Nullable String mode) {
+            this(folder, agent, prompt, worktree, branchName, baseBranch, model, mode, List.of(), null);
+        }
 
         /** A chat that starts in the agent's own model and mode. */
         Request(
@@ -152,6 +205,26 @@ final class AdeNewSessionDialog {
             return new Places(choices, choices.getFirst(), false);
         }
 
+        /**
+         * The entry to preselect when neither a sidebar row nor a shown session names one: the first of
+         * {@code preferred} the combo lists (the window's project, the IDE's active project, the project used last),
+         * else the first IDE project, else the first entry. The first project of the list was chosen when the IDE's
+         * active one was another (ADE UI/UX review 2026-12-11, V6). Pure.
+         */
+        static Choice fallback(List<Choice> choices, List<@Nullable Path> preferred) {
+            for (Path p : preferred) {
+                if (p == null) {
+                    continue;
+                }
+                for (Choice c : choices) {
+                    if (c.folder() != null && c.is(p)) {
+                        return c;
+                    }
+                }
+            }
+            return choices.stream().filter(Choice::project).findFirst().orElse(choices.getFirst());
+        }
+
         /** The folders offered, the chosen one first: what the dialog's test seam is given. */
         List<Path> folders() {
             List<Path> out = new ArrayList<>();
@@ -183,6 +256,25 @@ final class AdeNewSessionDialog {
         static final Offer NONE = new Offer(List.of(), null, List.of(), null);
     }
 
+    /**
+     * New Side Session's parent (docs/ade-side-sessions.md, "Starting a side session"): its title, said over the
+     * fields, and its worktree (null: none), whose uncommitted work stays there: the dialog says so when it has any.
+     */
+    record Side(
+            String parentTitle,
+            @Nullable Path parentTree,
+            @Nullable String forkFrom) {
+
+        /** A parent whose conversation a side session cannot start with. */
+        Side(String parentTitle, @Nullable Path parentTree) {
+            this(parentTitle, parentTree, null);
+        }
+    }
+
+    /** How many files are uncommitted in a parent's worktree, read off the FX thread (-1: not known). */
+    static volatile java.util.function.Function<Path, Integer> uncommitted =
+            dir -> AdeWorktrees.changedFiles(AdeWorktrees.SYSTEM, dir);
+
     private AdeNewSessionDialog() {}
 
     /**
@@ -198,11 +290,44 @@ final class AdeNewSessionDialog {
             java.util.function.Function<Path, AdeWorktreeChoice.Remembered> remembered,
             java.util.function.Function<AcpAgentRegistry.AgentDef, Offer> offers,
             AdeFirstRun ai) {
+        return ask(owner, places, agent, remembered, offers, ai, null);
+    }
+
+    /**
+     * {@link #ask(Window, Places, AcpAgentRegistry.AgentDef, java.util.function.Function, java.util.function.Function,
+     * AdeFirstRun)} as New Side Session when {@code side} is set: its title, the parent named over the fields, and the
+     * project fixed as the parent's.
+     */
+    static Optional<Request> ask(
+            @Nullable Window owner,
+            Places places,
+            AcpAgentRegistry.AgentDef agent,
+            java.util.function.Function<Path, AdeWorktreeChoice.Remembered> remembered,
+            java.util.function.Function<AcpAgentRegistry.AgentDef, Offer> offers,
+            AdeFirstRun ai,
+            @Nullable Side side) {
+        return ask(owner, places, agent, remembered, offers, ai, side, "");
+    }
+
+    /**
+     * {@link #ask(Window, Places, AcpAgentRegistry.AgentDef, java.util.function.Function, java.util.function.Function,
+     * AdeFirstRun, Side)} with First prompt holding {@code draft}: the start screen's More options… carries what was
+     * typed there into the dialog (P5).
+     */
+    static Optional<Request> ask(
+            @Nullable Window owner,
+            Places places,
+            AcpAgentRegistry.AgentDef agent,
+            java.util.function.Function<Path, AdeWorktreeChoice.Remembered> remembered,
+            java.util.function.Function<AcpAgentRegistry.AgentDef, Offer> offers,
+            AdeFirstRun ai,
+            @Nullable Side side,
+            String draft) {
         Dialog<Request> dialog = Dialogs.styled(new Dialog<>());
         if (owner != null) {
             dialog.initOwner(owner);
         }
-        dialog.setTitle(tr("ade.newSession.title"));
+        dialog.setTitle(tr(side == null ? "ade.newSession.title" : "ade.newSideSession.title"));
         dialog.setHeaderText(null);
         ButtonType start = new ButtonType(tr("ade.newSession.start"), ButtonBar.ButtonData.OK_DONE);
         dialog.getDialogPane().getButtonTypes().addAll(start, Dialogs.cancel());
@@ -212,7 +337,13 @@ final class AdeNewSessionDialog {
                 remembered,
                 offers,
                 () -> dialog.getDialogPane().getScene().getWindow());
-        dialog.getDialogPane().setContent(withAiCard(form.grid, ai));
+        if (side != null) {
+            form.side(side);
+        }
+        if (!draft.isBlank()) {
+            form.prompt.setText(draft);
+        }
+        dialog.getDialogPane().setContent(withAiCard(form.content(), ai));
         // DIALOG_SHOWN comes before the window is on screen, and the show then gives the keyboard to Start: ask once
         // it is there (re-check 2026-12-11, F6).
         dialog.setOnShown(e ->
@@ -242,7 +373,7 @@ final class AdeNewSessionDialog {
      */
     static Node withAiCard(Node fields, AdeFirstRun ai) {
         javafx.scene.layout.VBox box = new javafx.scene.layout.VBox(fields);
-        javafx.scene.layout.Region card = ai.card(() -> {
+        javafx.scene.layout.Region card = ai.card(false, toolsOn -> {
             box.getChildren().removeIf(n -> n != fields);
             javafx.scene.@Nullable Scene scene = box.getScene();
             if (scene != null && scene.getWindow() != null) {
@@ -280,6 +411,27 @@ final class AdeNewSessionDialog {
         final Label notAFolder = new Label();
         /** Where the chat runs: the worktree switch, its name and base; hidden for a folder with no Git. */
         final AdeWorktreeChoice tree;
+
+        /** More folders the agent works in (G16): Claude Code CLI only, each passed as {@code --add-dir}. */
+        final List<Path> extraFolders = new ArrayList<>();
+        /** The extra folders, named; or why the agent takes none. */
+        final Label extraText = new Label();
+        /** Adds an extra folder: a directory chooser. */
+        final Button addExtra = new Button(tr("ade.newSession.addFolder"));
+        /** Takes the extra folders away. */
+        final Button clearExtra = new Button(tr("ade.newSession.clearFolders"));
+
+        /** New Side Session: whose side session it is, over the fields; hidden in New session. */
+        final Label sideOf = new Label();
+        /** New Side Session: the parent's uncommitted work stays in its worktree, said when it has any. */
+        final Label sideUncommitted = new Label();
+        /**
+         * New Side Session (G6): Start with this session's conversation, off by default; shown for a Claude Code parent
+         * only, and off while another agent is picked.
+         */
+        final CheckBox fork = new CheckBox(tr("ade.newSideSession.fork"));
+        /** The parent's agent session the fork copies, or null when it cannot be forked. */
+        private @Nullable String forkFrom;
 
         /** Start, as Enter in First prompt runs it: the dialog's Start button. */
         Runnable onStart = () -> {};
@@ -392,7 +544,35 @@ final class AdeNewSessionDialog {
             offer(agent);
             agents.valueProperty().addListener((o, was, now) -> offer(now == null ? agent : now));
 
+            extraText.setWrapText(true);
+            extraText.setMinWidth(0);
+            extraText.setMaxWidth(Double.MAX_VALUE);
+            extraText.getStyleClass().add("ade-placeholder");
+            extraText.setFocusTraversable(true);
+            extraText.setAccessibleRole(javafx.scene.AccessibleRole.TEXT);
+            addExtra.setMinWidth(Region.USE_PREF_SIZE);
+            clearExtra.setMinWidth(Region.USE_PREF_SIZE);
+            addExtra.setAccessibleText(tr("ade.newSession.addFolderTip"));
+            ControlNames.tip(addExtra, tr("ade.newSession.addFolderTip"));
+            addExtra.setOnAction(e -> {
+                javafx.scene.Scene scene = grid.getScene();
+                Window w = scene == null ? null : scene.getWindow();
+                File f = w == null ? null : chooseFolder.apply(w);
+                if (f != null) {
+                    addExtraFolder(f.toPath());
+                }
+            });
+            clearExtra.setOnAction(e -> {
+                extraFolders.clear();
+                showExtra();
+            });
+            agents.valueProperty().addListener((o, was, now) -> showExtra());
+            showExtra();
+
+            // Says what Enter does: a multi-line prompt started at its first line (ADE UI/UX review 2026-12-11, W18).
             prompt.setPromptText(tr("ade.newSession.promptHint"));
+            prompt.setAccessibleHelp(tr("ade.newSession.promptHint"));
+            prompt.textProperty().addListener((o, was, now) -> tree.task(now)); // the branch's name follows it (W11)
             prompt.setPrefRowCount(4);
             prompt.setWrapText(true);
             prompt.setAccessibleText(tr("ade.newSession.prompt"));
@@ -453,7 +633,12 @@ final class AdeNewSessionDialog {
             grid.addRow(5, label(tr("ade.newSession.model"), models), models);
             grid.addRow(6, label(tr("ade.newSession.mode"), modes), modes);
             grid.add(choicesHint, 1, 7);
-            grid.addRow(8, label(tr("ade.newSession.prompt"), prompt), prompt);
+            HBox extraRow = UiZoom.spacing(new HBox(extraText, addExtra, clearExtra), 6);
+            extraRow.setAlignment(javafx.geometry.Pos.CENTER_LEFT);
+            HBox.setHgrow(extraText, Priority.ALWAYS);
+            grid.addRow(8, label(tr("ade.newSession.extraFolders"), addExtra), extraRow);
+            GridPane.setHgrow(extraRow, Priority.ALWAYS);
+            grid.addRow(9, label(tr("ade.newSession.prompt"), prompt), prompt);
             GridPane.setHgrow(folderRow, Priority.ALWAYS);
             GridPane.setHgrow(agents, Priority.ALWAYS);
             GridPane.setHgrow(models, Priority.ALWAYS);
@@ -487,6 +672,69 @@ final class AdeNewSessionDialog {
                 frame = w.getHeight() - scene.getHeight(); // the window's own decorations, read while it is settled
             }
             w.setHeight(Math.ceil(scene.getRoot().prefHeight(scene.getWidth()) + frame));
+        }
+
+        /**
+         * Makes this New Side Session for {@code side}: the parent named over the fields, the project fixed as the
+         * parent's (a side session stays in its parent's project), and a word on the parent's uncommitted work, read
+         * off the FX thread, when it has any.
+         */
+        void side(Side side) {
+            folder.setDisable(true);
+            browse.setDisable(true);
+            sideOf.setText(tr("ade.newSideSession.of", side.parentTitle()));
+            sideOf.getStyleClass().add("ade-new-side-of");
+            sideOf.setWrapText(true);
+            sideUncommitted.getStyleClass().add("ade-placeholder");
+            sideUncommitted.setWrapText(true);
+            sideUncommitted.setVisible(false);
+            sideUncommitted.managedProperty().bind(sideUncommitted.visibleProperty());
+            sideUncommitted.visibleProperty().addListener((o, was, now) -> refit());
+            forkFrom = side.forkFrom();
+            fork.setId("ade-new-side-fork");
+            fork.setSelected(false); // the brief alone, as before, unless asked (G6)
+            fork.setWrapText(true);
+            fork.setVisible(forkFrom != null);
+            fork.managedProperty().bind(fork.visibleProperty());
+            ControlNames.tip(fork, tr("ade.newSideSession.fork.tip"));
+            fork.setAccessibleHelp(tr("ade.newSideSession.fork.tip"));
+            Runnable forkable = () -> {
+                AcpAgentRegistry.AgentDef picked = agents.getValue() == null ? agent : agents.getValue();
+                boolean can = picked.claudeCli();
+                fork.setDisable(!can); // the fork copies the Claude Code CLI's own conversation
+                if (!can) {
+                    fork.setSelected(false);
+                }
+            };
+            agents.valueProperty().addListener((o, was, now) -> forkable.run());
+            forkable.run();
+            Path tree = side.parentTree();
+            if (tree != null) {
+                java.util.function.Function<Path, Integer> count = uncommitted;
+                java.util.concurrent.CompletableFuture.supplyAsync(
+                                () -> count.apply(tree), com.editora.process.BlockingTasks.named("ade-side-dirty"))
+                        .exceptionally(failure -> -1)
+                        .thenAccept(n -> javafx.application.Platform.runLater(() -> {
+                            if (n != null && n > 0) {
+                                sideUncommitted.setText(tr("ade.newSideSession.uncommitted", n));
+                                sideUncommitted.setVisible(true);
+                            }
+                        }));
+            }
+            sided = true;
+        }
+
+        private boolean sided;
+
+        /** What the dialog shows: the fields, under the parent's name in New Side Session. */
+        Node content() {
+            if (!sided) {
+                return grid;
+            }
+            javafx.scene.layout.VBox box = new javafx.scene.layout.VBox(sideOf, sideUncommitted, grid, fork);
+            UiZoom.spacing(box, 6);
+            UiZoom.padding(box, 4, 0, 0, 0);
+            return box;
         }
 
         /** Where the focus starts: First prompt when the dialog was opened from a project's heading, else Project. */
@@ -581,27 +829,378 @@ final class AdeNewSessionDialog {
             };
         }
 
+        /**
+         * Adds {@code folder} to the extra folders (once, absolute); not the session's own. Trust is asked as the agent
+         * starts, as for its own folder.
+         */
+        void addExtraFolder(Path folder) {
+            Path f = folder.toAbsolutePath().normalize();
+            if (!extraFolders.contains(f)) {
+                extraFolders.add(f);
+            }
+            showExtra();
+        }
+
+        /** Names the extra folders, or says why the chosen agent takes none (greyed then). */
+        private void showExtra() {
+            AcpAgentRegistry.AgentDef def = agents.getValue() == null ? agent : agents.getValue();
+            String why = AdeSessionFolders.whyNot(def);
+            addExtra.setDisable(why != null);
+            clearExtra.setDisable(why != null || extraFolders.isEmpty());
+            String text = why != null
+                    ? why
+                    : extraFolders.isEmpty()
+                            ? tr("ade.newSession.noExtraFolders")
+                            : String.join(
+                                    ", ",
+                                    extraFolders.stream()
+                                            .map(p -> PathDisplay.collapseHome(p.toString()))
+                                            .toList());
+            extraText.setText(text);
+            extraText.setAccessibleText(tr("ade.newSession.extraFoldersNamed", text));
+            ControlNames.tip(extraText, text);
+        }
+
         /** What the fields ask for: a worktree only for a folder in a Git repository, with the switch on. */
         Request request() {
             AcpAgentRegistry.AgentDef def = agents.getValue() == null ? agent : agents.getValue();
             Choice c = folder.getValue();
             Path picked = pickedFolder(c);
             boolean git = picked != null && (picked.equals(checked) ? checkedAs.git() : AdeWorktrees.inGitRepo(picked));
-            return new Request(
+            return requestFor(
                     picked,
+                    git,
                     def,
-                    prompt.getText().strip(),
-                    tree.wanted(picked, git),
+                    prompt.getText(),
+                    tree.worktree.isSelected(),
                     tree.branchName(),
                     tree.baseBranch(),
                     chosen(models),
-                    chosen(modes));
+                    chosen(modes),
+                    extraFolders,
+                    fork.isVisible() && fork.isSelected() && !fork.isDisabled() ? forkFrom : null);
         }
 
         /** The box's choice, or null for the agent's default. */
         private static @Nullable String chosen(ComboBox<AdeAgentChoices.Option> box) {
             AdeAgentChoices.Option o = box.getValue();
             return o == null || o.id().isEmpty() ? null : o.id();
+        }
+    }
+
+    /**
+     * The request a start makes, whoever asks: the dialog's {@link Form} and the start screen's {@link StartModel}
+     * (P5) both make theirs here. {@code folder} null: no project (a private folder). A worktree only for a folder in
+     * a Git repository ({@code git}) with the switch on ({@code worktreeOn}); the extra folders only for an agent that
+     * takes them. Pure.
+     */
+    static Request requestFor(
+            @Nullable Path folder,
+            boolean git,
+            AcpAgentRegistry.AgentDef agent,
+            String prompt,
+            boolean worktreeOn,
+            String branchName,
+            String baseBranch,
+            @Nullable String model,
+            @Nullable String mode,
+            List<Path> extraFolders,
+            @Nullable String forkFrom) {
+        return new Request(
+                folder,
+                agent,
+                prompt.strip(),
+                folder != null && git && worktreeOn,
+                branchName.strip(),
+                baseBranch.strip(),
+                model,
+                mode,
+                AdeSessionFolders.whyNot(agent) == null ? extraFolders : List.of(),
+                forkFrom);
+    }
+
+    /**
+     * What a new session will be, apart from any control that shows it (P5 of docs/ade-redesign-proposals-2026-12-12.md):
+     * the project chosen of the {@link Places} offered and what its check found (there, in a Git repository), whether
+     * it gets a worktree and the base it is cut from (as the project's sessions left them, {@link
+     * AdeWorktreeChoice#remembered}), the branch name (blank: from the first prompt), the agent and the model and mode
+     * it starts in (as {@link Offer} has them). The start screen's chips show one and set it; {@link #request} makes the
+     * same {@link Request} the dialog's Start makes ({@link #requestFor}), so a start goes the one way whichever asked.
+     * The folder is checked and the branches read off the FX thread, as in the dialog; {@link #onChange} hears each
+     * change, the late answers too. FX thread.
+     */
+    static final class StartModel {
+        private final java.util.function.Function<Path, AdeWorktreeChoice.Remembered> remembered;
+        private final java.util.function.Function<AcpAgentRegistry.AgentDef, Offer> offers;
+        private Places places;
+        private Choice chosen;
+        /** What the check of {@link #chosen}'s folder found; null while not known (or no folder). */
+        private @Nullable FolderCheck checked;
+        /** The folder checks asked so far; a late answer for an earlier one is dropped. */
+        private int checks;
+
+        private boolean worktree = true;
+        private String base = "";
+        private String branchName = "";
+        private AcpAgentRegistry.AgentDef agent;
+        private Offer offer = Offer.NONE;
+        private @Nullable String model;
+        private @Nullable String mode;
+        private AdeWorktreeChoice.Branches branches = AdeWorktreeChoice.Branches.NONE;
+        private int reads;
+        private Runnable changed = () -> {};
+
+        StartModel(
+                Places places,
+                AcpAgentRegistry.AgentDef agent,
+                java.util.function.Function<Path, AdeWorktreeChoice.Remembered> remembered,
+                java.util.function.Function<AcpAgentRegistry.AgentDef, Offer> offers) {
+            this.remembered = remembered;
+            this.offers = offers;
+            this.places = places;
+            this.chosen = places.chosen();
+            this.agent = agent;
+            offerFor(agent);
+            check();
+        }
+
+        /** {@code then} runs after each change, a late check or branch read included. */
+        void onChange(Runnable then) {
+            this.changed = then;
+        }
+
+        /** Offers {@code next} instead, its chosen entry chosen. */
+        void places(Places next) {
+            this.places = next;
+            choose(next.chosen());
+        }
+
+        /** Offers {@code next}, keeping the entry chosen when it lists it (a new listing, not a new start). */
+        void refresh(Places next) {
+            Choice keep = next.choices().stream()
+                    .filter(c -> c.equals(chosen) || (c.folder() != null && c.is(chosen.folder())))
+                    .findFirst()
+                    .orElse(null);
+            this.places = keep == null ? next : new Places(next.choices(), keep, next.toPrompt());
+            if (keep == null) {
+                choose(next.chosen());
+            } else {
+                chosen = keep;
+                changed.run();
+            }
+        }
+
+        /** Chooses {@code c}: its folder is checked, and the worktree set as its sessions left it. */
+        void choose(Choice c) {
+            boolean same = c.equals(chosen) && (checked != null || c.folder() == null);
+            chosen = c;
+            if (!same) {
+                check();
+            }
+            changed.run();
+        }
+
+        /** Chooses {@code folder}: the entry listing it, else a new folder entry before No project. */
+        void pick(Path folder) {
+            for (Choice c : places.choices()) {
+                if (c.is(folder)) {
+                    choose(c);
+                    return;
+                }
+            }
+            Choice added = Choice.folder(folder);
+            List<Choice> all = new ArrayList<>(places.choices());
+            all.add(Math.max(0, all.size() - 1), added);
+            places = new Places(all, added, places.toPrompt());
+            choose(added);
+        }
+
+        /** Checks the chosen folder: at once when the disk answers within {@link #QUICK_CHECK_MILLIS}, else later. */
+        private void check() {
+            Path f = chosen.folder();
+            int asked = ++checks;
+            checked = null;
+            branches = AdeWorktreeChoice.Branches.NONE;
+            if (f == null) {
+                return;
+            }
+            Choice c = chosen;
+            FolderCheck quick = checkSoon(f, late -> {
+                if (asked == checks && c.equals(chosen)) {
+                    checked(f, late);
+                    changed.run();
+                }
+            });
+            if (quick != null) {
+                checked(f, quick);
+            }
+        }
+
+        private void checked(Path f, FolderCheck found) {
+            checked = found;
+            if (found.git()) {
+                AdeWorktreeChoice.Remembered last = remembered.apply(f);
+                worktree = last.worktree();
+                base = last.base() == null ? "" : last.base();
+                readBranches(f);
+            }
+        }
+
+        /** Reads {@code at}'s branches off the FX thread; a read for a folder no longer chosen is dropped. */
+        private void readBranches(Path at) {
+            int asked = ++reads;
+            java.util.function.Function<Path, AdeWorktreeChoice.Branches> how = AdeWorktreeChoice.readBranches;
+            java.util.concurrent.CompletableFuture.supplyAsync(
+                            () -> how.apply(at), com.editora.process.BlockingTasks.named("ade-start-branches"))
+                    .exceptionally(failure -> AdeWorktreeChoice.Branches.NONE)
+                    .thenAccept(found -> javafx.application.Platform.runLater(() -> {
+                        if (asked == reads && chosen.is(at)) {
+                            branches = found == null ? AdeWorktreeChoice.Branches.NONE : found;
+                            changed.run();
+                        }
+                    }));
+        }
+
+        /** The agent the session talks to: its models and modes as it last offered them, as it last started. */
+        void agent(AcpAgentRegistry.AgentDef next) {
+            agent = next;
+            offerFor(next);
+            changed.run();
+        }
+
+        private void offerFor(AcpAgentRegistry.AgentDef def) {
+            offer = offers.apply(def);
+            // As the dialog's rows: the agent's last start choice, kept by its id even when no longer listed, so the
+            // session's start can say it is gone.
+            String m = offer.model();
+            String d = offer.mode();
+            model = m == null || m.isEmpty() ? null : m;
+            mode = d == null || d.isEmpty() ? null : d;
+        }
+
+        void worktree(boolean on) {
+            worktree = on;
+            changed.run();
+        }
+
+        /** The base the worktree is cut from ("": the branch checked out). */
+        void base(String next) {
+            base = next.strip();
+            changed.run();
+        }
+
+        /** The branch name after the prefix ("": from the first prompt). */
+        void branchName(String next) {
+            branchName = next.strip();
+            changed.run();
+        }
+
+        /** The model the session starts with; null or "" for the agent's default. */
+        void model(@Nullable String next) {
+            model = next == null || next.isEmpty() ? null : next;
+            changed.run();
+        }
+
+        /** The mode the session starts in; null or "" for the agent's default. */
+        void mode(@Nullable String next) {
+            mode = next == null || next.isEmpty() ? null : next;
+            changed.run();
+        }
+
+        Places places() {
+            return places;
+        }
+
+        Choice chosen() {
+            return chosen;
+        }
+
+        AcpAgentRegistry.AgentDef agent() {
+            return agent;
+        }
+
+        Offer offer() {
+            return offer;
+        }
+
+        @Nullable
+        String model() {
+            return model;
+        }
+
+        @Nullable
+        String mode() {
+            return mode;
+        }
+
+        boolean worktree() {
+            return worktree;
+        }
+
+        String base() {
+            return base;
+        }
+
+        String branchName() {
+            return branchName;
+        }
+
+        AdeWorktreeChoice.Branches branches() {
+            return branches;
+        }
+
+        /** Whether the chosen folder is in a Git repository, as its check found (false while not known). */
+        boolean git() {
+            FolderCheck c = checked;
+            return c != null && c.folder() && c.git();
+        }
+
+        /** The chosen folder's check has answered (or it has none: no project). */
+        boolean checked() {
+            return checked != null || chosen.folder() == null;
+        }
+
+        /** Why nothing can start in the chosen folder now (it is not there any more, L5); null when it can. */
+        @Nullable
+        String blocked() {
+            FolderCheck c = checked;
+            Path f = chosen.folder();
+            return f != null && c != null && !c.folder()
+                    ? tr("ade.newSession.folderGone", PathDisplay.collapseHome(f.toString()))
+                    : null;
+        }
+
+        /**
+         * The request for a session sent {@code prompt}: the same the dialog's Start makes. A folder whose check has
+         * not answered is read now, as the dialog's Start reads it.
+         */
+        Request request(String prompt) {
+            Path f = chosen.folder();
+            FolderCheck c = checked;
+            Path picked = f == null ? null : c != null ? (c.folder() ? f : null) : folderOf(f.toString());
+            boolean git = picked != null && (c != null ? c.git() : AdeWorktrees.inGitRepo(picked));
+            return requestFor(picked, git, agent, prompt, worktree, branchName, base, model, mode, List.of(), null);
+        }
+    }
+
+    /**
+     * The project folder of the session used last: the newest by its last activity, archived or not, with a project
+     * folder; null when there is none. What the dialog falls back to after the IDE's active project (V6). Pure.
+     */
+    static @Nullable Path recentFolder(List<com.editora.session.SessionRecord> records) {
+        com.editora.session.SessionRecord newest = null;
+        for (com.editora.session.SessionRecord r : records) {
+            if (!r.projectFolder().isBlank() && (newest == null || r.updatedAt() > newest.updatedAt())) {
+                newest = r;
+            }
+        }
+        if (newest == null) {
+            return null;
+        }
+        try {
+            return Path.of(newest.projectFolder());
+        } catch (RuntimeException e) {
+            return null;
         }
     }
 

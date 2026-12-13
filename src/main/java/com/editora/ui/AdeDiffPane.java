@@ -45,6 +45,7 @@ import com.editora.command.CommandRegistry;
 import com.editora.command.KeyDispatcher;
 import com.editora.config.ReviewThread;
 import com.editora.editops.LineEndings;
+import com.editora.editor.ControlNames;
 import com.editora.editor.UiZoom;
 import com.editora.git.GitChanges;
 import com.editora.git.GitService;
@@ -121,6 +122,37 @@ final class AdeDiffPane implements AdePane, TranscriptView {
         default boolean send(String prompt) {
             return false;
         }
+
+        /**
+         * What the panes of this window keep about the chats they show, shared by the Diff pane and review mode (P8): a
+         * comment sent or a file marked in one is so in the other. Asked once, as a pane is made; a new one by default.
+         */
+        default Memory memory() {
+            return new Memory();
+        }
+
+        /** Opens review mode on the chat shown (P8): the Diff pane's Open review. Nothing by default. */
+        default void openReview() {}
+
+        /**
+         * Adds a review comment of yours, {@code body}, on line {@code line} (1-based) of {@code file}, to the IDE's
+         * review threads of the repository that holds {@code folder} (P8, review mode's line comments). {@code done}
+         * gets null once it is stored, else why not; on the FX thread.
+         */
+        default void addComment(Path folder, Path file, int line, String body, Consumer<@Nullable String> done) {
+            done.accept(tr("ade.review.comment.noStore"));
+        }
+    }
+
+    /**
+     * What the Diff pane and review mode of one window keep about the chats they show (P8): the branch hunks folded as
+     * kept, the reviewed marks each chat's record seeded, and the review comments sent, by id with the
+     * {@code updatedAt} they were sent at. One per window, so the two agree. FX thread.
+     */
+    static final class Memory {
+        final Map<String, Set<String>> keptBranch = new HashMap<>();
+        final Map<String, Map<String, String>> reviewed = new HashMap<>();
+        final Map<String, Long> sent = new HashMap<>();
     }
 
     /** Command ids of the pane's actions; titles are {@code command.<id>}. Each acts on the pane while it shows. */
@@ -133,6 +165,18 @@ final class AdeDiffPane implements AdePane, TranscriptView {
     static final String REFRESH = "ade.diff.refresh";
     static final String MARK_REVIEWED = "ade.diff.markReviewed";
     static final String SEND_COMMENTS = "ade.diff.sendComments";
+    /**
+     * Keeps every file's changes listed (ADE UI/UX review 2026-12-11, W23): each agent file's hunks taken into what
+     * you reviewed, each branch hunk folded as kept.
+     */
+    static final String KEEP_ALL = "ade.diff.keepAll";
+    /** Marks every file listed as reviewed (P8: review mode's Mark all reviewed). */
+    static final String MARK_ALL_REVIEWED = "ade.diff.markAllReviewed";
+    /** Comments on the selected hunk's first changed line (P8: review mode's line comments; C in its list). */
+    static final String COMMENT = "ade.diff.comment";
+
+    /** The row buttons' tooltips, by their text key, shared by every row (FX thread). */
+    private final Map<String, javafx.scene.control.Tooltip> keyTips = new HashMap<>();
 
     /** Where the pane reads files and works out hunks, off the FX thread. */
     static final String READ_SITE = "AdeDiffPane.read";
@@ -281,23 +325,64 @@ final class AdeDiffPane implements AdePane, TranscriptView {
     private long generation;
     /** How many readings ran (tests: a hidden pane reads nothing). */
     private int readings;
-    /** Git hunks you kept, by chat (record id), by {@link #key}. In memory: a fold, not a Git change. */
-    private final Map<String, Set<String>> keptBranch = new HashMap<>();
+    /**
+     * Git hunks you kept, by chat (record id), by {@link #key}. In memory: a fold, not a Git change. The window's
+     * {@link Memory}, shared with review mode.
+     */
+    private final Map<String, Set<String>> keptBranch;
 
     /** The files marked as reviewed, by chat ({@link #chatKey}): seeded from its record, written back through it. */
-    private final Map<String, Map<String, String>> reviewed = new HashMap<>();
+    private final Map<String, Map<String, String>> reviewed;
 
     /** The review threads sent to an agent from this window, by id, with the {@code updatedAt} they were sent at. */
-    private final Map<String, Long> sent = new HashMap<>();
+    private final Map<String, Long> sent;
 
     /** How many review comments wait to be sent for the chat shown (the Send button's count). */
     private int waitingComments;
 
+    /** {@link #waitingComments}, for review mode's "Send N comments to the agent" (P8). */
+    private final javafx.beans.property.ReadOnlyIntegerWrapper waiting =
+            new javafx.beans.property.ReadOnlyIntegerWrapper(this, "waiting");
+
     /** What the readings of the chat shown kept of its files; a new one for each chat. */
     private Reads reads = new Reads();
 
+    /**
+     * Whether this is review mode's pane (P8): wide, with line numbers, line comments (a double-click on a line, C on a
+     * hunk) and the open review threads shown under their lines. The Diff pane is not: it stays the quick glance.
+     */
+    private final boolean wide;
+
+    /** The open review threads on the chat's files, by file, for the lines they sit under (wide only). */
+    private Map<Path, List<ReviewThread>> threadsByFile = Map.of();
+
+    /** Where a comment is being written (wide only): the file and its 1-based line; null for none. */
+    private @Nullable Path commentFile;
+
+    private int commentLine;
+    /** The comment being written: one field, moved under its line by the cell that shows that line. */
+    private @Nullable VBox commentEditor;
+
+    private javafx.scene.control.@Nullable TextArea commentText;
+    private final Label commentWhere = new Label();
+    /** Runs on each of the chat's turns starting or ending (review mode's actions follow). */
+    private Runnable onTurn = () -> {};
+
+    /** The Diff pane's Open review (P8): review mode on the chat shown. Not in review mode's own pane (tests). */
+    private final Button openReview = new Button();
+
     AdeDiffPane(Host host) {
+        this(host, false);
+    }
+
+    /** A pane over {@code host}; {@code wide}: review mode's (P8). */
+    AdeDiffPane(Host host, boolean wide) {
         this.host = host;
+        this.wide = wide;
+        Memory memory = host.memory();
+        this.keptBranch = memory.keptBranch;
+        this.reviewed = memory.reviewed;
+        this.sent = memory.sent;
         bar = new ReviewScopeBar(null, this::pick);
         turnBox.setConverter(new StringConverter<>() {
             @Override
@@ -318,6 +403,7 @@ final class AdeDiffPane implements AdePane, TranscriptView {
         });
         send.getStyleClass().addAll("flat", "small", "ade-diff-send");
         send.setFocusTraversable(false); // S in the list does it
+        send.setMinWidth(Button.USE_PREF_SIZE); // drawn whole: the summary and the turn box give way first
         send.setOnAction(e -> sendComments());
         Button refresh = new Button();
         refresh.setGraphic(Icons.refresh());
@@ -331,6 +417,22 @@ final class AdeDiffPane implements AdePane, TranscriptView {
         // The switch has the top row to itself: at the default pane width it and Send did not fit on one (M6 S4)
         tools = UiZoom.spacing(new HBox(turnBox, summary, gap, send, refresh), 6);
         tools.setAlignment(Pos.CENTER_LEFT);
+        if (!wide) {
+            // The quick glance's way to the whole review (P8, decision D4): review mode on the chat shown.
+            // An icon, named and with a tooltip: as words it cut Send short at the pane's least width.
+            openReview.setGraphic(Icons.maximize());
+            openReview.setMinWidth(Button.USE_PREF_SIZE);
+            openReview.getStyleClass().addAll("flat", "ade-diff-open-review");
+            openReview.setFocusTraversable(false); // Session: Review Changes reaches it, with its chord
+            Icons.name(openReview, tr("ade.diff.openReview"));
+            ControlNames.tip(openReview, tr("ade.diff.openReview.tip"));
+            openReview.setOnAction(e -> host.openReview());
+            tools.getChildren().add(tools.getChildren().indexOf(refresh), openReview);
+        } else {
+            // Review mode says what Send does on its own summary column, in words; the pane's count stays for S.
+            send.setVisible(false);
+            send.setManaged(false);
+        }
         bar.setMinWidth(0);
         turnBox.setMinWidth(0);
         summary.setMinWidth(0);
@@ -347,17 +449,28 @@ final class AdeDiffPane implements AdePane, TranscriptView {
         // Alt+Down / Alt+Up are the list's: most keymaps bind them to Move Line, which the window's key dispatcher
         // would otherwise take before the list sees them.
         list.getProperties().put(KeyDispatcher.CLAIMED_KEYS, CLAIMED_KEYS);
-        RowMenus.install(
-                list,
-                () -> selectedHunk() != null,
+        List<javafx.scene.control.MenuItem> rows = new ArrayList<>(List.of(
                 RowMenus.row(KEEP_HUNK, Icons.check(), this::keepSelected),
                 ListRowCommands.danger(RowMenus.row(UNDO_HUNK, Icons.undo(), this::undoSelected)),
                 RowMenus.row(MARK_REVIEWED, Icons.check(), this::toggleReviewed),
-                RowMenus.row(SEND_COMMENTS, null, this::sendComments),
-                RowMenus.row(OPEN_IN_IDE, Icons.openInTab(), this::openSelected));
+                RowMenus.row(KEEP_ALL, Icons.check(), this::keepAll)));
+        if (wide) {
+            rows.add(RowMenus.row(COMMENT, null, this::commentOnSelected));
+            rows.add(RowMenus.row(MARK_ALL_REVIEWED, Icons.check(), this::markAllReviewed));
+        }
+        rows.add(RowMenus.row(SEND_COMMENTS, null, this::sendComments));
+        rows.add(RowMenus.row(OPEN_IN_IDE, Icons.openInTab(), this::openSelected));
+        RowMenus.install(
+                list,
+                () -> list.getSelectionModel().getSelectedItem() instanceof HunkRow
+                        || list.getSelectionModel().getSelectedItem() instanceof FileRow,
+                rows.toArray(javafx.scene.control.MenuItem[]::new));
         VBox.setVgrow(list, Priority.ALWAYS);
         root = UiZoom.spacing(UiZoom.padding(new VBox(bar, tools, list), 0, 12, 12, 12), 8);
         root.getStyleClass().add("ade-diff-pane");
+        if (wide) {
+            root.getStyleClass().add("ade-diff-wide");
+        }
         settle.setOnFinished(e -> load());
         show(List.of(), tr("ade.diff.noSession"), "");
         showWaiting(0);
@@ -385,6 +498,9 @@ final class AdeDiffPane implements AdePane, TranscriptView {
         registry.register(Command.of(REFRESH, () -> on(shown, AdeDiffPane::load)));
         registry.register(Command.of(MARK_REVIEWED, () -> on(shown, AdeDiffPane::toggleReviewed)));
         registry.register(Command.of(SEND_COMMENTS, () -> on(shown, AdeDiffPane::sendComments)));
+        registry.register(Command.of(MARK_ALL_REVIEWED, () -> on(shown, AdeDiffPane::markAllReviewed)));
+        registry.register(Command.of(COMMENT, () -> on(shown, AdeDiffPane::commentOnSelected)));
+        registry.register(Command.of(KEEP_ALL, () -> on(shown, AdeDiffPane::keepAll)));
     }
 
     private static void on(Supplier<@Nullable AdeDiffPane> shown, Consumer<AdeDiffPane> action) {
@@ -438,6 +554,8 @@ final class AdeDiffPane implements AdePane, TranscriptView {
         controls(next != null);
         if (!sameChat) {
             reads = new Reads();
+            closeComment(); // a comment half written was on the chat left behind's file
+            threadsByFile = Map.of();
             // The chat left behind's rows go at once: until the new chat's reading lands, K and U on one of them
             // would act through the new chat's session (ADE review 2026-12-10, W3).
             list.getItems().clear();
@@ -476,6 +594,7 @@ final class AdeDiffPane implements AdePane, TranscriptView {
                     settle.playFromStart();
                     startReading(); // the turn's files are read next
                 }
+                onTurn.run();
             }
             case TranscriptEvent.ToolCall _, TranscriptEvent.TurnSummary _, TranscriptEvent.Cleared _ ->
                 settle.playFromStart();
@@ -487,6 +606,283 @@ final class AdeDiffPane implements AdePane, TranscriptView {
     void review(@Nullable Integer turn) {
         scopes(turn == null ? Kind.AGENT : Kind.TURN, turn == null ? 0 : turn);
         list.requestFocus();
+    }
+
+    /**
+     * Shows the chat's agent changes with {@code file}'s row selected once they are read: a file link in the transcript
+     * (ADE UI/UX review 2026-12-11, C4).
+     */
+    void reviewFile(Path file) {
+        wantedFile = file;
+        review(null);
+    }
+
+    /**
+     * Selects {@code file}'s row: now, when the list shows it and is not being read; else when the next reading shows
+     * (a turn footer's file chip, after the turn's Review, P2; review mode's file list, P8).
+     */
+    void selectFile(Path file) {
+        Path wanted = file.toAbsolutePath().normalize();
+        if (!reading.get()) {
+            List<Row> rows = list.getItems();
+            for (int i = 0; i < rows.size(); i++) {
+                if (rows.get(i) instanceof FileRow f && f.file().equals(wanted)) {
+                    list.getSelectionModel().select(i);
+                    list.scrollTo(i);
+                    return;
+                }
+            }
+        }
+        wantedFile = wanted;
+    }
+
+    /** The file whose row the next reading selects (a transcript's file link), or null. */
+    private @Nullable Path wantedFile;
+
+    /** Pure: review mode's line-number gutter, right-aligned in five columns ("" for a removed line's). */
+    static String wideGutter(int number) {
+        String n = number > 0 ? String.valueOf(number) : "";
+        return " ".repeat(Math.max(0, 5 - n.length())) + n + " ";
+    }
+
+    /** The rows as listed, read-only: review mode's file list follows them (P8). */
+    javafx.collections.ObservableList<Row> rowsView() {
+        return rowsView;
+    }
+
+    /**
+     * {@link #rowsView}'s one wrapper, kept: an unmodifiable view listens to the list weakly, so a view made per call
+     * and dropped took its listeners with it at the next collection (review mode's file list stopped following).
+     */
+    private final javafx.collections.ObservableList<Row> rowsView =
+            javafx.collections.FXCollections.unmodifiableObservableList(list.getItems());
+
+    /** How many review comments wait to be sent for the chat shown: review mode's Send button (P8). */
+    javafx.beans.property.ReadOnlyIntegerProperty waiting() {
+        return waiting.getReadOnlyProperty();
+    }
+
+    /** Runs {@code run} each time a turn of the chat followed starts or ends (review mode's actions follow; P8). */
+    void setOnTurn(Runnable run) {
+        onTurn = run;
+    }
+
+    /** The chat followed, or null (review mode's summary column; P8). */
+    @Nullable
+    Context chat() {
+        return chat;
+    }
+
+    /**
+     * Mark all reviewed (P8): every file listed that is not marked yet is marked with its text as listed, its hunks fold
+     * away, and the marks go to the chat's record in one write. Nothing to mark says so.
+     */
+    void markAllReviewed() {
+        Context c = chat;
+        if (c == null) {
+            host.echo().say(tr("ade.diff.noFile"));
+            return;
+        }
+        Map<String, String> marks = marks(c);
+        Map<String, String> added = new LinkedHashMap<>();
+        Set<Path> files = new HashSet<>();
+        List<Row> rows = new ArrayList<>();
+        for (Row r : list.getItems()) {
+            if (r instanceof FileRow f && !f.reviewed()) {
+                added.put(f.key(), f.fingerprint());
+                files.add(f.file());
+                rows.add(new FileRow(
+                        f.file(), f.name(), f.added(), f.removed(), f.detail(), f.key(), f.fingerprint(), true));
+            } else if (!(r instanceof HunkRow h && files.contains(h.file()))) {
+                rows.add(r);
+            }
+        }
+        if (added.isEmpty()) {
+            host.echo().say(tr("ade.review.nothingToMark"));
+            return;
+        }
+        marks.putAll(added);
+        SessionRecord r = c.record();
+        if (r != null) {
+            host.update(r.id(), now -> {
+                Map<String, String> next = new HashMap<>(now.reviewedFiles());
+                next.putAll(added);
+                return now.withReviewedFiles(next);
+            });
+        }
+        list.getItems().setAll(rows);
+        summary.setText(summaryOf(rows));
+        host.echo().say(tr("ade.review.markedAll", added.size()));
+        load();
+    }
+
+    // --- line comments (review mode, P8) ---------------------------------------------------------------------------
+
+    /** C, or a hunk's Comment: a comment on the selected hunk's first changed line (review mode only). */
+    void commentOnSelected() {
+        if (!wide) {
+            return;
+        }
+        HunkRow h = selectedHunk();
+        if (h == null) {
+            host.echo().say(tr("ade.diff.noHunk"));
+            return;
+        }
+        openComment(h.file(), h.hunk().firstLine());
+    }
+
+    /**
+     * Opens the comment field under line {@code line} (1-based) of {@code file}, in the cell that shows it, focused. A
+     * field already open on another line moves, keeping what was typed.
+     */
+    void openComment(Path file, int line) {
+        if (!wide || chat == null) {
+            return;
+        }
+        commentEditor();
+        commentFile = file;
+        commentLine = Math.max(1, line);
+        commentWhere.setText(tr("ade.review.comment.on", String.valueOf(file.getFileName()), commentLine));
+        list.refresh(); // the cell that shows the line puts the field under it
+        javafx.scene.control.TextArea field = commentText;
+        if (field != null) {
+            // The list lays the field into its cell at its next layout, and a control has no skin until CSS has run on
+            // it, so a focus asked for before took nothing: lay the list out now, then ask.
+            list.applyCss();
+            list.layout();
+            field.requestFocus();
+        }
+    }
+
+    /** Closes the comment field, dropping what was typed. */
+    void closeComment() {
+        if (commentFile == null) {
+            return;
+        }
+        commentFile = null;
+        javafx.scene.control.TextArea field = commentText;
+        if (field != null) {
+            field.clear();
+        }
+        list.refresh();
+    }
+
+    /**
+     * Stores the comment typed as a review thread of yours on its line, through the window ({@link Host#addComment}),
+     * then counts the comments waiting again: it is one of the "Send N comments to the agent".
+     */
+    void submitComment() {
+        Context c = chat;
+        Path file = commentFile;
+        javafx.scene.control.TextArea field = commentText;
+        Path folder = c == null ? null : c.folder();
+        if (c == null || file == null || field == null || folder == null) {
+            return;
+        }
+        String body = field.getText() == null ? "" : field.getText().strip();
+        if (body.isEmpty()) {
+            host.echo().say(tr("ade.review.comment.empty"));
+            return;
+        }
+        int line = commentLine;
+        host.addComment(folder, file, line, body, failure -> {
+            if (failure != null) {
+                host.echo().error(failure);
+                return;
+            }
+            if (chat == c && file.equals(commentFile)) {
+                closeComment();
+            }
+            host.echo().say(tr("ade.review.comment.added", String.valueOf(file.getFileName()), line));
+            if (chat == c) {
+                countComments(c);
+                list.requestFocus();
+            }
+        });
+    }
+
+    /** The one comment field, made once: where it is, the text, Comment and Cancel. */
+    private VBox commentEditor() {
+        VBox made = commentEditor;
+        if (made != null) {
+            return made;
+        }
+        javafx.scene.control.TextArea field = new javafx.scene.control.TextArea();
+        field.setPrefRowCount(3);
+        field.setWrapText(true);
+        field.setPromptText(tr("ade.review.comment.prompt"));
+        field.setAccessibleText(tr("ade.review.comment.label"));
+        field.getStyleClass().add("ade-review-comment-field");
+        // Its own keys first: Ctrl+Enter (⌘↩) comments, Esc cancels; neither reaches the list or review mode.
+        field.addEventFilter(KeyEvent.KEY_PRESSED, e -> {
+            if (e.getCode() == KeyCode.ENTER && e.isShortcutDown()) {
+                e.consume();
+                submitComment();
+            } else if (e.getCode() == KeyCode.ESCAPE) {
+                e.consume();
+                closeComment();
+                list.requestFocus();
+            }
+        });
+        Button add = new Button(tr("ade.review.comment.add"));
+        add.getStyleClass().addAll("small", "accent", "ade-review-comment-add");
+        add.setOnAction(e -> submitComment());
+        ControlNames.tip(add, tr("ade.review.comment.add.tip"));
+        Button cancel = new Button(tr("dialog.cancel"));
+        cancel.getStyleClass().addAll("small", "flat");
+        cancel.setOnAction(e -> {
+            closeComment();
+            list.requestFocus();
+        });
+        commentWhere.getStyleClass().add("ade-review-comment-where");
+        HBox buttons = UiZoom.spacing(new HBox(add, cancel), 6);
+        made = UiZoom.spacing(UiZoom.padding(new VBox(commentWhere, field, buttons), 8, 8, 8, 8), 6);
+        made.getStyleClass().add("ade-review-comment-editor");
+        // A press in the field is the field's: the cell under it would take the focus back to the list.
+        made.addEventHandler(javafx.scene.input.MouseEvent.MOUSE_PRESSED, javafx.event.Event::consume);
+        made.addEventHandler(javafx.scene.input.MouseEvent.MOUSE_CLICKED, javafx.event.Event::consume);
+        commentText = field;
+        commentEditor = made;
+        return made;
+    }
+
+    /** Whether {@code target} is in the comment field: its keys are typing, not the list's K, U, R, S or C. */
+    private boolean inComment(@Nullable Object target) {
+        VBox editor = commentEditor;
+        for (Node n = target instanceof Node node ? node : null; n != null && editor != null; n = n.getParent()) {
+            if (n == editor) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    /**
+     * Keeps the open review threads with a comment on the chat's files, by file (review mode shows them under their
+     * lines). Lays the list out again only when they changed.
+     */
+    private void showThreads(@Nullable Path root, Path folder, List<ReviewThread> all) {
+        if (!wide) {
+            return;
+        }
+        Map<Path, List<ReviewThread>> by = new HashMap<>();
+        if (root != null) {
+            Path inside = folder.toAbsolutePath().normalize();
+            for (ReviewThread t : all) {
+                Path file = ReviewKeys.resolve(root, t.path());
+                if (file == null || !t.open() || t.comments().isEmpty()) {
+                    continue;
+                }
+                Path at = file.toAbsolutePath().normalize();
+                if (at.startsWith(inside)) {
+                    by.computeIfAbsent(at, f -> new ArrayList<>()).add(t);
+                }
+            }
+        }
+        if (!by.equals(threadsByFile)) {
+            threadsByFile = by;
+            list.refresh();
+        }
     }
 
     // --- scopes and readings --------------------------------------------------------------------------------------
@@ -659,9 +1055,8 @@ final class AdeDiffPane implements AdePane, TranscriptView {
         }
         AgentSession session = c.session();
         AgentChangeSets changes = session == null ? null : session.changes();
-        if (session == null
-                || changes == null
-                || (c.folder() == null && changes.turns().isEmpty())) {
+        if (session == null || changes == null || changes.turns().isEmpty()) {
+            // Nothing changed yet: "No changes yet.", and nothing else (P7), not "No agent change is left to review".
             show(List.of(), tr(nothingKept(c)), "");
             return;
         }
@@ -785,7 +1180,7 @@ final class AdeDiffPane implements AdePane, TranscriptView {
             boolean done = AdeReviewed.reviewed(marks, key, fingerprint);
             rows.add(new FileRow(
                     e.getKey(),
-                    String.valueOf(e.getKey().getFileName()),
+                    key, // its path in the session's folder, as the Branch scope names it, not its name alone (W22)
                     added,
                     removed,
                     detail,
@@ -960,6 +1355,17 @@ final class AdeDiffPane implements AdePane, TranscriptView {
         if (rows.isEmpty()) {
             return;
         }
+        Path wanted = wantedFile;
+        if (wanted != null) {
+            wantedFile = null;
+            for (int i = 0; i < rows.size(); i++) {
+                if (rows.get(i) instanceof FileRow f && f.file().equals(wanted)) {
+                    list.getSelectionModel().select(i);
+                    list.scrollTo(i);
+                    return;
+                }
+            }
+        }
         // The same hunk stays selected after a reading; else the row where the selection was.
         int again = selected == null ? -1 : rows.indexOf(selected);
         if (again < 0 && at >= 0) {
@@ -1003,8 +1409,13 @@ final class AdeDiffPane implements AdePane, TranscriptView {
     }
 
     private void key(KeyEvent e) {
+        if (inComment(e.getTarget())) {
+            return; // typing a comment (review mode): its keys are text
+        }
         boolean plain = !e.isControlDown() && !e.isAltDown() && !e.isMetaDown() && !e.isShortcutDown();
-        if (plain && e.getCode() == KeyCode.K) {
+        if (plain && wide && e.getCode() == KeyCode.C) {
+            commentOnSelected();
+        } else if (plain && e.getCode() == KeyCode.K) {
             keepSelected();
         } else if (plain && e.getCode() == KeyCode.U) {
             undoSelected();
@@ -1042,8 +1453,12 @@ final class AdeDiffPane implements AdePane, TranscriptView {
         }
     }
 
-    /** K: keeps the selected hunk (a kept branch hunk is unfolded again). */
+    /** K: keeps the selected hunk (a kept branch hunk is unfolded again), or, on a file row, the file's hunks (W23). */
     void keepSelected() {
+        if (list.getSelectionModel().getSelectedItem() instanceof FileRow f) {
+            keepFile(f);
+            return;
+        }
         HunkRow row = selectedHunk();
         Context c = chat;
         if (row == null || c == null) {
@@ -1085,8 +1500,15 @@ final class AdeDiffPane implements AdePane, TranscriptView {
         load();
     }
 
-    /** U: puts the selected hunk's lines back, offering that back in the echo area (CONF-01). */
+    /**
+     * U: puts the selected hunk's lines back, or, on a file row, every hunk of the file listed (W23), offering that back
+     * in the echo area (CONF-01).
+     */
     void undoSelected() {
+        if (list.getSelectionModel().getSelectedItem() instanceof FileRow f) {
+            undoFile(f);
+            return;
+        }
         HunkRow row = selectedHunk();
         Context c = chat;
         AgentSession session = c == null ? null : c.session();
@@ -1122,6 +1544,129 @@ final class AdeDiffPane implements AdePane, TranscriptView {
                 }
                 if (asked == generation) {
                     moveAfterAction(row);
+                }
+                load();
+            });
+        });
+    }
+
+    // --- a whole file, every file (W23) -------------------------------------------------------------------------
+
+    /** The hunks listed for {@code file}, in the list's order. */
+    private List<HunkRow> hunksOf(Path file) {
+        List<HunkRow> out = new ArrayList<>();
+        for (Row r : list.getItems()) {
+            if (r instanceof HunkRow h && h.file().equals(file)) {
+                out.add(h);
+            }
+        }
+        return out;
+    }
+
+    /** K on a file row: its hunks kept (a branch file's folded; all folded already, unfolded). */
+    void keepFile(FileRow f) {
+        if (keepFileQuietly(f, true)) {
+            host.echo().say(tr("ade.diff.keptFile", f.name()));
+        }
+        load();
+    }
+
+    /** Keep all: every file's hunks listed, kept as K on each file row keeps them; one reading after. */
+    void keepAll() {
+        int files = 0;
+        for (Row r : List.copyOf(list.getItems())) {
+            if (r instanceof FileRow f && !f.reviewed() && keepFileQuietly(f, false)) {
+                files++;
+            }
+        }
+        host.echo().say(files == 0 ? tr("ade.diff.noHunk") : tr("ade.diff.keptFiles", files));
+        load();
+    }
+
+    /**
+     * Keeps {@code f}'s hunks, saying nothing on success; false (said) when it kept nothing. With {@code toggle} a branch
+     * file whose hunks are all folded as kept is unfolded, as K on a kept hunk does.
+     */
+    private boolean keepFileQuietly(FileRow f, boolean toggle) {
+        List<HunkRow> hunks = hunksOf(f.file());
+        Context c = chat;
+        if (hunks.isEmpty() || c == null) {
+            host.echo().say(tr("ade.diff.noHunk"));
+            return false;
+        }
+        if (hunks.getFirst().git()) {
+            Set<String> kept = keptBranch.computeIfAbsent(chatKey(c), id -> new HashSet<>());
+            boolean all = toggle && hunks.stream().allMatch(HunkRow::kept);
+            for (HunkRow h : hunks) {
+                String key = key(h.file(), h.hunk());
+                if (all) {
+                    kept.remove(key);
+                } else {
+                    kept.add(key);
+                }
+                int at = list.getItems().indexOf(h);
+                if (at >= 0) {
+                    list.getItems().set(at, new HunkRow(h.file(), h.hunk(), true, !all));
+                }
+            }
+            summary.setText(summaryOf(list.getItems()));
+            return true;
+        }
+        AgentSession session = c.session();
+        AgentChangeSets changes = session == null ? null : session.changes();
+        if (changes == null) {
+            return false;
+        }
+        Map<Path, @Nullable String> since = changes.sinceReview();
+        if (!since.containsKey(f.file())) {
+            return false;
+        }
+        String base = since.get(f.file());
+        String next = AdeHunks.applyAll(
+                base == null ? null : LineEndings.toLf(base),
+                hunks.stream().map(HunkRow::hunk).toList());
+        if (next == null) {
+            host.echo().say(tr("ade.diff.changedSince", f.name()));
+            return false;
+        }
+        changes.keep(f.file(), next);
+        return true;
+    }
+
+    /** U on a file row: every hunk of the file listed put back, read off the FX thread first, with Undo (CONF-01). */
+    void undoFile(FileRow f) {
+        List<HunkRow> hunks = hunksOf(f.file());
+        Context c = chat;
+        AgentSession session = c == null ? null : c.session();
+        if (hunks.isEmpty() || session == null) {
+            host.echo().say(tr("ade.diff.noHunk"));
+            return;
+        }
+        Path file = f.file();
+        List<AdeHunks.Hunk> listed = hunks.stream().map(HunkRow::hunk).toList();
+        OffFx.then(READ_SITE, () -> session.textNow(file), answer -> {
+            String now = answer.failure() == null ? answer.value() : null;
+            String text = now == null ? "" : now;
+            String reverted = AdeHunks.revertAll(text, listed);
+            if (reverted == null || answer.failure() != null) {
+                host.echo().say(tr("ade.diff.changedSince", f.name()));
+                load();
+                return;
+            }
+            session.putBack(file, text, reverted).thenAccept(failure -> {
+                if (failure != null) {
+                    host.echo().error(failure);
+                } else {
+                    host.echo()
+                            .sayWithAction(
+                                    tr("ade.diff.undoneFile", f.name()),
+                                    tr("ade.undo"),
+                                    () -> session.putBack(file, reverted, text).thenAccept(again -> {
+                                        if (again != null) {
+                                            host.echo().error(again);
+                                        }
+                                        load();
+                                    }));
                 }
                 load();
             });
@@ -1238,12 +1783,14 @@ final class AdeDiffPane implements AdePane, TranscriptView {
                                 ? 0
                                 : AdeReviewComments.waitingIn(root, folder, all, sent)
                                         .size());
+                showThreads(root, folder, all);
             }
         });
     }
 
     private void showWaiting(int n) {
         waitingComments = n;
+        waiting.set(n);
         send.setText(tr("ade.diff.sendCount", n));
         send.setDisable(n == 0);
         send.setAccessibleText(tr("ade.diff.sendSpoken", n));
@@ -1287,6 +1834,9 @@ final class AdeDiffPane implements AdePane, TranscriptView {
                 }
                 for (AdeReviewComments.Item i : items) {
                     sent.put(i.thread().id(), i.thread().updatedAt());
+                }
+                if (wide) {
+                    list.refresh(); // the comments under their lines say Sent
                 }
                 host.echo().say(tr("ade.diff.commentsSent", items.size()));
                 countComments(c);
@@ -1408,6 +1958,9 @@ final class AdeDiffPane implements AdePane, TranscriptView {
             Label name = new Label(f.name());
             name.getStyleClass().add("ade-diff-file");
             name.setMinWidth(0);
+            // A deep path gives up its folders first, never its name; the whole path is the tooltip (W22).
+            name.setTextOverrun(javafx.scene.control.OverrunStyle.LEADING_ELLIPSIS);
+            ControlNames.tip(name, f.file().toString());
             HBox head = UiZoom.spacing(new HBox(name), 6);
             head.getChildren().addAll(AgentDiffView.counts(f.added(), f.removed()));
             if (!f.detail().isEmpty()) {
@@ -1424,9 +1977,22 @@ final class AdeDiffPane implements AdePane, TranscriptView {
                 done.getStyleClass().add("ade-diff-reviewed");
                 head.getChildren().add(done);
             }
-            Button mark = new Button(tr(f.reviewed() ? "ade.diff.unmarkReviewed" : "ade.diff.markReviewed"));
-            mark.getStyleClass().addAll("flat", "small");
-            mark.setFocusTraversable(false); // R in the list does it
+            if (!f.reviewed()) {
+                // The file's own Keep and Undo (W23): K and U on the file row, said in their tooltips.
+                Button keep = keyButton("ade.diff.keep", "ade.diff.keepFile.tip");
+                keep.setOnAction(e -> {
+                    list.getSelectionModel().select(f);
+                    keepSelected();
+                });
+                Button undo = keyButton("ade.diff.undo", "ade.diff.undoFile.tip");
+                undo.setOnAction(e -> {
+                    list.getSelectionModel().select(f);
+                    undoSelected();
+                });
+                head.getChildren().addAll(keep, undo);
+            }
+            Button mark = keyButton(
+                    f.reviewed() ? "ade.diff.unmarkReviewed" : "ade.diff.markReviewed", "ade.diff.markReviewed.tip");
             mark.setOnAction(e -> {
                 list.getSelectionModel().select(f);
                 toggleReviewed();
@@ -1444,16 +2010,12 @@ final class AdeDiffPane implements AdePane, TranscriptView {
             where.getStyleClass().add("ade-diff-hunk-line");
             Region gap = new Region();
             HBox.setHgrow(gap, Priority.ALWAYS);
-            Button keep = new Button(tr(h.kept() ? "ade.diff.unkeep" : "ade.diff.keep"));
-            keep.getStyleClass().addAll("flat", "small");
-            keep.setFocusTraversable(false); // K in the list does it
+            Button keep = keyButton(h.kept() ? "ade.diff.unkeep" : "ade.diff.keep", "ade.diff.keepHunk.tip");
             keep.setOnAction(e -> {
                 list.getSelectionModel().select(h);
                 keepSelected();
             });
-            Button undo = new Button(tr("ade.diff.undo"));
-            undo.getStyleClass().addAll("flat", "small");
-            undo.setFocusTraversable(false); // U in the list does it
+            Button undo = keyButton("ade.diff.undo", "ade.diff.undoHunk.tip");
             undo.setOnAction(e -> {
                 list.getSelectionModel().select(h);
                 undoSelected();
@@ -1464,6 +2026,15 @@ final class AdeDiffPane implements AdePane, TranscriptView {
                 kept.getStyleClass().add("ade-diff-kept");
                 head.getChildren().add(kept);
             }
+            if (wide && !h.kept()) {
+                // A comment on the hunk's first changed line (C); a double-click on a line comments on that line.
+                Button comment = keyButton("ade.review.comment.button", "ade.review.comment.tip");
+                comment.setOnAction(e -> {
+                    list.getSelectionModel().select(h);
+                    openComment(h.file(), h.hunk().firstLine());
+                });
+                head.getChildren().add(comment);
+            }
             head.getChildren().addAll(keep, undo);
             head.setAlignment(Pos.CENTER_LEFT);
             head.getStyleClass().add("ade-diff-hunk-head");
@@ -1473,6 +2044,20 @@ final class AdeDiffPane implements AdePane, TranscriptView {
                 addLines(box, h.file(), h.hunk());
             }
             return box;
+        }
+
+        /**
+         * A row's small flat button, out of Tab (its key in the list does what it does), with a tooltip that names the
+         * key (W23).
+         */
+        private Button keyButton(String text, String tip) {
+            Button b = new Button(tr(text));
+            b.getStyleClass().addAll("flat", "small");
+            b.setFocusTraversable(false);
+            // One tooltip per text, shared by every row's button: a cell redraws its buttons on each update, and a
+            // Tooltip (a popup window) made per button per redraw would cost the list's scrolling.
+            b.setTooltip(keyTips.computeIfAbsent(tip, t -> ControlNames.tooltip(tr(t))));
+            return b;
         }
 
         private void addLines(VBox box, Path file, AdeHunks.Hunk h) {
@@ -1489,21 +2074,32 @@ final class AdeDiffPane implements AdePane, TranscriptView {
                 tail++;
             }
             List<CodeSnippets.Row> lines = new ArrayList<>();
+            // Review mode: each line's number in the new text (0: a removed line) and the line a comment on it goes to.
+            List<int[]> numbers = new ArrayList<>();
+            int at = h.newStart();
             for (int i = 0; i < head; i++) {
-                lines.add(line(' ', old.get(i)));
+                numbers.add(new int[] {at + i + 1, at + i + 1});
+                lines.add(line(' ', old.get(i), at + i + 1));
             }
             for (int i = head; i < old.size() - tail; i++) {
-                lines.add(line('-', old.get(i)));
+                numbers.add(new int[] {0, Math.max(1, at + head + 1)});
+                lines.add(line('-', old.get(i), 0));
             }
             for (int i = head; i < next.size() - tail; i++) {
-                lines.add(line('+', next.get(i)));
+                numbers.add(new int[] {at + i + 1, at + i + 1});
+                lines.add(line('+', next.get(i), at + i + 1));
             }
             for (int i = next.size() - tail; i < next.size(); i++) {
-                lines.add(line(' ', next.get(i)));
+                numbers.add(new int[] {at + i + 1, at + i + 1});
+                lines.add(line(' ', next.get(i), at + i + 1));
             }
             int shown = Math.min(lines.size(), MAX_HUNK_LINES);
             List<CodeSnippets.Row> rows = lines.subList(0, shown);
-            rows.forEach(r -> box.getChildren().add(r.node()));
+            if (wide) {
+                addWide(box, file, rows, numbers);
+            } else {
+                rows.forEach(r -> box.getChildren().add(r.node()));
+            }
             if (lines.size() > shown) {
                 Label more = new Label(tr("agent.diff.more", lines.size() - shown));
                 more.getStyleClass().add("agent-diff-more");
@@ -1514,9 +2110,91 @@ final class AdeDiffPane implements AdePane, TranscriptView {
             CodeSnippets.colour(file.toString(), List.copyOf(rows));
         }
 
-        private CodeSnippets.Row line(char kind, String text) {
+        /**
+         * One line of a hunk. In review mode its number in the new text ({@code number}, 0 for a removed line) leads its
+         * gutter: in the line's own text, not a label beside it, so a line is one node as in the Diff pane and a wide
+         * cell costs no more to build than a narrow one.
+         */
+        private CodeSnippets.Row line(char kind, String text, int number) {
             String body = text.endsWith("\n") ? text.substring(0, text.length() - 1) : text;
-            return new CodeSnippets.Row(kind, body, 0, AgentDiffView.codeLine(kind, body, false));
+            CodeSnippets.CodeLine node;
+            if (wide) {
+                String mark = kind == '+' ? "+ " : kind == '-' ? "- " : "  ";
+                node = new CodeSnippets.CodeLine(wideGutter(number) + mark, body, false);
+                node.getStyleClass().addAll("agent-diff-line", AgentDiffView.styleOf(kind));
+            } else {
+                node = AgentDiffView.codeLine(kind, body, false);
+            }
+            return new CodeSnippets.Row(kind, body, 0, node);
+        }
+
+        /**
+         * Review mode's lines (P8): each with its number in the new text in a gutter, a double-click comments on it, the
+         * open review threads under the line they sit on, and the comment field under the line it is being written
+         * on. Only for the cells the list shows, as the lines themselves.
+         */
+        private void addWide(VBox box, Path file, List<CodeSnippets.Row> rows, List<int[]> numbers) {
+            Path key = file.toAbsolutePath().normalize();
+            List<ReviewThread> threads = threadsByFile.getOrDefault(key, List.of());
+            boolean editing = commentFile != null
+                    && commentFile.toAbsolutePath().normalize().equals(key);
+            boolean placed = false;
+            for (int i = 0; i < rows.size(); i++) {
+                int number = numbers.get(i)[0];
+                int target = numbers.get(i)[1];
+                Node line = rows.get(i).node();
+                line.getStyleClass().add("ade-diff-wide-line");
+                line.setOnMouseClicked(e -> {
+                    if (e.getClickCount() == 2 && e.getButton() == javafx.scene.input.MouseButton.PRIMARY) {
+                        e.consume();
+                        openComment(file, target);
+                    }
+                });
+                box.getChildren().add(line);
+                if (number > 0) {
+                    for (ReviewThread t : threads) {
+                        if (t.anchor().line() + 1 == number) {
+                            box.getChildren().add(bubble(t));
+                        }
+                    }
+                }
+                VBox editor = commentEditor;
+                if (editing && !placed && editor != null && target == commentLine) {
+                    box.getChildren().add(editor);
+                    placed = true;
+                }
+            }
+        }
+
+        /** An open review thread under its line: who wrote it, its first comment, how many replies, and Sent. */
+        private Node bubble(ReviewThread t) {
+            com.editora.config.ReviewComment first = t.comments().get(0);
+            String name = first.author().kind() == com.editora.config.ReviewAuthor.Kind.USER
+                            || first.author().name().isBlank()
+                    ? tr("review.author.you")
+                    : first.author().name();
+            Label who = new Label(name);
+            who.getStyleClass().add("ade-review-comment-author");
+            Label body = new Label(first.body());
+            body.setWrapText(true);
+            body.getStyleClass().add("ade-review-comment-body");
+            HBox top = UiZoom.spacing(new HBox(who), 6);
+            if (t.comments().size() > 1) {
+                Label more =
+                        new Label(tr("ade.review.comment.replies", t.comments().size() - 1));
+                more.getStyleClass().add("ade-review-comment-meta");
+                top.getChildren().add(more);
+            }
+            if (Long.valueOf(t.updatedAt()).equals(sent.get(t.id()))) {
+                Label was = new Label(tr("ade.review.comment.sent"));
+                was.getStyleClass().add("ade-review-comment-meta");
+                top.getChildren().add(was);
+            }
+            VBox box = UiZoom.spacing(UiZoom.padding(new VBox(top, body), 6, 8, 6, 8), 2);
+            box.getStyleClass().add("ade-review-comment");
+            box.setAccessibleRole(javafx.scene.AccessibleRole.TEXT);
+            box.setAccessibleText(tr("ade.review.comment.spoken", name, first.body()));
+            return box;
         }
     }
 
@@ -1554,6 +2232,21 @@ final class AdeDiffPane implements AdePane, TranscriptView {
 
     ReviewScopeBar scopeBar() {
         return bar;
+    }
+
+    /** The Diff pane's Open review button (P8). */
+    Button openReviewButton() {
+        return openReview;
+    }
+
+    /** The comment field while one is open (review mode, P8), else null. */
+    javafx.scene.control.@Nullable TextArea commentField() {
+        return commentFile == null ? null : commentText;
+    }
+
+    /** The 1-based line the open comment field is on, or 0. */
+    int commentLine() {
+        return commentFile == null ? 0 : commentLine;
     }
 
     ComboBox<Scope> turnBox() {

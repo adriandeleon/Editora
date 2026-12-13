@@ -73,9 +73,14 @@ class AdeSidePanesFxTest {
     }
 
     private AdeSessions openAde() throws Exception {
+        return openAde(s -> {});
+    }
+
+    private AdeSessions openAde(java.util.function.Consumer<com.editora.config.Settings> more) throws Exception {
         project = Files.createDirectories(dir.resolve("project"));
         fx = FxWindowFixture.create(dir.resolve("config"), shared -> {
             var s = shared.getSettings();
+            more.accept(s);
             s.setKeymap("cua");
             s.setAiEnabled(true);
             s.setAgentSupport(true);
@@ -125,8 +130,9 @@ class AdeSidePanesFxTest {
         AdeSessions sessions = openAde();
         FxTestSupport.runOnFx(() -> {
             AdeController ade = ade();
-            assertEquals("diff", ade.paneShown(), "the default pane");
-            assertEquals("diff", sessions.sidePanes().shown());
+            // A first launch: closed until a session shows (UI/UX review 2026-12-11, V5).
+            assertNull(ade.paneShown(), "closed on a first launch");
+            assertNull(sessions.sidePanes().shown());
             for (String pane : AdeWindowState.PANES) {
                 assertTrue(ade.registry().get(AdeWindow.paneCommand(pane)).isPresent(), pane);
             }
@@ -145,21 +151,82 @@ class AdeSidePanesFxTest {
                     "the focus goes back to the transcript column (TABS-19)");
 
             ade.registry().run("tool.adeTasks");
-            assertEquals("tasks", ade.paneShown());
+            assertEquals(
+                    "plan", ade.paneShown(), "W19: the old Tasks command shows the Plan pane, which has the lists");
             ade.close();
         });
         assertTrue(fx.shared.flushWrites());
         AdeWindowState saved = fx.shared.readAdeState();
-        assertEquals("tasks", saved.pane);
+        assertEquals("plan", saved.pane);
         assertTrue(saved.paneVisible);
+    }
+
+    /**
+     * ADE UI/UX review 2026-12-11, W21: the pane's title row has a hide button, named with the pane's chord, which
+     * hides the column as the chord does from inside the pane; the focus goes back to the transcript.
+     */
+    @Test
+    void theHideButtonHidesTheColumn() throws Exception {
+        AdeSessions sessions = openAde();
+        FxTestSupport.runOnFx(() -> {
+            AdeController ade = ade();
+            ade.registry().run("tool.adeFiles");
+            AdePanes panes = sessions.sidePanes();
+            javafx.scene.control.Button hide = panes.hideButton();
+            assertTrue(hide.isVisible());
+            assertFalse(hide.isFocusTraversable(), "the chord does it from the keyboard");
+            String tip = hide.getTooltip() == null
+                    ? hide.getAccessibleText()
+                    : hide.getTooltip().getText();
+            assertTrue(tip.startsWith(tr("ade.pane.hide")), tip);
+            hide.fire();
+            assertNull(ade.paneShown(), "the column is hidden");
+            assertNull(panes.shown(), "and its pane follows nothing");
+            assertTrue(inside((Region) ade.content().center(), focusOwner()), "the focus goes to the transcript");
+            ade.registry().run("tool.adeFiles");
+            assertEquals("files", ade.paneShown(), "its chord shows it again");
+        });
+    }
+
+    /**
+     * W19: an ade-state.json saved with the Tasks pane shown opens on the Plan pane. P7: a file an older build wrote
+     * (schema 5, no {@code sessionPanes}) still loads, and the chat it kept shows the pane it left open.
+     */
+    @Test
+    void aStateSavedOnTheTasksPaneOpensOnThePlanPane() throws Exception {
+        AdeSessions sessions = openAde();
+        String id = startChat(sessions, "look");
+        Await.until(() -> onFx(() -> !sessions.chat(id).transcript().busy()), "the first turn ended");
+        FxTestSupport.runOnFx(() -> ade().close());
+        assertTrue(fx.shared.flushWrites());
+        Path state = fx.shared.getAdeStateFile();
+        String json = Files.readString(state);
+        assertTrue(json.contains("\"sessionPanes\""), json);
+        // As an older build wrote it: schema 5, no sessionPanes, the Tasks pane shown.
+        Files.writeString(
+                state,
+                json.replaceAll("(?s),?\\s*\"sessionPanes\"\\s*:\\s*\\{.*?\\}\\s*\\}", "")
+                        .replaceAll("\"schemaVersion\"\\s*:\\s*\\d+", "\"schemaVersion\": 5")
+                        .replaceAll("\"pane\"\\s*:\\s*\"[a-zA-Z]+\"", "\"pane\": \"tasks\"")
+                        .replaceAll("\"paneVisible\"\\s*:\\s*false", "\"paneVisible\": true"));
+        assertFalse(Files.readString(state).contains("sessionPanes"), Files.readString(state));
+        AdeWindowState read = fx.shared.readAdeState();
+        assertEquals("plan", read.pane);
+        assertTrue(read.paneVisible);
+        assertEquals(id, read.splitChats.getFirst(), "the chat it kept");
+        assertNotNull(read.paneOf(id), "the kept chat gets the window's pane");
+        assertTrue(read.paneOf(id).open);
+        FxTestSupport.runOnFx(() -> fx.windowManager.openAde(project));
+        Await.until(() -> onFx(() -> ade() != null && ade().isBuilt()), "the ADE opened again");
+        Await.until(() -> onFx(() -> "plan".equals(ade().paneShown())), "the kept chat shows the Plan pane");
     }
 
     @Test
     void aHiddenColumnStaysHiddenOnTheNextOpen() throws Exception {
         openAde();
         FxTestSupport.runOnFx(() -> {
-            ade().registry().run("tool.adeTasks");
-            ade().registry().run("tool.adeTasks");
+            ade().registry().run("tool.adeFiles");
+            ade().registry().run("tool.adeFiles");
             ade().close();
         });
         assertTrue(fx.shared.flushWrites());
@@ -169,8 +236,8 @@ class AdeSidePanesFxTest {
             assertNull(ade().paneShown());
             AdeSessions sessions = (AdeSessions) ade().content();
             assertNull(sessions.sidePanes().shown(), "no pane works while the column is hidden");
-            ade().registry().run("tool.adeTasks");
-            assertEquals("tasks", ade().paneShown(), "the pane last chosen");
+            ade().registry().run("tool.adeFiles");
+            assertEquals("files", ade().paneShown(), "the pane last chosen");
         });
     }
 
@@ -180,7 +247,12 @@ class AdeSidePanesFxTest {
         FxTestSupport.runOnFx(() -> {
             MenuBar bar = (MenuBar) ade().stage().getScene().getRoot().lookup(".ade-menu-bar");
             assertNotNull(bar);
-            Menu window = bar.getMenus().getLast();
+            Menu window = bar.getMenus().stream() // Help comes after it
+                    .filter(m -> m.getText()
+                            .replace("_", "")
+                            .equals(tr("menubar.window").replace("_", "")))
+                    .findFirst()
+                    .orElseThrow();
             if (window.getOnShowing() != null) {
                 window.getOnShowing().handle(new Event(Menu.ON_SHOWING)); // what opening it does: rows built
             }
@@ -219,7 +291,11 @@ class AdeSidePanesFxTest {
             ade.registry().run(AdeController.PREVIOUS_REGION);
             assertTrue(inside(center, focusOwner()), "and back");
 
-            ade.registry().run("tool.adePlan"); // hidden
+            ade.registry().run("tool.adePlan"); // from the transcript: it focuses the pane shown (W21)
+            assertEquals("plan", ade.paneShown(), "a shown pane the focus is not in is focused, not hidden");
+            assertTrue(inside(pane, focusOwner()));
+            ade.registry().run("tool.adePlan"); // from inside it: hidden
+            assertNull(ade.paneShown());
             ade.registry().run(AdeController.NEXT_REGION);
             assertTrue(inside(sidebar, focusOwner()), "a hidden pane is skipped");
             assertEquals(tr("ade.pane.plan"), pane.getAccessibleText(), "the column is named for its pane");
@@ -242,6 +318,11 @@ class AdeSidePanesFxTest {
         });
 
         String second = startChat(sessions, "second");
+        // A new session starts with the pane closed (P7): it is opened on it.
+        FxTestSupport.runOnFx(() -> {
+            assertNull(ade().paneShown(), "the new session starts closed");
+            ade().registry().run("tool.adePlan");
+        });
         TranscriptModel secondModel =
                 FxTestSupport.callOnFx(() -> sessions.chat(second).transcript());
         FxTestSupport.runOnFx(() -> {
@@ -337,18 +418,53 @@ class AdeSidePanesFxTest {
         for (String tool :
                 List.of(AdePaneHost.TERMINAL, AdePaneHost.TEST_RESULTS, AdePaneHost.PROBLEMS, AdePaneHost.PROJECT)) {
             FxTestSupport.runOnFx(() -> host.showInIde(folder, tool));
-            Await.until(
-                    () -> onFx(() -> fx.windowManager.liveControllers().stream().anyMatch(c -> {
-                        ToolWindow tw = switch (tool) {
-                            case AdePaneHost.TERMINAL -> c.terminalToolWindow;
-                            case AdePaneHost.TEST_RESULTS -> c.testResultsToolWindow;
-                            case AdePaneHost.PROBLEMS -> c.problemsToolWindow;
-                            default -> c.projectToolWindow;
-                        };
-                        return host.ideWindowOn(folder) && tw != null && c.toolWindows.isOpen(tw);
-                    })),
-                    tool + " opens in the IDE window on the folder");
+            // CI's macOS lane, 2026-12-13: Problems did not open in 30 s, once, and passed on a rerun. It would not
+            // fail again here or on Linux, so the failure says what each window had open, and what the check threw.
+            Throwable[] threw = new Throwable[1];
+            boolean open = Await.holdsWithin(
+                    () -> {
+                        try {
+                            return FxTestSupport.callOnFx(() -> fx.windowManager.liveControllers().stream()
+                                    .anyMatch(c -> host.ideWindowOn(folder)
+                                            && toolWindow(c, tool) != null
+                                            && c.toolWindows.isOpen(toolWindow(c, tool))));
+                        } catch (Exception | AssertionError e) {
+                            threw[0] = e;
+                            return false;
+                        }
+                    },
+                    Await.DEFAULT_TIMEOUT);
+            if (!open) {
+                throw new AssertionError(
+                        tool + " did not open in the IDE window on the folder: "
+                                + FxTestSupport.callOnFx(() -> windowsOpen(folder, host)),
+                        threw[0]);
+            }
         }
+    }
+
+    private static @Nullable ToolWindow toolWindow(MainController c, String tool) {
+        return switch (tool) {
+            case AdePaneHost.TERMINAL -> c.terminalToolWindow;
+            case AdePaneHost.TEST_RESULTS -> c.testResultsToolWindow;
+            case AdePaneHost.PROBLEMS -> c.problemsToolWindow;
+            default -> c.projectToolWindow;
+        };
+    }
+
+    /** Each live window's project root and open tool windows, for a failure message. FX thread. */
+    private String windowsOpen(Path folder, AdePaneHost host) {
+        StringBuilder out = new StringBuilder("ideWindowOn=" + host.ideWindowOn(folder));
+        for (MainController c : fx.windowManager.liveControllers()) {
+            out.append("; window on ").append(c.windowProjectRoot()).append(" has ");
+            out.append(
+                    c.toolWindows == null
+                            ? "no tool windows yet"
+                            : c.toolWindows.getOpenToolWindows().stream()
+                                    .map(ToolWindow::getId)
+                                    .toList());
+        }
+        return out.toString();
     }
 
     /**
@@ -412,6 +528,68 @@ class AdeSidePanesFxTest {
         });
         Await.until(() -> sessions.catalog().find(id).orElseThrow().archived(), "archived once agreed");
         Await.until(program::wasClosed, "the program ends with its folder's last chat");
+    }
+
+    /**
+     * F4 of the 2026-12-11 re-check, adl's decision: the chat chords reach the window from the Terminal pane, so
+     * Ctrl+Shift+N (New session in the CUA keymap; ⇧⌘U on macOS) opens New Session there instead of going to the shell.
+     */
+    @Test
+    void ctrlShiftNInTheTerminalPaneOpensNewSession() throws Exception {
+        AdeSessions sessions = openAde();
+        assertEquals(1, newSessionsAskedFromTheTerminal(sessions), "Ctrl+Shift+N opened New Session");
+    }
+
+    /**
+     * F4: a {@code -agent.newSession} entry in Settings → Terminal → Commands that reach Editora keeps it with the shell,
+     * on macOS too, where every other Cmd chord reaches Editora.
+     */
+    @Test
+    void aMinusEntryKeepsCtrlShiftNWithTheShell() throws Exception {
+        AdeSessions sessions = openAde(s -> {
+            List<String> commands = new java.util.ArrayList<>(s.getTerminalIdeCommands());
+            commands.add("-" + AdeSessions.NEW_SESSION);
+            s.setTerminalIdeCommands(commands);
+        });
+        assertEquals(0, newSessionsAskedFromTheTerminal(sessions), "the chord stayed with the shell");
+    }
+
+    /**
+     * Starts a chat, shows its Terminal pane, presses New Session's chord in the shell (Ctrl+Shift+N, ⇧⌘U on macOS) and
+     * counts New Session's dialogs.
+     */
+    private int newSessionsAskedFromTheTerminal(AdeSessions sessions) throws Exception {
+        startChat(sessions, "look");
+        FxTestSupport.runOnFx(() -> ade().registry().run("tool.adeTerminal"));
+        AdeTerminalPane terminal = FxTestSupport.callOnFx(
+                () -> (AdeTerminalPane) sessions.sidePanes().pane("terminal"));
+        Await.until(
+                () -> onFx(() -> terminal.shownTerminal() != null
+                        && terminal.shownTerminal().activeView() != null),
+                "a shell starts in the chat's folder");
+        java.util.concurrent.atomic.AtomicInteger asked = new java.util.concurrent.atomic.AtomicInteger();
+        FxTestSupport.runOnFx(() -> {
+            sessions.askNewSession = folders -> {
+                asked.incrementAndGet();
+                return Optional.empty();
+            };
+            Node shell = terminal.shownTerminal().activeView();
+            // New Session's chord in the cua keymap: Ctrl+Shift+N, and ⇧⌘U on macOS (cua.mac.json).
+            boolean mac = com.editora.command.KeymapManager.isMac();
+            Event.fireEvent(
+                    shell,
+                    new javafx.scene.input.KeyEvent(
+                            javafx.scene.input.KeyEvent.KEY_PRESSED,
+                            "",
+                            "",
+                            mac ? javafx.scene.input.KeyCode.U : javafx.scene.input.KeyCode.N,
+                            true,
+                            !mac,
+                            false,
+                            mac));
+        });
+        FxTestSupport.drainFx();
+        return asked.get();
     }
 
     /** Starts a chat in the project through the New session command; returns its record id. */

@@ -36,7 +36,7 @@ retext ^Worktree on agent/findbar-wait, cut from master\.$
 shot ${out}/docs/ade-diff-pane${suffix}.png
 
 # The New session dialog, with a branch name typed.
-aderun agent.newSession
+aderun ade.newSessionDialog
 fieldtext Optional: named|readme-badges
 fieldtext Optional: sent|Add the CI and release badges to the README
 winshot ${out}/docs/ade-new-session${suffix}.png

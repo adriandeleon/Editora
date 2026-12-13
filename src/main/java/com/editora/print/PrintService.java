@@ -38,6 +38,7 @@ import com.editora.editor.markdown.MarkdownPrintAssets;
 import com.editora.editor.markdown.MarkdownRenderer;
 import com.editora.editor.markdown.PreviewImageLoader;
 import com.editora.mermaid.Mermaid;
+import com.editora.pdf.HighlightedExcerpt;
 import com.editora.pdf.ImagePaging;
 import com.editora.pdf.PageImage;
 import com.editora.pdf.PdfText;
@@ -230,7 +231,8 @@ public final class PrintService {
         PageFooter pageFooter = PageFooter.of(documentName, footer);
         exec.submit(() -> {
             try {
-                StyleSpans<Collection<String>> spans = excerptSpans(text, start, end, highlight ? fileName : null);
+                StyleSpans<Collection<String>> spans =
+                        HighlightedExcerpt.spans(text, start, end, highlight ? fileName : null);
                 List<List<PdfText.Run>> lines =
                         PdfText.splitIntoLineRuns(text.substring(start, end), spans, Math.max(1, tabSize));
                 deliver(onReady, new Prepared(codePaginator(lines, lineNumbers, pageFooter, firstLineNumber), null));
@@ -238,20 +240,6 @@ public final class PrintService {
                 deliver(onReady, new Prepared(null, message(e)));
             }
         });
-    }
-
-    /**
-     * The highlight spans of {@code text[start, end)}, cut from the spans of the whole text; null when
-     * {@code fileName} is null (no highlighting asked for) or has no grammar.
-     */
-    public static @Nullable StyleSpans<Collection<String>> excerptSpans(
-            String text, int start, int end, @Nullable String fileName) {
-        IGrammar grammar = fileName == null ? null : GrammarRegistry.shared().forFileName(fileName);
-        if (grammar == null || end <= start) {
-            return null;
-        }
-        StyleSpans<Collection<String>> all = TextMateHighlighter.compute(text, grammar);
-        return all == null || all.length() < end ? null : all.subView(start, end);
     }
 
     /** Prepares {@code markdown} as the rendered preview (block-aware pagination), always in the light theme. */

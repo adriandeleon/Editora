@@ -16,7 +16,7 @@
 {"update": {"sessionUpdate": "tool_call", "toolCallId": "r1", "title": "Read AdeFilesPane.java", "kind": "read", "status": "completed"}}
 {"update": {"sessionUpdate": "tool_call", "toolCallId": "r2", "title": "Search \"files.refresh\"", "kind": "search", "status": "completed"}}
 {"update": {"sessionUpdate": "agent_message_chunk", "content": {"type": "text", "text": "The pane's context menu is built in `AdeFilesPane.menu()`. I'll add the item there and run the pane's tests."}}}
-{"ask": {"toolCall": {"toolCallId": "x1", "title": "./mvnw -q test -Dtest=AdeFilesPane*", "kind": "execute"}, "options": [{"optionId": "allow", "name": "Allow", "kind": "allow_once"}, {"optionId": "always", "name": "Always allow", "kind": "allow_always"}, {"optionId": "reject", "name": "Reject", "kind": "reject_once"}]}}
+{"ask": {"toolCall": {"toolCallId": "x1", "title": "./mvnw -q test -Dtest=AdeFilesPane*", "kind": "execute", "rawInput": {"command": "./mvnw -q test -Dtest=AdeFilesPane*"}}, "options": [{"optionId": "allow", "name": "Allow", "kind": "allow_once"}, {"optionId": "always", "name": "Always allow", "kind": "allow_always"}, {"optionId": "reject", "name": "Reject", "kind": "reject_once"}]}}
 
 {"turn": "Explain how Local History"}
 {"update": {"sessionUpdate": "tool_call", "toolCallId": "r1", "title": "Read docs/subsystems/local-history.md", "kind": "read", "status": "completed"}}
@@ -35,3 +35,8 @@
 {"update": {"sessionUpdate": "agent_message_chunk", "content": {"type": "text", "text": "The test asserts right after `find()` returns, but the highlight pass runs **one pulse later**. On a slow runner that pulse has not come yet, so the count is still 0.\n\nThe fix is to wait for the pass, not for a fixed time:\n\n```java\nFxTestSupport.awaitFxCondition(bar::highlightsSettled, \"the highlights\");\n```"}}}
 {"update": {"sessionUpdate": "tool_call", "toolCallId": "e1", "title": "Edit FindBarFxTest.java", "kind": "edit", "status": "in_progress"}}
 {"hold": true}
+
+{"turn": "Explain where Local History keeps"}
+{"update": {"sessionUpdate": "tool_call", "toolCallId": "r1", "title": "Read docs/subsystems/local-history.md", "kind": "read", "status": "completed"}}
+{"update": {"sessionUpdate": "tool_call", "toolCallId": "r2", "title": "Read LocalHistory.java", "kind": "read", "status": "completed"}}
+{"update": {"sessionUpdate": "agent_message_chunk", "content": {"type": "text", "text": "The snapshots live under the config folder, in `local-history/`, one folder per file keyed by a hash of its path. Each save writes the file's text there as a new snapshot when it differs from the last one, so saving twice without an edit costs nothing.\n\nAn index beside them lists every snapshot with its time, its size and the label a Git commit or a refactoring gave it. Writes append to an index delta file; the delta is folded into the index when the history view opens or when it grows past a few hundred lines, so a save never rewrites the whole index.\n\n```java\nPath dir = historyRoot.resolve(LocalHistory.key(file));\nSnapshot s = Snapshot.of(text, Instant.now(), label);\nstore.append(dir, s); // the index delta, not the index\n```\n\nOld snapshots go on a schedule: everything from the last day stays, then one a day for a month, then one a week. Pruning runs on a background thread after start-up and never while a save is being written."}}}

@@ -15,6 +15,7 @@ import javafx.stage.Stage;
 import com.editora.ade.AdeController;
 import com.editora.command.KeymapManager;
 import com.editora.config.AdeWindowState;
+import com.editora.editor.UiZoom;
 import com.editora.testkit.Await;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeAll;
@@ -66,6 +67,28 @@ class AdeWindowFxTest {
         fx = FxWindowFixture.create(
                 dir.resolve("config"), shared -> shared.getSettings().setKeymap("cua"));
         FxTestSupport.runOnFx(() -> fx.windowManager.lastWindowClosed = quits::incrementAndGet);
+    }
+
+    /**
+     * Saves an {@code ade-state.json} with the side pane open, as a window used before leaves it: a first launch starts
+     * with it closed until a session shows (ADE UI/UX review 2026-12-11, V5), and these tests measure its column.
+     */
+    private void paneLeftOpen() throws Exception {
+        AdeWindowState state = new AdeWindowState();
+        state.paneVisible = true;
+        fx.shared.saveAdeState(state);
+        assertTrue(fx.shared.flushWrites());
+    }
+
+    /**
+     * Opens the window and its side pane: a window opens with the pane closed and no session shown, so the pane is
+     * opened by its command (P7 of docs/ade-redesign-proposals-2026-12-12.md: it never opens by itself).
+     */
+    private AdeController openWithPane() throws Exception {
+        FxTestSupport.runOnFx(() -> fx.windowManager.openAde(null));
+        AdeController ade = awaitAde();
+        FxTestSupport.runOnFx(() -> ade.registry().run(AdeWindow.paneCommand(AdeWindowState.PANES.getFirst())));
+        return ade;
     }
 
     private AdeController awaitAde() throws Exception {
@@ -161,6 +184,37 @@ class AdeWindowFxTest {
         FxTestSupport.runOnFx(() -> assertTrue(ade.stage().isShowing()));
     }
 
+    /**
+     * The ADE scene draws with app.css and then the ADE's own ade.css (docs/ade-ui-design.md, "Visual system"), so its
+     * rules win a tie with app.css's and its dialogs, built through Dialogs.styled, draw the same.
+     */
+    @Test
+    void theAdeSceneLoadsAdeCssAfterAppCss() throws Exception {
+        start();
+        FxTestSupport.runOnFx(() -> fx.windowManager.openAde(null));
+        AdeController ade = awaitAde();
+        FxTestSupport.runOnFx(() -> {
+            List<String> sheets = UiZoom.bases(ade.stage().getScene().getStylesheets());
+            int app = indexEndingWith(sheets, "/styles/app.css");
+            int own = indexEndingWith(sheets, "/styles/ade.css");
+            assertTrue(app >= 0, "app.css on the ADE scene: " + sheets);
+            assertTrue(own > app, "ade.css after app.css on the ADE scene: " + sheets);
+            javafx.scene.control.Dialog<?> dialog = Dialogs.styled(new javafx.scene.control.Dialog<>());
+            assertTrue(
+                    indexEndingWith(UiZoom.bases(dialog.getDialogPane().getStylesheets()), "/styles/ade.css") >= 0,
+                    "a dialog takes ade.css too");
+        });
+    }
+
+    private static int indexEndingWith(List<String> sheets, String tail) {
+        for (int i = 0; i < sheets.size(); i++) {
+            if (sheets.get(i).endsWith(tail)) {
+                return i;
+            }
+        }
+        return -1;
+    }
+
     @Test
     void theAdeKeepsItsSizeInItsOwnStateFile() throws Exception {
         start();
@@ -208,7 +262,7 @@ class AdeWindowFxTest {
         AdeWindow.Content content = ade.content();
         assertNotNull(content);
         Region pane = (Region) ade.stage().getScene().lookup(".ade-side-pane");
-        return new double[] {content.sidebar().getWidth(), pane.getWidth()};
+        return new double[] {content.sidebar().getWidth(), pane == null ? 0 : pane.getWidth()};
     }
 
     /** Waits until the ADE's sidebar and side pane are laid out {@code sidebar} and {@code pane} wide. */
@@ -229,9 +283,9 @@ class AdeWindowFxTest {
     @Test
     void theColumnsKeepTheirSavedWidthsAcrossReopens() throws Exception {
         start();
+        paneLeftOpen();
         for (int round = 0; round < 3; round++) {
-            FxTestSupport.runOnFx(() -> fx.windowManager.openAde(null));
-            AdeController ade = awaitAde();
+            AdeController ade = openWithPane();
             // Each open used to lose half a divider (2 px) from each side column: 260 → 258 → 256.
             awaitColumns(ade, 260, 480, "the sidebar 260 and the pane 480 wide, round " + round);
             FxTestSupport.runOnFx(ade::close);
@@ -245,8 +299,8 @@ class AdeWindowFxTest {
     @Test
     void theSideColumnsKeepTheirWidthsWhenTheSplitIsFirstLaidOutNarrower() throws Exception {
         start();
-        FxTestSupport.runOnFx(() -> fx.windowManager.openAde(null));
-        AdeController ade = awaitAde();
+        paneLeftOpen();
+        AdeController ade = openWithPane();
         awaitColumns(ade, 260, 480, "the saved widths at the start");
         // Windows at 200 % lays the split out narrower than the window first, then grows it: the columns used to
         // keep the fractions of the narrow width (a 45 % sidebar beside a transcript a few words wide).
@@ -255,7 +309,9 @@ class AdeWindowFxTest {
         // before the split had laid its columns out narrow, and then passed whatever the widening did. Once the
         // columns were laid out narrow, the skin's resize pass gave all the growth to the transcript and the pane
         // stayed 316 wide.
-        FxTestSupport.awaitFxCondition(() -> columnWidths(ade)[1] < 400, "the columns laid out narrow");
+        // Below 1,100 px the pane lies over the transcript (P7): the split lays out its sidebar alone, narrow.
+        FxTestSupport.awaitFxCondition(
+                () -> ade.paneOverlaid() && columnWidths(ade)[0] > 0, "the columns laid out narrow");
         FxTestSupport.runOnFx(() -> ade.stage().setWidth(1280));
         awaitColumns(ade, 260, 480, "the saved widths once the window is wide again");
     }
@@ -263,8 +319,8 @@ class AdeWindowFxTest {
     @Test
     void theSideColumnsKeepTheirWidthsWhenTheWindowWasNarrowerThanTheirMinimums() throws Exception {
         start();
-        FxTestSupport.runOnFx(() -> fx.windowManager.openAde(null));
-        AdeController ade = awaitAde();
+        paneLeftOpen();
+        AdeController ade = openWithPane();
         awaitColumns(ade, 260, 480, "the saved widths at the start");
         // Narrower than the columns' minimums together: SplitPaneSkin then sets every column from its minimum, a
         // path of its own. Before the dividers were set after the skin's resize pass, the columns kept those
@@ -278,8 +334,8 @@ class AdeWindowFxTest {
     @Test
     void aHiddenSidebarGivesItsRoomToTheTranscript() throws Exception {
         start();
-        FxTestSupport.runOnFx(() -> fx.windowManager.openAde(null));
-        AdeController ade = awaitAde();
+        paneLeftOpen();
+        AdeController ade = openWithPane();
         FxTestSupport.awaitFxCondition(() -> columnWidths(ade)[0] > 0, "the columns laid out");
         FxTestSupport.runOnFx(() -> ade.registry().run(AdeController.TOGGLE_SIDEBAR));
         // The transcript starts at the window's left edge: no empty column where the sidebar was.
@@ -294,7 +350,10 @@ class AdeWindowFxTest {
         FxTestSupport.awaitFxCondition(
                 () -> !again.sidebarShown() && transcriptLeft(again) < 10, "reopened with the sidebar hidden");
 
-        FxTestSupport.runOnFx(() -> again.registry().run(AdeController.TOGGLE_SIDEBAR));
+        FxTestSupport.runOnFx(() -> {
+            again.registry().run(AdeWindow.paneCommand(AdeWindowState.PANES.getFirst())); // opens closed (P7)
+            again.registry().run(AdeController.TOGGLE_SIDEBAR);
+        });
         awaitColumns(again, 260, 480, "the sidebar back at its width");
     }
 
@@ -315,11 +374,15 @@ class AdeWindowFxTest {
     @Test
     void aHiddenSidePaneGivesItsRoomToTheTranscript() throws Exception {
         start();
-        FxTestSupport.runOnFx(() -> fx.windowManager.openAde(null));
-        AdeController ade = awaitAde();
+        paneLeftOpen();
+        AdeController ade = openWithPane();
         FxTestSupport.awaitFxCondition(() -> columnWidths(ade)[0] > 0, "the columns laid out");
         String pane = FxTestSupport.callOnFx(ade::paneShown);
         assertNotNull(pane);
+        // The pane shows but the focus is elsewhere: its key moves into it, then hides it (ADE UI/UX review, W21).
+        FxTestSupport.runOnFx(() -> ade.registry().run(AdeController.NEXT_REGION)); // out of the pane it opened in
+        FxTestSupport.runOnFx(() -> ade.registry().run(AdeWindow.paneCommand(pane)));
+        FxTestSupport.runOnFx(() -> assertEquals(pane, ade.paneShown(), "the first press focuses the pane"));
         FxTestSupport.runOnFx(() -> ade.registry().run(AdeWindow.paneCommand(pane)));
         // The transcript reaches the split's right edge: no empty column where the pane was.
         FxTestSupport.awaitFxCondition(

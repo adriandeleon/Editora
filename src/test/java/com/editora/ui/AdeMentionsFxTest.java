@@ -16,6 +16,7 @@ import org.junit.jupiter.api.io.TempDir;
 
 import static com.editora.i18n.Messages.tr;
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
@@ -78,6 +79,35 @@ class AdeMentionsFxTest {
         Files.writeString(dir.resolve("a.txt"), "x");
         assertTrue(search(new AdeMentions(), dir, "git").isEmpty());
         assertTrue(search(new AdeMentions(), null, "").isEmpty());
+    }
+
+    /**
+     * UI/UX review 2026-12-11, C18. Before: the first @ in a folder not yet read showed only Git changes until the walk
+     * landed, and a session with no folder showed nothing, saying nothing. A row says the folder's files are being
+     * found while its first walk runs, and a session with no folder is told to attach files instead.
+     */
+    @Test
+    void theListSaysWhileTheFolderIsFirstReadAndWhenThereIsNone() throws Exception {
+        List<Runnable> held = new ArrayList<>();
+        OffFx.runnerForTest((name, task) -> {
+            if (AdeMentions.WALK_SITE.equals(name)) {
+                held.add(task); // the walk lands when the test says
+            } else {
+                task.run();
+            }
+        });
+        Files.writeString(dir.resolve("One.txt"), "1");
+        AdeMentions mentions = new AdeMentions();
+        assertEquals(tr("ade.mention.noFolder"), FxTestSupport.callOnFx(() -> mentions.note(null)));
+        FxTestSupport.runOnFx(() -> mentions.search(dir, "", rows -> {}));
+        assertEquals(
+                tr("ade.mention.finding", dir.getFileName().toString()),
+                FxTestSupport.callOnFx(() -> mentions.note(dir)),
+                "the first walk runs");
+        FxTestSupport.runOnFx(() -> held.forEach(Runnable::run));
+        FxTestSupport.drainFx(); // the walk's answer
+        assertNull(FxTestSupport.callOnFx(() -> mentions.note(dir)), "walked: nothing to say");
+        FxTestSupport.runOnFx(mentions::clear);
     }
 
     /** A walk answers for a while; then the next @ walks the folder again, so a new file is found. */

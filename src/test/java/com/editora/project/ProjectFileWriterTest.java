@@ -13,10 +13,10 @@ import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.TimeUnit;
 
-import com.editora.config.PathKeys;
 import com.editora.editor.EditorBuffer;
 import com.editora.io.AtomicFileWrite;
 import com.editora.io.DocumentWriteSequencer;
+import com.editora.io.PathKeys;
 import com.editora.recovery.RecoveryRecord;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
@@ -202,7 +202,7 @@ class ProjectFileWriterTest {
                     }
 
                     @Override
-                    public java.util.Map<String, List<com.editora.config.HistoryRevision>> bucket() {
+                    public java.util.Map<String, List<com.editora.history.HistoryRevision>> bucket() {
                         throw new IllegalStateException("the index is unreadable");
                     }
 

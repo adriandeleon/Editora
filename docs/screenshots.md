@@ -109,7 +109,21 @@ host-key question does not come up.
 ### The ADE window
 
 The ADE's pictures need chats that are actually running, so the harness has its own commands for them.
-`docs11/ade.txt` uses them all.
+`docs11/ade.txt` uses them all. `docs11/ade-sidebar.txt` crops the sidebar with a chat in each state (waiting, working,
+done, failed, a pull request) and again with the keyboard's row showing its actions; it made the redesign's P6
+before and after pictures (`docs/images/ade-redesign-2026-12-12/p6-*.png`). `docs11/ade-turns.txt` takes the
+transcript's turns, one at work and one finished, folded and opened (`clicksel .ade-work`), for the redesign's P2
+pictures (`p2-*.png`); `retext` rewrites a `TextFlow`'s runs too, such as the work line's "Worked 0 s".
+`docs11/ade-rail.txt` shows the side pane closed with the rail's badges, open, laid over the transcript at 1,000 px,
+and the empty Run and Diff panes; it made P7's pictures (`p7-*.png` there). `docs11/ade-liveness.txt` takes P11's
+(`p11-*.png`): a session at work with its row's ring and the header's pill held at the dim end of their pulse, and a
+background session's row flashing as it finishes and as another begins waiting; `ademotion` holds the window's motion
+clock still for each. `docs11/ade-jump.txt` opens
+Jump To… (`aderun ade.jump`) over three sessions, one archived, and types words their transcripts hold; it made the
+P10 pictures (`p10-*.png`, the harness's `.dark.png` renamed `-dark.png`). `docs11/ade-density.txt` shows one session
+in Comfortable and again after `aderun ade.toggleDensity` in Compact, and `docs11/ade-reading.txt` one long answer at
+the Wide reading width with `set uiZoom 125` (the harness applies a seeded `uiZoom` at `start`, as `App.start`
+does); they made P12's pictures (`p12-*.png`).
 
 | Op | Meaning |
 | --- | --- |
@@ -122,6 +136,7 @@ The ADE's pictures need chats that are actually running, so the harness has its 
 | `adefakepr` | before `ade`: the ADE's forge is the tests' fake one (`FakePrHost`), which answers what the script sets |
 | `adepr <OPEN\|DRAFT\|MERGED\|CLOSED> <number> <pass\|fail\|pending\|-> <title regex>` | the fake forge answers that pull request and its check; the chat is shown, so the window's watch reads it and its sidebar row shows it (a merged one is archived, as in the app) |
 | `adeprnumber <number> <title regex>` | the chat's record names that pull request, which the window has not read (its row shows it dashed) |
+| `ademotion pulse <phase 0-1>` or `ademotion flash <ms>` | holds the ADE window's motion clock (P11) still for the next pictures: at that point of the pulse's beat (0.5 is its dimmest), or that long after the newest row's flash began |
 | `adestatus <STATUS> <read\|unread> <title regex>`, `adeunarchive <title regex>`, `adeready <title regex>` | the chat's record says that status and read mark; an archived chat comes back; the sidebar shows the chat ready to merge |
 
 A fixture's edits go through the editor (`fs/read_text_file`, then `fs/write_text_file`), so they show in the

@@ -4,7 +4,7 @@ import java.nio.file.Path;
 
 import javafx.application.Platform;
 
-import com.editora.config.PathDisplay;
+import com.editora.base.PathDisplay;
 import org.jspecify.annotations.Nullable;
 
 /**

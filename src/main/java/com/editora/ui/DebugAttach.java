@@ -13,7 +13,6 @@ import java.util.function.Predicate;
 import javafx.application.Platform;
 import javafx.stage.FileChooser;
 
-import com.editora.config.PathKeys;
 import com.editora.dap.CoreDumps;
 import com.editora.dap.DapServerRegistry;
 import com.editora.dap.DebugLanguage;
@@ -23,6 +22,7 @@ import com.editora.dap.JsLaunch;
 import com.editora.dap.LocalProcesses;
 import com.editora.dap.NativeBuild;
 import com.editora.editor.EditorBuffer;
+import com.editora.io.PathKeys;
 import com.editora.process.ExecTargets;
 import org.jspecify.annotations.Nullable;
 

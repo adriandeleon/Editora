@@ -6,7 +6,7 @@ import java.util.List;
 import java.util.Set;
 import java.util.TreeSet;
 
-import com.editora.text.FoldRegions;
+import com.editora.fold.FoldRegions;
 import org.fxmisc.richtext.CodeArea;
 import org.jspecify.annotations.Nullable;
 

@@ -17,9 +17,9 @@ import javafx.scene.control.TextInputDialog;
 import com.editora.ade.AdeController;
 import com.editora.agent.AcpAgentRegistry;
 import com.editora.agent.FakeAcpAgent;
-import com.editora.config.HistoryRevision;
-import com.editora.config.PathKeys;
+import com.editora.history.HistoryRevision;
 import com.editora.io.AtomicFileWrite;
+import com.editora.io.PathKeys;
 import com.editora.mcp.McpBridge;
 import com.editora.session.SessionCatalog;
 import com.editora.session.SessionRecord;
@@ -135,9 +135,7 @@ class AdeSessionsFxTest {
 
     /** The chat's record as the catalog has it; the catalog is thread-safe, so any thread. */
     private static SessionRecord recordOf(AdeSessions sessions, String id) {
-        SessionCatalog catalog = sessions.catalog();
-        assertNotNull(catalog);
-        return catalog.find(id).orElseThrow();
+        return ListedChats.recordOf(sessions, id);
     }
 
     private static void awaitStatus(AdeSessions sessions, String id, SessionRecord.Status status)
@@ -623,6 +621,10 @@ class AdeSessionsFxTest {
             run(AdeSessions.RENAME_SESSION);
         });
         Await.until(() -> recordOf(sessions, id).title().equals("Renamed chat"), "renamed, trimmed");
+        String acpId = recordOf(sessions, id).acpSessionId();
+        Await.until(
+                () -> "Renamed chat".equals(mirrorLabel(acpId)),
+                "the agent-sessions.json mirror an older build reads has the new name too");
 
         FxTestSupport.runOnFx(() -> {
             sessions.list().select(id);
@@ -648,6 +650,7 @@ class AdeSessionsFxTest {
             assertNull(sessions.shownId(), "the deleted chat is no longer shown");
         });
         Await.until(() -> sessions.catalog().find(id).isEmpty(), "the chat gone from the catalog");
+        Await.until(() -> mirrorLabel(acpId) == null, "and from the mirror, so an older build does not offer it");
 
         // A question answered No deletes nothing.
         Dialogs.answerWith(asked -> null);
@@ -661,10 +664,11 @@ class AdeSessionsFxTest {
 
     @Test
     void newSessionAsksForTheFolderAgentAndFirstPrompt() throws Exception {
+        // The dialog is New Session with All Options… since the start screen (P5) took New Session.
         start();
         AdeSessions sessions = openAde();
         Dialogs.answerWith(asked -> null); // Cancel: no chat
-        FxTestSupport.runOnFx(() -> run(AdeSessions.NEW_SESSION));
+        FxTestSupport.runOnFx(() -> run(AdeSessions.NEW_SESSION_DIALOG));
         FxTestSupport.runOnFx(() -> assertNull(sessions.shownId()));
 
         String[] offered = new String[1];
@@ -674,7 +678,7 @@ class AdeSessionsFxTest {
             prompt.setText("from the dialog #echo");
             return asked.answer(ButtonBar.ButtonData.OK_DONE);
         });
-        FxTestSupport.runOnFx(() -> run(AdeSessions.NEW_SESSION));
+        FxTestSupport.runOnFx(() -> run(AdeSessions.NEW_SESSION_DIALOG));
         String id = FxTestSupport.callOnFx(sessions::shownId);
         assertNotNull(id, "Start makes the chat and shows it");
         Await.until(
@@ -975,11 +979,11 @@ class AdeSessionsFxTest {
             said[0] = Dialogs.asked(asked.dialog()).content();
             return asked.answer(ButtonBar.ButtonData.OK_DONE);
         });
-        FxTestSupport.runOnFx(() -> run(AdeSessions.NEW_SESSION));
+        FxTestSupport.runOnFx(() -> run(AdeSessions.NEW_SESSION_DIALOG));
         FxTestSupport.runOnFx(() -> assertNull(sessions.shownId(), "no chat starts"));
         assertTrue(startDisabled[0], "Start waits for a folder");
         assertTrue(
-                said[0].contains(com.editora.config.PathDisplay.collapseHome(file.toString())),
+                said[0].contains(com.editora.base.PathDisplay.collapseHome(file.toString())),
                 "the dialog says what is wrong: " + said[0]);
         Dialogs.answerWith(asked -> {
             ComboBox<AdeNewSessionDialog.Choice> folder = (ComboBox<AdeNewSessionDialog.Choice>)
@@ -990,7 +994,7 @@ class AdeSessionsFxTest {
                     .orElseThrow());
             return asked.answer(ButtonBar.ButtonData.OK_DONE);
         });
-        FxTestSupport.runOnFx(() -> run(AdeSessions.NEW_SESSION));
+        FxTestSupport.runOnFx(() -> run(AdeSessions.NEW_SESSION_DIALOG));
         FxTestSupport.runOnFx(() -> assertNotNull(sessions.shownId(), "no project is allowed"));
     }
 
@@ -1137,5 +1141,23 @@ class AdeSessionsFxTest {
         Await.until(
                 () -> onFx(() -> sessions.center().lookup(".ade-keymap-card") == null),
                 "the question goes once answered");
+    }
+
+    /** Chat {@code acpId}'s title in {@code agent-sessions.json} (the downgrade mirror), or null when it is not there. */
+    private @org.jspecify.annotations.Nullable String mirrorLabel(String acpId) {
+        try {
+            return FxTestSupport.callOnFx(() -> {
+                var history = fx.shared.agentSessionsIfRead();
+                return history == null
+                        ? null
+                        : history.getList().stream()
+                                .filter(e -> e.sessionId().equals(acpId))
+                                .map(com.editora.config.AgentSessionHistory.Entry::label)
+                                .findFirst()
+                                .orElse(null);
+            });
+        } catch (Exception e) {
+            throw new IllegalStateException(e);
+        }
     }
 }

@@ -30,11 +30,13 @@ import javafx.stage.Screen;
 import javafx.stage.Stage;
 import javafx.stage.StageStyle;
 
+import com.editora.badge.AppBadge;
 import com.editora.command.Command;
 import com.editora.command.CommandRegistry;
 import com.editora.command.KeyDispatcher;
 import com.editora.command.KeymapManager;
 import com.editora.config.AdeWindowState;
+import com.editora.config.Settings;
 import com.editora.config.SharedConfig;
 import com.editora.editor.ControlNames;
 import com.editora.editor.MenuChords;
@@ -45,6 +47,7 @@ import com.editora.ui.CodeSheets;
 import com.editora.ui.CommandPalette;
 import com.editora.ui.MessageLog;
 import com.editora.ui.OverlayHost;
+import com.editora.ui.PaletteJump;
 import com.editora.ui.Themes;
 import org.jspecify.annotations.Nullable;
 
@@ -104,6 +107,27 @@ public final class AdeController implements AdeWindow {
     public static final String UI_ZOOM_OUT = "view.uiZoomOut";
     public static final String UI_ZOOM_RESET = "view.uiZoomReset";
 
+    /**
+     * The keymap's text zoom (Ctrl+= / Ctrl+- / Ctrl+0, ⌘= / ⌘- / ⌘0): the editor's text in an IDE window. The ADE
+     * has no editor text, so here those keys run the UI zoom's commands, which zoom the window's content (P12 of
+     * docs/ade-redesign-proposals-2026-12-12.md). The IDE window's keys keep their meaning: the aliases are this
+     * window's dispatcher's alone.
+     */
+    public static final String TEXT_ZOOM_IN_ALIAS = "view.textZoomIn";
+
+    public static final String TEXT_ZOOM_OUT_ALIAS = "view.textZoomOut";
+    public static final String TEXT_ZOOM_RESET_ALIAS = "view.textZoomReset";
+
+    /**
+     * Switches the window between Comfortable and Compact density, Settings' "Density" (P12): the {@link #COMPACT}
+     * style class on the window's root tightens the sidebar's rows, the transcript, the header, the composer and the
+     * rail ({@code ade.css}, "P12 density").
+     */
+    public static final String TOGGLE_DENSITY = "ade.toggleDensity";
+
+    /** The window root's style class while the density is Compact. */
+    public static final String COMPACT = "ade-compact";
+
     /** The IDE's region cycle (ACC-06): here sidebar → transcript → side pane, and back. */
     public static final String NEXT_REGION = "window.other";
 
@@ -117,6 +141,67 @@ public final class AdeController implements AdeWindow {
      * to comment here. One keymap entry serves both windows, as the sidebar toggle's does.
      */
     public static final String SHOW_KEYS_ALIAS = "edit.toggleComment";
+
+    /** The content's Find in Transcript: run on the keymap's Find, wherever the focus is (ADE UI/UX review, W6). */
+    public static final String FIND_IN_TRANSCRIPT = "ade.transcript.find";
+
+    /** The keymap's Find (Ctrl+F, ⌘F, C-s): the key Find in Transcript runs on here. */
+    public static final String FIND_ALIAS = "find.show";
+
+    /** The content's Search Sessions: run on the keymap's Find in Files (Ctrl+Shift+F, ⌘⇧F). */
+    public static final String SEARCH_SESSIONS = "ade.searchSessions";
+
+    /** The keymap's Find in Files: the key Search Sessions runs on here. */
+    public static final String SEARCH_ALIAS = "search.inFiles";
+
+    /**
+     * Jump To…: the Command Palette opened on the sessions, the projects, the commands and the transcripts' text,
+     * ranked together (P10 of docs/ade-redesign-proposals-2026-12-12.md). Ctrl+K (⌘K) in the CUA keymaps; the keymaps
+     * whose Ctrl+K is the IDE's (Emacs, IntelliJ, VS Code, Sublime) reach it on their Search Everywhere key.
+     */
+    public static final String JUMP = "ade.jump";
+
+    /** The keymap's Search Everywhere: in this window it opens Jump To…, the window's search of everything. */
+    public static final String JUMP_ALIAS = "search.everywhere";
+
+    /**
+     * The keymap's commands whose key runs one of this window's in its stead, from anywhere in the window, the
+     * composer included: the IDE's command means the same here, on its own key (W6). Each alias's key shows on the
+     * command's menu row and palette line. A terminal pane keeps the keys it takes (KeyDispatcher's shell keys).
+     */
+    static final Map<String, String> KEY_ALIASES = Map.of(
+            SHOW_KEYS_ALIAS,
+            SHOW_KEYS,
+            FIND_ALIAS,
+            FIND_IN_TRANSCRIPT,
+            SEARCH_ALIAS,
+            SEARCH_SESSIONS,
+            JUMP_ALIAS,
+            JUMP,
+            TEXT_ZOOM_IN_ALIAS,
+            UI_ZOOM_IN,
+            TEXT_ZOOM_OUT_ALIAS,
+            UI_ZOOM_OUT,
+            TEXT_ZOOM_RESET_ALIAS,
+            UI_ZOOM_RESET);
+
+    /**
+     * The IDE's Settings: here the Settings window on AI Agent ▸ ADE sessions, an IDE window's; with no IDE window
+     * open, the ADE's own settings in a picker ({@code ade.changeSetting}), and a link to the whole window (W4).
+     */
+    public static final String SETTINGS = "view.settings";
+
+    /** The ADE's own settings in a picker, as the IDE's palette has them: the content registers it (W4). */
+    public static final String CHANGE_SETTING = "ade.changeSetting";
+
+    /** The ADE's page of the user guide, in the copy bundled with this build when there is one (W7). */
+    public static final String HELP_GUIDE = "ade.help.guide";
+
+    /** The IDE's Report a Problem, over this window (W7). */
+    public static final String REPORT_PROBLEM = "help.reportProblem";
+
+    /** The content's Go to Next Waiting, which the header's waiting pill runs (W5). */
+    public static final String NEXT_WAITING = "ade.nextWaiting";
 
     private final Host host;
     private final SharedConfig shared;
@@ -141,9 +226,10 @@ public final class AdeController implements AdeWindow {
     private AdeChrome.@Nullable Menus menus;
     private @Nullable Region statusBar;
     private @Nullable Button showIdeButton;
-    private final Label headerTitle = new Label();
+    /** "⚠ 2 waiting": the sessions waiting on you, in the header; runs Go to Next Waiting. Hidden at none (W5). */
+    private final Button waitingPill = new Button();
+
     private @Nullable Content content;
-    private final Label projectLabel = new Label();
     private @Nullable SplitPane columns;
     private @Nullable Region sidebar;
     private @Nullable Region sidePane;
@@ -151,6 +237,28 @@ public final class AdeController implements AdeWindow {
     private @Nullable Region center;
 
     private @Nullable Panes panes;
+
+    /**
+     * The split's place in the window, with the side pane laid over it from the right while the window is narrower
+     * than {@link AdeWindowState#OVERLAY_BELOW} (P7 of docs/ade-redesign-proposals-2026-12-12.md).
+     */
+    private @Nullable StackPane middle;
+
+    /** Whether the side pane lies over the transcript now (a narrow window), rather than in the split. */
+    private boolean overlaid;
+
+    /** The session whose side pane shows, by record id; null before the first (P7). */
+    private @Nullable String paneSession;
+
+    /** Whether review mode shows over the middle column (P8): the side pane column is then closed. */
+    private boolean reviewing;
+
+    /**
+     * The side pane that was open as review mode opened, which comes back as it closes; null for none (P8). Switching
+     * sessions meanwhile sets it to the new session's own.
+     */
+    private @Nullable String paneBeforeReview;
+
     /**
      * Whether the user has dragged a divider. Until then the side columns are set from the saved widths whenever the
      * split's width changes: on Windows at 200 % the split is first laid out narrower than the window it ends up in.
@@ -161,6 +269,9 @@ public final class AdeController implements AdeWindow {
 
     private boolean built;
     private boolean closed;
+
+    /** The window's root, {@code .ade-window}: it carries {@link #COMPACT} while the density is Compact (P12). */
+    private @Nullable Region windowRoot;
 
     private AdeController(
             Host host,
@@ -273,6 +384,7 @@ public final class AdeController implements AdeWindow {
         transcript.getStyleClass().add("ade-transcript-column");
         filled.title().addListener((o, was, now) -> showProject());
         filled.place().addListener((o, was, now) -> showProject());
+        filled.waiting().addListener((o, was, now) -> showWaiting());
         Panes sides = filled.panes();
         Region pane = sides.view();
         pane.getStyleClass().add("ade-side-pane");
@@ -281,9 +393,9 @@ public final class AdeController implements AdeWindow {
         if (read.sidebarVisible) {
             split.getItems().addFirst(sessions);
         }
-        if (read.paneVisible) {
-            split.getItems().add(pane);
-        }
+        // The column starts closed: the transcript gets the width, and each session shows its own pane as it was left
+        // (P7; the pane never opens by itself, decision D3).
+        state.paneVisible = false;
         split.getStyleClass().add("ade-columns");
         SplitPane.setResizableWithParent(sessions, false);
         SplitPane.setResizableWithParent(pane, false);
@@ -308,8 +420,33 @@ public final class AdeController implements AdeWindow {
         this.sidebar = sessions;
         this.sidePane = pane;
         this.panes = sides;
-        sides.show(read.paneVisible ? read.pane : null);
+        sides.show(null);
+        // Below 1,100 px the pane lies over the transcript: Esc, or a click outside it, closes it (P7).
+        // A list or tree takes Esc for itself, so the pane hears it first; the Terminal and Preview panes keep it for
+        // the shell and the page, and close on an Esc nothing in them took.
+        pane.addEventFilter(javafx.scene.input.KeyEvent.KEY_PRESSED, e -> {
+            if (plainEscape(e) && !KEEPS_ESCAPE.contains(state.pane)) {
+                hidePane();
+                e.consume();
+            }
+        });
+        pane.addEventHandler(javafx.scene.input.KeyEvent.KEY_PRESSED, e -> {
+            if (plainEscape(e)) {
+                hidePane();
+                e.consume();
+            }
+        });
+        StackPane over = new StackPane(split);
+        over.getStyleClass().add("ade-pane-layer");
+        over.addEventFilter(MouseEvent.MOUSE_PRESSED, e -> {
+            if (overlaid && !(e.getTarget() instanceof Node n && contains(pane, n))) {
+                hidePane(); // a click outside the pane laid over the transcript closes it, and still acts
+            }
+        });
+        over.widthProperty().addListener((o, was, now) -> sizeOverlay());
+        this.middle = over;
         Region stripe = sides.stripe(id -> registry.run(AdeWindow.paneCommand(id)));
+        sides.setOnHide(this::hidePane); // the column's hide button and the open pane's stripe button (W21)
         stripe.getStyleClass().add("ade-pane-stripe");
 
         echo.say(tr("ade.echo.ready"));
@@ -325,18 +462,33 @@ public final class AdeController implements AdeWindow {
         status.setManaged(read.statusBarVisible);
         this.statusBar = status;
 
-        AdeChrome.Menus bar = AdeChrome.menus(
-                registry,
-                AdeChrome.chordsWithAliases(
-                        keymap::displayChords, Map.of(SHOW_IDE, OPEN_ADE, SHOW_KEYS, SHOW_KEYS_ALIAS)),
-                menuDefs(filled),
-                filled::unavailable);
+        java.util.function.Supplier<Map<String, String>> chords = AdeChrome.chordsWithAliases(
+                keymap::displayChords,
+                Map.of(
+                        SHOW_IDE,
+                        OPEN_ADE,
+                        SHOW_KEYS,
+                        SHOW_KEYS_ALIAS,
+                        FIND_IN_TRANSCRIPT,
+                        FIND_ALIAS,
+                        SEARCH_SESSIONS,
+                        SEARCH_ALIAS,
+                        JUMP,
+                        JUMP_ALIAS,
+                        UI_ZOOM_IN,
+                        TEXT_ZOOM_IN_ALIAS,
+                        UI_ZOOM_OUT,
+                        TEXT_ZOOM_OUT_ALIAS,
+                        UI_ZOOM_RESET,
+                        TEXT_ZOOM_RESET_ALIAS));
+        AdeChrome.Menus bar = AdeChrome.menus(registry, chords, menuDefs(filled), filled::unavailable);
         bar.sayUnavailableIn(echo::say);
         bar.node().getStyleClass().add("ade-menu-bar");
         this.menus = bar;
         filled.setOnAvailabilityChanged(bar::refreshEnablement);
+        filled.setOnReviewMode(this::reviewMode);
         HBox header = header();
-        BorderPane root = new BorderPane(split);
+        BorderPane root = new BorderPane(over);
         root.setRight(stripe);
         // On Windows and Linux the menu bar is in the title bar (WIN-03); on macOS it is the system's, and the bar
         // node draws nothing in the window.
@@ -347,6 +499,8 @@ public final class AdeController implements AdeWindow {
                         : new VBox(bar.node(), header));
         root.setBottom(status);
         root.getStyleClass().add("ade-window");
+        this.windowRoot = root;
+        applyDensity();
         StackPane sceneRoot = new StackPane(root);
         overlay.install(sceneRoot);
         // A card's command is grayed while its card does not show, a header command while the session shown does not
@@ -354,20 +508,27 @@ public final class AdeController implements AdeWindow {
         CommandPalette commands = new CommandPalette(registry, keymap, () -> c -> filled.unavailable(c.id()) == null);
         commands.setDisabledReason(c -> filled.unavailable(c.id()));
         commands.setOverlayHost(overlay);
+        // One name and one key per command, as the menu bar shows them (W1, W6).
+        commands.setOwnTitles(AdeChrome::ownTitle);
+        commands.setChords(chords);
+        PaletteJump.Source jumps = filled.jumpSource();
+        if (jumps != null) {
+            commands.setJumpSource(jumps, JUMP); // Ctrl+K: sessions, projects and transcript text too (P10)
+        }
         this.palette = commands;
 
         Scene scene = new Scene(sceneRoot, UiZoom.px(read.width), UiZoom.px(read.height));
+        scene.widthProperty().addListener((o, was, now) -> placeColumn());
         scene.setFill(Themes.backgroundFor(shared.getSettings().getTheme()));
-        scene.getStylesheets()
-                .add(UiZoom.sheet(AdeController.class
-                        .getResource("/com/editora/styles/app.css")
-                        .toExternalForm()));
+        for (String sheet : AdeChrome.sheets()) { // app.css, then the ADE's own ade.css
+            scene.getStylesheets().add(UiZoom.sheet(sheet));
+        }
         CodeSheets.apply(scene, shared.getSettings().getEditorTheme()); // syntax colours, as the IDE window has them
         KeyDispatcher keys = new KeyDispatcher(registry, keymap, this::say);
-        // The keymap's Toggle Comment key lists the keys here, wherever the focus is (the composer too, which a text
-        // command's key is otherwise left to).
-        keys.setPreDispatch(
-                (token, target) -> SHOW_KEYS_ALIAS.equals(keymap.commandFor(token)) && registry.run(SHOW_KEYS));
+        // The keymap's Toggle Comment key lists the keys here, its Find finds in the transcript and its Find in Files
+        // searches the sessions, wherever the focus is (the composer too, which a text command's key is otherwise left
+        // to): KEY_ALIASES.
+        keys.setPreDispatch((token, target) -> runAlias(keymap.commandFor(token)));
         keys.install(scene);
 
         stage.setScene(scene);
@@ -383,6 +544,7 @@ public final class AdeController implements AdeWindow {
         });
         stage.show();
         built = true;
+        sides.setOnSession(this::sessionShown); // told at once of a session shown already
         hidePaneWithoutRoom(); // a split view restored before the window had a width
         applyDividers();
         host.shown(this);
@@ -545,31 +707,91 @@ public final class AdeController implements AdeWindow {
         return false;
     }
 
-    /** The header bar: the window's title and project, the Alpha pill, and Show IDE window (WIN-03). */
+    /**
+     * The header bar: the ADE mark with its Alpha pill, the sessions waiting on you, and Show IDE window, beside the
+     * menu bar (WIN-03). The session shown is not repeated here: its title, branch and state are the session header's,
+     * the one place for the session (P9 of docs/ade-redesign-proposals-2026-12-12.md). The window's own title still
+     * names it, for the taskbar.
+     */
     private HBox header() {
         Label title = new Label(tr("ade.title"));
         title.getStyleClass().add("ade-title");
-        headerTitle.getStyleClass().add("ade-chat-title");
-        headerTitle.setMinWidth(0);
         Label alpha = new Label(tr("settings.alpha"));
         alpha.getStyleClass().addAll("settings-stage-pill", "settings-alpha-pill", "ade-alpha-pill");
         alpha.setAccessibleText(tr("ade.alpha.accessible"));
-        projectLabel.getStyleClass().add("ade-project");
         Region spacer = new Region();
         HBox.setHgrow(spacer, Priority.ALWAYS);
-        Button showIde = new Button(tr("ade.showIde.button"));
-        showIde.getStyleClass().add("ade-show-ide");
-        showIde.setOnAction(e -> registry.run(SHOW_IDE));
+        // An icon with its chord in the tooltip, not a large text button (P1 of
+        // docs/ade-redesign-proposals-2026-12-12.md).
+        Button showIde = AdeChrome.showIdeButton(() -> registry.run(SHOW_IDE));
         String tip = showIdeTip();
         ControlNames.tip(showIde, tip);
         showIde.setAccessibleText(tip); // TBAR-01: the name says the chord too
-        showIde.setFocusTraversable(false); // ade.showIde, its menu row and the palette reach it (KBD-15)
         showIdeButton = showIde;
-        HBox header = UiZoom.spacing(new HBox(title, alpha, projectLabel, headerTitle, spacer, showIde), 8);
-        UiZoom.padding(header, 4, 10, 4, 10);
+        waitingPill.getStyleClass().add("ade-needs-you-pill");
+        waitingPill.setOnAction(e -> registry.run(NEXT_WAITING));
+        waitingPill.setFocusTraversable(false); // Go to Next Waiting, its menu row and the palette reach it (KBD-15)
+        waitingPill.setVisible(false);
+        waitingPill.setManaged(false);
+        HBox header = UiZoom.spacing(new HBox(title, alpha, spacer, waitingPill, showIde), 8);
+        UiZoom.padding(header, 4, 8, 4, 12);
         header.setAlignment(Pos.CENTER_LEFT);
         header.getStyleClass().add("ade-header");
         return header;
+    }
+
+    /**
+     * Runs the window's command that {@code bound} (the command the keymap binds to the key pressed) stands for here
+     * ({@link #KEY_ALIASES}); false, leaving the key alone, when it stands for none. Find and Find in Files are left to
+     * a card in the overlay layer (the palette, a picker): their keys are typing there.
+     */
+    public boolean runAlias(@Nullable String bound) {
+        String standsFor = bound == null ? null : KEY_ALIASES.get(bound);
+        if (standsFor == null || !SHOW_KEYS.equals(standsFor) && overlay.isShowing()) {
+            return false;
+        }
+        return registry.run(standsFor);
+    }
+
+    /**
+     * The sessions waiting on you, in the header's pill and the title bar: "⚠ 2 waiting" and "(2 waiting) …", so a
+     * session that needs you shows with the sidebar hidden and from the taskbar (W5). Nothing at none.
+     */
+    private void showWaiting() {
+        Content filled = content;
+        int count = filled == null ? 0 : filled.waiting().get();
+        boolean any = count > 0;
+        waitingPill.setText(tr("ade.waiting.pill", count));
+        String tip = waitingTip(count);
+        ControlNames.tip(waitingPill, tip);
+        waitingPill.setAccessibleText(tip);
+        waitingPill.setVisible(any);
+        waitingPill.setManaged(any);
+        showProject();
+        // The app icon's count, every ADE window's together; a window behind others asks for attention on Windows.
+        AppBadge.get().waiting(this, closed ? 0 : count, stage.isFocused(), stage.getTitle());
+    }
+
+    /** The waiting pill's tooltip and name: how many wait, and Go to Next Waiting with its chord (TBAR-01). */
+    private String waitingTip(int count) {
+        String chord = keymap.displayChord(NEXT_WAITING);
+        String go = AdeChrome.withChord(tr("ade.waiting.go"), chord);
+        return tr("ade.waiting.tooltip", count, go);
+    }
+
+    /** The number of sessions waiting on you the header shows; 0 when the pill is hidden (tests). */
+    public int waitingShown() {
+        return waitingPill.isVisible() ? waitingCount() : 0;
+    }
+
+    private int waitingCount() {
+        Content filled = content;
+        return filled == null ? 0 : filled.waiting().get();
+    }
+
+    /** Runs what a click on the header's waiting pill runs (tests). */
+    public void pressWaitingPill() {
+        waitingPill.fire();
     }
 
     /** Show IDE window's tooltip and name: its words and the shared chord that shows the IDE (TBAR-01, TBAR-03). */
@@ -579,9 +801,9 @@ public final class AdeController implements AdeWindow {
     }
 
     /**
-     * The menu bar's menus: File (Close Window, Quit), the content's Session menu, View (the palette, the status bar,
-     * the Message Log and the UI zoom) and Window (the sidebar, the Side Panes, the region cycle, Show IDE Window).
-     * Every row is a command (MENU-01).
+     * The menu bar's menus: File (Close Window, Quit), the content's Session menu, View (the palette, Settings, the
+     * status bar, the Message Log and the UI zoom), Window (the sidebar, the Side Panes, the region cycle, Show IDE
+     * Window) and Help (the ADE's guide, Report a Problem, Keyboard Shortcuts; W7). Every row is a command (MENU-01).
      */
     private static List<AdeChrome.MenuDef> menuDefs(Content filled) {
         return List.of(
@@ -591,14 +813,16 @@ public final class AdeController implements AdeWindow {
                         "menubar.view",
                         rows(
                                 PALETTE,
-                                SHOW_KEYS,
+                                JUMP,
+                                SETTINGS,
                                 null,
                                 TOGGLE_STATUS_BAR,
                                 MESSAGE_LOG,
                                 null,
                                 UI_ZOOM_IN,
                                 UI_ZOOM_OUT,
-                                UI_ZOOM_RESET)),
+                                UI_ZOOM_RESET,
+                                TOGGLE_DENSITY)),
                 new AdeChrome.MenuDef(
                         "menubar.window",
                         rows(
@@ -610,7 +834,8 @@ public final class AdeController implements AdeWindow {
                                 null,
                                 SHOW_IDE,
                                 SHOW_IDE_PROJECT),
-                        List.of(new AdeChrome.MenuDef(PANES_MENU, paneRows()))));
+                        List.of(new AdeChrome.MenuDef(PANES_MENU, paneRows()))),
+                new AdeChrome.MenuDef("menubar.help", rows(HELP_GUIDE, SHOW_KEYS, null, REPORT_PROBLEM)));
     }
 
     /** The Side Panes submenu's title: its rows are the panes' {@code tool.ade*} commands (TABS-13). */
@@ -667,17 +892,41 @@ public final class AdeController implements AdeWindow {
         registry.register(Command.of(CLOSE_WINDOW, this::close));
         registry.register(Command.of(QUIT, host::quit));
         registry.register(Command.of(PALETTE, this::showPalette));
+        registry.register(Command.of(JUMP, this::showJump));
         registry.register(Command.of(SHOW_KEYS, this::showKeys));
         registry.register(Command.of(MESSAGE_LOG, echo::toggleLog));
         registry.register(Command.of(TOGGLE_STATUS_BAR, this::toggleStatusBar));
         registry.register(Command.of(UI_ZOOM_IN, () -> echo.say(host.uiZoom(1))));
         registry.register(Command.of(UI_ZOOM_OUT, () -> echo.say(host.uiZoom(-1))));
         registry.register(Command.of(UI_ZOOM_RESET, () -> echo.say(host.uiZoom(0))));
+        registry.register(Command.of(TOGGLE_DENSITY, this::toggleDensity));
         registry.register(Command.of(NEXT_REGION, () -> cycleRegion(1)));
         registry.register(Command.of(PREVIOUS_REGION, () -> cycleRegion(-1)));
+        registry.register(Command.of(SETTINGS, this::showSettings));
+        registry.register(Command.of(HELP_GUIDE, () -> host.openUrl(guideUrl())));
+        registry.register(Command.of(REPORT_PROBLEM, () -> host.reportProblem(stage)));
         for (String pane : AdeWindowState.PANES) {
             registry.register(Command.of(AdeWindow.paneCommand(pane), () -> togglePane(pane)));
         }
+        // The Tasks pane is the Plan pane's now (W19): its command stays, so a key a user bound to it still works.
+        registry.register(Command.of(AdeWindow.paneCommand(AdeWindowState.OLD_TASKS_PANE), () -> togglePane("plan")));
+    }
+
+    /** The ADE's page of the user guide for this build (W7). */
+    public static String guideUrl() {
+        return com.editora.base.AppInfo.docsUrl() + "/ade";
+    }
+
+    /**
+     * View ▸ Settings… (W4): an open IDE window's Settings on AI Agent ▸ ADE sessions. With no IDE window open, the
+     * ADE's own settings in a picker, at once, and the echo area's link opens an IDE window on the whole Settings.
+     */
+    private void showSettings() {
+        if (host.showAdeSettings(stage)) {
+            return;
+        }
+        registry.run(CHANGE_SETTING);
+        echoArea().sayWithAction(tr("ade.settings.noIde"), tr("ade.settings.openInIde"), host::showAdeSettingsInIde);
     }
 
     private void showPalette() {
@@ -689,6 +938,30 @@ public final class AdeController implements AdeWindow {
                 shown.show();
             }
         }
+    }
+
+    /**
+     * Jump To… (P10): the palette opened on the sessions, projects, commands and transcript text; its key again closes
+     * it. Open on the commands alone, the palette turns to the jump.
+     */
+    private void showJump() {
+        CommandPalette shown = palette;
+        if (shown != null) {
+            if (shown.showsJump()) {
+                shown.hide();
+                return;
+            }
+            if (shown.isShown()) {
+                shown.hide(); // open on the commands alone: closed first, so the focus it gives back is the window's
+            }
+            shown.showJump();
+        }
+    }
+
+    /** Whether the palette is open to jump (tests). */
+    public boolean jumpShown() {
+        CommandPalette shown = palette;
+        return shown != null && shown.showsJump();
     }
 
     /** Lists every command of the window that has a key, with the key: the palette, narrowed to them. */
@@ -712,6 +985,20 @@ public final class AdeController implements AdeWindow {
     /** Whether the Message Log is open. */
     public boolean messageLogShown() {
         return echo.logShown();
+    }
+
+    /** The Command Palette's line for command {@code id} while it is open: its title and key, or null (tests). */
+    public @Nullable String paletteLine(String id) {
+        CommandPalette shown = palette;
+        if (shown == null || !shown.isShown()) {
+            return null;
+        }
+        String title = shown.listedTitle(id);
+        if (title == null) {
+            return null;
+        }
+        String key = shown.listedKey(id);
+        return key.isEmpty() ? title : title + " | " + key;
     }
 
     /** The messages the echo area said, newest first: the Message Log's entries. */
@@ -769,10 +1056,57 @@ public final class AdeController implements AdeWindow {
             ControlNames.tip(showIde, tip);
             showIde.setAccessibleText(tip);
         }
+        showWaiting(); // the pill's chord, and its words in a new language
+        applyDensity(); // Settings' "Density" (P12)
         Scene scene = stage.getScene();
         if (scene != null) {
             scene.setFill(Themes.backgroundFor(shared.getSettings().getTheme()));
             CodeSheets.apply(scene, shared.getSettings().getEditorTheme());
+        }
+    }
+
+    /** Whether the window is compact: its root carries {@link #COMPACT} (tests). */
+    public boolean compact() {
+        Region root = windowRoot;
+        return root != null && root.getStyleClass().contains(COMPACT);
+    }
+
+    /** The window's root, {@code .ade-window} (tests). */
+    @Nullable
+    public Region windowRoot() {
+        return windowRoot;
+    }
+
+    /**
+     * View ▸ Toggle Compact Density: Settings' "Density" flips, the window takes it at once, and it is saved and applied
+     * in every window, as the Settings row's change is (P12). The echo area says which it is now.
+     */
+    private void toggleDensity() {
+        Settings settings = shared.getSettings();
+        boolean compact = !Settings.ADE_DENSITY_COMPACT.equals(settings.getAdeDensity());
+        settings.setAdeDensity(compact ? Settings.ADE_DENSITY_COMPACT : Settings.ADE_DENSITY_COMFORTABLE);
+        applyDensity();
+        host.settingChanged();
+        echo.say(tr(compact ? "ade.density.compact" : "ade.density.comfortable"));
+    }
+
+    /**
+     * Puts {@link #COMPACT} on the window's root while Settings' "Density" is Compact, and takes it off otherwise: one
+     * style class, whose rules in {@code ade.css} tighten the window's spacing (P12). Nothing else changes per node.
+     */
+    private void applyDensity() {
+        Region root = windowRoot;
+        if (root == null) {
+            return;
+        }
+        boolean compact =
+                Settings.ADE_DENSITY_COMPACT.equals(shared.getSettings().getAdeDensity());
+        if (compact != root.getStyleClass().contains(COMPACT)) {
+            if (compact) {
+                root.getStyleClass().add(COMPACT);
+            } else {
+                root.getStyleClass().remove(COMPACT);
+            }
         }
     }
 
@@ -806,8 +1140,9 @@ public final class AdeController implements AdeWindow {
     }
 
     /**
-     * The window's title and header name the chat shown and its project ("hello — calc", "hello — No project"); with
-     * no chat shown, the project the window was opened on (ADE review 2026-12-10, U12).
+     * The window's title names the chat shown and its project ("hello — calc", "hello — No project"); with no chat
+     * shown, the project the window was opened on (ADE review 2026-12-10, U12). The header bar does not: the session
+     * header shows the session (P9).
      */
     private void showProject() {
         Content filled = content;
@@ -823,9 +1158,16 @@ public final class AdeController implements AdeWindow {
             Path p = project;
             name = p == null || p.getFileName() == null ? null : p.getFileName().toString();
         }
-        projectLabel.setText(name == null ? "" : name);
-        headerTitle.setText(headerChat(name, chat));
-        stage.setTitle(windowTitle(chat, name));
+        stage.setTitle(windowTitle(chat, name, waitingCount()));
+    }
+
+    /**
+     * As {@link #windowTitle(String, String)}, led by how many sessions wait on you when any do: "(2 waiting) fix —
+     * calc — Editora ADE", so the taskbar says it with the window behind others (W5). Pure.
+     */
+    public static String windowTitle(@Nullable String chat, @Nullable String project, int waiting) {
+        String title = windowTitle(chat, project);
+        return waiting > 0 ? tr("ade.windowTitle.waiting", waiting, title) : title;
     }
 
     /** The title bar's text for chat {@code chat} (empty for none) on project {@code project} (null for none). Pure. */
@@ -838,14 +1180,6 @@ public final class AdeController implements AdeWindow {
             return tr("ade.windowTitle.project", chat);
         }
         return project == null ? tr("ade.windowTitle") : tr("ade.windowTitle.project", project);
-    }
-
-    /** The header's chat title after the project name: "· chat" beside a project, "chat" alone, "" for none. Pure. */
-    static String headerChat(@Nullable String project, @Nullable String chat) {
-        if (chat == null || chat.isEmpty()) {
-            return "";
-        }
-        return project == null || project.isEmpty() ? chat : "· " + chat;
     }
 
     /**
@@ -903,9 +1237,15 @@ public final class AdeController implements AdeWindow {
     /** What the window looks like now, as {@code ade-state.json} keeps it. */
     AdeWindowState currentState() {
         AdeWindowState s = new AdeWindowState();
-        s.pane = state.pane;
+        String session = paneSession;
+        if (session != null) {
+            rememberPane(session);
+        }
+        String before = paneBeforeReview;
+        s.pane = reviewing && before != null ? before : state.pane;
         s.sidebarVisible = state.sidebarVisible;
-        s.paneVisible = state.paneVisible;
+        s.paneVisible = reviewing ? before != null : paneOpen(); // review mode is not kept (P8)
+        s.sessionPanes = state.sessionPanes == null ? null : new java.util.LinkedHashMap<>(state.sessionPanes);
         s.statusBarVisible = state.statusBarVisible;
         s.maximized = stage.isMaximized();
         double zoom = UiZoom.px(1);
@@ -970,6 +1310,7 @@ public final class AdeController implements AdeWindow {
                     filled.dispose();
                 }
             } finally {
+                AppBadge.get().gone(this);
                 host.closed(this);
             }
         }
@@ -990,6 +1331,7 @@ public final class AdeController implements AdeWindow {
                 if (filled != null) {
                     filled.dispose(); // its agents stop even when the state could not be queued (K4)
                 }
+                AppBadge.get().gone(this);
             }
         }
     }
@@ -1033,6 +1375,11 @@ public final class AdeController implements AdeWindow {
                 if (text.equals(echo.text())) {
                     AdeController.this.say(null);
                 }
+            }
+
+            @Override
+            public void note(String text) {
+                echo.note(text); // the header shows it: the Message Log keeps it, the line does not repeat it (P9)
             }
 
             @Override
@@ -1098,9 +1445,9 @@ public final class AdeController implements AdeWindow {
     }
 
     /**
-     * Shows side pane {@code pane}, focused, or hides the column when that pane is already on screen (TABS-13): the
-     * focus then goes back to the transcript when it was in the pane (TABS-19). The choice is kept in
-     * {@code ade-state.json}.
+     * Shows side pane {@code pane}, focused; when that pane is already on screen, focuses it, or hides the column when
+     * the focus is in it already (TABS-13, as the IDE's tool window keys do; ADE UI/UX review 2026-12-11, W21): the
+     * focus then goes back to the transcript (TABS-19). The choice is kept in {@code ade-state.json}.
      */
     void togglePane(String pane) {
         Region column = sidePane;
@@ -1109,35 +1456,262 @@ public final class AdeController implements AdeWindow {
         if (column == null || split == null || sides == null || !AdeWindowState.PANES.contains(pane)) {
             return;
         }
-        boolean shown = split.getItems().contains(column);
+        Content filled = content;
+        if (reviewing && filled != null) {
+            // A pane asked for in review mode: the review closes, and the pane asked for opens (P8).
+            paneBeforeReview = null;
+            filled.closeReviewMode();
+        }
+        boolean shown = paneOpen();
         // The columns keep the widths they have now, dragged or not.
         state.sidebarWidth = shownWidth(sidebar, state.sidebarWidth);
         state.paneWidth = shownWidth(column, state.paneWidth);
         if (shown && pane.equals(state.pane)) {
-            boolean focused = contains(column, focusOwner());
-            split.getItems().remove(column); // out of the split, so the transcript takes its room
-            state.paneVisible = false;
-            sides.show(null);
-            applyDividers();
-            Content filled = content;
-            if (focused && filled != null) {
-                focusInto(filled.focusedCenter(), filled.taskCard());
+            if (contains(column, focusOwner())) {
+                hidePane();
+            } else {
+                sides.focus(); // shown, not focused: the key reaches it, as the IDE's tool window keys do (W21)
             }
+            return;
+        }
+        openPane(pane);
+        sides.focus();
+    }
+
+    /** Shows the column on pane {@code pane}, at the width kept, without moving the focus. */
+    private void openPane(String pane) {
+        Panes sides = panes;
+        if (sides == null) {
             return;
         }
         state.pane = pane;
         state.paneVisible = true;
-        if (!shown) {
-            split.getItems().add(column);
+        if (!paneOpen()) {
+            attachColumn();
+        } else if (overlaid) {
+            sizeOverlay();
+        } else {
             applyDividers();
         }
         sides.show(pane);
-        sides.focus();
+    }
+
+    /**
+     * Hides the side pane column: the pane column's hide button, a press of the open pane's stripe button, and the
+     * pane's key with the focus in it (W21); Esc or a click outside a pane laid over the transcript (P7). The focus goes
+     * back to the transcript when it was in the pane (TABS-19).
+     */
+    void hidePane() {
+        Region column = sidePane;
+        Panes sides = panes;
+        if (column == null || sides == null || !paneOpen()) {
+            return;
+        }
+        state.sidebarWidth = shownWidth(sidebar, state.sidebarWidth);
+        state.paneWidth = shownWidth(column, state.paneWidth);
+        boolean focused = contains(column, focusOwner());
+        detachColumn(); // out of the split, so the transcript takes its room
+        state.paneVisible = false;
+        sides.show(null);
+        applyDividers();
+        Content filled = content;
+        if (focused && filled != null) {
+            focusInto(filled.focusedCenter(), filled.taskCard());
+        }
+    }
+
+    /** The panes whose Esc is their content's: the shell's, the page's (P7). */
+    private static final java.util.Set<String> KEEPS_ESCAPE = java.util.Set.of("terminal", "preview");
+
+    /** Whether {@code e} is Esc with no modifier, while the pane lies over the transcript. */
+    private boolean plainEscape(javafx.scene.input.KeyEvent e) {
+        return overlaid
+                && e.getCode() == javafx.scene.input.KeyCode.ESCAPE
+                && !e.isShiftDown()
+                && !e.isControlDown()
+                && !e.isAltDown()
+                && !e.isMetaDown();
+    }
+
+    /** Whether the side pane column shows: docked in the split, or laid over the transcript. */
+    private boolean paneOpen() {
+        Region column = sidePane;
+        return inColumns(column) || (overlaid && column != null && column.getParent() != null);
+    }
+
+    /** Whether the window is narrower than {@link AdeWindowState#OVERLAY_BELOW}: the pane then lies over (P7). */
+    private boolean narrow() {
+        Scene scene = stage.getScene();
+        double width = scene != null ? scene.getWidth() : stage.getWidth();
+        return width > 0 && width < UiZoom.px(AdeWindowState.OVERLAY_BELOW);
+    }
+
+    /** Puts the column in the window: over the transcript when the window is narrow, else in the split. */
+    private void attachColumn() {
+        Region column = sidePane;
+        SplitPane split = columns;
+        StackPane over = middle;
+        if (column == null || split == null || over == null) {
+            return;
+        }
+        if (narrow()) {
+            overlaid = true;
+            if (!column.getStyleClass().contains("ade-pane-overlay")) {
+                column.getStyleClass().add("ade-pane-overlay");
+            }
+            StackPane.setAlignment(column, Pos.CENTER_RIGHT);
+            over.getChildren().add(column);
+            sizeOverlay();
+        } else {
+            overlaid = false;
+            split.getItems().add(column);
+            applyDividers();
+        }
+    }
+
+    /** Takes the column out of the window, wherever it is. */
+    private void detachColumn() {
+        Region column = sidePane;
+        SplitPane split = columns;
+        StackPane over = middle;
+        if (column == null || split == null || over == null) {
+            return;
+        }
+        if (overlaid) {
+            over.getChildren().remove(column);
+            column.getStyleClass().remove("ade-pane-overlay");
+            column.setPrefWidth(Region.USE_COMPUTED_SIZE);
+            column.setMaxWidth(Region.USE_COMPUTED_SIZE);
+            overlaid = false;
+        } else {
+            split.getItems().remove(column);
+        }
+    }
+
+    /** The width of the pane laid over the transcript: its kept width, leaving a strip of the transcript to click. */
+    private void sizeOverlay() {
+        Region column = sidePane;
+        StackPane over = middle;
+        if (!overlaid || column == null || over == null) {
+            return;
+        }
+        double room = over.getWidth() > 0 ? over.getWidth() - UiZoom.px(48) : Double.MAX_VALUE;
+        double width = Math.max(UiZoom.px(AdeWindowState.MIN_PANE_WIDTH), Math.min(UiZoom.px(state.paneWidth), room));
+        column.setPrefWidth(width);
+        column.setMaxWidth(width);
+    }
+
+    /**
+     * The window's width changed: an open pane moves over the transcript below {@link AdeWindowState#OVERLAY_BELOW}
+     * and back into the split at or above it, keeping the focus when it had it (P7).
+     */
+    private void placeColumn() {
+        Region column = sidePane;
+        Panes sides = panes;
+        if (column == null || sides == null || !paneOpen() || narrow() == overlaid) {
+            return;
+        }
+        boolean focused = contains(column, focusOwner());
+        state.paneWidth = shownWidth(column, state.paneWidth);
+        detachColumn();
+        applyDividers();
+        attachColumn();
+        if (focused) {
+            sides.focus();
+        }
+    }
+
+    /** Whether the side pane lies over the transcript now (tests). */
+    public boolean paneOverlaid() {
+        return overlaid && paneOpen();
+    }
+
+    /**
+     * The panes follow session {@code id} now (P7): the session before keeps its pane as it was left, and this one
+     * shows its own, open or closed, at its width. A session the window has no memory of starts with the pane closed,
+     * unless it is the window's first, which keeps what the user opened before it; nothing opens by itself (D3).
+     */
+    private void sessionShown(String id) {
+        String was = paneSession;
+        paneSession = id;
+        if (was != null) {
+            rememberPane(was);
+        }
+        AdeWindowState.SessionPane kept = state.paneOf(id);
+        if (kept == null && was == null) {
+            return; // the first session: the pane the user opened before any session stays as it is
+        }
+        if (reviewing) {
+            // Review mode keeps the column closed: this session's own pane comes back as the review closes (P8).
+            paneBeforeReview = kept != null && kept.open ? kept.pane : null;
+            if (kept != null) {
+                state.pane = kept.pane;
+                state.paneWidth = kept.width;
+            }
+            return;
+        }
+        state.sidebarWidth = shownWidth(sidebar, state.sidebarWidth);
+        if (kept != null && kept.open) {
+            state.paneWidth = kept.width;
+            openPane(kept.pane);
+            SplitPane split = columns;
+            if (split != null && !overlaid) {
+                split.applyCss(); // laid out now, so a save before the next pulse reads this session's width
+                split.layout();
+            }
+            return;
+        }
+        hidePane(); // keeps the width shown in the state: the session's own goes in after
+        if (kept != null) {
+            state.pane = kept.pane;
+            state.paneWidth = kept.width;
+        }
+    }
+
+    /** Keeps session {@code id}'s pane as it is now: which, whether open, and its width (P7). */
+    private void rememberPane(String id) {
+        String before = paneBeforeReview;
+        if (reviewing) {
+            // Closed for the review only: the session keeps the pane it had open (P8).
+            state.rememberPane(
+                    id, before != null ? before : state.pane, before != null, shownWidth(sidePane, state.paneWidth));
+            return;
+        }
+        state.rememberPane(id, state.pane, paneOpen(), shownWidth(sidePane, state.paneWidth));
+    }
+
+    /**
+     * Review mode opened ({@code on}) or closed over the middle column (P8, decision D4): the side pane column closes
+     * while it shows, and the pane that was open comes back as it closes. The rail stays, to open a pane (which closes
+     * the review).
+     */
+    private void reviewMode(boolean on) {
+        if (on == reviewing) {
+            return;
+        }
+        if (on) {
+            paneBeforeReview = paneOpen() ? state.pane : null;
+            hidePane();
+            reviewing = true;
+            return;
+        }
+        reviewing = false;
+        String back = paneBeforeReview;
+        paneBeforeReview = null;
+        if (back != null) {
+            state.sidebarWidth = shownWidth(sidebar, state.sidebarWidth);
+            openPane(back);
+        }
+    }
+
+    /** Whether review mode shows over the middle column (tests). */
+    public boolean reviewing() {
+        return reviewing;
     }
 
     /** The side pane on screen, or {@code null} when the column is hidden. */
     public @Nullable String paneShown() {
-        return inColumns(sidePane) ? state.pane : null;
+        return paneOpen() ? state.pane : null;
     }
 
     /**
@@ -1162,7 +1736,8 @@ public final class AdeController implements AdeWindow {
         candidates.addAll(middle);
         candidates.add(sidePane);
         for (@Nullable Region r : candidates) {
-            if (r != null && r.isVisible() && r.isManaged() && (r != sidebar && r != sidePane || inColumns(r))) {
+            boolean placed = r == sidebar ? inColumns(r) : r != sidePane || paneOpen();
+            if (r != null && r.isVisible() && r.isManaged() && placed) {
                 regions.add(r);
             }
         }

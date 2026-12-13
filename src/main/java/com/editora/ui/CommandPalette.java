@@ -73,6 +73,18 @@ public class CommandPalette {
     private Consumer<String> docsOpener = url -> {};
 
     private Map<String, String> commandToKey;
+
+    /** Where the chords shown come from: the keymap's, or a window's own map ({@link #setChords}). */
+    private Supplier<Map<String, String>> chords;
+
+    /**
+     * The title a window gives a command of its own, shown and matched instead of the command's: the ADE's "Next
+     * Session" for "Agent: Next Chat", the title its menu bar shows (ADE UI/UX review 2026-12-11, W1). Null: none.
+     */
+    private @Nullable Function<String, @Nullable String> ownTitles;
+
+    /** The commands listed while the card is open, retitled by {@link #ownTitles}; made as it opens. */
+    private @Nullable List<Command> listed;
     /**
      * Builds the enabled-predicate for one pass over the command list. A command matching the predicate is
      * <em>enabled</em> (actionable); one that fails it is still listed but rendered grayed out and skipped
@@ -127,6 +139,34 @@ public class CommandPalette {
     /** Shown state for the toolbar button + MainController; flipped by show()/the host's onHidden hook. */
     private final BooleanProperty showing = new SimpleBooleanProperty(false);
 
+    // --- jumping (the ADE's Ctrl+K, P10): sessions, projects and transcript text beside the commands ----------------
+
+    /** Where the rows besides the commands come from; null: the palette lists commands only (the IDE's). */
+    private PaletteJump.@Nullable Source jumpSource;
+
+    /** The command that opens the palette to jump: its chord is the input row's chip while it does. */
+    private String jumpCommand = "palette.show";
+
+    /** Whether the card is open to jump ({@link #showJump}) rather than to run a command. */
+    private boolean jumping;
+
+    /** The sessions and projects listed while the card is open to jump; taken as it opens. */
+    private List<PaletteJump.Row> jumpSessions = List.of();
+
+    private List<PaletteJump.Row> jumpProjects = List.of();
+
+    /** The places in transcripts found for the query shown, in the order they came. */
+    private final List<PaletteJump.Row> textRows = new ArrayList<>();
+
+    /** Whether the ranked rows for the latest query have landed: the places found wait for them. */
+    private boolean rankedLanded;
+
+    /** The search of the transcripts for the latest query, off the FX thread. */
+    private final PaletteJump.Streamer text = new PaletteJump.Streamer();
+
+    /** What the list shows while it has no row: nothing matches, or the transcripts are still searched. */
+    private Label placeholder;
+
     public CommandPalette(CommandRegistry registry, KeymapManager keymap) {
         this(registry, keymap, c -> true);
     }
@@ -139,17 +179,98 @@ public class CommandPalette {
     public CommandPalette(CommandRegistry registry, KeymapManager keymap, Supplier<Predicate<Command>> enabledPolicy) {
         this.registry = registry;
         this.keymap = keymap;
+        this.chords = keymap::displayChords;
         this.commandToKey = keymap.displayChords();
         this.enabledPolicy = enabledPolicy;
     }
 
+    /**
+     * Shows the chords {@code chords} gives, by command id, instead of the keymap's: a window whose commands run on
+     * another command's key (the ADE's Find in Transcript on the keymap's Find) shows that key on its row.
+     */
+    public void setChords(Supplier<Map<String, String>> chords) {
+        this.chords = chords;
+        this.commandToKey = chords.get();
+    }
+
+    /**
+     * Shows and matches each command under the title {@code ownTitles} gives for its id, when it gives one: the
+     * titles the window's menu bar shows, so a command has one name in both (ADE UI/UX review 2026-12-11, W1).
+     */
+    public void setOwnTitles(Function<String, @Nullable String> ownTitles) {
+        this.ownTitles = ownTitles;
+    }
+
+    /** The registry's commands as the palette lists them: retitled where the window gives a title of its own. */
+    private List<Command> commands() {
+        Function<String, @Nullable String> own = ownTitles;
+        if (own == null) {
+            return List.copyOf(registry.all());
+        }
+        List<Command> out = new ArrayList<>();
+        for (Command c : registry.all()) {
+            String title = own.apply(c.id());
+            out.add(title == null ? c : new Retitled(c, title));
+        }
+        return out;
+    }
+
+    /** A command under the title its window gives it; everything else is the command's. */
+    private record Retitled(Command command, String title) implements Command {
+        @Override
+        public String id() {
+            return command.id();
+        }
+
+        @Override
+        public void run() {
+            command.run();
+        }
+
+        @Override
+        public String description() {
+            return command.description();
+        }
+
+        @Override
+        public String keywords() {
+            return command.keywords();
+        }
+    }
+
     private boolean isEnabled(Command c) {
-        return enabledSnapshot.test(c);
+        return c instanceof PaletteJump.Row || enabledSnapshot.test(c);
+    }
+
+    /**
+     * Lets the palette open to jump ({@link #showJump}): {@code source} gives the sessions, projects and transcript
+     * text it lists beside the commands, and {@code command} is the command that opens it so (its chord is the input
+     * row's chip then). Until this is called the palette lists commands only, as the IDE window's does.
+     */
+    public void setJumpSource(PaletteJump.Source source, String command) {
+        this.jumpSource = source;
+        this.jumpCommand = command;
+    }
+
+    /**
+     * Shows the palette to jump: the sessions, then the projects, then the commands, ranked together as the user types,
+     * and the places in the transcripts that hold the query streaming in under them (P10). Lists commands only when no
+     * {@linkplain #setJumpSource source} was set.
+     */
+    public void showJump() {
+        keysOnly = false;
+        jumping = jumpSource != null;
+        open();
+    }
+
+    /** Whether the palette is open to jump. */
+    public boolean showsJump() {
+        return jumping && isShown();
     }
 
     /** Rebuilds the chord hints from the current keymap (after a live keymap switch). */
     public void refreshBindings() {
-        this.commandToKey = keymap.displayChords();
+        this.commandToKey = chords.get();
         if (built) { // an unbuilt card reads the chords when it is built
             refreshKeyHints();
             list.refresh();
@@ -160,17 +281,19 @@ public class CommandPalette {
     private void refreshKeyHints() {
         // The chord that opens the palette (the kit's "M-x" prefix chip); keymap-accurate, and absent rather
         // than wrong when the user has unbound it.
-        String opener = commandToKey.get("palette.show");
+        String opener = commandToKey.get(jumping ? jumpCommand : "palette.show");
         prefixChip.setText(opener == null ? "" : opener);
         prefixChip.setVisible(opener != null);
         prefixChip.setManaged(opener != null);
         // "Docs" is the palette's own key, so it must be one the keymap leaves alone: C-h is free in the
         // Emacs keymap but is Replace in the CUA/VS Code/Sublime ones, where the dispatcher would take it.
         docsChord = PickerKeys.freeChord(keymap, "C-h", "f1", "S-f1");
-        hint.setText(PickerKeys.legend(
+        String legend = PickerKeys.legend(
                 keymap,
                 PickerKeys.hint("run", "↵"),
-                PickerKeys.hint("docs", docsChord == null ? null : keymap.display(docsChord))));
+                PickerKeys.hint("docs", docsChord == null ? null : keymap.display(docsChord)));
+        // Open to jump, the legend also names the sigils that narrow the list to one kind (P10).
+        hint.setText(jumping ? legend + "   " + tr("palette.jump.sigils") : legend);
     }
 
     /** Height of one command row, and how many the list shows before it scrolls. */
@@ -212,6 +335,8 @@ public class CommandPalette {
                 .addListener(
                         (o, was, in) -> list.setPrefHeight(UiZoom.px(listHeight(0)) + (in.getTop() + in.getBottom())));
         list.setCellFactory(v -> new CommandCell());
+        placeholder = new Label(); // the list's while it is open to jump (open())
+        placeholder.getStyleClass().add("ade-jump-placeholder");
 
         input.textProperty().addListener((obs, old, now) -> {
             runWhenLanded = false; // typed on after Enter: the Enter was for the query before
@@ -323,6 +448,11 @@ public class CommandPalette {
     /** Runs the highlighted command (a click runs the row clicked, which is shown and so known). */
     private void runHighlighted() {
         Command command = list.getSelectionModel().getSelectedItem();
+        if (command instanceof PaletteJump.Row row) {
+            hide(); // the card first, as for a command: what the row opens may move the focus
+            row.run();
+            return;
+        }
         if (command != null && isEnabled(command)) { // a grayed-out (disabled) command is not actionable (#532)
             hide();
             registry.run(command.id());
@@ -342,12 +472,21 @@ public class CommandPalette {
         // One snapshot of the live feature/context state for this whole pass — see enabledPolicy.
         enabledSnapshot = enabledPolicy.get();
         String q = query == null ? "" : query.trim();
+        List<Command> all = listed;
+        if (all == null) {
+            all = commands();
+            listed = all;
+        }
+        if (jumping) {
+            jumpFilter(q, all);
+            return;
+        }
         List<Command> commands = keysOnly
-                ? registry.all().stream()
+                ? all.stream()
                         .filter(c -> commandToKey.containsKey(c.id()))
                         .sorted(java.util.Comparator.comparing(Command::title, String.CASE_INSENSITIVE_ORDER))
                         .toList()
-                : List.copyOf(registry.all());
+                : all;
         if (q.isEmpty()) {
             // Nothing to match: the registry's own order, as it is.
             search.cancel();
@@ -379,6 +518,105 @@ public class CommandPalette {
         return search.pending();
     }
 
+    /** Where a jump query is ranked against the sessions, projects and commands: a picker thread, never the FX thread. */
+    static final String JUMP_SITE = "CommandPalette.jump";
+
+    /**
+     * The jump filter (P10): the sessions, projects and commands ranked together for {@code raw} off the FX thread
+     * (they come with no disk look, so they land at once), and, for a query of {@link PaletteJump#MIN_TEXT} characters
+     * or more, the transcripts searched on a thread of their own, the places found added under them as they come. A new
+     * query cancels the search of the last one.
+     */
+    private void jumpFilter(String raw, List<Command> commands) {
+        PaletteJump.Scope scope = PaletteJump.scopeOf(raw);
+        List<PaletteJump.Row> sessions = jumpSessions;
+        List<PaletteJump.Row> projects = jumpProjects;
+        text.cancel();
+        textRows.clear();
+        rankedLanded = false;
+        PaletteJump.Source source = jumpSource;
+        PaletteJump.TextSearch words = source != null && scope.searchesText() ? source.text(scope.query()) : null;
+        if (words != null) {
+            text.start(words, this::textLanded, this::showPlaceholder);
+        }
+        if (scope.query().isEmpty()) {
+            // Nothing to match: the sessions, the projects and the commands as they are, at once.
+            search.cancel();
+            rankedLanded(scope.query(), PaletteJump.rank(sessions, projects, commands, scope));
+            return;
+        }
+        search.submit(
+                () -> {
+                    BlockingSites.enter(JUMP_SITE);
+                    return PaletteJump.rank(sessions, projects, commands, scope);
+                },
+                ranked -> {
+                    rankedLanded(scope.query(), ranked);
+                    if (runWhenLanded) {
+                        runWhenLanded = false;
+                        runHighlighted();
+                    }
+                });
+    }
+
+    /** The ranked rows for {@code query} landed: they are listed, the places already found under them. */
+    private void rankedLanded(String query, List<Command> ranked) {
+        currentQuery = query;
+        rankedLanded = true;
+        List<Command> rows = new ArrayList<>(ranked.size() + textRows.size());
+        rows.addAll(ranked);
+        rows.addAll(textRows);
+        items.setAll(rows);
+        selectFirstEnabled();
+        showPlaceholder();
+    }
+
+    /** Places found in the transcripts for the latest query: listed under the ranked rows once those are. */
+    private void textLanded(List<PaletteJump.Row> batch) {
+        textRows.addAll(batch);
+        if (rankedLanded) {
+            boolean none = items.isEmpty();
+            items.addAll(batch);
+            if (none) {
+                selectFirstEnabled();
+            }
+        }
+        showPlaceholder();
+    }
+
+    /** What the empty list says: the transcripts are still searched, or nothing matches. */
+    private void showPlaceholder() {
+        if (placeholder != null) {
+            placeholder.setText(tr(text.pending() ? "palette.jump.searching" : "palette.jump.none"));
+        }
+    }
+
+    /** Whether the transcripts are still searched for the query typed (a test waits on it). */
+    boolean searchingText() {
+        return text.pending();
+    }
+
+    /** The rows listed now, in order (tests). */
+    List<Command> listedRows() {
+        return List.copyOf(items);
+    }
+
+    /** The row selected, or null (tests). */
+    @Nullable
+    Command selectedRow() {
+        return list == null ? null : list.getSelectionModel().getSelectedItem();
+    }
+
+    /** Types {@code query} into the open card's field, as the user would (tests). */
+    void typeForTest(String query) {
+        input.setText(query);
+    }
+
+    /** Presses Enter in the open card (tests). */
+    void acceptForTest() {
+        runSelected();
+    }
+
     /**
      * The canonical command ordering shared by the Command Palette and Search Everywhere. An empty query
      * preserves registry order; a real query uses fuzzy score, then shorter and alphabetical titles.
@@ -394,14 +632,7 @@ public class CommandPalette {
         record Scored(Command command, int score) {}
         List<Scored> scored = new ArrayList<>();
         for (Command command : commands) {
-            int score = FuzzyMatch.scoreOf(command.title(), q);
-            if (score == FuzzyMatch.NO_SCORE) {
-                score = keywordScore(command, q);
-            }
-            if (score == FuzzyMatch.NO_SCORE) {
-                score = otherIdeScore(command, q);
-            }
-            score = Math.max(score, Math.max(otherIdePhraseScore(command, q), titlePhraseScore(command, q)));
+            int score = scoreOf(command, q);
             if (score != FuzzyMatch.NO_SCORE) {
                 scored.add(new Scored(command, score));
             }
@@ -415,6 +646,22 @@ public class CommandPalette {
             matches.add(s.command());
         }
         return matches;
+    }
+
+    /**
+     * The score {@link #orderedMatches} ranks {@code command} by for the stripped query {@code q}: its title's fuzzy
+     * score, else its keywords' or another IDE's name's (below every title match), raised when the query is most of
+     * its title or of another IDE's name; {@link FuzzyMatch#NO_SCORE} when nothing matches. Pure.
+     */
+    static int scoreOf(Command command, String q) {
+        int score = FuzzyMatch.scoreOf(command.title(), q);
+        if (score == FuzzyMatch.NO_SCORE) {
+            score = keywordScore(command, q);
+        }
+        if (score == FuzzyMatch.NO_SCORE) {
+            score = otherIdeScore(command, q);
+        }
+        return Math.max(score, Math.max(otherIdePhraseScore(command, q), titlePhraseScore(command, q)));
     }
 
     /** What a match through a keyword loses against any match on the title: more than a title can score. */
@@ -519,6 +766,7 @@ public class CommandPalette {
 
     public void show() {
         keysOnly = false;
+        jumping = false;
         open();
     }
 
@@ -528,6 +776,7 @@ public class CommandPalette {
      */
     public void showKeys() {
         keysOnly = true;
+        jumping = false;
         open();
     }
 
@@ -541,15 +790,34 @@ public class CommandPalette {
             return; // setOverlayHost() not called yet
         }
         ensureBuilt();
+        listed = null; // read again: commands registered, or the language changed, since it last opened
+        commandToKey = chords.get();
+        PaletteJump.Source source = jumpSource;
+        if (jumping && source != null) {
+            jumpSessions = List.copyOf(source.sessions()); // as they are now: sessions started meanwhile are listed
+            jumpProjects = List.copyOf(source.projects());
+        }
+        if (jumping || hintsForJump) { // a palette never opened to jump keeps its prompt and legend untouched
+            String prompt = tr(jumping ? "palette.jump.prompt" : "palette.prompt");
+            input.setPromptText(prompt);
+            input.setAccessibleText(prompt);
+            list.setPlaceholder(jumping ? placeholder : null);
+            hintsForJump = jumping;
+            refreshKeyHints();
+        }
         input.clear();
         filter("");
         showing.set(true);
         overlayHost.show(content, input::requestFocus, () -> {
             showing.set(false);
             search.cancel(); // a filter landing after the card closed shows nothing and runs nothing
+            text.cancel(); // and a search of the transcripts stops
             runWhenLanded = false;
         });
     }
+
+    /** Whether the prompt and the legend are the jump's, set when the card last opened. */
+    private boolean hintsForJump;
 
     public void hide() {
         if (overlayHost != null) {
@@ -559,6 +827,21 @@ public class CommandPalette {
 
     public boolean isShown() {
         return showing.get();
+    }
+
+    /** The title the open card lists command {@code id} under; null when it is not listed (tests). */
+    public @Nullable String listedTitle(String id) {
+        for (Command c : items) {
+            if (c.id().equals(id)) {
+                return c.title();
+            }
+        }
+        return null;
+    }
+
+    /** The key the card shows for command {@code id}; "" when none (tests). */
+    public String listedKey(String id) {
+        return commandToKey.getOrDefault(id, "");
     }
 
     public ObservableValue<Boolean> showingProperty() {
@@ -578,6 +861,8 @@ public class CommandPalette {
         private final TextFlow title = new TextFlow();
         private final Label key = new Label();
         private final HBox box = UiZoom.spacing(new HBox(title, spacer(), key), 10);
+        /** A jump row's nodes (a session, a project, a place found): made the first time the cell shows one. */
+        private @Nullable JumpParts jump;
 
         CommandCell() {
             box.setAlignment(Pos.CENTER_LEFT);
@@ -605,6 +890,21 @@ public class CommandPalette {
                 setGraphic(null);
                 return;
             }
+            if (item instanceof PaletteJump.Row row) {
+                JumpParts parts = jump;
+                if (parts == null) {
+                    parts = new JumpParts();
+                    jump = parts;
+                }
+                setTooltip(null);
+                // Never wider than the list, as QuickOpen's rows: the detail gives way with an ellipsis, and the
+                // list gets no horizontal scroll bar from a long snippet or path.
+                setPrefWidth(0);
+                setAccessibleText(parts.show(row));
+                setGraphic(parts.box);
+                return;
+            }
+            setPrefWidth(Region.USE_COMPUTED_SIZE); // a command's row, as it always was
             title.getChildren().setAll(buildTitle(item.title()));
             key.setText(commandToKey.getOrDefault(item.id(), ""));
             box.getStyleClass().remove("palette-disabled");
@@ -628,6 +928,91 @@ public class CommandPalette {
                 }
             }
             setGraphic(box);
+        }
+    }
+    /** Most characters of a jump row's title shown, so its detail keeps room on the one line (PAL-10's 36 px row). */
+    static final int JUMP_TITLE_CHARS = 56;
+
+    /** Most characters of a transcript place's session title shown: the snippet is what the row is about. */
+    static final int JUMP_PLACE_TITLE_CHARS = 28;
+
+    /**
+     * A jump row (P10): the kind's tag ("Session", "Project", "Transcript"), the title with the query's characters
+     * marked, the detail muted after it (a session's project and branch, a project's folder, or the snippet of a
+     * transcript with the words found marked), and "Archived" on an archived session.
+     */
+    private final class JumpParts {
+        private final Label tag = new Label();
+        private final TextFlow title = new TextFlow();
+        private final Label before = new Label();
+        private final Label mark = new Label();
+        private final Label after = new Label();
+        private final HBox detail = new HBox(before, mark, after);
+        private final Label badge = new Label(tr("palette.jump.archived"));
+        private final HBox box;
+
+        JumpParts() {
+            tag.getStyleClass().add("ade-jump-tag");
+            tag.setMinWidth(Region.USE_PREF_SIZE);
+            title.setMinWidth(Region.USE_PREF_SIZE);
+            for (Label l : List.of(before, mark, after)) {
+                l.getStyleClass().add("ade-jump-detail");
+            }
+            mark.getStyleClass().add("ade-jump-found");
+            before.setMinWidth(Region.USE_PREF_SIZE);
+            mark.setMinWidth(Region.USE_PREF_SIZE);
+            after.setTextOverrun(OverrunStyle.ELLIPSIS);
+            after.setMinWidth(0);
+            detail.setAlignment(Pos.CENTER_LEFT);
+            detail.setMinWidth(0);
+            HBox.setHgrow(detail, Priority.ALWAYS);
+            badge.getStyleClass().add("ade-jump-archived");
+            badge.setMinWidth(Region.USE_PREF_SIZE);
+            box = UiZoom.spacing(new HBox(tag, title, detail, badge), 8);
+            box.setAlignment(Pos.CENTER_LEFT);
+            box.getStyleClass().add("ade-jump-row");
+        }
+
+        /** Shows {@code row}; answers what a screen reader is told of it. */
+        String show(PaletteJump.Row row) {
+            String kind = tr("palette.jump.kind." + row.kind().name().toLowerCase(java.util.Locale.ROOT));
+            tag.setText(kind);
+            tag.getStyleClass().removeIf(c -> c.startsWith("ade-jump-tag-"));
+            tag.getStyleClass().add("ade-jump-tag-" + row.kind().name().toLowerCase(java.util.Locale.ROOT));
+            // A place found leaves most of the line to its snippet: its session's title is cut shorter.
+            int most = row.kind() == PaletteJump.Kind.TEXT ? JUMP_PLACE_TITLE_CHARS : JUMP_TITLE_CHARS;
+            String shown = row.title().length() > most
+                    ? row.title().substring(0, most - 1).stripTrailing() + "…"
+                    : row.title();
+            // A place found marks its words in the snippet, not the session's title.
+            title.getChildren().setAll(MatchText.runs(shown, row.kind() == PaletteJump.Kind.TEXT ? "" : currentQuery));
+            String d = row.detail();
+            int from = row.markFrom();
+            int to = row.markTo();
+            if (from >= 0 && to > from && to <= d.length()) {
+                before.setText(d.substring(0, from));
+                mark.setText(d.substring(from, to));
+                after.setText(d.substring(to));
+            } else {
+                before.setText("");
+                mark.setText("");
+                after.setText(d);
+            }
+            for (Label l : List.of(before, mark)) {
+                boolean has = !l.getText().isEmpty();
+                l.setVisible(has);
+                l.setManaged(has);
+            }
+            badge.setVisible(row.archived());
+            badge.setManaged(row.archived());
+            StringBuilder spoken = new StringBuilder(kind).append(": ").append(row.title());
+            if (!d.isEmpty()) {
+                spoken.append(", ").append(d);
+            }
+            if (row.archived()) {
+                spoken.append(", ").append(badge.getText());
+            }
+            return spoken.toString();
         }
     }
 }

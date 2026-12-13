@@ -3,7 +3,7 @@ package com.editora.ui;
 import java.nio.charset.Charset;
 import java.nio.charset.StandardCharsets;
 
-import com.editora.config.HistoryRevision;
+import com.editora.history.HistoryRevision;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import org.junit.jupiter.api.Test;
 

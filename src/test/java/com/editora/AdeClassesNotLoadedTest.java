@@ -27,7 +27,8 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
  * caller, even if the method never runs. {@code ui/AdeWindows} keeps every such reference out of the classes an
  * IDE launch loads. {@code ui.AdeWindow} and {@code ui.AdeWindowOpener}, the types {@code ui} holds the window
  * through instead of naming {@code com.editora.ade}, are held to the same rule; so is the session catalog's holder,
- * which nothing on an IDE-only start asks for.
+ * which nothing on an IDE-only start asks for. Auto-fix's classes, its pure decisions and the forge's poll of a watched
+ * pull request, load only when a switch is on (docs/ade-autofix.md, "Performance").
  */
 @Tag("fx")
 class AdeClassesNotLoadedTest {
@@ -73,7 +74,11 @@ class AdeClassesNotLoadedTest {
                 .filter(line -> line.contains(" com.editora.ade.")
                         || line.contains(" com.editora.ui.AdeWindow") // AdeWindow, AdeWindowOpener, AdeWindows
                         || line.contains(" com.editora.session.SessionCatalogs")
-                        || line.contains(" com.editora.browser.")) // the ADE's browser (docs/ade-browser.md)
+                        || line.contains(" com.editora.browser.") // the ADE's browser (docs/ade-browser.md)
+                        || line.contains(" com.editora.autofix.") // Auto-fix's decisions (docs/ade-autofix.md)
+                        || line.contains(" com.editora.github.PrWatch")
+                        || line.contains(" com.editora.github.GhPrWatch")
+                        || line.contains(" com.editora.github.GlPrWatch"))
                 .toList();
         assertTrue(ade.isEmpty(), () -> "ADE classes loaded on an IDE-only launch:\n" + String.join("\n", ade));
         // The Run pane's Running section scans the process table: nothing of it loads, so nothing of it scans.

@@ -160,10 +160,11 @@ per chat and translates between ACP and the CLI's stream-json.
   then the augmented PATH; then `~/.local/bin`, `~/.claude/local`, `~/.npm-global/bin`, `~/.bun/bin`,
   `~/.volta/bin`, Homebrew and `/usr/local/bin`, or `%APPDATA%\npm` and `%LOCALAPPDATA%\Programs\claude` on
   Windows, `.exe`/`.cmd` only); `command` builds the argv (`--permission-prompt-tool stdio`, `--permission-mode`,
-  `--session-id` or `--resume`, `--model`, `--mcp-config <owner-only temp file>`, `AskUserQuestion` disallowed,
+  `--session-id` or `--resume`, `--model`, `--effort` when a level is picked, `--mcp-config <owner-only temp file>`,
   `--append-system-prompt-file <owner-only temp file>` holding `EDITORA_TOOLS_PROMPT` while the `editora` server is
   offered and `agentPreferEditoraTools` is on (a preference for Editora's tools, checked by `McpToolPromptTest`);
-  a `.cmd` through `cmd /c`); `scrub` removes `ANTHROPIC_*`, the Bedrock/Vertex/Foundry switches and the nesting
+  a `.cmd` through `cmd /c`; `AskUserQuestion` is allowed and answered on the question card, see
+  [ade-transcript.md](../ade-transcript.md#questions)); `scrub` removes `ANTHROPIC_*`, the Bedrock/Vertex/Foundry switches and the nesting
   markers (`CLAUDECODE`, `CLAUDE_CODE_ENTRYPOINT`, `CLAUDE_CODE_SSE_PORT`) after `ProcessRunner.applyUserEnv`.
 - `ClaudeStream` (pure) parses the CLI's lines (`system/init`, streamed text and thinking deltas, whole assistant
   messages, tool results, `result`, control requests and responses; everything else `Ignored`) and builds what
@@ -234,10 +235,17 @@ of a turn (`setTurnBusy(false)`) and `clear()` end requests still waiting, unans
 An agent's subagents (ACP child sessions, opted in by `AgentSession`) are the model's `SubagentRun`s:
 `subagent(patch)` makes or patches one, `linkSubagent` ties it to the parent's tool call, and `subagentStep` adds a
 child call or child text to it; the events are `TranscriptEvent.Subagent` and `TranscriptEvent.SubagentStep`, which
-views that draw no subagent card ignore. A run's steps count toward the model's bounds, and a run that ends settles
+views that draw no subagent card would ignore. A run's steps count toward the model's bounds, and a run that ends settles
 its own pending requests. `AgentSession` routes an update or permission request whose `sessionId` is a run to it.
 Tests: `TranscriptModelSubagentTest`, `AdeSubagentRunsFxTest`
 ([ade-side-sessions.md](../ade-side-sessions.md#as-built-a1)).
+
+A run is drawn by `AgentSubagentCard`. In `AdeTranscript` it is the entry `AdeTranscriptEntry.Run`, which takes the
+place of its call's `Tool` entry; the call's later updates are its report. Opened, its steps are entries of their own
+(`RunCall`, one `RunMessages`) read from `runCalls`/`runTexts` and kept up to date while open; folding takes them
+out. `AgentPanel.subagent` shows the same card folded only, with Show steps in the ADE. Stop calls
+`AgentSession.cancelSubagent`. Tests: `AdeSubagentCardFxTest`, `AdeTranscriptCostFxTest`
+([ade-side-sessions.md](../ade-side-sessions.md#as-built-a2)).
 
 ## Permissions: the approval card's scopes
 

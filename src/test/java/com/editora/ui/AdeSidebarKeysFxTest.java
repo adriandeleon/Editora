@@ -4,7 +4,6 @@ import java.util.ArrayList;
 import java.util.List;
 
 import javafx.event.Event;
-import javafx.scene.control.CheckBox;
 import javafx.scene.control.ContextMenu;
 import javafx.scene.control.ListView;
 import javafx.scene.control.MenuItem;
@@ -82,8 +81,23 @@ class AdeSidebarKeysFxTest {
         }
 
         @Override
+        public void newSideSession(SessionRecord record) {
+            calls.add("side " + record.title());
+        }
+
+        @Override
         public void toggleUnread(SessionRecord record) {
             calls.add("unread " + record.title());
+        }
+
+        @Override
+        public void toggleDone(SessionRecord record) {
+            calls.add("done " + record.title());
+        }
+
+        @Override
+        public void openBeside(SessionRecord record) {
+            calls.add("beside " + record.title());
         }
 
         @Override
@@ -196,17 +210,16 @@ class AdeSidebarKeysFxTest {
             filter.setText("");
 
             // An archived chat: Delete deletes it for good.
-            CheckBox archived = FxTestSupport.field(sidebar, "archived");
             sidebar.setRecords(List.of(
                     chat("/src/alpha", "kept", 1), chat("/src/alpha", "old", 2).withArchived(true)));
-            archived.setSelected(true);
+            sidebar.setArchivedView(true);
             assertTrue(sidebar.showsArchived());
             assertTrue(sidebar.select(sidebar.rows().stream()
                     .filter(r -> r instanceof AdeSessionList.Item)
                     .map(r -> ((AdeSessionList.Item) r).record().id())
                     .findFirst()
                     .orElseThrow()));
-            Event.fireEvent(list, key(KeyCode.BACK_SPACE));
+            Event.fireEvent(list, key(KeyCode.DELETE));
             assertEquals("delete old", actions.calls.getLast());
         });
     }
@@ -238,16 +251,29 @@ class AdeSidebarKeysFxTest {
             assertEquals(
                     List.of(
                             AdeSessions.OPEN_SESSION,
+                            AdeSessions.OPEN_BESIDE,
+                            AdeSessions.NEW_SIDE_SESSION,
                             AdeSessions.RENAME_SESSION,
                             AdeSessions.TOGGLE_PIN,
                             AdeSessions.TOGGLE_UNREAD,
+                            AdeSessions.TOGGLE_DONE,
                             AdeSessions.ARCHIVE_SESSION),
                     commands);
-            assertEquals(List.of("new", "open a", "rename a", "pin a", "unread a", "archive a"), actions.calls);
+            assertEquals(
+                    List.of(
+                            "new",
+                            "open a",
+                            "beside a",
+                            "side a",
+                            "rename a",
+                            "pin a",
+                            "unread a",
+                            "done a",
+                            "archive a"),
+                    actions.calls);
 
-            CheckBox archived = FxTestSupport.field(sidebar, "archived");
             sidebar.setRecords(List.of(chat("/src/alpha", "gone", 1).withArchived(true)));
-            archived.setSelected(true);
+            sidebar.setArchivedView(true);
             sidebar.move(1);
             menu.getOnShowing().handle(new WindowEvent(menu, WindowEvent.WINDOW_SHOWING));
             MenuItem last = menu.getItems().getLast();
@@ -258,7 +284,7 @@ class AdeSidebarKeysFxTest {
                     .findFirst()
                     .orElseThrow()
                     .fire();
-            assertEquals(List.of("delete gone", "unarchive gone"), actions.calls.subList(6, 8));
+            assertEquals(List.of("delete gone", "unarchive gone"), actions.calls.subList(9, 11));
         });
     }
 
@@ -313,7 +339,6 @@ class AdeSidebarKeysFxTest {
         FxTestSupport.runOnFx(() -> {
             AdeSessionList sidebar = new AdeSessionList(new Recorded(), null);
             ListView<AdeSessionList.Row> list = FxTestSupport.field(sidebar, "list");
-            CheckBox archived = FxTestSupport.field(sidebar, "archived");
             javafx.stage.Stage stage = new javafx.stage.Stage();
             try {
                 stage.setScene(new javafx.scene.Scene(sidebar, 300, 400));
@@ -328,7 +353,7 @@ class AdeSidebarKeysFxTest {
                 menu.hide();
 
                 sidebar.setRecords(List.of(chat("/src/alpha", "gone", 1).withArchived(true)));
-                archived.setSelected(true);
+                sidebar.setArchivedView(true);
                 sidebar.move(1);
                 openMenu(list);
                 MenuItem delete = menu.getItems().stream()

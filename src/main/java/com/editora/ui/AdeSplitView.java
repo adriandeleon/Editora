@@ -16,14 +16,15 @@ import javafx.scene.layout.VBox;
 
 import com.editora.config.AdeWindowState;
 import com.editora.editor.UiZoom;
+import org.jspecify.annotations.Nullable;
 
 import static com.editora.i18n.Messages.tr;
 
 /**
  * The ADE's middle column (docs/ade-sessions.md, "Split view"): one side, or two sides by side, each a chat's
  * transcript, end box and composer. One side is focused: what the sidebar opens fills it, and the side panes follow
- * its chat. With two sides, a strip over each says which is focused by a glyph, a word and a heavier edge, never by
- * colour alone (ACC-05, Pauta 6.2.0). The focus moves to a side when anything in it takes the keyboard focus or is
+ * its chat. With two sides, a strip over each names the session it shows and says which is focused by a glyph and a
+ * heavier edge, and to a screen reader by a word, never by colour alone (ACC-05, Pauta 6.2.0). The focus moves to a side when anything in it takes the keyboard focus or is
  * clicked. FX thread.
  */
 final class AdeSplitView extends StackPane {
@@ -42,6 +43,10 @@ final class AdeSplitView extends StackPane {
 
     private boolean open;
     private BorderPane focused;
+    /** The titles of the sessions the sides show, for their strips; null for an empty side. */
+    private @Nullable String leftTitle;
+
+    private @Nullable String rightTitle;
     /** The divider's place, 0–1, kept while the split is closed. */
     private double divider = AdeWindowState.DEFAULT_SPLIT_DIVIDER;
 
@@ -129,6 +134,19 @@ final class AdeSplitView extends StackPane {
         marks();
     }
 
+    /**
+     * The sides show the sessions titled {@code left} and {@code right} (null: none): their strips name them, not only
+     * "Left side" and "Right side" (ADE UI/UX review 2026-12-11, W8). Nothing is drawn again when neither changed.
+     */
+    void setTitles(@Nullable String left, @Nullable String right) {
+        if (java.util.Objects.equals(left, leftTitle) && java.util.Objects.equals(right, rightTitle)) {
+            return;
+        }
+        leftTitle = left;
+        rightTitle = right;
+        marks();
+    }
+
     /** The divider's place, 0–1 (the last one when closed). */
     double divider() {
         if (open && !split.getDividers().isEmpty()) {
@@ -174,21 +192,97 @@ final class AdeSplitView extends StackPane {
     }
 
     private void marks() {
-        mark(leftSide, leftMark, left, "ade.split.left");
-        mark(rightSide, rightMark, right, "ade.split.right");
+        mark(leftSide, leftMark, left, "ade.split.left", leftTitle);
+        mark(rightSide, rightMark, right, "ade.split.right", rightTitle);
     }
 
-    private void mark(VBox side, Label label, BorderPane pane, String name) {
+    private void mark(VBox side, Label label, BorderPane pane, String name, @Nullable String title) {
         boolean on = open && focused == pane;
         label.setManaged(open);
         label.setVisible(open);
-        // A filled dot and a word for the focused side, a hollow one for the other: not colour alone.
-        label.setText(open ? (on ? "● " + tr("ade.split.focused", tr(name)) : "○ " + tr(name)) : "");
+        // The session the side shows, after a filled dot on the focused side and a hollow one on the other: not colour
+        // alone. A screen reader hears which side it is, and that it is focused, before the title (W8).
+        String shows = title == null ? tr("ade.empty.title") : title;
+        label.setText(open ? (on ? "● " : "○ ") + shows : "");
         side.getStyleClass().remove("ade-side-focused");
         if (on) {
             side.getStyleClass().add("ade-side-focused");
         }
-        side.setAccessibleText(open ? (on ? tr("ade.split.focused", tr(name)) : tr(name)) : tr("ade.transcript.title"));
+        String which = on ? tr("ade.split.focused", tr(name)) : tr(name);
+        side.setAccessibleText(open ? tr("ade.split.sideShows", which, shows) : tr("ade.transcript.title"));
+    }
+
+    /**
+     * A session dragged from the sidebar (G11) lands on the side under the scene point: with the split open, the side
+     * whose strip or transcript is there; with it closed, the left or the right half of the column, the split opening
+     * onto that side. Null outside the column, or on the divider.
+     */
+    @Nullable
+    BorderPane dropSideAt(double sceneX, double sceneY) {
+        javafx.geometry.Point2D p = sceneToLocal(sceneX, sceneY);
+        if (p == null || !getLayoutBounds().contains(p)) {
+            return null;
+        }
+        if (!open) {
+            return p.getX() < getWidth() / 2 ? left : right;
+        }
+        for (VBox side : List.of(leftSide, rightSide)) {
+            javafx.geometry.Bounds b = side.localToScene(side.getLayoutBounds());
+            if (b.contains(sceneX, sceneY)) {
+                return side == leftSide ? left : right;
+            }
+        }
+        return null;
+    }
+
+    /** The highlight over the side a dragged session would land on (G11); off the layout, under the pointer's events. */
+    private final Region dropMark = new Region();
+
+    /** Which side {@link #dropMark} covers now; null while none. */
+    private @Nullable BorderPane dropShown;
+
+    /**
+     * Highlights {@code side} as where a dragged session lands, or clears the highlight ({@code null}): with the split
+     * closed, the half of the column it would open onto.
+     */
+    void showDrop(@Nullable BorderPane side) {
+        dropShown = side;
+        if (side == null) {
+            getChildren().remove(dropMark);
+            return;
+        }
+        if (!dropMark.getStyleClass().contains("ade-drop-target")) {
+            dropMark.getStyleClass().add("ade-drop-target");
+            dropMark.setManaged(false);
+            dropMark.setMouseTransparent(true);
+        }
+        double x;
+        double y;
+        double w;
+        double h;
+        if (open) {
+            javafx.geometry.Bounds b =
+                    sceneToLocal(sideOf(side).localToScene(sideOf(side).getLayoutBounds()));
+            x = b.getMinX();
+            y = b.getMinY();
+            w = b.getWidth();
+            h = b.getHeight();
+        } else {
+            w = getWidth() / 2;
+            x = side == left ? 0 : w;
+            y = 0;
+            h = getHeight();
+        }
+        if (!getChildren().contains(dropMark)) {
+            getChildren().add(dropMark);
+        }
+        dropMark.resizeRelocate(x, y, w, h);
+    }
+
+    /** The side the drop highlight covers, or null (tests). */
+    @Nullable
+    BorderPane dropShown() {
+        return dropShown;
     }
 
     /** What the mark over {@code pane} says (tests). */

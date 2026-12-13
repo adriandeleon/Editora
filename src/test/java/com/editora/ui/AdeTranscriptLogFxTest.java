@@ -1,8 +1,11 @@
 package com.editora.ui;
 
 import java.nio.file.Path;
+import java.time.Instant;
+import java.time.InstantSource;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.Consumer;
 
 import javafx.stage.Window;
@@ -25,6 +28,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -51,11 +55,14 @@ class AdeTranscriptLogFxTest {
     private final List<List<String>> lives = new ArrayList<>();
 
     private AdeTranscriptLog writer(TranscriptModel model) {
-        return new AdeTranscriptLog(model, s -> s.replace("sk-secret", "[hidden]"), (replay, live) -> {
-            replays.add(replay);
-            lives.add(live);
+        return new AdeTranscriptLog(model, s -> s.replace("sk-secret", "[hidden]"), batch -> {
+            replays.add(batch.replayLines());
+            lives.add(batch.liveLines());
         });
     }
+
+    /** The fixed time the tests' models stamp prompts and replies with. */
+    private static final long T0 = 1_797_000_000_000L;
 
     private static List<Object> parsed(List<String> lines) {
         return lines.stream().map(TranscriptLog::parse).toList();
@@ -64,7 +71,7 @@ class AdeTranscriptLogFxTest {
     @Test
     void aTurnIsWrittenAsItsEntriesWhenItEnds() throws Exception {
         FxTestSupport.runOnFx(() -> {
-            TranscriptModel model = new TranscriptModel();
+            TranscriptModel model = new TranscriptModel(InstantSource.fixed(Instant.ofEpochMilli(T0)));
             model.add(new TranscriptEvent.Line("before the writer"));
             AdeTranscriptLog log = writer(model);
             model.add(new TranscriptEvent.Busy(true));
@@ -85,12 +92,12 @@ class AdeTranscriptLogFxTest {
             assertEquals(List.of(), replays.getFirst());
             assertEquals(
                     List.of(
-                            new TranscriptEvent.UserPrompt("go [hidden]", null, true),
+                            TranscriptEvent.UserPrompt.sentAt("go [hidden]", null, true, T0),
                             new TranscriptEvent.Thought("think"),
-                            new TranscriptEvent.AgentText("Hello"),
+                            new TranscriptEvent.AgentText("Hello", T0),
                             new TranscriptEvent.ToolCall(new AcpJson.ToolCall(
                                     "t1", "Run", "execute", "completed", List.of(), "a.txt", "ls")),
-                            new TranscriptEvent.AgentText("Bye")),
+                            new TranscriptEvent.AgentText("Bye", T0)),
                     parsed(lives.getFirst()));
             assertSame(model, log.model());
             log.flush();
@@ -123,7 +130,7 @@ class AdeTranscriptLogFxTest {
     @Test
     void aReplayAfterAClearIsHandedOverAsTheReplay() throws Exception {
         FxTestSupport.runOnFx(() -> {
-            TranscriptModel model = new TranscriptModel();
+            TranscriptModel model = new TranscriptModel(InstantSource.fixed(Instant.ofEpochMilli(T0)));
             writer(model);
             model.add(new TranscriptEvent.Line("kept"));
             model.clear(); // a resume that replays
@@ -139,11 +146,11 @@ class AdeTranscriptLogFxTest {
             assertEquals(3, lives.size());
             assertEquals(
                     List.of(
-                            new TranscriptEvent.UserPrompt("old", null, true),
-                            new TranscriptEvent.AgentText("old reply")),
+                            TranscriptEvent.UserPrompt.sentAt("old", null, true, T0),
+                            new TranscriptEvent.AgentText("old reply", T0)),
                     parsed(replays.get(1)));
             assertEquals(List.of(), lives.get(1));
-            assertEquals(List.of(new TranscriptEvent.UserPrompt("new", null, true)), parsed(lives.get(2)));
+            assertEquals(List.of(TranscriptEvent.UserPrompt.sentAt("new", null, true, T0)), parsed(lives.get(2)));
         });
     }
 
@@ -227,6 +234,79 @@ class AdeTranscriptLogFxTest {
                     lines);
             assertInstanceOf(TranscriptEvent.UserPrompt.class, model.entries().getFirst());
         });
+    }
+
+    /**
+     * C12 (ADE UI/UX review 2026-12-11): a plan asked for and how it was answered are written as their own lines, and a
+     * closed session's preview shows them as the answered plan card, its turn's files as links, never "Asked for
+     * permission".
+     */
+    @Test
+    void aPlanAndItsAnswerAreLoggedAndAPreviewShowsTheAnsweredCardAndFileLinks() throws Exception {
+        List<String> all = new ArrayList<>();
+        FxTestSupport.runOnFx(() -> {
+            TranscriptModel model = new TranscriptModel(InstantSource.fixed(Instant.ofEpochMilli(T0)));
+            AdeTranscriptLog log = writer(model);
+            model.add(new TranscriptEvent.Busy(true));
+            model.add(new TranscriptEvent.UserPrompt("Plan it", null, false));
+            AcpJson.ToolCall exit = new AcpJson.ToolCall(
+                    "exit-1", "Ready to code?", "switch_mode", "pending", List.of(), "1. Read\n2. Fix", null);
+            long asked = model.askPermission(
+                    new AcpJson.PermissionRequest("Ready to code?", AdeTranscriptFxTest.OPTIONS, exit), a -> {});
+            model.settlePermission(asked, "allow");
+            long summary = model.turnSummary(1, AdeTranscriptFxTest.actions(() -> {}));
+            model.turnFiles(summary, List.of(new TranscriptEvent.FileChange(Path.of("/p/src/A.java"), false, 3, 1)));
+            model.add(new TranscriptEvent.Busy(false));
+            model.add(new TranscriptEvent.Busy(true));
+            model.add(new TranscriptEvent.UserPrompt("Plan again", null, false));
+            model.add(new TranscriptEvent.AgentText("1. Other plan"));
+            long waited = model.planWait(new AcpJson.ModeInfo("plan", "Plan", ""), null, "1. Other plan");
+            model.answerPlan(waited, TranscriptEvent.PlanOutcome.REJECT);
+            model.add(new TranscriptEvent.Busy(false));
+            log.close();
+            lives.forEach(all::addAll);
+        });
+        assertTrue(all.stream().noneMatch(l -> l.contains("\"permission\"")), "a plan is no permission line: " + all);
+        assertEquals(
+                2, all.stream().filter(l -> l.contains("\"type\":\"plan\"")).count(), all.toString());
+        assertEquals(2, all.stream().filter(l -> l.contains("\"planAnswered\"")).count(), all.toString());
+
+        List<Object> shown = parsed(all);
+        AtomicReference<AdeTranscript> view = new AtomicReference<>();
+        FxTestSupport.runOnFx(() -> {
+            TranscriptModel preview = new TranscriptModel();
+            AdeChatLogs.feed(preview, "Past", shown, true);
+            assertTrue(
+                    preview.entries().stream()
+                            .noneMatch(e -> e instanceof TranscriptEvent.Line l
+                                    && l.text().startsWith(tr("ade.log.asked", ""))),
+                    "no \"Asked for permission\"");
+            assertFalse(preview.planWaits(), "nothing waits in a preview");
+            AdeTranscript t = new AdeTranscript(preview, loc -> {});
+            t.attach();
+            view.set(t);
+            List<AdeTranscriptEntry.Permission> plans = t.entries().stream()
+                    .filter(e -> e instanceof AdeTranscriptEntry.Permission)
+                    .map(e -> (AdeTranscriptEntry.Permission) e)
+                    .toList();
+            assertEquals(2, plans.size());
+            assertTrue(plans.stream().allMatch(p -> p.plan && p.settled), "answered plan cards");
+            assertEquals(TranscriptEvent.PlanOutcome.IMPLEMENT, plans.get(0).planOutcome());
+            assertEquals(TranscriptEvent.PlanOutcome.REJECT, plans.get(1).planOutcome());
+            AdeTranscriptEntry.Summary turn = t.entries().stream()
+                    .filter(e -> e instanceof AdeTranscriptEntry.Summary)
+                    .map(e -> (AdeTranscriptEntry.Summary) e)
+                    .findFirst()
+                    .orElseThrow();
+            assertEquals(
+                    List.of(Path.of("/p/src/A.java")),
+                    java.util.Objects.requireNonNull(turn.files).stream()
+                            .map(TranscriptEvent.FileChange::file)
+                            .toList(),
+                    "its files, linked");
+            assertNull(t.turnCards().turnActions(), "a closed session's turn offers no Review or Undo");
+        });
+        assertNotNull(view.get());
     }
 
     /** A window with no FX parts: the catalog in {@link #dir}, its records, and what it was told. */
@@ -386,5 +466,36 @@ class AdeTranscriptLogFxTest {
         settings.setApiKeyFor(com.editora.ai.AiProvider.ANTHROPIC, "zz-known-key-123456");
         String out = AdeChatLogs.redactor(settings).apply("key zz-known-key-123456 here");
         assertFalse(out.contains("zz-known-key-123456"), out);
+    }
+
+    /** G6: of the agent's named messages only the last of a turn is written: where a rewind of the next prompt resumes. */
+    @Test
+    void onlyTheLastMessageMarkOfATurnIsWritten() throws Exception {
+        FxTestSupport.runOnFx(() -> {
+            TranscriptModel model = new TranscriptModel(InstantSource.fixed(Instant.ofEpochMilli(T0)));
+            writer(model);
+            model.add(new TranscriptEvent.Busy(true));
+            model.add(new TranscriptEvent.UserPrompt("go", null, false).sentAs("p-1", false));
+            model.add(new TranscriptEvent.AgentText("a"));
+            model.add(new TranscriptEvent.MessageMark("m-1"));
+            model.add(new TranscriptEvent.AgentText("b"));
+            model.add(new TranscriptEvent.MessageMark("m-2"));
+            model.add(new TranscriptEvent.UserPrompt("also", null, false).sentAs("p-1b", true));
+            model.add(new TranscriptEvent.MessageMark("m-3"));
+            model.add(new TranscriptEvent.MessageMark("m-4"));
+            model.add(new TranscriptEvent.Busy(false));
+            List<Object> written = parsed(lives.getLast());
+            assertEquals(
+                    List.of(new TranscriptEvent.MessageMark("m-2"), new TranscriptEvent.MessageMark("m-4")),
+                    written.stream()
+                            .filter(e -> e instanceof TranscriptEvent.MessageMark)
+                            .toList(),
+                    "the last before the prompt sent during the turn, and the turn's last: " + written);
+            TranscriptEvent.UserPrompt during = (TranscriptEvent.UserPrompt) written.stream()
+                    .filter(e -> e instanceof TranscriptEvent.UserPrompt p && p.duringTurn())
+                    .findFirst()
+                    .orElseThrow();
+            assertEquals("p-1b", during.messageId());
+        });
     }
 }

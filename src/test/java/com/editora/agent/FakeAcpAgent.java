@@ -36,16 +36,22 @@ import org.jspecify.annotations.Nullable;
  * {@code session/resume}, as the Claude Code CLI wrapper did: ADE review 2026-12-10, L2), {@code plan} (a plan mode among the modes, the session in it; every prompt is answered with
  * {@code MODE[<mode>] PROMPT[[<text>]]}, so a test sees both), {@code replay <file>} (each turn is played from a
  * fixture file: see {@link Replay}; the screenshot harness's ADE pictures use it), {@code effort} (as
- * {@code configopts}, with an effort level as a {@code thought_level} option: Low, Medium, High).
+ * {@code configopts}, with an effort level as a {@code thought_level} option: Low, Medium, High), {@code steer} (it
+ * says Editora's {@code steer}, {@code rewind} and {@code fork} as the Claude Code CLI agent does: a message written
+ * during a {@code #hang} turn is answered {@code STEERED[[<text>|<messageId>]]} and ends it, each ended turn names a
+ * message, and a rewind or a fork is written to {@link #REWOUND} or {@link #FORKED} in its folder).
  *
  * <p>Editora's MCP server, as the session offered it: {@code #mcp} answers {@code MCP[[<mcpServers>]]} (the last
- * {@code session/new}, {@code session/resume} or {@code session/load}'s), {@code #mcpcall <tool> <json>} runs the first
- * offered server, calls {@code tool} and answers {@code MCPCALL[[<its text>]]}, and {@code #mcpstart} starts it and
+ * {@code session/new}, {@code session/resume} or {@code session/load}'s; each started with its {@code env}), {@code
+ * #mcpcall tools/list} answers the names of the tools it offers, {@code #mcpcall <tool> <json>} runs the first
+ * offered server, calls {@code tool} and answers {@code MCPCALL[[<its text>]]} (each such line of the prompt in turn,
+ * one answer each), and {@code #mcpstart} starts it and
  * leaves it running ({@code MCPPID[[<pid>]]}, then the {@code #mcp} answer).
  *
  * <p>Words of a prompt for the ADE composer's tests: {@code #attached} answers {@code ATTACHED[[name, …]]} with the
  * names of the resources the prompt carried, {@code #usage} reports {@code usage_update} (90k of 100k tokens, $0.42),
- * {@code #commands} offers the slash commands {@code /compact} and {@code /review}.
+ * {@code #commands} offers the slash commands {@code /compact} and {@code /review}, {@code #gated} says
+ * {@code working} and ends the turn once {@link #GATE} exists ({@code #gatedfail}: the turn fails then).
  *
  * <p>Subagents (ACP child sessions, docs/ade-side-sessions.md part A): {@code #subagents}, to a client that opted in
  * ({@code clientCapabilities.subagents}), starts two, {@code <session>/a} ("Explore the code", from call
@@ -176,6 +182,13 @@ public final class FakeAcpAgent {
      */
     public static final String HOLD_MODE = "hold-set-mode";
 
+    /**
+     * While this file is in the agent's working folder as it starts, a polite stop (SIGTERM) does not end it: its
+     * shutdown never finishes, and only a forced kill does. A test holds an agent that is still ending as its window
+     * closes.
+     */
+    public static final String HOLD_EXIT = "hold-exit";
+
     /** Waits until {@link #GATE} exists in the working folder, watching the folder rather than sleeping. */
     private void awaitGate() throws Exception {
         awaitFile(GATE, true);
@@ -207,6 +220,15 @@ public final class FakeAcpAgent {
         if (scenario.equals("exit")) {
             System.exit(3);
         }
+        if (java.nio.file.Files.exists(Path.of(HOLD_EXIT))) {
+            Runtime.getRuntime().addShutdownHook(new Thread(() -> {
+                try {
+                    new java.util.concurrent.CountDownLatch(1).await(); // until a forced kill
+                } catch (InterruptedException e) {
+                    Thread.currentThread().interrupt();
+                }
+            }));
+        }
         System.err.println("fake agent ready"); // an agent's stderr is drained, never parsed
         try {
             FakeAcpAgent agent = new FakeAcpAgent(System.out, Path.of("").toAbsolutePath());
@@ -220,6 +242,7 @@ public final class FakeAcpAgent {
     }
 
     private void run(String scenario, java.io.InputStream input) throws Exception {
+        names = scenario.equals("steer");
         BufferedReader in = new BufferedReader(new InputStreamReader(input, StandardCharsets.UTF_8));
         String session = "sess-1";
         String model = "m1";
@@ -291,6 +314,14 @@ public final class FakeAcpAgent {
                     ObjectNode init = M.createObjectNode().put("protocolVersion", 1);
                     if (scenario.equals("load")) {
                         init.putObject("agentCapabilities").put("loadSession", true);
+                    } else if (scenario.equals("steer")) {
+                        // Editora's own, as the Claude Code CLI agent says them (G4, G6).
+                        init.putObject("agentCapabilities")
+                                .putObject("_meta")
+                                .putObject("editora")
+                                .put("steer", true)
+                                .put("rewind", true)
+                                .put("fork", true);
                     }
                     result(id, init);
                 }
@@ -303,6 +334,13 @@ public final class FakeAcpAgent {
                 }
                 case "session/new" -> {
                     mcpServers = params.path("mcpServers");
+                    String fork = params.path("_meta")
+                            .path("editora")
+                            .path("forkFrom")
+                            .asText("");
+                    if (!fork.isEmpty()) {
+                        note(FORKED, fork);
+                    }
                     if (params.hasNonNull("cwd")) {
                         sessionCwd = Path.of(params.path("cwd").asText());
                     }
@@ -319,6 +357,13 @@ public final class FakeAcpAgent {
                 }
                 case "session/resume" -> {
                     mcpServers = params.path("mcpServers");
+                    JsonNode rewind = params.path("_meta").path("editora").path("rewind");
+                    if (rewind.isObject()) {
+                        note(
+                                REWOUND,
+                                "resume:" + rewind.path("resumeAt").asText("") + "|"
+                                        + rewind.path("prompt").asText(""));
+                    }
                     if (scenario.equals("resumefail")) {
                         error(id, "unknown session");
                     } else {
@@ -366,6 +411,7 @@ public final class FakeAcpAgent {
                 case "session/prompt" -> {
                     String text = params.path("prompt").path(0).path("text").asText();
                     lastPrompt = params.path("prompt");
+                    turnSession = session;
                     if (scenario.equals("plan")) {
                         chunk(session, "MODE[" + mode + "] PROMPT[[" + text.replace("\n", "⏎") + "]]");
                     }
@@ -377,9 +423,58 @@ public final class FakeAcpAgent {
                         promptId = id; // answered later: by a cancel, or by the reply to a request of ours
                     }
                 }
+                case "_editora/session/steer" -> {
+                    if (promptId == null) {
+                        error(id, "No turn is running in this chat.");
+                    } else {
+                        String text = params.path("prompt").path(0).path("text").asText();
+                        String messageId = params.path("_meta")
+                                .path("editora")
+                                .path("messageId")
+                                .asText("");
+                        result(id, M.createObjectNode());
+                        chunk(session, "STEERED[[" + text + "|" + messageId + "]]");
+                        endTurn(promptId, "end_turn"); // the turn that waited ends with the message it took
+                        promptId = null;
+                    }
+                }
+                case "_editora/session/rewind" -> {
+                    note(
+                            REWOUND,
+                            "rewind:" + params.path("resumeAt").asText("") + "|"
+                                    + params.path("prompt").asText(""));
+                    result(id, M.createObjectNode());
+                }
                 default -> error(id, "unsupported: " + method);
             }
         }
+    }
+
+    /** {@code steer}: where {@code _editora/session/rewind} (or a resume with a rewind) is written, in the folder. */
+    public static final String REWOUND = "fake-agent-rewound.txt";
+
+    /** {@code steer}: where a {@code session/new} that forks another session writes that session's id. */
+    public static final String FORKED = "fake-agent-forked.txt";
+
+    /** Writes {@code text} to {@code file} in the agent's folder, for a test to read. */
+    private void note(String file, String text) {
+        try {
+            java.nio.file.Files.writeString(workDir.resolve(file), text, StandardCharsets.UTF_8);
+        } catch (java.io.IOException e) {
+            throw new java.io.UncheckedIOException(e);
+        }
+    }
+
+    /** The session of the last {@code session/prompt}: whose reply {@link #endTurn} names ({@code steer}). */
+    private @Nullable String turnSession;
+
+    /** Whether ended turns name their reply ({@code steer}). */
+    private boolean names;
+
+    /** Names the agent's last message, as the Claude Code CLI agent does ({@code _editora_message}). */
+    private void mark(String session) {
+        String messageId = java.util.UUID.randomUUID().toString();
+        update(session, "_editora_message", u -> u.put("messageId", messageId));
     }
 
     /** Replays a stored chat as updates: one prompt and its reply, which names the session. */
@@ -605,13 +700,30 @@ public final class FakeAcpAgent {
             });
             chunk(session, "offered");
         } else if (text.contains("#mcpcall ")) {
-            chunk(session, "MCPCALL[[" + mcpCall(argument(text, "#mcpcall ")) + "]]");
+            // Each line's call in turn, as an agent's turn makes several (the browser tools' done-when test).
+            for (String line : text.split("\n")) {
+                if (line.contains("#mcpcall ")) {
+                    chunk(session, "MCPCALL[[" + mcpCall(argument(line, "#mcpcall ")) + "]]");
+                }
+            }
         } else if (text.contains("#mcpstart")) {
             chunk(session, "MCPPID[[" + startMcpServer() + "]] MCP[[" + mcpServers + "]]");
         } else if (text.contains("#mcp")) {
             chunk(session, "MCP[[" + mcpServers + "]]");
         } else if (text.contains("#echo")) {
             chunk(session, "PROMPT[[" + text.replace("\n", "⏎") + "]]");
+        } else if (text.contains("#gated")) {
+            chunk(session, "working");
+            try {
+                awaitGate(); // the test queues prompts meanwhile, then lets the turn end on its own
+            } catch (Exception e) {
+                throw new IllegalStateException(e);
+            }
+            if (text.contains("#gatedfail")) {
+                error(id, "model overloaded");
+                return true;
+            }
+            chunk(session, "released");
         } else if (text.contains("#hang")) {
             chunk(session, "working");
             return false;
@@ -652,6 +764,15 @@ public final class FakeAcpAgent {
         return true;
     }
 
+    /** The first offered MCP server's command line as a process, its {@code env} list in its environment. */
+    private ProcessBuilder mcpProcess(List<String> cmd) {
+        ProcessBuilder pb = new ProcessBuilder(cmd).redirectError(ProcessBuilder.Redirect.DISCARD);
+        for (JsonNode e : mcpServers.path(0).path("env")) {
+            pb.environment().put(e.path("name").asText(), e.path("value").asText());
+        }
+        return pb;
+    }
+
     /** The first offered MCP server's command line, or null when none was offered. */
     private @Nullable List<String> mcpCommand() {
         JsonNode server = mcpServers.path(0);
@@ -672,10 +793,7 @@ public final class FakeAcpAgent {
         }
         try {
             // Left running, as an agent leaves its MCP servers: what ends this agent must end it too.
-            return String.valueOf(new ProcessBuilder(cmd)
-                    .redirectError(ProcessBuilder.Redirect.DISCARD)
-                    .start()
-                    .pid());
+            return String.valueOf(mcpProcess(cmd).start().pid());
         } catch (java.io.IOException e) {
             return "failed: " + e.getMessage();
         }
@@ -695,9 +813,7 @@ public final class FakeAcpAgent {
         }
         Process p;
         try {
-            p = new ProcessBuilder(cmd)
-                    .redirectError(ProcessBuilder.Redirect.DISCARD)
-                    .start();
+            p = mcpProcess(cmd).start();
         } catch (java.io.IOException e) {
             return "failed: " + e.getMessage();
         }
@@ -715,7 +831,16 @@ public final class FakeAcpAgent {
                         ObjectNode call = M.createObjectNode()
                                 .put("jsonrpc", "2.0")
                                 .put("id", 2)
-                                .put("method", "tools/call");
+                                .put("method", tool.equals("tools/list") ? "tools/list" : "tools/call");
+                        if (tool.equals("tools/list")) {
+                            to.println(call);
+                            StringBuilder names = new StringBuilder();
+                            for (JsonNode t : answerTo(from, 2).path("result").path("tools")) {
+                                names.append(names.isEmpty() ? "" : ",")
+                                        .append(t.path("name").asText());
+                            }
+                            return names.toString();
+                        }
                         call.putObject("params").put("name", tool).set("arguments", M.readTree(arguments));
                         to.println(call);
                         JsonNode result = answerTo(from, 2);
@@ -1035,6 +1160,10 @@ public final class FakeAcpAgent {
     }
 
     private void endTurn(JsonNode id, String stopReason) {
+        String session = turnSession;
+        if (names && id != null && session != null) {
+            mark(session); // the turn's reply is named before the turn ends, as the Claude Code CLI agent does
+        }
         if (id != null) {
             result(id, M.createObjectNode().put("stopReason", stopReason));
         }

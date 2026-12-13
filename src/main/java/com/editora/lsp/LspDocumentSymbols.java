@@ -17,10 +17,10 @@ import java.util.function.Consumer;
 
 import javafx.application.Platform;
 
+import com.editora.fold.FoldRegions;
 import com.editora.lsp.LspManager.WorkspaceSymbolMatch;
 import com.editora.text.ColorChoice;
 import com.editora.text.ColorSwatch;
-import com.editora.text.FoldRegions;
 import com.editora.text.LspTextEdit;
 import org.eclipse.lsp4j.ColorInformation;
 import org.eclipse.lsp4j.ColorPresentation;
@@ -218,7 +218,7 @@ final class LspDocumentSymbols {
 
     /**
      * Requests the document's foldable regions and delivers them on the FX thread as editor
-     * {@link com.editora.text.FoldRegions.Region}s, ordered the way the built-in detector emits them
+     * {@link com.editora.fold.FoldRegions.Region}s, ordered the way the built-in detector emits them
      * (see {@link LspFolding#toRegions}). Empty when the server has no folding provider — the caller then
      * keeps the heuristic regions rather than un-folding the file.
      */

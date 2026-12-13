@@ -259,7 +259,10 @@ class AdeCardCommandsFxTest {
             }
             assertEquals(tr("ade.cards.why.noPlan"), menuReason(AdeSessions.IMPLEMENT_PLAN));
             registry().run(AdeSessions.REVIEW_TURN);
-            assertEquals("diff", fx.ade().paneShown(), "Review opens the Diff pane on the turn");
+            // P8 (decision D4): a turn's Review opens review mode on that turn, the side pane closed meanwhile.
+            assertNotNull(sessions.reviewShown(), "Review opens review mode on the turn");
+            assertTrue(fx.ade().reviewing(), "the window knows review mode shows");
+            assertNull(fx.ade().paneShown(), "no side pane beside review mode");
         });
     }
 

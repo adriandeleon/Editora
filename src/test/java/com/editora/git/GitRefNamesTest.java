@@ -26,6 +26,23 @@ class GitRefNamesTest {
         }
     }
 
+    /** A branch prefix (the ADE's setting, G14): what may start a branch name, or nothing at all. */
+    @Test
+    void aBranchPrefixIsCheckedAsTheStartOfAName() {
+        for (String prefix : List.of("", "agent/", "me/", "team/ade-", "x", "fix.")) {
+            assertNull(GitRefNames.prefixProblem(prefix), prefix);
+        }
+        assertNull(GitRefNames.prefixProblem(null), "none at all");
+        assertEquals(Problem.FORBIDDEN_CHARACTER, GitRefNames.prefixProblem("  "), "blank is not empty");
+        assertEquals(Problem.LEADING_DASH, GitRefNames.prefixProblem("-x/"));
+        assertEquals(Problem.FORBIDDEN_SEQUENCE, GitRefNames.prefixProblem("a.."));
+        assertEquals(Problem.FORBIDDEN_CHARACTER, GitRefNames.prefixProblem("my agent/"));
+        assertEquals(Problem.FORBIDDEN_CHARACTER, GitRefNames.prefixProblem("a~"));
+        assertEquals(Problem.EMPTY_COMPONENT, GitRefNames.prefixProblem("/x"));
+        assertEquals(Problem.EMPTY_COMPONENT, GitRefNames.prefixProblem("a//"));
+        assertEquals(Problem.BAD_COMPONENT, GitRefNames.prefixProblem("x/."), "a component may not start with a dot");
+    }
+
     @Test
     void blankNamesAreRefused() {
         assertEquals(Problem.EMPTY, GitRefNames.problem(null));

@@ -7,15 +7,15 @@ import java.util.function.Consumer;
 
 import javafx.application.Platform;
 
-import com.editora.config.HistoryRevision;
-import com.editora.config.PathKeys;
 import com.editora.config.Project;
 import com.editora.config.Settings;
 import com.editora.config.SharedConfig;
 import com.editora.editops.LineEndings;
 import com.editora.editor.EditorBuffer;
 import com.editora.history.HistoryRetention;
+import com.editora.history.HistoryRevision;
 import com.editora.io.AtomicFileWrite;
+import com.editora.io.PathKeys;
 import com.editora.lsp.LspManager;
 import com.editora.project.HistoryRecorder;
 import com.editora.project.ProjectFileWriter;

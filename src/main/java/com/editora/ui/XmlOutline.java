@@ -7,8 +7,8 @@ import java.util.List;
 import java.util.function.IntFunction;
 
 import com.editora.config.Settings;
+import com.editora.fold.FoldRegions.Region;
 import com.editora.lsp.SymbolNode;
-import com.editora.text.FoldRegions.Region;
 import org.jspecify.annotations.Nullable;
 
 /**

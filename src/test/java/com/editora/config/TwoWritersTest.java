@@ -11,6 +11,7 @@ import java.util.Map;
 import java.util.stream.Stream;
 
 import com.editora.history.HistoryBlobStore;
+import com.editora.history.HistoryRevision;
 import com.editora.macro.Macro;
 import com.editora.testkit.Await;
 import org.junit.jupiter.api.AfterEach;

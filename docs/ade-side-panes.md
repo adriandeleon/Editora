@@ -3,7 +3,8 @@
 Milestone M4 in [ade-plan.md](ade-plan.md). The ADE window's right-hand column holds one side pane at a time, chosen
 from a stripe of eight pane buttons. All eight work:
 
-- **Plan** and **Tasks** (PR #2177), which follow the shown chat's transcript;
+- **Plan** (PR #2177, with the Tasks pane's lists folded into it since the UI/UX review, W19), which follows the shown
+  chat's transcript;
 - **Diff**, which came with the worktrees of milestone M5 ([ade-worktrees.md](ade-worktrees.md));
 - **Terminal**, **Files**, **Run** (once Run / Test) and **Problems** (the second part of M4), which follow the folder the shown
   chat works in, through the folder's services from M2 ([ade-m2-project-services.md](ade-m2-project-services.md)).
@@ -12,6 +13,101 @@ from a stripe of eight pane buttons. All eight work:
   PR and the PR and checks banner over the transcript (see [The PR pane](#the-pr-pane)).
 
 The visual design is in [ade-ui-design.md](ade-ui-design.md) (Layout, Keyboard).
+
+## The rail and each session's pane (P7)
+
+P7 of [the redesign proposals](ade-redesign-proposals-2026-12-12.md), "A side pane that earns its space", on top of
+everything below. Decision D3: the side pane never opens by itself; a badge on the rail says there is something to
+see.
+
+![The rail with the pane closed: Diff, Plan, Run and Problems badges, light](images/ade-redesign-2026-12-12/p7-rail-closed-light.png)
+
+![The same, dark](images/ade-redesign-2026-12-12/p7-rail-closed-dark.png)
+
+**Closed by default.** `AdeController` builds the window with the column out of the split, whatever `paneVisible`
+says, and the transcript takes the width. The ADE UI/UX review's V5 (the first session shown in a window with no saved
+state opened the Diff pane) is gone, and nothing else opens the pane on agent activity: a file change, a tool call or
+a turn's end only changes a badge. What opens it: a rail button, a `tool.ade*` chord or menu row, a row's PR icon, the
+header's Review, a file link in the transcript, Run's Open, the PR banner, and the agent's own `show_pane` tool (an
+explicit request, which its permission rules govern).
+
+**Each session's pane.** `AdePanes` tells the window when it follows another session (`Panes.setOnSession`, by record
+id, never for none). `AdeController.sessionShown` keeps the session left (`AdeWindowState.rememberPane`: which pane,
+open or closed, its width) and shows the new one's as it was left: open on its pane at its width, or closed. A
+session the window has no memory of starts closed, except the window's first, which keeps what the user opened before
+any session showed. A chat that goes from its preview to open, or through the empty state for a moment while another
+shows, is the same id and changes nothing. With the split view open, the focused side's session decides, as the panes
+follow it.
+
+`ade-state.json` keeps them in `sessionPanes` (schema 6, additive), at most 500, the oldest dropped. A file an older
+build wrote (no `sessionPanes`) gives the chat it kept (`splitChats[0]`) the window's `pane`, `paneVisible` and
+`paneWidth`, so a pane left open stays open. `pane`, `paneVisible` and `paneWidth` are still written, for an older
+build, from the shown session's.
+
+**Overlay when narrow.** Below `AdeWindowState.OVERLAY_BELOW` (1,100 px, scaled by the UI zoom) the column is not
+put in the split: it goes into a `StackPane` over it (`.ade-pane-overlay`), aligned right, at its kept width but
+leaving 48 px of the transcript, with a shadow on its edge and no scrim. Esc in the pane (with no modifier, and only
+when nothing in the pane took it first), or a press anywhere outside it in the middle column, closes it; the press
+still acts. The window's width listener moves an open pane between the two places as the window crosses the width,
+keeping the focus. A pane laid over cannot be resized by dragging; it keeps the width it had docked. It takes no room from the
+transcript, so opening the split view does not hide it (the docked pane still makes room for the two composers, M6
+S2).
+
+**The rail's badges** (`AdePaneBadges`, made by `AdePanes.railBadges()` for the window's panes):
+
+| Pane | Badge | Source |
+|---|---|---|
+| Diff | Files to review, an accent pill | `AgentChangeSets.toReview()`: the files the kept turns wrote since you last kept them, from two counters per file, no text read; told by `addWatcher`, beside the chat's own `setOnChanged` listener (the header's and the Diff pane's), never in its place |
+| Problems | Errors and warnings in the files this session changed, amber, red with an error | the touched files (`AdeTouchedFiles`) and the folder's diagnostics, only when its services are live already (`AdePaneHost.liveServices`: no lease taken, none started); looked for again when a turn ends |
+| Run | A green dot | an `execute` tool call in progress, or the folder's windowless test run running |
+| PR | A dot by the checks: green passing, amber pending, red failing, accent with none | the window's `AdePrWatch`, which follows the shown session already (`AdePaneBadges.pr`) |
+| Plan | done/total, a quiet pill | the transcript's `lastPlan()` |
+
+Preview keeps its own count of errors and failed requests (B4). Each badge's words follow the pane's name and chord in
+the button's tooltip and accessible name (`ade.rail.named`), never colour alone (ACC-05).
+
+**Cost.** No pane is built to count: the badges follow the shown session with one transcript view, which ignores all
+but tool calls, `Busy`, `Plan` and `Cleared`, and the touched-files reader the Problems pane uses. They take no lease,
+start no service and run no timer. Changes from any thread (an agent's write, a diagnostics report) are counted once
+per pulse (`recountSoon`). `AdeSidePaneRailFxTest.theBadgesSayWhatEachClosedPaneHas` asserts one count for four
+events in a pulse and that no pane was built. A running app the agent left in the background is not badged: only the
+Run pane's scan finds it, and it runs only while the pane shows.
+
+**Empty panes offer the next action.** Diff: "No changes yet." (`ade.diff.noChanges`). Run, with no test run: **Run
+Tests** in the accent and, when the project has a configuration the ADE starts (`AdeConfigSection.startable`), **Run
+App**, which starts the first one (`startFirst`); the heading's small Run Tests hides meanwhile. PR: **Open PR…** shows
+only once the branch has commits ahead of its base (or before the branch is read). Preview already focused its address
+and offered the running apps' addresses; Problems already said "No problems in the files this session changed";
+Terminal opens a shell; Files lists the folder.
+
+Plan and Tasks were merged in batch F6 (W19, below): one pane, `tool.adeTasks` kept.
+
+| Test | What it covers |
+| --- | --- |
+| `AdeSidePaneRailFxTest` | A new window and a new session start closed (the first session no longer opens Diff); a file change badges Diff and opens nothing, a keep clears it, a write after brings it back; the Plan, Run and Problems badges, their colours and words, one count per pulse, no pane built; the PR dot's colours; each session's pane and width restored on switch and saved; below 1,100 px the pane lies over, Esc and a click outside close it, it docks at 1,300 px and lies over again at 1,000; every `tool.ade*` command opens its pane; the empty Diff and Run panes |
+| `AdeConfigSectionFxTest` | Run App starts the first configuration the ADE starts, in the chat's folder, and hides with none |
+| `AdePrFxTest` | Open PR is offered only when the branch has commits |
+| `AdeSidePanesFxTest` | An older build's `ade-state.json` (schema 5, Tasks pane open) opens the kept chat on the Plan pane |
+
+## ADE UI/UX review 2026-12-11 (batch F6)
+
+What the review's side-pane findings changed; the sections below describe the panes as they were built, with these
+on top.
+
+| Finding | What changed | Where |
+| --- | --- | --- |
+| W19 | Tasks is no pane of its own: its lists are the Plan pane's **Earlier task lists**, folded under the current list (the lists of the turns before the current one). `tool.adeTasks` stays, with no key, and shows the Plan pane; a saved `"pane": "tasks"` opens on Plan (`AdeWindowState.OLD_TASKS_PANE`). The Plan pane forwards its events to `AdeTasksPane`, so one transcript view serves both (viewCount 1). | `AdePlanPane`, `AdeTasksPane`, `AdeWindowState`, `AdeController` |
+| W20 | Stripe and keys in one order: Diff 1, Plan 2, Terminal 3, Files 4, Run 5, Problems 6, PR 7, Preview 8, in all nine keymaps. | `AdeWindowState.PANES`, keymaps |
+| W21 | A hide button (×) on the column's title row, named with the pane's key. A pane's key focuses the pane when it shows but the focus is elsewhere, and hides it only from inside it. The stripe button of the pane shown hides the column. | `AdePanes`, `AdeController.togglePane`/`hidePane` |
+| W22 | The Diff pane names an agent file by its path in the folder (`AdeReviewed.key`), as the Branch scope does; the label cuts at the front and its tooltip is the whole path. | `AdeDiffPane` |
+| W23 | K and U on a file row act on every hunk of the file (`AdeHunks.applyAll`/`revertAll`, last hunk first); the file row has Keep and Undo; each button's tooltip names its key; **Diff: Keep All** (`ade.diff.keepAll`) in the row menu. | `AdeDiffPane`, `AdeHunks` |
+| W24 | One **Ask the Agent** (`ade.pane.askAgent`) on a failed test, a problem and a failed check drafts a prompt (`AdeAskAgent`; a check's goes through `AdePr.fixChecksPrompt` with that check's log) in the shown session's composer and never sends it (`AdeSessions.draftFromPane`). The Run pane has **Run Tests** (`TestRunTracker.run(null, 0, false)` off the FX thread, its refusal shown under the heading). | `AdeAskAgent`, `AdeRunTestPane`, `AdeProblemsPane`, `AdePrPane` |
+| W25 | The Problems summary names the language servers that run for the folder (`LspManager.runningServerIds`, by `LspServerRegistry.displayNameFor`), else the sources the problems name; with neither it says no server checks the files here, instead of "No problems". | `AdeProblemsPane` |
+| W26 | Files has a filter field and **Changed only**: either lists the matching files flat, by path. A filter walks the folder off the FX thread (`ProjectWalk`, gitignore applied, at most 500 matches, a walk for an older filter cancelled); Changed only reads the touched files. | `AdeFilesPane` |
+| W27 | PR: Enter (or a double-click) on a check opens its log; **Open in Browser** opens the pull request; Open in IDE shows only with a pull request; Open PR's question has **Open as a draft**. | `AdePrPane`, `AdeOpenPr` |
+| W28 | Preview: **Open in Your Browser** (`ade.preview.openInBrowser`) in the address row. Run's Open on an app shows it in the Preview pane, through the window's `tool.adePreview`, else the system browser. | `AdePreviewPane`, `AdeRunningSection`, `AdePanes.openInPreview` |
+| V9 | No empty lists: Plan hides its list and comment field with nothing to show; Run hides its list with no run; Problems with no problem. | the panes |
+| C24 | The Plan comment field: Enter sends, Shift+Enter starts a new line, as the composer; the Send button's tooltip says so. | `AdePlanPane` |
 
 | Class | Package | What it is |
 | --- | --- | --- |
@@ -54,12 +150,13 @@ is loaded only when an ADE window opens (`AdeClassesNotLoadedTest`).
 ## Who decides what
 
 - **The window decides which pane shows.** `AdeController` registers one command per pane, `tool.ade<Pane>`:
-  `tool.adeDiff`, `tool.adePlan`, `tool.adeTasks`, `tool.adeTerminal`, `tool.adeFiles`, `tool.adeRunTest`,
-  `tool.adeProblems`, `tool.adePr`, `tool.adePreview` (TABS-13; the Preview pane is
+  `tool.adeDiff`, `tool.adePlan`, `tool.adeTerminal`, `tool.adeFiles`, `tool.adeRunTest`,
+  `tool.adeProblems`, `tool.adePr`, `tool.adePreview`, and `tool.adeTasks`, which shows Plan (TABS-13; the Preview pane is
   [ade-browser.md](ade-browser.md#as-built-b2)'s). Running a pane's command shows that pane and moves the focus into it.
-  Running it again while that pane shows hides the column; if the focus was in the pane, it goes back to the
-  transcript column (TABS-19). The pane and whether the column shows are kept in `ade-state.json` (`pane`,
-  `paneVisible`, already in schema 1), so the window opens the way it was left (TABS-15).
+  Running it again while that pane shows and has the focus hides the column, and the focus goes back to the
+  transcript column (TABS-19); while it shows without the focus, it moves the focus into it (W21). Each session's pane,
+  open or closed, and its width are kept in `ade-state.json` (`sessionPanes`, schema 6), so a session shows its pane
+  the way it was left (TABS-15; P7, above).
 - **The sessions decide which chat the panes follow.** `AdeSessions` calls `AdePanes.followChat(context)` with the shown
   chat when it shows one, and `follow(null)` when it shows a closed chat, the empty state, or the window closes. An
   `AdePane.Context` is the chat's `TranscriptModel` plus what a pane may need beyond it: the folder it works in (its
@@ -99,13 +196,11 @@ The stripe sits at the window's right edge, outside the split, so it stays when 
 
 The names, chords and the column heading are built again when the keymap changes (`AdeController.settingsApplied`).
 
-Window ▸ Side Panes lists the same nine commands, each row titled with its pane's name (TBAR-08, MENU-01). The Command Palette is not in the ADE yet.
+Window ▸ Side Panes lists the same nine commands, each row titled with its pane's name (TBAR-08, MENU-01). The ADE's
+Command Palette lists them too, as **Side Pane: …** rows with their chords.
 
-**No default chords yet.** The design gives the panes Ctrl+Alt+1…8 (`C-M-1`…`C-M-8` in Emacs). Like the other
-ADE-only commands (`ade.*`, [ade-sessions.md](ade-sessions.md)), they get no keymap entry in this PR:
-`CommandSweepFxTest` requires every keymap chord to name a command an IDE window registers. Teaching the sweep about
-ADE-only commands is one follow-up for all of them. Until then the panes are reached through the menu, the stripe, and
-the region cycle.
+**Chords.** Every keymap gives the panes Ctrl+Alt+1…9 (`⌘⌥1`…`⌘⌥9` on a Mac, `C-M-1`…`C-M-9` in Emacs), with the
+other ADE commands in each keymap file. The panes are also reached through the menu, the stripe and the region cycle.
 
 ## Right-click menus and Copy
 
@@ -116,7 +211,7 @@ is a command that `AdePanes.register` adds to the window's registry. A command a
 | --- | --- | --- |
 | `ade.plan.copyTask` | Plan | The selected task, as a Markdown checklist line. The keymap's Copy chord does the same. |
 | `ade.plan.copyPlan` | Plan | The whole plan, as a Markdown checklist |
-| `ade.tasks.copyList` | Tasks | The selected task list's head line, then its tasks as a checklist. The keymap's Copy chord does the same. |
+| `ade.tasks.copyList` | Plan (Earlier task lists) | The selected task list's head line, then its tasks as a checklist. The keymap's Copy chord does the same. |
 
 A done task is `- [x]`, any other `- [ ]`. "In progress" and the priority follow in parentheses. With no row
 selected, a row is grayed with the reason (KBD-04).
@@ -208,8 +303,8 @@ The Diff pane shows what the shown chat changed. The IDE's scope switch (`Review
 Agent panel's review) has the pane's top row to itself, so all four segments are drawn whole at the default pane
 width (M6 smoke S4). Where the segments do not fit (the split view holds the pane at its 280 px minimum), the switch
 is one menu button instead, which says the scope shown and lists the scopes offered (Linux re-check 2026-12-10, N3);
-it goes back to the segments once they fit. The row under it holds the turn box, the summary, **Send Comments** and
-Refresh. Branch and
+it goes back to the segments once they fit. The row under it holds the turn box, the summary, **Send Comments**,
+**Open review** (review mode, below) and Refresh. Branch and
 Uncommitted show only when the chat has them; Since review and Last turn are always there, grayed until the chat has
 a turn:
 
@@ -340,6 +435,92 @@ anyway, since a write in the same clock tick keeps it. Only a file open in the I
 (`diskText`). A settle with 500 changed files used to read all 500 each time, and each through the FX thread. The comment count reads the review store once per reading, off the FX thread; the store is the IDE's, loaded
 once per repository.
 
+## Review mode (P8)
+
+The Diff pane stays the quick glance. **Review mode** is the whole review: P8 of
+[ade-redesign-proposals-2026-12-12.md](ade-redesign-proposals-2026-12-12.md) (decision D4), modelled on the
+mock-up's three columns. It lays itself over the middle column, in place of the transcript, and the side pane column
+closes while it shows. The sidebar stays, so another session can be picked: review mode then follows that session.
+The rail stays too; a pane asked for from it (or its command) closes review mode and opens that pane.
+
+It opens from:
+
+- the session header's **Review** and **Session: Review Changes** (`ade.session.review`), which now toggle review
+  mode (open, then back);
+- a turn summary's **Review** (`ade.turn.review`), which opens it on that turn's changes, and a file chip in the turn's footer (P2) then
+  selects that file in review mode's diff;
+- the Diff pane's **Open review** button (an icon at the end of its tools row, named "Open review");
+- the ship track's **Review** and **Committed** steps (see [ade-ui-design.md](ade-ui-design.md#the-ship-track)).
+
+Review mode and the start screen over a session (New Session, P5) share the middle column one at a time: New Session
+closes review mode and shows the start screen, and Review puts a start screen over the session away before review mode
+opens, so Esc from either goes back to the transcript. A file link in the transcript still shows the Diff pane on that file: a glance, not a review. **Esc** (or **Back**)
+goes back to the transcript, and the side pane that was open comes back as it was. The window does not keep review
+mode across a restart.
+
+**Top row:** Back, "Review", the session's title, and the Diff pane's scope switch (Branch, Uncommitted, Since review,
+Last turn and its turn box), moved up from the diff.
+
+**Left, the files:** each changed file of the scope with a glyph of its own shape for its state (`+` new, `−` deleted,
+`●` changed, ACC-05), its path (cut from the left), `+N −M`, and a tick once reviewed. A filter field keeps the files
+whose path holds what is typed; Esc empties it first, ↓ goes to the list. Under the list, "N files · M reviewed".
+Selecting a file selects its head row in the diff and scrolls it to the top; Enter moves into the diff. A file's right-click
+menu has the diff's own Mark as Reviewed and Open in IDE for it. The cells are as wide as the column, never wider, so a
+long path is cut from its start and its counts stay in view.
+
+**Centre, the diff:** a second `AdeDiffPane` made wide (`new AdeDiffPane(host, true)`), so every hunk row, Keep and
+Undo per hunk, Mark as Reviewed, the keys (K, U, R, S, Alt+↓/↑, Enter) and the row menu are the Diff pane's own. On
+top of that it shows:
+
+- each line's number in the new text at the head of its gutter (a removed line has none), in the line's own text so
+  a line stays one node and a wide cell costs no more than a narrow one (measured in
+  [ade-ui-design.md](ade-ui-design.md#review-mode));
+- **line comments**: a double-click on a line, a hunk's **Comment** button, or **C** in the list (the hunk's first
+  changed line; also `ade.diff.comment`) opens one comment field under that line. **Comment** (or Ctrl+Enter, ⌘↩ on
+  macOS) stores it, Esc closes it, and neither key reaches the list or review mode. The comment is a review thread of
+  yours in the IDE's store (`AdeReviewThreads.add`: `ReviewThreads.start` with the line's anchor,
+  `ReviewStorage.set`), so an IDE window on the same repository shows it, and it is one of the comments that wait to
+  be sent. A repository whose comments are kept in the project has its `.editora/reviews.json` loaded first, so the
+  file's other threads are kept;
+- the open review threads with a comment on the scope's files, under the line they sit on (the anchor's line in the
+  new text), in the keyboard's periwinkle wash: who wrote it, the first comment, the replies' count, and "Sent" once
+  sent.
+
+There is one unified view. A side-by-side toggle was left out: it would need a second line layout per hunk for little
+gain at these widths.
+
+**Right, the summary column:**
+
+- **Summary**: the agent's last answer in the session, as plain text and cut at 900 characters; else the session's
+  last recap; else a sentence that it has not answered yet.
+- **Send N comments to the agent**: the Diff pane's Send Comments, in words (S does the same in the list). Grayed with
+  none waiting.
+- **Mark all reviewed** (`ade.diff.markAllReviewed`): every file listed and not reviewed yet is marked with its text as
+  listed, the marks written to the record in one update. Grayed once every file is reviewed.
+- **Commit message**: drafted as the header's Commit drafts it (`AdeCommit.draft`: the session's title, a blank line,
+  then the start of the agent's last answer or the recap). It is yours to edit; once edited it is not written over as
+  the session goes on. **Draft again** writes the draft again. No AI call is made: the agent's own last answer is the
+  summary, and the IDE's AI commit message generator needs an IDE window's AI service.
+- **Commit…**, **Push…**, **Open PR…**: the session's own commands, so their questions and checks are the header's.
+  Commit asks with the files ticked and the column's message to edit (`AdeHeaderActions.commit(message)`,
+  `AdeWaysBackFlow.commit(folder, message, …)`). Push asks, commits what is uncommitted first, then pushes. Open PR
+  drafts and asks. Each button is grayed with the window's reason (`AdeSessions.unavailable`, as the menus): a turn
+  running (Commit and Push), a commit or way back under way, a session in no worktree (Push), a pull request already
+  open (Open PR). The first reason is written under the buttons, and each button's tooltip says its own.
+
+The columns follow what the window may do at once: the buttons are asked again on every availability change, on a
+turn starting or ending in the session, and when the pull request watch reads something new.
+
+### What review mode shares, and what it reads
+
+The Diff pane and review mode share one `AdeDiffPane.Memory` per window: the branch hunks folded as kept, the reviewed
+marks seeded from each record, and the comments sent. A file marked or a comment sent in one is so in the other.
+
+Review mode reads only while it shows. `AdePanes.setReview` makes it follow the chat the panes follow and hear the
+same file changes and branch changes; closed, it follows nothing, so it is attached to no transcript and reads
+nothing. Its readings are the Diff pane's (`OffFx`, numbered, only the files that moved). The list is a `ListView`, so
+only the rows on screen are built, wide lines and comments included; the 120-line and 500-hunk caps stay.
+
 ## Following a chat's folder
 
 The four folder panes extend `AdeFolderPane`. `AdePane.followChat(context)` has a default that calls
@@ -401,8 +582,10 @@ A terminal in the shown chat's folder. It is the IDE's own Terminal tool window 
 - **The keyboard.** A focused terminal keeps every key but the commands it lets through (`TerminalKeys`). The ADE adds
   `window.other` and `window.otherReverse` to that list, so the region cycle (Alt+PgDn / Alt+PgUp) leaves a terminal.
   It also passes the window's own commands on any chord, shell chords included (U8, `AdeTerminalPane.PASS_THROUGH`,
-  `TerminalPanel.setPassThrough`): `tool.ade*` (the side panes), `ade.*` (sessions, Toggle Split View, the cards) and
-  the three permission answers. A `-` entry in Settings → Terminal → Commands that reach Editora keeps a command id,
+  `TerminalPanel.setPassThrough`): `tool.ade*` (the side panes), `ade.*` (Go to Session, Toggle Split View, the cards),
+  the three permission answers, and the chat commands the ADE shares with the IDE's agent panel: `agent.newSession`,
+  `agent.focusChat`, `agent.toggleChats`, `agent.previousChat`, `agent.nextChat` and `agent.selectMode` (adl's
+  decision on F4 of the 2026-12-11 re-check). A `-` entry in Settings → Terminal → Commands that reach Editora keeps a command id,
   a prefix ending in `*`, or a chord with the shell (`-ade.*`, `-C-M-x`); it never keeps the terminal's own commands,
   the way out. No new setting: a second list would have needed a config schema bump. The IDE's Terminal keeps its
   rule, since none of these are its commands.
@@ -411,6 +594,22 @@ A terminal in the shown chat's folder. It is the IDE's own Terminal tool window 
 - **Open in IDE** shows the Terminal tool window of the IDE window on the folder. That is the IDE's own terminal, not
   this one: a shell cannot move between windows.
 - A link clicked in the terminal opens the file in the IDE window on the folder, or the URL in the browser.
+- **Attach Selection to Prompt** (G12; `ade.terminal.attachSelection`, in the terminal's right-click menu through
+  `TerminalPanel.setMenuExtras`, and in the palette). `TerminalView.promptText` gives the selection, else the last
+  command with its output: from the row of the last OSC 133 `C` mark's command (its `B`, else `A` mark) down to the next
+  `D`/`A` mark or the cursor; with no marks, the screen. It is read under the buffer lock off the FX thread
+  (`underLockSoon`). `AgentMention.terminal` makes a `TERMINAL` chip, "Terminal: <first line>", whose text is a fenced
+  `console` block (the fence longer than any in the text) after a line naming the tab and folder; it goes with the
+  prompt as an `editora:terminal` attachment, capped as the other attachments are. With no terminal or nothing to take,
+  the echo area says so.
+- **The agent reads it** (G12) with the MCP tool `terminal_read` {lines?: 1–400, default 100; tab?}, listed only for an
+  ADE chat's agent (its relay's chat token), and read-only (`readOnlyHint`). `McpTerminals` holds the window's reader
+  (`AdeTerminalReads`, installed by `AdeSessions`): the chat's folder (its worktree, else its project), that folder's
+  terminal tabs (`AdePanes.terminalTabs`, on the FX thread), and the last lines of the active tab or the one named
+  (`TerminalView.tailText`, off the FX thread), passed through `SecretRedactor` (the shell's environment values and the
+  known token shapes). It refuses with the reason when the folder has no terminal open here, or the tab is not one of
+  its tabs. **No tool types into the user's terminal** (decision, G12): the agent has its own shell for commands; typing
+  into the user's shell would be a later feature that asks first each time.
 
 ### Files
 
@@ -435,8 +634,22 @@ A read-only tree of the folder over a read-only viewer of the file selected in i
 - **No file watcher.** When the agent touches a file that its folder's entries do not list yet, that folder is read
   again. When it touches the file the viewer shows, the viewer reads it again. Files → Refresh (`ade.files.refresh`, in
   the row menu) reads every expanded folder and the viewer again. So does showing the pane again on the same folder.
-- **The viewer** is a read-only text area. It reads the file off the FX thread, up to 1 MiB, as UTF-8, and says so
-  when the file is gone, too large or not text.
+- **Icons.** Each row, in the tree and in the filter's list, wears the IDE Project tree's glyph for its type
+  (`FileIcons.forProjectItem`: the folder glyph, a file's type glyph, the lock on an encrypted file of a known type),
+  a folder's in the accent colour and a file's muted (`ade-folder-icon`, `ade-file-icon`). The ✎ or • mark follows
+  the glyph. A cell keeps its glyph node while the next row it shows has the same glyph (`AdeFilesPane.glyphKey`),
+  so scrolling builds none (adl 2026-12-11).
+- **The viewer** is a read-only `CodeArea` with the editor's `editor-area` class, so it takes the editor theme's
+  ground, ink and token colours (the ADE scene loads `syntax.css` and the theme's sheet, `CodeSheets`). It reads the
+  file off the FX thread, up to 1 MiB, as UTF-8, and says so when the file is gone, too large or not text. With the
+  read, on the same thread, the file is tokenized with the editor's TextMate grammar for its name
+  (`GrammarRegistry.forFileName`, `TextMateHighlighter.compute`); a file past 160,000 characters
+  (`AdeFilesPane.MAX_HIGHLIGHT_CHARS`, the Project Map card's cap), or of no bundled grammar, is shown plain, and a
+  sentence of why a file is not shown is never coloured (`AdeFilesPane.Shown`). A refresh of the file shown keeps
+  the caret and the scroll; another file starts at its top (adl 2026-12-11).
+
+  ![The Files pane with file icons and a coloured pom.xml, Editora Light](images/ade-files-pane/light.png)
+  ![The same in Editora Dark](images/ade-files-pane/dark.png)
 - **Opening.** Enter or a double-click on a file opens it in the IDE window on the folder. When the viewer shows that
   file, it opens at the viewer's caret line. On a folder, Enter expands or collapses it. Open in IDE opens the selected
   file, or the IDE window's Project tree when no file is selected.
@@ -470,7 +683,18 @@ port from the folder. Two sources, merged by process id (`AdeRunningApps.merge`)
    process that is one of them, or descends from one, adds its ports to that row.
 
 Editora's own helpers (language servers, debug adapters, watchers, agents: `ProcessRegistry` kinds) and this JVM are
-never listed.
+never listed. Nor is what is not an app of this chat (`AdeRunningApps.notAnApp`, `inOtherWorktree`; 2026-12-11, when
+about 50 such processes filled the section):
+
+- **An agent's own program**: `claude`, `codex`, `gemini`, `opencode`, `cursor-agent`, `aider` and the ACP wrappers,
+  or `node` running one of their npm packages. Each Claude Code session listens on a port of its own.
+- **A language server or debug adapter Editora installed** (a path under `.editora*/plugins/dap/` or `plugins/lsp/`)
+  that another Editora process runs.
+- **What works in another Git worktree below the folder** (a folder whose `.git` file points into `worktrees/`, such as
+  `.claude/worktrees/<name>`): another session's. A submodule is still the folder's.
+
+The rows scroll once they fill 40 % of the pane (`AdeRunningSection.SHARE`), so the last test run below stays in view;
+the keyboard reaching a row out of sight scrolls it in. The pane column clips what is taller than itself.
 
 **Each row** has a short name from the command line (`AdeAppLabels.label`): *Spring Boot · DemoApplication* (a JVM
 with Spring Boot on its class path, or forked by `mvn spring-boot:run` or `gradle bootRun`), *mvn spring-boot:run*,
@@ -508,6 +732,30 @@ thread (`AdePaneHost.scans`: a virtual thread in the app), one scan at a time: t
 one ended (`AdeRunningSection.EVERY`), and 0.6 s after a Stop. Hiding the pane, or moving to another chat, stops the
 loop, detaches from the transcript and drops a scan still under way. Nothing of it loads on an IDE-only start
 (`AdeClassesNotLoadedTest`).
+
+#### Run configurations
+
+Between Running and the last test run (G13, `AdeConfigSection`): the run configurations the IDE saved for the chat's
+project, read from its windows' store (`<config>/projects/<id>.json`, `WorkspaceState.runConfigurations`, through
+`ProjectManager.find`; `AdePaneHost.runConfigurations`) off the FX thread each time the pane shows the folder. A folder
+that is no IDE project has none (run configurations belong to projects, adl 2026-10-16), and the section hides.
+
+**Start** (`ade.run.startConfig`) starts one in the chat's folder with no IDE window (`AdeConfigRuns`): the command line
+the IDE's script runner builds for it (`ShellCommand` for a shell script's shebang or interpreter, `make <target>`, the
+folder's package manager's `run <script>` from its lock file, `node <file>`, the folder's `.venv`/`venv` Python, else
+`python3`, for a script or `-m` module), its arguments, environment over the user's, and working folder. A path in the
+project is taken to the same path in the worktree, so a worktree session runs its own copy. Both streams go to
+`<config>/ade-runs/<folder hash>-<name>.log`, replaced by the next start, after the command line. The process is a Run
+process of `ProcessRegistry` (the Activity view lists it, quitting ends it) and closing the window ends it.
+
+It shows under Running with the source *started from the ADE* (`Source.ADE`, an `IdeRun` named after the
+configuration): **Log** opens the log file in the IDE, and **Stop** ends it and its descendants without asking (the user
+started it here), forcibly after the registry's grace period.
+
+A configuration the ADE does not start says why on its row, and its button is **Open in IDE** (the IDE window's Run on
+the folder): Java and Spring Boot (the language server resolves the class path and main class), the JVM script
+languages and compiled languages (C, C++, Go, Rust, Dart: they build first), one on a deployment, one run in a
+terminal, one with a before-launch step, and one that names nothing to run.
 
 #### Last test run
 
@@ -639,10 +887,10 @@ The rule: **a pane that is not visible does no work per event.**
 | `SessionCatalogTest` | `reviewedFiles` and `worktreeSnapshot` are optional, odd values are skipped, and an update writes them |
 | `AdeDiffPaneFxTest` (round 2) | A Branch hunk at a file end with no final newline gets a note, not nothing (D3) |
 | `AdeHunksTest` | Hunks from two texts and from Git's patch, with context; Keep and Undo of one hunk; a new file; a file changed since; CRLF |
-| `AdeRunningSectionFxTest` | The Run pane's Running section: the IDE's runs and the scan merged by process id, with where each came from and its spoken text; Open and Log (an IDE run's window, the agent's log file); Stop asks first for a process Editora did not start, naming the agent for one the chat's agent started, and never for an IDE run; the commands act on the row the keyboard is in, and the row menu is tagged; one scan at a time, none while the window is hidden, none after the pane hides (a scan under way is dropped); a chat switched mid-scan is scanned after; a real server a child JVM runs in the folder is found as the agent's |
-| `AdeRunningAppsTest`, `AdeAppLabelsTest` | The merge (IDE runs listed, deduplication by process id, agent by ancestry or command, helpers left out), the log kept only when its file is there; names from command lines; shell lines split into pipelines and redirections; a process matched to the command that started it |
+| `AdeRunningSectionFxTest` | The Run pane's Running section: the IDE's runs and the scan merged by process id, with where each came from and its spoken text; Open and Log (an IDE run's window, the agent's log file); Stop asks first for a process Editora did not start, naming the agent for one the chat's agent started, and never for an IDE run; the commands act on the row the keyboard is in, and the row menu is tagged; one scan at a time, none while the window is hidden, none after the pane hides (a scan under way is dropped); a chat switched mid-scan is scanned after; fifty apps scroll within their share of the pane, the tests stay in the window and the keyboard scrolls a row in; a real server a child JVM runs in the folder is found as the agent's |
+| `AdeRunningAppsTest`, `AdeAppLabelsTest` | The merge (IDE runs listed, deduplication by process id, agent by ancestry or command, helpers, agent programs and other Editoras' helpers left out), what runs in another worktree below the folder left out, the log kept only when its file is there; names from command lines; shell lines split into pipelines and redirections; a process matched to the command that started it |
 | `ListeningParsersTest`, `ListeningScanTest` | `/proc/net/tcp`, `lsof` and `netstat` fixtures; the `/proc` reader on a fake `/proc` (another user's processes and sockets, a folder elsewhere, no listening socket); `lsof` and `netstat` asked only what they need; this OS's scan finds a child JVM's server and `stopHandleTree` ends it |
-| `AdeFolderPanesFxTest` | Each folder pane's content, following the chat shown, opening in the IDE, and leaving nothing behind: one terminal per folder, kept while its chat lives and ended after; the terminal takes the focus and lets the region cycle out; the Files tree, marks, viewer, Enter at the caret line, a new file listed without a watcher and without moving the selected row; Enter and double-click on folders and files; Run / Test live from a played `go test -json` run; Problems live, filtered to the touched files, Enter at the line; the touched files read from tool calls and turn summaries; the commands act on the pane that shows; a pane shown and focused in one event (before a pulse makes its skins) still takes the focus |
+| `AdeFolderPanesFxTest` | Each folder pane's content, following the chat shown, opening in the IDE, and leaving nothing behind: one terminal per folder, kept while its chat lives and ended after; the terminal takes the focus and lets the region cycle out; the Files tree, marks, file-type glyphs, viewer and its syntax colours (and their cap), Enter at the caret line, a new file listed without a watcher and without moving the selected row; Enter and double-click on folders and files; Run / Test live from a played `go test -json` run; Problems live, filtered to the touched files, Enter at the line; the touched files read from tool calls and turn summaries; the commands act on the pane that shows; a pane shown and focused in one event (before a pulse makes its skins) still takes the focus |
 | `AdePrTest` | The draft from the chat; the Fix checks prompt and its fence; the number read from a created address; the poll schedule and when it stops; failing checks; each problem's words; the branch read with git (ahead, behind, upstream, unpushed, the remote's default base, detached, an unsafe name never passed) |
 | `AdePrFxTest` | The pane with no pull request (branch, pushed or not, Open PR) and with one (title, state, checks, comments; Enter opens the comment's line; Open in IDE); a hidden pane does not listen; the poll runs only while the chat is shown and the window focused, and a due poll waits for the focus; no forge asked for a chat with nothing to ask; a merge said once; an agent-opened pull request adopted, an old merged or closed one of a reused branch name not (W2); the banner and its Fix checks; Open PR asks first, pushes, creates and writes the record; Cancel does nothing; each failure path (no remote, no forge, forge off, no client, no sign-in, nothing to offer, no branch, push failed, create failed, already has one); the app's host on a real repository with no client run; the rendered rows (each check's shape, resolved and outdated comments), the selection kept over a redraw, Copy on a check, and the note for each obstacle (no folder, no remote, a git error, a failed lookup); the real Open PR dialog (the draft, the push line, no title means no button) |
 | `AdePrServicesFxTest` | The app's host against a `gh` stand-in script: ready, signed out, no client; the branch's pull request with its checks and threads; another number read by number; no pull request; a failed lookup; the failing run's log; create |
@@ -759,7 +1007,8 @@ way is not archived again for the rest of the window's life.
 
 ## Not done here
 
-- The PR pane: merge, review submission, replies to comments and Auto-fix are the IDE's (Open in IDE). A merge is seen
+- The PR pane: merge, review submission and replies to comments are the IDE's (Open in IDE). Auto-fix is planned in
+  [ade-autofix.md](ade-autofix.md). A merge is seen
   only while the chat is shown. An Undo of the archive-on-merge is kept for the window's life only, not in the record.
 - With an IDE window open on the folder, the Run pane's test run and Problems show only the windowless runs and diagnostics, and say
   where the rest is. Showing the window's own results here is a follow-up.
@@ -767,7 +1016,11 @@ way is not archived again for the rest of the window's life.
   Run console's only (a configuration run in a Terminal tab is not listed, unless it listens on a port from the folder).
 - On Windows the Running section places a process by its command line, so one started with a relative path is missed.
 - The Files viewer has no syntax colouring.
-- In the Diff pane: adding a review comment from a hunk (comments are added in the IDE). Kept branch hunks, and
-  which comments were sent, are not stored: a new window counts every open comment again.
+- The Run pane's Start starts shell, Make, npm, Node.js and Python configurations only; the others need an IDE window
+  (G13). A configuration's run is not kept past the window: a new window does not list what an earlier one started.
+- Kept branch hunks, and which comments were sent, are not stored: a new window counts every open comment again.
+  (Review mode adds comments on lines since P8; the Diff pane itself still does not.)
+- Review mode: no side-by-side view, and no AI-drafted commit message (the draft is the session's title and the
+  agent's last answer). The "AI review pass" of round 2, idea 9, is not built.
 - Default chords for `tool.ade*`, with the other ADE-only commands (see The stripe and the menu).
 - Clicking a task to jump to where the agent worked on it. ACP plan entries carry no location.

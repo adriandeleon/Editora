@@ -134,9 +134,17 @@ class AdeRunningSectionFxTest {
             return answer;
         }
 
+        final List<java.time.@Nullable Instant> stoppedStarts = new ArrayList<>();
+
         @Override
-        public void stopProcess(long pid) {
+        public java.time.@Nullable Instant startOf(long pid) {
+            return java.time.Instant.ofEpochSecond(pid);
+        }
+
+        @Override
+        public void stopProcess(long pid, java.time.@Nullable Instant started) {
             stopped.add(pid);
+            stoppedStarts.add(started);
         }
 
         @Override
@@ -236,6 +244,9 @@ class AdeRunningSectionFxTest {
         FxTestSupport.awaitFxCondition(() -> !host.queued.isEmpty() || section.apps() != null, "the first scan");
         host.runQueued();
         FxTestSupport.awaitFxCondition(() -> section.apps() != null, "the first scan drawn");
+        // Open goes to the Preview pane (B5): here a list, so the Run pane stays on screen; AdePanesFxTest has the real
+        // one.
+        FxTestSupport.runOnFx(() -> section.setPreview(url -> host.urls.add("preview " + url)));
         return section;
     }
 
@@ -301,10 +312,56 @@ class AdeRunningSectionFxTest {
                     .startsWith(tr("ade.running.openTip", "node server.js", "http://localhost:8081")));
 
             agent.get(0).fire();
-            assertEquals(List.of("http://localhost:8081"), host.urls, "Open: the port in the browser");
+            assertEquals(List.of("preview http://localhost:8081"), host.urls, "Open: the port in the Preview pane");
             agent.get(1).fire();
             assertEquals(List.of(log + ":0"), host.opened, "Show Log: the file the agent's command wrote");
         });
+    }
+
+    @Test
+    void manyAppsScrollInsideThePaneAndLeaveTheTestsOnScreen() throws Exception {
+        // 2026-12-11: fifty listening processes made the section taller than the window: the pane drew over the title
+        // bar and the tests went off the bottom. The rows now scroll, capped at a share of the pane.
+        List<ListeningProcess> many = new ArrayList<>();
+        for (int i = 0; i < 50; i++) {
+            many.add(new ListeningProcess(
+                    1000 + i, List.of(30000 + i), List.of("node", "/x/server" + i + ".js"), folder));
+        }
+        host.found = many;
+        AdePanes panes = FxTestSupport.callOnFx(this::panes);
+        AdeRunningSection section = shown(panes, new TranscriptModel());
+        FxTestSupport.runOnFx(() -> {
+            Scene scene = section.view.getScene();
+            scene.getRoot().applyCss();
+            scene.getRoot().layout();
+        });
+        FxTestSupport.runOnFx(() -> {
+            assertEquals(50, Objects.requireNonNull(section.apps()).size());
+            Scene scene = section.view.getScene();
+            AdeRunTestPane pane = (AdeRunTestPane) panes.pane("runTest");
+            double paneHeight = pane.root.getHeight();
+            javafx.scene.control.ScrollPane scroller = section.scroller();
+            assertTrue(scroller.isVisible(), "the rows show");
+            assertTrue(
+                    scroller.getHeight() <= paneHeight * AdeRunningSection.SHARE + 1,
+                    "the rows take at most their share: " + scroller.getHeight() + " of " + paneHeight);
+            javafx.scene.Node list = pane.root.lookup(".ade-run-list");
+            assertNotNull(list);
+            javafx.geometry.Bounds tests = list.localToScene(list.getBoundsInLocal());
+            assertTrue(tests.getMaxY() <= scene.getHeight() + 1, "the tests stay in the window: " + tests);
+            javafx.geometry.Bounds column =
+                    panes.view().localToScene(panes.view().getBoundsInLocal());
+            assertTrue(column.getMinY() >= -1, "nothing draws above the window: " + column);
+            assertNotNull(panes.view().getClip(), "the column clips a pane taller than itself");
+        });
+        // The keyboard reaching the last row scrolls it into sight.
+        FxTestSupport.runOnFx(() -> {
+            javafx.scene.Node last = section.view.lookupAll(".ade-running-name").stream()
+                    .reduce((a, b) -> b)
+                    .orElseThrow();
+            last.requestFocus();
+        });
+        FxTestSupport.awaitFxCondition(() -> section.scroller().getVvalue() > 0.9, "the focused last row scrolled in");
     }
 
     @Test
@@ -327,6 +384,10 @@ class AdeRunningSectionFxTest {
             host.answer = true;
             stop.fire();
             assertEquals(List.of(2716091L), host.stopped, "yes: stopped");
+            assertEquals(
+                    List.of(java.time.Instant.ofEpochSecond(2716091L)),
+                    host.stoppedStarts,
+                    "the start the scan saw goes with the Stop, so a reused id is refused");
             assertTrue(section.waiting(), "a scan follows soon, so the row goes");
 
             List<Button> ide = Objects.requireNonNull(section.buttons(500));
@@ -376,6 +437,32 @@ class AdeRunningSectionFxTest {
         return name.getScene() != null && name.getScene().getFocusOwner() == name;
     }
 
+    /**
+     * CI, 2026-12-11: the rows are the scroller's content (#2300), which joins the scene only once the scroller has its
+     * skin, at the pulse after it first shows. A focus asked before that pulse (the Run pane's focus right after the
+     * first scan drew) went nowhere, and {@link #theCommandsActOnTheRowTheKeyboardIsInElseTheFirst} timed out on every
+     * CI try. Taking the skin away puts the scroller back in that state.
+     */
+    @Test
+    void theFirstRowTakesTheKeyboardBeforeItsScrollerHasItsSkin() throws Exception {
+        host.found = List.of(new ListeningProcess(1, List.of(3000), List.of("node", "a.js"), folder));
+        AdePanes panes = FxTestSupport.callOnFx(this::panes);
+        AdeRunningSection section = shown(panes, new TranscriptModel());
+        FxTestSupport.runOnFx(() -> {
+            // As before the scroller's first pulse: no skin, its rows not in the scene. The content leaves the old
+            // skin first: dropped with the content still in it, the disposed skin's view kept it as a child, and the
+            // next skin taking it asked the disposed one for its ScrollPane, now null (an NPE, when no pulse had come
+            // between: a flake).
+            javafx.scene.Node content = section.scroller().getContent();
+            section.scroller().setContent(null);
+            section.scroller().setSkin(null);
+            section.scroller().setContent(content);
+            assertNull(Objects.requireNonNull(section.rowName(1)).getScene(), "the row is out of the scene");
+            assertTrue(section.focus());
+            assertTrue(owns(section, 1), "the first row has the keyboard at once");
+        });
+    }
+
     @Test
     void theCommandsActOnTheRowTheKeyboardIsInElseTheFirst() throws Exception {
         host.found = List.of(
@@ -387,7 +474,9 @@ class AdeRunningSectionFxTest {
         FxTestSupport.runOnFx(() -> {
             panes.register(registry);
             registry.run(AdeRunningSection.OPEN);
-            assertEquals(List.of("http://localhost:3000"), host.urls, "no row has the keyboard: the first");
+            assertEquals(List.of("preview http://localhost:3000"), host.urls, "no row has the keyboard: the first");
+            registry.run(AdeRunningSection.OPEN_IN_BROWSER);
+            assertEquals("http://localhost:3000", host.urls.getLast(), "the system browser's Open");
             panes.pane("runTest").focus();
         });
         FxTestSupport.awaitFxCondition(() -> owns(section, 1), "Focus: the first app's row");
@@ -395,7 +484,7 @@ class AdeRunningSectionFxTest {
         FxTestSupport.awaitFxCondition(() -> owns(section, 2), "the second row");
         FxTestSupport.runOnFx(() -> {
             registry.run(AdeRunningSection.OPEN);
-            assertEquals("http://localhost:4000", host.urls.getLast(), "the row the keyboard is in");
+            assertEquals("preview http://localhost:4000", host.urls.getLast(), "the row the keyboard is in");
             host.answer = false;
             registry.run(AdeRunningSection.STOP);
             assertEquals(List.of(tr("ade.running.stopQuestion", "node", 2L, ":4000")), host.questions);
@@ -405,12 +494,17 @@ class AdeRunningSectionFxTest {
             ContextMenu menu = Objects.requireNonNull(section.menu(2));
             List<String> tags =
                     menu.getItems().stream().map(MenuChords::commandOf).toList();
-            assertEquals(List.of(AdeRunningSection.OPEN, AdeRunningSection.STOP), tags, "each row tagged (MENU-05)");
+            assertEquals(
+                    List.of(AdeRunningSection.OPEN, AdeRunningSection.OPEN_IN_BROWSER, AdeRunningSection.STOP),
+                    tags,
+                    "each row tagged (MENU-05)");
             for (MenuItem item : menu.getItems()) {
                 assertFalse(item.getText().isBlank());
             }
             menu.getItems().getFirst().fire();
-            assertEquals("http://localhost:4000", host.urls.getLast());
+            assertEquals("preview http://localhost:4000", host.urls.getLast());
+            menu.getItems().get(1).fire();
+            assertEquals("http://localhost:4000", host.urls.getLast(), "the menu's system browser row");
         });
     }
 
@@ -531,7 +625,7 @@ class AdeRunningSectionFxTest {
             assertEquals("java Listen.java", app.name());
             assertEquals(AdeRunningApps.Source.AGENT, app.source(), "it descends from the agent");
             Objects.requireNonNull(section.buttons(child.pid())).getFirst().fire();
-            assertEquals(List.of("http://localhost:" + port), host.urls);
+            assertEquals(List.of("preview http://localhost:" + port), host.urls);
         });
     }
 }

@@ -6,6 +6,7 @@ import java.time.ZoneOffset;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
+import java.util.Objects;
 import java.util.concurrent.atomic.AtomicLong;
 
 import javafx.css.PseudoClass;
@@ -240,9 +241,8 @@ class AdePanesFxTest {
             assertNull(panes.pane("plan"), "panes build on first show (PERF-14/15)");
 
             panes.show("plan");
-            assertEquals(1, chat.viewCount());
-            panes.show("tasks");
-            assertEquals(1, chat.viewCount(), "only the pane on screen listens");
+            assertEquals(1, chat.viewCount(), "the Plan pane and its earlier task lists listen once (W19)");
+            panes.show("terminal");
             AdePlanPane plan = (AdePlanPane) panes.pane("plan");
             assertNotNull(plan);
             chat.add(plan(entry("while hidden", "pending")));
@@ -270,21 +270,18 @@ class AdePanesFxTest {
             }
             AdePanes panes = new AdePanes(new KeymapManager());
             panes.show("plan");
-            panes.show("tasks");
             AdePlanPane plan = (AdePlanPane) panes.pane("plan");
-            AdeTasksPane tasks = (AdeTasksPane) panes.pane("tasks");
             assertNotNull(plan);
-            assertNotNull(tasks);
+            AdeTasksPane tasks = plan.earlier();
             int[] changes = new int[2];
             plan.list().getItems().addListener((javafx.collections.ListChangeListener<AcpJson.PlanEntry>)
                     c -> changes[0]++);
             tasks.list().getItems().addListener((javafx.collections.ListChangeListener<TranscriptModel.PlanRun>)
                     c -> changes[1]++);
 
-            panes.follow(chat); // Tasks is on screen
-            assertEquals(1, changes[1], "the Tasks pane read the kept plans in one change");
-            assertEquals(TranscriptModel.MAX_PLANS, tasks.runs().size());
-            panes.show("plan");
+            panes.follow(chat); // the Plan pane is on screen
+            assertEquals(1, changes[1], "the earlier task lists were read in one change");
+            assertEquals(TranscriptModel.MAX_PLANS - 1, tasks.runs().size(), "every kept list but the current turn's");
             assertEquals(1, changes[0], "the Plan pane drew the replay's last plan once");
             assertEquals("t499", plan.plan().getFirst().content());
 
@@ -294,8 +291,12 @@ class AdePanesFxTest {
         });
     }
 
+    /**
+     * ADE UI/UX review 2026-12-11, W19: the Tasks pane is the Plan pane's "Earlier task lists", folded under the current
+     * list, newest first, hidden while there is none (V9).
+     */
     @Test
-    void theTasksPaneListsEveryTaskListNewestFirst() throws Exception {
+    void thePlanPaneFoldsTheEarlierTaskListsNewestFirst() throws Exception {
         FxTestSupport.runOnFx(() -> {
             AtomicLong now =
                     new AtomicLong(Instant.parse("2026-12-08T10:00:00Z").toEpochMilli());
@@ -305,31 +306,39 @@ class AdePanesFxTest {
             chat.add(new TranscriptEvent.Busy(false));
             AdePanes panes = new AdePanes(new KeymapManager());
             panes.follow(chat);
-            panes.show("tasks");
-            AdeTasksPane pane = assertInstanceOf(AdeTasksPane.class, panes.pane("tasks"));
-            assertEquals(1, pane.runs().size(), "what the chat had before the pane showed");
+            panes.show("plan");
+            AdePlanPane plan = assertInstanceOf(AdePlanPane.class, panes.pane("plan"));
+            AdeTasksPane pane = plan.earlier();
+            assertTrue(pane.runs().isEmpty(), "turn one's list is the current one, not an earlier one");
+            assertFalse(pane.fold().isVisible(), "V9: no earlier list, no fold");
 
             now.addAndGet(60_000);
             chat.add(prompt("two"));
+            assertEquals(1, pane.runs().size(), "the prompt made turn one's list an earlier one");
+            assertTrue(pane.fold().isVisible() && pane.fold().isManaged());
+            assertFalse(pane.fold().isExpanded(), "folded: the current list is what the pane is about");
+            assertEquals(tr("ade.planPane.earlier", 1), pane.fold().getText());
             chat.add(new TranscriptEvent.Busy(true));
             chat.add(plan(entry("c", "in_progress")));
             now.addAndGet(60_000);
             chat.add(plan(entry("c", "completed"), entry("d", "in_progress"))); // the same turn, updated in place
+            assertEquals(
+                    List.of(1),
+                    pane.runs().stream().map(TranscriptModel.PlanRun::turn).toList());
+            chat.add(new TranscriptEvent.Busy(false));
+            chat.add(prompt("three"));
             List<TranscriptModel.PlanRun> runs = pane.runs();
-            assertEquals(2, runs.size());
             assertEquals(
                     List.of(2, 1),
                     runs.stream().map(TranscriptModel.PlanRun::turn).toList(),
                     "newest first");
             assertEquals(1, runs.getFirst().done());
-            assertTrue(pane.current(runs.get(0)), "the running turn's list is still working");
-            assertFalse(pane.current(runs.get(1)));
-            assertEquals(AdeTasksPane.State.WORKING, AdeTasksPane.state(runs.get(0), true));
             assertEquals(AdeTasksPane.State.STOPPED, AdeTasksPane.state(runs.get(1), false), "turn one left b undone");
+            assertEquals(AdeTasksPane.State.WORKING, AdeTasksPane.state(runs.get(0), true));
 
-            List<ListCell<?>> rows = cells(panes.view());
+            pane.fold().setExpanded(true);
+            List<ListCell<?>> rows = cells(pane.list());
             assertEquals(2, rows.size());
-            assertTrue(rows.get(0).getAccessibleText().contains(tr("ade.tasksPane.state.working")));
             assertTrue(rows.get(1).getAccessibleText().contains(tr("ade.tasksPane.state.stopped")));
             assertEquals(pane.head(runs.get(0)), rows.get(0).getAccessibleText());
             assertTrue(
@@ -337,34 +346,48 @@ class AdePanesFxTest {
                             .endsWith(tr("ade.tasksPane.head", "", "", 1, 2).substring(4)),
                     "how far it got: " + pane.head(runs.get(0)));
 
-            chat.add(plan(entry("c", "completed"), entry("d", "completed")));
-            chat.add(new TranscriptEvent.Busy(false));
-            assertEquals(
-                    AdeTasksPane.State.FINISHED, AdeTasksPane.state(pane.runs().getFirst(), false));
-            assertTrue(cells(panes.view()).getFirst().getAccessibleText().contains(tr("ade.tasksPane.state.finished")));
-
             chat.clear();
             assertTrue(pane.runs().isEmpty(), "a new chat starts a new history");
-            assertEquals(tr("ade.tasksPane.empty"), pane.placeholderText());
+            assertFalse(pane.fold().isVisible());
         });
     }
 
     @Test
-    void theTasksPaneKeepsAtMostTheModelsBound() throws Exception {
+    void theEarlierListsAreThoseBeforeTheTurnNewestFirstAndBounded() {
+        List<TranscriptModel.PlanRun> none = AdeTasksPane.earlier(List.of(), 3);
+        assertTrue(none.isEmpty());
+        TranscriptModel chat = new TranscriptModel();
+        for (int i = 0; i < TranscriptModel.MAX_PLANS + 3; i++) {
+            chat.add(prompt("turn " + i));
+            chat.add(plan(entry("t" + i, "completed")));
+        }
+        List<TranscriptModel.PlanRun> earlier = AdeTasksPane.earlier(chat.plans(), chat.turn());
+        assertEquals(TranscriptModel.MAX_PLANS - 1, earlier.size(), "the current turn's list is not earlier");
+        assertEquals(chat.turn() - 1, earlier.getFirst().turn(), "newest first");
+        assertEquals(
+                TranscriptModel.MAX_PLANS,
+                AdeTasksPane.earlier(chat.plans(), chat.turn() + 1).size(),
+                "bounded");
+    }
+
+    @Test
+    void theEarlierListsKeepAtMostTheModelsBound() throws Exception {
         FxTestSupport.runOnFx(() -> {
             TranscriptModel chat = new TranscriptModel();
             AdePanes panes = new AdePanes(new KeymapManager());
             panes.follow(chat);
-            panes.show("tasks");
-            AdeTasksPane pane = (AdeTasksPane) panes.pane("tasks");
-            assertNotNull(pane);
+            panes.show("plan");
+            AdeTasksPane pane = ((AdePlanPane) Objects.requireNonNull(panes.pane("plan"))).earlier();
             for (int i = 0; i < TranscriptModel.MAX_PLANS + 3; i++) {
                 chat.add(prompt("turn " + i));
                 chat.add(plan(entry("t" + i, "completed")));
             }
-            assertEquals(TranscriptModel.MAX_PLANS, pane.runs().size());
-            assertEquals(TranscriptModel.MAX_PLANS + 3, pane.runs().getFirst().turn());
-            assertEquals(chat.plans().reversed(), pane.runs(), "the pane mirrors the model, newest first");
+            assertEquals(TranscriptModel.MAX_PLANS - 1, pane.runs().size());
+            assertEquals(TranscriptModel.MAX_PLANS + 2, pane.runs().getFirst().turn());
+            assertEquals(
+                    chat.plans().reversed().subList(1, TranscriptModel.MAX_PLANS),
+                    pane.runs(),
+                    "the fold mirrors the model, newest first, less the current list");
         });
     }
 
@@ -385,12 +408,13 @@ class AdePanesFxTest {
             List<String> pressed = new ArrayList<>();
             Region stripe = panes.stripe(pressed::add);
             assertEquals(tr("ade.panes.stripe"), stripe.getAccessibleText());
-            panes.show("tasks");
-            var tasks = panes.button("tasks");
+            panes.show("terminal");
+            assertNull(panes.button("tasks"), "W19: no Tasks pane, its lists are the Plan pane's");
+            var terminal = panes.button("terminal");
             var plan = panes.button("plan");
-            assertNotNull(tasks);
+            assertNotNull(terminal);
             assertNotNull(plan);
-            assertTrue(tasks.getPseudoClassStates().contains(PseudoClass.getPseudoClass("open")));
+            assertTrue(terminal.getPseudoClassStates().contains(PseudoClass.getPseudoClass("open")));
             assertFalse(plan.getPseudoClassStates().contains(PseudoClass.getPseudoClass("open")));
             assertTrue(
                     plan.getAccessibleText().startsWith(tr("ade.pane.plan")), "TBAR-12: " + plan.getAccessibleText());
@@ -398,12 +422,40 @@ class AdePanesFxTest {
             plan.fire();
             assertEquals(List.of("plan"), pressed, "a button runs its pane's command, through the window");
 
-            assertEquals(tr("ade.pane.tasks"), panes.view().getAccessibleText(), "the column is named for its pane");
+            assertEquals(tr("ade.pane.terminal"), panes.view().getAccessibleText(), "the column is named for its pane");
             panes.show("pr");
             AdePanes.Later later = assertInstanceOf(AdePanes.Later.class, panes.pane("pr"));
             assertEquals(tr("ade.pane.later", tr("ade.pane.pr")), later.text());
             assertTrue(later.view().lookupAll(".ade-placeholder").stream().allMatch(Node::isFocusTraversable));
             assertSame(later, panes.pane("pr"), "built once");
+        });
+    }
+
+    /**
+     * ADE UI/UX review 2026-12-11, W21: the column's title row has a hide button named with the shown pane's key, and
+     * a stripe button of the pane shown hides the column, as an IDE's tool-window buttons do; another shows its pane.
+     */
+    @Test
+    void theHideButtonAndTheShownPanesStripeButtonHideTheColumn() throws Exception {
+        FxTestSupport.runOnFx(() -> {
+            KeymapManager keymap = new KeymapManager();
+            AdePanes panes = new AdePanes(keymap);
+            List<String> pressed = new ArrayList<>();
+            List<String> hidden = new ArrayList<>();
+            panes.stripe(pressed::add);
+            panes.setOnHide(() -> hidden.add("hide"));
+            panes.show("plan");
+            String chord = keymap.displayChord(AdeWindow.paneCommand("plan"));
+            assertEquals(
+                    CommandTips.withChord(tr("ade.pane.hide"), chord),
+                    panes.hideButton().getAccessibleText());
+            panes.hideButton().fire();
+            assertEquals(List.of("hide"), hidden);
+            Objects.requireNonNull(panes.button("plan")).fire();
+            assertEquals(List.of("hide", "hide"), hidden, "the shown pane's stripe button hides the column");
+            assertTrue(pressed.isEmpty());
+            Objects.requireNonNull(panes.button("files")).fire();
+            assertEquals(List.of("files"), pressed, "another's shows it, through the window");
         });
     }
 
@@ -441,15 +493,14 @@ class AdePanesFxTest {
                             + tr("ade.plan.priority.high") + ")\n- [ ] Run it\n",
                     javafx.scene.input.Clipboard.getSystemClipboard().getString());
 
-            registry.run(AdePanes.COPY_TASK_LIST); // the Tasks pane is not shown: nothing happens
-            panes.show("tasks");
-            AdeTasksPane tasks = (AdeTasksPane) panes.pane("tasks");
-            assertNotNull(tasks);
-            assertNotNull(tasks.list().getContextMenu(), "MENU-05: the Tasks list has a right-click menu");
+            chat.add(prompt("next")); // the list is an earlier one now
+            AdeTasksPane tasks = plan.earlier();
+            assertNotNull(tasks.list().getContextMenu(), "MENU-05: the earlier lists have a right-click menu");
             tasks.list().getSelectionModel().select(0);
             registry.run(AdePanes.COPY_TASK_LIST);
             String copied = javafx.scene.input.Clipboard.getSystemClipboard().getString();
             assertTrue(copied.startsWith(tasks.head(tasks.runs().getFirst()) + "\n\n- [x] Read the log"), copied);
+            panes.show("terminal");
             registry.run(AdePanes.COPY_TASK); // the Plan pane is not shown: the clipboard keeps the task list
             assertEquals(
                     copied, javafx.scene.input.Clipboard.getSystemClipboard().getString());

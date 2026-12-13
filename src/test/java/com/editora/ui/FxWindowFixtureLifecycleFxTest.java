@@ -1,5 +1,8 @@
 package com.editora.ui;
 
+import java.io.BufferedReader;
+import java.io.InputStreamReader;
+import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.concurrent.ExecutorService;
@@ -8,9 +11,14 @@ import javafx.scene.control.TextField;
 import javafx.stage.Stage;
 import javafx.stage.Window;
 
+import com.editora.agent.FakeAcpAgent;
+import com.editora.process.ProcessKind;
+import com.editora.process.ProcessLabel;
+import com.editora.process.ProcessRegistry;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
@@ -51,6 +59,34 @@ class FxWindowFixtureLifecycleFxTest {
             assertTrue(historyWorker.isShutdown());
             assertFalse(Files.exists(configDir));
             fx.dispose();
+        }
+    }
+
+    /**
+     * Regression (2026-12-11): closing an ADE window stops its agents without waiting for them, and the fixture
+     * returned with them still ending, each in the test's {@code @TempDir} (a session's worktree) as JUnit deleted it.
+     * Disposal now stops every agent started since the fixture was built and returns once each has ended: here one
+     * that a polite stop does not end ({@link FakeAcpAgent#HOLD_EXIT}).
+     */
+    @Test
+    void disposalReturnsOnceTheAgentsItsWindowsStartedHaveEnded(@TempDir Path work) throws Exception {
+        FxWindowFixture fx = FxWindowFixture.create();
+        Files.createFile(work.resolve(FakeAcpAgent.HOLD_EXIT));
+        Process agent = new ProcessBuilder(FakeAcpAgent.command("ok"))
+                .directory(work.toFile())
+                .start();
+        try {
+            ProcessRegistry.track(agent, ProcessLabel.of(ProcessKind.AGENT, "fake", work));
+            try (BufferedReader err =
+                    new BufferedReader(new InputStreamReader(agent.getErrorStream(), StandardCharsets.UTF_8))) {
+                assertEquals("fake agent ready", err.readLine(), "its shutdown is held from here");
+            }
+
+            fx.dispose();
+
+            assertFalse(agent.isAlive(), "the agent ended before the fixture returned");
+        } finally {
+            agent.destroyForcibly();
         }
     }
 

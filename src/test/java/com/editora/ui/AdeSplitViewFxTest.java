@@ -15,7 +15,6 @@ import com.editora.agent.AcpAgentRegistry;
 import com.editora.agent.FakeAcpAgent;
 import com.editora.config.AdeWindowState;
 import com.editora.editor.UiZoom;
-import com.editora.session.SessionCatalog;
 import com.editora.session.SessionRecord;
 import com.editora.testkit.Await;
 import org.jspecify.annotations.Nullable;
@@ -125,9 +124,7 @@ class AdeSplitViewFxTest {
     }
 
     private static SessionRecord recordOf(AdeSessions sessions, String id) {
-        SessionCatalog catalog = sessions.catalog();
-        assertNotNull(catalog);
-        return catalog.find(id).orElseThrow();
+        return ListedChats.recordOf(sessions, id);
     }
 
     private @Nullable Node focusOwner() {
@@ -191,6 +188,63 @@ class AdeSplitViewFxTest {
             assertNull(sessions.otherShownId());
             assertEquals(1, sessions.split().getChildren().size(), "one side, no split");
             assertEquals(tr("ade.split.closed"), ade().echoText());
+        });
+    }
+
+    /**
+     * ADE UI/UX review 2026-12-11, V2: open the split, then close it at once (a peek, or the chord by mistake), and the
+     * empty side that had the focus stayed: "No session open", the session worked in gone from view. The side with a
+     * session stays; with a session on each side, the focused one stays as before.
+     */
+    @Test
+    void closingTheSplitKeepsTheSideThatShowsASession() throws Exception {
+        start();
+        AdeSessions sessions = openAde();
+        String first = startChat(sessions, project, "first #echo");
+        FxTestSupport.runOnFx(() -> {
+            ade().registry().run(AdeSessions.TOGGLE_SPLIT);
+            assertNull(sessions.shownId(), "the new side is focused and empty");
+            ade().registry().run(AdeSessions.TOGGLE_SPLIT);
+            assertFalse(sessions.splitOpen());
+            assertEquals(first, sessions.shownId(), "the session worked in stays in view");
+            assertEquals(first, sessions.list().selected().id(), "and selected in the sidebar");
+            assertEquals(project, sessions.sidePanes().folder(), "the side panes follow it");
+            assertEquals("first #echo", ade().content().title().get());
+        });
+        startChat(sessions, other, "second #echo"); // on the left, where the first was
+        FxTestSupport.runOnFx(() -> {
+            ade().registry().run(AdeSessions.TOGGLE_SPLIT);
+            assertTrue(sessions.list().select(first), "a session on each side, the right one focused");
+            ade().registry().run(AdeSessions.TOGGLE_SPLIT);
+            assertEquals(first, sessions.shownId(), "two sessions: the focused side stays, as before");
+            assertNull(sessions.otherShownId());
+        });
+    }
+
+    /**
+     * ADE UI/UX review 2026-12-11, W8: each strip said "Left side (focused)" or "Right side", not which session it
+     * shows. It names the session (or says none is open), and a screen reader hears the side, then the session.
+     */
+    @Test
+    void eachSidesStripNamesTheSessionItShows() throws Exception {
+        start();
+        AdeSessions sessions = openAde();
+        String first = startChat(sessions, project, "first #echo");
+        FxTestSupport.runOnFx(() -> {
+            ade().registry().run(AdeSessions.TOGGLE_SPLIT);
+            BorderPane left = sessions.split().left();
+            assertEquals("○ first #echo", sessions.split().markText(left), "the other side names its session");
+            assertEquals("● " + tr("ade.empty.title"), sessions.split().markText(right(sessions)));
+            assertEquals(
+                    tr("ade.split.sideShows", tr("ade.split.focused", tr("ade.split.right")), tr("ade.empty.title")),
+                    sessions.split().sideOf(right(sessions)).getAccessibleText());
+            assertEquals(
+                    tr("ade.split.sideShows", tr("ade.split.left"), "first #echo"),
+                    sessions.split().sideOf(left).getAccessibleText(),
+                    "which side, then its session");
+            sessions.focusSide(left);
+            assertEquals("● first #echo", sessions.split().markText(left), "it follows the focus");
+            assertEquals("○ " + tr("ade.empty.title"), sessions.split().markText(right(sessions)));
         });
     }
 
@@ -472,7 +526,9 @@ class AdeSplitViewFxTest {
                                 >= AdeWindowState.DEFAULT_WIDTH - 1),
                 "the window laid out at its default width");
         FxTestSupport.runOnFx(() -> {
-            assertNotNull(ade().paneShown(), "a side pane is open, as by default");
+            ade().registry().run("tool.adeDiff"); // P7: closed by default, opened here
+            assertNotNull(ade().paneShown(), "a side pane is open");
+            assertFalse(ade().paneOverlaid(), "docked at the default width");
             ade().registry().run(AdeSessions.TOGGLE_SPLIT);
             sessions.list().select(first);
         });
@@ -493,8 +549,12 @@ class AdeSplitViewFxTest {
         });
     }
 
+    /**
+     * Below 1,100 px the side pane lies over the transcript (P7 of docs/ade-redesign-proposals-2026-12-12.md) and takes
+     * no room from it, so opening the split keeps it laid over, with nothing to say; both sides fit.
+     */
     @Test
-    void aWindowTooNarrowForBothSidesAndThePaneHidesThePaneSayingSo() throws Exception {
+    void aWindowTooNarrowForBothSidesKeepsThePaneLaidOver() throws Exception {
         start();
         AdeSessions sessions = openAde();
         String first = startChat(sessions, project, "first #echo");
@@ -510,13 +570,20 @@ class AdeSplitViewFxTest {
                         < 1),
                 "the window laid out 1000 px wide");
         FxTestSupport.runOnFx(() -> {
-            assertNotNull(ade().paneShown());
+            ade().registry().run("tool.adeDiff");
+            assertEquals("diff", ade().paneShown());
+            assertTrue(ade().paneOverlaid(), "laid over the transcript below 1,100 px");
             ade().registry().run(AdeSessions.TOGGLE_SPLIT);
+            assertEquals("diff", ade().paneShown(), "it takes no room from the two sides: it stays");
+            assertTrue(ade().paneOverlaid());
             sessions.list().select(first);
-            assertNull(ade().paneShown(), "no room for both sides beside the pane (M6 S2)");
-            assertTrue(
+            assertNull(ade().paneShown(), "the first session's pane, which it left closed");
+            ade().registry().run("tool.adeDiff");
+            assertEquals("diff", ade().paneShown(), "opened beside the two sides, laid over");
+            assertTrue(ade().paneOverlaid());
+            assertFalse(
                     ade().messages().stream().anyMatch(m -> m.text().equals(tr("ade.split.paneHidden"))),
-                    "and says so");
+                    "nothing hidden, nothing said");
         });
         Await.until(
                 () -> onFx(() -> fits(sessions, sessions.split().left())

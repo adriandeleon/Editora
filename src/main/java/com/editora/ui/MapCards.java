@@ -44,9 +44,9 @@ import javafx.util.Duration;
 import com.editora.config.PersonalNote;
 import com.editora.dap.DapModels;
 import com.editora.editor.RowReasons;
+import com.editora.fold.FoldRegions;
 import com.editora.lsp.InlayHintFilter;
 import com.editora.perf.OffFx;
-import com.editora.text.FoldRegions;
 import com.editora.text.LspDiagnostic;
 import org.jspecify.annotations.Nullable;
 

@@ -12,9 +12,9 @@ import java.util.function.Supplier;
 
 import javafx.stage.Window;
 
-import com.editora.config.PathKeys;
 import com.editora.config.Settings;
 import com.editora.config.SharedConfig;
+import com.editora.io.PathKeys;
 import com.editora.process.BlockingTasks;
 import com.editora.process.ListeningScan;
 import com.editora.process.ProcessKind;
@@ -48,6 +48,9 @@ final class AdePaneServices implements AdePaneHost {
     private @Nullable Path integration;
     private boolean integrationTried;
 
+    /** The runs the Run pane's Start began (G13): ended with the window. */
+    private final AdeConfigRuns configRuns;
+
     AdePaneServices(
             WindowManager windows,
             SharedConfig shared,
@@ -57,6 +60,8 @@ final class AdePaneServices implements AdePaneHost {
         this.shared = shared;
         this.liveFolders = liveFolders;
         this.window = window;
+        this.configRuns = new AdeConfigRuns(
+                shared.getConfigDir().resolve("ade-runs"), (folder, log) -> openInIde(folder, log, 0));
     }
 
     @Override
@@ -71,6 +76,11 @@ final class AdePaneServices implements AdePaneHost {
     }
 
     @Override
+    public com.editora.project.@Nullable ProjectServices liveServices(Path folder) {
+        return windows.projectServices().live(folder);
+    }
+
+    @Override
     public void openInIde(Path folder, Path file, int line) {
         windows.inIdeOn(folder, c -> c.openAndNavigate(file, Math.max(1, line)));
     }
@@ -82,6 +92,7 @@ final class AdePaneServices implements AdePaneHost {
                 case TERMINAL -> c.terminalToolWindow;
                 case TEST_RESULTS -> c.testResultsToolWindow;
                 case PROBLEMS -> c.problemsToolWindow;
+                case RUN -> c.runToolWindow;
                 default -> c.projectToolWindow;
             };
             if (tw != null) {
@@ -216,7 +227,41 @@ final class AdePaneServices implements AdePaneHost {
                 out.add(new AdeRunningApps.IdeRun(p.pid(), dir, c.runCoordinator::stopRun, () -> showRun(c)));
             }
         }
+        out.addAll(configRuns.runs(key)); // started from the ADE (G13)
         return out;
+    }
+
+    @Override
+    public List<com.editora.config.RunConfiguration> runConfigurations(Path project) {
+        com.editora.config.Project p = shared.projects().find(project);
+        if (p == null) {
+            return List.of(); // run configurations belong to projects (adl, 2026-10-16)
+        }
+        com.editora.config.WorkspaceState state = com.editora.config.migration.ConfigMigrations.readVersioned(
+                shared.projects().stateFile(p),
+                new com.fasterxml.jackson.databind.ObjectMapper(),
+                new com.editora.config.WorkspaceState(),
+                com.editora.config.migration.ConfigSchema.WORKSPACE);
+        return List.copyOf(state.getRunConfigurations());
+    }
+
+    @Override
+    public void startConfiguration(
+            com.editora.config.RunConfiguration config,
+            Path project,
+            Path folder,
+            java.util.function.Consumer<@Nullable String> done) {
+        io().execute(() -> {
+            String failed;
+            try {
+                configRuns.start(config, project, folder);
+                failed = null;
+            } catch (IOException | RuntimeException e) {
+                failed = tr("ade.configs.startFailed", config.name(), String.valueOf(e.getMessage()));
+            }
+            String why = failed;
+            javafx.application.Platform.runLater(() -> done.accept(why));
+        });
     }
 
     /** The window's Run tool window, its run's live output, in front. */
@@ -245,8 +290,7 @@ final class AdePaneServices implements AdePaneHost {
 
     @Override
     public Set<Long> internalPids() {
-        Set<Long> out = new HashSet<>();
-        out.add(ProcessHandle.current().pid());
+        Set<Long> out = new HashSet<>(ProcessRegistry.editoraAndAncestors()); // what launched Editora is not an app
         for (ProcessRegistry.Tracked t : ProcessRegistry.tracked()) {
             ProcessKind kind = t.label().kind();
             boolean helper = kind == ProcessKind.LANGUAGE_SERVER
@@ -266,9 +310,16 @@ final class AdePaneServices implements AdePaneHost {
     }
 
     @Override
-    public void stopProcess(long pid) {
+    public java.time.@Nullable Instant startOf(long pid) {
+        return ProcessHandle.of(pid).flatMap(h -> h.info().startInstant()).orElse(null);
+    }
+
+    @Override
+    public void stopProcess(long pid, java.time.@Nullable Instant started) {
         scans().execute(() -> ProcessHandle.of(pid).ifPresent(h -> {
-            if (ListeningScan.ownedByMe(h)) { // never another user's process
+            // Never another user's process, nor a new one given the id since the scan (master readiness review, R1).
+            if (ListeningScan.ownedByMe(h)
+                    && ProcessRegistry.sameProcess(h.info().startInstant(), started)) {
                 ProcessRegistry.stopHandleTree(h, STOP_GRACE_MS);
             }
         }));
@@ -281,12 +332,51 @@ final class AdePaneServices implements AdePaneHost {
         return scans;
     }
 
-    /** The window closed: the reader thread ends. */
+    /** The HTML preview's live-reload server, made on the first page served ({@link #serveHtml}). */
+    private com.editora.web.@Nullable LivePreviewServer html; // guarded by this
+
+    @Override
+    public @Nullable String serveHtml(Path folder, Path file) {
+        com.editora.web.LivePreviewServer server;
+        synchronized (this) {
+            server = html;
+            if (server == null) {
+                server = new com.editora.web.LivePreviewServer();
+                server.setGoneMessage(tr("htmlPreview.serverGone"));
+                html = server;
+            }
+            server.start();
+        }
+        try {
+            return server.serve(folder, file);
+        } catch (IOException e) {
+            return null;
+        }
+    }
+
+    @Override
+    public void htmlChanged(Path file) {
+        com.editora.web.LivePreviewServer server;
+        synchronized (this) {
+            server = html;
+        }
+        if (server != null) {
+            server.changed(file);
+        }
+    }
+
+    /** The window closed: the reader thread and the HTML preview's server end. */
     synchronized void dispose() {
+        configRuns.stopAll(); // as the window's terminals end with it
         ExecutorService pool = io;
         io = null;
         if (pool != null) {
             pool.shutdownNow();
+        }
+        com.editora.web.LivePreviewServer server = html;
+        html = null;
+        if (server != null) {
+            server.stop();
         }
     }
 }

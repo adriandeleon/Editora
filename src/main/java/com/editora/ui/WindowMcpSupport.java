@@ -62,6 +62,7 @@ final class WindowMcpSupport {
             // The loopback socket is bound and the server started off the FX thread (PERF-01, Pauta 6.2.0); the
             // status bar says it runs once it does.
             McpServer s = new McpServer(router(mc), mc.config.getConfigDir());
+            s.browserProgram(() -> mc.config.getSettings().getAdeBrowserProgram()); // the ADE chats' browser tools
             MainController.mcpServer = s;
             MainController.mcpOwner = mc;
             Thread.ofVirtual().name("mcp-start").start(() -> {
@@ -134,6 +135,7 @@ final class WindowMcpSupport {
         }
         Path configDir = wm.sharedConfigDir();
         McpServer s = new McpServer(appRouter(wm), configDir);
+        s.browserProgram(() -> settings.getAdeBrowserProgram());
         MainController.mcpServer = s;
         MainController.mcpOwner = null;
         Thread.ofVirtual().name("mcp-start").start(() -> {
@@ -361,10 +363,20 @@ final class WindowMcpSupport {
      * the Settings checkbox). Returns true to proceed. Mirrors {@link #confirmEnablePlugin}.
      */
     boolean confirmEnableMcp() {
+        return confirmEnableMcp(mc.stage);
+    }
+
+    /**
+     * {@link #confirmEnableMcp()} asked over {@code owner}: the ADE's switches ask it over the ADE window, with no IDE
+     * window open (adl's answer to observation 3 of the 2026-12-11 re-check). Returns true to proceed. FX thread.
+     */
+    static boolean confirmEnableMcp(javafx.stage.@Nullable Window owner) {
         ButtonType enable = Dialogs.action(tr("confirm.action.enable"));
         ButtonType cancel = Dialogs.cancel();
         Alert confirm = Dialogs.styled(new Alert(Alert.AlertType.WARNING, tr("dialog.mcp.enableBody"), enable, cancel));
-        confirm.initOwner(mc.stage);
+        if (owner != null) {
+            confirm.initOwner(owner);
+        }
         confirm.setTitle(tr("dialog.mcp.enableTitle"));
         confirm.setHeaderText(tr("dialog.mcp.enableHeader"));
         UiZoom.minWidth(confirm.getDialogPane(), 480);

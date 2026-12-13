@@ -12,7 +12,6 @@ import com.editora.config.CollabKeyStore;
 import com.editora.config.ConnectionStore;
 import com.editora.config.HistoryStore;
 import com.editora.config.HttpResponseHistory;
-import com.editora.config.MacroStore;
 import com.editora.config.NoteStore;
 import com.editora.config.PluginStore;
 import com.editora.config.ProjectManager;
@@ -22,6 +21,7 @@ import com.editora.config.SearchHistory;
 import com.editora.config.Settings;
 import com.editora.config.TrustStore;
 import com.editora.config.WorkspaceState;
+import com.editora.macro.MacroStore;
 import com.fasterxml.jackson.databind.JsonNode;
 import org.jspecify.annotations.Nullable;
 
@@ -557,7 +557,34 @@ public enum ConfigSchema {
                     Map.entry(213, (Migration) ConfigMigrations::identity),
                     // v214→215: + adeBrowserProgram ("" = the first Chrome, Edge, Chromium, Brave or Vivaldi found) —
                     // the program of the ADE's browser (docs/ade-browser.md). Additive: absent is the default.
-                    Map.entry(214, (Migration) ConfigMigrations::identity)),
+                    Map.entry(214, (Migration) ConfigMigrations::identity),
+                    // v215→216: + adeKeepAwake (on) — the ADE keeps the computer awake while a session works, as it
+                    // always did; off lets it sleep (ADE UI/UX review 2026-12-11, W4). Additive: absent is the default.
+                    Map.entry(215, (Migration) ConfigMigrations::identity),
+                    // v216→217: + adeAutofixPerHour (3), adeAutofixStopAfter (3), adeAutofixConflicts (on),
+                    // adeAutofixComments ("writeAccess"), adeAutofixIgnoredChecks (""), adeAutofixNewPrs (off),
+                    // adeNotifyAutofix ("notViewing"), adeNotifyAutofixStarted ("off") — Auto-fix's settings
+                    // (docs/ade-autofix.md, AF4). Additive: absent is the default, which is what Auto-fix did before.
+                    Map.entry(216, (Migration) ConfigMigrations::identity),
+                    // v217→218: + adeEnterDuringTurn ("queue") — what Enter does in a Claude Code session of the ADE
+                    // while a turn runs: queue the prompt, or send it into the turn (G4). Additive: absent is the
+                    // default.
+                    Map.entry(217, (Migration) ConfigMigrations::identity),
+                    // v218→219: + adeBranchPrefix ("agent/") and adeArchiveOnMerge (on) — the branch prefix of a new
+                    // ADE session's worktree, and whether a session is archived when its pull request merges, as it
+                    // always was (ADE vs Claude Code Desktop, G14). Additive: absent is the default.
+                    Map.entry(218, (Migration) ConfigMigrations::identity),
+                    // v219→220: + adeAlwaysExpandWork (off) — a finished turn's work folds to its one line in the ADE
+                    // transcript; on, every turn's work shows open (ADE redesign P2, D1). Additive: absent is the
+                    // default.
+                    Map.entry(219, (Migration) ConfigMigrations::identity),
+                    // v220→221: + adeReduceMotion (off) — the ADE's pulse, flashes and fades; off, they follow the
+                    // system's reduced-motion setting (ADE redesign P11). Additive: absent is the default.
+                    Map.entry(220, (Migration) ConfigMigrations::identity),
+                    // v221→222: + adeDensity ("comfortable") and adeReadingWidth ("normal") — the ADE window's
+                    // spacing and its transcript's reading column (ADE redesign P12). Additive: absent is the default,
+                    // which is how the window looked before.
+                    Map.entry(221, (Migration) ConfigMigrations::identity)),
             // Keys that first appear in a settings file of the given version. Each one sits just after a
             // step that is not safe to repeat (v49→50 TODO keywords, v77→78 AI key split, v80→81 keybinding
             // split, v88→89 Projects on, v100→101 Recent in the toolbar), so a current-shape file without
@@ -754,10 +781,17 @@ public enum ConfigSchema {
     // v1 → v2: + statusBarVisible (additive; absent ⇒ shown, as the status bar always was).
     // v2 → v3: + split, splitDivider, splitChats, splitFocus (additive; absent ⇒ one chat, as before the split view).
     // v3 → v4: + collapsedGroups, allProjectsOpen (additive; absent ⇒ every heading open but All projects).
+    // v4 → v5: + hideDoneSessions (additive; absent ⇒ done sessions listed, G11).
+    // v5 → v6: + sessionPanes, each session's side pane (additive; absent ⇒ the kept chat gets the window's pane, P7).
     ADE_STATE(
             AdeWindowState.SCHEMA_VERSION,
             1,
-            Map.of(1, ConfigMigrations::identity, 2, ConfigMigrations::identity, 3, ConfigMigrations::identity)),
+            Map.of(
+                    1, ConfigMigrations::identity,
+                    2, ConfigMigrations::identity,
+                    3, ConfigMigrations::identity,
+                    4, ConfigMigrations::identity,
+                    5, ConfigMigrations::identity)),
     /** One file per {@code .http} file: its chosen environment and last responses (HTTP Client). */
     // v1 → v2: each response gained protocol, charset and `sent` (how the request went out, for Copy as cURL),
     // and the file gained clearedAt — all additive (absent ⇒ unknown / never cleared).

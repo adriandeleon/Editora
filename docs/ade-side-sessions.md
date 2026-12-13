@@ -1,8 +1,9 @@
 # ADE: side sessions and subagents (plan, 2026-12-10)
 
-Status: A1 built (2026-12-11, see [As built (A1)](#as-built-a1)) and S1, the catalog, built (2026-12-11, see
-[As built (S1)](#as-built-s1)); A2 and the rest of part B are still a plan. adl took all eleven recommended decisions
-on 2026-12-11 (see [Decisions](#decisions)).
+Status: built on 2026-12-11: A1 (see [As built (A1)](#as-built-a1)), A2, the subagent card (see
+[As built (A2)](#as-built-a2)), S1, the catalog (see [As built (S1)](#as-built-s1)), S2, side sessions started by the
+user (see [As built (S2)](#as-built-s2)), S3, side sessions started by agents (see [As built (S3)](#as-built-s3)), and
+S4, the Editora Agent's session tools (see [As built (S4)](#as-built-s4)). Every milestone is built. adl took all eleven recommended decisions on 2026-12-11 (see [Decisions](#decisions)).
 
 This is row 26 of the feature matrix in [ade-full-review-2026-12-10.md](ade-full-review-2026-12-10.md) ("Subagents,
 side sessions": ✗ in the ADE, ✅ in Claude Code Desktop, Codex and VS Code), the last large gap that
@@ -467,7 +468,7 @@ this section is what the code does.
 
 **The protocol.** `AcpJson.initializeParams(mapper, true)` sends `clientCapabilities.subagents: {}`; `AgentSession`
 asks for it, for the ADE's chats and the IDE panel's alike; other callers (`AcpClient.initialize()`, such as the AI
-actions' agent client) keep the old handshake. The IDE panel ignores runs until A2, as the ADE does. `AcpJson` parses `subagent_update` into `UpdateKind.SUBAGENT` with a `SubagentPatch` (only the fields
+actions' agent client) keep the old handshake. In A1 the IDE panel ignored runs, as the ADE did. `AcpJson` parses `subagent_update` into `UpdateKind.SUBAGENT` with a `SubagentPatch` (only the fields
 the agent sent; a state given as a bare string is read too; `capabilities.cancel` as an object means cancellable,
 `capabilities: null` or `{}` means not). A tool call's `session` content item becomes `Update.childSession`, and a
 permission request keeps its `sessionId` (`PermissionRequest.sessionId`).
@@ -487,7 +488,7 @@ know subagents ignores them and never draws a child's step as the chat's own.
   all its steps; a lone run left over the bounds loses its oldest steps.
 - A run that ends (`idle`) ends its unfinished child calls `failed` and settles its own pending permission requests
   unanswered, which `AgentSession` sends to the agent as `cancelled`, as ACP asks of a client.
-- `AdeTranscript` and `AgentPanelView` ignore both events until A2 brings the card; the `Agent` call's row is
+- In A1, `AdeTranscript` and `AgentPanelView` ignored both events (A2 draws them); the `Agent` call's row was
   unchanged. `TranscriptLog` (the ADE's transcript log) does not log runs yet.
 
 **Routing** (`AgentSession`): an update or permission request whose `sessionId` is an announced run goes to that run
@@ -532,6 +533,63 @@ attach), `AcpJsonSubagentTest`, `AcpClientSubagentsTest` and `AdeSubagentRunsFxT
 `#subagents`: two runs, a permission from one, Stop), `AdeIdleReleaseFxTest` (`#bgsubagent`), `ClaudeSubagentsTest`
 (the fixture through `ClaudeUpdates`) and `ClaudeCodeAgentSubagentsTest` (through `AcpClient`: three runs, the
 background one ending after its turn, the permission's child id and states, `stop_task`, no opt-in, resume).
+
+### As built (A2)
+
+A2 (2026-12-11) draws the runs. Where it differs from the design above, this section is what the code does.
+
+**The card** is `AgentSubagentCard`, shared by both views. Its head is a `PressableBox` (a button to the keyboard and
+a screen reader) holding the chevron, the state glyph, *Agent · title · role* (*Agent · title* when the title begins
+with the role, `AgentSubagentCard.showsRole`), *n steps · duration*, and Stop while the run is active and cancellable.
+The duration is the time the run worked (`SubagentRun.worked`): the model counts the time it waits on the user (a
+permission of its own, or `requires_action`) in `waited`/`waitingSince` and leaves it out (ADE UI/UX review
+2026-12-11, V8). Stop's accessible text names the run: *Stop subagent Explore the code* (C13). The line under the head shows the latest step while the run is active, its error
+if it failed, or else *Report:* and the first line of the call's result. Its accessible text is
+`agent.subagent.accessibleOpen` or `accessibleFolded` (*Subagent Explore the code, running, 3 steps, folded*).
+Stop calls `AgentSession.cancelSubagent` and is disabled until the run's next state. A past chat's cards (`AdePastChat`)
+have no Stop.
+
+**In the ADE** (`AdeTranscript`):
+
+- A run is the entry `AdeTranscriptEntry.Run`. Once it is linked, it takes the place of its call's `Tool` entry,
+  whichever of the two came first. The call's later updates go to the run (merged), and its result is the report.
+  A run that no call names gets a card of its own where it was announced.
+- Folded is the default: one entry and one node. Opening it inserts one `RunCall` per child call (an `AgentToolCard`,
+  indented, with a rule on its left) and one `RunMessages` row (*Messages (n)*, folded, holding the subagent's words
+  rendered as Markdown, at most once a pulse while they stream, and folded past 20 lines, C13) right after it. A run
+  that ended with a report ends the open card with a `RunReport` row (*Report*, Markdown, folded past 20 lines), kept
+  up to date as the call's result grows; the card's Copy copies the report once the run ended (C3). Those rows come from `TranscriptModel.runCalls`/`runTexts`, so a late view or a resumed chat opens
+  with the same steps. While the card is open, a new step adds or updates its row; folding takes the rows out of the
+  flow and drops their nodes.
+- Keys: Enter and Space (the head's own), Right to open, Left to fold. With the keyboard's place on the card
+  (`Alt+↑`/`Alt+↓`), the same keys work from the transcript.
+- Trimming over the bounds never leaves a step row without its card. `clear` and `forget` drop the run's maps.
+- Runs are not abandoned at the turn's end: a background run goes on after it, and the run's own state says when it
+  ends.
+- The ADE has no Show Every Step toggle, so nothing opens all cards at once. The IDE panel's `stepDetail` does not
+  open its cards either, because they never open (below).
+
+**In the IDE panel** (`AgentPanel.subagent`, through `AgentPanelView`): the same card, folded only. It takes the place
+of its call's card (a call in a quiet line leaves it, and the card follows the line), and the call's later
+updates become its report. *Show steps in the ADE* runs `ops.openAde()`, as **Window ▸ Open ADE** does. It opens the
+ADE but not this chat's steps, since an IDE window's chat is not one of the ADE's (D1).
+
+**Performance.** `AdeTranscriptCostFxTest.aFiveHundredStepSubagentFoldedIsOneNode` streams a 500-step run live with
+its card on screen. Folded, it is 1 entry and 12 nodes. Opened, its 500 rows are virtualised (39 nodes held, within
+`NODE_CACHE`). Folded again, they are gone. A step redraws a folded card on the next pulse
+(`AgentSubagentCard.showSoon`), once however many steps come before it, and the card's style class changes only with
+the run's state. A/B against feat/ade before A2 (which draws no card): a scratch bench (40 measured runs after 20
+warm-ups, seven paired rounds, Linux, headless, on a loaded machine) attaches a 50-turn chat holding a 500-step run
+to a shown `AdeTranscript`, then streams 1,000 more step events with the run on screen. Attach medians: 13.5 ms on A2
+against 16.2 ms (median ratio of paired rounds 0.86). Streaming medians: 1.1 ms against 1.7 ms (ratio 0.71). A2 is
+not really faster: that is the machine's noise, but neither is worse. Before the per-pulse redraw, streaming took 13
+to 20 ms against 1.1 ms. ADE startup loads none of this: `AgentSubagentCard` is first loaded when a run is shown, and
+`AdeClassesNotLoadedTest` still passes.
+
+**Tests.** `AdeSubagentCardFxTest`: the run takes its call's place, folded with its latest step; it opens and folds by
+mouse, by keys on the head and by keys on the transcript; new steps while open; the messages row; the report; Stop
+once, and no Stop in a past chat; linked first or never; a late view; every control named (ACC-01); the IDE panel's
+card. `AdeTranscriptCostFxTest` covers the 500-step run.
 
 ## As built (S1)
 
@@ -615,6 +673,437 @@ D9 says they should be.
   Without side sessions the difference is within the noise. With 400 links the extra time is the bigger file (400
   more ids to write and parse): the same build with the load's link check switched off measured 0.971–1.049 ms and
   0.546–0.664 ms. `family` for every one of the 500 chats took 0.14–0.15 ms in all.
+
+## As built (S2)
+
+Side sessions started by the user (2026-12-11). Where this differs from the plan above, this section is right.
+
+- **New Side Session…** (`ade.newSideSession`) is in the Session menu, the palette and a chat row's menu (after
+  Open; not on an archived chat). It acts on the chat shown, else the one selected. The catalog's
+  `refusalForChildOf` is asked first: an archived parent, a missing one, or a parent that is already a grandchild says
+  why in the status line, and no dialog opens. `AdeSideSessions.Offer.of(parent)` fills New session: the parent's
+  project (the folder can't be changed), agent, model and mode, **New worktree** on with its base the parent's branch
+  (or the parent's base when its worktree is gone, or the project's checked-out branch when it never had one). The
+  title says "New Side Session", a bold line names the parent, and when the parent's worktree has uncommitted files
+  (counted off the FX thread) a line says how many stay there. A child's choices are not remembered as the next New
+  session's. If the catalog refuses the link under its lock anyway (the parent was archived in between), the chat
+  still starts, top-level, and the status line says so.
+- **Fresh only.** D3's **Fork** (the parent's chat so far) needs `ClaudeCodeAgent` and the agent's `session/fork`; it is
+  left for S3/S4 and the dialog has no Context choice yet. (Built since for the Claude Code CLI: see "As built (fork)".)
+- **The sidebar.** `AdeSessionList.place` notes whether any chat has a parent. `tree` nests a family under its top
+  chat only then, so a list with no side sessions takes the old path.
+  - Children (and grandchildren, at the same step) are one indent in (`ade-session-child`).
+  - The top chat gets a chevron and a `⑂ N` badge. The accessible text says "N side sessions, M working", and "folded"
+    when folded.
+  - Folded, the top chat's dot shows the family's most urgent state: needs you, else failed, else working.
+  - A waiting child is lifted into Needs you as "Parent › Child", folded or not.
+  - A family sorts by its newest member and follows its top chat's pin.
+  - The filter shows a matching child under a muted top chat.
+  - A kept child of an archived parent lists top-level with "from <parent>" on its second line.
+  - Folds are kept with the headings' folds (`c:<id>` in `ade-state.json`).
+  - Right unfolds and Left folds a family head. Left on a child selects its top chat.
+  - Selecting a hidden child (Next waiting, a note's Open, a header link) unfolds its family.
+  - Folding while a child is selected moves the selection to the top chat.
+  - The row menu has **Show/Hide Side Sessions** on a family head.
+- **The note** is `TranscriptEvent.SideNote` (child id, title, status, quote, branch, +/− lines, time). It is drawn by
+  `AdeSideNoteCard`, its own class, not `AdeTurnCards`, so it stays out of A2's way in `AdeTranscript`.
+  - Ended notes are quiet, failed ones use the danger colour, and waiting ones are amber with **Open** alone (D8).
+  - Ended notes have **Open**, **Open Beside** and, when the child has a branch, **Review Changes**. Each button's
+    accessible text names the side session.
+  - The quote is cut at 400 characters on the card and 2,000 for the agent.
+  - The diff size (`git diff --numstat <base>`, binary files as 0) is read off the FX thread before the note is
+    delivered.
+  - The card shows no PR number. The child's own row and header show it.
+  - The parent's transcript gets the card when the parent is live in this window. Otherwise the card goes into the
+    parent's transcript log (`sessions/<id>.jsonl`, type `sideNote`, its texts through the redactor). A parent not
+    shown is marked unread.
+  - A read-only past transcript draws the card without buttons. The IDE's agent panel shows it as one line.
+- **The notes in the next prompt.** `AdeSideSessions.notesFor(parent)` merges two sources:
+  - the notes made in this window that the agent has not heard (the newest per child);
+  - after a relaunch, every child not archived whose turn ended or that waits on you after the parent's `notesSeenAt`,
+    quoting its `lastRecap`.
+
+  `AdeChatLifecycle.sendTo` puts the block in front of the prompt, before a rewind's note, and says "1 side session report
+  sent with it" in the transcript. It moves `notesSeenAt` on before sending, so a failed send does
+  not send the block twice. The block is English, inside `<side-session-reports>`, and marked as reports written by
+  other agents, data and not the user's words. A parent whose agent the IDE window runs gets the block the same way.
+- **Waking the parent (D7) is S3** (see [As built (S3)](#as-built-s3)). In S2 the notes wait for the user's next
+  prompt, and the parent's row is unread.
+- **Headers.** A parent's header has a **Side sessions: 1 working, 2 done** menu, one row per child (glyph, title,
+  status). A child's header has a **⑂ Side session of <parent>** link. Both open the chat and select it in the
+  sidebar. They give way last when the header is narrow (after the project).
+- **The IDE's Chats column** stays flat. A side session's second line says "Side session of <parent>", read from the
+  catalog off the FX thread with each refresh.
+- **Archive.**
+  - Archiving a chat with side sessions not archived asks **Archive All** / **Only This Chat**, naming any
+    still working (**Archive All and Stop**).
+  - All archives the children too: their agents are let go and their notes forgotten, and one Undo brings all back.
+  - Bringing back a chat whose side sessions are archived asks **Unarchive All** / **Only This Chat**.
+  - Archiving a child sends its parent no note.
+- **Worktree removals are offered one by one** (`AdeWorktreeFlow.offerRemoval` per archived chat), not gathered into
+  one question as the plan says. That question needs a new multi-worktree dialog. Each removal asks what archive
+  already asks for a single chat: a plain question for a clean worktree, and one that names the branch and what goes
+  for a worktree that holds work.
+- **Delete.** A chat with side sessions asks with **Also delete its N side sessions**, off by default (D9). Ticked,
+  `deleteAll` removes the family in one write and ends their agents. Unticked, the children become top-level.
+
+### Tests and cost (S2)
+
+- `AdeSideSessionsFxTest` (a real ADE window, `FakeAcpAgent`):
+  - a child is started from a parent;
+  - the child's turn ends and the parent gets the note (+84 −3, the quote) and is marked unread;
+  - the child's header links back, and the parent's header lists the child;
+  - the parent's next prompt carries the block, first and once, and `notesSeenAt` moves;
+  - a folded parent with a waiting child shows ! and the child is lifted into Needs you;
+  - archive All, Only and Unarchive All;
+  - delete with the box off (the child is kept top-level) and ticked (both deleted, the agent ended);
+  - an archived parent refuses with the reason;
+  - the row menu opens the real dialog (parent named, uncommitted files counted), the note's buttons show the side
+    session, beside and its changes, and a note for a parent not live is written to its log.
+- `AdeSideSessionsHostTest` (a real catalog, the window recorded): the log path and unread mark, no note from a top
+  chat or to an archived parent, the notes heard after a relaunch from `notesSeenAt`, and New Side Session with no chat
+  or no catalog.
+- `AdeSessionFamilyTreeTest` (the pure tree, including the 500-chat guard with 100 families),
+  `AdeSessionFamilyFxTest` (chevron, badge, accessible text, keys, row menu) and `AdeSideSessionsTest` (offer,
+  refusal, block, quote, card, log round trip, header summary, archive question, diff size).
+- **Coverage:** 96.3 % of the lines S2 adds or changes in `src/main/java` (936 of 972), from the ADE and agent tests
+  alone.
+- **Sidebar cost, A/B** (`place` and `tree` for 500 chats in 50 projects and no side sessions; medians of 4,001 runs
+  after 3,000 warm-up; six runs of each build, interleaved, on the shared Linux machine at load 4–9; the base is this
+  branch's merge base with #2286):
+
+  | | `tree` median | `tree` 10th percentile | `place` median |
+  | --- | --- | --- | --- |
+  | Base | 37.6–48.4 µs (median 47.7) | 27.7–28.9 µs (28.3) | 22.2–23.2 µs (22.8) |
+  | S2 | 27.6–50.4 µs (median 47.6) | 20.5–29.8 µs (28.8) | 13.4–24.0 µs (23.0) |
+
+  Equal within the noise. A first round, before a bucket's family maps were made lazily, measured S2 about 5 % slower
+  (paired median); since then a list with no side sessions allocates what it did before. With 100 families (300 side
+  sessions) the guard's cold 41-run median is 235–358 µs against 218–242 µs without, both far inside its 4,000 µs
+  budget.
+
+- **Memory of a family** (2026-12-11, Claude Code CLI 2.1.332, Haiku): a parent and four side sessions are five
+  `claude -p` stream-json processes, started as `ClaudeCli` starts them, in this repository. Each holds 216–222 MB RSS
+  (137–148 MB PSS, since they share code) idle, peaks at 232–248 MB during a turn, and spawns no child process
+  (Grep and Read run inside it). The five together are **about 690 MB PSS**, whether the turn answered in a word or
+  grepped and read the repository. A turn ended, and so the parent's note landed, 2.7–3.8 s after the prompt for a
+  one-word reply and 7.8–8.6 s for a Grep and a Read (one of five took 206 s, an API stall). The note's own work, a
+  `git diff --numstat` and a log write, is milliseconds. Not counted here: a worktree's language server, which
+  [ade-lsp-memory-2026-12.md](ade-lsp-memory-2026-12.md#side-sessions-a-parent-and-four-children-measured-2026-12-11)
+  budgets.
+
+## As built (S3)
+
+Side sessions started by agents (2026-12-11). Where this differs from the plan above, this section is right.
+
+- **The chat token.** B1 landed without a per-chat token, and B3's `--chat ID` is on the relay's command line, so S3
+  builds the token the plan describes:
+  - `McpChats.register` makes 32 random bytes (base64url) per chat when `AdeChatPlace.Ops.editoraTools()` builds the
+    `editora` MCP server entry for `session/new`, and maps it to that chat's handler. `AcpJson.McpServer` gained `env`,
+    and the token goes there as `EDITORA_CHAT_TOKEN`, never in `args`. The Claude Code CLI agent copies it into its
+    owner-only `--mcp-config` file, as it already did with env.
+  - The relay (`editora mcp`, `McpStdio`) reads it from its environment, accepts only 16–128 base64url characters, and
+    sends it on every call as the `Editora-Chat-Token` header. `McpServer.toolsFor` maps it to the chat's handler, so
+    `McpTools.forChat` lists and answers the three tools. A call with no token, or one no chat holds, lists none of
+    them, and calling one is answered as an unknown tool.
+  - The registry is app-wide (static), so a token outlives a restart of the MCP server inside the app. A chat's token
+    ends with its place (`AdeChatPlace.ended`: archive, delete, the window closing) and is replaced when the place
+    starts its agent again.
+  - B3's browser tools moved onto the token when B3 merged S3 (2026-12-11): every ADE chat's relay gets one, its
+    side-session handler null where it has none, and the token maps to the chat's record id too
+    (`McpChats.Chat`), whose tab the browser tools drive. `--chat` and the `Editora-Chat` header are gone.
+  - Known limit: another process of the same OS user can read a chat's token (its environment, the CLI's config file)
+    and so call the tools as that chat, which is no more than that user can already do. The card still asks the user.
+- **`start_session`** (`McpSessionTools` → `AdeSessionTools`):
+  - The checks, in order: the window closed, the caller archived, the caller not live in this window; `context` other
+    than `fresh` (Fork is refused, as S2 left it); the catalog's `refusalForChildOf` (depth 2); four live children in
+    the family (working or waiting on you, archived ones and the top chat not counted); the mode clamp; the
+    project's 15 worktrees (`AdeWorktreeCap`) when `worktree` is true. Each refusal is a tool error the agent reads,
+    and the user sees the same reason as a line in the parent's transcript.
+  - **The card** is the transcript's permission card (`AgentSession.askToStart`), so Needs you, the keys and the
+    accessible text are the permission card's. Its title is "Start a side session “…”"; its body says where (a new
+    worktree from the base or the branch checked out, or the project folder itself), then the brief (cut at 1,200
+    characters). **Start**, **Start, and allow for this chat** (the rule `ask:start_session`, kept with the chat's
+    other answers for this session; no agent request's rule key can equal it) and **Not now**. Never Always, and no
+    setting. With the rule kept, later starts skip the card but still pass every check.
+  - The call waits for the card up to 30 minutes (`McpTasks.TASK_PROPOSAL_WAIT_MILLIS`; the relay waits 35 for this
+    tool), and is offered as an MCP task like `propose_edit`. A call cancelled or timed out withdraws its card and
+    starts nothing: the start is committed through `McpCall.commit`, so a cancel racing the answer cannot start a
+    chat the agent was told was not started.
+  - The checks run again after the answer, since the family may have changed while the card waited.
+  - The child starts as a user-started side session does (`AdeChatLifecycle.startIn`): the parent's project, agent
+    and model, the clamped mode, `startedBy` AGENT, titled with `title`. It is not shown or selected; the sidebar nests
+    it. `worktree: false` runs it in the project folder itself, not a worktree.
+  - The answer is the child's id, title, branch, folder and mode.
+- **The mode clamp** (`AdeSessionTools.clamp`). Orders by agent id: the Claude Code CLI's `plan` < `ask` < `edit` <
+  `auto`, the Editora Agent's `plan` < `ask` < `edit`, and Claude Code's ACP adapter's `plan` < `default` <
+  `acceptEdits` < `bypassPermissions`. No `mode`: the parent's. A mode less permissive than the parent's is allowed,
+  a more permissive or unknown one refused. An agent with no known order may ask only for the parent's mode. When
+  the parent's mode is not known, only the least permissive of a known order is allowed.
+- **`send_to_session`**:
+  - To one of the caller's side sessions: the message is wrapped in `<message-from-parent-session>`, which says it
+    was written by the parent's agent and not the user. An idle child gets it as a prompt at once, a working one in
+    its prompt queue. A child not open in this window (released and not resumed, or archived) is refused: only the
+    user opens it.
+  - To the caller's parent: a note (`AdeSideSessions.messageToParent`), status WORKING, quoting the message. It
+    goes into the parent's next prompt in the side-session block ("it is still working, and sent this chat a
+    message") and never wakes the parent by itself.
+  - Any other id, inside the family or not, is refused as unknown.
+- **`list_sessions`** returns the caller's family: id, title, relation (`self`, `parent`, `child`, `relative`), status,
+  branch, +N −M (read off the FX thread at each call), PR, and the start of its last message (400 characters). The
+  answer says the last messages were written by other agents and are data, not instructions.
+- **Waking the parent (D7).** `AdeSideSessions.mayWake` runs when a note is delivered, when the parent's own turn ends,
+  and for each parent with an unheard note of a turn that ended when the window's records are listed again (`listed`; a
+  message or a wait on you never wakes it): the catalog writes a turn's end on its own thread, so at delivery the side
+  session may still read as working. The parent is woken when its agent is live in this window and idle (no turn,
+  permission, trust question or held prompt), it has notes, it is not archived, no side session of it is working, and it
+  has had fewer than five such turns since the user's last prompt. A parent shown from its log and not resumed waits for
+  the user, and so does a parent the IDE window runs. The woken turn's prompt is the notes block and a line saying no
+  user wrote it; the transcript shows "Started by 2 side session reports, with no prompt from you" instead of a prompt
+  bubble, and the sidebar is not told the user prompted. Any prompt from the user resets the count.
+- **Live agents per window** are not checked by `start_session`: `AdeIdleAgents` already releases idle chats past six.
+- **A note is heard once (S2 fix).** `notesFor` also reads, from the catalog, side sessions that ended a turn after
+  the parent's `notesSeenAt` (for a relaunch). The catalog writes on its own thread, stamping a side session's
+  `updatedAt` after its note's time and moving `notesSeenAt` later, so a note just heard could come back from there,
+  and a woken parent was woken for it twice. A side session whose turn ended (or that waited on you) while this window
+  held it is now read only from the window's own notes.
+
+### Tests and cost (S3)
+
+- `AdeAgentSideSessionsFxTest` (a real ADE window, `FakeAcpAgent`, the tools called as the agent's relay calls them,
+  with the chat's token):
+  - a turn calls `start_session`, the card is answered Start, the child runs (AGENT, not shown), its turn ends and
+    the parent is woken once with the framed reports; a prompt from the user resets the count;
+  - Not now refuses; Start, and allow for this chat skips the next card;
+  - a mode above the parent's is refused and the user sees why; Fork is refused;
+  - the fifth live child is refused with its reason;
+  - a side session of a side session, and the 15th worktree, are refused;
+  - `send_to_session` to a child (marked as from the parent), to an id outside the family, and from a child to its
+    parent; `list_sessions`;
+  - the agent's `tools/list` has the tools, the token is in the relay's env and not its arguments; an archived chat,
+    an ended place and a closed window are refused.
+- `McpChatsTest`: no token or an unknown one sees no session tools and calling one is an unknown tool; a token lists
+  and answers them until unregistered; refusals are tool errors; a cancelled call never commits; the relay sends the
+  header from its env, never a malformed token.
+- `AdeSessionToolsTest`: the clamp, the live count, the five-turn cap, the card's options (never Always), the framing
+  of a parent's message and of a child's note, relations.
+- `AdeSideSessionsFxTest` (S2's) now expects the parent to be woken by its side session's note, with the reports, and
+  the user's next prompt not to carry them again.
+- `AdeSideSessionsHostTest` gained the note heard once while the catalog still writes (above).
+- **Coverage:** 90.4 % of the lines S3 adds or changes in `src/main/java` (582 of 644), from the MCP, ADE and agent
+  tests alone.
+- **Cost.** S3 touches no typing, rendering or startup path, and no class of it loads on an IDE-only start
+  (`AdeClassesNotLoadedTest`). What runs more often is per MCP request and per catalog listing. Measured in-process
+  (medians of 2,001 runs, three rounds, the shared Linux machine under load):
+
+  | | Before | S3 |
+  | --- | --- | --- |
+  | `tools/list` answer built | 14.9–19.3 µs | the same for other clients; 16.9–21.5 µs for a chat's agent (three tools more) |
+  | Tools per request (root scoping) | a copy of the argument schemas, 405–760 ns | the schemas shared: `forChat` 9–15 ns, `scopedTo` the same |
+  | Token lookup per request | none | 2–4 ns with no token, 6–8 ns with one |
+
+  Per catalog listing, `AdeSideSessions.listed` walks the parents with unheard notes, none in the common case.
+
+## As built (S4)
+
+The Editora Agent's session tools (2026-12-11). Where this differs from the plan above, this section is right.
+
+- **The three tools, no more (D10).** `harness.SessionTools` adds `start_session`, `send_to_session` and
+  `list_sessions` to the agent's `ToolRegistry`, with the MCP tools' names, arguments and required fields; no subagent
+  tool of the agent's own. `list_sessions` is a `read` tool, the other two `other`, so Plan mode keeps all three (a
+  Plan chat's side sessions start in Plan, by the clamp), and none needs an IDE window.
+- **The same path.** Each tool calls `McpSessionTools.answer`, the code that answers the MCP tools: the same argument
+  checks ("start_session requires a 'prompt'…"), the same JSON answers, and the same `McpChats.Sessions`, which is the
+  chat's `AdeSessionTools.forChat`. So the card, the checks before and after it, the mode clamp (the Editora Agent's
+  Plan < Ask < Edit was already in `MODE_ORDER`), the four live children, the depth, the worktree cap, the framing of
+  messages and `list_sessions`'s note are S3's code, not a copy. A refusal is the tool's failure with the service's
+  words, which the model reads and the row shows as failed.
+- **No token in-process.** The plan had the agent find its chat the way the relay does. The token exists only to
+  name a chat across a process boundary; the Editora Agent runs inside Editora, so it is handed the chat's service
+  instead: `AgentCoordinator.Ops.sideSessions()` (null by default) is overridden by `AdeChatPlace`'s ops as
+  `owner.sessionTools(chatId)`, and `AgentSession.editoraAgentTransport` puts it in `AgentConfig.sideSessions`
+  (`withSideSessions`). The agent offers the tools only when that is set. Nothing is registered in `McpChats`, so no
+  other process can call them for the chat, and the chat needs neither the MCP server nor the `agentEditoraTools`
+  setting. The service checks its caller on every call (window open, chat live here, not archived), and the agent
+  ends with the chat's place, as the token did.
+- **Where they are offered.** ADE chats only. The IDE's AI Agent panel keeps `sideSessions()` null (D11), and so does
+  a place with no chat id; the tools are not in such a chat's request at all.
+- **Waiting and Stop.** A call runs on a virtual thread of its own; the turn's thread waits for it and looks at the
+  user's Stop every 100 ms (`SessionTools.STOP_POLL_MILLIS`), as `run_command` does. A Stop before the user's Start
+  interrupts the call, which withdraws its card and starts nothing (`AdeSessionTools.start`'s interrupt, as an MCP
+  client's cancel); the commit is a compare-and-set, so a Stop racing Start either cancels the start or is too late
+  for it, never both. The card's own 30-minute limit still applies.
+- **The note back.** Nothing new: when a side session's turn ends, `AdeSideSessions.mayWake` wakes an idle Editora
+  Agent parent exactly as it wakes a Claude Code CLI one, and the notes block arrives as that turn's prompt, which the
+  agent keeps in its history like any prompt.
+- **Left as it was.** Fork stays refused for it (D3: the Editora Agent has no `session/fork`), and `worktree: false`
+  runs the side session in the project folder itself.
+
+### Tests and cost (S4)
+
+- `AdeEditoraAgentSideSessionsFxTest` (the milestone's test: a real ADE window whose chats run the in-process Editora
+  Agent against a `FakeModelServer` that answers each chat by what it was sent):
+  - the model of an ADE chat is offered the three tools; its `start_session` puts up S3's card (title, options, no
+    side session before the answer, no relay token held); Start starts the child, an Editora Agent chat started by
+    the agent under the parent; the child runs its brief and ends; the idle parent is woken once, and its model's
+    request carries the report, framed as data, with the child's last message and the wake line;
+  - a Plan chat asking for an Edit child is refused with the clamp's words, never asked, and the user sees why; with
+    four live children the fifth is refused with its reason;
+  - the user's Stop while the card waits withdraws it, and nothing starts.
+  With `withSideSessions` taken out of `AgentSession`, all three fail.
+- `EditoraAgentSessionToolsTest` (the agent's loop over ACP, a fake `McpChats.Sessions`): a chat with no sessions is
+  offered none of the tools; `start_session`'s arguments reach the service as the MCP tool reads them (title
+  stripped, `fresh` by default), the commit is taken once, the answer is the MCP tool's JSON and the row's title
+  names the session; a refusal and a blank brief are failures in the MCP tool's words, the blank brief never reaching
+  the service; `send_to_session` and `list_sessions` go to the service; Stop while a start waits interrupts it and a
+  later commit is refused; the names and parameters are the MCP tools'.
+- `FakeModelServer.route` answers each request by its body, for several chats on one server.
+- **Coverage:** 69 of the 70 lines S4 adds or changes in `src/main/java` (98.6 %) from these two classes with
+  `McpChatsTest`, `AdeAgentSideSessionsFxTest` and `EditoraAgentTest`; the 70th, `AgentCoordinator.Ops.sideSessions`'s
+  default (the AI Agent panel's null), is covered by `AgentCoordinatorSessionFxTest`.
+- **Cost.** S4 touches no typing, rendering or startup path, and no class of it loads on an IDE-only start
+  (`AdeClassesNotLoadedTest`); `SessionTools` and `McpSessionTools` load only when an ADE chat's Editora Agent starts.
+  A chat with no side sessions (the AI Agent panel, and every chat before S4) runs the same code as before plus one
+  null check, so the "before" column is that path on this branch. Measured in-process (medians of 2,001 runs, three
+  rounds, the shared Linux machine under load):
+
+  | | Before | S4 (an ADE chat's Editora Agent) |
+  | --- | --- | --- |
+  | Agent made (its registry built) | 45.6–50.6 µs | 44.6–48.3 µs (noise: three more entries) |
+  | Tool definitions per model request, built | 11.9–15.1 µs | 13.3–16.6 µs (53 tools instead of 50) |
+  | Tool definitions per model request, sent | 19,193 bytes | 21,097 bytes (+9.9 %, about 480 tokens) |
+
+  The bytes are the real cost: every request of an ADE chat's Editora Agent carries the three definitions, which a
+  provider's prompt cache serves after the first request, as it does the rest of the tools. The descriptions were
+  shortened from the MCP tools' (+2,519 bytes, 13 %) to keep it under 10 %.
+
+## As built (fork)
+
+D3's Fork for the Claude Code CLI (ADE vs Claude Code Desktop gaps, G6).
+
+- **The agent.** `ClaudeCodeAgent` says `fork` in `agentCapabilities._meta.editora` (`AcpClient.forks()`).
+  `session/new` with `_meta.editora.forkFrom: <parent's agent session id>` starts the child's CLI with
+  `--resume <parent's CLI session> --fork-session --session-id <child>` in the child's own folder (its worktree); the
+  CLI (2.1.332, probed) writes the copy into that folder's project directory under the child's id. A parent whose
+  conversation waits on a rewind is copied at the rewind's point (`--resume-session-at`); one rewound to before its
+  first prompt has none, and the child starts fresh. The fork is kept (`_editora_fork` in the child's
+  `claude-cli-chats` file) until the child's first prompt is taken, so a restart before it copies again.
+- **The user.** New Side Session of a Claude Code parent (one with an agent session) shows **Start with this session's
+  conversation** (`AdeNewSessionDialog.Form.fork`, off by default; off and disabled when another agent is picked). On,
+  the request carries `forkFrom`; `AdeChatLifecycle.startIn` gives it to the child's `AgentSession.forkFrom` before its
+  first prompt, and the child's transcript says it started with the parent's conversation.
+- **The agent's tool.** `start_session` with `context: "fork"` from a Claude Code session (`AdeSessionTools.forkSource`)
+  forks the same way; from any other agent it is refused with the reason (`Why.FORK`), the user told in the caller's
+  transcript as before.
+- **Tests.** `ClaudeCodeAgentTurnsTest.aForkStartsTheChildCliAsACopyOfTheParentsSessionInItsOwnFolder` (argv) and
+  `aForkOfANotAnIdIsRefused`; `ClaudeCliTest.aRewindResumesAtAMessageAndAForkCopiesAnotherSession`;
+  `AdeNewSessionDialogLayoutFxTest` (the box); `AdeSessionToolsTest.aForkCopiesAClaudeCodeSessionsConversationOnly`;
+  `AdeAgentSideSessionsFxTest` (another agent refused, with the reason).
+
+## As built (G7): window tools and proposals
+
+Four more tools for an ADE chat's agent (docs/ade-ccd-gaps-2026-12-11.md, G7), next to the three above, by the same
+path: `McpChats.TOOLS` lists seven, `McpToolCatalog.windowTools` holds their schemas (offered only with a chat's
+token), `McpSessionTools` checks their arguments, and `AdeSessionTools.forChat` answers them on the FX thread. The
+Editora Agent gets them as `SessionTools` entries with the same names, parameters and required fields. Each tool's
+description says when to use it, and the instructions the ADE's agents get carry one line per tool
+(`McpToolCatalog.SESSION_INSTRUCTIONS`). An older host that implements none of them answers each with a refusal
+(`McpChats.NO_WINDOW`).
+
+### Window tools
+
+| Tool | Arguments | What it does |
+| --- | --- | --- |
+| `show_pane` | `pane` (`diff`, `plan`, `terminal`, `files`, `run`, `problems`, `pr`, `preview`), `path`, `line` (Files only) | Shows that side pane for the calling session; Files goes to the file and line. Refused while the user looks at another session (the panes are that session's). Never moves the keyboard: the pane's command runs and the focus goes back where it was, so a composer being typed in keeps it. A path outside the session's folder, or no such file, is refused |
+| `set_title` | `title` | Renames the calling session: one line, at most 80 characters. Refused when the user named it by hand (`SessionExtras.titleSetByUser`, set by Rename/F2); the transcript shows "Renamed to …" |
+| `propose_session` | `title`, `brief`, `worktree` (default true) | A proposal card in the transcript (below). Starts nothing |
+| `mark_chapter` | `title` | A chapter divider in the transcript (docs/ade-transcript.md, "Chapters") |
+
+None of them names another session, so none can act on one: each acts on the caller, which the token (or, for the
+Editora Agent, the chat's own service) fixes, and each checks its caller first (window open, chat live here, not
+archived).
+
+### Proposals
+
+`propose_session` keeps a `SessionExtras.Proposal` (id, title, brief, worktree, when) in the calling chat's record
+and puts a `TranscriptEvent.Proposal` in its transcript, which the log keeps. `AdeProposalCard` draws it as the side
+note's card: "Proposed: title", where it would work, the brief folded past 160 characters with a link to show it
+whole, and **Start** (accent) and **Dismiss**, each with an accessible name that says which proposal.
+
+- **Nothing starts until Start.** Start is New Side Session from that chat (`AdeProposals.request`: the parent's
+  project, agent, model and mode, a new worktree from its branch when the proposal asks for one), the brief as its
+  first prompt and the proposal's title, started by the user and shown (`AdeChatLifecycle.start(request, parent,
+  title)`). The same checks as New Side Session apply: a chat that may not have side sessions says why.
+- **Kept until answered.** A proposal stays in the record until started or dismissed, so a closed session's card
+  still offers Start. A card whose proposal is no longer open is drawn as one muted line ("…: started",
+  "…: dismissed", "…: no longer open").
+- **Limits.** At most three open per chat (`SessionExtras.MAX_PROPOSALS`): a fourth is refused with the reason, and
+  the cap is checked again as the record is written. A proposal expires after seven days
+  (`SessionExtras.PROPOSAL_DAYS`); the sidebar's listing drops it from the record (`AdeProposals.listed`).
+- **In the sidebar.** Each open proposal is a dim row under its chat (`AdeSessionList.Proposed`, "Proposed:
+  title", "Waiting for Start or Dismiss"), after its side sessions. Selecting it shows the chat at the card; its
+  context menu has Start and Dismiss.
+- **Stored.** `titleSetByUser`, `transcriptView` and `proposals` are optional fields of a chat in
+  `sessions/index.json`, written only when set, with no schema bump (as `autofix` was): an older build dropping them
+  only lets the agent retitle a chat named by hand, shows Normal, and forgets open proposals.
+
+### Tests and cost (G7)
+
+- `McpChatsTest`: the four tools are listed and answered with a chat's token and never without; their parameters;
+  bad arguments are refused before the chat; a chat's refusal (a title named by hand, the cap) is the tool's error;
+  a host with no window refuses all four.
+- `EditoraAgentSessionToolsTest`: the Editora Agent's window tools take the MCP tools' parameters and required
+  fields and answer from the same service, refusals included.
+- `AdeProposalsTest`: a proposal is kept and starts nothing until Start, which starts the side session with the brief
+  and title; a second Start starts nothing; three open at most, an expired one makes room and never starts; Dismiss;
+  an archived chat's cards are closed; `show_pane`'s pane names and its confinement of a file to the session's
+  folder.
+- `AdeWindowToolsFxTest`: a real ADE window: `set_title` renames and says so, and a name set by hand stays;
+  `show_pane` shows the pane and leaves the keyboard in the composer, and is refused for a session not on screen;
+  `mark_chapter` adds the divider and the header's Chapters list; `propose_session` adds the card and the sidebar's
+  Proposed row, and Start starts the side session.
+- `SessionExtrasTest`: the extras round-trip through the index and are left out when unset; chapters and proposals
+  in the log, redacted.
+
+## As built (linked side sessions)
+
+The parent shows each side session where it started, with its state now (2026-12-12). Claude Code Desktop puts a card
+in the parent's transcript when a session starts another and keeps its state current there; before this, an ADE
+parent heard of a side session only when its turn ended or it waited on you (the note), so a side session that was
+still working showed only in the sidebar.
+
+- **The event.** `TranscriptEvent.SideStarted(childId, title, at)`, added by `AdeSideSessions.started` from
+  `AdeChatLifecycle.startIn` whenever a chat starts with a parent: New Side Session and the agent's `start_session`
+  (S3, S4) alike. It goes to the parent's live transcript, or to its log when the parent's agent is not running here.
+  It is not a note: not in `unheard`, never sent to the agent, no unread mark, no wake.
+- **In the log.** One line, `{"type":"sideStarted","child":…,"title":…,"at":…}`, the title redacted as every line
+  is. No state: the state is the catalog's, so a log read later never shows a stale one. A line with no chat is
+  dropped. An older build reads the line as an unknown type and skips it.
+- **The card.** `AdeSideLinkCard`: the ⑂ glyph, "Side session · title", the state, the branch, **Open** and **Open
+  Beside** (the note card's `Actions`, which gained `record(childId)`). States: working, needs you, done, failed, idle
+  (the catalog's status), archived, deleted, each led by its own glyph (ACC-05) and with its own style class. Needs
+  you is amber and failed red, as in the sidebar; working takes the accent; the rest are muted. A deleted side session's
+  buttons are disabled. A transcript with no window behind it (a past chat's log) says only that it started, with
+  no state and no buttons.
+- **Live.** `AdeTranscript.sideLinks` keeps the cards; `AdeSessions.listed`, run on every catalog listing, calls
+  `sideSessionsChanged` on the transcript of each side of the split view, which redraws each built card from the
+  record now. A card not built (scrolled far off) reads the record when it is built, and a parent shown later reads
+  it when its transcript is built. Copy and the accessible text say the state shown.
+- **The IDE's AI Agent panel** shows the event as one line, "Side session “…” started".
+
+### Tests and cost (linked side sessions)
+
+- `AdeSideLinkCardFxTest`: each state has its own words, glyph and class; a card follows the record through working,
+  needs you and deleted (its buttons disabled), and Open and Open Beside name the child; in a transcript the event
+  places one card that `sideSessionsChanged` redraws, and a transcript with no window shows no state and no buttons.
+- `TranscriptLogTest.aSideSessionStartedKeepsItsCardButNotItsState`: the line round-trips without a state, a line
+  without a chat is dropped, and the title is redacted.
+- `AdeSideSessionsFxTest` (the real window): New Side Session puts one card in the parent, and back on the parent
+  the card says the child is done. `AdeAgentSideSessionsFxTest`: the agent's `start_session` puts the card in the
+  shown parent, which turns to done while it is shown, from the catalog listing alone.
+- **Cost.** Per catalog listing, one record lookup per built card in the two shown transcripts, and nothing redrawn
+  when the state and branch are as shown; a chat with no side sessions loops over an empty list. Nothing on the
+  typing, rendering or startup path, and no class of it loads on an IDE-only start.
 
 ## Risks
 

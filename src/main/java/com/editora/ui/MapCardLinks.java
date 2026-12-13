@@ -31,7 +31,7 @@ import javafx.scene.layout.Region;
 import javafx.scene.paint.Color;
 import javafx.util.Duration;
 
-import com.editora.config.PathDisplay;
+import com.editora.base.PathDisplay;
 import com.editora.config.ProjectMapState;
 import com.editora.dap.DapModels;
 import com.editora.lsp.LspManager;

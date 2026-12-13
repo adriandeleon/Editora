@@ -178,7 +178,7 @@ class AdePlanActionsFxTest {
         FxTestSupport.runOnFx(() -> {
             AdeTurnCards box = box(sessions);
             assertNull(box.waiting(), "no plan waits on a failed turn");
-            assertTrue(box.wrapUpText().contains(tr("ade.box.failed")), box.wrapUpText());
+            assertTrue(box.recapText().contains(tr("ade.box.failed")), box.recapText());
             assertNull(session.modeId());
 
             boolean[] ran = {false};
@@ -289,6 +289,7 @@ class AdePlanActionsFxTest {
         awaitState(sessions, AdeTurnCards.State.PLAN);
         FxTestSupport.runOnFx(() -> {
             AdeController ade = fx.ade();
+            ade.registry().run("tool.adePlan"); // the side pane starts closed (P7); a closed one is not in the cycle
             AdeTurnCards cards = sessions.view().turnCards();
             Region box = cards.taskCard();
             sessions.list().focusList();

@@ -14,7 +14,6 @@ import com.editora.ade.AdeController;
 import com.editora.agent.AcpAgentRegistry;
 import com.editora.agent.FakeAcpAgent;
 import com.editora.github.PrDraft;
-import com.editora.session.SessionCatalog;
 import com.editora.session.SessionRecord;
 import com.editora.session.TranscriptEvent;
 import com.editora.testkit.Await;
@@ -114,9 +113,7 @@ class AdePrSessionsFxTest {
     }
 
     private static SessionRecord recordOf(AdeSessions sessions, String id) {
-        SessionCatalog catalog = sessions.catalog();
-        assertNotNull(catalog);
-        return catalog.find(id).orElseThrow();
+        return ListedChats.recordOf(sessions, id);
     }
 
     private static void awaitDone(AdeSessions sessions, String id) throws InterruptedException {
@@ -220,7 +217,7 @@ class AdePrSessionsFxTest {
     }
 
     /**
-     * The sidebar row's pull request icon (docs/ade-sessions.md, "The row's indicators") shows what the window's watch
+     * The sidebar row's pull request icon (docs/ade-sessions.md, "The sidebar's rows") shows what the window's watch
      * read, with no read of its own; a click on it shows the PR pane. A state change reaches the row.
      */
     @Test
@@ -283,6 +280,33 @@ class AdePrSessionsFxTest {
         FxTestSupport.runOnFx(() -> sessions.archiveOnMerge(recordOf(sessions, id)));
         landed(sessions, id, "after the second merge");
         assertFalse(recordOf(sessions, id).archived(), "an Undo keeps it out");
+    }
+
+    /** G14: with Archive when the pull request merges off, a merged pull request leaves its session where it is. */
+    @Test
+    void withArchiveOnMergeOffAMergedPullRequestKeepsItsSessionAndSaysSoOnce() throws Exception {
+        AdeSessions sessions = openAde();
+        FxTestSupport.runOnFx(() -> fx.shared.getSettings().setAdeArchiveOnMerge(false));
+        String id = startChat(sessions, "hello #echo");
+        awaitDone(sessions, id);
+        host.status = FakePrHost.open(12);
+        FxTestSupport.runOnFx(() -> sessions.update(id, r -> r.withPullRequest(12, "github")));
+        Await.until(() -> onFx(() -> sessions.prBanner().isVisible()), "the open pull request is shown");
+
+        host.status = FakePrHost.withState(12, "MERGED");
+        FxTestSupport.runOnFx(sessions.prWatch::refresh);
+        String said = tr("ade.pr.mergedKept", AdeSessionList.titleOf(recordOf(sessions, id)), "#12");
+        Await.until(() -> onFx(() -> said.equals(fx.ade().echoText())), "the echo says it merged");
+        landed(sessions, id, "after the merge was seen");
+        assertFalse(recordOf(sessions, id).archived(), "kept");
+        FxTestSupport.runOnFx(() -> {
+            assertEquals(id, sessions.shownId(), "still shown");
+            fx.ade().registry().run(AdeSessions.CHOOSE_PLACE); // says something else: after the first prompt
+            assertEquals(tr("ade.place.onlyFirst"), fx.ade().echoText());
+            sessions.archiveOnMerge(recordOf(sessions, id));
+            assertEquals(tr("ade.place.onlyFirst"), fx.ade().echoText(), "said once");
+        });
+        assertEquals(0, questions.get());
     }
 
     @Test

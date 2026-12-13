@@ -10,8 +10,8 @@ import java.time.format.FormatStyle;
 import java.util.List;
 import java.util.Locale;
 
-import com.editora.config.HistoryRevision;
 import com.editora.history.HistoryQueries;
+import com.editora.history.HistoryRevision;
 import org.jspecify.annotations.Nullable;
 
 /**

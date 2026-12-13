@@ -17,9 +17,9 @@ import javafx.stage.Window;
 
 import com.editora.command.CommandRegistry;
 import com.editora.config.HttpResponseHistory;
-import com.editora.config.PathKeys;
 import com.editora.config.Settings;
 import com.editora.editor.EditorBuffer;
+import com.editora.io.PathKeys;
 import com.editora.testkit.Await;
 import com.sun.net.httpserver.HttpServer;
 import org.junit.jupiter.api.AfterEach;

@@ -3,6 +3,7 @@ package com.editora.ui;
 import java.nio.file.Path;
 import java.util.Objects;
 import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.function.Consumer;
 
 import javafx.application.Platform;
 import javafx.geometry.Pos;
@@ -49,6 +50,9 @@ abstract class AdeFolderPane implements AdePane {
     Path folder;
 
     private final AtomicBoolean refreshQueued = new AtomicBoolean();
+
+    /** Where Ask the Agent puts the prompt it drafts (W24): the shown session's composer, set by the panes. */
+    Consumer<String> ask = AdeAskAgent.NOWHERE;
 
     AdeFolderPane(AdePaneHost host, String openTip) {
         this.host = host;
@@ -112,6 +116,11 @@ abstract class AdeFolderPane implements AdePane {
     /** Opens the selected row in the IDE (Enter). */
     void openSelected() {
         openInIde();
+    }
+
+    /** Sets where Ask the Agent puts its prompt (W24). */
+    final void setAsk(Consumer<String> draft) {
+        this.ask = draft;
     }
 
     /** Copies the selected row; false when nothing was copied. */

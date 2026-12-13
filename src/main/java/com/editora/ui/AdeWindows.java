@@ -10,8 +10,8 @@ import javafx.stage.Stage;
 import javafx.util.Duration;
 
 import com.editora.command.KeymapManager;
-import com.editora.config.PathKeys;
 import com.editora.config.SharedConfig;
+import com.editora.io.PathKeys;
 import com.editora.perf.AfterFirstPaint;
 import com.editora.session.SessionCatalog;
 import com.editora.session.SessionCatalogs;
@@ -230,6 +230,11 @@ final class AdeWindows {
         }
 
         @Override
+        public void settingChanged() {
+            windows.settingChangedFromAde();
+        }
+
+        @Override
         public void shown(AdeWindow ade) {
             if (AfterFirstPaint.held()) {
                 // An ADE-only launch has no IDE content to paint: let the held probes go once the ADE is up.
@@ -248,6 +253,26 @@ final class AdeWindows {
             sessions.setWindow(ade.stage());
             sessions.setOverlay(ade.overlay());
             return sessions;
+        }
+
+        @Override
+        public void openUrl(String url) {
+            windows.openUrlFromAde(url);
+        }
+
+        @Override
+        public void reportProblem(javafx.stage.Window owner) {
+            windows.reportProblemFromAde(owner);
+        }
+
+        @Override
+        public boolean showAdeSettings(javafx.stage.Window owner) {
+            return windows.showAdeSettingsFromAde();
+        }
+
+        @Override
+        public void showAdeSettingsInIde() {
+            windows.showAdeSettingsInIde();
         }
 
         @Override

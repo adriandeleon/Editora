@@ -25,7 +25,6 @@ import java.util.logging.Logger;
 
 import javafx.application.Platform;
 
-import com.editora.config.HistoryRevision;
 import com.editora.history.HistoryRetention.RetentionPolicy;
 import org.jspecify.annotations.Nullable;
 

@@ -12,6 +12,7 @@ import java.util.function.LongConsumer;
 
 import com.editora.process.ExitWatch;
 import com.editora.process.LauncherProcess;
+import com.editora.process.PidMarkStream;
 import com.editora.process.ProcessKind;
 import com.editora.process.ProcessLabel;
 import com.editora.process.ProcessRegistry;

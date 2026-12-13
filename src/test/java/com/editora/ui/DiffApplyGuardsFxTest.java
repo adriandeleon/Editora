@@ -29,7 +29,6 @@ import javafx.scene.input.MouseButton;
 import javafx.scene.input.MouseEvent;
 import javafx.stage.Stage;
 
-import com.editora.config.HistoryRevision;
 import com.editora.diff.ConflictParser;
 import com.editora.diff.DiffEngine;
 import com.editora.diff.DiffModels;
@@ -38,6 +37,7 @@ import com.editora.diff.DiffService;
 import com.editora.editor.EditorBuffer;
 import com.editora.git.GitService;
 import com.editora.git.GitStatus;
+import com.editora.history.HistoryRevision;
 import org.fxmisc.richtext.CodeArea;
 import org.junit.jupiter.api.Assumptions;
 import org.junit.jupiter.api.BeforeAll;

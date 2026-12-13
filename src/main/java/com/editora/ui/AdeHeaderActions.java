@@ -14,7 +14,7 @@ import org.jspecify.annotations.Nullable;
 import static com.editora.i18n.Messages.tr;
 
 /**
- * The session header's commands on the chat the focused side shows: Review, Open in IDE, the ways back (merge,
+ * The session header's commands on the chat the focused side shows: Review, Open in IDE, Commit, the ways back (merge,
  * cherry-pick, push) and Hand off, with why each cannot act now (docs/ade-worktrees.md). The flows run off the FX
  * thread in {@link AdeWaysBackFlow}; moving a chat to its new folder, the catalog and the echo area go through the
  * {@link Host}. FX thread.
@@ -140,16 +140,35 @@ final class AdeHeaderActions {
      */
     @Nullable
     String reason(String command) {
-        return switch (command) {
-            case AdeSessions.SESSION_REVIEW,
-                    AdeSessions.SESSION_OPEN_IN_IDE,
-                    AdeSessions.MERGE,
-                    AdeSessions.CHERRY_PICK,
-                    AdeSessions.PUSH,
-                    AdeSessions.HAND_OFF_TO_WORKTREE,
-                    AdeSessions.HAND_OFF_TO_PROJECT -> whyNot(command);
-            default -> null;
-        };
+        return COMMANDS.contains(command) ? whyNot(command) : null;
+    }
+
+    /** The header's commands, whose reasons {@link #reason} gives. */
+    static final java.util.Set<String> COMMANDS = java.util.Set.of(
+            AdeSessions.SESSION_REVIEW,
+            AdeSessions.SESSION_OPEN_IN_IDE,
+            AdeSessions.COMMIT,
+            AdeSessions.MERGE,
+            AdeSessions.CHERRY_PICK,
+            AdeSessions.PUSH,
+            AdeSessions.HAND_OFF_TO_WORKTREE,
+            AdeSessions.HAND_OFF_TO_PROJECT);
+
+    /**
+     * {@link #reason} for chat {@code id} whether or not the focused side shows it: a recap button's chat, which may be
+     * the other side's in the split view. FX thread.
+     */
+    @Nullable
+    String reasonFor(String command, String id) {
+        if (!COMMANDS.contains(command)) {
+            return null;
+        }
+        AdeChat chat = chats.get(id);
+        SessionRecord r = chat == null ? null : host.record(id).orElse(null);
+        if (chat == null || r == null) {
+            return tr("ade.session.noneOpen");
+        }
+        return whyNot(command, chat, r);
     }
 
     private @Nullable String whyNot(String command) {
@@ -161,8 +180,19 @@ final class AdeHeaderActions {
         if (chat == null || r == null) {
             return tr("ade.session.noneOpen");
         }
+        return whyNot(command, chat, r);
+    }
+
+    private @Nullable String whyNot(String command, AdeChat chat, SessionRecord r) {
         if (command.equals(AdeSessions.SESSION_REVIEW) || command.equals(AdeSessions.SESSION_OPEN_IN_IDE)) {
             return null;
+        }
+        if (command.equals(AdeSessions.COMMIT)) {
+            // A worktree session or one in its project folder alike; never while its turn still writes files.
+            if (chat.transcript().busy()) {
+                return tr("ade.back.turnRunning");
+            }
+            return waysBack.busy() ? tr("ade.back.underWay") : null;
         }
         boolean inTree = AdeSessionHeader.inWorktree(r);
         boolean handOff =
@@ -228,6 +258,56 @@ final class AdeHeaderActions {
                 // Asked again once the question is answered: a turn may have started while it was open (W1).
                 () -> chat.transcript().busy() ? tr("ade.back.turnRunning") : null,
                 went -> wentBack(r, went),
+                () -> {
+                    if (chat.id.equals(goingBack)) {
+                        goingBack = null;
+                    }
+                });
+    }
+
+    /**
+     * Commit…: what is uncommitted in the folder the shown session works in (its worktree, or its project folder),
+     * committed on its branch after asking, with the files ticked and a message drafted from its title and its last
+     * turn. Refused while its turn runs; never pushes. Afterwards the header's counts and the Diff pane read again.
+     */
+    void commit() {
+        commit(null);
+    }
+
+    /**
+     * Commit… with {@code message} as the dialog's message (review mode's, P8), or the draft from the session's title
+     * and the agent's last answer (null). The same refusals and the same dialog as the header's Commit.
+     */
+    void commit(@Nullable String message) {
+        String why = whyNot(AdeSessions.COMMIT);
+        if (why != null) {
+            host.echo().say(why);
+            return;
+        }
+        AdeChat chat = java.util.Objects.requireNonNull(chats.get(sides.focused.shownId));
+        SessionRecord r = host.record(chat.id).orElseThrow();
+        Path folder = chat.context(r).folder();
+        if (folder == null) {
+            host.echo().say(tr("ade.header.noFolder"));
+            return;
+        }
+        String reply = chat.transcript().lastReply();
+        goingBack = chat.id; // a prompt sent meanwhile waits, as during a way back (W1)
+        waysBack.commit(
+                folder,
+                message != null
+                        ? message
+                        : AdeCommit.draft(
+                                AdeSessionList.titleOf(r), reply != null && !reply.isBlank() ? reply : r.lastRecap()),
+                owner.unsavedUnder(folder),
+                () -> chat.transcript().busy() ? tr("ade.back.turnRunning") : null,
+                done -> {
+                    AdeSessionHeader at = host.headerOf(r.id()); // either side of the split view
+                    if (at != null) {
+                        at.refresh();
+                    }
+                    panes.branchChanged(r.id());
+                },
                 () -> {
                     if (chat.id.equals(goingBack)) {
                         goingBack = null;

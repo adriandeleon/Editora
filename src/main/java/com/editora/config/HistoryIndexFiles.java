@@ -24,6 +24,7 @@ import java.util.logging.Logger;
 import com.editora.config.migration.ConfigMigrations;
 import com.editora.config.migration.ConfigSchema;
 import com.editora.config.migration.NewerThanSupportedException;
+import com.editora.history.HistoryRevision;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.node.ObjectNode;

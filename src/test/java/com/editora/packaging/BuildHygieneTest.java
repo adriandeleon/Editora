@@ -290,4 +290,32 @@ class BuildHygieneTest {
                 wrong.isEmpty(),
                 "docs/testing.md → Coverage quotes a floor that pom.xml does not enforce, or omits one: " + wrong);
     }
+
+    /**
+     * JaCoCo leaves out only code Linux cannot run: Windows-only native calls (FFM). Excluding WindowsPipeNative was the
+     * fix when #2317's kernel32 launcher put {@code com.editora.browser} under its floor on every PR (CI measures on
+     * Linux); an exclusion of anything else would hide coverage the floors are there to keep.
+     */
+    @Test
+    void jacocoLeavesOutOnlyWindowsNativeCode() throws IOException {
+        List<String> excluded = new ArrayList<>();
+        NodeList plugins = pom.getElementsByTagName("plugin");
+        for (int i = 0; i < plugins.getLength(); i++) {
+            Element plugin = (Element) plugins.item(i);
+            if (!"jacoco-maven-plugin".equals(text(plugin, "artifactId"))) { // a direct child: the plugin's own
+                continue;
+            }
+            NodeList ex = plugin.getElementsByTagName("exclude");
+            for (int j = 0; j < ex.getLength(); j++) {
+                excluded.add(ex.item(j).getTextContent().strip());
+            }
+        }
+        assertEquals(List.of("com/editora/browser/WindowsPipeNative*"), excluded, "a new exclusion needs a reason");
+        for (String pattern : excluded) {
+            Path source = REPO.resolve("src/main/java").resolve(pattern.replace("*", "") + ".java");
+            String code = Files.readString(source);
+            assertTrue(code.contains("Linker.nativeLinker()"), pattern + " calls native code");
+            assertTrue(code.contains("SymbolLookup.libraryLookup(\"kernel32\""), pattern + " is Windows-only");
+        }
+    }
 }

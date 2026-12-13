@@ -2,6 +2,8 @@ package com.editora.ui;
 
 import java.util.List;
 
+import javafx.scene.input.KeyCode;
+
 import com.editora.agent.AcpJson;
 import com.editora.session.TranscriptEvent;
 import com.editora.session.TranscriptModel;
@@ -11,6 +13,8 @@ import org.junit.jupiter.api.Test;
 
 import static com.editora.i18n.Messages.tr;
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
  * The Plan pane mirrors the plan card (ADE full review 2026-12-10, B5): the plan that waits, then the approved one
@@ -106,6 +110,65 @@ class AdePlanPaneFxTest {
             assertEquals("Use JUnit 5", pane.commentArea().getText(), "back: the comment is still there");
             pane.follow(two);
             assertEquals("", pane.commentArea().getText(), "a blank comment is not kept");
+        });
+    }
+
+    private static void key(javafx.scene.Node target, KeyCode code, boolean shift) {
+        javafx.event.Event.fireEvent(
+                target,
+                new javafx.scene.input.KeyEvent(
+                        javafx.scene.input.KeyEvent.KEY_PRESSED, "", "", code, shift, false, false, false));
+    }
+
+    /**
+     * ADE UI/UX review 2026-12-11, V9: with no plan the pane is its sentence alone, no empty list and no comment
+     * field; a task list brings both, and the sentence goes.
+     */
+    @Test
+    void withNothingToShowThePaneIsItsSentenceAlone() throws Exception {
+        FxTestSupport.runOnFx(() -> {
+            TranscriptModel model = new TranscriptModel();
+            AdePlanPane pane = new AdePlanPane();
+            assertFalse(pane.commentBox().isVisible() || pane.commentBox().isManaged(), "no session: no comment field");
+            pane.follow(model);
+            assertFalse(pane.list().isVisible() || pane.list().isManaged(), "no tasks: no empty list");
+            assertFalse(pane.commentBox().isVisible(), "nothing to comment on");
+            assertTrue(pane.placeholder().isVisible());
+            assertTrue(pane.placeholder().isFocusTraversable(), "the sentence takes the focus the list would");
+
+            model.add(new TranscriptEvent.UserPrompt("Fix it", null, false));
+            model.add(new TranscriptEvent.Plan(plan("in_progress", "pending", "pending")));
+            assertTrue(pane.list().isVisible() && pane.list().isManaged());
+            assertTrue(pane.commentBox().isVisible());
+            assertFalse(pane.placeholder().isVisible(), "the list says it now");
+
+            model.clear();
+            assertFalse(pane.list().isVisible());
+            assertFalse(pane.commentBox().isVisible());
+        });
+    }
+
+    /** C24: Enter in the comment field sends it, as the composer's Enter does; Shift+Enter starts a new line. */
+    @Test
+    void enterSendsTheCommentAndShiftEnterStartsANewLine() throws Exception {
+        FxTestSupport.runOnFx(() -> {
+            List<String> sent = new java.util.ArrayList<>();
+            TranscriptModel model = new TranscriptModel();
+            AdePlanPane pane = new AdePlanPane(sent::add);
+            pane.follow(model);
+            model.add(new TranscriptEvent.UserPrompt("Fix it", null, false));
+            model.add(new TranscriptEvent.Plan(plan("in_progress", "pending", "pending")));
+            pane.commentArea().setText("Use JUnit 5");
+            pane.commentArea().positionCaret(pane.commentArea().getLength());
+            key(pane.commentArea(), KeyCode.ENTER, true);
+            assertEquals("Use JUnit 5\n", pane.commentArea().getText(), "Shift+Enter: a new line, nothing sent");
+            assertTrue(sent.isEmpty());
+            pane.commentArea().appendText("please");
+            key(pane.commentArea(), KeyCode.ENTER, false);
+            assertEquals(List.of(AdePlanPane.commentPrompt(null, "Use JUnit 5\nplease")), sent, "Enter sends it");
+            assertEquals("", pane.commentArea().getText());
+            key(pane.commentArea(), KeyCode.ENTER, false);
+            assertEquals(1, sent.size(), "an empty field sends nothing");
         });
     }
 }

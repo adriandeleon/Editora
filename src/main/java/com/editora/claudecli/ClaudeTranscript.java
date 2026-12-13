@@ -41,7 +41,45 @@ public final class ClaudeTranscript {
     /** A chat's file stops growing here: what comes after is not shown again. */
     static final long MAX_BYTES = 8L * 1024 * 1024;
 
-    /** The updates that are the transcript; the rest (usage, modes, commands) is the chat's state now. */
+    /**
+     * Not an ACP update: the effort level the chat was put in ({@code effort}, or {@code default}), kept so that a
+     * reopened chat starts in it again. Never shown; the last one read wins ({@link #effortOf}).
+     */
+    static final String EFFORT_UPDATE = "_editora_effort";
+
+    /**
+     * An Editora update the client is sent and shown nothing for: {@code messageId}, the uuid of a message of the CLI's
+     * session (an assistant message, a tool's result), in the order they came. The ADE keeps them with its transcript,
+     * and Rewind to here names the last one before a prompt as where the conversation resumes
+     * ({@code --resume-session-at}; docs/ade-sessions.md, "Rewinding the conversation").
+     */
+    public static final String MESSAGE_UPDATE = "_editora_message";
+
+    /**
+     * Not an ACP update: the conversation was rewound. {@code prompt}: the uuid of the first prompt it left out (what
+     * was shown from that prompt on is not shown again); {@code resumeAt}: the message the CLI resumes at, until a
+     * prompt is sent; {@code cliSession}: a new CLI session the chat runs in from here (a rewind to before its first
+     * prompt), started as a copy of {@code forkFrom} when set. Never shown.
+     */
+    static final String REWIND_UPDATE = "_editora_rewind";
+
+    /**
+     * Not an ACP update: the chat started as a copy of CLI session {@code from} (its parent's conversation, at
+     * {@code resumeAt} when set), which the CLI makes as the chat's first prompt is sent. Never shown.
+     */
+    static final String FORK_UPDATE = "_editora_fork";
+
+    /** The field of a kept or sent update with Editora's own facts about it ({@code messageId}, {@code duringTurn}). */
+    public static final String META = "_meta";
+
+    /** The key of Editora's facts under {@link #META}. */
+    public static final String EDITORA = "editora";
+
+    /**
+     * The updates that are the transcript, the chat's {@link #EFFORT_UPDATE}s, and the conversation's own marks
+     * ({@link #MESSAGE_UPDATE}, {@link #REWIND_UPDATE}, {@link #FORK_UPDATE}); the rest (usage, modes, commands) is
+     * the chat's state now.
+     */
     static final Set<String> KEPT = Set.of(
             "user_message_chunk",
             "agent_message_chunk",
@@ -49,7 +87,149 @@ public final class ClaudeTranscript {
             "tool_call",
             "tool_call_update",
             "plan",
-            "subagent_update");
+            "subagent_update",
+            EFFORT_UPDATE,
+            MESSAGE_UPDATE,
+            REWIND_UPDATE,
+            FORK_UPDATE);
+
+    /** The kept updates that are the chat's own facts, never shown. */
+    private static final Set<String> NOT_SHOWN = Set.of(EFFORT_UPDATE, REWIND_UPDATE, FORK_UPDATE);
+
+    /** Where a chat's CLI conversation was copied from: CLI session {@code from}, at message {@code at} (null: all). */
+    record Fork(String from, @Nullable String at) {}
+
+    /**
+     * How a reopened chat's CLI starts again, read from what was kept: the CLI session it runs in ({@code cliSession},
+     * its own id unless a rewind started a new one), whether the CLI keeps that session already ({@code kept}: a
+     * prompt was sent in it), the message to resume at while a rewind waits for its next prompt ({@code resumeAt}),
+     * the session to copy while a fork waits for its first prompt ({@code forkFrom}), and the fork it started as
+     * ({@code origin}, null when it did not).
+     */
+    record Resume(
+            String cliSession,
+            boolean kept,
+            @Nullable String resumeAt,
+            @Nullable String forkFrom,
+            @Nullable Fork origin) {}
+
+    /** How chat {@code id}'s CLI starts again after {@code kept} (oldest first). Pure. */
+    static Resume resumeOf(String id, List<ObjectNode> kept) {
+        String cli = id;
+        boolean prompted = true; // a chat with nothing kept (pruned, or from before this file) is the CLI's already
+        String resumeAt = null;
+        String forkFrom = null;
+        Fork origin = null;
+        for (ObjectNode u : kept) {
+            switch (u.path("sessionUpdate").asText()) {
+                case FORK_UPDATE -> {
+                    String from = textOrNull(u, "from");
+                    if (from != null) {
+                        origin = new Fork(from, textOrNull(u, "resumeAt"));
+                        forkFrom = from;
+                        resumeAt = origin.at();
+                        prompted = false;
+                    }
+                }
+                case REWIND_UPDATE -> {
+                    String session = textOrNull(u, "cliSession");
+                    if (session != null) {
+                        cli = session;
+                        prompted = false;
+                        forkFrom = textOrNull(u, "forkFrom");
+                    }
+                    resumeAt = textOrNull(u, "resumeAt");
+                }
+                case "user_message_chunk" -> {
+                    if (!u.has(SESSION_FIELD)) {
+                        prompted = true; // sent in the CLI session: kept there, past any resume point or copy
+                        resumeAt = null;
+                        forkFrom = null;
+                    }
+                }
+                default -> {}
+            }
+        }
+        return new Resume(cli, prompted, resumeAt, forkFrom, origin);
+    }
+
+    /**
+     * What a reopened chat shows again of {@code kept} (oldest first): each update the client is sent, less the chat's
+     * own facts, and less what a rewind of the conversation left out (from the rewound prompt to the rewind). Pure.
+     */
+    static List<ObjectNode> shown(List<ObjectNode> kept) {
+        List<ObjectNode> out = new ArrayList<>();
+        for (ObjectNode u : kept) {
+            String kind = u.path("sessionUpdate").asText();
+            if (kind.equals(REWIND_UPDATE)) {
+                String prompt = textOrNull(u, "prompt");
+                for (int i = out.size() - 1; prompt != null && i >= 0; i--) {
+                    if (prompt.equals(messageIdOf(out.get(i)))) {
+                        out.subList(i, out.size()).clear();
+                        break;
+                    }
+                }
+            } else if (!NOT_SHOWN.contains(kind)) {
+                out.add(u);
+            }
+        }
+        return out;
+    }
+
+    /** The uuid Editora gave the prompt a kept {@code user_message_chunk} shows, or null. */
+    static @Nullable String messageIdOf(ObjectNode update) {
+        if (!"user_message_chunk".equals(update.path("sessionUpdate").asText())) {
+            return null;
+        }
+        return textOrNull(update.path(META).path(EDITORA), "messageId");
+    }
+
+    private static @Nullable String textOrNull(JsonNode n, String field) {
+        JsonNode v = n.get(field);
+        return v == null || !v.isTextual() || v.asText().isBlank() ? null : v.asText();
+    }
+
+    /**
+     * The effort level the last {@link #EFFORT_UPDATE} of {@code kept} put the chat in: a level, or null for the CLI's
+     * own default, or when none was kept.
+     */
+    static @Nullable String effortOf(List<ObjectNode> kept) {
+        String effort = null;
+        for (ObjectNode u : kept) {
+            if (EFFORT_UPDATE.equals(u.path("sessionUpdate").asText())) {
+                String level = u.path("effort").asText("");
+                effort = ClaudeCli.EFFORTS.contains(level) ? level : null;
+            }
+        }
+        return effort;
+    }
+
+    /**
+     * {@code update} without the pictures of its tool result (a screenshot's base64): this file keeps what is shown
+     * again in words, within {@link #MAX_BYTES}; an ADE session's log keeps the pictures by reference
+     * (docs/ade-transcript.md, "Images"). {@code update} itself when it has none. Pure.
+     */
+    static ObjectNode withoutImages(ObjectNode update) {
+        JsonNode content = update.path("content");
+        if (!content.isArray()) {
+            return update;
+        }
+        boolean any = false;
+        for (JsonNode block : content) {
+            any |= "image".equals(block.path("content").path("type").asText());
+        }
+        if (!any) {
+            return update;
+        }
+        ObjectNode copy = update.deepCopy();
+        com.fasterxml.jackson.databind.node.ArrayNode kept = copy.putArray("content");
+        for (JsonNode block : content) {
+            if (!"image".equals(block.path("content").path("type").asText())) {
+                kept.add(block);
+            }
+        }
+        return copy;
+    }
 
     /** The field that marks a kept update as a subagent's: its child session's id. Not part of ACP's update. */
     public static final String SESSION_FIELD = "_editoraSession";
@@ -149,6 +329,7 @@ public final class ClaudeTranscript {
                 return;
             }
             if (CHUNKS.contains(kind)
+                    && !update.has(META) // a prompt with its uuid: kept whole, its facts with it
                     && update.path("content").path("type").asText().equals("text")) {
                 if (!kind.equals(pendingKind) || !java.util.Objects.equals(session, pendingSession)) {
                     flush();
@@ -159,7 +340,7 @@ public final class ClaudeTranscript {
                 return;
             }
             flush();
-            append(marked(update, session));
+            append(marked(withoutImages(update), session));
         }
 
         private ObjectNode marked(ObjectNode update, @Nullable String session) {

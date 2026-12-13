@@ -14,6 +14,7 @@ import com.editora.build.BuildTool;
 import com.editora.command.Command;
 import com.editora.command.CommandRegistry;
 import com.editora.config.Settings;
+import com.editora.config.UrlCredentials;
 import com.editora.dap.BrowserLaunch;
 import com.editora.dap.PythonTemplates;
 import com.editora.editor.spell.SpellDictionaries;
@@ -638,7 +639,7 @@ final class SettingCommands {
                         key("settings.sync.repo"),
                         Settings::getSyncRepoUrl,
                         Settings::setSyncRepoUrl,
-                        v -> SyncEngine.hasCredentials(v.strip()) ? tr("settings.sync.repo.credentials") : null),
+                        v -> UrlCredentials.hasCredentials(v.strip()) ? tr("settings.sync.repo.credentials") : null),
                 text(
                         key("settings.sync.branch"),
                         Settings::getSyncBranch,
@@ -659,8 +660,12 @@ final class SettingCommands {
                 flag("settings.sync.keybindings", Settings::isSyncKeybindings, Settings::setSyncKeybindings));
     }
 
-    /** The ADE window's sessions: when each kind of notice is posted, and auto-advance (docs/ade-sessions.md). */
-    private static List<Item> ade() {
+    /**
+     * The ADE window's sessions: when each kind of notice is posted, auto-advance, keep-awake, the branch prefix of a
+     * new worktree and archive on merge (docs/ade-sessions.md).
+     * The ADE's own palette changes them too ({@code ade.changeSetting} in AdeSwitches; ADE UI/UX review, W4).
+     */
+    static List<Item> ade() {
         return List.of(
                 choice(
                         key("settings.adeNotifyNeedsYou"),
@@ -680,7 +685,81 @@ final class SettingCommands {
                         "settings.adeNotifyFailed.",
                         Settings::getAdeNotifyFailed,
                         Settings::setAdeNotifyFailed),
-                flag("settings.adeAutoAdvance", Settings::isAdeAutoAdvance, Settings::setAdeAutoAdvance));
+                flag("settings.adeAutoAdvance", Settings::isAdeAutoAdvance, Settings::setAdeAutoAdvance),
+                flag("settings.adeKeepAwake", Settings::isAdeKeepAwake, Settings::setAdeKeepAwake),
+                flag("settings.adeAlwaysExpandWork", Settings::isAdeAlwaysExpandWork, Settings::setAdeAlwaysExpandWork),
+                flag("settings.adeReduceMotion", Settings::isAdeReduceMotion, Settings::setAdeReduceMotion),
+                choice(
+                        key("settings.adeDensity"),
+                        Settings.ADE_DENSITY_CHOICES,
+                        "settings.adeDensity.",
+                        Settings::getAdeDensity,
+                        Settings::setAdeDensity),
+                choice(
+                        key("settings.adeReadingWidth"),
+                        Settings.ADE_READING_WIDTH_CHOICES,
+                        "settings.adeReadingWidth.",
+                        Settings::getAdeReadingWidth,
+                        Settings::setAdeReadingWidth),
+                number(
+                        key("settings.adeAutofixPerHour"),
+                        Settings::getAdeAutofixPerHour,
+                        1,
+                        10,
+                        Settings::setAdeAutofixPerHour),
+                number(
+                        key("settings.adeAutofixStopAfter"),
+                        Settings::getAdeAutofixStopAfter,
+                        2,
+                        10,
+                        Settings::setAdeAutofixStopAfter),
+                flag("settings.adeAutofixConflicts", Settings::isAdeAutofixConflicts, Settings::setAdeAutofixConflicts),
+                choice(
+                        key("settings.adeAutofixComments"),
+                        Settings.ADE_AUTOFIX_COMMENT_CHOICES,
+                        "settings.adeAutofixComments.",
+                        Settings::getAdeAutofixComments,
+                        Settings::setAdeAutofixComments),
+                text(
+                        key("settings.adeAutofixIgnoredChecks"),
+                        Settings::getAdeAutofixIgnoredChecks,
+                        Settings::setAdeAutofixIgnoredChecks),
+                flag("settings.adeAutofixNewPrs", Settings::isAdeAutofixNewPrs, Settings::setAdeAutofixNewPrs),
+                choice(
+                        key("settings.adeNotifyAutofix"),
+                        Settings.ADE_NOTIFY_CHOICES,
+                        "settings.adeNotifyAutofix.",
+                        Settings::getAdeNotifyAutofix,
+                        Settings::setAdeNotifyAutofix),
+                choice(
+                        key("settings.adeNotifyAutofixStarted"),
+                        Settings.ADE_NOTIFY_CHOICES,
+                        "settings.adeNotifyAutofixStarted.",
+                        Settings::getAdeNotifyAutofixStarted,
+                        Settings::setAdeNotifyAutofixStarted),
+                choice(
+                        key("settings.adeEnterDuringTurn"),
+                        Settings.ADE_ENTER_CHOICES,
+                        "settings.adeEnterDuringTurn.",
+                        Settings::getAdeEnterDuringTurn,
+                        Settings::setAdeEnterDuringTurn),
+                text(
+                        key("settings.adeBranchPrefix"),
+                        Settings::getAdeBranchPrefix,
+                        Settings::setAdeBranchPrefix,
+                        SettingCommands::branchPrefixProblem),
+                flag("settings.adeArchiveOnMerge", Settings::isAdeArchiveOnMerge, Settings::setAdeArchiveOnMerge));
+    }
+
+    /**
+     * Why {@code typed} cannot be the branch prefix of a new ADE session's worktree, or null when it can: a Git ref
+     * prefix, an empty one included (G14). Pure but for the catalog.
+     */
+    static @Nullable String branchPrefixProblem(String typed) {
+        String prefix = typed == null ? "" : typed.strip();
+        return com.editora.git.GitRefNames.prefixProblem(prefix) == null
+                ? null
+                : tr("settings.adeBranchPrefix.invalid", prefix);
     }
 
     private static List<Item> collab() {

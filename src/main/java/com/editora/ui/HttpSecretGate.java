@@ -7,10 +7,10 @@ import java.util.function.Supplier;
 
 import javafx.application.Platform;
 
-import com.editora.config.PathKeys;
 import com.editora.editor.EditorBuffer;
 import com.editora.http.SecretApproval;
 import com.editora.http.SecretGate;
+import com.editora.io.PathKeys;
 import org.jspecify.annotations.Nullable;
 
 /**

@@ -108,6 +108,9 @@ class ClaudeCodeAgentTest {
     private final List<Path> afterWrites = new CopyOnWriteArrayList<>();
     private ClaudeTranscript transcripts;
 
+    /** Where the agents this test starts send the CLI's plan limits: this test's own, never the process's. */
+    private final ClaudePlanUsage planUsage = new ClaudePlanUsage(java.time.Clock.systemUTC());
+
     /** The {@code agentPreferEditoraTools} setting the agents this test starts are made with. */
     private boolean preferTools;
 
@@ -145,8 +148,8 @@ class ClaudeCodeAgentTest {
                 false,
                 transcripts,
                 preferTools);
-        AcpClient client =
-                new AcpClient(new InProcessAcpTransport("claude-cli", ClaudeCodeAgent.server(config)), dir, host);
+        AcpClient client = new AcpClient(
+                new InProcessAcpTransport("claude-cli", ClaudeCodeAgent.server(config, planUsage)), dir, host);
         assertTrue(client.start());
         client.initialize().get(30, TimeUnit.SECONDS);
         return client;
@@ -215,6 +218,29 @@ class ClaudeCodeAgentTest {
             String args = argv();
             assertTrue(args.contains("--session-id\n" + sid + "\n"), args);
             assertTrue(args.contains("--permission-mode\ndefault\n"), args);
+        } finally {
+            client.dispose();
+        }
+    }
+
+    @Test
+    void theCliPlanLimitsReachThePlanUsageStore() throws Exception {
+        assertNull(planUsage.latest());
+        AcpClient client = start("rate-limit.jsonl");
+        try {
+            String sid = client.newSession(dir).get(60, TimeUnit.SECONDS).sessionId();
+            assertEquals("end_turn", client.prompt(sid, "Hi").get(60, TimeUnit.SECONDS));
+            ClaudePlanUsage.Snapshot s = planUsage.latest();
+            assertNotNull(s, "the turn's rate_limit_event was taken in");
+            assertEquals("allowed_warning", s.status());
+            assertEquals(
+                    List.of(ClaudePlanUsage.FIVE_HOUR, ClaudePlanUsage.SEVEN_DAY),
+                    s.windows().stream().map(ClaudePlanUsage.Window::id).toList());
+            ClaudePlanUsage.Window week = s.window(ClaudePlanUsage.SEVEN_DAY);
+            assertNotNull(week);
+            assertEquals(0.91, week.used(), 1e-9);
+            assertTrue(week.warning());
+            assertEquals("Hello from Claude", host.text(AcpJson.UpdateKind.AGENT_MESSAGE), "the turn is unchanged");
         } finally {
             client.dispose();
         }
@@ -664,6 +690,56 @@ class ClaudeCodeAgentTest {
         }
     }
 
+    /**
+     * G16 and G17: a session's extra folders reach the CLI as {@code --add-dir}, and its MCP servers are read
+     * ({@code mcp_status}) and one turned off ({@code mcp_toggle}) through Editora's ACP extension methods.
+     */
+    @Test
+    void extraFoldersAreAddDirsAndTheMcpServersAreReadAndToggled() throws Exception {
+        Path other = Files.createDirectories(dir.resolve("other")).toAbsolutePath();
+        AcpClient client = start("mcp.jsonl");
+        try {
+            String sid = client.newSession(dir, List.of(), List.of(other.toString(), "relative/not/taken"))
+                    .get(60, TimeUnit.SECONDS)
+                    .sessionId();
+            String args = argv();
+            assertTrue(args.contains("--add-dir\n" + other + "\n"), args);
+            assertFalse(args.contains("relative/not/taken"), "only absolute folders: " + args);
+
+            JsonNode status = client.mcpStatus(sid).get(30, TimeUnit.SECONDS);
+            assertEquals(3, status.path("mcpServers").size());
+            assertEquals(
+                    "failed", status.path("mcpServers").get(1).path("status").asText());
+            assertEquals(
+                    "Connection closed",
+                    status.path("mcpServers").get(1).path("error").asText());
+
+            client.mcpToggle(sid, "notes", false).get(30, TimeUnit.SECONDS);
+            assertTrue(
+                    received().stream()
+                            .map(n -> n.path("request"))
+                            .anyMatch(r -> r.path("subtype").asText().equals("mcp_toggle")
+                                    && r.path("serverName").asText().equals("notes")
+                                    && !r.path("enabled").asBoolean(true)),
+                    "the CLI was asked to turn notes off");
+            assertEquals(
+                    "disabled",
+                    client.mcpStatus(sid)
+                            .get(30, TimeUnit.SECONDS)
+                            .path("mcpServers")
+                            .get(1)
+                            .path("status")
+                            .asText());
+
+            ExecutionException unknown = assertThrows(
+                    ExecutionException.class,
+                    () -> client.mcpStatus("no-such-session").get(30, TimeUnit.SECONDS));
+            assertTrue(String.valueOf(unknown.getCause().getMessage()).contains("Unknown session"), unknown::toString);
+        } finally {
+            client.dispose();
+        }
+    }
+
     @Test
     void aSignedOutCliSaysToSignInBeforeTheChatStarts() throws Exception {
         AcpClient client = start("text.jsonl", true, false, file -> null);
@@ -876,8 +952,8 @@ class ClaudeCodeAgentTest {
         };
         ClaudeCodeAgent.Config config = new ClaudeCodeAgent.Config(
                 () -> Path.of("claude"), List.of(), "", f -> null, f -> {}, starter, false, null);
-        AcpClient client =
-                new AcpClient(new InProcessAcpTransport("claude-cli", ClaudeCodeAgent.server(config)), dir, host);
+        AcpClient client = new AcpClient(
+                new InProcessAcpTransport("claude-cli", ClaudeCodeAgent.server(config, planUsage)), dir, host);
         assertTrue(client.start());
         try {
             client.initialize().get(30, TimeUnit.SECONDS);

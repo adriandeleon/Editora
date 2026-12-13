@@ -21,11 +21,11 @@ import javafx.scene.layout.VBox;
 import javafx.stage.Stage;
 
 import com.editora.agent.AcpJson;
-import com.editora.config.FileIdentity;
 import com.editora.config.NoteScope;
 import com.editora.config.PersonalNote;
 import com.editora.dap.DapModels;
 import com.editora.editor.structured.MarkwhenTimeline;
+import com.editora.io.FileIdentity;
 import com.editora.markwhen.MarkwhenParser;
 import com.editora.maven.PomUpgrades;
 import com.editora.text.LspDiagnostic;

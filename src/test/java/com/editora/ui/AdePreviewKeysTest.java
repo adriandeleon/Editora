@@ -93,7 +93,7 @@ class AdePreviewKeysTest {
 
     @Test
     void theAdesOwnCommandsReachTheWindowAndEveryOtherKeyIsThePages() {
-        assertTrue(AdePreviewPane.reachesWindow("C-M-9", "tool.adePreview"));
+        assertTrue(AdePreviewPane.reachesWindow("C-M-8", "tool.adePreview"));
         assertTrue(AdePreviewPane.reachesWindow("C-M-w", "ade.nextWaiting"));
         assertTrue(AdePreviewPane.reachesWindow("C-S-p", "palette.show"));
         assertTrue(AdePreviewPane.reachesWindow("M-pagedown", "window.other"));

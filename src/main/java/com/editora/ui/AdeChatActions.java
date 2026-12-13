@@ -2,11 +2,15 @@ package com.editora.ui;
 
 import java.nio.file.Path;
 import java.util.ArrayDeque;
+import java.util.ArrayList;
 import java.util.Deque;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
+import java.util.function.Consumer;
 import java.util.function.Function;
 
 import javafx.application.Platform;
@@ -57,6 +61,19 @@ final class AdeChatActions {
             sendTo(chat, prompt.text());
         }
 
+        /**
+         * Sends {@code prompt} into {@code chat}'s running turn (G4); false when the chat cannot take it now (no turn,
+         * an agent that takes no message during one). A turn that ended first hands it to {@code notTaken}.
+         */
+        default boolean steer(AdeChat chat, AgentPanel.Outgoing prompt, Consumer<AgentPanel.Outgoing> notTaken) {
+            return false;
+        }
+
+        /** Whether Enter, while a turn runs, sends the prompt into the turn rather than queueing it (a setting). */
+        default boolean enterSteers() {
+            return false;
+        }
+
         /** Puts {@code prompt} back in {@code chat}'s composer, when a side shows it. */
         void giveBack(AdeChat chat, String prompt);
 
@@ -65,6 +82,19 @@ final class AdeChatActions {
         AdeComposer composerOf(String id);
 
         boolean disposed();
+
+        /**
+         * Makes the side that shows chat {@code id} the focused one, so a command run for it acts on it; false when no
+         * side shows it. True by default (one side).
+         */
+        default boolean focusOn(String id) {
+            return true;
+        }
+
+        /** Why window command {@code command} cannot act on chat {@code id} now, or null (a recap button's gray). */
+        default @Nullable String unavailableFor(String command, String id) {
+            return null;
+        }
     }
 
     private final Map<String, AdeChat> chats;
@@ -98,6 +128,25 @@ final class AdeChatActions {
     /** Test seam: picks the prompt turn the Rewind command rewinds to, from those offered newest first. */
     @Nullable
     Function<List<Integer>, @Nullable Integer> chooseRewind;
+
+    /**
+     * Session: Send First Queued Prompt During the Turn (G4): Send during turn on the shown session's first queued
+     * prompt, or a word on why nothing went.
+     */
+    void sendDuringTurnShown() {
+        String id = sides.focused.shownId;
+        AdeChat chat = id == null ? null : chats.get(id);
+        if (chat == null) {
+            host.echo().say(tr("ade.session.noneOpen"));
+            return;
+        }
+        List<AgentPanel.Outgoing> waiting = queued(chat.id);
+        if (waiting.isEmpty()) {
+            host.echo().say(tr("ade.queue.empty"));
+            return;
+        }
+        sendDuringTurn(chat, waiting.getFirst());
+    }
 
     /** The Rewind to here command: rewinds the chat shown to the prompt picked. */
     void rewindShown() {
@@ -206,8 +255,25 @@ final class AdeChatActions {
                     }
 
                     @Override
-                    public void rewound(@Nullable String prompt, String agentNote) {
-                        chat.rewindNote = agentNote;
+                    public boolean rewindsConversation() {
+                        return session.rewindsConversation();
+                    }
+
+                    @Override
+                    public AdeRewind.@Nullable Scope askScope(Confirm.Choice question) {
+                        return AdeChatActions.askScope(host.window(), question);
+                    }
+
+                    @Override
+                    public java.util.concurrent.CompletableFuture<Boolean> rewindConversation(int fromTurn) {
+                        return session.rewindConversation(fromTurn);
+                    }
+
+                    @Override
+                    public void rewound(@Nullable String prompt, @Nullable String agentNote) {
+                        if (agentNote != null) { // none: the agent's conversation goes back too, it needs no note
+                            chat.rewindNote = agentNote;
+                        }
                         if (prompt != null) {
                             if (sides.showing(chat.id)) {
                                 host.giveBack(chat, prompt); // the composer of the side showing it
@@ -218,6 +284,34 @@ final class AdeChatActions {
                     }
                 },
                 turn);
+    }
+
+    /**
+     * Asks {@code question} (G6), whose answers are {@link AdeRewind.Scope}'s in order: Files and Conversation, the
+     * default, and Files Only. Null when cancelled.
+     */
+    static AdeRewind.@Nullable Scope askScope(@Nullable Window owner, Confirm.Choice question) {
+        javafx.scene.control.Alert alert =
+                Dialogs.styled(new javafx.scene.control.Alert(javafx.scene.control.Alert.AlertType.CONFIRMATION));
+        if (owner != null) {
+            alert.initOwner(owner);
+        }
+        alert.setTitle(question.title());
+        alert.setHeaderText(question.header());
+        alert.setContentText(question.message());
+        javafx.scene.control.ButtonType both =
+                new javafx.scene.control.ButtonType(question.answer(0), javafx.scene.control.ButtonBar.ButtonData.YES);
+        javafx.scene.control.ButtonType files =
+                new javafx.scene.control.ButtonType(question.answer(1), javafx.scene.control.ButtonBar.ButtonData.NO);
+        javafx.scene.control.ButtonType cancel = Dialogs.cancel();
+        alert.getButtonTypes().setAll(both, files, cancel);
+        Dialogs.defaultTo(alert, both);
+        com.editora.editor.UiZoom.minWidth(alert.getDialogPane(), 560);
+        Optional<javafx.scene.control.ButtonType> answer = Dialogs.showAndWait(alert);
+        if (answer.isEmpty() || answer.get() == cancel) {
+            return null;
+        }
+        return answer.get() == both ? AdeRewind.Scope.FILES_AND_CONVERSATION : AdeRewind.Scope.FILES;
     }
 
     /** What {@code chat}'s recap buttons act on. */
@@ -249,10 +343,25 @@ final class AdeChatActions {
         }
 
         @Override
+        public @Nullable String unavailable(String id) {
+            return host.unavailableFor(id, chat.id);
+        }
+
+        @Override
+        public void say(String text) {
+            host.echo().say(text);
+        }
+
+        @Override
         public boolean run(String id) {
             CommandRegistry commands = host.registry();
             if (commands == null || commands.get(id).isEmpty()) {
                 host.echo().say(tr("ade.recap.unavailable", id));
+                return false;
+            }
+            if (AdeRecapAsker.ACTIONS.contains(id) && !host.focusOn(chat.id)) {
+                // An action acts on the session the focused side shows: never on another one than this card's.
+                host.echo().say(tr("ade.recap.notShown"));
                 return false;
             }
             // A pane already shown takes the focus: its command would hide it.
@@ -410,20 +519,93 @@ final class AdeChatActions {
     /** What stops each chat's queue from hearing its turn's end: the chats whose queue waits now, by chat id. */
     private final Map<String, Runnable> draining = new HashMap<>();
 
+    /**
+     * The chats whose queue is paused, by chat id: Stop, or a turn that failed, holds the rows until Send now on one
+     * of them or a prompt sent from the composer (decision 1 of the UI/UX review of 2026-12-11, C14).
+     */
+    private final Set<String> paused = new HashSet<>();
+
     /** What the composers' {@code @} lists offer, a walk per folder for the window's chats. */
     private final AdeMentions mentions = new AdeMentions();
 
     /**
-     * {@code composer} now writes to {@code chat}: its @ list reads the chat's folder, its / list the agent's own
-     * commands, Up and Down its prompts, its meter its context and usage, and Send while a turn runs puts the prompt
-     * in the chat's queue, whose rows it shows.
+     * {@code composer} now writes to {@code chat}: its @ list reads the chat's folder, its / list Editora's own rows
+     * and the agent's commands, Up and Down its prompts, its meter its context and usage, and Send while a turn runs
+     * puts the prompt in the chat's queue, whose rows it shows. A prompt sent or queued from it resumes a paused queue
+     * (decision 1 of the UI/UX review of 2026-12-11). The plan usage line shows only for a Claude Code chat (C16).
      */
     void follow(AdeChat chat, AdeComposer composer) {
         composer.follow(chat.id, chat.transcript());
-        composer.setOnQueue(prompt -> queue(chat, prompt));
+        composer.setOnQueue(prompt -> {
+            if (!(host.enterSteers() && steer(chat, prompt))) {
+                queue(chat, prompt);
+            }
+            resume(chat);
+        });
+        composer.setSteersOnEnter(
+                () -> host.enterSteers() && chat.agentSession().canSteer());
+        composer.setAfterSend(() -> resume(chat));
         composer.setMentionSource((query, then) -> mentions.search(folderOf(chat), query, then));
-        composer.setSlashSource(() -> agentCommands(chat.agentSession()));
-        composer.showQueue(queued(chat.id), queueActions(chat));
+        composer.setMentionNote(() -> mentions.note(folderOf(chat)));
+        composer.setSlashSource(() -> slashCommands(chat));
+        composer.setSlashNote(() -> slashNote(chat.agentSession()));
+        composer.setPlanLimited(AdePlanUsage.billsClaudePlan(chat.agentSession().agent()));
+        composer.showQueue(queued(chat.id), paused(chat.id), queueActions(chat));
+    }
+
+    /**
+     * The / list in the ADE (C15): Editora's own rows that the ADE carries out, each running the window's command,
+     * then the agent's commands not named as one of them.
+     */
+    List<AgentPanel.SlashCommand> slashCommands(AdeChat chat) {
+        List<AgentPanel.SlashCommand> out = new ArrayList<>();
+        for (OwnSlash row : OWN_SLASH) {
+            out.add(new AgentPanel.SlashCommand(row.name(), tr(row.descriptionKey()), () -> runCommand(row.command())));
+        }
+        for (AgentPanel.SlashCommand c : agentCommands(chat.agentSession())) {
+            if (out.stream().noneMatch(o -> o.name().equals(c.name()))) {
+                out.add(c);
+            }
+        }
+        return out;
+    }
+
+    /** One of Editora's own / rows in the ADE: the name typed, the window's command it runs, its description's key. */
+    record OwnSlash(String name, String command, String descriptionKey) {}
+
+    /**
+     * Editora's own / rows in the ADE, in the order offered. The IDE panel's rows the ADE has no way to carry out
+     * ({@code /agent}, {@code /history}) are left out; {@code /side} and {@code /rewind} are the ADE's own.
+     */
+    static final List<OwnSlash> OWN_SLASH = List.of(
+            new OwnSlash("new", AdeSessions.NEW_SESSION, "agent.slash.new"),
+            new OwnSlash("side", AdeSessions.NEW_SIDE_SESSION, "ade.slash.side"),
+            new OwnSlash("model", AdeSessions.SELECT_MODEL, "agent.slash.model"),
+            new OwnSlash("mode", AdeSessions.SELECT_MODE, "agent.slash.mode"),
+            new OwnSlash("review", AdeSessions.REVIEW_TURN, "agent.slash.review"),
+            new OwnSlash("undo", AdeSessions.UNDO_TURN, "agent.slash.undo"),
+            new OwnSlash("rewind", AdeSessions.REWIND, "ade.slash.rewind"),
+            new OwnSlash("copy", AdePanes.COPY_LAST_REPLY, "agent.slash.copy"));
+
+    /** Runs the window's command {@code id}, or says it cannot (no commands yet, or not this one). */
+    private void runCommand(String id) {
+        CommandRegistry commands = host.registry();
+        if (commands == null || commands.get(id).isEmpty()) {
+            host.echo().say(tr("ade.recap.unavailable", id));
+            return;
+        }
+        commands.run(id);
+    }
+
+    /**
+     * The muted row under the / list while {@code session}'s agent has offered no commands: it has not started yet
+     * (a closed session, an agent starting), or it is up and has offered none so far. Null once it has.
+     */
+    static @Nullable String slashNote(AgentSession session) {
+        if (!session.agentCommands().isEmpty()) {
+            return null;
+        }
+        return tr(session.isLive() ? "ade.slash.noAgentCommands" : "ade.slash.agentNotStarted");
     }
 
     /** The / list of {@code session}'s agent: the commands it offers, each typed out when picked. */
@@ -448,6 +630,11 @@ final class AdeChatActions {
         return q == null ? List.of() : List.copyOf(q);
     }
 
+    /** Whether chat {@code id}'s queue is paused: its rows wait for Send now or a new prompt. */
+    boolean paused(String id) {
+        return paused.contains(id);
+    }
+
     /**
      * Send while {@code chat}'s turn runs: {@code prompt} waits in its queue and goes as the turn ends, each queued
      * prompt in a turn of its own, in the order sent. FX thread.
@@ -459,16 +646,80 @@ final class AdeChatActions {
         drainLater(chat);
     }
 
+    /**
+     * Stop on chat {@code id} (the Stop button, Esc, the Stop command): its queue, if it has one, pauses rather than
+     * sending the next prompt as the stopped turn ends. Its rows stay, under "Queue paused".
+     */
+    void pause(@Nullable String id) {
+        AdeChat chat = id == null ? null : chats.get(id);
+        if (chat == null || queued(chat.id).isEmpty()) {
+            return;
+        }
+        paused.add(chat.id);
+        refreshQueue(chat);
+    }
+
+    /**
+     * {@code chat}'s queue goes on (a prompt sent or queued from its composer): its next prompt goes as the turn that
+     * runs, or the one being started, ends.
+     */
+    void resume(AdeChat chat) {
+        if (!paused.remove(chat.id) && queued(chat.id).isEmpty()) {
+            return;
+        }
+        refreshQueue(chat);
+        if (chat.transcript().busy()) {
+            drainLater(chat);
+        } else {
+            drainAfterNextTurn(chat); // the prompt just sent may start its turn later (an agent resuming)
+        }
+    }
+
+    /**
+     * Sends {@code prompt} into {@code chat}'s running turn (G4); false when the chat cannot take it now. A turn that
+     * ended before the agent got it puts the prompt first in the queue, which sends it as its own turn.
+     */
+    private boolean steer(AdeChat chat, AgentPanel.Outgoing prompt) {
+        return host.steer(chat, prompt, notTaken -> {
+            queues.computeIfAbsent(chat.id, k -> new ArrayDeque<>()).addFirst(notTaken);
+            refreshQueue(chat);
+            drainLater(chat);
+        });
+    }
+
+    /**
+     * Send during turn on a queued row (G4): {@code prompt} leaves the queue into the turn that runs, which goes on
+     * with it. A chat that cannot take it now (the turn ended, its agent takes none) keeps it queued and says why.
+     */
+    void sendDuringTurn(AdeChat chat, AgentPanel.Outgoing prompt) {
+        Deque<AgentPanel.Outgoing> q = queues.get(chat.id);
+        if (q == null || !q.removeIf(o -> o == prompt)) {
+            return; // gone meanwhile
+        }
+        refreshQueue(chat);
+        if (!steer(chat, prompt)) {
+            q = queues.computeIfAbsent(chat.id, k -> new ArrayDeque<>());
+            q.addFirst(prompt);
+            refreshQueue(chat);
+            host.echo().say(tr("ade.queue.cannotSteer"));
+        }
+    }
+
     /** Send now on a queued row: the turn that runs stops, and {@code prompt} goes first as it ends. */
     void sendNow(AdeChat chat, AgentPanel.Outgoing prompt) {
         Deque<AgentPanel.Outgoing> q = queues.get(chat.id);
         if (q == null || !q.removeIf(o -> o == prompt)) {
             return; // gone meanwhile
         }
+        paused.remove(chat.id); // Send now goes on with the queue
         if (!chat.transcript().busy()) {
             refreshQueue(chat);
             host.sendTo(chat, prompt); // asked for now: it may start or resume the agent, as Send does
-            drainLater(chat);
+            if (chat.transcript().busy()) {
+                drainLater(chat);
+            } else {
+                drainAfterNextTurn(chat);
+            }
             return;
         }
         q.addFirst(prompt);
@@ -515,21 +766,34 @@ final class AdeChatActions {
             }
 
             @Override
+            public void sendDuringTurn(AgentPanel.Outgoing prompt) {
+                AdeChatActions.this.sendDuringTurn(chat, prompt);
+            }
+
+            @Override
+            public boolean steers() {
+                return chat.agentSession().takesPromptsDuringTurn();
+            }
+
+            @Override
             public void remove(AgentPanel.Outgoing prompt) {
                 AdeChatActions.this.remove(chat, prompt);
             }
         };
     }
 
-    /** The composer showing {@code chat} shows its queue as it is now. */
+    /** The composer showing {@code chat} shows its queue as it is now; an empty queue is not paused. */
     private void refreshQueue(AdeChat chat) {
         Deque<AgentPanel.Outgoing> q = queues.get(chat.id);
         if (q != null && q.isEmpty()) {
             queues.remove(chat.id);
         }
+        if (!queues.containsKey(chat.id)) {
+            paused.remove(chat.id);
+        }
         AdeComposer side = host.composerOf(chat.id);
         if (side != null) {
-            side.showQueue(queued(chat.id), queueActions(chat));
+            side.showQueue(queued(chat.id), paused(chat.id), queueActions(chat));
         }
     }
 
@@ -541,37 +805,90 @@ final class AdeChatActions {
         if (draining.containsKey(chat.id) || queued(chat.id).isEmpty()) {
             return;
         }
-        TranscriptModel model = chat.transcript();
-        if (!model.busy()) {
+        if (!chat.transcript().busy()) {
             drain(chat);
             return;
         }
-        // The replay as it attaches says the turn runs (the latest Busy only), so the first Busy(false) is its end.
-        TranscriptView end = new TranscriptView() {
-            @Override
-            public void apply(TranscriptEvent event) {
-                if (!(event instanceof TranscriptEvent.Busy busy) || busy.busy()) {
+        listenForEnd(chat, false);
+    }
+
+    /**
+     * As {@link #drainLater}, but for a turn not running yet: the next prompt goes once a turn has started and
+     * ended (a prompt was just sent to an agent that may still be resuming).
+     */
+    private void drainAfterNextTurn(AdeChat chat) {
+        if (draining.containsKey(chat.id) || queued(chat.id).isEmpty()) {
+            return;
+        }
+        listenForEnd(chat, true);
+    }
+
+    /**
+     * Hears the end of {@code chat}'s turn (one that runs now, or with {@code toStart} the next one to start), then
+     * drains its queue. A turn that failed pauses the queue first: what was queued after it may rest on it (C14).
+     */
+    private void listenForEnd(AdeChat chat, boolean toStart) {
+        TranscriptModel model = chat.transcript();
+        TurnEnd end = new TurnEnd(chat, model, toStart);
+        draining.put(chat.id, () -> model.detach(end));
+        model.attach(end); // the replay as it attaches says the turn runs (the latest Busy only)
+        end.live = true; // from here on, what it hears happens now: not a failure replayed from an earlier turn
+    }
+
+    /** What hears the end of a chat's turn for its queue, and whether the turn failed. */
+    private final class TurnEnd implements TranscriptView {
+        private final AdeChat chat;
+        private final TranscriptModel model;
+        private boolean started;
+        private boolean ended;
+        private boolean failed;
+        boolean live;
+
+        TurnEnd(AdeChat chat, TranscriptModel model, boolean toStart) {
+            this.chat = chat;
+            this.model = model;
+            this.started = !toStart;
+        }
+
+        @Override
+        public void apply(TranscriptEvent event) {
+            if (event instanceof TranscriptEvent.Failure) {
+                failed |= live; // the turn's own failure comes just after its Busy(false): still heard here
+                return;
+            }
+            if (ended || !(event instanceof TranscriptEvent.Busy busy)) {
+                return;
+            }
+            if (busy.busy()) {
+                started |= live;
+                return;
+            }
+            if (!started) {
+                return;
+            }
+            ended = true;
+            draining.remove(chat.id);
+            // After the turn's own end is handled (the status, the composer, its failure), not inside the broadcast.
+            Platform.runLater(() -> {
+                model.detach(this);
+                if (host.disposed()) {
                     return;
                 }
-                model.detach(this);
-                draining.remove(chat.id);
-                // After the turn's own end is handled (the status, the composer), not inside the model's broadcast.
-                Platform.runLater(() -> {
-                    if (!host.disposed()) {
-                        drain(chat);
-                    }
-                });
-            }
-        };
-        draining.put(chat.id, () -> model.detach(end));
-        model.attach(end);
+                if (failed && !queued(chat.id).isEmpty()) {
+                    paused.add(chat.id);
+                    refreshQueue(chat);
+                }
+                drain(chat);
+            });
+        }
     }
 
     /**
      * Sends {@code chat}'s first queued prompt, if the chat can take it now; the rest wait for the turn it starts. A
-     * chat that can no longer take one (its agent ended, its IDE window moved on) keeps its queue, and the echo area
-     * says Send now sends it: a queue never resumes an agent nobody asked for. A chat the window no longer holds
-     * (archived, deleted) gives its queued prompts back to its composer, as a plan comment that could not go.
+     * paused queue waits (Stop, a failed turn). A chat that can no longer take one (its agent ended, its IDE window
+     * moved on) keeps its queue, and the echo area says Send now sends it: a queue never resumes an agent nobody asked
+     * for. A chat the window no longer holds (archived, deleted) gives its queued prompts back to its composer, as a
+     * plan comment that could not go.
      */
     private void drain(AdeChat chat) {
         Deque<AgentPanel.Outgoing> q = queues.get(chat.id);
@@ -580,6 +897,7 @@ final class AdeChatActions {
         }
         if (chats.get(chat.id) != chat) {
             queues.remove(chat.id);
+            paused.remove(chat.id);
             StringBuilder all = new StringBuilder();
             for (AgentPanel.Outgoing prompt : q) {
                 all.append(all.isEmpty() ? "" : "\n\n").append(prompt.text());
@@ -592,8 +910,11 @@ final class AdeChatActions {
             return;
         }
         if (!takesPromptNow(chat)) {
-            host.echo().say(tr("ade.queue.held", q.size()));
+            host.echo().say(tr("ade.queue.held", q.size())); // paused or not, Send now is the way on
             return;
+        }
+        if (paused.contains(chat.id)) {
+            return; // its rows say so; Send now or a new prompt goes on
         }
         AgentPanel.Outgoing next = q.pollFirst();
         refreshQueue(chat);
@@ -606,6 +927,7 @@ final class AdeChatActions {
         draining.values().forEach(Runnable::run);
         draining.clear();
         queues.clear();
+        paused.clear();
         mentions.clear();
     }
 

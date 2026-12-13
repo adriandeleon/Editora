@@ -2,6 +2,7 @@ package com.editora.ui;
 
 import java.nio.file.Path;
 import java.time.Instant;
+import java.time.InstantSource;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.HashSet;
@@ -25,10 +26,12 @@ import javafx.scene.Node;
 import javafx.scene.layout.BorderPane;
 import javafx.scene.layout.Priority;
 import javafx.scene.layout.Region;
+import javafx.scene.layout.StackPane;
 import javafx.scene.layout.VBox;
 import javafx.stage.Window;
 
 import com.editora.agent.AcpAgentRegistry;
+import com.editora.claudecli.ClaudePlanUsage;
 import com.editora.command.Command;
 import com.editora.command.CommandRegistry;
 import com.editora.command.KeymapManager;
@@ -36,6 +39,7 @@ import com.editora.config.Settings;
 import com.editora.config.SharedConfig;
 import com.editora.session.SessionCatalog;
 import com.editora.session.SessionCatalogs;
+import com.editora.session.SessionExtras;
 import com.editora.session.SessionRecord;
 import com.editora.session.TranscriptEvent;
 import com.editora.session.TranscriptModel;
@@ -61,6 +65,13 @@ final class AdeSessions implements AdeWindow.Content, AdeChatOwner.Events {
 
     /** Command ids of the window's session commands; titles are {@code command.<id>}. */
     static final String NEW_SESSION = "agent.newSession";
+    /**
+     * The New session dialog, the full keyboard form (P5): New Session itself shows the start screen. No default chord;
+     * the Session menu, the palette and the start screen's More options….
+     */
+    static final String NEW_SESSION_DIALOG = "ade.newSessionDialog";
+    /** New Side Session on the chat shown (docs/ade-side-sessions.md, "Starting a side session"); no default chord. */
+    static final String NEW_SIDE_SESSION = "ade.newSideSession";
 
     static final String FOCUS_CHAT = "agent.focusChat";
     static final String PREVIOUS_CHAT = "agent.previousChat";
@@ -71,6 +82,15 @@ final class AdeSessions implements AdeWindow.Content, AdeChatOwner.Events {
     static final String ARCHIVE_SESSION = "ade.archiveSession";
     static final String TOGGLE_PIN = "ade.togglePin";
     static final String TOGGLE_UNREAD = "ade.toggleUnread";
+    /** Marks the selected session done, or not done again (G11 of docs/ade-ccd-gaps-2026-12-11.md); no default chord. */
+    static final String TOGGLE_DONE = "ade.toggleDone";
+    /** The sidebar's Hide done switch (G11); in the palette, no default chord. */
+    static final String TOGGLE_HIDE_DONE = "ade.toggleHideDone";
+    /** Shows the selected session on the split view's other side, opening the split (G11); no default chord. */
+    static final String OPEN_BESIDE = "ade.openBeside";
+    /** Clean Up Worktrees…: the agent worktrees Editora made, to remove (G15); no default chord. */
+    static final String CLEANUP_WORKTREES = "ade.cleanupWorktrees";
+
     static final String DELETE_SESSION = "ade.deleteSession";
     static final String SHOW_ARCHIVED = "ade.showArchived";
     /** Goes to the next session waiting on you (UX item 2). */
@@ -92,17 +112,46 @@ final class AdeSessions implements AdeWindow.Content, AdeChatOwner.Events {
     /** Rewind to here, for the prompt picked (docs/ade-transcript.md); no default chord. */
     static final String REWIND = "ade.rewind";
 
+    /** Send during turn on the shown session's first queued prompt (G4): the palette's way to the row's button. */
+    static final String SEND_DURING_TURN = "ade.sendDuringTurn";
+
     /** Search Sessions: words found in every chat's transcript log (ADE review 2026-12-10, U16). */
     static final String SEARCH_SESSIONS = "ade.searchSessions";
 
     /** Find in the shown transcript, the IDE's find bar (ADE review 2026-12-10, U16). */
     static final String FIND_IN_TRANSCRIPT = "ade.transcript.find";
+    /**
+     * The shown transcript's next view, Normal → Every step → Summary (docs/ade-transcript.md, "How much shows"), for
+     * the palette; the Session menu's View rows pick one.
+     */
+    static final String TRANSCRIPT_VIEW = "ade.transcript.view";
+    /** The View rows: the shown transcript as always, every tool call open, or tool runs folded to "N steps". */
+    static final String VIEW_NORMAL = "ade.transcript.viewNormal";
+
+    static final String VIEW_EVERY_STEP = "ade.transcript.viewEveryStep";
+    static final String VIEW_SUMMARY = "ade.transcript.viewSummary";
+    /** Export Transcript…: the shown session as Markdown, saved where the user picks (docs/ade-transcript.md). */
+    static final String EXPORT_TRANSCRIPT = "ade.exportTranscript";
+    /** Copy as Markdown: the shown session's transcript as Markdown, on the clipboard. */
+    static final String COPY_TRANSCRIPT_MARKDOWN = "ade.copyTranscriptMarkdown";
+
+    /**
+     * Opens the newest picture of the session shown (a tool's screenshot, a prompt's attachment) in the image viewer
+     * (docs/ade-transcript.md, "Images"): the keyboard's way to a picture, besides Tab to its thumbnail. Palette only.
+     */
+    static final String OPEN_LATEST_IMAGE = "ade.transcript.openLatestImage";
     /** Open PR for the shown chat (docs/ade-side-panes.md, "Open PR"). */
     static final String OPEN_PR = "ade.openPr";
     /** Fix checks: drafts a prompt about the shown chat's failing checks in the composer, never sending it. */
     static final String FIX_CHECKS = "ade.pr.fixChecks";
     /** Reads the shown chat's branch and pull request again. */
     static final String REFRESH_PR = "ade.pr.refresh";
+    /** Auto-fix for the shown chat's pull request, on or off (docs/ade-autofix.md). No default chord. */
+    static final String AUTOFIX_TOGGLE = "ade.autofix.toggle";
+    /** Fix anyway (D7): the shown chat's uncommitted changes do not hold Auto-fix's next turn. No default chord. */
+    static final String AUTOFIX_FIX_ANYWAY = "ade.autofix.fixAnyway";
+    /** Turn off Auto-fix for every chat ("stop everything"). No default chord. */
+    static final String AUTOFIX_TURN_OFF_ALL = "ade.autofix.turnOffAll";
 
     // The task list's and the wrap-up card's buttons, as commands (KBD-01; docs/ade-transcript.md, "Keyboard and
     // access"). No default chords. Each acts only while its card shows, and its menu row and palette line say why not.
@@ -134,11 +183,24 @@ final class AdeSessions implements AdeWindow.Content, AdeChatOwner.Events {
     static final String SESSION_REVIEW = "ade.session.review";
     /** The header's branch: the shown chat's folder (its worktree, else its project) in an IDE window. */
     static final String SESSION_OPEN_IN_IDE = "ade.session.openInIde";
+
+    /** The session header's Copy Branch Name: the shown session's branch on the clipboard (P9; was the branch link). */
+    static final String COPY_BRANCH = "ade.session.copyBranch";
+    /**
+     * Commit… on the shown session: its uncommitted files, in its worktree or its project folder, committed on its
+     * branch after asking (docs/ade-worktrees.md, "Commit"; gap G3 of docs/ade-ccd-gaps-2026-12-11.md).
+     */
+    static final String COMMIT = "ade.commit";
     /** The ways back from the shown chat's worktree (docs/ade-worktrees.md, "Ways back"). */
     static final String MERGE = "ade.session.merge";
 
     static final String CHERRY_PICK = "ade.session.cherryPick";
     static final String PUSH = "ade.session.push";
+    /**
+     * Where the shown session runs, before its first prompt: opens its composer's chip (G18; docs/ade-worktrees.md,
+     * "Where a new session runs, in the composer").
+     */
+    static final String CHOOSE_PLACE = "ade.session.choosePlace";
     /** Hand off the shown chat between its project folder and a worktree (docs/ade-worktrees.md, "Hand off"). */
     static final String HAND_OFF_TO_WORKTREE = "ade.session.handOffToWorktree";
 
@@ -162,10 +224,37 @@ final class AdeSessions implements AdeWindow.Content, AdeChatOwner.Events {
     /** The life of the chats: open, resume, start, send, move, archive, delete, let go; the window's disposed guard. */
     private final AdeChatLifecycle lifecycle;
 
+    /** Side sessions: New Side Session, their notes to the parent, and the questions about families. */
+    final AdeSideSessions sideSessions;
+
+    /** What the chats' agents do with side sessions through Editora's MCP tools (S3). */
+    final AdeSessionTools sessionTools;
+
+    /** The side sessions agents proposed: their cards' Start and Dismiss, kept in the records (G7). */
+    final AdeProposals proposals;
+
+    /** Export Transcript… and Copy as Markdown (G9); its {@code chooser} and {@code clipboard} are test seams. */
+    final AdeTranscriptExport export;
+
+    /** The shown session's extra folders (G16) and its Tools popover (G17). */
+    final AdeSessionFolders folders;
+
+    final AdeMcpServers mcpServers;
+
+    /** Sessions whose agent starts again after its turn, to take a change of folders (G16). */
+    private final java.util.Set<String> restartAfterTurn = new java.util.HashSet<>();
+
+    /** Test seam: answers New Side Session instead of showing it, given what it would be filled with. */
+    @Nullable
+    Function<AdeSideSessions.Offer, Optional<AdeNewSessionDialog.Request>> askSideSession;
+
     /** The session catalog as this window hears it: the records as last listed, and every write to them. */
     private final AdeSessionRecords records;
     /** Stops listening to the IDE's project list; set while the window is open. */
     private @Nullable Runnable unlistenProjects;
+
+    /** Removes this window's answer to {@code terminal_read} (G12). */
+    private final Runnable uninstallTerminalReads;
 
     private final Map<String, AdeChat> chats = new LinkedHashMap<>();
     /**
@@ -184,6 +273,8 @@ final class AdeSessions implements AdeWindow.Content, AdeChatOwner.Events {
 
     /** Which chats let go of their agent while idle, and over the cap (docs/ade-sessions.md, "Idle release"). */
     private final AdeIdleRelease idle;
+    /** The plan usage limits at the sidebar's foot, and the composers' warning (docs/ade-plan-usage.md). */
+    private final AdePlanUsage planUsage;
     /** The side panes: the one on screen follows the chat shown. */
     private final AdePanes panes;
     /** Sessions' worktrees: made as a chat starts, offered for removal as it is archived or deleted. */
@@ -221,6 +312,12 @@ final class AdeSessions implements AdeWindow.Content, AdeChatOwner.Events {
     /** Which chats are ready to merge: worked out off the FX thread, from the catalog's chats. */
     private final AdeReadyToMerge readyToMerge;
 
+    /**
+     * The window's one motion clock (P11, docs/ade-ui-design.md "Motion"): the sidebar's working rows and the headers'
+     * state pills pulse on it, and the rows of background chats flash on it; it runs only while the window can be seen.
+     */
+    private final AdeMotion.Clock motion = new AdeMotion.Clock();
+
     /** The chats' transcript logs: written, shown read-only for a closed chat, searched (docs/ade-sessions.md). */
     final AdeChatLogs logs;
 
@@ -236,8 +333,14 @@ final class AdeSessions implements AdeWindow.Content, AdeChatOwner.Events {
     /** The chats' modes and models: the composer's chips, their commands and the start choices. */
     final AdeAgentChoices choices;
 
+    /** Where a chat runs before its first prompt: the composers' place chips (G18). */
+    final AdePlaceChoices places;
+
     /** Whether AI is on, Turn on AI and the agents found here (ADE review 2026-12-10, U1 and U11). */
     final AdeFirstRun firstRun;
+
+    /** The IDE switches the ADE's palette offers: Editora's tools, Prefer Editora's tools, the themes. */
+    final AdeSwitches switches;
 
     /** Test seam: answers the New session dialog instead of showing it. */
     @Nullable
@@ -249,6 +352,9 @@ final class AdeSessions implements AdeWindow.Content, AdeChatOwner.Events {
     /** The ADE window's project, from {@code --project} or the IDE window that opened it; null for none. */
     private final Supplier<@Nullable Path> windowProject;
 
+    /** Git and the Forge layer, as the PR pane has them: the start screen lists a project's open issues with it. */
+    private final AdePrHost forge;
+
     AdeSessions(WindowManager windows, SharedConfig shared, KeymapManager keymap, Supplier<@Nullable Path> project) {
         this.windowProject = project;
         this.windows = windows;
@@ -257,8 +363,16 @@ final class AdeSessions implements AdeWindow.Content, AdeChatOwner.Events {
         this.owner = new AdeChatOwner(windows, shared, project, () -> window, () -> echo, this);
         this.records = new AdeSessionRecords(
                 shared, SessionCatalogs.of(shared)::open, () -> echo, this::disposed, this::listed);
-        this.firstRun = new AdeFirstRun(shared::getSettings, windows::turnOnAiFromAde);
+        this.firstRun =
+                new AdeFirstRun(shared::getSettings, windows::turnOnAiFromAde, () -> windows.turnOnMcpFromAde(window));
+        this.firstRun.setOpenUrl(windows::openUrlFromAde); // the install hint's guide link (ADE UI/UX review, C30)
+        this.switches = new AdeSwitches(windows, () -> window, () -> overlay, text -> echo.say(text));
         this.list = new AdeSessionList(listActions(), keymap.displayChord(NEW_SESSION));
+        list.chordOf = keymap::displayChord; // the row actions' tooltips say their chords (P6)
+        list.setDigitChord(keymap.chordFor(GO_TO_SESSION + 1)); // Ctrl held shows the rows' digits (W13)
+        list.drag.setZone(dropZone()); // a row dragged onto a side of the split view shows there (G11)
+        AdeMotion.setReduceMotion(shared.getSettings().isAdeReduceMotion()); // P11: Settings' Reduce motion
+        list.setMotion(motion);
         this.readyToMerge = new AdeReadyToMerge(list::setReadyToMerge);
         AdeComposer composer = new AdeComposer(this::send, this::stop);
         this.paneServices = new AdePaneServices(windows, shared, this::liveFolders, () -> window);
@@ -266,6 +380,12 @@ final class AdeSessions implements AdeWindow.Content, AdeChatOwner.Events {
         this.panes = new AdePanes(keymap, paneServices, diffHost());
         this.worktrees = new AdeWorktreeFlow(shared, () -> echo, () -> window, tree -> windows.broadcastTrustChanged());
         this.waysBack = new AdeWaysBackFlow(owner.waysBackHost());
+        AdeComposer otherComposer = new AdeComposer(this::send, this::stop);
+        // Before the headers: each header's usage ring is one of its rings (P9).
+        this.planUsage = new AdePlanUsage(ClaudePlanUsage.global(), InstantSource.system(), (text, refused) -> {
+            composer.setLimitWarning(text, refused);
+            otherComposer.setLimitWarning(text, refused);
+        });
         AdeSessionHeader header = new AdeSessionHeader(headerHost());
         VBox top = new VBox(header);
         top.getStyleClass().add("ade-center-top");
@@ -274,26 +394,52 @@ final class AdeSessions implements AdeWindow.Content, AdeChatOwner.Events {
         AdeSessionHeader otherHeader = new AdeSessionHeader(headerHost());
         VBox otherTop = new VBox(otherHeader);
         otherTop.getStyleClass().add("ade-center-top");
-        AdeChatSide parked =
-                new AdeChatSide(new BorderPane(), new AdeComposer(this::send, this::stop), otherHeader, otherTop);
+        AdeChatSide parked = new AdeChatSide(new BorderPane(), otherComposer, otherHeader, otherTop);
         this.sides = new AdeSides(focused, parked, new AdeSplitView(focused.center, parked.center, this::focusSide));
+        header.setMotion(motion); // the state pills pulse on the window's clock (P11)
+        otherHeader.setMotion(motion);
+        // A chat either side shows does not flash its row: what changed is in front of the user already (P11).
+        list.shownNow = id -> id.equals(sides.focused.shownId) || id.equals(sides.parked.shownId);
+        // The middle column: the transcripts, and review mode over them while it shows (P8). Its least width is
+        // theirs, which the window's columns follow (the split view opening asks for more).
+        this.column = new StackPane(sides.middle);
+        column.minWidthProperty().bind(sides.middle.minWidthProperty());
+        reviews.setProblems(text -> echo.error(text));
         this.choices = new AdeAgentChoices(choicesHost());
+        this.places = new AdePlaceChoices(this::record);
         for (AdeChatSide side : List.of(focused, parked)) {
+            side.composer.setOnPlace(picked -> places.picked(side.composer, side.shownChat, picked));
             // The side object stays the side; which one is focused swaps (AdeSides).
             side.composer.setOnPick((kind, id) -> {
                 AdeChat shown = side.shownChat;
                 if (shown != null) {
                     choices.pick(shown, kind, id);
+                } else {
+                    pickForPreview(side, kind, id);
                 }
             });
         }
         this.idle = new AdeIdleRelease(chats, sides, this::disposed);
+        list.setFooter(planUsage.view());
         this.logs = new AdeChatLogs(logsHost(), shared.getSettings());
         this.attention = new AdeAttention(
-                list, chats, sides, shared::getSettings, () -> echo, this::record, () -> window, this::disposed);
+                list,
+                chats,
+                sides,
+                shared::getSettings,
+                () -> echo,
+                this::record,
+                () -> window,
+                this::disposed,
+                windows::settingChangedFromAde);
         this.chatActions =
                 new AdeChatActions(chats, sides, panes, owner::localHistory, drafts, unsent, chatActionsHost());
+        panes.railBadges(); // the rail says what each pane has while it is closed (P7)
         panes.setPlanComments(chatActions::commentOnPlan);
+        panes.setAskAgent(this::draftFromPane); // the panes' Ask the Agent (ADE UI/UX review 2026-12-11, W24)
+        panes.setAttachToPrompt(this::attachFromPane); // the Terminal pane's Attach Selection to Prompt (G12)
+        this.uninstallTerminalReads = com.editora.mcp.McpTerminals.install(new AdeTerminalReads(
+                id -> record(id).map(AdeSessions::workFolder).orElse(null), panes::terminalTabs, System.getenv()));
         this.headerActions = new AdeHeaderActions(
                 chats, sides, panes, windows, shared, owner, waysBack, worktrees, headerActionsHost());
         this.lifecycle = new AdeChatLifecycle(
@@ -314,6 +460,13 @@ final class AdeSessions implements AdeWindow.Content, AdeChatOwner.Events {
                 () -> echo,
                 () -> window,
                 lifecycleHost());
+        this.sideSessions = new AdeSideSessions(sideSessionsHost());
+        lifecycle.sideSessions(sideSessions);
+        this.proposals = new AdeProposals(proposalsHost());
+        this.sessionTools = new AdeSessionTools(sessionToolsHost());
+        this.export = new AdeTranscriptExport(exportHost());
+        this.folders = new AdeSessionFolders(new AdeSessionFoldersHost(this));
+        this.mcpServers = new AdeMcpServers(new AdeSessionFoldersHost.Tools(this));
         // The IDE's projects are the sidebar's tree: read now, and again whenever the list changes (an add, a remove or
         // a rename, here or in an IDE window). Once per change, never per row (docs/ade-projects.md, section 4).
         projectsChanged();
@@ -326,10 +479,27 @@ final class AdeSessions implements AdeWindow.Content, AdeChatOwner.Events {
         });
         Function<WindowManager, AdePrHost> fake = prHostForTest;
         AdePrHost prHost = fake != null ? fake.apply(windows) : new AdePrServices(windows, shared::getSettings);
+        this.forge = prHost; // the start screen's Start from an issue asks it too (P5)
         this.pr = new AdeSessionPr(
                 prHost, shared, keymap, chats, sides, panes, () -> attention.windowFocused.getAsBoolean(), prHost());
+        // Every chat's turn end, shown or not: Auto-fix reads its pull request; an Auto-fix turn's row stops ringing.
+        lifecycle.onTurnEnded((id, autofixEnded) -> {
+            if (autofixEnded != null) {
+                list.setAutofixFixing(id, false);
+            }
+            pr.anyTurnEnded(id, autofixEnded);
+            if (restartAfterTurn.remove(id)) {
+                restartNow(id); // its folders changed during the turn (G16)
+            }
+        });
         this.prWatch = pr.watch;
         prWatch.listen(list::prSeen); // the sidebar row's pull request icon: what the watch read, no read of its own
+        prWatch.listen(
+                seen -> { // after the row: the headers' ship tracks read the row's pull request (P8)
+                    sides.focused.header.prChanged();
+                    sides.parked.header.prChanged();
+                    reviewActionsChanged();
+                });
         this.openPr = pr.open;
         focused.top.getChildren().add(pr.banner); // under the header: the pull request and its checks
         this.worktrees.uses = lifecycle.worktreeUses();
@@ -345,6 +515,11 @@ final class AdeSessions implements AdeWindow.Content, AdeChatOwner.Events {
     /** Whether the window has gone ({@link AdeChatLifecycle#disposed}, the window's one guard). */
     private boolean disposed() {
         return lifecycle.disposed();
+    }
+
+    /** Settings' "Reading width" as the transcript's column, in logical pixels at 100 % zoom (P12). */
+    private double readingWidth() {
+        return Settings.adeReadingColumn(shared.getSettings().getAdeReadingWidth());
     }
 
     /** The folders the chats this window holds work in ({@link AdeChatLifecycle#liveFolders()}). */
@@ -391,6 +566,14 @@ final class AdeSessions implements AdeWindow.Content, AdeChatOwner.Events {
             }
 
             @Override
+            public void placeChanged(AdeChat chat) {
+                AdeComposer side = AdeSessions.this.composerOf(chat.id);
+                if (side != null) {
+                    places.show(side, chat);
+                }
+            }
+
+            @Override
             public @Nullable AdeSessionHeader headerOf(String id) {
                 return AdeSessions.this.headerOf(id);
             }
@@ -411,6 +594,7 @@ final class AdeSessions implements AdeWindow.Content, AdeChatOwner.Events {
     /** The window the dialogs go over; set as the window is built. */
     void setWindow(@Nullable Window owner) {
         this.window = owner;
+        motion.follow(owner); // the clock runs only while this window can be seen (P11)
         if (owner != null) {
             owner.focusedProperty().addListener((o, was, now) -> {
                 prWatch.focusChanged();
@@ -430,6 +614,12 @@ final class AdeSessions implements AdeWindow.Content, AdeChatOwner.Events {
         return readyToMerge;
     }
 
+    /** The window's overlay layer, for a picker (Remove Folder's, G16); null before the window is built. */
+    @Nullable
+    OverlayHost overlayHost() {
+        return overlay;
+    }
+
     /** The window's overlay layer: the Rewind command's picker is a card in it. */
     void setOverlay(@Nullable OverlayHost host) {
         this.overlay = host;
@@ -443,9 +633,23 @@ final class AdeSessions implements AdeWindow.Content, AdeChatOwner.Events {
         listedOnce = true;
         lifecycle.letGoVanished(before);
         list.setRecords(records.all());
+        if (!disposed()) {
+            fillRecent(); // the first run's recent projects come, or go with the first session (G18)
+        }
+        attention.listed(records.all()); // the header's waiting count and the title bar's (W5)
+        startScreensListed(); // its Needs you and Recent sessions (P5)
         readyToMerge.update(records.all());
+        sideSessions.listed(); // a side session's turn end now shows: its parent may be woken (D7)
+        proposals.listed(records.all()); // a proposal past its seven days goes (G7)
+        for (AdeChatSide side : List.of(sides.focused, sides.parked)) { // its started cards show the state now
+            AdeTranscript view = side.view;
+            if (view != null) {
+                view.sideSessionsChanged();
+            }
+        }
+        pr.listed(records.all()); // Auto-fix: a switch kept on resumes; archived or deleted chats stop
         String pending = selectWhenListed;
-        if (pending != null && list.select(pending)) {
+        if (pending != null && list.selectNew(pending)) { // a filter that hides it is cleared (V4)
             selectWhenListed = null;
         }
         String shown = sides.focused.shownId;
@@ -469,6 +673,7 @@ final class AdeSessions implements AdeWindow.Content, AdeChatOwner.Events {
                 }
             });
         }
+        splitTitles(); // a side's session renamed: its strip follows (W8)
         restoreSplitWhenListed();
         Path onProject = openOnProjectWhenListed;
         if (onProject != null) {
@@ -528,7 +733,7 @@ final class AdeSessions implements AdeWindow.Content, AdeChatOwner.Events {
 
     @Override
     public Region center() {
-        return sides.middle;
+        return column;
     }
 
     @Override
@@ -594,9 +799,17 @@ final class AdeSessions implements AdeWindow.Content, AdeChatOwner.Events {
             public void unsay(String text) {
                 echoArea.unsay(text);
             }
+
+            @Override
+            public void note(String text) {
+                echoArea.note(text);
+            }
         };
         this.registry = registry;
+        switches.register(registry);
         registry.register(Command.of(NEW_SESSION, this::newSession));
+        registry.register(Command.of(NEW_SESSION_DIALOG, this::newSessionDialog));
+        registry.register(Command.of(NEW_SIDE_SESSION, () -> sideSessions.newSideSession(shownOrSelected())));
         registry.register(Command.of(FOCUS_CHAT, attention::focusChat));
         registry.register(Command.of(PREVIOUS_CHAT, () -> step(-1)));
         registry.register(Command.of(NEXT_CHAT, () -> step(1)));
@@ -608,10 +821,27 @@ final class AdeSessions implements AdeWindow.Content, AdeChatOwner.Events {
         registry.register(Command.of(ARCHIVE_SESSION, () -> onSelected(SessionCatalogActions.ARCHIVE)));
         registry.register(Command.of(TOGGLE_PIN, () -> onSelected(SessionCatalogActions.PIN)));
         registry.register(Command.of(TOGGLE_UNREAD, () -> onSelected(SessionCatalogActions.UNREAD)));
+        registry.register(Command.of(TOGGLE_DONE, () -> onSelected(SessionCatalogActions.DONE)));
+        registry.register(Command.of(TOGGLE_HIDE_DONE, () -> list.setHideDone(!list.hidesDone())));
+        registry.register(Command.of(OPEN_BESIDE, () -> onSelected(SessionCatalogActions.OPEN_BESIDE)));
+        registry.register(Command.of(CLEANUP_WORKTREES, this::cleanUpWorktrees));
         registry.register(Command.of(DELETE_SESSION, () -> onSelected(SessionCatalogActions.DELETE)));
         registry.register(Command.of(SHOW_ARCHIVED, list::toggleArchived));
         registry.register(Command.of(SEARCH_SESSIONS, logs::searchSessions));
         registry.register(Command.of(FIND_IN_TRANSCRIPT, this::findInShown));
+        registry.register(Command.of(TRANSCRIPT_VIEW, this::nextTranscriptView));
+        registry.register(Command.toggle(
+                VIEW_NORMAL, () -> shownView().equals(SessionExtras.NORMAL), () -> setShownView(SessionExtras.NORMAL)));
+        registry.register(Command.toggle(
+                VIEW_EVERY_STEP,
+                () -> shownView().equals(SessionExtras.EVERY_STEP),
+                () -> setShownView(SessionExtras.EVERY_STEP)));
+        registry.register(Command.toggle(
+                VIEW_SUMMARY,
+                () -> shownView().equals(SessionExtras.SUMMARY),
+                () -> setShownView(SessionExtras.SUMMARY)));
+        registry.register(Command.of(EXPORT_TRANSCRIPT, () -> export.export(shownRecord())));
+        registry.register(Command.of(COPY_TRANSCRIPT_MARKDOWN, () -> export.copy(shownRecord())));
         registry.register(Command.of(NEW_SESSION_HERE, () -> onGroup(this::newSessionIn)));
         registry.register(Command.of(OPEN_GROUP_IN_IDE, () -> onGroup(this::openGroupInIde)));
         registry.register(Command.of(TOGGLE_GROUP, () -> {
@@ -629,13 +859,16 @@ final class AdeSessions implements AdeWindow.Content, AdeChatOwner.Events {
             registry.register(Command.of(GO_TO_SESSION + n, () -> attention.goToSession(nth)));
         }
         registry.register(Command.of(REWIND, chatActions::rewindShown));
+        registry.register(Command.of(SEND_DURING_TURN, chatActions::sendDuringTurnShown));
         registry.register(Command.of(SEND, () -> sides.focused.composer.submit())); // the focused side's composer
         registry.register(Command.of(TOGGLE_SPLIT, this::toggleSplit));
         registry.register(Command.of(ALLOW, () -> answer("allow_once")));
         registry.register(Command.of(ALLOW_ALWAYS, () -> answer("allow_always")));
         registry.register(Command.of(REJECT, () -> answer("reject_once")));
-        registry.register(Command.of(SESSION_REVIEW, headerActions::reviewSession));
+        registry.register(Command.of(SESSION_REVIEW, this::toggleReview)); // review mode (P8, D4)
         registry.register(Command.of(SESSION_OPEN_IN_IDE, headerActions::openSessionInIde));
+        registry.register(Command.of(COPY_BRANCH, () -> sides.focused.header.copyBranch()));
+        registry.register(Command.of(COMMIT, headerActions::commit));
         registry.register(Command.of(MERGE, () -> headerActions.wayBack(AdeWaysBack.Kind.MERGE)));
         registry.register(Command.of(CHERRY_PICK, () -> headerActions.wayBack(AdeWaysBack.Kind.CHERRY_PICK)));
         registry.register(Command.of(PUSH, () -> headerActions.wayBack(AdeWaysBack.Kind.PUSH)));
@@ -644,11 +877,18 @@ final class AdeSessions implements AdeWindow.Content, AdeChatOwner.Events {
         registry.register(Command.of(OPEN_PR, pr::openShown));
         registry.register(Command.of(FIX_CHECKS, pr::fixChecks));
         registry.register(Command.of(REFRESH_PR, prWatch::refresh));
+        registry.register(Command.of(AUTOFIX_TOGGLE, pr::toggleAutofix));
+        registry.register(Command.of(AUTOFIX_FIX_ANYWAY, pr::fixAnyway));
+        registry.register(Command.of(AUTOFIX_TURN_OFF_ALL, pr::turnOffAllAutofix));
         registry.register(Command.of(
                 SELECT_MODE, () -> onFocusedChat(c -> choices.choose(c, AdeAgentChoices.Kind.MODE))));
         registry.register(Command.of(
                 SELECT_MODEL, () -> onFocusedChat(c -> choices.choose(c, AdeAgentChoices.Kind.MODEL))));
         registry.register(Command.of(CYCLE_MODE, () -> onFocusedChat(choices::cycle)));
+        registry.register(Command.of(CHOOSE_PLACE, () -> onFocusedChat(this::choosePlace)));
+        registry.register(Command.of(AdeSessionFolders.ADD, folders::add));
+        registry.register(Command.of(AdeSessionFolders.REMOVE, folders::remove));
+        registry.register(Command.of(AdeMcpServers.COMMAND, mcpServers::open));
         cardCommand(registry, IMPLEMENT_PLAN, t -> t.turnCards().implement());
         cardCommand(registry, APPROVE_PLAN, t -> t.turnCards().approveOnly());
         cardCommand(registry, REJECT_PLAN, t -> t.turnCards().rejectFromCommand());
@@ -661,6 +901,33 @@ final class AdeSessions implements AdeWindow.Content, AdeChatOwner.Events {
         cardCommand(registry, RETRY_TURN, AdeTranscript::retry);
         cardCommand(registry, RECAP_FIRST, t -> t.turnCards().pressRecapButton(0));
         cardCommand(registry, RECAP_SECOND, t -> t.turnCards().pressRecapButton(1));
+        cardCommand(registry, OPEN_LATEST_IMAGE, AdeSessions::openLatestImage);
+    }
+
+    /** Opens the newest picture {@code shown}'s transcript holds in the image viewer; false when it holds none. */
+    static boolean openLatestImage(AdeTranscript shown) {
+        TranscriptModel.Picture p = shown.model().lastImage();
+        if (p == null) {
+            return false;
+        }
+        Window owner = shown.getScene() == null ? null : shown.getScene().getWindow();
+        AgentImageViewer.show(
+                owner, p.image(), AgentImages.accessibleName(p.image(), p.toolTitle(), p.index(), p.count()));
+        return true;
+    }
+
+    /**
+     * {@code ade.session.choosePlace}: opens the composer's place chip of {@code chat}, which has had no first prompt;
+     * after one, says that Hand off moves it now (G18).
+     */
+    private void choosePlace(AdeChat chat) {
+        AdePlaceChip chip = sides.focused.composer.placeChip();
+        if (chat.runsIn == null || !chip.isVisible()) {
+            echo.say(tr("ade.place.onlyFirst"));
+            return;
+        }
+        chip.requestFocus();
+        chip.show();
     }
 
     /** Runs {@code action} on the chat the focused side shows, or says none is open. */
@@ -700,6 +967,68 @@ final class AdeSessions implements AdeWindow.Content, AdeChatOwner.Events {
         return true;
     }
 
+    /** The jump palette's sessions, projects and transcript text (P10); made the first time it is asked for. */
+    private @Nullable AdeJump jump;
+
+    @Override
+    public PaletteJump.Source jumpSource() {
+        AdeJump made = jump;
+        if (made == null) {
+            made = new AdeJump(jumpHost());
+            jump = made;
+        }
+        return made;
+    }
+
+    /** What the jump palette needs from this window's sessions (P10). */
+    private AdeJump.Host jumpHost() {
+        return new AdeJump.Host() {
+            @Override
+            public List<SessionRecord> records() {
+                return records.all();
+            }
+
+            @Override
+            public String titleOf(SessionRecord record) {
+                return AdeSessions.titleOf(record);
+            }
+
+            @Override
+            public @Nullable String placeOf(SessionRecord record) {
+                return list.groupOf(record).name();
+            }
+
+            @Override
+            public List<AdeSessionList.Group> headings() {
+                return list.headings();
+            }
+
+            @Override
+            public @Nullable Path logOf(String id) {
+                return logs.fileOf(id);
+            }
+
+            @Override
+            public void show(SessionRecord record) {
+                AdeSessions.this.show(record);
+                list.select(record.id());
+            }
+
+            @Override
+            public void showAt(SessionRecord record, String phrase) {
+                // As Search Sessions shows a place: the session, its row, and the find bar on the words there.
+                AdeSessions.this.show(record);
+                list.select(record.id());
+                findIn(sides.focused.center.getCenter(), phrase);
+            }
+
+            @Override
+            public void newSessionIn(AdeSessionList.Group group) {
+                AdeSessions.this.newSessionIn(group);
+            }
+        };
+    }
+
     /** The card commands' reasons (a card that does not show), then the header's ({@link AdeHeaderActions#reason}). */
     @Override
     public @Nullable String unavailable(String id) {
@@ -713,17 +1042,102 @@ final class AdeSessions implements AdeWindow.Content, AdeChatOwner.Events {
             case RECAP_FIRST -> cards != null && cards.recapButtons() >= 1 ? null : "ade.cards.why.noButton";
             case RECAP_SECOND -> cards != null && cards.recapButtons() >= 2 ? null : "ade.cards.why.noButton";
             case RETRY_TURN -> shown != null && shown.canRetry() ? null : "ade.cards.why.noRetry";
+            case OPEN_LATEST_IMAGE -> shown != null && shown.model().lastImage() != null ? null : "ade.image.why.none";
             default -> null;
         };
-        return key != null ? tr(key) : headerActions.reason(id);
+        if (key != null) {
+            return tr(key);
+        }
+        if (cards != null && (id.equals(RECAP_FIRST) || id.equals(RECAP_SECOND))) {
+            return cards.recapButtonBlocked(id.equals(RECAP_FIRST) ? 0 : 1); // a grayed action button's reason
+        }
+        String chat = sides.focused.shownId;
+        String pr = chat == null || sides.focused.view == null ? null : prReason(id, chat);
+        if (pr != null) {
+            return pr;
+        }
+        String header = headerActions.reason(id);
+        return header != null ? header : folders.reason(id);
+    }
+
+    /**
+     * Why command {@code id} cannot act on chat {@code chatId} now, or null: a recap button's chat, which in the split
+     * view may be the other side's (docs/ade-transcript.md, "Recap buttons"). The header's reasons
+     * ({@link AdeHeaderActions#reasonFor}), the pull request's ({@link #prReason}), and New Side Session's. Cheap: FX
+     * state and the catalog as last read, no git. FX thread.
+     */
+    @Nullable
+    String unavailableFor(String id, String chatId) {
+        if (id.equals(NEW_SIDE_SESSION)) {
+            SessionCatalog catalog = records.catalog();
+            SessionRecord parent = record(chatId).orElse(null);
+            if (catalog == null || parent == null) {
+                return catalog == null ? tr("ade.catalog.opening") : tr("ade.session.noneOpen");
+            }
+            return catalog.refusalForChildOf(chatId)
+                    .map(why -> AdeSideSessions.refusal(parent, why))
+                    .orElse(null);
+        }
+        String pr = prReason(id, chatId);
+        return pr != null ? pr : headerActions.reasonFor(id, chatId);
+    }
+
+    /**
+     * Why Open PR or Fix Checks cannot act on chat {@code chatId} now, or null: it has a pull request already (Open
+     * PR), it has none, or none of its checks failed (Fix Checks; known only while the watch follows it). FX thread.
+     */
+    private @Nullable String prReason(String id, String chatId) {
+        if (!id.equals(OPEN_PR) && !id.equals(FIX_CHECKS)) {
+            return null;
+        }
+        SessionRecord r = record(chatId).orElse(null);
+        if (r == null) {
+            return tr("ade.session.noneOpen");
+        }
+        if (id.equals(OPEN_PR)) {
+            if (r.prNumber() <= 0) {
+                return null;
+            }
+            com.editora.github.Forge forge = null;
+            for (com.editora.github.Forge f : com.editora.github.Forge.values()) {
+                if (f.id().equals(r.forge())) {
+                    forge = f;
+                }
+            }
+            return tr("ade.pr.open.exists", AdePr.mark(forge, r.prNumber()));
+        }
+        AdePrWatch.Snapshot now = prWatch.now();
+        SessionRecord followed = now.record();
+        boolean watched = followed != null && followed.id().equals(chatId);
+        if (r.prNumber() <= 0 && (!watched || now.status().pr() == null)) {
+            return tr("ade.pr.fix.noPr");
+        }
+        return watched && now.status().pr() != null && now.status().failing().isEmpty()
+                ? tr("ade.pr.fix.noneFailing")
+                : null;
     }
 
     /** Told when what the card commands can act on may have changed: the window's menu bar reads it again. */
-    private Runnable availabilityChanged = () -> {};
+    private Runnable availabilityChanged = this::reviewActionsChanged;
 
     @Override
     public void setOnAvailabilityChanged(Runnable changed) {
-        this.availabilityChanged = changed;
+        this.availabilityChanged = () -> {
+            changed.run();
+            reviewActionsChanged(); // review mode's Commit, Push and Open PR gray as the menus do (P8)
+        };
+    }
+
+    /**
+     * A link clicked in a transcript (docs/ade-browser.md, "Links to the rest of Editora"): a page of this computer
+     * opens in the Preview pane, on the chat shown; any other address in the system browser, as before.
+     */
+    void openLink(String url) {
+        if (com.editora.browser.BrowserTools.thisComputer(url)) {
+            panes.preview(url);
+        } else {
+            windows.openUrlFromAde(url);
+        }
     }
 
     @Override
@@ -817,11 +1231,13 @@ final class AdeSessions implements AdeWindow.Content, AdeChatOwner.Events {
     public List<@Nullable String> menuRows() {
         List<@Nullable String> rows = new ArrayList<>();
         rows.add(NEW_SESSION);
+        rows.add(NEW_SIDE_SESSION);
         rows.add(OPEN_SESSION);
         rows.add(null);
         rows.add(RENAME_SESSION);
         rows.add(TOGGLE_PIN);
         rows.add(TOGGLE_UNREAD);
+        rows.add(TOGGLE_DONE);
         rows.add(ARCHIVE_SESSION);
         rows.add(DELETE_SESSION);
         rows.add(SHOW_ARCHIVED);
@@ -831,14 +1247,12 @@ final class AdeSessions implements AdeWindow.Content, AdeChatOwner.Events {
         rows.add(AdeChrome.submenu(PR_MENU));
         rows.add(AdeChrome.submenu(CARDS_MENU));
         rows.add(AdeChrome.submenu(AGENT_MENU));
+        rows.add(AdeChrome.submenu(WORKTREES_MENU));
         rows.add(null);
-        rows.add(PREVIOUS_CHAT);
-        rows.add(NEXT_CHAT);
-        rows.add(NEXT_WAITING);
-        rows.add(FOCUS_CHAT);
+        rows.add(AdeChrome.submenu(GO_TO_MENU));
         rows.add(TOGGLE_SPLIT);
+        rows.add(OPEN_BESIDE);
         rows.add(STOP);
-        rows.add(REWIND);
         return rows;
     }
 
@@ -854,29 +1268,56 @@ final class AdeSessions implements AdeWindow.Content, AdeChatOwner.Events {
     /** The Session menu's Mode and Model submenu: the focused chat's mode and model (docs/ade-sessions.md). */
     static final String AGENT_MENU = "ade.menu.agent";
 
+    /** The Session menu's Worktrees submenu: Clean Up Worktrees… (G15). */
+    static final String WORKTREES_MENU = "ade.menu.worktrees";
+
+    /**
+     * The Session menu's Go To submenu: the previous, next and next waiting session, and the composer. Made so the
+     * menu keeps 20 rows with Mark Done, Open Beside and Worktrees (G11, G15).
+     */
+    static final String GO_TO_MENU = "ade.menu.goTo";
+
     @Override
     public List<AdeChrome.MenuDef> menuSubmenus() {
-        List<@Nullable String> branch = new ArrayList<>(List.of(SESSION_REVIEW, MERGE, CHERRY_PICK, PUSH));
+        List<@Nullable String> branch =
+                new ArrayList<>(List.of(SESSION_REVIEW, COPY_BRANCH, COMMIT, MERGE, CHERRY_PICK, PUSH));
         branch.add(null);
-        branch.addAll(List.of(HAND_OFF_TO_WORKTREE, HAND_OFF_TO_PROJECT));
+        branch.addAll(List.of(CHOOSE_PLACE, HAND_OFF_TO_WORKTREE, HAND_OFF_TO_PROJECT));
         branch.add(null);
         branch.add(SESSION_OPEN_IN_IDE);
         List<@Nullable String> cards = new ArrayList<>(List.of(IMPLEMENT_PLAN, APPROVE_PLAN, REJECT_PLAN, OPEN_PLAN));
         cards.add(null);
-        cards.addAll(List.of(REVIEW_TURN, UNDO_TURN, RETRY_TURN));
+        cards.addAll(List.of(REVIEW_TURN, UNDO_TURN, RETRY_TURN, REWIND)); // Rewind here keeps the menu at 20 rows
         cards.add(null);
         cards.add(FIND_IN_TRANSCRIPT);
+        cards.add(null); // the transcript's view, its export and copy (G9), here so the Session menu keeps 20 rows
+        cards.addAll(List.of(VIEW_NORMAL, VIEW_EVERY_STEP, VIEW_SUMMARY));
+        cards.add(null);
+        cards.addAll(List.of(EXPORT_TRANSCRIPT, COPY_TRANSCRIPT_MARKDOWN));
         return List.of(
                 new AdeChrome.MenuDef(BRANCH_MENU, branch),
-                new AdeChrome.MenuDef(PR_MENU, new ArrayList<>(List.of(OPEN_PR, FIX_CHECKS, REFRESH_PR))),
+                new AdeChrome.MenuDef(
+                        PR_MENU,
+                        new ArrayList<>(List.of(
+                                OPEN_PR,
+                                FIX_CHECKS,
+                                REFRESH_PR,
+                                AUTOFIX_TOGGLE,
+                                AUTOFIX_FIX_ANYWAY,
+                                AUTOFIX_TURN_OFF_ALL))),
                 new AdeChrome.MenuDef(CARDS_MENU, cards),
-                new AdeChrome.MenuDef(AGENT_MENU, agentRows()));
+                new AdeChrome.MenuDef(AGENT_MENU, agentRows()),
+                new AdeChrome.MenuDef(WORKTREES_MENU, new ArrayList<>(List.of(CLEANUP_WORKTREES))),
+                new AdeChrome.MenuDef(
+                        GO_TO_MENU, new ArrayList<>(List.of(PREVIOUS_CHAT, NEXT_CHAT, NEXT_WAITING, FOCUS_CHAT))));
     }
 
     private static List<@Nullable String> agentRows() {
         List<@Nullable String> rows = new ArrayList<>(List.of(SELECT_MODE, CYCLE_MODE));
         rows.add(null);
         rows.add(SELECT_MODEL);
+        rows.add(null);
+        rows.addAll(List.of(AdeMcpServers.COMMAND, AdeSessionFolders.ADD, AdeSessionFolders.REMOVE)); // G17, G16
         return rows;
     }
 
@@ -889,7 +1330,9 @@ final class AdeSessions implements AdeWindow.Content, AdeChatOwner.Events {
                         && !row.equals(AdeChrome.submenu(BRANCH_MENU))
                         && !row.equals(AdeChrome.submenu(PR_MENU))
                         && !row.equals(AdeChrome.submenu(CARDS_MENU))
-                        && !row.equals(AdeChrome.submenu(AGENT_MENU))) {
+                        && !row.equals(AdeChrome.submenu(AGENT_MENU))
+                        && !row.equals(AdeChrome.submenu(WORKTREES_MENU))
+                        && !row.equals(AdeChrome.submenu(GO_TO_MENU))) {
                     out.add(row);
                 }
             }
@@ -946,6 +1389,10 @@ final class AdeSessions implements AdeWindow.Content, AdeChatOwner.Events {
         steps.run(panes::dispose);
         steps.run(paneServices::dispose);
         steps.run(readyToMerge::dispose);
+        steps.run(planUsage::dispose);
+        steps.run(sides.focused.header::dispose); // the state pills' clocks (P9)
+        steps.run(sides.parked.header::dispose);
+        steps.run(motion::dispose); // the window's motion clock (P11)
         steps.run(pr::dispose);
         steps.run(this::unfollowBusy);
         steps.run(chatActions::disposeQueues); // a queued prompt never goes to an agent the window stops
@@ -956,6 +1403,7 @@ final class AdeSessions implements AdeWindow.Content, AdeChatOwner.Events {
             unlistenProjects = null;
             steps.run(unlisten);
         }
+        steps.run(uninstallTerminalReads);
         steps.run(owner::shutdown);
         steps.rethrow();
     }
@@ -985,6 +1433,8 @@ final class AdeSessions implements AdeWindow.Content, AdeChatOwner.Events {
         ARCHIVE,
         PIN,
         UNREAD,
+        DONE,
+        OPEN_BESIDE,
         DELETE
     }
 
@@ -1000,6 +1450,8 @@ final class AdeSessions implements AdeWindow.Content, AdeChatOwner.Events {
             case ARCHIVE -> archive(r, !r.archived());
             case PIN -> update(r.id(), x -> x.withPinned(!x.pinned()));
             case UNREAD -> update(r.id(), x -> x.withUnread(!x.unread()));
+            case DONE -> toggleDone(r);
+            case OPEN_BESIDE -> openBeside(r);
             case DELETE -> delete(r);
         }
     }
@@ -1046,6 +1498,23 @@ final class AdeSessions implements AdeWindow.Content, AdeChatOwner.Events {
             }
 
             @Override
+            public void toggleDone(SessionRecord record) {
+                AdeSessions.this.toggleDone(record);
+            }
+
+            @Override
+            public void openBeside(SessionRecord record) {
+                AdeSessions.this.openBeside(record);
+            }
+
+            @Override
+            public void toggleAutofix(SessionRecord record) {
+                if (record.id().equals(shownId())) {
+                    pr.toggleAutofix();
+                }
+            }
+
+            @Override
             public void newSession() {
                 AdeSessions.this.newSession();
             }
@@ -1056,6 +1525,11 @@ final class AdeSessions implements AdeWindow.Content, AdeChatOwner.Events {
             }
 
             @Override
+            public void newSideSession(SessionRecord record) {
+                sideSessions.newSideSession(record);
+            }
+
+            @Override
             public void openInIde(AdeSessionList.Group group) {
                 openGroupInIde(group);
             }
@@ -1063,6 +1537,25 @@ final class AdeSessions implements AdeWindow.Content, AdeChatOwner.Events {
             @Override
             public void addAsProject(AdeSessionList.Group group) {
                 AdeSessions.this.addAsProject(group);
+            }
+
+            @Override
+            public void showProposal(SessionRecord parent, String proposalId) {
+                show(parent);
+                AdeTranscript view = shownTranscript();
+                if (view != null) {
+                    view.jumpToProposal(proposalId);
+                }
+            }
+
+            @Override
+            public void startProposal(SessionRecord parent, String proposalId) {
+                proposals.start(parent.id(), proposalId);
+            }
+
+            @Override
+            public void dismissProposal(SessionRecord parent, String proposalId) {
+                proposals.dismiss(parent.id(), proposalId);
             }
 
             @Override
@@ -1099,7 +1592,7 @@ final class AdeSessions implements AdeWindow.Content, AdeChatOwner.Events {
      * What the New session dialog's Project combo offers (docs/ade-projects.md, section 3): the IDE's projects and the
      * other folders in the sidebar's order, then the folders an IDE window has open that are neither, then no project.
      * Chosen: {@code from}'s, else the focused sidebar row's, else the shown chat's project or folder, else the window's
-     * project, else the first project.
+     * project, the IDE's active project, the project used last, else the first project.
      */
     AdeNewSessionDialog.Places places(AdeSessionList.@Nullable Group from, boolean toPrompt) {
         List<AdeNewSessionDialog.Choice> choices = new ArrayList<>();
@@ -1125,15 +1618,14 @@ final class AdeSessions implements AdeWindow.Content, AdeChatOwner.Events {
         if (chosen == null && shown != null) {
             chosen = record(shown).map(r -> choiceFor(choices, list.groupOf(r))).orElse(null);
         }
-        Path ours = windowProject.get();
-        if (chosen == null && ours != null) {
-            chosen = choices.stream().filter(c -> c.is(ours)).findFirst().orElse(null);
-        }
-        if (chosen == null) {
-            chosen = choices.stream()
-                    .filter(AdeNewSessionDialog.Choice::project)
-                    .findFirst()
-                    .orElse(choices.getFirst());
+        if (chosen == null) { // the window's project, the IDE's active one, the one used last (UI/UX review V6)
+            com.editora.config.Project active = shared.projects().active();
+            chosen = AdeNewSessionDialog.Places.fallback(
+                    choices,
+                    java.util.Arrays.asList(
+                            windowProject.get(),
+                            active == null ? null : active.rootPath(),
+                            AdeNewSessionDialog.recentFolder(records.all())));
         }
         return new AdeNewSessionDialog.Places(choices, chosen, toPrompt);
     }
@@ -1224,8 +1716,8 @@ final class AdeSessions implements AdeWindow.Content, AdeChatOwner.Events {
             return;
         }
         AdeTranscript old = sides.focused.view;
-        if (old != null && sides.focused.shownChat == chat && sides.focused.center.getCenter() != null) {
-            return; // already shown
+        if (old != null && sides.focused.shownChat == chat && sides.focused.center.getCenter() == old) {
+            return; // already shown (not while the start screen covers it: P5)
         }
         if (old != null) {
             old.detach();
@@ -1236,10 +1728,38 @@ final class AdeSessions implements AdeWindow.Content, AdeChatOwner.Events {
             Path file = Path.of(loc.path());
             windows.openInIde(file, loc.line() == null ? 0 : loc.line());
         });
-        transcript.setOnOpenLink(windows::openUrlFromAde);
+        // A file link shows its change in the Diff pane; Shift+click opens it in the IDE (ADE UI/UX review, C4).
+        transcript.setOnShowChange(loc -> showChange(chat, loc));
+        transcript.setOnOpenLink(this::openLink);
         transcript.setPlanHost(chatActions.planHost(chat));
+        transcript.setSideNoteActions(sideNoteActions());
+        transcript.setProposalActions(proposals.actionsFor(chat.id)); // Start and Dismiss on a proposal (G7)
+        transcript.setView(record.extras().transcriptView()); // as the session was last shown (G9)
+        transcript.setAlwaysExpandWork(shared.getSettings().isAdeAlwaysExpandWork()); // before attach: no refilter
+        transcript.setReadingWidth(readingWidth()); // P12
+        transcript.setOnSelectChange(
+                file -> { // a footer's file chip, after its Review (P2)
+                    if (chat.id.equals(sides.focused.shownId)) {
+                        panes.selectFile(file);
+                    }
+                });
         transcript.setOnRewind(turn -> chatActions.rewind(chat, turn));
-        transcript.turnCards().setAsker(new AdeRecapAsker(chatActions.recapHost(chat)));
+        transcript.setRewindable(
+                turn -> { // ↶ only for turns the rewind book knows (ADE UI/UX review, C7)
+                    AgentRewindBook.Mark m = chat.agentSession().rewinds().mark(turn);
+                    return m != null && !m.rewound();
+                });
+        AdeComposer composer = sides.focused.composer; // the side this transcript shows in
+        transcript.setOnEditPrompt(
+                text -> { // Edit on a prompt's hover row (docs/agent-message-hover.md)
+                    composer.draft(text);
+                    composer.focusInput();
+                });
+        transcript.setOnStopSubagent(run -> chat.agentSession().cancelSubagent(run)); // Stop on a subagent's card
+        transcript.turnCards().setAsker(new AdeRecapAsker(chatActions.recapHost(chat), text -> {
+            composer.draft(text); // a recap reply that is not its label is read before Enter sends it (C22)
+            composer.focusInput();
+        }));
         transcript.setOnAvailabilityChanged(() -> {
             if (sides.focused.view == transcript) {
                 availabilityChanged.run();
@@ -1249,19 +1769,25 @@ final class AdeSessions implements AdeWindow.Content, AdeChatOwner.Events {
         VBox.setVgrow(transcript, Priority.ALWAYS);
         sides.focused.view = transcript;
         availabilityChanged.run();
-        sides.focused.shownId = chat.id;
+        sides.focused.shows(chat.id);
         sides.focused.shownChat = chat;
         restoreDraft(chat.id);
         chatActions.follow(chat, sides.focused.composer); // its @ and / lists, prompts, queue, context and usage
         sides.focused.composer.setBusy(chat.transcript().busy());
+        AgentSession running = chat.session;
+        // A chat shown again while its Stop waits for the agent to start shows Stop waiting.
+        sides.focused.composer.setStopping(chat.transcript().busy() && running != null && running.stopWaitsForStart());
         sides.focused.composer.setAgent(
                 chat.ide != null ? tr("ade.composer.agentInIde", chat.agentName()) : chat.agentName());
         showChoices(sides.focused.composer, chat);
+        places.show(sides.focused.composer, chat); // before its first prompt: where it runs (G18)
         sides.focused.center.setTop(sides.focused.top);
         sides.focused.center.setCenter(transcript);
         sides.focused.center.setBottom(sides.focused.composer);
+        sides.focused.composer.setDock(transcript.dock()); // what blocks its agent docks on the composer (P3)
         AdePane.Context context = chat.context(record);
         sides.focused.header.show(record, context.folder()); // this side's header
+        sides.focused.header.chapters().follow(transcript); // its Chapters list (G9)
         // On the other side's chat, followFocused points the panes and the watch at the focused side's.
         if (!sides.inParked()) {
             panes.followChat(context);
@@ -1278,6 +1804,7 @@ final class AdeSessions implements AdeWindow.Content, AdeChatOwner.Events {
             echo.say(tr("ade.plan.notSent"));
         }
         chatLineFollows();
+        splitTitles();
         idle.changed();
     }
 
@@ -1303,19 +1830,100 @@ final class AdeSessions implements AdeWindow.Content, AdeChatOwner.Events {
         if (!sides.inParked()) {
             panes.followChat(previewContext(record)); // the folder panes show the folder the preview names (W4)
         }
-        sides.focused.shownId = record.id();
+        sides.focused.shows(record.id());
         // Shown read-only from its transcript log; Open, or a first prompt, resumes it (U17).
-        AdePastChat past = logs.closedView(record, () -> open(record));
+        // Open reads the record again: a pick on the chips since it showed is in it.
+        sides.focused.header.chapters().follow(null); // the closed view's own line has its Chapters list
+        AdePastChat past =
+                logs.closedView(record, () -> open(record(record.id()).orElse(record)), view -> {
+                    view.setView(record.extras().transcriptView());
+                    view.setAlwaysExpandWork(shared.getSettings().isAdeAlwaysExpandWork()); // P2
+                    view.setReadingWidth(readingWidth()); // P12
+                    view.setProposalActions(proposals.actionsFor(record.id()));
+                });
         VBox.setVgrow(past, Priority.ALWAYS);
         sides.focused.center.setTop(null);
         sides.focused.center.setCenter(past);
         restoreDraft(record.id());
         sides.focused.composer.setBusy(false);
         sides.focused.composer.setAgent(AcpAgentRegistry.from(record.agentId()).displayName());
+        // Its model and mode, not the last chat's (or none, on the first chat the window shows).
+        showChoices(sides.focused.composer, record);
+        places.show(sides.focused.composer, null);
         sides.focused.center.setBottom(sides.focused.composer);
         showInTitle(record);
         chatLineFollows();
+        splitTitles();
         idle.changed();
+    }
+
+    /** Whether the empty state shown is the first run's, with the recent projects (no session at all; G18). */
+    private boolean firstRunShown;
+
+    /** The empty state's place for the first run's recent projects, while it shows; filled once they are read. */
+    private @Nullable VBox recentProjects;
+
+    /**
+     * Fills the empty state's recent projects (G18) when the ADE has no session at all, once the catalog has said so,
+     * or empties them once one exists. Changed in place: the empty state is not made again, so nothing in it (the
+     * AI-off card, a focused button) is replaced under the user. FX thread.
+     */
+    private void fillRecent() {
+        VBox recent = recentProjects;
+        if (recent == null || sides.focused.shownId != null || sides.focused.view != null) {
+            return; // no empty state shown: the next one fills its own
+        }
+        boolean first = listedOnce && records.all().isEmpty();
+        if (first == firstRunShown) {
+            return;
+        }
+        firstRunShown = first;
+        if (!first) {
+            recent.getChildren().clear();
+            recent.setVisible(false);
+            recent.setManaged(false);
+            return;
+        }
+        List<com.editora.config.Project> projects = shared.projects().list();
+        List<Path> files = List.copyOf(shared.recentFiles().getList());
+        AdeRecentProjects.load(projects, files, rows -> {
+            if (recentProjects == recent && firstRunShown && !disposed()) { // still the first run's empty state
+                recent.getChildren().setAll(AdeRecentProjects.section(rows, this::newSessionAt, this::otherFolder));
+                recent.setVisible(true);
+                recent.setManaged(true);
+            }
+        });
+    }
+
+    /** Test seam: asks for Other folder…'s folder over a window, as the New session dialog's does. */
+    Function<@Nullable Window, java.io.@Nullable File> chooseFolder = w -> {
+        javafx.stage.DirectoryChooser chooser = new javafx.stage.DirectoryChooser();
+        chooser.setTitle(tr("ade.newSession.project"));
+        return chooser.showDialog(w);
+    };
+
+    /**
+     * The first-run screen's pick (G18): New session on {@code folder}, the keys in First prompt, as a project
+     * heading's + starts one. A folder that is no project is offered as a plain folder.
+     */
+    void newSessionAt(Path folder) {
+        AdeNewSessionDialog.Places all = places(null, true);
+        List<AdeNewSessionDialog.Choice> choices = new ArrayList<>(all.choices());
+        AdeNewSessionDialog.Choice chosen =
+                choices.stream().filter(c -> c.is(folder)).findFirst().orElse(null);
+        if (chosen == null) {
+            chosen = AdeNewSessionDialog.Choice.folder(folder);
+            choices.add(0, chosen);
+        }
+        newSession(new AdeNewSessionDialog.Places(choices, chosen, true));
+    }
+
+    /** The first-run screen's Other folder…: a folder chooser, then New session on the folder picked. */
+    private void otherFolder() {
+        java.io.File picked = chooseFolder.apply(window);
+        if (picked != null) {
+            newSessionAt(picked.toPath().toAbsolutePath().normalize());
+        }
     }
 
     /** The transcript every unopened chat's preview gives the panes: empty, as nothing of the chat runs here. */
@@ -1330,31 +1938,190 @@ final class AdeSessions implements AdeWindow.Content, AdeChatOwner.Events {
     }
 
     private void showEmpty() {
+        closeReview(); // nothing to review
         keepDraft();
         detachView();
-        sides.focused.shownId = null;
+        sides.focused.shows(null);
+        places.show(sides.focused.composer, null);
         Region keymapCard = shared.getSettings().isKeymapChosen()
                 ? null
                 : AdeEmptyStates.keymapCard(keymap.activeName(), windows::chooseKeymapFromAde);
-        VBox box = AdeEmptyStates.empty(
-                keymap.displayChord(NEW_SESSION),
-                this::newSession,
-                keymapCard,
-                firstRun.card(() -> echo.say(tr("ade.ai.turnedOn"))),
-                firstRun.agentsLine());
+        // The first run (G18): no session at all, once the catalog has said so, lists the recent IDE projects.
+        VBox recent = new VBox();
+        recent.setVisible(false);
+        recent.setManaged(false);
+        recentProjects = recent;
+        firstRunShown = false;
+        // The start screen (P5): what the empty state was, with the composer to start a session by typing.
+        AdeStartScreen screen = startScreen();
+        screen.uncover();
+        screen.refreshPlaces(places(null, false));
+        screen.firstRun(
+                firstRun.card(true, tools -> echo.say(tr(tools ? "ade.ai.turnedOnWithTools" : "ade.ai.turnedOn"))),
+                recent,
+                firstRun.agentsLine(),
+                keymapCard);
+        screen.sessions(records.all(), System.currentTimeMillis());
+        fillRecent();
         sides.focused.center.setTop(null);
-        sides.focused.center.setCenter(box);
+        sides.focused.center.setCenter(screen);
         sides.focused.center.setBottom(null);
         showInTitle(null);
         chatLineFollows();
+        splitTitles();
         idle.changed();
+    }
+
+    /** Each side's start screen, by the side's middle column: made the first time it shows, kept after (P5). */
+    private final Map<BorderPane, AdeStartScreen> startScreens = new java.util.IdentityHashMap<>();
+
+    /** The focused side's start screen. */
+    AdeStartScreen startScreen() {
+        return startScreens.computeIfAbsent(sides.focused.center, side -> {
+            Settings s = shared.getSettings();
+            AdeNewSessionDialog.StartModel model = new AdeNewSessionDialog.StartModel(
+                    places(null, false),
+                    AcpAgentRegistry.from(s.getAgentClient()),
+                    folder -> AdeWorktreeChoice.remembered(records.all(), folder)
+                            .withPrefix(AgentWorktrees.prefixOf(shared.getSettings())),
+                    agent -> AdeAgentChoices.offer(shared.getSettings(), agent));
+            return new AdeStartScreen(startHost(), model, firstRun);
+        });
+    }
+
+    /** What the start screens ask of the window (P5). */
+    private AdeStartScreen.Host startHost() {
+        return new AdeStartScreen.Host() {
+            @Override
+            public AdeNewSessionDialog.Places places() {
+                return AdeSessions.this.places(null, false);
+            }
+
+            @Override
+            public void start(AdeNewSessionDialog.Request request) {
+                AdeSessions.this.start(request);
+            }
+
+            @Override
+            public void moreOptions(AdeNewSessionDialog.Places offered, AcpAgentRegistry.AgentDef agent, String draft) {
+                askInDialog(new AdeNewSessionDialog.Places(offered.choices(), offered.chosen(), true), agent, draft);
+            }
+
+            @Override
+            public void open(SessionRecord record) {
+                openFromStart(record);
+            }
+
+            @Override
+            public java.io.@Nullable File chooseFolder() {
+                return AdeSessions.this.chooseFolder.apply(window);
+            }
+
+            @Override
+            public @Nullable List<String> agentsFound() {
+                return firstRun.found();
+            }
+
+            @Override
+            public void where(Path folder, Consumer<AdePr.Where> done) {
+                forge.where(folder, done);
+            }
+
+            @Override
+            public void openIssues(
+                    Path folder,
+                    com.editora.github.Forge on,
+                    Consumer<List<com.editora.github.IssueListParser.Issue>> done) {
+                forge.openIssues(folder, on, AdeStartScreen.ISSUES, done);
+            }
+        };
+    }
+
+    /** The catalog was listed: each start screen shown lists its sessions again (P5). */
+    private void startScreensListed() {
+        long now = System.currentTimeMillis();
+        for (AdeStartScreen screen : startScreens.values()) {
+            if (screen.getScene() != null) {
+                screen.sessions(records.all(), now);
+            }
+        }
+    }
+
+    /**
+     * A session card of the start screen: shows {@code record} as its sidebar row does, and the keyboard goes to its
+     * composer (or the list, for a session not running). The session the screen covers comes back as it was.
+     */
+    private void openFromStart(SessionRecord record) {
+        AdeStartScreen screen = startScreens.get(sides.focused.center);
+        if (screen != null && screen.covering() && record.id().equals(sides.focused.shownId)) {
+            screen.goBack();
+            return;
+        }
+        SessionRecord selected = list.selected();
+        if (selected != null && selected.id().equals(record.id())) {
+            show(record(record.id()).orElse(record)); // selected already: the list hears no change
+        } else if (!list.select(record.id())) {
+            show(record(record.id()).orElse(record)); // a filter hides its row
+        }
+        attention.focusChat();
+    }
+
+    /**
+     * New Session (P5): the start screen in the focused side, on {@code places}' project, the keyboard in its field.
+     * Over a session shown there it covers it until a session starts or Esc puts it back.
+     */
+    private void showStart(AdeNewSessionDialog.Places places) {
+        closeReview(); // review mode hides the middle column the screen would cover (P8): it gives way
+        AdeStartScreen screen = startScreen();
+        String shown = sides.focused.shownId;
+        if (shown == null) {
+            if (sides.focused.center.getCenter() != screen) {
+                showEmpty();
+            }
+        } else {
+            BorderPane side = sides.focused.center;
+            AdeComposer composer = sides.focused.composer;
+            String title = record(shown).map(AdeSessionList::titleOf).orElse(tr("ade.session.untitled"));
+            screen.sessions(records.all(), System.currentTimeMillis());
+            screen.dropRecentProjects(); // the first run's list, from an empty state shown before any session (G18)
+            screen.cover(side, title, () -> {
+                if (side.getBottom() == composer) {
+                    composer.focusInput();
+                }
+            });
+        }
+        screen.choose(places);
+        screen.focusInput();
     }
 
     @Override
     public void settingsApplied() {
+        AdeMotion.setReduceMotion(shared.getSettings().isAdeReduceMotion()); // "Reduce motion in the ADE" (P11)
         firstRun.refresh(); // AI turned on or off here or in an IDE window: the empty state's card follows
+        CommandTips.refresh(); // the composer chips' chords follow a keymap switch (C19)
+        if (!disposed()) {
+            for (AdeChat chat : List.copyOf(chats.values())) {
+                AgentSession s = chat.session;
+                if (s != null) {
+                    holdAwake(s); // keep-awake turned on or off while a turn runs (W4)
+                }
+            }
+        }
+        if (!disposed()) {
+            boolean expand = shared.getSettings().isAdeAlwaysExpandWork();
+            double reading = readingWidth();
+            for (AdeTranscript view : java.util.Arrays.asList(sides.focused.view, sides.parked.view)) {
+                if (view != null) {
+                    view.setAlwaysExpandWork(expand); // "Always expand the agent's work" turned on or off (P2)
+                    view.motionChanged(); // "Reduce motion in the ADE" turned on or off (P11)
+                    view.setReadingWidth(reading); // "Reading width" changed (P12)
+                }
+            }
+        }
         if (!disposed()) {
             list.setNewSessionChord(keymap.displayChord(NEW_SESSION)); // a keymap switch (P15)
+            list.setDigitChord(keymap.chordFor(GO_TO_SESSION + 1));
+            list.chordsChanged(); // the row actions' tooltips (P6)
         }
         if (!disposed() && sides.focused.shownId == null) {
             showEmpty(); // the New session chord, and the keymap question once it is answered
@@ -1450,7 +2217,40 @@ final class AdeSessions implements AdeWindow.Content, AdeChatOwner.Events {
         newSession(places(null, list.headingFocused()));
     }
 
+    /**
+     * New Session on {@code places}' project: the start screen (P5), or, with the test seam set, its answer, as the
+     * user's would be.
+     */
     private void newSession(AdeNewSessionDialog.Places places) {
+        if (!records.isOpen()) {
+            echo.say(tr("ade.catalog.opening"));
+            return;
+        }
+        lastPlaces = places;
+        Function<List<Path>, Optional<AdeNewSessionDialog.Request>> asked = askNewSession;
+        if (asked != null) {
+            asked.apply(places.folders()).ifPresent(this::start);
+            return;
+        }
+        showStart(places);
+    }
+
+    /** {@code ade.newSessionDialog}: the New session dialog, the full keyboard form (P5). */
+    void newSessionDialog() {
+        if (!records.isOpen()) {
+            echo.say(tr("ade.catalog.opening"));
+            records.retryIfFailed();
+            return;
+        }
+        askInDialog(places(null, true), null, "");
+    }
+
+    /**
+     * The New session dialog on {@code places}, with {@code agent} (null: the settings' agent) and First prompt holding
+     * {@code draft}; its Start starts the session ({@link #start}). The test seam answers in its place.
+     */
+    private void askInDialog(
+            AdeNewSessionDialog.Places places, AcpAgentRegistry.@Nullable AgentDef agent, String draft) {
         if (!records.isOpen()) {
             echo.say(tr("ade.catalog.opening"));
             return;
@@ -1462,10 +2262,15 @@ final class AdeSessions implements AdeWindow.Content, AdeChatOwner.Events {
                 : AdeNewSessionDialog.ask(
                         window,
                         places,
-                        AcpAgentRegistry.from(shared.getSettings().getAgentClient()),
-                        folder -> AdeWorktreeChoice.remembered(records.all(), folder),
-                        agent -> AdeAgentChoices.offer(shared.getSettings(), agent),
-                        firstRun);
+                        agent != null
+                                ? agent
+                                : AcpAgentRegistry.from(shared.getSettings().getAgentClient()),
+                        folder -> AdeWorktreeChoice.remembered(records.all(), folder)
+                                .withPrefix(AgentWorktrees.prefixOf(shared.getSettings())),
+                        a -> AdeAgentChoices.offer(shared.getSettings(), a),
+                        firstRun,
+                        null,
+                        draft);
         request.ifPresent(this::start);
     }
 
@@ -1516,8 +2321,9 @@ final class AdeSessions implements AdeWindow.Content, AdeChatOwner.Events {
         }
     }
 
-    /** Stops the turn of the chat shown. */
+    /** Stops the turn of the chat shown; its queue, if it has one, pauses (decision 1 of the UI/UX review, C14). */
     void stop() {
+        chatActions.pause(sides.focused.shownId);
         lifecycle.stop();
     }
 
@@ -1572,6 +2378,19 @@ final class AdeSessions implements AdeWindow.Content, AdeChatOwner.Events {
             }
 
             @Override
+            public boolean steer(
+                    AdeChat chat,
+                    AgentPanel.Outgoing prompt,
+                    java.util.function.Consumer<AgentPanel.Outgoing> notTaken) {
+                return lifecycle.steer(chat, prompt, notTaken);
+            }
+
+            @Override
+            public boolean enterSteers() {
+                return Settings.ADE_ENTER_STEER.equals(shared.getSettings().getAdeEnterDuringTurn());
+            }
+
+            @Override
             public void giveBack(AdeChat chat, String prompt) {
                 lifecycle.giveBack(chat, prompt);
             }
@@ -1584,6 +2403,19 @@ final class AdeSessions implements AdeWindow.Content, AdeChatOwner.Events {
             @Override
             public boolean disposed() {
                 return AdeSessions.this.disposed();
+            }
+
+            @Override
+            public boolean focusOn(String id) {
+                if (!id.equals(sides.focused.shownId) && id.equals(sides.parked.shownId)) {
+                    focusSide(sides.parked.center); // a recap button of the other side's session acts on it
+                }
+                return id.equals(sides.focused.shownId);
+            }
+
+            @Override
+            public @Nullable String unavailableFor(String command, String id) {
+                return AdeSessions.this.unavailableFor(command, id);
             }
         };
     }
@@ -1695,7 +2527,516 @@ final class AdeSessions implements AdeWindow.Content, AdeChatOwner.Events {
                     commands.run(id);
                 }
             }
+
+            @Override
+            public AdeSessionHeader.Family family(SessionRecord shown) {
+                return sideSessions.family(shown);
+            }
+
+            @Override
+            public void openChat(String id) {
+                record(id).ifPresent(r -> {
+                    open(r);
+                    list.select(r.id());
+                });
+            }
+
+            @Override
+            public void copy(String branch, String said) {
+                AdeSessionHeader.Host.super.copy(branch, said);
+                echo.say(said);
+            }
+
+            @Override
+            public boolean checksFailing() {
+                return !pr.watch.now().status().failing().isEmpty();
+            }
+
+            @Override
+            public void rename(SessionRecord shown, String title) {
+                // Named by hand, as the row's Rename names it: the agent's set_title leaves it alone (G7).
+                retitle(shown, title, true);
+            }
+
+            @Override
+            public AdeUsageRing ring() {
+                return planUsage.ring();
+            }
+
+            @Override
+            public AdeRowMarks.@Nullable Pr pr(SessionRecord shown) {
+                return list.prOf(shown); // the row's pull request, as the watch last read it (P8's ship track)
+            }
         };
+    }
+
+    /**
+     * A file link in {@code chat}'s transcript (ADE UI/UX review 2026-12-11, C4): the Diff pane on the file, when the
+     * chat is the one the panes follow and its agent changed the file since it was last reviewed. False otherwise: the
+     * link then opens the file in the IDE.
+     */
+    boolean showChange(AdeChat chat, com.editora.agent.AcpJson.Location location) {
+        if (!chat.id.equals(sides.focused.shownId)) {
+            return false;
+        }
+        AgentChangeSets changes = chat.agentSession().changes();
+        if (changes == null) {
+            return false;
+        }
+        Path file;
+        try {
+            file = Path.of(location.path()).toAbsolutePath().normalize();
+        } catch (RuntimeException e) {
+            return false;
+        }
+        java.util.Set<Path> changed = changes.sinceReview().keySet();
+        if (!changed.contains(file) && !changed.contains(Path.of(location.path()))) {
+            return false;
+        }
+        panes.reviewFile(changed.contains(file) ? file : Path.of(location.path()));
+        return true;
+    }
+
+    /** What a side session's note card's buttons do: show it, show it beside, or open the Diff pane on it. */
+    AdeSideNoteCard.Actions sideNoteActions() {
+        return new AdeSideNoteCard.Actions() {
+            @Override
+            public void open(String childId) {
+                openSide(childId, false);
+            }
+
+            @Override
+            public void openBeside(String childId) {
+                openSide(childId, true);
+            }
+
+            @Override
+            public java.util.Optional<SessionRecord> record(String childId) {
+                return AdeSessions.this.record(childId);
+            }
+
+            @Override
+            public void review(String childId) {
+                if (openSide(childId, false)) {
+                    CommandRegistry commands = registry;
+                    if (commands != null) {
+                        commands.run(SESSION_REVIEW); // the Diff pane on the chat now shown
+                    }
+                }
+            }
+        };
+    }
+
+    /**
+     * Shows chat {@code id}, in the split view's other side when {@code beside} (the split opens if it is closed);
+     * false when the catalog no longer has it, which the echo area says.
+     */
+    boolean openSide(String id, boolean beside) {
+        SessionRecord r = record(id).orElse(null);
+        if (r == null) {
+            echo.say(tr("ade.sideNote.gone"));
+            return false;
+        }
+        if (beside && !sides.showing(id)) {
+            if (sides.middle.isOpen()) {
+                focusSide(sides.parked.center);
+            } else {
+                toggleSplit();
+            }
+        }
+        open(r);
+        list.select(id);
+        return true;
+    }
+
+    /** The Clean Up Worktrees… list shown now, if any (tests). */
+    @Nullable
+    AdeWorktreeCleanupDialog cleanup;
+
+    /**
+     * {@code ade.cleanupWorktrees} (G15): the agent worktrees Editora made, across projects, to remove
+     * ({@link AdeWorktreeCleanupDialog}).
+     */
+    void cleanUpWorktrees() {
+        if (disposed()) {
+            return;
+        }
+        if (!records.isOpen()) {
+            echo.say(tr("ade.catalog.opening"));
+            return;
+        }
+        AdeWorktreeCleanupDialog.Host host = new AdeWorktreeCleanupDialog.Host() {
+            @Override
+            public List<SessionRecord> records() {
+                return records.all();
+            }
+
+            @Override
+            public List<Path> roots() {
+                List<Path> out = new ArrayList<>();
+                for (com.editora.config.Project p :
+                        AdeProjects.local(shared.projects().list())) {
+                    Path f = AdeProjects.pathOf(AdeProjects.folderOf(p));
+                    if (f != null) {
+                        out.add(f);
+                    }
+                }
+                return out;
+            }
+
+            @Override
+            public Set<String> live() {
+                return lifecycle.liveIds();
+            }
+
+            @Override
+            public void changed(SessionRecord now) {
+                lifecycle.worktreeChanged(now);
+            }
+
+            @Override
+            public AdeWindow.Echo echo() {
+                return echo;
+            }
+
+            @Override
+            public javafx.stage.@Nullable Window window() {
+                return window;
+            }
+        };
+        Function<AdeWorktreeCleanupDialog.Host, AdeWorktreeCleanupDialog> shows = showCleanup;
+        cleanup = shows != null ? shows.apply(host) : AdeWorktreeCleanupDialog.show(host, worktrees);
+    }
+
+    /** Shows Clean Up Worktrees… in place of the dialog (a test seam: a test builds the list alone); null: the dialog. */
+    @Nullable
+    Function<AdeWorktreeCleanupDialog.Host, AdeWorktreeCleanupDialog> showCleanup;
+
+    /** {@code ade.toggleDone}: marks {@code r} done, or not done again (G11); the echo area says which. */
+    void toggleDone(SessionRecord r) {
+        boolean done = !r.markedDone();
+        update(r.id(), x -> x.withMarkedDone(done));
+        echo.say(tr(done ? "ade.session.markedDone" : "ade.session.markedNotDone", titleOf(r)));
+    }
+
+    /**
+     * {@code ade.openBeside}: shows {@code r} on the split view's other side, the split opening if it is closed, and
+     * opens it there (G11). The side that showed it goes back to the session it showed before, if any.
+     */
+    void openBeside(SessionRecord r) {
+        BorderPane other = sides.middle.isOpen()
+                ? sides.parked.center
+                : sides.focused.center == sides.middle.left() ? sides.middle.right() : sides.middle.left();
+        if (showOn(r.id(), other)) {
+            open(r);
+        }
+    }
+
+    /** Where a sidebar row dragged over the middle column lands (G11): the split view's sides. */
+    private AdeSessionDrag.Zone dropZone() {
+        return new AdeSessionDrag.Zone() {
+            /** What the focused side showed before the press selected the dragged row (and showed it there). */
+            private @Nullable String shownAtPress;
+
+            @Override
+            public void pressed(String id) {
+                shownAtPress = disposed() ? null : sides.focused.shownId;
+            }
+
+            @Override
+            public boolean over(String id, double sceneX, double sceneY) {
+                BorderPane side = disposed() ? null : sides.middle.dropSideAt(sceneX, sceneY);
+                sides.middle.showDrop(side);
+                return side != null;
+            }
+
+            @Override
+            public boolean drop(String id, double sceneX, double sceneY) {
+                BorderPane side = disposed() ? null : sides.middle.dropSideAt(sceneX, sceneY);
+                sides.middle.showDrop(null);
+                return side != null && showOn(id, side, shownAtPress);
+            }
+
+            @Override
+            public void cancel() {
+                sides.middle.showDrop(null);
+            }
+        };
+    }
+
+    /**
+     * Shows chat {@code id} on the side whose pane is {@code target} (G11: a sidebar row dropped there, or Open
+     * Beside), without starting its agent; that side takes the focus and the sidebar selects the chat. With the split
+     * closed, it opens: onto the empty half, the chat shown stays where it is; onto the half that chat fills, the chat
+     * shown moves to the new side. A chat shows on one side only, so the side that showed it goes back to the session
+     * it showed before (or none). False when the catalog no longer has it, which the echo area says.
+     */
+    boolean showOn(String id, BorderPane target) {
+        return showOn(id, target, sides.focused.shownId);
+    }
+
+    /**
+     * {@link #showOn(String, BorderPane)}, where {@code before} is the chat the focused side showed before the gesture
+     * began: a press on a sidebar row already showed the dragged chat there, so with the split closed the chat to move
+     * aside is the one shown before the press.
+     */
+    private boolean showOn(String id, BorderPane target, @Nullable String before) {
+        SessionRecord r = record(id).orElse(null);
+        if (r == null || disposed()) {
+            echo.say(tr("ade.sideNote.gone"));
+            return false;
+        }
+        if (!sides.middle.isOpen()) {
+            BorderPane filled = sides.focused.center;
+            String was = id.equals(before) ? null : before;
+            if (target == filled && was == null) {
+                focusSide(target);
+                showHere(id);
+                return true; // dropped where it already was (or nothing else to move aside): the split stays shut
+            }
+            toggleSplit(); // the focus is on the new, empty side now
+            if (target == filled) {
+                BorderPane fresh = sides.focused.center;
+                focusSide(target);
+                showHere(id); // the chat that was shown leaves this side...
+                focusSide(fresh);
+                showHere(was); // ...for the new one
+                focusSide(target);
+                list.select(id);
+                return true;
+            }
+        }
+        AdeChatSide holder = sides.sideOf(id);
+        if (holder != null && holder.center == target) {
+            focusSide(target);
+            return true;
+        }
+        if (holder != null) {
+            AdeChatSide other = holder == sides.focused ? sides.parked : sides.focused;
+            String back = holder.previousId;
+            if (back != null
+                    && (back.equals(id)
+                            || back.equals(other.shownId)
+                            || record(back).isEmpty())) {
+                back = null;
+            }
+            focusSide(holder.center);
+            showHere(back);
+        }
+        focusSide(target);
+        showHere(id);
+        return true;
+    }
+
+    /** Shows chat {@code id} on the focused side, selecting it in the sidebar; {@code null}: the empty state. */
+    private void showHere(@Nullable String id) {
+        SessionRecord r = id == null ? null : record(id).orElse(null);
+        if (r == null) {
+            list.clearSelection();
+            if (sides.focused.shownId != null) {
+                showEmpty();
+            }
+            return;
+        }
+        if (!list.select(r.id()) || !r.id().equals(sides.focused.shownId)) {
+            show(r); // filtered out of the list, or already selected there for the other side
+        }
+    }
+
+    /** The chat the focused side shows, else the one selected in the sidebar; null for none. */
+    private @Nullable SessionRecord shownOrSelected() {
+        String shown = sides.focused.shownId;
+        SessionRecord r = shown == null ? null : record(shown).orElse(null);
+        return r != null ? r : list.selected();
+    }
+
+    /** What side sessions ask of the window (docs/ade-side-sessions.md). */
+    AdeSideSessions.Host sideSessionsHost() {
+        return new AdeSideSessions.Host() {
+            @Override
+            public Optional<SessionRecord> record(String id) {
+                return AdeSessions.this.record(id);
+            }
+
+            @Override
+            public @Nullable SessionCatalog catalog() {
+                return records.catalog();
+            }
+
+            @Override
+            public void update(String id, UnaryOperator<SessionRecord> change) {
+                AdeSessions.this.update(id, change);
+            }
+
+            @Override
+            public @Nullable TranscriptModel liveTranscript(String id) {
+                AdeChat chat = chats.get(id);
+                return chat == null ? null : chat.transcript();
+            }
+
+            @Override
+            public boolean showing(String id) {
+                return sides.showing(id);
+            }
+
+            @Override
+            public void appendToLog(String id, TranscriptEvent event) {
+                logs.append(id, event);
+            }
+
+            @Override
+            public AdeWindow.Echo echo() {
+                return echo;
+            }
+
+            @Override
+            public Optional<AdeNewSessionDialog.Request> ask(AdeSideSessions.Offer offer) {
+                return askSideSession(offer);
+            }
+
+            @Override
+            public void start(AdeNewSessionDialog.Request request, String parentId) {
+                lifecycle.start(request, parentId);
+            }
+
+            @Override
+            public @Nullable Window window() {
+                return window;
+            }
+
+            @Override
+            public boolean wake(String parentId) {
+                return lifecycle.wake(parentId);
+            }
+        };
+    }
+
+    /** What the chats' agents' side-session tools ask of the window (docs/ade-side-sessions.md, S3). */
+    AdeSessionTools.Host sessionToolsHost() {
+        return new AdeSessionTools.Host() {
+            @Override
+            public boolean closed() {
+                return disposed();
+            }
+
+            @Override
+            public @Nullable SessionCatalog catalog() {
+                return records.catalog();
+            }
+
+            @Override
+            public Optional<SessionRecord> record(String id) {
+                return AdeSessions.this.record(id);
+            }
+
+            @Override
+            public @Nullable AgentSession live(String id) {
+                AdeChat chat = chats.get(id);
+                return chat == null ? null : chat.session;
+            }
+
+            @Override
+            public boolean worktreeCapReached(Path project) {
+                return lifecycle.worktreeCapReached(project);
+            }
+
+            @Override
+            public void start(
+                    AdeNewSessionDialog.Request request,
+                    String parentId,
+                    String title,
+                    Consumer<AdeSessionTools.Outcome> done) {
+                lifecycle.startForAgent(request, parentId, title, done);
+            }
+
+            @Override
+            public @Nullable String prompt(String childId, String text) {
+                AdeChat chat = chats.get(childId);
+                if (chat == null || chat.session == null) {
+                    return null; // not open in this window: the user opens it
+                }
+                AgentPanel.Outgoing out = new AgentPanel.Outgoing(text, List.of(), false);
+                if (chat.transcript().busy()) {
+                    chatActions.queue(chat, out); // after its running turn, in its queue
+                    return "queued";
+                }
+                lifecycle.sendTo(chat, out); // a released chat is resumed first
+                return "prompted";
+            }
+
+            @Override
+            public void noteToParent(String childId, String message) {
+                sideSessions.messageToParent(childId, message);
+            }
+
+            @Override
+            public boolean panesFollow(String id) {
+                return id.equals(sides.focused.shownId) && sides.focused.view != null;
+            }
+
+            @Override
+            public void showPane(String pane) {
+                CommandRegistry commands = registry;
+                if (commands == null || pane.equals(panes.shown())) {
+                    return;
+                }
+                javafx.scene.Scene scene = list.getScene();
+                javafx.scene.Node keys = scene == null ? null : scene.getFocusOwner();
+                commands.run(AdeWindow.paneCommand(pane));
+                if (keys != null && keys.getScene() == scene) {
+                    keys.requestFocus(); // the pane's command focuses it: the keyboard goes back to where it was
+                }
+            }
+
+            @Override
+            public void revealFile(Path file, int line) {
+                panes.revealFile(file, line);
+            }
+
+            @Override
+            public void retitle(String id, String title) {
+                record(id).ifPresent(r -> AdeSessions.this.retitle(r, title, false));
+            }
+
+            @Override
+            public AdeProposals proposals() {
+                return proposals;
+            }
+        };
+    }
+
+    /**
+     * New Side Session, filled from {@code offer}: the parent's project (fixed), agent, model and mode, and a new
+     * worktree cut from the parent's branch, with the keys in First prompt.
+     */
+    private Optional<AdeNewSessionDialog.Request> askSideSession(AdeSideSessions.Offer offer) {
+        Function<AdeSideSessions.Offer, Optional<AdeNewSessionDialog.Request>> seam = askSideSession;
+        if (seam != null) {
+            return seam.apply(offer);
+        }
+        Path folder = offer.folder();
+        AdeNewSessionDialog.Choice project = folder == null
+                ? AdeNewSessionDialog.Choice.none()
+                : new AdeNewSessionDialog.Choice(AdeSessionHeader.projectName(offer.parent()), folder, true);
+        String base = offer.base();
+        return AdeNewSessionDialog.ask(
+                window,
+                new AdeNewSessionDialog.Places(List.of(project), project, true),
+                offer.agent(),
+                f -> new AdeWorktreeChoice.Remembered(
+                        true, base.isBlank() ? null : base, AgentWorktrees.prefixOf(shared.getSettings())),
+                agent -> {
+                    AdeNewSessionDialog.Offer known = AdeAgentChoices.offer(shared.getSettings(), agent);
+                    return agent.id().equals(offer.agent().id())
+                            ? new AdeNewSessionDialog.Offer(known.models(), offer.model(), known.modes(), offer.mode())
+                            : known;
+                },
+                firstRun,
+                new AdeNewSessionDialog.Side(
+                        AdeSessionList.titleOf(offer.parent()),
+                        offer.parentTree(),
+                        // Start with this session's conversation (G6): a Claude Code parent that has an agent session.
+                        offer.agent().claudeCli() ? offer.parent().acpSessionId() : null));
     }
 
     /** What every chat this window runs asks of the window (tests: a chat's place built by hand). */
@@ -1727,11 +3068,166 @@ final class AdeSessions implements AdeWindow.Content, AdeChatOwner.Events {
         owner.promptText(tr("ade.session.rename.title"), tr("ade.session.rename.label"), titleOf(record), name -> {
             String clean = name == null ? "" : name.strip();
             if (!clean.isEmpty()) {
-                if (records.isOpen()) {
-                    SessionCatalogs.of(shared).run(c -> c.rename(record.id(), clean));
-                }
+                retitle(record, clean, true); // named by hand: the agent's set_title leaves it alone (G7)
             }
         });
+    }
+
+    /**
+     * Retitles {@code record} {@code title}: in the catalog, and in the mirror an older build reads after a downgrade
+     * (docs/ade-sessions.md). {@code byUser}: named by hand (Rename), which the agent's {@code set_title} then leaves
+     * alone; else the agent's, which never overwrites one named by hand.
+     */
+    void retitle(SessionRecord record, String title, boolean byUser) {
+        if (!records.isOpen()) {
+            return;
+        }
+        SessionCatalogs.of(shared)
+                .run(c -> c.update(record.id(), r -> {
+                    if (!byUser && r.titleSetByUser()) {
+                        return r; // named by hand meanwhile: it stays
+                    }
+                    SessionRecord named = r.withTitle(title);
+                    return byUser ? named.withExtras(named.extras().withTitleSetByUser(true)) : named;
+                }));
+        String acpId = record.acpSessionId();
+        if (acpId != null) {
+            shared.agentSessions(h -> h.rename(acpId, title));
+        }
+    }
+
+    // --- the transcript's view and export (docs/ade-transcript.md; G9) ---------------------------------------
+
+    /** The shown session's record (the focused side's), or null for none. */
+    private @Nullable SessionRecord shownRecord() {
+        String id = sides.focused.shownId;
+        return id == null ? null : record(id).orElse(null);
+    }
+
+    /** The transcript the focused side shows: a live chat's, or a closed one's once its log is read; or null. */
+    @Nullable
+    AdeTranscript shownTranscript() {
+        AdeTranscript view = sides.focused.view;
+        if (view != null) {
+            return view;
+        }
+        return sides.focused.center.getCenter() instanceof AdePastChat past ? past.transcript() : null;
+    }
+
+    /** How the shown transcript shows (Normal when none shows). */
+    String shownView() {
+        AdeTranscript view = shownTranscript();
+        if (view != null) {
+            return view.view();
+        }
+        SessionRecord r = shownRecord();
+        return r == null ? SessionExtras.NORMAL : r.extras().transcriptView();
+    }
+
+    /** {@code ade.transcript.view}: the shown transcript's next view, Normal → Every step → Summary → Normal. */
+    void nextTranscriptView() {
+        List<String> views = SessionExtras.VIEWS;
+        setShownView(views.get((views.indexOf(shownView()) + 1) % views.size()));
+    }
+
+    /** Shows the shown session's transcript in {@code view}, remembered for that session. */
+    void setShownView(String view) {
+        SessionRecord r = shownRecord();
+        if (r == null) {
+            echo.say(tr("ade.session.noneOpen"));
+            return;
+        }
+        AdeTranscript t = shownTranscript();
+        if (t != null) {
+            t.setView(view);
+        }
+        if (!r.extras().transcriptView().equals(view)) {
+            update(r.id(), x -> x.withExtras(x.extras().withTranscriptView(view)));
+        }
+        echo.say(tr("ade.transcript.viewSaid", tr("ade.transcript.view." + view)));
+    }
+
+    /** What an export needs of the window. */
+    private AdeTranscriptExport.Host exportHost() {
+        return new AdeTranscriptExport.Host() {
+            @Override
+            public @Nullable Path logOf(String id) {
+                return logs.fileOf(id);
+            }
+
+            @Override
+            public void flushThen(Runnable then) {
+                logs.flushAll();
+                afterWrites(() -> Platform.runLater(then));
+            }
+
+            @Override
+            public String titleOf(SessionRecord r) {
+                return AdeSessions.titleOf(r);
+            }
+
+            @Override
+            public @Nullable Window window() {
+                return window;
+            }
+
+            @Override
+            public void say(String text) {
+                echo.say(text);
+            }
+
+            @Override
+            public void error(String text) {
+                echo.error(text);
+            }
+        };
+    }
+
+    /** What proposals need of the window. */
+    private AdeProposals.Host proposalsHost() {
+        return new AdeProposals.Host() {
+            @Override
+            public Optional<SessionRecord> record(String id) {
+                return AdeSessions.this.record(id);
+            }
+
+            @Override
+            public @Nullable SessionCatalog catalog() {
+                return records.catalog();
+            }
+
+            @Override
+            public void update(String id, UnaryOperator<SessionRecord> change) {
+                AdeSessions.this.update(id, change);
+            }
+
+            @Override
+            public void start(AdeNewSessionDialog.Request request, String parentId, String title) {
+                lifecycle.start(request, parentId, title);
+            }
+
+            @Override
+            public void say(String text) {
+                echo.say(text);
+            }
+
+            @Override
+            public List<AdeTranscript> transcripts(String id) {
+                List<AdeTranscript> out = new ArrayList<>(2);
+                for (AdeChatSide side : List.of(sides.focused, sides.parked)) {
+                    if (id.equals(side.shownId)) {
+                        AdeTranscript view = side.view;
+                        if (view == null && side.center.getCenter() instanceof AdePastChat past) {
+                            view = past.transcript();
+                        }
+                        if (view != null) {
+                            out.add(view);
+                        }
+                    }
+                }
+                return out;
+            }
+        };
     }
 
     /** Archives {@code record}, or brings it back ({@link AdeChatLifecycle#archive}). */
@@ -1780,6 +3276,11 @@ final class AdeSessions implements AdeWindow.Content, AdeChatOwner.Events {
             }
 
             @Override
+            public List<SessionRecord> records() {
+                return records.all();
+            }
+
+            @Override
             public boolean catalogOpen() {
                 return records.isOpen();
             }
@@ -1798,7 +3299,94 @@ final class AdeSessions implements AdeWindow.Content, AdeChatOwner.Events {
             public @Nullable AdeComposer composerOf(String id) {
                 return AdeSessions.this.composerOf(id);
             }
+
+            @Override
+            public AdeAutofix.@Nullable ChatNow chatNow(String id) {
+                return autofixChatNow(id);
+            }
+
+            @Override
+            public boolean fire(String id, String prompt, String about) {
+                boolean started = lifecycle.autofix(id, prompt, about);
+                if (started) {
+                    list.setAutofixFixing(id, true);
+                }
+                return started;
+            }
+
+            @Override
+            public void notice(String id, AdeAutofix.Notice kind, String text) {
+                autofixNotice(id, kind, text);
+            }
+
+            @Override
+            public String redact(String text) {
+                return AdeChatLogs.redactor(shared.getSettings()).apply(text);
+            }
         };
+    }
+
+    /**
+     * What Auto-fix did for chat {@code id} by itself (docs/ade-autofix.md, "Notifications"): a desktop notification
+     * as Settings say; a turn's result or a stop as the result line in the chat, when it is open here; a stop also in
+     * the echo area; and a hold or a stop marks the chat unread unless you look at it.
+     */
+    void autofixNotice(String id, AdeAutofix.Notice kind, String text) {
+        String title = record(id).map(AdeSessionList::titleOf).orElse("");
+        String said = switch (kind) {
+            case STOPPED -> tr("ade.autofix.status.stopped", text);
+            default -> text;
+        };
+        if (kind == AdeAutofix.Notice.STOPPED) {
+            echo.say(tr("ade.autofix.notify.stopped", title, text));
+        }
+        if (kind == AdeAutofix.Notice.PUSHED
+                || kind == AdeAutofix.Notice.NO_CHANGE
+                || kind == AdeAutofix.Notice.STOPPED) {
+            AdeChat chat = chats.get(id);
+            if (chat != null && chat.session != null) {
+                chat.transcript()
+                        .add(new TranscriptEvent.AutofixResult(
+                                said, kind != AdeAutofix.Notice.PUSHED && kind != AdeAutofix.Notice.NO_CHANGE));
+            }
+        }
+        if ((kind == AdeAutofix.Notice.HELD || kind == AdeAutofix.Notice.STOPPED) && !attention.viewing(id)) {
+            records.update(id, r -> r.withUnread(true));
+        }
+        attention.autofix(id, kind == AdeAutofix.Notice.STARTED, said);
+    }
+
+    /**
+     * Chat {@code id} as Auto-fix's gate needs it (docs/ade-autofix.md, "Waking the chat"): whether a turn runs or a
+     * prompt of the user's waits, whether it waits on the user, whether its agent runs here, and whether every live
+     * external agent slot is held by a busy chat. Null when the catalog has no such chat.
+     */
+    private AdeAutofix.@Nullable ChatNow autofixChatNow(String id) {
+        if (record(id).isEmpty()) {
+            return null;
+        }
+        AdeChat chat = chats.get(id);
+        boolean busy = headerActions.holdsPrompts(id) != null
+                || !chatActions.queued(id).isEmpty();
+        boolean waiting = false;
+        boolean released = true;
+        if (chat != null && (chat.session != null || chat.ide != null)) {
+            TranscriptModel t = chat.transcript();
+            busy |= t.busy();
+            waiting = chat.waiting || t.pendingPermissions() > 0 || t.planWaits();
+            released = chat.ide == null && (chat.session == null || !chat.session.isLive());
+        }
+        int liveBusy = 0;
+        for (AdeChat c : chats.values()) {
+            AgentSession s = c.session;
+            if (s != null
+                    && s.hasClient()
+                    && !s.agent().inProcess()
+                    && s.transcript().busy()) {
+                liveBusy++;
+            }
+        }
+        return new AdeAutofix.ChatNow(busy, waiting, released, liveBusy >= AdeIdleAgents.LIVE_EXTERNAL_CAP);
     }
 
     /** Deletes a chat for good, after asking ({@link AdeChatLifecycle#delete}). */
@@ -1817,8 +3405,157 @@ final class AdeSessions implements AdeWindow.Content, AdeChatOwner.Events {
     public void reviewChanges(AgentSession session, AgentChangeSets.@Nullable Turn turn) {
         AdeChat chat = lifecycle.chatOf(session);
         if (chat != null && chat.id.equals(sides.focused.shownId)) {
-            panes.review(turn == null ? null : turn.number());
+            openReview(turn == null ? null : turn.number()); // a turn's Review: review mode on it (P8)
         }
+    }
+
+    // --- review mode (P8) ---------------------------------------------------------------------------------------
+
+    /** The middle column: the transcripts ({@link AdeSides#middle}), and review mode over them while it shows. */
+    private final StackPane column;
+
+    /** Review mode's view, made the first time it opens; null before. */
+    private @Nullable AdeReviewMode reviewMode;
+
+    /** Whether review mode shows over the middle column. */
+    private boolean reviewing;
+
+    /** Told as review mode opens (true) and closes (false): the window hides the side pane column meanwhile. */
+    private Consumer<Boolean> onReviewMode = on -> {};
+
+    /** What the Diff pane and review mode of this window keep about the chats they show: one for both. */
+    private final AdeDiffPane.Memory diffMemory = new AdeDiffPane.Memory();
+
+    @Override
+    public void setOnReviewMode(Consumer<Boolean> changed) {
+        this.onReviewMode = changed;
+    }
+
+    @Override
+    public void closeReviewMode() {
+        closeReview();
+    }
+
+    /** Session: Review Changes and the header's Review: review mode, or back to the transcript when it shows. */
+    void toggleReview() {
+        if (reviewing) {
+            closeReview();
+        } else {
+            openReview(null);
+        }
+    }
+
+    /**
+     * Opens review mode over the middle column on the session shown (P8): turn {@code turn}'s changes when given (a
+     * turn summary's Review), else the scope the Diff pane would pick. The side pane column closes meanwhile.
+     */
+    void openReview(@Nullable Integer turn) {
+        String why = headerActions.reason(SESSION_REVIEW);
+        if (why != null) {
+            echo.say(why);
+            return;
+        }
+        // The start screen over the session (P5) gives way: one thing covers the middle column at a time, and Esc from
+        // review mode goes back to the transcript, not to a start screen left under it.
+        AdeStartScreen start = startScreens.get(sides.focused.center);
+        if (start != null && start.covering()) {
+            start.goBack();
+        }
+        AdeReviewMode mode = reviewMode;
+        if (mode == null) {
+            mode = new AdeReviewMode(reviewHost(), diffHost());
+            reviewMode = mode;
+        }
+        if (!reviewing) {
+            reviewing = true;
+            sides.middle.setVisible(false);
+            sides.middle.setManaged(false);
+            column.getChildren().add(mode.view());
+            panes.setReview(mode); // it follows the chat shown from now on
+            onReviewMode.accept(true);
+            availabilityChanged.run();
+        }
+        if (turn != null) {
+            mode.review(turn);
+        }
+        mode.focus();
+    }
+
+    /** Back to the transcript from review mode (Esc, Back, Review again); the side pane comes back as it was. */
+    void closeReview() {
+        AdeReviewMode mode = reviewMode;
+        if (!reviewing || mode == null) {
+            return;
+        }
+        reviewing = false;
+        boolean focused = mode.view().getScene() != null
+                && mode.view().getScene().getFocusOwner() instanceof javafx.scene.Node n
+                && isInside(mode.view(), n);
+        panes.setReview(null); // it reads nothing while closed
+        column.getChildren().remove(mode.view());
+        sides.middle.setManaged(true);
+        sides.middle.setVisible(true);
+        onReviewMode.accept(false);
+        availabilityChanged.run();
+        if (focused) {
+            sides.focused.composer.focusInput();
+        }
+    }
+
+    private static boolean isInside(javafx.scene.Node root, javafx.scene.Node n) {
+        for (javafx.scene.Node at = n; at != null; at = at.getParent()) {
+            if (at == root) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    /** Review mode's Commit, Push and Open PR follow what the window may do now. */
+    private void reviewActionsChanged() {
+        AdeReviewMode mode = reviewMode;
+        if (reviewing && mode != null) {
+            mode.refreshActions();
+        }
+    }
+
+    /** Review mode, while it shows (tests); null otherwise. */
+    @Nullable
+    AdeReviewMode reviewShown() {
+        return reviewing ? reviewMode : null;
+    }
+
+    /** What review mode asks of the window. */
+    private AdeReviewMode.Host reviewHost() {
+        return new AdeReviewMode.Host() {
+            @Override
+            public void close() {
+                closeReview();
+            }
+
+            @Override
+            public void run(String id) {
+                CommandRegistry commands = registry;
+                if (commands != null) {
+                    commands.run(id);
+                }
+            }
+
+            @Override
+            public @Nullable String unavailable(String id) {
+                return AdeSessions.this.unavailable(id);
+            }
+
+            @Override
+            public void commit(String message) {
+                headerActions.commit(message);
+            }
+
+            @Override
+            public AdeWindow.Echo echo() {
+                return echo;
+            }
+        };
     }
 
     /** What the Diff pane needs from the window: the IDE, a folder's git, the echo area. */
@@ -1858,6 +3595,22 @@ final class AdeSessions implements AdeWindow.Content, AdeChatOwner.Events {
             public boolean send(String prompt) {
                 return sendFromPane(prompt);
             }
+
+            @Override
+            public AdeDiffPane.Memory memory() {
+                return diffMemory;
+            }
+
+            @Override
+            public void openReview() {
+                AdeSessions.this.openReview(null);
+            }
+
+            @Override
+            public void addComment(
+                    Path folder, Path file, int line, String body, java.util.function.Consumer<@Nullable String> done) {
+                reviews.add(folder, file, line, body, null, done);
+            }
         };
     }
 
@@ -1894,6 +3647,62 @@ final class AdeSessions implements AdeWindow.Content, AdeChatOwner.Events {
         return false;
     }
 
+    /**
+     * Holds the computer awake while {@code session}'s turn runs, unless the window is gone or keep-awake is off in
+     * Settings ({@code adeKeepAwake}, ADE UI/UX review 2026-12-11, W4); lets it go otherwise.
+     */
+    private void holdAwake(AgentSession session) {
+        KeepAwake.set(
+                session,
+                session.transcript().busy()
+                        && !disposed()
+                        && shared.getSettings().isAdeKeepAwake());
+    }
+
+    /** How many sessions wait on you: the window's header pill and title bar (W5). */
+    @Override
+    public javafx.beans.value.ObservableIntegerValue waiting() {
+        return attention.waiting();
+    }
+
+    /** The folder a chat works in: its worktree, else its project. */
+    static Path workFolder(SessionRecord r) {
+        String f = r.worktreeFolder() != null ? r.worktreeFolder() : r.projectFolder();
+        return Path.of(f);
+    }
+
+    /**
+     * Attach Selection to Prompt (G12): {@code mention}, terminal text, on the shown session's prompt; null says the
+     * terminal had nothing to take.
+     */
+    void attachFromPane(@Nullable AgentMention mention) {
+        if (sides.focused.shownId == null) {
+            echo.say(tr("ade.session.noneOpen"));
+            return;
+        }
+        if (mention == null) {
+            echo.say(tr("ade.terminal.attachNothing"));
+            return;
+        }
+        sides.focused.composer.addMention(mention);
+        sides.focused.composer.focusInput();
+        echo.say(tr("ade.terminal.attached"));
+    }
+
+    /**
+     * Ask the Agent from a side pane (W24): {@code prompt} goes into the shown session's composer, after what is written
+     * there, with the focus, for the user to read and send; nothing is sent. As Fix checks drafts its prompt.
+     */
+    void draftFromPane(String prompt) {
+        if (sides.focused.shownId == null) {
+            echo.say(tr("ade.session.noneOpen"));
+            return;
+        }
+        sides.focused.composer.draft(prompt);
+        sides.focused.composer.focusInput();
+        echo.say(tr("ade.ask.drafted"));
+    }
+
     @Override
     public boolean shown(AgentSession session) {
         return !disposed(); // every chat the ADE runs keeps its transcript, shown or not
@@ -1909,11 +3718,14 @@ final class AdeSessions implements AdeWindow.Content, AdeChatOwner.Events {
 
     @Override
     public void busyChanged(AgentSession session) {
-        KeepAwake.set(session, session.transcript().busy() && !disposed());
+        holdAwake(session);
         AdeChat chat = lifecycle.chatOf(session);
         AdeComposer side = chat == null ? null : composerOf(chat.id);
         if (side != null) {
             side.setBusy(session.transcript().busy());
+        }
+        if (chat != null && !session.transcript().busy()) {
+            lifecycle.stopEnded(chat);
         }
         if (chat != null) {
             idle.touch(chat.id); // a turn (or a resume) began or ended
@@ -1949,6 +3761,7 @@ final class AdeSessions implements AdeWindow.Content, AdeChatOwner.Events {
         if (needsYou && !chat.waiting) {
             chat.waiting = true;
             attention.notice(chat, AgentAttention.Notice.NEEDS_YOU);
+            sideSessions.needsYou(chat.id); // its parent's note: only you answer it (D8)
         } else if (!needsYou) {
             chat.waiting = false;
         }
@@ -1989,6 +3802,71 @@ final class AdeSessions implements AdeWindow.Content, AdeChatOwner.Events {
         startChoicesChanged(chat);
     }
 
+    @Override
+    public com.editora.mcp.McpChats.@Nullable Sessions sessionTools(String chatId) {
+        return sessionTools.forChat(chatId);
+    }
+
+    /** Chat {@code chatId}'s extra folders, as its record keeps them (G16). */
+    @Override
+    public List<String> extraFolders(String chatId) {
+        return record(chatId).map(SessionRecord::extraFolders).orElse(List.of());
+    }
+
+    /**
+     * Starts chat {@code id}'s agent again so it takes its folders (G16): an idle live one is let go now and resumes on
+     * the next prompt, with them; a busy one after its turn. True when it waits for the turn.
+     */
+    boolean restartForFolders(String id) {
+        AdeChat chat = chats.get(id);
+        AgentSession s = chat == null ? null : chat.session;
+        if (s == null || !s.isLive()) {
+            return false; // not running: it starts with them
+        }
+        if (s.transcript().busy()) {
+            restartAfterTurn.add(id);
+            return true;
+        }
+        restartNow(id);
+        return false;
+    }
+
+    private void restartNow(String id) {
+        AdeChat chat = chats.get(id);
+        AgentSession s = chat == null ? null : chat.session;
+        if (s != null && s.isLive() && !s.transcript().busy()) {
+            s.dispose();
+            idle.markReleased(id); // resumed from its session file on the next prompt, with --add-dir
+        }
+    }
+
+    /** The focused side's chat and header, for the folders and Tools commands. */
+    @Nullable
+    AdeChat focusedChat() {
+        return sides.focused.view == null ? null : sides.focused.shownChat;
+    }
+
+    AdeSessionHeader focusedHeader() {
+        return sides.focused.header;
+    }
+
+    SharedConfig sharedConfig() {
+        return shared;
+    }
+
+    AdeWindow.Echo echoArea() {
+        return echo;
+    }
+
+    @Nullable
+    Window ownerWindow() {
+        return window;
+    }
+
+    Optional<SessionRecord> recordOf(String id) {
+        return record(id);
+    }
+
     /** {@code session}'s agent refused mode {@code modeId}: the next New session does not offer it as the last used. */
     @Override
     public void modeRefused(AgentSession session, String modeId) {
@@ -2018,6 +3896,34 @@ final class AdeSessions implements AdeWindow.Content, AdeChatOwner.Events {
         composer.setChoices(
                 choices.state(AdeAgentChoices.Kind.MODEL, chat), choices.state(AdeAgentChoices.Kind.MODE, chat));
         composer.setEffort(choices.effortState(chat)); // where the agent offers an effort level (U13)
+    }
+
+    /** Shows the model and mode {@code record}, a chat shown read-only from its log, starts with (U17). */
+    private void showChoices(AdeComposer composer, SessionRecord record) {
+        composer.setChoices(
+                choices.state(AdeAgentChoices.Kind.MODEL, record), choices.state(AdeAgentChoices.Kind.MODE, record));
+        composer.setEffort(null); // offered only while an agent runs
+    }
+
+    /**
+     * A pick on the chips of the chat {@code side} shows read-only from its log: kept in its record, which Open, or a
+     * prompt, resumes it with (ADE re-check 2026-12-11: the preview showed no chips at all).
+     */
+    private void pickForPreview(AdeChatSide side, AdeAgentChoices.Kind kind, String id) {
+        String shownId = side.shownId;
+        SessionRecord record = shownId == null || kind == AdeAgentChoices.Kind.EFFORT
+                ? null
+                : record(shownId).orElse(null);
+        if (record == null || disposed() || lifecycle.current(record) != null) {
+            return;
+        }
+        SessionRecord picked = AdeAgentChoices.withChoice(record, kind, id);
+        records.put(picked); // read as it is before the catalog lists it back
+        update(record.id(), r -> AdeAgentChoices.withChoice(r, kind, id));
+        showChoices(side.composer, picked);
+        echo.say(tr(
+                kind == AdeAgentChoices.Kind.MODE ? "ade.choice.mode.later" : "ade.choice.model.later",
+                choices.state(kind, picked).name()));
     }
 
     /** What the chats' modes and models ask of the window. */
@@ -2108,9 +4014,21 @@ final class AdeSessions implements AdeWindow.Content, AdeChatOwner.Events {
         }
     }
 
-    /** {@code ade.toggleSplit}: a second side opens beside the chat, focused and empty; or the other side closes. */
+    /**
+     * {@code ade.toggleSplit}: a second side opens beside the chat, focused and empty; or the other side closes. The
+     * side that stays is the focused one, unless it is empty and the other shows a session: open then close at once
+     * (a peek, or the chord pressed by mistake) left "No session open", and the session worked in went from view (ADE
+     * UI/UX review 2026-12-11, V2).
+     */
     void toggleSplit() {
         if (sides.middle.isOpen()) {
+            if (sides.focused.shownId == null && sides.parked.shownId != null) {
+                boolean keys = keysIn(sides.middle.sideOf(sides.focused.center));
+                focusSide(sides.parked.center); // the side with a session stays, and the sidebar selects it
+                if (keys) { // the keyboard was in the side that closes: it goes to the one that stays
+                    sides.focused.composer.focusInput();
+                }
+            }
             onParked(this::keepDraft); // the closing side's draft stays with its chat
             sides.clearParked();
             sides.middle.close(sides.focused.center);
@@ -2121,9 +4039,35 @@ final class AdeSessions implements AdeWindow.Content, AdeChatOwner.Events {
         sides.middle.open();
         focusSide(sides.parked.center);
         showEmpty();
+        splitTitles();
         list.focusList();
         echo.say(tr("ade.split.opened"));
         splitHint = true;
+    }
+
+    /** Whether the keyboard focus is in {@code region} now. */
+    private static boolean keysIn(Region region) {
+        javafx.scene.Scene scene = region.getScene();
+        for (javafx.scene.Node n = scene == null ? null : scene.getFocusOwner(); n != null; n = n.getParent()) {
+            if (n == region) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    /**
+     * The split view's strips name the session each side shows (ADE UI/UX review 2026-12-11, W8): run whenever a side
+     * shows another session or a title may have changed. Nothing is drawn when no title changed.
+     */
+    private void splitTitles() {
+        sides.middle.setTitles(titleOn(sides.middle.left()), titleOn(sides.middle.right()));
+    }
+
+    /** The title of the session side {@code pane} shows, or null for none. */
+    private @Nullable String titleOn(BorderPane pane) {
+        String id = (pane == sides.focused.center ? sides.focused : sides.parked).shownId;
+        return id == null ? null : record(id).map(AdeSessions::titleOf).orElse(null);
     }
 
     /** Whether the echo area still says {@code ade.split.opened}: cleared once a chat is picked for that side. */
@@ -2188,18 +4132,27 @@ final class AdeSessions implements AdeWindow.Content, AdeChatOwner.Events {
 
     @Override
     public List<@Nullable Region> centerRegions() {
+        AdeReviewMode mode = reviewMode;
+        if (reviewing && mode != null) {
+            List<@Nullable Region> out = new ArrayList<>();
+            out.add(mode.view()); // review mode is the middle column's one region while it shows (P8)
+            out.add(null);
+            return out;
+        }
         return sides.centerRegions();
     }
 
     @Override
     public Region focusedCenter() {
-        return sides.focusedCenter();
+        AdeReviewMode mode = reviewMode;
+        return reviewing && mode != null ? mode.view() : sides.focusedCenter();
     }
 
     @Override
     public void saveState(com.editora.config.AdeWindowState state) {
         state.collapsedGroups = list.collapsedKeys();
         state.allProjectsOpen = list.allProjectsOpen();
+        state.hideDoneSessions = list.hidesDone();
         com.editora.config.AdeWindowState pending = restoreSplit;
         if (pending != null) {
             // Not listed yet: what was read is kept as it was.
@@ -2215,6 +4168,7 @@ final class AdeSessions implements AdeWindow.Content, AdeChatOwner.Events {
     @Override
     public void restoreState(com.editora.config.AdeWindowState state) {
         list.setFolds(state.collapsedGroups, state.allProjectsOpen);
+        list.setHideDone(state.hideDoneSessions);
         sides.middle.setDivider(state.splitDivider);
         if (state.split || !state.splitChats.get(0).isEmpty()) {
             restoreSplit = state;
@@ -2281,6 +4235,11 @@ final class AdeSessions implements AdeWindow.Content, AdeChatOwner.Events {
         return drafts.get(id);
     }
 
+    /** The window's motion clock (tests, screenshots). */
+    AdeMotion.Clock motion() {
+        return motion;
+    }
+
     AdeSessionList list() {
         return list;
     }
@@ -2315,6 +4274,27 @@ final class AdeSessions implements AdeWindow.Content, AdeChatOwner.Events {
     @Nullable
     AdeChat chat(String id) {
         return chats.get(id);
+    }
+
+    /** The chats' Auto-fix switches (tests). */
+    AdeAutofixSwitch autofix() {
+        return pr.autofix;
+    }
+
+    /** Queues {@code text} on chat {@code id}, as Send does while its turn runs (tests). */
+    void queueForTest(String id, String text) {
+        chatActions.queue(
+                java.util.Objects.requireNonNull(chats.get(id)), new AgentPanel.Outgoing(text, List.of(), false));
+    }
+
+    /** Send now on the first row of chat {@code id}'s queue, as its button does. */
+    void sendQueuedForTest(String id) {
+        AdeChat chat = java.util.Objects.requireNonNull(chats.get(id));
+        chatActions.sendNow(chat, chatActions.queued(id).getFirst());
+    }
+
+    boolean queuePausedForTest(String id) {
+        return chatActions.paused(id);
     }
 
     @Nullable

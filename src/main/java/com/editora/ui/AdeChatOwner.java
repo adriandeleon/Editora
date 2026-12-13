@@ -15,13 +15,13 @@ import javafx.scene.control.ButtonType;
 import javafx.scene.control.TextInputDialog;
 import javafx.stage.Window;
 
-import com.editora.config.HistoryRevision;
-import com.editora.config.PathKeys;
 import com.editora.config.Project;
 import com.editora.config.Settings;
 import com.editora.config.SharedConfig;
 import com.editora.editor.EditorBuffer;
+import com.editora.history.HistoryRevision;
 import com.editora.io.DocumentWriteSequencer;
+import com.editora.io.PathKeys;
 import com.editora.project.ProjectServicesRegistry;
 import org.jspecify.annotations.Nullable;
 
@@ -56,6 +56,16 @@ final class AdeChatOwner implements AdeChatPlace.Owner {
 
         /** {@code session}'s agent refused mode {@code modeId}. */
         default void modeRefused(AgentSession session, String modeId) {}
+
+        /** Chat {@code chatId}'s side-session tools ({@link AdeChatPlace.Owner#sessionTools}); null: none. */
+        default com.editora.mcp.McpChats.@Nullable Sessions sessionTools(String chatId) {
+            return null;
+        }
+
+        /** Chat {@code chatId}'s extra folders ({@link AdeChatPlace.Owner#extraFolders}). None by default. */
+        default java.util.List<String> extraFolders(String chatId) {
+            return java.util.List.of();
+        }
     }
 
     private final WindowManager windows;
@@ -115,6 +125,23 @@ final class AdeChatOwner implements AdeChatPlace.Owner {
     }
 
     @Override
+    public com.editora.mcp.McpChats.@Nullable Sessions sessionTools(String chatId) {
+        return events.sessionTools(chatId);
+    }
+
+    /** The chat's extra folders that are trusted: one that is not is asked about now, as the main folder is (G16). */
+    @Override
+    public java.util.List<String> extraFolders(String chatId) {
+        java.util.List<String> out = new java.util.ArrayList<>();
+        for (String f : events.extraFolders(chatId)) {
+            if (trust(Path.of(f))) {
+                out.add(f);
+            }
+        }
+        return out;
+    }
+
+    @Override
     public boolean editoraMcp() {
         return WindowMcpSupport.ensureForAde(windows, shared.getSettings());
     }
@@ -158,6 +185,15 @@ final class AdeChatOwner implements AdeChatPlace.Owner {
         echo.get().say(text);
         chatSaidBy = from;
         chatSaid = text;
+    }
+
+    /** Takes {@code text} from the echo area if it is still the line {@code from} said last. FX thread. */
+    void unsay(AdeChatPlace from, String text) {
+        if (from == chatSaidBy && text.equals(chatSaid)) {
+            echo.get().unsay(text);
+            chatSaidBy = null;
+            chatSaid = null;
+        }
     }
 
     /**
@@ -376,7 +412,54 @@ final class AdeChatOwner implements AdeChatPlace.Owner {
                                 },
                                 com.editora.git.GitService.pushArgs(branch, upstream, remote));
             }
+
+            @Override
+            public String branchPrefix() {
+                return AgentWorktrees.prefixOf(shared.getSettings());
+            }
+
+            @Override
+            public java.util.Set<String> sessionBranches() {
+                return AdeChatOwner.sessionBranches(shared);
+            }
+
+            @Override
+            public void mutate(
+                    Path top,
+                    String[] args,
+                    java.util.function.Consumer<com.editora.process.ProcessRunner.Result> done) {
+                // The folder's Git, as the IDE's Commit: hooks on, and in line with the folder's other Git work.
+                ProjectServicesRegistry.Lease lease = windows.projectServices().acquire(top, "ade:commit");
+                lease.services()
+                        .git()
+                        .runWorktreeMutation(
+                                top,
+                                r -> {
+                                    lease.close();
+                                    done.accept(r);
+                                },
+                                args);
+            }
         };
+    }
+
+    /**
+     * The branches the session catalog's records name as their sessions' own: how the ADE knows a session's branch,
+     * whatever prefix it was made with (G14). Empty while the catalog is not open. FX thread; reads no disk.
+     */
+    static java.util.Set<String> sessionBranches(SharedConfig shared) {
+        com.editora.session.SessionCatalog catalog =
+                com.editora.session.SessionCatalogs.of(shared).ifOpen();
+        java.util.Set<String> out = new java.util.HashSet<>();
+        if (catalog != null) {
+            for (com.editora.session.SessionRecord r : catalog.list()) {
+                String b = r.branch();
+                if (b != null && !b.isBlank()) {
+                    out.add(b);
+                }
+            }
+        }
+        return out;
     }
 
     /** The changes in {@code folder} since it left {@code base}, with the folder's own Git, off the FX thread. */

@@ -23,6 +23,34 @@ final class AdeChat {
     @Nullable
     String rewindNote;
 
+    /**
+     * The prompt a side session's note started on this chat as its parent (docs/ade-side-sessions.md, D7), until it is
+     * sent: it carries the notes alone, and is never given back to the composer. Null when none waits.
+     */
+    AgentPanel.@Nullable Outgoing wake;
+
+    /**
+     * The prompt Auto-fix started on this chat (docs/ade-autofix.md, "Waking the chat"), until it is sent: not the
+     * user's, never given back to the composer. Null when none waits.
+     */
+    AgentPanel.@Nullable Outgoing autofix;
+
+    /** What {@link #autofix} is about (the pull request and its events), heading its card. */
+    String autofixAbout = "";
+
+    /** Whether the turn running now is Auto-fix's: its end does not wake a parent (D13). */
+    boolean autofixTurn;
+
+    /**
+     * Where the chat will run, chosen in the composer until its first prompt (G18): the project folder or a new
+     * worktree, which the first prompt makes and names. Null once the first prompt went, or for a chat that started
+     * with one.
+     */
+    AdePlaceChip.@Nullable Choice runsIn;
+
+    /** Whether the worktree its first prompt asked for is being made: another prompt waits in the composer. */
+    boolean placing;
+
     AdeChat(String id, AgentSession session, AdeChatPlace place) {
         this.id = id;
         this.session = session;
