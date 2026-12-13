@@ -648,7 +648,9 @@ final class AdeSessionTools {
 
     /**
      * {@code path} as a file of chat {@code r}'s folder (its worktree, else its project): absolute, or relative to the
-     * folder; null when it is outside it or not a regular file. Reads the disk.
+     * folder; null when it is outside it or not a regular file. Inside by the real path of both (a link in the folder
+     * that leads out is out; the folder named through a link, as macOS names /private/var /var, is the folder), and
+     * named under the folder as the record spells it. Reads the disk.
      */
     static @Nullable Path fileIn(SessionRecord r, String path) {
         String tree = r.worktreeFolder();
@@ -662,8 +664,13 @@ final class AdeSessionTools {
             Path file = (asked.isAbsolute() ? asked : folder.resolve(asked))
                     .toAbsolutePath()
                     .normalize();
-            return file.startsWith(folder) && java.nio.file.Files.isRegularFile(file) ? file : null;
-        } catch (java.nio.file.InvalidPathException e) {
+            if (!java.nio.file.Files.isRegularFile(file)) {
+                return null;
+            }
+            Path realFolder = folder.toRealPath();
+            Path realFile = file.toRealPath();
+            return realFile.startsWith(realFolder) ? folder.resolve(realFolder.relativize(realFile)) : null;
+        } catch (java.nio.file.InvalidPathException | java.io.IOException | SecurityException e) {
             return null;
         }
     }
