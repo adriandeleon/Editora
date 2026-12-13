@@ -6,9 +6,11 @@
 # (HistoryIndexWriteProbeTest is a timing probe: -Dhistory.probe=true. PtyZombieAfterExitProbeTest spawns shells
 # until one counts as alive after its onExit: -Dterminal.zombie.probe=true. AdeTranscriptSearchProbeTest times the
 # ADE's jump search over 50 MB of logs: -Dade.jump.probe=true.
-# AdeLivenessCostProbeTest times an idle ADE window's liveness: -Dade.liveness.probe=true.)
+# AdeLivenessCostProbeTest times an idle ADE window's liveness: -Dade.liveness.probe=true.
+# AdeDensityProbeTest times the transcript in Comfortable and Compact density: -Dade.density.probe=true.)
 com.editora.config.HistoryIndexWriteProbeTest
 com.editora.ui.AdeTranscriptSearchProbeTest
+com.editora.ui.AdeDensityProbeTest
 com.editora.terminal.PtyZombieAfterExitProbeTest
 com.editora.ai.CodexAiProbeTest
 com.editora.claudecli.ClaudeCodeAgentProbeTest
