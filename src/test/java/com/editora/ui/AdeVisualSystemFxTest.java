@@ -86,6 +86,7 @@ class AdeVisualSystemFxTest {
                 "the ADE window built");
         AdeController ade = FxTestSupport.callOnFx(() -> fx.ade());
         FxTestSupport.runOnFx(() -> {
+            ade.registry().run("tool.adeDiff"); // the side pane starts closed (P7): open it to see its surface
             Parent root = ade.stage().getScene().getRoot();
             root.applyCss();
             root.layout();

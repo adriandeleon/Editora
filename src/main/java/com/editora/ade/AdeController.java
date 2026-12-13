@@ -191,6 +191,19 @@ public final class AdeController implements AdeWindow {
     private @Nullable Region center;
 
     private @Nullable Panes panes;
+
+    /**
+     * The split's place in the window, with the side pane laid over it from the right while the window is narrower
+     * than {@link AdeWindowState#OVERLAY_BELOW} (P7 of docs/ade-redesign-proposals-2026-12-12.md).
+     */
+    private @Nullable StackPane middle;
+
+    /** Whether the side pane lies over the transcript now (a narrow window), rather than in the split. */
+    private boolean overlaid;
+
+    /** The session whose side pane shows, by record id; null before the first (P7). */
+    private @Nullable String paneSession;
+
     /**
      * Whether the user has dragged a divider. Until then the side columns are set from the saved widths whenever the
      * split's width changes: on Windows at 200 % the split is first laid out narrower than the window it ends up in.
@@ -322,9 +335,9 @@ public final class AdeController implements AdeWindow {
         if (read.sidebarVisible) {
             split.getItems().addFirst(sessions);
         }
-        if (read.paneVisible) {
-            split.getItems().add(pane);
-        }
+        // The column starts closed: the transcript gets the width, and each session shows its own pane as it was left
+        // (P7; the pane never opens by itself, decision D3).
+        state.paneVisible = false;
         split.getStyleClass().add("ade-columns");
         SplitPane.setResizableWithParent(sessions, false);
         SplitPane.setResizableWithParent(pane, false);
@@ -349,7 +362,31 @@ public final class AdeController implements AdeWindow {
         this.sidebar = sessions;
         this.sidePane = pane;
         this.panes = sides;
-        sides.show(read.paneVisible ? read.pane : null);
+        sides.show(null);
+        // Below 1,100 px the pane lies over the transcript: Esc, or a click outside it, closes it (P7).
+        // A list or tree takes Esc for itself, so the pane hears it first; the Terminal and Preview panes keep it for
+        // the shell and the page, and close on an Esc nothing in them took.
+        pane.addEventFilter(javafx.scene.input.KeyEvent.KEY_PRESSED, e -> {
+            if (plainEscape(e) && !KEEPS_ESCAPE.contains(state.pane)) {
+                hidePane();
+                e.consume();
+            }
+        });
+        pane.addEventHandler(javafx.scene.input.KeyEvent.KEY_PRESSED, e -> {
+            if (plainEscape(e)) {
+                hidePane();
+                e.consume();
+            }
+        });
+        StackPane over = new StackPane(split);
+        over.getStyleClass().add("ade-pane-layer");
+        over.addEventFilter(MouseEvent.MOUSE_PRESSED, e -> {
+            if (overlaid && !(e.getTarget() instanceof Node n && contains(pane, n))) {
+                hidePane(); // a click outside the pane laid over the transcript closes it, and still acts
+            }
+        });
+        over.widthProperty().addListener((o, was, now) -> sizeOverlay());
+        this.middle = over;
         Region stripe = sides.stripe(id -> registry.run(AdeWindow.paneCommand(id)));
         sides.setOnHide(this::hidePane); // the column's hide button and the open pane's stripe button (W21)
         stripe.getStyleClass().add("ade-pane-stripe");
@@ -384,7 +421,7 @@ public final class AdeController implements AdeWindow {
         this.menus = bar;
         filled.setOnAvailabilityChanged(bar::refreshEnablement);
         HBox header = header();
-        BorderPane root = new BorderPane(split);
+        BorderPane root = new BorderPane(over);
         root.setRight(stripe);
         // On Windows and Linux the menu bar is in the title bar (WIN-03); on macOS it is the system's, and the bar
         // node draws nothing in the window.
@@ -408,6 +445,7 @@ public final class AdeController implements AdeWindow {
         this.palette = commands;
 
         Scene scene = new Scene(sceneRoot, UiZoom.px(read.width), UiZoom.px(read.height));
+        scene.widthProperty().addListener((o, was, now) -> placeColumn());
         scene.setFill(Themes.backgroundFor(shared.getSettings().getTheme()));
         for (String sheet : AdeChrome.sheets()) { // app.css, then the ADE's own ade.css
             scene.getStylesheets().add(UiZoom.sheet(sheet));
@@ -433,6 +471,7 @@ public final class AdeController implements AdeWindow {
         });
         stage.show();
         built = true;
+        sides.setOnSession(this::sessionShown); // told at once of a session shown already
         hidePaneWithoutRoom(); // a split view restored before the window had a width
         applyDividers();
         host.shown(this);
@@ -1051,9 +1090,14 @@ public final class AdeController implements AdeWindow {
     /** What the window looks like now, as {@code ade-state.json} keeps it. */
     AdeWindowState currentState() {
         AdeWindowState s = new AdeWindowState();
+        String session = paneSession;
+        if (session != null) {
+            rememberPane(session);
+        }
         s.pane = state.pane;
         s.sidebarVisible = state.sidebarVisible;
-        s.paneVisible = state.paneVisible;
+        s.paneVisible = paneOpen();
+        s.sessionPanes = state.sessionPanes == null ? null : new java.util.LinkedHashMap<>(state.sessionPanes);
         s.statusBarVisible = state.statusBarVisible;
         s.maximized = stage.isMaximized();
         double zoom = UiZoom.px(1);
@@ -1264,7 +1308,7 @@ public final class AdeController implements AdeWindow {
         if (column == null || split == null || sides == null || !AdeWindowState.PANES.contains(pane)) {
             return;
         }
-        boolean shown = split.getItems().contains(column);
+        boolean shown = paneOpen();
         // The columns keep the widths they have now, dragged or not.
         state.sidebarWidth = shownWidth(sidebar, state.sidebarWidth);
         state.paneWidth = shownWidth(column, state.paneWidth);
@@ -1276,34 +1320,43 @@ public final class AdeController implements AdeWindow {
             }
             return;
         }
+        openPane(pane);
+        sides.focus();
+    }
+
+    /** Shows the column on pane {@code pane}, at the width kept, without moving the focus. */
+    private void openPane(String pane) {
+        Panes sides = panes;
+        if (sides == null) {
+            return;
+        }
         state.pane = pane;
         state.paneVisible = true;
-        if (!shown) {
-            split.getItems().add(column);
+        if (!paneOpen()) {
+            attachColumn();
+        } else if (overlaid) {
+            sizeOverlay();
+        } else {
             applyDividers();
         }
         sides.show(pane);
-        sides.focus();
     }
 
     /**
      * Hides the side pane column: the pane column's hide button, a press of the open pane's stripe button, and the
-     * pane's key with the focus in it (W21). The focus goes back to the transcript when it was in the pane (TABS-19).
+     * pane's key with the focus in it (W21); Esc or a click outside a pane laid over the transcript (P7). The focus goes
+     * back to the transcript when it was in the pane (TABS-19).
      */
     void hidePane() {
         Region column = sidePane;
-        SplitPane split = columns;
         Panes sides = panes;
-        if (column == null
-                || split == null
-                || sides == null
-                || !split.getItems().contains(column)) {
+        if (column == null || sides == null || !paneOpen()) {
             return;
         }
         state.sidebarWidth = shownWidth(sidebar, state.sidebarWidth);
         state.paneWidth = shownWidth(column, state.paneWidth);
         boolean focused = contains(column, focusOwner());
-        split.getItems().remove(column); // out of the split, so the transcript takes its room
+        detachColumn(); // out of the split, so the transcript takes its room
         state.paneVisible = false;
         sides.show(null);
         applyDividers();
@@ -1313,9 +1366,153 @@ public final class AdeController implements AdeWindow {
         }
     }
 
+    /** The panes whose Esc is their content's: the shell's, the page's (P7). */
+    private static final java.util.Set<String> KEEPS_ESCAPE = java.util.Set.of("terminal", "preview");
+
+    /** Whether {@code e} is Esc with no modifier, while the pane lies over the transcript. */
+    private boolean plainEscape(javafx.scene.input.KeyEvent e) {
+        return overlaid
+                && e.getCode() == javafx.scene.input.KeyCode.ESCAPE
+                && !e.isShiftDown()
+                && !e.isControlDown()
+                && !e.isAltDown()
+                && !e.isMetaDown();
+    }
+
+    /** Whether the side pane column shows: docked in the split, or laid over the transcript. */
+    private boolean paneOpen() {
+        Region column = sidePane;
+        return inColumns(column) || (overlaid && column != null && column.getParent() != null);
+    }
+
+    /** Whether the window is narrower than {@link AdeWindowState#OVERLAY_BELOW}: the pane then lies over (P7). */
+    private boolean narrow() {
+        Scene scene = stage.getScene();
+        double width = scene != null ? scene.getWidth() : stage.getWidth();
+        return width > 0 && width < UiZoom.px(AdeWindowState.OVERLAY_BELOW);
+    }
+
+    /** Puts the column in the window: over the transcript when the window is narrow, else in the split. */
+    private void attachColumn() {
+        Region column = sidePane;
+        SplitPane split = columns;
+        StackPane over = middle;
+        if (column == null || split == null || over == null) {
+            return;
+        }
+        if (narrow()) {
+            overlaid = true;
+            if (!column.getStyleClass().contains("ade-pane-overlay")) {
+                column.getStyleClass().add("ade-pane-overlay");
+            }
+            StackPane.setAlignment(column, Pos.CENTER_RIGHT);
+            over.getChildren().add(column);
+            sizeOverlay();
+        } else {
+            overlaid = false;
+            split.getItems().add(column);
+            applyDividers();
+        }
+    }
+
+    /** Takes the column out of the window, wherever it is. */
+    private void detachColumn() {
+        Region column = sidePane;
+        SplitPane split = columns;
+        StackPane over = middle;
+        if (column == null || split == null || over == null) {
+            return;
+        }
+        if (overlaid) {
+            over.getChildren().remove(column);
+            column.getStyleClass().remove("ade-pane-overlay");
+            column.setPrefWidth(Region.USE_COMPUTED_SIZE);
+            column.setMaxWidth(Region.USE_COMPUTED_SIZE);
+            overlaid = false;
+        } else {
+            split.getItems().remove(column);
+        }
+    }
+
+    /** The width of the pane laid over the transcript: its kept width, leaving a strip of the transcript to click. */
+    private void sizeOverlay() {
+        Region column = sidePane;
+        StackPane over = middle;
+        if (!overlaid || column == null || over == null) {
+            return;
+        }
+        double room = over.getWidth() > 0 ? over.getWidth() - UiZoom.px(48) : Double.MAX_VALUE;
+        double width = Math.max(UiZoom.px(AdeWindowState.MIN_PANE_WIDTH), Math.min(UiZoom.px(state.paneWidth), room));
+        column.setPrefWidth(width);
+        column.setMaxWidth(width);
+    }
+
+    /**
+     * The window's width changed: an open pane moves over the transcript below {@link AdeWindowState#OVERLAY_BELOW}
+     * and back into the split at or above it, keeping the focus when it had it (P7).
+     */
+    private void placeColumn() {
+        Region column = sidePane;
+        Panes sides = panes;
+        if (column == null || sides == null || !paneOpen() || narrow() == overlaid) {
+            return;
+        }
+        boolean focused = contains(column, focusOwner());
+        state.paneWidth = shownWidth(column, state.paneWidth);
+        detachColumn();
+        applyDividers();
+        attachColumn();
+        if (focused) {
+            sides.focus();
+        }
+    }
+
+    /** Whether the side pane lies over the transcript now (tests). */
+    public boolean paneOverlaid() {
+        return overlaid && paneOpen();
+    }
+
+    /**
+     * The panes follow session {@code id} now (P7): the session before keeps its pane as it was left, and this one
+     * shows its own, open or closed, at its width. A session the window has no memory of starts with the pane closed,
+     * unless it is the window's first, which keeps what the user opened before it; nothing opens by itself (D3).
+     */
+    private void sessionShown(String id) {
+        String was = paneSession;
+        paneSession = id;
+        if (was != null) {
+            rememberPane(was);
+        }
+        AdeWindowState.SessionPane kept = state.paneOf(id);
+        if (kept == null && was == null) {
+            return; // the first session: the pane the user opened before any session stays as it is
+        }
+        state.sidebarWidth = shownWidth(sidebar, state.sidebarWidth);
+        if (kept != null && kept.open) {
+            state.paneWidth = kept.width;
+            openPane(kept.pane);
+            SplitPane split = columns;
+            if (split != null && !overlaid) {
+                split.applyCss(); // laid out now, so a save before the next pulse reads this session's width
+                split.layout();
+            }
+            return;
+        }
+        hidePane(); // keeps the width shown in the state: the session's own goes in after
+        if (kept != null) {
+            state.pane = kept.pane;
+            state.paneWidth = kept.width;
+        }
+    }
+
+    /** Keeps session {@code id}'s pane as it is now: which, whether open, and its width (P7). */
+    private void rememberPane(String id) {
+        state.rememberPane(id, state.pane, paneOpen(), shownWidth(sidePane, state.paneWidth));
+    }
+
     /** The side pane on screen, or {@code null} when the column is hidden. */
     public @Nullable String paneShown() {
-        return inColumns(sidePane) ? state.pane : null;
+        return paneOpen() ? state.pane : null;
     }
 
     /**
@@ -1340,7 +1537,8 @@ public final class AdeController implements AdeWindow {
         candidates.addAll(middle);
         candidates.add(sidePane);
         for (@Nullable Region r : candidates) {
-            if (r != null && r.isVisible() && r.isManaged() && (r != sidebar && r != sidePane || inColumns(r))) {
+            boolean placed = r == sidebar ? inColumns(r) : r != sidePane || paneOpen();
+            if (r != null && r.isVisible() && r.isManaged() && placed) {
                 regions.add(r);
             }
         }

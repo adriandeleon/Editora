@@ -870,6 +870,35 @@
 }
 /* The side pane's column: its title row and the pane under it on the one paper. */
 .ade-side-pane .ade-panes { -fx-background-color: -ade-paper; }
+/* P7 side pane (docs/ade-redesign-proposals-2026-12-12.md; docs/ade-side-panes.md, "The rail"). The rail's badges say
+   what a closed pane has for the session shown: a count in a pill (Diff in the accent, Problems amber or red with an
+   error), done/total for the plan in a quiet pill, and a dot for a run (green) or the pull request's checks (green,
+   amber, red; the accent with none). Each says the same in words in its button's name, never by colour alone. */
+.ade-rail-badge {
+    -fx-background-radius: 1em;
+    -fx-padding: 0 4 0 4;
+    -fx-font-size: 12px;
+    -fx-font-weight: bold;
+    -fx-text-fill: -color-fg-emphasis;
+}
+.ade-rail-badge.ade-rail-accent { -fx-background-color: -color-accent-emphasis; }
+.ade-rail-badge.ade-rail-warn { -fx-background-color: -state-amber-emphasis; }
+.ade-rail-badge.ade-rail-error { -fx-background-color: -state-red-emphasis; }
+.ade-rail-badge.ade-rail-pass { -fx-background-color: -state-green-emphasis; }
+.ade-rail-badge.ade-rail-muted { -fx-background-color: -color-neutral-muted; -fx-text-fill: -color-fg-default; }
+.ade-rail-badge.ade-rail-dot {
+    -fx-padding: 0;
+    -fx-min-width: 8;
+    -fx-pref-width: 8;
+    -fx-max-width: 8;
+    -fx-min-height: 8;
+    -fx-pref-height: 8;
+    -fx-max-height: 8;
+}
+/* Below 1,100 px the pane lies over the transcript from the right: no scrim, a shadow on its edge parts it. */
+.ade-side-pane.ade-pane-overlay { -fx-effect: dropshadow(gaussian, -shadow-card, 16, 0.12, -4, 0); }
+/* An empty pane offers its next action (the Run pane's Run Tests and Run App), not a sentence alone. */
+.ade-next-actions { -fx-padding: 8 0 8 0; -fx-spacing: 8; }
 /* ---- P4 composer (docs/ade-ui-design.md, "Composer"): one rounded card on the paper with a hairline ring, 12 px
    radius. In it: what is attached as chips, the borderless field, then a bar of chips (+, place, agent, model, mode,
    effort), the context ring and one round button (Send, Stop, Queue). The queued prompts sit over the card as compact

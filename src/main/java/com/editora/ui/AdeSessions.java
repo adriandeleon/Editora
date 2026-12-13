@@ -408,6 +408,7 @@ final class AdeSessions implements AdeWindow.Content, AdeChatOwner.Events {
                 windows::settingChangedFromAde);
         this.chatActions =
                 new AdeChatActions(chats, sides, panes, owner::localHistory, drafts, unsent, chatActionsHost());
+        panes.railBadges(); // the rail says what each pane has while it is closed (P7)
         panes.setPlanComments(chatActions::commentOnPlan);
         panes.setAskAgent(this::draftFromPane); // the panes' Ask the Agent (ADE UI/UX review 2026-12-11, W24)
         panes.setAttachToPrompt(this::attachFromPane); // the Terminal pane's Attach Selection to Prompt (G12)
@@ -1689,7 +1690,6 @@ final class AdeSessions implements AdeWindow.Content, AdeChatOwner.Events {
         }
         chatLineFollows();
         splitTitles();
-        paneOnFirstSession();
         idle.changed();
     }
 
@@ -1737,7 +1737,6 @@ final class AdeSessions implements AdeWindow.Content, AdeChatOwner.Events {
         showInTitle(record);
         chatLineFollows();
         splitTitles();
-        paneOnFirstSession();
         idle.changed();
     }
 
@@ -3609,36 +3608,6 @@ final class AdeSessions implements AdeWindow.Content, AdeChatOwner.Events {
         return id == null ? null : record(id).map(AdeSessions::titleOf).orElse(null);
     }
 
-    /**
-     * Whether a window with no {@code ade-state.json} yet opens the side pane on the first session it shows: it starts
-     * with the pane closed, as there is nothing in it to see (ADE UI/UX review 2026-12-11, V5).
-     */
-    private boolean paneOnFirstSession;
-
-    /** The pane {@link #paneOnFirstSession} opens: the one the state names (the Diff pane on a first launch). */
-    private String firstPane = com.editora.config.AdeWindowState.PANES.getFirst();
-
-    /**
-     * The first session shown in a window that started with no saved state opens the side pane, once, unless the user
-     * opened one already; the keyboard stays where it was (V5).
-     */
-    private void paneOnFirstSession() {
-        CommandRegistry commands = registry;
-        if (!paneOnFirstSession || commands == null || sides.inParked()) {
-            return;
-        }
-        paneOnFirstSession = false;
-        if (panes.shown() != null) {
-            return;
-        }
-        javafx.scene.Scene scene = list.getScene();
-        javafx.scene.Node keys = scene == null ? null : scene.getFocusOwner();
-        commands.run(AdeWindow.paneCommand(firstPane));
-        if (keys != null && keys.getScene() == scene) {
-            keys.requestFocus(); // the pane's command focuses it: the keyboard goes back to where it was
-        }
-    }
-
     /** Whether the echo area still says {@code ade.split.opened}: cleared once a chat is picked for that side. */
     private boolean splitHint;
 
@@ -3728,9 +3697,6 @@ final class AdeSessions implements AdeWindow.Content, AdeChatOwner.Events {
 
     @Override
     public void restoreState(com.editora.config.AdeWindowState state) {
-        // Never placed: no ade-state.json was read, so the window starts as a first launch does (V5).
-        paneOnFirstSession = state.x == null && !state.paneVisible;
-        firstPane = state.pane;
         list.setFolds(state.collapsedGroups, state.allProjectsOpen);
         list.setHideDone(state.hideDoneSessions);
         sides.middle.setDivider(state.splitDivider);
