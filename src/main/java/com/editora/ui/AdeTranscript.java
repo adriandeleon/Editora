@@ -191,8 +191,14 @@ public final class AdeTranscript extends VBox implements TranscriptView {
     /** Characters parsed by the streaming renders and the finished reply's render (tests: no O(n²) re-parse). */
     private long charsParsed;
 
+    /**
+     * Paces the streaming reply's renders. A render due at once is posted, never run inside the chunk that asked for
+     * it: a chunk costs the same however long the reply, the chunks queued with it are in the render, and a render of
+     * a long reply (a paragraph never settles, so each render builds it whole) is not charged to the agent's event.
+     * The interval counts from the end of the render before, so renders never run back to back.
+     */
     private final FxThrottle renderThrottle =
-            new FxThrottle(AgentPanel.RENDER_INTERVAL_MILLIS, false, this::renderStreaming);
+            new FxThrottle(AgentPanel.RENDER_INTERVAL_MILLIS, true, this::renderStreaming);
     /** The streaming renders' parses: the latest wins. */
     private final LatestOnly streamParse = new LatestOnly(
             task -> OffFx.then(
