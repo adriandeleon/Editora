@@ -115,6 +115,9 @@ class AdeDecisionDockFxTest {
             stages.add(stage);
             t.attach();
             composer.setDock(t.dock());
+            // The skins now, not at the next pulse: the dock shows a request in a ScrollPane, whose content has no
+            // scene until its skin is made; a test that asserted before a pulse came found "Implement" scene-less.
+            stage.getScene().getRoot().applyCss();
             return new Side(t, composer, sent);
         });
     }
