@@ -548,7 +548,7 @@ class AdeComposerSessionsFxTest {
         Await.until(() -> onFx(() -> sessions.composer().effortChip().isVisible()), "the effort chip shows");
         FxTestSupport.runOnFx(() -> {
             AdeChoiceChip chip = sessions.composer().effortChip();
-            assertEquals("Medium", chip.button.getText());
+            assertEquals(tr("ade.choice.effort.chip", "Medium"), chip.button.getText());
             chip.button.getItems().stream()
                     .filter(i -> i.getText().startsWith("High"))
                     .findFirst()
@@ -556,8 +556,8 @@ class AdeComposerSessionsFxTest {
                     .fire();
         });
         Await.until(
-                () -> onFx(() ->
-                        "High".equals(sessions.composer().effortChip().button.getText())),
+                () -> onFx(() -> tr("ade.choice.effort.chip", "High")
+                        .equals(sessions.composer().effortChip().button.getText())),
                 "the agent took the level");
         assertEquals(
                 "high",

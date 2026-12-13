@@ -59,6 +59,9 @@ final class AdePlanUsage {
     private final Runnable unlisten;
     private final Timeline tick = new Timeline(new KeyFrame(TICK, e -> refresh()));
     private ClaudePlanUsage.@Nullable Snapshot shown;
+    /** The session headers' rings (P9), one per header: filled with the footer, from the same figures. */
+    private final List<AdeUsageRing> rings = new ArrayList<>();
+
     private boolean open;
     private boolean disposed;
 
@@ -129,6 +132,49 @@ final class AdePlanUsage {
         return view;
     }
 
+    /**
+     * A ring for a session header (P9 of docs/ade-redesign-proposals-2026-12-12.md): the share of the window nearest
+     * its limit, its tooltip every window's figure, kept up to date with this footer. The footer stays as it is.
+     */
+    AdeUsageRing ring() {
+        AdeUsageRing ring = new AdeUsageRing();
+        rings.add(ring);
+        fill(ring, shown, clock.instant());
+        return ring;
+    }
+
+    /** Fills {@code ring} from {@code s} (null or no window: no figures, hidden). */
+    private void fill(AdeUsageRing ring, ClaudePlanUsage.@Nullable Snapshot s, Instant now) {
+        if (s == null || s.windows().isEmpty()) {
+            ring.set(0, null, null);
+            return;
+        }
+        ClaudePlanUsage.Window headline = s.headline(now);
+        ClaudePlanUsage.Window live = headline != null && !headline.resetBy(now) ? headline : null;
+        String tone = null;
+        if (live != null && live.rejected()) {
+            tone = "plan-danger";
+        } else if (live != null && live.warning()) {
+            tone = "plan-warn";
+        }
+        ring.set(
+                live != null ? live.used() : 0,
+                tone,
+                ringWords(s, now, ZoneId.systemDefault(), Locale.getDefault(Locale.Category.FORMAT)));
+    }
+
+    /**
+     * The ring's tooltip: "Claude plan usage", then each window's name and figure on a line of its own ("Current
+     * session: 34% used · resets in 2 h 13 min"). Pure.
+     */
+    static String ringWords(ClaudePlanUsage.Snapshot s, Instant now, ZoneId zone, Locale locale) {
+        StringBuilder b = new StringBuilder(tr("ade.planUsage.title"));
+        for (ClaudePlanUsage.Window w : s.windows()) {
+            b.append('\n').append(title(w.id())).append(": ").append(figure(w, now, zone, locale));
+        }
+        return b.toString();
+    }
+
     /** Whether the rows per window show (tests). */
     boolean isOpen() {
         return open;
@@ -189,6 +235,9 @@ final class AdePlanUsage {
     private void render() {
         ClaudePlanUsage.Snapshot s = shown;
         Instant now = clock.instant();
+        for (AdeUsageRing ring : rings) {
+            fill(ring, s, now);
+        }
         view.setVisible(s != null && !s.windows().isEmpty());
         if (s == null || s.windows().isEmpty()) {
             warn.warn(null, false);

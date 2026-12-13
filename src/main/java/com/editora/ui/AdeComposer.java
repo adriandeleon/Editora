@@ -10,11 +10,13 @@ import java.util.function.Supplier;
 
 import javafx.geometry.Bounds;
 import javafx.geometry.Pos;
+import javafx.geometry.Side;
 import javafx.scene.Node;
 import javafx.scene.control.Button;
 import javafx.scene.control.ContentDisplay;
+import javafx.scene.control.ContextMenu;
 import javafx.scene.control.Label;
-import javafx.scene.control.ProgressBar;
+import javafx.scene.control.MenuItem;
 import javafx.scene.control.TextArea;
 import javafx.scene.input.DragEvent;
 import javafx.scene.input.KeyCode;
@@ -22,11 +24,17 @@ import javafx.scene.input.KeyEvent;
 import javafx.scene.input.TransferMode;
 import javafx.scene.layout.FlowPane;
 import javafx.scene.layout.HBox;
+import javafx.scene.layout.Pane;
 import javafx.scene.layout.Priority;
 import javafx.scene.layout.Region;
 import javafx.scene.layout.VBox;
+import javafx.scene.shape.Arc;
+import javafx.scene.shape.ArcType;
+import javafx.scene.shape.Circle;
 import javafx.scene.text.Font;
 import javafx.scene.text.Text;
+import javafx.stage.FileChooser;
+import javafx.stage.Window;
 
 import com.editora.editor.ControlNames;
 import com.editora.editor.LazyTooltip;
@@ -40,19 +48,24 @@ import static com.editora.i18n.Messages.tr;
 
 /**
  * The ADE's composer, under the transcript: what the user asks the open chat. Enter sends, Shift+Enter adds a new
- * line, Esc stops the turn that runs (docs/ade-ui-design.md, "Fixed keys"). The line under the field names the chat's
- * agent, and beside Send are its context meter, the Attach button and its effort, model and mode chips
- * ({@link AdeChoiceChip}, docs/ade-sessions.md, "Mode and model").
+ * line, Esc stops the turn that runs (docs/ade-ui-design.md, "Fixed keys"; the field's tooltip says so).
+ *
+ * <p>One rounded card (P4 of docs/ade-redesign-proposals-2026-12-12.md; docs/ade-ui-design.md, "Composer"): what is
+ * attached as chips, the field, then a bar of chips inside the card: the add button (+: Attach files…, Attach image…,
+ * Mention a file), where the session runs before its first prompt ({@link AdePlaceChip}), its agent, and its model,
+ * mode and effort ({@link AdeChoiceChip}, docs/ade-sessions.md, "Mode and model"); on the right the context ring and
+ * one round button. That button is Send while no turn runs, Stop while one runs and the field is empty, and Queue (or
+ * Send into the turn, G4) when text is typed during a turn ({@link Action}).
  *
  * <p>As the IDE's AI Agent panel, and with its code ({@link AgentPromptAssist}): {@code @} attaches a file or a symbol
  * of the chat's folder, {@code /} offers Editora's own rows and then the agent's commands, a file picked, pasted or
  * dropped is attached, and Up and Down at the ends of the field walk the chat's prompts. While a turn runs, Send queues
- * the prompt for after it (decision 3 of the ADE review of 2026-12-10): each waiting prompt is a row over the field
- * with Send now, Edit and Remove, and Stop stands beside Send; Stop pauses the queue (decision 1 of the UI/UX review of
- * 2026-12-11). The field grows with its text up to {@link #MAX_COLUMN_SHARE} of its column.
+ * the prompt for after it (decision 3 of the ADE review of 2026-12-10): each waiting prompt is a row over the card with
+ * Send now, Edit and Remove; Stop pauses the queue (decision 1 of the UI/UX review of 2026-12-11). The field grows with
+ * its text up to {@link #MAX_COLUMN_SHARE} of its column.
  *
- * <p>Over the field sits the shown chat's decision dock ({@link #setDock}, P3): while a permission, a question or a plan
- * waits there, the dock and the field are drawn as one, the placeholder says what Enter does, Enter in an empty field
+ * <p>Over the card sits the shown chat's decision dock ({@link #setDock}, P3): while a permission, a question or a plan
+ * waits there, the dock and the card are drawn as one, the placeholder says what Enter does, Enter in an empty field
  * answers with the dock's main answer (a permission: Allow once), and text sent rejects the request with that text as
  * the reason ({@link AdeDecisionDock#rejectWithReason}). FX thread.
  */
@@ -81,6 +94,17 @@ final class AdeComposer extends VBox {
         }
     }
 
+    /**
+     * What the card's one round button does now (P4): {@code SEND} while no turn runs (arrow up); {@code STOP} while
+     * one runs and nothing is written or attached (a square); {@code QUEUE} while one runs and something is (an arrow
+     * with a small stack): Send then queues the prompt, or sends it into the turn where the setting says so (G4).
+     */
+    enum Action {
+        SEND,
+        STOP,
+        QUEUE
+    }
+
     /** Share of the context window in use from which the meter warns (ADE review 2026-12-10, U5). */
     static final double CONTEXT_WARN = 0.8;
 
@@ -99,24 +123,50 @@ final class AdeComposer extends VBox {
     /** The most rows the field grows to while its column's height is not known yet. */
     static final int MAX_ROWS_UNSIZED = 12;
 
+    /** The context ring's outer size, before the UI zoom. */
+    static final double RING_SIZE = 18;
+
+    /** The image files Attach image… offers. */
+    static final List<String> IMAGE_PATTERNS =
+            List.of("*.png", "*.jpg", "*.jpeg", "*.gif", "*.webp", "*.bmp", "*.PNG", "*.JPG", "*.JPEG");
+
     private final TextArea input = new TextArea();
-    /** The decision dock's slot and the field, drawn as one while something waits in the dock (P3). */
+    /** The decision dock's slot and the card, drawn as one while something waits in the dock (P3). */
     private final VBox inputStack = new VBox();
-    /** The shown chat's decision dock, over the field; null for none. */
+    /** The card: what is attached, the field and the bar of chips, on the paper with a hairline ring (P4). */
+    private final VBox card = new VBox();
+    /** The shown chat's decision dock, over the card; null for none. */
     private @Nullable AdeDecisionDock dock;
 
     private static final javafx.css.PseudoClass DOCKED = javafx.css.PseudoClass.getPseudoClass("docked");
+    /** On the card while its field has the focus: the card draws the focus ring, not the borderless field. */
+    private static final javafx.css.PseudoClass FIELD_FOCUS = javafx.css.PseudoClass.getPseudoClass("field-focus");
+
+    /** The one round button: Send, Stop or Queue ({@link Action}). */
     private final Button action = new Button();
-    private final Button stopButton = new Button();
-    private final Button attach = new Button();
+
+    private Action shownAction = Action.SEND;
+    /** A Stop waits for the agent to start ({@link #setStopping}): Stop is disabled and says so. */
+    private boolean stopping;
+
+    private final Node sendGlyph = glyph("M8 12.8V3.6M4.2 7.4L8 3.6l3.8 3.8", "ade-glyph-send");
+    private final Node stopGlyph = glyph("M5 5h6v6H5z", "ade-glyph-stop");
+    private final Node queueGlyph =
+            glyph("M6.4 12.4V3.6M3.2 6.8L6.4 3.6l3.2 3.2M10.4 9.6h3.6M10.4 11.6h3.6M10.4 13.6h3.6", "ade-glyph-queue");
+    /** The add button (+): its menu attaches files or an image, or starts a mention. */
+    private final Button add = new Button();
+
+    private final ContextMenu addMenu = new ContextMenu();
     private final Label agent = new Label();
     private final FlowPane chips = new FlowPane();
     private final VBox queueRows = new VBox();
-    private final HBox meterBox = new HBox();
-    private final ProgressBar meter = new ProgressBar(0);
+    /** The context ring (U5, P4): the share of the context in use, its words in the tooltip. */
+    private final ContextRing ring = new ContextRing();
+
     private final Bar bar = new Bar();
-    private final Label meterLabel = new Label();
-    /** The plan usage warning over the field ({@link AdePlanUsage#warning}); hidden when there is none. */
+    /** What the ring stands for in short: the share in use ("40%"), or the usage line without a context size. */
+    private String ringText = "";
+    /** The plan usage warning over the card ({@link AdePlanUsage#warning}); hidden when there is none. */
     private final Label limitLine = new Label();
 
     /** "Queue paused" over the queued prompts' rows, while Stop or a failed turn holds them (C14). */
@@ -204,39 +254,48 @@ final class AdeComposer extends VBox {
         });
         input.setPromptText(tr("ade.composer.prompt"));
         input.setAccessibleText(tr("ade.composer.accessible"));
+        // The keys moved out of the placeholder (P4): Enter, Shift+Enter, @ and / are fixed keys, not keymap chords.
+        ControlNames.tip(input, tr("ade.composer.input.tooltip"));
+        input.setAccessibleHelp(tr("ade.composer.input.tooltip"));
         assist = new AgentPromptAssist(input, this::refreshChips);
         assist.setPictureSaver(AgentCoordinator::savePicture);
         input.addEventFilter(KeyEvent.KEY_PRESSED, this::onKey);
         com.editora.command.TextInputKeymap.installShared(input); // the keymap's own editing keys, as the IDE panel
         input.focusedProperty().addListener((obs, was, now) -> {
+            card.pseudoClassStateChanged(FIELD_FOCUS, now);
             if (!now) {
                 assist.suggestions().hide();
             }
         });
+        // Stop or Queue follows whether something is written: only when that flips, never per key (no relayout).
+        input.textProperty().addListener((obs, was, now) -> refreshAction());
         agent.getStyleClass().add("ade-composer-agent");
         agent.setMinWidth(USE_PREF_SIZE);
-        action.getStyleClass().add("ade-composer-send");
-        action.setOnAction(e -> submit());
+        agent.managedProperty().bind(agent.visibleProperty());
+        agent.setVisible(false);
+        action.getStyleClass().addAll("ade-composer-send", "ade-composer-action");
+        action.setContentDisplay(ContentDisplay.GRAPHIC_ONLY); // its words are its name and tooltip (TBAR-01)
+        action.setOnAction(e -> pressAction());
         action.setDefaultButton(false);
-        // Send, Stop and the chips stay whole; when the bar is short (a split view side), the agent's name and Attach
-        // files give way (U3).
-        action.setMinWidth(USE_PREF_SIZE);
-        stopButton.setMinWidth(USE_PREF_SIZE);
-        for (AdeChoiceChip chip : List.of(effort, model, mode)) {
-            chip.setMinWidth(USE_PREF_SIZE);
-        }
-        stopButton.getStyleClass().add("ade-composer-stop");
-        stopButton.setText(tr("ade.composer.stop"));
-        ControlNames.tip(stopButton, stopTip);
-        stopButton.setAccessibleText(stopTip);
-        stopButton.setOnAction(e -> stop.run());
-        stopButton.managedProperty().bind(stopButton.visibleProperty());
-        attach.getStyleClass().addAll("flat", "small", "ade-composer-attach");
-        attach.setText(tr("ade.composer.attach"));
-        attach.setGraphic(Icons.attach()); // the clip alone when the bar is short (C21)
-        Icons.name(attach, tr("agent.attachFilesTip"));
-        attach.setOnAction(
-                e -> assist.chooseFiles(getScene() == null ? null : getScene().getWindow()));
+        add.getStyleClass().addAll("flat", "ade-composer-add");
+        add.setGraphic(Icons.plus());
+        add.setContentDisplay(ContentDisplay.GRAPHIC_ONLY);
+        Icons.name(add, tr("ade.composer.add"));
+        add.setOnAction(e -> {
+            if (addMenu.isShowing()) {
+                addMenu.hide();
+            } else {
+                addMenu.show(add, Side.TOP, 0, 0); // over the card at the window's foot, as the chips' menus
+            }
+        });
+        MenuItem files = new MenuItem(tr("ade.composer.attach"), Icons.attach());
+        files.setOnAction(e -> assist.chooseFiles(owner()));
+        MenuItem image = new MenuItem(tr("ade.composer.attachImage"), Icons.image());
+        image.setOnAction(e -> chooseImages());
+        MenuItem mention = new MenuItem(tr("ade.composer.mention"));
+        mention.setOnAction(e -> startMention());
+        addMenu.getItems().setAll(files, image, mention);
+        addMenu.getStyleClass().add("ade-composer-add-menu");
         chips.getStyleClass().add("ade-composer-chips");
         chips.setHgap(4);
         chips.setVgap(4);
@@ -249,17 +308,9 @@ final class AdeComposer extends VBox {
         UiZoom.spacing(queueRows, 4);
         queueRows.managedProperty().bind(queueRows.visibleProperty());
         queueRows.setVisible(false);
-        meter.getStyleClass().add("ade-context-meter");
-        meter.setPrefWidth(UiZoom.px(48));
-        meter.setFocusTraversable(false);
-        meterLabel.getStyleClass().add("ade-context-label");
-        meterBox.getChildren().addAll(meter, meterLabel);
-        meterBox.setAlignment(Pos.CENTER_LEFT);
-        UiZoom.spacing(meterBox, 4);
-        meterBox.getStyleClass().add("ade-context");
-        meterBox.managedProperty().bind(meterBox.visibleProperty());
-        meterBox.setVisible(false);
-        LazyTooltip.install(meterBox, this::meterTip);
+        ring.managedProperty().bind(ring.visibleProperty());
+        ring.setVisible(false);
+        LazyTooltip.install(ring, this::meterTip);
         // Files dropped on the composer are attached, as on the IDE's panel.
         addEventHandler(DragEvent.DRAG_OVER, e -> {
             if (e.getDragboard().hasFiles()) {
@@ -277,8 +328,9 @@ final class AdeComposer extends VBox {
         });
         Region spacer = new Region();
         HBox.setHgrow(spacer, Priority.ALWAYS);
-        UiZoom.spacing(bar, 8);
-        bar.getChildren().addAll(place, agent, spacer, meterBox, attach, effort, model, mode, stopButton, action);
+        UiZoom.spacing(bar, 4);
+        bar.getStyleClass().add("ade-composer-bar");
+        bar.getChildren().addAll(add, place, agent, model, mode, effort, spacer, ring, action);
         bar.setAlignment(Pos.CENTER_LEFT);
         VBox.setVgrow(input, Priority.NEVER);
         limitLine.getStyleClass().add("ade-composer-limit-warn");
@@ -286,58 +338,105 @@ final class AdeComposer extends VBox {
         limitLine.setMaxWidth(Double.MAX_VALUE);
         limitLine.managedProperty().bind(limitLine.visibleProperty());
         limitLine.setVisible(false);
+        card.getStyleClass().add("ade-composer-card");
+        card.getChildren().addAll(chips, input, bar);
+        UiZoom.spacing(card, 4);
         inputStack.getStyleClass().add("ade-composer-stack");
-        inputStack.getChildren().add(input);
-        getChildren().addAll(queueRows, assist.suggestions().view(), chips, limitLine, inputStack, bar);
-        UiZoom.spacing(this, 6);
-        UiZoom.padding(this, 8, 12, 10, 12);
+        inputStack.getChildren().add(card);
+        getChildren().addAll(queueRows, assist.suggestions().view(), limitLine, inputStack);
+        UiZoom.spacing(this, 4);
+        UiZoom.padding(this, 4, 16, 12, 16);
         setBusy(false);
     }
 
+    /** A kit line glyph for the round button, with {@code style} on its path so the sheet can fill it. */
+    private static Node glyph(String path, String style) {
+        Node g = Icons.line(path);
+        g.getStyleClass().add(style);
+        return g;
+    }
+
+    private @Nullable Window owner() {
+        return getScene() == null ? null : getScene().getWindow();
+    }
+
+    /** Attach image…: a chooser over the window, images only, several at once; each is attached. */
+    private void chooseImages() {
+        FileChooser chooser = new FileChooser();
+        chooser.setTitle(tr("ade.composer.attachImage.title"));
+        chooser.getExtensionFilters()
+                .add(new FileChooser.ExtensionFilter(tr("ade.composer.attachImage.filter"), IMAGE_PATTERNS));
+        List<java.io.File> picked = chooser.showOpenMultipleDialog(owner());
+        if (picked != null) {
+            assist.attachFiles(picked);
+        }
+    }
+
     /**
-     * The row under the field. Where it is short (a side pane open, a split view side), Attach files… first shows its
-     * clip icon alone, named by its tooltip and accessible text, and then the agent's name goes (the chat's row in the
-     * sidebar names it too). Neither is cut short to "Claude C…" or "Attach f…" (Windows smoke 2026-12-11, L3, as the
-     * M6 smoke's S4). Decided as the row is laid out, so each comes back once there is room.
+     * Mention a file: types {@code @} at the caret (after a space when a word ends there) and puts the focus in the
+     * field, so the {@code @} list opens as it does when {@code @} is typed.
+     */
+    void startMention() {
+        String text = input.getText() == null ? "" : input.getText();
+        int caret = Math.clamp(input.getCaretPosition(), 0, text.length());
+        boolean apart = caret > 0 && !Character.isWhitespace(text.charAt(caret - 1));
+        input.requestFocus();
+        input.insertText(caret, apart ? " @" : "@");
+    }
+
+    /** The add button's menu (tests). */
+    ContextMenu addMenu() {
+        return addMenu;
+    }
+
+    /** The add button (tests). */
+    Button addButton() {
+        return add;
+    }
+
+    /** The card that holds the field and the bar (tests). */
+    VBox card() {
+        return card;
+    }
+
+    /** The bar of chips inside the card (tests). */
+    HBox bar() {
+        return bar;
+    }
+
+    /**
+     * The bar of chips inside the card. Where it is short (a side pane open, a split view side), the agent's chip goes
+     * (the chat's row in the sidebar names it too) rather than any chip being cut short to "Claude C…" (Windows smoke
+     * 2026-12-11, L3, as the M6 smoke's S4). Decided as the row is laid out, so it comes back once there is room. The
+     * row is laid out again only when its children change size: the round button keeps one size in its three states.
      */
     private final class Bar extends HBox {
-        /** 0: all whole; 1: Attach files is its clip alone; 2: the agent's name is hidden too. */
-        private int step;
+        /** Whether the agent's chip is hidden for want of room. */
+        private boolean squeezed;
 
-        /** Attach files' width with its words, measured while they show. */
-        private double wholeAttach;
-
-        /** Attach files' width as its clip alone, measured once it is (0: not yet). */
-        private double clipAttach;
-
-        /** The narrowest step: no agent's name, Attach files as its clip, the chips and Send whole. */
+        /** The narrowest the row goes: without the agent's chip, every other chip and the button whole. */
         @Override
         protected double computeMinWidth(double height) {
             double min = needed();
             if (agent.isManaged()) {
                 min -= agent.prefWidth(-1) + snapSpaceX(getSpacing());
             }
-            double attachNow = attach.prefWidth(-1);
-            return min - attachNow + Math.min(attachNow, clipAttach > 0 ? clipAttach : attach.minWidth(-1));
+            return min;
         }
 
         @Override
         protected void layoutChildren() {
             double width = getWidth();
-            int was = step;
-            if (width > 0) {
-                if (step == 0) {
-                    wholeAttach = attach.prefWidth(-1);
-                }
-                while (step < 2 && needed() > width + 0.5) {
-                    step(step + 1);
-                }
-                while (step > 0 && neededOneStepBack() <= width + 0.5) {
-                    step(step - 1);
+            boolean was = squeezed;
+            if (width > 0 && !agent.getText().isEmpty()) {
+                if (!squeezed && needed() > width + 0.5) {
+                    squeeze(true);
+                } else if (squeezed && needed() + agent.prefWidth(-1) + snapSpaceX(getSpacing()) <= width + 0.5) {
+                    squeeze(false);
                 }
             }
             super.layoutChildren();
-            if (step != was) {
+            if (squeezed != was) {
                 // A child changed inside this pass, which leaves the sizes this row and the composer keep stale.
                 requestLayout();
                 requestParentLayout();
@@ -357,21 +456,62 @@ final class AdeComposer extends VBox {
             return sum + snapSpaceX(getSpacing()) * Math.max(0, shown - 1);
         }
 
-        /** The row's width one step back: Attach files with its words, or the agent's name shown again. */
-        private double neededOneStepBack() {
-            return step == 1
-                    ? needed() - attach.prefWidth(-1) + wholeAttach
-                    : needed() + agent.prefWidth(-1) + snapSpaceX(getSpacing());
+        private void squeeze(boolean on) {
+            squeezed = on;
+            agent.setVisible(!on && !agent.getText().isEmpty());
+        }
+    }
+
+    /**
+     * The context ring (U5, P4): a thin circle, filled clockwise from the top by the share of the context in use; the
+     * accent, amber from {@link #CONTEXT_WARN}, red from {@link #CONTEXT_DANGER} ({@code context-warn}, {@code
+     * context-danger}). The share and the tokens are its tooltip and accessible text, so it never rests on colour
+     * (ACC-05). A fixed size: a new share redraws the arc and lays nothing out.
+     */
+    static final class ContextRing extends Pane {
+        private final Circle track = new Circle();
+        private final Arc fill = new Arc();
+
+        ContextRing() {
+            getStyleClass().add("ade-context-ring");
+            track.getStyleClass().add("ade-context-ring-track");
+            fill.getStyleClass().add("ade-context-ring-fill");
+            fill.setType(ArcType.OPEN);
+            fill.setStartAngle(90);
+            double size = UiZoom.px(RING_SIZE);
+            double r = size / 2 - UiZoom.px(2);
+            for (javafx.scene.shape.Shape s : List.of(track, fill)) {
+                s.setManaged(false);
+            }
+            track.setCenterX(size / 2);
+            track.setCenterY(size / 2);
+            track.setRadius(r);
+            fill.setCenterX(size / 2);
+            fill.setCenterY(size / 2);
+            fill.setRadiusX(r);
+            fill.setRadiusY(r);
+            getChildren().addAll(track, fill);
+            setMinSize(size, size);
+            setPrefSize(size, size);
+            setMaxSize(size, size);
+            setFocusTraversable(false);
+            setAccessibleRole(javafx.scene.AccessibleRole.TEXT);
         }
 
-        private void step(int to) {
-            step = to;
-            attach.setContentDisplay(to == 0 ? ContentDisplay.LEFT : ContentDisplay.GRAPHIC_ONLY);
-            if (to > 0) {
-                clipAttach = attach.prefWidth(-1);
+        /** Fills {@code share} (0–1) of the ring, its colour by the thresholds. */
+        void show(double share) {
+            fill.setLength(-360 * Math.clamp(share, 0, 1));
+            getStyleClass().removeAll("context-warn", "context-danger");
+            if (share >= CONTEXT_DANGER) {
+                getStyleClass().add("context-danger");
+            } else if (share >= CONTEXT_WARN) {
+                getStyleClass().add("context-warn");
             }
-            agent.setVisible(to < 2);
-            agent.setManaged(to < 2);
+        }
+
+        /** The arc's length in degrees, negative as it runs clockwise (tests). */
+        double arcLength() {
+            return fill.getLength();
         }
     }
 
@@ -537,11 +677,6 @@ final class AdeComposer extends VBox {
         return model;
     }
 
-    /** The Stop button (tests). */
-    Button stopButton() {
-        return stopButton;
-    }
-
     /** The effort chip (tests). */
     AdeChoiceChip effortChip() {
         return effort;
@@ -565,23 +700,11 @@ final class AdeComposer extends VBox {
         return place;
     }
 
-    /** A turn runs ({@code true}: Stop shows beside Send, and Send queues) or not. */
+    /** A turn runs ({@code true}: the round button is Stop, or Queue once something is written) or not. */
     void setBusy(boolean on) {
         busy = on;
-        action.setText(tr("ade.composer.send"));
-        String tip = CommandTips.withKey(
-                tr(
-                        !on
-                                ? "ade.composer.send.tooltip"
-                                : steersOnEnter.getAsBoolean()
-                                        ? "ade.composer.steer.tooltip"
-                                        : "ade.composer.queue.tooltip"),
-                "enter");
-        ControlNames.tip(action, tip);
-        action.setAccessibleText(tip);
-        stopButton.setVisible(on);
         if (!on) {
-            setStopping(false); // the turn ended: whatever Stop waited for is over
+            stopping = false; // the turn ended: whatever Stop waited for is over
         }
         for (Node row : queueRows.getChildren()) {
             if (row.lookup(".ade-queue-steer") instanceof Button steer) {
@@ -589,6 +712,7 @@ final class AdeComposer extends VBox {
                 steer.setManaged(on);
             }
         }
+        showAction(actionFor(busy, hasContent()));
     }
 
     /**
@@ -596,9 +720,91 @@ final class AdeComposer extends VBox {
      * turn ends. A turn that ends, or a chat shown without one waiting, shows Stop as usual.
      */
     void setStopping(boolean on) {
-        stopButton.setDisable(on);
-        stopButton.setText(tr(on ? "ade.composer.stopping" : "ade.composer.stop"));
-        stopButton.setAccessibleText(on ? tr("ade.session.stoppingOnceStarted") : stopTip);
+        stopping = on;
+        showAction(shownAction);
+    }
+
+    /** What the round button does for a turn that runs ({@code busy}) and a field that holds something. Pure. */
+    static Action actionFor(boolean busy, boolean content) {
+        return !busy ? Action.SEND : content ? Action.QUEUE : Action.STOP;
+    }
+
+    /** Whether something is written (not blank) or attached: while a turn runs, the round button then queues. */
+    private boolean hasContent() {
+        String text = input.getText();
+        return (text != null && !text.isBlank()) || !assist.mentions().isEmpty();
+    }
+
+    /** The field's text or attachments changed: the round button follows only when it flips Stop and Queue. */
+    private void refreshAction() {
+        if (!busy) {
+            return; // Send stays Send whatever is written
+        }
+        Action now = actionFor(true, hasContent());
+        if (now != shownAction) {
+            showAction(now);
+        }
+    }
+
+    /** The round button pressed: Send and Queue submit (as Enter does), Stop stops. */
+    private void pressAction() {
+        if (shownAction == Action.STOP) {
+            stop.run();
+        } else {
+            submit();
+        }
+    }
+
+    /**
+     * Shows {@code next} on the round button: its glyph, its words (the button's text, drawn only as its name), and
+     * its tooltip and accessible text with the key (TBAR-01). Same size in every state, so the bar is not laid out
+     * again.
+     */
+    private void showAction(Action next) {
+        Action was = shownAction;
+        shownAction = next;
+        action.getStyleClass()
+                .removeAll("ade-composer-action-send", "ade-composer-action-stop", "ade-composer-action-queue");
+        action.getStyleClass().add("ade-composer-action-" + next.name().toLowerCase(java.util.Locale.ROOT));
+        String text;
+        String tip;
+        Node glyph;
+        switch (next) {
+            case STOP -> {
+                glyph = stopGlyph;
+                text = tr(stopping ? "ade.composer.stopping" : "ade.composer.stop");
+                tip = stopping ? tr("ade.session.stoppingOnceStarted") : stopTip;
+            }
+            case QUEUE -> {
+                boolean steers = steersOnEnter.getAsBoolean();
+                glyph = steers ? sendGlyph : queueGlyph;
+                text = tr(steers ? "ade.composer.send" : "ade.composer.queue");
+                tip = CommandTips.withKey(
+                        tr(steers ? "ade.composer.steer.tooltip" : "ade.composer.queue.tooltip"), "enter");
+            }
+            default -> {
+                glyph = sendGlyph;
+                text = tr("ade.composer.send");
+                tip = CommandTips.withKey(tr("ade.composer.send.tooltip"), "enter");
+            }
+        }
+        if (was != next || action.getGraphic() == null) {
+            action.setGraphic(glyph);
+        }
+        action.setText(text);
+        action.setDisable(next == Action.STOP && stopping);
+        ControlNames.tip(action, tip);
+        action.setAccessibleText(tip);
+    }
+
+    /** What the round button does now (tests). */
+    Action actionState() {
+        return shownAction;
+    }
+
+    /** The round button: Send, Stop or Queue (tests). */
+    Button actionButton() {
+        return action;
     }
 
     /** Whether a turn runs, as the composer shows it. */
@@ -606,9 +812,14 @@ final class AdeComposer extends VBox {
         return busy;
     }
 
-    /** Names the agent the chat talks to. */
+    /** Names the agent the chat talks to, on its chip (not a picker: a session keeps its agent). */
     void setAgent(String name) {
         agent.setText(name);
+        String tip = tr("ade.choice.agent.tip", name);
+        ControlNames.tip(agent, tip);
+        agent.setAccessibleText(tr("ade.choice.agent.accessible", name));
+        agent.setAccessibleHelp(tip);
+        bar.squeeze(bar.squeezed);
     }
 
     /** What the agent's label says: its name, or that it is resuming (tests). */
@@ -760,6 +971,7 @@ final class AdeComposer extends VBox {
     private void refreshChips() {
         chips.getChildren().setAll(AgentPromptAssist.mentionChips(assist.mentions(), assist::removeMention));
         chips.setVisible(!chips.getChildren().isEmpty());
+        refreshAction(); // an attachment alone queues as a prompt does
     }
 
     // --- the queue -----------------------------------------------------------------------------------------------
@@ -802,10 +1014,14 @@ final class AdeComposer extends VBox {
         queueRows.getChildren().setAll(rows);
         queueRows.setVisible(!rows.isEmpty());
         stopTip = tr(waiting.isEmpty() ? "ade.composer.stop.tooltip" : "ade.composer.stop.queuedTooltip");
-        ControlNames.tip(stopButton, stopTip);
-        if (!stopButton.isDisabled()) {
-            stopButton.setAccessibleText(stopTip);
+        if (shownAction == Action.STOP) {
+            showAction(Action.STOP);
         }
+    }
+
+    /** What Stop says, as its tooltip and accessible text, when the round button is Stop (tests). */
+    String stopTip() {
+        return stopTip;
     }
 
     /** "Queue paused" as shown over the rows, or "" (tests). */
@@ -986,42 +1202,36 @@ final class AdeComposer extends VBox {
         return limitLine.isVisible() ? limitLine.getText() : "";
     }
 
-    /** The meter's text and tip as shown (tests): what the label says, then the tooltip. */
+    /** The ring's text and tip as shown (tests): what it stands for in short ("40%"), then its tooltip. */
     String meterText() {
-        return meterBox.isVisible() ? meterLabel.getText() + " | " + meterTip() : "";
+        return ring.isVisible() ? ringText + " | " + meterTip() : "";
     }
 
-    /** Whether the meter warns (the context is {@link #CONTEXT_WARN} full or more). Tests. */
+    /** Whether the ring warns (the context is {@link #CONTEXT_WARN} full or more). Tests. */
     boolean meterWarns() {
-        return meter.getStyleClass().contains("context-warn")
-                || meter.getStyleClass().contains("context-danger");
+        return ring.getStyleClass().contains("context-warn")
+                || ring.getStyleClass().contains("context-danger");
+    }
+
+    /** The context ring (tests). */
+    ContextRing ring() {
+        return ring;
     }
 
     private void refreshMeter() {
-        meter.getStyleClass().removeAll("context-warn", "context-danger");
         boolean sized = contextSize > 0;
         String used = usage;
-        meterBox.setVisible(sized || used != null);
-        if (!meterBox.isVisible()) {
+        ring.setVisible(sized || used != null);
+        if (!ring.isVisible()) {
+            ring.show(0);
+            ringText = "";
             return;
         }
-        meter.setVisible(sized);
-        meter.setManaged(sized);
-        if (sized) {
-            double fill = Math.min(1, (double) contextUsed / contextSize);
-            meter.setProgress(fill);
-            meterLabel.setText(tr("ade.context.percent", Math.round(100 * fill)));
-            if (fill >= CONTEXT_DANGER) {
-                meter.getStyleClass().add("context-danger");
-            } else if (fill >= CONTEXT_WARN) {
-                meter.getStyleClass().add("context-warn");
-            }
-        } else {
-            meterLabel.setText(used == null ? "" : used);
-        }
-        String tip = meterTip();
-        meterBox.setAccessibleText(tip);
-        meterLabel.setAccessibleText(tip);
+        // Without a context size the ring stays empty and its tooltip says the usage.
+        double fill = sized ? Math.min(1, (double) contextUsed / contextSize) : 0;
+        ring.show(fill);
+        ringText = sized ? tr("ade.context.percent", Math.round(100 * fill)) : used == null ? "" : used;
+        ring.setAccessibleText(meterTip());
     }
 
     private String meterTip() {

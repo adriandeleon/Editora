@@ -234,7 +234,8 @@ class AdeStopWhileStartingFxTest {
         FxTestSupport.runOnFx(() -> {
             fx.ade().registry().run(AdeSessions.STOP);
             assertEquals(tr("ade.session.stoppingOnceStarted"), fx.ade().echoText(), "it says Stop waits");
-            Button stop = sessions.composer().stopButton();
+            Button stop = sessions.composer().actionButton();
+            assertEquals(AdeComposer.Action.STOP, sessions.composer().actionState());
             assertTrue(stop.isVisible() && stop.isDisabled(), "Stop shows it is pending");
             assertEquals(tr("ade.composer.stopping"), stop.getText());
             assertEquals(tr("ade.session.stoppingOnceStarted"), stop.getAccessibleText());
@@ -243,14 +244,14 @@ class AdeStopWhileStartingFxTest {
         // Another chat, still starting and not stopped, shows Stop as usual; back on the first, Stop waits again.
         String other = startHeld(sessions, project, "other #echo");
         FxTestSupport.runOnFx(() -> {
-            Button stop = sessions.composer().stopButton();
+            Button stop = sessions.composer().actionButton();
             assertFalse(stop.isDisabled(), "the other chat's Stop is not pending");
             assertEquals(tr("ade.composer.stop"), stop.getText());
             assertTrue(sessions.list().select(id));
         });
         Await.until(() -> onFx(() -> id.equals(sessions.shownId())), "the first chat shown again");
         FxTestSupport.runOnFx(() -> {
-            Button stop = sessions.composer().stopButton();
+            Button stop = sessions.composer().actionButton();
             assertTrue(stop.isDisabled(), "its Stop still waits");
             assertEquals(tr("ade.composer.stopping"), stop.getText());
         });
@@ -259,11 +260,11 @@ class AdeStopWhileStartingFxTest {
         Await.until(() -> onFx(() -> !t.busy()), "the turn ends once the session is up");
         FxTestSupport.runOnFx(() -> {
             assertNotEquals(tr("ade.session.stoppingOnceStarted"), fx.ade().echoText(), "the line went with the turn");
-            Button stop = sessions.composer().stopButton();
-            assertFalse(stop.isVisible(), "no turn, no Stop");
-            assertFalse(stop.isDisabled(), "and the next turn's Stop works");
-            assertEquals(tr("ade.composer.stop"), stop.getText());
-            assertEquals(tr("ade.composer.stop.tooltip"), stop.getAccessibleText());
+            Button stop = sessions.composer().actionButton();
+            assertEquals(AdeComposer.Action.SEND, sessions.composer().actionState(), "no turn, no Stop: Send");
+            assertFalse(stop.isDisabled(), "and Send works");
+            assertEquals(
+                    tr("ade.composer.stop.tooltip"), sessions.composer().stopTip(), "the next turn's Stop as usual");
         });
         Await.until(() -> onFx(() -> !sessions.chat(other).transcript().busy()), "the other chat answered");
     }

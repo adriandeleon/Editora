@@ -413,7 +413,7 @@ state does not change: an idle session is not a failed one. The transcript says
 that the agent was stopped.
 
 Opening the session (**Open**, or Enter in the list) or sending it a prompt
-resumes it. While it resumes, the agent's name under the composer says
+resumes it. While it resumes, the agent's chip in the composer says
 *resuming…* and so does the status bar; a prompt you sent is sent once the
 agent is back.
 
@@ -452,8 +452,8 @@ other.
   When the focused side shows no session and the other does (you opened the
   split and closed it again), the side with the session stays.
 
-Each side keeps room for its transcript and its whole composer, Send and the
-model and mode chips included: opening the split narrows the side pane, and
+Each side keeps room for its transcript and its whole composer, the round
+button and the model and mode chips included: opening the split narrows the side pane, and
 when that is not enough (as at the window's default size) hides it and says
 so. Its stripe button shows it again. Closing the split gives the pane its
 width back.
@@ -643,7 +643,7 @@ whatever the prefix is now.
 ### Where a new session runs, in the composer
 
 When you start a session with no first prompt (and no branch name typed),
-where it runs stays open until you send one. A chip at the left of the composer's row says **Project folder**
+where it runs stays open until you send one. A chip on the composer's row of chips, after **+**, says **Project folder**
 or **New worktree from main**; its menu offers the two, then the project's
 branches to cut the worktree from, the one checked out first. It starts as the
 New session dialog left it. When you send the first prompt, a new worktree is
@@ -827,7 +827,30 @@ they started in.
 
 ## The composer
 
-The prompt box under the transcript:
+The prompt box under the transcript is one rounded card. In it, from the top:
+what you attached, as chips; the field ("Ask the agent, or type @ for a
+file…"); then a row of chips:
+
+- **+** opens a small menu: **Attach files…**, **Attach image…** and
+  **Mention a file** (which types `@` for you).
+- Before the first prompt, where the session runs (see
+  [Where a new session runs, in the composer](#where-a-new-session-runs-in-the-composer)).
+- The session's agent. A session keeps its agent; start a new session for
+  another.
+- The model and the mode, each a menu (see
+  [Mode and model](#mode-and-model)), and the effort when the agent offers
+  levels (**Effort: High**).
+
+On the right of the row are the context ring (see
+[Context and usage](#context-and-usage)) and one round button:
+
+| The button | When | Does |
+| --- | --- | --- |
+| ↑ **Send** | no turn runs | Sends the prompt (Enter) |
+| ■ **Stop** | a turn runs and the field is empty | Stops the turn (Esc); queued prompts wait |
+| **Queue** (↑ with a small stack) | a turn runs and you have typed something | Queues the prompt (Enter); in a Claude Code session set to send during the turn, it is **Send** and sends into the turn |
+
+Hover the field for its keys:
 
 | Key | Does |
 | --- | --- |
@@ -845,10 +868,10 @@ so, and what you send goes to that window's agent.
 The prompt box grows with what you write, up to about 40 % of the column; a
 longer prompt scrolls inside it.
 
-When the row under the prompt box is short, for example with a side pane open
-or in a split view side, **Attach files…** shows only its clip. When there
-is even less room, the agent's name is hidden; the session's row in the sidebar
-still names its agent. The model and mode pickers and **Send** stay whole.
+When the row of chips is short, for example with a side pane open or in a
+split view side, the agent's chip is hidden; the session's row in the sidebar
+still names its agent. **+**, the model and mode chips and the round button
+stay whole.
 
 ### Mentions, attachments and commands
 
@@ -859,9 +882,9 @@ As in the IDE's agent panel:
   folder reads it, so a large folder takes a moment; meanwhile the list says
   **Finding files in** the folder. A session with no folder has nothing to
   mention: the list says so, and you attach files instead.
-- Click **Attach files…**, paste files or a picture, or drop files on the field
-  to attach them.
-  Each shows as a chip over the field; × or Backspace in an empty field takes it
+- Choose **+ → Attach files…** or **+ → Attach image…**, paste files or a
+  picture, or drop files on the field to attach them.
+  Each shows as a chip in the card, over the field; × or Backspace in an empty field takes it
   off. The prompt in the transcript says what went with it, and shows an
   attached picture as a thumbnail.
 - Type `/` for Editora's own commands first: `/new` (a new session), `/side`
@@ -874,8 +897,10 @@ As in the IDE's agent panel:
 
 ### The queue
 
-Send while the agent works and the prompt waits in a queue over the field; it
-goes when the turn ends, one at a time, in order. Each queued prompt has
+Type while the agent works and the round button turns to **Queue**: press it
+or Enter and the prompt waits in a queue over the card, one compact row each
+(the prompt cut to one line; hover it for all of it). It goes when the turn
+ends, one at a time, in order. Each queued prompt has
 **Send now** (stop the turn and send this one first), **Edit** (back into the
 field) and **Remove**.
 
@@ -897,7 +922,7 @@ turn** (the default is **Queues the prompt**). Other agents have no way to take
 a prompt during a turn: their queued prompts have no **Send during turn**,
 **Send now**'s tooltip says why, and Enter always queues.
 
-**Stop** (or Esc) pauses the queue: the turn ends, the queued prompts stay,
+**Stop** (the round button with the field empty, or Esc) pauses the queue: the turn ends, the queued prompts stay,
 and **Queue paused** shows over them; nothing is sent. A turn that fails pauses
 the queue too, since what you queued may rest on it. To go on, press **Send
 now** on a prompt, which sends it and then the rest, or send a new prompt from
@@ -909,9 +934,9 @@ back in the field and starts the agent again, and Enter sends it.
 
 ### Context and usage
 
-Beside **Send**, a meter shows how much of the agent's context window the session
-uses, amber from 80 % and red from 95 %; its tooltip has the tokens and what
-the session cost, when the agent says.
+Beside the round button, a small ring fills as the session uses the agent's
+context window, amber from 80 % and red from 95 %; its tooltip has the share,
+the tokens and what the session cost, when the agent says.
 
 ### Claude usage limits
 
@@ -934,7 +959,7 @@ answered since Editora started, and other agents add nothing to them.
 
 ### Mode and model
 
-Beside **Send**, two chips show the session's **model** and **mode**. The mode
+On the composer's row of chips, two chips show the session's **model** and **mode**. The mode
 says how far the agent may go without asking: for Claude Code, **Ask** asks
 before each change and command, **Edit** changes files without asking,
 **Plan** only looks and plans, and **Auto** decides each permission itself.
@@ -948,7 +973,8 @@ itself (after you approve a plan, say).
   Agent**. Shift+Tab itself still moves the focus back.
 - A mode that skips approval prompts (Auto, bypass) shows amber with ⚠: the
   agent acts without asking you.
-- When the agent offers a reasoning level, a third chip, **effort**, picks it.
+- When the agent offers a reasoning level, a third chip, **effort** (it reads
+  **Effort: High**, say), picks it.
   For Claude Code it lists the levels the session's model supports (**Low**,
   **Medium**, **High**, **Extra high**, **Max**), after **Default**, Claude
   Code's own level for the model. A pick takes effect from the agent's next

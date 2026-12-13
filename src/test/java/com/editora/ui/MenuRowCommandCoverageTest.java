@@ -35,8 +35,9 @@ class MenuRowCommandCoverageTest {
     private static final Map<String, Allowed> ALLOWED = Map.ofEntries(
             allow(
                     "AdeSessionHeader",
-                    1,
-                    "a row per side session names that chat, as the sidebar's rows do: a chat is no command"),
+                    4,
+                    "a row per side session (in its menu and in ⋯), the parent's row and a row per chapter (⋯) name a"
+                            + " chat or a chapter, as the sidebar's rows do: a chat is no command"),
             allow(
                     "AdeSessionList",
                     3,
@@ -59,6 +60,12 @@ class MenuRowCommandCoverageTest {
                     "the decision dock's Allow… rows are the request's other answers (Allow for this session, Always"
                             + " allow in this project, the agent's own options), as the panel card's buttons are: an"
                             + " answer to one request is no command; the chords answer the docked request (P3)"),
+            allow(
+                    "AdeComposer",
+                    3,
+                    "the composer's + menu (P4) acts on the prompt being written: Attach files… and Attach image… open a"
+                            + " file chooser for it, as the IDE panel's Attach button does (no command), and Mention a"
+                            + " file types @ in the field, which the key itself does; the + button is in the Tab order"),
             allow("HttpVariableFixes", 1, "a row per fix names the fix; lsp.codeActions offers the same fixes"),
             allow(
                     "ReviewScopeBar",

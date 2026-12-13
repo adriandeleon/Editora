@@ -192,8 +192,7 @@ class AdeComposerFxTest {
             AdeComposer composer = new AdeComposer(sent::add, () -> {});
             composer.setOnQueue(queued::add);
             composer.setBusy(true);
-            Button stop = FxTestSupport.field(composer, "stopButton");
-            assertTrue(stop.isVisible(), "Stop beside Send while a turn runs");
+            assertEquals(AdeComposer.Action.STOP, composer.actionState(), "the round button is Stop while a turn runs");
             composer.addMention(FOO);
             composer.setText("then do this");
             composer.submit();
@@ -236,26 +235,31 @@ class AdeComposerFxTest {
             assertEquals("then do this", composer.text(), "Edit puts it back to change");
             assertEquals(List.of(FOO), composer.mentions());
             composer.setBusy(false);
-            assertFalse(stop.isVisible());
+            assertEquals(AdeComposer.Action.SEND, composer.actionState(), "no turn: Send");
         });
     }
 
     /**
-     * ADE re-check 2026-12-11, F1: at the default window size Send and the chips stayed whole while a turn ran, but
-     * Stop, beside them, shrank to "…". Stop stays whole as Send does; the agent's name and Attach give way.
+     * ADE re-check 2026-12-11, F1: on a short bar Stop shrank to "…". Since P4 Send, Stop and Queue are one round button
+     * of one size: on a bar shorter than the row it keeps its size, and its words are its name, never cut.
      */
     @Test
-    void stopStaysWholeBesideSendWhenTheBarIsShort() throws Exception {
+    void theRoundButtonKeepsItsSizeWhenTheBarIsShort() throws Exception {
         FxTestSupport.runOnFx(() -> {
             AdeComposer composer = new AdeComposer(p -> {}, () -> {});
             composer.setBusy(true);
             new javafx.scene.Scene(composer, 120, 200); // shorter than the bar: each part gets its minimum
+            composer.getScene().getStylesheets().setAll(AdeChrome.sheets());
             composer.applyCss();
             composer.layout();
-            Button stop = FxTestSupport.field(composer, "stopButton");
-            Button send = FxTestSupport.field(composer, "action");
-            assertFalse(send.isTextTruncated(), "Send stays whole (U3)");
-            assertFalse(stop.isTextTruncated(), "and so does Stop beside it");
+            Button button = composer.actionButton();
+            assertFalse(button.isTextTruncated(), "its words are its name, not drawn");
+            assertEquals(button.prefWidth(-1), button.getWidth(), 0.5, "whole on a short bar");
+            composer.setText("more");
+            composer.applyCss();
+            composer.layout();
+            assertEquals(AdeComposer.Action.QUEUE, composer.actionState());
+            assertEquals(button.prefWidth(-1), button.getWidth(), 0.5, "Queue is as wide as Stop");
         });
     }
 
@@ -299,7 +303,10 @@ class AdeComposerFxTest {
                     new AdeAgentChoices.Option("high", "High", ""));
             composer.setEffort(AdeAgentChoices.effortState(true, levels, "high"));
             assertTrue(composer.effortChip().isVisible());
-            assertEquals("High", composer.effortChip().button.getText());
+            assertEquals(
+                    tr("ade.choice.effort.chip", "High"),
+                    composer.effortChip().button.getText(),
+                    "says what it is");
             assertEquals(
                     List.of(tr("ade.choice.item", "Low", "answers fast"), "High"),
                     composer.effortChip().itemTexts(),
@@ -308,12 +315,12 @@ class AdeComposerFxTest {
     }
 
     /**
-     * Windows smoke 2026-12-11, L3: with a side pane open or in a split view side, the bar cut the agent's name and
-     * Attach files short ("Claude C…", "Attach f…"). Now Attach files shows its clip alone first, then the agent's
-     * name goes, and nothing on the bar is cut short; each comes back once there is room.
+     * Windows smoke 2026-12-11, L3: with a side pane open or in a split view side, the bar cut the agent's name short
+     * ("Claude C…"). On the card's bar (P4) the agent's chip goes when the bar is short, nothing on it is cut short, and
+     * it comes back once there is room.
      */
     @Test
-    void aShortBarShowsTheClipAloneThenDropsTheAgentsNameCuttingNothingShort() throws Exception {
+    void aShortBarDropsTheAgentsChipCuttingNothingShort() throws Exception {
         FxTestSupport.runOnFx(() -> {
             AdeComposer composer = new AdeComposer(p -> {}, () -> {});
             composer.setAgent("Claude Code");
@@ -329,54 +336,54 @@ class AdeComposerFxTest {
                             AdeAgentChoices.Kind.MODE, "Claude Code", true, modes, "code", true, List.of(), null));
             new Scene(new StackPane(composer));
             Label agent = FxTestSupport.field(composer, "agent");
-            Button attach = FxTestSupport.field(composer, "attach");
-            HBox bar = (HBox) attach.getParent();
+            HBox bar = composer.bar();
 
             layOut(composer, 2000);
-            assertEquals(tr("ade.composer.attach"), attach.getText(), "room for all: the words");
-            assertEquals(javafx.scene.control.ContentDisplay.LEFT, attach.getContentDisplay(), "after the clip");
-            assertTrue(agent.isVisible());
+            assertTrue(agent.isVisible(), "room for all: the agent's chip");
             assertEquals(List.of(), cut(bar));
             double whole = bar.prefWidth(-1);
 
             layOut(composer, whole - 20);
-            assertEquals(
-                    javafx.scene.control.ContentDisplay.GRAPHIC_ONLY,
-                    attach.getContentDisplay(),
-                    "a little short: the clip alone");
-            assertEquals(tr("agent.attachFilesTip"), attach.getAccessibleText(), "still named");
-            assertTrue(agent.isVisible(), "the agent's name stays");
+            assertFalse(agent.isVisible(), "short: the agent's chip goes");
             assertEquals(List.of(), cut(bar), "nothing cut short");
-            double clip = bar.prefWidth(-1);
+            assertTrue(composer.modelChip().isVisible() && composer.modeChip().isVisible(), "the pickers stay");
 
-            layOut(composer, clip - 20);
-            assertEquals(javafx.scene.control.ContentDisplay.GRAPHIC_ONLY, attach.getContentDisplay());
-            assertFalse(agent.isVisible(), "shorter: the agent's name goes");
-            assertEquals(List.of(), cut(bar), "nothing cut short");
-
-            layOut(composer, whole + 1);
-            assertEquals(
-                    javafx.scene.control.ContentDisplay.LEFT,
-                    attach.getContentDisplay(),
-                    "room again: the words come back");
-            assertTrue(agent.isVisible(), "and the agent's name");
+            layOut(composer, whole + 40);
+            assertTrue(agent.isVisible(), "room again: the agent's chip comes back");
             assertEquals(List.of(), cut(bar));
         });
     }
 
     /**
-     * UI/UX review 2026-12-11, C21: Attach files opened a chooser with no ellipsis, and on a short bar shrank to the
-     * 📎 emoji. It says "Attach files…", and its clip is an icon of the kit's, not an emoji.
+     * P4: the add button (+) is an icon named by its tooltip, and its menu offers Attach files… (with its ellipsis and
+     * the kit's clip, UI/UX review 2026-12-11, C21), Attach image… and Mention a file, which types {@code @} and opens
+     * the {@code @} list.
      */
     @Test
-    void attachFilesHasAnEllipsisAndAnIconNotAnEmoji() throws Exception {
+    void theAddButtonsMenuAttachesFilesOrAnImageOrStartsAMention() throws Exception {
         FxTestSupport.runOnFx(() -> {
             AdeComposer composer = new AdeComposer(p -> {}, () -> {});
-            Button attach = FxTestSupport.field(composer, "attach");
-            assertTrue(attach.getText().endsWith("…"), attach.getText());
-            assertFalse(attach.getText().contains("📎"), attach.getText());
-            assertTrue(attach.getGraphic() != null, "an icon");
-            assertFalse(attach.getGraphic().lookupAll(".icon-line").isEmpty(), "the kit's line icon");
+            List<String> asked = new ArrayList<>();
+            composer.setMentionSource((q, then) -> {
+                asked.add(q);
+                then.accept(List.of(FOO));
+            });
+            Button add = composer.addButton();
+            assertEquals(javafx.scene.control.ContentDisplay.GRAPHIC_ONLY, add.getContentDisplay(), "an icon");
+            assertFalse(add.getGraphic().lookupAll(".icon-line").isEmpty(), "the kit's line icon");
+            assertEquals(tr("ade.composer.add"), add.getAccessibleText(), "named");
+            List<javafx.scene.control.MenuItem> items = composer.addMenu().getItems();
+            assertEquals(
+                    List.of(tr("ade.composer.attach"), tr("ade.composer.attachImage"), tr("ade.composer.mention")),
+                    items.stream().map(javafx.scene.control.MenuItem::getText).toList());
+            assertTrue(items.get(0).getText().endsWith("…"), items.get(0).getText());
+            assertFalse(items.get(0).getText().contains("📎"));
+            assertFalse(items.get(0).getGraphic().lookupAll(".icon-line").isEmpty(), "the clip, not an emoji");
+            type(composer, "look at");
+            items.get(2).fire();
+            assertEquals("look at @", composer.text(), "a space, then @");
+            assertTrue(composer.suggestions().showing(), "the @ list opens");
+            assertEquals(List.of(""), asked);
         });
     }
 
@@ -417,12 +424,11 @@ class AdeComposerFxTest {
             List<String> resumed = new ArrayList<>();
             AdeComposer composer = new AdeComposer(sent::add, () -> {});
             composer.setAfterSend(() -> resumed.add("on"));
-            Button stop = FxTestSupport.field(composer, "stopButton");
-            assertEquals(tr("ade.composer.stop.tooltip"), stop.getAccessibleText());
+            assertEquals(tr("ade.composer.stop.tooltip"), composer.stopTip());
             AgentPanel.Outgoing a = new AgentPanel.Outgoing("a", List.of(), false);
             composer.showQueue(List.of(a), false, noQueueActions());
             assertEquals("", composer.queuePausedText());
-            assertEquals(tr("ade.composer.stop.queuedTooltip"), stop.getAccessibleText(), "Stop says the queue waits");
+            assertEquals(tr("ade.composer.stop.queuedTooltip"), composer.stopTip(), "Stop says the queue waits");
             composer.showQueue(List.of(a), true, noQueueActions());
             assertEquals(tr("ade.queue.paused"), composer.queuePausedText());
             assertEquals(1, composer.queueRows().size(), "the row stays");
@@ -432,7 +438,10 @@ class AdeComposerFxTest {
             assertEquals(List.of("on"), resumed, "sent: the queue goes on");
             composer.showQueue(List.of(), true, noQueueActions());
             assertEquals("", composer.queuePausedText(), "nothing waits: nothing paused");
-            assertEquals(tr("ade.composer.stop.tooltip"), stop.getAccessibleText());
+            assertEquals(tr("ade.composer.stop.tooltip"), composer.stopTip());
+            composer.setBusy(true);
+            assertEquals(
+                    tr("ade.composer.stop.tooltip"), composer.actionButton().getAccessibleText(), "Stop says it");
         });
     }
 
@@ -655,8 +664,9 @@ class AdeComposerFxTest {
     void sendsTooltipSaysWhereEnterPutsAPromptWhileATurnRuns() throws Exception {
         FxTestSupport.runOnFx(() -> {
             AdeComposer composer = new AdeComposer(p -> {}, () -> {});
-            Button send = FxTestSupport.field(composer, "action");
+            Button send = composer.actionButton();
             composer.setBusy(true);
+            composer.setText("then this");
             assertTrue(String.valueOf(com.editora.editor.ControlNames.tipText(send))
                     .startsWith(tr("ade.composer.queue.tooltip")));
             composer.setSteersOnEnter(() -> true);

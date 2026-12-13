@@ -240,12 +240,10 @@ class AdeSessionHeaderFxTest {
             assertEquals("project", header.projectText());
             assertEquals("main", header.baseText());
             assertEquals("agent/counts", header.branchText());
-            assertTrue(
-                    header.reviewButton().isVisible() || header.reviewRow().isVisible(),
-                    "Review offered: the button, or its row in the Branch menu when the header is narrow");
+            assertTrue(header.reviewRow().isVisible(), "Review offered in ⋯, whether or not its button fits");
             assertEquals(
                     List.of(
-                            AdeSessions.SESSION_REVIEW, // shown only while the button has given way
+                            AdeSessions.COPY_BRANCH, // was the branch link (P9)
                             AdeSessions.COMMIT,
                             AdeSessions.MERGE,
                             AdeSessions.CHERRY_PICK,
@@ -253,12 +251,10 @@ class AdeSessionHeaderFxTest {
                             AdeSessions.OPEN_PR, // in the Branch menu after Push (W17)
                             AdeSessions.FIX_CHECKS, // shown only while a check fails
                             AdeSessions.HAND_OFF_TO_PROJECT,
-                            AdeSessions.SESSION_OPEN_IN_IDE,
-                            AdeSessionFolders.ADD, // G16
-                            AdeMcpServers.COMMAND), // G17
+                            AdeSessions.SESSION_OPEN_IN_IDE),
                     commands(header));
-            // The branch copies its name, with a word in the echo area; it opens no IDE window (W17).
-            header.branchLink().fire();
+            // Copy Branch Name copies it, with a word in the echo area; it opens no IDE window (W17).
+            run(header.crumb().getItems(), AdeSessions.COPY_BRANCH);
             assertEquals(
                     "agent/counts",
                     javafx.scene.input.Clipboard.getSystemClipboard().getString());
@@ -296,11 +292,10 @@ class AdeSessionHeaderFxTest {
             assertFalse(header.reviewButton().isVisible());
             assertEquals(
                     List.of(
+                            AdeSessions.COPY_BRANCH,
                             AdeSessions.COMMIT,
                             AdeSessions.HAND_OFF_TO_WORKTREE,
-                            AdeSessions.SESSION_OPEN_IN_IDE,
-                            AdeSessionFolders.ADD, // G16
-                            AdeMcpServers.COMMAND), // G17
+                            AdeSessions.SESSION_OPEN_IN_IDE),
                     commands(header),
                     "a project-folder session commits too (G3)");
         });
@@ -309,43 +304,159 @@ class AdeSessionHeaderFxTest {
     }
 
     /**
-     * M6 smoke S6 and the header's part of S2: a narrow header (a split view's side) dropped the branch, its main fact,
-     * and clipped Review and the Branch menu. Now the rest gives way first, Review moves into the menu, and the
-     * branch shrinks last.
+     * M6 smoke S6 and the header's part of S2, in P9's one header: a narrow header (a split view's side) gives way —
+     * the usage ring, the side sessions, Review (still in ⋯) — and the title and the breadcrumb shrink; the state pill
+     * and ⋯ stay inside it.
      */
     @Test
-    void aNarrowHeaderKeepsTheBranchAndItsMenu() throws Exception {
+    void aNarrowHeaderKeepsTheBreadcrumbTheStateAndMore() throws Exception {
         AdeSessions sessions = openAde();
         start(sessions, "a-branch-worth-keeping", true, "");
         AdeSessionHeader header = FxTestSupport.callOnFx(sessions::header);
         Await.until(() -> onFx(() -> "+0 −0".equals(header.countsText())), "the counts read");
         FxTestSupport.runOnFx(() -> {
-            javafx.scene.control.Hyperlink branch = header.branchLink();
-            javafx.scene.control.MenuButton menu = header.menu();
-            double edges = header.getInsets().getLeft() + header.getInsets().getRight() + header.getSpacing();
-            double room = edges + header.getSpacing() + branch.prefWidth(-1) + menu.prefWidth(-1) + 2;
+            javafx.scene.control.MenuButton crumb = header.crumb();
+            javafx.scene.control.MenuButton more = header.menu();
+            double room = header.minWidth(-1) + 40;
             header.resize(room, header.getHeight());
             header.layout();
-            assertTrue(branch.isVisible(), "the branch stays");
-            assertTrue(branch.getWidth() >= branch.prefWidth(-1) - 0.5, "whole, while it fits: " + branch.getWidth());
-            assertTrue(menu.isVisible(), "the Branch menu stays");
-            assertTrue(menu.getBoundsInParent().getMaxX() <= room + 0.5, "inside the header, not clipped");
-            assertTrue(
-                    menu.getItems().stream()
-                            .anyMatch(i -> AdeSessions.SESSION_REVIEW.equals(i.getUserData()) && i.isVisible()),
-                    "Review moved into the menu");
-
-            double tight = edges + menu.prefWidth(-1) + 40;
-            header.resize(tight, header.getHeight());
-            header.layout();
-            assertTrue(branch.isVisible() && branch.getWidth() > 0, "narrower still, the branch shrinks, never goes");
-            assertTrue(menu.getBoundsInParent().getMaxX() <= tight + 0.5, "and the menu stays inside");
-            // M6 Pauta P12 (KBD-16): the counts take no focus (nothing would show it); the header says them.
-            assertFalse(header.lookup(".ade-header-counts").isFocusTraversable(), "Tab does not stop on the counts");
+            assertTrue(crumb.isVisible() && crumb.getWidth() > 0, "the breadcrumb shrinks, never goes");
+            assertTrue(header.statePill().isVisible(), "the state stays");
+            assertTrue(more.isVisible(), "⋯ stays");
+            assertTrue(more.getBoundsInParent().getMaxX() <= room + 0.5, "inside the header, not clipped");
+            assertFalse(header.reviewButton().isVisible(), "Review gave way");
+            assertTrue(header.reviewRow().isVisible(), "and is still in ⋯");
+            // M6 Pauta P12 (KBD-16): the counts take no focus; the header says them.
             assertTrue(
                     header.getAccessibleText().contains(tr("ade.header.counts.accessible", 0, 0, 0)),
                     header.getAccessibleText());
+            header.resize(1400, header.getHeight());
+            header.layout();
+            assertTrue(header.reviewButton().isVisible(), "wide again, Review is back");
         });
+    }
+
+    /**
+     * P9: the title bar no longer repeats the session ("project · title" went): the session header is the one place
+     * for it, and the window's own title (the taskbar's) still names it.
+     */
+    @Test
+    void theTitleBarDoesNotRepeatTheSession() throws Exception {
+        AdeSessions sessions = openAde();
+        start(sessions, "title-bar", true, "Trim the shelf sample");
+        Await.until(
+                () -> onFx(() -> !sessions.header().titleLabel().getText().isBlank()), "the header shows the title");
+        FxTestSupport.runOnFx(() -> {
+            String title = sessions.header().titleLabel().getText();
+            javafx.scene.Node bar = fx.ade().stage().getScene().lookup(".ade-header");
+            assertNotNull(bar, "the title bar's own part");
+            List<String> texts = new ArrayList<>();
+            collectTexts(bar, texts);
+            assertTrue(
+                    texts.stream().noneMatch(t -> t.contains(title) || t.contains("project")),
+                    "the title bar names neither the session nor its project: " + texts);
+            assertTrue(texts.contains(tr("ade.title")), "it keeps the ADE mark: " + texts);
+            assertTrue(fx.ade().stage().getTitle().contains(title), "the window's title still names the session");
+        });
+    }
+
+    private static void collectTexts(javafx.scene.Node node, List<String> out) {
+        if (node instanceof javafx.scene.control.Labeled l && l.isVisible() && l.getText() != null) {
+            out.add(l.getText());
+        }
+        if (node instanceof javafx.scene.Parent p) {
+            for (javafx.scene.Node child : p.getChildrenUnmodifiable()) {
+                collectTexts(child, out);
+            }
+        }
+    }
+
+    /**
+     * P9: the title edited in place renames the session in the catalog, as named by hand; Esc leaves it. And the status
+     * bar no longer says "Worktree on X, cut from Y.": the breadcrumb's tooltip does, and the Message Log keeps it.
+     */
+    @Test
+    void theHeaderRenamesInPlaceAndTheStatusBarStopsEchoingTheWorktree() throws Exception {
+        AdeSessions sessions = openAde();
+        SessionRecord r = start(sessions, "rename-me", true, "");
+        String made = tr("ade.worktree.made", "agent/rename-me", "main");
+        FxTestSupport.runOnFx(() -> {
+            assertFalse(
+                    fx.ade().echoText().contains(made),
+                    "the status bar does not repeat it: " + fx.ade().echoText());
+            assertTrue(fx.ade().messages().stream().anyMatch(e -> e.text().equals(made)), "the Message Log keeps it");
+            String tip =
+                    com.editora.editor.ControlNames.tipText(sessions.header().crumb());
+            assertTrue(tip != null && tip.startsWith(made), "the breadcrumb's tooltip says it: " + tip);
+
+            AdeSessionHeader header = sessions.header();
+            header.titleLabel()
+                    .fireEvent(new javafx.scene.input.KeyEvent(
+                            javafx.scene.input.KeyEvent.KEY_PRESSED,
+                            "",
+                            "",
+                            javafx.scene.input.KeyCode.F2,
+                            false,
+                            false,
+                            false,
+                            false));
+            assertTrue(header.editing(), "F2 edits the title");
+            header.titleField().setText("Named by hand");
+            header.titleField()
+                    .fireEvent(new javafx.scene.input.KeyEvent(
+                            javafx.scene.input.KeyEvent.KEY_PRESSED,
+                            "",
+                            "",
+                            javafx.scene.input.KeyCode.ENTER,
+                            false,
+                            false,
+                            false,
+                            false));
+        });
+        Await.until(
+                () -> onFx(
+                        () -> "Named by hand".equals(recordOf(sessions, r.id()).title())),
+                "the catalog renamed it");
+        assertTrue(recordOf(sessions, r.id()).titleSetByUser(), "as named by hand: the agent's set_title leaves it");
+        FxTestSupport.runOnFx(() -> {
+            AdeSessionHeader header = sessions.header();
+            header.startRename();
+            header.titleField().setText("Not this");
+            header.titleField()
+                    .fireEvent(new javafx.scene.input.KeyEvent(
+                            javafx.scene.input.KeyEvent.KEY_PRESSED,
+                            "",
+                            "",
+                            javafx.scene.input.KeyCode.ESCAPE,
+                            false,
+                            false,
+                            false,
+                            false));
+            assertFalse(header.editing(), "Esc ends the edit");
+            assertEquals("Named by hand", header.titleLabel().getText());
+        });
+        FxTestSupport.drainFx();
+        assertEquals("Named by hand", recordOf(sessions, r.id()).title(), "Esc renamed nothing");
+    }
+
+    /** P9: every action in ⋯ and in the breadcrumb runs a command the window registered, so the palette lists it. */
+    @Test
+    void everyHeaderActionIsAWindowCommand() throws Exception {
+        AdeSessions sessions = openAde();
+        start(sessions, "commands", true, "");
+        FxTestSupport.runOnFx(() -> {
+            AdeSessionHeader header = sessions.header();
+            header.fillMoreForTest();
+            List<String> ids =
+                    new ArrayList<>(AdeOneHeaderFxTest.ids(header.menu().getItems()));
+            ids.addAll(AdeOneHeaderFxTest.ids(header.crumb().getItems()));
+            assertTrue(ids.size() > 10, ids.toString());
+            for (String id : ids) {
+                assertTrue(fx.ade().registry().get(id).isPresent(), "a window command: " + id);
+            }
+        });
+        run(AdeSessions.COPY_BRANCH);
+        assertEquals(tr("ade.header.branch.copied", "agent/commands"), echo(), "Copy Branch Name is a command too");
     }
 
     @Test
@@ -398,8 +509,8 @@ class AdeSessionHeaderFxTest {
         // M6 Pauta P9 (ICON-18): "Squashed into main" is a fact, not a pass, so it is muted like the base, not green.
         FxTestSupport.runOnFx(() -> {
             Label note = labelWithText(header, header.mergedText());
-            Label base = labelWithText(header, "main");
-            assertEquals(base.getTextFill(), note.getTextFill(), "muted like the base branch");
+            Label crumb = (Label) header.crumb().lookup(".label");
+            assertEquals(crumb.getTextFill(), note.getTextFill(), "muted like the breadcrumb's branches");
         });
         List<SessionRecord> all =
                 FxTestSupport.callOnFx(() -> sessions.catalog().list());
@@ -669,7 +780,7 @@ class AdeSessionHeaderFxTest {
         assertNull(recordOf(sessions, r.id()).worktreeFolder());
         // M6 Pauta P5 (KBD-04): the header's Branch menu grays the row with the reason as it opens.
         FxTestSupport.runOnFx(() -> {
-            javafx.scene.control.MenuButton menu = sessions.header().menu();
+            javafx.scene.control.MenuButton menu = sessions.header().crumb();
             menu.getOnShowing().handle(new Event(javafx.scene.control.MenuButton.ON_SHOWING));
             MenuItem row = menu.getItems().stream()
                     .filter(i -> AdeSessions.HAND_OFF_TO_WORKTREE.equals(i.getUserData()))
@@ -716,17 +827,21 @@ class AdeSessionHeaderFxTest {
         AdeSessions sessions = openAde();
         AccessibleNames names = new AccessibleNames();
         start(sessions, "", false, "");
-        Await.until(() -> onFx(() -> !sessions.header().branchLink().getText().isEmpty()), "the project's branch read");
+        Await.until(() -> onFx(() -> !sessions.header().branchText().isEmpty()), "the project's branch read");
         FxTestSupport.runOnFx(() -> {
             names.scene(sessions.header().getScene(), "the header of a project-folder chat");
-            sessions.header().menu().getOnShowing().handle(new Event(Menu.ON_SHOWING));
-            names.rows(sessions.header().menu().getItems(), "the Branch menu of a project-folder chat");
+            sessions.header().crumb().getOnShowing().handle(new Event(Menu.ON_SHOWING));
+            names.rows(sessions.header().crumb().getItems(), "the Branch menu of a project-folder chat");
+            sessions.header().fillMoreForTest();
+            names.rows(sessions.header().menu().getItems(), "⋯ of a project-folder chat");
         });
         SessionRecord tree = start(sessions, "named", true, "");
         FxTestSupport.runOnFx(() -> {
             names.scene(sessions.header().getScene(), "the header of a worktree chat");
-            sessions.header().menu().getOnShowing().handle(new Event(Menu.ON_SHOWING));
-            names.rows(sessions.header().menu().getItems(), "the Branch menu of a worktree chat");
+            sessions.header().crumb().getOnShowing().handle(new Event(Menu.ON_SHOWING));
+            names.rows(sessions.header().crumb().getItems(), "the Branch menu of a worktree chat");
+            sessions.header().fillMoreForTest();
+            names.rows(sessions.header().menu().getItems(), "⋯ of a worktree chat");
             // A worktree whose branch the record does not know: no empty link to tab to.
             sessions.header()
                     .show(
@@ -764,75 +879,6 @@ class AdeSessionHeaderFxTest {
         FxTestSupport.runOnFx(() -> sessions.chat(tree.id()).transcript().add(new TranscriptEvent.Busy(false)));
         assertNull(recordOf(sessions, here.id()).wayBack(), "nothing went back");
         assertEquals(tree.worktreeFolder(), recordOf(sessions, tree.id()).worktreeFolder(), "nothing moved");
-    }
-
-    @Test
-    void theBranchLinkCopiesItsNameAndTheBranchMenuOffersOpenPrAndFixChecks() throws Exception {
-        // ADE UI/UX review 2026-12-11, W17: the link opened an IDE window, as Open in IDE in the menu beside it does,
-        // and Open PR was in no Branch menu.
-        List<String> copied = new ArrayList<>();
-        List<String> ran = new ArrayList<>();
-        java.util.concurrent.atomic.AtomicBoolean failing = new java.util.concurrent.atomic.AtomicBoolean();
-        FxTestSupport.runOnFx(() -> {
-            AdeSessionHeader header = new AdeSessionHeader(new AdeSessionHeader.Host() {
-                @Override
-                public void changes(
-                        Path folder,
-                        com.editora.git.GitService.ChangesBase base,
-                        java.util.function.Consumer<com.editora.git.GitChanges.Result> done) {}
-
-                @Override
-                public void branchOf(Path folder, java.util.function.Consumer<String> done) {
-                    done.accept("main");
-                }
-
-                @Override
-                public void run(String id) {
-                    ran.add(id);
-                }
-
-                @Override
-                public void copy(String branch, String said) {
-                    copied.add(branch + " | " + said);
-                }
-
-                @Override
-                public boolean checksFailing() {
-                    return failing.get();
-                }
-            });
-            // A project-folder session first: its branch is read (the fake answers at once), then copied. (The fake
-            // never answers the counts, so a worktree session's read would hold the next show's.)
-            header.show(SessionRecord.create("claude", "/p", "t", 1L), Path.of("/p"));
-            assertEquals("main", header.branchText(), "a project-folder session: its branch checked out");
-            header.branchLink().fire();
-            assertEquals(List.of("main | " + tr("ade.header.branch.copied", "main")), copied);
-            copied.clear();
-
-            SessionRecord r =
-                    SessionRecord.create("claude", "/p", "t", 1L).withWorktree("/p-agent-x", "agent/x", "main");
-            header.show(r, Path.of("/p-agent-x"));
-            header.branchLink().fire();
-            assertEquals(List.of("agent/x | " + tr("ade.header.branch.copied", "agent/x")), copied);
-            assertEquals(List.of(), ran, "no IDE window: Open Worktree in IDE is in the Branch menu");
-
-            MenuItem fix = header.menu().getItems().stream()
-                    .filter(i -> AdeSessions.FIX_CHECKS.equals(i.getUserData()))
-                    .findFirst()
-                    .orElseThrow();
-            header.menu().getOnShowing().handle(new Event(Menu.ON_SHOWING));
-            assertFalse(fix.isVisible(), "no failing check: no Fix Checks");
-            failing.set(true);
-            header.menu().getOnShowing().handle(new Event(Menu.ON_SHOWING));
-            assertTrue(fix.isVisible(), "a failing check: Fix Checks");
-            fix.fire();
-            header.menu().getItems().stream()
-                    .filter(i -> AdeSessions.OPEN_PR.equals(i.getUserData()))
-                    .findFirst()
-                    .orElseThrow()
-                    .fire();
-            assertEquals(List.of(AdeSessions.FIX_CHECKS, AdeSessions.OPEN_PR), ran);
-        });
     }
 
     @Test
@@ -874,9 +920,18 @@ class AdeSessionHeaderFxTest {
         assertEquals("+3+ −1+", AdeSessionHeader.counts(3, 1, true));
     }
 
+    private static void run(List<MenuItem> rows, String id) {
+        rows.stream()
+                .filter(i -> id.equals(i.getUserData()))
+                .findFirst()
+                .orElseThrow()
+                .fire();
+    }
+
+    /** The breadcrumb's Branch menu, by command. */
     private static List<String> commands(AdeSessionHeader header) {
         List<String> out = new ArrayList<>();
-        for (MenuItem item : header.menu().getItems()) {
+        for (MenuItem item : header.crumb().getItems()) {
             if (item.getUserData() instanceof String id) {
                 out.add(id);
             }

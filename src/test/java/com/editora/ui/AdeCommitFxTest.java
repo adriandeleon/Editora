@@ -436,10 +436,10 @@ class AdeCommitFxTest {
         }
     }
 
-    /** The header's Branch menu row for {@code command}, the menu gated as it opens. */
+    /** The header's Branch menu row for {@code command} (the breadcrumb chip's menu), gated as it opens. */
     private static MenuItem headerRow(AdeSessions sessions, String command) {
-        sessions.header().menu().getOnShowing().handle(new Event(Menu.ON_SHOWING));
-        return sessions.header().menu().getItems().stream()
+        sessions.header().crumb().getOnShowing().handle(new Event(Menu.ON_SHOWING));
+        return sessions.header().crumb().getItems().stream()
                 .filter(i -> command.equals(i.getUserData()))
                 .findFirst()
                 .orElseThrow(() -> new AssertionError("no Branch row " + command));

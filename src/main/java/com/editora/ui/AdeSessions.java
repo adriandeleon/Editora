@@ -177,6 +177,9 @@ final class AdeSessions implements AdeWindow.Content, AdeChatOwner.Events {
     static final String SESSION_REVIEW = "ade.session.review";
     /** The header's branch: the shown chat's folder (its worktree, else its project) in an IDE window. */
     static final String SESSION_OPEN_IN_IDE = "ade.session.openInIde";
+
+    /** The session header's Copy Branch Name: the shown session's branch on the clipboard (P9; was the branch link). */
+    static final String COPY_BRANCH = "ade.session.copyBranch";
     /**
      * Commit… on the shown session: its uncommitted files, in its worktree or its project folder, committed on its
      * branch after asking (docs/ade-worktrees.md, "Commit"; gap G3 of docs/ade-ccd-gaps-2026-12-11.md).
@@ -360,6 +363,12 @@ final class AdeSessions implements AdeWindow.Content, AdeChatOwner.Events {
         this.panes = new AdePanes(keymap, paneServices, diffHost());
         this.worktrees = new AdeWorktreeFlow(shared, () -> echo, () -> window, tree -> windows.broadcastTrustChanged());
         this.waysBack = new AdeWaysBackFlow(owner.waysBackHost());
+        AdeComposer otherComposer = new AdeComposer(this::send, this::stop);
+        // Before the headers: each header's usage ring is one of its rings (P9).
+        this.planUsage = new AdePlanUsage(ClaudePlanUsage.global(), InstantSource.system(), (text, refused) -> {
+            composer.setLimitWarning(text, refused);
+            otherComposer.setLimitWarning(text, refused);
+        });
         AdeSessionHeader header = new AdeSessionHeader(headerHost());
         VBox top = new VBox(header);
         top.getStyleClass().add("ade-center-top");
@@ -368,8 +377,7 @@ final class AdeSessions implements AdeWindow.Content, AdeChatOwner.Events {
         AdeSessionHeader otherHeader = new AdeSessionHeader(headerHost());
         VBox otherTop = new VBox(otherHeader);
         otherTop.getStyleClass().add("ade-center-top");
-        AdeChatSide parked =
-                new AdeChatSide(new BorderPane(), new AdeComposer(this::send, this::stop), otherHeader, otherTop);
+        AdeChatSide parked = new AdeChatSide(new BorderPane(), otherComposer, otherHeader, otherTop);
         this.sides = new AdeSides(focused, parked, new AdeSplitView(focused.center, parked.center, this::focusSide));
         this.choices = new AdeAgentChoices(choicesHost());
         this.places = new AdePlaceChoices(this::record);
@@ -386,10 +394,6 @@ final class AdeSessions implements AdeWindow.Content, AdeChatOwner.Events {
             });
         }
         this.idle = new AdeIdleRelease(chats, sides, this::disposed);
-        this.planUsage = new AdePlanUsage(ClaudePlanUsage.global(), InstantSource.system(), (text, refused) -> {
-            focused.composer.setLimitWarning(text, refused);
-            parked.composer.setLimitWarning(text, refused);
-        });
         list.setFooter(planUsage.view());
         this.logs = new AdeChatLogs(logsHost(), shared.getSettings());
         this.attention = new AdeAttention(
@@ -754,6 +758,11 @@ final class AdeSessions implements AdeWindow.Content, AdeChatOwner.Events {
             public void unsay(String text) {
                 echoArea.unsay(text);
             }
+
+            @Override
+            public void note(String text) {
+                echoArea.note(text);
+            }
         };
         this.registry = registry;
         switches.register(registry);
@@ -816,6 +825,7 @@ final class AdeSessions implements AdeWindow.Content, AdeChatOwner.Events {
         registry.register(Command.of(REJECT, () -> answer("reject_once")));
         registry.register(Command.of(SESSION_REVIEW, headerActions::reviewSession));
         registry.register(Command.of(SESSION_OPEN_IN_IDE, headerActions::openSessionInIde));
+        registry.register(Command.of(COPY_BRANCH, () -> sides.focused.header.copyBranch()));
         registry.register(Command.of(COMMIT, headerActions::commit));
         registry.register(Command.of(MERGE, () -> headerActions.wayBack(AdeWaysBack.Kind.MERGE)));
         registry.register(Command.of(CHERRY_PICK, () -> headerActions.wayBack(AdeWaysBack.Kind.CHERRY_PICK)));
@@ -1162,7 +1172,8 @@ final class AdeSessions implements AdeWindow.Content, AdeChatOwner.Events {
 
     @Override
     public List<AdeChrome.MenuDef> menuSubmenus() {
-        List<@Nullable String> branch = new ArrayList<>(List.of(SESSION_REVIEW, COMMIT, MERGE, CHERRY_PICK, PUSH));
+        List<@Nullable String> branch =
+                new ArrayList<>(List.of(SESSION_REVIEW, COPY_BRANCH, COMMIT, MERGE, CHERRY_PICK, PUSH));
         branch.add(null);
         branch.addAll(List.of(CHOOSE_PLACE, HAND_OFF_TO_WORKTREE, HAND_OFF_TO_PROJECT));
         branch.add(null);
@@ -1272,6 +1283,8 @@ final class AdeSessions implements AdeWindow.Content, AdeChatOwner.Events {
         steps.run(paneServices::dispose);
         steps.run(readyToMerge::dispose);
         steps.run(planUsage::dispose);
+        steps.run(sides.focused.header::dispose); // the state pills' clocks (P9)
+        steps.run(sides.parked.header::dispose);
         steps.run(pr::dispose);
         steps.run(this::unfollowBusy);
         steps.run(chatActions::disposeQueues); // a queued prompt never goes to an agent the window stops
@@ -2262,6 +2275,17 @@ final class AdeSessions implements AdeWindow.Content, AdeChatOwner.Events {
             @Override
             public boolean checksFailing() {
                 return !pr.watch.now().status().failing().isEmpty();
+            }
+
+            @Override
+            public void rename(SessionRecord shown, String title) {
+                // Named by hand, as the row's Rename names it: the agent's set_title leaves it alone (G7).
+                retitle(shown, title, true);
+            }
+
+            @Override
+            public AdeUsageRing ring() {
+                return planUsage.ring();
             }
         };
     }

@@ -92,8 +92,9 @@ class AdeSideSessionsFxTest {
                 }),
                 "the ADE window built and its session list read");
         FxTestSupport.runOnFx(
-                () -> { // wide enough for the header to show its side sessions' parts
-                    fx.ade().stage().setWidth(1400);
+                () -> { // wide enough for the header to show its side sessions' parts beside the title's whole
+                    // text (P9: the title keeps its due before the parts that give way)
+                    fx.ade().stage().setWidth(1600);
                     fx.ade().stage().setHeight(900);
                 });
         return FxTestSupport.callOnFx(() -> (AdeSessions) fx.ade().content());
