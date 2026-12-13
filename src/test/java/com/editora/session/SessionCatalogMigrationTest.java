@@ -235,6 +235,9 @@ class SessionCatalogMigrationTest {
             ] }
             """;
 
+    /** The copy an older build keeps of this build's index. */
+    private static final String COPY = "index.json.v" + SessionCatalog.SCHEMA_VERSION + ".bak";
+
     private Path writeIndex(String json) throws IOException {
         Files.createDirectories(index().getParent());
         return Files.writeString(index(), json);
@@ -266,7 +269,7 @@ class SessionCatalogMigrationTest {
         assertTrue(catalog.rename("r", "Checked"));
 
         String written = Files.readString(index());
-        assertTrue(written.contains("\"schemaVersion\" : 2"), written);
+        assertTrue(written.contains("\"schemaVersion\" : " + SessionCatalog.SCHEMA_VERSION), written);
         assertFalse(
                 written.contains("parentId") || written.contains("startedBy") || written.contains("notesSeenAt"),
                 "no side sessions, so only the schema number is new");
@@ -276,8 +279,8 @@ class SessionCatalogMigrationTest {
     }
 
     /**
-     * What a build that only knows schema 1 does with a schema-2 index ({@code SessionCatalog.keepNewer} there): it
-     * copies the index to {@code index.json.v2.bak} when no such copy exists, reads every chat (fields it does not
+     * What a build that only knows schema 1 does with this build's index ({@code SessionCatalog.keepNewer} there): it
+     * copies the index to {@code index.json.v<schema>.bak} ({@link #COPY}) when no such copy exists, reads every chat (fields it does not
      * know are ignored), and at its next change writes them back as schema 1 without the links.
      */
     private void downgradeAndChange(java.util.function.Consumer<com.fasterxml.jackson.databind.node.ArrayNode> change)
@@ -289,7 +292,7 @@ class SessionCatalogMigrationTest {
         com.fasterxml.jackson.databind.node.ArrayNode sessions =
                 (com.fasterxml.jackson.databind.node.ArrayNode) root.get("sessions");
         for (var entry : sessions) {
-            ((ObjectNode) entry).remove(List.of("parentId", "startedBy", "notesSeenAt"));
+            ((ObjectNode) entry).remove(List.of("parentId", "startedBy", "notesSeenAt", "markedDone"));
         }
         change.accept(sessions);
         Files.writeString(index(), json.writerWithDefaultPrettyPrinter().writeValueAsString(root));
@@ -297,14 +300,14 @@ class SessionCatalogMigrationTest {
 
     /** The older build started and closed with no change: it made its copy, only if none was there. */
     private void downgradeWithoutChange() throws IOException {
-        Path backup = index().resolveSibling("index.json.v2.bak");
+        Path backup = index().resolveSibling(COPY);
         if (!Files.exists(backup)) {
             Files.copy(index(), backup);
         }
     }
 
     private Path stale() {
-        return index().resolveSibling("index.json.v2.bak.stale");
+        return index().resolveSibling(COPY + ".stale");
     }
 
     @Test
@@ -342,9 +345,11 @@ class SessionCatalogMigrationTest {
         assertEquals(
                 List.of(child.id()),
                 back.children(top).stream().map(SessionRecord::id).toList());
-        assertTrue(Files.readString(index()).contains("\"schemaVersion\" : 2"), "written at once");
-        assertFalse(Files.exists(index().resolveSibling("index.json.v2.bak")), "so a later downgrade keeps a new copy");
-        assertTrue(Files.exists(index().resolveSibling("index.json.v2.bak.restored")));
+        assertTrue(
+                Files.readString(index()).contains("\"schemaVersion\" : " + SessionCatalog.SCHEMA_VERSION),
+                "written at once");
+        assertFalse(Files.exists(index().resolveSibling(COPY)), "so a later downgrade keeps a new copy");
+        assertTrue(Files.exists(index().resolveSibling(COPY + ".restored")));
         assertEquals(back.list(), new SessionCatalog(config).list(), "and it holds");
     }
 
@@ -375,7 +380,7 @@ class SessionCatalogMigrationTest {
     @Test
     void anUnreadableBackupRestoresNothingAndIsRetiredAtTheFirstWrite() throws IOException {
         writeIndex(CATALOG_SCHEMA_1);
-        Path backup = Files.writeString(index().resolveSibling("index.json.v2.bak"), "{ not json");
+        Path backup = Files.writeString(index().resolveSibling(COPY), "{ not json");
 
         SessionCatalog catalog = new SessionCatalog(config);
 
@@ -390,7 +395,7 @@ class SessionCatalogMigrationTest {
     @Test
     void aBackupWithNoLinksOrBesideASchema2IndexIsLeftUntilTheFirstWrite() throws IOException {
         writeIndex(CATALOG_SCHEMA_1);
-        Path backup = Files.writeString(index().resolveSibling("index.json.v2.bak"), CATALOG_SCHEMA_1);
+        Path backup = Files.writeString(index().resolveSibling(COPY), CATALOG_SCHEMA_1);
 
         SessionCatalog first = new SessionCatalog(config);
         assertEquals(CATALOG_SCHEMA_1, Files.readString(index()), "nothing to restore, nothing written");
@@ -399,7 +404,8 @@ class SessionCatalogMigrationTest {
         assertFalse(Files.exists(backup), "written: the copy lacks what comes next, so it goes");
         assertEquals(CATALOG_SCHEMA_1, Files.readString(stale()));
 
-        writeIndex(CATALOG_SCHEMA_1.replace("\"schemaVersion\" : 1", "\"schemaVersion\" : 2"));
+        writeIndex(CATALOG_SCHEMA_1.replace(
+                "\"schemaVersion\" : 1", "\"schemaVersion\" : " + SessionCatalog.SCHEMA_VERSION));
         Files.writeString(backup, "[]");
         SessionCatalog second = new SessionCatalog(config);
         assertEquals(3, second.list().size());
@@ -420,7 +426,7 @@ class SessionCatalogMigrationTest {
         String top = catalog.list().getFirst().id();
         downgradeAndChange(sessions -> {}); // a link-less copy, and a schema-1 index
         SessionCatalog back = new SessionCatalog(config);
-        assertTrue(Files.exists(index().resolveSibling("index.json.v2.bak")), "nothing restored, not written yet");
+        assertTrue(Files.exists(index().resolveSibling(COPY)), "nothing restored, not written yet");
 
         SessionRecord child = SessionRecord.create("claude", "/w", "Port", 2L).withParent(top, StartedBy.USER);
         back.add(child); // the first write retires the old copy

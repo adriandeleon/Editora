@@ -45,7 +45,13 @@ class AdeAutofixWakeFxTest {
     private final AtomicLong clock = new AtomicLong(T0);
     private final Map<String, SessionRecord> records = new LinkedHashMap<>();
     private final List<String> fired = new ArrayList<>();
+    /** What a stop told the user. */
     private final List<String> notices = new ArrayList<>();
+    /** Every notice, as "KIND text" (AF4). */
+    private final List<String> told = new ArrayList<>();
+    /** What each fired turn was about, heading its card. */
+    private final List<String> abouts = new ArrayList<>();
+
     private AdeAutofix.ChatNow now = new AdeAutofix.ChatNow(false, false, false, false);
     private boolean refuse;
     private AdeAutofix engine;
@@ -79,17 +85,21 @@ class AdeAutofixWakeFxTest {
                     }
 
                     @Override
-                    public boolean fire(String id, String prompt) {
+                    public boolean fire(String id, String prompt, String about) {
                         if (refuse) {
                             return false;
                         }
                         fired.add(prompt);
+                        abouts.add(about);
                         return true;
                     }
 
                     @Override
-                    public void notify(String id, String text) {
-                        notices.add(text);
+                    public void notice(String id, AdeAutofix.Notice kind, String text) {
+                        told.add(kind + " " + text);
+                        if (kind == AdeAutofix.Notice.STOPPED) {
+                            notices.add(text);
+                        }
                     }
 
                     @Override
@@ -355,12 +365,8 @@ class AdeAutofixWakeFxTest {
             assertTrue(forge.calls.contains("ancestor h1 h9"), forge.calls.toString());
             assertFalse(engine.watching(r.id()));
             assertEquals("ade.autofix.stopped.forcePush", a(r).reason());
-            assertEquals(
-                    List.of(tr(
-                            "ade.autofix.notify.stopped",
-                            AdeSessionList.titleOf(rec(r)),
-                            tr("ade.autofix.stopped.forcePush"))),
-                    notices);
+            // The engine says why; the window titles it, in the echo area and the notification (AF4).
+            assertEquals(List.of(tr("ade.autofix.stopped.forcePush")), notices);
         });
     }
 
@@ -379,6 +385,14 @@ class AdeAutofixWakeFxTest {
             fireTimer();
             assertTrue(engine.watching(r.id()));
             assertTrue(notices.isEmpty());
+            assertTrue(told.contains("STARTED " + tr("ade.autofix.notify.started", abouts.get(0))), told.toString());
+            assertTrue(
+                    told.contains("PUSHED "
+                            + tr(
+                                    "ade.autofix.result",
+                                    tr("ade.autofix.result.fastForward", "h2", "h1"),
+                                    tr("ade.autofix.result.hour", 1, 3))),
+                    "the result: a fast-forward, 1 of 3 this hour: " + told);
         });
     }
 

@@ -41,7 +41,16 @@ public final class ClaudeTranscript {
     /** A chat's file stops growing here: what comes after is not shown again. */
     static final long MAX_BYTES = 8L * 1024 * 1024;
 
-    /** The updates that are the transcript; the rest (usage, modes, commands) is the chat's state now. */
+    /**
+     * Not an ACP update: the effort level the chat was put in ({@code effort}, or {@code default}), kept so that a
+     * reopened chat starts in it again. Never shown; the last one read wins ({@link #effortOf}).
+     */
+    static final String EFFORT_UPDATE = "_editora_effort";
+
+    /**
+     * The updates that are the transcript, and the chat's {@link #EFFORT_UPDATE}s; the rest (usage, modes, commands)
+     * is the chat's state now.
+     */
     static final Set<String> KEPT = Set.of(
             "user_message_chunk",
             "agent_message_chunk",
@@ -49,7 +58,23 @@ public final class ClaudeTranscript {
             "tool_call",
             "tool_call_update",
             "plan",
-            "subagent_update");
+            "subagent_update",
+            EFFORT_UPDATE);
+
+    /**
+     * The effort level the last {@link #EFFORT_UPDATE} of {@code kept} put the chat in: a level, or null for the CLI's
+     * own default, or when none was kept.
+     */
+    static @Nullable String effortOf(List<ObjectNode> kept) {
+        String effort = null;
+        for (ObjectNode u : kept) {
+            if (EFFORT_UPDATE.equals(u.path("sessionUpdate").asText())) {
+                String level = u.path("effort").asText("");
+                effort = ClaudeCli.EFFORTS.contains(level) ? level : null;
+            }
+        }
+        return effort;
+    }
 
     /**
      * {@code update} without the pictures of its tool result (a screenshot's base64): this file keeps what is shown

@@ -288,7 +288,7 @@ final class AdeSessionHeader extends HBox {
             return;
         }
         String said = summary(children);
-        sideSessions.setText("⑂ " + said);
+        sideSessions.setText(tr("ade.header.sideSessions.button", said));
         sideSessions.setAccessibleText(said);
         ControlNames.tip(sideSessions, said);
         for (SessionRecord child : children) {
@@ -329,8 +329,8 @@ final class AdeSessionHeader extends HBox {
     }
 
     /**
-     * The menu: the ways back, Open PR… and (while a check fails) Fix Checks, then Hand off to the project folder, on a
-     * worktree chat; Hand off to a worktree else.
+     * The menu: Commit…, the ways back, Open PR… and (while a check fails) Fix Checks, then Hand off to the project
+     * folder, on a worktree chat; Commit… and Hand off to a worktree else.
      */
     private void rebuildMenu(SessionRecord shown, boolean tree) {
         String baseName = shown.baseBranch() == null ? "" : shown.baseBranch();
@@ -340,6 +340,7 @@ final class AdeSessionHeader extends HBox {
             more.getItems()
                     .addAll(
                             reviewRow,
+                            item(tr("ade.header.commit"), AdeSessions.COMMIT),
                             item(tr("ade.header.merge", baseName), AdeSessions.MERGE),
                             item(tr("ade.header.cherryPick", baseName), AdeSessions.CHERRY_PICK),
                             item(tr("ade.header.push", branchName), AdeSessions.PUSH),
@@ -351,6 +352,8 @@ final class AdeSessionHeader extends HBox {
         } else {
             more.getItems()
                     .addAll(
+                            item(tr("ade.header.commit"), AdeSessions.COMMIT),
+                            new SeparatorMenuItem(),
                             item(tr("ade.header.handOffToWorktree"), AdeSessions.HAND_OFF_TO_WORKTREE),
                             item(tr("ade.header.openProject"), AdeSessions.SESSION_OPEN_IN_IDE));
         }
@@ -479,7 +482,7 @@ final class AdeSessionHeader extends HBox {
                 ? tr("ade.header.accessible.worktree", project.getText(), base.getText(), branch.getText())
                 : tr("ade.header.accessible.project", project.getText(), branch.getText());
         String said = counts.getAccessibleText();
-        setAccessibleText(wantCounts && said != null && !said.isEmpty() ? where + ", " + said : where);
+        setAccessibleText(wantCounts && said != null && !said.isEmpty() ? AdeSessionList.joined(where, said) : where);
     }
 
     /**

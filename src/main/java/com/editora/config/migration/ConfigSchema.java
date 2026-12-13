@@ -560,7 +560,12 @@ public enum ConfigSchema {
                     Map.entry(214, (Migration) ConfigMigrations::identity),
                     // v215→216: + adeKeepAwake (on) — the ADE keeps the computer awake while a session works, as it
                     // always did; off lets it sleep (ADE UI/UX review 2026-12-11, W4). Additive: absent is the default.
-                    Map.entry(215, (Migration) ConfigMigrations::identity)),
+                    Map.entry(215, (Migration) ConfigMigrations::identity),
+                    // v216→217: + adeAutofixPerHour (3), adeAutofixStopAfter (3), adeAutofixConflicts (on),
+                    // adeAutofixComments ("writeAccess"), adeAutofixIgnoredChecks (""), adeAutofixNewPrs (off),
+                    // adeNotifyAutofix ("notViewing"), adeNotifyAutofixStarted ("off") — Auto-fix's settings
+                    // (docs/ade-autofix.md, AF4). Additive: absent is the default, which is what Auto-fix did before.
+                    Map.entry(216, (Migration) ConfigMigrations::identity)),
             // Keys that first appear in a settings file of the given version. Each one sits just after a
             // step that is not safe to repeat (v49→50 TODO keywords, v77→78 AI key split, v80→81 keybinding
             // split, v88→89 Projects on, v100→101 Recent in the toolbar), so a current-shape file without
@@ -757,10 +762,15 @@ public enum ConfigSchema {
     // v1 → v2: + statusBarVisible (additive; absent ⇒ shown, as the status bar always was).
     // v2 → v3: + split, splitDivider, splitChats, splitFocus (additive; absent ⇒ one chat, as before the split view).
     // v3 → v4: + collapsedGroups, allProjectsOpen (additive; absent ⇒ every heading open but All projects).
+    // v4 → v5: + hideDoneSessions (additive; absent ⇒ done sessions listed, G11).
     ADE_STATE(
             AdeWindowState.SCHEMA_VERSION,
             1,
-            Map.of(1, ConfigMigrations::identity, 2, ConfigMigrations::identity, 3, ConfigMigrations::identity)),
+            Map.of(
+                    1, ConfigMigrations::identity,
+                    2, ConfigMigrations::identity,
+                    3, ConfigMigrations::identity,
+                    4, ConfigMigrations::identity)),
     /** One file per {@code .http} file: its chosen environment and last responses (HTTP Client). */
     // v1 → v2: each response gained protocol, charset and `sent` (how the request went out, for Copy as cURL),
     // and the file gained clearedAt — all additive (absent ⇒ unknown / never cleared).

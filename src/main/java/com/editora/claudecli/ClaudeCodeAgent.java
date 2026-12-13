@@ -28,6 +28,7 @@ import java.util.function.Supplier;
 import java.util.logging.Level;
 import java.util.logging.Logger;
 
+import com.editora.agent.AcpQuestions;
 import com.editora.agent.InProcessAcpTransport;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
@@ -51,6 +52,12 @@ import static com.editora.i18n.Messages.tr;
  *       ({@link ClaudeUpdates}) and its {@code result} ends the turn.
  *   <li>The CLI's {@code can_use_tool} becomes {@code session/request_permission} (the panel's permission card), and
  *       "Allow for this chat" keeps the CLI's suggested rules for the session only.
+ *   <li>The CLI's {@code AskUserQuestion} (a {@code can_use_tool} too) becomes a {@code session/request_permission}
+ *       carrying the questions ({@link com.editora.agent.AcpQuestions}): the transcript's question card. The answers go
+ *       back as the tool's input ({@code updatedInput.answers}), as the Agent SDK's {@code canUseTool} returns them.
+ *   <li>The effort selector ({@code thought_level}: the levels the model supports, from {@code initialize}) starts the
+ *       CLI with {@code --effort} and switches a running one ({@code apply_flag_settings}); the level is kept with the
+ *       chat's transcript, so a reopened chat starts in it again.
  *   <li>The mode selector (Ask, Edit, Plan, Auto) sets the CLI's permission mode, and follows the mode the CLI says
  *       it runs in ({@code init}, {@code status}, the answer to a switch), so a plan or model without Auto shows the
  *       mode the CLI fell back to.
@@ -77,6 +84,15 @@ public final class ClaudeCodeAgent {
 
     /** The id of the mode selector in {@code configOptions}. */
     static final String MODE_OPTION = "mode";
+
+    /** The id of the effort selector in {@code configOptions} (category {@code thought_level}). */
+    static final String EFFORT_OPTION = "effort";
+
+    /** The effort selector's value for the CLI's own default level (no {@code --effort}). */
+    static final String DEFAULT_EFFORT = "default";
+
+    /** Claude Code's tool that asks the user multiple-choice questions. */
+    static final String ASK_TOOL = "AskUserQuestion";
 
     /** How long the CLI may take to start and answer {@code initialize}. */
     static final long START_SECONDS = 90;
@@ -222,6 +238,8 @@ public final class ClaudeCodeAgent {
         final ClaudeUpdates updates;
         volatile ClaudeCli.Mode mode = ClaudeCli.Mode.ASK;
         volatile String model;
+        /** The effort level picked ({@link ClaudeCli#EFFORTS}), or null for the CLI's own default. */
+        volatile @Nullable String effort;
         /** Whether the CLI has kept this chat (a turn ended), so a new process takes {@code --resume}. */
         volatile boolean kept;
 
@@ -280,8 +298,16 @@ public final class ClaudeCodeAgent {
         return file;
     }
 
-    /** One of the CLI's models, as {@code initialize} lists them. */
-    record ModelChoice(String value, String name, String description) {}
+    /** One of the CLI's models, as {@code initialize} lists them, with the effort levels it supports (none: no levels). */
+    record ModelChoice(String value, String name, String description, List<String> efforts) {
+        ModelChoice {
+            efforts = List.copyOf(efforts);
+        }
+
+        ModelChoice(String value, String name, String description) {
+            this(value, name, description, List.of());
+        }
+    }
 
     /** Serves one connection until its input ends; then stops every chat's process. */
     void serve(InputStream in, OutputStream output, Path cwd) throws IOException {
@@ -351,16 +377,15 @@ public final class ClaudeCodeAgent {
                 case "session/set_config_option" -> {
                     CompletableFuture<Void> answered = new CompletableFuture<>();
                     try {
+                        String option = params.path("configId").asText();
+                        String value = params.path("value").asText();
                         respond(
                                 id,
-                                MODE_OPTION.equals(params.path("configId").asText())
-                                        ? setMode(
-                                                chat(params),
-                                                params.path("value").asText(),
-                                                answered)
-                                        : setModel(
-                                                chat(params),
-                                                params.path("value").asText()));
+                                MODE_OPTION.equals(option)
+                                        ? setMode(chat(params), value, answered)
+                                        : EFFORT_OPTION.equals(option)
+                                                ? setEffort(chat(params), value)
+                                                : setModel(chat(params), value));
                     } finally {
                         answered.complete(null);
                     }
@@ -427,10 +452,13 @@ public final class ClaudeCodeAgent {
                         ? ownerOnlyTempFile("editora-claude-prompt-", ".txt", ClaudeCli.EDITORA_TOOLS_PROMPT)
                         : null;
                 Chat c = new Chat(sid, folder, mcp, prompt, config.model(), resumeId != null);
+                ClaudeTranscript t = config.transcripts();
+                List<ObjectNode> kept = resumeId != null && t != null ? t.read(sid) : List.of();
+                c.effort = ClaudeTranscript.effortOf(kept); // a reopened chat starts in the level it was left in
                 start(c);
                 chats.put(sid, c);
                 if (resumeId != null) {
-                    replay(c);
+                    replay(c, kept);
                 }
                 respond(id, configResult(c));
                 advertiseCommands(c);
@@ -477,7 +505,8 @@ public final class ClaudeCodeAgent {
                         c.model,
                         c.mcpConfig == null ? null : c.mcpConfig.toString(),
                         c.promptFile == null ? null : c.promptFile.toString(),
-                        guarded),
+                        guarded,
+                        c.effort),
                 config.windows());
         com.editora.agent.AgentGuards.started(c.id, guarded);
         Process p = config.starter().start(argv, c.folder);
@@ -517,10 +546,15 @@ public final class ClaudeCodeAgent {
         for (JsonNode mo : answer.path("models")) {
             String value = mo.path("value").asText("");
             if (!value.isBlank()) {
+                List<String> efforts = new ArrayList<>();
+                if (mo.path("supportsEffort").asBoolean(true)) {
+                    mo.path("supportedEffortLevels").forEach(l -> efforts.add(l.asText("")));
+                }
                 models.add(new ModelChoice(
                         value,
                         mo.path("displayName").asText(value),
-                        mo.path("description").asText("")));
+                        mo.path("description").asText(""),
+                        efforts));
             }
         }
         c.models = List.copyOf(models);
@@ -750,21 +784,21 @@ public final class ClaudeCodeAgent {
     }
 
     /**
-     * A reopened chat's transcript, as it was shown, before {@code session/resume} is answered: the panel shows what
-     * comes then as the chat's past. A tool call that never ended is shown ended. The work thread.
+     * A reopened chat's transcript, as it was shown ({@code kept}, read from its file), before {@code session/resume}
+     * is answered: the panel shows what comes then as the chat's past. A tool call that never ended is shown ended.
+     * The work thread.
      */
-    private void replay(Chat c) {
-        ClaudeTranscript t = config.transcripts();
-        if (t == null) {
-            return;
-        }
+    private void replay(Chat c, List<ObjectNode> kept) {
         // Open calls by session ("" for the chat's own), and the subagents still running when the file ended.
         Map<String, java.util.Set<String>> open = new java.util.LinkedHashMap<>();
         java.util.Set<String> running = new java.util.LinkedHashSet<>();
-        for (ObjectNode u : t.read(c.id)) {
+        for (ObjectNode u : kept) {
             String child = ClaudeTranscript.sessionOf(u);
             String sid = child == null ? c.id : child;
             String kind = u.path("sessionUpdate").asText();
+            if (kind.equals(ClaudeTranscript.EFFORT_UPDATE)) {
+                continue; // the chat's level, read before it started: not something it showed
+            }
             if (!subagents && (child != null || kind.equals("subagent_update"))) {
                 continue; // a client that shows no subagents is not sent theirs
             }
@@ -905,6 +939,51 @@ public final class ClaudeCodeAgent {
     }
 
     /**
+     * Puts {@code c} in effort level {@code level} ({@value #DEFAULT_EFFORT}: the CLI's own): a running CLI switches
+     * at once ({@code apply_flag_settings} with {@code effortLevel}, which takes effect from its next request), a
+     * stopped one starts in it ({@code --effort}), and the level is kept with the chat's transcript for its next
+     * reopening. The answer is the selectors with the new level.
+     */
+    private ObjectNode setEffort(Chat c, String level) {
+        String chosen = DEFAULT_EFFORT.equals(level) ? null : level;
+        if (chosen != null && !ClaudeCli.EFFORTS.contains(chosen)) {
+            throw new IllegalArgumentException("Unknown effort level: " + level);
+        }
+        c.effort = chosen;
+        ObjectNode request = m.createObjectNode().put("subtype", "apply_flag_settings");
+        ObjectNode settings = request.putObject("settings");
+        if (chosen == null) {
+            settings.putNull("effortLevel"); // back to the CLI's own level for the model
+        } else {
+            settings.put("effortLevel", chosen);
+        }
+        sendQuietly(c, request);
+        if (c.transcript != null) {
+            c.transcript.record(m.createObjectNode()
+                    .put("sessionUpdate", ClaudeTranscript.EFFORT_UPDATE)
+                    .put("effort", chosen == null ? DEFAULT_EFFORT : chosen));
+        }
+        return configResult(c);
+    }
+
+    /**
+     * The effort levels {@code c}'s model supports, lowest first: those {@code initialize} listed for it; for a model
+     * it did not list, those of any model it listed. Empty when the CLI named none (an older CLI), and then no effort
+     * selector is offered.
+     */
+    static List<String> effortsOf(List<ModelChoice> models, String model) {
+        String current = model.isBlank() ? DEFAULT_EFFORT : model;
+        java.util.Set<String> any = new java.util.HashSet<>();
+        for (ModelChoice mo : models) {
+            if (mo.value().equals(current)) {
+                return ClaudeCli.EFFORTS.stream().filter(mo.efforts()::contains).toList();
+            }
+            any.addAll(mo.efforts());
+        }
+        return ClaudeCli.EFFORTS.stream().filter(any::contains).toList();
+    }
+
+    /**
      * Switches {@code c} to {@code modeId}: the answer is the selectors with the new mode, and the CLI is asked for
      * it. What the CLI then says (it took another mode, or refused) moves the selector with a
      * {@code config_option_update}, sent only once {@code answered} completes: the caller completes it after writing
@@ -1010,6 +1089,30 @@ public final class ClaudeCodeAgent {
                     .put("value", mode.id)
                     .put("name", mode.title())
                     .put("description", mode.description());
+        }
+        List<String> levels = effortsOf(c.models, c.model);
+        if (levels.isEmpty()) {
+            return; // no level the CLI says it takes: no selector, and the ADE shows no effort chip
+        }
+        String effort = c.effort;
+        ObjectNode efforts = options.addObject()
+                .put("type", "select")
+                .put("category", com.editora.agent.AcpJson.EFFORT_CATEGORY)
+                .put("id", EFFORT_OPTION)
+                .put("name", tr("agent.selector.effort"))
+                .put("currentValue", effort == null ? DEFAULT_EFFORT : effort);
+        ArrayNode effortValues = efforts.putArray("options");
+        effortValues
+                .addObject()
+                .put("value", DEFAULT_EFFORT)
+                .put("name", tr("agent.claudeCli.effort.default"))
+                .put("description", tr("agent.claudeCli.effort.default.description"));
+        for (String level : levels) {
+            effortValues.addObject().put("value", level).put("name", ClaudeCli.effortTitle(level));
+        }
+        if (effort != null && !levels.contains(effort)) {
+            // kept from before a switch to a model that does not list it: shown, so the chip says what is asked for
+            effortValues.addObject().put("value", effort).put("name", ClaudeCli.effortTitle(effort));
         }
     }
 
@@ -1287,17 +1390,20 @@ public final class ClaudeCodeAgent {
         }
     }
 
-    /** {@code can_use_tool}: the panel's permission card, its answer in the CLI's terms. */
+    /** {@code can_use_tool}: the panel's permission card (or question card), its answer in the CLI's terms. */
     private ObjectNode permission(Chat c, JsonNode request) throws InterruptedException {
         String tool = request.path("tool_name").asText("");
         JsonNode input = request.path("input");
+        if (tool.equals(ASK_TOOL)) {
+            List<AcpQuestions.Question> questions = AcpQuestions.parse(input.path("questions"));
+            if (!questions.isEmpty()) {
+                return question(c, request, questions);
+            }
+        }
         String toolUseId = request.path("tool_use_id").asText("ask-" + nextRequestId.get());
         ClaudeUpdates.ToolInfo info = ClaudeUpdates.describe(tool, input);
         // A subagent's request is asked on its child session, so the card names it; the CLI names the asker.
-        String child;
-        synchronized (c.updates) {
-            child = c.updates.childSession(textOrNull(request, "agent_id"));
-        }
+        String child = childOf(c, request);
         ObjectNode params = m.createObjectNode().put("sessionId", child == null ? c.id : child);
         ObjectNode call = params.putObject("toolCall")
                 .put("toolCallId", toolUseId)
@@ -1349,32 +1455,12 @@ public final class ClaudeCodeAgent {
                 .put("optionId", "reject_once")
                 .put("name", tr("agent.option.reject"))
                 .put("kind", "reject_once");
-        if (child != null) {
-            waiting(c, child, true);
+        JsonNode result = ask(c, child, params);
+        if (result == null) {
+            return ClaudeStream.deny(m, "Stopped by the user.", true);
         }
-        CompletableFuture<JsonNode> f = requestClient("session/request_permission", params);
-        JsonNode result;
-        try {
-            // No time limit while the user decides. The chat's own request ends with its turn (Stop, or the turn's
-            // end); a subagent's, with that subagent (its Stop, its end or the process's): a background one asks
-            // after its turn has ended.
-            while (true) {
-                try {
-                    result = f.get(1, TimeUnit.SECONDS);
-                    break;
-                } catch (TimeoutException e) {
-                    if (child == null ? c.cancelRequested || c.turn == null : !childAsks(c, child)) {
-                        f.cancel(true);
-                        return ClaudeStream.deny(m, "Stopped by the user.", true);
-                    }
-                }
-            }
-        } catch (ExecutionException | java.util.concurrent.CancellationException e) {
+        if (result.isMissingNode()) {
             return ClaudeStream.deny(m, "The permission request failed.", false);
-        } finally {
-            if (child != null) {
-                waiting(c, child, false);
-            }
         }
         JsonNode outcome = result.path("outcome");
         String chosen = "selected".equals(outcome.path("outcome").asText())
@@ -1395,6 +1481,91 @@ public final class ClaudeCodeAgent {
                 chosen.equals("allow_always")
                         ? ClaudeStream.sessionRules(m, request.path("permission_suggestions"))
                         : null);
+    }
+
+    /** The child session of the subagent a control request comes from ({@code agent_id}), or null for the chat's own. */
+    private static @Nullable String childOf(Chat c, JsonNode request) {
+        synchronized (c.updates) {
+            return c.updates.childSession(textOrNull(request, "agent_id"));
+        }
+    }
+
+    /**
+     * Asks the client {@code session/request_permission} with {@code params} and waits for the answer: its result;
+     * null when the asker went first (the turn was stopped or ended, the subagent stopped); a missing node when the
+     * request failed. A subagent ({@code child}) waits on the user meanwhile. No time limit while the user decides.
+     */
+    private @Nullable JsonNode ask(Chat c, @Nullable String child, ObjectNode params) throws InterruptedException {
+        if (child != null) {
+            waiting(c, child, true);
+        }
+        CompletableFuture<JsonNode> f = requestClient("session/request_permission", params);
+        try {
+            // The chat's own request ends with its turn (Stop, or the turn's end); a subagent's, with that subagent
+            // (its Stop, its end or the process's): a background one asks after its turn has ended.
+            while (true) {
+                try {
+                    return f.get(1, TimeUnit.SECONDS);
+                } catch (TimeoutException e) {
+                    if (child == null ? c.cancelRequested || c.turn == null : !childAsks(c, child)) {
+                        f.cancel(true);
+                        return null;
+                    }
+                }
+            }
+        } catch (ExecutionException | java.util.concurrent.CancellationException e) {
+            return com.fasterxml.jackson.databind.node.MissingNode.getInstance();
+        } finally {
+            if (child != null) {
+                waiting(c, child, false);
+            }
+        }
+    }
+
+    /**
+     * {@code AskUserQuestion}: the questions as a {@code session/request_permission} the client shows as its question
+     * card ({@link AcpQuestions}). Answered, the tool is allowed with the answers added to its input
+     * ({@code updatedInput.answers}: question text to the label picked, a multi-select's labels joined by ", ", or the
+     * text typed as "Other"), which is how Claude Code takes them (checked against CLI 2.1.332, recorded in
+     * ask-question.jsonl). Declined (Esc), the tool is refused and the model told so; the turn goes on.
+     */
+    private ObjectNode question(Chat c, JsonNode request, List<AcpQuestions.Question> questions)
+            throws InterruptedException {
+        JsonNode input = request.path("input");
+        String toolUseId = request.path("tool_use_id").asText("ask-" + nextRequestId.get());
+        String child = childOf(c, request);
+        ObjectNode params = m.createObjectNode().put("sessionId", child == null ? c.id : child);
+        ObjectNode call = params.putObject("toolCall")
+                .put("toolCallId", toolUseId)
+                .put("title", questions.getFirst().question())
+                .put("kind", "think");
+        call.set("rawInput", input);
+        call.putArray("content");
+        ArrayNode options = params.putArray("options");
+        options.addObject()
+                .put("optionId", AcpQuestions.ANSWER_OPTION)
+                .put("name", tr("agent.question.submit"))
+                .put("kind", "allow_once");
+        options.addObject()
+                .put("optionId", AcpQuestions.DECLINE_OPTION)
+                .put("name", tr("agent.question.decline"))
+                .put("kind", "reject_once");
+        params.putObject("_meta").set(AcpQuestions.QUESTIONS_FIELD, AcpQuestions.toJson(m, questions));
+        JsonNode result = ask(c, child, params);
+        if (result == null) {
+            return ClaudeStream.deny(m, "Stopped by the user.", true);
+        }
+        if (result.isMissingNode()) {
+            return ClaudeStream.deny(m, "The question could not be shown to the user.", false);
+        }
+        java.util.Map<String, String> answers = AcpQuestions.answersOfOutcome(result);
+        if (answers == null) {
+            return ClaudeStream.deny(
+                    m,
+                    "The user declined to answer these questions. Go on without the answers, or ask in your reply.",
+                    "cancelled".equals(result.path("outcome").path("outcome").asText()));
+        }
+        return ClaudeStream.allow(m, ClaudeStream.withAnswers(m, input, answers), null);
     }
 
     /**

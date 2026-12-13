@@ -286,9 +286,9 @@ class AdeWorktreeSessionsFxTest {
         assertEquals(tr("ade.worktree.remove.delete"), q.action(), "the red button names the loss");
         assertEquals(tr("ade.worktree.remove.uncommitted", tree.toString(), "agent/dirty", 1), q.message());
         Await.until(
-                () -> onFx(() ->
-                        tr("ade.worktree.kept", "agent/dirty").equals(fx.ade().echoText())),
-                "no: the worktree is kept");
+                () -> onFx(() -> tr("ade.session.archivedKept", AdeSessionList.titleOf(r))
+                        .equals(fx.ade().echoText())),
+                "no: the worktree is kept, and the message says the Undo is the archive's (V7)");
         assertEquals("edited by the agent\n", Files.readString(tree.resolve("a.txt")), "nothing lost");
         assertEquals(tree.toString(), recordOf(sessions, r.id()).worktreeFolder());
         FxTestSupport.runOnFx(() -> {

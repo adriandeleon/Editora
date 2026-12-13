@@ -126,6 +126,27 @@ class AdeSessionFamilyFxTest {
                 .toList();
     }
 
+    /**
+     * A side session whose parent is archived says which session it came from, as the catalog's pattern rather than
+     * " · " glued in code (UI/UX review 2026-12-11, W15).
+     */
+    @Test
+    void aSideSessionOfAnArchivedParentSaysWhereItCameFromInAPattern() throws Exception {
+        SessionRecord top = chat("plan", 30).withArchived(true);
+        SessionRecord child = chat("port", 5).withParent(top.id(), StartedBy.USER);
+        FxTestSupport.runOnFx(() -> {
+            AdeSessionList list = new AdeSessionList(new Heard(), null);
+            list.setRecords(List.of(top, child));
+            Stage stage = show(list);
+            try {
+                String line = ((Label) cellOf(list, "port").lookup(".ade-session-detail")).getText();
+                assertTrue(line.startsWith(tr("ade.sessions.fromLine", tr("ade.sessions.from", "plan"), "")), line);
+            } finally {
+                stage.hide();
+            }
+        });
+    }
+
     @Test
     void aFamilyIsDrawnFoldedByKeysAndItsChevronAndSaysWhatItHolds() throws Exception {
         SessionRecord top = chat("plan", 30);
@@ -144,7 +165,7 @@ class AdeSessionFamilyFxTest {
                 Label badge = (Label) head.lookup(".ade-family-badge");
                 assertTrue(fold.isVisible());
                 assertEquals("▾", fold.getText());
-                assertEquals("⑂ 2", badge.getText());
+                assertEquals(tr("ade.sessions.familyBadge", 2), badge.getText(), "a pattern (W15)");
                 assertTrue(
                         head.getAccessibleText().endsWith(tr("ade.sessions.familyWorking", 2, 1)),
                         "the badge is said too: " + head.getAccessibleText());
@@ -201,9 +222,14 @@ class AdeSessionFamilyFxTest {
                         .map(MenuItem::getText)
                         .filter(t -> t != null)
                         .toList();
-                assertEquals(tr("ade.session.newSideSession"), rows.get(1), "after Open");
+                assertEquals(tr("ade.session.openBeside"), rows.get(1), "after Open");
+                assertEquals(tr("ade.session.newSideSession"), rows.get(2), "after Open Beside");
                 assertTrue(rows.contains(tr("ade.sessions.menu.hideSideSessions")));
-                list.menu().getItems().get(1).fire();
+                list.menu().getItems().stream()
+                        .filter(i -> tr("ade.session.newSideSession").equals(i.getText()))
+                        .findFirst()
+                        .orElseThrow()
+                        .fire();
                 assertEquals(List.of("plan"), heard.sideSessions);
                 list.menu().getItems().stream()
                         .filter(i -> tr("ade.sessions.menu.hideSideSessions").equals(i.getText()))

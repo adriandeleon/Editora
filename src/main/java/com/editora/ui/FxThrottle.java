@@ -6,7 +6,8 @@ import javafx.util.Duration;
 
 /**
  * Runs an action on the FX thread at the pace {@link ThrottlePolicy} decides: at once for the first request
- * of a burst, then at most once per interval while requests keep arriving. FX thread only.
+ * of a burst, then at most once per interval while requests keep arriving, the interval counted from the end of
+ * the run before. FX thread only.
  */
 final class FxThrottle {
 
@@ -60,6 +61,10 @@ final class FxThrottle {
             return; // flushed or cancelled since it was scheduled
         }
         policy.ran(System.nanoTime());
-        action.run();
+        try {
+            action.run();
+        } finally {
+            policy.finished(System.nanoTime()); // the interval counts from its end: never back to back
+        }
     }
 }

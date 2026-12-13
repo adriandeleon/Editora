@@ -1,6 +1,7 @@
 package com.editora.ui;
 
 import java.util.List;
+import java.util.Map;
 import java.util.function.Consumer;
 import java.util.function.LongSupplier;
 
@@ -17,6 +18,7 @@ import javafx.scene.layout.Region;
 import javafx.scene.layout.VBox;
 
 import com.editora.agent.AcpJson;
+import com.editora.agent.AcpQuestions;
 import com.editora.agent.DiffPreview;
 import com.editora.agent.PermissionScopes;
 import com.editora.editor.PressableLabel;
@@ -42,6 +44,11 @@ import static com.editora.i18n.Messages.tr;
  * <p>In the ADE ({@link #forAde}) the card is quieter (ADE review 2026-12-10, U9): Reject is a plain button, with a
  * way to reject with a reason that goes to the agent as the next prompt; a command shows once; the hint names the
  * chords; and an answered card folds to one line, "✓ Allowed once: git status".
+ *
+ * <p>A request that asks questions ({@link AcpJson.PermissionRequest#isQuestion}, Claude Code's
+ * {@code AskUserQuestion}) is the question card: the same card, waiting on the user the same way, with the questions
+ * ({@link AgentQuestionForm}) in place of the answers. It settles with the answers ({@link AcpQuestions#answered}) or
+ * declined (Esc, or the reject command), and folds to one line saying what was chosen, in the panel too.
  */
 final class AgentPermissionCard extends VBox {
 
@@ -68,6 +75,8 @@ final class AgentPermissionCard extends VBox {
 
     private @Nullable HBox reasonRow;
     private @Nullable TextField reasonField;
+    /** The questions, for a question request; null for a permission. */
+    private final @Nullable AgentQuestionForm questions;
 
     AgentPermissionCard(
             AcpJson.PermissionRequest request,
@@ -81,6 +90,22 @@ final class AgentPermissionCard extends VBox {
         getStyleClass().add("agent-permission");
         UiZoom.spacing(this, 6);
 
+        if (request.isQuestion()) {
+            getStyleClass().add("agent-question-card");
+            Label asks = new Label(tr(
+                    request.questions().size() == 1 ? "agent.question.ask" : "agent.question.askMany",
+                    request.questions().size()));
+            asks.getStyleClass().add("agent-permission-question");
+            what = new Label(request.title());
+            questions = new AgentQuestionForm(request.questions(), this::answerQuestions, () -> answer("reject_once"));
+            hint = new Label(tr("agent.question.hint"));
+            hint.getStyleClass().add("agent-permission-hint");
+            hint.setWrapText(true);
+            setAccessibleText(tr("agent.question.accessible", request.title()));
+            getChildren().addAll(asks, questions, hint);
+            return;
+        }
+        questions = null;
         Label question = new Label(tr(isEdit() ? "agent.permission.askEdit" : "agent.permission.ask"));
         question.getStyleClass().add("agent-permission-question");
         what = new Label(request.title().isEmpty() ? tr("agent.permissionBody") : request.title());
@@ -148,8 +173,11 @@ final class AgentPermissionCard extends VBox {
     AgentPermissionCard forAde(
             @Nullable String allowChord, @Nullable String rejectChord, @Nullable Consumer<String> onReason) {
         ade = true;
-        this.onReason = onReason;
         getStyleClass().add("ade-permission-card");
+        if (questions != null) {
+            return this; // its own answers and hint; no reason to give for a decline
+        }
+        this.onReason = onReason;
         for (Button b : buttons()) {
             if (b.getStyleClass().remove("danger")) {
                 b.getStyleClass().add("ade-permission-reject"); // as heavy as Allow once was too loud
@@ -340,6 +368,16 @@ final class AgentPermissionCard extends VBox {
      * when there is no such option, it is answered already, or it was asked too recently.
      */
     boolean answer(String kind) {
+        if (questions != null) {
+            // Only a decline answers a question from outside its form: the answers are the user's to pick.
+            if (!"reject_once".equals(kind) || answered || !armed()) {
+                return false;
+            }
+            settleQuestion(AcpQuestions.DECLINE_OPTION);
+            answeredKind = "reject_once";
+            onAnswer.accept(AcpQuestions.DECLINE_OPTION);
+            return true;
+        }
         AcpJson.PermissionOption option = optionOf(request.options(), kind);
         if (option == null && "reject_once".equals(kind)) {
             if (answered || !armed()) {
@@ -351,6 +389,51 @@ final class AgentPermissionCard extends VBox {
             return true;
         }
         return option != null && choose(option);
+    }
+
+    /** Whether a command of {@code kind} can answer it: any for a permission, only a reject for a question. */
+    boolean answersTo(String kind) {
+        return questions == null || "reject_once".equals(kind);
+    }
+
+    /** The form sent {@code answers}: the card settles with them, unless it was answered or shown too recently. */
+    private void answerQuestions(Map<String, String> answers) {
+        if (answered || !armed()) {
+            return;
+        }
+        String optionId = AcpQuestions.answered(answers);
+        settleQuestion(optionId);
+        answeredKind = "allow_once";
+        onAnswer.accept(optionId);
+    }
+
+    /** The question form, or null on a permission card (tests). */
+    @Nullable
+    AgentQuestionForm questionForm() {
+        return questions;
+    }
+
+    /**
+     * Folds a question card to one line: what was answered ("✓ Color: Blue · Tests: Unit, FX"), that it was declined,
+     * or that the turn ended first ({@code optionId} null).
+     */
+    private void settleQuestion(@Nullable String optionId) {
+        answered = true;
+        Map<String, String> answers = AcpQuestions.answersOf(optionId);
+        String line;
+        if (answers != null) {
+            line = tr("agent.question.answered", AcpQuestions.summary(request.questions(), answers));
+        } else if (AcpQuestions.DECLINE_OPTION.equals(optionId)) {
+            line = tr("agent.question.declined", request.title());
+        } else {
+            line = tr("agent.question.unanswered", request.title());
+        }
+        Label folded = new Label(line);
+        folded.getStyleClass().addAll("agent-permission-outcome", "ade-permission-folded", "agent-question-folded");
+        folded.setWrapText(true);
+        getChildren().setAll(folded);
+        getStyleClass().add("answered");
+        setAccessibleText(line);
     }
 
     static AcpJson.@Nullable PermissionOption optionOf(List<AcpJson.PermissionOption> options, String kind) {
@@ -373,6 +456,14 @@ final class AgentPermissionCard extends VBox {
      */
     void settledElsewhere(@Nullable String optionId) {
         if (answered) {
+            return;
+        }
+        if (questions != null) {
+            settleQuestion(optionId);
+            answeredKind = AcpQuestions.answersOf(optionId) != null
+                    ? "allow_once"
+                    : AcpQuestions.DECLINE_OPTION.equals(optionId) ? "reject_once" : null;
+            onAnswer.accept(optionId);
             return;
         }
         AcpJson.PermissionOption option = null;
@@ -403,6 +494,11 @@ final class AgentPermissionCard extends VBox {
 
     /** Closes it unanswered (the turn ended or was stopped): the agent hears "cancelled". */
     void cancel() {
+        if (!answered && questions != null) {
+            settleQuestion(null);
+            onAnswer.accept(null);
+            return;
+        }
         if (!answered) {
             settle("agent.permission.unanswered");
             onAnswer.accept(null);

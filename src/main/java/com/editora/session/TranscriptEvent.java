@@ -54,18 +54,25 @@ public sealed interface TranscriptEvent {
      * it. Rewind to here names a prompt by it (docs/ade-transcript.md). {@code at} is when it was sent, in epoch
      * milliseconds: {@link #NOW} until the model stamps it, {@link #UNKNOWN_TIME} when not known (the hover row of a
      * message, docs/agent-message-hover.md). {@code images} are the pictures the user attached to it, shown as
-     * thumbnails on its card (docs/ade-transcript.md, "Images").
+     * thumbnails on its card (docs/ade-transcript.md, "Images"). {@code autofix} is null for the user's own prompt; for
+     * one Auto-fix sent (docs/ade-autofix.md, "The transcript card"), what it was about: the pull request and the
+     * events, which head its card. An older build reads such a prompt from the log as the user's.
      */
     record UserPrompt(
-            String text, @Nullable String context, boolean recall, int turn, long at, List<TranscriptImage> images)
-            implements TranscriptEvent {
+            String text,
+            @Nullable String context,
+            boolean recall,
+            int turn,
+            long at,
+            List<TranscriptImage> images,
+            @Nullable String autofix) implements TranscriptEvent {
         public UserPrompt {
             images = List.copyOf(images);
         }
 
-        /** A prompt with no pictures. */
+        /** The user's prompt as turn {@code turn}, sent at {@code at}, with no pictures. */
         public UserPrompt(String text, @Nullable String context, boolean recall, int turn, long at) {
-            this(text, context, recall, turn, at, List.of());
+            this(text, context, recall, turn, at, List.of(), null);
         }
 
         /** A prompt the model has not numbered or stamped yet: {@link TranscriptModel#add} does both. */
@@ -88,17 +95,27 @@ public sealed interface TranscriptEvent {
 
         /** This prompt as turn {@code number}. */
         public UserPrompt numbered(int number) {
-            return new UserPrompt(text, context, recall, number, at, images);
+            return new UserPrompt(text, context, recall, number, at, images, autofix);
         }
 
         /** This prompt as sent at {@code millis}. */
         public UserPrompt stamped(long millis) {
-            return new UserPrompt(text, context, recall, turn, millis, images);
+            return new UserPrompt(text, context, recall, turn, millis, images, autofix);
         }
 
         /** This prompt with {@code pictures} attached. */
         public UserPrompt withImages(List<TranscriptImage> pictures) {
-            return new UserPrompt(text, context, recall, turn, at, pictures);
+            return new UserPrompt(text, context, recall, turn, at, pictures, autofix);
+        }
+
+        /** This prompt as one Auto-fix sent, about {@code about}. */
+        public UserPrompt byAutofix(String about) {
+            return new UserPrompt(text, context, recall, turn, at, images, about);
+        }
+
+        /** Whether Auto-fix sent it rather than the user. */
+        public boolean fromAutofix() {
+            return autofix != null;
         }
 
         @Override
@@ -212,6 +229,17 @@ public sealed interface TranscriptEvent {
     }
 
     /**
+     * How an Auto-fix turn ended, read from the pull request after it (docs/ade-autofix.md, "The transcript card"): the
+     * head it pushed or no push, with the turns this hour; or why Auto-fix stopped ({@code stopped}).
+     */
+    record AutofixResult(String text, boolean stopped) implements TranscriptEvent {
+        @Override
+        public int chars() {
+            return text.length();
+        }
+    }
+
+    /**
      * A side session's turn ended, or it waits on you (docs/ade-side-sessions.md, "The note back to the parent"): one
      * note card in its parent's transcript, made once per child turn. {@code childId} is the side session's catalog id
      * and {@code title} its title then; {@code status} its status then, as {@link SessionRecord.Status} names it;
@@ -237,6 +265,19 @@ public sealed interface TranscriptEvent {
         /** Whether the side session waits on you, rather than having ended its turn. */
         public boolean needsYou() {
             return status == SessionRecord.Status.NEEDS_YOU;
+        }
+    }
+
+    /**
+     * A side session started from this chat (docs/ade-side-sessions.md, "Linked side sessions"): one card in its
+     * parent's transcript, where it started, that shows the side session's state as it changes, as Claude Code Desktop
+     * shows a session it started. {@code childId} is its catalog id, {@code title} its title then, {@code at} when it
+     * started, in epoch milliseconds. Its state is read from the catalog, never stored here.
+     */
+    record SideStarted(String childId, String title, long at) implements TranscriptEvent {
+        @Override
+        public int chars() {
+            return title.length();
         }
     }
 

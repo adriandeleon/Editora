@@ -71,7 +71,7 @@ class StoreShapeGuardTest {
         ROOTS.put(ConfigSchema.HTTP_HISTORY, HttpResponseHistory.Stored.class);
         ROOTS.put(ConfigSchema.ADE_STATE, AdeWindowState.class);
 
-        PINNED.put(ConfigSchema.SETTINGS, "216:b7b5a2664b4141b4");
+        PINNED.put(ConfigSchema.SETTINGS, "217:3b363668b12e25a4");
         PINNED.put(ConfigSchema.WORKSPACE, "45:0857eecb40e03e36");
         PINNED.put(ConfigSchema.BOOKMARKS, "2:c932fc9b729bab63");
         PINNED.put(ConfigSchema.BREAKPOINTS, "12:9d8d9091fbbd3b8c");
@@ -89,7 +89,7 @@ class StoreShapeGuardTest {
         PINNED.put(ConfigSchema.TRUST, "1:97df8267c8a7cf79");
         PINNED.put(ConfigSchema.COLLAB_KEYS, "1:df968719e3ae6bd2");
         PINNED.put(ConfigSchema.HTTP_HISTORY, "5:0fa7c56855a1a291");
-        PINNED.put(ConfigSchema.ADE_STATE, "4:5cfb0a06e4d2f640");
+        PINNED.put(ConfigSchema.ADE_STATE, "5:e7e3bf9fb2e9553f");
     }
 
     /**
@@ -103,7 +103,7 @@ class StoreShapeGuardTest {
      * {@code autofix} field (docs/ade-autofix.md, D10) was added at schema 2 and repinned without a bump, since an
      * older build dropping it only turns Auto-fix off.
      */
-    private static final String SESSION_CATALOG_PINNED = "2:40bc10d7c6ca5bac";
+    private static final String SESSION_CATALOG_PINNED = "3:8708de592431330b";
 
     @Test
     void theSessionCatalogChangesShapeOnlyWithItsSchemaVersion() throws Exception {

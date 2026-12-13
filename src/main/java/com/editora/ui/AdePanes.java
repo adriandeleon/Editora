@@ -82,6 +82,9 @@ final class AdePanes implements AdeWindow.Panes {
      */
     static final String ASK_AGENT = "ade.pane.askAgent";
 
+    /** Ignore for Auto-fix (D12): the check selected in the PR pane, or Watch for Auto-fix when it is ignored. */
+    static final String AUTOFIX_IGNORE_CHECK = "ade.autofix.ignoreCheckRow";
+
     /** The terminal's way out (Shift+Escape in most keymaps): it always reaches the window from a shell. */
     static final String TERMINAL_OUT = "terminal.focusEditor";
 
@@ -424,6 +427,11 @@ final class AdePanes implements AdeWindow.Panes {
         registry.register(Command.of(COPY_TASK_LIST, () -> {
             if (shownPane() instanceof AdePlanPane plan) {
                 plan.earlier().copySelected();
+            }
+        }));
+        registry.register(Command.of(AUTOFIX_IGNORE_CHECK, () -> {
+            if (shownPane() instanceof AdePrPane pr) {
+                pr.ignoreCheck();
             }
         }));
         registry.register(Command.of(ASK_AGENT, () -> {

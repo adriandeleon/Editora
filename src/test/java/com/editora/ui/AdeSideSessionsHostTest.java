@@ -162,7 +162,10 @@ class AdeSideSessionsHostTest {
         FxTestSupport.runOnFx(() -> sides.turnEnded(child.id(), SessionRecord.Status.DONE, "All green."));
         Await.until(() -> !window.logged.isEmpty(), "the note written to the parent's log");
         assertEquals(List.of(parent.id() + " DONE"), window.logged);
-        assertTrue(catalog.find(parent.id()).orElseThrow().unread(), "a parent not shown is marked unread");
+        // deliver() writes the log line and then marks the parent unread, in one FX runnable: the log line is seen from
+        // this thread before the mark is made, so reading the mark at once raced it (failed in a full verify,
+        // 2026-12-11). Wait for the mark itself.
+        Await.until(() -> catalog.find(parent.id()).orElseThrow().unread(), "a parent not shown is marked unread");
         TranscriptEvent.SideNote note =
                 FxTestSupport.callOnFx(() -> sides.unheard(parent.id())).getFirst();
         assertEquals(-1, note.added(), "no size known, none said");

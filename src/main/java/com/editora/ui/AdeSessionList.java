@@ -16,6 +16,7 @@ import java.util.Set;
 import javafx.geometry.Pos;
 import javafx.scene.AccessibleRole;
 import javafx.scene.control.Button;
+import javafx.scene.control.CheckMenuItem;
 import javafx.scene.control.ContextMenu;
 import javafx.scene.control.Label;
 import javafx.scene.control.ListCell;
@@ -108,6 +109,21 @@ final class AdeSessionList extends VBox {
 
         /** The pull request icon of {@code record}'s row was clicked: the row is selected; the PR pane shows. */
         default void showPr(SessionRecord record) {}
+
+        /** Marks {@code record} done, or not done again (G11 of docs/ade-ccd-gaps-2026-12-11.md). */
+        default void toggleDone(SessionRecord record) {}
+
+        /** Opens {@code record} on the split view's other side, the split opening if it is closed (G11). */
+        default void openBeside(SessionRecord record) {}
+
+        /** The Hide done switch changed: kept in {@code ade-state.json}. */
+        default void hideDoneChanged() {}
+
+        /**
+         * The row menu's Auto-fix item (docs/ade-autofix.md, "The sidebar row"): {@code record}'s switch flipped. The
+         * row was selected, so the chat is shown and its PR pane's switch is the one flipped, with its reasons.
+         */
+        default void toggleAutofix(SessionRecord record) {}
     }
 
     /** What a heading heads (docs/ade-projects.md, section 1). */
@@ -346,6 +362,12 @@ final class AdeSessionList extends VBox {
     /** The New session button. */
     private final Button add = new Button(tr("ade.session.new.button"));
 
+    /** The filter row's Hide done switch (G11): sessions marked done leave the list while it is on and no filter is typed. */
+    private final ToggleButton hideDone = new ToggleButton("✓");
+
+    /** Dragging a row onto a side of the split view (G11). */
+    final AdeSessionDrag drag = new AdeSessionDrag();
+
     /** How often the rows' ages ("3 minutes ago") are drawn again while the list is on screen. */
     static final javafx.util.Duration AGE_TICK = javafx.util.Duration.minutes(1);
 
@@ -555,7 +577,24 @@ final class AdeSessionList extends VBox {
 
         HBox views = views();
 
-        getChildren().addAll(top, views, filter, list);
+        hideDone.getStyleClass().addAll("flat", "ade-hide-done");
+        hideDone.setMinWidth(Region.USE_PREF_SIZE);
+        ControlNames.tip(hideDone, tr("ade.sessions.hideDone.tooltip"));
+        hideDone.setAccessibleText(tr("ade.sessions.hideDone"));
+        // Out of the Tab order, as the rows' "…" is: Tab goes from the filter to the list; the keyboard's way is
+        // Session: Hide or Show Done Sessions (the palette).
+        hideDone.setFocusTraversable(false);
+        hideDone.selectedProperty().addListener((o, was, now) -> {
+            refill();
+            actions.hideDoneChanged();
+        });
+        HBox.setHgrow(filter, Priority.ALWAYS);
+        filter.setMaxWidth(Double.MAX_VALUE);
+        HBox filterRow = UiZoom.spacing(new HBox(filter, hideDone), 4);
+        filterRow.setAlignment(Pos.CENTER_LEFT);
+        filterRow.getStyleClass().add("ade-session-filter-row");
+
+        getChildren().addAll(top, views, filterRow, list);
         UiZoom.spacing(this, 6);
         UiZoom.padding(this, 8);
     }
@@ -592,6 +631,21 @@ final class AdeSessionList extends VBox {
     /** Puts {@code footer} at the sidebar's foot: the plan usage limits ({@link AdePlanUsage}). */
     void setFooter(javafx.scene.Node footer) {
         getChildren().add(footer);
+    }
+
+    /** Whether the Hide done switch is on. */
+    boolean hidesDone() {
+        return hideDone.isSelected();
+    }
+
+    /** Turns the Hide done switch on or off ({@code ade.toggleHideDone}, and the state read back). */
+    void setHideDone(boolean on) {
+        hideDone.setSelected(on);
+    }
+
+    /** The Hide done switch (tests). */
+    ToggleButton hideDoneSwitch() {
+        return hideDone;
     }
 
     /** Lists the archived sessions, or the active ones again: the Active / Archived switch, as {@code ade.showArchived}. */
@@ -688,6 +742,24 @@ final class AdeSessionList extends VBox {
     boolean agesTicking() {
         return ages.getStatus() == javafx.animation.Animation.Status.RUNNING;
     }
+
+    /**
+     * Whether an Auto-fix turn runs in chat {@code id} (docs/ade-autofix.md, "The sidebar row"): its row rings
+     * Auto-fix's wrench. Only that row is drawn again.
+     */
+    void setAutofixFixing(String id, boolean fixing) {
+        if (fixing ? autofixFixing.add(id) : autofixFixing.remove(id)) {
+            redraw(Set.of(id));
+        }
+    }
+
+    /** Whether chat {@code id}'s row shows an Auto-fix turn running (tests). */
+    boolean autofixFixing(String id) {
+        return autofixFixing.contains(id);
+    }
+
+    /** The chats an Auto-fix turn runs in now, whose rows ring Auto-fix's wrench. */
+    private final Set<String> autofixFixing = new HashSet<>();
 
     /**
      * The chats that are ready to merge now, by id: their rows say so with a check badge on the pull request's icon
@@ -1315,7 +1387,14 @@ final class AdeSessionList extends VBox {
         String keepId = keep != null ? keep.id() : hiddenSelection;
         String keepGroup = list.getSelectionModel().getSelectedItem() instanceof Group g ? g.key() : null;
         List<Row> rows = tree(
-                placed, filter.getText(), archived.isSelected(), asking, collapsed, allProjectsOpen, allProjectsShut);
+                placed,
+                filter.getText(),
+                archived.isSelected(),
+                asking,
+                collapsed,
+                allProjectsOpen,
+                allProjectsShut,
+                hideDone.isSelected());
         boolean gone = false;
         refilling = true;
         try {
@@ -1334,7 +1413,9 @@ final class AdeSessionList extends VBox {
                             ? tr("ade.sessions.none")
                             : filter.getText().isBlank() && archived.isSelected()
                                     ? tr("ade.sessions.noneArchived")
-                                    : tr("ade.sessions.noMatch"));
+                                    : filter.getText().isBlank() && hideDone.isSelected()
+                                            ? tr("ade.sessions.allDone")
+                                            : tr("ade.sessions.noMatch"));
             hiddenSelection = null;
             if (keepGroup != null) {
                 // A heading was selected: it keeps the selection, and the chat shown stays the one to come back to.
@@ -1483,8 +1564,26 @@ final class AdeSessionList extends VBox {
             Set<String> collapsed,
             boolean allOpen,
             boolean allShut) {
+        return tree(placed, filter, withArchived, asking, collapsed, allOpen, allShut, false);
+    }
+
+    /**
+     * {@link #tree(Placed, String, boolean, Set, Set, boolean, boolean)}, leaving out the chats marked done when
+     * {@code hideDone} (the filter row's Hide done switch, G11), unless a filter is typed: the filter finds them. Only
+     * in the active view. A top chat marked done stays, muted, for a side session that is not. Pure.
+     */
+    static List<Row> tree(
+            Placed placed,
+            @Nullable String filter,
+            boolean withArchived,
+            Set<String> asking,
+            Set<String> collapsed,
+            boolean allOpen,
+            boolean allShut,
+            boolean hideDone) {
         String needle = filter == null ? "" : filter.strip().toLowerCase(Locale.ROOT);
         boolean filtering = !needle.isEmpty();
+        boolean hiding = hideDone && !filtering && !withArchived;
         List<SessionRecord> needsYou = new ArrayList<>();
         Map<String, Bucket> buckets = new LinkedHashMap<>();
         // A side session listed in this view goes with its top chat: its family's rows follow that chat's.
@@ -1517,12 +1616,12 @@ final class AdeSessionList extends VBox {
             }
             Project p = placed.of(r);
             List<SessionRecord> family = members.getOrDefault(r.id(), List.of());
-            boolean self = matches(r, needle) || (p != null && nameMatches(p, needle));
+            boolean self = !(hiding && r.markedDone()) && (matches(r, needle) || (p != null && nameMatches(p, needle)));
             List<SessionRecord> shown = family;
-            if (filtering && !family.isEmpty() && !self) {
+            if (!family.isEmpty() && ((filtering && !self) || hiding)) {
                 shown = new ArrayList<>();
                 for (SessionRecord m : family) {
-                    if (matches(m, needle)) {
+                    if ((self || !filtering || matches(m, needle)) && !(hiding && m.markedDone())) {
                         shown.add(m);
                     }
                 }
@@ -1703,9 +1802,13 @@ final class AdeSessionList extends VBox {
         return out;
     }
 
-    /** Pinned chats first, then the newest: the order in every heading. */
-    private static final Comparator<SessionRecord> IN_GROUP =
-            Comparator.comparing((SessionRecord r) -> !r.pinned()).thenComparing(SessionCatalog.RECENT_FIRST);
+    /**
+     * Pinned chats first, then the newest, the chats marked done after the others of their kind (G11): the order in
+     * every heading.
+     */
+    private static final Comparator<SessionRecord> IN_GROUP = Comparator.comparing((SessionRecord r) -> !r.pinned())
+            .thenComparing(SessionRecord::markedDone)
+            .thenComparing(SessionCatalog.RECENT_FIRST);
 
     /**
      * Adds {@code heading} and, unless it is folded, its chats: pinned first, then the newest. A family sorts by its
@@ -1725,6 +1828,7 @@ final class AdeSessionList extends VBox {
             return;
         }
         b.chats.sort(Comparator.comparing((SessionRecord r) -> !r.pinned())
+                .thenComparing(SessionRecord::markedDone)
                 .thenComparing(r -> {
                     Family f = b.families.get(r.id());
                     return -(f == null ? r.updatedAt() : f.activity);
@@ -2009,6 +2113,12 @@ final class AdeSessionList extends VBox {
         e.consume();
     }
 
+    /** The row menu's rows for the selected row, as a right-click makes them (tests). */
+    List<MenuItem> menuRowsForTest() {
+        fillMenu(menu);
+        return List.copyOf(menu.getItems());
+    }
+
     private void fillMenu(ContextMenu menu) {
         menu.getItems().clear();
         SessionRecord r = selected();
@@ -2039,6 +2149,9 @@ final class AdeSessionList extends VBox {
         archive.setOnAction(e -> actions.archive(r, !r.archived()));
         menu.getItems().add(open);
         if (!r.archived()) {
+            MenuItem beside = MenuChords.tag(new MenuItem(tr("ade.session.openBeside")), AdeSessions.OPEN_BESIDE);
+            beside.setOnAction(e -> actions.openBeside(r));
+            menu.getItems().add(beside);
             MenuItem side =
                     MenuChords.tag(new MenuItem(tr("ade.session.newSideSession")), AdeSessions.NEW_SIDE_SESSION);
             side.setOnAction(e -> actions.newSideSession(r));
@@ -2052,7 +2165,21 @@ final class AdeSessionList extends VBox {
             fold.setOnAction(e -> setFamilyFolded(r.id(), !it.nest().folded()));
             menu.getItems().add(fold);
         }
-        menu.getItems().addAll(rename, pin, unread, new SeparatorMenuItem(), archive);
+        menu.getItems().addAll(rename, pin, unread);
+        if (r.prNumber() > 0 && !r.archived()) {
+            CheckMenuItem fix = MenuChords.tag(new CheckMenuItem(tr("ade.autofix.switch")), AdeSessions.AUTOFIX_TOGGLE);
+            fix.setSelected(r.autofixOn());
+            fix.setOnAction(e -> actions.toggleAutofix(r));
+            menu.getItems().add(fix);
+        }
+        if (!r.archived()) {
+            MenuItem done = MenuChords.tag(
+                    new MenuItem(tr(r.markedDone() ? "ade.session.markNotDone" : "ade.session.markDone")),
+                    AdeSessions.TOGGLE_DONE);
+            done.setOnAction(e -> actions.toggleDone(r));
+            menu.getItems().add(done);
+        }
+        menu.getItems().addAll(new SeparatorMenuItem(), archive);
         if (r.archived()) {
             MenuItem delete = MenuChords.tag(new MenuItem(tr("ade.session.delete")), AdeSessions.DELETE_SESSION);
             delete.setOnAction(e -> actions.delete(r));
@@ -2114,6 +2241,14 @@ final class AdeSessionList extends VBox {
         };
     }
 
+    /**
+     * {@code first} and {@code then} as one accessible text, joined as the language joins a list ("a, b"; "a，b" in
+     * Chinese), not glued in code (ADE UI/UX review 2026-12-11, W15). Pure.
+     */
+    static String joined(String first, String then) {
+        return tr("ade.accessible.join", first, then);
+    }
+
     /** The width a chat's project name keeps before it ends in "…" (Needs you), at 100 %. */
     static final double PLACE_MIN = 64;
 
@@ -2134,7 +2269,10 @@ final class AdeSessionList extends VBox {
         /** The Go to Session digit, 1–9, while its modifiers are held (W13). */
         private final Label digit = new Label();
 
-        private final HBox row = new HBox(digit, fold, text, place, badge, marks);
+        /** A chat marked done: ✓ before its title, the row dimmed (G11). */
+        private final Label doneMark = new Label("✓");
+
+        private final HBox row = new HBox(digit, fold, doneMark, text, place, badge, marks);
         /** A title heading's words (Needs you, Other folders, a status group). */
         private final Label group = new Label();
         /** A folding heading: its chevron, name, count, + and, for an other folder, Add as Project. */
@@ -2181,6 +2319,16 @@ final class AdeSessionList extends VBox {
             digit.setMinWidth(Region.USE_PREF_SIZE);
             digit.managedProperty().bind(digit.visibleProperty());
             digit.setVisible(false);
+            doneMark.getStyleClass().add("ade-session-done-mark");
+            doneMark.setMinWidth(Region.USE_PREF_SIZE);
+            doneMark.managedProperty().bind(doneMark.visibleProperty());
+            doneMark.setVisible(false);
+            ControlNames.tip(doneMark, tr("ade.sessions.markedDone"));
+            drag.install(
+                    this,
+                    () -> getItem() instanceof Item it && !isEmpty()
+                            ? it.record().id()
+                            : null);
             HBox.setHgrow(text, Priority.ALWAYS);
             text.setMinWidth(0);
             UiZoom.spacing(row, 8);
@@ -2242,7 +2390,8 @@ final class AdeSessionList extends VBox {
                             "ade-session-heading-cell",
                             "ade-session-nested",
                             "ade-session-child",
-                            "ade-session-muted");
+                            "ade-session-muted",
+                            "ade-session-done");
             shown = null;
             if (emptyRow || item == null) {
                 setGraphic(null);
@@ -2254,7 +2403,10 @@ final class AdeSessionList extends VBox {
             if (item instanceof Group g) {
                 setAccessibleText(accessibleHeading(g));
                 if (!g.kind().folds) {
-                    group.setText(g.kind() == Kind.NEEDS_YOU ? g.name() + " (" + g.count() + ")" : g.name());
+                    group.setText(
+                            g.kind() == Kind.NEEDS_YOU
+                                    ? tr("ade.sessions.needsYouCount", g.name(), g.count())
+                                    : g.name());
                     getStyleClass().add("ade-session-group-cell");
                     setGraphic(group);
                     return;
@@ -2304,8 +2456,12 @@ final class AdeSessionList extends VBox {
             SessionRecord.Status shownStatus = shownStatus(r);
             boolean ready = shownStatus == r.status() && readyToMerge(r);
             String parent = n.parent();
-            title.setText(n.lifted() && parent != null ? parent + " › " + titleOf(r) : titleOf(r));
-            getStyleClass().removeAll("ade-session-child", "ade-session-muted");
+            title.setText(n.lifted() && parent != null ? tr("ade.sessions.lifted", parent, titleOf(r)) : titleOf(r));
+            getStyleClass().removeAll("ade-session-child", "ade-session-muted", "ade-session-done");
+            doneMark.setVisible(r.markedDone());
+            if (r.markedDone()) {
+                getStyleClass().add("ade-session-done");
+            }
             if (n.depth() > 0) {
                 getStyleClass().add("ade-session-child");
             }
@@ -2321,13 +2477,13 @@ final class AdeSessionList extends VBox {
                         tr(n.folded() ? "ade.sessions.expandFamily" : "ade.sessions.collapseFamily", titleOf(r));
                 ControlNames.tip(fold, foldSaid);
                 fold.setAccessibleText(foldSaid);
-                badge.setText("⑂ " + n.children());
+                badge.setText(tr("ade.sessions.familyBadge", n.children()));
                 family = n.working() > 0
                         ? tr("ade.sessions.familyWorking", n.children(), n.working())
                         : tr("ade.sessions.family", n.children());
                 ControlNames.tip(badge, family);
                 if (n.folded()) {
-                    family = family + ", " + tr("ade.sessions.familyFolded");
+                    family = joined(family, tr("ade.sessions.familyFolded"));
                 }
             }
             title.getStyleClass().remove("ade-session-unread");
@@ -2335,7 +2491,10 @@ final class AdeSessionList extends VBox {
                 title.getStyleClass().add("ade-session-unread");
             }
             String line = detail(r, clock.getAsLong(), defaultAgent.get());
-            sub.setText(!n.lifted() && parent != null ? tr("ade.sessions.from", parent) + " · " + line : line);
+            sub.setText(
+                    !n.lifted() && parent != null
+                            ? tr("ade.sessions.fromLine", tr("ade.sessions.from", parent), line)
+                            : line);
             String branch = r.branch();
             // The whole branch, when the line cuts it (W12).
             ControlNames.tip(
@@ -2351,7 +2510,8 @@ final class AdeSessionList extends VBox {
             if (urgent != null && (dot == AdeRowMarks.Dot.NONE || dot == AdeRowMarks.Dot.UNREAD)) {
                 dot = urgent; // a folded family shows its most urgent side session's dot
             }
-            marks.show(pull, ready, dot, title.getText());
+            AdeRowMarks.Autofix fix = AdeRowMarks.Autofix.of(r, autofixFixing.contains(r.id()));
+            marks.show(pull, ready, fix, dot, title.getText());
             setGraphic(row);
             // Unread is said, not only drawn bold; pinned is in the second line (M6 check P6, Pauta ACC-02). The dot's
             // state is said too, and the pull request: neither is colour alone (ACC-05).
@@ -2363,15 +2523,21 @@ final class AdeSessionList extends VBox {
                             : tr("ade.status." + shownStatus.name().toLowerCase(Locale.ROOT)),
                     sub.getText());
             if (pull != null) {
-                said = said + ", " + pull.tooltip();
+                said = joined(said, pull.tooltip());
+                if (fix != AdeRowMarks.Autofix.NONE) {
+                    said = joined(said, fix.words());
+                }
             }
             if (n.depth() > 0) {
-                said = tr("ade.sessions.sideSession") + ", " + said;
+                said = joined(tr("ade.sessions.sideSession"), said);
             }
             if (family != null) {
-                said = said + ", " + family;
+                said = joined(said, family);
             }
-            setAccessibleText(where == null ? said : said + ", " + where);
+            if (r.markedDone()) {
+                said = joined(said, tr("ade.sessions.markedDone"));
+            }
+            setAccessibleText(where == null ? said : joined(said, where));
         }
 
         /** The pull request's icon was clicked: the row is selected, and the PR pane shows its chat's. */

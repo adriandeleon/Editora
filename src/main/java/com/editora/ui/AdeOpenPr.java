@@ -174,7 +174,7 @@ final class AdeOpenPr {
     private static String withDetail(String summary, ProcessRunner.Result r) {
         String detail = r.message() == null ? "" : r.message().strip();
         String first = detail.lines().findFirst().orElse("");
-        return first.isEmpty() ? summary : summary + ": " + first;
+        return first.isEmpty() ? summary : tr("ade.pr.open.withDetail", summary, first);
     }
 
     private static @Nullable Forge forgeOf(SessionRecord record) {

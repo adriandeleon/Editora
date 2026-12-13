@@ -56,6 +56,9 @@ import org.jspecify.annotations.Nullable;
  *     for none
  * @param autofix the chat's Auto-fix (docs/ade-autofix.md, "Stored"); null when it has none, which is off. Optional,
  *     with no schema bump (D10): an older build drops it on its next write, which turns Auto-fix off
+ * @param markedDone the user marked the chat done (docs/ade-sessions.md, "Marking a session done"): its sidebar row is
+ *     dimmed with a ✓ and sorts after its group's other chats. Not archived and not stopped; a turn that starts or a
+ *     question that waits on the user clears it ({@link #withStatus}). Schema 3 of the catalog
  */
 public record SessionRecord(
         String id,
@@ -85,7 +88,8 @@ public record SessionRecord(
         @Nullable String parentId,
         StartedBy startedBy,
         long notesSeenAt,
-        @Nullable AutofixRecord autofix) {
+        @Nullable AutofixRecord autofix,
+        boolean markedDone) {
 
     /** Who started a chat ({@link #startedBy}). */
     public enum StartedBy {
@@ -153,6 +157,68 @@ public record SessionRecord(
         }
     }
 
+    /** A record not marked done: the shape before {@link #markedDone} (the catalog's older readers and tests). */
+    public SessionRecord(
+            String id,
+            String agentId,
+            @Nullable String acpSessionId,
+            String projectFolder,
+            @Nullable String worktreeFolder,
+            @Nullable String branch,
+            @Nullable String baseBranch,
+            String title,
+            Status status,
+            @Nullable String model,
+            @Nullable String mode,
+            boolean pinned,
+            boolean archived,
+            boolean unread,
+            long createdAt,
+            long updatedAt,
+            @Nullable String lastRecap,
+            int prNumber,
+            @Nullable String forge,
+            Map<String, String> reviewedFiles,
+            @Nullable String worktreeSnapshot,
+            boolean baseTyped,
+            @Nullable String merged,
+            @Nullable String mergedHead,
+            @Nullable String parentId,
+            StartedBy startedBy,
+            long notesSeenAt,
+            @Nullable AutofixRecord autofix) {
+        this(
+                id,
+                agentId,
+                acpSessionId,
+                projectFolder,
+                worktreeFolder,
+                branch,
+                baseBranch,
+                title,
+                status,
+                model,
+                mode,
+                pinned,
+                archived,
+                unread,
+                createdAt,
+                updatedAt,
+                lastRecap,
+                prNumber,
+                forge,
+                reviewedFiles,
+                worktreeSnapshot,
+                baseTyped,
+                merged,
+                mergedHead,
+                parentId,
+                startedBy,
+                notesSeenAt,
+                autofix,
+                false);
+    }
+
     /** A record with no Auto-fix: the shape before {@link #autofix} (the catalog's older readers and tests). */
     public SessionRecord(
             String id,
@@ -210,7 +276,8 @@ public record SessionRecord(
                 parentId,
                 startedBy,
                 notesSeenAt,
-                null);
+                null,
+                false);
     }
 
     /** True when {@code id} can name a chat: a file-name-safe token, and not the catalog's own index. */
@@ -284,9 +351,14 @@ public record SessionRecord(
                 parentId,
                 startedBy,
                 notesSeenAt,
-                autofix);
+                autofix,
+                markedDone);
     }
 
+    /**
+     * This chat with status {@code value}. A turn that starts ({@link Status#WORKING}) or a question that waits on the
+     * user ({@link Status#NEEDS_YOU}) is new activity: it clears {@link #markedDone}.
+     */
     public SessionRecord withStatus(Status value) {
         return new SessionRecord(
                 id,
@@ -316,7 +388,8 @@ public record SessionRecord(
                 parentId,
                 startedBy,
                 notesSeenAt,
-                autofix);
+                autofix,
+                markedDone && value != Status.WORKING && value != Status.NEEDS_YOU);
     }
 
     public SessionRecord withAcpSessionId(@Nullable String value) {
@@ -348,7 +421,8 @@ public record SessionRecord(
                 parentId,
                 startedBy,
                 notesSeenAt,
-                autofix);
+                autofix,
+                markedDone);
     }
 
     /** The chat in its own worktree {@code folder} on {@code branch}, cut from {@code base}; all null for none. */
@@ -381,7 +455,8 @@ public record SessionRecord(
                 parentId,
                 startedBy,
                 notesSeenAt,
-                autofix);
+                autofix,
+                markedDone);
     }
 
     public SessionRecord withModelAndMode(@Nullable String newModel, @Nullable String newMode) {
@@ -413,7 +488,8 @@ public record SessionRecord(
                 parentId,
                 startedBy,
                 notesSeenAt,
-                autofix);
+                autofix,
+                markedDone);
     }
 
     public SessionRecord withPinned(boolean value) {
@@ -445,7 +521,8 @@ public record SessionRecord(
                 parentId,
                 startedBy,
                 notesSeenAt,
-                autofix);
+                autofix,
+                markedDone);
     }
 
     public SessionRecord withArchived(boolean value) {
@@ -477,7 +554,8 @@ public record SessionRecord(
                 parentId,
                 startedBy,
                 notesSeenAt,
-                autofix);
+                autofix,
+                markedDone);
     }
 
     public SessionRecord withUnread(boolean value) {
@@ -509,7 +587,8 @@ public record SessionRecord(
                 parentId,
                 startedBy,
                 notesSeenAt,
-                autofix);
+                autofix,
+                markedDone);
     }
 
     /** The chat as of a turn at {@code now} (epoch milliseconds). */
@@ -542,7 +621,8 @@ public record SessionRecord(
                 parentId,
                 startedBy,
                 notesSeenAt,
-                autofix);
+                autofix,
+                markedDone);
     }
 
     public SessionRecord withLastRecap(@Nullable String value) {
@@ -574,7 +654,8 @@ public record SessionRecord(
                 parentId,
                 startedBy,
                 notesSeenAt,
-                autofix);
+                autofix,
+                markedDone);
     }
 
     /** The pull request {@code number} on {@code newForge}; 0 and null for none. */
@@ -607,7 +688,8 @@ public record SessionRecord(
                 parentId,
                 startedBy,
                 notesSeenAt,
-                autofix);
+                autofix,
+                markedDone);
     }
 
     /** The files marked as reviewed in the Diff pane, path to fingerprint; empty for none. */
@@ -640,7 +722,8 @@ public record SessionRecord(
                 parentId,
                 startedBy,
                 notesSeenAt,
-                autofix);
+                autofix,
+                markedDone);
     }
 
     /** The ref that keeps the removed worktree's state; null for none. */
@@ -673,7 +756,8 @@ public record SessionRecord(
                 parentId,
                 startedBy,
                 notesSeenAt,
-                autofix);
+                autofix,
+                markedDone);
     }
 
     /** Whether the user typed the base the worktree was cut from ({@link #baseTyped}). */
@@ -706,7 +790,8 @@ public record SessionRecord(
                 parentId,
                 startedBy,
                 notesSeenAt,
-                autofix);
+                autofix,
+                markedDone);
     }
 
     /**
@@ -742,7 +827,8 @@ public record SessionRecord(
                 parentId,
                 startedBy,
                 notesSeenAt,
-                autofix);
+                autofix,
+                markedDone);
     }
 
     /**
@@ -778,7 +864,8 @@ public record SessionRecord(
                 parent,
                 by,
                 notesSeenAt,
-                autofix);
+                autofix,
+                markedDone);
     }
 
     /** The newest child turn end, epoch milliseconds, the chat's agent has been told about ({@link #notesSeenAt}). */
@@ -811,7 +898,8 @@ public record SessionRecord(
                 parentId,
                 startedBy,
                 value,
-                autofix);
+                autofix,
+                markedDone);
     }
 
     /** This chat's Auto-fix, {@code null} for none (off). */
@@ -844,7 +932,44 @@ public record SessionRecord(
                 parentId,
                 startedBy,
                 notesSeenAt,
-                value);
+                value,
+                markedDone);
+    }
+
+    /** This chat marked done, or not ({@link #markedDone}). */
+    public SessionRecord withMarkedDone(boolean value) {
+        return value == markedDone
+                ? this
+                : new SessionRecord(
+                        id,
+                        agentId,
+                        acpSessionId,
+                        projectFolder,
+                        worktreeFolder,
+                        branch,
+                        baseBranch,
+                        title,
+                        status,
+                        model,
+                        mode,
+                        pinned,
+                        archived,
+                        unread,
+                        createdAt,
+                        updatedAt,
+                        lastRecap,
+                        prNumber,
+                        forge,
+                        reviewedFiles,
+                        worktreeSnapshot,
+                        baseTyped,
+                        merged,
+                        mergedHead,
+                        parentId,
+                        startedBy,
+                        notesSeenAt,
+                        autofix,
+                        value);
     }
 
     /** Whether the chat's Auto-fix switch is on. */
