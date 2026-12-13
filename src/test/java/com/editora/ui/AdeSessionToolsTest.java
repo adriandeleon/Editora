@@ -159,4 +159,30 @@ class AdeSessionToolsTest {
         assertEquals(null, AdeSessionTools.forkSource(acp, "fork"), "Claude Code's ACP adapter cannot fork");
         assertTrue(AdeSessionTools.Why.FORK.agentWords.contains("only in a Claude Code session"));
     }
+
+    @Test
+    void theProposalCardShowsTheChangeAndItsReasonAndMapsItsAnswers() {
+        AcpJson.PermissionRequest card =
+                AdeSessionTools.editCard("/p/src/User.java", "a\nb\n", "a\nc\n", "  fix the name ");
+        assertEquals(tr("ade.editProposal.titleWhy", "User.java", "fix the name"), card.title());
+        assertEquals(
+                List.of(AdeSessionTools.EDIT_ACCEPT_OPTION, AdeSessionTools.EDIT_REJECT_OPTION),
+                card.options().stream().map(AcpJson.PermissionOption::optionId).toList());
+        assertEquals(
+                List.of("allow_once", "reject_once"),
+                card.options().stream().map(AcpJson.PermissionOption::kind).toList());
+        AcpJson.ToolCall call = card.toolCall();
+        assertEquals("edit", call.kind(), "an edit card: it asks to allow a change");
+        assertEquals(1, call.diffs().size());
+        assertEquals(1, call.diffs().getFirst().added());
+        assertEquals(1, call.diffs().getFirst().removed());
+        assertEquals(Integer.valueOf(2), call.locations().getFirst().line(), "the file opens at the change");
+        assertEquals(
+                tr("ade.editProposal.title", "User.java"),
+                AdeSessionTools.editCard("/p/User.java", "a", "b", null).title());
+
+        assertEquals(McpChats.EDIT_ACCEPTED, AdeSessionTools.editAnswer(AdeSessionTools.EDIT_ACCEPT_OPTION));
+        assertEquals(McpChats.EDIT_REJECTED, AdeSessionTools.editAnswer(AdeSessionTools.EDIT_REJECT_OPTION));
+        assertEquals(McpChats.EDIT_UNANSWERED, AdeSessionTools.editAnswer(null));
+    }
 }

@@ -89,11 +89,22 @@ public final class McpStdio {
      * its start card, as long as a task's proposal may (docs/ade-side-sessions.md, S3). Pure.
      */
     static Duration timeout(String method, @Nullable JsonNode params) {
-        return method.equals("tools/call")
-                        && params != null
-                        && "start_session".equals(params.path("name").asText(""))
-                ? TASK_RESULT_TIMEOUT
-                : timeout(method);
+        return timeout(method, params, false);
+    }
+
+    /**
+     * {@link #timeout(String, JsonNode)} for a relay that holds an ADE chat's token ({@code chat}): its {@code
+     * propose_edit}, and its {@code edit_buffer} while every agent edit needs approval, wait for the user's answer on a
+     * card in the chat's transcript as long as the start card may (2026-12-13). Pure.
+     */
+    static Duration timeout(String method, @Nullable JsonNode params, boolean chat) {
+        if (method.equals("tools/call") && params != null) {
+            String tool = params.path("name").asText("");
+            if (tool.equals("start_session") || (chat && (tool.equals("propose_edit") || tool.equals("edit_buffer")))) {
+                return TASK_RESULT_TIMEOUT;
+            }
+        }
+        return timeout(method);
     }
 
     private static final Duration CONNECT_TIMEOUT = Duration.ofSeconds(3);
@@ -673,7 +684,11 @@ public final class McpStdio {
             try {
                 posts++;
                 reply = transport.post(
-                        endpoint, body, headers, timeout(method, params), call == null ? () -> {} : call::sent);
+                        endpoint,
+                        body,
+                        headers,
+                        timeout(method, params, chatToken != null),
+                        call == null ? () -> {} : call::sent);
             } catch (IOException e) {
                 why = Unavailable.NOT_RUNNING;
                 break;

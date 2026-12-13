@@ -255,17 +255,22 @@ final class McpToolCatalog {
                 "new_text"));
         ObjectNode proposeProps = editProps.deepCopy();
         proposeProps.set("reason", strProp("Optional: why you propose this change, shown to the user with it."));
-        tools.add(toolReq(
-                "propose_edit",
-                "Show the user an edit of an open buffer as a diff, with Accept and Reject, and wait for the"
-                        + " answer (up to 4 minutes; up to 30 when called as an MCP task). The arguments are edit_buffer's, plus an optional reason."
-                        + " The result's outcome is accepted (applied as one undoable edit, not saved),"
-                        + " accepted_with_changes (the user changed it first: final_text is the buffer's text now),"
-                        + " rejected (with the user's reason when they gave one) or timeout (nothing changed). Use it"
-                        + " for a"
-                        + " change the user should see before it lands; edit_buffer applies at once.",
-                proposeProps,
-                "new_text"));
+        // To an ADE chat's agent only with its window's tools: its card shows in that window (McpTools.chatProposal).
+        // Without them the proposal had nowhere to show, and opened unseen in an IDE window.
+        if (!browser || sessions) {
+            tools.add(toolReq(
+                    "propose_edit",
+                    "Show the user an edit of an open buffer as a diff, with Accept and Reject, and wait for the"
+                            + " answer (up to 4 minutes; up to 30 when called as an MCP task or from an ADE session). The"
+                            + " arguments are edit_buffer's, plus an optional reason."
+                            + " The result's outcome is accepted (applied as one undoable edit, not saved),"
+                            + " accepted_with_changes (the user changed it first: final_text is the buffer's text now),"
+                            + " rejected (with the user's reason when they gave one) or timeout (nothing changed). Use it"
+                            + " for a"
+                            + " change the user should see before it lands; edit_buffer applies at once.",
+                    proposeProps,
+                    "new_text"));
+        }
         tools.add(tool(
                 "save_buffer",
                 "Save an open buffer to its file on disk and wait for the write: the result is 'saved' only"

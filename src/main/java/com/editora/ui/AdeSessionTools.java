@@ -19,6 +19,7 @@ import java.util.function.Supplier;
 import javafx.application.Platform;
 
 import com.editora.agent.AcpJson;
+import com.editora.agent.DiffPreview;
 import com.editora.mcp.McpBridge;
 import com.editora.mcp.McpChats;
 import com.editora.session.SessionCatalog;
@@ -227,6 +228,12 @@ final class AdeSessionTools {
             @Override
             public McpChats.Reply<String> markChapter(String title) throws InterruptedException {
                 return onFx(() -> AdeSessionTools.this.markChapter(chatId, title));
+            }
+
+            @Override
+            public McpChats.Reply<String> reviewEdit(String path, String before, String after, @Nullable String why)
+                    throws InterruptedException {
+                return AdeSessionTools.this.reviewEdit(chatId, path, before, after, why);
             }
         };
     }
@@ -785,6 +792,86 @@ final class AdeSessionTools {
                         new AcpJson.PermissionOption(SITE_ONCE_OPTION, tr("ade.siteAsk.once"), "allow_once"),
                         new AcpJson.PermissionOption(SITE_CHAT_OPTION, tr("ade.siteAsk.chat"), "allow_always"),
                         new AcpJson.PermissionOption(SITE_DENY_OPTION, tr("ade.siteAsk.deny"), "reject_always")),
+                call);
+    }
+
+    // --- a proposed edit (propose_edit, or edit_buffer while every agent edit needs approval) -----------------
+
+    /** The proposal card's answers. */
+    static final String EDIT_ACCEPT_OPTION = "editora.proposal.accept";
+
+    static final String EDIT_REJECT_OPTION = "editora.proposal.reject";
+
+    /**
+     * Asks the user, on a card in chat {@code callerId}'s transcript (the decision dock), whether its agent may change
+     * {@code path} from {@code before} to {@code after}: {@link McpChats#EDIT_ACCEPTED}, {@link McpChats#EDIT_REJECTED},
+     * or {@link McpChats#EDIT_UNANSWERED} when the card ended unanswered or timed out; refused when the chat is not live
+     * here. Until 2026-12-13 the proposal opened as a tab in an IDE window, out of the user's sight, and timed out. An
+     * interrupt (the client's cancel) withdraws the card. Any thread but FX: the diff is worked out on it.
+     */
+    McpChats.Reply<String> reviewEdit(String callerId, String path, String before, String after, @Nullable String why)
+            throws InterruptedException {
+        AcpJson.PermissionRequest request = editCard(path, before, after, why);
+        CompletableFuture<McpChats.Reply<String>> answer = new CompletableFuture<>();
+        long[] card = {-1};
+        fx.execute(() -> {
+            Why refusal = callerRefusal(callerId);
+            AgentSession live = refusal == null ? host.live(callerId) : null;
+            if (live == null) {
+                answer.complete(refused(refusal == null ? Why.NOT_LIVE : refusal));
+                return;
+            }
+            card[0] = live.askOnCard(request, chosen -> answer.complete(McpChats.Reply.ok(editAnswer(chosen))));
+        });
+        try {
+            return answer.get(CARD_WAIT_MILLIS, TimeUnit.MILLISECONDS);
+        } catch (InterruptedException e) {
+            withdraw(callerId, card);
+            throw e;
+        } catch (TimeoutException e) {
+            withdraw(callerId, card);
+            return McpChats.Reply.ok(McpChats.EDIT_UNANSWERED);
+        } catch (ExecutionException e) {
+            return McpChats.Reply.refused(String.valueOf(e.getCause()));
+        }
+    }
+
+    /** The answer the agent's tools get for option {@code chosen} of the proposal card. Pure. */
+    static String editAnswer(@Nullable String chosen) {
+        if (EDIT_ACCEPT_OPTION.equals(chosen)) {
+            return McpChats.EDIT_ACCEPTED;
+        }
+        return EDIT_REJECT_OPTION.equals(chosen) ? McpChats.EDIT_REJECTED : McpChats.EDIT_UNANSWERED;
+    }
+
+    /**
+     * The proposal card: "Proposed change to User.java" (with the agent's reason when it gave one), the change as a
+     * diff, the file as a link, and Accept and Reject. An edit card, so it asks "Allow this change?". Pure.
+     */
+    static AcpJson.PermissionRequest editCard(String path, String before, String after, @Nullable String why) {
+        String name = Path.of(path).getFileName() == null
+                ? path
+                : String.valueOf(Path.of(path).getFileName());
+        String title = why == null || why.isBlank()
+                ? tr("ade.editProposal.title", name)
+                : tr("ade.editProposal.titleWhy", name, why.strip());
+        DiffPreview diff = DiffPreview.of(path, before, after);
+        Integer line = diff.lines().isEmpty() ? null : diff.lines().getFirst().number();
+        AcpJson.ToolCall call = new AcpJson.ToolCall(
+                "propose_edit",
+                title,
+                "edit",
+                "pending",
+                List.of(new AcpJson.Location(path, line)),
+                "",
+                null,
+                List.of(diff),
+                null);
+        return new AcpJson.PermissionRequest(
+                title,
+                List.of(
+                        new AcpJson.PermissionOption(EDIT_ACCEPT_OPTION, tr("ade.editProposal.accept"), "allow_once"),
+                        new AcpJson.PermissionOption(EDIT_REJECT_OPTION, tr("ade.editProposal.reject"), "reject_once")),
                 call);
     }
 
