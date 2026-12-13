@@ -61,6 +61,12 @@ class MenuRowCommandCoverageTest {
                             + " allow in this project, the agent's own options), as the panel card's buttons are: an"
                             + " answer to one request is no command; the chords answer the docked request (P3)"),
             allow(
+                    "AdeShipTrack",
+                    3,
+                    "Left behind's rows each name one line the session's change left behind and open the Diff pane at"
+                            + " its hunk, its count row is a label, and Ask the Agent drafts a prompt about that list: a"
+                            + " line is no command, as a chat or a chapter is not (T8 of docs/ade-ide-tools.md)"),
+            allow(
                     "AdeComposer",
                     3,
                     "the composer's + menu (P4) acts on the prompt being written: Attach files… and Attach image… open a"

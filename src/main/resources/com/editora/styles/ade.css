@@ -1125,8 +1125,8 @@
 .button.ade-track-step.ade-track-on { -fx-background-color: -state-accent; -fx-text-fill: -color-fg-emphasis; }
 .button.ade-track-step.ade-track-on:hover { -fx-background-color: -color-accent-emphasis; }
 /* T8 Left behind: a warning between Review and Committed, the amber tint with the amber ink (its name says it in words). */
-.button.ade-track-step.ade-track-left-behind { -fx-background-color: -state-amber-bg; -fx-text-fill: -state-amber; }
-.button.ade-track-step.ade-track-left-behind:hover { -fx-background-color: -color-neutral-muted; }
+.button.ade-track-step.ade-track-warn { -fx-background-color: -state-amber-bg; -fx-text-fill: -state-amber; }
+.button.ade-track-step.ade-track-warn:hover { -fx-background-color: -color-neutral-muted; }
 .ade-review-mode { -fx-background-color: -ade-paper; }
 .ade-review-top {
     -fx-background-color: -ade-frame;

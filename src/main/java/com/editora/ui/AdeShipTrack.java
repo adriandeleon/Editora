@@ -19,6 +19,7 @@ import javafx.scene.control.SeparatorMenuItem;
 import javafx.scene.layout.HBox;
 
 import com.editora.editor.ControlNames;
+import com.editora.editor.RowReasons;
 import com.editora.editor.UiZoom;
 import com.editora.session.SessionRecord;
 import org.jspecify.annotations.Nullable;
@@ -177,7 +178,7 @@ final class AdeShipTrack extends HBox {
                 getChildren().add(leftChip); // before Committed: what to look at before a commit
             }
         }
-        leftChip.getStyleClass().addAll("ade-track-step", "ade-track-left-behind");
+        leftChip.getStyleClass().addAll("ade-track-step", "ade-track-left-behind", "ade-track-warn");
         leftChip.setMnemonicParsing(false);
         leftChip.setFocusTraversable(false); // as the chips: the Diff pane and review mode reach the same lines
         leftChip.setMinWidth(Button.USE_PREF_SIZE);
@@ -251,9 +252,9 @@ final class AdeShipTrack extends HBox {
             menu.getItems().add(row);
         }
         if (items.size() > MENU_ROWS) {
-            MenuItem more = new MenuItem(tr("ade.track.leftBehind.more", items.size() - MENU_ROWS));
-            more.setDisable(true);
-            menu.getItems().add(more);
+            menu.getItems()
+                    .add(RowReasons.placeholder(
+                            new MenuItem(tr("ade.track.leftBehind.more", items.size() - MENU_ROWS))));
         }
         MenuItem ask = new MenuItem(tr("ade.track.leftBehind.ask"), Icons.agent());
         ask.setMnemonicParsing(false);

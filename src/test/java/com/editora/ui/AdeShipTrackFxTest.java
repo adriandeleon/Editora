@@ -321,7 +321,7 @@ class AdeShipTrackFxTest {
             assertEquals(AdeShipTrack.MENU_ROWS + 3, rows.size(), "the rows, the count, a separator, Ask the Agent");
             javafx.scene.control.MenuItem more = rows.get(AdeShipTrack.MENU_ROWS);
             assertEquals(tr("ade.track.leftBehind.more", 3), more.getText());
-            assertTrue(more.isDisable());
+            assertTrue(com.editora.editor.RowReasons.isPlaceholder(more), "a label, not a row that cannot run");
         });
     }
 
