@@ -409,9 +409,10 @@ class AdePautaChromeFxTest {
                     subs.get(com.editora.i18n.Messages.tr("ade.menu.branch"))
                             .contains(com.editora.i18n.Messages.tr("ade.menutitle.ade.commit")),
                     "Commit… is titled as the menu's other rows, without its \"Session:\" prefix");
-            // Open PR, Fix Checks, Refresh PR, and Auto-fix's switch (docs/ade-autofix.md, AF2).
+            // Open PR, Fix Checks, Refresh PR, Auto-fix's switch (docs/ade-autofix.md, AF2), Auto-fix Anyway and Turn
+            // Off Auto-fix for Every Session (AF4).
             assertEquals(
-                    4, subs.get(com.editora.i18n.Messages.tr("ade.menu.pr")).size(), subs.toString());
+                    6, subs.get(com.editora.i18n.Messages.tr("ade.menu.pr")).size(), subs.toString());
             // The cards' seven, Rewind to Here (side sessions S2) and Find in Transcript (ADE review 2026-12-10, U16).
             assertEquals(
                     9, subs.get(com.editora.i18n.Messages.tr("ade.menu.cards")).size(), subs.toString());

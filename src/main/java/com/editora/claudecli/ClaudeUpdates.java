@@ -528,6 +528,7 @@ public final class ClaudeUpdates {
             case "WebSearch" -> new ToolInfo(titled("Web search", firstText(input, "query")), "fetch", null);
             case "Task", "Agent" -> new ToolInfo(titled("Agent", firstText(input, "description")), "think", null);
             case "TodoWrite", "ExitPlanMode" -> new ToolInfo(name, "think", null);
+            case "AskUserQuestion" -> new ToolInfo(titled("Ask", firstQuestion(input)), "think", null);
             default -> {
                 if (name.startsWith("mcp__")) {
                     int cut = name.indexOf("__", 5);
@@ -538,6 +539,12 @@ public final class ClaudeUpdates {
                 yield new ToolInfo(name, "other", path);
             }
         };
+    }
+
+    /** The text of the first question an {@code AskUserQuestion} call asks, or null. */
+    private static @Nullable String firstQuestion(JsonNode input) {
+        JsonNode first = input.path("questions").path(0);
+        return firstLine(firstText(first, "question"));
     }
 
     private static String titled(String verb, @Nullable String what) {

@@ -582,7 +582,7 @@ sends the task there as the first prompt. Start as many as you like; each runs
 on its own while you go on working, and none touches the others' files or
 yours. A project you trust has its worktrees trusted with it.
 
-**Agent: Move Chat to Worktree…** does the same for a chat already under way,
+**Agent: Hand Off to Worktree…** does the same for a chat already under way,
 when it turns out to be bigger than you thought. It makes the worktree from the
 branch you are on, named for the chat's title, moves your uncommitted changes
 there (new files too; they leave this folder), and the same chat goes on in the

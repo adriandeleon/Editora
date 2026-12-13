@@ -6302,6 +6302,25 @@
 /* The answers, one under another (the scope menu): left-aligned, full width, ↑ ↓ move between them. */
 .agent-panel .agent-permission-option { -fx-alignment: center-left; }
 .agent-panel .agent-permission-rule { -fx-text-fill: -color-fg-muted; }
+/* The question card (the agent's AskUserQuestion): each question under its header chip, its options with what they
+   mean under them, a preview in monospace, then Answer and Decline. */
+.agent-panel .agent-question-chip {
+    -fx-background-color: -color-bg-subtle;
+    -fx-border-color: -color-accent-emphasis;
+    -fx-border-radius: 8;
+    -fx-background-radius: 8;
+    -fx-padding: 0 6 0 6;
+    -fx-font-size: 0.85em;
+    -fx-text-fill: -color-fg-default;
+}
+.agent-panel .agent-question-text { -fx-font-weight: bold; -fx-text-fill: -color-fg-default; }
+.agent-panel .agent-question-option { -fx-padding: 0 0 0 4; }
+.agent-panel .agent-question-description { -fx-text-fill: -color-fg-muted; -fx-font-size: 0.9em; -fx-padding: 0 0 0 24; }
+.agent-panel .agent-question-preview {
+    -fx-background-color: -color-bg-default;
+    -fx-border-color: -color-border-muted;
+    -fx-padding: 6;
+}
 
 /* AI Agent: the bar that ends a turn that changed files. */
 .agent-panel .agent-turn-summary {
@@ -6562,6 +6581,13 @@
 .ade-transcript .ade-side-note-failed .ade-box-glyph,
 .ade-transcript .ade-side-note-failed .ade-side-note-status { -fx-text-fill: -state-red; }
 .ade-transcript .ade-side-note-status { -fx-text-fill: -color-fg-muted; }
+/* A side session this chat started (docs/ade-side-sessions.md, "Linked side sessions"): its state now, words led by a
+   glyph (ACC-05). Waiting on you is amber and failed red, as in the sidebar; working takes the accent; the rest the
+   muted ink. */
+.ade-transcript .ade-side-link-status { -fx-text-fill: -color-fg-muted; }
+.ade-transcript .ade-side-link-working .ade-side-link-status { -fx-text-fill: -color-accent-fg; }
+.ade-transcript .ade-side-link-needs-you .ade-side-link-status { -fx-text-fill: -state-amber; }
+.ade-transcript .ade-side-link-failed .ade-side-link-status { -fx-text-fill: -state-red; }
 .ade-transcript .ade-side-note-quote { -fx-padding: 2 0 0 20; -fx-text-fill: -color-fg-default; }
 .ade-transcript .ade-side-note-detail { -fx-padding: 0 0 0 20; -fx-text-fill: -color-fg-muted; -fx-font-family: monospace; }
 .ade-transcript .ade-side-note-actions { -fx-padding: 2 0 0 20; }
@@ -8226,6 +8252,8 @@
     -ade-pr-draft: -color-fg-muted;
     -ade-dot-unread: ladder(-color-bg-default, #79c0ff 0%, #4493f8 49%, #0969da 50%);
     -ade-dot-working: -color-fg-muted;
+    /* Auto-fix's wrench on the pull request's icon (docs/ade-autofix.md): amber, its own hue beside the PR's. */
+    -ade-autofix: ladder(-color-bg-default, #e3b341 0%, #d29922 49%, #9a6700 50%);
 }
 .ade-row-indicators { -fx-alignment: center-right; }
 .ade-sessions .ade-row-pr, .ade-sessions .ade-row-more {
@@ -8258,6 +8286,28 @@
     -fx-translate-x: 0.35em;
     -fx-translate-y: 0.25em;
 }
+/* Auto-fix on a row: the wrench plain while watching, in a ring while a turn runs, struck through when paused or
+   stopped (its shape as well as its colour, ACC-05). */
+.ade-autofix-badge {
+    -fx-translate-x: 0.4em;
+    -fx-translate-y: -0.3em;
+    -fx-background-color: -color-bg-default;
+    -fx-background-radius: 1em;
+    -fx-padding: 0.05em;
+}
+.ade-autofix-wrench { -fx-fill: -ade-autofix; }
+.ade-autofix-badge.ade-autofix-fixing {
+    -fx-border-color: -ade-autofix;
+    -fx-border-width: 1;
+    -fx-border-radius: 1em;
+}
+.ade-autofix-badge.ade-autofix-paused .ade-autofix-wrench,
+.ade-autofix-badge.ade-autofix-stopped .ade-autofix-wrench { -fx-fill: -color-fg-muted; }
+.ade-autofix-slash { -fx-stroke: -color-fg-default; -fx-stroke-width: 1.2; }
+/* Auto-fix's card in the transcript: the prompt it sent, under what it was about; and the turn's result. */
+.ade-prompt.ade-autofix-card { -fx-border-color: transparent transparent transparent -ade-autofix; -fx-border-width: 0 0 0 2; }
+.ade-autofix-result { -fx-text-fill: -color-fg-muted; }
+.ade-autofix-result.ade-autofix-stopped { -fx-text-fill: -color-fg-default; -fx-font-weight: bold; }
 .ade-dot {
     -fx-font-size: 0.7em;
     -fx-font-weight: bold;

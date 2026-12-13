@@ -187,6 +187,26 @@ final class AdeSideSessions {
         return tr(key, AdeSessionList.titleOf(parent));
     }
 
+    /**
+     * Side session {@code child} started: its parent's transcript gets the card that shows its state from then on
+     * (docs/ade-side-sessions.md, "Linked side sessions"). Not a note: the parent's agent does not hear it, nothing is
+     * marked unread and nobody is woken. Nothing for a top chat, or a parent gone.
+     */
+    void started(SessionRecord child) {
+        String parentId = child.parentId();
+        if (parentId == null || host.record(parentId).isEmpty()) {
+            return;
+        }
+        TranscriptEvent.SideStarted event =
+                new TranscriptEvent.SideStarted(child.id(), AdeSessionList.titleOf(child), System.currentTimeMillis());
+        TranscriptModel live = host.liveTranscript(parentId);
+        if (live != null) {
+            live.add(event);
+        } else {
+            host.appendToLog(parentId, event);
+        }
+    }
+
     // --- notes --------------------------------------------------------------------------------------
 
     /**

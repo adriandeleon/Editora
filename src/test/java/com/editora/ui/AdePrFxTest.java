@@ -781,7 +781,9 @@ class AdePrFxTest {
         host.branch = new AdePr.Branch(null, "agent/fix", "main", 2, 0, "", 0, "origin", "");
         host.push = new ProcessRunner.Result(1, "", "rejected: non-fast-forward\nmore");
         String pushed = failure();
-        assertEquals(tr("ade.pr.open.pushFailed", "agent/fix") + ": rejected: non-fast-forward", pushed);
+        assertEquals( // a pattern, not ": " glued in code (UI/UX review 2026-12-11, W15)
+                tr("ade.pr.open.withDetail", tr("ade.pr.open.pushFailed", "agent/fix"), "rejected: non-fast-forward"),
+                pushed);
         assertTrue(host.calls.stream().noneMatch(c -> c.startsWith("create")));
 
         host.push = new ProcessRunner.Result(0, "", "");
