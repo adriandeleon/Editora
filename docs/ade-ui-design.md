@@ -143,7 +143,7 @@ the first launch's keymap question).
 
 Since 2026-12-13 (P3 of [the redesign proposals](ade-redesign-proposals-2026-12-12.md)). A permission request, an
 agent's question and a plan waiting for approval do not show as cards in the transcript. They dock on top of the
-composer until answered: an amber surface with rounded top corners, joined to the composer's field, whose top corners
+composer until answered: an amber surface with rounded top corners, joined to the composer's card (since P4; the field before), whose top corners
 go square while something is docked (`AdeDecisionDock`, held by `AdeComposer`'s dock slot). `AdeDecisionDockFxTest`
 pins what follows.
 
@@ -178,6 +178,54 @@ Blue", "· Not answered: …" when the turn ended first. A plan's card says how 
 
 **The IDE.** The AI Agent panel keeps its inline cards, unchanged: the dock is the ADE's presentation of the same
 `AgentPermissionCard` and `AgentQuestionForm` (`forDock`, `compact`), and an answer in either view settles the other.
+
+## Composer
+
+Since 2026-12-13 (P4 of [the redesign proposals](ade-redesign-proposals-2026-12-12.md)). The composer is one rounded
+card (`AdeComposer`): what is attached, the field, and a bar of chips, all inside it. `AdeComposerCardFxTest` pins what
+follows.
+
+![The composer card while a turn runs: one queued prompt over the card, a second one typed, and the round button reading Queue](images/ade-redesign-2026-12-12/p4-queue-after-light.png)
+
+Before and after, light and dark: idle
+([before](images/ade-redesign-2026-12-12/p4-idle-before-light.png),
+[after](images/ade-redesign-2026-12-12/p4-idle-after-light.png)), working with a queue
+([before](images/ade-redesign-2026-12-12/p4-queue-before-light.png),
+[after](images/ade-redesign-2026-12-12/p4-queue-after-light.png)), and with the dock up
+([before](images/ade-redesign-2026-12-12/p4-docked-before-light.png),
+[after](images/ade-redesign-2026-12-12/p4-docked-after-light.png)); the `-dark` files beside them. They come from
+`scripts/screenshots/docs11/ade-composer.txt`.
+
+**The card.** On the paper with a hairline ring (`-color-border-default`) and a 12 px radius, the one surface of the ADE
+rounder than 8 px (`AdeCssTest` allows it there alone). The field inside is borderless; while it has the focus the card's
+ring takes the focus colour, so there is one ring (ICON-12). While the decision dock is up (P3) the card's top corners
+go square and the dock's, 12 px, join it. The rules are under `/* ---- P4 composer` at the end of `ade.css`.
+
+**In the card, from the top.** The attached files as chips (`AgentPromptAssist.mentionChips`, quiet pills on the
+frame's tone); the field, whose placeholder is "Ask the agent, or type @ for a file…" (the dock's own placeholder while
+one waits), with Enter, Shift+Enter, `@`, `/` and Esc in its tooltip; then the bar:
+
+| Part | Is |
+|---|---|
+| **+** | An icon button; its menu has Attach files… (the file chooser `AgentPromptAssist.chooseFiles` opened before), Attach image… (the same, images only) and Mention a file (types `@` at the caret, after a space when a word ends there, so the `@` list opens) |
+| Place | `AdePlaceChip`, before the first prompt only (G18) |
+| Agent | A chip that names the agent. Not a picker: a session keeps its agent. Its tooltip says so |
+| Model, mode, effort | `AdeChoiceChip`: pills on the frame's tone, no dropdown-button chrome, a small caret, the menu opening upward. The effort chip says what it is ("Effort: High") and shows only while the agent offers levels (its ACP `thought_level` option) |
+| Context ring | `AdeComposer.ContextRing`, 18 px: an arc filled clockwise by the share in use; the accent, amber (`context-warn`) from 80 %, red (`context-danger`) from 95 %. Its tooltip and accessible text say the share, the tokens and the session's cost. A fixed size: a new share redraws the arc and lays nothing out |
+| The round button | One button in the accent (`AdeComposer.Action`): **Send** (↑) while no turn runs; **Stop** (■) while one runs and nothing is written or attached; **Queue** (↑ with a small stack) once something is. Queue queues, or sends into the turn where the G4 setting says so (then it reads Send). Its words are its text, shown only as its name: its tooltip and accessible text carry them and the key (Enter, or Esc for Stop, TBAR-01). A Stop that waits for the agent to start shows Stopping… and is disabled |
+
+When the bar is short (a side pane, a split view side) the agent's chip goes first; nothing on the bar is cut short.
+
+**No typing cost.** The round button follows the field through one text listener that compares only "is anything
+written" and changes the button when that flips (Stop ↔ Queue); it keeps one size in every state, so a key never lays
+out the bar again (`typingLaysTheBarOutOnlyWhenTheButtonFlips`).
+
+**Over the card.** The queued prompts as compact rows on the frame's tone: the prompt cut to one line (all of it in the
+tooltip), then Send now · Edit · Remove (and Send during turn in a Claude Code session) as quiet text buttons; "Queue
+paused" over them while Stop or a failed turn holds them. The plan limit line (⚠, amber or red) stays over the card.
+
+**Not done here.** The `@` list keeps its look; the start screen's composer (P5) and the IDE panel's composer (D5) take
+this card later. The ring is the composer's own; the header's usage ring (P9) is separate.
 
 ## Reusing the IDE agent cells
 
@@ -266,7 +314,7 @@ These keys are not chords, so the pane may print them as hints (KBD-13).
 - **Diff pane:** K keeps the hunk, U undoes it, Alt+↓ / Alt+↑ move to the next / previous hunk, Enter opens the
   line in the IDE.
 - **Composer:** Enter sends, Shift+Enter adds a new line, Esc stops, ↑ / ↓ walk the prompt history, @ adds
-  context, Ctrl+V pastes attachments. `/model`, `/mode` and `/agent` open those pickers.
+  context, Ctrl+V pastes attachments. The field's tooltip lists them; its placeholder no longer does (P4). `/model`, `/mode` and `/agent` open those pickers.
 - **New session dialog:** Enter starts, Esc cancels, Space flips the worktree switch (KBD-18).
 - **Empty state:** 1–9 open a recent project (WELC-08).
 - **Everywhere:** Ctrl+F opens the find bar over a transcript, terminal or viewer (FIND-01). Ctrl+= / Ctrl+- /

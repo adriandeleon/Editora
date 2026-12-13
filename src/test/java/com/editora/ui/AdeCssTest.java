@@ -116,7 +116,7 @@ class AdeCssTest {
     /**
      * Radii are 8 px; 4 px only for a key cap (the Go to Session digit, a chord chip); pills are 1em. Two surfaces drawn
      * joined (the decision dock on the composer's field, P3) round their outer corners by 8 px and square the ones where
-     * they meet.
+     * they meet. The composer card (P4) is the one 12 px surface, and the dock joined to it follows it.
      */
     @Test
     void radiiAreEightPixels() throws IOException {
@@ -129,6 +129,11 @@ class AdeCssTest {
                     }
                     if (value.matches("[08](\\s+[08]){3}")) {
                         continue; // two surfaces joined (the decision dock on the composer's field): 8 px or square
+                    }
+                    boolean composerCard = r.selector().contains("ade-composer-card")
+                            || r.selector().contains(".ade-composer .ade-dock");
+                    if (composerCard && value.matches("(0|12)(\\s+(0|12)){0,3}")) {
+                        continue; // the composer card (P4) has 12 px, and the dock joined to it squares where they meet
                     }
                     boolean keyCap =
                             r.selector().contains("digit") || r.selector().contains("chord-chip");

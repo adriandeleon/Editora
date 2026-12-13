@@ -59,6 +59,12 @@ class MenuRowCommandCoverageTest {
                     "the decision dock's Allow… rows are the request's other answers (Allow for this session, Always"
                             + " allow in this project, the agent's own options), as the panel card's buttons are: an"
                             + " answer to one request is no command; the chords answer the docked request (P3)"),
+            allow(
+                    "AdeComposer",
+                    3,
+                    "the composer's + menu (P4) acts on the prompt being written: Attach files… and Attach image… open a"
+                            + " file chooser for it, as the IDE panel's Attach button does (no command), and Mention a"
+                            + " file types @ in the field, which the key itself does; the + button is in the Tab order"),
             allow("HttpVariableFixes", 1, "a row per fix names the fix; lsp.codeActions offers the same fixes"),
             allow(
                     "ReviewScopeBar",

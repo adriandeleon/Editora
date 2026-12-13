@@ -69,6 +69,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
     between them. The transcript keeps one line where it was asked ("✓ Allowed `mvn test` once · 14:02"). The chords
     and the sidebar's Needs you work as before, and the IDE's AI Agent panel keeps its cards
     ([docs/ade-ui-design.md](docs/ade-ui-design.md#decision-dock)).
+  - **The composer is one card (redesign P4).** The prompt box, what is attached and a row of chips sit in one rounded
+    card: **+** (Attach files…, Attach image…, Mention a file), the agent, the model and mode chips and the effort chip
+    ("Effort: High"), then a small context ring (amber from 80 %, red from 95 %; the share and tokens in its tooltip)
+    and one round button that is **Send**, **Stop** while a turn runs with the field empty, and **Queue** once you type
+    during a turn. Queued prompts are compact rows over the card. The placeholder is shorter ("Ask the agent, or type @
+    for a file…"); the keys moved to the field's tooltip. The decision dock joins the card
+    ([docs/ade-ui-design.md](docs/ade-ui-design.md#composer)).
   - **Opening it.** `editora --ade [--project DIR]`, or **Window → Open ADE** (Ctrl+Alt+A, ⌘⌥A on macOS, `C-x 5 a` in
     Emacs) in the IDE; the same keys or **Show IDE Window** go back. Settings → Workspace → **Start with** picks what
     a launch opens: the IDE (the default), the ADE or both. The app quits when its last window of either kind closes,

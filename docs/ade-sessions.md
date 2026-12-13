@@ -23,7 +23,7 @@ and `AgentCoordinator` are package-private there.
 | `AdeSessionList` | The sidebar: the IDE's projects with their chats, Needs you, Other folders, a filter, the archived view |
 | `AdeProjects` | Which IDE project a chat belongs to: the longest project root holding its folder, real paths compared |
 | `AdeReadyToMerge` | Which done chats are ready to merge: git asked off the FX thread, once per chat state |
-| `AdeComposer` | The prompt box under the transcript: Send (or queue), Stop, mention chips, the queue's rows, the context meter, the effort, model and mode chips, the agent's name |
+| `AdeComposer` | The prompt box under the transcript, one card (P4): mention chips, the field, a bar with +, the agent, effort, model and mode chips, the context ring and one round Send / Stop / Queue button; the queue's rows over it |
 | `AgentPromptAssist` | What both composers (`AgentPanel`'s and `AdeComposer`) share: the `@` and `/` list, mention chips, attachments (picker, paste, drop), prompt history |
 | `AdeMentions` | The ADE composer's `@` source: a chat folder's Git changes, files and symbols, walked off the FX thread |
 | `AdeNewSessionDialog` | New session: folder, agent, first prompt |
@@ -476,11 +476,11 @@ A shown chat is an `AdeTranscript` (see [ade-transcript.md](ade-transcript.md)) 
 with the composer under it.
 
 - Enter sends. Shift+Enter adds a line. Esc stops a running turn.
-- **The bar under the field** names the agent and holds the context meter, Attach files, the effort, model and mode
-  chips, Stop and Send. Where it is short (a side pane open, a split view side), it gives way in steps
-  (`AdeComposer.Bar`, Windows smoke 2026-12-11, L3). First, Attach files shows its clip alone, named by its tooltip
-  and accessible text. Then the agent's name is hidden; the chat's sidebar row names the agent too. The chips and
-  Send are never cut short, and neither is anything else. Each step comes back once there is room.
+- **The bar inside the card** (P4, [ade-ui-design.md](ade-ui-design.md#composer)) holds + (Attach files…, Attach
+  image…, Mention a file), the place chip before the first prompt, the agent's chip, the model, mode and effort chips,
+  the context ring and the one round button (Send, Stop, Queue). Where it is short (a side pane open, a split view
+  side), the agent's chip is hidden (`AdeComposer.Bar`, Windows smoke 2026-12-11, L3); the chat's sidebar row names
+  the agent too. Nothing else gives way and nothing is cut short; the chip comes back once there is room.
 - **A draft per chat.** What the composer holds belongs to the chat shown: showing another chat (or none) keeps it
   with its chat, and showing that chat again puts it back (`AdeSessions.keepDraft` / `restoreDraft`). A side the split
   view closes keeps its draft the same way. Drafts last for the window's life; they are not stored in the record
@@ -511,7 +511,7 @@ The ADE composer and the IDE's agent panel share their prompt helpers, `AgentPro
   While a folder's first walk runs, the list's last row says "Finding files in {folder}…"; a session with no folder
   says to attach files instead (`AdeMentions.note`, `AgentPromptAssist.setMentionNote`; UI/UX review 2026-12-11, C18).
   Choosing such a note row closes the list and attaches nothing.
-- **Attachments.** **Attach files…** (a file picker; a clip icon from `Icons.attach`, alone on a short bar), a paste of files or of a picture, and a drop on the field add a chip.
+- **Attachments.** **+ → Attach files…** (a file picker) or **Attach image…** (images only), a paste of files or of a picture, and a drop on the field add a chip.
   What a prompt attaches goes as the IDE's does (`AgentCoordinator.readAttachments`, off the FX thread in
   `AdeChatPlace.attachments`): a file or a symbol as a link the agent reads, a picture as an image when the agent
   takes images, the Git changes as text. The prompt's card says what went with it ("Attached: …"). Chips not sent
@@ -774,7 +774,7 @@ the branch is named from the first prompt when it is sent.
 ## Mode and model
 
 The composer carries the chat's **model** and **mode** (the permission mode: Ask, Edit, Plan, Auto for Claude Code;
-whatever an ACP agent advertises) as two chips beside Send (`AdeChoiceChip`, worked out by `AdeAgentChoices`). Each
+whatever an ACP agent advertises) as two chips on the composer card's bar (`AdeChoiceChip`, worked out by `AdeAgentChoices`). Each
 lists the agent's own choices, `AgentSession.models()` / `modes()`, with the one in force ticked; a pick calls
 `setModel` / `setMode`. Nothing is hard-coded but the Claude Code CLI's four modes, offered before it ever ran.
 

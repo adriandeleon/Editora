@@ -18,8 +18,9 @@ import org.jspecify.annotations.Nullable;
 import static com.editora.i18n.Messages.tr;
 
 /**
- * One of the composer's two chips (docs/ade-sessions.md, "Mode and model"): the chat's mode or model, a menu of the
- * agent's choices with the one in force ticked. A mode that skips approval prompts (Auto, bypass) is amber and marked
+ * One of the composer's choice chips (docs/ade-sessions.md, "Mode and model"): the chat's mode, model or effort, a
+ * menu of the agent's choices with the one in force ticked. Drawn as a pill on the card's bar with a small caret, no
+ * dropdown-button chrome (P4, docs/ade-ui-design.md, "Composer"). A mode that skips approval prompts (Auto, bypass) is amber and marked
  * ⚠, in the chip and in its menu, so it does not rest on colour (ACC-05). Disabled, the chip's reason is its tooltip:
  * on this holder, as a disabled control takes no mouse events of its own. Its tooltip names the chords of the chip's
  * commands, read from the keymap in use (TBAR-03), and its menu opens upward, over the composer at the window's foot
@@ -70,7 +71,7 @@ final class AdeChoiceChip extends StackPane {
             return;
         }
         boolean mode = kind == AdeAgentChoices.Kind.MODE;
-        button.setText(shown.risky() ? "⚠ " + shown.name() : shown.name());
+        button.setText(chipText(kind, shown));
         button.getStyleClass().remove("ade-composer-chip-warn");
         if (shown.risky()) {
             button.getStyleClass().add("ade-composer-chip-warn");
@@ -122,6 +123,17 @@ final class AdeChoiceChip extends StackPane {
             held.setText(tip);
             Tooltip.install(this, held);
         }
+    }
+
+    /**
+     * What the chip says: the choice's name, marked ⚠ for a risky mode; the effort chip says what it is ("Effort:
+     * High"), as a bare level would not on the composer's bar (P4). Pure but for the catalog.
+     */
+    static String chipText(AdeAgentChoices.Kind kind, AdeAgentChoices.State shown) {
+        if (kind == AdeAgentChoices.Kind.EFFORT) {
+            return tr("ade.choice.effort.chip", shown.name());
+        }
+        return shown.risky() ? "⚠ " + shown.name() : shown.name();
     }
 
     /** The commands a chip of {@code kind} stands for: Choose Mode and Next Mode, Choose Model; none for effort. */
