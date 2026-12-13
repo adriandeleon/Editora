@@ -160,10 +160,11 @@ per chat and translates between ACP and the CLI's stream-json.
   then the augmented PATH; then `~/.local/bin`, `~/.claude/local`, `~/.npm-global/bin`, `~/.bun/bin`,
   `~/.volta/bin`, Homebrew and `/usr/local/bin`, or `%APPDATA%\npm` and `%LOCALAPPDATA%\Programs\claude` on
   Windows, `.exe`/`.cmd` only); `command` builds the argv (`--permission-prompt-tool stdio`, `--permission-mode`,
-  `--session-id` or `--resume`, `--model`, `--mcp-config <owner-only temp file>`, `AskUserQuestion` disallowed,
+  `--session-id` or `--resume`, `--model`, `--effort` when a level is picked, `--mcp-config <owner-only temp file>`,
   `--append-system-prompt-file <owner-only temp file>` holding `EDITORA_TOOLS_PROMPT` while the `editora` server is
   offered and `agentPreferEditoraTools` is on (a preference for Editora's tools, checked by `McpToolPromptTest`);
-  a `.cmd` through `cmd /c`); `scrub` removes `ANTHROPIC_*`, the Bedrock/Vertex/Foundry switches and the nesting
+  a `.cmd` through `cmd /c`; `AskUserQuestion` is allowed and answered on the question card, see
+  [ade-transcript.md](../ade-transcript.md#questions)); `scrub` removes `ANTHROPIC_*`, the Bedrock/Vertex/Foundry switches and the nesting
   markers (`CLAUDECODE`, `CLAUDE_CODE_ENTRYPOINT`, `CLAUDE_CODE_SSE_PORT`) after `ProcessRunner.applyUserEnv`.
 - `ClaudeStream` (pure) parses the CLI's lines (`system/init`, streamed text and thinking deltas, whole assistant
   messages, tool results, `result`, control requests and responses; everything else `Ignored`) and builds what

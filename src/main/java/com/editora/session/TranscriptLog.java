@@ -14,6 +14,7 @@ import java.util.Locale;
 import java.util.function.UnaryOperator;
 
 import com.editora.agent.AcpJson;
+import com.editora.agent.AcpQuestions;
 import com.editora.agent.DiffPreview;
 import com.fasterxml.jackson.core.JacksonException;
 import com.fasterxml.jackson.databind.JsonNode;
@@ -29,7 +30,7 @@ import org.jspecify.annotations.Nullable;
  *
  * <p>What is kept: prompts, replies, thoughts, tool calls (their state when written; a later state of the same call
  * is another line, and a reader merges them), tool lines, lines, failures, permission requests, plans asked for
- * and how they were answered, turn summaries and rewinds; a prompt and a reply keep when they were shown ({@code "at"}). Not kept: the state (title, agent, model, mode, usage, plan), which the catalog record or the next turn
+ * and how they were answered, the agent's questions and how they were answered, turn summaries and rewinds; a prompt and a reply keep when they were shown ({@code "at"}). Not kept: the state (title, agent, model, mode, usage, plan), which the catalog record or the next turn
  * carries. Every text goes through the writer's redaction first ({@code redact}), so a secret an agent printed is not
  * kept on disk.
  *
@@ -48,7 +49,9 @@ public final class TranscriptLog {
     /**
      * One entry a reader shows for what has no event of its own: a permission request, a turn's changed files
      * ({@code files}), a plan asked for and how it was answered ({@code id} names the plan in the log; ADE UI/UX review
-     * 2026-12-11, C12).
+     * 2026-12-11, C12), the agent's questions ({@code question}: their JSON, {@link AcpQuestions#parse}) and how they
+     * were answered ({@code answered}: the option the card settled with, {@link AcpQuestions#answered} or
+     * {@link AcpQuestions#DECLINE_OPTION}).
      */
     public record Note(String kind, String text, long id, List<TranscriptEvent.FileChange> files) {
         public Note {
@@ -108,6 +111,26 @@ public final class TranscriptLog {
                         .put("stopped", r.stopped());
             case TranscriptEvent.Failure f -> n.put("type", "failure").put("text", redact.apply(f.message()));
             case TranscriptEvent.Permission p
+            when p.request().isQuestion() -> {
+                // The agent's questions: shown again as the question card, answered as it was ({@code answered}).
+                n.put("type", "question")
+                        .put("id", p.id())
+                        .put("title", redact.apply(p.request().title()));
+                n.set("questions", AcpQuestions.toJson(M, redacted(p.request().questions(), redact)));
+            }
+            case TranscriptEvent.PermissionSettled s
+            when AcpQuestions.answersOf(s.optionId()) != null || AcpQuestions.DECLINE_OPTION.equals(s.optionId()) -> {
+                // A question answered: what was picked, or that it was declined. Other settled requests: not kept.
+                n.put("type", "answered").put("id", s.id());
+                java.util.Map<String, String> answers = AcpQuestions.answersOf(s.optionId());
+                if (answers == null) {
+                    n.put("declined", true);
+                } else {
+                    ObjectNode a = n.putObject("answers");
+                    answers.forEach((q, answer) -> a.put(redact.apply(q), redact.apply(answer)));
+                }
+            }
+            case TranscriptEvent.Permission p
             when isPlan(p.request()) -> {
                 // A plan to approve: shown again as its plan card, not "Asked for permission" (C12).
                 AcpJson.ToolCall call =
@@ -166,6 +189,24 @@ public final class TranscriptLog {
             }
         }
         return n.toString();
+    }
+
+    /** {@code questions} with every text through {@code redact}. */
+    private static List<AcpQuestions.Question> redacted(
+            List<AcpQuestions.Question> questions, UnaryOperator<String> redact) {
+        List<AcpQuestions.Question> out = new ArrayList<>();
+        for (AcpQuestions.Question q : questions) {
+            List<AcpQuestions.Option> options = new ArrayList<>();
+            for (AcpQuestions.Option o : q.options()) {
+                options.add(new AcpQuestions.Option(
+                        redact.apply(o.label()),
+                        redact.apply(o.description()),
+                        o.preview() == null ? null : redact.apply(o.preview())));
+            }
+            out.add(new AcpQuestions.Question(
+                    redact.apply(q.header()), redact.apply(q.question()), options, q.multiSelect()));
+        }
+        return out;
     }
 
     private static void writeCall(ObjectNode n, AcpJson.ToolCall call, UnaryOperator<String> redact) {
@@ -257,6 +298,19 @@ public final class TranscriptLog {
                 new TranscriptEvent.AutofixResult(s, n.path("stopped").asBoolean());
             case "failure" -> new TranscriptEvent.Failure(s, null);
             case "permission" -> new Note("permission", s);
+            case "question" ->
+                new Note(
+                        "question", n.path("questions").toString(), n.path("id").asLong(), List.of());
+            case "answered" -> {
+                java.util.Map<String, String> answers = new java.util.LinkedHashMap<>();
+                for (java.util.Map.Entry<String, JsonNode> e : n.path("answers").properties()) {
+                    answers.put(e.getKey(), e.getValue().asText(""));
+                }
+                String option = n.path("declined").asBoolean(false) || answers.isEmpty()
+                        ? AcpQuestions.DECLINE_OPTION
+                        : AcpQuestions.answered(answers);
+                yield new Note("answered", option, n.path("id").asLong(), List.of());
+            }
             case "summary" ->
                 new Note("summary", Integer.toString(n.path("files").asInt()));
             case "files" -> new Note("files", fileNames(n.path("files")), 0, fileChanges(n.path("files")));

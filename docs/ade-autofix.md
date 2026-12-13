@@ -271,7 +271,8 @@ every Auto-fix turn is marked and reviewable.
 **What Editora enforces, not only asks for:**
 
 - **Deny rules for the Claude Code CLI.** While Auto-fix is on for a chat, its agent starts with extra
-  `--disallowed-tools` patterns (`ClaudeCli.command`):
+  `--disallowed-tools` patterns (`ClaudeCli.command`; the option is passed only for them, since `AskUserQuestion`
+  is no longer banned, G2):
   - `Bash(git push --force:*)`, `Bash(git push -f:*)` and `Bash(git push --force-with-lease:*)`;
   - `Bash(git rebase:*)`;
   - `Bash(gh pr merge:*)` and `Bash(glab mr merge:*)`;

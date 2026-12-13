@@ -563,6 +563,17 @@ public final class ClaudeStream {
         return r;
     }
 
+    /**
+     * {@code AskUserQuestion}'s {@code input} with the user's {@code answers} added ({@code answers}: question text to
+     * answer), as Claude Code takes them back in {@code updatedInput}.
+     */
+    public static ObjectNode withAnswers(ObjectMapper m, JsonNode input, Map<String, String> answers) {
+        ObjectNode out = input.isObject() ? ((ObjectNode) input).deepCopy() : m.createObjectNode();
+        ObjectNode a = out.putObject("answers");
+        answers.forEach(a::put);
+        return out;
+    }
+
     /** {@code can_use_tool} refused, with what the model is told. {@code interrupt} also ends the turn. */
     public static ObjectNode deny(ObjectMapper m, String message, boolean interrupt) {
         return m.createObjectNode()

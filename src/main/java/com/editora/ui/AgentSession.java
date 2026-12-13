@@ -1808,6 +1808,12 @@ final class AgentSession implements AcpClient.Host {
         CompletableFuture<String> f = new CompletableFuture<>();
         Platform.runLater(() -> {
             drainInbox(); // the request is asked after the text that led up to it
+            if (request.isQuestion()) {
+                // The agent's questions (docs/ade-transcript.md, "Questions"): only the user answers them, whatever
+                // rule or mode is kept, so no grant applies. The chat waits on you meanwhile, as for a permission.
+                askOnCard(request, f::complete);
+                return;
+            }
             Path folder = sessionFolder;
             Path project = sessionProject;
             AgentPermissionGrants.Asked asked = AgentPermissionGrants.ask(

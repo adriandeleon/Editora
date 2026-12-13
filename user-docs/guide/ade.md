@@ -738,6 +738,11 @@ itself (after you approve a plan, say).
 - A mode that skips approval prompts (Auto, bypass) shows amber with ⚠: the
   agent acts without asking you.
 - When the agent offers a reasoning level, a third chip, **effort**, picks it.
+  For Claude Code it lists the levels the session's model supports (**Low**,
+  **Medium**, **High**, **Extra high**, **Max**), after **Default**, Claude
+  Code's own level for the model. A pick takes effect from the agent's next
+  request, and the session keeps it: when you reopen it, Claude Code starts in
+  the same level.
 - A mode or model the agent uses but does not list is shown as the agent's own.
 - Each session keeps its own mode and model, in both sides of the split view,
   and after you quit and start Editora again.
@@ -930,6 +935,30 @@ answered in one window shows as answered in the other.
 
 To take an "Always" answer back, open **Settings → AI Agent → Always-allowed
 requests** (from an IDE window) and **Remove** it; the agent asks again.
+
+### Questions from the agent
+
+Claude Code sometimes asks you to choose before it goes on: which approach to
+take, which files to cover. Its questions come as a card in the transcript (and
+in the IDE's AI Agent panel), and the session waits on you just as it does for
+a permission: **!** in the sidebar, **Needs you**, a notification, **Go to Next
+Waiting** and **↓ Waiting on you** all count it.
+
+The card holds one to four questions, each under a short header. Pick one
+answer, or as many as you like where the card says **Pick any number**; or
+pick **Other** and type your own. When the agent sent a preview with its
+options, the preview of the option you are on shows under them.
+
+- ↑ and ↓ move from option to option, Space picks or ticks the one you are on,
+  and Enter picks it and goes on to the next question, or answers once every
+  question has an answer. **Answer** does the same with the mouse.
+- Esc, **Decline** or **Agent: Reject** tells the agent you will not answer;
+  it goes on without the answers. **Agent: Allow** never answers a question.
+- `Alt+↑` and `Alt+↓` in the transcript reach the card and put you on its
+  first option.
+
+An answered card folds to one line with what you chose, *✓ Color: Blue ·
+Tests: Unit, FX*. A closed session shows it the same way.
 
 ## Side panes
 
