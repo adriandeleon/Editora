@@ -808,7 +808,34 @@ so its palette is unchanged, and `palette.show` still opens the palette on the c
 
 ## New session
 
-**New Session** (`agent.newSession`, the IDE's chord) asks for:
+**The start screen** (P5 of [ade-redesign-proposals-2026-12-12.md](ade-redesign-proposals-2026-12-12.md); drawn in
+[ade-ui-design.md](ade-ui-design.md), "Start screen"). The middle column with no session open is a composer
+(`AdeStartScreen`): "What should the agent do?", a large field, and a bar of chips under it: the **project** (the
+window's project, the open IDE projects and recent session folders, then Other folder…), the **base branch**
+("from main", shown while a worktree is on), the **worktree** toggle (New worktree / In the folder, shown for a folder
+of a Git repository) and the **agent** (every agent, the ones not found on this computer marked). The **model** and
+**mode** chips show once the agent offers any (`AdeAgentChoices.offer`). The chips' state is
+`AdeNewSessionDialog.StartModel`: the dialog's folder check (`checkSoon`), the remembered worktree choice and base per
+folder, and the branches read off the FX thread. Enter (Shift+Enter adds a line) or the round Send makes the same
+`Request` the dialog's Start makes (`AdeNewSessionDialog.requestFor`, shared by both) and starts it through
+`AdeSessions.start`, so the AI-off check, the trust prompt, the worktree cap and the errors are the dialog's; the
+keyboard then lands in the new session's composer (V1). Send is disabled while the field is blank, while the folder is
+gone (said under the card) and while AI is off.
+
+**New Session** (`agent.newSession`, Ctrl+Shift+N in CUA, the sidebar's +, a heading's +, a recent project) shows the
+start screen and puts the keyboard in its field, on the folder it was asked for. Over an open session it covers that
+session's transcript, header and composer, with a link back to it; Esc or the link goes back and the keyboard returns
+to the session's composer. The session stays open (and running) behind it. Each side of the split view has its own
+screen, so a draft survives a rebuild.
+
+Under the card: **Needs you** (the sessions waiting on you) and **Recent sessions** (the others, newest first), up to
+five each, as cards with the title, project, state and age; a click opens the session. **Start from an issue…** (a
+folder of a Git repository) lists the forge's open issues, asked only on the press (`AdePrHost.openIssues`); a pick puts
+"Work on issue #N: title" and its URL above what was typed, names the branch `issue-N-<title>` and turns the worktree
+on. Pull requests and TODOs are not offered yet.
+
+**More options…** under the card, and **New Session with All Options…** (`ade.newSessionDialog`, no chord, in the
+palette), open the dialog, carrying the draft, project and agent. The dialog asks for:
 
 - a folder: the window's project, the open IDE projects and recent chat folders are offered, and Browse picks
   another;
@@ -912,23 +939,24 @@ The three are the Session menu's **Agent** submenu, and the two with chords are 
 ## First launch
 
 A launch that opens only the ADE never shows the IDE's Welcome page, which asks once which keymap to use. Until a
-keymap is chosen (`keymapChosen`), the ADE's empty state asks the same question: one button per keymap and a link
+keymap is chosen (`keymapChosen`), the ADE's start screen asks the same question: one button per keymap and a link
 that keeps the active one. The answer is the app's keymap, in every window, and the question does not come back.
 Vim mode is the editor's, so only the Welcome page offers it.
 
 **The first-run screen** (G18; [ade-ui-design.md](ade-ui-design.md), the Empty artboard). While the catalog, once
-listed, holds no session at all (archived ones count), the empty state lists the IDE's recent projects under New
-session (`AdeRecentProjects`): up to eight, ordered as the Welcome page orders them (`WelcomeText.recentProjects`: by
+listed, holds no session at all (archived ones count), the start screen lists the IDE's recent projects under its
+card (`AdeRecentProjects`): up to eight, ordered as the Welcome page orders them (`WelcomeText.recentProjects`: by
 the projects' most recently opened files, then the rest), a project whose folder is gone left out, each a button with
 its digit, its name, and its folder (home as `~`) and branch; then **Other folder…** (a folder chooser). Picking one
-opens New session on it with the keys in First prompt (`AdeSessions.newSessionAt`), as a project heading's **+** does;
+chooses it on the start screen with the keys in its field (`AdeSessions.newSessionAt`), as a project heading's **+** does;
 a folder that is no project is offered as a plain folder. The folders are checked and the branches read
 (`git symbolic-ref`, only for a folder in a Git repository) off the FX thread, once per showing. Tab reaches every row;
 while the keys are in the list, the digits 1–9 typed with no modifier press the numbered rows (WELC-08); each row's
-accessible text names its project, folder and branch. The rest of the empty state stays as it was: the AI-is-off card
-over New session while AI is off (ADE full review, U1), the agents found, the keymap question. The list comes when the
+accessible text names its project, folder and branch. The rest stays as it was: the AI-is-off card while AI is off
+(ADE full review, U1; Send waits for it), the agents found, the keymap question. The list comes when the
 first listing finds the catalog empty and goes once a session exists (`AdeSessions.listed`). The empty state does not
-take the focus, so a key typed in the sidebar's filter or elsewhere is never taken by the list.
+take the focus, so a key typed in the sidebar's filter or elsewhere is never taken by the list. The start screen
+shown over a session lists no recent projects.
 
 ## A chat with no IDE window
 
@@ -1074,7 +1102,8 @@ Cherry-pick, Push, both Hand offs, Open in IDE), **Pull Request** (Open PR, Fix 
 
 | Command | Default keys |
 | --- | --- |
-| `agent.newSession` | The IDE's New Session chord |
+| `agent.newSession` | The IDE's New Session chord (Ctrl+Shift+N in CUA): the start screen |
+| `ade.newSessionDialog` | None; the start screen's More options… |
 | `agent.focusChat`, `agent.previousChat`, `agent.nextChat`, `agent.stop` | The IDE's chords |
 | `agent.toggleChats` | Toggles the sidebar |
 | `ade.openSession`, `ade.renameSession` | Enter, F2 in the list |
@@ -1130,6 +1159,12 @@ row of the list's right-click menu is tagged with the command that does the same
 
 ## Tests
 
+- `AdeStartScreenFxTest`, with the fake ACP agent: the start screen in the middle column with no session; Enter starts
+  a session with the chosen project, base, worktree and agent, the keyboard then in its composer; the start screen and
+  the dialog make the same request; a gone folder is said and starts nothing; New Session's chord over an open session
+  shows the screen and Esc goes back to the composer; the Needs you and Recent cards open their sessions; the first
+  run's cards stay, AI off holding Send; More options… and its command open the dialog; Start from an issue fills the
+  field and names the branch.
 - `AdeModePickerFxTest`, with the fake ACP agent: the chips list the agent's own modes and models and follow a pick,
   the agent's own switch and a config update; each chat and each side of the split view shows its own; a chip with
   nothing to pick is disabled with its reason; a pick for an agent released while idle applies as it resumes, before

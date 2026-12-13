@@ -8,8 +8,8 @@ import javafx.scene.Node;
 import javafx.scene.Parent;
 import javafx.scene.Scene;
 import javafx.scene.control.Button;
-import javafx.scene.control.Label;
 import javafx.scene.control.Labeled;
+import javafx.scene.control.TextArea;
 import javafx.scene.layout.BorderStroke;
 import javafx.scene.layout.Region;
 import javafx.scene.paint.Color;
@@ -203,25 +203,37 @@ class AdeVisualSystemFxTest {
         });
     }
 
+    /**
+     * The middle column with no session has one main action (P1's empty state; P5 made it the start screen): the
+     * composer card's round Send, in the accent, and no other accent button while AI is on.
+     */
     @Test
-    void theEmptyStateHasOneActionWithItsChordAsAKeyChip() throws Exception {
+    void theStartScreenHasOneMainAction() throws Exception {
         AdeController ade = openAde();
         FxTestSupport.runOnFx(() -> {
             Scene scene = ade.stage().getScene();
-            Region empty = region(scene, ".ade-center .ade-empty");
+            Region start = region(scene, ".ade-center .ade-start");
             List<Button> accents = new ArrayList<>();
-            for (Node n : empty.lookupAll(".button")) {
+            for (Node n : start.lookupAll(".button")) {
                 if (n instanceof Button b && b.getStyleClass().contains("accent") && b.isVisible()) {
                     accents.add(b);
                 }
             }
-            assertEquals(1, accents.size(), "one main action (New session, or Turn on AI while AI is off): " + accents);
-            Button add = (Button) empty.lookup(".ade-new-session");
-            assertNotNull(add);
-            Label chip = (Label) empty.lookup(".ade-chord-chip");
-            assertNotNull(chip, "New session's chord beside it, as a key chip");
-            assertFalse(chip.getText().isBlank());
-            assertTrue(add.getAccessibleText().contains(chip.getText()), "the button's name says it");
+            Button send = (Button) start.lookup(".ade-start-send");
+            assertNotNull(send, "the composer card's round Send");
+            assertTrue(send.getStyleClass().contains("ade-composer-send"), "drawn as P4's Send");
+            assertEquals(tr("ade.start.send"), send.getAccessibleText());
+            TextArea field = (TextArea) start.lookup(".ade-start-input");
+            field.setText("Fix the cart");
+            if (start.lookup(".ade-ai-card") != null) {
+                // AI off: Turn on AI is the one main action, and Send waits for it.
+                assertEquals(1, accents.size(), "Turn on AI alone: " + accents);
+                assertTrue(accents.getFirst().getStyleClass().contains("ade-ai-turn-on"));
+                assertTrue(send.isDisabled());
+            } else {
+                assertEquals(List.of(), accents, "no accent button beside the composer's Send: " + accents);
+                assertFalse(send.isDisabled());
+            }
         });
     }
 }
