@@ -326,6 +326,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
     folder. The Session menu's **Mode and Model** submenu is now **Agent**
     ([docs/ade-sessions.md](docs/ade-sessions.md#tools-and-mcp-servers)). The new strings in the ten other languages
     are machine-made and wait for a native speaker's review.
+  - **Setup (ADE vs Claude Code Desktop, G14 and G18).** Two new ADE settings: **Branch prefix of a new session's
+    worktree** (`agent/` by default; any Git branch prefix, or none; only new worktrees take it, as each session finds
+    its worktree and branch through its own record) and **Archive a session when its pull request merges** (on, as
+    before). A session started with no first prompt chooses where it runs in its composer: a chip says **Project
+    folder** or **New worktree from main**, with the project's branches to cut it from; the worktree is made and named
+    when the first prompt is sent (**Session: Where the Session Runs…** opens the chip from the keyboard). With no
+    session at all, the ADE's empty state lists your recent IDE projects with their folder and branch, numbered 1–8,
+    and **Other folder…**, to start a session in ([docs/ade-worktrees.md](docs/ade-worktrees.md#the-branch-prefix)).
+    The new strings in the ten other languages are machine-made and wait for a native speaker's review.
 - **The agent panel colours code.** In the IDE's AI Agent panel, the lines a Write, Edit or patch card shows are
   coloured by the file's language, and so is a reply's fenced code block, also while it streams, in the editor
   theme's colours ([docs/ade-transcript.md](docs/ade-transcript.md#syntax-colours)).

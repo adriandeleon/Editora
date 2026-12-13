@@ -660,7 +660,8 @@ final class SettingCommands {
     }
 
     /**
-     * The ADE window's sessions: when each kind of notice is posted, auto-advance and keep-awake (docs/ade-sessions.md).
+     * The ADE window's sessions: when each kind of notice is posted, auto-advance, keep-awake, the branch prefix of a
+     * new worktree and archive on merge (docs/ade-sessions.md).
      * The ADE's own palette changes them too ({@code ade.changeSetting} in AdeSwitches; ADE UI/UX review, W4).
      */
     static List<Item> ade() {
@@ -726,7 +727,24 @@ final class SettingCommands {
                         Settings.ADE_ENTER_CHOICES,
                         "settings.adeEnterDuringTurn.",
                         Settings::getAdeEnterDuringTurn,
-                        Settings::setAdeEnterDuringTurn));
+                        Settings::setAdeEnterDuringTurn),
+                text(
+                        key("settings.adeBranchPrefix"),
+                        Settings::getAdeBranchPrefix,
+                        Settings::setAdeBranchPrefix,
+                        SettingCommands::branchPrefixProblem),
+                flag("settings.adeArchiveOnMerge", Settings::isAdeArchiveOnMerge, Settings::setAdeArchiveOnMerge));
+    }
+
+    /**
+     * Why {@code typed} cannot be the branch prefix of a new ADE session's worktree, or null when it can: a Git ref
+     * prefix, an empty one included (G14). Pure but for the catalog.
+     */
+    static @Nullable String branchPrefixProblem(String typed) {
+        String prefix = typed == null ? "" : typed.strip();
+        return com.editora.git.GitRefNames.prefixProblem(prefix) == null
+                ? null
+                : tr("settings.adeBranchPrefix.invalid", prefix);
     }
 
     private static List<Item> collab() {

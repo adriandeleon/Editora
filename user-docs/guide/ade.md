@@ -120,6 +120,17 @@ The ADE remembers its size, place, column widths and the side pane you left
 open. The first time, the side pane is closed until a session shows, as there
 is nothing in it yet; the first session you open opens it.
 
+### The first run
+
+While the ADE has no session at all, its middle column lists your **recent
+projects**: up to eight IDE projects, the one you used most recently first,
+each with its folder and the branch it has checked out. Pick one to start a
+session in it (the New session dialog opens on that project, the keys in
+**First prompt**), or **Other folder…** for any other folder. Tab reaches each
+row, and while the keys are in the list, `1` to `9` press the numbered rows.
+A screen reader reads each row as its project, folder and branch. The list goes
+once you have a session; **New session** is always there.
+
 ## The window
 
 ![The ADE window: the Sessions sidebar lists five sessions under Editora and web, one working, one waiting on you and three done; the transcript shows a turn at work, with tool rows, the agent's reply and the task list pinned above the composer; the Plan pane on the right shows the same four tasks, two done](/screenshots/docs/ade-window.png "Five sessions in two projects. The open one is working in its own worktree, with its plan beside it.")
@@ -592,7 +603,9 @@ In the New session dialog:
 
 - **Own worktree** is the switch. A project's first session has it on; after
   that it starts as the project's last session left it.
-- **Branch name** follows a fixed `agent/` prefix. Leave it empty and the
+- **Branch name** follows the branch prefix, `agent/` unless you change it
+  (**Settings → AI Agent → ADE sessions → Branch prefix of a new session’s
+  worktree**; any Git branch prefix, or none). Leave it empty and the
   branch is named from the first prompt (`agent/fix-login`, then
   `agent/fix-login-2` if that is taken): its first words up to about 30
   letters, without a short word such as "the" or "in" at the end, and without
@@ -622,6 +635,27 @@ says why, in red, and nothing starts until you choose **Start without a
 worktree**, which starts the same session in the project folder.
 
 Turn **Own worktree** off to have the agent work in the project folder itself.
+
+A new branch prefix applies to new worktrees only. A session finds its own
+worktree and branch through its record, so the ones it has keep working
+whatever the prefix is now.
+
+### Where a new session runs, in the composer
+
+When you start a session with no first prompt (and no branch name typed),
+where it runs stays open until you send one. A chip at the left of the composer's row says **Project folder**
+or **New worktree from main**; its menu offers the two, then the project's
+branches to cut the worktree from, the one checked out first. It starts as the
+New session dialog left it. When you send the first prompt, a new worktree is
+made then and named from that prompt; the session moves into it and the prompt
+goes. If the worktree cannot be made, the prompt comes back to the composer and
+the status bar offers **Start without a worktree**. The choice is remembered
+per project, as the dialog's is.
+
+The chip shows only before the first prompt, and only for a project in a Git
+repository; after that, [Hand off](#handing-off) moves a session.
+**Session: Where the Session Runs…** (in the Session menu under Branch) opens
+the chip's menu from the keyboard.
 
 ### Removing a worktree
 
@@ -1417,7 +1451,9 @@ while the ADE window has the focus and the session is shown, less and less often
 the longer nothing changes.
 
 When the pull request is merged, the session is archived, with Undo in the message
-line. Its worktree stays until you remove it.
+line. Its worktree stays until you remove it. To keep merged sessions in the
+list, turn off **Settings → AI Agent → ADE sessions → Archive a session when its
+pull request merges**; the message line then only says that it merged.
 
 #### Auto-fix
 
@@ -1652,7 +1688,8 @@ The ADE is for running and reviewing agents. For these, use an IDE window
 - **Settings**, including keymaps and the always-allowed requests. **View →
   Settings…** opens an IDE window's Settings on **AI Agent → ADE sessions**.
   With no IDE window open, it offers the ADE's own settings at once (**ADE:
-  Change Setting…**: its notifications, auto-advance and keep-awake), with a
+  Change Setting…**: its notifications, auto-advance, keep-awake, the branch
+  prefix of a new worktree and archiving on merge), with a
   link that opens an IDE window on the whole of Settings. A few others are in
   the ADE's Command Palette too, under the IDE's names, so they work with no IDE
   window open: **View: Toggle MCP Server** (Editora's tools for the
@@ -1682,10 +1719,7 @@ the session's folder.
 
 The ADE is alpha. These are coming:
 
-- branch hunks kept between sessions;
-- choosing between the project folder and a new worktree in the composer
-  itself, and a branch list for the base;
-- the design's first-run screen, with your recent projects to pick from.
+- branch hunks kept between sessions.
 
 ## Troubleshooting
 

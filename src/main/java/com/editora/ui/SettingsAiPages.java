@@ -489,6 +489,24 @@ final class SettingsAiPages {
                 Settings::getAdeEnterDuringTurn,
                 Settings::setAdeEnterDuringTurn,
                 adeKeys + "enter send queue steer during turn running claude code interrupt correct");
+        // A new session's worktree branch: agent/ by default, any Git ref prefix, none too (G14).
+        w.textRow(
+                ade,
+                Category.AGENT,
+                "adeBranchPrefix",
+                tr("settings.adeBranchPrefix.prompt"),
+                Settings::getAdeBranchPrefix,
+                Settings::setAdeBranchPrefix,
+                SettingCommands::branchPrefixProblem,
+                "ade agentic sessions worktree branch prefix name agent git");
+        w.switchRow(
+                ade,
+                Category.AGENT,
+                "adeArchiveOnMerge",
+                true,
+                Settings::isAdeArchiveOnMerge,
+                Settings::setAdeArchiveOnMerge,
+                "ade agentic sessions archive auto pull request merge merged pr");
         this.adeCard = ade.box();
         // Auto-fix (docs/ade-autofix.md): what wakes a watched chat, its caps, and its notices.
         Card fix = w.card(p, tr("settings.agent.autofix.title"));

@@ -323,6 +323,15 @@ final class AgentCoordinator implements AcpClient.Host {
         }
 
         /**
+         * The worktree folders of the ADE's sessions, as the session catalog records them, normalized: a session's
+         * worktree on any branch prefix counts as an agent worktree here (G14). {@code found} gets them on the FX
+         * thread; none by default.
+         */
+        default void sessionWorktrees(java.util.function.Consumer<java.util.Set<Path>> found) {
+            found.accept(java.util.Set.of());
+        }
+
+        /**
          * Brings forward the place that already runs chat {@code sessionId} live, another window or the ADE, and
          * returns true; false when nothing else runs it. FX thread.
          */
@@ -1160,7 +1169,10 @@ final class AgentCoordinator implements AcpClient.Host {
 
     // --- the Chats column ---------------------------------------------------------------------------------
 
-    /** This repository's agent worktrees ({@code agent/…} branches) by folder, as last listed. FX thread. */
+    /**
+     * This repository's agent worktrees by folder, as last listed: the IDE's worktree chats ({@code agent/…} branches)
+     * and the ADE's sessions' (by the catalog's records, any prefix). FX thread.
+     */
     private Map<Path, com.editora.git.GitWorktrees.Worktree> agentTrees = Map.of();
 
     /** Re-shows the Chats column when an agent in any window starts or stops working (held: see AgentActivity). */
@@ -1174,23 +1186,39 @@ final class AgentCoordinator implements AcpClient.Host {
             refreshChats();
             return;
         }
-        ops.worktrees(root, trees -> {
-            agentTrees = agentWorktrees(trees);
-            refreshChats();
-        });
+        ops.worktrees(
+                root,
+                trees -> ops.sessionWorktrees(sessions -> {
+                    agentTrees = agentWorktrees(trees, sessions);
+                    refreshChats();
+                }));
     }
 
     /** The linked work trees on an {@code agent/…} branch, by their folder. Pure. */
     static Map<Path, com.editora.git.GitWorktrees.Worktree> agentWorktrees(
             List<com.editora.git.GitWorktrees.Worktree> trees) {
+        return agentWorktrees(trees, java.util.Set.of());
+    }
+
+    /**
+     * The linked work trees that are agent worktrees, by their folder: an IDE worktree chat's (an {@code agent/…}
+     * branch), or an ADE session's, found by the folder its record names ({@code sessions}, normalized), whatever
+     * branch prefix made it (G14). Pure.
+     */
+    static Map<Path, com.editora.git.GitWorktrees.Worktree> agentWorktrees(
+            List<com.editora.git.GitWorktrees.Worktree> trees, java.util.Set<Path> sessions) {
         Map<Path, com.editora.git.GitWorktrees.Worktree> out = new java.util.LinkedHashMap<>();
         for (com.editora.git.GitWorktrees.Worktree t : trees) {
-            if (!t.main() && AgentWorktrees.isAgentBranch(t.branch())) {
-                try {
-                    out.put(Path.of(t.path()).toAbsolutePath().normalize(), t);
-                } catch (RuntimeException notAPath) {
-                    // left out
+            if (t.main()) {
+                continue;
+            }
+            try {
+                Path at = Path.of(t.path()).toAbsolutePath().normalize();
+                if (AgentWorktrees.isAgentBranch(t.branch()) || sessions.contains(at)) {
+                    out.put(at, t);
                 }
+            } catch (RuntimeException notAPath) {
+                // left out
             }
         }
         return out;

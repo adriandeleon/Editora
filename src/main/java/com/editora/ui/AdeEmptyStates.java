@@ -65,6 +65,21 @@ final class AdeEmptyStates {
             @Nullable Region keymapCard,
             @Nullable Region aiCard,
             @Nullable Region agents) {
+        return empty(chord, newSession, keymapCard, aiCard, agents, null);
+    }
+
+    /**
+     * As {@link #empty(String, Runnable, Region, Region, Region)}, with {@code recent}, the first-run screen's recent
+     * projects (G18, {@link AdeRecentProjects}), under New session and over the agents found: shown only while the ADE
+     * has no session at all.
+     */
+    static VBox empty(
+            @Nullable String chord,
+            Runnable newSession,
+            @Nullable Region keymapCard,
+            @Nullable Region aiCard,
+            @Nullable Region agents,
+            @Nullable Region recent) {
         Label heading = new Label(tr("ade.empty.title"));
         heading.getStyleClass().add("ade-empty-title");
         Label body = new Label(tr("ade.empty.body"));
@@ -96,6 +111,9 @@ final class AdeEmptyStates {
             box.getChildren().add(aiCard); // a chat cannot run until AI is on: say so before New session (U1)
         }
         box.getChildren().addAll(add, hint);
+        if (recent != null) {
+            box.getChildren().add(recent); // the first run: a recent project to start in (G18)
+        }
         if (agents != null) {
             box.getChildren().add(agents);
         }

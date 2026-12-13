@@ -186,6 +186,15 @@ final class AdeWorktreeSnapshots {
      * staged staged again. The ref is deleted once the worktree is back. A failure half-way takes back what it made.
      */
     static Restored restore(AdeWorktrees.Git git, SessionRecord record) {
+        return restore(git, record, AgentWorktrees.BRANCH_PREFIX);
+    }
+
+    /**
+     * {@link #restore(AdeWorktrees.Git, SessionRecord)}, with the branch prefix in force ({@code prefix}): with no
+     * folder in the snapshot, the worktree's folder is named for its branch after that prefix
+     * ({@link AgentWorktrees#nameOf}).
+     */
+    static Restored restore(AdeWorktrees.Git git, SessionRecord record, String prefix) {
         String ref = record.worktreeSnapshot();
         if (ref == null || !ref.startsWith(PREFIX) || !GitSafety.isSafeRevision(ref)) {
             return Restored.failed(Problem.NO_SNAPSHOT, tr("ade.worktree.restore.noSnapshot"));
@@ -211,14 +220,12 @@ final class AdeWorktreeSnapshots {
             base = record.baseBranch();
         }
         String folderText = field(message, "folder");
-        if (branch.isEmpty() || !AgentWorktrees.isAgentBranch(branch) || !GitSafety.isSafeRevision(branch)) {
+        if (!sessionBranch(branch, record) || !GitSafety.isSafeRevision(branch)) {
             return Restored.failed(Problem.NO_SNAPSHOT, tr("ade.worktree.restore.noSnapshot"));
         }
         Path folder = folderText.isEmpty()
                 ? AgentWorktrees.placeNamed(
-                                repo,
-                                AgentWorktrees.typed(branch.substring(AgentWorktrees.BRANCH_PREFIX.length())),
-                                p -> false)
+                                repo, AgentWorktrees.typed(AgentWorktrees.nameOf(branch, prefix)), p -> false)
                         .folder()
                 : Path.of(folderText);
         if (Files.exists(folder)) {
@@ -268,8 +275,16 @@ final class AdeWorktreeSnapshots {
      * worktree add} of the branch in the folder its name gives. The branch must still be there. Blocking.
      */
     static Restored remake(AdeWorktrees.Git git, SessionRecord record) {
+        return remake(git, record, AgentWorktrees.BRANCH_PREFIX);
+    }
+
+    /**
+     * {@link #remake(AdeWorktrees.Git, SessionRecord)}, the folder named for the branch after {@code prefix}, the one
+     * in force ({@link AgentWorktrees#nameOf}).
+     */
+    static Restored remake(AdeWorktrees.Git git, SessionRecord record, String prefix) {
         String branch = record.branch() == null ? "" : record.branch();
-        if (branch.isEmpty() || !AgentWorktrees.isAgentBranch(branch) || !GitSafety.isSafeRevision(branch)) {
+        if (!sessionBranch(branch, record) || !GitSafety.isSafeRevision(branch)) {
             return Restored.failed(Problem.NO_BRANCH, tr("ade.worktree.remake.noBranch"));
         }
         Path project = Path.of(record.projectFolder());
@@ -282,7 +297,7 @@ final class AdeWorktreeSnapshots {
             return Restored.failed(Problem.NO_BRANCH, tr("ade.worktree.remake.branchGone", branch));
         }
         Path folder = AgentWorktrees.placeNamed(
-                        repo, AgentWorktrees.typed(branch.substring(AgentWorktrees.BRANCH_PREFIX.length())), p -> false)
+                        repo, AgentWorktrees.typed(AgentWorktrees.nameOf(branch, prefix)), p -> false)
                 .folder();
         if (Files.exists(folder)) {
             return Restored.failed(Problem.FOLDER_TAKEN, tr("ade.worktree.restore.folderTaken", folder.toString()));
@@ -294,6 +309,22 @@ final class AdeWorktreeSnapshots {
         }
         String base = record.baseBranch() == null ? "" : record.baseBranch();
         return new Restored(chatFolder(repo, project, folder), branch, base, null, "");
+    }
+
+    /**
+     * Whether {@code branch} is session {@code record}'s own: the branch its record names (made with whatever prefix
+     * was in force then, G14), and never its base. Found by the record, not by a prefix the user may have changed
+     * since. Pure.
+     */
+    static boolean sessionBranch(String branch, SessionRecord record) {
+        if (branch.isBlank()) {
+            return false;
+        }
+        String recorded = record.branch();
+        if (recorded != null && !recorded.isBlank() && !recorded.equals(branch)) {
+            return false;
+        }
+        return !branch.equals(record.baseBranch());
     }
 
     /** The chat's folder in the worktree at {@code folder}: the project's own subfolder of {@code repo}, if any. */

@@ -41,6 +41,16 @@ final class AdeChat {
     /** Whether the turn running now is Auto-fix's: its end does not wake a parent (D13). */
     boolean autofixTurn;
 
+    /**
+     * Where the chat will run, chosen in the composer until its first prompt (G18): the project folder or a new
+     * worktree, which the first prompt makes and names. Null once the first prompt went, or for a chat that started
+     * with one.
+     */
+    AdePlaceChip.@Nullable Choice runsIn;
+
+    /** Whether the worktree its first prompt asked for is being made: another prompt waits in the composer. */
+    boolean placing;
+
     AdeChat(String id, AgentSession session, AdeChatPlace place) {
         this.id = id;
         this.session = session;

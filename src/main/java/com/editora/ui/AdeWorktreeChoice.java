@@ -28,10 +28,23 @@ import static com.editora.i18n.Messages.tr;
  */
 final class AdeWorktreeChoice {
 
-    /** What a project's sessions chose last: a worktree or not, and the base it was cut from (null: current). */
-    record Remembered(boolean worktree, @Nullable String base) {
+    /**
+     * What a project's sessions chose last: a worktree or not, and the base it was cut from (null: current); with the
+     * branch prefix a new worktree gets now (the ADE's setting, G14), which the row shows before the name.
+     */
+    record Remembered(boolean worktree, @Nullable String base, String prefix) {
         /** A project with no session yet: a worktree, from the current branch. */
         static final Remembered DEFAULT = new Remembered(true, null);
+
+        /** On the default prefix, {@code agent/}. */
+        Remembered(boolean worktree, @Nullable String base) {
+            this(worktree, base, AgentWorktrees.BRANCH_PREFIX);
+        }
+
+        /** The same, on the branch prefix {@code next}. */
+        Remembered withPrefix(String next) {
+            return new Remembered(worktree, base, next);
+        }
     }
 
     /**
@@ -48,7 +61,7 @@ final class AdeWorktreeChoice {
     /** The switch: on for a worktree of its own. */
     final SettingSwitch worktree = new SettingSwitch();
 
-    /** The branch name after {@code agent/}; blank: named from the first prompt. */
+    /** The branch name after the prefix ({@code agent/}); blank: named from the first prompt. */
     final TextField branch = new TextField();
 
     /**
@@ -69,6 +82,11 @@ final class AdeWorktreeChoice {
     final Label hint = new Label();
 
     private final Function<Path, Remembered> remembered;
+    /** The label before the name: the branch prefix a new worktree gets. */
+    private final Label prefix = new Label(AgentWorktrees.BRANCH_PREFIX);
+    /** The branch prefix in force, as {@link #remembered} last said it. */
+    private String prefixText = AgentWorktrees.BRANCH_PREFIX;
+
     private @Nullable Path folder;
     /** The first prompt, as typed so far: what an empty name is made from. */
     private String task = "";
@@ -98,7 +116,8 @@ final class AdeWorktreeChoice {
             }
         });
         UiZoom.prefWidth(base, 170);
-        Label prefix = new Label(AgentWorktrees.BRANCH_PREFIX);
+        prefix.managedProperty().bind(prefix.textProperty().isNotEmpty()); // an empty prefix leaves no gap
+        prefix.visibleProperty().bind(prefix.managedProperty());
         Label from = new Label(tr("ade.newSession.from"));
         from.setLabelFor(base);
         // A narrow row shrinks the text fields, never these two: an HBox takes width from its labels first, which
@@ -133,6 +152,8 @@ final class AdeWorktreeChoice {
         folder = next;
         if (git) {
             Remembered last = remembered.apply(next);
+            prefixText = last.prefix();
+            prefix.setText(prefixText);
             worktree.setSelected(last.worktree());
             base.getEditor().setText(last.base() == null ? "" : last.base());
             showBranches(Branches.NONE);
@@ -197,16 +218,18 @@ final class AdeWorktreeChoice {
         String typed = branchName();
         String name;
         if (!typed.isEmpty()) {
-            name = AgentWorktrees.BRANCH_PREFIX + AgentWorktrees.typed(typed);
+            name = prefixText + AgentWorktrees.typed(typed);
             hint.setText(tr("ade.newSession.branchTyped", name));
         } else {
             java.util.Set<String> taken = new java.util.HashSet<>(branches.local());
             name = AgentWorktrees.placeNamed(
-                            Path.of("repo"), AgentWorktrees.name(task), p -> taken.contains(p.branch()))
+                            Path.of("repo"), AgentWorktrees.name(task), prefixText, p -> taken.contains(p.branch()))
                     .branch();
-            hint.setText(tr("ade.newSession.branchFromPrompt", name));
+            // No first prompt yet: the worktree waits for the one sent from the composer, and is named from it (G18).
+            hint.setText(
+                    task.isEmpty() ? tr("ade.newSession.branchLater") : tr("ade.newSession.branchFromPrompt", name));
         }
-        branch.setPromptText(name.substring(AgentWorktrees.BRANCH_PREFIX.length()));
+        branch.setPromptText(name.substring(prefixText.length()));
         branch.setAccessibleHelp(hint.getText());
     }
 
@@ -247,13 +270,14 @@ final class AdeWorktreeChoice {
 
     /**
      * What {@code project}'s sessions chose last: the newest one's worktree (it had one, or its branch was kept) and
-     * base; {@link Remembered#DEFAULT} for a project with none. Pure.
+     * base; {@link Remembered#DEFAULT} for a project with none. A session that never had a first prompt does not count
+     * ({@link #neverPrompted}). Pure.
      */
     static Remembered remembered(List<SessionRecord> records, Path project) {
         String key = project.toAbsolutePath().normalize().toString();
         SessionRecord newest = null;
         for (SessionRecord r : records) {
-            if (!sameFolder(r.projectFolder(), key)) {
+            if (!sameFolder(r.projectFolder(), key) || neverPrompted(r)) {
                 continue;
             }
             if (newest == null || r.createdAt() > newest.createdAt()) {
@@ -268,6 +292,17 @@ final class AdeWorktreeChoice {
         // next session should be cut from once the project is on another branch (ADE review round 2, W5).
         return new Remembered(
                 had, had && newest.baseTyped() && notBlank(newest.baseBranch()) ? newest.baseBranch() : null);
+    }
+
+    /**
+     * Whether {@code r} never had a first prompt: no title, no agent session, no worktree or branch. Where such a
+     * session runs is still a choice in its composer (G18), so it says nothing of what the project's sessions chose.
+     */
+    static boolean neverPrompted(SessionRecord r) {
+        return r.title().isBlank()
+                && r.acpSessionId() == null
+                && !notBlank(r.worktreeFolder())
+                && !notBlank(r.branch());
     }
 
     private static boolean sameFolder(@Nullable String folder, String key) {

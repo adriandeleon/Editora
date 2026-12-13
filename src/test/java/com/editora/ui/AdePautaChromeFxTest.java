@@ -404,9 +404,10 @@ class AdePautaChromeFxTest {
                             com.editora.i18n.Messages.tr("ade.menu.worktrees"),
                             com.editora.i18n.Messages.tr("ade.menu.goTo")),
                     java.util.List.copyOf(subs.keySet()));
-            // Review, Commit… (G3), Merge, Cherry-pick, Push, both hand-offs and Open in IDE.
+            // Review, Commit… (G3), Merge, Cherry-pick, Push, both hand-offs, Open in IDE, and Where the Session
+            // Runs… (ADE vs Claude Code Desktop, G18).
             assertEquals(
-                    8, subs.get(com.editora.i18n.Messages.tr("ade.menu.branch")).size(), subs.toString());
+                    9, subs.get(com.editora.i18n.Messages.tr("ade.menu.branch")).size(), subs.toString());
             assertTrue(
                     subs.get(com.editora.i18n.Messages.tr("ade.menu.branch"))
                             .contains(com.editora.i18n.Messages.tr("ade.menutitle.ade.commit")),

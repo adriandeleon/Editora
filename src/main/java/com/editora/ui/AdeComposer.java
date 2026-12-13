@@ -151,6 +151,10 @@ final class AdeComposer extends VBox {
     private final AdeChoiceChip model = new AdeChoiceChip(AdeAgentChoices.Kind.MODEL, this::picked);
     private final AdeChoiceChip mode = new AdeChoiceChip(AdeAgentChoices.Kind.MODE, this::picked);
     private final AdeChoiceChip effort = new AdeChoiceChip(AdeAgentChoices.Kind.EFFORT, this::picked);
+    /** Where the session runs, before its first prompt only (G18): a pick runs {@link #onPlace}. */
+    private final AdePlaceChip place = new AdePlaceChip(c -> this.onPlace.accept(c));
+    /** What a pick from the place chip runs: the window keeps it for the side's chat. */
+    private Consumer<AdePlaceChip.Choice> onPlace = c -> {};
 
     /** The chat this composer writes to (its id), whose prompts, usage and context it follows; null for none. */
     private @Nullable String followed;
@@ -257,7 +261,7 @@ final class AdeComposer extends VBox {
         Region spacer = new Region();
         HBox.setHgrow(spacer, Priority.ALWAYS);
         UiZoom.spacing(bar, 8);
-        bar.getChildren().addAll(agent, spacer, meterBox, attach, effort, model, mode, stopButton, action);
+        bar.getChildren().addAll(place, agent, spacer, meterBox, attach, effort, model, mode, stopButton, action);
         bar.setAlignment(Pos.CENTER_LEFT);
         VBox.setVgrow(input, Priority.NEVER);
         limitLine.getStyleClass().add("ade-composer-limit-warn");
@@ -471,6 +475,24 @@ final class AdeComposer extends VBox {
     /** The effort chip (tests). */
     AdeChoiceChip effortChip() {
         return effort;
+    }
+
+    /**
+     * Shows where the chat runs before its first prompt, with its project's {@code branches} (G18); null hides the
+     * chip: the first prompt went, or the folder is in no Git repository.
+     */
+    void setPlace(AdePlaceChip.@Nullable Choice choice, AdeWorktreeChoice.Branches branches) {
+        place.show(choice, branches);
+    }
+
+    /** Sets what a pick from the place chip runs. */
+    void setOnPlace(Consumer<AdePlaceChip.Choice> pick) {
+        this.onPlace = pick;
+    }
+
+    /** The place chip (tests, and the command that opens its menu). */
+    AdePlaceChip placeChip() {
+        return place;
     }
 
     /** A turn runs ({@code true}: Stop shows beside Send, and Send queues) or not. */

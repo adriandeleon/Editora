@@ -8539,6 +8539,13 @@
 /* The empty column scrolls on a short window (C30), centred while it fits. */
 .ade-empty-scroll, .ade-empty-scroll > .viewport { -fx-background-color: transparent; }
 .ade-empty .ade-agents-install { -fx-text-fill: -color-fg-muted; -fx-text-alignment: center; }
+/* The first run's recent projects (G18): a numbered list to start a session in, then Other folder…. */
+.ade-empty .ade-recent { -fx-padding: 8 0 0 0; }
+.ade-empty .ade-recent-title { -fx-font-weight: bold; -fx-text-fill: -color-fg-muted; }
+.ade-empty .ade-recent-row { -fx-padding: 4 8 4 8; }
+.ade-empty .ade-recent-digit { -fx-text-fill: -color-fg-muted; }
+.ade-empty .ade-recent-name { -fx-text-fill: -color-fg-default; -fx-font-weight: bold; }
+.ade-empty .ade-recent-detail { -fx-text-fill: -color-fg-muted; -fx-font-size: 0.92em; }
 .ade-ai-card {
     -fx-background-color: -color-bg-subtle;
     -fx-border-color: -color-border-default;

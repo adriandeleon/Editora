@@ -21,8 +21,12 @@ final class AgentWorktrees {
 
     private AgentWorktrees() {}
 
-    /** The prefix of every agent chat's branch: what tells an agent worktree from the user's own. */
-    static final String BRANCH_PREFIX = "agent/";
+    /**
+     * The prefix of the IDE's worktree chats' branches, what tells one of them from the user's own branches, and the
+     * default prefix of an ADE session's ({@link #prefixOf}). The ADE finds its sessions' worktrees by the branch their
+     * record names, never by this prefix (docs/ade-worktrees.md, "The branch prefix").
+     */
+    static final String BRANCH_PREFIX = com.editora.config.Settings.ADE_BRANCH_PREFIX_DEFAULT;
 
     /** Most characters of a name typed, or of an agent branch's name read back: what a branch name keeps. */
     static final int NAME_CHARS = 40;
@@ -255,22 +259,60 @@ final class AgentWorktrees {
         return placeNamed(root, name(task), taken);
     }
 
+    /** {@link #place(Path, String, Predicate)} on a branch that starts with {@code prefix} (may be empty). Pure. */
+    static Place place(Path root, String task, String prefix, Predicate<Place> taken) {
+        return placeNamed(root, name(task), prefix, taken);
+    }
+
     /**
      * The place for a branch named {@code name} (made already: {@link #name}, {@link #typed}) beside the repository at
      * {@code root}: the first of {@code name}, {@code name-2}, … that {@code taken} does not claim. Pure.
      */
     static Place placeNamed(Path root, String name, Predicate<Place> taken) {
+        return placeNamed(root, name, BRANCH_PREFIX, taken);
+    }
+
+    /**
+     * {@link #placeNamed(Path, String, Predicate)} on a branch {@code prefix + name}; the folder is named for
+     * {@code name} alone, whatever the prefix ({@code <repo>-agent-<name>}). Pure.
+     */
+    static Place placeNamed(Path root, String name, String prefix, Predicate<Place> taken) {
         Path repo = root.toAbsolutePath().normalize();
         Path parent = repo.getParent() == null ? repo : repo.getParent();
         String repoName =
                 repo.getFileName() == null ? "repo" : repo.getFileName().toString();
         for (int i = 1; ; i++) {
             String n = i == 1 ? name : name + "-" + i;
-            Place p = new Place(n, BRANCH_PREFIX + n, parent.resolve(repoName + "-agent-" + n));
+            Place p = new Place(n, prefix + n, parent.resolve(repoName + "-agent-" + n));
             if (!taken.test(p)) {
                 return p;
             }
         }
+    }
+
+    /**
+     * The prefix a new ADE session's branch gets: the setting ({@code adeBranchPrefix}) when it is a valid Git ref
+     * prefix, an empty one included; else {@link #BRANCH_PREFIX}, so a hand-edited settings file never reaches git.
+     */
+    static String prefixOf(com.editora.config.Settings settings) {
+        String prefix = settings.getAdeBranchPrefix();
+        return com.editora.git.GitRefNames.prefixProblem(prefix) == null ? prefix : BRANCH_PREFIX;
+    }
+
+    /**
+     * The name part of a session's {@code branch}, what its worktree's folder is named for: after {@code prefix} (the
+     * one in force) when the branch starts with it, else after {@link #BRANCH_PREFIX} (one made before the prefix was
+     * changed), else after its last {@code /}, else the whole branch. Pure.
+     */
+    static String nameOf(String branch, String prefix) {
+        if (!prefix.isEmpty() && branch.startsWith(prefix) && branch.length() > prefix.length()) {
+            return branch.substring(prefix.length());
+        }
+        if (isAgentBranch(branch)) {
+            return branch.substring(BRANCH_PREFIX.length());
+        }
+        int slash = branch.lastIndexOf('/');
+        return slash >= 0 && slash < branch.length() - 1 ? branch.substring(slash + 1) : branch;
     }
 
     /** Whether {@code branch} is an agent chat's ({@code agent/…}). Pure. */

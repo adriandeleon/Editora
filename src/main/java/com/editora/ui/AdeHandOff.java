@@ -49,6 +49,21 @@ final class AdeHandOff {
 
     /** Works out {@link #toWorktree} for a chat titled {@code title} in {@code project}. Blocking. */
     static ToWorktree planToWorktree(AdeWorktrees.Git git, Path project, String title) {
+        return planToWorktree(git, project, title, AgentWorktrees.BRANCH_PREFIX, b -> false);
+    }
+
+    /**
+     * {@link #planToWorktree(AdeWorktrees.Git, Path, String)} on a branch after {@code prefix} (the ADE's setting), and
+     * refused when the project has checked out a session's own branch, as {@code sessionBranch} knows them from the
+     * catalog's records, whatever prefix they were made with (G14), or an IDE worktree chat's ({@code agent/…}).
+     * Blocking.
+     */
+    static ToWorktree planToWorktree(
+            AdeWorktrees.Git git,
+            Path project,
+            String title,
+            String prefix,
+            java.util.function.Predicate<String> sessionBranch) {
         Path top = AdeWaysBack.top(git, project);
         if (top == null) {
             return ToWorktree.refused(tr("ade.worktree.notRepo", project.toString()));
@@ -58,7 +73,7 @@ final class AdeHandOff {
         }
         ProcessRunner.Result head = git.run(top, false, "symbolic-ref", "--short", "-q", "HEAD");
         String base = head.ok() ? head.out().strip() : "";
-        if (AgentWorktrees.isAgentBranch(base)) {
+        if (AgentWorktrees.isAgentBranch(base) || (!base.isEmpty() && sessionBranch.test(base))) {
             return ToWorktree.refused(tr("status.agent.moveAlready", base));
         }
         if (base.isEmpty()) {
@@ -69,8 +84,8 @@ final class AdeHandOff {
             return ToWorktree.refused(tr("ade.back.gitFailed", "status"));
         }
         Set<String> branches = AdeWorktrees.takenBranches(git, top); // a remote's agent/<name> too (W2)
-        AgentWorktrees.Place place =
-                AgentWorktrees.place(top, title, p -> branches.contains(p.branch()) || Files.exists(p.folder()));
+        AgentWorktrees.Place place = AgentWorktrees.place(
+                top, title, prefix, p -> branches.contains(p.branch()) || Files.exists(p.folder()));
         return new ToWorktree(place, base, moving, null);
     }
 
@@ -90,7 +105,12 @@ final class AdeHandOff {
      * just made is removed again and the changes stay in the project. Blocking.
      */
     static Moved toWorktree(AdeWorktrees.Git git, Path project, String title, String name) {
-        AdeWorktrees.Outcome outcome = AdeWorktrees.create(git, project, title, name, null);
+        return toWorktree(git, project, title, name, AgentWorktrees.BRANCH_PREFIX);
+    }
+
+    /** {@link #toWorktree(AdeWorktrees.Git, Path, String, String)} on the branch {@code prefix + name}. Blocking. */
+    static Moved toWorktree(AdeWorktrees.Git git, Path project, String title, String name, String prefix) {
+        AdeWorktrees.Outcome outcome = AdeWorktrees.create(git, project, title, name, null, prefix);
         AdeWorktrees.Made made = outcome.made();
         if (made == null) {
             return Moved.failed(outcome.detail());

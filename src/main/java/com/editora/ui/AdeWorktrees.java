@@ -136,6 +136,15 @@ final class AdeWorktrees {
      * {@link Problem#NO_BASE}). Blocking.
      */
     static Outcome create(Git git, Path folder, String task, @Nullable String name, @Nullable String base) {
+        return create(git, folder, task, name, base, AgentWorktrees.BRANCH_PREFIX);
+    }
+
+    /**
+     * {@link #create(Git, Path, String, String, String)} on a branch {@code prefix + name} (the ADE's branch prefix
+     * setting, checked already: {@link AgentWorktrees#prefixOf}; may be empty). Blocking.
+     */
+    static Outcome create(
+            Git git, Path folder, String task, @Nullable String name, @Nullable String base, String prefix) {
         ProcessRunner.Result top = git.run(folder, false, "rev-parse", "--show-toplevel");
         if (!top.ok() || top.out().isBlank()) {
             return Outcome.failed(Problem.NOT_A_REPO, tr("ade.worktree.notRepo", folder.toString()));
@@ -180,14 +189,14 @@ final class AdeWorktrees {
             Set<String> branches = takenBranches(git, repo);
             if (asked != null) {
                 String clean = AgentWorktrees.typed(asked);
-                AgentWorktrees.Place wanted = AgentWorktrees.placeNamed(repo, clean, p -> false);
+                AgentWorktrees.Place wanted = AgentWorktrees.placeNamed(repo, clean, prefix, p -> false);
                 if (branches.contains(wanted.branch()) || Files.exists(wanted.folder())) {
                     return Outcome.failed(Problem.BRANCH_EXISTS, tr("ade.worktree.branchExists", wanted.branch()));
                 }
                 place = wanted;
             } else {
                 place = AgentWorktrees.place(
-                        repo, task, p -> branches.contains(p.branch()) || Files.exists(p.folder()));
+                        repo, task, prefix, p -> branches.contains(p.branch()) || Files.exists(p.folder()));
             }
             added = git.run(
                     repo,
@@ -343,7 +352,8 @@ final class AdeWorktrees {
 
     /**
      * Removes the worktree whose folder (or a folder in it) is {@code folder}: {@code git worktree remove}, with
-     * {@code --force} when {@code force} (its uncommitted files go). Its branch goes too when no commit is only on it
+     * {@code --force} when {@code force} (its uncommitted files go). {@code branch} is the session's own, as its record
+     * names it: the caller never passes another. Its branch goes too when no commit is only on it
      * ({@code state.unpushed} 0) and the worktree's HEAD was on it: nothing is lost then. A branch with commits of its
      * own, or of a worktree whose HEAD had moved off it, is kept. Blocking.
      */
@@ -375,7 +385,13 @@ final class AdeWorktrees {
         }
         boolean deleted = false;
         // A HEAD off the branch keeps the branch: a snapshot made from that HEAD is restored beside it (W1).
-        if (state.known() && state.unpushed() == 0 && !state.offBranch() && AgentWorktrees.isAgentBranch(branch)) {
+        // The branch is the session's own, as its record names it (whatever prefix it was made with: G14); never by
+        // its prefix, which the user may change. Git refuses to delete one a worktree still has checked out.
+        if (state.known()
+                && state.unpushed() == 0
+                && !state.offBranch()
+                && !branch.isBlank()
+                && com.editora.git.GitSafety.isSafeRevision(branch)) {
             deleted = git.run(from, false, GitService.guarded(List.of("branch", "-D"), branch))
                     .ok();
         }

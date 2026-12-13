@@ -10,6 +10,7 @@ its own on `agent/<name>` by default. This document also covers the move of each
 | `AdeWorktrees` | Makes, measures and removes a session's worktree with git. Blocking, off the FX thread; no UI |
 | `AdeWorktreeFlow` | The window's side: runs `AdeWorktrees` off the FX thread, says what happened, asks before a removal |
 | `AdeWorktreeChoice` | Where a session runs: the worktree switch, the branch name and the base; remembered per project |
+| `AdePlaceChip`, `AdePlaceChoices` | The composer's chip: project folder or new worktree and its base, before the first prompt (G18) |
 | `AdeNewSessionDialog.Form` | The New session fields, holding an `AdeWorktreeChoice` |
 | `AdeTurnActions` | A turn summary's Keep All, Undo and Save All for an ADE chat, through the chat's own change sets |
 | `AgentSession` | Now owns its change sets, begins and ends its turns, and puts a file's text back (`putBack`) |
@@ -19,13 +20,38 @@ All are in `com.editora.ui`. The worktree code reuses the IDE's worktree chats
 ([subsystems/ai.md](subsystems/ai.md#worktree-chats)): `AgentWorktrees.name`, `AgentWorktrees.place` and
 `AgentWorktrees.isAgentBranch` pick the name, the branch and the folder. There is no second worktree layer.
 
+## The branch prefix
+
+A new session's branch starts with the ADE's branch prefix (`adeBranchPrefix`, Settings ▸ AI Agent ▸ ADE sessions, and
+`ade.changeSetting`; ADE vs Claude Code Desktop, G14): `agent/` by default, any Git ref prefix, or none.
+`GitRefNames.prefixProblem` checks it as the start of a branch name (`prefix + "x"` against `git check-ref-format`'s
+rules), so `a..`, `-x`, `x/.`, a space or a control character are refused, in the Settings row's red field and the
+palette's card alike; a hand-edited `settings.json` with a bad one falls back to `agent/` (`AgentWorktrees.prefixOf`).
+The worktree's folder is named for the name alone, whatever the prefix (`<repo>-agent-<name>`).
+
+It applies to new worktrees only (the dialog, the composer's first prompt, Hand Off to Worktree, a side session).
+Before it became a setting (decision 5 of [ade-ccd-gaps-2026-12-11.md](ade-ccd-gaps-2026-12-11.md)), everything that
+found an agent branch by its `agent/` prefix was moved to the session's record:
+
+| What | Found by the prefix before | Now |
+| --- | --- | --- |
+| Removing a worktree (archive, delete, the cap): its branch deleted | `isAgentBranch(branch)` | The record's `branch`, the only one ever passed, and only with no commit of its own |
+| A snapshot restored, a worktree made again | `isAgentBranch(branch)`; the folder from the branch after `agent/` | `AdeWorktreeSnapshots.sessionBranch`: the record's branch, never its base; the folder after the prefix in force, else after `agent/`, else after the last `/` (`AgentWorktrees.nameOf`) |
+| Hand Off to Worktree refused "already in a session's worktree" | `isAgentBranch(current)` | Also when the project has a branch a record names checked out (`AdeChatOwner.sessionBranches`) |
+| The IDE's Chats column: a chat that ran in an agent worktree (its merge and remove rows) | `isAgentBranch(tree.branch)` | Also a worktree folder the catalog records (`AgentCoordinator.Ops.sessionWorktrees`) |
+
+The IDE's own worktree chats (Agent: New Chat in Worktree, Move Chat to Worktree) keep `agent/`: they have no record,
+so their prefix is how the IDE knows them. Ready to merge, the sidebar's branch, side sessions, the ways back and
+Hand Off to Project Folder already read the record's branch.
+
 ## Making the worktree
 
 The New session dialog shows a **Worktree** row when the folder is in a Git repository. `AdeWorktrees.inGitRepo`
 looks for `.git` up the folder's tree: a few `stat` calls, no process, re-checked as the folder field changes. A folder
 with no Git gets no row, and its request never asks for a worktree, whatever the switch says.
 
-The row (`AdeWorktreeChoice`) has a switch, then `agent/` and a branch-name field, then **from** and a base box.
+The row (`AdeWorktreeChoice`) has a switch, then the branch prefix (`agent/`; none shown for an empty one) and a
+branch-name field, then **from** and a base box.
 The name is empty by default (named from the first prompt). The base is an editable list of the project's local
 branches (`AdeWorktreeChoice.readBranches`, off the FX thread when the folder changes; a late answer for another folder
 is dropped): its first row is empty and reads "main (checked out)", the branch the project has checked out when the
@@ -41,8 +67,39 @@ switch on if that session had a worktree (or its branch was kept after one), and
 base left blank is not offered again: it was the branch checked out then, and the next session should come from the
 one checked out next time (`baseTyped` false). A project with no session yet gets the switch on and no base
 (decision 3). This needs no store of its own: the catalog already records each session's `worktreeFolder`, `branch`,
-`baseBranch` and `baseTyped` (`AdeWorktreeChoice.remembered`, pure). The row is a control of
-its own, so the composer can hold the same one when its "Project folder / New worktree" choice arrives.
+`baseBranch` and `baseTyped` (`AdeWorktreeChoice.remembered`, pure). A session that never had a first prompt
+(`neverPrompted`: no title, no agent session, no worktree or branch) does not count: where it runs is still open in
+its composer.
+
+## Where a new session runs, in the composer
+
+G18 (decision 3 of [ade-plan.md](ade-plan.md): a visible choice in the composer). A session started with no first
+prompt and no branch name typed, in a folder of a Git repository, starts in its project folder with the choice still open
+(`AdeChatLifecycle.start`): `AdeChat.runsIn` holds it (`AdePlaceChip.Choice`: worktree or not, the name typed in the
+dialog, the base), set as the dialog's row left it. A session left like that and opened again later gets the
+project's remembered choice. The composer's row shows it as a chip at its left (`AdePlaceChip`): **Project folder** or
+**New worktree from main**. Its menu (it opens upward, as the mode and model chips') offers the two, then "Cut the
+worktree from" and the project's local branches, the one checked out first as "main (checked out)"; picking a branch
+picks New worktree from it. The branches are read once per project off the FX thread (`AdePlaceChoices`, through
+`AdeWorktreeChoice.readBranches`) and kept for the window's life. **Session: Where the Session Runs…**
+(`ade.session.choosePlace`, the Session menu's Branch submenu) opens the menu from the keyboard; after the first
+prompt it says Hand Off moves a session now. The chip's accessible text says the choice.
+
+The first prompt (`AdeChatLifecycle.firstPromptPlaced`, on the path every prompt takes):
+
+- **Project folder**: the chip goes and the prompt goes as any.
+- **New worktree**: the cap's question first when the project is at its cap; then `AdeWorktreeFlow.create` with the
+  prompt as the task, so the branch is named from it, from the base chosen. Made, the chat moves there
+  (`moveChat`, with no agent session yet, so any agent moves), its transcript says on which branch, the record gets
+  `worktreeFolder`, `branch`, `baseBranch` and `baseTyped`, and the prompt goes. While it is made, another prompt
+  waits in the composer and the echo area says why.
+- **It cannot be made**: the prompt comes back to the composer, the chip shows again, and the red echo offers
+  **Start without a worktree**, which sends the prompt in the project folder.
+- AI off: nothing is made; the prompt's own path says so and the choice stays.
+
+The choice is remembered per project as the dialog's is: the record the first prompt leaves says what was chosen.
+A New session started with a first prompt, or with a branch name typed, makes its worktree at Start, as before:
+there is nothing to wait for.
 
 With the switch on, `AdeChatLifecycle.start` hands the request to
 `AdeWorktreeFlow.create`. It says "Making the session's worktree…" and runs `AdeWorktrees.create` off the FX
@@ -146,8 +203,8 @@ On **No**, the worktree stays and the echo says so. On **Yes**:
 - `git worktree remove` runs in the repository's git folder (`--git-common-dir`), because git will not remove the tree
   it runs in. That works for a bare repository too, which has no main working tree (W8). It runs with
   `--force` only when the worktree had uncommitted files (or an unknown state), and only after the question.
-- `git branch -D` runs only when no commit is only on the branch, the worktree's HEAD was on it, and only for an
-  `agent/…` branch. A branch with commits of its own, or one the worktree had moved off, is kept, and the echo says so.
+- `git branch -D` runs only when no commit is only on the branch, the worktree's HEAD was on it, and only for the
+  session's own branch, as its record names it (any prefix; see [The branch prefix](#the-branch-prefix)). A branch with commits of its own, or one the worktree had moved off, is kept, and the echo says so.
 - The record keeps `branch` and `baseBranch`, drops `worktreeFolder`, and records the snapshot ref in
   `worktreeSnapshot`. When the removal fails, the snapshot ref is deleted again and the record is unchanged.
 - Deleting a chat says where the snapshot is (`ade.worktree.snapshotKept`), since a deleted session cannot be reopened.
@@ -472,6 +529,8 @@ went.
 
 | Test | What it covers |
 | --- | --- |
+| `AdeSetupWorktreesTest` | The branch prefix: a valid, empty or refused Git prefix; a worktree made on a custom or empty prefix; after the prefix changed, a session's own branch still deleted with its worktree, its snapshot restored and its worktree made again (record-based, not by prefix); a snapshot or record naming the base refused; Hand Off refused on a session's recorded branch; the IDE's Chats column finds a session worktree on any prefix |
+| `AdePlaceChipFxTest` | The composer's chip: shown before the first prompt of a blank session in a Git project, as the dialog left it; the branches listed, the one checked out first; a pick kept; hidden for a non-Git folder and once the first prompt went; the first prompt makes the worktree named from it and the chat moves there; Project folder sends in place; a failed worktree gives the prompt back with the chip; remembered per project, a never-prompted session not counting; the command opens the menu, and says Hand Off after the first prompt |
 | `AdeWorktreesTest` | Against a real repository: made on `agent/<name>` from the current branch, or from a base typed; a remote `agent/<name>` counts as taken (W2); a branch made between the name and `git worktree add` takes the next name once (W14); removal in a bare-repository layout (W8); ignored files named (W6); a base that is no branch, or looks like an option, refused; the next free name; a subfolder project; uncommitted changes counted, not carried; not a repository; no commit; a taken name or folder; a `git worktree` error and the "already exists" race; a failed checkout leaves no branch behind, but a branch made meanwhile elsewhere stays; a clean worktree removed with its branch; uncommitted and unpushed work counted and the branch kept; commits on a detached HEAD counted and a HEAD off the branch not clean, the branch kept; no `--force`, no loss; unknown state |
 | `AdeWorktreeChoiceTest` | The choice remembered per project: none yet, the newest session decides, a removed worktree still counts, a base left blank is not offered again (W5), folders compared normalized |
 | `AdeWorktreeSessionsFxTest` | The dialog's switch for a Git project only, on by default, with name and base; set as the project's last session chose; the removal hook runs first and a throw stops it; a chat in its worktree, recorded and trusted, a blank base not remembered and a typed one remembered (W5); a taken name offers to start without one; archiving with a dirty worktree asks first and keeps it on No; a clean one removed with its branch on Yes; archiving keeps a snapshot and opening the session makes the worktree again; a snapshot that cannot be restored offers the project folder; over the cap it asks to remove the oldest done worktrees, never pinned or running ones; No removes nothing and still starts the session; a chat that came back while the question was up keeps its worktree (W2); a worktree removed with no snapshot is made again from its branch after asking, and the project folder is only an explicit choice (W3); unsaved IDE edits in the worktree are named in the red question (W4); an archive's Undo before the question keeps the worktree (round-2 W2); a session is not opened while its worktree is removed, nor restored twice (W7); an untrusted project's worktree asks once and trusts the project (U6); Open in IDE, a pane's open in the IDE and Show IDE open a worktree as a temporary project, never listed and gone with its window, while a project you had stays (K5); an IDE window on a folder inside it counts (W13); a worktree made again on a detached HEAD says so and its Check Out puts the branch back (W10) |
@@ -492,9 +551,7 @@ went.
 
 ## Not done here
 
-- The composer's own "Project folder / New worktree" choice (decision 3, as sharpened by the UX comparison). The
-  control (`AdeWorktreeChoice`) and the per-project memory are here; the composer does not hold it yet.
-- The base is typed, not picked from a list of branches.
+- The composer's chip lists local branches only; a tag or a commit is typed in the New session dialog.
 - The cap is a constant, not a setting.
 - Old snapshot refs of deleted sessions are not pruned; the echo names each one it leaves. `git update-ref -d
   refs/editora/snapshots/<id>` removes one.

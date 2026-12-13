@@ -61,7 +61,7 @@ public class Settings {
     }
 
     /** Current on-disk schema version of {@code settings.json}; bump when the format changes (+ a migration). */
-    public static final int SCHEMA_VERSION = 218;
+    public static final int SCHEMA_VERSION = 219;
 
     private int schemaVersion = SCHEMA_VERSION;
 
@@ -665,6 +665,13 @@ public class Settings {
      * prompt waits for the turn to end) or {@link #ADE_ENTER_STEER} (it goes into the turn; docs/ade-sessions.md).
      */
     private String adeEnterDuringTurn = ADE_ENTER_QUEUE;
+    /**
+     * What the branch of a new ADE session's worktree starts with ({@code agent/fix-login}); may be empty. Only new
+     * worktrees take it: a session finds its own by the branch its record names (docs/ade-worktrees.md).
+     */
+    private String adeBranchPrefix = ADE_BRANCH_PREFIX_DEFAULT;
+    /** An ADE session is archived when its pull request merges (its worktree is left; removing it is its own step). */
+    private boolean adeArchiveOnMerge = true;
     /** When the ADE posts a desktop notification for a session waiting on you: one of {@link #ADE_NOTIFY_CHOICES}. */
     private String adeNotifyNeedsYou = ADE_NOTIFY_NOT_VIEWING;
     /** When the ADE posts a desktop notification for a session whose turn ended. */
@@ -4351,6 +4358,30 @@ public class Settings {
 
     public void setAdeEnterDuringTurn(@Nullable String value) {
         this.adeEnterDuringTurn = value != null && ADE_ENTER_CHOICES.contains(value) ? value : ADE_ENTER_QUEUE;
+    }
+
+    /** The branch prefix a new ADE session's worktree gets when none is set: {@code agent/}. */
+    public static final String ADE_BRANCH_PREFIX_DEFAULT = "agent/";
+
+    /**
+     * The branch prefix of a new ADE session's worktree, as stored (may be empty); the ADE checks it as a Git ref
+     * prefix before use and takes {@link #ADE_BRANCH_PREFIX_DEFAULT} for one that is not.
+     */
+    public String getAdeBranchPrefix() {
+        return adeBranchPrefix == null ? ADE_BRANCH_PREFIX_DEFAULT : adeBranchPrefix;
+    }
+
+    /** Null keeps the default; anything else is kept stripped, an empty prefix included. */
+    public void setAdeBranchPrefix(@Nullable String prefix) {
+        this.adeBranchPrefix = prefix == null ? ADE_BRANCH_PREFIX_DEFAULT : prefix.strip();
+    }
+
+    public boolean isAdeArchiveOnMerge() {
+        return adeArchiveOnMerge;
+    }
+
+    public void setAdeArchiveOnMerge(boolean adeArchiveOnMerge) {
+        this.adeArchiveOnMerge = adeArchiveOnMerge;
     }
 
     /** An ADE notification is never posted. */
