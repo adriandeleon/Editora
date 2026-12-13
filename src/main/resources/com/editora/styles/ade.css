@@ -1035,8 +1035,8 @@
    Session. A title, then P4's composer card, larger: the field, then a bar of chips (project, base branch, New
    worktree or In the folder, agent, model, mode) and the round Send. Under it Start from an issue and More options…,
    then Needs you and Recent sessions as quiet cards on the paper, each led by its state glyph (in words too, ACC-05). */
-.ade-start .ade-start-title { -fx-font-size: 17px; -fx-font-weight: bold; -fx-text-fill: -color-fg-default; }
-.ade-start-card { -fx-padding: 12 10 10 14; }
+.ade-start .ade-start-title { -fx-font-size: 15px; -fx-font-weight: bold; -fx-text-fill: -color-fg-default; }
+.ade-start-card { -fx-padding: 12 8 8 12; }
 .ade-start-card .ade-start-input { -fx-font-size: 14.5px; }
 .toggle-button.ade-start-worktree {
     -fx-background-color: -ade-frame;
@@ -1044,7 +1044,7 @@
     -fx-background-radius: 1em;
     -fx-border-color: transparent;
     -fx-border-radius: 1em;
-    -fx-padding: 4 10 4 10;
+    -fx-padding: 4 12 4 12;
     -fx-font-size: 12px;
     -fx-text-fill: -color-fg-muted;
     -fx-effect: null;
@@ -1054,14 +1054,14 @@
 .toggle-button.ade-start-worktree:focus-visible { -fx-border-color: -focus-ring; }
 .ade-start-links .hyperlink, .ade-start-back { -fx-font-size: 12px; }
 .ade-start-back { -fx-text-fill: -color-fg-muted; }
-.button.ade-start-issue { -fx-font-size: 12px; -fx-text-fill: -color-fg-muted; -fx-padding: 2 6 2 6; }
+.button.ade-start-issue { -fx-font-size: 12px; -fx-text-fill: -color-fg-muted; -fx-padding: 2 8 2 8; }
 .button.ade-start-issue:hover { -fx-text-fill: -color-fg-default; }
 .ade-start-section-title { -fx-font-size: 12px; -fx-font-weight: bold; -fx-text-fill: -color-fg-muted; -fx-padding: 8 0 2 8; }
 .button.ade-start-session {
     -fx-background-color: transparent;
     -fx-background-radius: 8;
     -fx-border-color: transparent;
-    -fx-padding: 6 8 6 8;
+    -fx-padding: 4 8 4 8;
 }
 .button.ade-start-session:hover { -fx-background-color: -ade-frame; }
 .button.ade-start-session:focus-visible { -fx-border-color: -focus-ring; -fx-border-radius: 8; }
@@ -1069,5 +1069,5 @@
 .ade-start-session-meta { -fx-font-size: 12px; -fx-text-fill: -color-fg-muted; }
 .ade-start-session-glyph { -fx-font-size: 13.5px; -fx-text-fill: -color-fg-muted; }
 .ade-start-session-glyph.state-working { -fx-text-fill: -color-accent-emphasis; }
-.ade-start-session-glyph.state-needsYou { -fx-text-fill: -state-amber; }
+.ade-start-session-glyph.state-needs-you { -fx-text-fill: -state-amber; }
 .ade-start-session-glyph.state-failed { -fx-text-fill: -state-red; }

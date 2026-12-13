@@ -686,7 +686,11 @@ final class AdeStartScreen extends VBox {
         VBox words = new VBox(name, meta);
         words.setMinWidth(0);
         Label glyph = new Label(glyphOf(r.status()));
-        glyph.getStyleClass().addAll("ade-start-session-glyph", "state-" + stateKey(r.status()));
+        // needs-you, not needsYou: the amber marks a wait, which the selector names (StyleColourGuardTest).
+        glyph.getStyleClass()
+                .addAll(
+                        "ade-start-session-glyph",
+                        "state-" + (r.status() == SessionRecord.Status.NEEDS_YOU ? "needs-you" : stateKey(r.status())));
         glyph.setMinWidth(Region.USE_PREF_SIZE);
         HBox row = UiZoom.spacing(new HBox(glyph, words), 8);
         row.setAlignment(Pos.CENTER_LEFT);

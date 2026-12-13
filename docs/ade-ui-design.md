@@ -300,7 +300,7 @@ dialog, [before](images/ade-redesign-2026-12-12/p5-over-before-light.png),
 `scripts/screenshots/docs11/ade-start.txt` (the "before" from the same steps on the base, the dialog by `winshot`).
 
 **From the top**, in one 640 px column centred in a scroll pane: the back link ("← Back to “title”", only over a
-session); the title "What should the agent do?" at 17 px bold; the composer card, P4's `ade-composer-card` with the
+session); the title "What should the agent do?" at 15 px bold (the title size of the type scale; the mock's 17 px is off it); the composer card, P4's `ade-composer-card` with the
 field at 14.5 px and four rows tall, and its bar: the chips (`ade-composer-chip` pills, menus opening downward) in a
 wrapping row, the round Send (P4's `ade-composer-send`, ↑) at the right. The worktree toggle is a pill in the accent's
 subtle tone while on ("New worktree"), quiet while off ("In the folder"). A risky mode chip carries ⚠ and the amber of
