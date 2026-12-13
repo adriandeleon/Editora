@@ -937,6 +937,68 @@ final class AdeSessions implements AdeWindow.Content, AdeChatOwner.Events {
         return true;
     }
 
+    /** The jump palette's sessions, projects and transcript text (P10); made the first time it is asked for. */
+    private @Nullable AdeJump jump;
+
+    @Override
+    public PaletteJump.Source jumpSource() {
+        AdeJump made = jump;
+        if (made == null) {
+            made = new AdeJump(jumpHost());
+            jump = made;
+        }
+        return made;
+    }
+
+    /** What the jump palette needs from this window's sessions (P10). */
+    private AdeJump.Host jumpHost() {
+        return new AdeJump.Host() {
+            @Override
+            public List<SessionRecord> records() {
+                return records.all();
+            }
+
+            @Override
+            public String titleOf(SessionRecord record) {
+                return AdeSessions.titleOf(record);
+            }
+
+            @Override
+            public @Nullable String placeOf(SessionRecord record) {
+                return list.groupOf(record).name();
+            }
+
+            @Override
+            public List<AdeSessionList.Group> headings() {
+                return list.headings();
+            }
+
+            @Override
+            public @Nullable Path logOf(String id) {
+                return logs.fileOf(id);
+            }
+
+            @Override
+            public void show(SessionRecord record) {
+                AdeSessions.this.show(record);
+                list.select(record.id());
+            }
+
+            @Override
+            public void showAt(SessionRecord record, String phrase) {
+                // As Search Sessions shows a place: the session, its row, and the find bar on the words there.
+                AdeSessions.this.show(record);
+                list.select(record.id());
+                findIn(sides.focused.center.getCenter(), phrase);
+            }
+
+            @Override
+            public void newSessionIn(AdeSessionList.Group group) {
+                AdeSessions.this.newSessionIn(group);
+            }
+        };
+    }
+
     /** The card commands' reasons (a card that does not show), then the header's ({@link AdeHeaderActions#reason}). */
     @Override
     public @Nullable String unavailable(String id) {
@@ -1639,6 +1701,13 @@ final class AdeSessions implements AdeWindow.Content, AdeChatOwner.Events {
         transcript.setSideNoteActions(sideNoteActions());
         transcript.setProposalActions(proposals.actionsFor(chat.id)); // Start and Dismiss on a proposal (G7)
         transcript.setView(record.extras().transcriptView()); // as the session was last shown (G9)
+        transcript.setAlwaysExpandWork(shared.getSettings().isAdeAlwaysExpandWork()); // before attach: no refilter
+        transcript.setOnSelectChange(
+                file -> { // a footer's file chip, after its Review (P2)
+                    if (chat.id.equals(sides.focused.shownId)) {
+                        panes.selectFile(file);
+                    }
+                });
         transcript.setOnRewind(turn -> chatActions.rewind(chat, turn));
         transcript.setRewindable(
                 turn -> { // ↶ only for turns the rewind book knows (ADE UI/UX review, C7)
@@ -1733,6 +1802,7 @@ final class AdeSessions implements AdeWindow.Content, AdeChatOwner.Events {
         AdePastChat past =
                 logs.closedView(record, () -> open(record(record.id()).orElse(record)), view -> {
                     view.setView(record.extras().transcriptView());
+                    view.setAlwaysExpandWork(shared.getSettings().isAdeAlwaysExpandWork()); // P2
                     view.setProposalActions(proposals.actionsFor(record.id()));
                 });
         VBox.setVgrow(past, Priority.ALWAYS);
@@ -1995,6 +2065,14 @@ final class AdeSessions implements AdeWindow.Content, AdeChatOwner.Events {
                 AgentSession s = chat.session;
                 if (s != null) {
                     holdAwake(s); // keep-awake turned on or off while a turn runs (W4)
+                }
+            }
+        }
+        if (!disposed()) {
+            boolean expand = shared.getSettings().isAdeAlwaysExpandWork();
+            for (AdeTranscript view : java.util.Arrays.asList(sides.focused.view, sides.parked.view)) {
+                if (view != null) {
+                    view.setAlwaysExpandWork(expand); // "Always expand the agent's work" turned on or off (P2)
                 }
             }
         }

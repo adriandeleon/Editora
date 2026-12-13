@@ -62,6 +62,7 @@ class AdeSubagentCardFxTest {
         model = new TranscriptModel();
         view = FxTestSupport.callOnFx(() -> {
             AdeTranscript t = new AdeTranscript(model, location -> {});
+            t.setAlwaysExpandWork(true); // the turn's work open, its subagent card in it (P2)
             if (stops) {
                 t.setOnStopSubagent(id -> stopped.add(id));
             }
@@ -106,11 +107,9 @@ class AdeSubagentCardFxTest {
         });
     }
 
-    /** The entries shown, but the turn's wrap-up card (a prompt's own). */
+    /** The model's entries the transcript holds: no work line or footer of its own (P2). */
     private static long shown(AdeTranscript t) {
-        return t.entries().stream()
-                .filter(e -> !(e instanceof AdeTranscriptEntry.WrapUp))
-                .count();
+        return t.entries().size();
     }
 
     private long rows() throws Exception {

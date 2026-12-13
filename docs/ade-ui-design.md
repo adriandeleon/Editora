@@ -133,7 +133,7 @@ bundled themes all draw the ADE. Two names on `.root` in `app.css` give the surf
 
 | Token | Is | Carries |
 |---|---|---|
-| `-ade-frame` | `-color-bg-subtle` (Porcelain #F4F5F9 in Editora Light) | the header, the sessions sidebar, the pane stripe, the status bar, the gutters between columns, and cards on the paper (the prompt, the task list, the wrap-up card, a Diff hunk) |
+| `-ade-frame` | `-color-bg-subtle` (Porcelain #F4F5F9 in Editora Light) | the header, the sessions sidebar, the pane stripe, the status bar, the gutters between columns, and cards on the paper (the prompt bubble, the task list, a turn footer's file chips, a Diff hunk) |
 | `-ade-paper` | `-color-bg-default` (white in Editora Light, Ink #1B1E2A in Editora Dark) | the transcript, the composer, the side pane |
 
 The accent (Caret teal) marks the one main action of a region and live work. Periwinkle (`-state-key`) is for keys
@@ -152,7 +152,7 @@ own size, on `.ade-window`), 14.5 px for the transcript's body (prompts and repl
 a column's, an empty state's). They are pixels in `ade.css`, and `UiZoom` scales every length of the sheet, so they
 follow the UI zoom. A glyph mark sized by its row's text (the row's dot) keeps an em size.
 
-**Radii.** 8 px. A key cap (the Go to Session digit, a chord chip) has 4 px; a pill (the waiting count, "↓ Latest")
+**Radii.** 8 px. A key cap (the Go to Session digit, a chord chip) has 4 px, and so has the prompt bubble's corner at its bottom end; a pill (the waiting count, "↓ Latest")
 is fully round.
 
 **Icon buttons.** A toolbar action with an obvious glyph is an icon button (`AdeChrome.ICON_BUTTON`): the sidebar's
@@ -164,6 +164,30 @@ window is reached by its command, menu row and the palette (KBD-15).
 **Empty states.** A calm column centred on the paper, at most 520 px wide: a title, one muted sentence, one main
 button in the accent with its chord beside it as a chip, then the quieter extras (recent projects, the agents found,
 the first launch's keymap question).
+
+## Turns
+
+Since 2026-12-13 (P2 of [the redesign proposals](ade-redesign-proposals-2026-12-12.md), "Turns, not logs"). Each turn
+of the transcript reads as three parts and a footer, in a reading column at most 720 px wide (`AdeTranscript.
+COLUMN_WIDTH`, scaled by `UiZoom`), centred on the paper. [ade-transcript.md](ade-transcript.md#turns) has the
+behaviour; `AdeTurnsFxTest` pins it.
+
+![A finished turn, folded, light](images/ade-redesign-2026-12-12/p2-done-after-light.png)
+
+**The prompt** is a quiet bubble at the column's end: the frame tone, no border, the 8 px radius with a 4 px corner at
+the bottom end (the one exception to the radii above), at most 80 % of the column. Its hover row is under it.
+
+**The work** is one muted 12 px line under the prompt: a chevron, the words, and a hairline rule to the column's
+end. Running, it is the ticker under the transcript: the accent spinner, what the agent does now, the turn's clock and
+its steps ("Editing README.md · 0:07 · 3 steps"). Finished, "Worked 41 s · read 3 files · ran `mvn test` · edited 1
+file", a command in the monospace face. A failed call turns the line's words the danger colour, with ✗ before them.
+Open, the tool cards, thoughts and subagent cards show under it as before.
+
+**The answer** is the reply's prose at 14.5 px in the column; a code block takes the column's width.
+
+**The footer** is one row: a chip per changed file (frame tone, 8 px radius, its name and +N −M), Review and Undo as
+small buttons, the time in meta type, and a quiet Copy icon. The latest turn's footer has the recap over the row when
+there is something to say (a failure, the tasks, how a plan was answered, the agent's question and buttons).
 
 ## The side pane and its rail
 
@@ -233,6 +257,32 @@ Blue", "· Not answered: …" when the turn ended first. A plan's card says how 
 
 **The IDE.** The AI Agent panel keeps its inline cards, unchanged: the dock is the ADE's presentation of the same
 `AgentPermissionCard` and `AgentQuestionForm` (`forDock`, `compact`), and an answer in either view settles the other.
+
+## Jump
+
+Since 2026-12-13 (P10 of [the redesign proposals](ade-redesign-proposals-2026-12-12.md)). **Ctrl+K** (⌘K) opens the
+window's Command Palette to jump: one 620 px card, one list, the sessions, projects, commands and the words of every
+session's transcript ranked together as you type. The details and the numbers are in
+[ade-sessions.md](ade-sessions.md#jump-to-ctrlk); `AdeJumpFxTest` and `CommandPaletteJumpFxTest` pin what follows.
+
+![Jump To… listing sessions, projects and commands, light](images/ade-redesign-2026-12-12/p10-jump-light.png)
+
+**Rows.** The palette's 36 px row, one line each. A quiet tag names the kind (Session, Project, Transcript), then the
+title with the typed characters in the accent, then the detail muted: a session's project and branch, a project's
+"New session in ~/src/editora", a transcript place's snippet with the words found in the accent. An archived session
+ends with an "Archived" pill. A command row is the palette's own: title and chord.
+
+![Words found in another session's transcript, dark](images/ade-redesign-2026-12-12/p10-text-dark.png)
+
+**Order.** With no query the active sessions newest first, the archived ones, the projects, then the commands. With a
+query everything is ranked together, a session whose title holds the words first; the transcript places stream in
+under the rest from three characters on, while "Searching session transcripts…" says the empty list is not final.
+
+**Sigils.** `>` commands, `#` sessions, `@` projects, `"` transcript text: the legend under the list names them. The
+palette's own chord still opens the palette on the commands alone, its query empty (PAL-04).
+
+**Choosing.** A session shows; a project opens New session on it; a place shows its session scrolled to the message,
+the find bar open on its words and the message marked.
 
 ## Composer
 
@@ -367,6 +417,7 @@ Ctrl+Alt chords are safe on Windows layouts that type with AltGr. On macOS, Ctrl
 | `ade.togglePin` | Ctrl+Alt+Shift+P | ⌘⌥⇧P | `C-M-S-p` | Pin / unpin |
 | `ade.toggleSplit` | Ctrl+Alt+\\ | ⌘⌥\\ | `C-M-\` | Open or close the split view |
 | `ade.archiveSession` | Ctrl+Alt+Shift+A | ⌘⌥⇧A | `C-M-S-a` | Archive (undoable) |
+| `ade.jump` | Ctrl+K (CUA only; IntelliJ, VS Code and Sublime: their Search Everywhere key, Ctrl+Shift+E) | ⌘K (CUA only; the others ⌘⇧E) | `M-S-x` (Search Everywhere) | Jump To…: sessions, projects, commands and transcript text (P10). Ctrl+K is IntelliJ's Commit, Emacs' kill-line and the VS Code and Sublime chord prefix, so those keymaps keep it; in the ADE every keymap's `search.everywhere` key opens Jump To… (`KEY_ALIASES`) |
 
 Emacs differs in two rows because `C-M-a` is `nav.beginningOfDefun` and `C-M-i` is `edit.completion` there.
 `C-x 5` is the Emacs prefix for frames, next to `C-x 5 2` (`window.new`). The Emacs keymap needs no M-1…M-0
@@ -381,7 +432,8 @@ pane chords, because the IDE panels already use them (TABS-13 allows that).
 | `agent.toggleChats` | Ctrl+Shift+. | Show or hide the sessions sidebar |
 | `agent.previousChat` / `agent.nextChat` | Ctrl+Shift+[ / ] (Sublime Ctrl+Alt+Shift+[ / ]) | Previous / next session |
 | `window.other` / `window.otherReverse` | Alt+PgDn / Alt+PgUp (Emacs `C-x o` / `C-x O`) | Next / previous region, split sides included (ACC-06) |
-| `palette.show` | Ctrl+Shift+P (IntelliJ Ctrl+Shift+A, Emacs `M-x`) | Command Palette (PAL-01) |
+| `palette.show` | Ctrl+Shift+P (IntelliJ Ctrl+Shift+A, Emacs `M-x`) | Command Palette (PAL-01), commands only; Ctrl+K does not replace it |
+| `search.everywhere` | Ctrl+Shift+E (macOS ⌘⇧E, Emacs `M-S-x`) | Jump To… (`ade.jump`), the ADE's search of everything |
 | `tool.terminal`, `tool.problems` | Ctrl+\` and the keymap's own | The ADE's Terminal and Problems panes |
 | `view.settings`, `find.show`, `app.quit`, `edit.cancel` | as bound | Settings, find bar, Quit, cancel |
 
@@ -501,8 +553,9 @@ for every Editora change still hold too.
 1. **One end-of-turn box, or a pinned task list plus a wrap-up card?** The UX comparison
    (`docs/ade-ux-comparison-2026-12.md`, [PR 2155](https://github.com/adriandeleon/Editora/pull/2155)) suggested one
    box at the end of the transcript, as Claude Code does, and it was built (PR #2194). **Settled 2026-12-09 by adl:
-   the two cells.** The task list is pinned over the transcript and the wrap-up card is the transcript's last entry
-   ([ade-transcript.md](ade-transcript.md), The task list and the wrap-up card).
+   the two cells.** The task list is pinned over the transcript and the wrap-up card is the transcript's last entry.
+   Since P2 (2026-12-13) the wrap-up card is each turn's footer, with the recap in the latest
+   ([ade-transcript.md](ade-transcript.md#turns)).
 2. **Group the sidebar by project or by state?** **Settled 2026-12-09 by adl: by project.** Waiting sessions come
    first in their group and show in the header count, and Ctrl+Alt+W jumps to them. The status grouping the
    comparison suggested ("Needs you" on top, then Working, Ready to merge, and Done) was one click away (PR #2206)

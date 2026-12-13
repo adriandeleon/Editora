@@ -120,6 +120,7 @@ class AgentImagesFxTest {
     private AdeTranscript shown(TranscriptModel model) throws Exception {
         return FxTestSupport.callOnFx(() -> {
             AdeTranscript t = new AdeTranscript(model, location -> {});
+            t.setAlwaysExpandWork(true); // the turns' cards shown, not folded into their work lines (P2)
             Stage stage = new Stage();
             stage.setScene(new Scene(new StackPane(t), 900, 700));
             stage.show();

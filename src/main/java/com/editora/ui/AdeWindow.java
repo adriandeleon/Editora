@@ -181,6 +181,15 @@ public interface AdeWindow {
 
         /** The settings or the keymap changed: what the content shows from them follows. */
         default void settingsApplied() {}
+
+        /**
+         * What the window's jump palette lists besides its commands (Ctrl+K; P10 of
+         * docs/ade-redesign-proposals-2026-12-12.md): the sessions, the projects and the transcripts' text. Null: the
+         * jump lists the commands only.
+         */
+        default PaletteJump.@Nullable Source jumpSource() {
+            return null;
+        }
     }
 
     /**

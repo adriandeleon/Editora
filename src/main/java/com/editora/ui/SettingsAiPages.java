@@ -480,6 +480,14 @@ final class SettingsAiPages {
                 Settings::isAdeKeepAwake,
                 Settings::setAdeKeepAwake,
                 "ade agentic sessions keep awake sleep suspend power computer machine working turn");
+        w.switchRow(
+                ade,
+                Category.AGENT,
+                "adeAlwaysExpandWork",
+                true,
+                Settings::isAdeAlwaysExpandWork,
+                Settings::setAdeAlwaysExpandWork,
+                "ade agentic sessions transcript turn work steps tools expand open fold collapse always show");
         w.choiceRow(
                 ade,
                 Category.AGENT,

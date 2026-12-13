@@ -726,4 +726,28 @@ class KeymapsTest {
             }
         }
     }
+    /**
+     * P10 of docs/ade-redesign-proposals-2026-12-12.md: the ADE's Jump To… is Ctrl+K in the CUA keymap and ⌘K in its
+     * macOS one, where nothing else takes it. The other keymaps keep their own Ctrl+K (Emacs' kill-line, IntelliJ's
+     * Commit, the VS Code and Sublime chord prefix); there the ADE opens Jump To… on their Search Everywhere key
+     * (AdeController.KEY_ALIASES), which every keymap binds to one key.
+     */
+    @Test
+    void jumpToIsCtrlKWhereItIsFreeAndSearchEverywhereEverywhere() {
+        assertEquals("ade.jump", load("/com/editora/keymaps/cua.json").get("C-k"));
+        assertEquals("ade.jump", load("/com/editora/keymaps/cua.mac.json").get("Cmd-k"));
+        assertEquals("edit.killLine", load("/com/editora/keymaps/emacs.json").get("C-k"), "Emacs keeps kill-line");
+        assertEquals("tool.commit", load("/com/editora/keymaps/intellij.json").get("C-k"), "IntelliJ keeps Commit");
+        for (String resource : allKeymapResources()) {
+            Map<String, String> map = load(resource);
+            assertTrue(
+                    map.entrySet().stream()
+                            .anyMatch(e -> e.getValue().equals("search.everywhere")
+                                    && !e.getKey().contains(" ")),
+                    resource + " binds search.everywhere to one key, which opens Jump To… in the ADE");
+            assertTrue(
+                    map.values().stream().filter("ade.jump"::equals).count() <= 1,
+                    resource + " binds ade.jump at most once");
+        }
+    }
 }

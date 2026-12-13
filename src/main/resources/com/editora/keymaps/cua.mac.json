@@ -93,6 +93,7 @@
   "M-Cmd-7": "tool.adePr",
   "M-Cmd-8": "tool.adePreview",
   "M-Cmd-w": "ade.nextWaiting",
+  "Cmd-k": "ade.jump",
   "M-Cmd-y": "agent.permission.allow",
   "M-Cmd-S-y": "agent.permission.allowAlways",
   "M-Cmd-x": "agent.permission.reject",

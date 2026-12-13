@@ -32,6 +32,14 @@ stripe, the `tool.adeDiff` … `tool.adePr` commands (in Window ▸ Side Panes, 
 the stripe's TBAR rows, which were not judged again here. The pane commands have no chord in any keymap yet, so
 TABS-13's "bound as the design's table says" is still open.
 
+**Jump To… (P10, 2026-12-13).** The palette also opens to jump (`ade.jump`, Ctrl+K): the same `CommandPalette` card,
+with the sessions, projects and transcript places listed beside the commands. The rows below stay true: `palette.show`
+still opens it on the commands alone, the whole registry with an empty query and the "Run command…" prompt (PAL-01,
+PAL-02, PAL-04, PAL-10); the jump keeps the palette's 620 px card, 36 px rows and keys, and every command is still in
+its list (`AdeJumpFxTest`, `CommandPaletteJumpFxTest.aPaletteWithNoSourceIsTheIdePaletteItWas`). Its ranking and the
+transcripts' search run off the FX thread (PERF-01). Its chord is the CUA keymaps' free Ctrl+K and every keymap's
+Search Everywhere key, shown on its menu row and palette line from the keymap (MENU-02, KBD-13).
+
 ## Failed MUSTs
 
 | ID | Base | Now | Evidence at base | Fix in this pull request |
@@ -121,7 +129,7 @@ None of these is fixed in this pull request.
 | CONF-02, CONF-03, CONF-04, CONF-13 | MUST | pass | `Confirm.ask` names the session, words the red button Delete, answers Cancel on Esc and close, and opens on Cancel. |
 | CONF-14 | MUST | pass | New session's buttons are Start and `Dialogs.cancel()`; Rename's stock buttons are worded by `Dialogs.styled`. |
 | MLOG-02, MLOG-03, MLOG-05, MLOG-08 | SHOULD | pass | Now: `view.messageLog`, the overlay card's cancel and outside click, `StatusSeverity`, the IDE's card. Fail at base with DIAG-01. |
-| PAL-04 … PAL-10 | SHOULD | pass | The IDE's `CommandPalette`; it re-renders its chips on a keymap switch (`settingsApplied`). Fail at base with PAL-01. |
+| PAL-04 … PAL-10 | SHOULD | pass | The IDE's `CommandPalette`; it re-renders its chips on a keymap switch (`settingsApplied`). Fail at base with PAL-01. Opened to jump (P10) it keeps the card's size, rows and keys; `palette.show` keeps the empty query and the "Run command…" prompt. |
 
 **Alpha labelling (Editora convention).** The header carries the Alpha pill with an accessible name
 (`AdeController.java:334-336`, `ade.alpha.accessible`), the IDE's `window.openAde` description says "(alpha)"

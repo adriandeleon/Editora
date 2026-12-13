@@ -888,8 +888,8 @@ public final class Shots {
                             });
                             settle(300);
                         }
-                        case "retext" -> { // retext <regex> <replacement…>: rewrite matching Labeled text in every
-                            // window
+                        case "retext" -> { // retext <regex> <replacement…>: rewrite matching Labeled text, field text
+                            // and TextFlow runs in every window
                             String rx = arg.split(" => ", 2)[0];
                             String rep = arg.contains(" => ") ? arg.split(" => ", 2)[1] : "";
                             FxTestSupport.runOnFx(() -> {
@@ -903,6 +903,14 @@ public final class Shots {
                                                         .find())
                                             l.setText(l.getText().replaceAll(rx, rep));
                                         if (n instanceof TextInputControl t
+                                                && t.getText() != null
+                                                && Pattern.compile(rx)
+                                                        .matcher(t.getText())
+                                                        .find())
+                                            t.setText(t.getText().replaceAll(rx, rep));
+                                        // A run of a TextFlow (the ADE's work line): words not in a Labeled.
+                                        if (n instanceof javafx.scene.text.Text t
+                                                && t.getParent() instanceof javafx.scene.text.TextFlow
                                                 && t.getText() != null
                                                 && Pattern.compile(rx)
                                                         .matcher(t.getText())

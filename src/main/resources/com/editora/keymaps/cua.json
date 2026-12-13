@@ -94,6 +94,7 @@
   "C-M-7": "tool.adePr",
   "C-M-8": "tool.adePreview",
   "C-M-w": "ade.nextWaiting",
+  "C-k": "ade.jump",
   "C-M-y": "agent.permission.allow",
   "C-M-S-y": "agent.permission.allowAlways",
   "C-M-x": "agent.permission.reject",
