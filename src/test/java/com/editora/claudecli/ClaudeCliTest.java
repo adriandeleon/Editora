@@ -100,7 +100,10 @@ class ClaudeCliTest {
         assertTrue(line.contains("--include-partial-messages"), line);
         assertTrue(line.contains("--permission-prompt-tool stdio"), line);
         assertTrue(line.contains("--permission-mode acceptEdits"), line);
-        assertTrue(line.contains("--disallowed-tools AskUserQuestion"), line);
+        // The question card answers AskUserQuestion (G2): the agent's chat path no longer bans it.
+        assertFalse(line.contains("AskUserQuestion"), line);
+        assertFalse(line.contains("--disallowed-tools"), line);
+        assertFalse(line.contains("--effort"), "no level picked: the CLI's own");
         assertTrue(line.contains("--session-id sid-1"), line);
         assertTrue(line.contains("--model opus"), line);
         assertTrue(line.contains("--mcp-config /tmp/mcp.json"), line);
@@ -135,18 +138,33 @@ class ClaudeCliTest {
                 String.join(" ", asked).contains("--append-system-prompt-file /tmp/prompt.txt"),
                 "Editora's tools preferred, from a file");
 
+        List<String> effort = ClaudeCli.command(
+                bin,
+                List.of(),
+                new ClaudeCli.Launch("s", true, ClaudeCli.Mode.ASK, "", null, null, false, "xhigh"),
+                false);
+        assertEquals("xhigh", effort.get(effort.indexOf("--effort") + 1), "the level picked, at every start (G10)");
+        assertFalse(
+                ClaudeCli.command(
+                                bin,
+                                List.of(),
+                                new ClaudeCli.Launch("s", true, ClaudeCli.Mode.ASK, "", null, null, false, "huge"),
+                                false)
+                        .contains("--effort"),
+                "a level the CLI does not take is never passed: it would refuse to start");
+
         assertFalse(line.contains("git push --force"), "no Auto-fix rules while its switch is off");
         List<String> guarded = ClaudeCli.command(
                 bin, List.of(), new ClaudeCli.Launch("s", false, ClaudeCli.Mode.AUTO, "", null, null, true), false);
         int at = guarded.indexOf("--disallowed-tools");
-        assertEquals("AskUserQuestion", guarded.get(at + 1));
+        assertFalse(guarded.contains("AskUserQuestion"), "Claude Code may ask its questions under Auto-fix too (G2)");
         assertEquals(
                 com.editora.agent.AgentGuards.CLI_DENY,
-                guarded.subList(at + 2, at + 2 + com.editora.agent.AgentGuards.CLI_DENY.size()),
+                guarded.subList(at + 1, at + 1 + com.editora.agent.AgentGuards.CLI_DENY.size()),
                 "Auto-fix on: the deny rules follow, values of the same option (D5)");
         assertTrue(guarded.contains("Bash(git push --force:*)"));
         assertTrue(guarded.contains("Bash(gh pr merge:*)"));
-        assertEquals("--session-id", guarded.get(at + 2 + com.editora.agent.AgentGuards.CLI_DENY.size()));
+        assertEquals("--session-id", guarded.get(at + 1 + com.editora.agent.AgentGuards.CLI_DENY.size()));
 
         List<String> windows = ClaudeCli.command(
                 Path.of("C:\\npm\\claude.cmd"),
@@ -228,12 +246,23 @@ class ClaudeCliTest {
     }
 
     @Test
+    void theEffortLevelsAreNamedInTheUsersLanguage() {
+        assertEquals(List.of("low", "medium", "high", "xhigh", "max"), ClaudeCli.EFFORTS);
+        for (String level : ClaudeCli.EFFORTS) {
+            assertFalse(ClaudeCli.effortTitle(level).startsWith("agent."), level);
+        }
+        assertEquals("ultra", ClaudeCli.effortTitle("ultra"), "a level a later CLI adds is shown as it is");
+    }
+
+    @Test
     void anAiActionRunsOnceWithNothingToActWith() {
         List<String> argv = ClaudeCli.actionCommand(
                 p("", "bin", "claude"), List.of("--settings", "s.json"), "opus", "sys.txt", false);
 
         assertEquals(List.of(p("", "bin", "claude").toString(), "--settings", "s.json", "-p"), argv.subList(0, 4));
         assertTrue(argv.contains("--tools="), "no built-in tool, as one non-empty argument");
+        // No AskUserQuestion either: an action has no transcript to show a question card in (G2).
+        assertFalse(argv.stream().anyMatch(a -> a.startsWith("--tools=") && a.length() > "--tools=".length()));
         assertFalse(argv.contains(""), "no empty argument (AI-2)");
         assertTrue(argv.contains("--strict-mcp-config"));
         assertTrue(argv.contains("--no-session-persistence"));

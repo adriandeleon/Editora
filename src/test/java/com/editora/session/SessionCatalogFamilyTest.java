@@ -281,7 +281,7 @@ class SessionCatalogFamilyTest {
         assertEquals(1_234L, reread.find("top").orElseThrow().notesSeenAt());
         assertEquals(StartedBy.AGENT, reread.find("b").orElseThrow().startedBy());
         String json = Files.readString(index());
-        assertTrue(json.contains("\"schemaVersion\" : 2"), json);
+        assertTrue(json.contains("\"schemaVersion\" : " + SessionCatalog.SCHEMA_VERSION), json);
         assertEquals(3, count(json, "\"parentId\""), "a, b and g");
         assertEquals(1, count(json, "\"startedBy\""), "only b's: a user start is not written");
         assertEquals(1, count(json, "\"notesSeenAt\""), "only top's");

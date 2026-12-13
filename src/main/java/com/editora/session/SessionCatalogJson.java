@@ -22,6 +22,7 @@ import org.jspecify.annotations.Nullable;
  *
  * <p>Schema 2 added a side session's link to its parent: {@code parentId}, {@code startedBy} ({@code AGENT}; absent
  * for the user) and {@code notesSeenAt}. A schema-1 index has none of them, so every chat in it reads as top-level.
+ * Schema 3 added {@code markedDone} (true; absent when not done): an older index reads as no chat done.
  */
 final class SessionCatalogJson {
 
@@ -85,6 +86,10 @@ final class SessionCatalogJson {
         AutofixRecord a = r.autofix();
         if (a != null && a.worthKeeping()) {
             o.set("autofix", writeAutofix(a));
+        }
+        // Schema 3: written only when set, as the links are.
+        if (r.markedDone()) {
+            o.put("markedDone", true);
         }
         if (!r.extraFolders().isEmpty()) {
             ArrayNode folders = o.putArray("extraFolders");
@@ -247,6 +252,7 @@ final class SessionCatalogJson {
                 SessionRecord.StartedBy.parse(text(node, "startedBy")),
                 node.path("notesSeenAt").asLong(0),
                 readAutofix(node.get("autofix")),
+                node.path("markedDone").asBoolean(false),
                 extraFolders(node.get("extraFolders")));
     }
 

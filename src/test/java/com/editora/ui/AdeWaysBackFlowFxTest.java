@@ -87,6 +87,11 @@ class AdeWaysBackFlowFxTest {
                 pushes.add(branch + "→" + remote);
                 done.accept(pushAnswer);
             }
+
+            @Override
+            public void mutate(Path top, String[] args, Consumer<ProcessRunner.Result> done) {
+                throw new AssertionError("no way back runs a user's git command");
+            }
         });
         flow.git = git;
         flow.answer = answer == null ? null : words -> answer;

@@ -42,6 +42,11 @@ final class AdeSideNoteCard {
 
         /** Opens the Diff pane on the side session's worktree. */
         void review(String childId);
+
+        /** The side session's record now, for a card that shows its state (empty: deleted). */
+        default java.util.Optional<SessionRecord> record(String childId) {
+            return java.util.Optional.empty();
+        }
     }
 
     private AdeSideNoteCard() {}
@@ -104,9 +109,11 @@ final class AdeSideNoteCard {
      */
     static String statusText(TranscriptEvent.SideNote note, boolean answered, long nowMillis) {
         String state = answered && note.needsYou()
-                ? "✓ " + tr("ade.sideNote.answered")
-                : glyph(note.status()) + " "
-                        + tr("ade.status." + note.status().name().toLowerCase(java.util.Locale.ROOT));
+                ? tr("ade.sideNote.state", "✓", tr("ade.sideNote.answered"))
+                : tr(
+                        "ade.sideNote.state",
+                        glyph(note.status()),
+                        tr("ade.status." + note.status().name().toLowerCase(java.util.Locale.ROOT)));
         String when = note.at() <= 0
                 ? ""
                 : ChatMessageBar.timeText(
@@ -114,7 +121,7 @@ final class AdeSideNoteCard {
                         nowMillis,
                         java.time.ZoneId.systemDefault(),
                         java.util.Locale.getDefault(java.util.Locale.Category.FORMAT));
-        return when.isEmpty() ? state : state + " · " + when;
+        return when.isEmpty() ? state : tr("ade.sideNote.statusLine", state, when); // patterns, not glue (C31)
     }
 
     /**

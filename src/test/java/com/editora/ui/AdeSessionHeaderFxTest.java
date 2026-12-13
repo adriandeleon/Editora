@@ -246,6 +246,7 @@ class AdeSessionHeaderFxTest {
             assertEquals(
                     List.of(
                             AdeSessions.SESSION_REVIEW, // shown only while the button has given way
+                            AdeSessions.COMMIT,
                             AdeSessions.MERGE,
                             AdeSessions.CHERRY_PICK,
                             AdeSessions.PUSH,
@@ -295,11 +296,13 @@ class AdeSessionHeaderFxTest {
             assertFalse(header.reviewButton().isVisible());
             assertEquals(
                     List.of(
+                            AdeSessions.COMMIT,
                             AdeSessions.HAND_OFF_TO_WORKTREE,
                             AdeSessions.SESSION_OPEN_IN_IDE,
                             AdeSessionFolders.ADD, // G16
                             AdeMcpServers.COMMAND), // G17
-                    commands(header));
+                    commands(header),
+                    "a project-folder session commits too (G3)");
         });
         run(AdeSessions.MERGE);
         assertEquals(tr("ade.back.noWorktree"), echo(), "no way back without a worktree");

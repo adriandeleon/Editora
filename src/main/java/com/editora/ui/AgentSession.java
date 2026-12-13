@@ -855,16 +855,26 @@ final class AgentSession implements AcpClient.Host {
      * used up with the ones before it; {@link TranscriptEvent#UNKNOWN_TIME} when none matches.
      */
     static long replayedPromptTime(java.util.Deque<TranscriptEvent.UserPrompt> kept, String text) {
+        TranscriptEvent.UserPrompt p = replayedPrompt(kept, text);
+        return p == null ? TranscriptEvent.UNKNOWN_TIME : p.at();
+    }
+
+    /**
+     * The kept prompt the replayed prompt {@code text} is: the first with that text, which is used up with the ones
+     * before it; null when none matches. It says when it was sent and whether Auto-fix sent it.
+     */
+    static TranscriptEvent.@Nullable UserPrompt replayedPrompt(
+            java.util.Deque<TranscriptEvent.UserPrompt> kept, String text) {
         String wanted = text.strip();
         for (TranscriptEvent.UserPrompt p : kept) {
             if (p.text().strip().equals(wanted)) {
                 while (kept.pollFirst() != p) {
                     // the ones before it were not replayed: their times are not this prompt's
                 }
-                return p.at();
+                return p;
             }
         }
-        return TranscriptEvent.UNKNOWN_TIME;
+        return null;
     }
 
     /** A reply's chunk as this session adds it: of unknown time while a replay shows the chat again. */
@@ -1450,9 +1460,15 @@ final class AgentSession implements AcpClient.Host {
                 // Only a chat being reopened replays prompts; an agent that echoes the one just sent is not shown
                 // twice.
                 if (replaying && !update.text().isBlank()) {
-                    // Up recalls a reopened chat's prompts too.
-                    transcript.add(TranscriptEvent.UserPrompt.sentAt(
-                            update.text(), null, true, replayedPromptTime(keptPromptTimes, update.text())));
+                    // Up recalls a reopened chat's prompts too; one Auto-fix sent stays its card.
+                    TranscriptEvent.UserPrompt matched = replayedPrompt(keptPromptTimes, update.text());
+                    String about = matched == null ? null : matched.autofix();
+                    TranscriptEvent.UserPrompt shown = TranscriptEvent.UserPrompt.sentAt(
+                            update.text(),
+                            null,
+                            about == null,
+                            matched == null ? TranscriptEvent.UNKNOWN_TIME : matched.at());
+                    transcript.add(about == null ? shown : shown.byAutofix(about));
                 }
             }
             case PLAN -> transcript.add(new TranscriptEvent.Plan(update.planEntries()));
@@ -1815,6 +1831,12 @@ final class AgentSession implements AcpClient.Host {
         CompletableFuture<String> f = new CompletableFuture<>();
         Platform.runLater(() -> {
             drainInbox(); // the request is asked after the text that led up to it
+            if (request.isQuestion()) {
+                // The agent's questions (docs/ade-transcript.md, "Questions"): only the user answers them, whatever
+                // rule or mode is kept, so no grant applies. The chat waits on you meanwhile, as for a permission.
+                askOnCard(request, f::complete);
+                return;
+            }
             Path folder = sessionFolder;
             Path project = sessionProject;
             AgentPermissionGrants.Asked asked = AgentPermissionGrants.ask(

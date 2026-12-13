@@ -97,14 +97,14 @@ class AdeAutofixFxTest {
                     }
 
                     @Override
-                    public boolean fire(String id, String prompt) {
+                    public boolean fire(String id, String prompt, String about) {
                         events.add("fire " + id);
                         return true;
                     }
 
                     @Override
-                    public void notify(String id, String text) {
-                        events.add("notify " + text);
+                    public void notice(String id, AdeAutofix.Notice kind, String text) {
+                        events.add("notice " + kind + " " + text);
                     }
 
                     @Override
@@ -661,6 +661,88 @@ class AdeAutofixFxTest {
             assertEquals(tr("ade.autofix.why.plan"), pane.autofixSwitch().getAccessibleHelp());
             pane.follow(null);
         });
+    }
+
+    /**
+     * AF4: held on uncommitted changes the pane offers Fix anyway and Turn off; held on anything else, Turn off;
+     * stopped by itself, Turn on again; and the check row's menu ignores a check for Auto-fix or watches it again.
+     */
+    @Test
+    void thePaneOffersFixAnywayTurnOffTurnOnAgainAndIgnoreFromTheCheckRow() throws Exception {
+        FxTestSupport.runOnFx(() -> {
+            build();
+            SessionRecord r = add(chat("fix parser", 12));
+            AdePrPane pane = new AdePrPane(watch, forge, s -> {}, sw);
+            pane.follow(new TranscriptModel());
+            show(r, 12);
+            assertEquals(List.of(false, false, false), pane.autofixActions(), "off: nothing to offer");
+            assertFalse(pane.fixAnyway(), "off: Fix anyway does nothing");
+
+            forge.watchAnswer = open(12);
+            pane.autofixSwitch().setSelected(true);
+            assertTrue(sw.on(r.id()));
+            records.put(
+                    r.id(),
+                    rec(r).withAutofix(rec(r).autofix()
+                            .withState(AutofixRecord.State.HELD, "ade.autofix.held.dirty", List.of("src/A.java"))));
+            watch.recordChanged(rec(r));
+            assertEquals(List.of(true, true, false), pane.autofixActions(), "held on changes: Fix anyway, Turn off");
+            assertTrue(pane.fixAnyway());
+
+            records.put(
+                    r.id(),
+                    rec(r).withAutofix(rec(r).autofix()
+                            .withState(AutofixRecord.State.HELD, "ade.autofix.held.branch", List.of())));
+            watch.recordChanged(rec(r));
+            assertEquals(List.of(false, true, false), pane.autofixActions(), "held on anything else: Turn off");
+
+            sw.turnOffAll();
+            assertFalse(sw.on(r.id()));
+            AutofixRecord was = rec(r).autofix() == null ? AutofixRecord.OFF.turnedOn(T0) : rec(r).autofix();
+            records.put( // what a stop by itself keeps: off, with its reason
+                    r.id(),
+                    rec(r).withAutofix(was.turnedOff(
+                            AutofixRecord.State.STOPPED, "ade.autofix.stopped.forcePush", List.of())));
+            watch.recordChanged(rec(r));
+            assertFalse(sw.on(r.id()));
+            assertEquals(List.of(false, false, true), pane.autofixActions(), "stopped by itself: Turn on again");
+
+            pane.selectCheck("build");
+            assertEquals(tr("ade.autofix.ignoreCheck"), pane.ignoreRowText());
+            assertTrue(pane.ignoreCheck());
+            assertTrue(sw.ignores(r.id(), "build"), "kept with the chat, the switch off or not");
+            assertEquals(List.of("build"), rec(r).autofix().ignoredChecks());
+            assertEquals(tr("ade.autofix.watchCheck"), pane.ignoreRowText());
+            assertTrue(pane.ignoreCheck());
+            assertFalse(sw.ignores(r.id(), "build"), "watched again");
+            pane.follow(null);
+        });
+    }
+
+    /** AF4: Settings' Auto-fix group feeds the engine its rules and caps; no settings, the defaults (D6, D10, D12). */
+    @Test
+    void theSettingsGiveTheRulesAndTheCaps() {
+        assertEquals(com.editora.autofix.AutofixEvents.Rules.DEFAULT, AdeAutofixSwitch.rulesOf(null));
+        assertEquals(com.editora.autofix.AutofixGate.Caps.DEFAULT, AdeAutofixSwitch.capsOf(null));
+        com.editora.config.Settings s = new com.editora.config.Settings();
+        assertEquals(com.editora.autofix.AutofixEvents.Rules.DEFAULT, AdeAutofixSwitch.rulesOf(s));
+        assertEquals(com.editora.autofix.AutofixGate.Caps.DEFAULT, AdeAutofixSwitch.capsOf(s));
+        s.setAdeAutofixConflicts(false);
+        s.setAdeAutofixComments(com.editora.config.Settings.ADE_AUTOFIX_COMMENTS_APPS);
+        s.setAdeAutofixIgnoredChecks(" Risk review , codecov/* ,");
+        s.setAdeAutofixPerHour(5);
+        s.setAdeAutofixStopAfter(4);
+        assertEquals(
+                new com.editora.autofix.AutofixEvents.Rules(
+                        false,
+                        com.editora.autofix.AutofixEvents.CommentPolicy.WRITE_ACCESS_AND_APPS,
+                        List.of("Risk review", "codecov/*")),
+                AdeAutofixSwitch.rulesOf(s));
+        assertEquals(new com.editora.autofix.AutofixGate.Caps(5, 4), AdeAutofixSwitch.capsOf(s));
+        s.setAdeAutofixComments(com.editora.config.Settings.ADE_AUTOFIX_COMMENTS_OFF);
+        assertEquals(
+                com.editora.autofix.AutofixEvents.CommentPolicy.OFF,
+                AdeAutofixSwitch.rulesOf(s).comments());
     }
 
     @Test

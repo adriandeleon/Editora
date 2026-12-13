@@ -5,6 +5,12 @@ made an empty ADE window. This half fills it with agent chats. A chat can be cre
 archived and deleted with only the ADE open. A chat that an IDE window runs is shown live in the ADE from that
 window's own session.
 
+**One word (decision 2, UI/UX review 2026-12-11, W2).** What the user reads in the ADE says *session*: the IDE's AI
+Agent panel says *chat* for the same thing, and the guide says once that a session is the ADE's name for an agent
+chat. The code and these notes keep *chat* where it names the catalog record or the IDE's list. `AdeCatalogToneTest`
+fails when an ADE-only key (`ade.*`, `command.ade.*`, `command.tool.ade*`) says chat in any of the 11 catalogs; a key
+the IDE shows too is worded for both windows.
+
 The design is in [ade-ui-design.md](ade-ui-design.md). The pieces are in `com.editora.ui`, because `AgentSession`
 and `AgentCoordinator` are package-private there.
 
@@ -21,7 +27,7 @@ and `AgentCoordinator` are package-private there.
 | `AgentPromptAssist` | What both composers (`AgentPanel`'s and `AdeComposer`) share: the `@` and `/` list, mention chips, attachments (picker, paste, drop), prompt history |
 | `AdeMentions` | The ADE composer's `@` source: a chat folder's Git changes, files and symbols, walked off the FX thread |
 | `AdeNewSessionDialog` | New session: folder, agent, first prompt |
-| `AdeSessionHeader` | The line over the transcript: project, base → branch, +N −M, Review, the ways back |
+| `AdeSessionHeader` | The line over the transcript: project, base → branch, +N −M, Review, Commit, the ways back |
 | `AdeChatPlace` | `AgentSession.Place` for a chat with no IDE window |
 | `AdeChatOwner` | What each chat asks of the window (`AdeChatPlace.Owner`); its `Events` go back to `AdeSessions` |
 | `AdeSplitView` | The middle column: one side, or two side by side, with the focused side marked |
@@ -33,7 +39,7 @@ and `AgentCoordinator` are package-private there.
 | `AdeAttention` | Getting you to the chat that needs you: next waiting, auto-advance, Ctrl+1…9, notifications |
 | `AdeChatActions` | What a chat's transcript asks: Rewind to here, the recap's buttons, the plan actions |
 | `AdeSessionPr` | The shown chat's pull request: the watch, banner, Open PR, Fix checks, archive on merge |
-| `AdeHeaderActions` | The session header's commands: Review, Open in IDE, the ways back, Hand off, and why not |
+| `AdeHeaderActions` | The session header's commands: Review, Open in IDE, Commit, the ways back, Hand off, and why not |
 | `AdeHistoryRecorder` | Local History for an agent's writes to closed files, with no IDE window |
 
 `AdeController` (in `com.editora.ade`) only knows the `Content` interface, which has the sidebar, the centre
@@ -62,8 +68,15 @@ Every catalog write, the IDE's and the ADE's, is a task on one ordered chain:
 The IDE adds its chats to the catalog too. `AgentOpsHost.rememberSession` runs one task on the chain that finds the
 catalog record with that ACP session id and touches it, or adds one. Two quick remembers of the same chat (a
 resume, then its first prompt) therefore leave one record. A chat remembered in another folder than its record's
-(Agent: Move Chat to Worktree) gets that folder as its worktree folder, so the worktree's window finds it. A chat in
+(Agent: Hand Off to Worktree…) gets that folder as its worktree folder, so the worktree's window finds it. A chat in
 a private folder is stored with an empty folder and shows under **No project**.
+
+**Schema 3** (G11, Mark done): a record's `markedDone`, written only when true. A schema-2 index reads with every
+chat not done. An older build that meets a schema-3 index copies it to `index.json.v3.bak` first and drops the field
+when it writes; coming back, `SessionCatalog.load` reads the copies newest first (`.v3.bak` for done marks, `.v2.bak`
+for side-session links, as [ade-side-sessions.md](ade-side-sessions.md) "Downgrades" says) and gives a chat its done
+mark back only when the chat has no activity since the copy (`updatedAt` not newer): a turn the older build ran would
+have cleared it. A copy that gave something back is renamed `.restored`, any other `.stale`, at the first write.
 
 ## The IDE's Chats list is the same catalog
 
@@ -128,7 +141,29 @@ Decision 7 (2026-12-08): the AI Agent panel's Chats list shows the catalog the s
   thread for each done, unarchived chat with a worktree, branch and base, and remembers what it asked about (folder,
   branch, base, `updatedAt`): a chat is asked again only when its record changes (a turn ends), or when the window
   comes back to the front at most every 30 s (a merge made elsewhere). Never per frame, never per row.
-- In a group, pinned chats come first, then the newest.
+- In a group, pinned chats come first, then the newest; the chats marked done come after the others of their pinned or
+  unpinned run, still newest first (`IN_GROUP`).
+- **Mark done** (G11 of [ade-ccd-gaps-2026-12-11.md](ade-ccd-gaps-2026-12-11.md)): **Session: Mark Done or Not Done**
+  (`ade.toggleDone`; the row menu, the Session menu, the palette) sets the record's `markedDone`. The row gets the
+  `ade-session-done` class (its title and second line dimmed) and a ✓ before its title, and its accessible text ends
+  with "Done". It is not archived and nothing stops: a session you have finished with stays in the list and goes down
+  it. `SessionRecord.withStatus` clears it on WORKING or NEEDS_YOU, so a new turn or a question brings the session
+  back. It lives in the catalog record (schema 3, below). A done top chat whose side session is not done still heads
+  its family; with Hide done on it is muted, as a top chat shown only for a matching side session is.
+- **Hide done** (`ade-hide-done`, the ✓ toggle after the filter box; **Session: Hide or Show Done Sessions**,
+  `ade.toggleHideDone`) leaves the done chats out of the active view. A typed filter still finds them, and the
+  archived view lists them; with every chat of the list done the empty text says so (`ade.sessions.allDone`). Kept in
+  `ade-state.json` as `hideDoneSessions` (its schema 4 → 5, an identity step: absent, done sessions are listed).
+- **No user sections.** Claude Code Desktop lets you make your own sidebar sections; here the projects are the sections
+  and pin plus done cover what one would sort by (decision recorded in the G11 PR, adl to confirm).
+- **Drag to a side** (G11): a row pressed and moved 6 px (`AdeSessionDrag.THRESHOLD`) is dragged inside the window (a
+  mouse drag, not the platform's drag and drop, so Esc and tests work alike everywhere). Over the middle column
+  `AdeSplitView.dropSideAt` names the side under the pointer, or the half of a closed split, and an unmanaged,
+  mouse-transparent `ade-drop-target` overlay outlines it. A release there shows the chat on that side
+  (`AdeSessions.showOn`); off it, or after Esc, nothing happens. A drop never reorders the list, moves a chat to another
+  project or starts an agent. The press already selected the row, which showed it on the focused side; each side
+  remembers the chat it showed before (`AdeChatSide.previousId`), so a drop on the other side gives the focused side
+  back what it showed.
 - Each row shows the title, a second line and a trailing cluster, as Claude Code Desktop draws it. The second line is
   the age first (what the eye looks for), then Pinned, the branch cut in the middle past
   `AdeSessionList.BRANCH_MAX` (28) characters, whole in the line's tooltip, and the agent only when it is not the
@@ -223,15 +258,19 @@ One line over the shown chat's transcript (`AdeSessionHeader`):
 
 The branch is a link: it copies the branch's name, and the echo area says so (`Host.copy`). It opened the folder in an
 IDE window, as the Branch menu's Open in IDE beside it does, so two "branch" controls did one thing (UI/UX review
-2026-12-11, W17). **Review** (`ade.session.review`) shows the Diff pane. The **Branch** menu holds Merge into Base,
+2026-12-11, W17). **Review** (`ade.session.review`) shows the Diff pane. The **Branch** menu holds **Commit…**
+(`ade.commit`, on every session: [ade-worktrees.md](ade-worktrees.md#commit)), Merge into Base,
 Cherry-pick onto Base, Push, **Open PR…** (`ade.openPr`), **Fix Checks** (`ade.pr.fixChecks`, shown only while a check of
 the session's pull request fails: `Host.checksFailing`, read as the menu opens), Hand Off to Project Folder and Open in
-IDE on a worktree session, and Hand Off to Worktree and Open in IDE on a project-folder session. Each row is tagged with its command (MENU-05). The ways back and Hand off are in
+IDE on a worktree session, and Commit…, Hand Off to Worktree and Open in IDE on a project-folder session. Each row is tagged with its command (MENU-05). The ways back and Hand off are in
 [ade-worktrees.md](ade-worktrees.md). After a merge, squash or cherry-pick, the header adds a muted note (not green: it
 is not a pass, ICON-18): "Merged into main", "Squashed into main" or "Cherry-picked onto main".
 
 A row that cannot act now is grayed with the reason (KBD-04): the none-open, no-worktree, turn-running, wrong-way,
-agent-cannot-move and already-under-way refusals come from one place, `AdeHeaderActions.reason`. The Branch menu
+agent-cannot-move and already-under-way refusals come from one place, `AdeHeaderActions.reason` (and
+`AdeHeaderActions.reasonFor`, the same for a session the focused side may not show: a recap button's). Open PR is
+grayed while the session has a pull request, and Fix Checks while it has none or none of its checks failed
+(`AdeSessions.prReason`). The Branch menu
 asks it as it opens (`RowReasons.set`); the window's Session menu and the command palette ask it through
 `Content.unavailable`, the same sentence-giving hook the transcript cards' commands use, which `AdeChrome.menus` hands
 to the menu bar (`MainMenuBar.setMoreReasons`). A grayed Session row chosen anyway says "command: reason" in the echo
@@ -324,6 +363,25 @@ UX items 2, 13, 14 and 16 of [ade-ux-comparison-2026-12.md](ade-ux-comparison-20
   the window. `AdeController` shows it as the header's amber **⚠ N waiting** pill (`.ade-needs-you-pill`, running
   `ade.nextWaiting`, its tooltip naming the chord) and leads the window title with *(N waiting)*
   (`ade.windowTitle.waiting`), so the taskbar says it with the window behind others. Nothing at none.
+- **The app icon's badge** (`badge.AppBadge`), as Claude Code Desktop shows it: the waiting count of every ADE
+  window together on the app's dock or taskbar icon. `AdeController.showWaiting` reports its window's count, and
+  `gone` takes it off when the window closes or the app quits. The OS is called only when the total changes, and the
+  calls are bound on the first count, so a run where nothing waits pays nothing.
+  - **Linux**: the `com.canonical.Unity.LauncherEntry.Update` signal (`count`, `count-visible`) for
+    `application://editora-Editora.desktop`, the installed package's entry, which the running window is bound to by
+    its `StartupWMClass` (`-Deditora.desktopId=` names another). Ubuntu's dock, Dash to Dock, KDE's task manager and
+    Plank draw it; plain GNOME Shell draws none. Sent through libsystemd's sd-bus with FFM (`LinuxLauncherEntry`), on
+    a connection opened once on the badge's own thread and kept: a dock files a badge under its sender's bus name and
+    drops it when that name goes (Dash to Dock's `launcherAPI.js`), so a one-off `gdbus emit` would never show, and
+    a kept connection takes the badge with it however the app ends.
+  - **macOS**: `[[NSApp dockTile] setBadgeLabel:]` through the Objective-C runtime with FFM (`MacDockBadge`), on the
+    FX thread, which is AppKit's main thread; "99+" past 99. AWT runs headless here, so `java.awt.Taskbar` cannot.
+    Not yet run on a Mac.
+  - **Windows** has no number on a taskbar button. When a window's count grows while it is not in front, its button
+    flashes until it is (`FlashWindowEx` with `FLASHW_TRAY | FLASHW_TIMERNOFG`, `WindowsTaskbarFlash`; the HWND is
+    Glass's, found by the window's title). The title's *(N waiting)* is the number there.
+  - A failed call never reaches the window: it is logged once at INFO, and the icon shows nothing. The tests run with
+    `editora.appBadge=off` (pom.xml), so no test badges the developer's dock; `AppBadgeTest` drives a fake OS.
 - **Notifications**: for the chats the ADE runs, a desktop notification when one starts waiting on you (once per
   wait), ends its turn, or fails. Each kind has its own setting (`adeNotifyNeedsYou`, `adeNotifyDone`,
   `adeNotifyFailed`): `off`, `notViewing` (the default: unless the ADE window has the focus and shows that chat, on
@@ -492,6 +550,12 @@ which gives it `Ctrl+Alt+\`, `⌘⌥\` and `C-M-\`.
   prompt; for a chat no side shows, it becomes that chat's draft.
 - A chat shows on one side only. Asking for the other side's chat moves the focus there and says so in the echo
   area (`ade.split.otherSide`).
+- A sidebar row dragged onto a side shows there (see "The sidebar"). With the split closed, a drop on the left or
+  right half opens it with the chat on that half; when that is the half the shown chat fills, the shown chat moves to
+  the new side. With it open, the side dropped on shows the chat and takes the focus; the side that had it shows its
+  previous chat again. **Session: Open Beside** (`ade.openBeside`; the row menu and the Session menu) is the keyboard
+  way: the selected chat on the side the focus is not on, the split opened first when closed; it also opens (resumes)
+  the chat, as Enter does.
 - The focused side is marked by more than colour (ACC-05): the strip over it has a filled dot and bold text with a
   3 px accent edge; the other side's has a hollow dot. Each strip names the session its side shows ("No session open"
   for none), and the side's accessible text says which side and whether it is focused before the title
@@ -558,15 +622,25 @@ Each chat this window runs writes what its transcript shows to `sessions/<id>.js
 (`SessionCatalog.transcriptFile`; ADE review 2026-12-10, U17). `AdeChatLogs` holds one window's logs.
 
 - **Writing.** `AdeTranscriptLog` is a view of the chat's `TranscriptModel`, made with the chat (`AdeChatLogs.track`).
-  It keeps entries as they come, a reply's chunks joined and a call's updates merged, and hands them over as lines
-  (`TranscriptLog.line`): at once for the first of a burst, then at most every `FLUSH_MILLIS` (5 s), at a turn's
-  end, and as the window closes (`flushAll`). The lines are appended on the catalog's write chain, off the FX thread,
-  to a file made `rw-------` on POSIX. A chat the catalog no longer has gets nothing: a delete removed its log, and a
+  It keeps entries as they come, a reply's chunks joined and a call's updates merged, and hands them over as a
+  `Batch` of entries: at once for the first of a burst, then at most every `FLUSH_MILLIS` (5 s), at a turn's
+  end, and as the window closes (`flushAll`). On the catalog's write chain, off the FX thread, the batch's pictures
+  are kept first (`TranscriptImageStore`, below), then its lines are made (`TranscriptLog.line`, redacted there) and
+  appended to a file made `rw-------` on POSIX. A chat the catalog no longer has gets nothing: a delete removed its log, and a
   late write must not bring it back.
 - **What is kept.** Prompts, replies, thoughts, tool calls (title, kind, status, command, output, locations, diffs),
   tool lines, lines, failures, permission requests (their title), turn summaries and files, rewinds. Not the state:
   title, agent, model, mode, usage, plan. Every text goes through `SecretRedactor` first: the API keys of every AI
   provider in the settings, secret-named environment variables, well-known token formats.
+- **Pictures** (ADE vs Claude Code Desktop gap G5; docs/ade-transcript.md, "Images"). A prompt's or a tool call's
+  pictures are kept once each in `sessions/<id>.images/` (`SessionCatalog.imagesFolder`), the folder `rwx------`
+  and each file `rw-------` on POSIX, named by the picture's SHA-256 and its type's extension: the same screenshot
+  twice is one file. The line holds `"images": [{"file", "type", "name", "size", "w", "h"}]`, or `"kept": false`;
+  never the bytes. Once kept, the picture is read from its file and let go from memory (`TranscriptImage.storedAt`).
+  A session keeps at most `TranscriptImageStore.CAP` (200 MB): the files written or shown longest ago go first, and
+  their entries show "not kept". A reader resolves only names that are a content hash's, inside the folder, so a
+  line cannot point elsewhere. Deleting the chat deletes the folder (`SessionCatalog.deleteAll`). Pictures are not
+  redacted.
 - **Replays.** A clear starts a replay (a resume whose agent plays the chat again). What comes until the resume ends
   is written only when the log is empty, so a chat resumed after a relaunch is not written twice, and a chat from
   before the logs gets one from its agent's replay.
@@ -615,6 +689,16 @@ A third chip, **effort**, shows when a live agent offers a reasoning level: an A
 `thought_level` (`AcpJson.EFFORT_CATEGORY`, `AgentSession.efforts()` / `setEffort`). It is hidden otherwise. A mode,
 model or level the agent reports but does not list is named as "the agent's", never as its raw id (U13), and a menu
 row carries the option's description when the agent gives one.
+
+The Claude Code CLI offers one (G10 of [ade-ccd-gaps-2026-12-11.md](ade-ccd-gaps-2026-12-11.md)): `ClaudeCodeAgent`'s
+`effort` option lists **Default** (no `--effort`: the CLI's own level for the model), then the levels the current
+model lists as `supportedEffortLevels` in the CLI's `initialize` answer, ordered as `ClaudeCli.EFFORTS` (`low`,
+`medium`, `high`, `xhigh`, `max`, what `claude --help` gives for `--effort` in 2.1.332). A model the CLI did not list
+gets the levels any listed model has; a CLI that lists none (older ones) gets no option, so no chip. A pick switches a
+running CLI at once (`apply_flag_settings` with `effortLevel`; `null` for Default), and every start passes
+`--effort`. The level is not a start choice in the session record (U13 kept it so); the agent keeps it instead, as an
+`_editora_effort` line in the chat's `claude-cli-chats/<id>.jsonl` (`ClaudeTranscript.EFFORT_UPDATE`, never replayed),
+and a resumed chat starts in the last one.
 
 - **Live.** A chip follows the transcript's `ModelLabel` / `ModeLabel` events, so it moves with a pick, with the
   agent's own switch (`current_mode_update`; Implement leaving Plan; the Claude Code CLI falling back from Auto, which
@@ -808,7 +892,7 @@ own model (round 2, A1).
 ## Commands and keys
 
 The Session menu keeps the session list's rows (New Side Session among them), navigation, the split view and Stop at
-its top level, 20 rows at most. Four submenus hold the rest (M6 smoke S13; it was 30 rows): **Branch** (Review, Merge,
+its top level, 20 rows at most. Four submenus hold the rest (M6 smoke S13; it was 30 rows): **Branch** (Review, Commit, Merge,
 Cherry-pick, Push, both Hand offs, Open in IDE), **Pull Request** (Open PR, Fix checks, Refresh), **Plan and Turn**
 (the transcript cards' commands, Rewind to Here, which moved there for New Side Session, and Find in Transcript) and
 **Agent** (Choose Mode, Next Mode, Choose Model, then Tools and MCP Servers, Add Folder and Remove Folder; it was
@@ -848,6 +932,7 @@ upward (C19, C20).
 | `ade.newSideSession` | None; the Session menu, the palette and a chat row's menu ([ade-side-sessions.md](ade-side-sessions.md#as-built-s2)) |
 | `ade.searchSessions`, `ade.transcript.find` | None; in the transcript, the keymap's find key opens its find bar |
 | `ade.session.review`, `ade.session.openInIde` | None |
+| `ade.commit` | None; the Branch menus and a recap button ([ade-worktrees.md](ade-worktrees.md#commit)) |
 | `ade.session.merge`, `ade.session.cherryPick`, `ade.session.push` | None |
 | `ade.session.handOffToWorktree`, `ade.session.handOffToProject` | None |
 
@@ -908,6 +993,13 @@ row of the list's right-click menu is tagged with the command that does the same
   released over the cap as another starts; a released chat resumed by a prompt, which is then sent, and by Open.
 - `AdeIdleAgentsTest`: the delay, the delay counted from when the last view went, busy/pending/shown/stopped never
   released, LRU over the cap, the in-process agent not counted, the cap passed rather than releasing a busy chat.
+- `AdeSessionDoneTest`: done chats after the others, pinned still first; Hide done with a filter and the archived
+  view; a done top chat muted for its side session; the 50 × 500 timing with done marks
+  (`PERF-BUDGET ade_sidebar.tree_50x500_done_us`). `AdeSidebarArrangeFxTest`: a row dragged onto either half of the
+  closed split and onto either side of the open one, with its highlight; Esc and a release off the middle column drop
+  nothing; the rows never reorder; Open Beside from the menus; Mark Done's dim, ✓, order, spoken text and echo, Hide
+  done kept in `ade-state.json`, and a new turn clearing done. `SessionCatalogDoneTest`: schema 3, the clearing
+  statuses, persistence and the downgrade copy.
 - `AdeSessionListTest`: the tree's order and counts (projects in use, All projects, Other folders, No project), Needs
   you while a project is folded, pinned first, the filter on project names, the archived view, a removed project's
   chats, the Up/Down stops, and the 50-project / 500-chat timing guard (`PERF-BUDGET ade_sidebar.tree_50x500_us`).

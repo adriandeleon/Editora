@@ -260,8 +260,28 @@ class AdeAgentSideSessionsFxTest {
         assertEquals("Port the test", made.title());
         assertEquals(parent, FxTestSupport.callOnFx(sessions::shownId), "the user stays on what they look at");
 
+        // The parent, shown, has the side session's card where it started; it follows the child as it runs.
+        assertEquals(
+                child,
+                FxTestSupport.callOnFx(
+                        () -> sessions.view().sideLinks().getFirst().event.childId()));
+
         // The child runs its brief; the parent, idle once its own turn ends, is woken once with the note.
         awaitStatus(sessions, child, SessionRecord.Status.DONE);
+        Await.until(
+                () -> {
+                    try {
+                        return FxTestSupport.callOnFx(() -> {
+                            AdeTranscriptEntry.SideLink link =
+                                    sessions.view().sideLinks().getFirst();
+                            return AdeSideLinkCard.shown((javafx.scene.layout.VBox) link.node(sessions.view()))
+                                    == AdeSideLinkCard.State.DONE;
+                        });
+                    } catch (Exception e) {
+                        return false;
+                    }
+                },
+                "the shown parent's card says the side session is done, as the catalog does");
         assertTrue(answers(sessions, child, "PROMPT").getFirst().contains("child brief #echo"));
         awaitWoken(sessions, parent, 1);
         // The fake agent echoes the prompt it got: the notes alone, framed as data, then what Editora says.

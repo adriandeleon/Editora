@@ -759,6 +759,9 @@
                         <!-- No test keeps the developer's machine awake (SleepInhibitor.PROPERTY); the power tests
                              build their own inhibitors. -->
                         <editora.keepAwake>off</editora.keepAwake>
+                        <!-- No test puts a count on the developer's dock (AppBadge.PROPERTY); the badge tests build
+                             their own. -->
+                        <editora.appBadge>off</editora.appBadge>
                         <!-- No test reaches the developer's real keychain: AI keys stay in the test's settings.json
                              (SecretStores.PROPERTY). The keychain tests use a fake store. -->
                         <editora.secretStore>none</editora.secretStore>

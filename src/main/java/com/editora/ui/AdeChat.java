@@ -35,6 +35,9 @@ final class AdeChat {
      */
     AgentPanel.@Nullable Outgoing autofix;
 
+    /** What {@link #autofix} is about (the pull request and its events), heading its card. */
+    String autofixAbout = "";
+
     /** Whether the turn running now is Auto-fix's: its end does not wake a parent (D13). */
     boolean autofixTurn;
 

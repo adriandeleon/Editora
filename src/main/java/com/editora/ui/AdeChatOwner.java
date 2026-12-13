@@ -412,6 +412,24 @@ final class AdeChatOwner implements AdeChatPlace.Owner {
                                 },
                                 com.editora.git.GitService.pushArgs(branch, upstream, remote));
             }
+
+            @Override
+            public void mutate(
+                    Path top,
+                    String[] args,
+                    java.util.function.Consumer<com.editora.process.ProcessRunner.Result> done) {
+                // The folder's Git, as the IDE's Commit: hooks on, and in line with the folder's other Git work.
+                ProjectServicesRegistry.Lease lease = windows.projectServices().acquire(top, "ade:commit");
+                lease.services()
+                        .git()
+                        .runWorktreeMutation(
+                                top,
+                                r -> {
+                                    lease.close();
+                                    done.accept(r);
+                                },
+                                args);
+            }
         };
     }
 
