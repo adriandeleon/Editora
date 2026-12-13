@@ -405,6 +405,35 @@ class ReleaseSupplyChainTest {
         assertTrue(saving.isEmpty(), "a job that runs no Maven only reads the cache (save: 'false'): " + saving);
     }
 
+    /**
+     * Git Bash on the Windows runners has no unzip, so mvnw fetched Maven's .tar.gz and checked it against the
+     * .zip's distributionSha256Sum: every Windows job failed once the Maven 3.10.3 bump made them download it
+     * (2026-12-13). The cache action puts an unzip on PATH there, before any mvnw runs.
+     */
+    @Test
+    void windowsJobsGetAnUnzipSoMvnwChecksTheZipItsSumIsFor() throws IOException {
+        Path dir = REPO.resolve(Path.of(".github", "actions", "maven-cache"));
+        String action = read(dir.resolve("action.yml"));
+        int step = action.indexOf("- name: Give Git Bash an unzip for mvnw (Windows)");
+        assertTrue(step >= 0, "the maven-cache action gives the Windows runners an unzip");
+        String body = action.substring(step);
+        assertTrue(body.contains("if: runner.os == 'Windows'\n"), "on Windows only: " + body);
+        assertTrue(body.contains("$GITHUB_ACTION_PATH/unzip") && body.contains(">> \"$GITHUB_PATH\""), body);
+        Path shim = dir.resolve("unzip");
+        String script = read(shim);
+        assertTrue(script.startsWith("#!/usr/bin/env bash\n"), "a script Git Bash runs by its #! line");
+        assertTrue(script.contains("System32/tar.exe") && script.contains("-d)"), "takes mvnw's -d and unpacks");
+        // Executable where the checkout keeps the bit (Git records it; a Windows checkout has no POSIX permissions).
+        if (java.nio.file.FileSystems.getDefault().supportedFileAttributeViews().contains("posix")) {
+            assertTrue(
+                    java.nio.file.Files.getPosixFilePermissions(shim)
+                            .contains(java.nio.file.attribute.PosixFilePermission.OWNER_EXECUTE),
+                    "the shim is executable");
+        }
+        String props = read(REPO.resolve(Path.of(".mvn", "wrapper", "maven-wrapper.properties")));
+        assertTrue(props.contains("-bin.zip\n") && props.contains("distributionSha256Sum="), "the sum is the .zip's");
+    }
+
     @Test
     void theMavenCacheFallsBackToTheNewestOfItsKindAndOnlyMasterSavesIt() throws IOException {
         String action = read(REPO.resolve(Path.of(".github", "actions", "maven-cache", "action.yml")));
