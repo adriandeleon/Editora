@@ -50,7 +50,7 @@ It is one row of about 44 px:
 | Title | the session's title, 15 px bold | A click, Enter, Space or F2 edits it in place: Enter saves (as a title set by hand, so the agent's own title leaves it), Esc cancels, leaving the field saves. Session ▸ Rename Session… still asks in a dialog. A long title ends in "…"; its tooltip keeps it whole. |
 | Breadcrumb | `project · branch ← base` (a project-folder session: `project · branch`) | Opens the Branch actions: Copy Branch Name (the old branch link, also a command, `ade.session.copyBranch`), Commit…, Merge, Cherry-pick, Push, Open PR…, Fix Checks (only while a check fails), the hand-offs, Open in IDE. Its tooltip says where the session works ("Worktree on X, cut from Y."), which the status bar no longer repeats. |
 | State pill (`AdeStatePill`) | Working with the turn's time, Needs you, Done, Failed, Idle | The record's status, in the colours of the table below. The clock ticks once a second only while the session works and the header shows; it changes its own label alone (a `SteadyLabelBox`), so a tick lays out nothing else. |
-| Ship track (`AdeShipTrack`, P8) | Review · Committed · PR open · Merged, after the pill | A worktree session only. See "The ship track" below. |
+| Ship track (`AdeShipTrack`, P8) | Review · Committed · PR open · Merged, after the pill | A worktree session only. See "The ship track" below. Left behind (T8) sits between Review and Committed while it has rows. |
 | Usage ring (`AdeUsageRing`) | the share of the Claude plan's window nearest its limit | Shown only for a session whose agent bills the plan (C16); its tooltip has every window's figure. The sidebar's foot keeps its full display. |
 | Review | Review with a badge counting the files changed against the base | Opens review mode over the middle column (P8; again goes back). The `+N −M` counts are in its tooltip and in the header's accessible text. |
 | ⋯ | every action the header has | Rename Session, Review, the Branch submenu, the Chapters submenu, the parent and the side sessions, Add Folder…, Tools and MCP Servers…. Each row runs the command the Session menu and the palette run, with its chord. |
@@ -94,6 +94,39 @@ branch of its own to ship.
 
 Narrow, the title still wins: the track gives way as the header's other parts do, but to the current step's chip
 alone rather than to nothing (nothing while the step is Working, which the pill already says).
+
+#### Left behind
+
+Since 2026-12-13 (T8 of docs/ade-ide-tools.md). Between Review and Committed, an amber chip, **Left behind: N**, shows
+while the session's change added TODO, FIXME or XXX comments or skipped tests, and hides when it added none. It is a
+warning and not a step: the track goes on to Committed, and Commit is never stopped (D6).
+
+What counts (`AdeLeftBehind`, pure):
+
+- **Only lines the change added.** Each file the chat's agent wrote is compared with its text before the first kept turn
+  that wrote it (`AgentChangeSets.sessionBefore`; what you kept or reviewed does not move it), line by line
+  (`BoundedDiff`). A marker the file already had is not listed, and neither is one the change only moved or re-indented
+  (its stripped text is among the lines the change took out). A file the session created counts every line.
+- **The comment keywords** TODO, FIXME and XXX, matched as the TODO tool window matches them (`TodoPatterns.defaults`,
+  `TodoScanner`: whole word, case-sensitive). NOTE and HACK are not left behind.
+- **Test skips:** JUnit's `@Disabled…` and `@Ignore`; pytest's `@pytest.mark.skip`/`skipif`/`xfail` and
+  `pytest.skip(`; unittest's `@unittest.skip…` and `.skipTest(`; Jest, Mocha, Vitest and Jasmine's `it.skip(`,
+  `test.skip(`, `describe.skip(` and `xit(`/`xdescribe(`/`xtest(`; Go's `t.Skip(`; Rust's `#[ignore]`.
+
+At most 200 rows, files up to 4 MB, as they are on disk. The chip's menu lists up to 20 rows ("TODO · src/App.java:12 ·
+// TODO handle null", the rest counted); a row opens the Diff pane on the agent's changes with the hunk that holds the
+line selected (`AdeDiffPane.reviewLine`; the file's row when no hunk holds it, say after a Keep). **Ask the Agent to
+Finish or Remove These** drafts the list into the composer (`AdeSessions.draftFromPane`), never sending it.
+
+**Cost.** The scan runs off the FX thread (`AdeLeftBehind.SITE`) with the header's counts, at the moments they are
+read (a session shown, a turn's end, a quiet moment after files change) and only when the track shows with files
+changed against the base: never on a timer, and never for a project-folder session. It reads only the files the
+agent wrote, and diffs only them.
+
+**The agent's side.** `todo_scan` takes `added_by_session: true` from an ADE chat's agent and returns the same list in
+its own shape (file, line, col, keyword, text), so the agent can check before it wraps up
+(`McpChats.Sessions.leftBehind`, `AdeSessionTools.leftBehind`). The flag is optional and additive; a client that is no
+ADE chat's agent gets an error saying so, never the project's scan in its place.
 
 ![The ship track collapsed to its current step in a narrow header, light](images/ade-redesign-2026-12-12/p8-track-narrow-light.png)
 

@@ -68,6 +68,29 @@ class AdeShipTrackFxTest {
         public AdeRowMarks.@Nullable Pr pr(SessionRecord shown) {
             return pr;
         }
+
+        /** What Left behind reads (T8), how often it was asked, and what its rows did. */
+        List<AdeLeftBehind.Item> left = List.of();
+
+        int leftReads;
+        final List<AdeLeftBehind.Item> opened = new ArrayList<>();
+        final List<String> drafted = new ArrayList<>();
+
+        @Override
+        public void leftBehind(SessionRecord shown, Consumer<List<AdeLeftBehind.Item>> done) {
+            leftReads++;
+            done.accept(left);
+        }
+
+        @Override
+        public void showLeftBehind(AdeLeftBehind.Item item) {
+            opened.add(item);
+        }
+
+        @Override
+        public void askAgent(String prompt) {
+            drafted.add(prompt);
+        }
     }
 
     private static SessionRecord worktreeSession(SessionRecord.Status status) {
@@ -203,6 +226,102 @@ class AdeShipTrackFxTest {
             header.track().chip(AdeShipTrack.Step.REVIEW).fire();
             header.track().chip(AdeShipTrack.Step.PR_OPEN).fire();
             assertEquals(List.of(AdeSessions.SESSION_REVIEW, AdeWindow.paneCommand("pr")), host.ran);
+        });
+    }
+
+    @Test
+    void leftBehindShowsBeforeCommittedOnlyWhileTheChangeLeftMarkersBehind() throws Exception {
+        FakeHost host = new FakeHost();
+        host.files = 2;
+        host.uncommitted = 2;
+        Path folder = Path.of("/p/shop-agent-x");
+        AdeLeftBehind.Item todo =
+                new AdeLeftBehind.Item(folder.resolve("src/App.java"), 12, 8, "TODO", "// TODO handle null");
+        AdeLeftBehind.Item skip =
+                new AdeLeftBehind.Item(folder.resolve("test/app.test.js"), 3, 3, "it.skip(", "it.skip('adds', () => {");
+        FxTestSupport.runOnFx(() -> {
+            AdeSessionHeader header = new AdeSessionHeader(host);
+            header.show(worktreeSession(SessionRecord.Status.DONE), folder);
+            header.refresh();
+            laidOut(header, 1400);
+            AdeShipTrack track = header.track();
+            int shown = host.leftReads;
+            assertTrue(shown >= 1, "read with the counts, as the track shows");
+            assertFalse(track.leftChip().isVisible(), "nothing left behind: no step");
+
+            host.left = List.of(todo, skip);
+            header.refresh();
+            laidOut(header, 1400);
+            assertEquals(shown + 1, host.leftReads, "read again only when the header reads again, never on a timer");
+            assertTrue(track.leftChip().isVisible());
+            assertEquals(tr("ade.track.leftBehind", 2), track.leftChip().getText());
+            assertEquals(
+                    tr("ade.track.leftBehind.accessible", 2), track.leftChip().getAccessibleText());
+            int at = track.getChildren().indexOf(track.leftChip());
+            assertEquals(track.getChildren().indexOf(track.chip(AdeShipTrack.Step.REVIEW)) + 1, at, "after Review");
+            assertEquals(
+                    track.getChildren().indexOf(track.chip(AdeShipTrack.Step.COMMITTED)) - 1, at, "before Committed");
+            assertEquals(AdeShipTrack.Step.REVIEW, track.step(), "a warning, not a step: Commit is still next (D6)");
+
+            javafx.scene.control.ContextMenu menu = track.leftMenu();
+            List<javafx.scene.control.MenuItem> rows = menu.getItems();
+            assertEquals(4, rows.size(), "two rows, a separator, Ask the Agent");
+            assertEquals(
+                    "TODO · src/App.java:12 · // TODO handle null", rows.get(0).getText());
+            assertEquals(
+                    "it.skip( · test/app.test.js:3 · it.skip('adds', () => {",
+                    rows.get(1).getText());
+            assertEquals(tr("ade.track.leftBehind.ask"), rows.get(3).getText());
+            rows.get(1).fire();
+            assertEquals(List.of(skip), host.opened, "a row opens the Diff pane at its hunk");
+            rows.get(3).fire();
+            assertEquals(List.of(AdeLeftBehind.prompt(List.of(todo, skip), folder)), host.drafted, "drafted only");
+            assertTrue(host.ran.isEmpty(), "no command ran: nothing was committed or sent");
+
+            StackPane narrow = laidOut(header, 560);
+            assertTrue(track.compact());
+            assertFalse(track.leftChip().isVisible(), "narrow: the current step's chip alone");
+            assertTrue(track.getBoundsInParent().getMaxX() <= narrow.getWidth());
+            laidOut(header, 1400);
+            assertTrue(track.leftChip().isVisible(), "wide again");
+
+            host.uncommitted = 0;
+            header.refresh();
+            assertEquals(AdeShipTrack.Step.COMMITTED, track.step(), "Left behind never stops a commit (D6)");
+            assertTrue(track.leftChip().isVisible(), "still said after the commit");
+
+            host.files = 0;
+            host.left = List.of(todo);
+            int reads = host.leftReads;
+            header.refresh();
+            assertEquals(reads, host.leftReads, "nothing changed against the base: no scan");
+            assertFalse(track.leftChip().isVisible());
+
+            host.files = 2;
+            header.show(
+                    SessionRecord.create("claude", "/p/shop", "In the project", 1L)
+                            .withStatus(SessionRecord.Status.DONE),
+                    Path.of("/p/shop"));
+            header.refresh();
+            assertFalse(track.leftChip().isVisible(), "no track, no Left behind");
+            assertEquals(reads, host.leftReads, "a project-folder session is not scanned");
+        });
+    }
+
+    @Test
+    void leftBehindsMenuCountsWhatItDoesNotList() throws Exception {
+        FxTestSupport.runOnFx(() -> {
+            AdeShipTrack track = new AdeShipTrack(id -> {});
+            List<AdeLeftBehind.Item> many = new ArrayList<>();
+            for (int i = 1; i <= AdeShipTrack.MENU_ROWS + 3; i++) {
+                many.add(new AdeLeftBehind.Item(Path.of("/w/A.java"), i, 1, "TODO", "// TODO " + i));
+            }
+            track.leftBehind(many, Path.of("/w"));
+            List<javafx.scene.control.MenuItem> rows = track.leftMenu().getItems();
+            assertEquals(AdeShipTrack.MENU_ROWS + 3, rows.size(), "the rows, the count, a separator, Ask the Agent");
+            javafx.scene.control.MenuItem more = rows.get(AdeShipTrack.MENU_ROWS);
+            assertEquals(tr("ade.track.leftBehind.more", 3), more.getText());
+            assertTrue(more.isDisable());
         });
     }
 

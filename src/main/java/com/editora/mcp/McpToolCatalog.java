@@ -380,8 +380,11 @@ final class McpToolCatalog {
                 "todo_scan",
                 "Scan the active project, or the folder at root (and open buffers' unsaved text), for"
                         + " TODO/FIXME-style highlight patterns; returns each match's file, line/col, keyword, tag,"
-                        + " priority, and line text.",
-                obj().set("root", strProp("Scan only this folder: " + ROOT_TOOL))));
+                        + " priority, and line text. With added_by_session (an ADE session's agent only), only the"
+                        + " TODO, FIXME and XXX comments and skipped tests (@Disabled, @Ignore, it.skip(, pytest.skip("
+                        + " and the like) your session's changes added, not the ones the files already had: check it"
+                        + " before you wrap up.",
+                todoScanProps()));
         ObjectNode listReviews = obj();
         listReviews.set("path", strProp("Absolute path of a file: only its threads. Omit for the whole repository."));
         listReviews.set("state", strProp("\"open\" (default) or \"all\" (resolved and dismissed too)."));
@@ -643,6 +646,17 @@ final class McpToolCatalog {
 
     private ObjectNode obj() {
         return m.createObjectNode();
+    }
+
+    /** {@code todo_scan}'s arguments: root, and added_by_session (T8 of docs/ade-ide-tools.md; additive). */
+    private ObjectNode todoScanProps() {
+        ObjectNode props = obj();
+        props.set("root", strProp("Scan only this folder: " + ROOT_TOOL));
+        props.set(
+                "added_by_session",
+                boolProp("Only what your ADE session's changes added: TODO, FIXME and XXX comments and skipped"
+                        + " tests (default false). root is then ignored."));
+        return props;
     }
 
     private ObjectNode strProp(String description) {

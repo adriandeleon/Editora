@@ -274,6 +274,23 @@ final class AgentChangeSets {
     }
 
     /**
+     * The files the kept turns wrote, each with its text before the first of them that wrote it (null: that turn
+     * created it), in the order first written: what Left behind compares each file with (T8 of
+     * docs/ade-ide-tools.md). Unlike {@link #sinceReview}, what you kept or reviewed does not move it.
+     */
+    synchronized Map<Path, @Nullable String> sessionBefore() {
+        Map<Path, @Nullable String> out = new LinkedHashMap<>();
+        for (java.util.Iterator<Turn> it = turns.descendingIterator(); it.hasNext(); ) { // oldest first
+            for (Map.Entry<Path, @Nullable String> e : it.next().before().entrySet()) {
+                if (!out.containsKey(e.getKey())) {
+                    out.put(e.getKey(), e.getValue());
+                }
+            }
+        }
+        return out;
+    }
+
+    /**
      * How many files the kept turns wrote since you last kept or reviewed them: the ADE rail's Diff badge (P7 of
      * docs/ade-redesign-proposals-2026-12-12.md). Read from counters, never from any text, so it is cheap to ask after
      * every write. A file you kept part of counts as kept; the Diff pane lists what is left of it.

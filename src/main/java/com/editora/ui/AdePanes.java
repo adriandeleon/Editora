@@ -805,6 +805,20 @@ final class AdePanes implements AdeWindow.Panes {
         }
     }
 
+    /**
+     * As {@link #reviewFile}, with the hunk that holds {@code line} (1-based, of the file now) selected: a Left behind
+     * row of the ship track (T8 of docs/ade-ide-tools.md).
+     */
+    void reviewLine(Path file, int line) {
+        CommandRegistry commands = registry;
+        if (!"diff".equals(shown) && commands != null) {
+            commands.run(AdeWindow.paneCommand("diff"));
+        }
+        if (shownPane() instanceof AdeDiffPane diff) {
+            diff.reviewLine(file, line);
+        }
+    }
+
     /** Shows {@code file} at {@code line} in the Files pane, when it is the pane on screen (the agent's show_pane). */
     void revealFile(Path file, int line) {
         if (shownPane() instanceof AdeFilesPane files) {

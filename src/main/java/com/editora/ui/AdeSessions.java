@@ -2567,6 +2567,31 @@ final class AdeSessions implements AdeWindow.Content, AdeChatOwner.Events {
             public AdeRowMarks.@Nullable Pr pr(SessionRecord shown) {
                 return list.prOf(shown); // the row's pull request, as the watch last read it (P8's ship track)
             }
+
+            @Override
+            public void leftBehind(SessionRecord shown, java.util.function.Consumer<List<AdeLeftBehind.Item>> done) {
+                AdeChat chat = chats.get(shown.id());
+                AgentChangeSets changes =
+                        chat == null ? null : chat.agentSession().changes();
+                if (changes == null) {
+                    done.accept(List.of());
+                    return;
+                }
+                com.editora.perf.OffFx.then(AdeLeftBehind.SITE, () -> AdeLeftBehind.scan(changes), answer -> {
+                    List<AdeLeftBehind.Item> items = answer.value();
+                    done.accept(items == null ? List.of() : items);
+                });
+            }
+
+            @Override
+            public void showLeftBehind(AdeLeftBehind.Item item) {
+                panes.reviewLine(item.file(), item.line());
+            }
+
+            @Override
+            public void askAgent(String prompt) {
+                draftFromPane(prompt);
+            }
         };
     }
 

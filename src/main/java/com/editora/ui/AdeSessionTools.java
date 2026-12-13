@@ -235,7 +235,41 @@ final class AdeSessionTools {
                     throws InterruptedException {
                 return AdeSessionTools.this.reviewEdit(chatId, path, before, after, why);
             }
+
+            @Override
+            public McpChats.Reply<List<McpBridge.TodoItem>> leftBehind() throws InterruptedException {
+                return AdeSessionTools.this.leftBehind(chatId);
+            }
         };
+    }
+
+    /**
+     * {@code todo_scan} with {@code added_by_session} (T8 of docs/ade-ide-tools.md): what chat {@code chatId}'s
+     * changes left behind, as its ship track lists it. Its change sets are found on the FX thread; the files are read
+     * here, on the server's worker thread.
+     */
+    McpChats.Reply<List<McpBridge.TodoItem>> leftBehind(String chatId) throws InterruptedException {
+        McpChats.Reply<Map<Path, @Nullable String>> found = onFx(() -> {
+            Why refusal = callerRefusal(chatId);
+            if (refusal != null) {
+                return refused(refusal);
+            }
+            AgentSession live = host.live(chatId);
+            AgentChangeSets changes = live == null ? null : live.changes();
+            Map<Path, @Nullable String> before =
+                    changes == null ? new java.util.LinkedHashMap<>() : changes.sessionBefore();
+            return McpChats.Reply.ok(before);
+        });
+        Map<Path, @Nullable String> before = found.value();
+        if (before == null) {
+            return McpChats.Reply.refused(String.valueOf(found.refusal()));
+        }
+        List<McpBridge.TodoItem> out = new ArrayList<>();
+        for (AdeLeftBehind.Item item : AdeLeftBehind.scan(before, AdeLeftBehind::read)) {
+            out.add(new McpBridge.TodoItem(
+                    item.file().toString(), item.line(), item.col(), item.marker(), null, null, item.text()));
+        }
+        return McpChats.Reply.ok(out);
     }
 
     // --- the caller ---------------------------------------------------------------------------------------------

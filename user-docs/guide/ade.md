@@ -830,6 +830,16 @@ Click **Review** or **Committed** to open review mode, **PR open** or
 **Merged** to open the [PR pane](#pr). When the line is narrow, only the
 current step stays. A session in the project folder has no track.
 
+Between **Review** and **Committed**, an amber **Left behind** step shows when
+the session's changes added TODO, FIXME or XXX comments or skipped tests
+(`@Disabled`, `@Ignore`, `it.skip(`, `pytest.skip(`, `t.Skip(` and the like).
+Lines the files already had before the session do not count. Click it for the
+list: a row opens the Diff pane at that change, and **Ask the Agent to Finish
+or Remove These** puts a prompt with the list in the message box for you to
+read and send. It is only a warning: you can still commit. The step hides
+when there is nothing left behind. An agent can check the same list itself
+with the `todo_scan` tool's `added_by_session` option.
+
 #### More folders
 
 A Claude Code CLI session can work in more folders than its own: a library

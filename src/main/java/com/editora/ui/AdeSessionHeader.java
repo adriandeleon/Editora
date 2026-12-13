@@ -131,6 +131,21 @@ final class AdeSessionHeader extends HBox {
         default AdeRowMarks.@Nullable Pr pr(SessionRecord shown) {
             return null;
         }
+
+        /**
+         * Left behind (T8 of docs/ade-ide-tools.md): the TODO, FIXME and XXX comments and skipped tests {@code shown}'s
+         * agent added, read off the FX thread from its change sets ({@link AdeLeftBehind#scan}); {@code done} on FX.
+         * Asked only when the ship track shows with files changed, never on a timer. None by default.
+         */
+        default void leftBehind(SessionRecord shown, Consumer<List<AdeLeftBehind.Item>> done) {
+            done.accept(List.of());
+        }
+
+        /** A Left behind row was chosen: the Diff pane at {@code item}'s hunk. */
+        default void showLeftBehind(AdeLeftBehind.Item item) {}
+
+        /** Left behind's Ask the Agent: {@code prompt} into the composer, for the user to read and send. */
+        default void askAgent(String prompt) {}
     }
 
     /** A session's family as its header shows it: its parent (null: a top session) and its own side sessions. */
@@ -227,7 +242,17 @@ final class AdeSessionHeader extends HBox {
     AdeSessionHeader(Host host) {
         this.host = host;
         this.ring = host.ring();
-        this.track = new AdeShipTrack(host::run);
+        this.track = new AdeShipTrack(host::run, new AdeShipTrack.LeftBehindActions() {
+            @Override
+            public void open(AdeLeftBehind.Item item) {
+                host.showLeftBehind(item);
+            }
+
+            @Override
+            public void ask(List<AdeLeftBehind.Item> items) {
+                host.askAgent(AdeLeftBehind.prompt(items, folder));
+            }
+        });
         getStyleClass().add("ade-session-header");
         setAccessibleRole(AccessibleRole.PARENT);
         setAccessibleText(tr("ade.header.accessible"));
@@ -362,6 +387,7 @@ final class AdeSessionHeader extends HBox {
             files = -1;
             uncommitted = -1;
             wantCounts = false;
+            track.leftBehind(List.of(), at); // never the last session's list while this one's is read
         }
         if (shown == null) {
             state.show(null, 0);
@@ -681,9 +707,19 @@ final class AdeSessionHeader extends HBox {
         if (from != null) {
             host.changes(at, from, result -> {
                 if (!result.ok() || result.files().isEmpty()) {
-                    finish.accept(() -> showCounts(result, result.ok() ? 0 : -1));
+                    finish.accept(() -> {
+                        track.leftBehind(List.of(), at); // nothing to ship: nothing left behind
+                        showCounts(result, result.ok() ? 0 : -1);
+                    });
                     return;
                 }
+                // Left behind (T8): read with the counts, while the track shows, never on a timer.
+                host.leftBehind(shown, items -> {
+                    if (asked == generation) { // still the session and the read it was asked for
+                        track.leftBehind(items, at);
+                        apply();
+                    }
+                });
                 // Which of them are uncommitted: Review or Committed on the ship track (P8). Read only when something
                 // changed, at the same moments as the counts, off the FX thread.
                 host.changes(

@@ -243,6 +243,34 @@ class AdeDiffPaneFxTest {
                 AdeDiffPane.FileRow.class, pane.list().getSelectionModel().getSelectedItem()));
     }
 
+    /**
+     * T8 of docs/ade-ide-tools.md: a Left behind row of the ship track shows the agent changes with the hunk that holds
+     * its line selected; a line no hunk holds selects the file's row.
+     */
+    @Test
+    void aLeftBehindRowShowsTheHunkThatHoldsItsLine() throws Exception {
+        AdeDiffPane pane = FxTestSupport.callOnFx(() -> shownPane(null));
+        FxTestSupport.awaitFxCondition(() -> hunks(pane) == 2, "the hunks listed");
+        FxTestSupport.runOnFx(() -> {
+            pane.list().getSelectionModel().select(0);
+            pane.reviewLine(file, 9); // "nine", which the second hunk added
+        });
+        FxTestSupport.awaitFxCondition(
+                () -> pane.list().getSelectionModel().getSelectedIndex() == 2, "the second hunk selected");
+        FxTestSupport.runOnFx(() -> {
+            AdeDiffPane.HunkRow hunk = assertInstanceOf(
+                    AdeDiffPane.HunkRow.class, pane.list().getSelectionModel().getSelectedItem());
+            assertTrue(hunk.hunk().newLines().contains("nine\n"));
+            assertEquals(1, AdeDiffPane.hunkAt(pane.rows(), file, 2), "TWO: the first hunk");
+            assertEquals(-1, AdeDiffPane.hunkAt(pane.rows(), file, 40), "past every hunk");
+            assertEquals(-1, AdeDiffPane.hunkAt(pane.rows(), dir.resolve("other.txt"), 2), "another file");
+            pane.list().getSelectionModel().select(1);
+            pane.reviewLine(file, 40);
+        });
+        FxTestSupport.awaitFxCondition(
+                () -> pane.list().getSelectionModel().getSelectedIndex() == 0, "no hunk holds it: the file's row");
+    }
+
     @Test
     void aTurnsReviewShowsThatTurnAndTheCommandsActOnTheShownPane() throws Exception {
         AdeDiffPane pane = FxTestSupport.callOnFx(() -> shownPane(null));
