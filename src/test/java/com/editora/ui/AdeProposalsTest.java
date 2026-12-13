@@ -213,4 +213,34 @@ class AdeProposalsTest {
         assertNull(AdeSessionTools.fileIn(r, "."), "a folder is no file");
         assertNull(AdeSessionTools.fileIn(SessionRecord.create("claude-cli", "", "t", 1), "A.java"), "no folder");
     }
+
+    @Test
+    void showPaneConfinesAFileToTheSessionsFolderByRealPath() throws Exception {
+        Path real = Files.createDirectories(dir.resolve("real"));
+        Path folder = Files.createDirectories(real.resolve("p"));
+        Path a = Files.writeString(folder.resolve("A.java"), "class A {}");
+        Path secret = Files.writeString(dir.resolve("secret.txt"), "x");
+        Path via;
+        try {
+            via = Files.createSymbolicLink(dir.resolve("via"), real);
+            Files.createSymbolicLink(folder.resolve("escape.txt"), secret);
+        } catch (UnsupportedOperationException | java.io.IOException | SecurityException noLinks) {
+            return; // Windows without the right to make links
+        }
+        SessionRecord r = SessionRecord.create("claude-cli", folder.toString(), "t", 1);
+        assertNull(AdeSessionTools.fileIn(r, "escape.txt"), "a link in the folder that leads out");
+
+        // macOS names its temp folder /var/..., really /private/var/...: the record and the agent may each spell it
+        // either way, and the file is named under the folder as the record spells it.
+        Path linked = via.resolve("p");
+        SessionRecord throughLink = SessionRecord.create("claude-cli", linked.toString(), "t", 1);
+        assertEquals(
+                linked.resolve("A.java"),
+                AdeSessionTools.fileIn(throughLink, a.toRealPath().toString()));
+        assertEquals(linked.resolve("A.java"), AdeSessionTools.fileIn(throughLink, "A.java"));
+        assertEquals(
+                folder.resolve("A.java"),
+                AdeSessionTools.fileIn(r, linked.resolve("A.java").toString()));
+        assertNull(AdeSessionTools.fileIn(throughLink, "escape.txt"));
+    }
 }

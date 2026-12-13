@@ -1,5 +1,6 @@
 package com.editora.ui;
 
+import java.net.URI;
 import java.nio.file.Files;
 import java.nio.file.Path;
 
@@ -49,6 +50,30 @@ class AdePreviewSourcesTest {
     }
 
     @Test
+    void vitesAbsolutePathIsReadAsAnAddressNotAsThePathsText() {
+        // Windows: Vite serves C:\Users\me\x.js at /@fs/C:/Users/me/x.js, and "/C:/Users/me/x.js" is no Windows
+        // path (InvalidPathException on Windows CI, 2026-12-13): the address is a file: URI, made a path by
+        // Path.of(URI).
+        assertEquals(
+                URI.create("file:/C:/Users/me/site/app.js"),
+                AdePreviewSources.viteFile("/@fs/C:/Users/me/site/app.js"));
+        assertEquals(
+                URI.create("file:/home/me/my%20site/app.js"),
+                AdePreviewSources.viteFile("/@fs/home/me/my site/app.js"),
+                "the decoded path is quoted again");
+        assertNull(AdePreviewSources.viteFile("/src/app.js"), "not Vite's /@fs/");
+    }
+
+    @Test
+    void aFolderWithASpaceIsFoundByVitesAbsolutePath() throws Exception {
+        Path spaced = Files.createDirectories(tmp.toRealPath().resolve("my site"));
+        Path file = Files.writeString(spaced.resolve("main.js"), "");
+        assertEquals(
+                new AdePreviewSources.Source(file, 4),
+                AdePreviewSources.of("http://localhost:5173/@fs" + file.toUri().getRawPath() + ":4", spaced));
+    }
+
+    @Test
     void aPathServedFromASubfolderIsFoundByItsEndWhenOneFileHasIt() throws Exception {
         Path assets = Files.createDirectories(folder.resolve("public/assets"));
         Path main = Files.writeString(assets.resolve("main.js"), "");
@@ -88,6 +113,7 @@ class AdePreviewSourcesTest {
         assertNull(AdePreviewSources.of("http://localhost:3000/:1", folder), "the site's root");
         assertNull(AdePreviewSources.of("http://localhost:3000/src/:1", folder), "a folder");
         assertNull(AdePreviewSources.of("http://localhost:3000/missing.js:4", folder));
+        assertNull(AdePreviewSources.of("http://localhost:3000/a%3Cb%3E.js:4", folder), "no file can be named a<b>.js");
         assertNull(AdePreviewSources.of("chrome-extension://abc/x.js:1", folder), "another scheme");
         assertNull(AdePreviewSources.of("http://exa mple/x.js:1", folder), "no address");
         assertNull(AdePreviewSources.of("", folder));

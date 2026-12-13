@@ -6,11 +6,11 @@ import java.net.NetworkInterface;
 import java.net.SocketException;
 import java.net.URI;
 import java.net.URISyntaxException;
-import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.Collections;
 import java.util.Locale;
 
+import com.editora.io.PathContainment;
 import org.jspecify.annotations.Nullable;
 
 /**
@@ -114,15 +114,13 @@ final class SiteRule {
                     return Verdict.refuse(url + " is a file, and this chat has no folder of its own. " + FILES);
                 }
                 try {
-                    Path file = Path.of(u).toAbsolutePath().normalize();
-                    Path real = Files.exists(file) ? file.toRealPath() : file;
-                    Path root = Files.exists(folder)
-                            ? folder.toRealPath()
-                            : folder.toAbsolutePath().normalize();
-                    if (real.startsWith(root)) {
+                    // Both sides by their real path, a file not made yet by its nearest folder that is: the folder may
+                    // be reached through a link (macOS: /var is /private/var; Windows: a short 8.3 name), and a link in
+                    // it may lead out, to a file there or to one made there later.
+                    if (PathContainment.isWithin(folder, Path.of(u))) {
                         return Verdict.ALLOWED;
                     }
-                } catch (IOException | IllegalArgumentException | SecurityException e) {
+                } catch (IllegalArgumentException | java.nio.file.FileSystemNotFoundException | SecurityException e) {
                     // not a file path this computer has: refused below
                 }
                 return Verdict.refuse(url + " is not inside this chat's folder (" + folder + "). " + FILES);
