@@ -72,6 +72,28 @@ class ThrottlePolicyTest {
         assertEquals(11, runs, "one at the start, then one per interval — not 101, and not zero");
     }
 
+    /**
+     * A run longer than the interval is not followed at once by the next: the interval counts from its end, so a slow
+     * run (a streaming render of a long reply) leaves the thread an interval's rest instead of running back to back.
+     */
+    @Test
+    void aRunLongerThanTheIntervalIsFollowedByAWholeInterval() {
+        policy.request(1_000);
+        policy.ran(1_000);
+        policy.finished(1_250); // it took 250, two and a half intervals
+
+        assertEquals(90, policy.request(1_260), "10 after it ended: 90 to go, not at once");
+    }
+
+    @Test
+    void aRequestAnIntervalAfterAFinishedRunRunsAtOnce() {
+        policy.request(1_000);
+        policy.ran(1_000);
+        policy.finished(1_030);
+
+        assertEquals(0, policy.request(1_130));
+    }
+
     @Test
     void aCancelledRunCanBeRequestedAgain() {
         policy.request(0);

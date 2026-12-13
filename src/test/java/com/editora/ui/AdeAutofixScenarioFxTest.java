@@ -137,6 +137,31 @@ class AdeAutofixScenarioFxTest {
         Await.until(() -> recordOf(sessions, id).autofixOn(), "the switch is kept in the record");
     }
 
+    /** Whether the fake forge was asked for the pull request after the last failing log it gave. */
+    static boolean readAfterTheLog(List<String> calls) {
+        List<String> seen = List.copyOf(calls);
+        int log = -1;
+        for (int i = 0; i < seen.size(); i++) {
+            if (seen.get(i).startsWith("log ")) {
+                log = i;
+            }
+        }
+        for (int i = log + 1; log >= 0 && i < seen.size(); i++) {
+            if (seen.get(i).startsWith("watch ")) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    @Test
+    void aReadAfterTheLogIsWhatAReadAfterTheTurnIs() {
+        assertFalse(readAfterTheLog(List.of("watch 12", "watch 12")), "no log: no turn yet");
+        assertFalse(readAfterTheLog(List.of("watch 12", "log 1")), "the turn's own reads end with its log");
+        assertTrue(readAfterTheLog(List.of("watch 12", "log 1", "worktree", "watch 12")));
+        assertFalse(readAfterTheLog(List.of("watch 12", "log 1", "watch 12", "log 1")), "the last log counts");
+    }
+
     private static long woke(AdeSessions sessions, String id) {
         try {
             return FxTestSupport.callOnFx(() -> {
@@ -221,14 +246,14 @@ class AdeAutofixScenarioFxTest {
         autofixOn(sessions, id);
         assertTrue(AgentGuards.guarded(recordOf(sessions, id).acpSessionId()), "the agent is guarded (D5)");
         Await.until(() -> woke(sessions, id) == 1, "the failed check started a turn");
-        // Counted before the turn ends: the read the end asks for is due at once, so it ran before a count taken after
-        // the end, and this waited for the next read, 30 s later, past its timeout (CI on #2355, 3 of 3 tries).
-        long polls = host.watchCalls();
         awaitIdle(sessions, id);
         String reply = replies(sessions, id);
         assertTrue(reply.contains("[Editora Auto-fix] Pull request #12"), reply);
         assertTrue(reply.contains("FooTest.parses"), "the log went in: " + reply);
-        Await.until(() -> host.watchCalls() > polls, "the pull request was read after the turn");
+        // The turn's failing log is read just before it fires; the check after the turn is a watch read after that.
+        // Counting reads from here raced: the turn's end reads the pull request as it ends, often before the chat is
+        // seen idle, and then no later read comes for minutes.
+        Await.until(() -> readAfterTheLog(host.calls), "the pull request was read after the turn");
         FxTestSupport.runOnFx(() -> {}); // that answer's work has run
         assertEquals(1, woke(sessions, id), "once: the same head's failure is handled");
         assertEquals(1, fires(sessions));

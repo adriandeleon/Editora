@@ -288,7 +288,7 @@ final class AdeSessionHeader extends HBox {
             return;
         }
         String said = summary(children);
-        sideSessions.setText("⑂ " + said);
+        sideSessions.setText(tr("ade.header.sideSessions.button", said));
         sideSessions.setAccessibleText(said);
         ControlNames.tip(sideSessions, said);
         for (SessionRecord child : children) {
@@ -479,7 +479,7 @@ final class AdeSessionHeader extends HBox {
                 ? tr("ade.header.accessible.worktree", project.getText(), base.getText(), branch.getText())
                 : tr("ade.header.accessible.project", project.getText(), branch.getText());
         String said = counts.getAccessibleText();
-        setAccessibleText(wantCounts && said != null && !said.isEmpty() ? where + ", " + said : where);
+        setAccessibleText(wantCounts && said != null && !said.isEmpty() ? AdeSessionList.joined(where, said) : where);
     }
 
     /**

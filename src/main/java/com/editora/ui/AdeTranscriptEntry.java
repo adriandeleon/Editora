@@ -200,7 +200,8 @@ abstract sealed class AdeTranscriptEntry {
             actions.add(ChatMessageBar.action(Icons.copy(), tr("agent.copyMessage"), () -> RowMenus.copy(text)));
             Consumer<String> edit = transcript.onEditPrompt();
             if (edit != null) {
-                actions.add(ChatMessageBar.action(Icons.edit(), tr("agent.message.edit"), () -> edit.accept(text)));
+                actions.add(
+                        ChatMessageBar.action(Icons.edit(), tr("ade.message.copyToComposer"), () -> edit.accept(text)));
             }
             java.util.function.IntConsumer rewind = transcript.onRewind();
             Button rewindButton = null;
