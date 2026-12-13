@@ -1374,6 +1374,61 @@ class LspCoordinatorCommandsFxTest {
         assertTrue(fx.manager.isManaged(b.getPath()), "Restart Language Servers starts it again");
     }
 
+    /**
+     * The window's first settings apply waits for the servers' own-copy look off the FX thread (PERF-01) and runs when
+     * it lands. A server that crash-looped meanwhile stays given up on: that first apply changes nothing the server
+     * could have lacked, so it must not clear the crash-loop block and restart it. Before the fix it did (it compared
+     * against no apply at all, so everything looked changed), which is what made
+     * {@link #aCrashedServerIsRestartedUntilItKeepsCrashing} fail on a loaded machine, where the look landed late.
+     */
+    @Test
+    void theFirstApplyLandingLateDoesNotRestartACrashLoopedServer() throws Exception {
+        EditorBuffer b = fx.open("A.java", SOURCE);
+        fx.settle();
+        assertTrue(fx.manager.isManaged(b.getPath()));
+        LspTestHooks.cacheAvailability(fx.manager, "java", true);
+        List<Runnable> held = new CopyOnWriteArrayList<>();
+        LspServerCommands.forgetOwnCopies(); // the look is due, as in a window whose look has not landed yet
+        com.editora.perf.OffFx.runnerForTest((name, task) -> {
+            if ("lsp-own-copies".equals(name)) {
+                held.add(task); // lands after the crash loop below
+            } else {
+                Thread.ofVirtual().name(name).start(task);
+            }
+        });
+        try {
+            fx.run(() -> fx.coordinator.applySupport());
+            assertEquals(1, held.size(), "the first apply waits for the own-copy look");
+
+            String loop = tr("status.lsp.crashLoopError", tr("install.lang.java"));
+            for (int i = 0; i < 12 && !fx.host.statuses.contains(loop); i++) {
+                FxTestSupport.runOnFx(() -> {
+                    if (fx.manager.isManaged(b.getPath())) {
+                        LspTestHooks.simulateServerDeath(fx.manager, b.getPath());
+                    }
+                });
+                fx.settle();
+            }
+            assertTrue(fx.host.statuses.contains(loop), "the server crash-looped");
+            assertFalse(fx.manager.isManaged(b.getPath()));
+            int forks = fx.fakes.size();
+
+            com.editora.perf.OffFx.runnerForTest(null);
+            held.forEach(Runnable::run); // the look lands: the first apply runs now
+            for (int i = 0; i < 4; i++) {
+                fx.settle(); // the apply, then the detection answers it asks for
+            }
+            assertFalse(fx.manager.isManaged(b.getPath()), "the late first apply does not restart a crash loop");
+            assertEquals(forks, fx.fakes.size(), "nor fork it again");
+            assertFalse(
+                    FxTestSupport.callOnFx(
+                            () -> fx.coordinator.startAllowed("java", fx.coordinator.lspRootFor(b, "java"))),
+                    "it stays given up on");
+        } finally {
+            com.editora.perf.OffFx.runnerForTest(null);
+        }
+    }
+
     @Test
     void aCrashIsIgnoredWhileTheFeatureIsOff() throws Exception {
         EditorBuffer b = fx.open("A.java", SOURCE);

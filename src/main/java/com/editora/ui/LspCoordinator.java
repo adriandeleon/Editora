@@ -2202,7 +2202,13 @@ final class LspCoordinator {
             return;
         }
         String trouble = troubleSignature();
-        if (!trouble.equals(appliedTrouble)) { // an install, a trust decision, a command: not a theme (JS B112)
+        if (appliedTrouble == null) {
+            // The window's first apply: nothing changed since an earlier one, so nothing a server lacked can have
+            // come. It may land late (after the own-copy look above), and a server that crash-looped meanwhile stays
+            // given up on rather than being forked again (LspCoordinatorCommandsFxTest,
+            // theFirstApplyLandingLateDoesNotRestartACrashLoopedServer).
+            appliedTrouble = trouble;
+        } else if (!trouble.equals(appliedTrouble)) { // an install, a trust decision, a command: not a theme (JS B112)
             appliedTrouble = trouble;
             startBlocked.clear(); // a settings change (an install, a trust decision) may be what the server lacked
             noTypeScript.clear();
