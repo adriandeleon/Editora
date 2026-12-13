@@ -142,10 +142,10 @@ rápido (por defecto `claude-haiku-4-5`), distinto del modelo de las acciones (p
 
 El **Agente de IA** es un chat con un agente de programación integrado mediante el
 [Agent Client Protocol](https://agentclientprotocol.com) (ACP). El predeterminado es
-el adaptador `claude-code-acp` de Claude Code, pero funciona cualquier agente ACP
+el adaptador `claude-agent-acp` de Claude Code, pero funciona cualquier agente ACP
 (Ajustes → Agente de IA). El agente es una **herramienta externa que instalas tú, nunca
 incluida**. Cada cliente tiene una tarjeta con su comando y una línea que dice si
-está presente, por ejemplo *claude-code-acp: encontrado (/usr/local/bin/claude-code-acp)*
+está presente, por ejemplo *claude-agent-acp: encontrado (/usr/local/bin/claude-agent-acp)*
 o *gemini: no encontrado*; la tarjeta del cliente en uso lleva la marca **En uso**.
 
 Elige un cliente en la lista **Cliente de agente activo**. Ocho son herramientas externas
@@ -154,7 +154,7 @@ el noveno, el [Agente de Editora](#editora-agent), está integrado.
 
 | Cliente | Comando predeterminado |
 | --- | --- |
-| Claude Code | `claude-code-acp` |
+| Claude Code | `claude-agent-acp` (el adaptador ACP: `npm install -g @agentclientprotocol/claude-agent-acp`) |
 | Claude Code CLI (tu plan de Claude) | `claude`, el propio programa oficial: consulta [Claude Code CLI](#claude-code-cli) |
 | Gemini CLI | `gemini --acp` |
 | GitHub Copilot CLI | `copilot --acp` |
@@ -163,6 +163,8 @@ el noveno, el [Agente de Editora](#editora-agent), está integrado.
 | OpenCode | `opencode acp` |
 | LM Studio / Bionic (OpenCode) | `opencode acp`, apuntando al modelo y al endpoint de API local configurados para LM Studio / Bionic en la página Acciones de IA |
 | Agente de Editora | ninguno: se ejecuta dentro de Editora |
+
+El adaptador de Claude Code cambió de nombre: su comando anterior, `claude-code-acp`, ya no recibe actualizaciones. Mientras sea el único instalado sigue funcionando, y Doctor y la barra de estado indican el paquete nuevo.
 
 - Mientras el [servidor MCP](/docs/mcp) está activado, cada sesión nueva también recibe
   **las herramientas propias de Editora**: tus archivos abiertos, ediciones que puedes deshacer o aprobar,

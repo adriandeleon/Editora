@@ -140,10 +140,10 @@ Editora 带有可选的 AI 功能，**默认关闭**，由你自己配置。它
 
 **AI 智能体**是与内嵌编码智能体的对话，通过
 [Agent Client Protocol](https://agentclientprotocol.com)（ACP）进行。默认是
-Claude Code 的 `claude-code-acp` 适配器，但任何 ACP 智能体都可以使用
+Claude Code 的 `claude-agent-acp` 适配器，但任何 ACP 智能体都可以使用
 （设置 → AI 智能体）。智能体是**由用户安装的外部工具，从不
 捆绑**。每个客户端都有一张卡片，显示其命令和一行说明
-它是否存在，例如 *claude-code-acp：已找到（/usr/local/bin/claude-code-acp）*
+它是否存在，例如 *claude-agent-acp：已找到（/usr/local/bin/claude-agent-acp）*
 或 *gemini：未找到*；正在使用的客户端的卡片会标为**使用中**。
 
 在**当前智能体客户端**列表中选择一个客户端。其中八个是外部工具，
@@ -152,7 +152,7 @@ Claude Code 的 `claude-code-acp` 适配器，但任何 ACP 智能体都可以�
 
 | 客户端 | 默认命令 |
 | --- | --- |
-| Claude Code | `claude-code-acp` |
+| Claude Code | `claude-agent-acp`（ACP 适配器：`npm install -g @agentclientprotocol/claude-agent-acp`） |
 | Claude Code CLI（你的 Claude 套餐） | `claude`，即官方程序本身：参见 [Claude Code CLI](#claude-code-cli) |
 | Gemini CLI | `gemini --acp` |
 | GitHub Copilot CLI | `copilot --acp` |
@@ -161,6 +161,8 @@ Claude Code 的 `claude-code-acp` 适配器，但任何 ACP 智能体都可以�
 | OpenCode | `opencode acp` |
 | LM Studio / Bionic (OpenCode) | `opencode acp`，指向在 AI 操作页面上为 LM Studio / Bionic 设置的模型和本地 API 端点 |
 | Editora 智能体 | 无：它在 Editora 内部运行 |
+
+Claude Code 的适配器已改名：旧命令 `claude-code-acp` 不再获得更新。在仅安装了它时它仍可运行，Doctor 和状态栏会给出新软件包的名称。
 
 - 当 [MCP 服务器](/docs/mcp)开启时，每个新会话还会获得
   **Editora 自己的工具**：你打开的文件、可以撤销或批准的编辑、

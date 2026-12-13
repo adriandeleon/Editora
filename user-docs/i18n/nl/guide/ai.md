@@ -141,10 +141,10 @@ model (standaard `claude-haiku-4-5`), los van het model voor acties (standaard
 
 De **AI-agent** is een chat met een ingebouwde codeeragent via het
 [Agent Client Protocol](https://agentclientprotocol.com) (ACP). De standaard is
-de adapter `claude-code-acp` van Claude Code, maar elke ACP-agent werkt
+de adapter `claude-agent-acp` van Claude Code, maar elke ACP-agent werkt
 (Instellingen → AI-agent). De agent is een **externe tool die je zelf installeert, nooit
 meegeleverd**. Elke client heeft een kaart met zijn opdracht en een regel die zegt of
-hij aanwezig is, bijvoorbeeld *claude-code-acp: gevonden (/usr/local/bin/claude-code-acp)*
+hij aanwezig is, bijvoorbeeld *claude-agent-acp: gevonden (/usr/local/bin/claude-agent-acp)*
 of *gemini: niet gevonden*; de kaart van de client die in gebruik is, is gemarkeerd met **In gebruik**.
 
 Kies een client in de lijst **Actieve agentclient**. Acht zijn externe tools
@@ -153,7 +153,7 @@ de negende, de [Editora-agent](#editora-agent), is ingebouwd.
 
 | Client | Standaardopdracht |
 | --- | --- |
-| Claude Code | `claude-code-acp` |
+| Claude Code | `claude-agent-acp` (de ACP-adapter: `npm install -g @agentclientprotocol/claude-agent-acp`) |
 | Claude Code CLI (je Claude-abonnement) | `claude`, het officiële programma zelf: zie [Claude Code CLI](#claude-code-cli) |
 | Gemini CLI | `gemini --acp` |
 | GitHub Copilot CLI | `copilot --acp` |
@@ -162,6 +162,8 @@ de negende, de [Editora-agent](#editora-agent), is ingebouwd.
 | OpenCode | `opencode acp` |
 | LM Studio / Bionic (OpenCode) | `opencode acp`, gericht op het model en het lokale API-endpoint die voor LM Studio / Bionic zijn ingesteld op de pagina AI-acties |
 | Editora-agent | geen: hij draait in Editora |
+
+De adapter van Claude Code heeft een nieuwe naam: het oude commando, `claude-code-acp`, krijgt geen updates meer. Zolang alleen dat geïnstalleerd is, werkt het nog, en Doctor en de statusbalk noemen het nieuwe pakket.
 
 - Zolang de [MCP-server](/docs/mcp) aan staat, krijgt elke nieuwe sessie ook
   **de eigen tools van Editora**: je open bestanden, bewerkingen die je ongedaan kunt maken of kunt goedkeuren,

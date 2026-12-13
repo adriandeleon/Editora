@@ -142,10 +142,10 @@ source: 24e52eebf595
 
 **ИИ-агент** — это чат со встроенным агентом для написания кода по протоколу
 [Agent Client Protocol](https://agentclientprotocol.com) (ACP). По умолчанию используется
-адаптер Claude Code `claude-code-acp`, но работает любой агент ACP
+адаптер Claude Code `claude-agent-acp`, но работает любой агент ACP
 (Настройки → ИИ-агент). Агент — это **внешний инструмент, который устанавливает пользователь, он никогда не
 поставляется с Editora**. У каждого клиента есть карточка с его командой и строкой о том, найден ли
-он, например *claude-code-acp: найден (/usr/local/bin/claude-code-acp)*
+он, например *claude-agent-acp: найден (/usr/local/bin/claude-agent-acp)*
 или *gemini: не найден*; карточка используемого клиента помечена **Используется**.
 
 Выберите клиента в списке **Активный клиент агента**. Восемь из них — внешние инструменты
@@ -154,7 +154,7 @@ source: 24e52eebf595
 
 | Клиент | Команда по умолчанию |
 | --- | --- |
-| Claude Code | `claude-code-acp` |
+| Claude Code | `claude-agent-acp` (адаптер ACP: `npm install -g @agentclientprotocol/claude-agent-acp`) |
 | Claude Code CLI (ваш тариф Claude) | `claude`, сама официальная программа: см. [Claude Code CLI](#claude-code-cli) |
 | Gemini CLI | `gemini --acp` |
 | GitHub Copilot CLI | `copilot --acp` |
@@ -163,6 +163,8 @@ source: 24e52eebf595
 | OpenCode | `opencode acp` |
 | LM Studio / Bionic (OpenCode) | `opencode acp`, направленный на модель и локальную конечную точку API, заданные для LM Studio / Bionic на странице «Действия ИИ» |
 | Агент Editora | нет: он работает внутри Editora |
+
+Адаптер Claude Code переименован: старая команда, `claude-code-acp`, больше не получает обновлений. Пока установлена только она, она по-прежнему работает, а Doctor и строка состояния называют новый пакет.
 
 - Пока включён [сервер MCP](/docs/mcp), каждый новый сеанс также получает
   **собственные инструменты Editora**: ваши открытые файлы, правки, которые можно отменить или одобрить,

@@ -1185,6 +1185,8 @@ final class AgentSession implements AcpClient.Host {
      *  start. Shared by the fresh-session ({@link #ensureSession}) and resume ({@link #resume}) paths. */
     private CompletableFuture<Spawned> spawnClient(@Nullable Path cwd) {
         List<String> command = commandTokens();
+        AcpAgentRegistry.AgentDef def = agent();
+        Map<String, String> overrides = AgentCoordinator.commandOverrides(host.settings());
         Map<String, String> environment;
         // The Editora Agent runs in-process: its settings are read here, on the FX thread, like the commands are.
         com.editora.agent.@Nullable AcpTransport inProcess = agent().inProcess()
@@ -1214,9 +1216,20 @@ final class AgentSession implements AcpClient.Host {
                         }
                         folder = made;
                     }
+                    List<String> run = def.legacyCommand().isBlank()
+                            ? command
+                            : AcpAgentRegistry.launchCommand(def.id(), overrides, AgentCoordinator::agentAvailable);
+                    if (!run.equals(command)) {
+                        // Only the adapter's old name is installed: it runs, and the status bar names the new one.
+                        post((Runnable) () -> host.setStatus(tr(
+                                "status.agent.legacyAdapter",
+                                run.get(0),
+                                command.get(0),
+                                AcpAgentRegistry.CLAUDE_PACKAGE)));
+                    }
                     AcpClient fresh = inProcess != null
                             ? new AcpClient(inProcess, folder, this)
-                            : new AcpClient(command, folder, this, environment);
+                            : new AcpClient(run, folder, this, environment);
                     if (made != null) {
                         privateFolders.put(fresh, made);
                     }
@@ -1225,7 +1238,7 @@ final class AgentSession implements AcpClient.Host {
                         throw new CompletionException(new IOException(
                                 agent() == AcpAgentRegistry.AgentDef.CODEX
                                         ? tr("status.ai.codexSetup")
-                                        : tr("status.agent.startFailed", command.get(0))));
+                                        : tr("status.agent.startFailed", run.get(0))));
                     }
                     return new Spawned(fresh, folder);
                 },

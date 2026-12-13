@@ -61,8 +61,8 @@ import static com.editora.i18n.Messages.tr;
  */
 final class AgentCoordinator implements AcpClient.Host {
 
-    /** The default agent command — Claude Code's ACP adapter (npm: {@code @zed-industries/claude-code-acp}). */
-    static final String DEFAULT_COMMAND = "claude-code-acp";
+    /** The default agent command — Claude Code's ACP adapter (npm: {@code @agentclientprotocol/claude-agent-acp}). */
+    static final String DEFAULT_COMMAND = "claude-agent-acp";
 
     /** The agent-specific window services beyond {@link CoordinatorHost}. */
     interface Ops {
@@ -1707,10 +1707,15 @@ final class AgentCoordinator implements AcpClient.Host {
             Platform.runLater(() -> onResult.accept(hit));
             return;
         }
-        List<String> command = AcpAgentRegistry.commandFor(agentId, agentCommandOverrides());
+        Map<String, String> overrides = agentCommandOverrides();
+        List<String> command = AcpAgentRegistry.commandFor(agentId, overrides);
         boolean claudeCli = AcpAgentRegistry.from(agentId).claudeCli();
         lifecycleExec.submit(() -> {
-            boolean ok = claudeCli ? locateClaude(command) != null : agentAvailable(command);
+            // Claude Code's old adapter counts while it is the only one installed: it is what a chat runs then.
+            boolean ok = claudeCli
+                    ? locateClaude(command) != null
+                    : agentAvailable(
+                            AcpAgentRegistry.launchCommand(agentId, overrides, AgentCoordinator::agentAvailable));
             agentAvailableCache.put(agentId, ok);
             Platform.runLater(() -> onResult.accept(ok));
         });

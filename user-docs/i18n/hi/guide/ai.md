@@ -142,10 +142,10 @@ Editora में वैकल्पिक AI है, **डिफ़ॉल्ट
 
 **AI एजेंट** एक एम्बेडेड कोडिंग एजेंट के साथ चैट है, जो
 [Agent Client Protocol](https://agentclientprotocol.com) (ACP) पर चलती है। डिफ़ॉल्ट
-Claude Code का `claude-code-acp` एडैप्टर है, लेकिन कोई भी ACP एजेंट काम करता है
+Claude Code का `claude-agent-acp` एडैप्टर है, लेकिन कोई भी ACP एजेंट काम करता है
 (सेटिंग्स → AI एजेंट)। एजेंट **उपयोगकर्ता का इंस्टॉल किया बाहरी टूल है, कभी
 बंडल नहीं किया जाता**। हर क्लाइंट का एक कार्ड है, उसकी कमांड और एक पंक्ति के साथ जो बताती है कि
-वह मौजूद है या नहीं, उदाहरण के लिए *claude-code-acp: मिला (/usr/local/bin/claude-code-acp)*
+वह मौजूद है या नहीं, उदाहरण के लिए *claude-agent-acp: मिला (/usr/local/bin/claude-agent-acp)*
 या *gemini: नहीं मिला*; उपयोग में चल रहे क्लाइंट का कार्ड **उपयोग में** चिह्नित होता है।
 
 **सक्रिय एजेंट क्लाइंट** सूची में एक क्लाइंट चुनें। आठ बाहरी टूल हैं
@@ -154,7 +154,7 @@ Claude Code का `claude-code-acp` एडैप्टर है, लेकि�
 
 | क्लाइंट | डिफ़ॉल्ट कमांड |
 | --- | --- |
-| Claude Code | `claude-code-acp` |
+| Claude Code | `claude-agent-acp` (ACP एडैप्टर: `npm install -g @agentclientprotocol/claude-agent-acp`) |
 | Claude Code CLI (आपका Claude प्लान) | `claude`, आधिकारिक प्रोग्राम खुद: देखें [Claude Code CLI](#claude-code-cli) |
 | Gemini CLI | `gemini --acp` |
 | GitHub Copilot CLI | `copilot --acp` |
@@ -163,6 +163,8 @@ Claude Code का `claude-code-acp` एडैप्टर है, लेकि�
 | OpenCode | `opencode acp` |
 | LM Studio / Bionic (OpenCode) | `opencode acp`, AI कार्रवाइयाँ पेज पर LM Studio / Bionic के लिए सेट मॉडल और लोकल API एंडपॉइंट की ओर इशारा करता हुआ |
 | Editora एजेंट | कोई नहीं: यह Editora के अंदर चलता है |
+
+Claude Code के एडैप्टर का नाम बदल गया है: इसके पुराने कमांड, `claude-code-acp`, को अब अपडेट नहीं मिलते। जब तक केवल वही इंस्टॉल है, वह चलता रहता है, और Doctor तथा स्टेटस बार नए पैकेज का नाम बताते हैं।
 
 - जब तक [MCP सर्वर](/docs/mcp) चालू है, हर नए सत्र को
   **Editora के अपने टूल** भी मिलते हैं: आपकी खुली फ़ाइलें, ऐसे संपादन जिन्हें आप पूर्ववत या स्वीकृत कर सकते हैं,

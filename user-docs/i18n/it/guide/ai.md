@@ -142,10 +142,10 @@ veloce (predefinito `claude-haiku-4-5`), separato dal modello delle azioni (pred
 
 L'**Agente IA** è una chat con un agente di programmazione integrato tramite
 l'[Agent Client Protocol](https://agentclientprotocol.com) (ACP). Quello predefinito è
-l'adattatore `claude-code-acp` di Claude Code, ma funziona qualsiasi agente ACP
+l'adattatore `claude-agent-acp` di Claude Code, ma funziona qualsiasi agente ACP
 (Impostazioni → Agente IA). L'agente è uno **strumento esterno installato dall'utente, mai
 incluso**. Ogni client ha una scheda con il suo comando e una riga che dice se
-è presente, per esempio *claude-code-acp: trovato (/usr/local/bin/claude-code-acp)*
+è presente, per esempio *claude-agent-acp: trovato (/usr/local/bin/claude-agent-acp)*
 o *gemini: non trovato*; la scheda del client in uso è contrassegnata **In uso**.
 
 Scegli un client nell'elenco **Client agente attivo**. Otto sono strumenti esterni
@@ -154,7 +154,7 @@ il nono, l'[Agente di Editora](#editora-agent), è integrato.
 
 | Client | Comando predefinito |
 | --- | --- |
-| Claude Code | `claude-code-acp` |
+| Claude Code | `claude-agent-acp` (l'adattatore ACP: `npm install -g @agentclientprotocol/claude-agent-acp`) |
 | Claude Code CLI (il tuo piano Claude) | `claude`, il programma ufficiale stesso: vedi [Claude Code CLI](#claude-code-cli) |
 | Gemini CLI | `gemini --acp` |
 | GitHub Copilot CLI | `copilot --acp` |
@@ -163,6 +163,8 @@ il nono, l'[Agente di Editora](#editora-agent), è integrato.
 | OpenCode | `opencode acp` |
 | LM Studio / Bionic (OpenCode) | `opencode acp`, puntato sul modello e sull'endpoint dell'API locale impostati per LM Studio / Bionic nella pagina Azioni IA |
 | Agente di Editora | nessuno: gira dentro Editora |
+
+L’adattatore di Claude Code è stato rinominato: il vecchio comando, `claude-code-acp`, non riceve più aggiornamenti. Finché è l’unico installato continua a funzionare, e Doctor e la barra di stato indicano il nuovo pacchetto.
 
 - Finché il [server MCP](/docs/mcp) è attivo, ogni nuova sessione riceve anche
   **gli strumenti di Editora**: i tuoi file aperti, modifiche che puoi annullare o approvare,
