@@ -159,7 +159,8 @@ once you have a session; **New session** is always there.
 
 **View → Command Palette** (`Ctrl+Shift+P`, `⇧⌘P` on a Mac, `M-x` in Emacs)
 lists the ADE's commands, named as the menus name them and with the keys that
-run them here. **Help** has the **ADE User Guide** (this page), **Keyboard
+run them here; **Jump To…** (`Ctrl+K`, see [Finding in sessions](#finding-in-sessions))
+lists your sessions and projects with them. **Help** has the **ADE User Guide** (this page), **Keyboard
 Shortcuts** and **Report a Problem…**, which work with no IDE window open. `Alt+PgDn` and `Alt+PgUp` (`C-x o` and `C-x O` in
 Emacs) move the focus between the sidebar, the transcript and the side pane.
 
@@ -368,6 +369,29 @@ anywhere in the window; or **Session → Search Sessions…**) asks for words an
 the log of every session, archived ones included, without starting an agent. The
 places it found are listed with their session and the words around them; choosing
 one shows that session with the find bar open on the words.
+
+**Jump To…** (`Ctrl+K`, `⌘K` on a Mac, in the CUA keymap; in every keymap, its
+Search Everywhere key: `Ctrl+Shift+E`, `⇧⌘E`, `M-S-x` in Emacs; or **View →
+Jump To…**) is the quickest way to anywhere. One list holds your sessions, your
+projects and the window's commands, best match first as you type: "login" finds
+the session about the login form, "quit" finds Quit. Archived sessions come after
+the others and say **Archived**. From three letters on it also looks through every
+session's transcript, and the places it finds appear under the rest as they come in,
+each with its session's title and the line around the words. Pressing Enter:
+
+- on a session shows it;
+- on a project starts a new session there;
+- on a command runs it;
+- on a place in a transcript shows that session, scrolled to the message, with the
+  find bar open on the words there.
+
+Start the query with `>` for commands only, `#` for sessions, `@` for projects or
+`"` for transcript text only. Press the key again, or Esc, to close it. The
+Command Palette's own key still lists the commands alone.
+
+In the Emacs, IntelliJ, VS Code and Sublime keymaps `Ctrl+K` keeps its own job
+(kill-line, Commit, or the start of a two-key chord), so there Jump To… is the
+Search Everywhere key.
 
 **Session → Next Session** and **Previous Session** (`Ctrl+Shift+]` and
 `Ctrl+Shift+[`) move through the list.

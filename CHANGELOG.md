@@ -53,6 +53,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
     its tooltip; the empty transcript is one calm column with one main button and its keys as a chip. The ADE's rules
     moved out of `app.css` into `ade.css`, built only on the theme's colours, so every bundled theme draws it
     ([docs/ade-ui-design.md](docs/ade-ui-design.md#visual-system)).
+  - **Jump anywhere with Ctrl+K (redesign P10).** **View → Jump To…** (Ctrl+K, ⌘K on macOS, in the CUA keymap;
+    every keymap's Search Everywhere key) lists the sessions, the projects and the commands in one list, ranked
+    together as you type, and from three characters on the places in every session's transcript that hold the words,
+    which stream in under the rest. Enter shows a session, starts a new session in a project, runs a command, or shows
+    the session at the message found with the find bar on its words. Archived sessions come last and say so; `>`, `#`,
+    `@` and `"` narrow the list to commands, sessions, projects or transcript text. The transcripts are read off the
+    UI thread and a new query stops the last search: 300 sessions with 50 MB of logs are searched whole in under
+    0.2 s ([docs/ade-sessions.md](docs/ade-sessions.md#jump-to-ctrlk)). The new strings in the ten other languages
+    are machine-made and wait for a native speaker's review.
   - **One header (redesign P9).** The title bar no longer repeats the session: it keeps the menu, the ADE mark, the
     waiting count and Show IDE window. The session header is one row: the title, which a click, Enter or F2 edits in
     place (Enter saves, Esc cancels); a `project · branch ← base` chip that opens the branch's actions, **Copy Branch

@@ -925,3 +925,24 @@
 }
 /* The side pane's column: its title row and the pane under it on the one paper. */
 .ade-side-pane .ade-panes { -fx-background-color: -ade-paper; }
+/* ---- P10 Jump To… (Ctrl+K): the palette's rows for a session, a project and a place found in a transcript
+   (docs/ade-ui-design.md, "Jump"). One line each, the palette's 36 px row: the kind as a quiet tag, the title, the
+   detail muted after it, the words found in the accent, and "Archived" as a pill. Theme tokens only. ---- */
+.command-palette .ade-jump-tag {
+    -fx-font-size: 12px;
+    -fx-text-fill: -color-fg-muted;
+    -fx-background-color: -color-bg-subtle;
+    -fx-background-radius: 1em;
+    -fx-padding: 0 8 0 8;
+}
+.command-palette .ade-jump-tag-text { -fx-text-fill: -color-accent-fg; }
+.command-palette .ade-jump-detail { -fx-text-fill: -color-fg-muted; -fx-font-size: 12px; }
+.command-palette .ade-jump-found { -fx-text-fill: -color-accent-fg; -fx-font-weight: bold; }
+.command-palette .ade-jump-archived {
+    -fx-font-size: 12px;
+    -fx-text-fill: -color-fg-muted;
+    -fx-border-color: -color-border-default;
+    -fx-border-radius: 1em;
+    -fx-padding: 0 8 0 8;
+}
+.command-palette .ade-jump-placeholder { -fx-text-fill: -color-fg-muted; -fx-padding: 12; }

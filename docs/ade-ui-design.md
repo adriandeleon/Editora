@@ -204,6 +204,32 @@ Blue", "· Not answered: …" when the turn ended first. A plan's card says how 
 **The IDE.** The AI Agent panel keeps its inline cards, unchanged: the dock is the ADE's presentation of the same
 `AgentPermissionCard` and `AgentQuestionForm` (`forDock`, `compact`), and an answer in either view settles the other.
 
+## Jump
+
+Since 2026-12-13 (P10 of [the redesign proposals](ade-redesign-proposals-2026-12-12.md)). **Ctrl+K** (⌘K) opens the
+window's Command Palette to jump: one 620 px card, one list, the sessions, projects, commands and the words of every
+session's transcript ranked together as you type. The details and the numbers are in
+[ade-sessions.md](ade-sessions.md#jump-to-ctrlk); `AdeJumpFxTest` and `CommandPaletteJumpFxTest` pin what follows.
+
+![Jump To… listing sessions, projects and commands, light](images/ade-redesign-2026-12-12/p10-jump-light.png)
+
+**Rows.** The palette's 36 px row, one line each. A quiet tag names the kind (Session, Project, Transcript), then the
+title with the typed characters in the accent, then the detail muted: a session's project and branch, a project's
+"New session in ~/src/editora", a transcript place's snippet with the words found in the accent. An archived session
+ends with an "Archived" pill. A command row is the palette's own: title and chord.
+
+![Words found in another session's transcript, dark](images/ade-redesign-2026-12-12/p10-text-dark.png)
+
+**Order.** With no query the active sessions newest first, the archived ones, the projects, then the commands. With a
+query everything is ranked together, a session whose title holds the words first; the transcript places stream in
+under the rest from three characters on, while "Searching session transcripts…" says the empty list is not final.
+
+**Sigils.** `>` commands, `#` sessions, `@` projects, `"` transcript text: the legend under the list names them. The
+palette's own chord still opens the palette on the commands alone, its query empty (PAL-04).
+
+**Choosing.** A session shows; a project opens New session on it; a place shows its session scrolled to the message,
+the find bar open on its words and the message marked.
+
 ## Reusing the IDE agent cells
 
 These cells are reused as they are: user turn, agent message, `AgentStepGroup`, `AgentToolCard`,
@@ -258,6 +284,7 @@ Ctrl+Alt chords are safe on Windows layouts that type with AltGr. On macOS, Ctrl
 | `ade.togglePin` | Ctrl+Alt+Shift+P | ⌘⌥⇧P | `C-M-S-p` | Pin / unpin |
 | `ade.toggleSplit` | Ctrl+Alt+\\ | ⌘⌥\\ | `C-M-\` | Open or close the split view |
 | `ade.archiveSession` | Ctrl+Alt+Shift+A | ⌘⌥⇧A | `C-M-S-a` | Archive (undoable) |
+| `ade.jump` | Ctrl+K (CUA only; IntelliJ, VS Code and Sublime: their Search Everywhere key, Ctrl+Shift+E) | ⌘K (CUA only; the others ⌘⇧E) | `M-S-x` (Search Everywhere) | Jump To…: sessions, projects, commands and transcript text (P10). Ctrl+K is IntelliJ's Commit, Emacs' kill-line and the VS Code and Sublime chord prefix, so those keymaps keep it; in the ADE every keymap's `search.everywhere` key opens Jump To… (`KEY_ALIASES`) |
 
 Emacs differs in two rows because `C-M-a` is `nav.beginningOfDefun` and `C-M-i` is `edit.completion` there.
 `C-x 5` is the Emacs prefix for frames, next to `C-x 5 2` (`window.new`). The Emacs keymap needs no M-1…M-0
@@ -272,7 +299,8 @@ pane chords, because the IDE panels already use them (TABS-13 allows that).
 | `agent.toggleChats` | Ctrl+Shift+. | Show or hide the sessions sidebar |
 | `agent.previousChat` / `agent.nextChat` | Ctrl+Shift+[ / ] (Sublime Ctrl+Alt+Shift+[ / ]) | Previous / next session |
 | `window.other` / `window.otherReverse` | Alt+PgDn / Alt+PgUp (Emacs `C-x o` / `C-x O`) | Next / previous region, split sides included (ACC-06) |
-| `palette.show` | Ctrl+Shift+P (IntelliJ Ctrl+Shift+A, Emacs `M-x`) | Command Palette (PAL-01) |
+| `palette.show` | Ctrl+Shift+P (IntelliJ Ctrl+Shift+A, Emacs `M-x`) | Command Palette (PAL-01), commands only; Ctrl+K does not replace it |
+| `search.everywhere` | Ctrl+Shift+E (macOS ⌘⇧E, Emacs `M-S-x`) | Jump To… (`ade.jump`), the ADE's search of everything |
 | `tool.terminal`, `tool.problems` | Ctrl+\` and the keymap's own | The ADE's Terminal and Problems panes |
 | `view.settings`, `find.show`, `app.quit`, `edit.cancel` | as bound | Settings, find bar, Quit, cancel |
 

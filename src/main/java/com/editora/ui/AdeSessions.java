@@ -925,6 +925,68 @@ final class AdeSessions implements AdeWindow.Content, AdeChatOwner.Events {
         return true;
     }
 
+    /** The jump palette's sessions, projects and transcript text (P10); made the first time it is asked for. */
+    private @Nullable AdeJump jump;
+
+    @Override
+    public PaletteJump.Source jumpSource() {
+        AdeJump made = jump;
+        if (made == null) {
+            made = new AdeJump(jumpHost());
+            jump = made;
+        }
+        return made;
+    }
+
+    /** What the jump palette needs from this window's sessions (P10). */
+    private AdeJump.Host jumpHost() {
+        return new AdeJump.Host() {
+            @Override
+            public List<SessionRecord> records() {
+                return records.all();
+            }
+
+            @Override
+            public String titleOf(SessionRecord record) {
+                return AdeSessions.titleOf(record);
+            }
+
+            @Override
+            public @Nullable String placeOf(SessionRecord record) {
+                return list.groupOf(record).name();
+            }
+
+            @Override
+            public List<AdeSessionList.Group> headings() {
+                return list.headings();
+            }
+
+            @Override
+            public @Nullable Path logOf(String id) {
+                return logs.fileOf(id);
+            }
+
+            @Override
+            public void show(SessionRecord record) {
+                AdeSessions.this.show(record);
+                list.select(record.id());
+            }
+
+            @Override
+            public void showAt(SessionRecord record, String phrase) {
+                // As Search Sessions shows a place: the session, its row, and the find bar on the words there.
+                AdeSessions.this.show(record);
+                list.select(record.id());
+                findIn(sides.focused.center.getCenter(), phrase);
+            }
+
+            @Override
+            public void newSessionIn(AdeSessionList.Group group) {
+                AdeSessions.this.newSessionIn(group);
+            }
+        };
+    }
+
     /** The card commands' reasons (a card that does not show), then the header's ({@link AdeHeaderActions#reason}). */
     @Override
     public @Nullable String unavailable(String id) {

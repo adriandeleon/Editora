@@ -759,6 +759,52 @@ Each chat this window runs writes what its transcript shows to `sessions/<id>.js
 - **Not here.** The sidebar filter does not search the logs (it filters titles), and the IDE's agent panel writes no
   log.
 
+## Jump To… (Ctrl+K)
+
+P10 of [ade-redesign-proposals-2026-12-12.md](ade-redesign-proposals-2026-12-12.md), idea 6 of
+[ade-ux-comparison-round2-2026-12-12.md](ade-ux-comparison-round2-2026-12-12.md). **Jump To…** (`ade.jump`, View menu)
+opens the window's Command Palette on more than its commands: the sessions, the projects, the commands and the words
+of every session's transcript, ranked together in one list. It is the same `CommandPalette` (`showJump`), given a
+`PaletteJump.Source` by the window (`Content.jumpSource()`, `AdeJump` over `AdeSessions`); the IDE window gives none,
+so its palette is unchanged, and `palette.show` still opens the palette on the commands alone, with an empty query
+(PAL-01, PAL-04, PAL-10).
+
+- **Rows.** With no query: the sessions the window lists, the active ones newest first and then the archived ones
+  (each says "Archived"), then the sidebar's projects and folders, then the commands in the registry's order. A
+  session's row reads its title, then its project and branch muted; a project's, "New session in ~/src/editora". The
+  kind leads each row as a quiet tag. Rows keep the palette's 36 px height; a long title is cut to 56 characters, a place's session title to 28.
+- **Ranking** (`PaletteJump.rank`, off the FX thread like the palette's filter). Sessions, projects and commands are
+  scored by `FuzzyMatch`; a command keeps the palette's score (`CommandPalette.scoreOf`). A session or project whose
+  title holds the query whole gains what a command whose title is the query gains, so "login" puts "Fix the login form"
+  first and "quit" puts Quit first. A match through a session's project or branch ranks below every title match. An
+  archived session loses a little against an active one that matched as well. At equal scores a session comes
+  before a project, a project before a command.
+- **Transcript text.** From three characters on, every listed session's log is searched for the words, case
+  ignored (`AdeTranscriptSearch`), on a thread of its own (`PaletteJump.Streamer`, threads named `jump-text`): the
+  sessions and commands land at once, and each session's places are added under them as soon as its log is read,
+  newest session first. A new query interrupts the search of the last, and nothing of it is listed after. A place reads
+  its session's title and one line of the message, the words marked in the accent; the list says "Searching session
+  transcripts…" while it is empty and the search runs. What is searched is what the transcript's find bar reads:
+  prompts, replies, thoughts, tool calls' titles, lines and failures, never a tool's output. At most 3 places per
+  session and 60 in all.
+- **Choosing.** A session is shown and its row selected; a project starts the New session flow in it
+  (`newSessionIn`, the heading's +); a place shows its session with the find bar open on the piece of that message's
+  line around the words (`AdeTranscriptSearch.phrase`), so the find lands on, scrolls to and marks that message rather
+  than the first that holds the words. A closed session's log is read first, as Search Sessions does.
+- **Sigils**, as Search Everywhere has them: `>` commands only, `#` sessions only, `@` projects only, `"` transcript
+  text only (a closing quote is dropped). The legend names them.
+- **Keys.** Ctrl+K (⌘K) in the CUA keymaps, where nothing else takes it; pressed again, it closes the card. Emacs
+  keeps `C-k` for kill-line (the composer is a text field), IntelliJ keeps Ctrl+K for Commit, and VS Code and Sublime
+  use Ctrl+K as a chord prefix; in those keymaps, and in all of them, the keymap's Search Everywhere key opens Jump
+  To… in this window (`AdeController.KEY_ALIASES`; Ctrl+Shift+E, ⌘⇧E, Emacs `M-S-x`). The palette's own chord keeps
+  opening the palette.
+- **How fast** (`AdeTranscriptSearchProbeTest`, `-Dade.jump.probe=true`): 300 sessions with 50.6 MB of logs, warm
+  page cache, the median of five runs on the 24-core Linux machine: a word no log holds (the whole scan) 179 ms; a
+  word only tool output holds (every tool line parsed, nothing listed) 172 ms; a common word 2.1 ms, its first batch
+  after 0.3 ms; an interrupt stops a scan within 0.1 ms; ranking 300 sessions and 600 commands 0.68 ms. No index is
+  kept: a line is matched as written first (the query JSON-escaped, case ignored, no copy of the line), and only a
+  line that holds the words is parsed.
+
 ## New session
 
 **New Session** (`agent.newSession`, the IDE's chord) asks for:
@@ -1044,10 +1090,11 @@ Cherry-pick, Push, both Hand offs, Open in IDE), **Pull Request** (Open PR, Fix 
 | `agent.selectModel` | None |
 | `ade.plan.implement`, `ade.plan.reject` | `Ctrl+Alt+Shift+I`, `Ctrl+Alt+Shift+X` (`⌘⌥⇧I`, `⌘⌥⇧X`; Emacs `C-M-S-i`, `C-M-S-x`) in all nine keymaps (C20) |
 | `ade.transcript.find`, `ade.searchSessions` | The keymap's Find and Find in Files keys (`find.show`, `search.inFiles`), from anywhere in the window (W6) |
+| `ade.jump` | Ctrl+K (⌘K) in the CUA keymaps; in every keymap, its Search Everywhere key (`search.everywhere`) from anywhere in the window (P10) |
 
 `AdeController.KEY_ALIASES` runs a window command on an IDE command's key from anywhere in the window, the composer
 included, through the dispatcher's first look (`KeyDispatcher.setPreDispatch`): Toggle Comment lists the keys, Find
-finds in the transcript, Find in Files searches the sessions. Find and Find in Files are left alone while a card is
+finds in the transcript, Find in Files searches the sessions, Search Everywhere opens Jump To…. Find and Find in Files are left alone while a card is
 in the overlay layer (the palette, a picker), where they are typing. The menus and the palette show the alias's key
 on the command's row (`AdeChrome.chordsWithAliases`, `CommandPalette.setChords`), and the palette names commands as
 the menus do (`CommandPalette.setOwnTitles(AdeChrome::ownTitle)`: "Next Region", "Next Session"; W1). The menu bar
@@ -1194,5 +1241,13 @@ row of the list's right-click menu is tagged with the command that does the same
 - `AdeChatResumedFromIdeFxTest`: a chat the ADE runs, resumed from the IDE's Chats list and `--resume`, comes
   forward in the ADE and starts no second agent; a chat another IDE window runs is found there, but not by the
   window that runs it.
+- Jump To… (P10): `AdeJumpFxTest`, in a real ADE window with three sessions and their logs: Ctrl+K opens and closes
+  it; sessions (archived last, marked), projects and commands are ranked together; the sigils narrow the list; the
+  words of another session are found and choosing the place shows that session with its very message found.
+  `CommandPaletteJumpFxTest`: the transcripts are searched off the FX thread, a new query interrupts the last search
+  and none of its places is listed, Enter before the rows land runs the first, and a palette with no source is the
+  IDE's as it was. `PaletteJumpTest` (sigils, ranking), `AdeTranscriptSearchTest` (the scan, its bounds, escaped
+  words, an interrupt), `KeymapsTest.jumpToIsCtrlKWhereItIsFreeAndSearchEverywhereEverywhere`, and the opt-in
+  `AdeTranscriptSearchProbeTest` (the numbers above).
 
 Stop needs the agent's session: pressed while the agent is still starting, it does nothing, as in the IDE.
