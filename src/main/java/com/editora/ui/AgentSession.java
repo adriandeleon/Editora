@@ -26,6 +26,7 @@ import javafx.application.Platform;
 
 import com.editora.agent.AcpAgentRegistry;
 import com.editora.agent.AcpClient;
+import com.editora.agent.AcpEdits;
 import com.editora.agent.AcpJson;
 import com.editora.agent.LmStudioAgent;
 import com.editora.ai.AiProvider;
@@ -500,6 +501,10 @@ final class AgentSession implements AcpClient.Host {
      */
     void beginTurn() {
         AgentChangeSets c = changes;
+        synchronized (announced) {
+            announced.clear(); // a call the last turn never finished is not this turn's
+        }
+        ownWorktree = ops.ownWorktree();
         if (c != null) {
             rewinds.begin(transcript.turn(), c.beginTurn(agent().displayName()));
         }
@@ -514,6 +519,7 @@ final class AgentSession implements AcpClient.Host {
         if (c == null) {
             return null;
         }
+        keepAnnouncedLeftovers(c);
         AgentChangeSets.Turn changed = c.endTurn();
         AgentRewindBook.Mark mark = rewinds.end(changed == null ? Map.of() : changed.before());
         if (changed != null) {
@@ -611,10 +617,135 @@ final class AgentSession implements AcpClient.Host {
             String label, String composed, List<AgentMention> attached, @Nullable String messageId) {
         long now = Instant.now().getEpochSecond();
         dispatch.set(DISPATCH_WAITING);
-        return ensureSession()
-                .thenCompose(sid -> sendIn(sid, now, label, composed, attached, messageId))
+        CompletableFuture<String> turn = ensureSession()
+                .thenCompose(sid ->
+                        startBaseline().thenCompose(ignored -> sendIn(sid, now, label, composed, attached, messageId)));
+        // The files changed with nothing announced join the turn before the caller hears it ended.
+        return turn.handle((stopReason, error) -> null)
+                .thenCompose(ignored -> catchUpWithBaseline())
+                .thenCompose(ignored -> turn)
                 // Before the caller hears the turn's end, so its next send starts from nothing on its way.
                 .whenComplete((stopReason, error) -> dispatch.set(DISPATCH_NONE));
+    }
+
+    // --- the turn baseline of a worktree session (docs/ade-acp-v2.md §2, layer 4) ---------------------------------
+
+    /** Where the baselines' git runs: never the FX thread, never the agent's reader. */
+    private static final java.util.concurrent.Executor BASELINE_EXEC =
+            java.util.concurrent.Executors.newThreadPerTaskExecutor(
+                    Thread.ofVirtual().name("turn-baseline").factory());
+
+    /** Whether the turn under way runs in its session's own worktree ({@link AgentCoordinator.Ops#ownWorktree}). */
+    private volatile boolean ownWorktree;
+
+    /** Guards the baseline fields below. */
+    private final Object baselineLock = new Object();
+
+    /** The session folder's worktree baseline, once looked for; null until then, or in no linked worktree. */
+    private @Nullable AgentTurnBaseline baseline;
+
+    /** The folder {@link #baseline} was looked for in; null before the first look. */
+    private @Nullable Path baselineFolder;
+
+    /** The tree the turn under way started from, while it is worked out or kept; null with none. */
+    private @Nullable CompletableFuture<@Nullable String> turnTree;
+
+    /** Longest a prompt waits for its turn's baseline: past it, the turn has none and the prompt goes. */
+    static final java.time.Duration BASELINE_WAIT = java.time.Duration.ofSeconds(2);
+
+    /**
+     * A prompt is about to go: in a session's own Git worktree, the working tree as it is now is kept as the turn's
+     * baseline (decision D4), and the prompt goes once it is (the agent must not change a file before it is in the
+     * tree), or after {@link #BASELINE_WAIT} with no baseline. A send while one is kept (a message sent during the
+     * turn) keeps the first. Any thread; the answer completes off the caller's thread.
+     */
+    private CompletableFuture<?> startBaseline() {
+        Path folder = sessionFolder;
+        if (changes == null || folder == null || !ownWorktree) {
+            return CompletableFuture.completedFuture(null);
+        }
+        synchronized (baselineLock) {
+            if (turnTree != null) {
+                return CompletableFuture.completedFuture(null);
+            }
+            boolean look = !folder.equals(baselineFolder);
+            if (look) {
+                AgentTurnBaseline old = baseline;
+                baseline = null;
+                baselineFolder = folder;
+                if (old != null) {
+                    BASELINE_EXEC.execute(old::close);
+                }
+            } else if (baseline == null) {
+                return CompletableFuture.completedFuture(null); // looked: no linked worktree here
+            }
+            CompletableFuture<@Nullable String> tree = CompletableFuture.<@Nullable String>supplyAsync(
+                            () -> {
+                                AgentTurnBaseline b = look ? madeBaseline(folder) : currentBaseline();
+                                return b == null ? null : b.tree();
+                            },
+                            BASELINE_EXEC)
+                    .exceptionally(failure -> null)
+                    .completeOnTimeout(null, BASELINE_WAIT.toMillis(), java.util.concurrent.TimeUnit.MILLISECONDS);
+            turnTree = tree;
+            return tree;
+        }
+    }
+
+    private @Nullable AgentTurnBaseline madeBaseline(Path folder) {
+        AgentTurnBaseline made = AgentTurnBaseline.of(AdeWorktrees.SYSTEM, folder);
+        synchronized (baselineLock) {
+            if (!folder.equals(baselineFolder)) {
+                if (made != null) {
+                    made.close(); // the session moved on meanwhile
+                }
+                return null;
+            }
+            baseline = made;
+            return made;
+        }
+    }
+
+    private @Nullable AgentTurnBaseline currentBaseline() {
+        synchronized (baselineLock) {
+            return baseline;
+        }
+    }
+
+    /**
+     * The turn's answer came: each file of the worktree that differs from the turn's baseline and is not in the turn
+     * yet joins it, with its text from the baseline (a shell command's edits, and any no tool call announced). Never
+     * fails.
+     */
+    private CompletableFuture<Void> catchUpWithBaseline() {
+        CompletableFuture<@Nullable String> started;
+        synchronized (baselineLock) {
+            started = turnTree;
+            turnTree = null;
+        }
+        AgentChangeSets c = changes;
+        if (started == null || c == null) {
+            return CompletableFuture.completedFuture(null);
+        }
+        return started.thenAcceptAsync(
+                        tree -> {
+                            AgentTurnBaseline b = currentBaseline();
+                            if (tree == null || b == null || !c.inTurn()) {
+                                return;
+                            }
+                            b.changedSince(tree).forEach((file, before) -> {
+                                if (!c.recorded(file)
+                                        && EncryptedNames.extensionOf(String.valueOf(file.getFileName())) == null) {
+                                    keepBefore(c, file, before);
+                                }
+                            });
+                        },
+                        BASELINE_EXEC)
+                .exceptionally(failure -> {
+                    java.util.logging.Logger.getLogger(AgentSession.class.getName())
+                            .log(java.util.logging.Level.FINE, "Turn baseline catch-up failed", failure);
+                    return null;
+                });
     }
 
     /** {@link #send} once session {@code sid} is up. */
@@ -1362,6 +1493,181 @@ final class AgentSession implements AcpClient.Host {
         Platform.runLater(() -> ops.reloadUnmodified(file));
     }
 
+    // --- disk writes an agent announces (docs/ade-acp-v2.md §2) ---------------------------------------------------
+
+    /**
+     * A file as it was when a tool call announced it would change it: its text ({@code \n} line ends, as Local History
+     * keeps it; null when it did not exist) and, to tell later whether the call changed it, its size and time.
+     */
+    private record Copy(@Nullable String text, long size, long modified) {}
+
+    /** The copies taken this turn, per tool call that has not ended: call id, then file. Any thread, under itself. */
+    private final Map<String, Map<Path, Copy>> announced = new java.util.HashMap<>();
+
+    /**
+     * An agent that writes the disk itself announced tool call {@code hint} (docs/ade-acp-v2.md §2): while the call
+     * has not run, each file it names is copied, once a turn; when it ended, each file it changed joins the turn's
+     * change set with the copy as its text before, and gets a Local History copy of it. A file changed with no copy
+     * taken in time (the agent wrote before saying so) gets its text before worked out backwards from the call's
+     * diff ({@link AcpEdits#before}). The Claude Code CLI and the Editora Agent keep their own copies, and an agent's
+     * write through {@code fs/write_text_file} is recorded there first; a write outside a turn (a replay) is not
+     * one. The agent's reader or request thread.
+     */
+    @Override
+    public void beforeEdits(@Nullable String sid, AcpEdits.Hint hint) {
+        AgentChangeSets c = changes;
+        AcpAgentRegistry.AgentDef a = agent;
+        if (c == null || !c.inTurn() || a == null || a.claudeCli() || a.inProcess()) {
+            return;
+        }
+        if (!hint.done()) {
+            for (Path file : hint.files()) {
+                if (!c.recorded(file) && !announcedCopy(file)) {
+                    Copy copy = copyOf(file);
+                    if (copy != null) {
+                        synchronized (announced) {
+                            announced
+                                    .computeIfAbsent(hint.toolCallId(), id -> new java.util.LinkedHashMap<>())
+                                    .putIfAbsent(file, copy);
+                        }
+                    }
+                }
+            }
+            return;
+        }
+        Map<Path, Copy> taken;
+        synchronized (announced) {
+            taken = announced.remove(hint.toolCallId());
+        }
+        if (taken != null) {
+            taken.forEach((file, copy) -> keepIfChanged(c, file, copy));
+        }
+        for (AcpEdits.Edit edit : hint.edits()) {
+            if (!c.recorded(edit.file()) && (taken == null || !taken.containsKey(edit.file()))) {
+                workedOutBackwards(c, edit);
+            }
+        }
+    }
+
+    /** Whether a call of this turn that has not ended holds a copy of {@code file} already. */
+    private boolean announcedCopy(Path file) {
+        synchronized (announced) {
+            for (Map<Path, Copy> copies : announced.values()) {
+                if (copies.containsKey(file)) {
+                    return true;
+                }
+            }
+            return false;
+        }
+    }
+
+    /** {@code file} as it is now, or null when the editor will not keep a copy of it (encrypted, binary, too large). */
+    private @Nullable Copy copyOf(Path file) {
+        if (EncryptedNames.extensionOf(String.valueOf(file.getFileName())) != null) {
+            return null; // ADR 0017: never read
+        }
+        try {
+            if (!Files.exists(file, LinkOption.NOFOLLOW_LINKS)) {
+                return new Copy(null, -1, -1);
+            }
+            AgentFileWrites.Plan plan = AgentFileWrites.plan(file, "", ops.editorConfigCharset(file));
+            return new Copy(
+                    plan.previousText(),
+                    Files.size(file),
+                    Files.getLastModifiedTime(file).toMillis());
+        } catch (IOException | RuntimeException refused) {
+            return null;
+        }
+    }
+
+    /** Whether {@code file} is no longer as {@code copy} found it: its size or time moved, or it came or went. */
+    private static boolean movedSince(Path file, Copy copy) {
+        try {
+            if (!Files.exists(file, LinkOption.NOFOLLOW_LINKS)) {
+                return copy.text() != null;
+            }
+            return copy.text() == null
+                    || Files.size(file) != copy.size()
+                    || Files.getLastModifiedTime(file).toMillis() != copy.modified();
+        } catch (IOException e) {
+            return false;
+        }
+    }
+
+    /** A call ended: {@code file} joins the turn with {@code copy} as its text before, when the call changed it. */
+    private void keepIfChanged(AgentChangeSets c, Path file, Copy copy) {
+        if (c.recorded(file)) {
+            return; // written through fs/write_text_file, which kept its own text before
+        }
+        Copy now = copyOf(file);
+        boolean changed = now == null ? movedSince(file, copy) : !Objects.equals(now.text(), copy.text());
+        if (changed) {
+            keepBefore(c, file, copy.text());
+        }
+    }
+
+    /** A call ended having changed {@code edit}'s file with no copy taken first: its text before, from the diff. */
+    private void workedOutBackwards(AgentChangeSets c, AcpEdits.Edit edit) {
+        Copy now = copyOf(edit.file());
+        if (now == null || now.text() == null) {
+            return;
+        }
+        if (edit.oldText() == null) {
+            if (now.text().equals(edit.newText().replace("\r\n", "\n"))) {
+                keepBefore(c, edit.file(), null); // the call created it
+            }
+            return;
+        }
+        String before = AcpEdits.before(now.text(), edit.oldText(), edit.newText());
+        if (before != null && !before.equals(now.text())) {
+            keepBefore(c, edit.file(), before);
+        }
+    }
+
+    /**
+     * {@code file}, changed by the agent, joins the turn's change set with {@code before} as its text then (null: it
+     * did not exist), after a Local History copy of that text; an open, unmodified buffer of it is reloaded.
+     */
+    private void keepBefore(AgentChangeSets c, Path file, @Nullable String before) {
+        if (before != null) {
+            try {
+                recordBeforeWrite(file, before);
+            } catch (IOException e) {
+                java.util.logging.Logger.getLogger(AgentSession.class.getName())
+                        .log(java.util.logging.Level.FINE, "No Local History copy of " + file, e);
+            }
+        }
+        c.beforeAgentWrite(file, before, false);
+        Platform.runLater(() -> ops.reloadUnmodified(file));
+    }
+
+    /**
+     * The turn ends with calls that never said they ended: each file one of them copied joins the turn when it moved
+     * since. FX thread; one look at each such file's size and time, and none for a turn whose calls all ended.
+     */
+    private void keepAnnouncedLeftovers(AgentChangeSets c) {
+        Map<String, Map<Path, Copy>> left;
+        synchronized (announced) {
+            if (announced.isEmpty()) {
+                return;
+            }
+            left = new java.util.HashMap<>(announced);
+            announced.clear();
+        }
+        left.values()
+                .forEach(copies -> copies.forEach((file, copy) -> {
+                    if (!c.recorded(file) && movedSince(file, copy)) {
+                        String text = copy.text();
+                        if (text != null) {
+                            ops.recordHistory(
+                                    file, text, kept -> {}); // on this thread: not waited for, as a write here is
+                        }
+                        c.beforeAgentWrite(file, text, false);
+                        ops.reloadUnmodified(file);
+                    }
+                }));
+    }
+
     /** Adopts a freshly-initialized session: validates the id, promotes {@code fresh} to the live
      *  {@link #client}, stores the model/mode catalogs, and refreshes the header. Disposes {@code fresh}
      *  and throws {@code status.agent.noSession} if the info carries no session id. Returns the session id.
@@ -2105,6 +2411,15 @@ final class AgentSession implements AcpClient.Host {
      * shown, and gives up a session still starting. The transcript stays. FX thread.
      */
     void dispose() {
+        synchronized (baselineLock) {
+            AgentTurnBaseline old = baseline;
+            baseline = null;
+            baselineFolder = null;
+            turnTree = null;
+            if (old != null) {
+                BASELINE_EXEC.execute(old::close);
+            }
+        }
         agentCommands = List.of();
         resuming = null;
         place.activity(this, null, false);
