@@ -517,6 +517,7 @@ final class AdeChatLifecycle {
                 if (at != null) {
                     at.changedSoon();
                 }
+                list.filesChanged(chat.id); // its row's +/− while it works (P6), read once the writes are quiet
                 panes.filesChanged(session);
             }));
         }

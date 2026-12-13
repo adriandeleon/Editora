@@ -34,6 +34,7 @@ import javafx.scene.input.MouseButton;
 import javafx.scene.layout.HBox;
 import javafx.scene.layout.Priority;
 import javafx.scene.layout.Region;
+import javafx.scene.layout.StackPane;
 import javafx.scene.layout.VBox;
 
 import com.editora.agent.AcpAgentRegistry;
@@ -50,17 +51,25 @@ import org.jspecify.annotations.Nullable;
 import static com.editora.i18n.Messages.tr;
 
 /**
- * The ADE's sessions sidebar (docs/ade-ui-design.md, "Layout"; docs/ade-projects.md): a tree of the IDE's projects
- * with every chat of the session catalog under the project it belongs to ({@link AdeProjects}). Chats waiting on you
- * are lifted into Needs you on top, across projects; the IDE's projects with no chat and no open window wait under a
- * collapsed All projects; folders that are no project are under Other folders, and chats with no folder under No
- * project. Each chat row has its title — bold while unread — when it was used, by which agent, and a trailing cluster
- * ({@link AdeRowIndicators}): its pull request's icon by state, and a dot for unread, working, waiting on you or failed
- * (each its own shape and colour, ACC-05), which "…" replaces under the pointer; pinned chats lead their project. Headings fold, and the folds are kept in
- * {@code ade-state.json}. A filter box narrows the list by title, folder, branch or project name (FIND-03); an Active /
- * Archived switch at the top lists the archived chats instead, Needs you staying in both. While the window's
- * modifiers for Go to Session 1…9 are held, the first nine rows show their digit. There is no status grouping (decision 3 of docs/ade-projects.md): Needs you does its job,
- * and a chat ready to merge says so with a check badge on its pull request's icon.
+ * The ADE's sessions sidebar (docs/ade-ui-design.md, "Layout" and "The sidebar's rows"; docs/ade-projects.md): a tree
+ * of the IDE's projects with every chat of the session catalog under the project it belongs to ({@link AdeProjects}).
+ * Chats waiting on you are lifted into Needs you on top, across projects; the IDE's projects with no chat and no open
+ * window wait under a collapsed All projects; folders that are no project are under Other folders, and chats with no
+ * folder under No project. A project's or folder's heading has a colour dot of its own ({@link #colourOf}).
+ *
+ * <p>Each chat row (P6 of docs/ade-redesign-proposals-2026-12-12.md) leads with one state glyph
+ * ({@link AdeRowIndicators}: the most important of waiting on you, failed, working, its pull request, unread, done and
+ * idle, each its own shape and colour, ACC-05), then its title on up to two lines — bold while unread — and a meta line
+ * that follows the state ({@link #meta}): branch, +/− and elapsed time while it works, its pull request and checks once
+ * it has one, else branch and when it was used; the agent only while the rows listed use more than one. Under the
+ * pointer, or on the keyboard's row, Pin, Rename, Archive and "…" show over the row's end; pinned chats lead their
+ * project and show a pin. One shared tick draws the working rows' elapsed time again; no row has a timer.
+ *
+ * <p>Headings fold, and the folds are kept in {@code ade-state.json}. A filter box narrows the list by title, folder,
+ * branch or project name (FIND-03); the Active / Archived switch at the top lists the archived chats instead, Needs you
+ * staying in both. While the window's modifiers for Go to Session 1…9 are held, the first nine rows show their digit.
+ * There is no status grouping (decision 3 of docs/ade-projects.md): Needs you does its job, and a chat ready to merge
+ * says so with a check badge on its pull request's icon.
  *
  * <p>Keys in the list (KBD-13): Enter opens a chat or folds a heading, F2 renames, Delete (⌘⌫ on macOS) archives
  * (or, for an archived chat, deletes it after asking), Up and Down step over open headings, Left and Right fold and
@@ -417,8 +426,53 @@ final class AdeSessionList extends VBox {
     /** The time the rows' ages are worked out from (a test seam). */
     java.util.function.LongSupplier clock = System::currentTimeMillis;
 
-    /** The agent new sessions start with: a row names its agent only when it is another (W12). */
-    java.util.function.Supplier<@Nullable String> defaultAgent = () -> null;
+    /** How often the working rows' elapsed time ("0:41") is drawn again: one tick for the list, never one per row. */
+    static final javafx.util.Duration LIVE_TICK = javafx.util.Duration.seconds(1);
+
+    /**
+     * Draws the elapsed time of the working rows on screen again every {@link #LIVE_TICK}, while the window shows and a
+     * listed chat works ({@link #updateLive}). Only those rows' meta lines change; nothing is placed or laid out anew.
+     */
+    private final javafx.animation.Timeline live =
+            new javafx.animation.Timeline(new javafx.animation.KeyFrame(LIVE_TICK, e -> tickLive()));
+
+    /** Whether the list's window shows: the shared ticks run only then. */
+    private boolean showing;
+
+    /** How many working rows' meta lines the live tick drew again (tests). */
+    private int liveDrawn;
+
+    /** The chats that work now, by id: one that starts has its +/− read once ({@link #filesChanged}). */
+    private Set<String> working = Set.of();
+
+    /**
+     * Whether the rows listed use more than one agent: only then does a row's meta line name its agent (P6; W12 named
+     * it whenever it was not the default agent, so a list of one other agent repeated it on every row).
+     */
+    private boolean manyAgents;
+
+    /** The keymap's chord for a command id, shown in the row actions' tooltips (null: unbound). Set by the window. */
+    java.util.function.Function<String, @Nullable String> chordOf = id -> null;
+
+    /**
+     * The working chats' lines added and removed against their base, by id ({@code [added, removed]}): read off the FX
+     * thread once a turn starts and after its files change, never per row drawn.
+     */
+    private final Map<String, int[]> counts = new HashMap<>();
+
+    /** Reads a chat's lines added and removed against its base; blocking, run on {@link #countsOn} (a test seam). */
+    java.util.function.Function<SessionRecord, int @Nullable []> countsReader = r -> AdeSideSessions.diffStat.apply(r);
+
+    /** Where {@link #countsReader} runs: never the FX thread (a test seam). */
+    java.util.concurrent.Executor countsOn = com.editora.process.BlockingTasks.named("ade-row-counts");
+
+    /** The chats whose files changed since their counts were last read: read together once the writes are quiet. */
+    private final Set<String> countsDue = new LinkedHashSet<>();
+
+    /** How long the counts wait for the writes to be quiet, as the session header's do. */
+    javafx.util.Duration countsQuiet = javafx.util.Duration.seconds(2);
+
+    private final javafx.animation.PauseTransition countsWait = new javafx.animation.PauseTransition();
 
     /**
      * The modifiers of the keymap's Go to Session 1…9 chords ({@code Ctrl}, {@code ⌘} on macOS), or null when they
@@ -496,16 +550,20 @@ final class AdeSessionList extends VBox {
         setAccessibleText(tr("ade.sessions"));
 
         ages.setCycleCount(javafx.animation.Animation.INDEFINITE);
+        live.setCycleCount(javafx.animation.Animation.INDEFINITE);
+        countsWait.setOnFinished(e -> readCounts());
         sceneProperty()
                 .flatMap(javafx.scene.Scene::windowProperty)
                 .flatMap(javafx.stage.Window::showingProperty)
                 .orElse(false)
-                .subscribe(showing -> {
-                    if (showing) {
+                .subscribe(shows -> {
+                    showing = shows;
+                    if (shows) {
                         ages.play();
                     } else {
                         ages.stop(); // a closed window's list ticks no more
                     }
+                    updateLive();
                 });
         // The digits of the Go to Session chords show while their modifiers are held (W13), anywhere in the window.
         digitWait.setOnFinished(e -> showDigits(true));
@@ -529,15 +587,10 @@ final class AdeSessionList extends VBox {
                     }
                 });
 
-        Label heading = new Label(tr("ade.sessions"));
-        heading.getStyleClass().add("ade-column-title");
-        Region spacer = new Region();
-        HBox.setHgrow(spacer, Priority.ALWAYS);
         add.getStyleClass().add("ade-new-session");
+        add.setMinWidth(Region.USE_PREF_SIZE);
         setNewSessionChord(newSessionChord);
         add.setOnAction(e -> actions.newSession());
-        HBox top = UiZoom.spacing(new HBox(heading, spacer, add), 8);
-        top.setAlignment(Pos.CENTER_LEFT);
 
         filter.setPromptText(tr("ade.sessions.filter"));
         filter.setAccessibleText(tr("ade.sessions.filter"));
@@ -629,11 +682,20 @@ final class AdeSessionList extends VBox {
         });
         HBox.setHgrow(filter, Priority.ALWAYS);
         filter.setMaxWidth(Double.MAX_VALUE);
-        HBox filterRow = UiZoom.spacing(new HBox(filter, hideDone), 4);
-        filterRow.setAlignment(Pos.CENTER_LEFT);
+        // As the mock-up has it (P6): the Active / Archived switch on top, then the filter box with New session at its
+        // end; the switch names the column, so it has no title of its own.
+        // New session is drawn after the filter but comes before it in Tab order, as it did above it: Tab from the
+        // filter goes to the list (smoke F1). A BorderPane keeps its children in the order they are set.
+        HBox filterBox = UiZoom.spacing(new HBox(filter, hideDone), 4);
+        filterBox.setAlignment(Pos.CENTER_LEFT);
+        javafx.scene.layout.BorderPane filterRow = new javafx.scene.layout.BorderPane();
+        filterRow.setRight(add);
+        filterRow.setCenter(filterBox);
+        javafx.scene.layout.BorderPane.setAlignment(add, Pos.CENTER_RIGHT);
+        javafx.scene.layout.BorderPane.setMargin(add, UiZoom.insets(0, 0, 0, 4));
         filterRow.getStyleClass().add("ade-session-filter-row");
 
-        getChildren().addAll(top, views, filterRow, list);
+        getChildren().addAll(views, filterRow, list);
         UiZoom.spacing(this, 8);
         UiZoom.padding(this, 8);
     }
@@ -660,8 +722,8 @@ final class AdeSessionList extends VBox {
                 refill();
             }
         });
-        HBox row = UiZoom.spacing(new HBox(active, archived), 2);
-        row.getStyleClass().add("ade-sessions-views");
+        HBox row = new HBox(active, archived);
+        row.getStyleClass().addAll("ade-sessions-views", "ade-segmented");
         row.setAccessibleRole(AccessibleRole.PARENT);
         row.setAccessibleText(tr("ade.sessions.view"));
         return row;
@@ -772,6 +834,11 @@ final class AdeSessionList extends VBox {
         return "";
     }
 
+    /** The keymap changed: the rows on screen are drawn again, so their actions' tooltips say the new chords. */
+    void chordsChanged() {
+        list.refresh();
+    }
+
     /** The rows' ages tick: the rows on screen are drawn again, nothing is placed or regrouped. */
     void tickAges() {
         list.refresh();
@@ -780,6 +847,101 @@ final class AdeSessionList extends VBox {
     /** Whether the rows' ages tick now: while the list's window shows (tests). */
     boolean agesTicking() {
         return ages.getStatus() == javafx.animation.Animation.Status.RUNNING;
+    }
+
+    /** Runs the live tick while the window shows and a chat works, and stops it otherwise. */
+    private void updateLive() {
+        boolean want = showing && !working.isEmpty();
+        boolean runs = live.getStatus() == javafx.animation.Animation.Status.RUNNING;
+        if (want && !runs) {
+            live.play();
+        } else if (!want && runs) {
+            live.stop();
+        }
+    }
+
+    /** The live tick: the meta line of each working row on screen is drawn again, and no other. */
+    void tickLive() {
+        for (Cell c : cells) {
+            if (!c.isEmpty()
+                    && c.getItem() instanceof Item it
+                    && shownStatus(it.record()) == SessionRecord.Status.WORKING) {
+                c.drawMeta(it);
+                liveDrawn++;
+            }
+        }
+    }
+
+    /** Whether the live tick runs now: while the window shows and a chat works (tests). */
+    boolean liveTicking() {
+        return live.getStatus() == javafx.animation.Animation.Status.RUNNING;
+    }
+
+    /** How many working rows' meta lines the live tick drew again (tests). */
+    int liveDrawn() {
+        return liveDrawn;
+    }
+
+    /**
+     * Chat {@code id}'s files changed (the agent wrote one): its +/− are read again once the writes are quiet for
+     * {@link #countsQuiet}, with every other chat's that changed meanwhile, so a burst of writes reads once.
+     */
+    void filesChanged(String id) {
+        countsDue.add(id);
+        if (countsWait.getStatus() != javafx.animation.Animation.Status.RUNNING) {
+            countsWait.setDuration(countsQuiet);
+            countsWait.playFromStart();
+        }
+    }
+
+    /** Reads the counts of the chats due, off the FX thread: only those that still work in a worktree. */
+    private void readCounts() {
+        if (countsDue.isEmpty()) {
+            return;
+        }
+        Map<String, SessionRecord> due = new LinkedHashMap<>();
+        for (SessionRecord r : records) {
+            if (countsDue.contains(r.id())
+                    && r.status() == SessionRecord.Status.WORKING
+                    && r.worktreeFolder() != null) {
+                due.put(r.id(), r);
+            }
+        }
+        countsDue.clear();
+        java.util.function.Function<SessionRecord, int @Nullable []> reader = countsReader;
+        for (SessionRecord r : due.values()) {
+            try {
+                countsOn.execute(() -> {
+                    int[] read;
+                    try {
+                        read = reader.apply(r);
+                    } catch (RuntimeException failed) {
+                        read = null; // Git could not say: the row shows no counts
+                    }
+                    int[] lines = read;
+                    if (lines != null) {
+                        fxThread.execute(() -> setCounts(r.id(), lines[0], lines[1]));
+                    }
+                });
+            } catch (java.util.concurrent.RejectedExecutionException closing) {
+                return; // the app is quitting
+            }
+        }
+    }
+
+    /** Chat {@code id} has {@code added} lines added and {@code removed} removed: its row alone is drawn again. */
+    void setCounts(String id, int added, int removed) {
+        int[] was = counts.get(id);
+        if (was != null && was[0] == added && was[1] == removed) {
+            return;
+        }
+        counts.put(id, new int[] {added, removed});
+        redraw(Set.of(id));
+    }
+
+    /** Chat {@code id}'s lines added and removed as last read, or null (tests). */
+    int @Nullable [] countsOf(String id) {
+        return counts.get(id);
     }
 
     /**
@@ -871,7 +1033,7 @@ final class AdeSessionList extends VBox {
         }
     }
 
-    /** The trailing cluster of chat {@code id}'s row on screen; null when no row shows it (tests). */
+    /** The state glyph of chat {@code id}'s row on screen; null when no row shows it (tests). */
     @Nullable
     AdeRowIndicators marksOf(String id) {
         for (Cell c : cells) {
@@ -883,6 +1045,41 @@ final class AdeSessionList extends VBox {
             }
         }
         return null;
+    }
+
+    /** The row on screen that shows chat {@code id}, or null. */
+    private @Nullable Cell cellShowing(String id) {
+        for (Cell c : cells) {
+            if (!c.isEmpty()
+                    && c.getParent() != null
+                    && c.getItem() instanceof Item it
+                    && it.record().id().equals(id)) {
+                return c;
+            }
+        }
+        return null;
+    }
+
+    /** Chat {@code id}'s row actions on screen, Pin, Rename, Archive and "…" in that order; empty for no row (tests). */
+    List<Button> rowActionsOf(String id) {
+        Cell c = cellShowing(id);
+        if (c == null) {
+            return List.of();
+        }
+        Cell.RowActions a = c.rowActions();
+        return List.of(a.pin, a.rename, a.archive, a.more);
+    }
+
+    /** Whether chat {@code id}'s row shows its actions now (tests). */
+    boolean rowActionsShown(String id) {
+        Cell c = cellShowing(id);
+        return c != null && c.actionsWanted.get() && c.rowActions != null && c.rowActions.box.isVisible();
+    }
+
+    /** Chat {@code id}'s row on screen, or null (tests). */
+    @Nullable
+    ListCell<Row> rowOf(String id) {
+        return cellShowing(id);
     }
 
     /** Chat rows drawn by the list itself (a refill, a scroll, a refresh), for tests. */
@@ -953,6 +1150,18 @@ final class AdeSessionList extends VBox {
     /** Shows {@code all}, the catalog's chats as they are now, keeping the selection. */
     void setRecords(List<SessionRecord> all) {
         records = List.copyOf(all);
+        Set<String> nowWorking = new HashSet<>();
+        for (SessionRecord r : records) {
+            if (r.status() == SessionRecord.Status.WORKING) {
+                nowWorking.add(r.id());
+                if (!working.contains(r.id()) && r.worktreeFolder() != null) {
+                    filesChanged(r.id()); // a turn started: its counts so far, read once
+                }
+            }
+        }
+        counts.keySet().retainAll(nowWorking); // counts show while a chat works; the next turn reads them again
+        working = nowWorking.isEmpty() ? Set.of() : Set.copyOf(nowWorking);
+        updateLive();
         if (!prs.isEmpty()) {
             Set<String> ids = new HashSet<>();
             for (SessionRecord r : records) {
@@ -1443,6 +1652,7 @@ final class AdeSessionList extends VBox {
         boolean gone = false;
         refilling = true;
         try {
+            manyAgents = manyAgents(rows);
             list.getItems().setAll(rows);
             digitOf.clear(); // the first nine chats as listed: Go to Session's order (AdeAttention#goToSession)
             for (Row row : rows) {
@@ -1995,35 +2205,165 @@ final class AdeSessionList extends VBox {
         }
     }
 
-    /** {@link #detail(SessionRecord, long, String)} naming the agent always. Pure. */
-    static String detail(SessionRecord r, long nowMillis) {
-        return detail(r, nowMillis, null);
+    /** Whether {@code rows} list chats of more than one agent: then each row's meta line names its agent. Pure. */
+    static boolean manyAgents(List<Row> rows) {
+        String first = null;
+        for (Row row : rows) {
+            if (row instanceof Item item) {
+                String agent = AcpAgentRegistry.from(item.record().agentId()).id();
+                if (first == null) {
+                    first = agent;
+                } else if (!first.equals(agent)) {
+                    return true;
+                }
+            }
+        }
+        return false;
     }
 
-    /** The longest a branch is in a row's second line; a longer one is cut in the middle (W12). */
+    /** The longest a branch is in a row's meta line; a longer one is cut in the middle (W12). */
     static final int BRANCH_MAX = 28;
 
     /**
-     * A chat row's second line: how long ago it was used, pinned, its branch cut in the middle past
-     * {@link #BRANCH_MAX}, and its agent unless that is {@code defaultAgent} (null: always). The age comes first, as it
-     * is what the eye looks for: a long branch pushed it past the "…", and every row named the same agent (ADE UI/UX
-     * review 2026-12-11, W12). Pure.
+     * A row's meta line (P6): {@code lead}, then the lines {@code added} and {@code removed} when known ({@code -1}:
+     * not shown), then {@code tail}. The cell draws the counts in their own colours; {@link #text} is the line as said.
      */
-    static String detail(SessionRecord r, long nowMillis, @Nullable String defaultAgent) {
-        StringBuilder out =
-                new StringBuilder(AgentCoordinator.relativeTimeLabel(r.updatedAt() / 1000, nowMillis / 1000));
-        if (r.pinned()) {
-            out.append(" · ").append(tr("ade.session.pinned"));
+    record Meta(String lead, int added, int removed, String tail) {
+
+        /** Whether the line shows the counts: read, and not both nought (a turn that has changed nothing yet). */
+        boolean counted() {
+            return added >= 0 && removed >= 0 && added + removed > 0;
         }
-        if (r.branch() != null && !r.branch().isBlank()) {
-            out.append(" · ⎇ ").append(middleCut(r.branch(), BRANCH_MAX));
+
+        /** The line as one text: "trim-spaces · +1 −3 · 0:41". */
+        String text() {
+            StringBuilder out = new StringBuilder(lead);
+            if (counted()) {
+                sep(out).append(countsText());
+            }
+            if (!tail.isEmpty()) {
+                sep(out).append(tail);
+            }
+            return out.toString();
         }
-        AcpAgentRegistry.AgentDef agent = AcpAgentRegistry.from(r.agentId());
-        if (defaultAgent == null
-                || !agent.id().equals(AcpAgentRegistry.from(defaultAgent).id())) {
-            out.append(" · ").append(agent.displayName());
+
+        /** "+1 −3". */
+        String countsText() {
+            return "+" + added + " −" + removed;
+        }
+
+        private static StringBuilder sep(StringBuilder out) {
+            return out.isEmpty() ? out : out.append(" · ");
+        }
+    }
+
+    /** {@code parts} that are not blank, joined with " · ". */
+    private static String join(@Nullable String... parts) {
+        StringBuilder out = new StringBuilder();
+        for (String part : parts) {
+            if (part != null && !part.isBlank()) {
+                if (!out.isEmpty()) {
+                    out.append(" · ");
+                }
+                out.append(part);
+            }
         }
         return out.toString();
+    }
+
+    /**
+     * Chat {@code r}'s meta line (P6 of docs/ade-redesign-proposals-2026-12-12.md), by the status its row shows
+     * ({@code status}):
+     *
+     * <ul>
+     *   <li>working: its branch, the lines added and removed ({@code counts}, null: not read yet) and how long the turn
+     *       has run;
+     *   <li>with a pull request ({@code pull}): "PR #12 · checks passing", or its state when it has no checks read
+     *       (merged, closed, open, draft), or "PR #12" alone when no watch of this window read it;
+     *   <li>otherwise: its branch and when it was last used.
+     * </ul>
+     *
+     * {@code place} (its project, when listed apart from it, in Needs you) comes first, and {@code agent} (the agent's
+     * name, null when the rows use one agent) last. A branch longer than {@link #BRANCH_MAX} is cut in the middle. Pure.
+     */
+    static Meta meta(
+            SessionRecord r,
+            SessionRecord.Status status,
+            AdeRowMarks.@Nullable Pr pull,
+            int @Nullable [] counts,
+            long nowMillis,
+            @Nullable String agent,
+            @Nullable String place) {
+        String branch = r.branch() == null || r.branch().isBlank() ? null : middleCut(r.branch(), BRANCH_MAX);
+        if (status == SessionRecord.Status.WORKING) {
+            return new Meta(
+                    join(place, branch),
+                    counts == null ? -1 : counts[0],
+                    counts == null ? -1 : counts[1],
+                    join(elapsed(nowMillis - r.updatedAt()), agent));
+        }
+        if (pull != null) {
+            return new Meta(join(place, prWords(pull), agent), -1, -1, "");
+        }
+        return new Meta(
+                join(place, branch, AgentCoordinator.relativeTimeLabel(r.updatedAt() / 1000, nowMillis / 1000), agent),
+                -1,
+                -1,
+                "");
+    }
+
+    /** A pull request as a row's meta line says it: "PR #12 · checks passing", "PR #12 · merged", "PR #12". Pure. */
+    static String prWords(AdeRowMarks.Pr pull) {
+        String mark = AdePr.mark(pull.forge(), pull.number());
+        return switch (pull.state()) {
+            case UNKNOWN -> tr("ade.sessions.meta.pr", mark);
+            case MERGED, CLOSED ->
+                tr("ade.sessions.pr.tooltip", mark, pull.state().word());
+            case OPEN, DRAFT ->
+                pull.checks() == AdeRowMarks.Checks.NONE
+                        ? tr("ade.sessions.pr.tooltip", mark, pull.state().word())
+                        : tr(
+                                "ade.sessions.pr.tooltip",
+                                mark,
+                                tr("ade.sessions.pr.checks."
+                                        + pull.checks().name().toLowerCase(Locale.ROOT)));
+        };
+    }
+
+    /** How long a turn has run, as a clock: "0:07", "12:41", "1:02:03" (none below 0). Pure. */
+    static String elapsed(long millis) {
+        long seconds = Math.max(0, millis) / 1000;
+        long h = seconds / 3600;
+        long m = seconds / 60 % 60;
+        long sec = seconds % 60;
+        return h > 0
+                ? String.format(Locale.ROOT, "%d:%02d:%02d", h, m, sec)
+                : String.format(Locale.ROOT, "%d:%02d", m, sec);
+    }
+
+    /**
+     * A chat row's meta line when it is neither working nor has a pull request, no agent named, no place: its branch
+     * and when it was used. Pure.
+     */
+    static String detail(SessionRecord r, long nowMillis) {
+        return meta(r, SessionRecord.Status.IDLE, null, null, nowMillis, null, null)
+                .text();
+    }
+
+    /** How many colours the project dots take ({@code .ade-project-dot-0} … in ade.css). */
+    static final int PROJECT_COLOURS = 6;
+
+    /**
+     * The colour of the dot on {@code folder}'s heading (a project's root, or an other folder): one of
+     * {@link #PROJECT_COLOURS}, from the path's hash, so a project keeps its colour from run to run and window to window.
+     * A trailing separator does not change it. Pure.
+     */
+    static int colourOf(String folder) {
+        String f = folder;
+        while (f.length() > 1 && (f.endsWith("/") || f.endsWith("\\"))) {
+            f = f.substring(0, f.length() - 1);
+        }
+        return Math.floorMod(f.hashCode(), PROJECT_COLOURS);
     }
 
     /**
@@ -2308,35 +2648,206 @@ final class AdeSessionList extends VBox {
         return tr("ade.accessible.join", first, then);
     }
 
-    /** The width a chat's project name keeps before it ends in "…" (Needs you), at 100 %. */
-    static final double PLACE_MIN = 64;
+    /** The 16-unit archive glyph of a row's Archive action: a box with its lid. */
+    static final String ARCHIVE_GLYPH = "M2 3h12v3.2H2zM3 6.2v6.3a1 1 0 0 0 1 1h8a1 1 0 0 0 1-1V6.2M6.5 9h3";
+
+    /** The 16-unit pencil of a row's Rename action. */
+    static final String RENAME_GLYPH = "M10.6 2.6l2.8 2.8-7.6 7.6-3.4.6.6-3.4zM9.2 4l2.8 2.8";
+
+    /**
+     * A row's title: up to two lines, then "…" (P6). What fits a width is worked out here once per words, width and
+     * font, and remembered across every row, so the label lays out text that fits: left to clip it itself, a wrapped
+     * label searches for the cut on each layout, which at 500 sessions put scrolling a fifth behind one-line titles.
+     * {@link #title()} is the whole title; {@link #getText()} is what shows.
+     */
+    static final class TitleLabel extends Label {
+
+        private record Key(String words, double width, javafx.scene.text.Font font) {}
+
+        /** What shows of a title at a width, and its height. */
+        record Fit(String shown, double height) {}
+
+        private static final int FITS_MAX = 2048;
+        private static final Map<Key, Fit> FITS = new java.util.LinkedHashMap<>(256, 0.75f, true) {
+            @Override
+            protected boolean removeEldestEntry(Map.Entry<Key, Fit> eldest) {
+                return size() > FITS_MAX;
+            }
+        };
+        /** Measures as the label's own text does: its bounds are logical, centred on the line (LabeledSkinBase). */
+        private static final javafx.scene.text.Text MEASURE = new javafx.scene.text.Text();
+
+        static {
+            MEASURE.setBoundsType(javafx.scene.text.TextBoundsType.LOGICAL_VERTICAL_CENTER);
+        }
+
+        private String title = "";
+
+        TitleLabel() {
+            setWrapText(true);
+            setTextOverrun(OverrunStyle.ELLIPSIS);
+            setEllipsisString("…"); // as the cut here ends
+            setMinWidth(0);
+        }
+
+        /** The whole title. */
+        String title() {
+            return title;
+        }
+
+        /** Shows {@code words}, cut to two lines at the label's width when it is laid out. */
+        void setTitle(String words) {
+            title = words;
+            double w = getWidth() - getInsets().getLeft() - getInsets().getRight();
+            setText(w > 0 ? fit(words, w, getFont()).shown() : words);
+            requestLayout();
+        }
+
+        @Override
+        protected double computePrefHeight(double width) {
+            if (width < 0 || getSkin() == null) {
+                return super.computePrefHeight(width);
+            }
+            javafx.geometry.Insets in = getInsets();
+            double w = width - in.getLeft() - in.getRight();
+            return w <= 0
+                    ? super.computePrefHeight(width)
+                    : in.getTop() + in.getBottom() + fit(title, w, getFont()).height();
+        }
+
+        @Override
+        protected void layoutChildren() {
+            double w = getWidth() - getInsets().getLeft() - getInsets().getRight();
+            if (w > 0) {
+                String shown = fit(title, w, getFont()).shown();
+                if (!shown.equals(getText())) {
+                    setText(shown);
+                }
+            }
+            super.layoutChildren();
+        }
+
+        /** What of {@code words} fits two lines {@code width} wide in {@code font}: all of it, or its start and "…". */
+        static Fit fit(String words, double width, javafx.scene.text.Font font) {
+            Key key = new Key(words, width, font);
+            Fit fit = FITS.get(key);
+            if (fit == null) {
+                fit = measure(words, width, font);
+                FITS.put(key, fit);
+            }
+            return fit;
+        }
+
+        private static Fit measure(String words, double width, javafx.scene.text.Font font) {
+            MEASURE.setFont(font);
+            MEASURE.setWrappingWidth(0);
+            MEASURE.setText("Ag");
+            double line = MEASURE.getLayoutBounds().getHeight();
+            double most = line * 2.5; // two lines and a little, short of three
+            MEASURE.setWrappingWidth(width);
+            double h = heightOf(words);
+            if (h <= most) {
+                return new Fit(words, h);
+            }
+            // The longest start that fits with "…" after it: a search, as the label's own clipping does.
+            int lo = 0;
+            int hi = words.length();
+            while (lo < hi) {
+                int mid = (lo + hi + 1) >>> 1;
+                if (heightOf(cut(words, mid)) <= most) {
+                    lo = mid;
+                } else {
+                    hi = mid - 1;
+                }
+            }
+            String shown = cut(words, lo);
+            return new Fit(shown, heightOf(shown));
+        }
+
+        private static double heightOf(String text) {
+            MEASURE.setText(text);
+            return MEASURE.getLayoutBounds().getHeight();
+        }
+
+        /** {@code words}' first {@code n} characters, never half a pair, without the spaces before "…". */
+        private static String cut(String words, int n) {
+            int end = n > 0 && n < words.length() && Character.isLowSurrogate(words.charAt(n)) ? n - 1 : n;
+            return words.substring(0, end).stripTrailing() + "…";
+        }
+    }
+
+    /**
+     * The height of two lines of {@code font}, as a wrapped title is at most: twice one line's height and a little
+     * (two wrapped lines take a little more than twice a bare line's, 34.4 px against 2 × 17 at 14 px), far short of
+     * three. Measured once per font.
+     */
+    private static final Map<javafx.scene.text.Font, Double> TWO_LINES = new HashMap<>();
+
+    private static double twoLines(javafx.scene.text.Font font) {
+        return TWO_LINES.computeIfAbsent(font, f -> {
+            javafx.scene.text.Text t = new javafx.scene.text.Text("Ag");
+            t.setFont(f);
+            return 2 * Math.ceil(t.getLayoutBounds().getHeight()) + 2;
+        });
+    }
+
+    /** {@code glyph} at three quarters of its size, its bounds the drawn size (a row's pin mark). */
+    private static javafx.scene.Node small(javafx.scene.Node glyph) {
+        glyph.setScaleX(0.75);
+        glyph.setScaleY(0.75);
+        return new javafx.scene.Group(glyph);
+    }
+
+    /** A row action's tooltip and accessible name: its words, and its chord when the keymap binds one (TBAR-03). */
+    private String actionTip(String words, String command) {
+        String chord = chordOf.apply(command);
+        return chord == null || chord.isBlank() ? words : tr("ade.sessions.action.chord", words, chord);
+    }
 
     /** A heading or a chat row. */
     private final class Cell extends ListCell<Row> {
-        private final Label title = new Label();
+        /** The title, on up to two lines and then "…" (P6): a 25-character cut said too little. */
+        private final TitleLabel title = new TitleLabel();
+        /** The meta line's words; the counts and the tail follow it in labels of their own. */
         private final Label sub = new Label();
-        private final Label place = new Label();
+
+        private final Label added = new Label();
+        private final Label removed = new Label();
+        private final Label tail = new Label();
+        private final HBox meta = new HBox(sub, added, removed, tail);
         /** A family's top chat: folds its side sessions. */
         private final Button fold = new Button();
         /** A family's top chat: "⑂ N", its side sessions. */
         private final Label badge = new Label();
 
-        private final VBox text = new VBox(title, sub);
-        /** The pull request's icon and the dot, or "…" under the pointer. */
-        private final AdeRowIndicators marks = new AdeRowIndicators(hoverProperty(), this::showPr, this::more);
+        private final VBox text = new VBox(title, meta);
+        /** The state glyph, first in the row. */
+        private final AdeRowIndicators marks = new AdeRowIndicators(this::showPr);
 
         /** The Go to Session digit, 1–9, while its modifiers are held (W13). */
         private final Label digit = new Label();
 
-        /** A chat marked done: ✓ before its title, the row dimmed (G11). */
-        private final Label doneMark = new Label("✓");
+        /** A pinned chat's pin, at the row's end while its actions do not show. */
+        private final javafx.scene.Node pinMark = small(Icons.pin());
 
-        private final HBox row = new HBox(digit, fold, doneMark, text, place, badge, marks);
+        private final HBox row = new HBox(digit, fold, marks, text, badge, pinMark);
+        private final StackPane chat = new StackPane(row);
+        /**
+         * Whether the row's actions show: under the pointer, and on the keyboard's row while the list shows its focus.
+         */
+        private final javafx.beans.binding.BooleanBinding actionsWanted =
+                hoverProperty().or(focusedProperty().and(list.focusVisibleProperty()));
+        /**
+         * Pin, Rename, Archive and "…" over the row's end (P6), made the first time this cell's row is asked for them:
+         * four buttons in every cell the list makes cost its scrolling a quarter more for buttons most rows never show.
+         */
+        private @Nullable RowActions rowActions;
         /** A title heading's words (Needs you, Other folders, a status group). */
         private final Label group = new Label();
-        /** A folding heading: its chevron, name, count, + and, for an other folder, Add as Project. */
+        /** A folding heading: its chevron, colour dot, name, count, + and, for an other folder, Add as Project. */
         private final Button chevron = new Button();
 
+        private final Region projectDot = new Region();
         private final Label name = new Label();
         private final Label count = new Label();
         private final Button plus = new Button("+");
@@ -2347,21 +2858,29 @@ final class AdeSessionList extends VBox {
         Cell() {
             cells.add(this);
             title.getStyleClass().add("ade-session-title");
-            title.setTextOverrun(OverrunStyle.ELLIPSIS);
-            title.setMinWidth(0);
+            // Two lines and its own insets: the skin wraps within the height less the insets; a box a pixel short of
+            // two lines drew one line and "…".
+            title.maxHeightProperty()
+                    .bind(javafx.beans.binding.Bindings.createDoubleBinding(
+                            () -> twoLines(title.getFont())
+                                    + title.getInsets().getTop()
+                                    + title.getInsets().getBottom(),
+                            title.fontProperty(),
+                            title.insetsProperty()));
             sub.getStyleClass().add("ade-session-detail");
             sub.setTextOverrun(OverrunStyle.ELLIPSIS);
             sub.setMinWidth(0);
-            place.getStyleClass().add("ade-session-place");
-            // A short project name stays whole and the title gives way first; a long one ends in "…" past PLACE_MIN.
-            place.minWidthProperty()
-                    .bind(javafx.beans.binding.Bindings.createDoubleBinding(
-                            () -> Math.min(place.prefWidth(-1), UiZoom.px(PLACE_MIN)),
-                            place.textProperty(),
-                            place.fontProperty(),
-                            UiZoom.factorProperty()));
-            place.setTextOverrun(OverrunStyle.ELLIPSIS);
-            place.managedProperty().bind(place.visibleProperty());
+            sub.managedProperty().bind(sub.visibleProperty());
+            added.getStyleClass().addAll("ade-session-detail", "ade-session-added");
+            removed.getStyleClass().addAll("ade-session-detail", "ade-session-removed");
+            tail.getStyleClass().addAll("ade-session-detail", "ade-session-tail");
+            for (Label l : List.of(added, removed, tail)) {
+                l.setMinWidth(Region.USE_PREF_SIZE);
+                l.managedProperty().bind(l.visibleProperty());
+            }
+            UiZoom.spacing(meta, 4);
+            meta.setAlignment(Pos.CENTER_LEFT);
+            meta.getStyleClass().add("ade-session-meta");
             fold.getStyleClass().addAll("flat", "ade-group-chevron", "ade-family-chevron");
             fold.setFocusTraversable(false);
             fold.setMinWidth(Region.USE_PREF_SIZE);
@@ -2378,11 +2897,9 @@ final class AdeSessionList extends VBox {
             digit.setMinWidth(Region.USE_PREF_SIZE);
             digit.managedProperty().bind(digit.visibleProperty());
             digit.setVisible(false);
-            doneMark.getStyleClass().add("ade-session-done-mark");
-            doneMark.setMinWidth(Region.USE_PREF_SIZE);
-            doneMark.managedProperty().bind(doneMark.visibleProperty());
-            doneMark.setVisible(false);
-            ControlNames.tip(doneMark, tr("ade.sessions.markedDone"));
+            pinMark.getStyleClass().add("ade-row-pinned");
+            pinMark.managedProperty().bind(pinMark.visibleProperty());
+            pinMark.setVisible(false);
             drag.install(
                     this,
                     () -> getItem() instanceof Item it && !isEmpty()
@@ -2391,8 +2908,19 @@ final class AdeSessionList extends VBox {
             HBox.setHgrow(text, Priority.ALWAYS);
             text.setMinWidth(0);
             UiZoom.spacing(row, 8);
-            row.setAlignment(Pos.CENTER_LEFT);
+            row.setAlignment(Pos.TOP_LEFT);
             row.getStyleClass().add("ade-session-row");
+
+            actionsWanted.addListener((o, was, now) -> {
+                if (now && getGraphic() == chat && getItem() instanceof Item) {
+                    rowActions();
+                }
+            });
+            pinMark.opacityProperty()
+                    .bind(javafx.beans.binding.Bindings.when(actionsWanted)
+                            .then(0.0)
+                            .otherwise(1.0));
+            chat.getStyleClass().add("ade-session-chat");
             group.getStyleClass().add("ade-session-group");
 
             chevron.getStyleClass().addAll("flat", "ade-group-chevron");
@@ -2404,6 +2932,10 @@ final class AdeSessionList extends VBox {
                     toggle(g);
                 }
             });
+            projectDot.getStyleClass().add("ade-project-dot");
+            projectDot.setMinSize(Region.USE_PREF_SIZE, Region.USE_PREF_SIZE);
+            projectDot.setMaxSize(Region.USE_PREF_SIZE, Region.USE_PREF_SIZE);
+            projectDot.managedProperty().bind(projectDot.visibleProperty());
             name.getStyleClass().add("ade-group-name");
             name.setTextOverrun(OverrunStyle.ELLIPSIS);
             name.setMinWidth(0);
@@ -2433,24 +2965,156 @@ final class AdeSessionList extends VBox {
                     actions.addAsProject(g);
                 }
             });
-            heading = new HBox(chevron, name, count, plus, addProject);
+            heading = new HBox(chevron, projectDot, name, count, plus, addProject);
             UiZoom.spacing(heading, 4);
             heading.setAlignment(Pos.CENTER_LEFT);
             heading.getStyleClass().add("ade-group-heading");
             setPrefWidth(0); // a long title ends in "…": no row is wider than the list
         }
 
+        /** The row's actions, made now if this cell has none yet, drawn for the chat it shows. */
+        RowActions rowActions() {
+            RowActions a = rowActions;
+            if (a == null) {
+                a = new RowActions();
+                rowActions = a;
+                chat.getChildren().add(a.box);
+                if (getItem() instanceof Item it && !isEmpty()) {
+                    a.draw(it.record());
+                }
+            }
+            return a;
+        }
+
+        /** Pin, Rename, Archive and "…" over the row's end, and the words each says now. */
+        final class RowActions {
+            final Button pin = rowAction(Icons.pin(), "ade-row-pin");
+            final Button rename = rowAction(Icons.line(RENAME_GLYPH), "ade-row-rename");
+            final Button archive = rowAction(Icons.line(ARCHIVE_GLYPH), "ade-row-archive");
+            final Button more = rowAction(Icons.more(), "ade-row-more");
+            final HBox box = new HBox(pin, rename, archive, more);
+            /** The words each action says now, so a redraw sets a tooltip only when they change. */
+            private String pinSaid = "";
+
+            private String archiveSaid = "";
+            private String renameSaid = "";
+            private String moreSaid = "";
+
+            RowActions() {
+                pin.setOnAction(e -> act(actions::togglePin));
+                rename.setOnAction(e -> act(actions::rename));
+                archive.setOnAction(e -> act(r -> actions.archive(r, !r.archived())));
+                more.setOnAction(e -> {
+                    if (!isEmpty()) {
+                        openMenuAt(more, getIndex());
+                    }
+                });
+                UiZoom.spacing(box, 2);
+                box.setAlignment(Pos.CENTER_RIGHT);
+                box.getStyleClass().add("ade-row-actions");
+                box.setMaxSize(Region.USE_PREF_SIZE, Region.USE_PREF_SIZE);
+                StackPane.setAlignment(box, Pos.CENTER_RIGHT);
+                // Over the row's end, not beside it: the title keeps its width, so the row neither re-wraps nor
+                // changes height when the pointer comes. The keys do each from anywhere in
+                // the list (Ctrl+Alt+Shift+P, F2, Delete, the Menu key).
+                box.visibleProperty().bind(actionsWanted);
+            }
+
+            /** A row action: an icon button out of the Tab order, the keys do the same from the list. */
+            private Button rowAction(javafx.scene.Node glyph, String styleClass) {
+                Button b = Icons.button(glyph, "", null, "flat", "button-icon", AdeChrome.ICON_BUTTON, styleClass);
+                b.setFocusTraversable(false);
+                return b;
+            }
+
+            /** The actions' names for {@code r}: Pin or Unpin, Archive or Bring back, each with its chord. */
+            void draw(SessionRecord r) {
+                String pinNow = actionTip(
+                        tr(r.pinned() ? "ade.sessions.action.unpin" : "ade.sessions.action.pin"),
+                        AdeSessions.TOGGLE_PIN);
+                if (!pinNow.equals(pinSaid)) {
+                    pinSaid = pinNow;
+                    ControlNames.name(pin, pinNow);
+                }
+                pin.getStyleClass().remove("ade-row-pin-on");
+                if (r.pinned()) {
+                    pin.getStyleClass().add("ade-row-pin-on");
+                }
+                String archiveNow = actionTip(
+                        tr(r.archived() ? "ade.sessions.action.unarchive" : "ade.sessions.action.archive"),
+                        AdeSessions.ARCHIVE_SESSION);
+                if (!archiveNow.equals(archiveSaid)) {
+                    archiveSaid = archiveNow;
+                    ControlNames.name(archive, archiveNow);
+                }
+                String renameNow = actionTip(tr("ade.sessions.action.rename"), AdeSessions.RENAME_SESSION);
+                if (!renameNow.equals(renameSaid)) {
+                    renameSaid = renameNow;
+                    ControlNames.name(rename, renameNow);
+                }
+                String moreNow = tr("ade.sessions.more", titleOf(r));
+                if (!moreNow.equals(moreSaid)) {
+                    moreSaid = moreNow;
+                    ControlNames.name(more, moreNow);
+                }
+            }
+        }
+
+        /** Runs {@code action} on the chat this row shows. */
+        private void act(java.util.function.Consumer<SessionRecord> action) {
+            if (!isEmpty() && getItem() instanceof Item it) {
+                action.accept(it.record());
+            }
+        }
+
+        /**
+         * The row's height for {@code width}: its graphic's, at the width it is given. A cell asks its graphic's
+         * height with no width, which for a title that wraps is one line's: the second line was cut off.
+         */
+        @Override
+        protected double computePrefHeight(double width) {
+            javafx.scene.Node g = getGraphic();
+            if (g == chat && width > 0) {
+                javafx.geometry.Insets in = getInsets();
+                return in.getTop()
+                        + in.getBottom()
+                        + chat.prefHeight(Math.max(0, width - in.getLeft() - in.getRight()));
+            }
+            return super.computePrefHeight(width);
+        }
+
+        /** The row kinds' and states' style classes this cell sets: only these are added or removed by a redraw. */
+        private static final List<String> ROW_CLASSES = List.of(
+                "ade-session-group-cell",
+                "ade-session-heading-cell",
+                "ade-session-nested",
+                "ade-session-child",
+                "ade-session-muted",
+                "ade-session-done");
+
+        /** The row classes the drawing in hand wants, set on the cell by {@link #applyRowClasses()}. */
+        private final java.util.Set<String> rowClasses = new java.util.HashSet<>();
+
+        /**
+         * Sets the row classes drawn: adds and removes only those that change. Taking every class off and putting it
+         * back made the cell's whole subtree look its styles up again on every scroll (P6 profile).
+         */
+        private void applyRowClasses() {
+            for (String c : ROW_CLASSES) {
+                AdeRowIndicators.styleClass(getStyleClass(), c, rowClasses.contains(c));
+            }
+        }
+
         @Override
         protected void updateItem(@Nullable Row item, boolean emptyRow) {
             super.updateItem(item, emptyRow);
-            getStyleClass()
-                    .removeAll(
-                            "ade-session-group-cell",
-                            "ade-session-heading-cell",
-                            "ade-session-nested",
-                            "ade-session-child",
-                            "ade-session-muted",
-                            "ade-session-done");
+            rowClasses.clear();
+            drawItem(item, emptyRow);
+            applyRowClasses();
+        }
+
+        /** Draws {@code item} in this cell, the row classes it wants in {@link #rowClasses}. */
+        private void drawItem(@Nullable Row item, boolean emptyRow) {
             shown = null;
             if (emptyRow || item == null) {
                 setGraphic(null);
@@ -2466,14 +3130,14 @@ final class AdeSessionList extends VBox {
                             g.kind() == Kind.NEEDS_YOU
                                     ? tr("ade.sessions.needsYouCount", g.name(), g.count())
                                     : g.name());
-                    getStyleClass().add("ade-session-group-cell");
+                    rowClasses.add("ade-session-group-cell");
                     setGraphic(group);
                     return;
                 }
                 shown = g;
-                getStyleClass().add("ade-session-heading-cell");
+                rowClasses.add("ade-session-heading-cell");
                 if (g.nested()) {
-                    getStyleClass().add("ade-session-nested");
+                    rowClasses.add("ade-session-nested");
                 }
                 chevron.setText(g.collapsed() ? "▸" : "▾");
                 chevron.setVisible(!g.nested());
@@ -2481,6 +3145,13 @@ final class AdeSessionList extends VBox {
                 String fold = tr(g.collapsed() ? "ade.sessions.expandGroup" : "ade.sessions.collapseGroup", g.name());
                 ControlNames.tip(chevron, fold);
                 chevron.setAccessibleText(fold);
+                boolean dotted = (g.kind() == Kind.PROJECT || g.kind() == Kind.FOLDER)
+                        && !g.folder().isBlank();
+                projectDot.setVisible(dotted);
+                AdeRowIndicators.styleClassOf(
+                        projectDot.getStyleClass(),
+                        c -> c.startsWith("ade-project-dot-"),
+                        dotted ? "ade-project-dot-" + colourOf(g.folder()) : null);
                 name.setText(g.name());
                 // A folder's heading is its path: cut at the front, so its own name, the part that tells it from the
                 // others, stays (Windows smoke 2026-12-11). Other headings are a name, cut at the end.
@@ -2511,43 +3182,56 @@ final class AdeSessionList extends VBox {
 
         /** Draws proposal row {@code p}: dim, one step in, "Proposed: title" and how long it waits. */
         private void drawProposal(Proposed p) {
-            getStyleClass().addAll("ade-session-child", "ade-session-muted");
-            title.setText(tr("ade.proposal.row", p.proposal().title()));
+            rowClasses.add("ade-session-child");
+            rowClasses.add("ade-session-muted");
+            title.setTitle(tr("ade.proposal.row", p.proposal().title()));
+            AdeRowIndicators.styleClass(title.getStyleClass(), "ade-session-unread", false);
             sub.setText(tr("ade.proposal.rowDetail"));
-            place.setVisible(false);
+            sub.setVisible(true);
+            ControlNames.tip(sub, null);
+            added.setVisible(false);
+            removed.setVisible(false);
+            tail.setVisible(false);
             fold.setVisible(false);
             badge.setVisible(false);
             digit.setVisible(false);
+            pinMark.setVisible(false);
             marks.setVisible(false);
-            marks.setManaged(false);
+            if (rowActions != null) {
+                rowActions.box.setOpacity(0);
+                rowActions.box.setMouseTransparent(true);
+            }
             setAccessibleText(tr("ade.proposal.rowAccessible", p.proposal().title(), titleOf(p.parent())));
-            setGraphic(row);
+            setGraphic(chat);
         }
 
         /**
-         * Draws chat row {@code it}: its title, its second line, its project when listed apart, and its trailing
-         * cluster. Run by the list, and alone when only this chat's pull request or readiness changed.
+         * Draws chat row {@code it}: its state glyph, its title, its meta line and its actions. Run by the list, and
+         * alone when only this chat's pull request, readiness or counts changed.
          */
         void drawChat(Item it) {
             SessionRecord r = it.record();
             Nest n = it.nest();
             marks.setVisible(true); // a proposal's row drawn in this cell before hid them
-            marks.setManaged(true);
+            if (rowActions != null) {
+                rowActions.box.setOpacity(1);
+                rowActions.box.setMouseTransparent(false);
+            }
             SessionRecord.Status shownStatus = shownStatus(r);
             boolean ready = shownStatus == r.status() && readyToMerge(r);
             String parent = n.parent();
-            title.setText(n.lifted() && parent != null ? tr("ade.sessions.lifted", parent, titleOf(r)) : titleOf(r));
-            getStyleClass().removeAll("ade-session-child", "ade-session-muted", "ade-session-done");
-            doneMark.setVisible(r.markedDone());
+            title.setTitle(n.lifted() && parent != null ? tr("ade.sessions.lifted", parent, titleOf(r)) : titleOf(r));
+            rowClasses.removeAll(List.of("ade-session-child", "ade-session-muted", "ade-session-done"));
             if (r.markedDone()) {
-                getStyleClass().add("ade-session-done");
+                rowClasses.add("ade-session-done");
             }
             if (n.depth() > 0) {
-                getStyleClass().add("ade-session-child");
+                rowClasses.add("ade-session-child");
             }
             if (n.muted()) {
-                getStyleClass().add("ade-session-muted");
+                rowClasses.add("ade-session-muted");
             }
+            applyRowClasses(); // drawn alone too, when only its pull request, readiness or counts changed
             fold.setVisible(n.heads());
             badge.setVisible(n.heads());
             String family = null;
@@ -2566,42 +3250,44 @@ final class AdeSessionList extends VBox {
                     family = joined(family, tr("ade.sessions.familyFolded"));
                 }
             }
-            title.getStyleClass().remove("ade-session-unread");
-            if (r.unread()) {
-                title.getStyleClass().add("ade-session-unread");
-            }
-            String line = detail(r, clock.getAsLong(), defaultAgent.get());
-            sub.setText(
-                    !n.lifted() && parent != null
-                            ? tr("ade.sessions.fromLine", tr("ade.sessions.from", parent), line)
-                            : line);
+            AdeRowIndicators.styleClass(title.getStyleClass(), "ade-session-unread", r.unread());
+            String line = drawMeta(it);
             String branch = r.branch();
             // The whole branch, when the line cuts it (W12).
             ControlNames.tip(
                     sub,
                     branch != null && branch.codePointCount(0, branch.length()) > BRANCH_MAX ? "⎇ " + branch : null);
             drawDigit();
-            String where = it.place();
-            place.setVisible(where != null);
-            place.setText(where == null ? "" : where);
+            pinMark.setVisible(r.pinned());
+            if (rowActions != null) {
+                rowActions.draw(r);
+            } else if (actionsWanted.get()) {
+                rowActions();
+            }
             AdeRowMarks.Pr pull = prOf(r);
             AdeRowMarks.Dot dot = AdeRowMarks.dotOf(shownStatus, r.unread());
             AdeRowMarks.Dot urgent = n.urgent();
-            if (urgent != null && (dot == AdeRowMarks.Dot.NONE || dot == AdeRowMarks.Dot.UNREAD)) {
+            if (urgent != null && !dot.urgent()) {
                 dot = urgent; // a folded family shows its most urgent side session's dot
             }
+            if (r.markedDone() && !dot.urgent()) {
+                dot = AdeRowMarks.Dot.DONE; // marked done (G11): its check, the row dimmed
+            }
             AdeRowMarks.Autofix fix = AdeRowMarks.Autofix.of(r, autofixFixing.contains(r.id()));
-            marks.show(pull, ready, fix, dot, title.getText());
-            setGraphic(row);
-            // Unread is said, not only drawn bold; pinned is in the second line (M6 check P6, Pauta ACC-02). The dot's
-            // state is said too, and the pull request: neither is colour alone (ACC-05).
+            marks.show(pull, ready, fix, dot);
+            setGraphic(chat);
+            // Unread is said, not only drawn bold; pinned is said, not only drawn (M6 check P6, Pauta ACC-02). The
+            // glyph's state is said too, and the pull request: neither is colour alone (ACC-05).
             String said = tr(
                     r.unread() ? "ade.session.accessibleUnread" : "ade.session.accessible",
-                    title.getText(),
+                    title.title(),
                     ready
                             ? tr("ade.sessions.readyToMerge")
                             : tr("ade.status." + shownStatus.name().toLowerCase(Locale.ROOT)),
-                    sub.getText());
+                    line);
+            if (r.pinned()) {
+                said = joined(said, tr("ade.session.pinned"));
+            }
             if (pull != null) {
                 said = joined(said, pull.tooltip());
                 if (fix != AdeRowMarks.Autofix.NONE) {
@@ -2617,7 +3303,45 @@ final class AdeSessionList extends VBox {
             if (r.markedDone()) {
                 said = joined(said, tr("ade.sessions.markedDone"));
             }
-            setAccessibleText(where == null ? said : joined(said, where));
+            setAccessibleText(said);
+        }
+
+        /**
+         * Draws the meta line of {@code it} ({@link #meta}) and returns it as said. The live tick runs this alone for a
+         * working row: only its labels' text changes.
+         */
+        String drawMeta(Item it) {
+            SessionRecord r = it.record();
+            SessionRecord.Status status = shownStatus(r);
+            String agent = manyAgents ? AcpAgentRegistry.from(r.agentId()).displayName() : null;
+            Meta m = meta(r, status, prOf(r), counts.get(r.id()), clock.getAsLong(), agent, it.place());
+            String lead = m.lead();
+            Nest n = it.nest();
+            String parent = n.parent();
+            if (!n.lifted() && parent != null) {
+                String from = tr("ade.sessions.from", parent);
+                lead = lead.isEmpty() ? from : tr("ade.sessions.fromLine", from, lead);
+            }
+            boolean more = m.counted() || !m.tail().isEmpty();
+            String subText = more && !lead.isEmpty() ? lead + " ·" : lead;
+            if (!subText.equals(sub.getText())) {
+                sub.setText(subText);
+            }
+            sub.setVisible(!lead.isEmpty());
+            added.setVisible(m.counted());
+            removed.setVisible(m.counted());
+            if (m.counted()) {
+                added.setText("+" + m.added());
+                removed.setText("−" + m.removed());
+            }
+            tail.setVisible(!m.tail().isEmpty());
+            if (!m.tail().isEmpty()) {
+                String t = m.counted() ? "· " + m.tail() : m.tail();
+                if (!t.equals(tail.getText())) {
+                    tail.setText(t);
+                }
+            }
+            return new Meta(lead, m.added(), m.removed(), m.tail()).text();
         }
 
         /** The pull request's icon was clicked: the row is selected, and the PR pane shows its chat's. */
@@ -2628,14 +3352,7 @@ final class AdeSessionList extends VBox {
             }
         }
 
-        /** "…" was clicked: the row's menu, at the button. */
-        private void more(javafx.scene.Node anchor) {
-            if (!isEmpty()) {
-                openMenuAt(anchor, getIndex());
-            }
-        }
-
-        /** The row's trailing cluster, for tests. */
+        /** The row's state glyph, for tests. */
         AdeRowIndicators marks() {
             return marks;
         }

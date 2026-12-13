@@ -217,7 +217,7 @@ class AdePrSessionsFxTest {
     }
 
     /**
-     * The sidebar row's pull request icon (docs/ade-sessions.md, "The row's indicators") shows what the window's watch
+     * The sidebar row's pull request icon (docs/ade-sessions.md, "The sidebar's rows") shows what the window's watch
      * read, with no read of its own; a click on it shows the PR pane. A state change reaches the row.
      */
     @Test

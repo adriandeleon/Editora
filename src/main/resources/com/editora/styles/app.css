@@ -7966,7 +7966,7 @@
 .review-scope-segment:hover { -fx-text-fill: -color-fg-default; }
 .review-scope-segment:selected { -fx-background-color: -state-sel; -fx-text-fill: -color-accent-fg; }
 
-/* A chat row's trailing cluster (docs/ade-sessions.md, "The row's indicators"; AdeRowIndicators): the pull request's
+/* A chat row's state glyph (docs/ade-sessions.md, "The sidebar's rows"; AdeRowIndicators): the pull request's
    icon, then a dot, or "…" under the pointer. Each state has its own shape as well as its colour (ACC-05): open is the
    arrow back into the base, merged the curve into it, closed a cross, draft dots, a pull request not read yet in this
    window the open one dashed; ready to merge is a check badge. The dot: unread a filled dot, working a ring, waiting on
@@ -7981,6 +7981,15 @@
     -ade-dot-working: -color-fg-muted;
     /* Auto-fix's wrench on the pull request's icon (docs/ade-autofix.md): amber, its own hue beside the PR's. */
     -ade-autofix: ladder(-color-bg-default, #e3b341 0%, #d29922 49%, #9a6700 50%);
+    /* The project dots on the ADE sidebar's headings (P6 of docs/ade-redesign-proposals-2026-12-12.md): six hues a
+       project keeps from its path's hash, none of them a state's (amber waits, red failed, green verified, violet ready,
+       periwinkle a key), each a ladder of the ground (StyleContrastTest: 3:1 on every bundled theme). */
+    -ade-project-0: ladder(-color-bg-default, #3fc1ad 0%, #3fc1ad 49%, #0e7d6f 50%);
+    -ade-project-1: ladder(-color-bg-default, #6fa3f7 0%, #6fa3f7 49%, #2563c9 50%);
+    -ade-project-2: ladder(-color-bg-default, #ef7ab6 0%, #ef7ab6 49%, #b4387a 50%);
+    -ade-project-3: ladder(-color-bg-default, #b3c450 0%, #b3c450 49%, #6b7a12 50%);
+    -ade-project-4: ladder(-color-bg-default, #4cc3e6 0%, #4cc3e6 49%, #0f7799 50%);
+    -ade-project-5: ladder(-color-bg-default, #d6a26e 0%, #d6a26e 49%, #8a5a2b 50%);
     /* The ADE's two surfaces (ade.css, "Visual system"): the paper of the transcript and the side pane, and the frame
        around them (header, sidebar, stripe, status bar). Here, on .root, so a dialog or a pane shown alone has them. */
     -ade-paper: -color-bg-default;

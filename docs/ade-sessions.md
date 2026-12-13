@@ -164,14 +164,53 @@ Decision 7 (2026-12-08): the AI Agent panel's Chats list shows the catalog the s
   project or starts an agent. The press already selected the row, which showed it on the focused side; each side
   remembers the chat it showed before (`AdeChatSide.previousId`), so a drop on the other side gives the focused side
   back what it showed.
-- Each row shows the title, a second line and a trailing cluster, as Claude Code Desktop draws it. The second line is
-  the age first (what the eye looks for), then Pinned, the branch cut in the middle past
-  `AdeSessionList.BRANCH_MAX` (28) characters, whole in the line's tooltip, and the agent only when it is not the
-  default one (`Settings.agentClient`): a long branch pushed the age past the "…", and every row named the same agent
-  (UI/UX review 2026-12-11, W12). An unread chat is bold, and its accessible text says "unread" (`ade.session.accessibleUnread`,
-  M6 check P6, Pauta ACC-02); pinned is said with the second line. See "The row's indicators" below.
-- **The row's indicators** (`AdeRowIndicators`, `AdeRowMarks`): a fixed-width cluster at the row's right end, so the
-  titles line up and end in "…" before it; the row's height is the two lines of text's.
+- **The sidebar's rows (P6, 2026-12-13;** [ade-redesign-proposals-2026-12-12.md](ade-redesign-proposals-2026-12-12.md),
+  [ade-ui-design.md](ade-ui-design.md) "The sidebar's rows"**).** Each row is a state glyph first, then the title on
+  up to two lines and a meta line under it; the actions show over the row's end under the pointer or on the
+  keyboard's row. It replaced the 2026-12-10 row (title, a second line, a trailing cluster after Claude Code Desktop).
+  - **The glyph** (`AdeRowIndicators`, `AdeRowMarks.leadOf`) sits in an 18-unit column at the row's left, so every
+    title starts at one place. One glyph per row; the most important state wins, in this order: waiting on you (`!`
+    in an amber dot), failed (`×` in a red dot), working (an open ring in the accent), checks failing (the pull
+    request's icon with a red `×` badge), ready to merge (the icon, or a branch icon, with a violet check badge), the
+    pull request's state (open, draft, merged, closed: GitHub's colours, each its own shape), unread (a blue dot),
+    done (a muted check), idle (a hollow muted dot). A merged or closed pull request's failing checks are history and
+    do not make it red. A chat marked done draws the done check, dimmed, unless it is waiting, failed or working.
+    Clicking the pull request's icon selects the row and shows the PR pane (`Actions.showPr`), as before. The glyph's
+    state, the pull request's words and the Auto-fix mark are said in the row's accessible text (ACC-05); each glyph
+    has a tooltip.
+  - **The title** wraps to two lines, then ends in "…" (`AdeSessionList.TitleLabel`). What fits a width is worked out
+    once per words, width and font and remembered across rows (2,048 entries), so scrolling does not search for the
+    cut on every layout. Bold when unread; the accessible text says "unread" (`ade.session.accessibleUnread`).
+  - **The meta line** (`AdeSessionList.meta`) follows the state: working, the branch, `+N −M` (added green, removed in
+    the muted ink, as Editora's Git views count them: a deletion is not a failure, ICON-18) and how long the turn has run (`0:41`, `12:41`, `1:02:03`, from the record's `updatedAt`,
+    which a turn's start sets); with a pull request, "PR #12 · checks passing" (or failing, pending, merged, closed;
+    "PR #12" alone before the window reads it); otherwise the branch and the age. The branch is cut in the middle past
+    `BRANCH_MAX` (28) characters, whole in the line's tooltip (W12). A Needs you row starts with its place (the
+    project or folder), as "from …" starts a side session's. The agent's name ends the line only while the rows
+    listed use more than one agent (`manyAgents`, counted after the filter); with one agent it says nothing on any
+    row.
+  - **Live parts.** One shared one-second tick (`AdeSessionList.live`) runs only while the list shows and a chat
+    works; it redraws only the working rows' meta lines on screen (`tickLive`, `liveDrawn`), never a row whole. The
+    `+N −M` are read off the FX thread (`countsOn`, `AdeSideSessions.diffStat`, `git diff --numstat` against the
+    base) for working chats in a worktree, two seconds after their writes go quiet (`filesChanged`, from the
+    change-set hook in `AdeChatLifecycle`); a chat that stops working drops its counts. Nothing changed yet shows no
+    counts, not "+0 −0".
+  - **Row actions**: Pin (Unpin on a pinned row, drawn in the accent), Rename, Archive (Bring back in Archived) and
+    "…" (the row's menu, at itself), icon buttons (`AdeChrome.ICON_BUTTON`) over the row's end, so the title neither
+    re-wraps nor moves when they come. They show under the pointer and on the keyboard's row while the list shows its
+    focus; they are out of the Tab order, and each name and tooltip says its chord (TBAR-03). The keys stay as they
+    were: Enter, F2, Delete (archive), Ctrl+Alt+Shift+P (pin), the Menu key and Shift+F10; Backspace still archives
+    nothing (W10). The buttons are made the first time a cell is hovered or focused, not in every cell.
+  - **Pinned** rows sort first in their group, persisted in the catalog (`SessionRecord.pinned`); a pinned row shows a
+    small muted pin at its end while its actions do not show, and its accessible text ends with "Pinned".
+  - **The top** is an Active/Archived segmented control (the switch names the column; the "Sessions" heading went),
+    then the filter, the hide-done check and New session (+). New session stays before the filter in Tab order, so
+    Tab from the filter goes to the list (smoke F1).
+  - **Project colour dots.** A project's or other folder's heading has an 8-unit dot in one of six theme tokens
+    (`-ade-project-0` … `-ade-project-5` in app.css), picked from a hash of its path with any trailing separator
+    removed (`AdeSessionList.colourOf`), so a project keeps its colour in every list and every run. The hues stay off
+    the state colours, and each stands 3:1 off every bundled theme's grounds (`StyleContrastTest`).
+- **The row's glyph, in detail** (`AdeRowIndicators`, `AdeRowMarks`):
   - **The pull request's icon**, a 16-unit line glyph after GitHub's octicons, stroked in a theme token: open
     (`git-pull-request`, `-ade-pr-open`, green), draft (`git-pull-request-draft`, `-ade-pr-draft`, the muted ink),
     merged (`git-merge`, `-ade-pr-merged`, purple), closed (`git-pull-request-closed`, `-ade-pr-closed`, red). Each
@@ -187,17 +226,12 @@ Decision 7 (2026-12-08): the AI Agent panel's Chats list shows the catalog the s
     row showed; a chat that leaves the catalog drops its entry. The cache lives as long as the window.
   - **One pull request per chat.** The record names one pull request, so the count Claude Code Desktop shows after
     the icon (more than one PR) never applies and is left out.
-  - **The dot**: unread a filled blue dot (`-ade-dot-unread`), working a grey ring (`-ade-dot-working`), waiting on
-    you ! in an amber dot (`-state-amber-emphasis`), failed × in a red dot (`-state-red-emphasis`); none for idle, or
-    done and seen. Waiting on you, failed and working win over unread, which the bold title still says. Each has its
-    own shape, a tooltip that names it, and the row's accessible text says the state (ACC-05).
-  - **"…"**: under the pointer a "…" button takes the dot's place; it selects the row and opens the same menu as a
-    right-click, at itself. The Menu key and Shift+F10 open that menu from the keyboard, as before; neither button is
-    in the Tab order.
-  - The old leading glyphs (◌ ! ✓ ↑ ⊗) went: the cluster carries every state, and done (✓) is the absence of a dot.
+  - **The dot**: unread a filled blue dot (`-ade-dot-unread`), working an open ring in the accent, waiting on you ! in
+    an amber dot (`-state-amber-emphasis`), failed × in a red dot (`-state-red-emphasis`), done a muted check, idle a
+    hollow muted dot. Waiting on you, failed and working win over unread, which the bold title still says.
   - **Drawing.** A pull request or readiness change draws only the rows of the chats it concerns
     (`AdeSessionList.setPr`, `setReadyToMerge`); the list itself redraws no row for it (`rowsDrawn`, `rowsRedrawn`).
-    The cluster has no timer and no animation: the working ring is still.
+    The glyph has no timer and no animation: the working ring is still (motion is P11's).
   - The hues are ladders of the app theme's ground, as the Git olive and violet are; each stands 3:1 off the default
     and subtle grounds and a selected row in every bundled theme (`StyleContrastTest`).
 - Typing a character in the list moves it and the focus to the filter (KEY_TYPED, so each key lands once; on

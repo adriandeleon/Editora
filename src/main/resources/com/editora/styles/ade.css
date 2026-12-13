@@ -457,6 +457,87 @@
 }
 .ade-dot.ade-dot-needs-you { -fx-background-color: -state-amber-emphasis; }
 .ade-dot.ade-dot-failed { -fx-background-color: -state-red-emphasis; }
+/* P6 sidebar rows (docs/ade-ui-design.md, "The sidebar's rows"): the state glyph first, then the title on up to two
+   lines and a meta line by state; Pin, Rename, Archive and "…" over the row's end under the pointer or on the
+   keyboard's row; a colour dot on each project's heading; the Active / Archived switch as a segmented control. */
+.ade-segmented {
+    -fx-background-color: -color-neutral-muted;
+    -fx-background-radius: 8;
+    -fx-padding: 2;
+}
+.ade-segmented .ade-sessions-view { -fx-font-weight: normal; -fx-background-insets: 0; }
+.ade-segmented .ade-sessions-view:selected {
+    -fx-background-color: -ade-paper;
+    -fx-text-fill: -color-fg-default;
+    -fx-font-weight: bold;
+}
+/* The glyph's slot is one title line high, so the glyph sits beside the title's first line however many it takes. */
+.ade-sessions .ade-row-indicators { -fx-min-height: 1.3em; }
+/* +N −M as Editora's Git views count them: added lines green, removed lines in the muted ink (a deletion is not a
+   failure, ICON-18; .git-count-deleted). */
+.ade-session-added { -fx-text-fill: -state-green; }
+.ade-session-removed { -fx-text-fill: -color-fg-muted; }
+/* Working: an open ring in the accent, as a spinner draws it (it does not turn: no row has a timer). */
+.ade-dot.ade-dot-working {
+    -fx-border-color: -color-accent-fg -color-accent-fg -color-accent-fg transparent;
+    -fx-border-width: 1.5;
+    -fx-min-width: 1.1em;
+    -fx-pref-width: 1.1em;
+    -fx-max-width: 1.1em;
+    -fx-min-height: 1.1em;
+    -fx-pref-height: 1.1em;
+    -fx-max-height: 1.1em;
+}
+/* Done: a muted check, not green (green means only "verified", ICON-18). Idle: a hollow dot. */
+.ade-dot.ade-dot-done {
+    -fx-font-size: 1em;
+    -fx-text-fill: -color-fg-muted;
+    -fx-min-width: 1.2em;
+    -fx-pref-width: 1.2em;
+    -fx-max-width: 1.2em;
+    -fx-min-height: 1.2em;
+    -fx-pref-height: 1.2em;
+    -fx-max-height: 1.2em;
+}
+.ade-dot.ade-dot-idle {
+    -fx-border-color: -color-fg-muted;
+    -fx-border-width: 1.2;
+    -fx-min-width: 0.6em;
+    -fx-pref-width: 0.6em;
+    -fx-max-width: 0.6em;
+    -fx-min-height: 0.6em;
+    -fx-pref-height: 0.6em;
+    -fx-max-height: 0.6em;
+}
+/* Failing checks: a red "×" badge on the pull request's icon, where ready to merge has its violet check. */
+.ade-pr-ready-badge.ade-pr-failing-badge { -fx-background-color: -state-red-emphasis; }
+/* The row actions sit on the row's own ground, so they cover the end of the title under them, not beside it. */
+.ade-row-actions { -fx-background-color: -ade-frame; -fx-background-radius: 8; -fx-padding: 0 0 0 4; }
+.ade-sessions .list-cell:filled:selected .ade-row-actions { -fx-background-color: -ade-frame, -state-sel; }
+.ade-row-actions .button.ade-icon-button {
+    -fx-padding: 2;
+    -fx-min-width: 24;
+    -fx-pref-width: 24;
+    -fx-max-width: 24;
+    -fx-min-height: 24;
+    -fx-pref-height: 24;
+    -fx-max-height: 24;
+}
+.ade-row-actions .button.ade-row-pin-on .icon-line { -fx-stroke: -color-accent-fg; }
+.ade-row-pinned .icon-line { -fx-stroke: -color-fg-muted; -fx-stroke-width: 1.2; }
+.ade-project-dot {
+    -fx-background-radius: 1em;
+    -fx-min-width: 8;
+    -fx-pref-width: 8;
+    -fx-min-height: 8;
+    -fx-pref-height: 8;
+}
+.ade-project-dot-0 { -fx-background-color: -ade-project-0; }
+.ade-project-dot-1 { -fx-background-color: -ade-project-1; }
+.ade-project-dot-2 { -fx-background-color: -ade-project-2; }
+.ade-project-dot-3 { -fx-background-color: -ade-project-3; }
+.ade-project-dot-4 { -fx-background-color: -ade-project-4; }
+.ade-project-dot-5 { -fx-background-color: -ade-project-5; }
 .ade-center { -fx-background-color: -ade-paper; }
 /* The split view (docs/ade-sessions.md): a strip over each side; the focused side's has a filled dot, a word, bold
    text and a heavier edge, the other a hollow dot (not colour alone, ACC-05). Its split is the columns' (above). */

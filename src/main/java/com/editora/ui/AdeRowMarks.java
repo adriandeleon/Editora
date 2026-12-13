@@ -11,9 +11,10 @@ import org.jspecify.annotations.Nullable;
 import static com.editora.i18n.Messages.tr;
 
 /**
- * What a chat row's trailing cluster says (docs/ade-sessions.md, "The row's indicators"): its pull request's state,
- * as the window last read it, and one dot for what the chat is doing or whether it is unread. Each state has a shape of
- * its own as well as a colour, a tooltip and words in the row's accessible text (ACC-05). Pure.
+ * What a chat row's state glyph says (docs/ade-sessions.md, "The sidebar's rows"): its pull request's state, as the
+ * window last read it, and a dot for what the chat is doing, whether it is unread, done or idle; {@link #leadOf} picks
+ * the one the row leads with. Each state has a shape of its own as well as a colour, a tooltip and words in the row's
+ * accessible text (ACC-05). Pure.
  */
 final class AdeRowMarks {
 
@@ -154,17 +155,22 @@ final class AdeRowMarks {
         }
     }
 
-    /** The dot at the row's end: what the chat is doing, else whether it is unread. */
+    /** The state glyph's dot: what the chat is doing, else whether it is unread, done or idle. */
     enum Dot {
+        /** Nothing drawn (a row not drawn yet). */
         NONE,
         /** A turn ended that you have not looked at: a filled dot. */
         UNREAD,
-        /** A turn runs: a ring. */
+        /** A turn runs: an open ring, as a spinner draws it (it does not turn: no row has a timer). */
         WORKING,
-        /** The chat waits on your answer: "!" in a dot. */
+        /** The chat waits on your answer: "!" in an amber dot. */
         NEEDS_YOU,
-        /** The turn failed: "×" in a dot. */
-        FAILED;
+        /** The turn failed: "×" in a red dot. */
+        FAILED,
+        /** The last turn ended and you have seen it: a muted check (green means only "verified", ICON-18). */
+        DONE,
+        /** No turn has run, or it was stopped: a hollow dot. */
+        IDLE;
 
         /** The style class that draws it. */
         String styleClass() {
@@ -176,6 +182,7 @@ final class AdeRowMarks {
             return switch (this) {
                 case NEEDS_YOU -> "!";
                 case FAILED -> "×";
+                case DONE -> "✓";
                 default -> "";
             };
         }
@@ -184,18 +191,76 @@ final class AdeRowMarks {
         String tooltip() {
             return this == NONE ? "" : tr("ade.sessions.dot." + name().toLowerCase(Locale.ROOT));
         }
+
+        /** Whether the dot says what the chat does now, ahead of its pull request: waiting on you, failed, working. */
+        boolean urgent() {
+            return this == NEEDS_YOU || this == FAILED || this == WORKING;
+        }
     }
 
     /**
-     * The dot for a chat in {@code status} ({@code unread}: a turn ended you have not seen): waiting on you first, then
-     * failed, working, and unread last, which the bold title says too.
+     * The dot for a chat in {@code status} ({@code unread}: a turn ended you have not seen): waiting on you, failed or
+     * working as the status says; else unread, which the bold title says too; else done or idle.
      */
     static Dot dotOf(SessionRecord.Status status, boolean unread) {
         return switch (status) {
             case NEEDS_YOU -> Dot.NEEDS_YOU;
             case FAILED -> Dot.FAILED;
             case WORKING -> Dot.WORKING;
-            case DONE, IDLE -> unread ? Dot.UNREAD : Dot.NONE;
+            case DONE -> unread ? Dot.UNREAD : Dot.DONE;
+            case IDLE -> unread ? Dot.UNREAD : Dot.IDLE;
+        };
+    }
+
+    /**
+     * The one glyph a row leads with (P6 of docs/ade-redesign-proposals-2026-12-12.md): the most important state wins,
+     * in this order. Waiting on you, failed and working say what the chat needs or does now; then its pull request,
+     * failing checks first, then ready to merge, then its state (open, draft, merged, closed, not read yet); then unread,
+     * done, idle.
+     */
+    enum Lead {
+        NEEDS_YOU,
+        FAILED,
+        WORKING,
+        CHECKS_FAILING,
+        READY,
+        PR,
+        UNREAD,
+        DONE,
+        IDLE,
+        NONE;
+
+        /** Whether the pull request's glyph (a button that shows the PR pane) draws this lead, not the dot. */
+        boolean pullRequest() {
+            return this == CHECKS_FAILING || this == READY || this == PR;
+        }
+    }
+
+    /**
+     * The glyph a row leads with for {@code dot} (its status, see {@link #dotOf}), its pull request {@code pull} (null:
+     * none) and whether it is {@code ready} to merge. Pure.
+     */
+    static Lead leadOf(Dot dot, @Nullable Pr pull, boolean ready) {
+        if (dot.urgent()) {
+            return dot == Dot.NEEDS_YOU ? Lead.NEEDS_YOU : dot == Dot.FAILED ? Lead.FAILED : Lead.WORKING;
+        }
+        if (pull != null
+                && pull.checks() == Checks.FAILING
+                && pull.state() != PrState.MERGED
+                && pull.state() != PrState.CLOSED) {
+            return Lead.CHECKS_FAILING;
+        }
+        if (ready) {
+            return Lead.READY;
+        }
+        if (pull != null) {
+            return Lead.PR;
+        }
+        return switch (dot) {
+            case UNREAD -> Lead.UNREAD;
+            case DONE -> Lead.DONE;
+            case IDLE -> Lead.IDLE;
+            default -> Lead.NONE;
         };
     }
 }
