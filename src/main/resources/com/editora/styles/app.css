@@ -6536,6 +6536,12 @@
 .ade-transcript .ade-box-why { -fx-text-fill: -color-fg-muted; }
 /* A recap button the agent offered that Editora will not run: shown as text, never as a button. */
 .ade-transcript .ade-box-offered { -fx-text-fill: -color-fg-muted; -fx-padding: 0 4 0 4; }
+/* A recap action that cannot act now (gap G3): drawn as a disabled button, but still one, so its tooltip says why. */
+.ade-transcript .ade-box-ask .button:blocked { -fx-opacity: 0.45; }
+/* Commit…'s question: the first line's length, warned past 72 characters. */
+.ade-commit-count { -fx-text-fill: -color-fg-muted; }
+.ade-commit-count:warn { -fx-text-fill: -state-amber; }
+.ade-commit-note { -fx-text-fill: -color-fg-muted; }
 /* The plan card (AdePlanCard): one card in the transcript for a plan that waits for approval, in the app's "needs
    you" amber while it waits; once answered it stays, quiet, so the approved plan can be read again (U2). */
 .ade-transcript .ade-plan-card.ade-plan-needs-you {

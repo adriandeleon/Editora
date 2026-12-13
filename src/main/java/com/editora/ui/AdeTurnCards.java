@@ -59,6 +59,8 @@ final class AdeTurnCards {
 
     private static final PseudoClass DONE_ALL = PseudoClass.getPseudoClass("complete");
     private static final PseudoClass FAILED = PseudoClass.getPseudoClass("failed");
+    /** A recap button that cannot act now: drawn grayed, still a button, so its tooltip says why. */
+    private static final PseudoClass BLOCKED = PseudoClass.getPseudoClass("blocked");
 
     /** What the turn's cards show: no card, the task list working, a plan waiting, or the turn's wrap-up. */
     enum State {
@@ -71,11 +73,21 @@ final class AdeTurnCards {
     /**
      * One recap button: its label and what it does. A null {@code run} is shown as text, not as a button: what the
      * agent offered that Editora will not run ({@link AdeRecapAsker}). {@code help} is its accessible help, or null.
+     * {@code blocked}, when not null, says why the button cannot act now (null: it can), asked as the card shows and
+     * again as the pointer comes to its buttons: a button it gives a reason is drawn grayed, the reason its tooltip and
+     * accessible help. It stays a button, so the tooltip shows and the keyboard reaches it; {@code run} says why.
      */
     record Action(
-            String label, @Nullable Runnable run, @Nullable String help) {
+            String label,
+            @Nullable Runnable run,
+            @Nullable String help,
+            @Nullable Supplier<@Nullable String> blocked) {
         Action(String label, Runnable run) {
             this(label, run, null);
+        }
+
+        Action(String label, @Nullable Runnable run, @Nullable String help) {
+            this(label, run, help, null);
         }
 
         /** Shown as text, never run, with {@code help} saying why. */
@@ -220,6 +232,8 @@ final class AdeTurnCards {
     private final FlowPane files = new FlowPane();
     private final Label question = new Label();
     private final HBox askButtons = new HBox();
+    /** What grays each recap button that can be blocked, by its reason now ({@link #grayBlocked}). */
+    private final List<Runnable> grays = new ArrayList<>();
 
     private List<AcpJson.PlanEntry> plan = List.of();
     private boolean busy;
@@ -264,6 +278,8 @@ final class AdeTurnCards {
     private @Nullable Recap askedFor;
     /** What the wrap-up card's buttons run, in order: what the recap commands press (KBD-01). */
     private List<Runnable> askRuns = List.of();
+    /** Why each of {@link #askRuns} cannot act now, for the recap commands' gray (null: never blocked). */
+    private List<@Nullable Supplier<@Nullable String>> askBlocked = List.of();
     /** Runs after each {@link #refresh}: the transcript tells the window its card commands may have changed. */
     private Runnable onChange = () -> {};
 
@@ -353,6 +369,7 @@ final class AdeTurnCards {
         question.setWrapText(true);
         question.setMinWidth(0);
         askButtons.getStyleClass().add("ade-box-ask");
+        askButtons.setOnMouseEntered(e -> grayBlocked()); // a reason may have come or gone since the card showed
         askButtons.setAlignment(Pos.CENTER_LEFT);
         UiZoom.spacing(askButtons, 6);
         wrapUp.getChildren().addAll(wrapToggle, files, askButtons);
@@ -854,6 +871,16 @@ final class AdeTurnCards {
         return wrapUpShown() ? askRuns.size() : 0;
     }
 
+    /** Why the wrap-up card's button {@code index} cannot act now, or null (it can, or it has none there). */
+    @Nullable
+    String recapButtonBlocked(int index) {
+        if (index < 0 || index >= recapButtons()) {
+            return null;
+        }
+        Supplier<@Nullable String> blocked = askBlocked.get(index);
+        return blocked == null ? null : blocked.get();
+    }
+
     /** Presses the wrap-up card's button {@code index} (0 the first); false when it has none there. */
     boolean pressRecapButton(int index) {
         if (index < 0 || index >= recapButtons()) {
@@ -1102,6 +1129,8 @@ final class AdeTurnCards {
         if (recap == null) {
             askedFor = null;
             askRuns = List.of();
+            askBlocked = List.of();
+            grays.clear();
             askButtons.getChildren().clear();
             askButtons.setVisible(false);
             askButtons.setManaged(false);
@@ -1113,8 +1142,10 @@ final class AdeTurnCards {
         askedFor = recap;
         asks++;
         Ask ask = asker.ask(recap);
+        grays.clear();
         List<Node> nodes = new ArrayList<>();
         List<Runnable> runs = new ArrayList<>();
+        List<@Nullable Supplier<@Nullable String>> blocks = new ArrayList<>();
         String q = ask.question();
         if (q != null && !q.isBlank()) {
             question.setText(q);
@@ -1144,16 +1175,46 @@ final class AdeTurnCards {
                 b.setAccessibleHelp(a.help());
                 ControlNames.tip(b, a.help()); // what it sends or runs, seen before it is pressed (C22)
             }
+            Supplier<@Nullable String> blocked = a.blocked();
+            if (blocked != null) {
+                String help = a.help();
+                Runnable gray = () -> {
+                    String why = blocked.get();
+                    String said = why == null ? help : tr("ade.recap.blocked", a.label(), why);
+                    b.pseudoClassStateChanged(BLOCKED, why != null);
+                    b.setAccessibleHelp(said);
+                    ControlNames.tip(b, said);
+                };
+                gray.run();
+                grays.add(gray);
+                b.focusedProperty().addListener((o, was, now) -> {
+                    if (now) {
+                        gray.run();
+                    }
+                });
+            }
             b.setOnAction(e -> run.run());
             nodes.add(b);
             runs.add(run);
+            blocks.add(blocked);
         }
         askRuns = List.copyOf(runs);
+        askBlocked = blocks;
         askButtons.getChildren().setAll(nodes);
         // A question wraps on a narrow column; the buttons keep their width.
         HBox.setHgrow(question, Priority.SOMETIMES);
         askButtons.setVisible(!nodes.isEmpty());
         askButtons.setManaged(!nodes.isEmpty());
+    }
+
+    /**
+     * Asks each recap button that can be blocked again whether it can act now, and grays it, or not, with why: the
+     * pointer came to the buttons, a button took the focus, or the window's commands may have changed. FX thread.
+     */
+    void grayBlocked() {
+        for (Runnable gray : grays) {
+            gray.run();
+        }
     }
 
     // --- tests ------------------------------------------------------------------------------------------------

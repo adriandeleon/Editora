@@ -13,6 +13,7 @@ its own on `agent/<name>` by default. This document also covers the move of each
 | `AdeNewSessionDialog.Form` | The New session fields, holding an `AdeWorktreeChoice` |
 | `AdeTurnActions` | A turn summary's Keep All, Undo and Save All for an ADE chat, through the chat's own change sets |
 | `AgentSession` | Now owns its change sets, begins and ends its turns, and puts a file's text back (`putBack`) |
+| `AdeCommit` | Commit…: what is uncommitted, the drafted message, the question with the files ticked, the git it runs |
 
 All are in `com.editora.ui`. The worktree code reuses the IDE's worktree chats
 ([subsystems/ai.md](subsystems/ai.md#worktree-chats)): `AgentWorktrees.name`, `AgentWorktrees.place` and
@@ -351,6 +352,41 @@ so `rev-list branch --not base` still counts them. `AdeReadyToMerge` asks `rev-l
 after it makes the chat ready to merge again (Linux re-check 2026-12-10, N1; the fix was first written in the merge
 rehearsal and lost in the master merge).
 
+## Commit
+
+Gap G3 of [ade-ccd-gaps-2026-12-11.md](ade-ccd-gaps-2026-12-11.md). **Commit…** (`ade.commit`) commits what the shown
+session changed on its branch, without taking anything back: in the header's Branch menu (a worktree session and a
+project-folder session alike), the Session menu's Branch submenu, the palette, and a recap button. Like the ways
+back it runs through `AdeWaysBackFlow` (`commit`): one at a time per window (it shares their busy guard), never while
+the session's turn runs (grayed with "The session is still working", `AdeHeaderActions.reason`), a prompt sent while
+it runs waits in the composer, and every git reading runs off the FX thread at `AdeWaysBackFlow.git`.
+
+**The plan** (`AdeCommit.plan`, blocking) uses the ways back's readings (`AdeWaysBack.top`, `identity`, `named`):
+the branch checked out, and `status --porcelain=v1 -z --untracked-files=all --no-renames`, so a staged rename is its
+two paths and both are committed. It refuses outside a repository, on a detached HEAD, with a conflict to resolve,
+with nothing to commit, and with no Git identity; the echo area says why and nothing is asked.
+
+**The question** (`AdeCommit.ask`, through `Dialogs.showAndWait`, so tests answer the real dialog) lists the files,
+each a ticked check box with what happened to it (new, changed, deleted), and the message in a text area: the
+session's title as the first line, cut at 72 characters, then the start of the last turn's reply (its `editora:ask`
+comment, code fences, heading marks and emphasis dropped; at most 600 characters, wrapped at 72), else the record's
+`lastRecap` (`AdeCommit.draft`). Under the field, "First line: N of 72 characters" turns to the warning colour past 72.
+A line names the files an IDE window holds unsaved under the folder (`AdeChatOwner.unsavedUnder`): the commit takes
+what is on disk. Commit is grayed while no file is ticked or the message is blank; Cancel holds the focus, as in the
+ways back's questions.
+
+**After the question** the flow asks again whether a turn started (W1), then reads the folder again
+(`AdeCommit.changedSince`): a ticked file that is no longer uncommitted, or a branch that moved, refuses and nothing is
+added or committed. Then two user commands run one after the other through the folder's own `GitService`
+(`Host.mutate` → `runWorktreeMutation`, the IDE's Commit's lane, the command log, hooks on): `git --literal-pathspecs
+add -A -- <files>`, and only when it went through, `git --literal-pathspecs commit -q -m <message> --only -- <files>`.
+`--only` commits exactly the files ticked: a file staged in the project folder and left unticked stays staged.
+There is no `--amend`, no `--no-verify` and no push. A failing pre-commit hook fails the commit: the echo area says
+it, and a dialog shows what Git and the hooks wrote (`AdeCommit.showFailure`, standard error then standard output).
+
+**Afterwards** the header reads its counts again and the Diff pane, when it shows this session, reads its files
+again (`AdePanes.branchChanged`), as after a merge. Local History is not touched: a commit changes no file.
+
 ## Hand off
 
 A live session moves between its project folder and a worktree, both ways, and goes on there: the same chat, the same
@@ -389,7 +425,7 @@ went.
   `AdeWaysBackFlow.git`). The snapshot is about eight git runs, once per removal; the restore about six, once per
   reopened archived session.
 - The cap check is a pass over the catalog's records when a session starts. It starts no process.
-- Ways back and Hand off run only on a command. Their merges are in memory (`merge-tree`), so they touch no working
+- Ways back, Commit and Hand off run only on a command. Their merges are in memory (`merge-tree`), so they touch no working
   tree until the last step.
 - The change-set move adds no work to a turn. The same `AgentChangeSets` calls run, on a different instance. The IDE
   panel's write path is unchanged.
@@ -410,6 +446,8 @@ went.
 | `AdeWaysBackGitFailureTest` | Every git command of a merge, squash, cherry-pick, push plan and both Hand offs fails in turn: nothing throws, a way back that did not land leaves the base, its checkout and the repository as they were, and a Hand off that did not finish loses no change |
 | `AdeWaysBackFlowFxTest` | The flow with a recording host: a refusal, Cancel, a land failing after the worktree's files were committed, a git that throws, a failed push or commit before it, a second run while one runs, the Hand off flows' refusals, Cancel and failures; the question's words and the remembered merge style; a turn that starts while the question is up, files written meanwhile, and an uncommitted file edited before Push all refuse, and Push names its files (W1, W11); the commit message edited in the question committed first and starting the squash, a blank one the default, and an edited one still refused when the worktree changed while asked (W16) |
 | `AdeSessionHeaderFxTest` | The header for a worktree session and a project-folder session; counts against the base, refreshed once per burst; Review shows the Diff pane; merge (squash) marks the session merged and is remembered; conflicts refused before any question; push to a bare remote; Hand off both ways, a dirty project refused; a hand off that lands while its chat sits on the split view's other side shows the moved chat there; a recap reply pressed during a hand off waits in the composer; an agent that cannot move refused, its Branch menu row grayed with why; the Session menu grays the ways back that cannot act; after a squash the counts leave out what the base has and the note is muted; a narrow header keeps the branch and its menu, Review moving into the menu; every header control and Branch menu row has a name (ACC-01), a worktree with no known branch showing no empty link; no git on the FX thread; the branch link copies its name, the Branch menu offers Open PR… and Fix Checks only while a check fails (W17) |
+| `AdeCommitTest` | The draft (title then the last turn, wrapped and cut at 72, the agent's comment and Markdown marks gone; no title takes the first sentence; neither the default); the git it runs (literal paths, `--only`, never amend, no-verify or push); a failure's two streams; the plan against real repositories: new, changed, deleted and renamed files, nothing to commit, a detached HEAD, no repository, a conflict, a file changed since asked |
+| `AdeCommitFxTest` | The flow with a host running git as a user does: the draft read, a file unticked and the message edited land on the worktree's branch, the base unmoved; Cancel; nothing to commit asks nothing; a turn started while asked, and a file undone while asked, commit nothing; a failing pre-commit hook stops it and its output is shown; a second commit waits. In the window: Commit from the header's Branch menu in a worktree session reads the header again, from the palette in a project-folder session; grayed with why in the Session and Branch menus while a turn runs. The recap's Commit, Merge, New Side Session, Fix Checks and Archive buttons each go through their own question, or say why they cannot act |
 | `AgentChangeSetsPerChatFxTest` | Two chats keep separate change sets; undoing a turn in one leaves the other's file and turns alone; Keep All in one leaves the other's; the IDE panel's chat keeps the window's record |
 
 ## Not done here

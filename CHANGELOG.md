@@ -188,6 +188,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
     a list of the project's branches with "main (checked out)" first. With nothing selected the dialog opens on the
     IDE's active project, then the one used last. The new strings in the ten other languages are machine-made and wait
     for a native speaker's review.
+  - **Commit, and recap buttons that act (gap G3 of the Claude Code Desktop comparison).** **Commit…**, in the session
+    header's **Branch** menu, the **Session** menu and the palette (`ade.commit`), commits what a session changed, in
+    its worktree or its project folder: the question lists the files, each ticked (untick one to leave it out), with
+    a message drafted from the session's title and its last turn, first line at most 72 characters. It never pushes,
+    never amends and runs the repository's hooks: a failing pre-commit hook stops it and shows its output. It waits
+    while the agent works. An agent's recap buttons may now open **Commit…**, **Open PR…**, **Merge into Base…**,
+    **Fix Checks**, **Archive** and **New Side Session…** (`ade.commit`, `ade.openPr`, `ade.session.merge`,
+    `ade.pr.fixChecks`, `ade.archiveSession`, `ade.newSideSession`): each runs the same command as its menu entry,
+    which asks first, under Editora's own name for it, and is grayed with the reason when it cannot act now. ADE
+    chats' agents are told so in Editora's MCP instructions. The new strings in the ten other languages are
+    machine-made and wait for a native speaker's review ([docs/ade-worktrees.md](docs/ade-worktrees.md#commit)).
   - **Agents and tools.** Every ADE chat's agent (Claude Code, Gemini, Codex and the other ACP agents) is offered
     Editora's MCP tools, which work with no IDE window open; **Settings → AI Agent → Ask the agent to prefer Editora's
     tools** (on) asks the Claude Code CLI to use them where they do better than its own grep and compiler runs. An

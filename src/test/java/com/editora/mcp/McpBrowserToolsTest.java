@@ -111,7 +111,9 @@ class McpBrowserToolsTest {
             assertTrue(names(plain.handle(LIST)).stream().noneMatch(n -> n.startsWith("browser_")));
 
             String withTools = chat.handle(INIT).at("/result/instructions").asText();
-            assertEquals(McpToolCatalog.INSTRUCTIONS + BrowserTools.INSTRUCTIONS, withTools);
+            assertEquals(
+                    McpToolCatalog.INSTRUCTIONS + BrowserTools.INSTRUCTIONS + McpToolCatalog.RECAP_INSTRUCTIONS,
+                    withTools);
             assertEquals(
                     McpToolCatalog.INSTRUCTIONS,
                     plain.handle(INIT).at("/result/instructions").asText());
@@ -244,5 +246,25 @@ class McpBrowserToolsTest {
             stranger.close();
             chat.close();
         }
+    }
+
+    /**
+     * Gap G3: an ADE chat's agent is told which commands a recap button may open, the same six AdeRecapAsker.ACTIONS
+     * lists (AdeRecapAskerFxTest checks that list), and not a way back that is not on it.
+     */
+    @Test
+    void anAdeChatsAgentIsToldTheRecapsActions() {
+        String told = McpToolCatalog.RECAP_INSTRUCTIONS;
+        for (String id : List.of(
+                "ade.commit",
+                "ade.openPr",
+                "ade.session.merge",
+                "ade.pr.fixChecks",
+                "ade.archiveSession",
+                "ade.newSideSession")) {
+            assertTrue(told.contains(id), id + " is in " + told);
+        }
+        assertTrue(told.contains("editora:ask"));
+        assertFalse(told.contains("ade.session.push"));
     }
 }

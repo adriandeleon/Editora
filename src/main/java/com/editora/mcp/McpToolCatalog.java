@@ -26,10 +26,26 @@ final class McpToolCatalog {
         this.browser = browser;
     }
 
-    /** The instructions: {@link #INSTRUCTIONS}, and a word on the browser tools when they are offered. */
+    /**
+     * The instructions: {@link #INSTRUCTIONS}, and to an ADE chat's agent (the one offered the browser tools) a word on
+     * those tools and on the recap's buttons ({@link #RECAP_INSTRUCTIONS}).
+     */
     private String instructions() {
-        return browser ? INSTRUCTIONS + com.editora.browser.BrowserTools.INSTRUCTIONS : INSTRUCTIONS;
+        return browser
+                ? INSTRUCTIONS + com.editora.browser.BrowserTools.INSTRUCTIONS + RECAP_INSTRUCTIONS
+                : INSTRUCTIONS;
     }
+
+    /**
+     * What an ADE chat's agent is told about the recap's buttons (docs/ade-transcript.md, "Recap buttons"; gap G3 of
+     * docs/ade-ccd-gaps-2026-12-11.md): the comment that offers them and the commands a button may open. Each command
+     * asks the user before anything changes; AdeRecapAsker shows any other as plain text.
+     */
+    static final String RECAP_INSTRUCTIONS = " To offer the user up to two buttons under your last reply of a turn, end"
+            + " it with <!-- editora:ask {\"question\": \"...\", \"buttons\": [{\"label\": \"...\", \"reply\":"
+            + " \"...\"}, {\"label\": \"Commit\", \"command\": \"ade.commit\"}]} -->: a reply button sends its"
+            + " text, and a command button opens ade.commit, ade.openPr, ade.session.merge, ade.pr.fixChecks,"
+            + " ade.archiveSession, ade.newSideSession or a pane such as tool.adeDiff, each asking the user first.";
 
     /** What the server tells a client it is for (both eras). */
     static final String INSTRUCTIONS = "Editora is the user's text editor, running on this computer. These tools see"
