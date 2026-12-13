@@ -85,6 +85,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
     between them. The transcript keeps one line where it was asked ("✓ Allowed `mvn test` once · 14:02"). The chords
     and the sidebar's Needs you work as before, and the IDE's AI Agent panel keeps its cards
     ([docs/ade-ui-design.md](docs/ade-ui-design.md#decision-dock)).
+  - **Liveness without noise (redesign P11).** While a session works, the ring at the start of its sidebar row and the
+    header's state pill pulse gently, all in one beat from one clock per window that stops when nothing works or the
+    window is hidden or minimised. A session you are not looking at flashes its row once when its turn finishes (the
+    accent; red if it failed) or when it begins waiting on you (amber); new transcript entries and the decision dock
+    fade in over 140 ms, and nothing moves while you read further up. **Settings → AI Agent → ADE sessions → Reduce
+    motion in the ADE** (off: follows the system's reduced-motion setting) turns all of it off, and the ticker's
+    spinner becomes a still ring ([docs/ade-ui-design.md](docs/ade-ui-design.md#motion)). The new strings in the ten
+    other languages are machine-made and wait for a native speaker's review.
   - **Turns, not logs (redesign P2).** Each turn of a session reads as four parts in a column about a page wide: the
     prompt as a bubble on the right; what the agent did as one line ("Worked 41 s · read 3 files · ran `mvn test` ·
     edited 1 file") that opens to its tool calls, thoughts and subagents; the answer; and one footer with a chip per

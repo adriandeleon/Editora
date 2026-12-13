@@ -155,6 +155,11 @@ final class AdeSessionHeader extends HBox {
     private final HBox prSlot = new HBox();
     /** What the session is doing, with the working turn's time. */
     private final AdeStatePill state = new AdeStatePill();
+    /** The state pill's glyph, pulsing on the window's motion clock while the session works (P11). */
+    private final AdeMotion.Pulse statePulse = new AdeMotion.Pulse(state.glyph());
+
+    /** The window's motion clock; null until the window gives it (a header on its own never pulses). */
+    private AdeMotion.@Nullable Clock motion;
     /** The Claude plan's usage, on a session that bills it. */
     private final AdeUsageRing ring;
     /**
@@ -360,6 +365,7 @@ final class AdeSessionHeader extends HBox {
         }
         if (shown == null) {
             state.show(null, 0);
+            statePulse.set(motion, false);
             track.show(null);
             ring.setWanted(false);
             apply();
@@ -393,6 +399,7 @@ final class AdeSessionHeader extends HBox {
                 ? state.since()
                 : shown.updatedAt();
         state.show(status, since);
+        statePulse.set(motion, state.status() == SessionRecord.Status.WORKING); // P11: one calm pulse while it works
         showTrack();
         ring.setWanted(AdePlanUsage.billsClaudePlan(AcpAgentRegistry.from(shown.agentId())));
         showFamily(host.family(shown));
@@ -1228,6 +1235,18 @@ final class AdeSessionHeader extends HBox {
         return reads;
     }
 
+    /** Gives the header the window's motion clock (P11): the state pill's glyph pulses on it while the session works. */
+    void setMotion(AdeMotion.@Nullable Clock clock) {
+        statePulse.set(motion, false);
+        motion = clock;
+        statePulse.set(clock, state.status() == SessionRecord.Status.WORKING);
+    }
+
+    /** Whether the state pill's glyph pulses (tests). */
+    boolean statePulses() {
+        return statePulse.on();
+    }
+
     /** No read running, waiting or asked for again (tests): the reads counted are all there will be. */
     boolean idle() {
         return !reading && !readAgain && quiet.getStatus() != javafx.animation.Animation.Status.RUNNING;
@@ -1237,5 +1256,6 @@ final class AdeSessionHeader extends HBox {
     void dispose() {
         quiet.stop();
         state.dispose();
+        statePulse.set(motion, false);
     }
 }

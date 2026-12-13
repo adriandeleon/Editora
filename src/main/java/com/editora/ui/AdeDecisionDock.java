@@ -211,7 +211,11 @@ final class AdeDecisionDock extends VBox {
             showContent();
         }
         showMeta();
+        boolean arrives = pick != null && !isVisible();
         setVisible(pick != null);
+        if (arrives) {
+            AdeMotion.appear(this, true); // a short fade and rise over the composer; reduced motion: at once (P11)
+        }
         if (changed) {
             onChange.run();
             if (hadFocus) {

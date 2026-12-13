@@ -312,6 +312,12 @@ final class AdeSessions implements AdeWindow.Content, AdeChatOwner.Events {
     /** Which chats are ready to merge: worked out off the FX thread, from the catalog's chats. */
     private final AdeReadyToMerge readyToMerge;
 
+    /**
+     * The window's one motion clock (P11, docs/ade-ui-design.md "Motion"): the sidebar's working rows and the headers'
+     * state pills pulse on it, and the rows of background chats flash on it; it runs only while the window can be seen.
+     */
+    private final AdeMotion.Clock motion = new AdeMotion.Clock();
+
     /** The chats' transcript logs: written, shown read-only for a closed chat, searched (docs/ade-sessions.md). */
     final AdeChatLogs logs;
 
@@ -365,6 +371,8 @@ final class AdeSessions implements AdeWindow.Content, AdeChatOwner.Events {
         list.chordOf = keymap::displayChord; // the row actions' tooltips say their chords (P6)
         list.setDigitChord(keymap.chordFor(GO_TO_SESSION + 1)); // Ctrl held shows the rows' digits (W13)
         list.drag.setZone(dropZone()); // a row dragged onto a side of the split view shows there (G11)
+        AdeMotion.setReduceMotion(shared.getSettings().isAdeReduceMotion()); // P11: Settings' Reduce motion
+        list.setMotion(motion);
         this.readyToMerge = new AdeReadyToMerge(list::setReadyToMerge);
         AdeComposer composer = new AdeComposer(this::send, this::stop);
         this.paneServices = new AdePaneServices(windows, shared, this::liveFolders, () -> window);
@@ -388,6 +396,10 @@ final class AdeSessions implements AdeWindow.Content, AdeChatOwner.Events {
         otherTop.getStyleClass().add("ade-center-top");
         AdeChatSide parked = new AdeChatSide(new BorderPane(), otherComposer, otherHeader, otherTop);
         this.sides = new AdeSides(focused, parked, new AdeSplitView(focused.center, parked.center, this::focusSide));
+        header.setMotion(motion); // the state pills pulse on the window's clock (P11)
+        otherHeader.setMotion(motion);
+        // A chat either side shows does not flash its row: what changed is in front of the user already (P11).
+        list.shownNow = id -> id.equals(sides.focused.shownId) || id.equals(sides.parked.shownId);
         // The middle column: the transcripts, and review mode over them while it shows (P8). Its least width is
         // theirs, which the window's columns follow (the split view opening asks for more).
         this.column = new StackPane(sides.middle);
@@ -577,6 +589,7 @@ final class AdeSessions implements AdeWindow.Content, AdeChatOwner.Events {
     /** The window the dialogs go over; set as the window is built. */
     void setWindow(@Nullable Window owner) {
         this.window = owner;
+        motion.follow(owner); // the clock runs only while this window can be seen (P11)
         if (owner != null) {
             owner.focusedProperty().addListener((o, was, now) -> {
                 prWatch.focusChanged();
@@ -1374,6 +1387,7 @@ final class AdeSessions implements AdeWindow.Content, AdeChatOwner.Events {
         steps.run(planUsage::dispose);
         steps.run(sides.focused.header::dispose); // the state pills' clocks (P9)
         steps.run(sides.parked.header::dispose);
+        steps.run(motion::dispose); // the window's motion clock (P11)
         steps.run(pr::dispose);
         steps.run(this::unfollowBusy);
         steps.run(chatActions::disposeQueues); // a queued prompt never goes to an agent the window stops
@@ -2075,6 +2089,7 @@ final class AdeSessions implements AdeWindow.Content, AdeChatOwner.Events {
 
     @Override
     public void settingsApplied() {
+        AdeMotion.setReduceMotion(shared.getSettings().isAdeReduceMotion()); // "Reduce motion in the ADE" (P11)
         firstRun.refresh(); // AI turned on or off here or in an IDE window: the empty state's card follows
         CommandTips.refresh(); // the composer chips' chords follow a keymap switch (C19)
         if (!disposed()) {
@@ -2090,6 +2105,7 @@ final class AdeSessions implements AdeWindow.Content, AdeChatOwner.Events {
             for (AdeTranscript view : java.util.Arrays.asList(sides.focused.view, sides.parked.view)) {
                 if (view != null) {
                     view.setAlwaysExpandWork(expand); // "Always expand the agent's work" turned on or off (P2)
+                    view.motionChanged(); // "Reduce motion in the ADE" turned on or off (P11)
                 }
             }
         }
@@ -4208,6 +4224,11 @@ final class AdeSessions implements AdeWindow.Content, AdeChatOwner.Events {
     @Nullable
     String draftOf(String id) {
         return drafts.get(id);
+    }
+
+    /** The window's motion clock (tests, screenshots). */
+    AdeMotion.Clock motion() {
+        return motion;
     }
 
     AdeSessionList list() {

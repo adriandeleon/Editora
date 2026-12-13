@@ -261,6 +261,14 @@ Fold a heading with its arrow, a double-click, or `Left` and `Right`; Editora
 remembers what you fold. Right-click a heading for **New Session Here**,
 **Open in IDE**, **Add as Project** and **Collapse**.
 
+While a session works, the ring at the start of its row and the state pill in
+the session header pulse gently. When a session you are not looking at
+finishes its turn, its row lights up once in the accent colour (red if it
+failed); when one begins waiting on you, in amber. Nothing moves, and the list
+does not scroll to it. To keep the ADE still, turn on **Reduce motion in the
+ADE** in **Settings → AI Agent → ADE sessions**; with it off, the ADE follows
+your system's reduced-motion setting.
+
 **Filter sessions** at the top matches session titles, folders, branches and
 project names, and opens every heading while you type. Typing a letter in the
 list goes to the filter, and Backspace takes the last one back off; Backspace

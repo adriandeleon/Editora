@@ -90,7 +90,8 @@ final class ShotScript {
             Map.entry("adeprnumber", 2),
             Map.entry("adestatus", 3),
             Map.entry("adeunarchive", 1),
-            Map.entry("adeready", 1));
+            Map.entry("adeready", 1),
+            Map.entry("ademotion", 2));
 
     private static final Pattern VARIABLE = Pattern.compile("\\$\\{([^}]*)}");
 
@@ -217,6 +218,12 @@ final class ShotScript {
                     if (!a[1].equals("read") && !a[1].equals("unread")) {
                         throw new IllegalArgumentException("adestatus takes read or unread");
                     }
+                }
+                case "ademotion" -> {
+                    if (!a[0].equals("pulse") && !a[0].equals("flash")) {
+                        throw new IllegalArgumentException("ademotion takes pulse <phase 0-1> or flash <ms>");
+                    }
+                    Double.parseDouble(a[1]);
                 }
                 case "adepane" -> {
                     if (!com.editora.config.AdeWindowState.PANES.contains(a[0])) {
