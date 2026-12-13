@@ -16,6 +16,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.junit.jupiter.api.Assumptions.assumeTrue;
 
 /** The site rule (docs/ade-browser.md, "Which sites the agent may open", B5). */
 class SiteRuleTest {
@@ -161,6 +162,59 @@ class SiteRuleTest {
         } catch (UnsupportedOperationException | IOException noLinks) {
             // Windows without the right to make links: the rest holds
         }
+    }
+
+    /** A symbolic link at {@code at} to {@code to}; null where links cannot be made (Windows without the right). */
+    private static Path link(Path at, Path to) {
+        try {
+            return Files.createSymbolicLink(at, to);
+        } catch (UnsupportedOperationException | IOException | SecurityException noLinks) {
+            return null;
+        }
+    }
+
+    @Test
+    void aFolderReachedThroughALinkHoldsItsFilesMadeOrNotByEitherName() throws Exception {
+        // macOS names its temp folder /var/..., really /private/var/...; Windows by a short 8.3 name as well. A link
+        // makes the same shape here: the folder and the address may each be spelled either way.
+        Path real = Files.createDirectories(dir.resolve("real"));
+        Path via = link(dir.resolve("via"), real);
+        assumeTrue(via != null, "no symbolic links here");
+        Files.writeString(real.resolve("index.html"), "<p>hi");
+        for (Path chat : List.of(via, real)) {
+            for (Path spelled : List.of(via, real)) {
+                for (String name : List.of("index.html", "later.html", "new/later.html")) {
+                    String url = spelled.resolve(name).toUri().toString();
+                    assertEquals(
+                            SiteRule.Kind.ALLOW,
+                            SiteRule.check(url, chat, known).kind(),
+                            url + " in a chat working in " + chat);
+                }
+            }
+        }
+    }
+
+    @Test
+    void aLinkInTheFolderThatLeadsOutIsOutEvenForAFileNotMadeYet() throws Exception {
+        Path elsewhere = Files.createDirectories(dir.resolve("elsewhere"));
+        Path docs = link(folder.resolve("docs"), elsewhere);
+        assumeTrue(docs != null, "no symbolic links here");
+        assertEquals(
+                SiteRule.Kind.REFUSE,
+                check(docs.resolve("later.html").toUri().toString()).kind(),
+                "made later, it would be outside the folder");
+        assertEquals(
+                SiteRule.Kind.REFUSE,
+                check(docs.resolve("deeper/later.html").toUri().toString()).kind());
+        Path dangling = link(folder.resolve("dangling.html"), dir.resolve("made-later.html"));
+        assertEquals(
+                SiteRule.Kind.REFUSE,
+                check(dangling.toUri().toString()).kind(),
+                "a link to a file not made yet, outside");
+        assertEquals(
+                SiteRule.Kind.REFUSE,
+                check(folder.toUri() + "docs/../../elsewhere/x.html").kind(),
+                "climbing out through the link");
     }
 
     @Test
