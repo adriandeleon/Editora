@@ -285,7 +285,7 @@ final class AdeComposer extends VBox {
         files.setOnAction(e -> assist.chooseFiles(owner()));
         MenuItem image = new MenuItem(tr("ade.composer.attachImage"), Icons.image());
         image.setOnAction(e -> chooseImages());
-        MenuItem mention = new MenuItem(tr("ade.composer.mention"));
+        MenuItem mention = new MenuItem(tr("ade.composer.mention"), Icons.fileSheet());
         mention.setOnAction(e -> startMention());
         addMenu.getItems().setAll(files, image, mention);
         addMenu.getStyleClass().add("ade-composer-add-menu");

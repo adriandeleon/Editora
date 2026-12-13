@@ -253,6 +253,24 @@ class AdeSessionHeaderFxTest {
                             AdeSessions.HAND_OFF_TO_PROJECT,
                             AdeSessions.SESSION_OPEN_IN_IDE),
                     commands(header));
+            // Each row wears its command's menu bar glyph, so it looks the same here and in the Session menu.
+            for (javafx.scene.control.MenuItem row : header.crumb().getItems()) {
+                String command = com.editora.editor.MenuChords.commandOf(row);
+                javafx.scene.Node want = command == null ? null : MenuBarIcons.forCommand(command);
+                if (want != null) {
+                    assertEquals(
+                            AdeSessionListFxTest.glyph(want), AdeSessionListFxTest.glyph(row.getGraphic()), command);
+                }
+            }
+            for (String command : List.of(
+                    AdeSessions.COPY_BRANCH,
+                    AdeSessions.COMMIT,
+                    AdeSessions.MERGE,
+                    AdeSessions.PUSH,
+                    AdeSessions.OPEN_PR,
+                    AdeSessions.SESSION_OPEN_IN_IDE)) {
+                assertNotNull(MenuBarIcons.forCommand(command), command + " has an icon");
+            }
             // Copy Branch Name copies it, with a word in the echo area; it opens no IDE window (W17).
             run(header.crumb().getItems(), AdeSessions.COPY_BRANCH);
             assertEquals(

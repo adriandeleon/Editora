@@ -930,7 +930,8 @@ final class AdePanes implements AdeWindow.Panes {
         };
     }
 
-    private static Node icon(String pane) {
+    /** Pane {@code pane}'s glyph: its stripe button, its menu bar row (MenuBarIcons), Show in its stripe menu. */
+    static Node icon(String pane) {
         return switch (pane) {
             case "diff" -> Icons.diff();
             case "plan" -> Icons.outline();
