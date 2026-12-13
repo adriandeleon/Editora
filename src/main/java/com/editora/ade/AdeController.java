@@ -46,6 +46,7 @@ import com.editora.ui.CodeSheets;
 import com.editora.ui.CommandPalette;
 import com.editora.ui.MessageLog;
 import com.editora.ui.OverlayHost;
+import com.editora.ui.PaletteJump;
 import com.editora.ui.Themes;
 import org.jspecify.annotations.Nullable;
 
@@ -132,12 +133,29 @@ public final class AdeController implements AdeWindow {
     public static final String SEARCH_ALIAS = "search.inFiles";
 
     /**
+     * Jump To…: the Command Palette opened on the sessions, the projects, the commands and the transcripts' text,
+     * ranked together (P10 of docs/ade-redesign-proposals-2026-12-12.md). Ctrl+K (⌘K) in the CUA keymaps; the keymaps
+     * whose Ctrl+K is the IDE's (Emacs, IntelliJ, VS Code, Sublime) reach it on their Search Everywhere key.
+     */
+    public static final String JUMP = "ade.jump";
+
+    /** The keymap's Search Everywhere: in this window it opens Jump To…, the window's search of everything. */
+    public static final String JUMP_ALIAS = "search.everywhere";
+
+    /**
      * The keymap's commands whose key runs one of this window's in its stead, from anywhere in the window, the
      * composer included: the IDE's command means the same here, on its own key (W6). Each alias's key shows on the
      * command's menu row and palette line. A terminal pane keeps the keys it takes (KeyDispatcher's shell keys).
      */
-    static final Map<String, String> KEY_ALIASES =
-            Map.of(SHOW_KEYS_ALIAS, SHOW_KEYS, FIND_ALIAS, FIND_IN_TRANSCRIPT, SEARCH_ALIAS, SEARCH_SESSIONS);
+    static final Map<String, String> KEY_ALIASES = Map.of(
+            SHOW_KEYS_ALIAS,
+            SHOW_KEYS,
+            FIND_ALIAS,
+            FIND_IN_TRANSCRIPT,
+            SEARCH_ALIAS,
+            SEARCH_SESSIONS,
+            JUMP_ALIAS,
+            JUMP);
 
     /**
      * The IDE's Settings: here the Settings window on AI Agent ▸ ADE sessions, an IDE window's; with no IDE window
@@ -423,7 +441,9 @@ public final class AdeController implements AdeWindow {
                         FIND_IN_TRANSCRIPT,
                         FIND_ALIAS,
                         SEARCH_SESSIONS,
-                        SEARCH_ALIAS));
+                        SEARCH_ALIAS,
+                        JUMP,
+                        JUMP_ALIAS));
         AdeChrome.Menus bar = AdeChrome.menus(registry, chords, menuDefs(filled), filled::unavailable);
         bar.sayUnavailableIn(echo::say);
         bar.node().getStyleClass().add("ade-menu-bar");
@@ -452,6 +472,10 @@ public final class AdeController implements AdeWindow {
         // One name and one key per command, as the menu bar shows them (W1, W6).
         commands.setOwnTitles(AdeChrome::ownTitle);
         commands.setChords(chords);
+        PaletteJump.Source jumps = filled.jumpSource();
+        if (jumps != null) {
+            commands.setJumpSource(jumps, JUMP); // Ctrl+K: sessions, projects and transcript text too (P10)
+        }
         this.palette = commands;
 
         Scene scene = new Scene(sceneRoot, UiZoom.px(read.width), UiZoom.px(read.height));
@@ -750,6 +774,7 @@ public final class AdeController implements AdeWindow {
                         "menubar.view",
                         rows(
                                 PALETTE,
+                                JUMP,
                                 SETTINGS,
                                 null,
                                 TOGGLE_STATUS_BAR,
@@ -827,6 +852,7 @@ public final class AdeController implements AdeWindow {
         registry.register(Command.of(CLOSE_WINDOW, this::close));
         registry.register(Command.of(QUIT, host::quit));
         registry.register(Command.of(PALETTE, this::showPalette));
+        registry.register(Command.of(JUMP, this::showJump));
         registry.register(Command.of(SHOW_KEYS, this::showKeys));
         registry.register(Command.of(MESSAGE_LOG, echo::toggleLog));
         registry.register(Command.of(TOGGLE_STATUS_BAR, this::toggleStatusBar));
@@ -871,6 +897,30 @@ public final class AdeController implements AdeWindow {
                 shown.show();
             }
         }
+    }
+
+    /**
+     * Jump To… (P10): the palette opened on the sessions, projects, commands and transcript text; its key again closes
+     * it. Open on the commands alone, the palette turns to the jump.
+     */
+    private void showJump() {
+        CommandPalette shown = palette;
+        if (shown != null) {
+            if (shown.showsJump()) {
+                shown.hide();
+                return;
+            }
+            if (shown.isShown()) {
+                shown.hide(); // open on the commands alone: closed first, so the focus it gives back is the window's
+            }
+            shown.showJump();
+        }
+    }
+
+    /** Whether the palette is open to jump (tests). */
+    public boolean jumpShown() {
+        CommandPalette shown = palette;
+        return shown != null && shown.showsJump();
     }
 
     /** Lists every command of the window that has a key, with the key: the palette, narrowed to them. */

@@ -779,6 +779,16 @@ final class AdePanes implements AdeWindow.Panes {
     }
 
     /**
+     * Selects {@code file}'s row in the Diff pane once it shows: a turn footer's file chip, after the turn's Review
+     * opened the pane on that turn (P2). Nothing when the Diff pane is not shown.
+     */
+    void selectFile(Path file) {
+        if (shownPane() instanceof AdeDiffPane diff) {
+            diff.selectFile(file);
+        }
+    }
+
+    /**
      * Shows the Diff pane on the chat's agent changes with {@code file} selected (a file link in the transcript, ADE
      * UI/UX review 2026-12-11, C4), through the window's own command, as {@link #review} does.
      */

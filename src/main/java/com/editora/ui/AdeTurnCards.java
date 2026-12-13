@@ -47,10 +47,11 @@ import static com.editora.i18n.Messages.tr;
  *       optional comment for the agent), Open plan and, for an agent that asks in a permission request, its own
  *       answers under More, wait in the decision dock over the composer ({@link #planActionsView()}, P3), the one
  *       control for that decision (ADE review 2026-12-10, U2); once answered the card stays, saying how.
- *   <li>The <b>wrap-up card</b> ({@link #wrapUp()}), the last entry of the transcript once a turn ends: how it ended,
- *       its tasks, the files it changed (they fold under it), and at most one question and two buttons ({@link
- *       Asker}). The transcript adds it as the turn ends and takes it away as the next one starts; the turn's line of
- *       history stays.
+ *   <li>The <b>recap</b> ({@link #recapBox()}), in the footer of the turn that ended last (P2,
+ *       docs/ade-transcript.md, "Turns"): what the footer does not say itself (that the turn failed, its tasks done,
+ *       how its plan was answered) and at most one question and two buttons ({@link Asker}). The footer shows the
+ *       files the turn changed with Review and Undo, so a recap button that is the turn's own Review or Undo is not
+ *       drawn twice; the recap commands still press it. It goes as the next turn starts.
  * </ul>
  *
  * <p>Neither does work for the transcript's reply and thought chunks, and while the task list is folded or hidden a
@@ -197,9 +198,7 @@ final class AdeTurnCards {
     private final TranscriptModel model;
     private final Supplier<PlanHost> host;
     private final LongSupplier clock;
-    private final Consumer<AcpJson.Location> onOpen;
     private Asker asker = WRAP_UP;
-    private Runnable onWrapUp = () -> {};
 
     // The task list, pinned above the transcript.
     private final VBox taskCard = new VBox();
@@ -224,13 +223,8 @@ final class AdeTurnCards {
     private final HBox rejectRow;
 
     // The wrap-up card, the transcript's last entry once the turn ended.
-    private final VBox wrapUp = new VBox();
-    private final PressableBox wrapToggle = new PressableBox(() -> {});
-    private final Label wrapChevron = new Label();
-    private final Label wrapGlyph = new Label();
-    private final Label wrapTitle = new Label();
-    private final HBox countBadges = new HBox();
-    private final FlowPane files = new FlowPane();
+    private final VBox recapBox = new VBox();
+    private final Label recapLine = new Label();
     private final Label question = new Label();
     private final HBox askButtons = new HBox();
     /** What grays each recap button that can be blocked, by its reason now ({@link #grayBlocked}). */
@@ -264,17 +258,11 @@ final class AdeTurnCards {
     private List<TranscriptEvent.FileChange> changed = List.of();
     /** The user opened (true) or folded (false) the task list; null: it follows its state. Held until that changes. */
     private @Nullable Boolean userOpen;
-    /** The user opened the wrap-up card's files; folded again by the next turn. */
-    private boolean filesOpen;
 
     /** The state last shown: a new state folds or opens the task list as that state does, whatever was chosen. */
     private State shownState = State.HIDDEN;
     /** The task rows no longer show {@link #plan}: rebuilt when they next show. */
     private boolean rowsStale = true;
-    /** The file rows no longer show {@link #changed}: rebuilt when they next show. */
-    private boolean filesStale = true;
-    /** Whether the wrap-up card was shown at the last refresh: the transcript is told when that changes. */
-    private boolean wrapUpShown;
 
     private @Nullable Recap askedFor;
     /** What the wrap-up card's buttons run, in order: what the recap commands press (KBD-01). */
@@ -287,12 +275,10 @@ final class AdeTurnCards {
     private int rowBuilds;
     private int asks;
 
-    AdeTurnCards(
-            TranscriptModel model, Supplier<PlanHost> host, LongSupplier clock, Consumer<AcpJson.Location> onOpen) {
+    AdeTurnCards(TranscriptModel model, Supplier<PlanHost> host, LongSupplier clock) {
         this.model = model;
         this.host = host;
         this.clock = clock;
-        this.onOpen = onOpen;
 
         taskCard.getStyleClass().addAll("ade-box", "ade-task-card");
         UiZoom.spacing(taskCard, 4);
@@ -353,19 +339,13 @@ final class AdeTurnCards {
         rejectRow.setAlignment(Pos.CENTER_LEFT);
         taskCard.getChildren().addAll(toggle, rows);
 
-        wrapUp.getStyleClass().addAll("ade-box", "ade-wrapup-card");
-        UiZoom.spacing(wrapUp, 4);
-        wrapUp.setAccessibleRole(AccessibleRole.PARENT);
-        wrapUp.setAccessibleText(tr("ade.wrapUp.name"));
-        head(wrapToggle, wrapChevron, wrapGlyph, wrapTitle);
-        UiZoom.spacing(countBadges, 4);
-        countBadges.setAlignment(Pos.CENTER_LEFT);
-        countBadges.setMinWidth(Region.USE_PREF_SIZE);
-        wrapToggle.getChildren().add(countBadges);
-        wrapToggle.setAction(this::toggleFiles);
-        files.getStyleClass().add("ade-box-files");
-        files.setHgap(UiZoom.px(10));
-        files.setVgap(UiZoom.px(2));
+        recapBox.getStyleClass().add("ade-recap");
+        UiZoom.spacing(recapBox, 4);
+        recapBox.setAccessibleRole(AccessibleRole.PARENT);
+        recapBox.setAccessibleText(tr("ade.wrapUp.name"));
+        recapLine.getStyleClass().add("ade-recap-line");
+        recapLine.setWrapText(true);
+        recapLine.setMinWidth(0);
         question.getStyleClass().add("ade-box-question");
         question.setWrapText(true);
         question.setMinWidth(0);
@@ -373,7 +353,7 @@ final class AdeTurnCards {
         askButtons.setOnMouseEntered(e -> grayBlocked()); // a reason may have come or gone since the card showed
         askButtons.setAlignment(Pos.CENTER_LEFT);
         UiZoom.spacing(askButtons, 6);
-        wrapUp.getChildren().addAll(wrapToggle, files, askButtons);
+        recapBox.getChildren().addAll(recapLine, askButtons);
 
         refresh();
     }
@@ -399,19 +379,17 @@ final class AdeTurnCards {
         return taskCard;
     }
 
-    /** The wrap-up card, which the transcript shows as its last entry while {@link #wrapUpShown()}. */
-    VBox wrapUp() {
-        return wrapUp;
+    /**
+     * The recap, which the transcript puts in the footer of the turn that ended last (P2): its line and its question and
+     * buttons; empty while no turn ended.
+     */
+    VBox recapBox() {
+        return recapBox;
     }
 
     /** Sets what runs after the cards show a change: what their commands can act on may have changed. */
     void setOnChange(Runnable r) {
         this.onChange = r;
-    }
-
-    /** Runs {@code r} each time the wrap-up card comes or goes ({@link #wrapUpShown()} changed). */
-    void setOnWrapUp(Runnable r) {
-        this.onWrapUp = r;
     }
 
     /** Sets what a link in a plan card does. */
@@ -444,9 +422,7 @@ final class AdeTurnCards {
         summaryActions = null;
         changed = List.of();
         userOpen = null;
-        filesOpen = false;
         rowsStale = true;
-        filesStale = true;
         refresh();
     }
 
@@ -603,7 +579,6 @@ final class AdeTurnCards {
         fileCount = count;
         summaryActions = actions == AdeChatLogs.LOGGED ? null : actions; // a closed session's turn: nothing to do (C12)
         changed = List.of();
-        filesStale = true;
         refresh();
     }
 
@@ -613,9 +588,6 @@ final class AdeTurnCards {
             return;
         }
         changed = List.copyOf(files);
-        filesStale = true;
-        Recap counted = recap(0, 0);
-        countBadges.getChildren().setAll(AgentDiffView.counts(counted.added(), counted.removed()));
         refresh();
     }
 
@@ -876,25 +848,20 @@ final class AdeTurnCards {
         return true;
     }
 
-    /**
-     * The id of the turn summary whose files the wrap-up card shows, or -1 while it shows none: its line in the
-     * transcript leaves out its file links meanwhile, so they do not show twice (C5).
-     */
-    long wrapUpSummaryId() {
-        return wrapUpShown() && summaryActions != null ? summaryId : -1;
-    }
-
-    /** What the wrap-up card's Review and Undo do, or null while it does not show or its turn changed no file. */
+    /** What the last turn's Review and Undo do, or null while no turn ended or it changed no file. */
     TranscriptEvent.@Nullable TurnActions turnActions() {
         return wrapUpShown() ? summaryActions : null;
     }
 
-    /** How many buttons the wrap-up card shows now: what the recap commands can press. */
+    /**
+     * How many buttons the recap offers now: what the recap commands can press. The turn's own Review and Undo are among
+     * them, though its footer draws them, not the recap.
+     */
     int recapButtons() {
         return wrapUpShown() ? askRuns.size() : 0;
     }
 
-    /** Why the wrap-up card's button {@code index} cannot act now, or null (it can, or it has none there). */
+    /** Why the recap's button {@code index} cannot act now, or null (it can, or it has none there). */
     @Nullable
     String recapButtonBlocked(int index) {
         if (index < 0 || index >= recapButtons()) {
@@ -904,7 +871,7 @@ final class AdeTurnCards {
         return blocked == null ? null : blocked.get();
     }
 
-    /** Presses the wrap-up card's button {@code index} (0 the first); false when it has none there. */
+    /** Presses the recap's button {@code index} (0 the first); false when it has none there. */
     boolean pressRecapButton(int index) {
         if (index < 0 || index >= recapButtons()) {
             return false;
@@ -936,7 +903,7 @@ final class AdeTurnCards {
         return !plan.isEmpty();
     }
 
-    /** Whether the wrap-up card shows: a turn ended and no plan waits. */
+    /** Whether the recap shows: a turn ended and no plan waits. */
     boolean wrapUpShown() {
         return state() == State.DONE;
     }
@@ -956,21 +923,9 @@ final class AdeTurnCards {
         };
     }
 
-    /** Whether the wrap-up card's files show. */
-    boolean filesOpen() {
-        return filesOpen && !changed.isEmpty();
-    }
-
     private void toggleOpen() {
         if (!plan.isEmpty()) {
             userOpen = !open();
-            refresh();
-        }
-    }
-
-    private void toggleFiles() {
-        if (!changed.isEmpty()) {
-            filesOpen = !filesOpen;
             refresh();
         }
     }
@@ -987,12 +942,7 @@ final class AdeTurnCards {
         }
         showTaskCard(state);
         showPlanCard(state);
-        boolean wrap = state == State.DONE;
-        showWrapUp(wrap);
-        if (wrap != wrapUpShown) {
-            wrapUpShown = wrap;
-            onWrapUp.run();
-        }
+        showRecap(state == State.DONE);
         onChange.run();
     }
 
@@ -1039,44 +989,38 @@ final class AdeTurnCards {
         }
     }
 
-    private void showWrapUp(boolean show) {
+    private void showRecap(boolean show) {
         if (!show) {
+            recapLine.setText("");
             showAsk(null);
-            return; // not in the transcript: nothing else is worked out
+            recapBox.setVisible(false);
+            recapBox.setManaged(false);
+            return; // no turn ended: nothing else is worked out
         }
         int total = plan.size();
         int done = done();
-        wrapTitle.setText(wrapUpText(done, total));
-        wrapGlyph.setText(failed ? "✗" : "✓");
-        wrapUp.pseudoClassStateChanged(DONE_ALL, !failed);
-        wrapUp.pseudoClassStateChanged(FAILED, failed);
-        boolean badges = !changed.isEmpty();
-        countBadges.setVisible(badges);
-        countBadges.setManaged(badges);
-        boolean open = filesOpen();
-        wrapChevron.setText(changed.isEmpty() ? "" : open ? "▾" : "▸");
-        // With no file to fold it opens nothing: text, not a Tab stop that does nothing (T10).
-        boolean folds = !changed.isEmpty();
-        wrapToggle.setFocusTraversable(folds);
-        wrapToggle.setAccessibleRole(folds ? AccessibleRole.BUTTON : AccessibleRole.TEXT);
-        wrapToggle.setAccessibleText(wrapTitle.getText());
-        wrapToggle.setAccessibleHelp(changed.isEmpty() ? null : tr(open ? "ade.box.fold" : "ade.box.unfoldFiles"));
-        files.setVisible(open);
-        files.setManaged(open);
-        if (open && filesStale) {
-            buildFiles();
-        }
+        String line = recapText(done, total);
+        recapLine.setText(line);
+        recapLine.setVisible(!line.isEmpty());
+        recapLine.setManaged(!line.isEmpty());
+        recapLine.pseudoClassStateChanged(FAILED, failed);
         showAsk(recap(done, total));
+        boolean any = !line.isEmpty() || askButtons.isManaged();
+        recapBox.setVisible(any);
+        recapBox.setManaged(any);
     }
 
-    private String wrapUpText(int done, int total) {
+    /**
+     * The recap's line: what the footer does not say itself. "Failed", the tasks done ("Tasks · 2 of 4"), how the plan
+     * was answered; "" when there is nothing of that (the footer says the files and how long it took).
+     */
+    private String recapText(int done, int total) {
         List<String> parts = new ArrayList<>();
-        parts.add(tr(failed ? "ade.box.failed" : "ade.box.done"));
+        if (failed) {
+            parts.add(tr("ade.box.failed"));
+        }
         if (total > 0) {
             parts.add(tr("ade.box.tasks", done, total));
-        }
-        if (summaryActions != null) {
-            parts.add(tr("agent.summary.files", fileCount));
         }
         if (note != null) {
             parts.add(note);
@@ -1100,11 +1044,6 @@ final class AdeTurnCards {
         if (more != null) {
             rows.getChildren().add(more);
         }
-    }
-
-    private void buildFiles() {
-        filesStale = false;
-        AgentTurnSummary.fillFiles(files, AgentPanelView.fileChanges(changed), onOpen); // the first few (C5)
     }
 
     private void showPlanActions() {
@@ -1175,8 +1114,14 @@ final class AdeTurnCards {
             nodes.add(question);
         }
         boolean first = true;
+        TranscriptEvent.TurnActions own = recap.actions();
         for (Action a : ask.actions()) {
             Runnable run = a.run();
+            if (run != null && own != null && (run == own.review() || run == own.undo())) {
+                runs.add(run); // the footer draws the turn's own Review and Undo; the recap commands still press them
+                blocks.add(a.blocked());
+                continue;
+            }
             if (run == null) { // offered, not run: its label as text, with why
                 Label text = new Label(a.label());
                 text.getStyleClass().add("ade-box-offered");
@@ -1257,9 +1202,9 @@ final class AdeTurnCards {
         return more;
     }
 
-    /** The wrap-up card's head line (tests). */
-    String wrapUpText() {
-        return wrapTitle.getText();
+    /** The recap's line, "" for none (tests). */
+    String recapText() {
+        return recapLine.getText();
     }
 
     /** Times the task rows were built (tests: none while folded or hidden). */
@@ -1317,10 +1262,6 @@ final class AdeTurnCards {
 
     PressableBox toggle() {
         return toggle;
-    }
-
-    PressableBox wrapUpToggle() {
-        return wrapToggle;
     }
 
     Button implementButton() {

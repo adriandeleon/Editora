@@ -617,6 +617,25 @@ final class AdeDiffPane implements AdePane, TranscriptView {
         review(null);
     }
 
+    /**
+     * Selects {@code file}'s row: now, when the list shows it and is not being read; else when the next reading shows
+     * (a turn footer's file chip, after the turn's Review, P2).
+     */
+    void selectFile(Path file) {
+        Path wanted = file.toAbsolutePath().normalize();
+        if (!reading.get()) {
+            List<Row> rows = list.getItems();
+            for (int i = 0; i < rows.size(); i++) {
+                if (rows.get(i) instanceof FileRow f && f.file().equals(wanted)) {
+                    list.getSelectionModel().select(i);
+                    list.scrollTo(i);
+                    return;
+                }
+            }
+        }
+        wantedFile = wanted;
+    }
+
     /** The file whose row the next reading selects (a transcript's file link), or null. */
     private @Nullable Path wantedFile;
 

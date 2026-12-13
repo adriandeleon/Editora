@@ -159,6 +159,21 @@ public final class TranscriptModel {
     /** The turn that failed last: it has no plan to approve. */
     private int failedTurn = -1;
 
+    /** Turns whose times are kept ({@link #turnMillis}), the newest. */
+    public static final int MAX_TURN_TIMES = 1_000;
+
+    /**
+     * When each turn began to work and last stopped, epoch milliseconds, by its number: the newest {@link
+     * #MAX_TURN_TIMES}. {@link TranscriptEvent.Busy} is state, so a view attached later sees only the last one; this is
+     * how it still says how long each turn worked (docs/ade-transcript.md, "Turns").
+     */
+    private final Map<Integer, long[]> turnTimes = new LinkedHashMap<>() {
+        @Override
+        protected boolean removeEldestEntry(Map.Entry<Integer, long[]> eldest) {
+            return size() > MAX_TURN_TIMES;
+        }
+    };
+
     /** A model whose plans are timed by the system clock. */
     public TranscriptModel() {
         this(InstantSource.system());
@@ -248,6 +263,9 @@ public final class TranscriptModel {
         } else if (event instanceof TranscriptEvent.Failure) {
             waitingPlan = -1; // a failed turn has no plan to approve (review round 2, A3)
             failedTurn = turn;
+        }
+        if (shown instanceof TranscriptEvent.Busy busy) {
+            timeTurn(busy.busy());
         }
         if (shown.isState()) {
             state.put(shown.getClass(), shown);
@@ -463,11 +481,45 @@ public final class TranscriptModel {
         waitingPlan = -1;
         answeredPlanTurn = -1;
         failedTurn = -1;
+        turnTimes.clear();
+        busySince = -1;
         tail = null;
         entryChars = 0;
         latestWithImages = null;
         state.put(TranscriptEvent.Title.class, new TranscriptEvent.Title(""));
         broadcast(new TranscriptEvent.Cleared());
+    }
+
+    /** When the agent began to work, epoch milliseconds, while it works; -1 while it does not. */
+    private long busySince = -1;
+
+    /**
+     * Notes when the agent began to work ({@code busy}) or stopped: a stop keeps the span under the turn that runs then,
+     * which a prompt sent just after the agent began still names.
+     */
+    private void timeTurn(boolean busy) {
+        long now = clock.millis();
+        if (busy) {
+            if (busySince < 0) {
+                busySince = now;
+            }
+            return;
+        }
+        if (busySince < 0) {
+            return; // a stop with no start seen: how long it worked is not known
+        }
+        turnTimes.put(turn, new long[] {busySince, now}); // the turn's last span of work
+        busySince = -1;
+    }
+
+    /**
+     * How long turn {@code turn} worked, from the {@link TranscriptEvent.Busy}(true) that began its work to the
+     * Busy(false) that ended it, in milliseconds; -1 while it works, or when that is not known (a turn read from a log,
+     * or past the newest {@link #MAX_TURN_TIMES}).
+     */
+    public long turnMillis(int turn) {
+        long[] times = turnTimes.get(turn);
+        return times == null ? -1 : Math.max(0, times[1] - times[0]);
     }
 
     /** The chat's title, "" for none yet. */
