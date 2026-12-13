@@ -994,6 +994,12 @@ none: its tools are in-process, so it would have them twice.
   - MCP turned off, the ADE closing or the app quitting stops an unowned server (`WindowMcpSupport.stopUnowned`).
 - Its tools go through `McpWindowRouter.AppWindows`: a file an IDE window shows goes to that window, any other file to
   the deepest live folder's windowless bridge (an ADE chat holds its folder's lease while it is offered the tools).
+- No proposals (2026-12-13). A proposal is a tab in an IDE window, so an ADE chat's `propose_edit` went to the IDE
+  window holding the file and opened out of sight; nine in a row timed out after 4 minutes each. A client holding an
+  ADE chat's token (below) is not offered `propose_edit`, and a call is refused at once
+  (`McpTools.NO_PROPOSALS_IN_ADE`), as is `edit_buffer` while every agent edit needs approval. The agent edits with
+  its own file tools under its permission mode, and the user reviews in the Diff pane. Guarded by
+  `McpAdeChatProposalTest`.
 - The relay is `editora mcp --root <the chat's folder>` (`AgentOpsHost.editoraServer`). The relay sends the folder in
   the `Editora-Root` header, and the server answers the calls that name no file (`find_in_files`, `git_status`,
   `todo_scan`, `get_diagnostics` without a path, …) about it (`McpBridge.scopedTo`, `McpWindowRouter.Scoped`): the

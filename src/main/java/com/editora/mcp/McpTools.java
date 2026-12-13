@@ -577,8 +577,8 @@ final class McpTools {
     boolean waitsForUser(@Nullable JsonNode params) {
         String name = params == null ? "" : params.path("name").asText("");
         return switch (name) {
-            case "propose_edit" -> true;
-            case "edit_buffer" -> bridge.editsNeedApproval();
+            case "propose_edit" -> chat == null; // an ADE chat's is refused at once (NO_PROPOSALS_IN_ADE)
+            case "edit_buffer" -> chat == null && bridge.editsNeedApproval();
             case "start_session" -> sessions() != null; // its start card waits for the user
             default -> false;
         };
@@ -634,7 +634,7 @@ final class McpTools {
             case "execute_command" -> executeResult(text(args, "id"), params);
             case "open_file" -> openFileResult(args);
             case "edit_buffer" -> editBufferResult(args, params);
-            case "propose_edit" -> proposeEditResult(args, params);
+            case "propose_edit" -> chat != null ? errorResult(NO_PROPOSALS_IN_ADE) : proposeEditResult(args, params);
             case "save_buffer" -> saveBufferResult(text(args, "path"));
             case "get_selection" -> selectionResult();
             case "document_symbols" -> symbolsResult(text(args, "path"));
@@ -853,6 +853,16 @@ final class McpTools {
     }
 
     /**
+     * Why an ADE chat's agent gets no proposal ({@code propose_edit}, or {@code edit_buffer} while every agent edit
+     * needs approval): a proposal is a tab in an IDE window, and the user is in the ADE window. The call went to the IDE
+     * window holding the file, its tab opened out of sight, and every proposal timed out after 4 minutes (2026-12-13).
+     * {@code propose_edit} is not listed to such a client either; the ADE reviews changes in its Diff pane.
+     */
+    static final String NO_PROPOSALS_IN_ADE = "This agent runs in a session of Editora's ADE window, which shows no"
+            + " proposals: a proposed edit would open in an IDE window the user is not looking at. Make the change with"
+            + " your own file tools, under your permission mode; the user reviews it in the session's Diff pane.";
+
+    /**
      * {@code propose_edit}: the edit shown to the user as a diff to accept or reject; the answer is the user's
      * decision (and reason), or a tool error when the proposal could not be made.
      */
@@ -936,7 +946,9 @@ final class McpTools {
                         + " edit) or replace_whole_buffer: true, not both.");
             }
             if (bridge.editsNeedApproval()) {
-                return approvedEdit(path, null, newText, false, true, params);
+                return chat != null
+                        ? errorResult(NO_PROPOSALS_IN_ADE)
+                        : approvedEdit(path, null, newText, false, true, params);
             }
             error = bridge.replaceBuffer(path, newText, agentName(params));
         } else if (oldText == null) {
@@ -944,7 +956,9 @@ final class McpTools {
             return errorResult("edit_buffer requires a non-empty 'old_text': the exact text to replace. To replace"
                     + " the buffer's entire text instead, pass \"replace_whole_buffer\": true (and no old_text).");
         } else if (bridge.editsNeedApproval()) {
-            return approvedEdit(path, oldText, newText, replaceAll, false, params);
+            return chat != null
+                    ? errorResult(NO_PROPOSALS_IN_ADE)
+                    : approvedEdit(path, oldText, newText, replaceAll, false, params);
         } else {
             error = bridge.editBuffer(path, oldText, newText, replaceAll, agentName(params));
         }
