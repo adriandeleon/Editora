@@ -423,13 +423,13 @@ class ReleaseSupplyChainTest {
         String script = read(shim);
         assertTrue(script.startsWith("#!/usr/bin/env bash\n"), "a script Git Bash runs by its #! line");
         assertTrue(script.contains("System32/tar.exe") && script.contains("-d)"), "takes mvnw's -d and unpacks");
-        assertTrue(
-                java.nio.file.Files.getPosixFilePermissions(shim)
-                                .contains(java.nio.file.attribute.PosixFilePermission.OWNER_EXECUTE)
-                        || !java.nio.file.FileSystems.getDefault()
-                                .supportedFileAttributeViews()
-                                .contains("posix"),
-                "the shim is executable");
+        // Executable where the checkout keeps the bit (Git records it; a Windows checkout has no POSIX permissions).
+        if (java.nio.file.FileSystems.getDefault().supportedFileAttributeViews().contains("posix")) {
+            assertTrue(
+                    java.nio.file.Files.getPosixFilePermissions(shim)
+                            .contains(java.nio.file.attribute.PosixFilePermission.OWNER_EXECUTE),
+                    "the shim is executable");
+        }
         String props = read(REPO.resolve(Path.of(".mvn", "wrapper", "maven-wrapper.properties")));
         assertTrue(props.contains("-bin.zip\n") && props.contains("distributionSha256Sum="), "the sum is the .zip's");
     }
