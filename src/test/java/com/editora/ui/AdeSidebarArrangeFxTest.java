@@ -350,11 +350,15 @@ class AdeSidebarArrangeFxTest {
             assertEquals(tr("ade.session.markedDone", "second #echo"), ade().echoText());
         });
         Await.until(() -> ListedChats.recordOf(sessions, second).markedDone(), "marked done in the catalog");
-        FxTestSupport.drainFx();
+        // The catalog is written off the FX thread and the list hears it back later: wait for the list, not a pulse.
+        Await.until(
+                () -> onFx(() -> {
+                    List<String> listed = rowIds(sessions.list());
+                    return listed.indexOf(second) > listed.indexOf(first);
+                }),
+                "after the project's other session");
         FxTestSupport.runOnFx(() -> {
             assertFalse(ListedChats.recordOf(sessions, second).archived(), "done is not archived");
-            List<String> rows = rowIds(sessions.list());
-            assertTrue(rows.indexOf(second) > rows.indexOf(first), "after the project's other session: " + rows);
             sessions.list().layout();
             ListCell<?> cell = cellOf(sessions.list(), second);
             assertTrue(cell.getStyleClass().contains("ade-session-done"), "dimmed");
@@ -380,7 +384,8 @@ class AdeSidebarArrangeFxTest {
             ade().registry().run(AdeSessions.TOGGLE_DONE);
         });
         Await.until(() -> ListedChats.recordOf(sessions, first).markedDone(), "first marked done");
-        FxTestSupport.drainFx();
+        // The toggle reads the list's record, which hears the catalog back later: wait for it there too.
+        Await.until(() -> onFx(() -> sessions.list().selected().markedDone()), "the list has it done");
         FxTestSupport.runOnFx(() -> ade().registry().run(AdeSessions.TOGGLE_DONE));
         Await.until(() -> !ListedChats.recordOf(sessions, first).markedDone(), "Mark as not done");
         FxTestSupport.runOnFx(() -> assertEquals(tr("ade.session.markedNotDone", "first #echo"), ade().echoText()));
