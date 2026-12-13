@@ -716,6 +716,10 @@ final class AdeChatLifecycle {
             }
         });
         records.added(record); // kept until the catalog lists it
+        AdeSideSessions family = side;
+        if (parentId != null && family != null) {
+            family.started(record); // its parent's transcript shows it, and its state as it goes
+        }
         if (!quiet) {
             host.selectWhenListed(record.id());
         }

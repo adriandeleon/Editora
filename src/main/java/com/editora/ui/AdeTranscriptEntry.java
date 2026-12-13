@@ -21,6 +21,7 @@ import com.editora.agent.AcpJson;
 import com.editora.editor.PressableBox;
 import com.editora.editor.RowReasons;
 import com.editora.editor.UiZoom;
+import com.editora.session.SessionRecord;
 import com.editora.session.SubagentRun;
 import com.editora.session.TranscriptEvent;
 import org.jspecify.annotations.Nullable;
@@ -979,6 +980,56 @@ abstract sealed class AdeTranscriptEntry {
         @Override
         Node build(AdeTranscript transcript) {
             return AdeSideNoteCard.node(note, transcript.sideNoteActions(), answered);
+        }
+    }
+
+    /** A side session started from this chat ({@link AdeSideLinkCard}): its state, kept current. */
+    static final class SideLink extends AdeTranscriptEntry {
+        final TranscriptEvent.SideStarted event;
+
+        SideLink(TranscriptEvent.SideStarted event) {
+            this.event = event;
+        }
+
+        @Override
+        int chars() {
+            return event.chars();
+        }
+
+        /** The side session's record as the window reads it now; null without a window, or when it is deleted. */
+        private static @Nullable SessionRecord child(AdeTranscript transcript, String id) {
+            AdeSideNoteCard.Actions actions = transcript.sideNoteActions();
+            return actions == null ? null : actions.record(id).orElse(null);
+        }
+
+        /** The catalog changed: the card shows the side session's state now, when it is built. */
+        void refresh(AdeTranscript transcript) {
+            if (node instanceof VBox card) {
+                SessionRecord child = child(transcript, event.childId());
+                AdeSideLinkCard.show(
+                        card,
+                        event,
+                        transcript.sideNoteActions() == null
+                                ? AdeSideLinkCard.State.UNKNOWN
+                                : AdeSideLinkCard.stateOf(child),
+                        child);
+            }
+        }
+
+        /** Copy says the state the card shows. */
+        private AdeSideLinkCard.State shownState = AdeSideLinkCard.State.UNKNOWN;
+
+        @Override
+        String copyText() {
+            return AdeSideLinkCard.line(event, node instanceof VBox card ? AdeSideLinkCard.shown(card) : shownState);
+        }
+
+        @Override
+        Node build(AdeTranscript transcript) {
+            SessionRecord child = child(transcript, event.childId());
+            VBox card = AdeSideLinkCard.build(event, transcript.sideNoteActions(), child);
+            shownState = AdeSideLinkCard.shown(card);
+            return card;
         }
     }
 

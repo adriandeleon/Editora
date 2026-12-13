@@ -216,6 +216,19 @@ public sealed interface TranscriptEvent {
         }
     }
 
+    /**
+     * A side session started from this chat (docs/ade-side-sessions.md, "Linked side sessions"): one card in its
+     * parent's transcript, where it started, that shows the side session's state as it changes, as Claude Code Desktop
+     * shows a session it started. {@code childId} is its catalog id, {@code title} its title then, {@code at} when it
+     * started, in epoch milliseconds. Its state is read from the catalog, never stored here.
+     */
+    record SideStarted(String childId, String title, long at) implements TranscriptEvent {
+        @Override
+        public int chars() {
+            return title.length();
+        }
+    }
+
     /** A turn failed with {@code message}; {@code retry} sends it again (null: it cannot be). */
     record Failure(String message, @Nullable Runnable retry) implements TranscriptEvent {
         @Override

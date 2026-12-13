@@ -76,6 +76,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   - **Side sessions.** **Session → New Side Session…** starts a chat from the one you are in (its project, agent,
     model, mode, and a worktree cut from its branch), listed under its parent. When a side session's turn ends, the
     parent's transcript gets a note (its state, branch and lines changed; Open, Open Beside, Review Changes), and the
+    parent's transcript shows each side session where it started, as a card whose state (working, needs you, done,
+    failed, archived, deleted) follows the side session live, as Claude Code Desktop does; the
     parent's agent gets the notes with your next prompt, marked as reports. Archive and delete ask about the family.
     The agent can start one too, with Editora's `start_session` tool, after a card asks you (**Start**, **Start, and
     allow for this chat**, **Not now**): in the parent's mode or a less permissive one, at most four working or waiting
