@@ -1,5 +1,6 @@
 package com.editora.ui;
 
+import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.function.Consumer;
@@ -47,6 +48,14 @@ abstract sealed class AdeTranscriptEntry {
      */
     @Nullable
     Steps steps;
+
+    /**
+     * The turn's work it is part of (P2, docs/ade-transcript.md, "Turns"): a tool call, a thought, a subagent card or
+     * its rows, a tool line, or a Summary view's steps line. It shows while that work is open; null for an entry that
+     * is no work (a prompt, a reply, a decision's line).
+     */
+    @Nullable
+    Work work;
 
     /** Characters it holds, for the transcript's budget. */
     abstract int chars();
@@ -277,8 +286,9 @@ abstract sealed class AdeTranscriptEntry {
                 rewindButton = rewindButton(() -> rewind.accept(turn));
                 actions.add(rewindButton);
             }
-            // The row is under the card, not in it, as Claude Code Desktop's is: the card is no taller for it.
-            VBox entry = new VBox(turnCard);
+            // The row is under the card, not in it, as Claude Code Desktop's is: the card is no taller for it. The card
+            // is a bubble at the column's end, at most BUBBLE_SHARE of its width (P2).
+            VBox entry = new VBox(new BubbleRow(turnCard));
             entry.getStyleClass().add("ade-prompt-entry");
             entry.getChildren().add(ChatMessageBar.create(entry, at, true, actions));
             if (rewindButton != null) {
@@ -360,7 +370,8 @@ abstract sealed class AdeTranscriptEntry {
         static @Nullable VBox card(@Nullable Node entry) {
             if (entry instanceof VBox box
                     && !box.getChildren().isEmpty()
-                    && box.getChildren().getFirst() instanceof VBox card
+                    && box.getChildren().getFirst() instanceof BubbleRow row
+                    && row.bubble() instanceof VBox card
                     && card.getStyleClass().contains("ade-prompt")) {
                 return card;
             }
@@ -1563,9 +1574,9 @@ abstract sealed class AdeTranscriptEntry {
     }
 
     /**
-     * The end of a turn that changed files, as one line of the transcript's history: "2 files changed", the lines
-     * added and removed, and a link per file. The turn's recap and its buttons are the wrap-up card's ({@link
-     * WrapUp}); this line stays when the next turn starts.
+     * The files a turn changed ({@link TranscriptEvent.TurnSummary}, then {@link TranscriptEvent.TurnFiles}): kept as
+     * data for the turn's footer ({@link Footer}), which shows them as chips with Review and Undo. It is never shown
+     * itself (P2): the footer replaced its "N files changed" line and the wrap-up card, which said the same twice.
      */
     static final class Summary extends AdeTranscriptEntry {
         final long id;
@@ -1583,24 +1594,11 @@ abstract sealed class AdeTranscriptEntry {
 
         void files(List<TranscriptEvent.FileChange> changes) {
             files = changes;
-            if (node instanceof FlowPane line) {
-                fill(line, changes);
-            }
         }
 
-        /** Whether its file links are left out: the wrap-up card right under it shows them (C5). */
-        boolean linksHidden;
-
-        /** Leaves its file links out ({@code hidden}) while the wrap-up card shows them, or puts them back. */
-        void hideLinks(boolean hidden) {
-            if (linksHidden == hidden) {
-                return;
-            }
-            linksHidden = hidden;
-            List<TranscriptEvent.FileChange> changes = files;
-            if (node instanceof FlowPane line) {
-                fill(line, changes == null ? List.of() : changes);
-            }
+        /** Whether its Review and Undo can act: not a closed session's turn read from its log (C12). */
+        boolean acts() {
+            return actions != AdeChatLogs.LOGGED;
         }
 
         @Override
@@ -1610,70 +1608,9 @@ abstract sealed class AdeTranscriptEntry {
 
         @Override
         Node build(AdeTranscript transcript) {
-            FlowPane line = new FlowPane();
-            line.getStyleClass().add("ade-wrapup-line");
-            line.setHgap(UiZoom.px(10));
-            line.setVgap(UiZoom.px(2));
-            line.setAlignment(Pos.CENTER_LEFT);
-            onOpen = transcript.onOpenLocation();
-            List<TranscriptEvent.FileChange> changes = files;
-            fill(line, changes == null ? List.of() : changes);
-            return line;
-        }
-
-        /** What a file link does, from the transcript that built the line. */
-        private @Nullable Consumer<AcpJson.Location> onOpen;
-
-        private void fill(FlowPane line, List<TranscriptEvent.FileChange> changes) {
-            Consumer<AcpJson.Location> open = onOpen;
-            int added = 0;
-            int removed = 0;
-            for (TranscriptEvent.FileChange c : changes) {
-                added += c.added();
-                removed += c.removed();
-            }
-            Label count = new Label("✎ " + tr("agent.summary.files", fileCount));
-            count.getStyleClass().add("ade-wrapup-count");
-            HBox head = UiZoom.spacing(new HBox(count), 4);
-            head.setAlignment(Pos.CENTER_LEFT);
-            if (!changes.isEmpty()) {
-                head.getChildren().addAll(AgentDiffView.counts(added, removed));
-            }
-            if (open != null && !linksHidden) {
-                // The first few links, then "+N more" (C5).
-                AgentTurnSummary.fillFiles(line, AgentPanelView.fileChanges(changes), open);
-                line.getChildren().add(0, head);
-            } else {
-                line.getChildren().setAll(head);
-            }
-        }
-    }
-
-    /**
-     * The wrap-up card of the turn that ended last ({@link AdeTurnCards#wrapUp()}): always the transcript's last entry
-     * while it shows, and taken away as the next turn starts. Its node is the card itself, kept up to date by {@link
-     * AdeTurnCards}, so it is never let go.
-     */
-    static final class WrapUp extends AdeTranscriptEntry {
-        private final AdeTurnCards cards;
-
-        WrapUp(AdeTurnCards cards) {
-            this.cards = cards;
-        }
-
-        @Override
-        int chars() {
-            return 0;
-        }
-
-        @Override
-        boolean live() {
-            return true;
-        }
-
-        @Override
-        Node build(AdeTranscript transcript) {
-            return cards.wrapUp();
+            Label hidden = new Label(); // never shown: the footer shows its files
+            hidden.setManaged(false);
+            return hidden;
         }
     }
 
@@ -1807,6 +1744,411 @@ abstract sealed class AdeTranscriptEntry {
             b.setAccessibleText(text());
             b.setOnAction(e -> transcript.toggleSteps(this)); // a click, Enter or Space, as a tool row's head
             return b;
+        }
+    }
+
+    /**
+     * A prompt's bubble at the end of the transcript's column (P2): as wide as its text wants, at most {@link
+     * #BUBBLE_SHARE} of the column, and as tall as it is at the width it gets, so the flow measures it right.
+     */
+    static final class BubbleRow extends javafx.scene.layout.Region {
+        /** The share of the column a prompt's bubble takes at most. */
+        static final double BUBBLE_SHARE = 0.8;
+
+        private final javafx.scene.layout.Region bubble;
+
+        BubbleRow(javafx.scene.layout.Region bubble) {
+            this.bubble = bubble;
+            getStyleClass().add("ade-bubble-row");
+            getChildren().add(bubble);
+        }
+
+        /** The bubble: the prompt's card. */
+        javafx.scene.layout.Region bubble() {
+            return bubble;
+        }
+
+        @Override
+        public javafx.geometry.Orientation getContentBias() {
+            return javafx.geometry.Orientation.HORIZONTAL;
+        }
+
+        /** The bubble's width in a row {@code width} wide: what its text wants, at most its share of the row. */
+        double bubbleWidth(double width) {
+            double inside = Math.max(0, width - snappedLeftInset() - snappedRightInset());
+            double share = Math.floor(inside * BUBBLE_SHARE);
+            double wanted = Math.min(bubble.prefWidth(-1), share);
+            return Math.max(wanted, Math.min(bubble.minWidth(-1), inside));
+        }
+
+        @Override
+        protected double computePrefWidth(double height) {
+            return snappedLeftInset() + bubble.prefWidth(-1) + snappedRightInset();
+        }
+
+        @Override
+        protected double computeMinWidth(double height) {
+            return snappedLeftInset() + snappedRightInset();
+        }
+
+        @Override
+        protected double computePrefHeight(double width) {
+            double w = width < 0 ? bubble.prefWidth(-1) : bubbleWidth(width);
+            return snappedTopInset() + bubble.prefHeight(w) + snappedBottomInset();
+        }
+
+        @Override
+        protected double computeMinHeight(double width) {
+            return computePrefHeight(width);
+        }
+
+        @Override
+        protected void layoutChildren() {
+            double w = bubbleWidth(getWidth());
+            double h = bubble.prefHeight(w);
+            double x = getWidth() - snappedRightInset() - w;
+            bubble.resizeRelocate(snapPositionX(x), snappedTopInset(), snapSizeX(w), snapSizeY(h));
+        }
+    }
+
+    private static final javafx.css.PseudoClass FAILED = javafx.css.PseudoClass.getPseudoClass("failed");
+    private static final javafx.css.PseudoClass OPEN = javafx.css.PseudoClass.getPseudoClass("open");
+
+    /**
+     * A turn's work as one line (P2, docs/ade-transcript.md, "Turns"), under the turn's prompt: once the turn ended,
+     * "Worked 41 s · read 3 files · ran {@code mvn test} · edited 1 file", which opens to its tool calls, thoughts and
+     * subagents ({@link #members}, each in its place in the transcript) on a click, Enter or Space. While the turn works
+     * the line shows only while it is open ("Working · 3 steps"): the transcript's ticker says what it does now. A
+     * finished turn's work is folded (D1), unless Settings' "Always expand the agent's work" is on, the user opened
+     * it, or a call of it failed: then it stays open, with the failed card open in it, and its line has ✗.
+     */
+    static final class Work extends AdeTranscriptEntry {
+        /** Its steps and thoughts, in order: tool calls, subagent cards, tool lines and thoughts. */
+        final List<AdeTranscriptEntry> members = new ArrayList<>();
+
+        /** Its turn still works. */
+        boolean running = true;
+
+        /** Its members show. */
+        boolean open;
+
+        /** The user opened or folded it: the turn's end and the setting leave it as it is. */
+        boolean chosen;
+
+        /** It was dropped from the start of a long transcript: its members show as if it were open. */
+        boolean dropped;
+
+        /** How long its turn worked, in milliseconds; -1 while it works or when that is not known. */
+        long millis = -1;
+
+        @Override
+        int chars() {
+            return 0;
+        }
+
+        /** What its calls did, counted by kind. */
+        AdeWorkSummary.Counts counts() {
+            AdeWorkSummary.Counts c = new AdeWorkSummary.Counts();
+            for (AdeTranscriptEntry m : members) {
+                switch (m) {
+                    case Tool t -> c.call(t.state);
+                    case Run r -> c.subagent();
+                    case Line l -> c.line();
+                    default -> {}
+                }
+            }
+            return c;
+        }
+
+        /** How many steps it holds: its calls, subagents and tool lines (its thoughts are no steps). */
+        int steps() {
+            int n = 0;
+            for (AdeTranscriptEntry m : members) {
+                if (!(m instanceof Thought)) {
+                    n++;
+                }
+            }
+            return n;
+        }
+
+        /** Whether a call of it failed. */
+        boolean failed() {
+            for (AdeTranscriptEntry m : members) {
+                if (m instanceof Tool t && t.state != null && "failed".equals(t.state.status())) {
+                    return true;
+                }
+            }
+            return false;
+        }
+
+        /** The first of its calls that failed, or null. */
+        @Nullable
+        Tool firstFailed() {
+            for (AdeTranscriptEntry m : members) {
+                if (m instanceof Tool t && t.state != null && "failed".equals(t.state.status())) {
+                    return t;
+                }
+            }
+            return null;
+        }
+
+        /** Its line's words, in pieces (a command as code). */
+        List<AdeWorkSummary.Part> parts() {
+            if (running) {
+                return List.of(AdeWorkSummary.Part.plain(tr("ade.work.working", tr("ade.work.stepCount", steps()))));
+            }
+            return AdeWorkSummary.summary(counts(), millis);
+        }
+
+        /** Its line, as text. */
+        String text() {
+            return AdeWorkSummary.text(parts());
+        }
+
+        @Override
+        String copyText() {
+            return text();
+        }
+
+        @Override
+        Node build(AdeTranscript transcript) {
+            PressableBox line = new PressableBox(() -> transcript.toggleWork(this));
+            line.getStyleClass().add("ade-work");
+            line.setAlignment(Pos.CENTER_LEFT);
+            line.setMinWidth(0);
+            UiZoom.spacing(line, 6);
+            Label chevron = new Label();
+            chevron.getStyleClass().addAll("agent-tool-chevron", "ade-work-chevron");
+            chevron.setMinWidth(javafx.scene.layout.Region.USE_PREF_SIZE);
+            Label glyph = new Label("✗");
+            glyph.getStyleClass().add("ade-work-glyph");
+            glyph.setMinWidth(javafx.scene.layout.Region.USE_PREF_SIZE);
+            TextFlow words = new TextFlow();
+            words.getStyleClass().add("ade-work-text");
+            words.setMinWidth(0);
+            javafx.scene.layout.HBox.setHgrow(words, javafx.scene.layout.Priority.SOMETIMES);
+            javafx.scene.layout.Region rule = new javafx.scene.layout.Region();
+            rule.getStyleClass().add("ade-work-rule");
+            rule.setMinWidth(0);
+            rule.setPrefWidth(0); // it takes what the words leave, never their room
+            javafx.scene.layout.HBox.setHgrow(rule, javafx.scene.layout.Priority.ALWAYS);
+            line.getChildren().addAll(chevron, glyph, words, rule);
+            fill(line);
+            return line;
+        }
+
+        /** Its line follows its state, in place when built. */
+        void refresh() {
+            if (node instanceof PressableBox line) {
+                fill(line);
+            }
+        }
+
+        private void fill(PressableBox line) {
+            if (!(line.getChildren().get(0) instanceof Label chevron)
+                    || !(line.getChildren().get(1) instanceof Label glyph)
+                    || !(line.getChildren().get(2) instanceof TextFlow words)) {
+                return;
+            }
+            chevron.setText(open ? "▾" : "▸");
+            boolean failed = !running && failed();
+            glyph.setVisible(failed);
+            glyph.setManaged(failed);
+            line.pseudoClassStateChanged(FAILED, failed);
+            line.pseudoClassStateChanged(OPEN, open);
+            List<Node> runs = new ArrayList<>();
+            List<AdeWorkSummary.Part> parts = parts();
+            for (int i = 0; i < parts.size(); i++) {
+                AdeWorkSummary.Part p = parts.get(i);
+                if (i > 0 && !p.glued()) {
+                    Text dot = new Text(" · ");
+                    dot.getStyleClass().add("ade-work-words");
+                    runs.add(dot);
+                }
+                Text t = new Text(p.text());
+                t.getStyleClass().add(p.code() ? "ade-work-code" : "ade-work-words");
+                runs.add(t);
+            }
+            words.getChildren().setAll(runs);
+            String text = text();
+            line.setAccessibleText(failed ? tr("ade.work.failedAccessible", text) : text);
+            line.setAccessibleHelp(tr(open ? "ade.work.help.open" : "ade.work.help.folded"));
+        }
+    }
+
+    /**
+     * The one footer of a turn (P2, docs/ade-transcript.md, "Turns"): the files it changed as chips ("Foo.java +3 −1";
+     * a chip shows that file's change from this turn in the Diff pane), Review and Undo when it changed files, how long
+     * it worked, and Copy, which copies its answer. The latest turn's footer also holds the recap ({@link
+     * AdeTurnCards#recapBox()}): what is left of its plan, how a plan was answered, the agent's question and buttons.
+     * It replaced the "N files changed" line and the wrap-up card, which said the same twice.
+     */
+    static final class Footer extends AdeTranscriptEntry {
+        /** The turn's number, as its prompt names it (0: not known). */
+        final int turn;
+
+        /** The files the turn changed, once said; null for none. */
+        @Nullable
+        Summary summary;
+
+        /** The turn's replies: Copy copies them, as they read when pressed. */
+        final List<Reply> replies;
+
+        /** How long the turn worked, in milliseconds; -1 when not known. */
+        long millis;
+
+        /** It is the latest turn's: it holds the recap. */
+        boolean latest;
+
+        /** "+N more" was pressed: every chip shows. */
+        boolean allFiles;
+
+        Footer(int turn, List<Reply> replies, long millis) {
+            this.turn = turn;
+            this.replies = List.copyOf(replies);
+            this.millis = millis;
+        }
+
+        @Override
+        int chars() {
+            return 0;
+        }
+
+        /** The latest turn's holds the recap, which is never let go. */
+        @Override
+        boolean live() {
+            return latest;
+        }
+
+        /** The turn's answer: its replies' Markdown, a blank line between them; "" for none. */
+        String answer() {
+            StringBuilder sb = new StringBuilder();
+            for (Reply r : replies) {
+                String md = r.markdown().strip();
+                if (md.isEmpty()) {
+                    continue;
+                }
+                if (!sb.isEmpty()) {
+                    sb.append("\n\n");
+                }
+                sb.append(md);
+            }
+            return sb.toString();
+        }
+
+        /** The files on its chips: the summary's, once counted. */
+        List<TranscriptEvent.FileChange> files() {
+            Summary s = summary;
+            List<TranscriptEvent.FileChange> f = s == null ? null : s.files;
+            return f == null ? List.of() : f;
+        }
+
+        @Override
+        Node build(AdeTranscript transcript) {
+            VBox box = UiZoom.spacing(new VBox(), 4);
+            box.getStyleClass().add("ade-turn-footer");
+            box.setAccessibleRole(AccessibleRole.PARENT);
+            box.setAccessibleText(tr("ade.footer.name"));
+            fill(box, transcript);
+            return box;
+        }
+
+        /** It follows its turn's files and whether it holds the recap, in place when built. */
+        void refresh(AdeTranscript transcript) {
+            if (node instanceof VBox box) {
+                fill(box, transcript);
+            }
+        }
+
+        private void fill(VBox box, AdeTranscript transcript) {
+            List<Node> kids = new ArrayList<>(2);
+            if (latest) {
+                kids.add(transcript.turnCards().recapBox());
+            }
+            FlowPane row = new FlowPane();
+            row.getStyleClass().add("ade-footer-row");
+            row.setHgap(UiZoom.px(6));
+            row.setVgap(UiZoom.px(4));
+            row.setAlignment(Pos.CENTER_LEFT);
+            javafx.collections.ObservableList<Node> items = row.getChildren();
+            Summary s = summary;
+            List<TranscriptEvent.FileChange> files = files();
+            if (s != null && files.isEmpty() && s.fileCount > 0) {
+                Label count = new Label(tr("agent.summary.files", s.fileCount)); // until each file is counted
+                count.getStyleClass().add("ade-footer-meta");
+                items.add(count);
+            }
+            List<TranscriptEvent.FileChange> head = allFiles ? files : ListCap.head(files, AgentTurnSummary.LINKS);
+            for (TranscriptEvent.FileChange c : head) {
+                items.add(chip(c, transcript));
+            }
+            int more = files.size() - head.size();
+            if (more > 0) {
+                Button rest = new Button(tr("agent.summary.moreFiles", more));
+                rest.getStyleClass().addAll("small", "flat", "ade-file-chip", "ade-file-chip-more");
+                rest.setOnAction(e -> {
+                    allFiles = true;
+                    refresh(transcript);
+                });
+                items.add(rest);
+            }
+            if (s != null && s.acts()) {
+                Button review = new Button(tr("agent.summary.review"));
+                review.getStyleClass().addAll("small", "ade-footer-action", "ade-footer-review");
+                review.setMinWidth(javafx.scene.layout.Region.USE_PREF_SIZE);
+                review.setOnAction(e -> s.actions.review().run());
+                Button undo = new Button(tr("agent.summary.undo"));
+                undo.getStyleClass().addAll("small", "ade-footer-action", "ade-footer-undo");
+                undo.setMinWidth(javafx.scene.layout.Region.USE_PREF_SIZE);
+                undo.setOnAction(e -> s.actions.undo().run());
+                com.editora.editor.ControlNames.tip(undo, tr("ade.footer.undo.tip"));
+                items.addAll(review, undo);
+            }
+            if (millis >= 0) {
+                Label took = new Label(AdeWorkSummary.elapsed(millis));
+                took.getStyleClass().add("ade-footer-meta");
+                took.setAccessibleText(tr("ade.footer.took", took.getText()));
+                items.add(took);
+            }
+            String answer = answer();
+            Button copy = ChatMessageBar.action(Icons.copy(), tr("ade.footer.copy"), () -> RowMenus.copy(answer()));
+            copy.getStyleClass().addAll("flat", "small", "ade-footer-copy");
+            copy.setDisable(answer.isEmpty());
+            items.add(copy);
+            kids.add(row);
+            box.getChildren().setAll(kids);
+        }
+
+        /** One changed file as a chip: its name and lines added and removed; pressed, its change from this turn. */
+        private Button chip(TranscriptEvent.FileChange c, AdeTranscript transcript) {
+            Path file = c.file();
+            String name = file.getFileName() == null
+                    ? file.toString()
+                    : file.getFileName().toString();
+            Button chip = new Button(name);
+            chip.getStyleClass().addAll("small", "flat", "ade-file-chip");
+            HBox counts = UiZoom.spacing(new HBox(), 4);
+            counts.setAlignment(Pos.CENTER_LEFT);
+            if (c.created()) {
+                Label created = new Label(tr("agent.diff.new"));
+                created.getStyleClass().add("agent-diff-file-added");
+                counts.getChildren().add(created);
+            }
+            counts.getChildren().addAll(AgentDiffView.counts(c.added(), c.removed()));
+            if (!counts.getChildren().isEmpty()) {
+                chip.setGraphic(counts);
+                chip.setContentDisplay(javafx.scene.control.ContentDisplay.RIGHT);
+            }
+            chip.setMinWidth(javafx.scene.layout.Region.USE_PREF_SIZE);
+            String spoken = tr("ade.footer.chip.accessible", name, c.added(), c.removed());
+            chip.setAccessibleText(spoken);
+            Summary s = summary;
+            boolean diff = s != null && s.acts();
+            chip.setAccessibleHelp(tr(diff ? "ade.footer.chip.help" : "agent.openFileTooltip"));
+            com.editora.editor.LazyTooltip.install(
+                    chip, () -> file + "\n" + tr(diff ? "ade.footer.chip.help" : "agent.openFileTooltip"));
+            chip.setOnAction(e -> transcript.showTurnFile(this, file));
+            return chip;
         }
     }
 }

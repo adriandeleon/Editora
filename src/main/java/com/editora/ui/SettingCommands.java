@@ -686,6 +686,7 @@ final class SettingCommands {
                         Settings::setAdeNotifyFailed),
                 flag("settings.adeAutoAdvance", Settings::isAdeAutoAdvance, Settings::setAdeAutoAdvance),
                 flag("settings.adeKeepAwake", Settings::isAdeKeepAwake, Settings::setAdeKeepAwake),
+                flag("settings.adeAlwaysExpandWork", Settings::isAdeAlwaysExpandWork, Settings::setAdeAlwaysExpandWork),
                 number(
                         key("settings.adeAutofixPerHour"),
                         Settings::getAdeAutofixPerHour,

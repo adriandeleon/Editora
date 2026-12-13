@@ -101,10 +101,10 @@ class AdeTranscriptCostFxTest {
             print("nodes_built_at_attach", built);
             print("scene_nodes", nodes);
             assertEquals(
-                    TranscriptModel.MAX_ENTRIES + 1,
+                    TranscriptModel.MAX_ENTRIES,
                     entries,
-                    "four entries a turn (the call's two updates are one) and the last turn's wrap-up card, within the"
-                            + " bound, under the line that says earlier turns are not shown (C11)");
+                    "four entries a turn (the call's two updates are one), within the bound, under the line that says"
+                            + " earlier turns are not shown (C11); each turn's work line and footer are the view's own");
             assertTrue(FxTestSupport.callOnFx(view::atEnd), "a late view opens at the end of the chat");
             assertTrue(built > 0 && built <= NODES_BUILT_AT_ATTACH, "nodes built to show the end: " + built);
             assertTrue(nodes <= SCENE_NODES, "scene nodes: " + nodes);
@@ -170,6 +170,7 @@ class AdeTranscriptCostFxTest {
         Stage[] stage = new Stage[1];
         AdeTranscript view = FxTestSupport.callOnFx(() -> {
             AdeTranscript t = new AdeTranscript(model, location -> {});
+            t.setAlwaysExpandWork(true); // the turn's work open: its subagent card shows (P2)
             stage[0] = new Stage();
             stage[0].setScene(new Scene(new StackPane(t), 900, 700));
             stage[0].show();

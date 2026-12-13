@@ -1690,6 +1690,13 @@ final class AdeSessions implements AdeWindow.Content, AdeChatOwner.Events {
         transcript.setSideNoteActions(sideNoteActions());
         transcript.setProposalActions(proposals.actionsFor(chat.id)); // Start and Dismiss on a proposal (G7)
         transcript.setView(record.extras().transcriptView()); // as the session was last shown (G9)
+        transcript.setAlwaysExpandWork(shared.getSettings().isAdeAlwaysExpandWork()); // before attach: no refilter
+        transcript.setOnSelectChange(
+                file -> { // a footer's file chip, after its Review (P2)
+                    if (chat.id.equals(sides.focused.shownId)) {
+                        panes.selectFile(file);
+                    }
+                });
         transcript.setOnRewind(turn -> chatActions.rewind(chat, turn));
         transcript.setRewindable(
                 turn -> { // ↶ only for turns the rewind book knows (ADE UI/UX review, C7)
@@ -1784,6 +1791,7 @@ final class AdeSessions implements AdeWindow.Content, AdeChatOwner.Events {
         AdePastChat past =
                 logs.closedView(record, () -> open(record(record.id()).orElse(record)), view -> {
                     view.setView(record.extras().transcriptView());
+                    view.setAlwaysExpandWork(shared.getSettings().isAdeAlwaysExpandWork()); // P2
                     view.setProposalActions(proposals.actionsFor(record.id()));
                 });
         VBox.setVgrow(past, Priority.ALWAYS);
@@ -1922,6 +1930,14 @@ final class AdeSessions implements AdeWindow.Content, AdeChatOwner.Events {
                 AgentSession s = chat.session;
                 if (s != null) {
                     holdAwake(s); // keep-awake turned on or off while a turn runs (W4)
+                }
+            }
+        }
+        if (!disposed()) {
+            boolean expand = shared.getSettings().isAdeAlwaysExpandWork();
+            for (AdeTranscript view : java.util.Arrays.asList(sides.focused.view, sides.parked.view)) {
+                if (view != null) {
+                    view.setAlwaysExpandWork(expand); // "Always expand the agent's work" turned on or off (P2)
                 }
             }
         }

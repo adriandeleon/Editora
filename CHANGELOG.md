@@ -85,6 +85,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
     between them. The transcript keeps one line where it was asked ("✓ Allowed `mvn test` once · 14:02"). The chords
     and the sidebar's Needs you work as before, and the IDE's AI Agent panel keeps its cards
     ([docs/ade-ui-design.md](docs/ade-ui-design.md#decision-dock)).
+  - **Turns, not logs (redesign P2).** Each turn of a session reads as four parts in a column about a page wide: the
+    prompt as a bubble on the right; what the agent did as one line ("Worked 41 s · read 3 files · ran `mvn test` ·
+    edited 1 file") that opens to its tool calls, thoughts and subagents; the answer; and one footer with a chip per
+    changed file (+N −M; a click shows that file's change from that turn in the Diff pane), **Review**, **Undo**, how
+    long it took and Copy. While a turn runs, the line under the transcript says what the agent is doing now ("Editing
+    README.md · 0:07 · 3 steps"). A turn whose step failed keeps its steps open, with ✗ on its line. The footer
+    replaces the "N files changed" line and the wrap-up card. **Settings → AI → ADE → Always expand the agent's work**
+    (off) shows every turn's steps open. The IDE's AI Agent panel is unchanged
+    ([docs/ade-transcript.md](docs/ade-transcript.md#turns)).
   - **A side pane that earns its space (redesign P7).** The side pane starts closed, so the transcript has the width,
     and nothing the agent does opens it: a file change, a command or a test run only changes a badge on the rail of
     pane buttons (Diff: files to review; Problems: a count, amber or red; Run: a dot while something runs; PR: a dot
