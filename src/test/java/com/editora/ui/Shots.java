@@ -77,8 +77,14 @@ public final class Shots {
     private Stage stage;
     private MainController ctl;
     private Window keyWindow;
+
+    /** Windows left out of every picture and key: the IDE window once {@code ade} has turned to the ADE window. */
+    private final java.util.Set<Window> offShot = new java.util.HashSet<>();
+
     private final double scale = FxTestSupport.SHOT_SCALE;
     private final Map<String, String> seed = new LinkedHashMap<>();
+    /** The ADE's fake forge, once {@code adefakepr} put it in. */
+    private final FakePrHost prHost = new FakePrHost();
 
     /** A picture written: its file, its size in pixels and the size of the scene (or window) it shows. */
     record Written(Path file, int width, int height, double sceneWidth, double sceneHeight) {}
@@ -387,6 +393,16 @@ public final class Shots {
                                         () -> Application.setUserAgentStylesheet(Themes.stylesheetFor(th)));
                                 settle(800);
                             }
+                            if (seed.containsKey("uiZoom")) { // App.start's UiZoom.init, which the fixture skips
+                                int zoom = Integer.parseInt(seed.get("uiZoom").trim());
+                                String th = seed.getOrDefault("theme", "\"Editora Light\"")
+                                        .replace("\"", "");
+                                FxTestSupport.runOnFx(() -> {
+                                    Themes.userAgentStylesheetFor(th); // the theme the zoomed sheet is made from
+                                    Themes.applyUiZoom(zoom);
+                                });
+                                settle(800);
+                            }
                         }
                         case "project" -> {
                             int before = FxTestSupport.callOnFx(
@@ -449,6 +465,234 @@ public final class Shots {
                                             + c.proposeEdit(
                                                     q[0], nl.apply(q[1]), nl.apply(q[2]), false, false, q[3], q[4])));
                             settle(1500);
+                        }
+                        case "fakeagent" -> { // fakeagent <fixture>: agent chats talk to the test agent, which plays
+                            // the fixture's turns (FakeAcpAgent's replay); before start
+                            String command = com.editora.agent.FakeAcpAgent.commandLine("replay", arg);
+                            seed.put("aiEnabled", "true");
+                            seed.put("agentSupport", "true");
+                            seed.put(
+                                    "agentCommand",
+                                    "\"" + command.replace("\\", "\\\\").replace("\"", "\\\"") + "\"");
+                        }
+                        case "ade" -> { // ade <folder>: opens the ADE window on the folder; later commands drive it
+                            Path folder = Path.of(arg);
+                            FxTestSupport.runOnFx(() -> fx.windowManager.openAde(folder));
+                            FxTestSupport.awaitFxCondition(
+                                    () -> {
+                                        com.editora.ade.AdeController a = fx.ade();
+                                        return a != null
+                                                && a.isBuilt()
+                                                && a.content() instanceof AdeSessions s
+                                                && s.catalog() != null;
+                                    },
+                                    "the ADE window and its session list",
+                                    Duration.ofSeconds(60));
+                            int fw = w, fh = h;
+                            FxTestSupport.runOnFx(() -> {
+                                Stage ade = fx.ade().stage();
+                                offShot.add(stage); // the IDE window stays open (the ADE needs one) but out of view
+                                stage = ade;
+                                stage.setX(0);
+                                stage.setY(0);
+                                stage.setWidth(fw);
+                                stage.setHeight(fh);
+                                stage.requestFocus();
+                            });
+                            settle(1500);
+                        }
+                        case "aderun" -> { // aderun <command>: runs an ADE window command (not waited for: a dialog)
+                            CountDownLatch started = new CountDownLatch(1);
+                            Platform.runLater(() -> {
+                                started.countDown();
+                                if (!fx.ade().registry().run(arg)) {
+                                    System.out.println("  !! command not run: " + arg);
+                                }
+                            });
+                            if (!started.await(30, TimeUnit.SECONDS)) {
+                                throw new IllegalStateException("the FX thread did not take the command");
+                            }
+                            settle(900);
+                        }
+                        case "adestart" -> { // adestart <folder>|<worktree yes|no>|<branch>|<prompt>: a new ADE chat,
+                            // as the New session dialog starts it
+                            String[] q = arg.split("\\|", 4);
+                            FxTestSupport.runOnFx(() -> {
+                                var agent = com.editora.agent.AcpAgentRegistry.from(
+                                        fx.shared.getSettings().getAgentClient());
+                                adeSessions()
+                                        .start(new AdeNewSessionDialog.Request(
+                                                Path.of(q[0]), agent, q[3], q[1].equals("yes"), q[2], ""));
+                            });
+                            settle(600);
+                        }
+                        case "adewait" -> { // adewait <STATUS> <title regex>: until that chat has that status (120 s)
+                            String[] q = arg.split("\\s+", 2);
+                            var status = com.editora.session.SessionRecord.Status.valueOf(q[0]);
+                            Pattern rx = Pattern.compile(q[1]);
+                            FxTestSupport.awaitFxCondition(
+                                    () -> adeRecord(rx) != null && adeRecord(rx).status() == status,
+                                    "a chat " + q[1] + " " + status,
+                                    Duration.ofSeconds(120));
+                            settle(300);
+                        }
+                        case "adeopen" -> { // adeopen <title regex>: shows that chat, as a click in the sidebar does
+                            Pattern rx = Pattern.compile(arg);
+                            FxTestSupport.runOnFx(() -> {
+                                var r = adeRecord(rx);
+                                if (r == null) {
+                                    System.out.println("  !! no chat: " + arg);
+                                } else {
+                                    adeSessions().open(r);
+                                }
+                            });
+                            settle(900);
+                        }
+                        case "adefakepr" -> { // adefakepr: the ADE's forge is a fake one (FakePrHost); before ade
+                            AdeSessions.prHostForTest = win -> prHost;
+                        }
+                        case "adepr" -> { // adepr <OPEN|MERGED|CLOSED|DRAFT> <number> <pass|fail|pending|-> <title
+                            // regex>: the fake forge answers that pull request; the chat is shown, so the window's
+                            // watch reads it, as it does for a chat the user opens
+                            String[] q = arg.split("\\s+", 4);
+                            int number = Integer.parseInt(q[1]);
+                            var runs = q[2].equals("-")
+                                    ? new com.editora.github.ChecksParser.CheckRun[0]
+                                    : new com.editora.github.ChecksParser.CheckRun[] {FakePrHost.check("build", q[2])};
+                            AdePr.Status status =
+                                    FakePrHost.withState(number, q[0].equals("DRAFT") ? "OPEN" : q[0], runs);
+                            if (q[0].equals("DRAFT")) {
+                                var p = java.util.Objects.requireNonNull(status.pr());
+                                status = new AdePr.Status(
+                                        new com.editora.github.PrViewParser.PrDetail(
+                                                p.number(),
+                                                p.title(),
+                                                p.body(),
+                                                p.authorLogin(),
+                                                p.baseRefName(),
+                                                p.headRefName(),
+                                                "OPEN",
+                                                p.url(),
+                                                0,
+                                                0,
+                                                p.headRefOid(),
+                                                true),
+                                        status.runs(),
+                                        status.threads(),
+                                        "");
+                            }
+                            prHost.status = status;
+                            Pattern rx = Pattern.compile(q[3]);
+                            FxTestSupport.runOnFx(() -> {
+                                var r = java.util.Objects.requireNonNull(adeRecord(rx), q[3]);
+                                adeSessions().update(r.id(), x -> x.withPullRequest(number, "github"));
+                                adeSessions().open(r);
+                            });
+                            FxTestSupport.awaitFxCondition(
+                                    () -> {
+                                        var r = adeRecord(rx);
+                                        AdeRowMarks.Pr p = r == null
+                                                ? null
+                                                : adeSessions().list().prOf(r);
+                                        return p != null && p.state().name().equals(q[0]);
+                                    },
+                                    "the row of " + q[3] + " shows " + q[0],
+                                    Duration.ofSeconds(60));
+                            settle(300);
+                        }
+                        case "adeprnumber" -> { // adeprnumber <number> <title regex>: the record names that pull
+                            // request, which no watch of this window has read
+                            String[] q = arg.split("\\s+", 2);
+                            int number = Integer.parseInt(q[0]);
+                            Pattern rx = Pattern.compile(q[1]);
+                            FxTestSupport.runOnFx(() -> {
+                                var r = java.util.Objects.requireNonNull(adeRecord(rx), q[1]);
+                                adeSessions().update(r.id(), x -> x.withPullRequest(number, "github"));
+                            });
+                            FxTestSupport.awaitFxCondition(
+                                    () -> adeRecord(rx) != null && adeRecord(rx).prNumber() == number,
+                                    "the record of " + q[1] + " names #" + number,
+                                    Duration.ofSeconds(30));
+                            settle(300);
+                        }
+                        case "adeunarchive" -> { // adeunarchive <title regex>: Undo of an archive (on merge too)
+                            Pattern rx = Pattern.compile(arg);
+                            FxTestSupport.awaitFxCondition(
+                                    () -> adeRecord(rx) != null && adeRecord(rx).archived(),
+                                    "the chat " + arg + " archived",
+                                    Duration.ofSeconds(30));
+                            FxTestSupport.runOnFx(() -> adeSessions().archive(adeRecord(rx), false));
+                            FxTestSupport.awaitFxCondition(
+                                    () -> adeRecord(rx) != null
+                                            && !adeRecord(rx).archived(),
+                                    "the chat " + arg + " back",
+                                    Duration.ofSeconds(30));
+                            settle(300);
+                        }
+                        case "adeready" -> { // adeready <title regex>: the sidebar shows the chat ready to merge, as
+                            // AdeReadyToMerge says when its branch has commits its base lacks
+                            Pattern rx = Pattern.compile(arg);
+                            FxTestSupport.runOnFx(() -> adeSessions()
+                                    .list()
+                                    .setReadyToMerge(java.util.Set.of(java.util.Objects.requireNonNull(adeRecord(rx))
+                                            .id())));
+                            settle(300);
+                        }
+                        case "adestatus" -> { // adestatus <STATUS> <read|unread> <title regex>: the chat's record
+                            // says so, as a turn would leave it
+                            String[] q = arg.split("\\s+", 3);
+                            var status = com.editora.session.SessionRecord.Status.valueOf(q[0]);
+                            boolean unread = q[1].equals("unread");
+                            Pattern rx = Pattern.compile(q[2]);
+                            FxTestSupport.runOnFx(() -> {
+                                var r = java.util.Objects.requireNonNull(adeRecord(rx), q[2]);
+                                adeSessions()
+                                        .update(
+                                                r.id(),
+                                                x -> x.withStatus(status).withUnread(unread));
+                            });
+                            FxTestSupport.awaitFxCondition(
+                                    () -> adeRecord(rx) != null
+                                            && adeRecord(rx).status() == status
+                                            && adeRecord(rx).unread() == unread,
+                                    "a chat " + q[2] + " " + status,
+                                    Duration.ofSeconds(30));
+                            settle(300);
+                        }
+                        case "ademotion" -> { // ademotion pulse <phase 0-1> | flash <ms>: the window's motion clock
+                            // (P11) held still for the picture: at that point of the pulse's beat (0.5 is its
+                            // dimmest), or that long after the newest row's flash began
+                            String[] q = arg.split("\\s+", 2);
+                            double v = Double.parseDouble(q[1]);
+                            FxTestSupport.runOnFx(() -> {
+                                AdeMotion.Clock clock = adeSessions().motion();
+                                long now = clock.now();
+                                long at;
+                                if (q[0].equals("pulse")) {
+                                    at = now
+                                            - Math.floorMod(now, AdeMotion.PULSE_MILLIS)
+                                            + Math.round(v * AdeMotion.PULSE_MILLIS);
+                                } else {
+                                    long began = adeSessions().list().flashes().newest();
+                                    if (began < 0) {
+                                        System.out.println("  !! no row flashes");
+                                    }
+                                    at = (began < 0 ? now : began) + Math.round(v);
+                                }
+                                clock.freezeForShot(at);
+                            });
+                            settle(200);
+                        }
+                        case "adepane" -> { // adepane <pane>: shows that side pane, focused (diff, plan, tasks, …)
+                            FxTestSupport.runOnFx(() -> {
+                                var a = fx.ade();
+                                String command = AdeWindow.paneCommand(arg);
+                                if (arg.equals(a.paneShown())) {
+                                    a.registry().run(command); // hidden, then shown again: showing takes the focus
+                                }
+                                a.registry().run(command);
+                            });
+                            settle(900);
                         }
                         case "wait" -> settle(Integer.parseInt(arg));
                         case "waitfor" -> { // waitfor <css>: until a visible node matches in any showing window (60 s)
@@ -678,8 +922,8 @@ public final class Shots {
                             });
                             settle(300);
                         }
-                        case "retext" -> { // retext <regex> <replacement…>: rewrite matching Labeled text in every
-                            // window
+                        case "retext" -> { // retext <regex> <replacement…>: rewrite matching Labeled text, field text
+                            // and TextFlow runs in every window
                             String rx = arg.split(" => ", 2)[0];
                             String rep = arg.contains(" => ") ? arg.split(" => ", 2)[1] : "";
                             FxTestSupport.runOnFx(() -> {
@@ -693,6 +937,14 @@ public final class Shots {
                                                         .find())
                                             l.setText(l.getText().replaceAll(rx, rep));
                                         if (n instanceof TextInputControl t
+                                                && t.getText() != null
+                                                && Pattern.compile(rx)
+                                                        .matcher(t.getText())
+                                                        .find())
+                                            t.setText(t.getText().replaceAll(rx, rep));
+                                        // A run of a TextFlow (the ADE's work line): words not in a Labeled.
+                                        if (n instanceof javafx.scene.text.Text t
+                                                && t.getParent() instanceof javafx.scene.text.TextFlow
                                                 && t.getText() != null
                                                 && Pattern.compile(rx)
                                                         .matcher(t.getText())
@@ -730,13 +982,14 @@ public final class Shots {
                             });
                             settle(800);
                         }
-                        case "fieldtext" -> { // fieldtext <prompt prefix>|<text>: set a text field's text in any window
+                        case "fieldtext" -> { // fieldtext <prompt prefix>|<text>: set a text field's (or area's)
+                            // text in any window
                             String[] pt = arg.split("\\|", 2);
                             FxTestSupport.runOnFx(() -> {
                                 for (Window win : Window.getWindows()) {
                                     if (!win.isShowing() || win.getScene() == null) continue;
-                                    for (Node n : win.getScene().getRoot().lookupAll(".text-field")) {
-                                        if (n instanceof TextField tf
+                                    for (Node n : win.getScene().getRoot().lookupAll(".text-input")) {
+                                        if (n instanceof TextInputControl tf
                                                 && tf.getPromptText() != null
                                                 && tf.getPromptText().startsWith(pt[0])) {
                                             tf.setText(pt[1]);
@@ -960,9 +1213,29 @@ public final class Shots {
     private Window topExtra() {
         Window top = null;
         for (Window win : Window.getWindows()) {
-            if (win != stage && win.isShowing() && win instanceof Stage && win.getScene() != null) top = win;
+            if (win != stage
+                    && !offShot.contains(win)
+                    && win.isShowing()
+                    && win instanceof Stage
+                    && win.getScene() != null) top = win;
         }
         return top;
+    }
+
+    /** The ADE window's sessions. FX thread. */
+    private AdeSessions adeSessions() {
+        return (AdeSessions) fx.ade().content();
+    }
+
+    /** The newest ADE chat whose title matches {@code rx}, or null. FX thread. */
+    private com.editora.session.@org.jspecify.annotations.Nullable SessionRecord adeRecord(Pattern rx) {
+        var catalog = adeSessions().catalog();
+        if (catalog == null) return null;
+        com.editora.session.SessionRecord found = null;
+        for (var r : catalog.list()) {
+            if (rx.matcher(r.title()).find() && (found == null || r.updatedAt() > found.updatedAt())) found = r;
+        }
+        return found;
     }
 
     private void fire(KeyEvent ev) throws Exception {
@@ -973,7 +1246,7 @@ public final class Shots {
         {
             Window target = stage;
             for (Window win : Window.getWindows()) {
-                if (win.isShowing() && win.isFocused() && win != stage) target = win;
+                if (win.isShowing() && win.isFocused() && win != stage && !offShot.contains(win)) target = win;
             }
             if (keyWindow != null && keyWindow.isShowing()) target = keyWindow;
             Scene sc = target.getScene();
@@ -1042,7 +1315,7 @@ public final class Shots {
             layers.add(new Object[] {snap(main), 0.0, 0.0});
             double ox = stage.getX() + main.getX(), oy = stage.getY() + main.getY();
             for (Window win : Window.getWindows()) {
-                if (win == stage || !win.isShowing() || win.getScene() == null) continue;
+                if (win == stage || offShot.contains(win) || !win.isShowing() || win.getScene() == null) continue;
                 Scene sc = win.getScene();
                 layers.add(new Object[] {snap(sc), win.getX() + sc.getX() - ox, win.getY() + sc.getY() - oy});
             }
@@ -1092,7 +1365,11 @@ public final class Shots {
         double[] size = new double[2];
         FxTestSupport.runOnFx(() -> {
             for (Window win : Window.getWindows()) {
-                if (win != stage && win.isShowing() && win instanceof Stage && win.getScene() != null) {
+                if (win != stage
+                        && !offShot.contains(win)
+                        && win.isShowing()
+                        && win instanceof Stage
+                        && win.getScene() != null) {
                     img[0] = snap(win.getScene());
                     size[0] = win.getScene().getWidth();
                     size[1] = win.getScene().getHeight();
@@ -1144,11 +1421,24 @@ public final class Shots {
                     if (n instanceof TextInputControl t && t.getText() != null) {
                         String to = alias.apply(t.getText());
                         if (!to.equals(t.getText())) {
-                            t.setText(to);
-                            changed[0]++;
+                            if (inComboBox(t)) {
+                                // A folder box checks what is typed (the ADE's New session says "Not a folder"):
+                                // only what it draws changes, never its text.
+                                for (Node d : t.lookupAll("Text")) {
+                                    if (d instanceof javafx.scene.text.Text shown && shown.getText() != null) {
+                                        shown.textProperty().unbind();
+                                        shown.setText(alias.apply(shown.getText()));
+                                    }
+                                }
+                            } else {
+                                t.setText(to);
+                                changed[0]++;
+                            }
                         }
                     }
-                    if (n instanceof javafx.scene.text.Text t && t.getText() != null) {
+                    if (n instanceof javafx.scene.text.Text t
+                            && t.getText() != null
+                            && !t.textProperty().isBound()) {
                         String to = alias.apply(t.getText());
                         if (!to.equals(t.getText())) {
                             t.setText(to);
@@ -1159,6 +1449,14 @@ public final class Shots {
             }
         });
         return changed[0];
+    }
+
+    /** Whether {@code n} is the editor of an editable ComboBox. */
+    private static boolean inComboBox(Node n) {
+        for (Node p = n.getParent(); p != null; p = p.getParent()) {
+            if (p instanceof ComboBox<?>) return true;
+        }
+        return false;
     }
 
     private ProjectMapView mapView() {

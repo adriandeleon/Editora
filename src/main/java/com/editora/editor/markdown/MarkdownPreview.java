@@ -471,14 +471,20 @@ public final class MarkdownPreview {
      * {@code shift} px from where the reader is so what is at the top stays there (a scroll pane keeps its
      * fraction, not its offset) — or to the held line after a render. Shifts add up until it runs, and it
      * starts from wherever the reader has scrolled meanwhile.
+     *
+     * <p>Where the reader was is kept in px, with whether that was the end: a pulse before this runs lays the pane
+     * out with the new height first, and the pane keeps its offset in px, not its fraction. Read as a fraction then,
+     * the reader looked scrolled away and short of the end, and a render's held line was kept instead of the end
+     * (MarkdownPreviewFxTest on macOS CI: 0.776).
      */
     private void reflow(double shift) {
         ScrollPane at = pane;
-        double v = at == null ? 0 : at.getVvalue();
-        if (v != reflowAtV) {
+        double y = scrollY();
+        if (!(Math.abs(y - reflowAtY) <= STILL_PX)) {
             reflowShift = 0; // measured at another place: what was owed there is not owed here
-            reflowAtV = v;
+            reflowAtEnd = at != null && at.getVvalue() >= at.getVmax();
         }
+        reflowAtY = y;
         reflowShift += shift;
         if (reflowQueued) {
             return;
@@ -490,13 +496,15 @@ public final class MarkdownPreview {
             if (p == null || p.getContent() != root) {
                 return;
             }
-            double from = scrollY(); // what the reader sees now, before the pane learns the new height
+            double from = scrollY(); // what the reader sees now, in px: the same before and after the pane's layout
+            // Scrolled elsewhere since (a key, a command, the scroll sync): the shift was for the place left.
+            boolean still = Math.abs(from - reflowAtY) <= STILL_PX;
             // At the end, the reader stays there: blocks in view measured taller would otherwise leave them just
             // short of it (a CI flake of goToEndStaysAtTheEndOnceTheBlocksThereAreMeasured: 0.99989).
-            boolean atEnd = p.getVvalue() >= p.getVmax() && !holdsJump();
-            // Scrolled elsewhere since (a key, a command, the scroll sync): the shift was for the place left.
-            double by = p.getVvalue() == reflowAtV ? reflowShift : 0;
+            boolean atEnd = (p.getVvalue() >= p.getVmax() || (still && reflowAtEnd)) && !holdsJump();
+            double by = still ? reflowShift : 0;
             reflowShift = 0;
+            reflowAtY = Double.NaN;
             column.requestLayout();
             p.layout();
             if (atEnd) {
@@ -510,8 +518,14 @@ public final class MarkdownPreview {
         });
     }
 
-    /** The scroll position the pending {@link #reflow}'s shift was measured at. */
-    private double reflowAtV = Double.NaN;
+    /** The scroll position, in px, the pending {@link #reflow}'s shift was measured at; NaN when none is pending. */
+    private double reflowAtY = Double.NaN;
+
+    /** Whether the reader was at the end at {@link #reflowAtY}. */
+    private boolean reflowAtEnd;
+
+    /** How far, in px, the place a reflow was measured at may seem to move and still be the same place: rounding. */
+    private static final double STILL_PX = 1.0;
 
     /** {@link #holdsAnchor} for a heading jumped to, which wins over staying at the end. */
     private boolean holdsJump() {
@@ -866,7 +880,7 @@ public final class MarkdownPreview {
         }
         p.setVvalue(end ? p.getVmax() : p.getVmin());
         reflowShift = 0;
-        reflowAtV = Double.NaN; // a reflow still queued starts from the end, not from where it was measured
+        reflowAtY = Double.NaN; // a reflow still queued starts from the end, not from where it was measured
     }
 
     /** Stops holding the last render's line in place: something else now decides where the document is. */

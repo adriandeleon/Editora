@@ -61,6 +61,10 @@ final class AgentToolCard extends VBox {
     private final VBox body = UiZoom.spacing(new VBox(), 4);
     private final FlowPane locationsPane = new FlowPane();
     private final Label outputLabel = new Label();
+    /** The output coloured ({@link #outputNode}), and the output it was made for; null until one is. */
+    private @Nullable Node colouredOutput;
+
+    private @Nullable String colouredFor;
 
     private String titleText = "";
     private @Nullable String kind;
@@ -70,6 +74,11 @@ final class AgentToolCard extends VBox {
     private String output = "";
     private List<DiffPreview> diffs = List.of();
     private AcpJson.@Nullable Problems problems;
+    /** The pictures it returned (a screenshot), shown as thumbnails under the head, open or not. */
+    private List<com.editora.agent.TranscriptImage> images = List.of();
+    /** The thumbnails of {@link #images}, or null for none. */
+    private @Nullable Node imageStrip;
+
     private boolean expanded;
     /** Every step is shown (Agent: Show Every Step): the body shows, whatever its own open state. */
     private boolean detail;
@@ -198,6 +207,10 @@ final class AgentToolCard extends VBox {
         if (call.problems() != null) {
             problems = call.problems();
         }
+        if (!call.images().isEmpty() && !call.images().equals(images)) {
+            images = call.images();
+            showImages();
+        }
         if (call.status() != null && !call.status().isEmpty() && !call.status().equals(status)) {
             status = call.status();
             if (finished(status) && elapsedNanos < 0) {
@@ -208,6 +221,26 @@ final class AgentToolCard extends VBox {
             }
         }
         refresh();
+    }
+
+    /**
+     * Shows {@link #images} as thumbnails under the head (docs/ade-transcript.md, "Images"): a screenshot is what the
+     * call is for, so it shows without opening the card. Named by the call's title.
+     */
+    private void showImages() {
+        if (imageStrip != null) {
+            getChildren().remove(imageStrip);
+        }
+        imageStrip = AgentImages.strip(images, titleText.isEmpty() ? tr("agent.tool.untitled") : firstLine(titleText));
+        if (imageStrip != null) {
+            getChildren().add(1, imageStrip);
+        }
+    }
+
+    /** The thumbnails it shows, or null for none (tests). */
+    @Nullable
+    Node imageStrip() {
+        return imageStrip;
     }
 
     /** Marks a call the agent never finished (the turn ended or was stopped) as stopped, not running forever. */
@@ -334,12 +367,46 @@ final class AgentToolCard extends VBox {
         // failed.
         boolean outputShown = !output.isEmpty() && (diffs.isEmpty() || "failed".equals(status));
         if (outputShown) {
-            body.getChildren().add(outputLabel);
+            body.getChildren().add(outputNode());
         } else if (output.isEmpty() && locations.isEmpty() && diffs.isEmpty()) {
             Label none = new Label(tr("agent.tool.noOutput"));
             none.getStyleClass().add("agent-tool-none");
             body.getChildren().add(none);
         }
+    }
+
+    /**
+     * What the body shows for the output: coloured when it plainly is JSON, XML or HTML, or one fenced block with a
+     * language ({@link CodeSnippets#guess}), else the plain label. Coloured off the FX thread: the label shows until
+     * the colours come, then gives its place to them. Only an open card asks, and an output coloured once is kept.
+     */
+    private Node outputNode() {
+        String now = output;
+        if (now.equals(colouredFor) && colouredOutput != null) {
+            return colouredOutput;
+        }
+        CodeSnippets.Guess guess = CodeSnippets.guess(now);
+        String text = now.endsWith("\n") ? now.substring(0, now.length() - 1) : now;
+        if (guess == null) {
+            return outputLabel;
+        }
+        var known = com.editora.editor.highlight.SnippetHighlighter.lines(
+                guess.lang(), text.substring(guess.from(), guess.to()), lines -> {
+                    if (!now.equals(output)) {
+                        return; // the output changed meanwhile: its own ask colours it
+                    }
+                    colouredFor = now;
+                    colouredOutput = CodeSnippets.outputFlow(CodeSnippets.outputLines(now, guess, lines));
+                    int at = body.getChildren().indexOf(outputLabel);
+                    if (at >= 0) {
+                        body.getChildren().set(at, colouredOutput);
+                    }
+                });
+        if (known != null) {
+            colouredFor = now;
+            colouredOutput = CodeSnippets.outputFlow(CodeSnippets.outputLines(now, guess, known));
+        }
+        return now.equals(colouredFor) && colouredOutput != null ? colouredOutput : outputLabel;
     }
 
     private void refreshBadges() {

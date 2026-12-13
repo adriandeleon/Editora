@@ -3,7 +3,12 @@ package com.editora.ui;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Set;
+import java.util.TreeSet;
+import java.util.function.Consumer;
 
+import com.editora.lsp.LspManager;
+import com.editora.lsp.RootResolver;
 import com.editora.lsp.TypeScriptServer;
 
 import static com.editora.i18n.Messages.tr;
@@ -74,5 +79,50 @@ final class TrustPromptText {
         Path r = root.toAbsolutePath().normalize();
         Path a = p.toAbsolutePath().normalize();
         return a.startsWith(r) && !a.equals(r) ? r.relativize(a).toString().replace('\\', '/') : a.toString();
+    }
+
+    /**
+     * What trusting {@code root} hands the TypeScript / JavaScript server and the Astro server besides the project
+     * file's commands: the folder's own TypeScript, whose {@code tsserver.js} the one runs and whose JavaScript the
+     * other loads. Untrusted, each runs the TypeScript installed beside itself instead. One {@code
+     * "typescript: <tsserver.js>"} or {@code "astro: <sdk dir>"} line per SDK at the project root (for Astro, only
+     * in a folder with an Astro config: JS review B110) or at the server root {@code tsStarts} / {@code
+     * astroStarts} of an open file, never above the project root. Reads files: off the FX thread, which also reads
+     * each SDK's version for the prompt.
+     */
+    static List<String> sdkTrustRequests(
+            Path root, boolean tsOn, List<Path> tsStarts, boolean astroOn, List<Path> astroStarts) {
+        Path top = root.toAbsolutePath().normalize();
+        Set<String> found = new TreeSet<>();
+        if (tsOn) {
+            Consumer<Path> look = start -> {
+                if (start != null && start.toAbsolutePath().normalize().startsWith(top)) {
+                    Path sdk = TypeScriptServer.findTsserver(start, top);
+                    if (sdk != null) {
+                        found.add(TYPESCRIPT + sdk);
+                    }
+                }
+            };
+            look.accept(top);
+            tsStarts.forEach(look);
+        }
+        if (astroOn) {
+            Consumer<Path> look = start -> {
+                if (start != null && start.toAbsolutePath().normalize().startsWith(top)) {
+                    Path sdk = LspManager.findTypeScriptSdk(start, top);
+                    if (sdk != null) {
+                        found.add(ASTRO + sdk);
+                    }
+                }
+            };
+            if (RootResolver.hasAstroConfig(top)) {
+                look.accept(top);
+            }
+            astroStarts.forEach(look);
+        }
+        for (String r : found) {
+            sdkLine(root, r); // the version the prompt names, read now and kept
+        }
+        return List.copyOf(found);
     }
 }

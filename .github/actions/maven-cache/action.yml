@@ -77,3 +77,14 @@ runs:
         path: /home/runner/.m2/repository
         key: setup-java-Linux-x64-maven-
         restore-keys: setup-java-Linux-x64-maven-
+
+    # Git Bash on the Windows runners has no unzip, and without one mvnw checks the .tar.gz it falls back to
+    # against the .zip's distributionSha256Sum and fails (see ./unzip). Put ours on PATH before any mvnw runs.
+    - name: Give Git Bash an unzip for mvnw (Windows)
+      if: runner.os == 'Windows'
+      shell: bash
+      run: |
+        mkdir -p "$RUNNER_TEMP/mvnw-unzip"
+        cp "$GITHUB_ACTION_PATH/unzip" "$RUNNER_TEMP/mvnw-unzip/unzip"
+        chmod +x "$RUNNER_TEMP/mvnw-unzip/unzip"
+        cygpath -w "$RUNNER_TEMP/mvnw-unzip" >> "$GITHUB_PATH"

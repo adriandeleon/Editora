@@ -250,6 +250,7 @@ final class MenuBarModel {
                                         "agent.selectModel",
                                         "agent.selectMode",
                                         "agent.toggleEditoraTools",
+                                        "agent.togglePreferEditoraTools",
                                         "agent.toggleNotify",
                                         "view.toggleAgentContext",
                                         "agent.toggleDetached",
@@ -920,6 +921,7 @@ final class MenuBarModel {
                         "menubar.window",
                         List.of(
                                 "window.new",
+                                "window.openAde",
                                 "window.other",
                                 "window.otherReverse",
                                 SEPARATOR,

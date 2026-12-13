@@ -1,0 +1,17 @@
+[
+ {"id":301,"type":"DiffNote","body":"Rename this to match the others.","author":{"id":11,"username":"maintainer","name":"Maintainer"},
+  "created_at":"2026-12-11T09:05:00.000Z","updated_at":"2026-12-11T09:05:00.000Z","system":false,"noteable_type":"MergeRequest",
+  "resolvable":true,"resolved":false,
+  "position":{"base_sha":"e10a8fa3","start_sha":"127512fa","head_sha":"4b448bb9","old_path":"cmd/a.go","new_path":"cmd/a.go","position_type":"text","old_line":null,"new_line":42}},
+ {"id":300,"type":"DiffNote","body":"Old point, fixed.","author":{"id":11,"username":"maintainer"},
+  "created_at":"2026-12-11T08:00:00.000Z","system":false,"resolvable":true,"resolved":true,
+  "position":{"old_path":"cmd/b.go","new_path":"cmd/b.go","old_line":7,"new_line":null}},
+ {"id":299,"type":null,"body":"added 1 commit","author":{"id":11,"username":"maintainer"},
+  "created_at":"2026-12-11T07:59:00.000Z","system":true},
+ {"id":298,"type":"DiscussionNote","body":"Thanks, I will look.","author":{"id":7,"username":"me"},
+  "created_at":"2026-12-11T07:58:00.000Z","system":false,"resolvable":true,"resolved":false},
+ {"id":297,"type":null,"body":"Coverage dropped by 2%.","author":{"id":99,"username":"project_278964_bot_0f3a","bot":true},
+  "created_at":"2026-12-11T07:57:00.000Z","system":false,"resolvable":false},
+ {"id":296,"type":null,"body":"Drive-by: please also do X.","author":{"id":55,"username":"passerby"},
+  "created_at":"2026-12-11T07:56:00.000Z","system":false,"resolvable":false}
+]

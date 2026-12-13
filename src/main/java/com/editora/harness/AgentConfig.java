@@ -14,6 +14,8 @@ import com.editora.ai.AgentProviders;
  * @param maxSteps how many model requests one turn may make before it stops and says so
  * @param chatsDir where chats are kept between runs ({@link ChatStore}); null: they are not kept
  * @param secrets values never sent to the model as they are (the editor's API keys): see {@link SecretRedactor}
+ * @param sideSessions what the agent's chat may do with side sessions ({@link SessionTools}: an ADE chat's, the same
+ *     service its Claude Code CLI agent reaches over MCP); null: the agent offers no session tools
  */
 public record AgentConfig(
         AgentProviders.Provider provider,
@@ -25,7 +27,23 @@ public record AgentConfig(
         com.editora.mcp.@org.jspecify.annotations.Nullable McpBridge bridge,
         int maxSteps,
         java.nio.file.@org.jspecify.annotations.Nullable Path chatsDir,
-        java.util.Set<String> secrets) {
+        java.util.Set<String> secrets,
+        com.editora.mcp.McpChats.@org.jspecify.annotations.Nullable Sessions sideSessions) {
+
+    /** A config with no side sessions ({@link #withSideSessions} adds them). */
+    public AgentConfig(
+            AgentProviders.Provider provider,
+            String endpoint,
+            String model,
+            String apiKey,
+            double costCapUsd,
+            Supplier<EditorState> editorState,
+            com.editora.mcp.@org.jspecify.annotations.Nullable McpBridge bridge,
+            int maxSteps,
+            java.nio.file.@org.jspecify.annotations.Nullable Path chatsDir,
+            java.util.Set<String> secrets) {
+        this(provider, endpoint, model, apiKey, costCapUsd, editorState, bridge, maxSteps, chatsDir, secrets, null);
+    }
 
     /** A config whose chats are kept in {@code chatsDir}, hiding only the standard secret formats. */
     public AgentConfig(
@@ -67,7 +85,17 @@ public record AgentConfig(
     /** This config keeping its chats in {@code dir}. */
     public AgentConfig withChats(java.nio.file.@org.jspecify.annotations.Nullable Path dir) {
         return new AgentConfig(
-                provider, endpoint, model, apiKey, costCapUsd, editorState, bridge, maxSteps, dir, secrets);
+                provider,
+                endpoint,
+                model,
+                apiKey,
+                costCapUsd,
+                editorState,
+                bridge,
+                maxSteps,
+                dir,
+                secrets,
+                sideSessions);
     }
 
     /** This config also hiding {@code values} (the editor's other API keys) from the model. */
@@ -82,7 +110,27 @@ public record AgentConfig(
                 bridge,
                 maxSteps,
                 chatsDir,
-                java.util.Set.copyOf(values));
+                java.util.Set.copyOf(values),
+                sideSessions);
+    }
+
+    /**
+     * This config with the chat's side-session tools ({@code sessions}; null: none): the agent then offers
+     * {@code start_session}, {@code send_to_session} and {@code list_sessions} (docs/ade-side-sessions.md, S4).
+     */
+    public AgentConfig withSideSessions(com.editora.mcp.McpChats.@org.jspecify.annotations.Nullable Sessions sessions) {
+        return new AgentConfig(
+                provider,
+                endpoint,
+                model,
+                apiKey,
+                costCapUsd,
+                editorState,
+                bridge,
+                maxSteps,
+                chatsDir,
+                secrets,
+                sessions);
     }
 
     /** The default {@link #maxSteps}. */

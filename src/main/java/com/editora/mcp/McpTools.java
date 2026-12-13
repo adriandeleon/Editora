@@ -30,33 +30,89 @@ final class McpTools {
     private final McpBridge bridge;
     private final ObjectMapper m;
 
+    /** The app's browser tools, shared by every copy of these tools; made on the first browser call. */
+    private final McpBrowsers browsers;
+
+    /** The folder the chat works in ({@link McpServer#ROOT_HEADER}); null for none. */
+    private final @Nullable Path chatFolder;
+
     /**
      * Each tool's published {@code inputSchema.properties}, by tool name: {@link #callTool} checks the
-     * arguments it is given against the very schema {@code tools/list} advertises, so the two cannot drift.
+     * arguments it is given against the very schema {@code tools/list} advertises, so the two cannot drift. Built once
+     * and shared, unchanged, by the copies made per request ({@link #scopedTo}, {@link #forChat}).
      */
-    private final Map<String, JsonNode> argumentSchemas = new HashMap<>();
+    private final Map<String, JsonNode> argumentSchemas;
+
+    /**
+     * The ADE chat this request comes from, known by its token ({@link McpChats}): its agent is offered the chat's
+     * browser tools and, when it has them, its side-session tools. Null for every other client, which neither sees nor
+     * may call them.
+     */
+    private final McpChats.@Nullable Chat chat;
 
     McpTools(McpBridge bridge, ObjectMapper m) {
+        this(bridge, m, new McpBrowsers());
+    }
+
+    McpTools(McpBridge bridge, ObjectMapper m, McpBrowsers browsers) {
         this.bridge = bridge;
         this.m = m;
-        for (JsonNode tool : listToolsResult().get("tools")) {
-            argumentSchemas.put(
-                    tool.get("name").asText(), tool.get("inputSchema").get("properties"));
+        this.browsers = browsers;
+        this.chat = null;
+        this.chatFolder = null;
+        Map<String, JsonNode> schemas = new HashMap<>();
+        for (JsonNode tool : new McpToolCatalog(m).listToolsResult(true).get("tools")) {
+            schemas.put(tool.get("name").asText(), tool.get("inputSchema").get("properties"));
         }
+        this.argumentSchemas = Map.copyOf(schemas);
+    }
+
+    private McpTools(
+            McpBridge bridge,
+            ObjectMapper m,
+            Map<String, JsonNode> argumentSchemas,
+            McpBrowsers browsers,
+            McpChats.@Nullable Chat chat,
+            @Nullable Path chatFolder) {
+        this.bridge = bridge;
+        this.m = m;
+        this.argumentSchemas = argumentSchemas;
+        this.browsers = browsers;
+        this.chat = chat;
+        this.chatFolder = chatFolder;
+    }
+
+    /**
+     * These tools for one request of a client that works in {@code root} ({@link McpBridge#scopedTo}): the catalog is
+     * shared, not built again.
+     */
+    McpTools scopedTo(Path root) {
+        McpBridge scoped = bridge.scopedTo(root);
+        return scoped == bridge && (chat == null || root.equals(chatFolder))
+                ? this
+                : new McpTools(scoped, m, argumentSchemas, browsers, chat, chat == null ? null : root);
+    }
+
+    /**
+     * These tools for one request of ADE chat {@code chat}'s agent, working in {@code folder} (null: none): the chat's
+     * browser tools are offered too, on its tab (docs/ade-browser.md, B3), and its side-session tools when it has them.
+     */
+    McpTools forChat(McpChats.Chat chat, @Nullable Path folder) {
+        return new McpTools(bridge, m, argumentSchemas, browsers, chat, folder);
     }
 
     // --- initialize + tools/list (the catalog: no bridge needed) --------------------------------
 
     ObjectNode initializeResult(@Nullable String requested) {
-        return new McpToolCatalog(m).initializeResult(requested);
+        return new McpToolCatalog(m, chat != null, sessions() != null).initializeResult(requested);
     }
 
     ObjectNode discoverResult() {
-        return new McpToolCatalog(m).discoverResult();
+        return new McpToolCatalog(m, chat != null, sessions() != null).discoverResult();
     }
 
     ObjectNode listToolsResult() {
-        return new McpToolCatalog(m).listToolsResult();
+        return new McpToolCatalog(m, chat != null).listToolsResult(sessions() != null);
     }
 
     // --- resources ------------------------------------------------------------------------------
@@ -521,8 +577,9 @@ final class McpTools {
     boolean waitsForUser(@Nullable JsonNode params) {
         String name = params == null ? "" : params.path("name").asText("");
         return switch (name) {
-            case "propose_edit" -> true;
-            case "edit_buffer" -> bridge.editsNeedApproval();
+            case "propose_edit" -> reviewsHere();
+            case "edit_buffer" -> reviewsHere() && bridge.editsNeedApproval();
+            case "start_session" -> sessions() != null; // its start card waits for the user
             default -> false;
         };
     }
@@ -547,9 +604,26 @@ final class McpTools {
         }
         String name = params.get("name").asText();
         JsonNode args = params.get("arguments");
+        if (name.startsWith(com.editora.browser.BrowserTools.PREFIX)) {
+            return browserTool(name, args);
+        }
+        if (name.equals(McpTerminals.TOOL)) {
+            McpChats.Chat caller = chat;
+            if (caller == null) {
+                throw new UnknownTool(name); // offered to an ADE chat's agent only, as its browser tools are
+            }
+            return McpTerminals.call(m, caller.id(), args);
+        }
+        McpChats.Sessions sessions = sessions();
+        if (McpChats.TOOLS.contains(name) && sessions == null) {
+            throw new UnknownTool(name); // offered to an ADE chat's agent only: no other client learns of them
+        }
         String invalid = argumentError(name, args);
         if (invalid != null) {
             return errorResult(invalid);
+        }
+        if (sessions != null && McpChats.TOOLS.contains(name)) {
+            return new McpSessionTools(m, sessions).call(name, args);
         }
         return switch (name) {
             case "list_open_files" -> openFilesResult();
@@ -593,6 +667,56 @@ final class McpTools {
                         () -> done(bridge.resolveReview(req(args, "thread_id"), req(args, "note"), agentName(params))));
             default -> throw new UnknownTool(name);
         };
+    }
+
+    /**
+     * A {@code browser_*} call: run on the calling chat's tab by the browser package's tools ({@code
+     * com.editora.browser.BrowserTools}), which load only now. A client that is no ADE chat's agent is offered none,
+     * and told so if it calls one anyway.
+     */
+    private ObjectNode browserTool(String name, @Nullable JsonNode args) {
+        McpChats.Chat caller = chat;
+        if (caller == null) {
+            return errorResult(name + ": the browser tools act on an ADE chat's own browser tab, and this client is"
+                    + " no ADE chat's agent.");
+        }
+        String invalid = argumentError(name, args, browsers.schemas(m));
+        if (invalid != null) {
+            return errorResult(invalid);
+        }
+        if (!browsers.schemas(m).containsKey(name)) {
+            throw new UnknownTool(name);
+        }
+        McpChats.Sessions asker = caller.sessions();
+        return browsers.tools(m).call(caller.id(), chatFolder, name, args, siteAsk(asker));
+    }
+
+    /**
+     * The browser tools' way to ask the user about a site: the chat's {@link McpChats.Sessions#askSite}, its answer as
+     * the tools take it; nobody, for a chat with no side-session tools.
+     */
+    static com.editora.browser.BrowserTools.SiteAsk siteAsk(McpChats.@Nullable Sessions asker) {
+        if (asker == null) {
+            return com.editora.browser.BrowserTools.SiteAsk.NOBODY;
+        }
+        return (host, url) -> {
+            String answer = asker.askSite(host, url);
+            if (answer == null) {
+                return null;
+            }
+            return switch (answer) {
+                case McpChats.SITE_ONCE -> com.editora.browser.BrowserTools.SiteAsk.Answer.ONCE;
+                case McpChats.SITE_CHAT -> com.editora.browser.BrowserTools.SiteAsk.Answer.CHAT;
+                case McpChats.SITE_DENY -> com.editora.browser.BrowserTools.SiteAsk.Answer.DENY;
+                default -> null;
+            };
+        };
+    }
+
+    /** The calling chat's side-session tools, or null: no chat, or one with none. */
+    private McpChats.@Nullable Sessions sessions() {
+        McpChats.Chat caller = chat;
+        return caller == null ? null : caller.sessions();
     }
 
     private ObjectNode openFilesResult() {
@@ -729,6 +853,124 @@ final class McpTools {
     }
 
     /**
+     * Whether a proposal of this client can be shown to the user: any client but an ADE chat's agent shows it as a tab
+     * in an IDE window, and an ADE chat's agent on a card in its own transcript ({@link #chatProposal}), when the chat
+     * has an ADE window to ask in. A chat with none is refused ({@link #NO_PROPOSALS_IN_ADE}) and is not offered
+     * {@code propose_edit}.
+     */
+    private boolean reviewsHere() {
+        return chat == null || sessions() != null;
+    }
+
+    /**
+     * Why an ADE chat's agent with no ADE window to ask in gets no proposal ({@code propose_edit}, or {@code
+     * edit_buffer} while every agent edit needs approval): its proposal would be a tab in an IDE window the user is not
+     * looking at, which is how nine proposals in a row timed out after 4 minutes each (2026-12-13).
+     */
+    static final String NO_PROPOSALS_IN_ADE = "This agent runs in a session of Editora's ADE window, and the session"
+            + " has nowhere to show a proposal. Make the change with your own file tools, under your permission mode;"
+            + " the user reviews it in the session's Diff pane.";
+
+    /** What a proposal from an ADE chat says when it names no file: the ADE has no active buffer to mean. */
+    static final String NAME_THE_FILE =
+            "Name the file with 'path' (an absolute path): an ADE session has no active" + " buffer.";
+
+    /** What an accepted proposal from an ADE chat says when the file changed while the user looked at the card. */
+    static final String CHANGED_MEANWHILE = "The file changed while the user looked at the proposal; nothing was"
+            + " applied. Read it again and propose again.";
+
+    /**
+     * A proposal, shown and waited for: an IDE window's tab ({@link McpBridge#proposeEdit}), or for an ADE chat's
+     * agent a card in its transcript ({@link #chatProposal}).
+     */
+    private McpBridge.ProposalOutcome propose(
+            @Nullable String path,
+            @Nullable String oldText,
+            String newText,
+            boolean replaceAll,
+            boolean whole,
+            @Nullable String why,
+            String agent) {
+        if (chat == null) {
+            return bridge.proposeEdit(path, oldText, newText, replaceAll, whole, why, agent);
+        }
+        return chatProposal(path, oldText, newText, replaceAll, whole, why, agent);
+    }
+
+    /**
+     * An ADE chat's proposal (2026-12-13): the file's text is read where its edits go (the IDE window that shows it,
+     * else the session's folder on disk), the change is shown on a card in the chat's transcript with Accept and
+     * Reject ({@link McpChats.Sessions#reviewEdit}), and an accepted one is applied there, as one edit, unless the
+     * text changed meanwhile. A tab in an IDE window would open where the user is not looking.
+     */
+    private McpBridge.ProposalOutcome chatProposal(
+            @Nullable String path,
+            @Nullable String oldText,
+            String newText,
+            boolean replaceAll,
+            boolean whole,
+            @Nullable String why,
+            String agent) {
+        McpChats.Sessions asker = sessions();
+        if (asker == null) {
+            return refusedProposal(NO_PROPOSALS_IN_ADE);
+        }
+        if (path == null || path.isBlank()) {
+            return refusedProposal(NAME_THE_FILE);
+        }
+        McpBridge.BufferContent before;
+        try {
+            before = bridge.readBuffer(path);
+        } catch (IllegalStateException e) {
+            return refusedProposal(String.valueOf(e.getMessage()));
+        }
+        if (before == null) {
+            return refusedProposal(
+                    "No open buffer or file for: " + path + ". Create a new file with your own file" + " tools.");
+        }
+        String file = before.path() == null ? path : before.path();
+        ProposedText proposed = ProposedText.of(before.text(), oldText, newText, replaceAll, whole);
+        String next = proposed.next();
+        if (next == null) {
+            return refusedProposal(String.valueOf(proposed.refusal()));
+        }
+        McpChats.Reply<String> answer;
+        try {
+            answer = asker.reviewEdit(file, before.text(), next, why);
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt(); // the client cancelled the call: its card is gone, nothing changes
+            return new McpBridge.ProposalOutcome("closed", "");
+        }
+        if (answer.refusal() != null) {
+            return refusedProposal(answer.refusal());
+        }
+        if (McpChats.EDIT_REJECTED.equals(answer.value())) {
+            return new McpBridge.ProposalOutcome("rejected", "");
+        }
+        if (!McpChats.EDIT_ACCEPTED.equals(answer.value())) {
+            return new McpBridge.ProposalOutcome("timeout", "The user did not answer in time; nothing was changed.");
+        }
+        if (!McpBridge.commit()) {
+            return new McpBridge.ProposalOutcome("closed", ""); // cancelled before the Accept was acted on
+        }
+        McpBridge.BufferContent now;
+        try {
+            now = bridge.readBuffer(file);
+        } catch (IllegalStateException e) {
+            return refusedProposal(String.valueOf(e.getMessage()));
+        }
+        if (now == null || !now.text().equals(before.text())) {
+            return refusedProposal(CHANGED_MEANWHILE);
+        }
+        String error = bridge.replaceBuffer(file, next, agent);
+        return error == null ? new McpBridge.ProposalOutcome("accepted", "") : refusedProposal(error);
+    }
+
+    private static McpBridge.ProposalOutcome refusedProposal(String why) {
+        return new McpBridge.ProposalOutcome("refused", why);
+    }
+
+    /**
      * {@code propose_edit}: the edit shown to the user as a diff to accept or reject; the answer is the user's
      * decision (and reason), or a tool error when the proposal could not be made.
      */
@@ -748,7 +990,7 @@ final class McpTools {
         if (!whole && oldText == null) {
             return errorResult("propose_edit requires a non-empty 'old_text', or \"replace_whole_buffer\": true.");
         }
-        McpBridge.ProposalOutcome o = bridge.proposeEdit(
+        McpBridge.ProposalOutcome o = propose(
                 text(args, "path"),
                 oldText,
                 newText,
@@ -777,8 +1019,7 @@ final class McpTools {
             boolean replaceAll,
             boolean whole,
             @Nullable JsonNode params) {
-        McpBridge.ProposalOutcome o =
-                bridge.proposeEdit(path, oldText, newText, replaceAll, whole, null, agentName(params));
+        McpBridge.ProposalOutcome o = propose(path, oldText, newText, replaceAll, whole, null, agentName(params));
         return switch (o.outcome()) {
             case "accepted" -> textResult(m.createObjectNode().put("applied", true));
             case "accepted_with_changes" ->
@@ -1078,7 +1319,12 @@ final class McpTools {
      * name, and a {@code path} that is given must name something.
      */
     private @Nullable String argumentError(String tool, JsonNode args) {
-        JsonNode schema = argumentSchemas.get(tool);
+        return argumentError(tool, args, argumentSchemas);
+    }
+
+    /** As {@link #argumentError(String, JsonNode)}, against {@code schemas}. */
+    private static @Nullable String argumentError(String tool, @Nullable JsonNode args, Map<String, JsonNode> schemas) {
+        JsonNode schema = schemas.get(tool);
         if (schema == null || args == null || args.isNull()) {
             return null; // unknown tool: reported by the dispatcher; no arguments: nothing to check
         }
@@ -1107,7 +1353,8 @@ final class McpTools {
             if (!typed) {
                 return tool + ": argument '" + name + "' must be a JSON " + type + ".";
             }
-            if ("path".equals(name)) {
+            // A session's show_pane takes a path relative to the session's folder, and confines it there itself.
+            if ("path".equals(name) && !McpChats.TOOLS.contains(tool)) {
                 String problem = pathProblem(value.asText());
                 if (problem != null) {
                     return tool + ": " + problem;

@@ -5,9 +5,11 @@
 agent -> ai
 agent -> lsp
 ai -> agent
+ai -> claudecli
 build -> config
 build -> maven
 build -> run
+claudecli -> agent
 completion -> snippet
 config -> ai
 config -> dap

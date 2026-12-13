@@ -1019,6 +1019,7 @@ public class SharedConfig {
         // The HTTP Client's saves wait on its own thread before they reach the writer: let them through first, or
         // a response that landed just before quitting (a Clear, an environment change) is never saved.
         awaitHttpHistoryWork();
+        awaitKept(); // the session catalog's queued writes (session.SessionCatalogs): its own index, not the writer's
         // Then: the history worker finishes the records still in flight (the save made from the quit prompt)
         // and hands them over, which queues the index — so the writer has to be running still.
         historyQuitting = true; // read on the writer thread: every publication from here writes the index whole
@@ -1448,6 +1449,54 @@ public class SharedConfig {
         }
     }
 
+    // --- what packages above config keep with it (the ADE's session catalog) ---
+
+    /**
+     * Per-process objects of packages config must not depend on, by type: {@code session.SessionCatalogs}, which
+     * depends on {@code agent} and {@code io} (ArchitectureTest's package-cycle guard). Not guarded by {@code this}:
+     * the FX thread reaches the catalog through it, and must not wait on a monitor a file read may hold.
+     */
+    private final Map<Class<?>, Object> kept = new ConcurrentHashMap<>();
+
+    /** What {@link #shutdown} waits for at the quit, in the order it was registered; guarded by itself. */
+    private final List<Runnable> quitWaits = new ArrayList<>();
+
+    /**
+     * The one {@code type} kept with this config, made by {@code make} the first time it is asked for: per-process
+     * state of a package config does not name, such as the ADE's session catalog ({@code session.SessionCatalogs.of}).
+     */
+    public <T> T kept(Class<T> type, java.util.function.Function<SharedConfig, T> make) {
+        Object have = kept.get(type);
+        return type.cast(have != null ? have : kept.computeIfAbsent(type, t -> make.apply(this)));
+    }
+
+    /**
+     * Has {@link #shutdown} run {@code wait} at the quit: after the HTTP Client's saves, before the history's last ones
+     * and the writer's. The session catalog's queued writes are waited for there, as they always were (it writes its
+     * own index, not through the writer).
+     */
+    public void awaitAtQuit(Runnable wait) {
+        synchronized (quitWaits) {
+            quitWaits.add(wait);
+        }
+    }
+
+    /** Runs what was registered with {@link #awaitAtQuit}, in order. */
+    private void awaitKept() {
+        List<Runnable> waits;
+        synchronized (quitWaits) {
+            waits = List.copyOf(quitWaits);
+        }
+        for (Runnable wait : waits) {
+            wait.run();
+        }
+    }
+
+    /** Where work done off the FX thread hands its result back: {@code Platform.runLater}, or a test's executor. */
+    public Executor fxThread() {
+        return fxThread;
+    }
+
     // --- plugins (enable-state) ---
 
     public PluginStore getPluginStore() {
@@ -1519,6 +1568,33 @@ public class SharedConfig {
 
     public void saveMacros() {
         writeStore(getMacrosFile(), macroStore, ConfigSchema.MACROS);
+    }
+
+    // --- the ADE window (docs/ade-launch.md) ---
+
+    /** {@code ade-state.json}: the ADE window's size, place and layout. */
+    public Path getAdeStateFile() {
+        return configDir.resolve("ade-state.json");
+    }
+
+    /**
+     * Reads the ADE window's state on a thread of its own (PERF-01, Pauta 6.2.0): what was saved, clamped
+     * ({@link AdeWindowState#sanitize}), or the defaults when nothing was. Only the ADE window asks, so an IDE-only
+     * launch never reads the file.
+     */
+    public CompletableFuture<AdeWindowState> readAdeStateAsync() {
+        return CompletableFuture.supplyAsync(this::readAdeState, BlockingTasks.named("ade-state-read"));
+    }
+
+    /** As {@link #readAdeStateAsync}, on the calling thread: never the FX thread. */
+    public AdeWindowState readAdeState() {
+        AdeWindowState state = read(getAdeStateFile(), new AdeWindowState(), ConfigSchema.ADE_STATE);
+        return (state == null ? new AdeWindowState() : state).sanitize();
+    }
+
+    /** Queues {@code state} for {@code ade-state.json}, written atomically by the config writer (SET-22). */
+    public void saveAdeState(AdeWindowState state) {
+        writeStore(getAdeStateFile(), state.sanitize(), ConfigSchema.ADE_STATE);
     }
 
     // --- abbreviations (app-global) ---

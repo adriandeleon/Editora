@@ -1325,7 +1325,7 @@ final class IndexCoordinator {
             Comparator.comparingInt(FileHit::score).reversed().thenComparing(FileHit::relativePath);
 
     /** The root-relative display form of each file, in the same order. */
-    private static List<String> relativize(Path root, List<Path> files) {
+    static List<String> relativize(Path root, List<Path> files) {
         List<String> rels = new ArrayList<>(files.size());
         for (Path f : files) {
             rels.add(root.relativize(f).toString().replace(File.separatorChar, '/'));

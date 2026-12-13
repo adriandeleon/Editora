@@ -39,6 +39,7 @@ class MainControllerTest {
     }
 
     // (C-a smart-line-start column logic moved to editor/TextNavTest; path-identity/keying — canonicalPath,
-    //  pathKey, historyKey, noteKey, sameNormalized, findKeyByIdentity — moved to config/PathKeysTest.)
+    //  pathKey, historyKey, noteKey, sameNormalized, findKeyByIdentity — moved to io/PathKeysTest and
+    // config/NoteKeysTest.)
 
 }

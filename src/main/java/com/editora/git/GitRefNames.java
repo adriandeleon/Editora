@@ -67,6 +67,22 @@ public final class GitRefNames {
         return null;
     }
 
+    /**
+     * The first rule a branch name starting with {@code prefix} would break because of the prefix, or {@code null}
+     * when names made after it are valid branch names: an empty prefix is valid (no prefix), and so is one ending in
+     * {@code /} or {@code -} ({@code agent/}, {@code adl-}). Checked as {@code prefix} followed by a plain name, so
+     * {@code a..} or {@code -x} is refused, and {@code x/.} too.
+     */
+    public static @Nullable Problem prefixProblem(@Nullable String prefix) {
+        if (prefix == null || prefix.isEmpty()) {
+            return null;
+        }
+        if (prefix.isBlank()) {
+            return Problem.FORBIDDEN_CHARACTER;
+        }
+        return problem(prefix + "x");
+    }
+
     /** Whether {@code name} can be given to git as a new branch name. */
     public static boolean isValidBranch(String name) {
         return problem(name) == null;

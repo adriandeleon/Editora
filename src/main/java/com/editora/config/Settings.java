@@ -61,7 +61,7 @@ public class Settings {
     }
 
     /** Current on-disk schema version of {@code settings.json}; bump when the format changes (+ a migration). */
-    public static final int SCHEMA_VERSION = 208;
+    public static final int SCHEMA_VERSION = 222;
 
     private int schemaVersion = SCHEMA_VERSION;
 
@@ -646,6 +646,96 @@ public class Settings {
     private String encryptionDefaultKey = "";
     /** Who asks for a secret key's passphrase: {@code "agent"} (gpg-agent's pinentry) or {@code "editora"}. */
     private String encryptionPassphrasePrompt = PASSPHRASE_PROMPT_AGENT;
+    /**
+     * Which window a launch opens when its command line does not say: {@link #START_WITH_IDE} (the editor),
+     * {@link #START_WITH_ADE} (the agent sessions window, alpha) or {@link #START_WITH_BOTH}. See docs/ade-launch.md.
+     */
+    private String startWith = START_WITH_IDE;
+    /**
+     * How the ADE's sessions sidebar grouped its chats: always {@code "project"} now. Kept so settings.json keeps its
+     * shape and schema; see {@link #getAdeSidebarSort}.
+     */
+    private String adeSidebarSort = ADE_SORT_PROJECT;
+    /** After you answer a session waiting on you in the ADE, the next one waiting comes forward. */
+    private boolean adeAutoAdvance = true;
+    /** The ADE keeps the computer from sleeping while one of its sessions works (docs/ade-sessions.md). */
+    private boolean adeKeepAwake = true;
+    /**
+     * Every turn's work shows open in the ADE transcript, while it runs and once it ended; off (the default) a finished
+     * turn's work folds to its one line (docs/ade-transcript.md, "Turns"; P2 of the ADE redesign, D1).
+     */
+    private boolean adeAlwaysExpandWork;
+    /**
+     * The ADE window does not move: no pulse while a session works, no flash on a row, no fade as something appears
+     * (docs/ade-ui-design.md, "Motion"; P11 of the ADE redesign). Off (the default) it follows the system's
+     * reduced-motion setting.
+     */
+    private boolean adeReduceMotion;
+    /**
+     * How tightly the ADE window is spaced: {@link #ADE_DENSITY_COMFORTABLE} (the default) or {@link
+     * #ADE_DENSITY_COMPACT}, tighter rows in the sidebar, the transcript, the header, the composer and the rail
+     * (docs/ade-ui-design.md, "Density and reading width"; P12 of the ADE redesign).
+     */
+    private String adeDensity = ADE_DENSITY_COMFORTABLE;
+    /**
+     * How wide the ADE transcript's reading column is at most, before the UI zoom: one of {@link
+     * #ADE_READING_WIDTH_CHOICES}, {@link #ADE_READING_NORMAL} (720 px) by default (P12 of the ADE redesign).
+     */
+    private String adeReadingWidth = ADE_READING_NORMAL;
+    /**
+     * What Enter (Send) does in a Claude Code session of the ADE while a turn runs: {@link #ADE_ENTER_QUEUE} (the
+     * prompt waits for the turn to end) or {@link #ADE_ENTER_STEER} (it goes into the turn; docs/ade-sessions.md).
+     */
+    private String adeEnterDuringTurn = ADE_ENTER_QUEUE;
+    /**
+     * What the branch of a new ADE session's worktree starts with ({@code agent/fix-login}); may be empty. Only new
+     * worktrees take it: a session finds its own by the branch its record names (docs/ade-worktrees.md).
+     */
+    private String adeBranchPrefix = ADE_BRANCH_PREFIX_DEFAULT;
+    /** An ADE session is archived when its pull request merges (its worktree is left; removing it is its own step). */
+    private boolean adeArchiveOnMerge = true;
+    /** When the ADE posts a desktop notification for a session waiting on you: one of {@link #ADE_NOTIFY_CHOICES}. */
+    private String adeNotifyNeedsYou = ADE_NOTIFY_NOT_VIEWING;
+    /** When the ADE posts a desktop notification for a session whose turn ended. */
+    private String adeNotifyDone = ADE_NOTIFY_NOT_VIEWING;
+    /** When the ADE posts a desktop notification for a session whose turn failed. */
+    private String adeNotifyFailed = ADE_NOTIFY_NOT_VIEWING;
+    /** Auto-fix turns per pull request in a rolling hour, 1 to 10 (docs/ade-autofix.md, D6). */
+    private int adeAutofixPerHour = ADE_AUTOFIX_PER_HOUR;
+    /** Auto-fix stops once the same check fails on this many heads it pushed, 2 to 10 (D6). */
+    private int adeAutofixStopAfter = ADE_AUTOFIX_STOP_AFTER;
+    /** Whether a merge conflict with the base wakes a chat Auto-fix watches (D1). */
+    private boolean adeAutofixConflicts = true;
+    /** Whose review comments wake a chat Auto-fix watches: one of {@link #ADE_AUTOFIX_COMMENT_CHOICES} (D2). */
+    private String adeAutofixComments = ADE_AUTOFIX_COMMENTS_WRITE;
+    /** Check names (globs, {@code *} and {@code ?}, comma-separated) Auto-fix never acts on, in every project (D12). */
+    private String adeAutofixIgnoredChecks = "";
+    /** Turn Auto-fix on for a pull request opened or adopted from the ADE (D11). */
+    private boolean adeAutofixNewPrs = false;
+    /** When the ADE posts a desktop notification for what Auto-fix did: pushed, held, paused or stopped. */
+    private String adeNotifyAutofix = ADE_NOTIFY_NOT_VIEWING;
+    /** When the ADE posts a desktop notification as an Auto-fix turn starts (never, by default). */
+    private String adeNotifyAutofixStarted = ADE_NOTIFY_OFF;
+    /**
+     * The mode a new ADE session starts in, by agent id ({@code claude-cli} → {@code auto}): the New session dialog's
+     * last choice for that agent. An agent absent starts in its own default.
+     */
+    private Map<String, String> adeStartModes = new LinkedHashMap<>();
+    /** The model a new ADE session starts with, by agent id; absent: the agent's own default. */
+    private Map<String, String> adeStartModels = new LinkedHashMap<>();
+    /**
+     * The modes each agent offered when its session last opened in the ADE, by agent id, each mode's id to its name in
+     * the agent's order: what the New session dialog offers before the agent runs (modes are known only after
+     * {@code session/new}).
+     */
+    private Map<String, Map<String, String>> adeKnownModes = new LinkedHashMap<>();
+    /** The models each agent offered when its session last opened in the ADE, as {@link #adeKnownModes}. */
+    private Map<String, Map<String, String>> adeKnownModels = new LinkedHashMap<>();
+    /**
+     * The program of the ADE's browser (docs/ade-browser.md): a Chrome, Edge, Chromium, Brave or Vivaldi to start
+     * headless. Blank: the first of those found.
+     */
+    private String adeBrowserProgram = "";
     /** Language servers may read encrypted files' decrypted text (off: their text stays in Editora). */
     private boolean encryptionLanguageServers = false;
     /** Fingerprints of the people most recently encrypted for, newest first: the recipient picker lists them early. */
@@ -677,6 +767,12 @@ public class Settings {
      * {@code npm install} against the registry into {@code ~/.cache/typescript}): off by default.
      */
     private boolean typescriptTypeAcquisition = false;
+    /**
+     * tsserver's heap limit in MiB, sent to typescript-language-server as {@code maxTsServerMemory} (Node's
+     * {@code --max-old-space-size}): 0 = Node's default (4 GB on a 64-bit machine with 16 GB or more). Raised for a
+     * project too large for that heap, where tsserver otherwise aborts with no diagnostics.
+     */
+    private int typescriptMaxMemory = 0;
     /**
      * Run the project's own ESLint ({@code node_modules/.bin/eslint}) on JavaScript and TypeScript files of a
      * trusted folder that has an ESLint configuration, and show its problems: on by default (it runs only there).
@@ -815,6 +911,13 @@ public class Settings {
     private boolean mcpCommandsNeedApproval = true;
     /** Command ids the user answered "Always Allow" for: an MCP agent runs them without asking. */
     private List<String> mcpAllowedCommands = new ArrayList<>();
+    /**
+     * The AI agent's permission requests the user answered "Always allow in this project", by project folder
+     * ({@link PathKeys#key}): each a rule key of {@code com.editora.agent.PermissionScopes} ({@code shell:git status},
+     * {@code edit:project}). Settings → AI Agent lists them and takes them back. Kept here, in the editor's own
+     * configuration, never in the project, which the agent can write.
+     */
+    private Map<String, List<String>> agentAllowRules = new LinkedHashMap<>();
     /** Experimental: Claude Code may connect to a window as to an IDE (a lock file in ~/.claude/ide). Off. */
     private boolean claudeIdeTrial = false;
     /** Master AI kill switch: off by default. When off, {@link #agentSupport}/{@link #aiSupport} (and
@@ -847,6 +950,11 @@ public class Settings {
     private boolean agentIncludeContext = true;
     /** The AI Agent panel's agent gets Editora's own MCP tools (while the MCP server is on). On. */
     private boolean agentEditoraTools = true;
+    /**
+     * With Editora's tools offered, the Claude Code CLI agent is asked (a few lines appended to its system prompt) to
+     * prefer them where they fit: diagnostics, language-server navigation, test results, Local History. On.
+     */
+    private boolean agentPreferEditoraTools = true;
     /**
      * A desktop notification when the AI Agent of a window you are not using asks you something or finishes its
      * turn (a chat in a worktree's window, say). On.
@@ -1568,6 +1676,24 @@ public class Settings {
         this.typescriptTypeAcquisition = typescriptTypeAcquisition;
     }
 
+    /** The smallest {@link #typescriptMaxMemory} kept, in MiB (0 aside): below it tsserver cannot load its types. */
+    public static final int TYPESCRIPT_MIN_MEMORY = 1024;
+
+    /** The largest {@link #typescriptMaxMemory} kept, in MiB. */
+    public static final int TYPESCRIPT_MAX_MEMORY = 65536;
+
+    /** tsserver's heap limit in MiB, 0 for Node's default; a stored value out of range reads as the nearest kept. */
+    public int getTypescriptMaxMemory() {
+        return typescriptMaxMemory <= 0
+                ? 0
+                : Math.clamp(typescriptMaxMemory, TYPESCRIPT_MIN_MEMORY, TYPESCRIPT_MAX_MEMORY);
+    }
+
+    /** Sets tsserver's heap limit in MiB: 0 or less is Node's default, else it is kept within the range. */
+    public void setTypescriptMaxMemory(int mib) {
+        this.typescriptMaxMemory = mib <= 0 ? 0 : Math.clamp(mib, TYPESCRIPT_MIN_MEMORY, TYPESCRIPT_MAX_MEMORY);
+    }
+
     /** The {@link #jsFormatter} values, the default first. */
     public static final List<String> JS_FORMATTERS = List.of("auto", "prettier", "biome", "server");
 
@@ -1959,6 +2085,45 @@ public class Settings {
         this.mcpAllowedCommands = mcpAllowedCommands == null ? new ArrayList<>() : mcpAllowedCommands;
     }
 
+    public Map<String, List<String>> getAgentAllowRules() {
+        if (agentAllowRules == null) {
+            agentAllowRules = new LinkedHashMap<>();
+        }
+        return agentAllowRules;
+    }
+
+    public void setAgentAllowRules(Map<String, List<String>> agentAllowRules) {
+        this.agentAllowRules = agentAllowRules == null ? new LinkedHashMap<>() : new LinkedHashMap<>(agentAllowRules);
+    }
+
+    /** Whether rule {@code rule} was answered "Always allow" in the project keyed {@code project}. */
+    public boolean agentAlwaysAllows(String project, String rule) {
+        List<String> rules = getAgentAllowRules().get(project);
+        return rules != null && rules.contains(rule);
+    }
+
+    /** Records "Always allow in this project" for {@code rule}. False when it was already kept. */
+    public boolean addAgentAllowRule(String project, String rule) {
+        List<String> rules = getAgentAllowRules().computeIfAbsent(project, k -> new ArrayList<>());
+        if (rules.contains(rule)) {
+            return false;
+        }
+        rules.add(rule);
+        return true;
+    }
+
+    /** Takes back {@code rule} in {@code project}; a project left with none is dropped. False when it was not kept. */
+    public boolean removeAgentAllowRule(String project, String rule) {
+        List<String> rules = getAgentAllowRules().get(project);
+        if (rules == null || !rules.remove(rule)) {
+            return false;
+        }
+        if (rules.isEmpty()) {
+            getAgentAllowRules().remove(project);
+        }
+        return true;
+    }
+
     /** Whether an MCP agent may run command {@code id} without being asked first. */
     public boolean mcpMayRunUnasked(String id) {
         return !mcpCommandsNeedApproval || getMcpAllowedCommands().contains(id);
@@ -2077,6 +2242,14 @@ public class Settings {
 
     public void setAgentEditoraTools(boolean agentEditoraTools) {
         this.agentEditoraTools = agentEditoraTools;
+    }
+
+    public boolean isAgentPreferEditoraTools() {
+        return agentPreferEditoraTools;
+    }
+
+    public void setAgentPreferEditoraTools(boolean agentPreferEditoraTools) {
+        this.agentPreferEditoraTools = agentPreferEditoraTools;
     }
 
     public void setAgentIncludeContext(boolean agentIncludeContext) {
@@ -4149,6 +4322,360 @@ public class Settings {
         this.encryptionPassphrasePrompt = PASSPHRASE_PROMPT_EDITORA.equals(encryptionPassphrasePrompt)
                 ? PASSPHRASE_PROMPT_EDITORA
                 : PASSPHRASE_PROMPT_AGENT;
+    }
+
+    /** "Start with": the IDE window only (the default, and what every launch did before the ADE). */
+    public static final String START_WITH_IDE = "ide";
+    /** "Start with": the ADE window only. */
+    public static final String START_WITH_ADE = "ade";
+    /** "Start with": the IDE window and the ADE window. */
+    public static final String START_WITH_BOTH = "both";
+    /** The "Start with" values, in the order the Settings row and the palette list them. */
+    public static final List<String> START_WITH_CHOICES = List.of(START_WITH_IDE, START_WITH_ADE, START_WITH_BOTH);
+
+    /** The ADE sidebar groups chats by project: its one grouping since the status grouping went. */
+    public static final String ADE_SORT_PROJECT = "project";
+
+    /**
+     * How the ADE's sessions sidebar groups its chats: {@link #ADE_SORT_PROJECT}, whatever the file says. The By
+     * status grouping went with decision 3 of docs/ade-projects.md (a Needs you group sits over the projects); a
+     * {@code "status"} kept from before reads as the project tree, with no schema change. Nothing reads it.
+     */
+    public String getAdeSidebarSort() {
+        return ADE_SORT_PROJECT;
+    }
+
+    /** Kept for settings.json's shape: any value, {@code "status"} too, is the project tree. */
+    public void setAdeSidebarSort(@Nullable String sort) {
+        this.adeSidebarSort = ADE_SORT_PROJECT;
+    }
+
+    public boolean isAdeAutoAdvance() {
+        return adeAutoAdvance;
+    }
+
+    public void setAdeAutoAdvance(boolean adeAutoAdvance) {
+        this.adeAutoAdvance = adeAutoAdvance;
+    }
+
+    public boolean isAdeKeepAwake() {
+        return adeKeepAwake;
+    }
+
+    public void setAdeKeepAwake(boolean adeKeepAwake) {
+        this.adeKeepAwake = adeKeepAwake;
+    }
+
+    public boolean isAdeAlwaysExpandWork() {
+        return adeAlwaysExpandWork;
+    }
+
+    public void setAdeAlwaysExpandWork(boolean adeAlwaysExpandWork) {
+        this.adeAlwaysExpandWork = adeAlwaysExpandWork;
+    }
+
+    public boolean isAdeReduceMotion() {
+        return adeReduceMotion;
+    }
+
+    public void setAdeReduceMotion(boolean adeReduceMotion) {
+        this.adeReduceMotion = adeReduceMotion;
+    }
+
+    /** The ADE's spacing as it always was (the default). */
+    public static final String ADE_DENSITY_COMFORTABLE = "comfortable";
+    /** The ADE's tighter spacing: more rows and more of the transcript on the screen. */
+    public static final String ADE_DENSITY_COMPACT = "compact";
+    /** The ADE's densities, in the order the Settings row and the palette list them. */
+    public static final List<String> ADE_DENSITY_CHOICES = List.of(ADE_DENSITY_COMFORTABLE, ADE_DENSITY_COMPACT);
+
+    /** The ADE window's density: one of {@link #ADE_DENSITY_CHOICES}. */
+    public String getAdeDensity() {
+        return ADE_DENSITY_CHOICES.contains(adeDensity) ? adeDensity : ADE_DENSITY_COMFORTABLE;
+    }
+
+    public void setAdeDensity(@Nullable String value) {
+        this.adeDensity = value != null && ADE_DENSITY_CHOICES.contains(value) ? value : ADE_DENSITY_COMFORTABLE;
+    }
+
+    /** The ADE transcript's reading column at 600 px. */
+    public static final String ADE_READING_NARROW = "narrow";
+    /** The ADE transcript's reading column at 720 px (the default). */
+    public static final String ADE_READING_NORMAL = "normal";
+    /** The ADE transcript's reading column at 960 px. */
+    public static final String ADE_READING_WIDE = "wide";
+    /** The ADE transcript's reading column as wide as the transcript. */
+    public static final String ADE_READING_FULL = "full";
+    /** The ADE's reading widths, narrowest first, as the Settings row and the palette list them. */
+    public static final List<String> ADE_READING_WIDTH_CHOICES =
+            List.of(ADE_READING_NARROW, ADE_READING_NORMAL, ADE_READING_WIDE, ADE_READING_FULL);
+
+    /** The ADE transcript's reading width: one of {@link #ADE_READING_WIDTH_CHOICES}. */
+    public String getAdeReadingWidth() {
+        return ADE_READING_WIDTH_CHOICES.contains(adeReadingWidth) ? adeReadingWidth : ADE_READING_NORMAL;
+    }
+
+    public void setAdeReadingWidth(@Nullable String value) {
+        this.adeReadingWidth = value != null && ADE_READING_WIDTH_CHOICES.contains(value) ? value : ADE_READING_NORMAL;
+    }
+
+    /**
+     * The reading column's width in logical pixels at 100 % zoom for {@code choice}: 600, 720, 960, or
+     * {@link Double#MAX_VALUE} for {@link #ADE_READING_FULL}; an unknown choice is {@link #ADE_READING_NORMAL}'s. Pure.
+     */
+    public static double adeReadingColumn(@Nullable String choice) {
+        return switch (choice == null ? ADE_READING_NORMAL : choice) {
+            case ADE_READING_NARROW -> 600;
+            case ADE_READING_WIDE -> 960;
+            case ADE_READING_FULL -> Double.MAX_VALUE;
+            default -> 720;
+        };
+    }
+
+    /** Enter while a turn runs queues the prompt for after it (the default). */
+    public static final String ADE_ENTER_QUEUE = "queue";
+    /** Enter while a turn runs sends the prompt into it, in a session whose agent takes one (the Claude Code CLI). */
+    public static final String ADE_ENTER_STEER = "steer";
+    /** What Enter while a turn runs may do, in the order the Settings row and the palette list them. */
+    public static final List<String> ADE_ENTER_CHOICES = List.of(ADE_ENTER_QUEUE, ADE_ENTER_STEER);
+
+    /** What Enter does while a turn runs: one of {@link #ADE_ENTER_CHOICES}. */
+    public String getAdeEnterDuringTurn() {
+        return ADE_ENTER_CHOICES.contains(adeEnterDuringTurn) ? adeEnterDuringTurn : ADE_ENTER_QUEUE;
+    }
+
+    public void setAdeEnterDuringTurn(@Nullable String value) {
+        this.adeEnterDuringTurn = value != null && ADE_ENTER_CHOICES.contains(value) ? value : ADE_ENTER_QUEUE;
+    }
+
+    /** The branch prefix a new ADE session's worktree gets when none is set: {@code agent/}. */
+    public static final String ADE_BRANCH_PREFIX_DEFAULT = "agent/";
+
+    /**
+     * The branch prefix of a new ADE session's worktree, as stored (may be empty); the ADE checks it as a Git ref
+     * prefix before use and takes {@link #ADE_BRANCH_PREFIX_DEFAULT} for one that is not.
+     */
+    public String getAdeBranchPrefix() {
+        return adeBranchPrefix == null ? ADE_BRANCH_PREFIX_DEFAULT : adeBranchPrefix;
+    }
+
+    /** Null keeps the default; anything else is kept stripped, an empty prefix included. */
+    public void setAdeBranchPrefix(@Nullable String prefix) {
+        this.adeBranchPrefix = prefix == null ? ADE_BRANCH_PREFIX_DEFAULT : prefix.strip();
+    }
+
+    public boolean isAdeArchiveOnMerge() {
+        return adeArchiveOnMerge;
+    }
+
+    public void setAdeArchiveOnMerge(boolean adeArchiveOnMerge) {
+        this.adeArchiveOnMerge = adeArchiveOnMerge;
+    }
+
+    /** An ADE notification is never posted. */
+    public static final String ADE_NOTIFY_OFF = "off";
+    /** An ADE notification is posted unless you are looking at that session in the ADE window (the default). */
+    public static final String ADE_NOTIFY_NOT_VIEWING = "notViewing";
+    /** An ADE notification is always posted. */
+    public static final String ADE_NOTIFY_ALWAYS = "always";
+    /** The ADE notification choices, in the order the Settings rows and the palette list them. */
+    public static final List<String> ADE_NOTIFY_CHOICES =
+            List.of(ADE_NOTIFY_OFF, ADE_NOTIFY_NOT_VIEWING, ADE_NOTIFY_ALWAYS);
+
+    /** {@code value} as an ADE notification choice: one of {@link #ADE_NOTIFY_CHOICES}, "when not viewing" else. */
+    static String adeNotifyOf(@Nullable String value) {
+        return value != null && ADE_NOTIFY_CHOICES.contains(value) ? value : ADE_NOTIFY_NOT_VIEWING;
+    }
+
+    public String getAdeNotifyNeedsYou() {
+        return adeNotifyOf(adeNotifyNeedsYou);
+    }
+
+    public void setAdeNotifyNeedsYou(@Nullable String value) {
+        this.adeNotifyNeedsYou = adeNotifyOf(value);
+    }
+
+    public String getAdeNotifyDone() {
+        return adeNotifyOf(adeNotifyDone);
+    }
+
+    public void setAdeNotifyDone(@Nullable String value) {
+        this.adeNotifyDone = adeNotifyOf(value);
+    }
+
+    public String getAdeNotifyFailed() {
+        return adeNotifyOf(adeNotifyFailed);
+    }
+
+    public void setAdeNotifyFailed(@Nullable String value) {
+        this.adeNotifyFailed = adeNotifyOf(value);
+    }
+
+    /** Auto-fix's default turns per pull request in a rolling hour. */
+    public static final int ADE_AUTOFIX_PER_HOUR = 3;
+    /** Auto-fix's default count of pushed heads the same check may fail on before it stops. */
+    public static final int ADE_AUTOFIX_STOP_AFTER = 3;
+    /** No review comment wakes the chat. */
+    public static final String ADE_AUTOFIX_COMMENTS_OFF = "off";
+    /** Comments from people who can write to the repository wake it (the default). */
+    public static final String ADE_AUTOFIX_COMMENTS_WRITE = "writeAccess";
+    /** Comments from people who can write, and from apps, wake it. */
+    public static final String ADE_AUTOFIX_COMMENTS_APPS = "writeAccessAndApps";
+    /** The comment choices, in the order the Settings row and the palette list them. */
+    public static final List<String> ADE_AUTOFIX_COMMENT_CHOICES =
+            List.of(ADE_AUTOFIX_COMMENTS_OFF, ADE_AUTOFIX_COMMENTS_WRITE, ADE_AUTOFIX_COMMENTS_APPS);
+
+    public int getAdeAutofixPerHour() {
+        return Math.clamp(adeAutofixPerHour, 1, 10);
+    }
+
+    public void setAdeAutofixPerHour(int value) {
+        this.adeAutofixPerHour = Math.clamp(value, 1, 10);
+    }
+
+    public int getAdeAutofixStopAfter() {
+        return Math.clamp(adeAutofixStopAfter, 2, 10);
+    }
+
+    public void setAdeAutofixStopAfter(int value) {
+        this.adeAutofixStopAfter = Math.clamp(value, 2, 10);
+    }
+
+    public boolean isAdeAutofixConflicts() {
+        return adeAutofixConflicts;
+    }
+
+    public void setAdeAutofixConflicts(boolean value) {
+        this.adeAutofixConflicts = value;
+    }
+
+    public String getAdeAutofixComments() {
+        return ADE_AUTOFIX_COMMENT_CHOICES.contains(adeAutofixComments)
+                ? adeAutofixComments
+                : ADE_AUTOFIX_COMMENTS_WRITE;
+    }
+
+    public void setAdeAutofixComments(@Nullable String value) {
+        this.adeAutofixComments =
+                value != null && ADE_AUTOFIX_COMMENT_CHOICES.contains(value) ? value : ADE_AUTOFIX_COMMENTS_WRITE;
+    }
+
+    public String getAdeAutofixIgnoredChecks() {
+        return adeAutofixIgnoredChecks;
+    }
+
+    public void setAdeAutofixIgnoredChecks(@Nullable String value) {
+        this.adeAutofixIgnoredChecks = value == null ? "" : value.strip();
+    }
+
+    /** {@code value}, Settings' comma-separated globs, as a list without blanks. */
+    public static List<String> globsOf(String value) {
+        List<String> out = new ArrayList<>();
+        for (String g : value.split(",")) {
+            if (!g.isBlank()) {
+                out.add(g.strip());
+            }
+        }
+        return List.copyOf(out);
+    }
+
+    public boolean isAdeAutofixNewPrs() {
+        return adeAutofixNewPrs;
+    }
+
+    public void setAdeAutofixNewPrs(boolean value) {
+        this.adeAutofixNewPrs = value;
+    }
+
+    public String getAdeNotifyAutofix() {
+        return adeNotifyOf(adeNotifyAutofix);
+    }
+
+    public void setAdeNotifyAutofix(@Nullable String value) {
+        this.adeNotifyAutofix = adeNotifyOf(value);
+    }
+
+    public String getAdeNotifyAutofixStarted() {
+        return adeNotifyAutofixStarted != null && ADE_NOTIFY_CHOICES.contains(adeNotifyAutofixStarted)
+                ? adeNotifyAutofixStarted
+                : ADE_NOTIFY_OFF;
+    }
+
+    public void setAdeNotifyAutofixStarted(@Nullable String value) {
+        this.adeNotifyAutofixStarted = value != null && ADE_NOTIFY_CHOICES.contains(value) ? value : ADE_NOTIFY_OFF;
+    }
+
+    /** The mode a new ADE session starts in, by agent id (the New session dialog's last choice). */
+    public Map<String, String> getAdeStartModes() {
+        if (adeStartModes == null) {
+            adeStartModes = new LinkedHashMap<>();
+        }
+        return adeStartModes;
+    }
+
+    public void setAdeStartModes(@Nullable Map<String, String> modes) {
+        this.adeStartModes = modes == null ? new LinkedHashMap<>() : new LinkedHashMap<>(modes);
+    }
+
+    /** The model a new ADE session starts with, by agent id (the New session dialog's last choice). */
+    public Map<String, String> getAdeStartModels() {
+        if (adeStartModels == null) {
+            adeStartModels = new LinkedHashMap<>();
+        }
+        return adeStartModels;
+    }
+
+    public void setAdeStartModels(@Nullable Map<String, String> models) {
+        this.adeStartModels = models == null ? new LinkedHashMap<>() : new LinkedHashMap<>(models);
+    }
+
+    /** The modes each agent last offered in the ADE: agent id → (mode id → name), in the agent's order. */
+    public Map<String, Map<String, String>> getAdeKnownModes() {
+        if (adeKnownModes == null) {
+            adeKnownModes = new LinkedHashMap<>();
+        }
+        return adeKnownModes;
+    }
+
+    public void setAdeKnownModes(@Nullable Map<String, Map<String, String>> modes) {
+        this.adeKnownModes = modes == null ? new LinkedHashMap<>() : new LinkedHashMap<>(modes);
+    }
+
+    /** The models each agent last offered in the ADE: agent id → (model id → name), in the agent's order. */
+    public Map<String, Map<String, String>> getAdeKnownModels() {
+        if (adeKnownModels == null) {
+            adeKnownModels = new LinkedHashMap<>();
+        }
+        return adeKnownModels;
+    }
+
+    public void setAdeKnownModels(@Nullable Map<String, Map<String, String>> models) {
+        this.adeKnownModels = models == null ? new LinkedHashMap<>() : new LinkedHashMap<>(models);
+    }
+
+    /** The program of the ADE's browser; blank: the first Chromium-family browser found. */
+    public String getAdeBrowserProgram() {
+        return adeBrowserProgram == null ? "" : adeBrowserProgram;
+    }
+
+    public void setAdeBrowserProgram(@Nullable String program) {
+        this.adeBrowserProgram = program == null ? "" : program.strip();
+    }
+
+    /** Which window a launch opens when its command line does not say: one of {@link #START_WITH_CHOICES}. */
+    public String getStartWith() {
+        return startWithOf(startWith);
+    }
+
+    /** Sets "Start with"; anything but {@code "ade"} or {@code "both"} (a hand edit, a typo) is the IDE. */
+    public void setStartWith(@Nullable String startWith) {
+        this.startWith = startWithOf(startWith);
+    }
+
+    /** {@code value} as a "Start with" value: one of {@link #START_WITH_CHOICES}, the IDE when it is none. Pure. */
+    static String startWithOf(@Nullable String value) {
+        String v = value == null ? "" : value.strip().toLowerCase(Locale.ROOT);
+        return START_WITH_CHOICES.contains(v) ? v : START_WITH_IDE;
     }
 
     public boolean isEncryptionLanguageServers() {

@@ -98,6 +98,13 @@ windows. See
 [config-and-schema](conventions.md#config-and-schema) for the storage details, and the
 [config subsystem deep-dive](subsystems/config-and-migrations.md) for the full model.
 
+On the `feat/ade` branch a second window kind, the ADE (an agent sessions window, at most one per app), runs in the
+same process over the same `SharedConfig`, the shared session catalog and per-folder project services. It loads
+nothing on an IDE-only launch. Its packages add no package cycle: `com.editora.ade` depends on `ui`, and `ui` holds
+the window as `ui.AdeWindow` and opens it through the `ui.AdeWindowOpener` service `ade` provides; the session
+catalog lives in `session.SessionCatalogs`, kept with `SharedConfig` without `config` naming it. See
+[the ADE subsystem](subsystems/ade.md#no-package-cycles) and [ADR 0023](decisions/0023-ade-window-profile.md).
+
 ```mermaid
 flowchart LR
     subgraph shared["SharedConfig — one instance, shared by reference"]
@@ -240,7 +247,7 @@ The rest of the package graph has one rule: no new dependency may close a cycle 
 packages. [`ArchitectureTest`](../src/test/java/com/editora/ArchitectureTest.java) reads the compiled
 classes with [ArchUnit](https://www.archunit.org/) and checks every edge that lies on a cycle against
 [`package-cycle-edges.txt`](../src/test/resources/com/editora/package-cycle-edges.txt), which records
-today's tangle so that it can only shrink: 41 edges across 15 packages on 11 December 2026, in one
+today's tangle so that it can only shrink: 43 edges across 16 packages on 13 December 2026, in one
 tangle around `config`, `run`, `editor`, `lsp`, `install` and `dap`. It started at 288 edges across 62
 packages, most of them through the root package, where the start-up classes (`App`, `StartupPrep`) reach
 16 packages while `Os` and `AppInfo` were used from 27. Those two now live in `base/`, which depends on
@@ -250,7 +257,7 @@ package they belong to: `PathKeys` and `FileIdentity` to `io`, `PathDisplay` to 
 `process`, `MacroStore` to `macro`, `HistoryRevision` to `history`, folding to its own `fold/`, the
 highlighting of an excerpt to `pdf`, and a sync URL's secrets to `config` (`UrlCredentials`). That ended
 the `text` ↔ `markdown` tangle and `pdf` ↔ `print`, and took `io`, `todo`, `vfs`, `search`, `diff`,
-`git`, `sync`, `history`, `macro` and `claudecli` off every cycle. When a change removes an edge, delete
+`git`, `sync`, `history` and `macro` off every cycle. When a change removes an edge, delete
 its line.
 
 ```mermaid

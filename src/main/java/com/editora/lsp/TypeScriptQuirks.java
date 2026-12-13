@@ -10,7 +10,8 @@ import org.jspecify.annotations.Nullable;
 /**
  * typescript-language-server's quirks: its settings are {@link TypeScriptServer#settings}'s and its
  * {@code workspace/configuration} answers {@link TypeScriptServer#answer}'s, its source actions are asked for by
- * kind, and a tsserver that died is made the crash it is.
+ * kind, a tsserver that died is made the crash it is, and one that ran out of memory is ended as that, which is not
+ * restarted.
  */
 final class TypeScriptQuirks implements ServerQuirks {
 
@@ -47,13 +48,31 @@ final class TypeScriptQuirks implements ServerQuirks {
     /**
      * typescript-language-server outlives its tsserver and then answers everything empty: no diagnostics, hover,
      * outline or colours, and nothing said so. Ending it makes this the crash it is: restarted (within the
-     * crash-loop cap) and said in the status line.
+     * crash-loop cap) and said in the status line. A tsserver that ran out of memory is ended too, but marked: the
+     * same project would fill the same heap again after every restart (three 4.6 GB bursts on VS Code's repository
+     * before "keeps crashing"), so the manager says why and offers a larger heap instead
+     * ({@link LspManager#setOnOutOfMemory}).
      */
     @Override
     public void onLogMessage(LanguageServerSession session, @Nullable String message) {
-        if (!session.isDisposed() && TypeScriptServer.tsserverDied(message)) {
+        if (session.isDisposed()) {
+            return;
+        }
+        if (TypeScriptServer.tsserverOutOfMemory(message)) {
+            LOG.warning("[" + session.serverId() + "] " + message + " — tsserver ran out of memory; not restarting it");
+            session.markOutOfMemory();
+            session.destroyProcess();
+        } else if (TypeScriptServer.tsserverDied(message)) {
             LOG.warning("[" + session.serverId() + "] " + message + " — restarting the server");
             session.destroyProcess();
+        }
+    }
+
+    /** typescript-language-server itself out of memory: V8's last words on its stderr, before the process ends. */
+    @Override
+    public void onStderr(LanguageServerSession session, String line) {
+        if (TypeScriptServer.tsserverOutOfMemory(line)) {
+            session.markOutOfMemory();
         }
     }
 }

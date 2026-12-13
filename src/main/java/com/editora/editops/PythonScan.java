@@ -9,7 +9,7 @@ import org.jspecify.annotations.Nullable;
 /**
  * A small line-level reader of Python source — pure, no toolkit — for the features that need to know where
  * Python's statements begin and end without a parser: Enter/closer indentation ({@link PythonIndent}) and
- * indentation-based folding ({@code text/FoldRegions}).
+ * indentation-based folding ({@code fold/FoldRegions}).
  *
  * <p>It understands just enough lexical structure to tell code from data: comments, single- and
  * triple-quoted strings (any prefix, escapes, a triple-quoted string spanning lines, and the replacement fields

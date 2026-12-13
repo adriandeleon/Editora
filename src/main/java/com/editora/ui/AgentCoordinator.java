@@ -2,7 +2,6 @@ package com.editora.ui;
 
 import java.io.IOException;
 import java.nio.file.Files;
-import java.nio.file.LinkOption;
 import java.nio.file.Path;
 import java.nio.file.attribute.PosixFilePermissions;
 import java.time.Instant;
@@ -11,21 +10,13 @@ import java.util.Arrays;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
-import java.util.Queue;
 import java.util.concurrent.CompletableFuture;
-import java.util.concurrent.CompletionException;
 import java.util.concurrent.ConcurrentHashMap;
-import java.util.concurrent.ConcurrentLinkedQueue;
-import java.util.concurrent.ExecutionException;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.TimeUnit;
-import java.util.concurrent.TimeoutException;
-import java.util.function.BiFunction;
-import java.util.function.BooleanSupplier;
 import java.util.function.Consumer;
 import java.util.function.LongSupplier;
-import java.util.function.Supplier;
 
 import javafx.application.Platform;
 import javafx.collections.ObservableList;
@@ -37,23 +28,19 @@ import javafx.stage.Window;
 import com.editora.agent.AcpAgentRegistry;
 import com.editora.agent.AcpClient;
 import com.editora.agent.AcpJson;
-import com.editora.agent.LmStudioAgent;
-import com.editora.ai.AiProvider;
 import com.editora.base.PathDisplay;
 import com.editora.config.AgentSessionHistory;
-import com.editora.editops.LineEndings;
 import com.editora.editor.EditorBuffer;
 import com.editora.editor.UiZoom;
 import com.editora.git.RelativeTime;
 import com.editora.io.AtomicFileWrite;
 import com.editora.io.DocumentWriteSequencer;
 import com.editora.io.PathKeys;
-import com.editora.io.StagedExport;
 import com.editora.perf.OffFx;
-import com.editora.process.PacedDrain;
 import com.editora.process.ProcessRunner;
 import com.editora.review.AgentPromptBlocks;
-import com.editora.text.EncryptedNames;
+import com.editora.session.TranscriptEvent;
+import com.editora.session.TranscriptModel;
 import org.fxmisc.richtext.CodeArea;
 import org.fxmisc.richtext.model.TwoDimensional;
 import org.jspecify.annotations.Nullable;
@@ -132,6 +119,23 @@ final class AgentCoordinator implements AcpClient.Host {
          */
         default List<AcpJson.McpServer> editoraTools() {
             return List.of();
+        }
+
+        /**
+         * More folders the agent works in beside {@link #projectRoot} (absolute; an ADE session's extra folders, G16),
+         * each trusted: sent as the session's {@code additionalDirectories}. None by default. FX thread.
+         */
+        default List<String> extraFolders() {
+            return List.of();
+        }
+
+        /**
+         * What the Editora Agent's chat may do with side sessions (docs/ade-side-sessions.md, S4): an ADE chat's, the
+         * service its other agents reach over MCP through {@link #editoraTools}; null (the AI Agent panel, D11): the
+         * agent offers no session tools. FX thread, as the agent starts.
+         */
+        default com.editora.mcp.McpChats.@Nullable Sessions sideSessions() {
+            return null;
         }
 
         /**
@@ -239,7 +243,10 @@ final class AgentCoordinator implements AcpClient.Host {
          *  from {@code candidateLabel}/{@code agentId}; position/timestamp bumped on every call). FX-thread only. */
         void rememberSession(String sessionId, String cwd, String candidateLabel, long updatedAt, String agentId);
 
-        /** The persisted resume history, most-recently-used first (backs the resume picker). */
+        /**
+         * The chats to resume, most-recently-used first: the Chats list, the resume picker and {@code --resume} read
+         * it. In an IDE window, the session catalog's chats that are not archived (docs/ade-sessions.md).
+         */
         ObservableList<AgentSessionHistory.Entry> sessionHistory();
 
         /** The work trees of the repository at {@code root} ({@code git worktree list}), on the FX thread. */
@@ -256,6 +263,27 @@ final class AgentCoordinator implements AcpClient.Host {
 
         /** Opens the worktree at {@code folder} in its window (or brings it forward) and reopens its last chat. */
         default void openWorktreeChat(Path folder) {}
+
+        /** Opens the ADE window, or brings it forward, on this window's project (the Chats column's "N in ADE"). */
+        default void openAde() {}
+
+        /**
+         * Hands {@code then}, on the FX thread, how many chats the ADE lists under the project of {@code root}: the
+         * catalog's chats not archived, placed as the ADE's sidebar places them (#2255 review, P3). Counted off the FX
+         * thread; asked only once the catalog is listed. None by default.
+         */
+        default void countInAde(Path root, java.util.function.IntConsumer then) {
+            then.accept(0);
+        }
+
+        /**
+         * Hands {@code then}, on the FX thread, the side sessions among the catalog's chats: by agent session id, the
+         * title of the chat that started each (docs/ade-side-sessions.md, "The sidebar": the Chats column's second
+         * line). Read off the FX thread; none by default.
+         */
+        default void sideSessionParents(Consumer<java.util.Map<String, String>> then) {
+            then.accept(java.util.Map.of());
+        }
 
         /**
          * Moves this window's chat into a new worktree at {@code place} (a new branch from the one checked out at
@@ -294,6 +322,23 @@ final class AgentCoordinator implements AcpClient.Host {
             return "";
         }
 
+        /**
+         * The worktree folders of the ADE's sessions, as the session catalog records them, normalized: a session's
+         * worktree on any branch prefix counts as an agent worktree here (G14). {@code found} gets them on the FX
+         * thread; none by default.
+         */
+        default void sessionWorktrees(java.util.function.Consumer<java.util.Set<Path>> found) {
+            found.accept(java.util.Set.of());
+        }
+
+        /**
+         * Brings forward the place that already runs chat {@code sessionId} live, another window or the ADE, and
+         * returns true; false when nothing else runs it. FX thread.
+         */
+        default boolean showLiveChatElsewhere(String sessionId) {
+            return false;
+        }
+
         /** Gives chat {@code sessionId} the title {@code label} in the history. FX thread. */
         default void renameSession(String sessionId, String label) {}
 
@@ -320,20 +365,16 @@ final class AgentCoordinator implements AcpClient.Host {
     });
 
     private @Nullable AgentPanel panel;
+    /** This window's chat: its agent, transcript and file rules. The panel is a view of its transcript. */
+    private final AgentSession session;
+    /** What this window's chat has shown ({@link AgentSession#transcript}). */
+    private final TranscriptModel transcript;
+    /** The other chats running in this window, shown elsewhere (the ADE window, M3); ended with it. */
+    private final List<AgentSession> others = new java.util.concurrent.CopyOnWriteArrayList<>();
     /** Non-null while the chat panel is popped out into its own window; the {@link AgentPanel} node moves
      *  between the docked tool window and this stage's scene (a node lives in one scene only). */
     private @Nullable Stage detachedStage;
 
-    private volatile @Nullable AcpClient client;
-    private volatile @Nullable String sessionId;
-    private volatile List<AcpJson.ModelInfo> models = List.of();
-    private volatile List<AcpJson.ModeInfo> modes = List.of();
-    private volatile @Nullable String currentModelId;
-    private volatile @Nullable String currentModeId;
-    /** The runtime-current agent client (distinct from the persisted default in Settings.agentClient):
-     *  changed only by an explicit pick (switchAgentClient) or a cross-agent resume — NOT reset by a mere
-     *  session teardown (disposeClient). Lazily initialized from Settings on first use (activeAgent()). */
-    private volatile AcpAgentRegistry.@Nullable AgentDef activeAgent;
     /** agentId -> last PATH-availability probe (Settings status rows). Mirrors LspManager.availableCache;
      *  invalidated when a client's command override changes (see detect / invalidateDetection). */
     private final Map<String, Boolean> agentAvailableCache = new ConcurrentHashMap<>();
@@ -347,7 +388,93 @@ final class AgentCoordinator implements AcpClient.Host {
         this.host = host;
         this.ops = ops;
         this.documentFiles = Objects.requireNonNull(documentFiles, "documentFiles");
+        // The panel's chat records its turns in the window's change sets, which MCP edits, terminal turns and the
+        // gutter review share; every other chat has its own (docs/subsystems/ai.md, "Change sets per chat").
+        this.session = new AgentSession(place, documentFiles, ops.agentChanges());
+        this.transcript = session.transcript();
     }
+
+    /**
+     * Starts another chat in this window, shown by none of its panels. It shares this window's buffers, file rules and
+     * agent settings, and ends with the window ({@link #shutdown}). Only tests use it: the ADE runs its chats on its
+     * own places (ADE review 2026-12, L12). FX thread.
+     */
+    AgentSession startSession() {
+        AgentSession other = new AgentSession(place, documentFiles);
+        others.add(other);
+        return other;
+    }
+
+    /** This window's own chat (the one its AI Agent panel shows). */
+    AgentSession session() {
+        return session;
+    }
+
+    /** What a chat in this window needs from it; the panel and the status bar follow the window's own chat only. */
+    private final AgentSession.Place place = new AgentSession.Place() {
+        @Override
+        public CoordinatorHost host() {
+            return host;
+        }
+
+        @Override
+        public Ops ops() {
+            return ops;
+        }
+
+        @Override
+        public ExecutorService lifecycle() {
+            return lifecycleExec;
+        }
+
+        @Override
+        public @Nullable Path writeProtectedDir() {
+            return writeProtectedDir;
+        }
+
+        @Override
+        public CompletableFuture<List<AcpJson.Attachment>> attachments(
+                List<AgentMention> mentions, @Nullable Path folder, boolean images, Consumer<String> skipped) {
+            return CompletableFuture.supplyAsync(
+                    () -> AgentCoordinator.this.attachments(mentions, folder, images, skipped), mentionExec);
+        }
+
+        @Override
+        public boolean shown(AgentSession s) {
+            return s != session || panel != null;
+        }
+
+        @Override
+        public void show(AgentSession s, boolean ask) {
+            if (s == session) {
+                if (ask) {
+                    ops.openToolWindow(false); // make sure the user sees what the request belongs to
+                }
+                panel(); // the chat shows where its panel is, built if it was not yet
+            }
+        }
+
+        @Override
+        public void busyChanged(AgentSession s) {
+            if (s == session) {
+                host.refreshMenuEnablement();
+            }
+        }
+
+        @Override
+        public void started(AgentSession s) {
+            if (s == session) {
+                refreshChats();
+            }
+        }
+
+        @Override
+        public void activity(AgentSession s, @Nullable String text, boolean needsYou) {
+            if (s == session) {
+                ops.agentActivity(text, needsYou);
+            }
+        }
+    };
 
     /** Whether the AI Agent is enabled (the master AI kill switch + the feature's own setting,
      *  suppressed in Simple UI mode). */
@@ -359,6 +486,11 @@ final class AgentCoordinator implements AcpClient.Host {
     @Nullable
     AgentPanel panelIfBuilt() {
         return panel;
+    }
+
+    /** What this window's chat has shown, for another view of it (the ADE window). FX thread. */
+    TranscriptModel transcript() {
+        return transcript;
     }
 
     /** The chat tool window's content (built lazily; {@code MainController} wraps it in a {@code ToolWindow}). */
@@ -376,6 +508,8 @@ final class AgentCoordinator implements AcpClient.Host {
             panel.setOnOpenLink(host::openExternalUrl);
             panel.setOnDetach(this::toggleDetach);
             panel.setOnOpenLocation(this::openLocation);
+            panel.setOnShowInAde(ops::openAde); // a subagent's steps (docs/ade-side-sessions.md, D1)
+            panel.setOnStopSubagent(run -> session.cancelSubagent(run));
             panel.setOnReviewDiff(path -> {
                 try {
                     ops.reviewFile(Path.of(path));
@@ -394,15 +528,17 @@ final class AgentCoordinator implements AcpClient.Host {
             // Which agent the first prompt goes to shows before any chat starts (a session then says the rest).
             // Read, not activeAgent(): that would pin the choice before a session starts, and a setting changed since
             // would be ignored.
-            AcpAgentRegistry.AgentDef shown = activeAgent != null
-                    ? activeAgent
+            AcpAgentRegistry.AgentDef chosen = session.agentIfChosen();
+            AcpAgentRegistry.AgentDef shown = chosen != null
+                    ? chosen
                     : AcpAgentRegistry.from(host.settings().getAgentClient());
-            panel.setAgentLabel(shown.displayName());
+            transcript.attach(new AgentPanelView(panel, transcript));
+            transcript.add(new TranscriptEvent.AgentLabel(shown.displayName()));
             // The model setting is the Editora Agent's; another agent says its model once its session starts.
             String model =
                     shown == AcpAgentRegistry.AgentDef.EDITORA ? host.settings().getAgentModel() : null;
-            panel.setModelLabel(model == null || model.isBlank() ? null : model);
-            panel.setModeLabel(null);
+            transcript.add(new TranscriptEvent.ModelLabel(model == null || model.isBlank() ? null : model));
+            transcript.add(new TranscriptEvent.ModeLabel(null));
             refreshContextChip();
             applyPanelFont();
         }
@@ -551,21 +687,19 @@ final class AgentCoordinator implements AcpClient.Host {
     void newSession() {
         ifAgent(() -> {
             disposeClient();
-            panel().clearTranscript();
+            transcript.clear();
             host.setStatus(tr("status.agent.newSession"));
         });
     }
 
     /** Shows a turn running or ended in the panel, and has the menu's Stop row follow. */
     private void setTurnBusy(boolean busy) {
-        panel().setBusy(busy);
-        host.refreshMenuEnablement();
+        session.busy(busy);
     }
 
     /** Whether the agent is working on a prompt, for {@code agent.stop}'s row; false before the panel exists. */
     boolean turnRunning() {
-        AgentPanel p = panel;
-        return p != null && p.busy();
+        return panel != null && transcript.busy();
     }
 
     /** Whether the transcript shows an answer to copy, for {@code agent.copyLastAnswer}'s row. */
@@ -578,11 +712,9 @@ final class AgentCoordinator implements AcpClient.Host {
     /** {@code agent.stop}: cancel the in-flight prompt turn (the session survives). */
     void stopTurn() {
         ifAgent(() -> {
-            AcpClient c = client;
-            String sid = sessionId;
-            if (c != null && sid != null) {
+            // cancel() also stops a turn whose agent is still starting (#2288): its prompt is then never sent.
+            if (session.cancel()) {
                 panel().stopRequested(); // its prompt comes back to the composer when the turn ends
-                c.cancel(sid);
             }
         });
     }
@@ -591,6 +723,7 @@ final class AgentCoordinator implements AcpClient.Host {
      *  header label click and the palette command). */
     void pickModel() {
         ifAgent(() -> {
+            List<AcpJson.ModelInfo> models = session.models();
             if (models.isEmpty()) {
                 host.setStatus(tr("status.agent.noModels"));
                 return;
@@ -601,7 +734,7 @@ final class AgentCoordinator implements AcpClient.Host {
                     () -> models,
                     AcpJson.ModelInfo::name,
                     AcpJson.ModelInfo::description,
-                    this::setModel);
+                    session::setModel);
             picker.setOverlayHost(host.overlayHost());
             picker.show(host.window());
         });
@@ -611,6 +744,7 @@ final class AgentCoordinator implements AcpClient.Host {
      *  label click and the palette command). */
     void pickMode() {
         ifAgent(() -> {
+            List<AcpJson.ModeInfo> modes = session.modes();
             if (modes.isEmpty()) {
                 host.setStatus(tr("status.agent.noModes"));
                 return;
@@ -621,50 +755,10 @@ final class AgentCoordinator implements AcpClient.Host {
                     () -> modes,
                     AcpJson.ModeInfo::name,
                     AcpJson.ModeInfo::description,
-                    this::setMode);
+                    session::setMode);
             picker.setOverlayHost(host.overlayHost());
             picker.show(host.window());
         });
-    }
-
-    /** Switches the running session's active model. */
-    private void setModel(AcpJson.ModelInfo model) {
-        AcpClient c = client;
-        String sid = sessionId;
-        if (c == null || sid == null) {
-            return;
-        }
-        c.setModel(sid, model.modelId())
-                .whenComplete((v, err) -> Platform.runLater(() -> {
-                    if (err == null) {
-                        currentModelId = model.modelId();
-                        panel().setModelLabel(model.name());
-                    } else {
-                        host.setStatus(tr(
-                                "status.agent.failed",
-                                String.valueOf(rootCause(err).getMessage())));
-                    }
-                }));
-    }
-
-    /** Switches the running session's active mode. */
-    private void setMode(AcpJson.ModeInfo mode) {
-        AcpClient c = client;
-        String sid = sessionId;
-        if (c == null || sid == null) {
-            return;
-        }
-        c.setMode(sid, mode.id())
-                .whenComplete((v, err) -> Platform.runLater(() -> {
-                    if (err == null) {
-                        currentModeId = mode.id();
-                        panel().setModeLabel(mode.name());
-                    } else {
-                        host.setStatus(tr(
-                                "status.agent.failed",
-                                String.valueOf(rootCause(err).getMessage())));
-                    }
-                }));
     }
 
     /** Max chars of quoted selection text included in the context header (bounds token cost). */
@@ -736,6 +830,18 @@ final class AgentCoordinator implements AcpClient.Host {
                 AgentPromptBlocks.selection(path == null ? b.getTitle() : path.toString(), firstLine, lastLine, text));
     }
 
+    /**
+     * Sends {@code text} with {@code attached} as if sent from the panel's composer (the ADE's composer, for a chat
+     * this window runs): read by the panel's own attachments path. FX thread.
+     */
+    void sendPrompt(String text, List<AgentMention> attached) {
+        if (attached.isEmpty()) {
+            sendPrompt(text);
+        } else {
+            panel().submit(text, attached);
+        }
+    }
+
     void sendPrompt(String text) {
         if (!isEnabled()) {
             host.setStatus(tr("status.agent.disabled"));
@@ -752,72 +858,32 @@ final class AgentCoordinator implements AcpClient.Host {
         List<AgentMention> attached = out == null ? List.of() : out.mentions();
         panel().turnStarted(out != null ? out : new AgentPanel.Outgoing(text, List.of(), true));
         // Read by the Editora Agent's editor-state supplier when this prompt reaches it.
-        contextForNextPrompt = withContext;
+        session.contextForNextPrompt(withContext);
         // The Editora Agent sends a fuller editor-state block of its own (caret symbol, open files, debugger), so
         // this header would only repeat part of it.
         String context = withContext && !activeAgent().inProcess() ? activeBufferContext() : null;
         String attachedNote = attachedLine(attached);
-        panel().appendUserPrompt(
+        transcript.add(new TranscriptEvent.UserPrompt(
                         text,
                         context == null
                                 ? (attachedNote.isEmpty() ? null : attachedNote.strip())
-                                : context + attachedNote);
-        if (panel().sessionTitle().isEmpty()) {
-            panel().setSessionTitle(sessionLabel(text));
+                                : context + attachedNote,
+                        false)
+                .withImages(attachedImages(attached)));
+        if (transcript.title().isEmpty()) {
+            transcript.add(new TranscriptEvent.Title(sessionLabel(text)));
         }
         String composed = context == null ? text : context + "\n\n" + text;
-        long now = Instant.now().getEpochSecond();
-        AgentChangeSets changes = ops.agentChanges();
-        if (changes != null) {
-            changes.beginTurn(activeAgent().displayName());
-        }
+        session.beginTurn();
         setTurnBusy(true);
         ops.agentActivity(tr("statusbar.agent.working"), false);
-        ensureSession()
-                .thenCompose(sid -> {
-                    // Persist for resume as soon as the session exists — before the turn completes, so a
-                    // crash mid-turn still leaves the session resumable. Title (from the first prompt) is
-                    // set once by the store; later prompts only bump ordering/timestamp. rememberSession
-                    // mutates an ObservableList, so it must run on the FX thread regardless of which
-                    // thread this stage completes on. The folder is the one the session runs in, set as it was
-                    // adopted (a private one is made only as the agent starts); null once it was disposed.
-                    Path folder = sessionFolder;
-                    if (folder != null) {
-                        Platform.runLater(() -> ops.rememberSession(
-                                sid,
-                                folder.toString(),
-                                sessionLabel(text),
-                                now,
-                                activeAgent().id()));
-                    }
-                    AcpClient c = client; // null when the client was disposed meanwhile
-                    if (c == null) {
-                        return CompletableFuture.<String>failedFuture(new IOException(tr("status.agent.noSession")));
-                    }
-                    if (attached.isEmpty()) {
-                        return c.prompt(sid, composed);
-                    }
-                    // Problems, a diff and the like are read from the window and git off the FX thread.
-                    boolean images = c.acceptsImages();
-                    return CompletableFuture.supplyAsync(
-                                    () -> attachments(
-                                            attached,
-                                            folder,
-                                            images,
-                                            note -> Platform.runLater(() -> {
-                                                panel().appendLine(note);
-                                                host.setStatus(note);
-                                            })),
-                                    mentionExec)
-                            .thenCompose(blocks -> c.prompt(sid, composed, blocks));
-                })
+        session.send(sessionLabel(text), composed, attached)
                 .whenComplete((stopReason, error) -> Platform.runLater(() -> {
-                    drainInbox(); // what the agent wrote before the turn ended is shown before its end
+                    session.drainInbox(); // what the agent wrote before the turn ended is shown before its end
                     setTurnBusy(false);
                     ops.agentActivity(null, false);
-                    AgentChangeSets.Turn changed = changes == null ? null : changes.endTurn();
+                    AgentChangeSets.Turn changed = session.endTurn(); // its summary goes in the transcript
                     if (changed != null) {
-                        showTurnSummary(changed);
                         host.setStatus(tr("status.agent.turnChanged", changed.fileCount()));
                     }
                     if (error != null && rootCause(error) instanceof Abandoned) {
@@ -825,10 +891,10 @@ final class AgentCoordinator implements AcpClient.Host {
                     }
                     if (error != null) {
                         String message = String.valueOf(rootCause(error).getMessage());
-                        panel().appendError(message, () -> panel().submit(text, attached));
+                        transcript.add(new TranscriptEvent.Failure(message, () -> panel().submit(text, attached)));
                         host.setStatus(tr("status.agent.failed", message));
                     } else if ("cancelled".equals(stopReason)) {
-                        panel().appendLine(tr("agent.turnCancelled"));
+                        transcript.add(new TranscriptEvent.Line(tr("agent.turnCancelled")));
                     }
                 }));
     }
@@ -906,51 +972,12 @@ final class AgentCoordinator implements AcpClient.Host {
      * the user trusts it now. Says why not on the status bar. FX thread.
      */
     private boolean mayStartIn(@Nullable Path projectRoot) {
-        AcpClient c = client;
-        if ((c != null && c.isAlive() && sessionId != null) || projectRoot == null || ops.trustForAgent(projectRoot)) {
+        if (session.isLive() || projectRoot == null || ops.trustForAgent(projectRoot)) {
             return true;
         }
         host.setStatus(tr("status.agent.untrusted", projectRoot.toString()));
         return false;
     }
-
-    /** The running client's session, starting the agent + a session on first use (off the FX thread). */
-    private CompletableFuture<String> ensureSession() {
-        AcpClient c = client;
-        String sid = sessionId;
-        if (c != null && c.isAlive() && sid != null) {
-            return CompletableFuture.completedFuture(sid);
-        }
-        Path cwd = startFolder(); // null: a private folder, made as the agent starts
-        List<AcpJson.McpServer> tools = ops.editoraTools(); // on the FX thread: it reads settings
-        return openSession(cwd, (fresh, folder) -> fresh.newSession(folder, tools));
-    }
-
-    /**
-     * Spawns an agent in {@code cwd} (null: a private folder of its own), initializes it and opens a session on it
-     * with {@code open} (given that folder), then adopts it. An agent whose initialize or session request fails is
-     * stopped: it used to be dropped still running (a refused {@code session/new} or {@code session/resume} left its
-     * process for good, even past {@link #shutdown}, and on Windows its working folder could not be deleted).
-     */
-    private CompletableFuture<String> openSession(
-            @Nullable Path cwd, BiFunction<AcpClient, Path, CompletableFuture<AcpJson.SessionInfo>> open) {
-        long asked = generation.get(); // FX thread: a session that is still starting when this changes is not adopted
-        Path project = ops.projectRoot(); // what the session is for: another project later ends it (finding 26)
-        return spawnClient(cwd).thenCompose(spawned -> {
-            AcpClient fresh = spawned.client();
-            return fresh.initialize()
-                    .thenCompose(init -> open.apply(fresh, spawned.folder()))
-                    .thenApply(info -> adoptSession(fresh, info, asked, spawned.folder(), project))
-                    .whenComplete((sid, error) -> {
-                        if (error != null && client != fresh) {
-                            release(fresh);
-                        }
-                    });
-        });
-    }
-
-    /** A started agent and the folder it runs in. */
-    private record Spawned(AcpClient client, Path folder) {}
 
     /** What a private agent folder's name starts with ({@link #makePrivateFolder}). */
     static final String PRIVATE_FOLDER_PREFIX = "editora-agent-";
@@ -982,139 +1009,6 @@ final class AgentCoordinator implements AcpClient.Host {
                         .normalize());
     }
 
-    /** Each started agent's private folder ({@link #makePrivateFolder}), deleted when it is {@link #release}d. */
-    private final Map<AcpClient, Path> privateFolders = new ConcurrentHashMap<>();
-
-    /** Stops {@code agent}, then, once its process has ended, deletes its private folder if it has one. Any thread. */
-    private void release(AcpClient agent) {
-        agent.dispose();
-        Path folder = privateFolders.remove(agent);
-        if (folder != null) {
-            agent.ended()
-                    .orTimeout(FX_TIMEOUT_MILLIS, TimeUnit.MILLISECONDS)
-                    .whenComplete((done, late) -> StagedExport.deleteTree(folder)); // never follows a link
-        }
-    }
-
-    /** Spawns + starts a fresh ACP process in {@code cwd}, else in a private folder (off the FX thread, on
-     *  {@link #lifecycleExec}); completes exceptionally with {@code status.agent.startFailed} if the process won't
-     *  start. Shared by the fresh-session ({@link #ensureSession}) and resume ({@link #resumeSession}) paths. */
-    private CompletableFuture<Spawned> spawnClient(@Nullable Path cwd) {
-        List<String> command = commandTokens();
-        Map<String, String> environment;
-        // The Editora Agent runs in-process: its settings are read here, on the FX thread, like the commands are.
-        com.editora.agent.@Nullable AcpTransport inProcess = activeAgent().inProcess()
-                ? editoraAgentTransport(cwd)
-                : activeAgent().claudeCli() ? claudeCliTransport(command) : null;
-        try {
-            var settings = host.settings();
-            environment = activeAgent() == AcpAgentRegistry.AgentDef.LMSTUDIO
-                    ? LmStudioAgent.environment(
-                            settings.getAiLmStudioEndpoint(),
-                            settings.getAiLmStudioModel(),
-                            settings.getApiKeyFor(AiProvider.LMSTUDIO))
-                    : Map.of();
-        } catch (IllegalArgumentException e) {
-            return CompletableFuture.failedFuture(e);
-        }
-        return CompletableFuture.supplyAsync(
-                () -> {
-                    Path folder = cwd;
-                    Path made = null;
-                    if (folder == null) {
-                        try {
-                            made = makePrivateFolder();
-                        } catch (IOException e) {
-                            throw new CompletionException(
-                                    new IOException(tr("status.agent.privateFolderFailed", e.getMessage()), e));
-                        }
-                        folder = made;
-                    }
-                    AcpClient fresh = inProcess != null
-                            ? new AcpClient(inProcess, folder, this)
-                            : new AcpClient(command, folder, this, environment);
-                    if (made != null) {
-                        privateFolders.put(fresh, made);
-                    }
-                    if (!fresh.start()) {
-                        release(fresh);
-                        throw new CompletionException(new IOException(
-                                activeAgent() == AcpAgentRegistry.AgentDef.CODEX
-                                        ? tr("status.ai.codexSetup")
-                                        : tr("status.agent.startFailed", command.get(0))));
-                    }
-                    return new Spawned(fresh, folder);
-                },
-                lifecycleExec);
-    }
-
-    /** The Editora Agent for a new chat, configured from Settings now; its editor state is this window's. */
-    private com.editora.agent.AcpTransport editoraAgentTransport(@Nullable Path cwd) {
-        var settings = host.settings();
-        com.editora.mcp.@Nullable McpBridge bridge = ops.editorBridge();
-        com.editora.harness.AgentConfig config = com.editora.harness.AgentConfig.of(
-                settings.getAgentProvider(),
-                settings.getAgentEndpoint(),
-                settings.getAgentModel(),
-                settings.getAgentApiKey(),
-                settings.getAgentCostCapUsd(),
-                // Read at each prompt: "Include editor context in prompts" governs this agent too.
-                () -> bridge == null || !settings.isAgentIncludeContext() || !contextForNextPrompt
-                        ? com.editora.harness.EditorState.NONE
-                        : com.editora.harness.EditorState.capture(bridge, cwd),
-                bridge);
-        Path configDir = host.configDir();
-        if (configDir != null) {
-            config = config.withChats(configDir.resolve(com.editora.harness.EditoraAgent.CHATS_FOLDER));
-        }
-        // The editor's other API keys are hidden from this agent's model like any secret it might read.
-        java.util.Set<String> keys = new java.util.HashSet<>();
-        List<String> known = new ArrayList<>(List.of(
-                settings.getAiApiKey(),
-                settings.getAiApiKeyOpenai(),
-                settings.getApiKeyFor(com.editora.ai.AiProvider.LMSTUDIO)));
-        for (var p : com.editora.ai.AgentProviders.all()) {
-            known.add(settings.getAgentApiKey(p.id())); // the agent's keys for its other providers too
-        }
-        for (String key : known) {
-            if (key != null && !key.isBlank()) {
-                keys.add(key);
-            }
-        }
-        config = config.withSecrets(keys);
-        return new com.editora.agent.InProcessAcpTransport("editora", com.editora.harness.EditoraAgent.server(config));
-    }
-
-    /**
-     * The Claude Code CLI agent for a new chat: the {@code claude} program from the command setting ({@code command},
-     * its first word, found by {@link com.editora.claudecli.ClaudeCli#locate} at each start, off the FX thread), the
-     * model the CLI picks, and {@link #beforeClaudeWrite} before each file it changes. FX thread.
-     */
-    private com.editora.agent.AcpTransport claudeCliTransport(List<String> command) {
-        List<String> extra = command.size() > 1 ? List.copyOf(command.subList(1, command.size())) : List.of();
-        com.editora.claudecli.ClaudeCodeAgent.Config config = new com.editora.claudecli.ClaudeCodeAgent.Config(
-                () -> locateClaude(command),
-                extra,
-                "",
-                this::beforeClaudeWrite,
-                this::afterClaudeWrite,
-                com.editora.claudecli.ClaudeCodeAgent::startScrubbed,
-                com.editora.base.Os.isWindows(),
-                claudeTranscripts());
-        return new com.editora.agent.InProcessAcpTransport(
-                "claude-cli", (in, out, cwd) -> new com.editora.claudecli.ClaudeCodeAgent(config).serve(in, out, cwd));
-    }
-
-    /** Where the Claude Code CLI's chats are kept to be shown again ({@code claude-cli-chats}); null with no config. */
-    private com.editora.claudecli.@Nullable ClaudeTranscript claudeTranscripts() {
-        Path configDir = host.configDir();
-        return configDir == null
-                ? null
-                : new com.editora.claudecli.ClaudeTranscript(
-                        configDir.resolve(com.editora.claudecli.ClaudeTranscript.FOLDER),
-                        new com.fasterxml.jackson.databind.ObjectMapper());
-    }
-
     /** Where the {@code claude} program of {@code command} is (the setting's first word; "claude" when blank). */
     static @Nullable Path locateClaude(List<String> command) {
         String home = System.getProperty("user.home");
@@ -1125,89 +1019,6 @@ final class AgentCoordinator implements AcpClient.Host {
                 home == null || home.isBlank() ? null : Path.of(home),
                 com.editora.base.Os.isWindows(),
                 p -> Files.isRegularFile(p));
-    }
-
-    /**
-     * Before the Claude Code CLI changes {@code file} with one of its own tools (they write the disk, not a buffer):
-     * the change is refused for an encrypted file, the editor's configuration, version-control metadata, a project's
-     * {@code .editora} folder, and a file whose buffer holds unsaved text; otherwise the file's text goes to Local
-     * History first (refused if that fails) and joins the turn's change set, so Review and Revert see it. Returns why
-     * it is refused, or null. The CLI's reader side, never the FX thread.
-     */
-    private @Nullable String beforeClaudeWrite(Path file) {
-        if (EncryptedNames.extensionOf(String.valueOf(file.getFileName())) != null) {
-            return ENCRYPTED;
-        }
-        Path protectedDir = writeProtectedDir;
-        if (protectedDir != null && com.editora.io.PathContainment.isWithin(protectedDir, file)) {
-            return "Refused: " + file + " is inside the editor's configuration directory.";
-        }
-        if (com.editora.agent.AcpFsGuard.isVcsMetadata(file) || com.editora.agent.AcpFsGuard.isProjectConfig(file)) {
-            return "Refused: " + file + " is version-control metadata or a project's .editora folder, which the editor"
-                    + " does not let an agent change.";
-        }
-        try {
-            Boolean dirty = fxCall(() -> {
-                EditorBuffer open = openBuffer(file);
-                return open != null && open.isDirty();
-            });
-            if (Boolean.TRUE.equals(dirty)) {
-                return tr("agent.claudeCli.unsavedBuffer", file.toString());
-            }
-            String previous = null;
-            if (Files.isRegularFile(file, LinkOption.NOFOLLOW_LINKS)) {
-                AgentFileWrites.Plan plan = AgentFileWrites.plan(file, "", ops.editorConfigCharset(file));
-                previous = plan.existing() != null ? plan.previousText() : null;
-                recordBeforeWrite(file, previous);
-            }
-            AgentChangeSets changes = ops.agentChanges();
-            if (changes != null) {
-                changes.beforeAgentWrite(file, previous, false);
-            }
-            return null;
-        } catch (IOException e) {
-            return e.getMessage() != null ? e.getMessage() : tr("agent.claudeCli.noHistoryCopy", file.toString());
-        } catch (Exception e) {
-            java.util.logging.Logger.getLogger(AgentCoordinator.class.getName())
-                    .log(java.util.logging.Level.WARNING, "Claude Code CLI: the copy before a write failed", e);
-            return tr("agent.claudeCli.noHistoryCopy", file.toString());
-        }
-    }
-
-    /**
-     * After the Claude Code CLI changed {@code file} with one of its edit tools: its open buffer, if unmodified, is
-     * reloaded now. The CLI's reader side, never the FX thread.
-     */
-    private void afterClaudeWrite(Path file) {
-        Platform.runLater(() -> ops.reloadUnmodified(file));
-    }
-
-    /** Adopts a freshly-initialized session: validates the id, promotes {@code fresh} to the live
-     *  {@link #client}, stores the model/mode catalogs, and refreshes the header. Disposes {@code fresh}
-     *  and throws {@code status.agent.noSession} if the info carries no session id. Returns the session id.
-     *  Shared by {@link #ensureSession} and {@link #resumeSession}. */
-    private String adoptSession(
-            AcpClient fresh, AcpJson.SessionInfo info, long asked, Path folder, @Nullable Path project) {
-        if (asked != generation.get()) {
-            // Asked for before the window closed, AI was turned off, or New Session / another agent was picked:
-            // its prompt must not run in a session nobody sees (MCP review 2026-11-29, finding 2).
-            release(fresh);
-            throw new CompletionException(new Abandoned());
-        }
-        if (info.sessionId() == null) {
-            release(fresh);
-            throw new CompletionException(new IOException(tr("status.agent.noSession")));
-        }
-        sessionFolder = folder;
-        sessionProject = project;
-        client = fresh;
-        sessionId = info.sessionId();
-        models = info.models();
-        modes = info.modes();
-        currentModelId = info.currentModelId();
-        currentModeId = info.currentModeId();
-        Platform.runLater(this::refreshPanelHeader);
-        return info.sessionId();
     }
 
     /** {@code agent.resumeSession}: opens a picker over the persisted session history to reopen a past
@@ -1229,9 +1040,6 @@ final class AgentCoordinator implements AcpClient.Host {
             picker.show(host.window());
         }));
     }
-
-    /** Whether a reopened chat's transcript is being replayed: its prompts are shown then. FX thread. */
-    private boolean replaying;
 
     /** Reopens a past chat: tears down the current session, spawns a fresh process, and drives
      *  {@code session/resume}. An agent that replays the chat as updates (the Editora Agent does) refills the
@@ -1267,10 +1075,8 @@ final class AgentCoordinator implements AcpClient.Host {
         Path want = root.toAbsolutePath().normalize();
         AgentSessionHistory.Entry best = null;
         for (AgentSessionHistory.Entry e : history) {
-            Path cwd;
-            try {
-                cwd = Path.of(e.cwd()).toAbsolutePath().normalize();
-            } catch (RuntimeException ex) {
+            Path cwd = folderOf(e);
+            if (cwd == null) {
                 continue;
             }
             if (cwd.equals(want) && (best == null || e.updatedAt() > best.updatedAt())) {
@@ -1284,11 +1090,17 @@ final class AgentCoordinator implements AcpClient.Host {
         if (entry == null) {
             return;
         }
-        if (entry.sessionId().equals(sessionId)) {
+        if (entry.sessionId().equals(session.sessionId())) {
             host.setStatus(tr("status.agent.resumed", displayLabel(entry)));
             if (then != null) {
                 then.run();
             }
+            return;
+        }
+        // Another window or the ADE runs it live: a second agent on one session would write its log twice and show
+        // two transcripts. That place comes forward instead (ADE review 2026-12, O1).
+        if (ops.showLiveChatElsewhere(entry.sessionId())) {
+            host.setStatus(tr("status.agent.runsElsewhere", displayLabel(entry)));
             return;
         }
         // Resume must relaunch the SAME agent that created the session. If that differs from the current
@@ -1296,48 +1108,31 @@ final class AgentCoordinator implements AcpClient.Host {
         // conversation is a one-off, the user's chosen default (Settings.agentClient) is unchanged.
         AcpAgentRegistry.AgentDef entryAgent = AcpAgentRegistry.from(entry.agentId());
         if (entryAgent != activeAgent()) {
-            activeAgent = entryAgent;
-            panel().setAgentLabel(entryAgent.displayName());
+            session.setAgent(entryAgent);
+            transcript.add(new TranscriptEvent.AgentLabel(entryAgent.displayName()));
         }
         Path cwd = Path.of(entry.cwd());
         if (!mayStartIn(cwd.equals(ops.projectRoot()) ? cwd : null)) {
             return;
         }
-        disposeClient();
-        panel().clearTranscript();
-        panel().setSessionTitle(entry.label());
-        setTurnBusy(true);
-        replaying = true;
-        List<AcpJson.McpServer> tools = ops.editoraTools();
-        // A session that ran in a private folder resumes in a new one: that folder went with it.
-        openSession(
-                        isPrivateFolder(cwd) ? null : cwd,
-                        (fresh, folder) -> fresh.resumeSession(entry.sessionId(), folder, tools))
-                .whenComplete((sid, error) -> post((Runnable) () -> {
-                    replaying = false; // after the replayed updates, which the inbox applies first
-                    setTurnBusy(false);
-                    if (error != null && rootCause(error) instanceof Abandoned) {
-                        return; // a later choice replaced it: the session that is current now stays
-                    }
-                    if (error != null) {
-                        disposeClient();
-                        host.setStatus(tr(
-                                "status.agent.failed",
-                                String.valueOf(rootCause(error).getMessage())));
-                    } else {
-                        Path folder = sessionFolder; // a new private folder when it ran in one
-                        ops.rememberSession(
-                                entry.sessionId(),
-                                folder != null ? folder.toString() : entry.cwd(),
-                                entry.label(),
-                                Instant.now().getEpochSecond(),
-                                entryAgent.id());
-                        host.setStatus(tr("status.agent.resumed", displayLabel(entry)));
-                        if (then != null) {
-                            then.run();
-                        }
-                    }
-                }));
+        session.resume(entry, error -> {
+            if (error != null) {
+                host.setStatus(tr(
+                        "status.agent.failed", String.valueOf(rootCause(error).getMessage())));
+                return;
+            }
+            Path folder = session.folder(); // a new private folder when it ran in one
+            ops.rememberSession(
+                    entry.sessionId(),
+                    folder != null ? folder.toString() : entry.cwd(),
+                    entry.label(),
+                    Instant.now().getEpochSecond(),
+                    entryAgent.id());
+            host.setStatus(tr("status.agent.resumed", displayLabel(entry)));
+            if (then != null) {
+                then.run();
+            }
+        });
     }
 
     /** A non-blank display title for an entry (falls back to the "Untitled session" placeholder). Pure. */
@@ -1347,7 +1142,8 @@ final class AgentCoordinator implements AcpClient.Host {
 
     /** Pure: the picker's secondary line for a session — "<relative time> · <home-collapsed cwd>". */
     static String sessionDetail(AgentSessionHistory.Entry entry, long nowSeconds) {
-        return relativeTimeLabel(entry.updatedAt(), nowSeconds) + " · " + homeCollapsed(entry.cwd());
+        String when = relativeTimeLabel(entry.updatedAt(), nowSeconds);
+        return entry.cwd().isBlank() ? when : when + " · " + homeCollapsed(entry.cwd());
     }
 
     /** Pure: localizes a {@link RelativeTime} bucket to an {@code agent.time.*} string. */
@@ -1373,7 +1169,10 @@ final class AgentCoordinator implements AcpClient.Host {
 
     // --- the Chats column ---------------------------------------------------------------------------------
 
-    /** This repository's agent worktrees ({@code agent/…} branches) by folder, as last listed. FX thread. */
+    /**
+     * This repository's agent worktrees by folder, as last listed: the IDE's worktree chats ({@code agent/…} branches)
+     * and the ADE's sessions' (by the catalog's records, any prefix). FX thread.
+     */
     private Map<Path, com.editora.git.GitWorktrees.Worktree> agentTrees = Map.of();
 
     /** Re-shows the Chats column when an agent in any window starts or stops working (held: see AgentActivity). */
@@ -1387,23 +1186,39 @@ final class AgentCoordinator implements AcpClient.Host {
             refreshChats();
             return;
         }
-        ops.worktrees(root, trees -> {
-            agentTrees = agentWorktrees(trees);
-            refreshChats();
-        });
+        ops.worktrees(
+                root,
+                trees -> ops.sessionWorktrees(sessions -> {
+                    agentTrees = agentWorktrees(trees, sessions);
+                    refreshChats();
+                }));
     }
 
     /** The linked work trees on an {@code agent/…} branch, by their folder. Pure. */
     static Map<Path, com.editora.git.GitWorktrees.Worktree> agentWorktrees(
             List<com.editora.git.GitWorktrees.Worktree> trees) {
+        return agentWorktrees(trees, java.util.Set.of());
+    }
+
+    /**
+     * The linked work trees that are agent worktrees, by their folder: an IDE worktree chat's (an {@code agent/…}
+     * branch), or an ADE session's, found by the folder its record names ({@code sessions}, normalized), whatever
+     * branch prefix made it (G14). Pure.
+     */
+    static Map<Path, com.editora.git.GitWorktrees.Worktree> agentWorktrees(
+            List<com.editora.git.GitWorktrees.Worktree> trees, java.util.Set<Path> sessions) {
         Map<Path, com.editora.git.GitWorktrees.Worktree> out = new java.util.LinkedHashMap<>();
         for (com.editora.git.GitWorktrees.Worktree t : trees) {
-            if (!t.main() && AgentWorktrees.isAgentBranch(t.branch())) {
-                try {
-                    out.put(Path.of(t.path()).toAbsolutePath().normalize(), t);
-                } catch (RuntimeException notAPath) {
-                    // left out
+            if (t.main()) {
+                continue;
+            }
+            try {
+                Path at = Path.of(t.path()).toAbsolutePath().normalize();
+                if (AgentWorktrees.isAgentBranch(t.branch()) || sessions.contains(at)) {
+                    out.put(at, t);
                 }
+            } catch (RuntimeException notAPath) {
+                // left out
             }
         }
         return out;
@@ -1411,8 +1226,20 @@ final class AgentCoordinator implements AcpClient.Host {
 
     /** The agent worktree chat {@code entry} ran in; null for a chat of this folder's own. */
     private com.editora.git.GitWorktrees.@Nullable Worktree treeOf(AgentSessionHistory.Entry entry) {
+        Path at = folderOf(entry);
+        return at == null ? null : agentTrees.get(at);
+    }
+
+    /**
+     * The folder chat {@code entry} ran in, absolute; null for one with none: a chat that ran in a private folder is
+     * kept with no folder (""), which must not be read as the current directory, and a malformed one. Pure.
+     */
+    static @Nullable Path folderOf(AgentSessionHistory.Entry entry) {
+        if (entry.cwd() == null || entry.cwd().isBlank()) {
+            return null;
+        }
         try {
-            return agentTrees.get(Path.of(entry.cwd()).toAbsolutePath().normalize());
+            return Path.of(entry.cwd()).toAbsolutePath().normalize();
         } catch (RuntimeException notAPath) {
             return null;
         }
@@ -1448,7 +1275,7 @@ final class AgentCoordinator implements AcpClient.Host {
     void moveChatToWorktree() {
         ifAgent(() -> {
             Path root = ops.projectRoot();
-            String sid = sessionId;
+            String sid = session.sessionId();
             if (root == null) {
                 host.setStatus(tr("status.agent.worktreeNeedsProject"));
                 return;
@@ -1474,7 +1301,7 @@ final class AgentCoordinator implements AcpClient.Host {
                 host.setStatus(tr("status.agent.moveUnsaved", String.valueOf(unsaved)));
                 return;
             }
-            String title = panel().sessionTitle();
+            String title = transcript.title();
             String label = title == null || title.isBlank() ? tr("agent.untitledSession") : title;
             placeFor(root, label, place -> confirmMove(root, sid, label, place));
         });
@@ -1510,9 +1337,9 @@ final class AgentCoordinator implements AcpClient.Host {
                 tr("agent.move.ok"),
                 null,
                 () -> ops.moveChatToWorktree(root, place, () -> {
-                    if (sid.equals(sessionId)) {
+                    if (sid.equals(session.sessionId())) {
                         disposeClient(); // the worktree's window reopens it: one agent writes the chat
-                        panel().clearTranscript();
+                        transcript.clear();
                     }
                     // The chat's history now points at the worktree: that window's resume finds it there.
                     ops.rememberSession(
@@ -1530,13 +1357,26 @@ final class AgentCoordinator implements AcpClient.Host {
     /** The history the Chats column lists, once read; null before. FX thread. */
     private @Nullable ObservableList<AgentSessionHistory.Entry> chatHistory;
 
+    /**
+     * By agent session id, the title of the chat that started each side session in the ADE's catalog
+     * (docs/ade-side-sessions.md: the Chats column stays flat, a side session's second line names its parent). FX
+     * thread.
+     */
+    private java.util.Map<String, String> sideSessionParents = java.util.Map.of();
+
+    /** A chat row's second line: the chat that started it when it is a side session, its worktree, when it ran. */
+    private String chatDetail(AgentSessionHistory.Entry e) {
+        String base = sessionDetailShort(e, Instant.now().getEpochSecond());
+        com.editora.git.GitWorktrees.Worktree tree = treeOf(e);
+        String detail =
+                tree == null ? base : worktreeDetail(tree.branch(), AgentActivity.of(Path.of(tree.path())), base);
+        String parent = sideSessionParents.get(e.sessionId());
+        return parent == null ? detail : tr("agent.chats.sideSessionOf", parent) + " · " + detail;
+    }
+
     /** Gives the panel's Chats column its rows, its actions, and keeps it current as chats are used. FX thread. */
     private void wireChats(AgentSessionsSidebar chats) {
-        chats.setDetail(e -> {
-            String base = sessionDetailShort(e, Instant.now().getEpochSecond());
-            com.editora.git.GitWorktrees.Worktree tree = treeOf(e);
-            return tree == null ? base : worktreeDetail(tree.branch(), AgentActivity.of(Path.of(tree.path())), base);
-        });
+        chats.setDetail(this::chatDetail);
         // Weak: the map outlives windows, and must not keep a closed one's coordinator.
         AgentActivity.addListener(new javafx.beans.WeakInvalidationListener(activityListener));
         chats.setActions(new AgentSessionsSidebar.Actions() {
@@ -1611,6 +1451,11 @@ final class AgentCoordinator implements AcpClient.Host {
             }
 
             @Override
+            public void openInAde() {
+                ops.openAde();
+            }
+
+            @Override
             public void rename(AgentSessionHistory.Entry entry) {
                 renameChat(entry);
             }
@@ -1639,9 +1484,31 @@ final class AgentCoordinator implements AcpClient.Host {
             return;
         }
         ObservableList<AgentSessionHistory.Entry> history = chatHistory;
-        panel.chats()
-                .setEntries(history == null ? List.of() : chatsFor(history, ops.projectRoot(), agentTrees.keySet()));
-        panel.chats().setCurrent(sessionId);
+        Path root = ops.projectRoot();
+        List<AgentSessionHistory.Entry> ours =
+                history == null ? List.of() : chatsFor(history, root, agentTrees.keySet());
+        panel.chats().setEntries(ours);
+        panel.chats().setCurrent(session.sessionId());
+        // The catalog is the ADE's: counted as its sidebar counts the project's heading, all the project's chats not
+        // archived, one started there and not run yet too (#2255 review, P3). Only once the catalog is listed: an
+        // IDE-only start opens no catalog for this.
+        if (root == null || history == null) {
+            panel.chats().setInAde(0);
+        } else {
+            AgentPanel shown = panel;
+            ops.countInAde(root, n -> {
+                if (panel == shown) {
+                    shown.chats().setInAde(n);
+                }
+            });
+            // The list stays flat: a side session's second line names the chat that started it.
+            ops.sideSessionParents(parents -> {
+                if (panel == shown && !parents.equals(sideSessionParents)) {
+                    sideSessionParents = parents;
+                    shown.chats().setDetail(this::chatDetail); // drawn again
+                }
+            });
+        }
     }
 
     /** The chats that ran in {@code root} (every chat when there is no project). Pure. */
@@ -1659,8 +1526,8 @@ final class AgentCoordinator implements AcpClient.Host {
         List<AgentSessionHistory.Entry> out = new ArrayList<>();
         for (AgentSessionHistory.Entry e : history) {
             try {
-                Path at = Path.of(e.cwd()).toAbsolutePath().normalize();
-                if (at.equals(want) || trees.contains(at)) {
+                Path at = folderOf(e);
+                if (at != null && (at.equals(want) || trees.contains(at))) {
                     out.add(e);
                 }
             } catch (RuntimeException notAPath) {
@@ -1726,10 +1593,22 @@ final class AgentCoordinator implements AcpClient.Host {
                 return;
             }
             ops.renameSession(entry.sessionId(), title);
-            if (entry.sessionId().equals(sessionId)) {
-                panel().setSessionTitle(title);
+            if (entry.sessionId().equals(session.sessionId())) {
+                transcript.add(new TranscriptEvent.Title(title));
             }
         });
+    }
+
+    /**
+     * Whether chat {@code entry} runs live in another window or the ADE, which is then shown and the delete refused:
+     * its agent would run on there with no record (ADE full review 2026-12-10, L1). Says so.
+     */
+    private boolean runsElsewhere(AgentSessionHistory.Entry entry) {
+        if (entry.sessionId().equals(session.sessionId()) || !ops.showLiveChatElsewhere(entry.sessionId())) {
+            return false;
+        }
+        host.setStatus(tr("status.agent.chatDeleteRunsElsewhere", displayLabel(entry)));
+        return true;
     }
 
     /**
@@ -1737,6 +1616,9 @@ final class AgentCoordinator implements AcpClient.Host {
      * too. Deleting the open chat starts a new one. FX thread.
      */
     private void deleteChat(AgentSessionHistory.Entry entry) {
+        if (runsElsewhere(entry)) {
+            return;
+        }
         javafx.scene.control.Label question =
                 new javafx.scene.control.Label(tr("agent.chats.deleteConfirm", displayLabel(entry)));
         question.setWrapText(true);
@@ -1748,13 +1630,16 @@ final class AgentCoordinator implements AcpClient.Host {
                 tr("agent.chats.deleteOk"),
                 null,
                 () -> {
-                    if (entry.sessionId().equals(sessionId)) {
+                    if (runsElsewhere(entry)) {
+                        return; // it was opened elsewhere while the question showed
+                    }
+                    if (entry.sessionId().equals(session.sessionId())) {
                         disposeClient();
-                        panel().clearTranscript();
+                        transcript.clear();
                     }
                     ops.forgetSession(entry.sessionId());
                     com.editora.claudecli.ClaudeTranscript transcripts =
-                            AcpAgentRegistry.from(entry.agentId()).claudeCli() ? claudeTranscripts() : null;
+                            AcpAgentRegistry.from(entry.agentId()).claudeCli() ? session.claudeTranscripts() : null;
                     if (transcripts != null) {
                         OffFx.run(
                                 "AgentCoordinator.deleteChat", () -> transcripts.delete(entry.sessionId()), failed -> {
@@ -1786,36 +1671,18 @@ final class AgentCoordinator implements AcpClient.Host {
                 false);
     }
 
-    /** Pushes the current agent/model/mode display state to the panel header (after a fresh session starts). */
-    private void refreshPanelHeader() {
-        refreshChats();
-        panel().setAgentLabel(activeAgent().displayName());
-        panel().setModelLabel(modelDisplayName(models, currentModelId));
-        panel().setModeLabel(modeDisplayName(modes, currentModeId));
-    }
-
-    /** The runtime-current agent client, lazily initialized from the persisted default on first use. */
+    /** The agent this window's chat talks to, read from Settings on first use. */
     private AcpAgentRegistry.AgentDef activeAgent() {
-        AcpAgentRegistry.AgentDef a = activeAgent;
-        if (a == null) {
-            a = AcpAgentRegistry.from(host.settings().getAgentClient());
-            activeAgent = a;
-        }
-        return a;
-    }
-
-    /** The active agent client's command tokens: its per-client Settings override if set, else its
-     *  registry default (quote-aware; a fully-blank resolution falls back to DEFAULT_COMMAND — never
-     *  actually reached in practice, since activeAgent() always resolves to a real, defaulted AgentDef). */
-    private List<String> commandTokens() {
-        AcpAgentRegistry.AgentDef agent = activeAgent();
-        List<String> tokens = AcpAgentRegistry.commandFor(agent.id(), agentCommandOverrides());
-        return tokens.isEmpty() ? List.of(DEFAULT_COMMAND) : tokens;
+        return session.agent();
     }
 
     /** agentId -> the user's per-client command override (blank where unset). Read live from Settings. */
     private Map<String, String> agentCommandOverrides() {
-        var s = host.settings();
+        return commandOverrides(host.settings());
+    }
+
+    /** agentId -> the per-client command override in {@code s} (blank where unset). */
+    static Map<String, String> commandOverrides(com.editora.config.Settings s) {
         return Map.of(
                 "claude", s.getAgentCommand(),
                 "gemini", s.getGeminiAgentCommand(),
@@ -1895,10 +1762,10 @@ final class AgentCoordinator implements AcpClient.Host {
         }
         host.settings().setAgentClient(def.id());
         host.requestSave(); // coalesced off-thread save — the frequent-path convention (mirrors other coordinators)
-        activeAgent = def;
+        session.setAgent(def);
         disposeClient();
-        panel().clearTranscript();
-        panel().setAgentLabel(def.displayName());
+        transcript.clear();
+        transcript.add(new TranscriptEvent.AgentLabel(def.displayName()));
         host.setStatus(tr("status.agent.switched", def.displayName()));
     }
 
@@ -1907,35 +1774,13 @@ final class AgentCoordinator implements AcpClient.Host {
      * to), else the one a new session would start in, else the home folder. FX thread.
      */
     private Path sessionCwd() {
-        Path live = sessionFolder;
-        if (live != null && client != null) {
+        Path live = session.liveFolder();
+        if (live != null) {
             return live; // not the active file's folder now: context is named as the agent sees it (finding 26)
         }
-        Path start = startFolder();
+        Path start = session.startFolder();
         return start != null ? start : Path.of(System.getProperty("user.home"));
     }
-
-    /**
-     * The folder a new session starts in: the project root, else the active file's folder; null with neither (it
-     * then gets a private, empty folder of its own, never the home folder: finding 27). FX thread.
-     */
-    private @Nullable Path startFolder() {
-        Path root = ops.projectRoot();
-        if (root != null) {
-            return root;
-        }
-        EditorBuffer b = host.activeBuffer();
-        Path path = b == null ? null : b.getPath();
-        return b != null && path != null && host.isLocalBuffer(b) && path.getParent() != null
-                ? path.toAbsolutePath().getParent()
-                : null;
-    }
-
-    /** The folder the live session runs in, or null without one. */
-    private volatile @Nullable Path sessionFolder;
-
-    /** This window's project when the live session was asked for (null: none). */
-    private volatile @Nullable Path sessionProject;
 
     /**
      * Ends the live session when this window's project is no longer the one it was started for, and says so: its
@@ -1947,13 +1792,13 @@ final class AgentCoordinator implements AcpClient.Host {
         if (Platform.isFxApplicationThread()) {
             refreshWorktrees(); // another project's chats
         }
-        if (client == null || Objects.equals(sessionProject, ops.projectRoot())) {
+        if (!session.hasClient() || Objects.equals(session.project(), ops.projectRoot())) {
             return;
         }
         disposeClient();
         String message = tr("status.agent.projectChanged");
         if (panel != null) {
-            panel.appendLine(message);
+            transcript.add(new TranscriptEvent.Line(message));
         }
         host.setStatus(message);
     }
@@ -2005,34 +1850,6 @@ final class AgentCoordinator implements AcpClient.Host {
     static final String SUMMARY_SITE = "AgentCoordinator.turnSummary";
 
     /**
-     * Ends the turn with its summary bar: Review and Undo at once, each file's line counts once worked out. An open
-     * file is counted as its buffer is now (unsaved edits included); a closed one as it is on disk.
-     */
-    private void showTurnSummary(AgentChangeSets.Turn turn) {
-        AgentChangeSets changes = ops.agentChanges();
-        Runnable gone = () -> host.setStatus(tr("status.agent.turnGone"));
-        AgentTurnSummary summary = panel().appendTurnSummary(
-                        turn.fileCount(),
-                        turnAction(changes, turn, ops::keepTurn, gone),
-                        turnAction(changes, turn, ops::reviewTurn, gone),
-                        turnAction(changes, turn, ops::revertTurn, gone))
-                .withSaveAll(turnAction(changes, turn, ops::saveTurn, gone));
-        Map<Path, String> open = new java.util.HashMap<>();
-        for (Path file : turn.before().keySet()) {
-            EditorBuffer b = openBuffer(file);
-            if (b != null) {
-                open.put(file, b.getContent());
-            }
-        }
-        OffFx.then(SUMMARY_SITE, () -> fileChanges(turn.before(), open), answer -> {
-            List<AgentTurnSummary.FileChange> files = answer.value();
-            if (files != null) {
-                summary.setFiles(files);
-            }
-        });
-    }
-
-    /**
      * Pure but for reading closed files: each file's lines added and removed between its text before the turn and
      * now ({@code open} has the texts of the files open in the editor). A file gone since counts as all removed.
      */
@@ -2056,12 +1873,6 @@ final class AgentCoordinator implements AcpClient.Host {
 
     // --- the composer: context chip, @ mentions, / commands ---------------------------------------
 
-    /** Whether the editor's state goes with the prompt being sent (the context chip's choice). */
-    private volatile boolean contextForNextPrompt = true;
-
-    /** The commands the session's agent offers ({@code available_commands_update}). FX thread. */
-    private List<AcpJson.AvailableCommand> agentCommands = List.of();
-
     /** Works out attachments (problems, a diff) off the FX thread; one at a time, a prompt's worth each. */
     private final ExecutorService mentionExec = Executors.newSingleThreadExecutor(r -> {
         Thread t = new Thread(r, "agent-attachments");
@@ -2071,6 +1882,11 @@ final class AgentCoordinator implements AcpClient.Host {
 
     /** Most characters an attached diff or problem list sends. */
     static final int MAX_ATTACHMENT_CHARS = 100_000;
+
+    /** {@code text}, cut to {@link #MAX_ATTACHMENT_CHARS}. Pure. */
+    static String capped(String text) {
+        return text.length() > MAX_ATTACHMENT_CHARS ? text.substring(0, MAX_ATTACHMENT_CHARS) : text;
+    }
 
     /** Rows each kind adds to the @ list. */
     static final int MENTION_ROWS = 8;
@@ -2135,8 +1951,9 @@ final class AgentCoordinator implements AcpClient.Host {
         com.editora.ai.AgentProviders.Provider provider =
                 com.editora.ai.AgentProviders.from(settings.getAgentProvider());
         // Not activeAgent(): that caches its first answer, and this runs before any prompt picks the agent.
-        AcpAgentRegistry.AgentDef agent =
-                activeAgent != null ? activeAgent : AcpAgentRegistry.from(settings.getAgentClient());
+        AcpAgentRegistry.AgentDef agent = session.agentIfChosen() != null
+                ? session.agentIfChosen()
+                : AcpAgentRegistry.from(settings.getAgentClient());
         boolean noKey = agent.inProcess()
                 && provider.needsKey()
                 && (settings.getAgentApiKey() == null
@@ -2171,6 +1988,24 @@ final class AgentCoordinator implements AcpClient.Host {
                             AgentMention.Kind.GIT_DIFF, tr("agent.mention.gitChanges"), "", null, 0, null))));
         }
         panel.setStarters(starters);
+    }
+
+    /**
+     * The pictures among {@code attached} (an uploaded file with a picture's extension), as the prompt card shows them
+     * (docs/ade-transcript.md, "Images"). Reads nothing: each is read off the FX thread when it is shown or logged.
+     */
+    static List<com.editora.agent.TranscriptImage> attachedImages(List<AgentMention> attached) {
+        List<com.editora.agent.TranscriptImage> out = new ArrayList<>();
+        for (AgentMention m : attached) {
+            Path file = m.path();
+            if (m.kind() == AgentMention.Kind.UPLOAD && file != null && AgentMention.isImage(file)) {
+                String name = file.getFileName() == null
+                        ? file.toString()
+                        : file.getFileName().toString();
+                out.add(com.editora.agent.TranscriptImage.ofFile(file, name, mimeOf(name)));
+            }
+        }
+        return out;
     }
 
     /** "\nAttached: Foo.java, Problems in open files" under the echoed prompt, or "" for none. Pure. */
@@ -2310,8 +2145,22 @@ final class AgentCoordinator implements AcpClient.Host {
      */
     List<AcpJson.Attachment> attachments(
             List<AgentMention> mentions, @Nullable Path folder, boolean images, Consumer<String> skipped) {
+        return readAttachments(mentions, folder, images, skipped, ops.editorBridge(), ops.projectRoot());
+    }
+
+    /**
+     * What each mention sends, read with {@code bridge} (the problems; null: none reported) and {@code projectRoot}
+     * (the Git changes; null: {@code folder}'s). The IDE panel's and the ADE's composer's ({@link AdeChatPlace}), off
+     * the FX thread.
+     */
+    static List<AcpJson.Attachment> readAttachments(
+            List<AgentMention> mentions,
+            @Nullable Path folder,
+            boolean images,
+            Consumer<String> skipped,
+            com.editora.mcp.@Nullable McpBridge bridge,
+            @Nullable Path projectRoot) {
         List<AcpJson.Attachment> out = new ArrayList<>();
-        com.editora.mcp.@Nullable McpBridge bridge = ops.editorBridge();
         for (AgentMention m : mentions) {
             Path path = m.path();
             String name = path == null ? m.label() : relativeName(path, folder);
@@ -2348,8 +2197,11 @@ final class AgentCoordinator implements AcpClient.Host {
                         }
                     }
                 }
+                case TERMINAL ->
+                    out.add(new AcpJson.Attachment(
+                            "editora:terminal", m.label(), capped(m.text() == null ? "" : m.text())));
                 case GIT_DIFF -> {
-                    Path root = ops.projectRoot() != null ? ops.projectRoot() : folder;
+                    Path root = projectRoot != null ? projectRoot : folder;
                     String diff =
                             root == null ? "" : com.editora.git.GitService.workingDiffText(root, MAX_ATTACHMENT_CHARS);
                     out.add(new AcpJson.Attachment(
@@ -2523,7 +2375,7 @@ final class AgentCoordinator implements AcpClient.Host {
                 new AgentPanel.SlashCommand("agent", tr("agent.slash.agent"), this::pickAgentClient),
                 new AgentPanel.SlashCommand("history", tr("agent.slash.history"), this::resumeSessionPicker),
                 new AgentPanel.SlashCommand("review", tr("agent.slash.review"), () -> {
-                    AgentChangeSets changes = ops.agentChanges();
+                    AgentChangeSets changes = session.changes();
                     AgentChangeSets.Turn last = changes == null ? null : changes.latest();
                     if (last != null) {
                         ops.reviewTurn(last);
@@ -2532,7 +2384,7 @@ final class AgentCoordinator implements AcpClient.Host {
                     }
                 }),
                 new AgentPanel.SlashCommand("undo", tr("agent.slash.undo"), () -> {
-                    AgentChangeSets changes = ops.agentChanges();
+                    AgentChangeSets changes = session.changes();
                     AgentChangeSets.Turn last = changes == null ? null : changes.latest();
                     if (last != null) {
                         ops.revertTurn(last);
@@ -2541,7 +2393,7 @@ final class AgentCoordinator implements AcpClient.Host {
                     }
                 }),
                 new AgentPanel.SlashCommand("copy", tr("agent.slash.copy"), this::copyLastAnswer)));
-        for (AcpJson.AvailableCommand c : agentCommands) {
+        for (AcpJson.AvailableCommand c : session.agentCommands()) {
             if (out.stream().noneMatch(o -> o.name().equals(c.name()))) {
                 out.add(new AgentPanel.SlashCommand(c.name(), c.description(), null));
             }
@@ -2636,7 +2488,8 @@ final class AgentCoordinator implements AcpClient.Host {
     }
 
     private @Nullable Path sessionFolderOrProject() {
-        return sessionFolder != null ? sessionFolder : ops.projectRoot();
+        Path folder = session.folder();
+        return folder != null ? folder : ops.projectRoot();
     }
 
     private static String severityWord(com.editora.text.LspDiagnostic.Severity s) {
@@ -2701,92 +2554,22 @@ final class AgentCoordinator implements AcpClient.Host {
                 });
     }
 
-    // --- AcpClient.Host (reader/request threads — marshal to FX here) --------------------------------
-
-    /**
-     * What the agent has sent that the FX thread has not applied yet, in arrival order: session updates
-     * ({@link AcpJson.Update}) and config changes ({@link Runnable}). A reply streams as hundreds of small
-     * chunks; each used to be its own task on the FX queue. They are now collected and applied by one task
-     * per batch, which also joins neighbouring text chunks into a single append.
-     */
-    private final Queue<Object> inbox = new ConcurrentLinkedQueue<>();
-
-    /** Applies the inbox a frame apart at most: a reply written fast does not own the FX thread. */
-    private final PacedDrain inboxDrain = new PacedDrain(this::drainInbox);
-
-    private void post(Object event) {
-        inbox.add(event);
-        inboxDrain.request();
-    }
-
-    private int inboxDrains;
+    // --- AcpClient.Host: this window's chat answers what its agent asks ------------------------------
 
     /** FX tasks that have applied agent events — lets a test show a burst of chunks shares one. */
     int inboxDrains() {
-        return inboxDrains;
-    }
-
-    /** FX thread: applies everything received so far, in order. */
-    private void drainInbox() {
-        inboxDrains++;
-        // A run of reply chunks, or of thought chunks, is applied as one: a reasoning model's thinking streamed one
-        // FX update (and one re-set of the open thought's whole text) per chunk (AGENTUI-12).
-        StringBuilder text = null;
-        AcpJson.UpdateKind textKind = null;
-        for (Object event = inbox.poll(); event != null; event = inbox.poll()) {
-            if (event instanceof AcpJson.Update update
-                    && (update.kind() == AcpJson.UpdateKind.AGENT_MESSAGE
-                            || update.kind() == AcpJson.UpdateKind.AGENT_THOUGHT)) {
-                if (text != null && textKind != update.kind()) {
-                    flushText(textKind, text);
-                    text = null;
-                }
-                text = (text == null ? new StringBuilder() : text).append(update.text());
-                textKind = update.kind();
-                continue;
-            }
-            if (text != null) {
-                flushText(textKind, text);
-                text = null;
-            }
-            if (event instanceof Runnable action) {
-                action.run();
-            } else {
-                applyUpdate((AcpJson.Update) event);
-            }
-        }
-        if (text != null) {
-            flushText(textKind, text);
-        }
-    }
-
-    private void flushText(AcpJson.@Nullable UpdateKind kind, StringBuilder text) {
-        if (kind == AcpJson.UpdateKind.AGENT_THOUGHT) {
-            panel().appendThought(text.toString());
-        } else {
-            panel().appendChunk(text.toString());
-        }
+        return session.inboxDrains();
     }
 
     @Override
     public void onUsage(String updatedSessionId, AcpJson.Usage usage) {
-        post((Runnable) () -> {
-            if (Objects.equals(sessionId, updatedSessionId)) {
-                panel().setUsage(usageText(usage));
-                panel().setContextUse(usage.used(), usage.size());
-            }
-        });
+        session.onUsage(updatedSessionId, usage);
     }
 
     @Override
     public void onAvailableCommands(String updatedSessionId, List<AcpJson.AvailableCommand> commands) {
-        post((Runnable) () -> {
-            if (Objects.equals(sessionId, updatedSessionId)) {
-                agentCommands = List.copyOf(commands);
-            }
-        });
+        session.onAvailableCommands(updatedSessionId, commands);
     }
-
     /** "$0.0123 · 12k / 128k tokens", or the tokens alone when the cost is unknown. Pure. */
     static String usageText(AcpJson.Usage usage) {
         String tokens = usage.size() > 0
@@ -2815,98 +2598,21 @@ final class AgentCoordinator implements AcpClient.Host {
 
     @Override
     public void onSessionConfig(String updatedSessionId, AcpJson.SessionInfo info) {
-        post((Runnable) () -> {
-            if (!Objects.equals(sessionId, updatedSessionId)) {
-                return;
-            }
-            models = info.models();
-            modes = info.modes();
-            currentModelId = info.currentModelId();
-            currentModeId = info.currentModeId();
-            refreshPanelHeader();
-        });
+        session.onSessionConfig(updatedSessionId, info);
     }
 
     @Override
     public void onUpdate(AcpJson.Update update) {
-        post(update);
-    }
-
-    private void applyUpdate(AcpJson.Update update) {
-        switch (update.kind()) {
-            case AGENT_MESSAGE -> panel().appendChunk(update.text());
-            case TOOL_CALL -> {
-                if (update.toolCall() != null) {
-                    panel().toolCall(update.toolCall());
-                    String step = update.toolCall().title();
-                    if (step != null && !step.isBlank() && panel().busy()) {
-                        ops.agentActivity(
-                                tr(
-                                        "statusbar.agent.step",
-                                        step.lines().findFirst().orElse(step)),
-                                false);
-                    }
-                } else {
-                    panel().appendToolLine(update.text()); // an agent that names no call id gets a plain line
-                }
-            }
-            case TOOL_CALL_UPDATE -> {
-                if (update.toolCall() != null) {
-                    panel().toolCall(update.toolCall());
-                } else if ("failed".equals(update.text())) {
-                    panel().appendLine("⚙ ✗ " + tr("agent.toolFailed"));
-                }
-            }
-            case AGENT_THOUGHT -> panel().appendThought(update.text());
-            case USER_MESSAGE -> {
-                // Only a chat being reopened replays prompts; an agent that echoes the one just sent is not shown
-                // twice.
-                if (replaying && !update.text().isBlank()) {
-                    panel().appendUserPrompt(update.text(), null);
-                    panel().rememberPrompt(update.text()); // Up recalls a reopened chat's prompts too
-                }
-            }
-            case PLAN -> panel().setPlan(update.planEntries());
-            case MODE_CHANGED -> {
-                currentModeId = update.text();
-                panel().setModeLabel(modeDisplayName(modes, update.text()));
-            }
-            case OTHER -> {
-                // unknown updates are ignored (forward-compatible)
-            }
-        }
+        session.onUpdate(update);
     }
 
     @Override
     public void onExit(int code) {
-        Platform.runLater(() -> {
-            drainInbox(); // the last of what it wrote, before the line that says it stopped
-            AcpClient ended = client;
-            client = null;
-            sessionId = null;
-            sessionFolder = null;
-            sessionProject = null;
-            // The next process has read nothing: what this one read must not let it replace a buffer (MCP review
-            // 2026-11-29, finding 30).
-            served.clear();
-            if (ended != null && !ended.isAlive()) {
-                release(ended); // its private folder, if it had one (not a process started since, still running)
-            }
-            if (panel != null) {
-                setTurnBusy(false);
-                panel.appendLine(tr("agent.exited", code));
-            }
-        });
+        session.onExit(code);
     }
 
     /** How long an fs request waits for the FX thread; a request that never started by then is cancelled. */
     static final long FX_TIMEOUT_MILLIS = 10_000;
-
-    /** What this session's agent was last shown of each file (by {@link PathKeys#key}); see {@link ServedText}. */
-    private final ServedText served = new ServedText();
-
-    /** Orders closed-file writes when the window supplies no app-wide sequencer (tests). */
-    private final DocumentWriteSequencer localWrites = new DocumentWriteSequencer();
 
     /**
      * The file an fs request names. {@link AcpClient} hands over the absolute path {@link
@@ -2926,210 +2632,17 @@ final class AgentCoordinator implements AcpClient.Host {
         return file.normalize();
     }
 
-    /** FX thread: the buffer holding {@code file} — in this window, else in any other — or null. */
-    private @Nullable EditorBuffer openBuffer(Path file) {
-        EditorBuffer here = ops.bufferForPath(file.toString());
-        return here != null ? here : ops.bufferInAnotherWindow(file);
-    }
-
     /** Why an agent may not read or write an encrypted file (ADR 0017). */
     static final String ENCRYPTED = "This is an encrypted file; Editora does not share it with agents.";
 
     @Override
     public String readTextFile(String path, @Nullable Integer line, @Nullable Integer limit) throws Exception {
-        Path file = sessionPath(path);
-        String key = PathKeys.key(file);
-        if (EncryptedNames.extensionOf(String.valueOf(file.getFileName())) != null) {
-            throw new IOException(ENCRYPTED); // ADR 0017: neither the decrypted text nor the ciphertext
-        }
-        String text = fxCall(() -> {
-            EditorBuffer open = openBuffer(file);
-            if (open == null) {
-                return null;
-            }
-            if (open.encryption().isEncrypted()) {
-                throw new IllegalStateException(ENCRYPTED);
-            }
-            String live = open.getContent();
-            served.served(key, live); // in the same FX turn as the read: nothing can be typed in between
-            return live;
-        });
-        if (text == null) {
-            // Decoded the way the editor opens the file, so a write can put the same encoding back.
-            text = AgentFileWrites.decode(Files.readAllBytes(file), ops.editorConfigCharset(file));
-            served.served(key, text);
-        }
-        return slice(text, line, limit);
+        return session.readTextFile(path, line, limit);
     }
 
     @Override
     public void writeTextFile(String path, @Nullable String content) throws Exception {
-        Path file = sessionPath(path);
-        if (EncryptedNames.extensionOf(String.valueOf(file.getFileName())) != null) {
-            throw new IOException(ENCRYPTED); // an agent's text would land in an encrypted file's name, unencrypted
-        }
-        String key = PathKeys.key(file);
-        String body = content == null ? "" : content;
-        // null = no buffer holds the file; "" = applied to its buffer; anything else = why it was refused. The span
-        // that differs is worked out here, on the agent's thread, against the buffer's text at a version, and
-        // applied on the FX thread only to that version (PERF-01, Pauta 6.2.0); worked out again when typed into.
-        String refusal = null;
-        String bodyLf = LineEndings.toLf(body); // what the buffer holds once it is applied
-        EditorBuffer.PreparedEdit.Base base = fxCall(() -> baseOf(openBuffer(file)));
-        for (int tries = 3; base != null; tries--) {
-            EditorBuffer.PreparedEdit prepared = base.to(bodyLf);
-            long version = base.version();
-            OpenWrite attempt = fxCall(() -> {
-                EditorBuffer open = openBuffer(file);
-                if (open == null) {
-                    return new OpenWrite(null, null);
-                }
-                if (open.docVersion() != version) {
-                    return new OpenWrite(null, baseOf(open));
-                }
-                return new OpenWrite(applyToOpenBuffer(open, key, bodyLf, path, prepared), null);
-            });
-            refusal = attempt.refusal();
-            base = attempt.again();
-            if (base != null && tries <= 1) {
-                refusal = "The buffer for " + path + " kept changing while the edit was applied; read it and retry.";
-                break;
-            }
-        }
-        if (refusal == null) {
-            writeClosedFile(file, key, body);
-        } else if (!refusal.isEmpty()) {
-            throw new IOException(refusal);
-        }
-    }
-
-    /**
-     * FX thread: replaces the whole document of {@code open} with the agent's text — in whichever window the
-     * buffer lives. Undoable and review-first: the buffer goes dirty and the user saves (one undo reverts the
-     * edit); nothing is written to disk. Returns {@code ""} when applied, else the reason it was refused.
-     *
-     * <p>This is the one place an ACP write replaces a buffer's text.
-     */
-    private @Nullable String applyToOpenBuffer(
-            EditorBuffer open, String key, String body, String path, EditorBuffer.PreparedEdit prepared) {
-        if (!open.isEditable()) {
-            return "Cannot apply an agent edit to read-only buffer " + path;
-        }
-        // The agent sends the whole file as it believes it to be. Text typed since it last read the buffer —
-        // or unsaved text it never read at all — would be replaced without notice.
-        String stale = served.check(key, open.getContent(), open.isDirty()).refusal(path, "fs/read_text_file");
-        if (stale != null) {
-            return stale;
-        }
-        // A buffer without undo (large-file mode) keeps a Local History copy first, or refuses.
-        NoUndoGuard.Verdict verdict = NoUndoGuard.check(open, tr("noUndo.op.agent"));
-        if (!verdict.allowed()) {
-            return verdict.message();
-        }
-        String was = open.getContent();
-        // The agent read getContent() (the whole file), so widen a narrowed buffer rather than nest the file in it.
-        // The version was checked by the caller. In a Live Collab session the write is the agent's: a participant of
-        // its own, named after the agent picked here.
-        if (com.editora.editor.collab.BufferCollab.of(open) == null) {
-            open.applyPreparedWholeText(prepared, body);
-        } else {
-            com.editora.editor.collab.BufferCollab.byAgent(
-                    open, activeAgent().displayName(), () -> open.applyPreparedWholeText(prepared, body));
-        }
-        AgentChangeSets changes = ops.agentChanges();
-        if (changes != null && open.getPath() != null) {
-            changes.beforeAgentWrite(open.getPath(), was, true); // the turn's change set: what it was, once applied
-        }
-        served.served(key, body); // its own write (LF, as the buffer holds it) is text it knows
-        host.setStatus(tr("status.agent.editedBuffer", open.getTitle()));
-        return "";
-    }
-
-    /**
-     * Agent request thread: replaces (or creates) a file no window has open. There is no undo and no review
-     * step on this path, so the previous text goes to Local File History before anything is written, the
-     * bytes keep the file's own encoding, byte-order mark and line endings, and the replacement is
-     * conditional on the file still being what was snapshotted and on no buffer having opened it meanwhile.
-     */
-    private void writeClosedFile(Path file, String key, String body) throws Exception {
-        AgentFileWrites.Plan plan = AgentFileWrites.plan(file, body, ops.editorConfigCharset(file));
-        if (plan.existing() != null) {
-            String stale = served.check(key, plan.currentText(), false).refusal(file.toString(), "fs/read_text_file");
-            if (stale != null) {
-                throw new IOException(stale);
-            }
-            recordBeforeWrite(file, plan.previousText());
-        } else if (file.getParent() != null) {
-            documentFiles.createDirectories(file.getParent());
-        }
-        BooleanSupplier stillClosed = () -> {
-            try {
-                return fxCall(() -> openBuffer(file) == null);
-            } catch (Exception e) {
-                return false;
-            }
-        };
-        DocumentWriteSequencer.Ticket shared = ops.beginDocumentWrite(file);
-        boolean written;
-        try (DocumentWriteSequencer.Ticket ticket = shared != null ? shared : localWrites.begin(file)) {
-            var outcome = ticket.runIfCurrent(() -> plan.existing() != null
-                    ? AtomicFileWrite.replaceIfUnchanged(
-                            file,
-                            plan.existing(),
-                            plan.replacement(),
-                            () -> ticket.isCurrent() && stillClosed.getAsBoolean(),
-                            documentFiles)
-                    : AtomicFileWrite.writeIf(
-                            file,
-                            plan.replacement(),
-                            () -> ticket.isCurrent()
-                                    && !documentFiles.exists(file, LinkOption.NOFOLLOW_LINKS)
-                                    && stillClosed.getAsBoolean(),
-                            documentFiles));
-            written = outcome.executed() && Boolean.TRUE.equals(outcome.value());
-        }
-        if (!written) {
-            throw new IOException("Refused: " + file + " changed, or was opened in the editor, while this write"
-                    + " was being applied. Read it again and retry.");
-        }
-        // Kept in the turn once written: a refused or failed write changed nothing, and a new file it refused was
-        // reported by Revert as created (MCP review 2026-11-29, finding 29).
-        AgentChangeSets changes = ops.agentChanges();
-        if (changes != null) {
-            changes.beforeAgentWrite(file, plan.existing() != null ? plan.previousText() : null, false);
-        }
-        served.served(key, plan.replacementText());
-        // No buffer held this path (a brand-new file, or one with no tab) — open it as a background tab so
-        // the user actually sees what the agent wrote, instead of it only landing on disk with no visible tab.
-        Platform.runLater(() -> {
-            ops.refreshProjectTree();
-            ops.openBackgroundBuffer(file);
-        });
-    }
-
-    /** Agent request thread: the previous text is in Local File History, durably, or the write does not happen. */
-    private void recordBeforeWrite(Path file, @Nullable String previousText) throws IOException {
-        CompletableFuture<Boolean> durable = new CompletableFuture<>();
-        Platform.runLater(() -> {
-            try {
-                ops.recordHistory(file, previousText, durable::complete);
-            } catch (RuntimeException failure) {
-                durable.complete(false);
-            }
-        });
-        boolean kept;
-        try {
-            kept = Boolean.TRUE.equals(durable.get(FX_TIMEOUT_MILLIS, TimeUnit.MILLISECONDS));
-        } catch (InterruptedException e) {
-            Thread.currentThread().interrupt();
-            kept = false;
-        } catch (ExecutionException | TimeoutException e) {
-            kept = false;
-        }
-        if (!kept) {
-            throw new IOException("Refused: could not keep a Local History copy of " + file
-                    + " before replacing it, so it was left untouched.");
-        }
+        session.writeTextFile(path, content);
     }
 
     /** The agent may edit the project, never the editor's own settings/keymaps/plugins (which can run code). */
@@ -3155,33 +2668,13 @@ final class AgentCoordinator implements AcpClient.Host {
 
     @Override
     public CompletableFuture<String> requestPermission(String title, List<AcpJson.PermissionOption> options) {
-        return requestPermission(new AcpJson.PermissionRequest(title == null ? "" : title, options, null));
+        return session.requestPermission(title, options);
     }
 
-    /**
-     * Asks in the transcript, not in a dialog: the window stays usable while the request waits, and the keys the user
-     * is typing go on to where they were typing. The panel opens, without taking the focus, so the request is seen,
-     * and the status line says one waits.
-     */
+    /** Asks in this window's chat (see {@link AgentSession#requestPermission(AcpJson.PermissionRequest)}). */
     @Override
     public CompletableFuture<String> requestPermission(AcpJson.PermissionRequest request) {
-        CompletableFuture<String> f = new CompletableFuture<>();
-        Platform.runLater(() -> {
-            drainInbox(); // the request is asked after the text that led up to it
-            ops.openToolWindow(false); // make sure the user sees what the request belongs to
-            panel().askPermission(request, answer -> {
-                f.complete(answer);
-                if (panel().busy()) {
-                    ops.agentActivity(tr("statusbar.agent.working"), false);
-                }
-                if (!panel().permissionPending()) {
-                    host.setStatus(null); // "answer in the AI Agent panel" is answered (AGENTUI-11)
-                }
-            });
-            host.setStatus(tr("status.agent.permissionWaiting"));
-            ops.agentActivity(tr("statusbar.agent.waiting"), true);
-        });
-        return f;
+        return session.requestPermission(request);
     }
 
     /** {@code agent.permission.allow} / {@code .allowAlways} / {@code .reject}: answers the request waiting. */
@@ -3235,24 +2728,7 @@ final class AgentCoordinator implements AcpClient.Host {
         return modeId;
     }
 
-    /** FX thread: what a whole-document write to {@code open} is worked out against; null without a buffer. */
-    private static EditorBuffer.PreparedEdit.@Nullable Base baseOf(@Nullable EditorBuffer open) {
-        return open == null ? null : new EditorBuffer.PreparedEdit.Base(open.docVersion(), open.getContent());
-    }
-
-    /** One try at writing to an open buffer: the refusal ({@code ""} applied, null no buffer), or a newer base. */
-    private record OpenWrite(@Nullable String refusal, EditorBuffer.PreparedEdit.@Nullable Base again) {}
-
-    /**
-     * Runs {@code task} on the FX thread and blocks (with a timeout) for its result — for the fs bridge, which
-     * the agent calls on its own request threads. A task the FX thread has not started when the wait ends is
-     * cancelled, so a request answered with a timeout is not applied afterwards (see {@link FxCall}).
-     */
-    private static <T> T fxCall(Supplier<T> task) throws Exception {
-        return FxCall.call(task, FX_TIMEOUT_MILLIS);
-    }
-
-    private static Throwable rootCause(Throwable t) {
+    static Throwable rootCause(Throwable t) {
         while (t.getCause() != null && t != t.getCause()) {
             t = t.getCause();
         }
@@ -3267,12 +2743,6 @@ final class AgentCoordinator implements AcpClient.Host {
         }
     }
 
-    /**
-     * Counts the sessions given up ({@link #disposeClient}): a session that was still starting when it moved on is
-     * stopped instead of adopted ({@link #adoptSession}). Written on the FX thread; read where a session starts.
-     */
-    private final java.util.concurrent.atomic.AtomicLong generation = new java.util.concurrent.atomic.AtomicLong();
-
     /** Why a session that finished starting after it was given up was stopped: nothing to tell the user. */
     static final class Abandoned extends java.util.concurrent.CancellationException {
         private static final long serialVersionUID = 1L;
@@ -3283,37 +2753,16 @@ final class AgentCoordinator implements AcpClient.Host {
     }
 
     private void disposeClient() {
-        agentCommands = List.of();
-        ops.agentActivity(null, false);
-        generation.incrementAndGet();
-        AcpClient c = client;
-        client = null;
-        sessionId = null;
-        sessionFolder = null;
-        sessionProject = null;
-        served.clear(); // the next agent process has read nothing yet
-        models = List.of();
-        modes = List.of();
-        currentModelId = null;
-        currentModeId = null;
-        // activeAgent intentionally NOT reset here — it's a longer-lived runtime selection that outlives a
-        // session teardown; only switchAgentClient / a cross-agent resume changes it.
-        if (c != null) {
-            release(c); // its private folder goes with it
-        }
-        if (panel != null) {
-            setTurnBusy(false);
-            panel.setModelLabel(null);
-            panel.setModeLabel(null);
-            panel.setUsage(null);
-            panel.setAgentLabel(activeAgent().displayName()); // keep showing which agent is selected
-            panel.clearPlan();
-        }
+        session.dispose();
     }
 
     /** Window close / feature off: kill the agent process tree. */
     void shutdown() {
         disposeClient();
+        for (AgentSession other : others) {
+            other.dispose();
+        }
+        others.clear();
         lifecycleExec.shutdownNow();
     }
 }

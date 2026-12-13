@@ -2755,7 +2755,7 @@ public class ProjectPanel extends VBox implements ToolWindowContent {
         styleOnlyDirs = Set.copyOf(style);
         watchKeys.entrySet().removeIf(entry -> {
             if (!desired.contains(entry.getValue())) {
-                entry.getKey().cancel();
+                cancelWatch(entry.getKey());
                 return true;
             }
             return false;
@@ -2791,12 +2791,26 @@ public class ProjectPanel extends VBox implements ToolWindowContent {
         try {
             watchWork.execute(() -> {
                 for (WatchKey key : watchKeys.keySet()) {
-                    key.cancel();
+                    cancelWatch(key);
                 }
                 watchKeys.clear();
             });
         } catch (RejectedExecutionException disposedMeanwhile) {
             watchKeys.clear();
+        }
+    }
+
+    /**
+     * Cancels {@code key}. A key whose service {@link #dispose} is closing meanwhile throws {@link
+     * ClosedWatchServiceException} from {@code cancel()} (the JDK's poller answers every request with it once it shuts
+     * down), which reached the uncaught-exception handler on the watch worker; the service's close cancels the key
+     * anyway.
+     */
+    static void cancelWatch(WatchKey key) {
+        try {
+            key.cancel();
+        } catch (ClosedWatchServiceException closing) {
+            // the service is closing: its keys go with it
         }
     }
 

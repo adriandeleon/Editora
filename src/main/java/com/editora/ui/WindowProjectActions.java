@@ -76,7 +76,15 @@ final class WindowProjectActions {
     void refreshProjectPanelList() {
         // The toolbar combo shows THIS window's project as selected (each window is one project).
         if (mc.toolbar.toolbarProjectCombo != null) {
-            mc.toolbar.toolbarProjectCombo.setProjects(mc.projects.list(), mc.projectKey);
+            List<Project> shown = mc.projects.list();
+            if (mc.projects.isTemporary(mc.projectKey)) {
+                Project own = mc.projects.byId(mc.projectKey); // an ADE worktree's: this window's, never listed (K5)
+                if (own != null) {
+                    shown = new ArrayList<>(shown);
+                    shown.add(own);
+                }
+            }
+            mc.toolbar.toolbarProjectCombo.setProjects(shown, mc.projectKey);
         }
     }
 

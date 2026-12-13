@@ -20,6 +20,7 @@ import java.util.function.Supplier;
 
 import com.editora.claudecli.ClaudeCli;
 import com.editora.claudecli.ClaudeCodeAgent;
+import com.editora.claudecli.ClaudePlanUsage;
 import com.editora.claudecli.ClaudeStream;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
@@ -178,6 +179,8 @@ final class ClaudeCliAiClient {
                             } else if (e instanceof ClaudeStream.MessageUsage u
                                     && !u.stopReason().isEmpty()) {
                                 stop[0] = u.stopReason();
+                            } else if (e instanceof ClaudeStream.RateLimit r) {
+                                ClaudePlanUsage.global().observe(r); // an action bills the same plan
                             } else if (e instanceof ClaudeStream.Result r) {
                                 result[0] = r;
                                 return;

@@ -161,6 +161,40 @@ class GitServiceWorkingChangesRepoTest {
                         "refs/heads/a\nrefs/remotes/origin/HEAD\nrefs/remotes/origin/a\nrefs/tags/x\nrefs/heads/a\n\n"));
     }
 
+    /**
+     * M6 smoke S12: after a squash into main, the ADE's Branch scope still listed the squashed file (the merge base
+     * does not move). With {@code skipLanded}, a file whose text main's tip already has is left out.
+     */
+    @Test
+    void aBranchScopeCanLeaveOutWhatMainAlreadyHas() throws Exception {
+        Path repo = Files.createDirectories(temp.resolve("squashed"));
+        GitServiceRecentChangesTest.git(repo, null, "init", "-q", "-b", "main");
+        Files.writeString(repo.resolve("A.txt"), "a\n");
+        GitServiceRecentChangesTest.commit(repo, 3, "Ada", "start");
+        GitServiceRecentChangesTest.git(repo, null, "checkout", "-q", "-b", "feature");
+        Files.writeString(repo.resolve("A.txt"), "a\nb\n");
+        Files.writeString(repo.resolve("NEW.md"), "new\n");
+        GitServiceRecentChangesTest.commit(repo, 2, "Ada", "feature work");
+        GitServiceRecentChangesTest.git(repo, null, "checkout", "-q", "main");
+        GitServiceRecentChangesTest.git(repo, null, "checkout", "feature", "--", "NEW.md"); // squashed: NEW.md only
+        GitServiceRecentChangesTest.commit(repo, 1, "Ada", "squash");
+        GitServiceRecentChangesTest.git(repo, null, "checkout", "-q", "feature");
+        Files.writeString(repo.resolve("C.txt"), "c\n"); // untracked: kept
+
+        GitChanges.Result all = service.workingChangesNow(repo, new GitService.ChangesBase("main", true));
+        assertEquals(
+                List.of("A.txt", "C.txt", "NEW.md"),
+                all.files().stream().map(GitChanges.FileDiff::path).sorted().toList(),
+                "without skipLanded, everything since the fork");
+        GitChanges.Result left = service.workingChangesNow(repo, new GitService.ChangesBase("main", true, true));
+        assertTrue(left.ok(), left.error());
+        assertEquals(
+                List.of("A.txt", "C.txt"),
+                left.files().stream().map(GitChanges.FileDiff::path).sorted().toList(),
+                "NEW.md went back to main");
+        assertEquals(all.base(), left.base(), "still compared from the fork");
+    }
+
     @Test
     void aRepositoryWithNoCommitAndAFolderOutsideAny() throws Exception {
         Path fresh = Files.createDirectories(temp.resolve("fresh"));

@@ -418,11 +418,39 @@ revoking a joined root's trust restarts it. Start Editora with
 
 Servers start **per tab, as you visit it**, rather than all at once while a
 session restores, and they **shut down when their last file closes**, after a
-three-minute grace period so reopening a file keeps the server warm.
+three-minute grace period so reopening a file keeps the server warm. A question
+an agent asks a project's server with no file open (its problems, references,
+symbols, a definition or a hover) counts as use: the server stops three minutes
+after its last file closed and its last question was asked, whichever is later.
 
-**Two windows on one Java project share one Java server.** The second window
-joins the jdtls the first one runs, so the project isn't imported twice and the
-second window costs no extra memory (a jdtls takes about 1.5 GB). Both windows
+**The big servers take turns.** jdtls (Java), the Kotlin server and Metals
+(Scala) take a gigabyte or two each, and indexing a large project keeps several
+cores busy for a minute. pyright (Python) joins them on a large project (2,000
+Python files or more): searching the whole project (Go to Symbol in Workspace,
+Find References, an agent's symbol search) makes it read every file, and it
+then holds 1.5–4 GB. However many windows and agent worktrees you have
+open, Editora runs at most one to six of them at once, by your computer's
+memory (one at 8 GB, two at 16 GB, five at 32 GB, six at 64 GB or more), and
+lets at most one to three index a project from scratch at once (more with 32 GB
+and 8 cores). A server over the limit waits, and the status bar says so
+("jdtls: Java is waiting for a free slot"); it starts when another one stops.
+A server whose files are all closed, and that no agent has asked anything in
+the last three minutes, is stopped at once to make room, instead of after its
+grace period. A Java project opened before starts again from its
+saved index in a few seconds and does not wait for another project's indexing.
+A TypeScript server given more memory than Node's default (see
+[JavaScript & TypeScript](/docs/javascript-typescript#language-server)) counts
+too on a large project (2,000 TypeScript and JavaScript files or more), weighted
+by its memory. Other servers (TypeScript on its default memory or on a smaller
+project, XML, …), and pyright on a smaller project, never wait.
+pyright and TypeScript never wait for another project's indexing, only for a
+slot.
+
+**Two windows on one project share its language servers.** The second window
+joins the servers the first one runs, so a Java project isn't imported twice and
+the second window costs no extra memory (a jdtls takes about 1.5 GB). The same
+goes for every server that runs on this computer (pyright, gopls,
+rust-analyzer, …); a remote project's servers belong to its window. Both windows
 show its diagnostics; a window that opens while jdtls is still importing the
 project waits for it to finish before it says the project is ready. A question
 the server asks, such as which class to import,
@@ -444,6 +472,12 @@ jdtls keeps an index for every Java folder you have opened, under
 index that no running server is using and reports the space it freed; the ones
 in use are kept and counted. jdtls rebuilds a project's index the next time the
 project opens. It works with LSP turned off too.
+
+The indexes of the JDK and of your libraries are kept once for all projects, in
+`jdtls-shared-index` next to `jdtls-workspaces`, so each further project or
+worktree adds only its own sources. The command clears that folder too, but only
+when no Java server is running, in this window or any other Editora; otherwise
+it keeps it and counts it with the ones in use.
 
 A Java file without a `.java` name (an extension-less `java --source 25`
 shebang script, or a file set to Java in the status bar) is shown to jdtls as a

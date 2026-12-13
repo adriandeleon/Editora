@@ -43,6 +43,7 @@ import com.editora.completion.CompletionResult;
 import com.editora.config.Settings;
 import com.editora.editops.HtmlLinks;
 import com.editora.fold.FoldRegions;
+import com.editora.i18n.Messages;
 import com.editora.install.JarSignatures;
 import com.editora.install.MavenServerInstall;
 import com.editora.install.NpmServerBins;
@@ -325,12 +326,25 @@ public final class LspManager {
     }
 
     /**
-     * The Java and Spring Boot servers of every window in this process, by session key ({@link
-     * #sharedAcrossWindows}). A second window on a project joins the server already running for it instead of
-     * starting another jdtls on a second workspace, which cost another 1.5 GB and a cold import. Tests get a registry of their own ({@link
+     * The local servers of every manager in this process, by session key: each window's, and the headless one an ADE
+     * agent session's folder services hold ({@code com.editora.project}). A second manager on a root joins the
+     * server already running for it instead of starting another: for jdtls that saved another 1.5 GB and a cold
+     * import, and since ADE M2 (decision 1, 2026-12-08) every local server is shared the same way, so a window and
+     * an agent session on one folder run one pyright or gopls, and two windows on a Spring Boot project run one
+     * Spring Boot server, whose live notes go to each window that has the file open (review L8). Tests get a
+     * registry of their own ({@link
      * #setSessionStarterForTest}), so no test joins another's server unless it asks to.
      */
     private static final Map<String, LanguageServerSession> SHARED_SERVERS = new ConcurrentHashMap<>();
+
+    /**
+     * Whether a server started for {@code root} is shared with the other managers on it ({@link #SHARED_SERVERS}):
+     * every server whose tools run on this machine. A remote or container root's server belongs to its window, whose
+     * connection it runs over.
+     */
+    static boolean shareable(Path root) {
+        return ExecTargets.runsHere(root);
+    }
 
     /** Every window's manager, so an install can stop a server in all of them. */
     private static final Set<LspManager> MANAGERS =
@@ -413,6 +427,7 @@ public final class LspManager {
     /** Lets {@code other} share this manager's servers, as two windows do (tests only). */
     void shareServersForTest(LspManager other) {
         other.sharedServers = sharedServers;
+        other.slotsOverride = slotsOverride;
     }
 
     private volatile boolean enabled;
@@ -446,12 +461,28 @@ public final class LspManager {
      */
     private volatile @Nullable Path looseRoot;
 
+    /**
+     * tsserver's heap limit in MiB (Settings; 0 = Node's default), sent as {@code maxTsServerMemory}. Above Node's
+     * default a local TypeScript server on a large project counts as heavy, by its heap
+     * ({@link LspSlots#heavyWhenRaised}, {@link LspSlots#LARGE_TYPESCRIPT_FILES}).
+     */
+    private volatile int typeScriptMaxMemory;
+
     /** Sets what the TypeScript server is started with; a change restarts the running ones. */
     public void setTypeScriptStart(boolean typeAcquisition, String nodePath) {
+        setTypeScriptStart(typeAcquisition, nodePath, typeScriptMaxMemory);
+    }
+
+    /** As {@link #setTypeScriptStart(boolean, String)}, with tsserver's heap limit in MiB (0 = Node's default). */
+    public void setTypeScriptStart(boolean typeAcquisition, String nodePath, int maxMemoryMib) {
         String node = nodePath == null ? "" : nodePath.strip();
-        boolean changed = typeAcquisition != typeScriptTypeAcquisition || !node.equals(nodePathSetting);
+        int memory = TypeScriptServer.maxMemory(maxMemoryMib);
+        boolean changed = typeAcquisition != typeScriptTypeAcquisition
+                || !node.equals(nodePathSetting)
+                || memory != typeScriptMaxMemory;
         typeScriptTypeAcquisition = typeAcquisition;
         nodePathSetting = node;
+        typeScriptMaxMemory = memory;
         if (changed) {
             availableCache.clear(); // an npm server's program may be in (or gone with) that Node.js's folder (A203)
             shutdownServer(TypeScriptServer.SERVER_ID);
@@ -2201,7 +2232,8 @@ public final class LspManager {
     // --- Idle-session eviction (#669) -----------------------------------------------------------
 
     /**
-     * How long a session with no open documents is kept alive before being disposed. Closing the last file
+     * How long a session with no open documents and no requests is kept alive before being disposed (a request
+     * starts the grace again: an ADE agent asks a folder's server with no document open). Closing the last file
      * of a root used to leave its server running until window close — browsing Java files across N unrelated
      * roots accumulated N live jdtls JVMs (hundreds of MB each plus Eclipse indexing). The grace period means
      * tab churn within one project doesn't cold-restart the server (and jdtls's persisted {@code -data} index
@@ -2567,15 +2599,34 @@ public final class LspManager {
         if (servesDocumentsUnder(session, key, primary)) {
             return; // still serving other open documents there
         }
+        armEviction(key, session, idleEvictionGrace.toNanos());
+        if (LspSlots.mayBeHeavy(session.serverId()) && key.equals(primary)) {
+            LspSlots s = slots();
+            if (s.waitingForSlot()) {
+                Platform.runLater(() -> evictIdleHeavy(s)); // a server waits for the slot this one holds
+            }
+        }
+    }
+
+    /** Arms the idle eviction of {@code session}'s root of session key {@code key} to fire in {@code delayNanos}. */
+    private void armEviction(String key, LanguageServerSession session, long delayNanos) {
         table.armEviction(
                 key,
                 session,
                 evictExec.schedule(
                         // The decision runs on the FX thread — openDocument/closeDocument are FX-thread calls,
                         // so re-checking there means no eviction can race a concurrent re-open.
-                        () -> Platform.runLater(() -> evictIfIdle(key, session)),
-                        idleEvictionGrace.toMillis(),
-                        TimeUnit.MILLISECONDS));
+                        () -> Platform.runLater(() -> evictIfIdle(key, session)), delayNanos, TimeUnit.NANOSECONDS));
+    }
+
+    /**
+     * How much longer {@code session} must stay although its grace is over: the rest of a grace counted from its last
+     * request, or 0 when that went a whole grace ago (or never). A request is use (ADE: an agent asks a folder's
+     * server with no document open), so a session is evicted only after a grace with no document and no request.
+     */
+    static long requestGraceLeftNanos(LanguageServerSession session, long graceNanos, long nowNanos) {
+        long since = session.sinceLastRequestNanos(nowNanos);
+        return since >= graceNanos ? 0 : graceNanos - since;
     }
 
     /**
@@ -2607,7 +2658,8 @@ public final class LspManager {
     /**
      * FX thread: once the grace is over and the root of {@code key} still has no open document, takes it away from
      * {@code session}: only from its workspace while another root's documents are open on it (multi-root:
-     * {@code didChangeWorkspaceFolders}, removed), else by disposing the session.
+     * {@code didChangeWorkspaceFolders}, removed), else by disposing the session — unless a request went to it within
+     * the grace, which arms the eviction again for the rest of a grace counted from that request.
      */
     private void evictIfIdle(String key, LanguageServerSession session) {
         table.evictionFired(key);
@@ -2625,6 +2677,12 @@ public final class LspManager {
                     session.removeWorkspaceFolder(folder); // its server stays for the other roots' documents
                 }
             }
+            return;
+        }
+        // A request is not tied to a root, so it keeps the whole session, not one folder of a multi-root one (above).
+        long left = requestGraceLeftNanos(session, idleEvictionGrace.toNanos(), System.nanoTime());
+        if (left > 0) {
+            armEviction(key, session, left); // asked within the grace (an agent, from any window): not idle yet
             return;
         }
         if (!leaveShared(primary, session)) {
@@ -2755,6 +2813,12 @@ public final class LspManager {
         return table.evictionPending(sessionKey(serverId, root));
     }
 
+    /** TEST SEAM — runs every pending idle eviction now, as if its timer had fired (FX thread): the 3-minute grace
+     *  is not waited out, and what the decision does with a recent request is seen at once. */
+    void fireEvictionsForTest() {
+        table.pendingEvictions().forEach((key, pending) -> evictIfIdle(key, pending.session()));
+    }
+
     /** TEST SEAM — whether a session is currently cached for {@code (serverId, root)}. Lets a test observe
      *  idle eviction (#669) and crash-drop (#666) without reflecting into the session maps. */
     boolean hasSessionForTest(String serverId, Path root) {
@@ -2767,7 +2831,7 @@ public final class LspManager {
      */
     public boolean hasSession(String serverId, Path root) {
         String key = sessionKey(serverId, root);
-        return sessionAt(key) != null || (sharedAcrossWindows(serverId) && sharedServers.containsKey(key));
+        return sessionAt(key) != null || sharedServers.containsKey(key);
     }
 
     /** Whether this window has a live session of {@code serverId} at {@code root}, started or still starting. */
@@ -2783,8 +2847,8 @@ public final class LspManager {
     public boolean isRunning(String serverId, Path root) {
         String key = sessionKey(serverId, root);
         LanguageServerSession s = sessionAt(key);
-        if (s == null && sharedAcrossWindows(serverId)) {
-            s = sharedServers.get(key); // another window's, which opening a document here joins (C12)
+        if (s == null) {
+            s = sharedServers.get(key); // another manager's, which opening a document here joins (C12)
         }
         if (s == null) {
             s = joinableSession(serverId, root); // a running server the root joins as a folder (multi-root)
@@ -2967,6 +3031,11 @@ public final class LspManager {
         Path watchRoot = session.root();
         String watchServer = session.serverId();
         BlockingTasks.named("lsp-root-watcher").execute(() -> watching.ensureRootWatcher(watchRoot, watchServer));
+        LspSlots.Wait waiting = LspSlots.mayBeHeavy(session.serverId()) ? slots().waiting(session) : LspSlots.Wait.NONE;
+        if (waiting != LspSlots.Wait.NONE) {
+            // queued for a heavy-server slot by the window that made it: this one is told why nothing starts
+            client.status.accept(SLOT_WAIT_STATUS, waitingText(session.serverId(), waiting, slots()));
+        }
         if (session.isInitialized()) {
             // the project's own problems first, so its verdict can name them
             session.projectDiagnostics().forEach(client.diagnostics::accept);
@@ -2992,10 +3061,17 @@ public final class LspManager {
      * Leaves a session another window still uses: this window's documents on it are closed (the server keeps
      * them while the other window has them open) and its client detached. False when this window is its last
      * user, and the caller stops it.
+     *
+     * <p>Also false for a heavy server still waiting in line for a slot: its start runs on this window's start thread,
+     * which is going, so the other windows would keep a server that never starts. Stopped instead, its death tells them
+     * to reopen their documents on a server of their own (ADE review round 2, L1).
      */
     private boolean leaveShared(String key, LanguageServerSession session) {
         LanguageServerSession.Client client = table.clientOf(session);
         if (client == null || session.clientCount() <= 1) {
+            return false;
+        }
+        if (LspSlots.heavy(session.serverId()) && slots().waiting(session) != LspSlots.Wait.NONE) {
             return false;
         }
         for (String uri : table.documentsOf(session)) {
@@ -3010,16 +3086,6 @@ public final class LspManager {
         requestErrors.forget(key);
         session.detach(client);
         return true; // its workspace claim stays with the session, for the window that stops it to release
-    }
-
-    /**
-     * Whether a second window on a project joins the server the first runs for it instead of starting its own: jdtls
-     * (another 1.5 GB and a cold import otherwise), and the Spring Boot server, which indexes the whole project and,
-     * connected to a running app, holds its live data (review L8: one project in two windows ran two). Both start
-     * per project root and keep no per-window state a joining window would miss.
-     */
-    static boolean sharedAcrossWindows(String serverId) {
-        return LspServerRegistry.JAVA_SERVER_ID.equals(serverId) || SpringBootServer.SERVER_ID.equals(serverId);
     }
 
     /** Disposes {@code session} as this window's own doing. */
@@ -3058,7 +3124,7 @@ public final class LspManager {
             joinFolder(key, host, root); // one server, one more workspace folder: no second process
             return host;
         }
-        boolean shareable = sharedAcrossWindows(serverId) && ExecTargets.runsHere(root);
+        boolean shareable = shareable(root);
         if (shareable) {
             LanguageServerSession running = sharedServers.get(key);
             LanguageServerSession joined = running == null ? null : join(key, running);
@@ -3139,7 +3205,19 @@ public final class LspManager {
             // As the production start records it (multi-root joins read it): trusted or not when it started.
             session.setStartTrust(!UntrustedBuilds.gated(serverId) || folderTrust.test(root), false, false);
             watching.ensureRootWatcher(root, serverId);
-            sessionStarterForTest.accept(session); // TEST SEAM (see the field): attach a fake, never fork
+            Consumer<LanguageServerSession> starter = sessionStarterForTest;
+            Runnable fake = () -> starter.accept(session); // TEST SEAM (see the field): attach a fake, never fork
+            // As resubmitStart: a start admitted after this window closed is not run here, its slot goes back.
+            Runnable resume = () -> {
+                if (closed) {
+                    slots().released(session);
+                } else {
+                    fake.run();
+                }
+            };
+            if (admitStart(session, root, typeScriptMaxMemory, resume)) {
+                fake.run(); // else it is attached once a slot frees, by whatever freed it
+            }
             return session;
         }
         // Fork + connect + initialize OFF the FX thread (#407): the process fork + PATH scan + ledger write would
@@ -3178,12 +3256,20 @@ public final class LspManager {
         // was left out reads the disk, so the start thread adds it below.
         session.setStartTrust(folderTrusted, UntrustedBuilds.importsOff(serverId, folderTrusted), false);
         boolean typeAcquisition = typeScriptTypeAcquisition;
+        int tsMemory = typeScriptMaxMemory;
         String nodeSetting = nodePathSetting;
         boolean loose = root.toAbsolutePath().normalize().equals(looseRoot);
-        onStartExec(() -> startGuarded(key, session, () -> {
+        Runnable[] startTask = new Runnable[1];
+        startTask[0] = () -> startGuarded(key, session, () -> {
             Runnable probe = startProbeForTest;
             if (probe != null) {
                 probe.run();
+            }
+            if (!admitStart(session, root, tsMemory, () -> resubmitStart(session, startTask[0]))) {
+                if (session.ended()) {
+                    dropSession(key, session); // disposed while it asked: nothing will start it
+                }
+                return; // waits in line for a heavy-server slot: this task runs again when it has one
             }
             awaitPriorExit(key); // a restart: let the server being replaced release what it holds
             String javaPreferredHome = javaPreferredHome(javaJdkSetting);
@@ -3292,6 +3378,13 @@ public final class LspManager {
                     // Declared, but no build has downloaded it yet: the window offers to fetch it.
                     Platform.runLater(() -> onLombokMissing.accept(root));
                 }
+                // The JDK's and the libraries' indexes, kept once for every local jdtls instead of in each
+                // worktree's workspace. Never a remote server's: the folder is on this machine.
+                startCommand = JavaServerEnvironment.withSharedIndex(
+                        startCommand,
+                        JdtlsWorkspaces.sharedIndexFolder(workspaceBase),
+                        System.getenv(),
+                        JavaServerEnvironment::isJdtlsLauncher);
             }
             if (pomUntrusted || UntrustedBuilds.withholds(serverId, root, folderTrusted)) {
                 endHere(session); // deliberate: no crash notice, no restart
@@ -3386,6 +3479,7 @@ public final class LspManager {
                         session,
                         tsserverPath,
                         typeAcquisition,
+                        tsMemory,
                         loose,
                         startBundles,
                         astroTsdk,
@@ -3409,7 +3503,8 @@ public final class LspManager {
                     });
                 }
             }
-        }));
+        });
+        onStartExec(startTask[0]);
         return session;
     }
 
@@ -3490,6 +3585,183 @@ public final class LspManager {
     void setSessionStarterForTest(Consumer<LanguageServerSession> starter) {
         this.sessionStarterForTest = starter;
         sharedServers = new ConcurrentHashMap<>(); // no joining another test's server (see shareServersForTest)
+        slotsOverride = LspSlots.unlimited(); // nor waiting behind one (setSlotsForTest puts a test's caps in)
+    }
+
+    // --- Heavy-server slots (ADE, docs/ade-lsp-memory-2026-12.md) --------------------------------------------------
+
+    /** The slots this manager's heavy servers take: the machine's ({@link LspSlots#machine()}) unless a test set some. */
+    private volatile @Nullable LspSlots slotsOverride;
+
+    private LspSlots slots() {
+        LspSlots s = slotsOverride;
+        return s != null ? s : LspSlots.machine();
+    }
+
+    /** TEST SEAM — the slots this manager's heavy servers take (share one instance between a test's managers). */
+    void setSlotsForTest(LspSlots slots) {
+        slotsOverride = slots;
+    }
+
+    /** How many Python files make pyright heavy here ({@link LspSlots#LARGE_PYTHON_FILES}; tests set a few). */
+    private volatile int largePythonFiles = LspSlots.LARGE_PYTHON_FILES;
+
+    /** TEST SEAM — how many Python files make pyright heavy, so a test's project need not hold two thousand. */
+    void setLargePythonFilesForTest(int files) {
+        largePythonFiles = files;
+    }
+
+    /** How many TypeScript files make a raised tsserver heavy ({@link LspSlots#LARGE_TYPESCRIPT_FILES}; tests set a few). */
+    private volatile int largeTypeScriptFiles = LspSlots.LARGE_TYPESCRIPT_FILES;
+
+    /** TEST SEAM — how many TypeScript files make a raised tsserver heavy. */
+    void setLargeTypeScriptFilesForTest(int files) {
+        largeTypeScriptFiles = files;
+    }
+
+    /**
+     * Whether {@code session}'s start may go on now. A light server, a pyright on a project below
+     * {@link LspSlots#LARGE_PYTHON_FILES} Python files, or a server whose tools run on another machine, always may. A
+     * heavy one takes a slot ({@link LspSlots}); when none is free it waits in line, its status bar says so, and
+     * {@code resume} runs once it has one (on the thread that freed it). Any thread but the FX thread: a pyright start
+     * counts the project's Python files. A TypeScript server is heavy only with {@code tsMemory} (its heap limit in MiB,
+     * 0 = Node's default) above Node's default on a project of {@link LspSlots#LARGE_TYPESCRIPT_FILES} files or more,
+     * and then takes as many slots as that heap fills of the budget.
+     */
+    private boolean admitStart(LanguageServerSession session, Path root, int tsMemory, Runnable resume) {
+        String serverId = session.serverId();
+        if (!LspSlots.mayBeHeavy(serverId) || !shareable(root)) {
+            return true;
+        }
+        if (LspSlots.heavyWhenRaised(serverId)
+                && TypeScriptServer.heapMib(tsMemory) <= TypeScriptServer.NODE_DEFAULT_HEAP_MIB) {
+            return true; // tsserver on Node's heap: 1.15 GB on a 1,400-file monorepo, and a larger project aborts
+        }
+        if (LspSlots.heavyWhenRaised(serverId) && !TypeScriptProjectSize.large(root, largeTypeScriptFiles)) {
+            return true; // a small program never fills the heap it was given (1.15 GB on Playwright's 1,422 files)
+        }
+        if (LspSlots.heavyWhenLarge(serverId) && !PythonProjectSize.large(root, largePythonFiles)) {
+            return true; // a pyright on a small project: it stays near half a gigabyte whatever it is asked
+        }
+        LspSlots s = slots();
+        int weight = LspSlots.heavyWhenRaised(serverId) ? s.weightFor(TypeScriptServer.heapMib(tsMemory)) : 1;
+        session.setSlotTap(new LanguageServerSession.SlotTap() {
+            @Override
+            public void status() {
+                s.activity(session, session.isInitialized(), session.busy());
+            }
+
+            @Override
+            public void ended() {
+                s.released(session);
+            }
+        });
+        LspSlots.Wait wait = s.admit(session, serverId, coldStart(serverId, root), weight, resume);
+        if (session.ended()) {
+            s.released(session); // disposed while it asked: the tap may have spoken before the ticket existed
+            return false;
+        }
+        if (wait == LspSlots.Wait.NONE) {
+            return true;
+        }
+        session.status(SLOT_WAIT_STATUS, waitingText(serverId, wait, s));
+        if (wait == LspSlots.Wait.SLOT) {
+            Platform.runLater(() -> evictIdleHeavy(s)); // an idle server need not keep its slot from this one
+        }
+        return false;
+    }
+
+    /** The status type of a heavy server waiting for a slot: shown as the server's own line ("jdtls: Java is …"). */
+    static final String SLOT_WAIT_STATUS = "Waiting";
+
+    /** The status-bar line of a {@code serverId} server waiting for {@code wait}. */
+    static String waitingText(String serverId, LspSlots.Wait wait, LspSlots s) {
+        String language = LspSlots.languageName(serverId);
+        return wait == LspSlots.Wait.INDEX
+                ? Messages.tr("lsp.status.waitingForIndex", language)
+                : Messages.tr("lsp.status.waitingForSlot", language, s.live(), s.liveCap());
+    }
+
+    /** A start that waited for a slot runs again on this manager's start thread (unless the window has gone). */
+    private void resubmitStart(LanguageServerSession session, Runnable task) {
+        try {
+            onStartExec(task);
+        } catch (java.util.concurrent.RejectedExecutionException e) {
+            slots().released(session); // the window closed: nothing will start it
+        }
+    }
+
+    /**
+     * Whether a {@code serverId} server on {@code root} indexes from scratch: a jdtls with no saved index in its
+     * {@code -data} workspace, and any other heavy server (whose caches are not known here) except pyright. A jdtls
+     * restarted on a warm workspace is ready in about 4 s, so it does not wait behind another project's 67 s cold
+     * index. pyright has no index to wait for: its first diagnostics come in 2–3 s even five at once, and its
+     * workspace-wide parse happens on the first request that needs it. Reads the disk: start thread.
+     */
+    private boolean coldStart(String serverId, Path root) {
+        if (LspSlots.heavyWhenLarge(serverId) || LspSlots.heavyWhenRaised(serverId)) {
+            return false; // pyright and tsserver: no index another project's waits behind
+        }
+        Path base = jdtlsWorkspaceBase;
+        if (!LspServerRegistry.JAVA_SERVER_ID.equals(serverId) || base == null) {
+            return true;
+        }
+        return !Files.isRegularFile(base.resolve(LspServerRegistry.workspaceDirName(root))
+                .resolve(".metadata/.plugins/org.eclipse.jdt.core/savedIndexNames.txt"));
+    }
+
+    /**
+     * FX thread: when a heavy server waits for a slot, stops the least recently used heavy server that every window
+     * holding it has let go of (its idle-eviction timer runs in each) and no one has sent a request within the grace,
+     * at once instead of after the rest of the grace.
+     * It costs that folder about 3 s when it is next needed (a warm restart); the waiting one saves up to 3 minutes.
+     */
+    static void evictIdleHeavy(LspSlots s) {
+        if (!s.waitingForSlot()) {
+            return;
+        }
+        List<LspManager> all;
+        synchronized (MANAGERS) {
+            all = List.copyOf(MANAGERS);
+        }
+        record Vote(LspManager manager, String key, long delayNanos) {}
+        Map<LanguageServerSession, List<Vote>> votes = new java.util.IdentityHashMap<>();
+        long now = System.nanoTime();
+        for (LspManager m : all) {
+            if (m.closed || m.slots() != s) {
+                continue;
+            }
+            long grace = m.idleEvictionGrace.toNanos();
+            m.table.pendingEvictions().forEach((key, pending) -> {
+                LanguageServerSession session = pending.session();
+                if (LspSlots.mayBeHeavy(session.serverId())
+                        && key.equals(m.keyOf(session))
+                        && s.admitted(session)
+                        && requestGraceLeftNanos(session, grace, now) == 0) { // asked within the grace: in use
+                    votes.computeIfAbsent(session, k -> new ArrayList<>()).add(new Vote(m, key, pending.delayNanos()));
+                }
+            });
+        }
+        List<Vote> oldest = null;
+        LanguageServerSession oldestSession = null;
+        long oldestDelay = Long.MAX_VALUE;
+        for (var e : votes.entrySet()) {
+            if (e.getValue().size() < e.getKey().clientCount()) {
+                continue; // another window still has documents on it
+            }
+            // idle since the last holder let go: the latest of its timers
+            long delay = e.getValue().stream().mapToLong(Vote::delayNanos).max().orElse(Long.MAX_VALUE);
+            if (delay < oldestDelay) {
+                oldest = e.getValue();
+                oldestSession = e.getKey();
+                oldestDelay = delay;
+            }
+        }
+        if (oldest != null && oldestSession != null) {
+            for (Vote v : oldest) {
+                v.manager().evictIfIdle(v.key(), oldestSession); // each window leaves it; the last one stops it
+            }
+        }
     }
 
     /** A server's status, with the id of the server it came from. */
@@ -3576,6 +3848,19 @@ public final class LspManager {
             Platform.runLater(() -> {
                 if (!closed) {
                     onStartRefused.refused(session.serverId(), session.root(), refusal);
+                }
+            });
+            return;
+        }
+        if (!session.isDisposed() && session.outOfMemory()) {
+            // tsserver filled its heap: a restart would fill it again (three 4.6 GB bursts on VS Code's repository
+            // before the crash-loop cap). Said once, with what would help, and not restarted.
+            session.dispose(); // dropped already: nothing to mark as this window's doing
+            JdtlsWorkspaces.releaseJdtlsWorkspaceName(workspaceName);
+            List<Path> roots = crashedRoots(session);
+            Platform.runLater(() -> {
+                if (!closed) {
+                    roots.forEach(r -> onOutOfMemory.accept(session.serverId(), r));
                 }
             });
             return;
@@ -5147,6 +5432,22 @@ public final class LspManager {
     }
 
     private volatile StartRefusedListener onStartRefused = (id, root, why) -> {};
+
+    /** Told (FX thread) of a server that ran out of memory: it was ended and is not restarted. */
+    private volatile BiConsumer<String, Path> onOutOfMemory = (id, root) -> {};
+
+    /**
+     * Sets the callback for a server that ran out of memory (tsserver at its heap limit): the session has ended, is not
+     * restarted, and no crash notice follows. Called once per root it served, on the FX thread.
+     */
+    public void setOnOutOfMemory(BiConsumer<String, Path> callback) {
+        this.onOutOfMemory = callback == null ? (id, root) -> {} : callback;
+    }
+
+    /** tsserver's heap limit as set, in MiB (0 = Node's default). */
+    public int typeScriptMaxMemory() {
+        return typeScriptMaxMemory;
+    }
 
     public void setOnStartRefused(StartRefusedListener callback) {
         this.onStartRefused = callback == null ? (id, root, why) -> {} : callback;

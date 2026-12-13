@@ -100,7 +100,10 @@ class ClaudeCliTest {
         assertTrue(line.contains("--include-partial-messages"), line);
         assertTrue(line.contains("--permission-prompt-tool stdio"), line);
         assertTrue(line.contains("--permission-mode acceptEdits"), line);
-        assertTrue(line.contains("--disallowed-tools AskUserQuestion"), line);
+        // The question card answers AskUserQuestion (G2): the agent's chat path no longer bans it.
+        assertFalse(line.contains("AskUserQuestion"), line);
+        assertFalse(line.contains("--disallowed-tools"), line);
+        assertFalse(line.contains("--effort"), "no level picked: the CLI's own");
         assertTrue(line.contains("--session-id sid-1"), line);
         assertTrue(line.contains("--model opus"), line);
         assertTrue(line.contains("--mcp-config /tmp/mcp.json"), line);
@@ -112,7 +115,56 @@ class ClaudeCliTest {
         assertFalse(again.contains("--session-id"), again);
         assertFalse(again.contains("--model"), "a blank model leaves the CLI's default");
         assertFalse(again.contains("--mcp-config"), again);
+        assertFalse(again.contains("--append-system-prompt"), "nothing asked of it");
         assertTrue(again.contains("--permission-mode plan"), again);
+        assertFalse(again.contains("--add-dir"), "no extra folders");
+
+        // G16: each extra folder is its own --add-dir, before the session's id.
+        List<String> wide = ClaudeCli.command(
+                bin,
+                List.of(),
+                new ClaudeCli.Launch(
+                        "sid-2", false, ClaudeCli.Mode.ASK, "", null, null, false, List.of("/w/lib", "/w/docs")),
+                false);
+        String w = String.join(" ", wide);
+        assertTrue(w.contains("--add-dir /w/lib --add-dir /w/docs --session-id sid-2"), w);
+
+        List<String> asked = ClaudeCli.command(
+                bin,
+                List.of(),
+                new ClaudeCli.Launch("s", false, ClaudeCli.Mode.ASK, "", "/tmp/mcp.json", "/tmp/prompt.txt"),
+                false);
+        assertTrue(
+                String.join(" ", asked).contains("--append-system-prompt-file /tmp/prompt.txt"),
+                "Editora's tools preferred, from a file");
+
+        List<String> effort = ClaudeCli.command(
+                bin,
+                List.of(),
+                new ClaudeCli.Launch("s", true, ClaudeCli.Mode.ASK, "", null, null, false, "xhigh"),
+                false);
+        assertEquals("xhigh", effort.get(effort.indexOf("--effort") + 1), "the level picked, at every start (G10)");
+        assertFalse(
+                ClaudeCli.command(
+                                bin,
+                                List.of(),
+                                new ClaudeCli.Launch("s", true, ClaudeCli.Mode.ASK, "", null, null, false, "huge"),
+                                false)
+                        .contains("--effort"),
+                "a level the CLI does not take is never passed: it would refuse to start");
+
+        assertFalse(line.contains("git push --force"), "no Auto-fix rules while its switch is off");
+        List<String> guarded = ClaudeCli.command(
+                bin, List.of(), new ClaudeCli.Launch("s", false, ClaudeCli.Mode.AUTO, "", null, null, true), false);
+        int at = guarded.indexOf("--disallowed-tools");
+        assertFalse(guarded.contains("AskUserQuestion"), "Claude Code may ask its questions under Auto-fix too (G2)");
+        assertEquals(
+                com.editora.agent.AgentGuards.CLI_DENY,
+                guarded.subList(at + 1, at + 1 + com.editora.agent.AgentGuards.CLI_DENY.size()),
+                "Auto-fix on: the deny rules follow, values of the same option (D5)");
+        assertTrue(guarded.contains("Bash(git push --force:*)"));
+        assertTrue(guarded.contains("Bash(gh pr merge:*)"));
+        assertEquals("--session-id", guarded.get(at + 1 + com.editora.agent.AgentGuards.CLI_DENY.size()));
 
         List<String> windows = ClaudeCli.command(
                 Path.of("C:\\npm\\claude.cmd"),
@@ -194,12 +246,23 @@ class ClaudeCliTest {
     }
 
     @Test
+    void theEffortLevelsAreNamedInTheUsersLanguage() {
+        assertEquals(List.of("low", "medium", "high", "xhigh", "max"), ClaudeCli.EFFORTS);
+        for (String level : ClaudeCli.EFFORTS) {
+            assertFalse(ClaudeCli.effortTitle(level).startsWith("agent."), level);
+        }
+        assertEquals("ultra", ClaudeCli.effortTitle("ultra"), "a level a later CLI adds is shown as it is");
+    }
+
+    @Test
     void anAiActionRunsOnceWithNothingToActWith() {
         List<String> argv = ClaudeCli.actionCommand(
                 p("", "bin", "claude"), List.of("--settings", "s.json"), "opus", "sys.txt", false);
 
         assertEquals(List.of(p("", "bin", "claude").toString(), "--settings", "s.json", "-p"), argv.subList(0, 4));
         assertTrue(argv.contains("--tools="), "no built-in tool, as one non-empty argument");
+        // No AskUserQuestion either: an action has no transcript to show a question card in (G2).
+        assertFalse(argv.stream().anyMatch(a -> a.startsWith("--tools=") && a.length() > "--tools=".length()));
         assertFalse(argv.contains(""), "no empty argument (AI-2)");
         assertTrue(argv.contains("--strict-mcp-config"));
         assertTrue(argv.contains("--no-session-persistence"));
@@ -252,5 +315,47 @@ class ClaudeCliTest {
         List<String> argv = ClaudeCli.actionCommand(Path.of("claude.cmd"), List.of(), "", "f", true);
 
         assertEquals(List.of("cmd.exe", "/c", "claude.cmd", "-p"), argv.subList(0, 4));
+    }
+
+    @Test
+    void aRewindResumesAtAMessageAndAForkCopiesAnotherSession() {
+        Path bin = Path.of("claude");
+        String fresh = String.join(
+                " ",
+                ClaudeCli.command(
+                        bin,
+                        List.of(),
+                        new ClaudeCli.Launch("s", false, ClaudeCli.Mode.ASK, "", null, null, false, null, null, null),
+                        false));
+        assertTrue(fresh.contains("--replay-user-messages"), "each prompt comes back with its uuid: " + fresh);
+        assertFalse(fresh.contains("--resume"), fresh);
+
+        String rewound = String.join(
+                " ",
+                ClaudeCli.command(
+                        bin,
+                        List.of(),
+                        new ClaudeCli.Launch("s", true, ClaudeCli.Mode.ASK, "", null, null, false, null, "m-1", null),
+                        false));
+        assertTrue(rewound.contains("--resume s --resume-session-at m-1"), rewound);
+        assertFalse(rewound.contains("--resume-drops-turn"), "a rewind may drop several turns: " + rewound);
+
+        String fork = String.join(
+                " ",
+                ClaudeCli.command(
+                        bin,
+                        List.of(),
+                        new ClaudeCli.Launch("c", false, ClaudeCli.Mode.ASK, "", null, null, false, null, null, "p"),
+                        false));
+        assertTrue(fork.contains("--resume p --fork-session --session-id c"), fork);
+
+        String forkAt = String.join(
+                " ",
+                ClaudeCli.command(
+                        bin,
+                        List.of(),
+                        new ClaudeCli.Launch("c", false, ClaudeCli.Mode.ASK, "", null, null, false, null, "m-2", "p"),
+                        false));
+        assertTrue(forkAt.contains("--resume p --resume-session-at m-2 --fork-session --session-id c"), forkAt);
     }
 }

@@ -1,5 +1,6 @@
 package com.editora.ui;
 
+import java.io.UncheckedIOException;
 import java.nio.file.Path;
 import java.time.Duration;
 import java.util.ArrayList;
@@ -603,9 +604,16 @@ final class SpringBootCoordinator {
         }
         background.execute(() -> {
             // An aggregator (its own build only lists the modules) is one when a module is.
-            boolean boot =
-                    SpringBoot.inSpringBootProject(root.resolve("pom.xml")) || SpringBoot.modulesUseSpringBoot(root);
-            Platform.runLater(() -> ops.setToolWindowAvailable(boot));
+            boolean boot;
+            try {
+                boot = SpringBoot.inSpringBootProject(root.resolve("pom.xml")) || SpringBoot.modulesUseSpringBoot(root);
+            } catch (UncheckedIOException unreadable) {
+                // A remote project whose connection closed meanwhile (the window closing): its SFTP file system
+                // throws from Files.exists. Not one, rather than an uncaught exception on this thread.
+                boot = false;
+            }
+            boolean available = boot;
+            Platform.runLater(() -> ops.setToolWindowAvailable(available));
         });
     }
 

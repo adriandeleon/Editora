@@ -1,0 +1,34 @@
+# The ADE sidebar's rows (docs/ade-ui-design.md, "The sidebar's rows"; P6 of docs/ade-redesign-proposals-2026-12-12.md):
+# five chats in two projects in every state the row's glyph says, played by the stand-in agent from
+# fixtures/ade-agent.jsonl; three of them in worktrees beside the workspace (Shoot removes them before each run).
+#@ trust ..
+#@ timeout 420
+set spellCheck false
+set updateCheck false
+set lspSupport false
+set lspInstallPrompts false
+set keymap "cua"
+fakeagent ${fixtures}/fixtures/ade-agent.jsonl
+adefakepr
+size 1440 860
+start
+ade ${workspace}
+adestart ${workspace}|yes|shelf-trim|Trim the spaces around item names and quantities in the shelf sample
+adewait DONE ^Trim
+adestart ${workspace}|no||Explain how Local History stores its snapshots
+adewait DONE ^Explain
+adestart ${workspace}/samples/web|no||Why does widget.css lose its dark colours?
+adewait DONE ^Why
+adestart ${workspace}|yes|files-copy-path|Add a Copy Path item to the Files pane's menu
+adewait NEEDS_YOU ^Add
+adepr OPEN 12 pass ^Trim
+adestatus FAILED read ^Why
+adestatus DONE read ^Explain
+adestart ${workspace}|yes|findbar-wait|Make the FindBar test wait for the highlight pass, not a fixed time
+adewait WORKING ^Make
+shot ${out}/docs/ade-sidebar${suffix}.png 0 0 320 640
+# Tab from the filter into the list: the keyboard's row shows its Pin, Rename, Archive and "…" as under the pointer.
+focussel .ade-session-filter
+key TAB
+wait 400
+shot ${out}/docs/ade-sidebar-actions${suffix}.png 0 0 320 640

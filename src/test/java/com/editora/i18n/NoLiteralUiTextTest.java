@@ -62,6 +62,7 @@ class NoLiteralUiTextTest {
     private static final Map<String, String> NOT_LANGUAGE = Map.ofEntries(
             Map.entry("Aa", "the match-case glyph of every find bar"),
             Map.entry("AB", "the preserve-case glyph of the find bar"),
+            Map.entry("Ag", "a line's height, measured on an off-screen Text by the ADE sidebar's titles, never shown"),
             Map.entry("git-diff-tooltip", "a style class LazyTooltip.install gives the tooltip, not its text"),
             Map.entry("blame-tooltip", "a style class LazyTooltip.install gives the tooltip, not its text"),
             Map.entry("ripgrep", "the name of a program"),

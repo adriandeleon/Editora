@@ -1,5 +1,6 @@
 package com.editora.editor;
 
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 
@@ -10,6 +11,7 @@ import com.editora.completion.Completion;
 import com.editora.editor.completion.BufferCompletion;
 import com.editora.snippet.Snippet;
 import org.fxmisc.richtext.CodeArea;
+import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
@@ -31,8 +33,20 @@ class AbbrevGhostFxTest {
         EditorFx.boot();
     }
 
-    private static EditorBuffer shown(String language, String text, Stage[] stage) {
+    /**
+     * Every buffer a test made, disposed after it: left alive, a dirty buffer's settled-edit milestones fire into
+     * whichever test class runs next (one asked {@code EditorBufferBaselineFxTest} for a dirty hash it held).
+     */
+    private final List<EditorBuffer> made = new ArrayList<>();
+
+    @AfterEach
+    void disposeBuffers() throws Exception {
+        EditorFx.onFx(() -> made.forEach(EditorBuffer::dispose));
+    }
+
+    private EditorBuffer shown(String language, String text, Stage[] stage) {
         EditorBuffer buffer = new EditorBuffer();
+        made.add(buffer);
         buffer.setLanguageOverride(language);
         // The dictionary's answer for any typed word: a longer word that continues it.
         buffer.setCompletionProvider((lang, dict, prefix, wide, prose) -> List.of(Completion.word(prefix + "s", null)));

@@ -63,6 +63,7 @@ class LoginPromptFxTest {
 
     @AfterEach
     void tearDown() throws Exception {
+        RemoteFileSystems.beforeRefusalReadForTest = null;
         if (engine != null) {
             engine.shutdown();
         }
@@ -416,9 +417,16 @@ class LoginPromptFxTest {
         assertEquals(ConnectFailure.Kind.UNREACHABLE, r.failure().kind(), r.error());
     }
 
+    /**
+     * Each refused key's session is closed before the failed login reads why, as MINA's I/O thread does when it gets
+     * there first: the reason was an attribute of the session, which its close clears, and the changed key then read
+     * as a declined one (macOS CI).
+     */
     @Test
     void aDeclinedHostKeyIsTheUsersOwnChoiceAndAChangedOneIsSaidToBe() throws Exception {
         startTwoFactorServer();
+        RemoteFileSystems.beforeRefusalReadForTest = session ->
+                assertTrue(session.close(true).awaitUninterruptibly(Duration.ofSeconds(10)), "the session closed");
         engine = new RemoteFileSystems((h, p, t, f) -> false, dir.resolve("known_hosts"));
 
         RemoteFileSystems.Result declined = connect(engine, conn(RemoteConnection.AuthMethod.PASSWORD, ""), null);

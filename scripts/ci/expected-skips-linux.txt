@@ -4,8 +4,13 @@
 # Opt-in probes: need a real JDT LS, debug adapter, Node, Codex login or a signed-in claude (-Dgroups=probe and friends).
 # (EditoraAgentProbeTest is paid: a real model and EDITORA_AGENT_API_KEY, -Deditora.harness.probe=true.)
 # (HistoryIndexWriteProbeTest is a timing probe: -Dhistory.probe=true. PtyZombieAfterExitProbeTest spawns shells
-# until one counts as alive after its onExit: -Dterminal.zombie.probe=true.)
+# until one counts as alive after its onExit: -Dterminal.zombie.probe=true. AdeTranscriptSearchProbeTest times the
+# ADE's jump search over 50 MB of logs: -Dade.jump.probe=true.
+# AdeLivenessCostProbeTest times an idle ADE window's liveness: -Dade.liveness.probe=true.
+# AdeDensityProbeTest times the transcript in Comfortable and Compact density: -Dade.density.probe=true.)
 com.editora.config.HistoryIndexWriteProbeTest
+com.editora.ui.AdeTranscriptSearchProbeTest
+com.editora.ui.AdeDensityProbeTest
 com.editora.terminal.PtyZombieAfterExitProbeTest
 com.editora.ai.CodexAiProbeTest
 com.editora.claudecli.ClaudeCodeAgentProbeTest
@@ -61,6 +66,7 @@ com.editora.ui.ExceptionCardProbeFxTest
 com.editora.ui.AttachToProcessProbeFxTest
 com.editora.ui.JavaEditingCostProbeTest
 com.editora.ui.JavaTypingSoakProbeTest
+com.editora.ui.AdeLivenessCostProbeTest
 com.editora.ui.JsDebugProbeFxTest
 com.editora.ui.DenoDebugProbeFxTest
 com.editora.ui.JsTestRunnerProbeFxTest
@@ -204,3 +210,7 @@ com.editora.secrets.SystemKeychainProbeTest
 
 # Opt-in: drives the real window with the screenshot harness only with -Deditora.test.shots=<dir> (docs/screenshots.md).
 com.editora.ui.ShotsFxTest#theSampleScriptWritesATwiceSizedPngOfTheWindow
+com.editora.ui.AdeTranscriptShotsFxTest#writesTheTranscriptInLightAndDark
+# Self-guarding: takes a real logind inhibitor lock and skips where there is no logind on the system bus (the
+# GitHub runner has none). SleepInhibitorTest covers the selection and fall-back on every lane.
+com.editora.power.LinuxSleepLockTest#logindListsTheLockWhileHeld

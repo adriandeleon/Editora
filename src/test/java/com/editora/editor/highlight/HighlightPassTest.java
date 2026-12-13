@@ -5,10 +5,13 @@ import java.util.Collection;
 import java.util.Collections;
 import java.util.List;
 import java.util.Random;
+import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.ExecutionException;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.TimeoutException;
 import java.util.concurrent.atomic.AtomicInteger;
 
 import com.editora.text.SemanticToken;
@@ -710,8 +713,15 @@ class HighlightPassTest {
         assertNull(HighlightPass.run(
                 new HighlightPass.Request("class A {}\n", grammar("A.java"), null, List.of(), -1, 0, true, null),
                 () -> true));
-        // …and a throwing pass does not wedge its grammar's lane.
-        ExecutorService pool = Executors.newSingleThreadExecutor();
+        // …and a throwing pass does not wedge its grammar's lane. The pass's exception still ends its pool thread
+        // uncaught, as in the editor (where the debug log reports it); this pool's threads keep it, so it is not
+        // left to the test-wide guard, which would fail this test for the exception it throws on purpose.
+        CompletableFuture<Throwable> uncaught = new CompletableFuture<>();
+        ExecutorService pool = Executors.newSingleThreadExecutor(r -> {
+            Thread t = new Thread(r, "highlight-pass-test");
+            t.setUncaughtExceptionHandler((thread, failure) -> uncaught.complete(failure));
+            return t;
+        });
         try {
             CountDownLatch after = new CountDownLatch(1);
             IGrammar g = grammar("a.py");
@@ -720,7 +730,8 @@ class HighlightPassTest {
             });
             HighlightPass.submit(pool, g, after::countDown);
             assertTrue(after.await(30, TimeUnit.SECONDS));
-        } catch (InterruptedException e) {
+            assertEquals("boom", uncaught.get(30, TimeUnit.SECONDS).getMessage(), "the pass's failure is not hidden");
+        } catch (InterruptedException | ExecutionException | TimeoutException e) {
             throw new AssertionError(e);
         } finally {
             pool.shutdownNow();

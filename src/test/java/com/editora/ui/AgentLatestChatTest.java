@@ -27,4 +27,27 @@ class AgentLatestChatTest {
         assertNull(AgentCoordinator.latestFor(history, Path.of("/nowhere").toAbsolutePath()));
         assertNull(AgentCoordinator.latestFor(history, null));
     }
+
+    /**
+     * Regression: the session catalog keeps a chat that ran in a private folder with no folder (""), and
+     * {@code Path.of("")} is the current directory. A project opened there must not take such a chat for its own:
+     * not as the one {@code --resume} reopens, nor in its Chats list.
+     */
+    @Test
+    void aChatWithNoFolderIsNoProjectsChat() {
+        Path here = Path.of("").toAbsolutePath();
+        List<AgentSessionHistory.Entry> history =
+                List.of(entry("private", "", 300), entry("mine", here.toString(), 100));
+        assertEquals("mine", AgentCoordinator.latestFor(history, here).sessionId());
+        assertEquals(
+                List.of("mine"),
+                AgentCoordinator.chatsFor(history, here).stream()
+                        .map(AgentSessionHistory.Entry::sessionId)
+                        .toList());
+        assertNull(AgentCoordinator.folderOf(entry("private", "", 300)));
+        assertEquals(
+                2,
+                AgentCoordinator.chatsFor(history, null).size(),
+                "a window with no project lists every chat, as before");
+    }
 }
