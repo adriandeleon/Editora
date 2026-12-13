@@ -166,6 +166,66 @@ class AdeReviewModeWindowFxTest {
         return false;
     }
 
+    /** Esc where the keyboard is, through the window's key dispatcher, as a key press goes. FX thread. */
+    private static void escAtFocus(Node anyInScene) {
+        Node focus = anyInScene.getScene().getFocusOwner();
+        javafx.event.Event.fireEvent(
+                focus, new KeyEvent(KeyEvent.KEY_PRESSED, "", "", KeyCode.ESCAPE, false, false, false, false));
+    }
+
+    /**
+     * Review mode and the start screen over a session (P5) share the middle column, one at a time. New Session from
+     * review mode closes it and the start screen shows (review mode hid the column the screen covers, so the screen was
+     * there but unseen); Esc then goes back to the transcript. Review from the start screen puts the screen away first,
+     * so Esc from review mode goes back to the transcript, not to a start screen left under it.
+     */
+    @Test
+    void reviewModeAndTheStartScreenOverASessionTakeTheMiddleColumnInTurn() throws Exception {
+        AdeSessions sessions = openAde();
+        SessionRecord r = start(sessions, "cover-me");
+        Path tree = Path.of(java.util.Objects.requireNonNull(r.worktreeFolder()));
+        write(tree, "a.txt", "one, fixed\n");
+        FxTestSupport.runOnFx(() -> sessions.askNewSession = null); // New Session shows the start screen again
+
+        // Review mode, then New Session: the start screen takes over.
+        run(AdeSessions.SESSION_REVIEW);
+        AdeReviewMode mode = awaitReview(sessions, 1);
+        run(AdeSessions.NEW_SESSION);
+        FxTestSupport.runOnFx(() -> {
+            AdeStartScreen screen = sessions.startScreen();
+            assertNull(sessions.reviewShown(), "New Session closes review mode");
+            assertFalse(fx().ade().reviewing());
+            assertNull(mode.view().getParent());
+            assertTrue(screen.covering(), "the start screen covers the session");
+            assertTrue(
+                    screen.isVisible()
+                            && screen.getScene() != null
+                            && screen.getParent().isVisible(),
+                    "seen");
+            assertTrue(inside(screen, screen.getScene().getFocusOwner()), "the keyboard in its field");
+            escAtFocus(screen);
+            assertFalse(screen.covering(), "Esc puts the start screen away");
+            assertNull(screen.getScene(), "the transcript is back in its place");
+            assertNull(sessions.reviewShown(), "and review mode stays closed");
+        });
+
+        // The start screen, then Review: review mode takes over, and Esc goes back to the transcript.
+        run(AdeSessions.NEW_SESSION);
+        FxTestSupport.runOnFx(() -> assertTrue(sessions.startScreen().covering()));
+        run(AdeSessions.SESSION_REVIEW);
+        AdeReviewMode again = awaitReview(sessions, 1);
+        FxTestSupport.runOnFx(() -> {
+            AdeStartScreen screen = sessions.startScreen();
+            assertFalse(screen.covering(), "Review puts the start screen away");
+            assertNull(screen.getScene());
+            assertTrue(inside(again.view(), again.view().getScene().getFocusOwner()), "the keyboard in review mode");
+            escAtFocus(again.view());
+            assertNull(sessions.reviewShown(), "Esc leaves review mode");
+            assertFalse(screen.covering(), "to the transcript, not to the start screen");
+            assertNull(screen.getScene());
+        });
+    }
+
     /**
      * A turn footer's file chip (P2) selects its file in the diff after the turn's Review. Since P8 that Review opens
      * review mode, not the Diff pane, and the chip selected nothing: it looked for a shown Diff pane only.

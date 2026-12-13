@@ -105,6 +105,14 @@ class MenuRowCommandCoverageTest {
                     "where a session runs, before its first prompt: the project folder, a new worktree or a base"
                             + " branch, values of one choice as the mode and model chips' rows are, and the bases'"
                             + " heading (a placeholder); ade.session.choosePlace opens the same menu from the keys"),
+            allow(
+                    "AdeStartScreen",
+                    8,
+                    "the start screen's chips (P5) pick values of the session about to start, as the New session"
+                            + " dialog's combo boxes they stand in for: a project row per folder and Other folder…, a"
+                            + " base branch per row, an agent, a model and a mode per row; Start from an issue's rows"
+                            + " name one issue each, with a placeholder when there is none or the forge is not ready."
+                            + " ade.newSessionDialog opens all of them from the keys"),
             allow("TerminalView", 1, "the menu's row helper: the window ties each row (setRowTagger)"),
             allow(
                     "DebugEvaluateWindow",

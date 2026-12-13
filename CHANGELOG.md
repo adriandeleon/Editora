@@ -120,6 +120,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
     current step when the header is narrow; Review opens review mode and PR open the PR pane
     ([docs/ade-side-panes.md](docs/ade-side-panes.md#review-mode-p8)). The new strings in the ten other languages are
     machine-made and wait for a native speaker's review.
+  - **Start a session by typing (redesign P5).** With no session open, the middle column asks "What should the agent
+    do?": type the task and press Enter. Chips under the box pick the project, the base branch, a new worktree or the
+    folder, the agent, and the model and mode once offered; the session starts as the New session dialog would start
+    it and the keys go to its composer. Ctrl+Shift+N shows the screen from anywhere, over an open session too (Esc goes
+    back). Under the box: the sessions that need you and the recent ones, and **Start from an issue…**, which puts an
+    open issue in the box and names the branch after it. **More options…** (or **New Session with All Options…**)
+    opens the dialog. The new strings in the ten other languages are machine-made
+    ([docs/ade-ui-design.md](docs/ade-ui-design.md#start-screen)).
   - **Opening it.** `editora --ade [--project DIR]`, or **Window → Open ADE** (Ctrl+Alt+A, ⌘⌥A on macOS, `C-x 5 a` in
     Emacs) in the IDE; the same keys or **Show IDE Window** go back. Settings → Workspace → **Start with** picks what
     a launch opens: the IDE (the default), the ADE or both. The app quits when its last window of either kind closes,
