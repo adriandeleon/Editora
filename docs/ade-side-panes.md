@@ -797,6 +797,36 @@ windowless diagnostics (`ProjectDiagnostics`, M2).
 - **An IDE window on the folder.** The agent's tools then go to that window, and its language servers report to its
   own Problems window. The pane says so in its note.
 
+### Git
+
+The repository the shown chat's folder is in, read only (`AdeGitPane`, the reading itself pure in `AdeGitInfo`).
+
+- **Reading.** Through the folder's `GitService`, on a lease held while the pane shows. It uses the calls that answer
+  each caller (`status`, then `log`, `branches`, `remotes`, `stashList`, `worktrees` and `tags` on the root that status
+  found), never the IDE window's "latest call wins" ones, so it supersedes nothing of an IDE window on the folder. The
+  six reads after the status are drawn together once the last comes back: the pane never mixes two readings. A result
+  for a folder the pane has left is dropped (a generation counter).
+- **When it reads.** On showing a folder; on `filesChanged` (an agent write no event tells of, a squash or merge from
+  the header); on the transcript's `Busy(false)`, `TurnFiles`, and the end (completed or failed) of a tool call of kind
+  edit, delete, move or execute (the agent commits and switches branches from its shell); when the window comes back to
+  the front (Git run elsewhere); and on Refresh (`ade.git.refresh`, the ↻ button). Every trigger but Refresh waits
+  400 ms (`SETTLE`), so a burst of tool calls makes one reading, and a reading asked for while one runs follows it
+  rather than superseding it (no starvation). Its stripe spinner shows only until the first reading of a folder is
+  drawn.
+- **Summary.** The branch, or the commit a detached HEAD is at; the upstream line (up to date, *N commits to push*,
+  *to pull*, diverged, gone, or none: not pushed); an operation in progress (`GitOperation`, amber like the IDE's
+  operation banner); the uncommitted files counted by kind ("Conflicts: 1 · Staged: 2 · …", label-and-number so the
+  catalogs need no plural forms); and the repository's top folder when the chat's folder is below it.
+- **Sections.** A `TreeView`, root hidden: Uncommitted (≤ 200, conflicts first), Recent Commits (20), Branches (≤ 50,
+  the current one first), Remotes, Stashes, Work Trees (only when there are two or more) and Tags (newest 10). A cut
+  section says so in its title ("Branches (50 of 55)"); an empty one is left out. A section the user folds stays folded
+  across readings and folders while the window lives. Each row has a glyph (a status letter, ● for the current branch
+  or work tree) and a spoken text in words (ACC-05).
+- **Opening.** Enter or a double-click: a file opens in the IDE window on the folder; a remote opens its web page
+  (`GitWebLinks.repo`); anything else shows that window's Git Log (`AdePaneHost.GIT_LOG`), as Show in IDE does.
+- **Not here.** No staging, committing, pushing or branch switching: the session header and the PR pane do those for
+  the session's own work, and the IDE's Commit and Git Log windows for the rest.
+
 ### Row menus, Copy and commands
 
 Each list and the tree has a right-click menu (MENU-05), opened by Shift+F10 or the Menu key too. Its rows are
@@ -808,6 +838,7 @@ commands that `AdePanes.register` adds to the window's registry. Each acts on th
 | `ade.pane.openSelected` | Opens the selected row in the IDE: a file, a problem at its line, a test's source |
 | `ade.pane.copySelected` | Copies the selected row: a file's path, a problem in words, a test with its failure. The keymap's Copy chord does the same. |
 | `ade.files.refresh` | Reads the Files pane's expanded folders and its viewer again |
+| `ade.git.refresh` | Reads the Git pane's repository again |
 | `terminal.focusEditor` | From a terminal, the focus goes to the transcript (registered by `AdeSessions`) |
 
 ## Performance

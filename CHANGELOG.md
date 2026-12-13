@@ -9,6 +9,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- **A Git pane in the ADE.** The ADE's ninth side pane (`Ctrl+Alt+9`, `⌥⌘9` on a Mac) shows the repository the
+  session works in: the branch, how far it is from its remote branch, a merge or rebase in progress and what is
+  uncommitted, then the uncommitted files, recent commits, branches, remotes, stashes, work trees and tags. Enter
+  opens a file in the IDE or a remote's web page; Copy copies a path, hash, name or URL. It reads again when the
+  agent's turn ends, when you come back to the window, and on Refresh. The agent's `show_pane` can show it too. The
+  new strings in the ten other languages are machine-made and wait for a native speaker's review.
 - **A row under each chat message.** As in Claude Code Desktop, pointing at a prompt or a reply in the AI Agent panel
   or the ADE shows a row under it: when it was sent (the full date on the time's tooltip), **Copy**, and **Edit in the
   prompt box** on a prompt or **Open in a new tab** on a reply. In the ADE the prompt's **↶ Rewind to here** moved onto

@@ -535,6 +535,7 @@ class KeymapsTest {
                 "tool.adeProblems",
                 "tool.adePr",
                 "tool.adePreview",
+                "tool.adeGit",
                 "ade.nextWaiting",
                 "agent.permission.allow",
                 "agent.permission.allowAlways",
@@ -608,7 +609,7 @@ class KeymapsTest {
     void theAdeChordsAreTheDesignsOnEachPlatform() {
         Map<String, String> cua = load("/com/editora/keymaps/cua.json");
         // ADE UI/UX review 2026-12-11, W19/W20: Diff 1, Plan 2, Terminal 3, Files 4, Run 5, Problems 6, PR 7,
-        // Preview 8, the stripe's order; Tasks is the Plan pane's now and has no key of its own.
+        // Preview 8, Git 9, the stripe's order; Tasks is the Plan pane's now and has no key of its own.
         List<String> panes = List.of(
                 "tool.adeDiff",
                 "tool.adePlan",
@@ -617,13 +618,14 @@ class KeymapsTest {
                 "tool.adeRunTest",
                 "tool.adeProblems",
                 "tool.adePr",
-                "tool.adePreview");
+                "tool.adePreview",
+                "tool.adeGit");
         Map<String, String> cuaMac = load("/com/editora/keymaps/cua.mac.json");
         for (int n = 1; n <= panes.size(); n++) {
             assertEquals(panes.get(n - 1), cua.get("C-M-" + n), "C-M-" + n);
             assertEquals(panes.get(n - 1), cuaMac.get("M-Cmd-" + n), "M-Cmd-" + n);
         }
-        assertNull(cua.get("C-M-9"), "no ninth pane");
+        assertNull(cua.get("C-M-0"), "no tenth pane");
         for (String resource : allKeymapResources()) {
             assertFalse(load(resource).containsValue("tool.adeTasks"), resource + ": Tasks is no pane of its own");
         }

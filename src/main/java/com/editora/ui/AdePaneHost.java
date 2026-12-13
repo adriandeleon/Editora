@@ -25,6 +25,8 @@ interface AdePaneHost {
     String TEST_RESULTS = "testResults";
     String PROBLEMS = "problems";
     String PROJECT = "project";
+    /** The IDE's Git Log tool window: the Git pane's Open in IDE. */
+    String GIT_LOG = "gitLog";
 
     /**
      * A lease on {@code folder}'s services ({@code ProjectServicesRegistry}), which the pane closes when it stops

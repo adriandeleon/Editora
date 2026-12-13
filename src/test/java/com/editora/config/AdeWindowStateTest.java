@@ -195,9 +195,9 @@ class AdeWindowStateTest {
         assertEquals("plan", s.pane);
         assertTrue(s.paneVisible);
         assertEquals(
-                java.util.List.of("diff", "plan", "terminal", "files", "runTest", "problems", "pr", "preview"),
+                java.util.List.of("diff", "plan", "terminal", "files", "runTest", "problems", "pr", "preview", "git"),
                 AdeWindowState.PANES,
-                "W20: the stripe's order, which the chords Ctrl+Alt+1…8 follow");
+                "W20: the stripe's order, which the chords Ctrl+Alt+1…9 follow");
     }
 
     @Test

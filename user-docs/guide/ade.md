@@ -1395,8 +1395,8 @@ same way.
 ## Side panes
 
 The rail at the window's right edge has a button per pane, in the order of
-their keys: Diff, Plan, Terminal, Files, Run, Problems, PR and Preview
-(`Ctrl+Alt+1` … `8`). Point at a button to see its pane's name and key. Press
+their keys: Diff, Plan, Terminal, Files, Run, Problems, PR, Preview and Git
+(`Ctrl+Alt+1` … `9`). Point at a button to see its pane's name and key. Press
 one to show that pane and move into it; press the
 button of the pane shown to hide the column and go back to the transcript. The
 **×** in the pane's title row hides it too. A pane's key moves into it when it
@@ -1837,6 +1837,39 @@ pane showing the tab, or the agent's first look. Each tab keeps the last 500
 console lines and 300 requests. Request headers reach the agent only when it
 asks, and the `Authorization`, `Cookie` and `Set-Cookie` headers are never kept.
 
+### Git
+
+The repository the session works in (its worktree, else its project), read
+only. At the top: the branch (*On branch feature/login*, or *Detached HEAD at
+1a2b3c4*), how far it is from the branch it tracks (*2 commits to push to
+origin/feature/login*, *Up to date with origin/main*, *Tracks no remote branch:
+not pushed yet*), a merge, rebase, cherry-pick, revert or bisect in progress,
+and what is uncommitted (*Staged: 2 · Changed: 3 · Untracked: 1*, conflicts
+first). When the session's folder is deeper inside a repository, it also names
+the repository's top folder.
+
+Under it, a section per part of the repository, each folded or unfolded as you
+leave it:
+
+- **Uncommitted**: each file with its state as a letter (M, A, D, R, ? for
+  untracked, U for a conflict, conflicts first) and in words.
+- **Recent Commits**: the last 20, each with its short hash, author and date.
+- **Branches**: the local branches, the current one first and marked ●, each
+  with how far it is from its remote branch (↑ to push, ↓ to pull), or *gone*.
+- **Remotes**, **Stashes**, **Work Trees** (when the repository has more than
+  one; the session's own is marked ●) and the newest **Tags**.
+
+A section with nothing in it is left out. Enter or a double-click opens a file in
+the IDE, and a remote's page (GitHub, GitLab, …) in your browser; on a commit or
+a branch it shows the IDE's Git Log. **Show in IDE** does that too. Copy (the
+row menu, or your Copy chord) copies a file's path, a commit's full hash, a
+branch's name or a remote's URL.
+
+The pane reads the repository again when the agent's turn ends, when a command
+or edit of the agent ends, when you come back to the window after using Git
+somewhere else, and with its ↻ button (**Git Pane: Refresh**). To commit, push
+or open a pull request, use the session header or the PR pane.
+
 ## Keyboard reference
 
 The ADE uses your [keymap](/docs/keymaps). The chords below are the CUA keymap's
@@ -1855,7 +1888,7 @@ Sublime Text keymaps match CUA except where noted.
 | Every key, in a list | `help.keyboardShortcuts` | `Ctrl+/` | `⌘/` | `M-;` |
 | Next session waiting on you | `ade.nextWaiting` | `Ctrl+Alt+W` | `⌥⌘W` | `C-M-w` |
 | First to ninth session in the list | `ade.goToSession1` … `9` | `Ctrl+1` … `9` | `⌘1` … `9` | `C-1` … `9` |
-| Diff, Plan, Terminal, Files, Run, Problems, PR, Preview pane | `tool.adeDiff` … `tool.adePreview` | `Ctrl+Alt+1` … `8` | `⌥⌘1` … `8` | `C-M-1` … `8` |
+| Diff, Plan, Terminal, Files, Run, Problems, PR, Preview, Git pane | `tool.adeDiff` … `tool.adeGit` | `Ctrl+Alt+1` … `9` | `⌥⌘1` … `9` | `C-M-1` … `9` |
 | Allow once | `agent.permission.allow` | `Ctrl+Alt+Y` | `⌥⌘Y` | `C-M-y` |
 | Allow for this session | `agent.permission.allowAlways` | `Ctrl+Alt+Shift+Y` | `⌥⇧⌘Y` | `C-M-S-y` |
 | Reject | `agent.permission.reject` | `Ctrl+Alt+X` | `⌥⌘X` | `C-M-x` |

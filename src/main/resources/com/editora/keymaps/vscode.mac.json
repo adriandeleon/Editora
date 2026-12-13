@@ -118,6 +118,7 @@
   "M-Cmd-6": "tool.adeProblems",
   "M-Cmd-7": "tool.adePr",
   "M-Cmd-8": "tool.adePreview",
+  "M-Cmd-9": "tool.adeGit",
   "M-Cmd-w": "ade.nextWaiting",
   "M-Cmd-y": "agent.permission.allow",
   "M-Cmd-S-y": "agent.permission.allowAlways",

@@ -43,9 +43,9 @@ import static com.editora.i18n.Messages.tr;
  * {@link TranscriptModel} and folder: every other pane, and every pane while the column is hidden, is attached to no
  * model, watches nothing, and does no work per event.
  *
- * <p>A pane is built the first time it shows (PERF-14/15). All eight are real: Diff, Plan (with the task lists the
- * Tasks pane had, W19), Terminal, Files, Run, Problems, PR (built only once {@link #prParts} gave it its parts) and
- * Preview. A pane that needs more than the transcript and folder (the Diff pane) gets the chat's whole
+ * <p>A pane is built the first time it shows (PERF-14/15). All nine are real: Diff, Plan (with the task lists the
+ * Tasks pane had, W19), Terminal, Files, Run, Problems, PR (built only once {@link #prParts} gave it its parts),
+ * Preview and Git. A pane that needs more than the transcript and folder (the Diff pane) gets the chat's whole
  * {@link AdePane.Context}.
  *
  * <p>The column's title row has a hide button, and a press of the open pane's stripe button hides the column, as the
@@ -69,6 +69,8 @@ final class AdePanes implements AdeWindow.Panes {
     static final String COPY_SELECTED = "ade.pane.copySelected";
     static final String REFRESH_FILES = "ade.files.refresh";
     static final String OPEN_IN_PREVIEW = "ade.files.openInPreview";
+    /** Reads the Git pane's repository again. */
+    static final String REFRESH_GIT = "ade.git.refresh";
     /**
      * Copies the last reply of the chat shown, as Markdown: the transcript cards' Copy row (MENU-05) from the keyboard
      * and the palette (KBD-01). Registered with the panes' commands, which act on the same chat, until the session
@@ -584,6 +586,11 @@ final class AdePanes implements AdeWindow.Panes {
                 files.refresh();
             }
         }));
+        registry.register(Command.of(REFRESH_GIT, () -> {
+            if (shownPane() instanceof AdeGitPane git) {
+                git.refresh();
+            }
+        }));
     }
 
     private @Nullable AdePane shownPane() {
@@ -917,6 +924,7 @@ final class AdePanes implements AdeWindow.Panes {
                 yield run;
             }
             case "preview" -> new AdePreviewPane(host);
+            case "git" -> new AdeGitPane(host);
             case "problems" -> {
                 AdeProblemsPane problems = new AdeProblemsPane(host);
                 problems.setAsk(this::ask);
@@ -935,6 +943,7 @@ final class AdePanes implements AdeWindow.Panes {
             case "runTest" -> Icons.run();
             case "preview" -> Icons.htmlPreview();
             case "problems" -> Icons.problems();
+            case "git" -> Icons.git();
             default -> Icons.merge();
         };
     }
