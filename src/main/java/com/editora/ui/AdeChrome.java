@@ -37,6 +37,20 @@ public final class AdeChrome {
 
     private AdeChrome() {}
 
+    /** The ADE's own stylesheet: every {@code .ade-} rule, built on the theme's tokens (docs/ade-ui-design.md). */
+    public static final String ADE_CSS = "/com/editora/styles/ade.css";
+
+    /**
+     * The stylesheets an ADE scene is built with, at 100 %, in order: {@code app.css} (the tokens on {@code .root},
+     * the cells the ADE shares with the IDE) and then {@link #ADE_CSS}, so an ADE rule wins a tie with an
+     * {@code app.css} one. A scene takes each through {@code UiZoom.sheet}.
+     */
+    public static List<String> sheets() {
+        return List.of(
+                AdeChrome.class.getResource("/com/editora/styles/app.css").toExternalForm(),
+                AdeChrome.class.getResource(ADE_CSS).toExternalForm());
+    }
+
     /**
      * One menu of the bar: its title's catalog key, its rows (command ids, {@code null} for a separator, {@link
      * #submenu} for where one of {@code submenus} goes) and its submenus, each a {@code MenuDef} with none of its own.

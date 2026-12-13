@@ -935,7 +935,8 @@ class AdeFolderPanesFxTest {
                                     .toExternalForm(),
                             AdeRunTestPane.class
                                     .getResource("/com/editora/styles/app.css")
-                                    .toExternalForm());
+                                    .toExternalForm(),
+                            AdeRunTestPane.class.getResource(AdeChrome.ADE_CSS).toExternalForm());
             stage.setScene(scene);
             stage.show();
             stages.add(stage);
@@ -1648,7 +1649,8 @@ class AdeFolderPanesFxTest {
                                     .toExternalForm(),
                             AdeFilesPane.class
                                     .getResource("/com/editora/styles/app.css")
-                                    .toExternalForm());
+                                    .toExternalForm(),
+                            AdeFilesPane.class.getResource(AdeChrome.ADE_CSS).toExternalForm());
             stage.setScene(scene);
             stage.show();
             stages.add(stage);

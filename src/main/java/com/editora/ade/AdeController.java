@@ -411,10 +411,9 @@ public final class AdeController implements AdeWindow {
 
         Scene scene = new Scene(sceneRoot, UiZoom.px(read.width), UiZoom.px(read.height));
         scene.setFill(Themes.backgroundFor(shared.getSettings().getTheme()));
-        scene.getStylesheets()
-                .add(UiZoom.sheet(AdeController.class
-                        .getResource("/com/editora/styles/app.css")
-                        .toExternalForm()));
+        for (String sheet : AdeChrome.sheets()) { // app.css, then the ADE's own ade.css
+            scene.getStylesheets().add(UiZoom.sheet(sheet));
+        }
         CodeSheets.apply(scene, shared.getSettings().getEditorTheme()); // syntax colours, as the IDE window has them
         KeyDispatcher keys = new KeyDispatcher(registry, keymap, this::say);
         // The keymap's Toggle Comment key lists the keys here, its Find finds in the transcript and its Find in Files

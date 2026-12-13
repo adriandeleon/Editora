@@ -77,7 +77,8 @@ class AdeTranscriptShotsFxTest {
                                 .toExternalForm(),
                         AdeTranscript.class
                                 .getResource("/com/editora/styles/app.css")
-                                .toExternalForm());
+                                .toExternalForm(),
+                        AdeTranscript.class.getResource(AdeChrome.ADE_CSS).toExternalForm());
         Stage stage = new Stage();
         stage.setScene(scene);
         stage.show();

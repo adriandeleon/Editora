@@ -325,12 +325,16 @@ final class Dialogs {
     /** Sets {@code dialog} up as the class comment says (once) and returns it. */
     static <D extends Dialog<?>> D styled(D dialog) {
         DialogPane pane = dialog.getDialogPane();
-        var css = Dialogs.class.getResource(APP_CSS);
-        if (css != null) {
-            String url = UiZoom.sheet(css.toExternalForm());
-            var sheets = pane.getStylesheets();
-            if (!sheets.contains(url)) {
-                sheets.add(url);
+        // ade.css too: the ADE's dialogs (New session, Commit…, the worktree clean-up) draw with its rules, and every
+        // one of them is scoped to an .ade- class, so an IDE dialog is not touched by it.
+        for (String sheet : new String[] {APP_CSS, AdeChrome.ADE_CSS}) {
+            var css = Dialogs.class.getResource(sheet);
+            if (css != null) {
+                String url = UiZoom.sheet(css.toExternalForm());
+                var sheets = pane.getStylesheets();
+                if (!sheets.contains(url)) {
+                    sheets.add(url);
+                }
             }
         }
         if (pane.lookup(".button-bar") instanceof ButtonBar bar) {

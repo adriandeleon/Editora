@@ -37,13 +37,17 @@ public final class FirstWindowPrep {
 
     private FirstWindowPrep() {}
 
-    /** The stylesheets every window's scene is built with, besides the theme's: {@code app.css}, {@code syntax.css}. */
+    /**
+     * The stylesheets every window's scene is built with, besides the theme's: {@code app.css}, {@code syntax.css},
+     * and the ADE window's {@code ade.css} (a launch with {@code --ade} opens that window first).
+     */
     static List<String> windowSheets() {
         return List.of(
                 WindowManager.class.getResource("/com/editora/styles/app.css").toExternalForm(),
                 WindowManager.class
                         .getResource("/com/editora/styles/syntax.css")
-                        .toExternalForm());
+                        .toExternalForm(),
+                WindowManager.class.getResource(AdeChrome.ADE_CSS).toExternalForm());
     }
 
     /**

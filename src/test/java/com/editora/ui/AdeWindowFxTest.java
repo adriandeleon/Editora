@@ -15,6 +15,7 @@ import javafx.stage.Stage;
 import com.editora.ade.AdeController;
 import com.editora.command.KeymapManager;
 import com.editora.config.AdeWindowState;
+import com.editora.editor.UiZoom;
 import com.editora.testkit.Await;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeAll;
@@ -170,6 +171,37 @@ class AdeWindowFxTest {
         pressFlipChord(fx.controller.stage.getScene());
         AdeController ade = awaitAde();
         FxTestSupport.runOnFx(() -> assertTrue(ade.stage().isShowing()));
+    }
+
+    /**
+     * The ADE scene draws with app.css and then the ADE's own ade.css (docs/ade-ui-design.md, "Visual system"), so its
+     * rules win a tie with app.css's and its dialogs, built through Dialogs.styled, draw the same.
+     */
+    @Test
+    void theAdeSceneLoadsAdeCssAfterAppCss() throws Exception {
+        start();
+        FxTestSupport.runOnFx(() -> fx.windowManager.openAde(null));
+        AdeController ade = awaitAde();
+        FxTestSupport.runOnFx(() -> {
+            List<String> sheets = UiZoom.bases(ade.stage().getScene().getStylesheets());
+            int app = indexEndingWith(sheets, "/styles/app.css");
+            int own = indexEndingWith(sheets, "/styles/ade.css");
+            assertTrue(app >= 0, "app.css on the ADE scene: " + sheets);
+            assertTrue(own > app, "ade.css after app.css on the ADE scene: " + sheets);
+            javafx.scene.control.Dialog<?> dialog = Dialogs.styled(new javafx.scene.control.Dialog<>());
+            assertTrue(
+                    indexEndingWith(UiZoom.bases(dialog.getDialogPane().getStylesheets()), "/styles/ade.css") >= 0,
+                    "a dialog takes ade.css too");
+        });
+    }
+
+    private static int indexEndingWith(List<String> sheets, String tail) {
+        for (int i = 0; i < sheets.size(); i++) {
+            if (sheets.get(i).endsWith(tail)) {
+                return i;
+            }
+        }
+        return -1;
     }
 
     @Test

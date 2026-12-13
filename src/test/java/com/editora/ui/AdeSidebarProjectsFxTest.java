@@ -119,10 +119,7 @@ class AdeSidebarProjectsFxTest {
 
     private static Stage show(AdeSessionList list) {
         Scene scene = new Scene(list, 320, 500);
-        scene.getStylesheets()
-                .add(AdeSidebarProjectsFxTest.class
-                        .getResource("/com/editora/styles/app.css")
-                        .toExternalForm());
+        scene.getStylesheets().addAll(AdeChrome.sheets());
         Stage stage = new Stage();
         stage.setScene(scene);
         stage.show();
@@ -327,10 +324,7 @@ class AdeSidebarProjectsFxTest {
             list.setProjects(List.of(a), Set.of());
             list.setRecords(List.of(chat(a, "one", 1), SessionRecord.create("claude", deep, "demo", NOW - 120_000L)));
             Scene scene = new Scene(list, 260, 500);
-            scene.getStylesheets()
-                    .add(AdeSidebarProjectsFxTest.class
-                            .getResource("/com/editora/styles/app.css")
-                            .toExternalForm());
+            scene.getStylesheets().addAll(AdeChrome.sheets());
             Stage stage = new Stage();
             stage.setScene(scene);
             stage.show();

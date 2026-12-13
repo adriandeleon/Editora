@@ -746,7 +746,8 @@ class AdeDiffPaneFxTest {
                                     .toExternalForm(),
                             AdeDiffPane.class
                                     .getResource("/com/editora/styles/app.css")
-                                    .toExternalForm());
+                                    .toExternalForm(),
+                            AdeDiffPane.class.getResource(AdeChrome.ADE_CSS).toExternalForm());
             p.followChat(context(record));
             return p;
         });
