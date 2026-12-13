@@ -577,8 +577,8 @@ final class McpTools {
     boolean waitsForUser(@Nullable JsonNode params) {
         String name = params == null ? "" : params.path("name").asText("");
         return switch (name) {
-            case "propose_edit" -> chat == null; // an ADE chat's is refused at once (NO_PROPOSALS_IN_ADE)
-            case "edit_buffer" -> chat == null && bridge.editsNeedApproval();
+            case "propose_edit" -> reviewsHere();
+            case "edit_buffer" -> reviewsHere() && bridge.editsNeedApproval();
             case "start_session" -> sessions() != null; // its start card waits for the user
             default -> false;
         };
@@ -634,7 +634,7 @@ final class McpTools {
             case "execute_command" -> executeResult(text(args, "id"), params);
             case "open_file" -> openFileResult(args);
             case "edit_buffer" -> editBufferResult(args, params);
-            case "propose_edit" -> chat != null ? errorResult(NO_PROPOSALS_IN_ADE) : proposeEditResult(args, params);
+            case "propose_edit" -> proposeEditResult(args, params);
             case "save_buffer" -> saveBufferResult(text(args, "path"));
             case "get_selection" -> selectionResult();
             case "document_symbols" -> symbolsResult(text(args, "path"));
@@ -853,14 +853,122 @@ final class McpTools {
     }
 
     /**
-     * Why an ADE chat's agent gets no proposal ({@code propose_edit}, or {@code edit_buffer} while every agent edit
-     * needs approval): a proposal is a tab in an IDE window, and the user is in the ADE window. The call went to the IDE
-     * window holding the file, its tab opened out of sight, and every proposal timed out after 4 minutes (2026-12-13).
-     * {@code propose_edit} is not listed to such a client either; the ADE reviews changes in its Diff pane.
+     * Whether a proposal of this client can be shown to the user: any client but an ADE chat's agent shows it as a tab
+     * in an IDE window, and an ADE chat's agent on a card in its own transcript ({@link #chatProposal}), when the chat
+     * has an ADE window to ask in. A chat with none is refused ({@link #NO_PROPOSALS_IN_ADE}) and is not offered
+     * {@code propose_edit}.
      */
-    static final String NO_PROPOSALS_IN_ADE = "This agent runs in a session of Editora's ADE window, which shows no"
-            + " proposals: a proposed edit would open in an IDE window the user is not looking at. Make the change with"
-            + " your own file tools, under your permission mode; the user reviews it in the session's Diff pane.";
+    private boolean reviewsHere() {
+        return chat == null || sessions() != null;
+    }
+
+    /**
+     * Why an ADE chat's agent with no ADE window to ask in gets no proposal ({@code propose_edit}, or {@code
+     * edit_buffer} while every agent edit needs approval): its proposal would be a tab in an IDE window the user is not
+     * looking at, which is how nine proposals in a row timed out after 4 minutes each (2026-12-13).
+     */
+    static final String NO_PROPOSALS_IN_ADE = "This agent runs in a session of Editora's ADE window, and the session"
+            + " has nowhere to show a proposal. Make the change with your own file tools, under your permission mode;"
+            + " the user reviews it in the session's Diff pane.";
+
+    /** What a proposal from an ADE chat says when it names no file: the ADE has no active buffer to mean. */
+    static final String NAME_THE_FILE =
+            "Name the file with 'path' (an absolute path): an ADE session has no active" + " buffer.";
+
+    /** What an accepted proposal from an ADE chat says when the file changed while the user looked at the card. */
+    static final String CHANGED_MEANWHILE = "The file changed while the user looked at the proposal; nothing was"
+            + " applied. Read it again and propose again.";
+
+    /**
+     * A proposal, shown and waited for: an IDE window's tab ({@link McpBridge#proposeEdit}), or for an ADE chat's
+     * agent a card in its transcript ({@link #chatProposal}).
+     */
+    private McpBridge.ProposalOutcome propose(
+            @Nullable String path,
+            @Nullable String oldText,
+            String newText,
+            boolean replaceAll,
+            boolean whole,
+            @Nullable String why,
+            String agent) {
+        if (chat == null) {
+            return bridge.proposeEdit(path, oldText, newText, replaceAll, whole, why, agent);
+        }
+        return chatProposal(path, oldText, newText, replaceAll, whole, why, agent);
+    }
+
+    /**
+     * An ADE chat's proposal (2026-12-13): the file's text is read where its edits go (the IDE window that shows it,
+     * else the session's folder on disk), the change is shown on a card in the chat's transcript with Accept and
+     * Reject ({@link McpChats.Sessions#reviewEdit}), and an accepted one is applied there, as one edit, unless the
+     * text changed meanwhile. A tab in an IDE window would open where the user is not looking.
+     */
+    private McpBridge.ProposalOutcome chatProposal(
+            @Nullable String path,
+            @Nullable String oldText,
+            String newText,
+            boolean replaceAll,
+            boolean whole,
+            @Nullable String why,
+            String agent) {
+        McpChats.Sessions asker = sessions();
+        if (asker == null) {
+            return refusedProposal(NO_PROPOSALS_IN_ADE);
+        }
+        if (path == null || path.isBlank()) {
+            return refusedProposal(NAME_THE_FILE);
+        }
+        McpBridge.BufferContent before;
+        try {
+            before = bridge.readBuffer(path);
+        } catch (IllegalStateException e) {
+            return refusedProposal(String.valueOf(e.getMessage()));
+        }
+        if (before == null) {
+            return refusedProposal(
+                    "No open buffer or file for: " + path + ". Create a new file with your own file" + " tools.");
+        }
+        String file = before.path() == null ? path : before.path();
+        ProposedText proposed = ProposedText.of(before.text(), oldText, newText, replaceAll, whole);
+        String next = proposed.next();
+        if (next == null) {
+            return refusedProposal(String.valueOf(proposed.refusal()));
+        }
+        McpChats.Reply<String> answer;
+        try {
+            answer = asker.reviewEdit(file, before.text(), next, why);
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt(); // the client cancelled the call: its card is gone, nothing changes
+            return new McpBridge.ProposalOutcome("closed", "");
+        }
+        if (answer.refusal() != null) {
+            return refusedProposal(answer.refusal());
+        }
+        if (McpChats.EDIT_REJECTED.equals(answer.value())) {
+            return new McpBridge.ProposalOutcome("rejected", "");
+        }
+        if (!McpChats.EDIT_ACCEPTED.equals(answer.value())) {
+            return new McpBridge.ProposalOutcome("timeout", "The user did not answer in time; nothing was changed.");
+        }
+        if (!McpBridge.commit()) {
+            return new McpBridge.ProposalOutcome("closed", ""); // cancelled before the Accept was acted on
+        }
+        McpBridge.BufferContent now;
+        try {
+            now = bridge.readBuffer(file);
+        } catch (IllegalStateException e) {
+            return refusedProposal(String.valueOf(e.getMessage()));
+        }
+        if (now == null || !now.text().equals(before.text())) {
+            return refusedProposal(CHANGED_MEANWHILE);
+        }
+        String error = bridge.replaceBuffer(file, next, agent);
+        return error == null ? new McpBridge.ProposalOutcome("accepted", "") : refusedProposal(error);
+    }
+
+    private static McpBridge.ProposalOutcome refusedProposal(String why) {
+        return new McpBridge.ProposalOutcome("refused", why);
+    }
 
     /**
      * {@code propose_edit}: the edit shown to the user as a diff to accept or reject; the answer is the user's
@@ -882,7 +990,7 @@ final class McpTools {
         if (!whole && oldText == null) {
             return errorResult("propose_edit requires a non-empty 'old_text', or \"replace_whole_buffer\": true.");
         }
-        McpBridge.ProposalOutcome o = bridge.proposeEdit(
+        McpBridge.ProposalOutcome o = propose(
                 text(args, "path"),
                 oldText,
                 newText,
@@ -911,8 +1019,7 @@ final class McpTools {
             boolean replaceAll,
             boolean whole,
             @Nullable JsonNode params) {
-        McpBridge.ProposalOutcome o =
-                bridge.proposeEdit(path, oldText, newText, replaceAll, whole, null, agentName(params));
+        McpBridge.ProposalOutcome o = propose(path, oldText, newText, replaceAll, whole, null, agentName(params));
         return switch (o.outcome()) {
             case "accepted" -> textResult(m.createObjectNode().put("applied", true));
             case "accepted_with_changes" ->
@@ -946,9 +1053,7 @@ final class McpTools {
                         + " edit) or replace_whole_buffer: true, not both.");
             }
             if (bridge.editsNeedApproval()) {
-                return chat != null
-                        ? errorResult(NO_PROPOSALS_IN_ADE)
-                        : approvedEdit(path, null, newText, false, true, params);
+                return approvedEdit(path, null, newText, false, true, params);
             }
             error = bridge.replaceBuffer(path, newText, agentName(params));
         } else if (oldText == null) {
@@ -956,9 +1061,7 @@ final class McpTools {
             return errorResult("edit_buffer requires a non-empty 'old_text': the exact text to replace. To replace"
                     + " the buffer's entire text instead, pass \"replace_whole_buffer\": true (and no old_text).");
         } else if (bridge.editsNeedApproval()) {
-            return chat != null
-                    ? errorResult(NO_PROPOSALS_IN_ADE)
-                    : approvedEdit(path, oldText, newText, replaceAll, false, params);
+            return approvedEdit(path, oldText, newText, replaceAll, false, params);
         } else {
             error = bridge.editBuffer(path, oldText, newText, replaceAll, agentName(params));
         }

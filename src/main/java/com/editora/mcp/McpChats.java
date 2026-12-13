@@ -104,7 +104,25 @@ public final class McpChats {
         default Reply<String> markChapter(String title) throws InterruptedException {
             return Reply.refused(NO_WINDOW);
         }
+
+        /**
+         * {@code propose_edit} of the caller's agent, and its {@code edit_buffer} while every agent edit needs
+         * approval: asks the user, on a card in the caller's transcript showing the diff, whether {@code path} may go
+         * from {@code before} to {@code after} ({@code why}: the agent's reason, shown with it; null for none).
+         * {@link #EDIT_ACCEPTED}, {@link #EDIT_REJECTED} or {@link #EDIT_UNANSWERED}, or refused when the chat has
+         * nowhere to ask. Blocks; an interrupt (the client's cancel) withdraws the card. Refused by default.
+         */
+        default Reply<String> reviewEdit(String path, String before, String after, @Nullable String why)
+                throws InterruptedException {
+            return Reply.refused(NO_WINDOW);
+        }
     }
+
+    /** {@link Sessions#reviewEdit}'s answers: Accept, Reject, or none in time (the card is withdrawn). */
+    public static final String EDIT_ACCEPTED = "accepted";
+
+    public static final String EDIT_REJECTED = "rejected";
+    public static final String EDIT_UNANSWERED = "unanswered";
 
     /** The window tools' refusal for a chat with no ADE window to act on. */
     static final String NO_WINDOW = "This session has no ADE window to act on.";

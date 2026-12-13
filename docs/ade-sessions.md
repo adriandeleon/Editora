@@ -994,12 +994,26 @@ none: its tools are in-process, so it would have them twice.
   - MCP turned off, the ADE closing or the app quitting stops an unowned server (`WindowMcpSupport.stopUnowned`).
 - Its tools go through `McpWindowRouter.AppWindows`: a file an IDE window shows goes to that window, any other file to
   the deepest live folder's windowless bridge (an ADE chat holds its folder's lease while it is offered the tools).
-- No proposals (2026-12-13). A proposal is a tab in an IDE window, so an ADE chat's `propose_edit` went to the IDE
-  window holding the file and opened out of sight; nine in a row timed out after 4 minutes each. A client holding an
-  ADE chat's token (below) is not offered `propose_edit`, and a call is refused at once
-  (`McpTools.NO_PROPOSALS_IN_ADE`), as is `edit_buffer` while every agent edit needs approval. The agent edits with
-  its own file tools under its permission mode, and the user reviews in the Diff pane. Guarded by
-  `McpAdeChatProposalTest`.
+- Proposals show in the session (2026-12-13). A proposal used to be a tab in an IDE window. An ADE chat's
+  `propose_edit` went to the IDE window holding the file and opened out of sight; nine in a row timed out after 4
+  minutes each. Now a chat whose token has its window's tools gets a card in its own transcript, in the decision dock
+  (`McpTools.chatProposal` → `McpChats.Sessions.reviewEdit` → `AdeSessionTools.reviewEdit`):
+  - The card asks "Allow this change?". Its title is "Proposed change to User.java", with the agent's reason when it
+    gave one. It shows the diff and the file as a link, and offers **Accept** and **Reject**. No mode answers it
+    unasked, as with a site card. A reason for a Reject goes from the composer as a prompt after the turn
+    (P3).
+  - The text is read where the chat's edits go: the IDE window that shows the file, else the session's folder on
+    disk. An accepted change is applied there as one edit (`replaceBuffer`), unless the text changed while the card
+    was up. The agent then reads `CHANGED_MEANWHILE` and nothing is written.
+  - `edit_buffer` asks on the same card while every agent edit needs approval.
+  - The card waits up to 30 minutes, as a start card does, and so does the chat's relay for these calls
+    (`McpStdio.timeout(…, chat)`). A cancel withdraws it.
+  - A chat with no ADE window to ask in is not offered `propose_edit`, and a call is refused at once
+    (`McpTools.NO_PROPOSALS_IN_ADE`).
+  - Every other client still gets the IDE window's tab.
+
+  Guarded by `McpAdeChatProposalTest`, `AdeSessionToolsTest` and, end to end through the relay,
+  `AdeProposalCardFxTest`.
 - The relay is `editora mcp --root <the chat's folder>` (`AgentOpsHost.editoraServer`). The relay sends the folder in
   the `Editora-Root` header, and the server answers the calls that name no file (`find_in_files`, `git_status`,
   `todo_scan`, `get_diagnostics` without a path, …) about it (`McpBridge.scopedTo`, `McpWindowRouter.Scoped`): the
