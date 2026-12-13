@@ -1,7 +1,7 @@
 # ACP v2 in Editora: migration plan
 
-As of 2026-12-13, at `8784d50fa` (master, with the ADE merged in #2392). This is a plan: nothing is built yet, and
-decisions D1–D8 at the end are for adl. It follows idea 4 of
+As of 2026-12-13, at `8784d50fa` (master, with the ADE merged in #2392). This is a plan. adl accepted
+decisions D1–D8 (at the end) as recommended on 2026-12-13, and V0's results are in [V0 inventory](#v0-inventory). It follows idea 4 of
 [UX comparison round 2](ade-ux-comparison-round2-2026-12-12.md#acp-where-the-protocol-is-going-and-what-editoras-client-handles).
 
 ## Summary
@@ -12,8 +12,8 @@ decisions D1–D8 at the end are for adl. It follows idea 4 of
   v1.
 - **What matters to Editora is that the client's `fs/*` methods are gone.** Editora serves `fs/read_text_file` and
   `fs/write_text_file`, but no `terminal/*` method. (Round 2 said Editora serves both, which was wrong: see
-  [`AcpClient.java:640`](../src/main/java/com/editora/agent/AcpClient.java).) Through those two methods, every
-  external agent's edit gets the following today:
+  [`AcpClient.java:640`](../src/main/java/com/editora/agent/AcpClient.java).) An edit that comes through those
+  two methods gets the following today:
   - the unsaved text of an open buffer;
   - the edit applied to that buffer as one undoable change, which the user then saves;
   - a refusal when the buffer changed since the agent read it;
@@ -22,6 +22,11 @@ decisions D1–D8 at the end are for adl. It follows idea 4 of
   - refusals for encrypted files, `.git` and `.editora`, and for anything outside the session folder.
 
   In v2, agents write to disk themselves, and the client sees an edit only as a `tool_call_update` with a diff.
+- **V0 found that this gap is already here, on v1.** Of the six external agents' current releases, only Gemini and
+  Qwen send edits through `fs/*`, and both fall back to the disk without it. Claude Code ACP, Codex and OpenCode
+  already write to disk themselves, so their edits get none of the protections above today. The before-write layer is
+  needed now, whatever happens to v2. Two of the agents (Claude Code ACP, Codex) already answer v2. Editora's default
+  `claude-code-acp` command names a deprecated package. See [V0 inventory](#v0-inventory).
 - **Editora already runs one agent that works this way.** The Claude Code CLI behind Editora's own adapter writes
   to disk itself. A `PreToolUse` hook gives Editora the file before each write
   ([`ClaudeCodeAgent.java:64`](../src/main/java/com/editora/claudecli/ClaudeCodeAgent.java),
@@ -41,8 +46,8 @@ decisions D1–D8 at the end are for adl. It follows idea 4 of
   - permission requests get a `title` and a `subject`;
   - cancel no longer answers open permission cards;
   - plus some renames.
-- **Recommendation.** Start now with V0 (find out which agents rely on `fs/*`) and V1 (work that helps v1 agents
-  today and is needed for v2 anyway). Build the dual-version client (V2) behind a setting that is off by default.
+- **Recommendation.** V0 is done. Start V1 now (work that helps v1 agents today and is needed for v2 anyway), with
+  the before-write layer first. Build the dual-version client (V2) behind a setting that is off by default.
   Turn it on by default only when v2 leaves Preview, or when an agent Editora runs drops v1.
 
 ## Who is affected
@@ -51,12 +56,15 @@ decisions D1–D8 at the end are for adl. It follows idea 4 of
 |---|---|---|---|
 | Claude Code CLI (`claude-cli`) | In process, Editora's adapter over `claude` stream-json | No: the CLI writes, with a `PreToolUse` hook | None forced. Editora owns both sides, so it moves to v2 when the client does (V3) |
 | Editora Agent (`editora`) | In process ([`EditoraAgent`](../src/main/java/com/editora/harness/EditoraAgent.java)) | Yes, at lines 1014 and 1045 | Editora owns both sides. A private extension keeps every guard (D7) |
-| Claude Code ACP (`claude`, `claude-code-acp`), Gemini, Copilot, Codex (`codex-acp`), Qwen, OpenCode, LM Studio preset | External process | Unknown per agent: **V0 measures it** | Lose the buffer path when they move to v2 |
+| Gemini (`gemini`), Qwen (`qwen`) | External process | Yes, when the client advertises `fs`; to disk without it | Lose the buffer path; neither speaks v2 yet |
+| Claude Code ACP (`claude`), Codex (`codex`), OpenCode (`opencode`, LM Studio preset) | External process | No: they write to disk themselves already (V0) | None for files: the gap is already here. Claude Code ACP and Codex answer v2 |
+| Copilot (`copilot`) | External process | Unknown: closed source | Unknown |
 | AI actions ([`CodexAiClient`](../src/main/java/com/editora/ai/CodexAiClient.java)) | External process, separate session | Serves `readTextFile` and `writeTextFile` | Same as the external agents |
 
-Shell edits are already a gap today. An agent that edits through its own shell (`sed -i`, a formatter, a code
-generator) bypasses `fs/write_text_file` even on v1. Only the Claude Code CLI path catches them, through its hook on
-Bash. The V1 before-write layer covers them for every agent.
+Disk edits are already a gap today. Claude Code ACP, Codex and OpenCode write files with their own tools, and any
+agent can edit through its shell (`sed -i`, a formatter, a code generator). Neither path goes through
+`fs/write_text_file`. Only the Claude Code CLI path catches them, through its hook. The V1 before-write layer covers
+them for every agent.
 
 ## What v2 changes, and where Editora meets it
 
@@ -205,32 +213,103 @@ them, so V1 can drop `set_mode` and `set_model` for those agents now.
   - `user_message` and `agent_message` instead of `_editora_message`.
 
   Rewind stays an extension.
-- **`FakeAcpAgent`.** It gets a v2 mode in V0, so every later step has tests that fail before and pass after.
+- **`FakeAcpAgent`.** It gets a v2 mode in V2, where its first user is, so every later step has tests that fail
+  before and pass after. V2 also tests against the real agents that answer v2 (Claude Code ACP, Codex).
 
 ## Milestones
 
 | Step | What | Size | Ships |
 |---|---|---|---|
-| **V0 Inventory** | Run each registry agent at its latest version through a logging transport and record: does it call `fs/*`, does it answer `protocolVersion: 2`, does it offer config options, elicitation, `session.mcp.stdio`. Read `schema/v2/schema.json` and the unread pages (extensibility, config options, transports) for the open points below. `FakeAcpAgent` v2 mode. Result table added to this doc | S | Docs and test code only |
-| **V1 Works on v1 too** | Before-write layers 1–4 (with the turn-baseline A/B); `$/cancel_request`; elicitation question card (G2); config options as the only mode, model and effort path where offered (G10); `plan_update` | M | Next release |
-| **V2 Dual-version client** | §1 version handling; v2 builders and parsers at the `AcpJson` edge; §3 turn lifecycle; §4; §5; diff patches; read-only terminals; setting `agentAcpV2` (off by default, per-agent override; settings migration keeps users' choices); every `AcpClient*` test run on both versions | L | Behind the setting |
+| **V0 Inventory** | Done 2026-12-13: [V0 inventory](#v0-inventory). The agents' sources read at their latest tags, a handshake probe (`scripts/probes/AcpProbe.java`), and the schema's open points answered. The `FakeAcpAgent` v2 mode moved to V2 | S | This PR |
+| **V1 Works on v1 too** | Before-write layers 1–4 (with the turn-baseline A/B), first; the Claude Code ACP default command becomes `claude-agent-acp`; `$/cancel_request`; elicitation question card (G2); config options as the only mode, model and effort path where offered (G10); `plan_update` | M | Next release |
+| **V2 Dual-version client** | `FakeAcpAgent` v2 mode; §1 version handling; v2 builders and parsers at the `AcpJson` edge; §3 turn lifecycle; §4; §5; diff patches; read-only terminals; setting `agentAcpV2` (off by default, per-agent override; settings migration keeps users' choices); every `AcpClient*` test run on both versions | L | Behind the setting |
 | **V3 Own agents on v2** | Editora Agent with the `_editora/fs/*` extension; the Claude CLI adapter on v2 shapes; v1 code kept for external agents | M | Behind the setting |
 | **V4 Default on** | Flip the default when v2 leaves Preview, or sooner for an agent that drops v1 | S | Release after that |
 
 Performance: V1 measures the turn-baseline cost (turn start, A/B on and off). V2 runs the transcript streaming A/B
 with a v2 fake agent against v1, per [performance.md](performance.md#per-change-check).
 
-## Open points (V0 answers them)
+## V0 inventory
 
-- Where `usage` goes in v2: the migration guide puts it on the `idle` `state_update`, while the prompt-lifecycle page
-  sends it through `usage_update`. The schema decides.
-- Whether v2 keeps `_`-prefixed extension methods and `_meta` as in v1.
-- Whether any agent or adapter already speaks v2. None of the pages read says.
-- Whether a v1 agent accepts a second `initialize` (D3's fallback).
+Done 2026-12-13, by two methods:
 
-## Decisions for adl
+- **Source reads.** Each agent's latest release was read from source at a tag.
+- **Handshake probe.** [`scripts/probes/AcpProbe.java`](../scripts/probes/AcpProbe.java) asks for v2, then v1, then
+  opens a session in a scratch folder. It sends no prompt, so nothing is billed. It ran against the two agents
+  installed here: codex-acp 1.12.0 and OpenCode 2.4.5. Gemini, Qwen, Claude Code ACP and the Copilot CLI are not
+  installed here and were not downloaded.
 
-| # | Question | Recommendation |
+### Agents
+
+| Agent (Editora's command) | Latest release | Client `fs/*` | `terminal/*` | v2 | Config options | Elicitation | Resume, list |
+|---|---|---|---|---|---|---|---|
+| Claude Code ACP (`claude-code-acp`, now `claude-agent-acp`) | 0.117.1, 2026-12-11 | Never: Claude's own tools write. The deprecated 0.16.2 uses `fs/*` and `terminal/create` when the client advertises them | Never; output is display-only | Yes: SDK router, `CLAUDE_AGENT_ACP_PROTOCOL` = `auto` | Yes (mode, model, effort, fast, …), plus legacy `modes` | Form and URL, when advertised. Without form support, AskUserQuestion is off | Yes |
+| Codex (`codex-acp`, now `@agentclientprotocol/codex-acp`, TypeScript) | 2.14.1, 2026-12-12 | Never | Never; output is display-only | Yes: SDK router. The installed 1.12.0 answered 1 | Yes, plus `modes` and `models` | Form and URL, when advertised | Yes |
+| OpenCode (`opencode acp`) | 2.5.1, 2026-12-09 | Never | Never | No: hard-coded 1 | Yes; `set_mode` is an alias | Form, when advertised | Yes |
+| Gemini CLI (`gemini --acp`) | 0.73.0, 2026-12-08 | When advertised, per flag; to disk outside the cwd, under `~/.gemini`, or without the flag | No | No (SDK 0.16.1) | No: `modes` and `set_model` | No | `session/load` only |
+| Qwen Code (`qwen --acp`) | 0.30.0, 2026-12-13 | When advertised, per flag; to disk without it | No | No (SDK 0.14.1) | Yes, plus `modes` and `set_model` | No | Yes |
+| Copilot CLI (`copilot --acp`) | 1.0.125, 2026-12-11 | Unknown: closed source, binary not downloaded | Unknown | Unknown | Yes (changelog) | Form questions, by its changelog (1.0.115) | Load (changelog) |
+
+Sources, at these tags:
+
+- [claude-agent-acp v0.117.1](https://github.com/agentclientprotocol/claude-agent-acp/tree/b8e62260816aa7dcc0840cc4b2cd2dedc758bb78);
+  its CHANGELOG 0.18.0 records the switch to Claude's own tools.
+- [claude-code-acp v0.16.2](https://github.com/agentclientprotocol/claude-agent-acp/tree/e5b836820bcc1350699d53c488bd1a1a7223d86c)
+  (`src/acp-agent.ts` lines 1138–1148).
+- [codex-acp v2.14.1](https://github.com/agentclientprotocol/codex-acp/tree/56c0e719d02c86999245c9c1a7ebff36a926ad47);
+  the Rust `zed-industries/codex-acp` is archived after v0.16.0.
+- [opencode v2.5.1](https://github.com/anomalyco/opencode/tree/d98c6c183c72d0f9aa66108721b2a27c04936df2).
+- [gemini-cli v0.73.0](https://github.com/google-gemini/gemini-cli/tree/749d4f22852febf6f7e56cc5005ec052b6faffb2)
+  (`packages/cli/src/acp/acpFileSystemService.ts`).
+- [qwen-code v0.30.0](https://github.com/QwenLM/qwen-code/tree/3f562bcce7ecc95052c95df5db58cab09c91e7fb)
+  (`packages/cli/src/acp-integration/service/filesystem.ts`).
+- The Copilot CLI [changelog](https://github.com/github/copilot-cli/blob/10bd9d3b484fb6b27ebe403952f59c9510c288c2/changelog.md).
+
+### What it changes in the plan
+
+1. **The v2 removal of `fs/*` costs little.** Only Gemini and Qwen use it, and both fall back to the disk.
+2. **The gap is already here.** Claude Code ACP, Codex and OpenCode already write to disk themselves on v1. Their
+   edits get no buffer path, no stale-read refusal, and no Local History copy or change-set entry through `fs/*`.
+   That makes the before-write layer (§2) the first V1 item, whatever happens to v2.
+3. **Editora's default Claude Code ACP command is deprecated.** The registry launches `claude-code-acp`, a deprecated
+   package last released as 0.16.2. A user who still has it gets the old client-`fs` behaviour, and never gets
+   updates. V1 makes `claude-agent-acp` the default. A user's own override is kept, and when only the old binary is
+   on the `PATH`, a hint names the new one.
+4. **v2 agents exist now.** Claude Code ACP 0.117.1 and Codex 2.14.1 serve v1 and v2 through the SDK's router. V2
+   can be tested against real agents, not only the fake.
+5. **Config options are close to universal.** Every agent but Gemini offers them, so V1's G10 path covers most
+   agents. Gemini keeps the v1 `set_mode` and `set_model` path, which v1 still allows.
+6. **Elicitation lights up three agents at once.** Claude Code ACP, Codex and OpenCode send `elicitation/create` as
+   soon as the client advertises form support. Claude Code ACP turns AskUserQuestion off without it, so Editora
+   users of that agent get no question cards today. The V1 G2 card fixes that.
+7. **D3, tested.** codex-acp 1.12.0 answers a second `initialize` with `-32603` "Already initialized". OpenCode
+   2.4.5 answers it. So the restart path is needed, and remembering each agent version's answer makes the restart a
+   one-time cost.
+
+### Spec points answered
+
+- **Usage.** In the stable v2 schema, usage goes only through `usage_update` (`used`, `size`, `cost`). The idle
+  `state_update` has `stopReason`, `background` and `_meta`, and no `usage`. The migration guide's `usage` on
+  `state_update` is in the unstable schema only.
+- **Extensions.** `_`-prefixed methods and `_meta` are unchanged from v1. An unknown `_` request gets `-32601`, and
+  extensions should advertise themselves under namespaced `_meta` keys. D7's `_editora/fs/*` holds.
+- **Transport.** stdio framing is unchanged: one JSON-RPC object per line. The client ends a connection by closing
+  the agent's stdin.
+- **Repeated `initialize`.** v2 allows it before any other request (`-32600` after one). The v1 spec does not say,
+  and agents differ (point 7).
+- **SDK routers.** TypeScript `agentProtocolRouter().withV1().withV2()` and Rust `protocol_router()` pick an
+  implementation per connection and do not translate. This is how Claude Code ACP and Codex serve both versions.
+
+### Still unknown
+
+The Copilot CLI's file and terminal behaviour. Finding out means downloading its platform package (about 250 MB) and
+inspecting it, or running a prompt with it.
+
+## Decisions
+
+adl accepted all eight as recommended on 2026-12-13.
+
+| # | Question | Decision |
 |---|---|---|
 | D1 | When to start | V0 and V1 now: they help v1 agents and are needed anyway. V2 after V1 lands. V4 waits for v2 stable |
 | D2 | v2 on by default while it is Preview? | No. Setting `agentAcpV2` off, with a per-agent override for trying it |
