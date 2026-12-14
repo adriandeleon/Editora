@@ -1,7 +1,7 @@
 ---
 title: Assistenza IA
 description: "Azioni IA immediate e un agente di programmazione integrato, con l'API Anthropic, un modello locale compatibile con OpenAI, il provider dell'Agente di Editora, Codex o la CLI di Claude Code. Disattivata per impostazione predefinita."
-source: 6fe1316984e2
+source: 6c0c1a4e9e92
 ---
 
 Editora ha un'IA facoltativa, **disattivata per impostazione predefinita** e configurata da te. Si
@@ -262,7 +262,7 @@ il nono, l'[Agente di Editora](#editora-agent), è integrato.
   che l'agente legge; la selezione, i problemi e le modifiche Git vengono inviati come testo.
 - **📎 Allega file** aggiunge al prompt file da qualsiasi punto del disco; puoi
   anche trascinare file sulla finestra strumenti, o incollarli (o uno screenshot) nel
-  prompt. Ognuno compare come chip. Un file di testo va con il prompt come testo
+  prompt. Un'immagine compare come miniatura sopra il prompt (fai clic per vederla per intero, × la toglie); ogni altro file come chip. Un file di testo va con il prompt come testo
   (fino a 256 KB); un'immagine (PNG, JPEG, GIF, WebP, fino a 5 MB) va come immagine
   a un agente che legge le immagini, come Claude Code. Un file troppo
   grande, non di testo, o un'immagine per un agente che non legge immagini (i

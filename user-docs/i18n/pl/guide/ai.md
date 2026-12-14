@@ -1,7 +1,7 @@
 ---
 title: Wsparcie AI
 description: "Jednorazowe akcje AI i wbudowany agent kodowania, korzystające z API Anthropic, lokalnego modelu zgodnego z OpenAI, dostawcy Agenta Editora, Codex lub Claude Code CLI. Domyślnie wyłączone."
-source: 6fe1316984e2
+source: 6c0c1a4e9e92
 ---
 
 Editora ma opcjonalne AI, **domyślnie wyłączone**, które konfigurujesz sam. Składa
@@ -262,7 +262,7 @@ dziewiąty, [Agent Editora](#editora-agent), jest wbudowany.
   który agent odczytuje; zaznaczenie, problemy i zmiany Git są wysyłane jako tekst.
 - **📎 Dołącz pliki** dodaje do promptu pliki z dowolnego miejsca na dysku; możesz
   też upuścić pliki na panel albo wkleić je (lub zrzut ekranu) do
-  promptu. Każdy pojawia się jako etykieta. Plik tekstowy idzie z promptem jako tekst
+  promptu. Obraz pojawia się jako miniatura nad promptem (kliknij miniaturę, aby zobaczyć cały obraz, × go usuwa); każdy inny plik jako etykieta. Plik tekstowy idzie z promptem jako tekst
   (do 256 KB); obraz (PNG, JPEG, GIF, WebP, do 5 MB) idzie jako obraz
   do agenta, który czyta obrazy, takiego jak Claude Code. Plik, który jest zbyt
   duży, nie jest tekstem albo jest obrazem dla agenta, który nie czyta obrazów (modele
