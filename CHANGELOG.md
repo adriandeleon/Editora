@@ -65,6 +65,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   use the right form for 1, 2–4 and 5+ (21 файл, 22 файла, 25 файлов), as Polish already did. The Hindi interface uses
   the bundled IBM Plex Sans Devanagari, because Inter has no Devanagari; Chinese uses the system's CJK font. The
   translations are machine-made and wait for a native speaker's review.
+- **Rewind now covers every change, however it was made.** In a Git repository the ADE snapshots a session's files as
+  each turn starts and ends, under `refs/editora/turns/`, without touching your branch, index or stash. **Rewind to
+  Here…** puts back files the agent changed with shell commands (`sed -i`, `npm install`) or by writing them itself,
+  and removes files it made; the Diff pane's turn view lists them too. Ignored files are not covered. The snapshots go
+  when the session is archived or deleted. The new strings in the ten other languages are machine-made.
 - **The user guide in ten more languages.** The guide's Getting started, Customization, Navigation, Help, Editing,
   Workspace, Version control, Code intelligence, Run & debug, Integrations, Tools and Languages pages, the whole
   guide, are translated into German, Spanish, French, Italian, Portuguese, Dutch, Polish, Russian, Simplified Chinese

@@ -240,6 +240,16 @@ final class AdeChatActions {
                     }
 
                     @Override
+                    public @Nullable AdeTurnCheckpoints checkpoints() {
+                        return chat.place == null ? null : chat.place.turnCheckpoints();
+                    }
+
+                    @Override
+                    public java.util.concurrent.CompletableFuture<@Nullable String> remove(Path file, String expected) {
+                        return session.remove(file, expected);
+                    }
+
+                    @Override
                     public boolean confirm(Confirm.Question question) {
                         return Confirm.ask(host.window(), question, 560);
                     }

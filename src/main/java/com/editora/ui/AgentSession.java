@@ -490,14 +490,30 @@ final class AgentSession implements AcpClient.Host {
     /** Which change-set turn each prompt started, for Rewind to here (docs/ade-transcript.md). */
     private final AgentRewindBook rewinds = new AgentRewindBook(System::currentTimeMillis);
 
+    /** The chat's turn checkpoints (H4), or null when its place keeps none. FX thread. */
+    @Nullable
+    AdeTurnCheckpoints turnCheckpoints() {
+        return ops.turnCheckpoints();
+    }
+
     /** Which change-set turn each of this chat's prompts started, and what it left (Rewind to here). */
     AgentRewindBook rewinds() {
         return rewinds;
     }
 
+    /** The most a prompt waits for its turn's checkpoint before it goes anyway (H4). */
+    static final long CHECKPOINT_WAIT_MILLIS = 3_000;
+
+    /** The prompt turn whose checkpoint was taken last as it began; 0 for none (H4). */
+    private int checkpointTurn;
+
+    /** The running turn's start checkpoint, still being written or done; null when none was asked (H4). */
+    private volatile @Nullable CompletableFuture<@Nullable String> turnCheckpoint;
+
     /**
      * A turn begins (a prompt is about to be sent, and is already in the transcript): the agent's writes from now on
-     * are this turn's. FX thread.
+     * are this turn's. The chat's repository is snapshotted first, off the FX thread; the prompt waits for it, at most
+     * {@link #CHECKPOINT_WAIT_MILLIS} (H4). FX thread.
      */
     void beginTurn() {
         AgentChangeSets c = changes;
@@ -508,6 +524,25 @@ final class AgentSession implements AcpClient.Host {
         if (c != null) {
             rewinds.begin(transcript.turn(), c.beginTurn(agent().displayName()));
         }
+        AdeTurnCheckpoints checkpoints = ops.turnCheckpoints();
+        if (checkpoints != null) {
+            checkpointTurn = transcript.turn();
+            turnCheckpoint = checkpoints.snapshotLater(checkpointTurn, false);
+        } else {
+            checkpointTurn = 0;
+            turnCheckpoint = null;
+        }
+    }
+
+    /** Completes once the running turn's start checkpoint is written, or after {@link #CHECKPOINT_WAIT_MILLIS}. */
+    private CompletableFuture<@Nullable Void> checkpointTaken() {
+        CompletableFuture<@Nullable String> taken = turnCheckpoint;
+        if (taken == null) {
+            return CompletableFuture.completedFuture(null);
+        }
+        return taken.copy()
+                .completeOnTimeout(null, CHECKPOINT_WAIT_MILLIS, java.util.concurrent.TimeUnit.MILLISECONDS)
+                .handle((tree, error) -> null);
     }
 
     /**
@@ -515,6 +550,11 @@ final class AgentSession implements AcpClient.Host {
      * and the turn is returned; null when it changed none. FX thread.
      */
     AgentChangeSets.@Nullable Turn endTurn() {
+        AdeTurnCheckpoints checkpoints = ops.turnCheckpoints();
+        if (checkpoints != null && checkpointTurn > 0) {
+            checkpoints.snapshotLater(checkpointTurn, true); // the turn's end, for the Diff pane's turn scope
+        }
+        turnCheckpoint = null;
         AgentChangeSets c = changes;
         if (c == null) {
             return null;
@@ -617,9 +657,11 @@ final class AgentSession implements AcpClient.Host {
             String label, String composed, List<AgentMention> attached, @Nullable String messageId) {
         long now = Instant.now().getEpochSecond();
         dispatch.set(DISPATCH_WAITING);
+        CompletableFuture<@Nullable Void> checkpoint = checkpointTaken(); // H4: the files as the turn found them
         CompletableFuture<String> turn = ensureSession()
-                .thenCompose(sid ->
-                        startBaseline().thenCompose(ignored -> sendIn(sid, now, label, composed, attached, messageId)));
+                .thenCompose(sid -> checkpoint
+                        .thenCompose(v -> startBaseline())
+                        .thenCompose(ignored -> sendIn(sid, now, label, composed, attached, messageId)));
         // The files changed with nothing announced join the turn before the caller hears it ended.
         return turn.handle((stopReason, error) -> null)
                 .thenCompose(ignored -> catchUpWithBaseline())
@@ -2087,6 +2129,42 @@ final class AgentSession implements AcpClient.Host {
             return null;
         }
         return AgentFileWrites.decode(Files.readAllBytes(file), ops.editorConfigCharset(file));
+    }
+
+    /**
+     * Removes {@code file}, made since a turn checkpoint (Rewind, H4), while it still holds {@code expected}: null when
+     * done, else why not. A file open in a window is not removed. FX thread.
+     */
+    CompletableFuture<@Nullable String> remove(Path file, String expected) {
+        CompletableFuture<@Nullable String> done = new CompletableFuture<>();
+        String name = String.valueOf(file.getFileName());
+        if (openBuffer(file) != null) {
+            done.complete(tr("ade.rewind.removeOpen", name));
+            return done;
+        }
+        served.forget(PathKeys.key(file));
+        place.lifecycle().execute(() -> {
+            String failure = null;
+            try {
+                String now = java.nio.file.Files.readString(file, java.nio.charset.StandardCharsets.UTF_8);
+                if (!LineEndings.toLf(now).equals(LineEndings.toLf(expected))) {
+                    failure = tr("ade.diff.changedSince", name);
+                } else {
+                    java.nio.file.Files.deleteIfExists(file);
+                }
+            } catch (IOException | RuntimeException e) {
+                failure = tr("ade.rewind.removeFailed", name);
+            }
+            String reason = failure;
+            Platform.runLater(() -> {
+                AgentChangeSets sets = changes;
+                if (reason == null && sets != null) {
+                    sets.filesPutBack();
+                }
+                done.complete(reason);
+            });
+        });
+        return done;
     }
 
     /**
