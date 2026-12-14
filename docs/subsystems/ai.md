@@ -575,12 +575,20 @@ There is no dependency on a Bionic ACP command or its cloud subscription. Refere
 
 ## ACP selectors
 
-Current OpenCode exposes model and mode choices through ACP `configOptions` instead of the
-legacy `models`/`modes` objects. `AcpJson` prefers recognized select categories and flattens
-option groups. `AcpClient` uses the advertised selector id with `session/set_config_option`,
-refreshes the complete state from responses/notifications, and retains legacy set_model/set_mode
-requests for older agents. `AgentCoordinator` applies selector updates on the FX thread and
-ignores updates for a different session. See the
+Most agents (OpenCode, Codex, Qwen Code, the Claude Code adapters) expose mode, model and effort through ACP
+`configOptions`; Gemini CLI still offers only the legacy `models`/`modes` objects. `AcpJson` prefers recognized
+select categories (`mode`, `model`, `thought_level`) and flattens option groups. For each category, the config option
+is the only path where one is offered (G10, [ade-acp-v2.md](../ade-acp-v2.md) §6): `AcpClient` switches it with
+`session/set_config_option` and the advertised selector id, and sends `session/set_model` / `session/set_mode` only
+for a category the agent offers the v1 way.
+
+`AcpClient` keeps the session's whole state (`sessionConfig`): the answer that opened the session, with each config
+answer's `configOptions` put in (`AcpJson.withConfigAnswer`: a `set_config_option` result or a
+`config_option_update` carries the whole options list and nothing else) and each mode or model a v1 request or a
+`current_mode_update` moved put in (`AcpJson.withCurrent`). The chips are parsed from that state whole. An agent that
+mixes the two (Qwen Code: models the v1 way, effort as an option) used to lose its model chip on an effort switch,
+and an answer with no list emptied every chip. A child session's config answer leaves the parent's state alone.
+`AgentCoordinator` applies selector updates on the FX thread and ignores updates for a different session. See the
 [ACP selector specification](https://agentclientprotocol.com/protocol/v1/session-config-options).
 
 ## Editora's tools for external agents

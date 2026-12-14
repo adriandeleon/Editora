@@ -553,6 +553,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Go to Symbol in Workspace asks the language server once.** Opened with a selection, it sent the same
   `workspace/symbol` request twice, the second 150 ms later even when the picker had already closed; text typed just
   before closing it was also still searched.
+- **Switching an agent's effort no longer hides its model and mode pickers.** With an agent that offers its models
+  and modes the older ACP way and its effort level as a config option, such as Qwen Code, picking an effort emptied
+  the model and mode chips, and a model or mode you had switched could snap back to the one the session started with.
+  Editora now keeps the agent's whole state and changes only the part each answer is about.
 - **A click on a terminal gives it the keyboard.** The terminal's tab bar took the focus back from every press inside
   it, so after a click the cursor stayed hollow and what you typed went nowhere. Only the keyboard (the Terminal toggle,
   or cycling the regions) focused it.
