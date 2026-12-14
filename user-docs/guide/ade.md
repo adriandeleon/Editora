@@ -1080,6 +1080,14 @@ Beside the round button, a small ring fills as the session uses the agent's
 context window, amber from 80 % and red from 95 %; its tooltip has the share,
 the tokens and what the session cost, when the agent says.
 
+Click the ring, or run **Session: Show Context Usage** (Session ▸ Agent), to
+see what fills the window. With Claude Code you get a bar and a row per part,
+as its `/context` command lists them: the system prompt, system tools, MCP
+tools, memory files, skills, the messages, the buffer kept free for compacting
+and the free space, each with its tokens and its share. A new session shows
+them before your first prompt, and they are read again after each turn. Other
+agents report only the total. Press Esc or click elsewhere to close it.
+
 ### Claude usage limits
 
 With Claude Code, the foot of the sidebar shows how much of your Claude plan

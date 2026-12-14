@@ -193,7 +193,7 @@ final class AdeFilesPane extends AdeFolderPane {
                         () -> selectedHtml() != null,
                         "row.unavailable.notHtml"),
                 RowMenus.row(AdePanes.COPY_SELECTED, "edit.copy", Icons.copy(), this::copySelected),
-                RowMenus.row(AdePanes.REFRESH_FILES, null, this::refresh));
+                RowMenus.row(AdePanes.REFRESH_FILES, Icons.refresh(), this::refresh));
         RowMenus.onCopyKey(tree, this::copySelected);
         viewerTitle.getStyleClass().add("ade-files-viewer-title");
         viewer.setEditable(false);
