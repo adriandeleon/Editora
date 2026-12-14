@@ -1195,6 +1195,132 @@ class AgentCoordinatorSessionFxTest {
         }
     }
 
+    // ---- agents that write the disk themselves (docs/ade-acp-v2.md §2) ------------------------------------------
+
+    /** The files the chat's newest turn changed, each with its text before the turn (null: it did not exist). */
+    private static java.util.Map<Path, String> lastTurn(Rig rig) {
+        AgentChangeSets changes = rig.coordinator.session().changes();
+        assertNotNull(changes);
+        List<AgentChangeSets.Turn> turns = changes.turns();
+        return turns.isEmpty() ? java.util.Map.of() : turns.get(0).before();
+    }
+
+    @Test
+    void anEditTheAgentAnnouncedAndWroteItselfJoinsTheTurnWithACopyFirst(@TempDir Path root) throws Exception {
+        Path realRoot = root.toRealPath();
+        try (Rig rig = new Rig(realRoot, "ok", true)) {
+            Path file = Files.writeString(realRoot.resolve("notes.txt"), "original\n");
+            rig.prompt("#diskedit " + file);
+            assertEquals("edited on disk\n", Files.readString(file), "the agent wrote the disk itself");
+            assertEquals(java.util.Map.of(file, "original\n"), lastTurn(rig), "Undo and Review know the text before");
+            assertEquals(List.of(java.util.Map.entry(file, "original\n")), rig.ops.histories, "Local History has it");
+            assertTrue(rig.ops.reloaded.contains(file), "an unmodified open buffer of it is reloaded");
+        }
+    }
+
+    @Test
+    void anAnnouncedEditThatFailedLeavesNoTrace(@TempDir Path root) throws Exception {
+        Path realRoot = root.toRealPath();
+        try (Rig rig = new Rig(realRoot, "ok", true)) {
+            Path file = Files.writeString(realRoot.resolve("notes.txt"), "original\n");
+            rig.prompt("#diskreject " + file);
+            assertEquals("original\n", Files.readString(file));
+            assertEquals(java.util.Map.of(), lastTurn(rig), "a call that changed nothing is not a change");
+            assertEquals(List.of(), rig.ops.histories);
+        }
+    }
+
+    @Test
+    void anEditReportedOnlyOnceWrittenIsWorkedOutBackwardsFromItsDiff(@TempDir Path root) throws Exception {
+        Path realRoot = root.toRealPath();
+        try (Rig rig = new Rig(realRoot, "ok", true)) {
+            Path file = Files.writeString(realRoot.resolve("notes.txt"), "one\nbefore\nthree\n");
+            rig.prompt("#diskedit-late " + file);
+            assertEquals("one\nafter\nthree\n", Files.readString(file));
+            assertEquals(java.util.Map.of(file, "one\nbefore\nthree\n"), lastTurn(rig));
+            assertEquals(List.of(java.util.Map.entry(file, "one\nbefore\nthree\n")), rig.ops.histories);
+        }
+    }
+
+    @Test
+    void aFileTheAgentCreatedItselfIsInTheTurnAsNew(@TempDir Path root) throws Exception {
+        Path realRoot = root.toRealPath();
+        try (Rig rig = new Rig(realRoot, "ok", true)) {
+            Path file = realRoot.resolve("made.txt");
+            rig.prompt("#diskcreate " + file);
+            assertEquals("made on disk\n", Files.readString(file));
+            java.util.Map<Path, String> turn = lastTurn(rig);
+            assertEquals(java.util.Set.of(file), turn.keySet());
+            assertNull(turn.get(file), "it did not exist before the turn");
+        }
+    }
+
+    @Test
+    void aFileAWorktreeSessionChangedWithNothingAnnouncedJoinsTheTurnFromItsBaseline(@TempDir Path root)
+            throws Exception {
+        Path repo = Files.createDirectories(root.toRealPath().resolve("repo"));
+        git(repo, "init", "-q", "-b", "main");
+        git(repo, "config", "core.autocrlf", "false");
+        git(repo, "config", "user.email", "editora-test@example.invalid");
+        git(repo, "config", "user.name", "Editora Test");
+        git(repo, "config", "commit.gpgsign", "false");
+        Files.writeString(repo.resolve("a.txt"), "committed\n");
+        git(repo, "add", ".");
+        git(repo, "commit", "-q", "-m", "first");
+        AdeWorktrees.Made made =
+                AdeWorktrees.create(AdeWorktrees.SYSTEM, repo, "s1", "s1", null).made();
+        assertNotNull(made);
+        Path tree = made.folder().toRealPath();
+        Path file = Files.writeString(tree.resolve("a.txt"), "before the turn\n");
+        try (Rig rig = new Rig(tree, "ok", true)) {
+            rig.ops.ownWorktree = true;
+            rig.prompt("#diskquiet " + file);
+            assertEquals("changed by a command\n", Files.readString(file));
+            assertEquals(java.util.Map.of(file, "before the turn\n"), lastTurn(rig));
+            assertEquals(List.of(java.util.Map.entry(file, "before the turn\n")), rig.ops.histories);
+        }
+    }
+
+    @Test
+    void outsideASessionsOwnWorktreeAFileChangedWithNothingAnnouncedIsNotTheAgents(@TempDir Path root)
+            throws Exception {
+        Path repo = Files.createDirectories(root.toRealPath().resolve("repo"));
+        git(repo, "init", "-q", "-b", "main");
+        git(repo, "config", "user.email", "editora-test@example.invalid");
+        git(repo, "config", "user.name", "Editora Test");
+        git(repo, "config", "commit.gpgsign", "false");
+        Path mine = Files.writeString(repo.resolve("a.txt"), "yours\n");
+        git(repo, "add", ".");
+        git(repo, "commit", "-q", "-m", "first");
+        try (Rig rig = new Rig(repo, "ok", true)) {
+            rig.ops.ownWorktree = true; // even said so: your own checkout is never a baseline
+            rig.prompt("#diskquiet " + mine);
+            assertEquals(java.util.Map.of(), lastTurn(rig), "your own edits would pass for the agent's (D4)");
+        }
+        AdeWorktrees.Made made =
+                AdeWorktrees.create(AdeWorktrees.SYSTEM, repo, "s1", "s1", null).made();
+        assertNotNull(made);
+        Path tree = made.folder().toRealPath();
+        Path file = tree.resolve("a.txt");
+        try (Rig rig = new Rig(tree, "ok", true)) {
+            rig.prompt("#diskquiet " + file); // a linked worktree opened as a project in an IDE window: yours too
+            assertEquals(java.util.Map.of(), lastTurn(rig));
+        }
+    }
+
+    private static void git(Path dir, String... args) throws Exception {
+        List<String> command = new java.util.ArrayList<>(List.of("git"));
+        command.addAll(List.of(args));
+        Process process = new ProcessBuilder(command)
+                .directory(dir.toFile())
+                .redirectErrorStream(true)
+                .start();
+        String out = new String(process.getInputStream().readAllBytes(), java.nio.charset.StandardCharsets.UTF_8);
+        if (process.waitFor() != 0) {
+            throw new AssertionError("git " + String.join(" ", args) + " failed: " + out);
+        }
+    }
+
     @Test
     void theAgentReadsAndWritesFilesOfTheSessionFolderThroughTheEditor(@TempDir Path root) throws Exception {
         Path realRoot = root.toRealPath();
@@ -1352,6 +1478,24 @@ class AgentCoordinatorSessionFxTest {
         final List<Path> openedPaths = new CopyOnWriteArrayList<>();
         final List<Path> backgroundOpened = new CopyOnWriteArrayList<>();
         final List<Path> reloaded = new CopyOnWriteArrayList<>();
+        /** Whether the chat's folder is its session's own worktree, as an ADE chat's is. */
+        volatile boolean ownWorktree;
+
+        @Override
+        public boolean ownWorktree() {
+            return ownWorktree;
+        }
+
+        /** The window's change sets, or null for a host with none (most of these tests). */
+        volatile @org.jspecify.annotations.Nullable AgentChangeSets changes;
+
+        @Override
+        public @org.jspecify.annotations.Nullable AgentChangeSets agentChanges() {
+            return changes;
+        }
+
+        /** The Local History copies asked for: each file and the text kept. */
+        final List<java.util.Map.Entry<Path, String>> histories = new CopyOnWriteArrayList<>();
         /** Whether a folder is trusted (or the user trusts it when asked); the folders asked about. */
         volatile boolean trusts = true;
 
@@ -1364,6 +1508,15 @@ class AgentCoordinatorSessionFxTest {
         @Override
         public void reloadUnmodified(Path file) {
             reloaded.add(file);
+        }
+
+        @Override
+        public void recordHistory(
+                Path file,
+                @org.jspecify.annotations.Nullable String content,
+                java.util.function.Consumer<Boolean> completion) {
+            histories.add(java.util.Map.entry(file, String.valueOf(content)));
+            completion.accept(true);
         }
 
         @Override
@@ -1535,7 +1688,15 @@ class AgentCoordinatorSessionFxTest {
                 ProcessHandle.current().descendants().map(ProcessHandle::pid).collect(Collectors.toSet());
 
         Rig(Path root, String scenario) throws Exception {
+            this(root, scenario, false);
+        }
+
+        /** With {@code changeSets}, the chat keeps its turns' change sets, as a window's panel does. */
+        Rig(Path root, String scenario, boolean changeSets) throws Exception {
             ops = new Ops(root);
+            if (changeSets) {
+                ops.changes = new AgentChangeSets(System::currentTimeMillis);
+            }
             host.settings.setAgentCommand(FakeAcpAgent.commandLine(scenario));
             coordinator = new AgentCoordinator(host, ops);
             panel = FxTestSupport.callOnFx(() -> {

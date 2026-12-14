@@ -191,10 +191,10 @@ brought forward instead of opening it twice, because two independent buffers
 over one file lose edits: saving one leaves the other stale.
 
 Files inside the folder of a project that is **open in a window** go to that
-window, as they do with `code FILE` or `idea FILE`: running `editora
-src/App.java` from a terminal in your project opens it beside the project's
-other files, with its build, run configurations and trust, instead of in a
-window with no project.
+window, as they do with `code FILE` or `idea FILE`: running
+`editora src/App.java` from a terminal in your project opens it beside the
+project's other files, with its build, run configurations and trust, instead
+of in a window with no project.
 
 These windows are left out of your saved layout, so a file opened from the file
 manager doesn't come back as an empty window on the next launch.
