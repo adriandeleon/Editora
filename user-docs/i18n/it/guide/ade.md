@@ -1,10 +1,10 @@
 ---
 title: ADE (sessioni degli agenti)
 description: "Una seconda finestra di Editora costruita intorno alle sessioni degli agenti: un elenco di sessioni di tutti i progetti, ognuna in un proprio worktree Git, con il suo piano, il diff, il terminale, i file, i test e i problemi accanto alla trascrizione."
-source: 6769a9eaf9c0
+source: 338398fe1070
 ---
 
-L'**ADE** (ambiente di sviluppo agentico, *agentic development environment*) è un secondo tipo di
+L'**ADE** (ambiente di sviluppo agentico, agentic development environment) è un secondo tipo di
 finestra di Editora, pensato per eseguire agenti di programmazione. Mentre la finestra IDE è costruita
 intorno ai tuoi file, l'ADE è costruito intorno alle **sessioni**. Una sessione è il nome che l'ADE dà
 a una chat con un agente, come la chiama il pannello Agente IA dell'IDE. L'ADE le elenca per tutti i
@@ -188,7 +188,10 @@ cui lavora.
 ### Avviarne una
 
 Senza sessione aperta, la colonna centrale chiede **Che cosa deve fare l’agente?** Scrivi il compito
-nel suo riquadro e premi **Enter** (**Shift+Enter** aggiunge una riga). I chip sotto il riquadro
+nel suo riquadro e premi **Enter** (**Shift+Enter** aggiunge una riga). Incolla uno screenshot o
+trascina file sul riquadro per inviarli con il primo messaggio, come nel riquadro di una sessione;
+per iniziare basta anche solo un'immagine. **Altre opzioni…** li porta nella finestra di dialogo
+Nuova sessione, sotto **Primo messaggio**, dove × ne toglie uno. I chip sotto il riquadro
 dicono dove e con cosa viene eseguita; fai clic su uno per cambiarlo:
 
 - **Il progetto**: i tuoi progetti dell'IDE, le altre cartelle usate dalle tue sessioni, poi
@@ -971,9 +974,10 @@ Come nel pannello dell'agente dell'IDE:
   legge, quindi una cartella grande richiede un momento; nel frattempo l'elenco dice
   **Ricerca dei file in** seguito dalla cartella. Una sessione senza cartella non ha niente da
   menzionare: l'elenco lo dice, e allora alleghi dei file.
-- Scegli **+ → Allega file…** o **+ → Allega immagine…**, incolla file o un'immagine, o trascina file
-  sul campo per allegarli.
-  Ognuno compare come chip nella scheda, sopra il campo; × o Backspace in un campo vuoto lo toglie.
+- Scegli **+ → Allega file…** o **+ → Allega immagine…**, incolla file o un'immagine (uno
+  screenshot), o trascina sul campo file o un'immagine da un browser web per allegarli.
+  Un'immagine compare come miniatura sopra il campo (fai clic su di essa per vederla intera),
+  ogni altro file come chip; × o Backspace in un campo vuoto toglie l'ultimo.
   Il prompt nella trascrizione dice cosa è stato inviato con esso, e mostra un'immagine allegata come
   miniatura.
 - Scrivi `/` prima per i comandi propri di Editora: `/new` (una nuova sessione), `/side`
@@ -1339,8 +1343,8 @@ Dove l'agente ha chiesto, la trascrizione conserva una riga con ciò che hai sce
 ## Pannelli laterali
 
 La striscia sul bordo destro della finestra ha un pulsante per pannello, nell'ordine dei loro tasti:
-Diff, Piano, Terminale, File, Esegui, Problemi, PR e Anteprima (`Ctrl+Alt+1` … `8`). Punta un
-pulsante per vedere il nome e il tasto del suo pannello. Premine uno per mostrare quel pannello e
+Diff, Piano, Terminale, File, Esegui, Problemi, PR, Anteprima e Cronologia (`Ctrl+Alt+1` … `9`).
+Punta un pulsante per vedere il nome e il tasto del suo pannello. Premine uno per mostrare quel pannello e
 spostarti dentro; premi il pulsante del pannello mostrato per nascondere la colonna e tornare alla
 trascrizione. Anche la **×** nella riga del titolo del pannello lo nasconde. Il tasto di un pannello
 ti sposta dentro quando è mostrato ma la tastiera è altrove, e lo nasconde quando la tastiera è già
@@ -1500,7 +1504,7 @@ selezionato. Ogni riga mostra l'icona del suo tipo di file, come fa l'albero del
 visualizzatore colora il file secondo il suo linguaggio nei colori del tema dell'editor (un file oltre
 160.000 caratteri viene mostrato semplice). I file che l'agente ha cambiato in questa sessione sono
 segnati con ✎, e le cartelle che ne contengono uno con •.
-Dopo **Riavvolgi fin qui**, un file cambiato solo dai turni riavvolti perde il segno.
+Dopo **Riavvolgi fin qui…**, un file cambiato solo dai turni riavvolti perde il segno.
 Enter o un doppio clic apre un file nell'IDE (alla riga del cursore del visualizzatore quando questo
 mostra quel file). Su un file HTML, **Apri nell’anteprima** nel menu della riga mostra la pagina nel
 pannello Anteprima, servita dalla cartella su questo computer, e si ricarica ogni volta che l'agente
@@ -1689,7 +1693,7 @@ La barra laterale mostra Auto-fix come una piccola chiave inglese in alto a dest
 pull request della riga: semplice mentre sorveglia, cerchiata mentre il suo turno è in corso, barrata
 quando è in pausa o fermo. Il tooltip della riga e ciò che dice un lettore di schermo terminano con
 «Auto-fix attivo», «in correzione», «in pausa» o «fermato», e il menu della riga ha una voce
-**Auto-fix**. Un'attesa o un arresto segnano la sessione come non letta. Il banner sopra la sessione
+**Auto-fix**. Un'attesa o un arresto segnano la sessione come non letta. Il banner sopra la trascrizione
 termina con «Auto-fix attivo», e il suo **Correggi i check** dice che Auto-fix agisce da solo.
 
 Notifiche sul desktop: ciò che Auto-fix ha fatto (un push, nessun push, un'attesa, una pausa, un
@@ -1771,6 +1775,30 @@ scheda, o il primo sguardo dell'agente. Ogni scheda conserva le ultime 500 righe
 richieste. Le intestazioni delle richieste raggiungono l'agente solo quando le chiede, e le
 intestazioni `Authorization`, `Cookie` e `Set-Cookie` non vengono mai conservate.
 
+### Cronologia
+
+Ogni prompt che hai inviato e tutto ciò che le sessioni hanno prodotto, in un unico elenco.
+**Prompt** elenca i tuoi prompt, dal più recente, con il loro turno e la loro ora; **Artefatti**
+elenca i file che l'agente ha modificato o creato (con le righe aggiunte e rimosse nel corso della
+sessione), le immagini che hai allegato o che uno strumento ha catturato, i piani che l'agente ha
+proposto e i link nelle sue risposte. **Questa sessione** mostra la sessione nella trascrizione;
+**Tutte le sessioni** mostra ogni sessione, comprese quelle chiuse e archiviate, e ogni riga indica
+la sua sessione. Scrivi nel filtro per restringere l'elenco.
+
+![Il pannello Cronologia accanto a una sessione finita: la scheda Prompt in Tutte le sessioni elenca due prompt, ciascuno con il suo turno, la sua ora e la sua sessione](/screenshots/docs/ade-history.png "Ogni prompt di ogni sessione, dal più recente.")
+
+In **Questa sessione**, selezionare un prompt fa scorrere la trascrizione fino a esso, così ↑ e ↓
+nell'elenco percorrono la sessione da un prompt all'altro. Un artefatto porta al prompt del turno da cui
+proviene. In **Tutte le sessioni**, Enter o un doppio clic mostra la sessione della riga a quel
+prompt. Enter su un artefatto lo apre: un file nell'IDE, un'immagine nel visualizzatore di
+immagini, un link nel tuo browser. Il menu della riga ha anche **Usa come bozza**, che rimette un
+prompt nel campo del messaggio perché tu lo modifichi e lo invii, e **Copia**. L'elenco si aggiorna
+mentre una sessione lavora.
+
+Nella trascrizione stessa, `Ctrl+Shift+↑` e `Ctrl+Shift+↓` (`⌘↑` e `⌘↓` su Mac) saltano al
+prompt precedente e al successivo, come nel terminale; **Prompt precedente** e **Prompt successivo**
+sono in **Sessione → Vai a** e nella palette dei comandi.
+
 ## Riferimento della tastiera
 
 L'ADE usa la tua [mappatura tasti](/docs/keymaps). Le combinazioni qui sotto sono quelle della
@@ -1789,7 +1817,7 @@ Sublime Text coincidono con CUA salvo dove indicato.
 | Tutti i tasti, in un elenco | `help.keyboardShortcuts` | `Ctrl+/` | `⌘/` | `M-;` |
 | Prossima sessione che ti aspetta | `ade.nextWaiting` | `Ctrl+Alt+W` | `⌥⌘W` | `C-M-w` |
 | Dalla prima alla nona sessione dell'elenco | `ade.goToSession1` … `9` | `Ctrl+1` … `9` | `⌘1` … `9` | `C-1` … `9` |
-| Pannello Diff, Piano, Terminale, File, Esegui, Problemi, PR, Anteprima | `tool.adeDiff` … `tool.adePreview` | `Ctrl+Alt+1` … `8` | `⌥⌘1` … `8` | `C-M-1` … `8` |
+| Pannello Diff, Piano, Terminale, File, Esegui, Problemi, PR, Anteprima, Cronologia | `tool.adeDiff` … `tool.adeHistory` | `Ctrl+Alt+1` … `9` | `⌥⌘1` … `9` | `C-M-1` … `9` |
 | Consentire una volta | `agent.permission.allow` | `Ctrl+Alt+Y` | `⌥⌘Y` | `C-M-y` |
 | Consentire per questa sessione | `agent.permission.allowAlways` | `Ctrl+Alt+Shift+Y` | `⌥⇧⌘Y` | `C-M-S-y` |
 | Rifiutare | `agent.permission.reject` | `Ctrl+Alt+X` | `⌥⌘X` | `C-M-x` |
@@ -1826,10 +1854,11 @@ Tasti dentro un elenco o un campo con il focus:
 | Elenco delle sessioni | Enter apre, F2 rinomina, Delete (`⌘⌫` su Mac) archivia (elimina una sessione archiviata), ↑ ↓ saltano le intestazioni, scrivere va al filtro e Backspace lo modifica, Shift+F10 o il tasto Menu apre il menu della riga |
 | Campo del messaggio | Enter invia (mette in coda mentre un turno è in corso), Shift+Enter aggiunge una riga, Esc ferma (e mette in pausa la coda), `@` menzioni, `/` comandi, ↑ ↓ prompt precedenti |
 | Pannello Diff | K tiene, U annulla, Alt+↓ / Alt+↑ blocco successivo / precedente, Enter apre nell'IDE |
-| Trascrizione | Page Up / Page Down, Ctrl+Home / Ctrl+End; Enter o Space apre una chiamata a uno strumento o la miniatura di un'immagine; Alt+↑ / Alt+↓ passano alla scheda precedente / successiva, il tasto Menu apre il suo menu, Esc la lascia; Ctrl+F (la ricerca della tua mappatura) cerca al suo interno |
+| Trascrizione | Page Up / Page Down, Ctrl+Home / Ctrl+End; Enter o Space apre una chiamata a uno strumento o la miniatura di un'immagine; Alt+↑ / Alt+↓ passano alla scheda precedente / successiva, il tasto Menu apre il suo menu, Esc la lascia; Ctrl+Shift+↑ / Ctrl+Shift+↓ (⌘↑ / ⌘↓) saltano al prompt precedente / successivo; Ctrl+F (la ricerca della tua mappatura) cerca al suo interno |
 | Visualizzatore di immagini | Ctrl+C copia l'immagine, Ctrl+S la salva, Esc chiude |
 | Richiesta agganciata al campo del messaggio | Enter nel campo del messaggio vuoto consente una volta, testo ed Enter rifiuta con quel motivo; sul riquadro ← → scelgono, Enter risponde, Esc rifiuta, ↑ ↓ passano tra le richieste in attesa |
 | Finestra di dialogo Nuova sessione | Space o Enter commuta l'interruttore **Worktree proprio** |
+| Pannello Cronologia | ↑ ↓ percorrono i prompt (Questa sessione), Enter mostra il prompt o apre l'artefatto, ↓ nel filtro passa all'elenco, Esc svuota il filtro |
 
 ## Cosa richiede una finestra IDE
 
