@@ -738,6 +738,8 @@ public final class AcpClient {
         }
         if ("session/request_permission".equals(withdrawn.method)) {
             send(AcpJson.response(mapper, requestId, AcpJson.permissionOutcome(mapper, null)));
+        } else if (AcpElicitation.METHOD.equals(withdrawn.method)) {
+            send(AcpJson.response(mapper, requestId, AcpElicitation.result(mapper, emptyForm(), null, false)));
         } else {
             send(AcpJson.errorResponse(mapper, requestId, AcpJson.REQUEST_CANCELLED, "Request cancelled"));
         }
@@ -797,6 +799,7 @@ public final class AcpClient {
                             AcpJson.response(
                                     mapper, id, AcpJson.permissionOutcome(mapper, error == null ? optionId : null))));
                 }
+                case AcpElicitation.METHOD -> askForm(id, params);
                 default ->
                     answer(
                             id,
@@ -807,6 +810,53 @@ public final class AcpClient {
             LOG.log(Level.FINE, "ACP client-side handler failed: " + method, e);
             answer(id, AcpJson.errorResponse(mapper, id, AcpJson.INTERNAL_ERROR, String.valueOf(e.getMessage())));
         }
+    }
+
+    /**
+     * A form the agent asks the user to fill in ({@code elicitation/create}): asked as a question request, its fields
+     * the questions ({@link AcpElicitation}), and answered with the content, a decline, or a cancel when the card ended
+     * unanswered. One this client cannot show (a URL, an unknown required type) is declined at once.
+     */
+    private void askForm(JsonNode id, JsonNode params) {
+        AcpElicitation.Form form = AcpElicitation.parse(params);
+        if (form == null) {
+            answer(id, AcpJson.response(mapper, id, AcpElicitation.result(mapper, emptyForm(), null, true)));
+            return;
+        }
+        Inbound asked = inbound.get(id.toString());
+        if (asked == null) {
+            return; // withdrawn before it was asked: no card
+        }
+        AcpJson.PermissionRequest request = new AcpJson.PermissionRequest(
+                form.message(),
+                List.of(
+                        new AcpJson.PermissionOption(AcpQuestions.ANSWER_OPTION, "Answer", "allow_once"),
+                        new AcpJson.PermissionOption(AcpQuestions.DECLINE_OPTION, "Decline", "reject_once")),
+                null,
+                textOf(params, "sessionId"),
+                form.questions());
+        CompletableFuture<String> answered = host.requestPermission(request);
+        asked.waiting = answered;
+        if (!inbound.containsKey(id.toString())) {
+            answered.cancel(false); // withdrawn while it was being asked
+        }
+        answered.whenComplete((optionId, error) -> {
+            String chosen = error == null ? optionId : null;
+            answer(
+                    id,
+                    AcpJson.response(
+                            mapper,
+                            id,
+                            AcpElicitation.result(
+                                    mapper,
+                                    form,
+                                    AcpQuestions.answersOf(chosen),
+                                    AcpQuestions.DECLINE_OPTION.equals(chosen) || "reject_once".equals(chosen))));
+        });
+    }
+
+    private static AcpElicitation.Form emptyForm() {
+        return new AcpElicitation.Form("", List.of());
     }
 
     /**

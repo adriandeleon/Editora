@@ -330,8 +330,7 @@ public final class TranscriptLog {
                         redact.apply(o.description()),
                         o.preview() == null ? null : redact.apply(o.preview())));
             }
-            out.add(new AcpQuestions.Question(
-                    redact.apply(q.header()), redact.apply(q.question()), options, q.multiSelect()));
+            out.add(q.with(redact.apply(q.header()), redact.apply(q.question()), options));
         }
         return out;
     }
