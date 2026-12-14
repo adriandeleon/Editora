@@ -1,7 +1,7 @@
 ---
 title: Sprachserver (LSP)
 description: "29 Sprachserver: wie Editora sie findet und installiert, Arbeitsbereichswurzeln, Server auf einem entfernten Host oder in einem Container und was zu tun ist, während einer arbeitet."
-source: 98603433610f
+source: 0c6455c3e758
 ---
 
 Editora spricht das **Language Server Protocol**. Mit einem installierten Server
@@ -418,11 +418,39 @@ das Entziehen des Vertrauens für eine hinzugekommene Wurzel startet ihn neu. St
 
 Server starten **pro Tab, wenn Sie ihn aufsuchen**, statt alle auf einmal beim Wiederherstellen einer
 Sitzung, und sie **beenden sich, wenn ihre letzte Datei geschlossen wird**, nach einer
-Schonfrist von drei Minuten, damit der Server beim erneuten Öffnen einer Datei warm bleibt.
+Schonfrist von drei Minuten, damit der Server beim erneuten Öffnen einer Datei warm bleibt. Eine
+Frage, die ein Agent dem Server eines Projekts stellt, ohne dass eine Datei geöffnet ist (seine
+Probleme, Verweise, Symbole, eine Definition oder ein Hover), zählt als Nutzung: Der Server stoppt
+drei Minuten, nachdem seine letzte Datei geschlossen und seine letzte Frage gestellt wurde, je
+nachdem, was später ist.
 
-**Zwei Fenster mit einem Java-Projekt teilen sich einen Java-Server.** Das zweite Fenster
-schließt sich dem jdtls an, den das erste ausführt; das Projekt wird also nicht zweimal importiert, und das
-zweite Fenster kostet keinen zusätzlichen Speicher (ein jdtls belegt etwa 1,5 GB). Beide Fenster
+**Die großen Server wechseln sich ab.** jdtls (Java), der Kotlin-Server und Metals (Scala)
+belegen je ein oder zwei Gigabyte, und das Indizieren eines großen Projekts hält eine Minute lang
+mehrere Kerne beschäftigt. pyright (Python) kommt bei einem großen Projekt (2.000 Python-Dateien
+oder mehr) hinzu: Eine Suche im ganzen Projekt (Zu Symbol im Arbeitsbereich springen, Referenzen
+suchen, die Symbolsuche eines Agenten) lässt ihn jede Datei lesen, und danach hält er 1,5–4 GB.
+Wie viele Fenster und Agent-Worktrees Sie auch geöffnet haben, Editora führt höchstens einen bis
+sechs davon gleichzeitig aus, je nach Speicher Ihres Rechners (einen bei 8 GB, zwei bei 16 GB,
+fünf bei 32 GB, sechs bei 64 GB oder mehr), und lässt höchstens einen bis drei gleichzeitig ein
+Projekt von Grund auf indizieren (mehr mit 32 GB und 8 Kernen). Ein Server über der Grenze
+wartet, und die Statusleiste sagt das („jdtls: Java wartet auf einen freien Platz“); er startet,
+wenn ein anderer stoppt. Ein Server, dessen Dateien alle geschlossen sind und den kein Agent in
+den letzten drei Minuten etwas gefragt hat, wird sofort gestoppt, um Platz zu machen, statt nach
+seiner Schonfrist. Ein schon einmal geöffnetes Java-Projekt startet aus seinem gespeicherten
+Index in wenigen Sekunden wieder und wartet nicht auf das Indizieren eines anderen Projekts.
+Ein TypeScript-Server mit mehr Speicher als der Vorgabe von Node (siehe
+[JavaScript & TypeScript](/docs/javascript-typescript#language-server)) zählt bei einem großen
+Projekt (2.000 TypeScript- und JavaScript-Dateien oder mehr) ebenfalls mit, gewichtet nach
+seinem Speicher. Andere Server (TypeScript mit Standardspeicher oder bei einem kleineren
+Projekt, XML, …) und pyright bei einem kleineren Projekt warten nie.
+pyright und TypeScript warten nie auf das Indizieren eines anderen Projekts, nur auf einen
+freien Platz.
+
+**Zwei Fenster mit einem Projekt teilen sich dessen Sprachserver.** Das zweite Fenster
+schließt sich den Servern an, die das erste ausführt; ein Java-Projekt wird also nicht zweimal
+importiert, und das zweite Fenster kostet keinen zusätzlichen Speicher (ein jdtls belegt etwa
+1,5 GB). Dasselbe gilt für jeden Server, der auf diesem Rechner läuft (pyright, gopls,
+rust-analyzer, …); die Server eines entfernten Projekts gehören zu seinem Fenster. Beide Fenster
 zeigen seine Diagnosen; ein Fenster, das sich öffnet, während jdtls das Projekt noch importiert,
 wartet, bis er fertig ist, bevor es meldet, dass das Projekt bereit ist. Eine Frage,
 die der Server stellt, etwa welche Klasse importiert werden soll,
@@ -436,7 +464,7 @@ Datei, sofern Sie keinen anderen wählen, und lässt jeden anderen Server weiter
 Sprachserver neu starten* (`lsp.restartServers`) startet jeden Server im
 Fenster neu, für jedes Projekt. Beide fragen zuerst, wenn im Java-Server eine Java-Debug-Sitzung
 läuft, da ein Neustart diese Sitzung beendet. Projekte auf einem entfernten Host, in einem Container oder in
-WSL und andere Sprachserver bekommen weiterhin einen Server pro Fenster.
+WSL bekommen weiterhin einen Server pro Fenster.
 
 jdtls behält für jeden Java-Ordner, den Sie geöffnet haben, einen Index, unter
 `jdtls-workspaces` in Ihrem Konfigurationsordner: jeweils etwa 40 MB, oft weit mehr.
@@ -444,6 +472,12 @@ jdtls behält für jeden Java-Ordner, den Sie geöffnet haben, einen Index, unte
 Index, den kein laufender Server verwendet, und meldet den freigegebenen Platz; die
 verwendeten werden behalten und mitgezählt. jdtls baut den Index eines Projekts neu auf, wenn das
 Projekt das nächste Mal geöffnet wird. Das funktioniert auch bei ausgeschaltetem LSP.
+
+Die Indizes des JDK und Ihrer Bibliotheken werden einmal für alle Projekte aufbewahrt, in
+`jdtls-shared-index` neben `jdtls-workspaces`, sodass jedes weitere Projekt oder jeder weitere
+Worktree nur seine eigenen Quellen hinzufügt. Der Befehl leert auch diesen Ordner, aber nur, wenn
+kein Java-Server läuft, weder in diesem Fenster noch in einem anderen Editora; andernfalls behält er
+ihn und zählt ihn zu den verwendeten.
 
 Eine Java-Datei ohne `.java`-Namen (ein Shebang-Skript `java --source 25`
 ohne Endung oder eine in der Statusleiste auf Java gesetzte Datei) wird jdtls als

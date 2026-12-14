@@ -180,7 +180,7 @@ Emacs) move the focus between the sidebar, the transcript and the side pane.
 
 ### Density, reading width and zoom
 
-**Settings → AI → ADE** has two choices for how the window reads:
+**Settings → AI Agent → ADE sessions** has two choices for how the window reads:
 
 - **Density**: **Comfortable** (the default) or **Compact**, which tightens the
   sidebar's rows, the transcript, the headers, the composer and the side pane's
@@ -537,13 +537,13 @@ other.
   pane follows the focused side's session.
 - A session shows on one side only: choosing the session the other side shows moves
   the focus there instead.
-- Drag a chat's row from the sidebar onto a side to show it there; the side
+- Drag a session's row from the sidebar onto a side to show it there; the side
   under the pointer is outlined while you drag. With the split closed, drop it
   on the left or right half of the middle column: the split opens with the
-  chat on that half. `Esc` cancels a drag. Dragging never reorders the list or
-  moves a chat to another project.
+  session on that half. `Esc` cancels a drag. Dragging never reorders the list or
+  moves a session to another project.
 - **Session: Open Beside** (on a row's menu too) does the same from the
-  keyboard: it shows the selected chat on the other side, opening the split
+  keyboard: it shows the selected session on the other side, opening the split
   when it is closed.
 - `Alt+PgDn` and `Alt+PgUp` (`C-x o` and `C-x O` in Emacs) visit both sides.
 - **Session: Toggle Split View** again closes the side that is not focused.
@@ -643,7 +643,7 @@ press Left and Right, to fold and unfold them. **Hide Side Sessions** and
 the family's most urgent state. A side session that waits on you always
 shows in **Needs you**, as "Parent › Side session", even when its parent is
 folded. A side session whose parent is archived is listed on its own, with
-"from <parent>" on its second line.
+"from \<parent\>" on its second line.
 
 **Where it started.** When a side session starts, by you or by the agent,
 its parent's transcript gets a card at that point: the side session's
@@ -951,7 +951,7 @@ files, Editora says why and changes nothing: merge the base into the branch
 first (or ask the agent to), or commit those changes there.
 
 After a merge, the header says **Merged into** the base, and the status bar
-offers **Archive and Remove Worktree**.
+offers **Archive and remove worktree…**.
 
 ### Handing off
 
@@ -1065,7 +1065,7 @@ First Queued Prompt During the Turn** in the command palette does the same for
 the first queued prompt.
 
 To make Enter do this for every prompt you send while a turn runs, set
-**Settings → AI → ADE → While a turn runs, Enter** to **Sends it during the
+**Settings → AI Agent → ADE sessions → While a turn runs, Enter** to **Sends it during the
 turn** (the default is **Queues the prompt**). Other agents have no way to take
 a prompt during a turn: their queued prompts have no **Send during turn**,
 **Send now**'s tooltip says why, and Enter always queues.
@@ -1086,7 +1086,7 @@ Beside the round button, a small ring fills as the session uses the agent's
 context window, amber from 80 % and red from 95 %; its tooltip has the share,
 the tokens and what the session cost, when the agent says.
 
-Click the ring, or run **Session: Show Context Usage** (Session ▸ Agent), to
+Click the ring, or run **Session: Show Context Usage** (Session → Agent), to
 see what fills the window. With Claude Code you get a bar and a row per part,
 as its `/context` command lists them: the system prompt, system tools, MCP
 tools, memory files, skills, the messages, the buffer kept free for compacting
@@ -1533,7 +1533,7 @@ file row, **Keep** and **Undo** (and `K` and `U`) act on every hunk of that
 file. **Keep All** in the row menu (**Diff: Keep All**) keeps every file
 listed. Each button's tooltip names its key.
 
-**Mark as reviewed** (`R`) on a file folds its hunks away in every scope until
+**Mark as Reviewed** (`R`) on a file folds its hunks away in every scope until
 its text changes again; the session remembers it. **Send comments** (`S`) sends
 every open review comment on the session's files to its agent as one prompt,
 grouped by file and line.
@@ -1575,7 +1575,7 @@ your next prompt as a block of console text, with the tab and folder it came
 from. With nothing selected it takes the last command and its output: with
 shell integration on, exactly that command's rows; without it, the screen.
 
-The chat's agent can read this terminal too, with Editora's `terminal_read`
+The session's agent can read this terminal too, with Editora's `terminal_read`
 tool: the tab names, and the last lines (100 by default, at most 400) of the
 active tab or one it names. It reads only while this session's folder has its
 terminal open here, and secrets (tokens, keys, passwords) are hidden in what it
@@ -1589,7 +1589,7 @@ Each row shows its file type's icon, as the Project tree does, and the viewer
 colours the file by its language in the editor theme's colours (a file past
 160,000 characters is shown plain). Files the agent changed in this session are
 marked ✎, and folders holding one •.
-After **Rewind to here**, a file only the rewound turns changed loses its mark.
+After **Rewind to Here…**, a file only the rewound turns changed loses its mark.
 Enter or a double-click opens a file in the IDE (at the viewer's caret line
 when the viewer shows that file). On an HTML file, the row menu's **Open in
 Preview** shows the page in the Preview pane, served from the folder on this
@@ -1632,8 +1632,8 @@ a program only when its command line names the folder
 (`java -jar C:\work\app\target\app.jar`); one started with a relative path is missed.
 
 **Run configurations**, under it, lists the run configurations the IDE saved
-for the chat's project (they belong to projects, so a folder that is no IDE
-project has none, and the section hides). **Start** starts one in the chat's
+for the session's project (they belong to projects, so a folder that is no IDE
+project has none, and the section hides). **Start** starts one in the session's
 folder, its worktree when it has one, with no IDE window: its arguments,
 environment and working folder are the configuration's. It then shows under
 Running *started from the ADE*; **Log** opens its output, both streams, in the
@@ -1744,7 +1744,7 @@ The card has Copy and Rewind to Here, but no Edit, and Up in the composer skips
 it. When Auto-fix has read the pull request again after the turn, a **Result**
 line follows it: the commit it pushed (and whether that was a fast-forward), "no
 push", or why Auto-fix stopped, with how many of the hour's fixes are used. A
-chat log keeps both; an older Editora shows the card as a plain prompt.
+session log keeps both; an older Editora shows the card as a plain prompt.
 
 Auto-fix waits for you:
 
@@ -1793,7 +1793,7 @@ request icon: plain while it watches, ringed while its turn runs, struck through
 when it is paused or stopped. The row's tooltip and what a screen reader says
 end with "Auto-fix on", "fixing", "paused" or "stopped", and the row's menu has
 an **Auto-fix** item. A hold or a stop marks the session unread. The banner above
-the chat ends with "Auto-fix on", and its **Fix checks** says that Auto-fix acts
+the transcript ends with "Auto-fix on", and its **Fix checks** says that Auto-fix acts
 by itself.
 
 Desktop notifications: what Auto-fix did (a push, no push, a hold, a pause, a
@@ -1801,7 +1801,7 @@ stop, a rate-limit wait of more than an hour) is posted when you are not looking
 at the session; the "done" of its turn is not posted as well. That it started a
 turn is not posted unless you ask for it.
 
-In **Settings ▸ AI Agent**, the **Auto-fix** group sets:
+In **Settings → AI Agent**, the **Auto-fix** group sets:
 
 | Setting | Default |
 | --- | --- |
@@ -1814,7 +1814,7 @@ In **Settings ▸ AI Agent**, the **Auto-fix** group sets:
 | Notify me about what Auto-fix did | When I am not looking at it |
 | Notify me when Auto-fix starts a turn | Never |
 
-The switch is kept with the chat: when the ADE opens again, Auto-fix resumes
+The switch is kept with the session: when the ADE opens again, Auto-fix resumes
 where it was. An IDE window on its own watches nothing.
 
 ### Preview
@@ -1889,7 +1889,7 @@ included, each row naming its session. Type in the filter to narrow the list.
 ![The History pane beside a finished session: the Prompts tab in All Sessions lists two prompts, each with its turn, its time and its session](/screenshots/docs/ade-history.png "Every prompt of every session, newest first.")
 
 In **This Session**, selecting a prompt scrolls the transcript to it, so ↑ and
-↓ in the list walk the chat from prompt to prompt. An artifact goes to the
+↓ in the list walk the session from prompt to prompt. An artifact goes to the
 prompt of the turn it came from. In **All Sessions**, Enter or a double-click
 shows the row's session at that prompt. Enter on an artifact opens it: a file
 in the IDE, a picture in the picture viewer, a link in your browser. The row's

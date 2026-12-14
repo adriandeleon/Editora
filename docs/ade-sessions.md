@@ -375,7 +375,7 @@ menu and the Session menu's Agent submenu have **Add Folder…** (`ade.session.a
   one after its turn ends.
 - **Other agents.** ACP has no way to give an agent more folders, and no agent advertises one, so the commands are
   grayed for any agent but the Claude Code CLI, saying so (`AdeSessionFolders.whyNot`), and for a session whose agent
-  runs in an IDE window. The Claude Code ACP adapter (`claude-code-acp`) is grayed too: it is another program, which
+  runs in an IDE window. The Claude Code ACP adapter (`claude-agent-acp`) is grayed too: it is another program, which
   Editora does not start with `--add-dir`.
 
 ## Tools and MCP servers
