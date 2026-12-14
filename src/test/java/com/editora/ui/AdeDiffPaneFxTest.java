@@ -271,6 +271,33 @@ class AdeDiffPaneFxTest {
                 () -> pane.list().getSelectionModel().getSelectedIndex() == 0, "no hunk holds it: the file's row");
     }
 
+    /** T8: a worktree chat's Left behind row opens the Branch scope, where its lines are read, committed ones too. */
+    @Test
+    void aWorktreeChatsLeftBehindRowShowsTheBranchHunk() throws Exception {
+        host.result = new GitChanges.Result(GitChanges.parse("""
+                        diff --git a/a.txt b/a.txt
+                        --- a/a.txt
+                        +++ b/a.txt
+                        @@ -1,3 +1,4 @@
+                         one
+                         two
+                        +// TODO three
+                         three
+                        """), false, "");
+        SessionRecord record =
+                SessionRecord.create("claude", dir.toString(), "x", 1L).withWorktree(dir.toString(), "agent/x", "main");
+        AdeDiffPane pane = FxTestSupport.callOnFx(() -> shownPane(record));
+        FxTestSupport.awaitFxCondition(() -> hunks(pane) == 1, "the branch's hunk listed");
+        FxTestSupport.runOnFx(() -> {
+            pane.review(null); // the agent's changes shown, as after a turn's Review
+            pane.reviewLine(dir.resolve("a.txt"), 3);
+        });
+        FxTestSupport.awaitFxCondition(
+                () -> pane.scope().kind() == AdeDiffPane.Kind.BRANCH
+                        && pane.list().getSelectionModel().getSelectedItem() instanceof AdeDiffPane.HunkRow,
+                "the Branch scope, at the hunk");
+    }
+
     @Test
     void aTurnsReviewShowsThatTurnAndTheCommandsActOnTheShownPane() throws Exception {
         AdeDiffPane pane = FxTestSupport.callOnFx(() -> shownPane(null));

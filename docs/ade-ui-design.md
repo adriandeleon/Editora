@@ -103,32 +103,39 @@ warning and not a step: the track goes on to Committed, and Commit is never stop
 
 What counts (`AdeLeftBehind`, pure):
 
-- **Only lines the change added.** Each file the chat's agent wrote is compared with its text before the first kept turn
-  that wrote it (`AgentChangeSets.sessionBefore`; what you kept or reviewed does not move it), line by line
-  (`BoundedDiff`). A marker the file already had is not listed, and neither is one the change only moved or re-indented
-  (its stripped text is among the lines the change took out). A file the session created counts every line.
+- **Only lines the change added, read from Git.** The list comes from the branch's diff against where it left its base,
+  committed and uncommitted: the header's own reading for its counts (the Diff pane's Branch scope,
+  `AdeSessionHeader.countedFrom`), so it costs no read of its own and survives a restart (`AdeLeftBehind.fromDiff`).
+  Only the diff's added lines count: a marker the base already had is not listed, and neither is one the change only
+  moved or re-indented within its file (its stripped text is among the lines the file's diff took out). A new or
+  untracked file counts every line; a binary one none.
 - **The comment keywords** TODO, FIXME and XXX, matched as the TODO tool window matches them (`TodoPatterns.defaults`,
   `TodoScanner`: whole word, case-sensitive). NOTE and HACK are not left behind.
 - **Test skips:** JUnit's `@Disabled…` and `@Ignore`; pytest's `@pytest.mark.skip`/`skipif`/`xfail` and
   `pytest.skip(`; unittest's `@unittest.skip…` and `.skipTest(`; Jest, Mocha, Vitest and Jasmine's `it.skip(`,
   `test.skip(`, `describe.skip(` and `xit(`/`xdescribe(`/`xtest(`; Go's `t.Skip(`; Rust's `#[ignore]`.
 
-At most 200 rows, files up to 4 MB, as they are on disk. The chip's menu lists up to 20 rows ("TODO · src/App.java:12 ·
-// TODO handle null", the rest counted); a row opens the Diff pane on the agent's changes with the hunk that holds the
-line selected (`AdeDiffPane.reviewLine`; the file's row when no hunk holds it, say after a Keep). **Ask the Agent to
+At most 200 rows, within what the reading holds (`GitChanges.MAX_FILES` files, `MAX_LINES` lines each). The chip's menu
+lists up to 20 rows ("TODO · src/App.java:12 · // TODO handle null", the rest counted); a row opens the Diff pane in
+its Branch scope with the hunk that holds the line selected (`AdeDiffPane.reviewLine`; the file's row when no hunk
+holds it, say after a Keep folded it). **Ask the Agent to
 Finish or Remove These** drafts the list into the composer (`AdeSessions.draftFromPane`), never sending it.
 
-The **Commit** question says the same count in a line of its own ("Left behind: 3. …"), read again as it opens, off
-the FX thread with the commit's plan; Commit stays enabled (see [ade-worktrees.md](ade-worktrees.md#commit)).
+The **Commit** question says the same count in a line of its own ("Left behind: 3. …"), read again from Git as it
+opens, off the FX thread with the commit's plan; Commit stays enabled (see [ade-worktrees.md](ade-worktrees.md#commit)).
+A project-folder session, which has no track, reads what is uncommitted there instead: what its commit takes
+(`AdeLeftBehind.baseOf`).
 
-**Cost.** The scan runs off the FX thread (`AdeLeftBehind.SITE`) with the header's counts, at the moments they are
-read (a session shown, a turn's end, a quiet moment after files change) and only when the track shows with files
-changed against the base: never on a timer, and never for a project-folder session. It reads only the files the
-agent wrote, and diffs only them.
+**Cost.** No Git read of its own on the track: the list is worked out off the FX thread (`AdeLeftBehind.SITE`) from the
+reading the header made for its counts, at the moments it reads them (a session shown, a turn's end, a quiet moment
+after files change), and only when that reading found files changed against the base: never on a timer, and never for
+a project-folder session. The Commit question and `todo_scan` make one reading each, off the FX thread, through the
+window's Git (`AdeLeftBehind.await`).
 
 **The agent's side.** `todo_scan` takes `added_by_session: true` from an ADE chat's agent and returns the same list in
 its own shape (file, line, col, keyword, text), so the agent can check before it wraps up
-(`McpChats.Sessions.leftBehind`, `AdeSessionTools.leftBehind`). The flag is optional and additive; a client that is no
+(`McpChats.Sessions.leftBehind`, `AdeSessionTools.leftBehind`): its worktree's branch against its base, else what is
+uncommitted in its folder. The flag is optional and additive; a client that is no
 ADE chat's agent gets an error saying so, never the project's scan in its place.
 
 ![The ship track collapsed to its current step in a narrow header, light](images/ade-redesign-2026-12-12/p8-track-narrow-light.png)

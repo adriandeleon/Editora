@@ -1,62 +1,151 @@
 package com.editora.ui;
 
-import java.io.IOException;
-import java.nio.file.Files;
 import java.nio.file.Path;
-import java.util.LinkedHashMap;
+import java.util.ArrayList;
 import java.util.List;
-import java.util.Map;
 
-import org.jspecify.annotations.Nullable;
+import com.editora.git.GitChanges;
+import com.editora.git.GitService;
+import com.editora.session.SessionRecord;
 import org.junit.jupiter.api.Test;
-import org.junit.jupiter.api.io.TempDir;
 
 import static com.editora.i18n.Messages.tr;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
-/** Left behind (T8 of docs/ade-ide-tools.md): the markers a session's change added, not the ones already there. */
+/**
+ * Left behind (T8 of docs/ade-ide-tools.md): the markers a session's change added, read from its Git diff, not the ones
+ * already there; and what the diff is read against.
+ */
 class AdeLeftBehindTest {
 
+    private static final Path FOLDER = Path.of("/w");
     private static final Path FILE = Path.of("/w/src/App.java");
 
     private static List<String> markers(List<AdeLeftBehind.Item> items) {
         return items.stream().map(i -> i.marker() + "@" + i.line()).toList();
     }
 
+    /** A reading of {@link #FOLDER} holding {@code patch}'s files, as Git gives them. */
+    private static GitChanges.Result diff(String patch) {
+        return new GitChanges.Result(GitChanges.parse(patch), false, "");
+    }
+
     @Test
-    void onlyTheLinesTheChangeAddedCountNotTheOnesAlreadyThere() {
-        String before = "class App {\n    // TODO old one\n    void a() {}\n}\n";
-        String now = "class App {\n    // TODO old one\n    void a() {}\n    // FIXME new one\n    void b() {}\n}\n";
-        List<AdeLeftBehind.Item> items = AdeLeftBehind.added(FILE, before, now);
-        assertEquals(List.of("FIXME@4"), markers(items));
+    void onlyTheLinesTheDiffAddedCountNotTheOnesAlreadyThere() {
+        List<AdeLeftBehind.Item> items = AdeLeftBehind.fromDiff(FOLDER, diff("""
+                diff --git a/src/App.java b/src/App.java
+                --- a/src/App.java
+                +++ b/src/App.java
+                @@ -1,4 +1,6 @@
+                 class App {
+                     // TODO old one
+                     void a() {}
+                +    // FIXME new one
+                +    void b() {}
+                 }
+                """));
+        assertEquals(List.of("FIXME@4"), markers(items), "the context line's TODO was there before");
         AdeLeftBehind.Item item = items.get(0);
-        assertEquals(FILE, item.file());
+        assertEquals(FILE, item.file(), "the path read against the folder");
         assertEquals(8, item.col(), "the keyword's column, 1-based");
         assertEquals("// FIXME new one", item.text(), "stripped");
     }
 
     @Test
-    void aFileTheSessionCreatedCountsEveryLine() {
-        String now = "// TODO one\nx = 1\n# XXX two\n";
-        assertEquals(List.of("TODO@1", "XXX@3"), markers(AdeLeftBehind.added(FILE, null, now)));
+    void aRemovedMarkerIsNotLeftBehind() {
+        assertEquals(List.of(), markers(AdeLeftBehind.fromDiff(FOLDER, diff("""
+                diff --git a/a.py b/a.py
+                --- a/a.py
+                +++ b/a.py
+                @@ -1,2 +1,1 @@
+                -# TODO gone
+                 x = 1
+                """))));
     }
 
     @Test
     void aMovedOrReIndentedMarkerIsNotNew() {
-        String before = "a\n// TODO keep me\nb\nc\n";
-        String now = "a\nb\nc\n        // TODO keep me\n";
-        assertEquals(List.of(), markers(AdeLeftBehind.added(FILE, before, now)));
-        String twice = "a\nb\nc\n// TODO keep me\n// TODO keep me\n";
-        assertEquals(List.of("TODO@5"), markers(AdeLeftBehind.added(FILE, before, twice)), "one moved, one new");
+        String moved = """
+                diff --git a/a.js b/a.js
+                --- a/a.js
+                +++ b/a.js
+                @@ -1,4 +1,5 @@
+                 a
+                -// TODO keep me
+                 b
+                 c
+                +        // TODO keep me
+                +// TODO keep me
+                """;
+        assertEquals(List.of("TODO@5"), markers(AdeLeftBehind.fromDiff(FOLDER, diff(moved))), "one moved, one new");
     }
 
     @Test
     void aChangedLineThatGainsAMarkerCounts() {
-        String before = "int x = 1;\n";
-        String now = "int x = 1; // TODO make it 2\n";
-        assertEquals(List.of("TODO@1"), markers(AdeLeftBehind.added(FILE, before, now)));
+        assertEquals(List.of("TODO@1"), markers(AdeLeftBehind.fromDiff(FOLDER, diff("""
+                diff --git a/A.java b/A.java
+                --- a/A.java
+                +++ b/A.java
+                @@ -1 +1 @@
+                -int x = 1;
+                +int x = 1; // TODO make it 2
+                """))));
+    }
+
+    @Test
+    void aNewOrUntrackedFileCountsEveryLineAndABinaryOneNone() {
+        GitChanges.Result result = GitChanges.merge(
+                List.of(new GitChanges.FileDiff("bin.dat", 'M', List.of(), List.of(), 1, 0, true, false)),
+                List.of(GitChanges.untracked("test/app.test.js", "xit('adds', f)\n// XXX later\n", false)),
+                false);
+        assertEquals(List.of("xit(@1", "XXX@2"), markers(AdeLeftBehind.fromDiff(FOLDER, result)));
+        assertEquals(
+                Path.of("/w/test/app.test.js"),
+                AdeLeftBehind.fromDiff(FOLDER, result).get(0).file());
+    }
+
+    @Test
+    void filesAreInPathOrderAndAFailedReadingHasNone() {
+        List<AdeLeftBehind.Item> items = AdeLeftBehind.fromDiff(FOLDER, diff("""
+                diff --git a/a.py b/a.py
+                --- a/a.py
+                +++ b/a.py
+                @@ -1 +1,2 @@
+                 x = 1
+                +# TODO y
+                diff --git a/b.go b/b.go
+                --- a/b.go
+                +++ b/b.go
+                @@ -1 +1,2 @@
+                 func T(t *testing.T) {
+                +\tt.Skip("later")
+                """));
+        assertEquals(List.of("TODO@2", "t.Skip(@2"), markers(items));
+        assertTrue(AdeLeftBehind.fromDiff(FOLDER, GitChanges.Result.UNAVAILABLE).isEmpty());
+    }
+
+    @Test
+    void aReadingStopsAtTheMostRows() {
+        List<String> lines = new ArrayList<>();
+        for (int i = 0; i < AdeLeftBehind.MAX_ITEMS + 50; i++) {
+            lines.add("// TODO " + i);
+        }
+        GitChanges.Result many = GitChanges.merge(
+                List.of(), List.of(GitChanges.untracked("A.java", String.join("\n", lines) + "\n", false)), false);
+        assertEquals(
+                AdeLeftBehind.MAX_ITEMS, AdeLeftBehind.fromDiff(FOLDER, many).size());
+    }
+
+    @Test
+    void aWorktreeSessionIsReadAgainstItsBranchsForkAProjectFolderOneAgainstHead() {
+        SessionRecord tree = SessionRecord.create("claude", "/p/shop", "Task", 1L)
+                .withWorktree("/p/shop-agent-x", "agent/x", "main");
+        assertEquals(new GitService.ChangesBase("main", true, true), AdeLeftBehind.baseOf(tree));
+        assertEquals(AdeSessionHeader.countedFrom(tree), AdeLeftBehind.baseOf(tree), "the header's own counts");
+        SessionRecord project = SessionRecord.create("claude", "/p/shop", "Task", 1L);
+        assertEquals(GitService.ChangesBase.HEAD, AdeLeftBehind.baseOf(project), "what its Commit takes");
     }
 
     @Test
@@ -122,61 +211,6 @@ class AdeLeftBehindTest {
     void aCommentKeywordWinsOverASkipOnTheSameLine() {
         AdeLeftBehind.Found found = AdeLeftBehind.find("@Disabled // TODO enable");
         assertEquals("TODO", found.marker());
-    }
-
-    @Test
-    void scanReadsEachFileNowAndSkipsAGoneOne() {
-        Map<Path, @Nullable String> before = new LinkedHashMap<>();
-        Path a = Path.of("/w/a.py");
-        Path gone = Path.of("/w/gone.js");
-        Path b = Path.of("/w/b.js");
-        before.put(a, "x = 1\n");
-        before.put(gone, "");
-        before.put(b, null);
-        Map<Path, String> now = Map.of(a, "x = 1\n# TODO y\n", b, "xit('a', f)\n");
-        List<AdeLeftBehind.Item> items = AdeLeftBehind.scan(before, now::get);
-        assertEquals(List.of("TODO@2", "xit(@1"), markers(items));
-        assertEquals(a, items.get(0).file());
-        assertEquals(b, items.get(1).file());
-    }
-
-    @Test
-    void scanStopsAtTheMostRows() {
-        StringBuilder many = new StringBuilder();
-        for (int i = 0; i < AdeLeftBehind.MAX_ITEMS + 50; i++) {
-            many.append("// TODO ").append(i).append('\n');
-        }
-        Map<Path, @Nullable String> before = new LinkedHashMap<>();
-        before.put(FILE, null);
-        assertEquals(
-                AdeLeftBehind.MAX_ITEMS,
-                AdeLeftBehind.scan(before, f -> many.toString()).size());
-    }
-
-    @Test
-    void readLeavesOutAGoneFile(@TempDir Path dir) throws IOException {
-        Path file = dir.resolve("A.java");
-        Files.writeString(file, "// TODO\n");
-        assertEquals("// TODO\n", AdeLeftBehind.read(file));
-        assertNull(AdeLeftBehind.read(dir.resolve("none.java")));
-        assertNull(AdeLeftBehind.read(dir), "a folder");
-    }
-
-    @Test
-    void theChangeSetsGiveEachFilesTextBeforeTheFirstTurnThatWroteIt(@TempDir Path dir) throws IOException {
-        Path file = dir.resolve("App.java");
-        AgentChangeSets changes = new AgentChangeSets(() -> 0L);
-        changes.beginTurn("AI Agent");
-        changes.beforeAgentWrite(file, "// TODO old\n", false);
-        changes.endTurn();
-        changes.beginTurn("AI Agent");
-        changes.beforeAgentWrite(file, "// TODO old\n// FIXME turn one\n", false);
-        changes.endTurn();
-        changes.keep(file, "// TODO old\n// FIXME turn one\n"); // a keep does not move the session's start
-        Files.writeString(file, "// TODO old\n// FIXME turn one\n// XXX turn two\n");
-        List<AdeLeftBehind.Item> items = AdeLeftBehind.scan(changes);
-        assertEquals(List.of("FIXME@2", "XXX@3"), markers(items));
-        assertTrue(AdeLeftBehind.scan(null).isEmpty());
     }
 
     @Test

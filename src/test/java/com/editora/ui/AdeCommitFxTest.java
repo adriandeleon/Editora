@@ -546,6 +546,38 @@ class AdeCommitFxTest {
         assertEquals("first", git(project, "log", "-1", "--format=%s", "main").strip(), "the base did not move");
     }
 
+    /**
+     * T8: the window's Commit… says what the branch left behind, read from Git against where the branch left its base
+     * (committed lines too), not from what an agent wrote while Editora ran: a session opened again after a restart
+     * says the same. A TODO the base already had is not counted.
+     */
+    @Test
+    void commitFromTheWindowSaysWhatTheBranchLeftBehindReadFromGit() throws Exception {
+        AdeSessions sessions = openAde();
+        write(project, "old.txt", "// TODO already on main\n");
+        git(project, "add", ".");
+        git(project, "commit", "-q", "-m", "an old TODO");
+        SessionRecord r = start(sessions, "left-behind", true);
+        Path tree = Path.of(java.util.Objects.requireNonNull(r.worktreeFolder()));
+        write(tree, "done.txt", "// FIXME committed on the branch\n");
+        git(tree, "add", ".");
+        git(tree, "commit", "-q", "-m", "on the branch");
+        write(tree, "a.txt", "one\n// TODO uncommitted\n");
+        AtomicReference<String> warning = new AtomicReference<>();
+        Dialogs.answerWith(asked -> {
+            for (javafx.scene.control.Label l :
+                    find(asked.dialog().getDialogPane().getContent(), javafx.scene.control.Label.class)) {
+                if (l.getStyleClass().contains("ade-commit-warn")) {
+                    warning.set(l.getText());
+                }
+            }
+            return null; // Cancel
+        });
+        FxTestSupport.runOnFx(() -> headerRow(sessions, AdeSessions.COMMIT).fire());
+        Await.until(() -> onFx(() -> fx().ade().echoText().equals(tr("ade.commit.cancelled"))), "asked and cancelled");
+        assertEquals(tr("ade.commit.leftBehind", 2), warning.get(), "the branch's FIXME and TODO, not main's");
+    }
+
     @Test
     void commitInAProjectFolderSessionCommitsOnTheProjectsBranch() throws Exception {
         AdeSessions sessions = openAde();

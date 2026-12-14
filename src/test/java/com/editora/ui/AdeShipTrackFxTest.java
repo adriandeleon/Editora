@@ -76,9 +76,13 @@ class AdeShipTrackFxTest {
         final List<AdeLeftBehind.Item> opened = new ArrayList<>();
         final List<String> drafted = new ArrayList<>();
 
+        /** The reading Left behind was last asked about. */
+        GitChanges.@Nullable Result leftFrom;
+
         @Override
-        public void leftBehind(SessionRecord shown, Consumer<List<AdeLeftBehind.Item>> done) {
+        public void leftBehind(Path folder, GitChanges.Result branch, Consumer<List<AdeLeftBehind.Item>> done) {
             leftReads++;
+            leftFrom = branch;
             done.accept(left);
         }
 
@@ -253,6 +257,7 @@ class AdeShipTrackFxTest {
             header.refresh();
             laidOut(header, 1400);
             assertEquals(shown + 1, host.leftReads, "read again only when the header reads again, never on a timer");
+            assertEquals(2, host.leftFrom.files().size(), "from the header's own branch reading: no read of its own");
             assertTrue(track.leftChip().isVisible());
             assertEquals(tr("ade.track.leftBehind", 2), track.leftChip().getText());
             assertEquals(
@@ -306,6 +311,74 @@ class AdeShipTrackFxTest {
             assertFalse(track.leftChip().isVisible(), "no track, no Left behind");
             assertEquals(reads, host.leftReads, "a project-folder session is not scanned");
         });
+    }
+
+    /** The window's Left behind works the list out of the header's reading off the FX thread, and hands it back on it. */
+    @Test
+    void theHostsLeftBehindReadsTheBranchDiffOffTheFxThread() throws Exception {
+        GitChanges.Result branch = new GitChanges.Result(GitChanges.parse("""
+                        diff --git a/src/App.java b/src/App.java
+                        --- a/src/App.java
+                        +++ b/src/App.java
+                        @@ -1 +1,2 @@
+                         class App {}
+                        +// TODO later
+                        """), false, "");
+        java.util.concurrent.CompletableFuture<List<AdeLeftBehind.Item>> got =
+                new java.util.concurrent.CompletableFuture<>();
+        java.util.concurrent.atomic.AtomicBoolean onFx = new java.util.concurrent.atomic.AtomicBoolean();
+        AdeSessionHeader.Host window = new AdeSessionHeader.Host() { // the default: the window's own
+                    @Override
+                    public void changes(Path folder, GitService.ChangesBase base, Consumer<GitChanges.Result> done) {
+                        done.accept(GitChanges.Result.UNAVAILABLE);
+                    }
+
+                    @Override
+                    public void branchOf(Path folder, Consumer<String> done) {
+                        done.accept("");
+                    }
+
+                    @Override
+                    public void run(String id) {}
+                };
+        FxTestSupport.runOnFx(() -> window.leftBehind(Path.of("/w"), branch, items -> {
+            onFx.set(javafx.application.Platform.isFxApplicationThread());
+            got.complete(items);
+        }));
+        List<AdeLeftBehind.Item> items = got.get(20, java.util.concurrent.TimeUnit.SECONDS);
+        assertEquals(1, items.size());
+        assertEquals(Path.of("/w/src/App.java"), items.get(0).file());
+        assertEquals(2, items.get(0).line());
+        assertTrue(onFx.get(), "handed back on the FX thread");
+    }
+
+    /** The Commit question and todo_scan wait for the window's Git off the FX thread, and never on it. */
+    @Test
+    void awaitAsksTheReaderOnTheFxThreadAndRefusesToWaitOnIt() throws Exception {
+        java.util.concurrent.atomic.AtomicReference<GitService.ChangesBase> asked =
+                new java.util.concurrent.atomic.AtomicReference<>();
+        AdeLeftBehind.Reader reader = (folder, base, done) -> {
+            assertTrue(javafx.application.Platform.isFxApplicationThread(), "the window's Git is asked on FX");
+            asked.set(base);
+            done.accept(new GitChanges.Result(
+                    List.of(GitChanges.untracked("t.py", "@pytest.mark.skip\n", false)), false, ""));
+        };
+        List<AdeLeftBehind.Item> items = AdeLeftBehind.await(reader, Path.of("/w"), GitService.ChangesBase.HEAD);
+        assertEquals("@pytest.mark.skip", items.get(0).marker());
+        assertEquals(GitService.ChangesBase.HEAD, asked.get());
+        assertEquals(
+                List.of(),
+                AdeLeftBehind.await(
+                        (folder, base, done) -> {
+                            throw new IllegalStateException("no Git");
+                        },
+                        Path.of("/w"),
+                        GitService.ChangesBase.HEAD),
+                "a reader that fails: nothing left behind");
+        FxTestSupport.runOnFx(() -> org.junit.jupiter.api.Assertions.assertThrows(
+                IllegalStateException.class,
+                () -> AdeLeftBehind.await(reader, Path.of("/w"), GitService.ChangesBase.HEAD),
+                "waiting on the FX thread would wait forever"));
     }
 
     @Test

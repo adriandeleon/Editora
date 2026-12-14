@@ -2579,21 +2579,6 @@ final class AdeSessions implements AdeWindow.Content, AdeChatOwner.Events {
             }
 
             @Override
-            public void leftBehind(SessionRecord shown, java.util.function.Consumer<List<AdeLeftBehind.Item>> done) {
-                AdeChat chat = chats.get(shown.id());
-                AgentChangeSets changes =
-                        chat == null ? null : chat.agentSession().changes();
-                if (changes == null) {
-                    done.accept(List.of());
-                    return;
-                }
-                com.editora.perf.OffFx.then(AdeLeftBehind.SITE, () -> AdeLeftBehind.scan(changes), answer -> {
-                    List<AdeLeftBehind.Item> items = answer.value();
-                    done.accept(items == null ? List.of() : items);
-                });
-            }
-
-            @Override
             public void showLeftBehind(AdeLeftBehind.Item item) {
                 panes.reviewLine(item.file(), item.line());
             }
@@ -2949,6 +2934,21 @@ final class AdeSessions implements AdeWindow.Content, AdeChatOwner.Events {
     /** What the chats' agents' side-session tools ask of the window (docs/ade-side-sessions.md, S3). */
     AdeSessionTools.Host sessionToolsHost() {
         return new AdeSessionTools.Host() {
+            @Override
+            public @Nullable Path folderOf(String id) {
+                AdeChat chat = chats.get(id);
+                SessionRecord r = record(id).orElse(null);
+                return chat == null || r == null ? null : chat.context(r).folder();
+            }
+
+            @Override
+            public void changes(
+                    Path folder,
+                    com.editora.git.GitService.ChangesBase base,
+                    java.util.function.Consumer<com.editora.git.GitChanges.Result> done) {
+                owner.folderChanges(folder, base, done);
+            }
+
             @Override
             public boolean closed() {
                 return disposed();

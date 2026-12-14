@@ -11,8 +11,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - **Left behind, in the ADE's ship track.** Before Commit, a worktree session's ship track shows an amber **Left
   behind** step when the session's changes added TODO, FIXME or XXX comments or skipped tests (`@Disabled`,
-  `@Ignore`, `it.skip(`, `xit(`, `pytest.skip(`, `t.Skip(`, `#[ignore]` and the like). Only lines the session added
-  count, not the ones the files already had. Each row opens the Diff pane at its change, and **Ask the Agent to Finish
+  `@Ignore`, `it.skip(`, `xit(`, `pytest.skip(`, `t.Skip(`, `#[ignore]` and the like). It reads the branch's
+  changes from Git, committed or not, so it survives a restart, and only lines the branch added count, not the ones
+  the base already had. Each row opens the Diff pane at its change, and **Ask the Agent to Finish
   or Remove These** drafts a prompt with the list for you to send. The **Commit…** question says the same count. It
   only warns: Commit is never stopped. The agent can ask for the same list with `todo_scan`'s new `added_by_session`
   option. The new strings in the ten other languages are machine-made and wait for a native speaker's review.

@@ -1,34 +1,41 @@
 package com.editora.ui;
 
-import java.io.IOException;
-import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
-import java.util.function.Function;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.ExecutionException;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.TimeoutException;
+import java.util.function.Consumer;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
-import com.editora.diff.BoundedDiff;
+import javafx.application.Platform;
+
+import com.editora.git.GitChanges;
+import com.editora.git.GitService;
+import com.editora.session.SessionRecord;
 import com.editora.todo.TodoMatch;
 import com.editora.todo.TodoPattern;
 import com.editora.todo.TodoPatterns;
 import com.editora.todo.TodoScanner;
-import com.github.difflib.patch.AbstractDelta;
 import org.jspecify.annotations.Nullable;
 
 import static com.editora.i18n.Messages.tr;
 
 /**
  * Left behind (T8 of docs/ade-ide-tools.md): the TODO, FIXME and XXX comments and the skipped tests ({@code @Disabled},
- * {@code @Ignore}, {@code it.skip(}, {@code pytest.skip(} and the like) that a session's agent <em>added</em>, so the
- * ship track can say so before Commit. A line counts only when the agent's changes added it: each file is compared with
- * its text before the first kept turn that wrote it ({@link AgentChangeSets#sessionBefore}), so a TODO the file already
- * had is not listed, and neither is one the change only moved or re-indented (its text is among the lines the change
- * took out). It warns only and never stops a commit (D6). Pure, but for {@link #read}.
+ * {@code @Ignore}, {@code it.skip(}, {@code pytest.skip(} and the like) that a session's change <em>added</em>, so the
+ * ship track can say so before Commit. Read from Git, so it survives a restart: a worktree session's change is its
+ * branch against where it left its base, committed and uncommitted (the Diff pane's Branch scope, {@link
+ * AdeSessionHeader#countedFrom}); a project-folder session's is what is uncommitted ({@link #baseOf}). Only the diff's
+ * added lines count, so a TODO the file already had is not listed, and neither is one the change only moved or
+ * re-indented within its file (its text is among the lines the change took out). It warns only and never stops a commit
+ * (D6). Pure, but for {@link #await}.
  */
 final class AdeLeftBehind {
 
@@ -39,9 +46,6 @@ final class AdeLeftBehind {
 
     /** The most rows a scan returns: a session that added more has bigger problems than this list. */
     static final int MAX_ITEMS = 200;
-
-    /** The largest file read for a scan; a larger one is left out (the Diff pane shows its change anyway). */
-    static final long MAX_FILE_BYTES = 4L * 1024 * 1024;
 
     /** The most characters of a line a row keeps. */
     static final int MAX_TEXT = 160;
@@ -108,83 +112,95 @@ final class AdeLeftBehind {
     record Found(String marker, int col) {}
 
     /**
-     * The lines of {@code now} that {@code file}'s change from {@code before} (null: the change created it) added and
-     * that hold a marker ({@link #find}), in order. A line whose stripped text is also among the lines the change took
-     * out was moved or re-indented, not added, and is left out. Pure.
+     * Every line left behind in {@code diff}, a reading of the folder {@code folder} (its paths are relative to it):
+     * each added line that holds a marker ({@link #find}), in path and line order, at most {@link #MAX_ITEMS}. A
+     * marker whose stripped line is also among the lines its file's diff took out was moved or re-indented, not added,
+     * and is left out. A binary file has none. Pure.
      */
-    static List<Item> added(Path file, @Nullable String before, String now) {
-        List<String> old = AdeHunks.lines(before == null ? "" : before);
-        List<String> next = AdeHunks.lines(now);
+    static List<Item> fromDiff(Path folder, GitChanges.Result diff) {
         List<Item> out = new ArrayList<>();
-        List<AbstractDelta<String>> deltas =
-                BoundedDiff.orChangedMiddle(old, next).getDeltas();
-        Map<String, Integer> removed = new HashMap<>();
-        for (AbstractDelta<String> d : deltas) {
-            for (String line : d.getSource().getLines()) {
-                removed.merge(line.strip(), 1, Integer::sum);
-            }
+        if (!diff.ok()) {
+            return out;
         }
-        for (AbstractDelta<String> d : deltas) {
-            int at = d.getTarget().getPosition();
-            List<String> lines = d.getTarget().getLines();
-            for (int i = 0; i < lines.size(); i++) {
-                String raw = lines.get(i);
-                String text = raw.endsWith("\n") ? raw.substring(0, raw.length() - 1) : raw;
+        for (GitChanges.FileDiff file : diff.files()) {
+            if (file.binary() || file.added() == 0) {
+                continue;
+            }
+            Map<String, Integer> removed = new HashMap<>();
+            for (GitChanges.Line line : file.lines()) {
+                if (line.kind() == GitChanges.Kind.REMOVED) {
+                    removed.merge(line.text().strip(), 1, Integer::sum);
+                }
+            }
+            Path path = folder.resolve(file.path()).toAbsolutePath().normalize();
+            for (GitChanges.Line line : file.lines()) {
+                if (line.kind() != GitChanges.Kind.ADDED) {
+                    continue;
+                }
+                String text = line.text();
                 Found found = find(text);
                 if (found == null) {
                     continue;
                 }
-                Integer moved = removed.get(text.strip());
-                if (moved != null) { // the same line went out elsewhere: moved or re-indented, not new
+                String key = text.strip();
+                Integer moved = removed.get(key);
+                if (moved != null) { // the same line went out of this file: moved or re-indented, not new
                     if (moved == 1) {
-                        removed.remove(text.strip());
+                        removed.remove(key);
                     } else {
-                        removed.put(text.strip(), moved - 1);
+                        removed.put(key, moved - 1);
                     }
                     continue;
                 }
-                out.add(new Item(file, at + i + 1, found.col(), found.marker(), cut(text.strip())));
+                out.add(new Item(path, line.newLine(), found.col(), found.marker(), cut(key)));
+                if (out.size() >= MAX_ITEMS) {
+                    return out;
+                }
             }
         }
         return out;
     }
 
     /**
-     * Every line left behind in the files of {@code before} (each file's text before the session's first change to it;
-     * null: the session created it), their texts now read by {@code read} (null: the file is gone). Files in the
-     * order given, at most {@link #MAX_ITEMS} rows. Pure.
+     * What {@code r}'s change is read against: for a worktree session, where its branch left its base (the header's
+     * counts, the ship track); else {@code HEAD}, what is uncommitted in its folder (what its Commit takes). Pure.
      */
-    static List<Item> scan(Map<Path, @Nullable String> before, Function<Path, @Nullable String> read) {
-        List<Item> out = new ArrayList<>();
-        for (Map.Entry<Path, @Nullable String> e : before.entrySet()) {
-            String now = read.apply(e.getKey());
-            if (now == null) {
-                continue;
-            }
-            for (Item item : added(e.getKey(), e.getValue(), now)) {
-                if (out.size() >= MAX_ITEMS) {
-                    return out;
-                }
-                out.add(item);
-            }
+    static GitService.ChangesBase baseOf(SessionRecord r) {
+        GitService.ChangesBase branch = AdeSessionHeader.countedFrom(r);
+        return branch != null ? branch : GitService.ChangesBase.HEAD;
+    }
+
+    /** Reads a folder's changes against a base: the window's own Git ({@code AdeChatOwner.folderChanges}). */
+    @FunctionalInterface
+    interface Reader {
+        /** Called on the FX thread; {@code done} is called back on it. */
+        void changes(Path folder, GitService.ChangesBase base, Consumer<GitChanges.Result> done);
+    }
+
+    /** How long {@link #await} waits for Git before it says nothing was left behind. */
+    static final long WAIT_SECONDS = 30;
+
+    /**
+     * Blocking, off the FX thread: {@code folder}'s changes against {@code base} read through {@code reader} (asked on
+     * the FX thread), then {@link #fromDiff}. None when Git does not answer within {@link #WAIT_SECONDS} or fails: Left
+     * behind only warns. For the Commit question and {@code todo_scan}'s {@code added_by_session}.
+     */
+    static List<Item> await(Reader reader, Path folder, GitService.ChangesBase base) throws InterruptedException {
+        if (Platform.isFxApplicationThread()) {
+            throw new IllegalStateException("AdeLeftBehind.await waits for the FX thread: call it off it");
         }
-        return out;
-    }
-
-    /** {@link #scan} of {@code changes}' files as they are on disk now. Off the FX thread: it reads files. */
-    static List<Item> scan(@Nullable AgentChangeSets changes) {
-        return changes == null ? List.of() : scan(changes.sessionBefore(), AdeLeftBehind::read);
-    }
-
-    /** {@code file}'s text on disk; null when it is gone, unreadable, or larger than {@link #MAX_FILE_BYTES}. */
-    static @Nullable String read(Path file) {
-        try {
-            if (!Files.isRegularFile(file) || Files.size(file) > MAX_FILE_BYTES) {
-                return null;
+        CompletableFuture<GitChanges.Result> read = new CompletableFuture<>();
+        Platform.runLater(() -> {
+            try {
+                reader.changes(folder, base, read::complete);
+            } catch (RuntimeException e) {
+                read.complete(GitChanges.Result.UNAVAILABLE);
             }
-            return Files.readString(file);
-        } catch (IOException | RuntimeException e) {
-            return null; // binary or unreadable: nothing to list
+        });
+        try {
+            return fromDiff(folder, read.get(WAIT_SECONDS, TimeUnit.SECONDS));
+        } catch (ExecutionException | TimeoutException e) {
+            return List.of();
         }
     }
 

@@ -618,14 +618,16 @@ final class AdeDiffPane implements AdePane, TranscriptView {
     }
 
     /**
-     * As {@link #reviewFile}, selecting the hunk of {@code file} that holds {@code line} (1-based, of its text now)
-     * once the changes are read, else the file's row: a Left behind row of the ship track (T8 of
-     * docs/ade-ide-tools.md).
+     * Shows the hunk of {@code file} that holds {@code line} (1-based, of its text now) once the changes are read, else
+     * the file's row: a Left behind row of the ship track (T8 of docs/ade-ide-tools.md). In the Branch scope when the
+     * chat has one, where Left behind reads its lines (committed ones too); else in the agent's changes.
      */
     void reviewLine(Path file, int line) {
         wantedFile = file.toAbsolutePath().normalize();
         wantedLine = line;
-        review(null);
+        boolean branch = offered().stream().anyMatch(s -> s.kind() == Kind.BRANCH);
+        scopes(branch ? Kind.BRANCH : Kind.AGENT, 0);
+        list.requestFocus();
     }
 
     /** The line of {@link #wantedFile} whose hunk the next reading selects; 0 for the file's row. */

@@ -133,12 +133,16 @@ final class AdeSessionHeader extends HBox {
         }
 
         /**
-         * Left behind (T8 of docs/ade-ide-tools.md): the TODO, FIXME and XXX comments and skipped tests {@code shown}'s
-         * agent added, read off the FX thread from its change sets ({@link AdeLeftBehind#scan}); {@code done} on FX.
-         * Asked only when the ship track shows with files changed, never on a timer. None by default.
+         * Left behind (T8 of docs/ade-ide-tools.md): the TODO, FIXME and XXX comments and skipped tests that
+         * {@code branch}, the header's own reading of {@code folder} against the base, added ({@link
+         * AdeLeftBehind#fromDiff}), worked out off the FX thread; {@code done} on FX. Asked only with a reading that
+         * found files changed, while the ship track shows, never on a timer.
          */
-        default void leftBehind(SessionRecord shown, Consumer<List<AdeLeftBehind.Item>> done) {
-            done.accept(List.of());
+        default void leftBehind(Path folder, GitChanges.Result branch, Consumer<List<AdeLeftBehind.Item>> done) {
+            com.editora.perf.OffFx.then(
+                    AdeLeftBehind.SITE,
+                    () -> AdeLeftBehind.fromDiff(folder, branch),
+                    answer -> done.accept(answer.value() == null ? List.of() : answer.value()));
         }
 
         /** A Left behind row was chosen: the Diff pane at {@code item}'s hunk. */
@@ -718,8 +722,8 @@ final class AdeSessionHeader extends HBox {
                     });
                     return;
                 }
-                // Left behind (T8): read with the counts, while the track shows, never on a timer.
-                host.leftBehind(shown, items -> {
+                // Left behind (T8): from the same reading as the counts, while the track shows, never on a timer.
+                host.leftBehind(at, result, items -> {
                     if (asked == generation) { // still the session and the read it was asked for
                         track.leftBehind(items, at);
                         apply();

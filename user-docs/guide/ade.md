@@ -833,8 +833,9 @@ current step stays. A session in the project folder has no track.
 Between **Review** and **Committed**, an amber **Left behind** step shows when
 the session's changes added TODO, FIXME or XXX comments or skipped tests
 (`@Disabled`, `@Ignore`, `it.skip(`, `pytest.skip(`, `t.Skip(` and the like).
-Lines the files already had before the session do not count. Click it for the
-list: a row opens the Diff pane at that change, and **Ask the Agent to Finish
+It reads the branch's changes from Git, committed or not, so it says the same
+after Editora restarts; lines the base branch already had do not count. Click
+it for the list: a row opens the Diff pane's **Branch** view at that change, and **Ask the Agent to Finish
 or Remove These** puts a prompt with the list in the message box for you to
 read and send. It is only a warning: you can still commit, and the
 **Commit…** question says the same count. The step hides
@@ -879,7 +880,8 @@ warning past 72 characters, where Git and the forges cut it. If an IDE window
 has unsaved changes to files in that folder, the question says so: the commit
 takes what is on disk. If the session's changes added TODO, FIXME or XXX
 comments or skipped tests, the question says how many, as the ship track's
-**Left behind** step does. It is only a warning: **Commit** still works.
+**Left behind** step does (in the project folder: the ones in what you are
+committing). It is only a warning: **Commit** still works.
 
 Commit runs the repository's hooks, as a commit in the IDE does. If a
 pre-commit hook fails, nothing is committed and a window shows what the hook
