@@ -404,6 +404,21 @@ public sealed interface TranscriptEvent {
     record PlanAnswered(long id, PlanOutcome outcome) implements TranscriptEvent {}
 
     /**
+     * Plan {@code planId} as the agent wrote it, in Markdown ({@code plan_update}; docs/ade-transcript.md, "Plans an
+     * agent writes"): the whole plan, which replaces the one with the same id. The model keeps it where the plan first
+     * came, as a tool call's updates, and a view shows the plan there, updated in place.
+     */
+    record PlanText(String planId, String markdown) implements TranscriptEvent {
+        @Override
+        public int chars() {
+            return markdown.length();
+        }
+    }
+
+    /** The agent took plan {@code planId} back ({@code plan_removed}): it is no longer the plan to follow. */
+    record PlanRemoved(String planId) implements TranscriptEvent {}
+
+    /**
      * A subagent run was announced, or changed ({@link TranscriptModel#subagent}): {@code run} is its state now. Its
      * first event holds the run's place in the transcript; a view updates the run with the same id in place, and a
      * replay gives the run's latest state there, followed by its steps. A view that does not draw runs leaves this
@@ -475,8 +490,20 @@ public sealed interface TranscriptEvent {
         }
     }
 
-    /** How much of the context window is used: {@code used} of {@code size} tokens. */
-    record ContextUse(long used, long size) implements TranscriptEvent {
+    /**
+     * How much of the context window is used: {@code used} of {@code size} tokens, and the parts it comes to
+     * ({@code parts}, empty when the agent did not say).
+     */
+    record ContextUse(long used, long size, List<AcpJson.ContextPart> parts) implements TranscriptEvent {
+        public ContextUse {
+            parts = List.copyOf(parts);
+        }
+
+        /** A context use that does not break the context down. */
+        public ContextUse(long used, long size) {
+            this(used, size, List.of());
+        }
+
         @Override
         public boolean isState() {
             return true;

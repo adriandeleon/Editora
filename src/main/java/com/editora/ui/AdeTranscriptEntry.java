@@ -429,7 +429,7 @@ abstract sealed class AdeTranscriptEntry {
             java.util.function.IntConsumer rewind = transcript.onRewind();
             // Not tagged with the Rewind command (MENU-15): that command opens a picker of prompts, this row rewinds
             // this one, so the command's chord would promise something else.
-            MenuItem item = new MenuItem(tr("ade.rewind.menu"));
+            MenuItem item = new MenuItem(tr("ade.rewind.menu"), Icons.history()); // as the Session menu's Rewind
             RowReasons.because(
                     item,
                     rewound
@@ -1570,6 +1570,51 @@ abstract sealed class AdeTranscriptEntry {
         @Override
         Node build(AdeTranscript transcript) {
             return transcript.turnCards().planCard(id, "", answered, outcome);
+        }
+    }
+
+    /**
+     * A plan the agent wrote in Markdown ({@link TranscriptEvent.PlanText}): its card, where the plan first came,
+     * rewritten in place each time the agent rewrites it; it says so once the agent takes it back.
+     */
+    static final class PlanText extends AdeTranscriptEntry {
+        final String planId;
+        String text;
+        boolean removed;
+
+        PlanText(String planId, String text) {
+            this.planId = planId;
+            this.text = text;
+        }
+
+        void update(String next) {
+            text = next;
+            if (node instanceof AdePlanCard card) {
+                card.showText(next);
+            }
+        }
+
+        void remove() {
+            removed = true;
+            if (node instanceof AdePlanCard card) {
+                card.removed();
+            }
+        }
+
+        @Override
+        int chars() {
+            return text.length();
+        }
+
+        @Override
+        @Nullable
+        String copyText() {
+            return text.isBlank() ? null : text.strip();
+        }
+
+        @Override
+        Node build(AdeTranscript transcript) {
+            return transcript.turnCards().writtenPlanCard(text, removed);
         }
     }
 

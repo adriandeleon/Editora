@@ -33,7 +33,7 @@ class HostKeyVerificationTest {
 
     /** Starts an SSH server on a free port with a fresh, self-generated host key. */
     private static SshServer startServer(Path hostKey) throws Exception {
-        SshServer sshd = SshServer.setUpDefaultServer();
+        SshServer sshd = EmbeddedSshServers.create();
         sshd.setHost("127.0.0.1");
         sshd.setPort(0); // any free port
         sshd.setKeyPairProvider(new SimpleGeneratorHostKeyProvider(hostKey));
@@ -120,7 +120,7 @@ class HostKeyVerificationTest {
             real.stop(true);
 
             // Now an impostor answers on the same address, holding a different host key.
-            SshServer impostor = SshServer.setUpDefaultServer();
+            SshServer impostor = EmbeddedSshServers.create();
             impostor.setHost("127.0.0.1");
             impostor.setPort(port);
             impostor.setKeyPairProvider(new SimpleGeneratorHostKeyProvider(dir.resolve("impostor-hostkey.ser")));

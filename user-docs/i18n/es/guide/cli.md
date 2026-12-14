@@ -1,7 +1,7 @@
 ---
 title: Línea de comandos
 description: "Opciones de línea de comandos para abrir archivos, proyectos, carpetas de configuración y los modos de enfoque, y para ejecutar archivos .http desde la línea de comandos."
-source: a3e62f68b220
+source: f7ac243d86ef
 ---
 
 Editora acepta unos pocos argumentos de línea de comandos. Con los instaladores
@@ -56,6 +56,7 @@ salida.
 | `--agent` | Abre el Agente de IA en la [disposición de agente](/docs/ai#agent-layout): el chat ocupa la ventana, y los archivos que muestra se abren a su lado. Con una carpeta, como en `editora --agent .`, es la ventana de ese proyecto |
 | `--prompt <text>`, `--prompt=<text>` | Envía `<text>` al Agente de IA cuando la ventana se abre, como en `editora --agent . --prompt "Fix the failing tests"` (implica `--agent`) |
 | `--resume` | Vuelve a abrir el último chat del Agente de IA del proyecto (implica `--agent`); con `--prompt`, el mensaje va a ese chat |
+| `--ade` | Abre el ADE, la ventana de sesiones de agente (alfa), en lugar del IDE; con `--project <dir>`, sobre esa carpeta. Los archivos nombrados con él se siguen abriendo en el IDE. Ajustes → Espacio de trabajo → **Iniciar con** elige la ventana que abre un inicio sin opciones |
 | `--disable-plugins` | Arranca sin cargar ningún complemento (solo para la sesión) |
 | `--single-window[=project]` | Abre una sola ventana, no todo el conjunto guardado (solo para la sesión) |
 | `--no-session` | Abre solo los archivos indicados aquí; no restaura la sesión guardada |
@@ -150,7 +151,10 @@ ventana; Editora tiene que estar en marcha con su servidor MCP activado para que
 las herramientas funcionen. Pasa `--config-dir <path>` o `--dev` para llegar a
 un Editora iniciado con ellas; sin ellas, `EDITORA_DEV=1` hace lo mismo que
 `--dev` y `EDITORA_CONFIG_DIR` nombra la carpeta de configuración, igual que
-para Editora. En Windows, usa `editora-cli mcp`.
+para Editora. `--root <folder>` (una ruta absoluta) hace que las llamadas a
+herramientas que no nombran ningún archivo, como una búsqueda o el estado de Git,
+se refieran a esa carpeta en lugar de a la de la ventana con el foco; los propios
+agentes de Editora lo pasan. En Windows, usa `editora-cli mcp`.
 
 ## Abrir archivos
 
@@ -185,6 +189,7 @@ arranque:
 | `--project <dir>` | Se abre la ventana de ese proyecto, o pasa al frente si ya está abierta; los archivos indicados con ella se abren como pestañas en esa ventana |
 | `--new-file` | El búfer nuevo se abre en una ventana nueva |
 | `--diff-ui LEFT RIGHT` | La comparación se abre en su propia ventana |
+| `--ade` | Se abre la ventana del ADE, o pasa al frente si ya está abierta |
 | Nada que abrir (`editora`, o el icono de la aplicación) | La ventana actual del editor pasa al frente |
 
 Los archivos se abren en una **ventana nueva**, traída al frente, con el modo de
@@ -199,8 +204,8 @@ independientes sobre un mismo archivo pierden cambios: guardar uno deja el otro
 desfasado.
 
 Los archivos que están dentro de la carpeta de un proyecto **abierto en una
-ventana** van a esa ventana, igual que con `code FILE` o `idea FILE`: ejecutar `editora
-src/App.java` desde un terminal en tu proyecto lo abre junto a los
+ventana** van a esa ventana, igual que con `code FILE` o `idea FILE`: ejecutar
+`editora src/App.java` desde un terminal en tu proyecto lo abre junto a los
 demás archivos del proyecto, con su build, sus configuraciones de ejecución y su
 confianza, en lugar de en una ventana sin proyecto.
 

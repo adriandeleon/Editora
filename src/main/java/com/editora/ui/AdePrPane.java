@@ -200,7 +200,7 @@ final class AdePrPane implements AdePane {
                 RowMenus.row(AdePanes.OPEN_SELECTED, Icons.problems(), this::openCheck),
                 RowMenus.row(AdePanes.COPY_SELECTED, "edit.copy", Icons.copy(), this::copyCheck),
                 RowMenus.row(AdePanes.ASK_AGENT, Icons.agent(), this::askAgent),
-                ignoreRow = RowMenus.row(AdePanes.AUTOFIX_IGNORE_CHECK, null, this::ignoreCheck));
+                ignoreRow = RowMenus.row(AdePanes.AUTOFIX_IGNORE_CHECK, Icons.hidden(), this::ignoreCheck));
         checks.getContextMenu().addEventHandler(javafx.stage.WindowEvent.WINDOW_SHOWING, e -> nameIgnoreRow());
         RowMenus.onCopyKey(checks, this::copyCheck);
         checks.setOnKeyPressed(e -> {

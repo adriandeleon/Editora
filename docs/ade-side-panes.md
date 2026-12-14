@@ -1,7 +1,7 @@
 # ADE side panes
 
 Milestone M4 in [ade-plan.md](ade-plan.md). The ADE window's right-hand column holds one side pane at a time, chosen
-from a stripe of eight pane buttons. All eight work:
+from a stripe of nine pane buttons. All nine work:
 
 - **Plan** (PR #2177, with the Tasks pane's lists folded into it since the UI/UX review, W19), which follows the shown
   chat's transcript;
@@ -11,6 +11,9 @@ from a stripe of eight pane buttons. All eight work:
 
 - **PR** (milestone M6), which follows the shown chat's branch and pull request through the Forge layer, with Open
   PR and the PR and checks banner over the transcript (see [The PR pane](#the-pr-pane)).
+- **Preview**, the session's browser tab ([ade-browser.md](ade-browser.md)).
+- **History**, every prompt and artifact of the shown session or of all sessions, which takes the transcript to a
+  prompt ([ade-history.md](ade-history.md)).
 
 The visual design is in [ade-ui-design.md](ade-ui-design.md) (Layout, Keyboard).
 
@@ -97,7 +100,7 @@ on top.
 | Finding | What changed | Where |
 | --- | --- | --- |
 | W19 | Tasks is no pane of its own: its lists are the Plan pane's **Earlier task lists**, folded under the current list (the lists of the turns before the current one). `tool.adeTasks` stays, with no key, and shows the Plan pane; a saved `"pane": "tasks"` opens on Plan (`AdeWindowState.OLD_TASKS_PANE`). The Plan pane forwards its events to `AdeTasksPane`, so one transcript view serves both (viewCount 1). | `AdePlanPane`, `AdeTasksPane`, `AdeWindowState`, `AdeController` |
-| W20 | Stripe and keys in one order: Diff 1, Plan 2, Terminal 3, Files 4, Run 5, Problems 6, PR 7, Preview 8, in all nine keymaps. | `AdeWindowState.PANES`, keymaps |
+| W20 | Stripe and keys in one order: Diff 1, Plan 2, Terminal 3, Files 4, Run 5, Problems 6, PR 7, Preview 8, in all nine keymaps (History 9 came later, [ade-history.md](ade-history.md)). | `AdeWindowState.PANES`, keymaps |
 | W21 | A hide button (×) on the column's title row, named with the pane's key. A pane's key focuses the pane when it shows but the focus is elsewhere, and hides it only from inside it. The stripe button of the pane shown hides the column. | `AdePanes`, `AdeController.togglePane`/`hidePane` |
 | W22 | The Diff pane names an agent file by its path in the folder (`AdeReviewed.key`), as the Branch scope does; the label cuts at the front and its tooltip is the whole path. | `AdeDiffPane` |
 | W23 | K and U on a file row act on every hunk of the file (`AdeHunks.applyAll`/`revertAll`, last hunk first); the file row has Keep and Undo; each button's tooltip names its key; **Diff: Keep All** (`ade.diff.keepAll`) in the row menu. | `AdeDiffPane`, `AdeHunks` |
@@ -752,10 +755,27 @@ It shows under Running with the source *started from the ADE* (`Source.ADE`, an 
 configuration): **Log** opens the log file in the IDE, and **Stop** ends it and its descendants without asking (the user
 started it here), forcibly after the registry's grace period.
 
-A configuration the ADE does not start says why on its row, and its button is **Open in IDE** (the IDE window's Run on
-the folder): Java and Spring Boot (the language server resolves the class path and main class), the JVM script
-languages and compiled languages (C, C++, Go, Rust, Dart: they build first), one on a deployment, one run in a
-terminal, one with a before-launch step, and one that names nothing to run.
+A configuration of a kind the ADE does not start itself (`AdeConfigRuns.ideOnly`: Java and Spring Boot, which the
+language server resolves; the JVM script and compiled languages, which build first; one on a deployment, run in a
+terminal, or with a before-launch step) still has **Start**: it starts in the Run console of the IDE window on the
+folder (`AdePaneServices.startInIde`, `RunCoordinator.runConfig`, as that window's own Run does, with the configuration
+rebased into a worktree), without bringing the window to the front. With no IDE window on the folder, one opens there
+first (`WindowManager.inIdeOn`). The row says which ("starts in the IDE window on this folder" or "starts in an IDE
+window, which opens"), with why; its menu adds **Show in IDE**. A Start while that console already runs something is
+refused with why (`ade.configs.ideBusy`): the IDE's Run would refuse it too. The program shows under Running *from the
+IDE* once it runs (`ideRuns`). Run App and the keyboard's Start with none chosen take an IDE kind only when an IDE
+window is already on the folder, never opening one. A configuration that names nothing to run offers only **Show in
+IDE**.
+
+**The agent is told** (`AdeRunNotes`). Each Start that went through is an entry of its folder: its name, kind, where it
+runs (with no IDE window and its log file; the IDE window's Run console; a Terminal tab) and its state, read when a
+prompt is sent: *starting* (the before-launch step or build runs, or, 3 s after the start, the save before it), *running*
+with its pid (a Terminal tab's has none), or *stopped*, with its exit code when known. A chat's next prompt in that
+folder, typed or a side session's notes, carries a line for each entry whose state changed since that chat was last
+told, under a heading, in front of the prompt as a rewind's note is, and shown under it. So the agent knows the app
+runs (and not to start a second copy or stop it unasked), where its output is, and when it stopped. Each chat is told
+on its own; at most 32 entries are kept per window, the oldest ended ones dropped first. The Run pane's note after a
+Start says the agent hears it with the next prompt.
 
 #### Last test run
 

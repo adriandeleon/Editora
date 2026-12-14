@@ -80,6 +80,9 @@ public final class AcpJson {
      * {@code initialize}, and with {@code subagents} the opt-in to ACP's subagent (child) sessions
      * ({@code clientCapabilities.subagents: {}}): the agent may then announce children with {@code subagent_update}
      * and send their updates and permission requests under their own ids (docs/ade-side-sessions.md, part A).
+     * {@code clientCapabilities.plan: {}} says Editora shows {@code plan_update} and {@code plan_removed}
+     * (unstable in v1, docs/ade-acp-v2.md): an agent such as codex-acp then sends a plan it writes as a plan, not
+     * as its reply.
      */
     public static ObjectNode initializeParams(ObjectMapper m, boolean subagents) {
         ObjectNode fs = m.createObjectNode();
@@ -90,6 +93,7 @@ public final class AcpJson {
         if (subagents) {
             caps.putObject("subagents");
         }
+        caps.putObject("plan");
         ObjectNode p = m.createObjectNode();
         p.put("protocolVersion", PROTOCOL_VERSION);
         p.set("clientCapabilities", caps);
@@ -353,6 +357,13 @@ public final class AcpJson {
         /** The agent published/updated its plan — {@code text} is the flattened entries, {@code planEntries}
          *  the structured form (status per entry). */
         PLAN,
+        /**
+         * The agent wrote or rewrote plan {@code planId} as Markdown ({@code plan_update} with a {@code markdown} or
+         * {@code file} plan, unstable in v1): {@code text} is the whole plan, which replaces the one before.
+         */
+        PLAN_TEXT,
+        /** The agent took plan {@code planId} back ({@code plan_removed}, unstable in v1). */
+        PLAN_REMOVED,
         /** The session's mode changed ({@code current_mode_update}) — {@code text} is the new mode id. */
         MODE_CHANGED,
         /**
@@ -371,23 +382,58 @@ public final class AcpJson {
 
     /**
      * A {@code usage_update}: the tokens the session's context holds ({@code used}) out of its window ({@code size},
-     * 0 when unknown), and what the session has cost so far ({@code costAmount}, null when the agent does not know).
+     * 0 when unknown), what the session has cost so far ({@code costAmount}, null when the agent does not know), and
+     * the parts the context comes to ({@code parts}, empty when the agent does not say; Editora's own extension,
+     * {@code _meta.editora.context}).
      */
-    public record Usage(long used, long size, @Nullable Double costAmount, String currency) {}
+    public record Usage(long used, long size, @Nullable Double costAmount, String currency, List<ContextPart> parts) {
+        public Usage {
+            parts = List.copyOf(parts);
+        }
+
+        /** A usage update that does not break the context down. */
+        public Usage(long used, long size, @Nullable Double costAmount, String currency) {
+            this(used, size, costAmount, currency, List.of());
+        }
+    }
+
+    /**
+     * One part of a session's context: its {@code id} ({@code system_prompt}, {@code system_tools}, {@code messages},
+     * {@code free_space}, …), the agent's own {@code name} for it, its {@code tokens}, and its {@code kind}:
+     * {@link #USED}, {@link #DEFERRED} (loaded only when asked for: it takes no room), {@link #BUFFER} (kept free for
+     * compaction) or {@link #FREE}.
+     */
+    public record ContextPart(String id, String name, long tokens, String kind) {
+        public static final String USED = "used";
+        public static final String DEFERRED = "deferred";
+        public static final String BUFFER = "buffer";
+        public static final String FREE = "free";
+    }
 
     /** Reads a {@code usage_update} update object. */
     public static Usage parseUsage(JsonNode update) {
         JsonNode cost = update.path("cost");
         Double amount = cost.path("amount").isNumber() ? cost.path("amount").asDouble() : null;
+        List<ContextPart> parts = new ArrayList<>();
+        for (JsonNode p : update.path("_meta").path("editora").path("context")) {
+            String id = p.path("id").asText("");
+            long tokens = p.path("tokens").asLong(0);
+            if (!id.isBlank() && tokens > 0) {
+                parts.add(new ContextPart(
+                        id, p.path("name").asText(id), tokens, p.path("kind").asText(ContextPart.USED)));
+            }
+        }
         return new Usage(
                 update.path("used").asLong(0),
                 update.path("size").asLong(0),
                 amount,
-                cost.path("currency").asText("USD"));
+                cost.path("currency").asText("USD"),
+                parts);
     }
 
     /** One parsed {@code session/update} notification. {@code planEntries} is non-empty only for
-     *  {@link UpdateKind#PLAN}; {@code sessionId} is null when the agent's notification named none. */
+     *  {@link UpdateKind#PLAN}; {@code sessionId} is null when the agent's notification named none; {@code planId}
+     *  names the plan of a {@code plan_update} or {@code plan_removed}, null for any other. */
     public record Update(
             @Nullable String sessionId,
             UpdateKind kind,
@@ -397,7 +443,22 @@ public final class AcpJson {
             @Nullable SubagentPatch subagent,
             @Nullable String childSession,
             @Nullable String messageId,
-            boolean duringTurn) {
+            boolean duringTurn,
+            @Nullable String planId) {
+
+        /** An update of no plan: {@code planId} is null. */
+        public Update(
+                @Nullable String sessionId,
+                UpdateKind kind,
+                String text,
+                List<PlanEntry> planEntries,
+                @Nullable ToolCall toolCall,
+                @Nullable SubagentPatch subagent,
+                @Nullable String childSession,
+                @Nullable String messageId,
+                boolean duringTurn) {
+            this(sessionId, kind, text, planEntries, toolCall, subagent, childSession, messageId, duringTurn, null);
+        }
 
         /**
          * An update with no message id: {@code messageId} is the uuid Editora gave a replayed prompt
@@ -735,6 +796,23 @@ public final class AcpJson {
                         : new Update(sessionId, UpdateKind.SUBAGENT, patch.sessionId(), List.of(), null, patch, null);
             }
             case "plan" -> new Update(sessionId, UpdateKind.PLAN, planText(update), parsePlanEntries(update));
+            case "plan_update" -> planUpdate(sessionId, update.path("plan"));
+            case "plan_removed" -> {
+                String planId = textOf(update, "planId");
+                yield planId == null
+                        ? new Update(sessionId, UpdateKind.OTHER, "", List.of())
+                        : new Update(
+                                sessionId,
+                                UpdateKind.PLAN_REMOVED,
+                                "",
+                                List.of(),
+                                null,
+                                null,
+                                null,
+                                null,
+                                false,
+                                planId);
+            }
             case "current_mode_update" ->
                 new Update(sessionId, UpdateKind.MODE_CHANGED, textOrEmpty(update, "currentModeId"), List.of());
             default -> new Update(sessionId, UpdateKind.OTHER, "", List.of());
@@ -1006,6 +1084,56 @@ public final class AcpJson {
             name = slash >= 0 ? uri.substring(slash + 1) : uri;
         }
         return TranscriptImage.ofBase64(name, java.util.Objects.requireNonNull(mime), textOf(image, "data"));
+    }
+
+    /** Most characters of a Markdown plan kept: past them, the rest is cut and the plan says so. */
+    public static final int MAX_PLAN_TEXT = 100_000;
+
+    /**
+     * A {@code plan_update}'s {@code plan} (unstable in v1): {@code items} is a task list, as a {@code plan} update's;
+     * {@code markdown} is the plan as Markdown; {@code file} names the file that holds it, which shows as a link to it.
+     * One with no {@code planId}, or of a type not known, is {@link UpdateKind#OTHER}. Pure.
+     */
+    static Update planUpdate(@Nullable String sessionId, JsonNode plan) {
+        String planId = textOf(plan, "planId");
+        if (planId == null) {
+            return new Update(sessionId, UpdateKind.OTHER, "", List.of());
+        }
+        return switch (plan.path("type").asText("")) {
+            case "items" ->
+                new Update(
+                        sessionId,
+                        UpdateKind.PLAN,
+                        planText(plan),
+                        parsePlanEntries(plan),
+                        null,
+                        null,
+                        null,
+                        null,
+                        false,
+                        planId);
+            case "markdown" -> planText(sessionId, planId, textOrEmpty(plan, "content"));
+            case "file" -> {
+                String uri = textOf(plan, "uri");
+                yield uri == null || uri.isBlank()
+                        ? new Update(sessionId, UpdateKind.OTHER, "", List.of())
+                        : planText(sessionId, planId, "[" + fileName(uri) + "](" + uri + ")");
+            }
+            default -> new Update(sessionId, UpdateKind.OTHER, "", List.of());
+        };
+    }
+
+    private static Update planText(@Nullable String sessionId, String planId, String markdown) {
+        String kept = markdown.length() <= MAX_PLAN_TEXT ? markdown : markdown.substring(0, MAX_PLAN_TEXT) + "\n\n…";
+        return new Update(sessionId, UpdateKind.PLAN_TEXT, kept, List.of(), null, null, null, null, false, planId);
+    }
+
+    /** The last part of {@code uri}'s path, or the whole of it when it has none. Pure. */
+    private static String fileName(String uri) {
+        String path = uri.endsWith("/") ? uri.substring(0, uri.length() - 1) : uri;
+        int slash = path.lastIndexOf('/');
+        String name = slash >= 0 ? path.substring(slash + 1) : path;
+        return name.isEmpty() ? uri : name.replace("]", "\\]");
     }
 
     private static String planText(JsonNode update) {

@@ -37,6 +37,7 @@ import com.editora.command.CommandRegistry;
 import com.editora.command.KeymapManager;
 import com.editora.config.Settings;
 import com.editora.config.SharedConfig;
+import com.editora.session.ChatHistory;
 import com.editora.session.SessionCatalog;
 import com.editora.session.SessionCatalogs;
 import com.editora.session.SessionExtras;
@@ -109,6 +110,9 @@ final class AdeSessions implements AdeWindow.Content, AdeChatOwner.Events {
     static final String ADD_AS_PROJECT = "ade.addAsProject";
     /** Opens or closes the split view: two chats side by side (docs/ade-sessions.md); Ctrl+Alt+\ by default. */
     static final String TOGGLE_SPLIT = "ade.toggleSplit";
+
+    /** Opens the focused side's context popover: how full the context is and what fills it ({@link AdeContextPopover}). */
+    static final String CONTEXT_USAGE = "ade.contextUsage";
     /** Rewind to here, for the prompt picked (docs/ade-transcript.md); no default chord. */
     static final String REWIND = "ade.rewind";
 
@@ -120,6 +124,14 @@ final class AdeSessions implements AdeWindow.Content, AdeChatOwner.Events {
 
     /** Find in the shown transcript, the IDE's find bar (ADE review 2026-12-10, U16). */
     static final String FIND_IN_TRANSCRIPT = "ade.transcript.find";
+
+    /**
+     * Previous Prompt and Next Prompt (docs/ade-history.md, "Going to a prompt"): the transcript shown, a closed
+     * session's included, scrolls to the prompt card before or after where it is, as Ctrl+Shift+↑ and ↓ do in it.
+     */
+    static final String PREVIOUS_PROMPT = "ade.transcript.previousPrompt";
+
+    static final String NEXT_PROMPT = "ade.transcript.nextPrompt";
     /**
      * The shown transcript's next view, Normal → Every step → Summary (docs/ade-transcript.md, "How much shows"), for
      * the palette; the Session menu's View rows pick one.
@@ -438,6 +450,7 @@ final class AdeSessions implements AdeWindow.Content, AdeChatOwner.Events {
         panes.setPlanComments(chatActions::commentOnPlan);
         panes.setAskAgent(this::draftFromPane); // the panes' Ask the Agent (ADE UI/UX review 2026-12-11, W24)
         panes.setAttachToPrompt(this::attachFromPane); // the Terminal pane's Attach Selection to Prompt (G12)
+        panes.setHistoryHost(historyHost()); // the History pane's prompts and artifacts (docs/ade-history.md)
         this.uninstallTerminalReads = com.editora.mcp.McpTerminals.install(new AdeTerminalReads(
                 id -> record(id).map(AdeSessions::workFolder).orElse(null), panes::terminalTabs, System.getenv()));
         this.headerActions = new AdeHeaderActions(
@@ -462,6 +475,7 @@ final class AdeSessions implements AdeWindow.Content, AdeChatOwner.Events {
                 lifecycleHost());
         this.sideSessions = new AdeSideSessions(sideSessionsHost());
         lifecycle.sideSessions(sideSessions);
+        lifecycle.runNotes(paneServices.runNotes); // the Run pane's starts reach the agents (docs/ade-side-panes.md)
         this.proposals = new AdeProposals(proposalsHost());
         this.sessionTools = new AdeSessionTools(sessionToolsHost());
         this.export = new AdeTranscriptExport(exportHost());
@@ -829,6 +843,8 @@ final class AdeSessions implements AdeWindow.Content, AdeChatOwner.Events {
         registry.register(Command.of(SHOW_ARCHIVED, list::toggleArchived));
         registry.register(Command.of(SEARCH_SESSIONS, logs::searchSessions));
         registry.register(Command.of(FIND_IN_TRANSCRIPT, this::findInShown));
+        registry.register(Command.of(PREVIOUS_PROMPT, () -> stepPrompt(false)));
+        registry.register(Command.of(NEXT_PROMPT, () -> stepPrompt(true)));
         registry.register(Command.of(TRANSCRIPT_VIEW, this::nextTranscriptView));
         registry.register(Command.toggle(
                 VIEW_NORMAL, () -> shownView().equals(SessionExtras.NORMAL), () -> setShownView(SessionExtras.NORMAL)));
@@ -862,6 +878,11 @@ final class AdeSessions implements AdeWindow.Content, AdeChatOwner.Events {
         registry.register(Command.of(SEND_DURING_TURN, chatActions::sendDuringTurnShown));
         registry.register(Command.of(SEND, () -> sides.focused.composer.submit())); // the focused side's composer
         registry.register(Command.of(TOGGLE_SPLIT, this::toggleSplit));
+        registry.register(Command.of(CONTEXT_USAGE, () -> {
+            if (!sides.focused.composer.toggleContext()) {
+                echo.say(tr("ade.context.none"));
+            }
+        }));
         registry.register(Command.of(ALLOW, () -> answer("allow_once")));
         registry.register(Command.of(ALLOW_ALWAYS, () -> answer("allow_always")));
         registry.register(Command.of(REJECT, () -> answer("reject_once")));
@@ -1213,6 +1234,96 @@ final class AdeSessions implements AdeWindow.Content, AdeChatOwner.Events {
         view.openFind();
     }
 
+    /** {@code ade.transcript.previousPrompt} and {@code …nextPrompt}: the prompt card before or after. */
+    private void stepPrompt(boolean down) {
+        AdeTranscript view = shownTranscript();
+        if (view == null) {
+            echo.say(tr("ade.session.noneOpen"));
+        } else if (!view.stepPrompt(down)) {
+            echo.say(tr(down ? "ade.history.noNextPrompt" : "ade.history.noPreviousPrompt"));
+        }
+    }
+
+    /**
+     * Shows {@code record} with its transcript at {@code prompt}'s card (the History pane, docs/ade-history.md): a
+     * session already shown on either side only scrolls there; another is shown first, its log read when it is closed.
+     * A prompt the transcript no longer shows (a long chat's start) is found by its words instead.
+     */
+    void showPrompt(SessionRecord record, ChatHistory.Prompt prompt, int fromEnd) {
+        AdeChatSide side = record.id().equals(sides.parked.shownId) ? sides.parked : sides.focused;
+        if (!record.id().equals(side.shownId)) {
+            if (record(record.id()).isEmpty()) {
+                echo.say(tr("ade.history.gone"));
+                return; // deleted since it was read
+            }
+            show(record);
+            list.select(record.id());
+            side = sides.focused;
+        }
+        Consumer<AdeTranscript> go = view -> {
+            if (!view.jumpToPrompt(prompt.text(), prompt.at(), fromEnd)) {
+                view.find(AdeHistoryPane.findPhrase(prompt.text()));
+            }
+        };
+        Node shown = side.center.getCenter();
+        if (shown instanceof AdePastChat past) {
+            past.whenShown(go);
+        } else if (side.view != null && shown == side.view) {
+            go.accept(side.view);
+        }
+    }
+
+    /** What the History pane reads and does (docs/ade-history.md). */
+    private AdeHistoryPane.Host historyHost() {
+        return new AdeHistoryPane.Host() {
+            @Override
+            public List<SessionRecord> records() {
+                return records.all();
+            }
+
+            @Override
+            public String titleOf(SessionRecord record) {
+                return AdeSessions.titleOf(record);
+            }
+
+            @Override
+            public @Nullable Path logOf(String id) {
+                return logs.fileOf(id);
+            }
+
+            @Override
+            public void flushThen(Runnable then) {
+                logs.flushAll();
+                afterWrites(() -> Platform.runLater(then));
+            }
+
+            @Override
+            public void showPrompt(SessionRecord record, ChatHistory.Prompt prompt, int fromEnd) {
+                AdeSessions.this.showPrompt(record, prompt, fromEnd);
+            }
+
+            @Override
+            public void draft(String text) {
+                draftFromPane(text);
+            }
+
+            @Override
+            public void openFile(Path file) {
+                windows.openInIde(file, 0);
+            }
+
+            @Override
+            public void openUrl(String url) {
+                openLink(url);
+            }
+
+            @Override
+            public @Nullable Window window() {
+                return window;
+            }
+        };
+    }
+
     /** Finds {@code query} in {@code shown}: a chat's transcript, or a closed chat's once its log is read. */
     private void findIn(@Nullable Node shown, String query) {
         if (shown instanceof AdePastChat past) {
@@ -1272,8 +1383,9 @@ final class AdeSessions implements AdeWindow.Content, AdeChatOwner.Events {
     static final String WORKTREES_MENU = "ade.menu.worktrees";
 
     /**
-     * The Session menu's Go To submenu: the previous, next and next waiting session, and the composer. Made so the
-     * menu keeps 20 rows with Mark Done, Open Beside and Worktrees (G11, G15).
+     * The Session menu's Go To submenu: the previous, next and next waiting session, the composer, and the previous and
+     * next prompt in the transcript. Made so the menu keeps 20 rows with Mark Done, Open Beside and Worktrees (G11,
+     * G15).
      */
     static final String GO_TO_MENU = "ade.menu.goTo";
 
@@ -1294,6 +1406,9 @@ final class AdeSessions implements AdeWindow.Content, AdeChatOwner.Events {
         cards.addAll(List.of(VIEW_NORMAL, VIEW_EVERY_STEP, VIEW_SUMMARY));
         cards.add(null);
         cards.addAll(List.of(EXPORT_TRANSCRIPT, COPY_TRANSCRIPT_MARKDOWN));
+        List<@Nullable String> goTo = new ArrayList<>(List.of(PREVIOUS_CHAT, NEXT_CHAT, NEXT_WAITING, FOCUS_CHAT));
+        goTo.add(null); // Previous and Next Prompt walk the shown transcript (docs/ade-history.md); here, not in Plan
+        goTo.addAll(List.of(PREVIOUS_PROMPT, NEXT_PROMPT)); // and Turn, so that submenu keeps 14 rows
         return List.of(
                 new AdeChrome.MenuDef(BRANCH_MENU, branch),
                 new AdeChrome.MenuDef(
@@ -1308,14 +1423,14 @@ final class AdeSessions implements AdeWindow.Content, AdeChatOwner.Events {
                 new AdeChrome.MenuDef(CARDS_MENU, cards),
                 new AdeChrome.MenuDef(AGENT_MENU, agentRows()),
                 new AdeChrome.MenuDef(WORKTREES_MENU, new ArrayList<>(List.of(CLEANUP_WORKTREES))),
-                new AdeChrome.MenuDef(
-                        GO_TO_MENU, new ArrayList<>(List.of(PREVIOUS_CHAT, NEXT_CHAT, NEXT_WAITING, FOCUS_CHAT))));
+                new AdeChrome.MenuDef(GO_TO_MENU, goTo));
     }
 
     private static List<@Nullable String> agentRows() {
         List<@Nullable String> rows = new ArrayList<>(List.of(SELECT_MODE, CYCLE_MODE));
         rows.add(null);
         rows.add(SELECT_MODEL);
+        rows.add(CONTEXT_USAGE);
         rows.add(null);
         rows.addAll(List.of(AdeMcpServers.COMMAND, AdeSessionFolders.ADD, AdeSessionFolders.REMOVE)); // G17, G16
         return rows;
@@ -2003,8 +2118,16 @@ final class AdeSessions implements AdeWindow.Content, AdeChatOwner.Events {
             }
 
             @Override
-            public void moreOptions(AdeNewSessionDialog.Places offered, AcpAgentRegistry.AgentDef agent, String draft) {
-                askInDialog(new AdeNewSessionDialog.Places(offered.choices(), offered.chosen(), true), agent, draft);
+            public boolean moreOptions(
+                    AdeNewSessionDialog.Places offered,
+                    AcpAgentRegistry.AgentDef agent,
+                    String draft,
+                    List<AgentMention> attachments) {
+                return askInDialog(
+                        new AdeNewSessionDialog.Places(offered.choices(), offered.chosen(), true),
+                        agent,
+                        draft,
+                        attachments);
             }
 
             @Override
@@ -2242,23 +2365,27 @@ final class AdeSessions implements AdeWindow.Content, AdeChatOwner.Events {
             records.retryIfFailed();
             return;
         }
-        askInDialog(places(null, true), null, "");
+        askInDialog(places(null, true), null, "", List.of());
     }
 
     /**
      * The New session dialog on {@code places}, with {@code agent} (null: the settings' agent) and First prompt holding
      * {@code draft}; its Start starts the session ({@link #start}). The test seam answers in its place.
      */
-    private void askInDialog(
-            AdeNewSessionDialog.Places places, AcpAgentRegistry.@Nullable AgentDef agent, String draft) {
+    private boolean askInDialog(
+            AdeNewSessionDialog.Places places,
+            AcpAgentRegistry.@Nullable AgentDef agent,
+            String draft,
+            List<AgentMention> attachments) {
         if (!records.isOpen()) {
             echo.say(tr("ade.catalog.opening"));
-            return;
+            return false;
         }
         lastPlaces = places;
         Function<List<Path>, Optional<AdeNewSessionDialog.Request>> asked = askNewSession;
+        // The test seam answers as the dialog's Start would: with what the dialog was given attached.
         Optional<AdeNewSessionDialog.Request> request = asked != null
-                ? asked.apply(places.folders())
+                ? asked.apply(places.folders()).map(r -> r.withAttachments(attachments))
                 : AdeNewSessionDialog.ask(
                         window,
                         places,
@@ -2270,8 +2397,10 @@ final class AdeSessions implements AdeWindow.Content, AdeChatOwner.Events {
                         a -> AdeAgentChoices.offer(shared.getSettings(), a),
                         firstRun,
                         null,
-                        draft);
+                        draft,
+                        attachments);
         request.ifPresent(this::start);
+        return request.isPresent();
     }
 
     /** Starts the chat {@code request} asks for ({@link AdeChatLifecycle#start}). */
@@ -3807,6 +3936,11 @@ final class AdeSessions implements AdeWindow.Content, AdeChatOwner.Events {
         return sessionTools.forChat(chatId);
     }
 
+    @Override
+    public @Nullable String worktreeFolder(String chatId) {
+        return record(chatId).map(SessionRecord::worktreeFolder).orElse(null);
+    }
+
     /** Chat {@code chatId}'s extra folders, as its record keeps them (G16). */
     @Override
     public List<String> extraFolders(String chatId) {
@@ -4274,6 +4408,11 @@ final class AdeSessions implements AdeWindow.Content, AdeChatOwner.Events {
     @Nullable
     AdeChat chat(String id) {
         return chats.get(id);
+    }
+
+    /** What the agents are told of the configurations the Run pane started (tests). */
+    AdeRunNotes runNotes() {
+        return paneServices.runNotes;
     }
 
     /** The chats' Auto-fix switches (tests). */

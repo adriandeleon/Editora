@@ -168,7 +168,7 @@ Emacs) move the focus between the sidebar, the transcript and the side pane.
 
 ### Density, reading width and zoom
 
-**Settings → AI → ADE** has two choices for how the window reads:
+**Settings → AI Agent → ADE sessions** has two choices for how the window reads:
 
 - **Density**: **Comfortable** (the default) or **Compact**, which tightens the
   sidebar's rows, the transcript, the headers, the composer and the side pane's
@@ -194,6 +194,10 @@ in.
 
 With no session open, the middle column asks **What should the agent do?**
 Type the task in its box and press **Enter** (**Shift+Enter** adds a line).
+Paste a screenshot or drop files on the box to send them with the first
+prompt, as in a session's box; a picture alone is enough to start.
+**More options…** takes them into the New session dialog, under **First
+prompt**, where × takes one off.
 The chips under the box say where and with what it runs; click one to change
 it:
 
@@ -521,13 +525,13 @@ other.
   pane follows the focused side's session.
 - A session shows on one side only: choosing the session the other side shows moves
   the focus there instead.
-- Drag a chat's row from the sidebar onto a side to show it there; the side
+- Drag a session's row from the sidebar onto a side to show it there; the side
   under the pointer is outlined while you drag. With the split closed, drop it
   on the left or right half of the middle column: the split opens with the
-  chat on that half. `Esc` cancels a drag. Dragging never reorders the list or
-  moves a chat to another project.
+  session on that half. `Esc` cancels a drag. Dragging never reorders the list or
+  moves a session to another project.
 - **Session: Open Beside** (on a row's menu too) does the same from the
-  keyboard: it shows the selected chat on the other side, opening the split
+  keyboard: it shows the selected session on the other side, opening the split
   when it is closed.
 - `Alt+PgDn` and `Alt+PgUp` (`C-x o` and `C-x O` in Emacs) visit both sides.
 - **Session: Toggle Split View** again closes the side that is not focused.
@@ -627,7 +631,7 @@ press Left and Right, to fold and unfold them. **Hide Side Sessions** and
 the family's most urgent state. A side session that waits on you always
 shows in **Needs you**, as "Parent › Side session", even when its parent is
 folded. A side session whose parent is archived is listed on its own, with
-"from <parent>" on its second line.
+"from \<parent\>" on its second line.
 
 **Where it started.** When a side session starts, by you or by the agent,
 its parent's transcript gets a card at that point: the side session's
@@ -935,7 +939,7 @@ files, Editora says why and changes nothing: merge the base into the branch
 first (or ask the agent to), or commit those changes there.
 
 After a merge, the header says **Merged into** the base, and the status bar
-offers **Archive and Remove Worktree**.
+offers **Archive and remove worktree…**.
 
 ### Handing off
 
@@ -1014,10 +1018,11 @@ As in the IDE's agent panel:
   **Finding files in** the folder. A session with no folder has nothing to
   mention: the list says so, and you attach files instead.
 - Choose **+ → Attach files…** or **+ → Attach image…**, paste files or a
-  picture, or drop files on the field to attach them.
-  Each shows as a chip in the card, over the field; × or Backspace in an empty field takes it
-  off. The prompt in the transcript says what went with it, and shows an
-  attached picture as a thumbnail.
+  picture (a screenshot), or drop files or a picture from a web browser on the
+  field to attach them. A picture shows as a thumbnail over the field (click it
+  to see it whole), any other file as a chip; × or Backspace in an empty field
+  takes the last one off. The prompt in the transcript says what went with it,
+  and shows an attached picture as a thumbnail.
 - Type `/` for Editora's own commands first: `/new` (a new session), `/side`
   (a side session from this one), `/model`, `/mode`, `/review` and `/undo`
   (the last turn's changes), `/rewind` (to an earlier prompt) and `/copy` (the
@@ -1048,7 +1053,7 @@ First Queued Prompt During the Turn** in the command palette does the same for
 the first queued prompt.
 
 To make Enter do this for every prompt you send while a turn runs, set
-**Settings → AI → ADE → While a turn runs, Enter** to **Sends it during the
+**Settings → AI Agent → ADE sessions → While a turn runs, Enter** to **Sends it during the
 turn** (the default is **Queues the prompt**). Other agents have no way to take
 a prompt during a turn: their queued prompts have no **Send during turn**,
 **Send now**'s tooltip says why, and Enter always queues.
@@ -1068,6 +1073,14 @@ back in the field and starts the agent again, and Enter sends it.
 Beside the round button, a small ring fills as the session uses the agent's
 context window, amber from 80 % and red from 95 %; its tooltip has the share,
 the tokens and what the session cost, when the agent says.
+
+Click the ring, or run **Session: Show Context Usage** (Session → Agent), to
+see what fills the window. With Claude Code you get a bar and a row per part,
+as its `/context` command lists them: the system prompt, system tools, MCP
+tools, memory files, skills, the messages, the buffer kept free for compacting
+and the free space, each with its tokens and its share. A new session shows
+them before your first prompt, and they are read again after each turn. Other
+agents report only the total. Press Esc or click elsewhere to close it.
 
 ### Claude usage limits
 
@@ -1395,8 +1408,8 @@ same way.
 ## Side panes
 
 The rail at the window's right edge has a button per pane, in the order of
-their keys: Diff, Plan, Terminal, Files, Run, Problems, PR and Preview
-(`Ctrl+Alt+1` … `8`). Point at a button to see its pane's name and key. Press
+their keys: Diff, Plan, Terminal, Files, Run, Problems, PR, Preview and
+History (`Ctrl+Alt+1` … `9`). Point at a button to see its pane's name and key. Press
 one to show that pane and move into it; press the
 button of the pane shown to hide the column and go back to the transcript. The
 **×** in the pane's title row hides it too. A pane's key moves into it when it
@@ -1429,7 +1442,7 @@ first). Widen the window and it sits beside the transcript again.
 
 A pane with nothing in it yet offers what to do next: the Run pane, before any
 run, has **Run Tests** and, when the project has a run configuration the ADE
-can start, **Run App**; the PR pane offers **Open PR…** once the session's
+can start (or an IDE window on the folder can), **Run App**; the PR pane offers **Open PR…** once the session's
 branch has commits; Preview puts the keys in its address field and offers the
 address of an app that runs from the folder.
 
@@ -1508,7 +1521,7 @@ file row, **Keep** and **Undo** (and `K` and `U`) act on every hunk of that
 file. **Keep All** in the row menu (**Diff: Keep All**) keeps every file
 listed. Each button's tooltip names its key.
 
-**Mark as reviewed** (`R`) on a file folds its hunks away in every scope until
+**Mark as Reviewed** (`R`) on a file folds its hunks away in every scope until
 its text changes again; the session remembers it. **Send comments** (`S`) sends
 every open review comment on the session's files to its agent as one prompt,
 grouped by file and line.
@@ -1550,7 +1563,7 @@ your next prompt as a block of console text, with the tab and folder it came
 from. With nothing selected it takes the last command and its output: with
 shell integration on, exactly that command's rows; without it, the screen.
 
-The chat's agent can read this terminal too, with Editora's `terminal_read`
+The session's agent can read this terminal too, with Editora's `terminal_read`
 tool: the tab names, and the last lines (100 by default, at most 400) of the
 active tab or one it names. It reads only while this session's folder has its
 terminal open here, and secrets (tokens, keys, passwords) are hidden in what it
@@ -1564,7 +1577,7 @@ Each row shows its file type's icon, as the Project tree does, and the viewer
 colours the file by its language in the editor theme's colours (a file past
 160,000 characters is shown plain). Files the agent changed in this session are
 marked ✎, and folders holding one •.
-After **Rewind to here**, a file only the rewound turns changed loses its mark.
+After **Rewind to Here…**, a file only the rewound turns changed loses its mark.
 Enter or a double-click opens a file in the IDE (at the viewer's caret line
 when the viewer shows that file). On an HTML file, the row menu's **Open in
 Preview** shows the page in the Preview pane, served from the folder on this
@@ -1607,19 +1620,33 @@ a program only when its command line names the folder
 (`java -jar C:\work\app\target\app.jar`); one started with a relative path is missed.
 
 **Run configurations**, under it, lists the run configurations the IDE saved
-for the chat's project (they belong to projects, so a folder that is no IDE
-project has none, and the section hides). **Start** starts one in the chat's
+for the session's project (they belong to projects, so a folder that is no IDE
+project has none, and the section hides). **Start** starts one in the session's
 folder, its worktree when it has one, with no IDE window: its arguments,
 environment and working folder are the configuration's. It then shows under
 Running *started from the ADE*; **Log** opens its output, both streams, in the
 IDE (a file of its own, replaced by its next start), and **Stop** ends it and
 what it started without asking, as you started it here. Shell scripts, Make,
-npm scripts, Node.js and Python start here. A configuration that needs an IDE
-window says why on its row and offers **Open in IDE** instead: Java and Spring
-Boot (the language server resolves them), the other compiled and JVM languages,
-one that runs on a deployment, in a terminal, or with a before-launch step.
+npm scripts, Node.js and Python start here.
+
+A configuration that needs an IDE window has **Start** too, and its row says
+so and why: Java and Spring Boot (the language server resolves them), the other
+compiled and JVM languages, and one that runs on a deployment, in a terminal,
+or with a before-launch step. It starts in the Run console of the IDE window
+on the folder, as that window's own Run does, without bringing the window to
+the front; with none open on the folder, one opens there first. Once its
+program runs it shows under Running *from the IDE*. The IDE window runs one
+program at a time, so a Start while it runs something says to stop that first.
+Its menu also has **Show in IDE**. A configuration that names nothing to run
+yet offers only **Show in IDE**, to complete it there.
+
+Whichever way it starts, the session's agent is told with your next prompt:
+which configuration runs, where, its process id, and where its output goes, so
+it uses the running app instead of starting another copy. It is told again
+when the app stops, with its exit code. The note shows under your prompt.
 **Run: Start Configuration** in the command palette starts the configuration
-the keyboard is on, else the first one the ADE can start.
+the keyboard is on, else the first one the ADE can start (or, with an IDE
+window on the folder, the first one that window can).
 
 Under it, the last test run in the folder, live: ◐ Running, ✔ Passed or ✖ Failed with
 the counts, then one row per test, failures first, and the selected test's
@@ -1705,7 +1732,7 @@ The card has Copy and Rewind to Here, but no Edit, and Up in the composer skips
 it. When Auto-fix has read the pull request again after the turn, a **Result**
 line follows it: the commit it pushed (and whether that was a fast-forward), "no
 push", or why Auto-fix stopped, with how many of the hour's fixes are used. A
-chat log keeps both; an older Editora shows the card as a plain prompt.
+session log keeps both; an older Editora shows the card as a plain prompt.
 
 Auto-fix waits for you:
 
@@ -1754,7 +1781,7 @@ request icon: plain while it watches, ringed while its turn runs, struck through
 when it is paused or stopped. The row's tooltip and what a screen reader says
 end with "Auto-fix on", "fixing", "paused" or "stopped", and the row's menu has
 an **Auto-fix** item. A hold or a stop marks the session unread. The banner above
-the chat ends with "Auto-fix on", and its **Fix checks** says that Auto-fix acts
+the transcript ends with "Auto-fix on", and its **Fix checks** says that Auto-fix acts
 by itself.
 
 Desktop notifications: what Auto-fix did (a push, no push, a hold, a pause, a
@@ -1762,7 +1789,7 @@ stop, a rate-limit wait of more than an hour) is posted when you are not looking
 at the session; the "done" of its turn is not posted as well. That it started a
 turn is not posted unless you ask for it.
 
-In **Settings ▸ AI Agent**, the **Auto-fix** group sets:
+In **Settings → AI Agent**, the **Auto-fix** group sets:
 
 | Setting | Default |
 | --- | --- |
@@ -1775,7 +1802,7 @@ In **Settings ▸ AI Agent**, the **Auto-fix** group sets:
 | Notify me about what Auto-fix did | When I am not looking at it |
 | Notify me when Auto-fix starts a turn | Never |
 
-The switch is kept with the chat: when the ADE opens again, Auto-fix resumes
+The switch is kept with the session: when the ADE opens again, Auto-fix resumes
 where it was. An IDE window on its own watches nothing.
 
 ### Preview
@@ -1837,6 +1864,30 @@ pane showing the tab, or the agent's first look. Each tab keeps the last 500
 console lines and 300 requests. Request headers reach the agent only when it
 asks, and the `Authorization`, `Cookie` and `Set-Cookie` headers are never kept.
 
+### History
+
+Every prompt you sent and everything the sessions made, in one list. **Prompts**
+lists your prompts, newest first, with their turn and time; **Artifacts** lists
+the files the agent changed or created (with the lines added and removed over
+the session), the pictures you attached or a tool took, the plans the agent
+proposed, and the links in its replies. **This Session** shows the session in
+the transcript; **All Sessions** shows every session, closed and archived ones
+included, each row naming its session. Type in the filter to narrow the list.
+
+![The History pane beside a finished session: the Prompts tab in All Sessions lists two prompts, each with its turn, its time and its session](/screenshots/docs/ade-history.png "Every prompt of every session, newest first.")
+
+In **This Session**, selecting a prompt scrolls the transcript to it, so ↑ and
+↓ in the list walk the session from prompt to prompt. An artifact goes to the
+prompt of the turn it came from. In **All Sessions**, Enter or a double-click
+shows the row's session at that prompt. Enter on an artifact opens it: a file
+in the IDE, a picture in the picture viewer, a link in your browser. The row's
+menu also has **Use as Draft**, which puts a prompt back in the composer for
+you to change and send, and **Copy**. The list keeps up while a session works.
+
+In the transcript itself, `Ctrl+Shift+↑` and `Ctrl+Shift+↓` (`⌘↑` and `⌘↓` on
+a Mac) jump to the previous and next prompt, as in the terminal; **Previous
+Prompt** and **Next Prompt** are in **Session → Go To** and the command palette.
+
 ## Keyboard reference
 
 The ADE uses your [keymap](/docs/keymaps). The chords below are the CUA keymap's
@@ -1855,7 +1906,7 @@ Sublime Text keymaps match CUA except where noted.
 | Every key, in a list | `help.keyboardShortcuts` | `Ctrl+/` | `⌘/` | `M-;` |
 | Next session waiting on you | `ade.nextWaiting` | `Ctrl+Alt+W` | `⌥⌘W` | `C-M-w` |
 | First to ninth session in the list | `ade.goToSession1` … `9` | `Ctrl+1` … `9` | `⌘1` … `9` | `C-1` … `9` |
-| Diff, Plan, Terminal, Files, Run, Problems, PR, Preview pane | `tool.adeDiff` … `tool.adePreview` | `Ctrl+Alt+1` … `8` | `⌥⌘1` … `8` | `C-M-1` … `8` |
+| Diff, Plan, Terminal, Files, Run, Problems, PR, Preview, History pane | `tool.adeDiff` … `tool.adeHistory` | `Ctrl+Alt+1` … `9` | `⌥⌘1` … `9` | `C-M-1` … `9` |
 | Allow once | `agent.permission.allow` | `Ctrl+Alt+Y` | `⌥⌘Y` | `C-M-y` |
 | Allow for this session | `agent.permission.allowAlways` | `Ctrl+Alt+Shift+Y` | `⌥⇧⌘Y` | `C-M-S-y` |
 | Reject | `agent.permission.reject` | `Ctrl+Alt+X` | `⌥⌘X` | `C-M-x` |
@@ -1891,10 +1942,11 @@ Keys inside a focused list or field:
 | Sessions list | Enter opens, F2 renames, Delete (`⌘⌫` on a Mac) archives (deletes an archived session), ↑ ↓ skip the headings, typing goes to the filter and Backspace edits it, Shift+F10 or the Menu key opens the row menu |
 | Composer | Enter sends (queues while a turn runs), Shift+Enter adds a line, Esc stops (and pauses the queue), `@` mentions, `/` commands, ↑ ↓ earlier prompts |
 | Diff pane | K keeps, U undoes, Alt+↓ / Alt+↑ next / previous hunk, Enter opens in the IDE |
-| Transcript | Page Up / Page Down, Ctrl+Home / Ctrl+End; Enter or Space opens a tool call or a picture's thumbnail; Alt+↑ / Alt+↓ move to the previous / next card, the Menu key opens its menu, Esc lets go; Ctrl+F (your keymap's find) finds in it |
+| Transcript | Page Up / Page Down, Ctrl+Home / Ctrl+End; Enter or Space opens a tool call or a picture's thumbnail; Alt+↑ / Alt+↓ move to the previous / next card, the Menu key opens its menu, Esc lets go; Ctrl+Shift+↑ / Ctrl+Shift+↓ (⌘↑ / ⌘↓) jump to the previous / next prompt; Ctrl+F (your keymap's find) finds in it |
 | Picture viewer | Ctrl+C copies the picture, Ctrl+S saves it, Esc closes |
 | Request docked on the composer | Enter in the empty composer allows once, text and Enter rejects with that reason; on the dock ← → choose, Enter answers, Esc rejects, ↑ ↓ step between waiting requests |
 | New session dialog | Space or Enter flips the **Own worktree** switch |
+| History pane | ↑ ↓ walk the prompts (This Session), Enter shows the prompt or opens the artifact, Down in the filter moves into the list, Esc clears the filter |
 
 ## What needs an IDE window
 
@@ -1925,8 +1977,10 @@ The ADE is for running and reviewing agents. For these, use an IDE window
   Run pane's test results and the Problems pane show only what runs without
   a window; the Run pane's Running section lists the window's own runs too.
 - **Java, Spring Boot and compiled-language run configurations**, and any run
-  configuration on a deployment, in a terminal or with a before-launch step.
-  The Run pane's **Start** runs shell, Make, npm, Node.js and Python ones.
+  configuration on a deployment, in a terminal or with a before-launch step,
+  run in an IDE window. The Run pane's **Start** runs shell, Make, npm,
+  Node.js and Python ones itself, and starts the others in the IDE window on
+  the folder, opening one when none is.
 
 Editora's own tools need no IDE window: while the [MCP server](/docs/mcp) is
 on, a session's agent gets them (diagnostics, definitions and references, test

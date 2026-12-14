@@ -2215,14 +2215,23 @@ public class WindowManager {
 
     /** Whether an IDE window is open on {@code folder} as its project. FX thread. */
     boolean ideWindowOn(Path folder) {
+        return ideControllerOn(folder) != null;
+    }
+
+    /**
+     * The IDE window whose project is {@code folder}, without bringing it to the front, or null when none is open on
+     * it: where the ADE's Run pane starts a configuration that needs one. FX thread.
+     */
+    @Nullable
+    MainController ideControllerOn(Path folder) {
         Path key = folder.toAbsolutePath().normalize();
         for (Holder holder : windows) {
             Path root = holder.controller().windowProjectRoot();
             if (root != null && PathKeys.samePath(root.toAbsolutePath().normalize(), key)) {
-                return true;
+                return holder.controller();
             }
         }
-        return false;
+        return null;
     }
 
     /** Brings the window of {@code controller} to the front, if it is still open. FX thread. */

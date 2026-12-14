@@ -104,6 +104,17 @@ final class AgentChangeSets {
         }
     }
 
+    /** Whether an AI Agent turn is under way: a prompt was sent and its answer has not ended. */
+    synchronized boolean inTurn() {
+        return acp != null;
+    }
+
+    /** Whether the AI Agent turn under way already holds {@code file}'s text from before the turn. */
+    synchronized boolean recorded(Path file) {
+        Turn t = acp;
+        return t != null && t.before().containsKey(file);
+    }
+
     /** Before an MCP edit of {@code file} by {@code agent}: its text then. */
     synchronized void beforeMcpEdit(String agent, Path file, String text) {
         long now = clock.getAsLong();

@@ -339,6 +339,50 @@ class AgentImagesFxTest {
         FxTestSupport.awaitFxCondition(() -> thumbs(panel).stream().allMatch(AgentImagesFxTest::landed), "decodes");
     }
 
+    /**
+     * A picture attached to the prompt and not sent yet is a square composer tile: the square is there before the
+     * picture lands (no jump), the picture fits inside it, and it is decoded apart from the transcript's thumbnail of
+     * the same picture (another size), off the FX thread.
+     */
+    @Test
+    void aComposerTileIsASquareWithThePictureFittedInsideDecodedOffTheFxThread() throws Exception {
+        Path file = dir.resolve("wide.png");
+        Files.write(file, png(1200, 400, 7));
+        Set<String> onFx = ConcurrentHashMap.newKeySet();
+        BlockingSites.listenForTest((site, thread) -> {
+            if (site.equals(AgentImages.DECODE_SITE) && Platform.isFxApplicationThread()) {
+                onFx.add(site);
+            }
+        });
+        TranscriptImage image = TranscriptImage.ofFile(file, "wide.png", "image/png");
+        int before = AgentImages.decodes();
+        StackPane tile = FxTestSupport.callOnFx(() -> {
+            StackPane t = AgentImages.tile(image, "wide.png", () -> {});
+            Stage stage = new Stage();
+            stage.setScene(new Scene(new StackPane(t), 300, 300));
+            stage.show();
+            stages.add(stage);
+            Node frame = t.lookup(".agent-image-frame");
+            double side = com.editora.editor.UiZoom.px(AgentImages.TILE_SIDE);
+            assertEquals(side, frame.prefWidth(-1), 0.5, "square before the picture lands");
+            assertEquals(side, frame.prefHeight(-1), 0.5);
+            return t;
+        });
+        FxTestSupport.awaitFxCondition(
+                () -> tile.lookup(".image-view") instanceof ImageView v && v.getImage() != null, "the tile's picture");
+        FxTestSupport.runOnFx(() -> {
+            ImageView view = (ImageView) tile.lookup(".image-view");
+            double side = com.editora.editor.UiZoom.px(AgentImages.TILE_SIDE);
+            assertTrue(
+                    view.getImage().getWidth() <= side * 2 + 1,
+                    "decoded small: " + view.getImage().getWidth());
+            assertEquals(side, view.getFitWidth(), 0.5);
+            assertEquals(side, view.getFitHeight(), 0.5);
+        });
+        assertEquals(before + 1, AgentImages.decodes());
+        assertTrue(onFx.isEmpty(), "never decoded on the FX thread");
+    }
+
     @Test
     void aPictureNotKeptShowsAPlaceholderWithItsName() throws Exception {
         TranscriptModel model = new TranscriptModel();

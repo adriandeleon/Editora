@@ -28,7 +28,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 class PasswordIdentityLifetimeTest {
 
     private static SshServer startServer(Path hostKey) throws Exception {
-        SshServer sshd = SshServer.setUpDefaultServer();
+        SshServer sshd = EmbeddedSshServers.create();
         sshd.setHost("127.0.0.1");
         sshd.setPort(0);
         sshd.setKeyPairProvider(new SimpleGeneratorHostKeyProvider(hostKey));
