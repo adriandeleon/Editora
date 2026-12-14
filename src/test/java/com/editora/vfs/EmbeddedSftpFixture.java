@@ -20,18 +20,24 @@ import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicReference;
 
+import org.apache.sshd.common.channel.Channel;
+import org.apache.sshd.common.channel.ChannelFactory;
 import org.apache.sshd.common.channel.RequestHandler;
 import org.apache.sshd.common.file.nativefs.NativeFileSystemFactory;
 import org.apache.sshd.common.file.virtualfs.VirtualFileSystemFactory;
 import org.apache.sshd.common.session.ConnectionService;
+import org.apache.sshd.common.session.Session;
+import org.apache.sshd.common.session.helpers.AbstractSession;
 import org.apache.sshd.common.util.buffer.Buffer;
 import org.apache.sshd.common.util.buffer.BufferUtils;
 import org.apache.sshd.server.Environment;
 import org.apache.sshd.server.ExitCallback;
 import org.apache.sshd.server.SshServer;
 import org.apache.sshd.server.channel.ChannelSession;
+import org.apache.sshd.server.channel.ChannelSessionFactory;
 import org.apache.sshd.server.command.Command;
 import org.apache.sshd.server.forward.AcceptAllForwardingFilter;
+import org.apache.sshd.server.forward.DirectTcpipFactory;
 import org.apache.sshd.server.keyprovider.SimpleGeneratorHostKeyProvider;
 import org.apache.sshd.server.session.ServerSession;
 import org.apache.sshd.sftp.SftpModuleProperties;
@@ -101,6 +107,14 @@ public final class EmbeddedSftpFixture implements AutoCloseable {
     /** Keep-alive requests the server has received (each answered by the server's own handler after this count). */
     private final AtomicInteger keepAlives = new AtomicInteger();
 
+    /** Session channels (a shell command, SFTP) the server opened, and those whose close the client asked for. */
+    private final AtomicInteger channelsOpened = new AtomicInteger();
+
+    private final AtomicInteger channelsClosedByClient = new AtomicInteger();
+
+    /** When set, the server never answers a client's close of a channel, like a host that cannot be reached any more. */
+    private final AtomicBoolean ignoreChannelCloses = new AtomicBoolean();
+
     private EmbeddedSftpFixture(Path base, boolean realShell) throws Exception {
         serverRoot = Files.createDirectories(base.resolve("remote-root")).toRealPath();
         home = Files.createDirectories(base.resolve("remote-home")).toRealPath();
@@ -137,6 +151,7 @@ public final class EmbeddedSftpFixture implements AutoCloseable {
             server.setFileSystemFactory(new VirtualFileSystemFactory(serverRoot));
         }
         server.setSubsystemFactories(List.of(sftp));
+        server.setChannelFactories(List.of(new CountingChannelFactory(), DirectTcpipFactory.INSTANCE));
         List<RequestHandler<ConnectionService>> global = new ArrayList<>();
         global.add((service, request, wantReply, buffer) -> {
             if (request.startsWith("keepalive@")) {
@@ -191,6 +206,24 @@ public final class EmbeddedSftpFixture implements AutoCloseable {
     /** How many keep-alive requests the server has received so far. */
     public int keepAlives() {
         return keepAlives.get();
+    }
+
+    /** How many session channels (commands, SFTP) clients have opened on this server. */
+    public int channelsOpened() {
+        return channelsOpened.get();
+    }
+
+    /**
+     * How many of those channels a client closed by telling the server ({@code SSH_MSG_CHANNEL_CLOSE} before the
+     * server closed it), rather than by dropping the connection under it.
+     */
+    public int channelsClosedByClient() {
+        return channelsClosedByClient.get();
+    }
+
+    /** From now on the server never answers a client's close of a channel (see {@link #channelsClosedByClient}). */
+    public void ignoreChannelCloses() {
+        ignoreChannelCloses.set(true);
     }
 
     public List<String> commands() {
@@ -332,12 +365,59 @@ public final class EmbeddedSftpFixture implements AutoCloseable {
             hold.release().countDown();
         }
         fileSystems.shutdown();
+        awaitConnectionsEnded(); // false only for a session another engine keeps
         server.stop(true);
         for (Process p : STARTED) {
             p.descendants().forEach(ProcessHandle::destroyForcibly);
             p.destroyForcibly();
         }
         STARTED.clear();
+    }
+
+    /**
+     * Waits (at most 10 s) until the server has seen the end of each connection: a server session closes itself once
+     * it reads that end, after a client closed its channels with the server ({@link #channelsClosedByClient}) and
+     * then the connection. True when every one ended.
+     *
+     * <p>{@link #close} waits for it before it stops the server. Stopping it first raced the server's last read, as
+     * stopping the client raced the server's last data (see {@code RemoteFileSystems.shutdown}): the JDK reads on its
+     * channel group's own thread and then hands the read to the server's pool, which {@code server.stop} shuts with
+     * the group, and a read handed over after that throws {@code IllegalStateException: Executor has been shut down}
+     * on an {@code InnocuousThread}. A session that closed on reading the end has already handed that read over. A
+     * session another engine still holds stays open past the wait; its client sends nothing, so no read is in flight
+     * when {@code server.stop} closes it.
+     */
+    public boolean awaitConnectionsEnded() throws InterruptedException {
+        List<AbstractSession> open = server.getActiveSessions();
+        CountDownLatch closed = new CountDownLatch(open.size());
+        open.forEach(session -> session.addCloseFutureListener(future -> closed.countDown()));
+        return closed.await(10, TimeUnit.SECONDS);
+    }
+
+    /** The stock session channel, counted (see {@link #channelsClosedByClient}). */
+    private final class CountingChannelFactory implements ChannelFactory {
+
+        @Override
+        public String getName() {
+            return ChannelSessionFactory.INSTANCE.getName();
+        }
+
+        @Override
+        public Channel createChannel(Session session) {
+            channelsOpened.incrementAndGet();
+            return new ChannelSession() {
+                @Override
+                public void handleClose() throws IOException {
+                    if (gracefulState.get() == GracefulState.Opened) { // the client's close, not its answer to ours
+                        channelsClosedByClient.incrementAndGet();
+                        if (ignoreChannelCloses.get()) {
+                            return;
+                        }
+                    }
+                    super.handleClose();
+                }
+            };
+        }
     }
 
     /**
