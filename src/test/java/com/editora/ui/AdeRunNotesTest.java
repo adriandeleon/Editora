@@ -38,7 +38,7 @@ class AdeRunNotesTest {
         AdeRunNotes.Entry e = notes.entries().getFirst();
         String running = tr("ade.runNotes.running", "demo", "Spring Boot", e.where(), 42L);
         assertEquals(tr("ade.runNotes.heading") + "\n" + running, notes.noteFor("a", APP));
-        assertTrue(running.contains("42") && running.contains("/w/app"), running);
+        assertTrue(running.contains("42") && running.contains(APP.toString()), running); // \w\app on Windows
         assertNull(notes.noteFor("a", APP), "said once");
         assertEquals(tr("ade.runNotes.heading") + "\n" + running, notes.noteFor("b", APP), "each chat on its own");
         assertNull(notes.noteFor("a", null), "a private chat has no folder");
