@@ -51,7 +51,9 @@ import static com.editora.i18n.Messages.tr;
  *       docs/ade-transcript.md, "Turns"): what the footer does not say itself (that the turn failed, its tasks done,
  *       how its plan was answered) and at most one question and two buttons ({@link Asker}). The footer shows the
  *       files the turn changed with Review and Undo, so a recap button that is the turn's own Review or Undo is not
- *       drawn twice; the recap commands still press it. It goes as the next turn starts.
+ *       drawn twice; the recap commands still press it. It goes as the next turn starts. When the agent's reply
+ *       claims a success the turn's evidence does not show (H6, {@link AdeTurnEvidence}), the recap also offers
+ *       <b>Ask the Agent to verify</b>, which drafts a message in the composer and never sends it (decision D5).
  * </ul>
  *
  * <p>Neither does work for the transcript's reply and thought chunks, and while the task list is folded or hidden a
@@ -227,6 +229,8 @@ final class AdeTurnCards {
     private final Label recapLine = new Label();
     private final Label question = new Label();
     private final HBox askButtons = new HBox();
+    /** Ask the Agent to verify (H6): drafts a message asking the agent to run its checks; never sends it. */
+    private final Button verify = new Button(tr("ade.evidence.verify"));
     /** What grays each recap button that can be blocked, by its reason now ({@link #grayBlocked}). */
     private final List<Runnable> grays = new ArrayList<>();
 
@@ -269,6 +273,10 @@ final class AdeTurnCards {
     private List<Runnable> askRuns = List.of();
     /** Why each of {@link #askRuns} cannot act now, for the recap commands' gray (null: never blocked). */
     private List<@Nullable Supplier<@Nullable String>> askBlocked = List.of();
+    /** The last turn's evidence (H6), or null for no chip. */
+    private com.editora.session.TurnEvidence.@Nullable Verdict evidence;
+    /** What a drafted message goes to: the composer, unsent; null until the ADE sets it (no offer then). */
+    private @Nullable Consumer<String> onDraft;
     /** Runs after each {@link #refresh}: the transcript tells the window its card commands may have changed. */
     private Runnable onChange = () -> {};
 
@@ -353,7 +361,16 @@ final class AdeTurnCards {
         askButtons.setOnMouseEntered(e -> grayBlocked()); // a reason may have come or gone since the card showed
         askButtons.setAlignment(Pos.CENTER_LEFT);
         UiZoom.spacing(askButtons, 6);
-        recapBox.getChildren().addAll(recapLine, askButtons);
+        verify.getStyleClass().addAll("small", "ade-evidence-verify");
+        verify.setMinWidth(Region.USE_PREF_SIZE);
+        verify.setOnAction(e -> askToVerify());
+        CommandTips.name(
+                verify,
+                AdeSessions.ASK_TO_VERIFY,
+                () -> tr("ade.evidence.verify"),
+                () -> tr("ade.evidence.verify.help"));
+        verify.setAccessibleHelp(tr("ade.evidence.verify.help"));
+        recapBox.getChildren().addAll(recapLine, askButtons, verify);
 
         refresh();
     }
@@ -397,6 +414,43 @@ final class AdeTurnCards {
         this.onLink = onLink;
     }
 
+    /** Sets where Ask the Agent to verify puts its message: the composer, unsent. Null: the recap offers none. */
+    void setOnDraft(@Nullable Consumer<String> onDraft) {
+        this.onDraft = onDraft;
+        refresh();
+    }
+
+    /** The turn that ended has {@code verdict} for evidence (H6; null: no chip). Told once per finished turn. */
+    void evidence(com.editora.session.TurnEvidence.@Nullable Verdict verdict) {
+        evidence = verdict;
+        refresh();
+    }
+
+    /** The last turn's evidence, or null (tests). */
+    com.editora.session.TurnEvidence.@Nullable Verdict evidence() {
+        return evidence;
+    }
+
+    /**
+     * Whether the recap offers Ask the Agent to verify: a turn ended whose reply claims a success its evidence does not
+     * show, and there is a composer to draft into.
+     */
+    boolean verifyOffered() {
+        com.editora.session.TurnEvidence.Verdict v = evidence;
+        return onDraft != null && v != null && v.attention() && wrapUpShown();
+    }
+
+    /** Ask the Agent to verify: drafts the message in the composer, never sends it. False when it is not offered. */
+    boolean askToVerify() {
+        com.editora.session.TurnEvidence.Verdict v = evidence;
+        Consumer<String> draft = onDraft;
+        if (!verifyOffered() || v == null || draft == null) {
+            return false;
+        }
+        draft.accept(AdeTurnEvidence.draft(v));
+        return true;
+    }
+
     /** Replaces the hook that gives a recap its question and buttons (M5). */
     void setAsker(Asker asker) {
         this.asker = asker;
@@ -421,6 +475,7 @@ final class AdeTurnCards {
         fileCount = 0;
         summaryActions = null;
         changed = List.of();
+        evidence = null;
         userOpen = null;
         rowsStale = true;
         refresh();
@@ -993,6 +1048,8 @@ final class AdeTurnCards {
         if (!show) {
             recapLine.setText("");
             showAsk(null);
+            verify.setVisible(false);
+            verify.setManaged(false);
             recapBox.setVisible(false);
             recapBox.setManaged(false);
             return; // no turn ended: nothing else is worked out
@@ -1005,7 +1062,10 @@ final class AdeTurnCards {
         recapLine.setManaged(!line.isEmpty());
         recapLine.pseudoClassStateChanged(FAILED, failed);
         showAsk(recap(done, total));
-        boolean any = !line.isEmpty() || askButtons.isManaged();
+        boolean offer = verifyOffered();
+        verify.setVisible(offer);
+        verify.setManaged(offer);
+        boolean any = !line.isEmpty() || askButtons.isManaged() || offer;
         recapBox.setVisible(any);
         recapBox.setManaged(any);
     }
@@ -1226,6 +1286,11 @@ final class AdeTurnCards {
             }
         }
         return out;
+    }
+
+    /** Ask the Agent to verify (tests). */
+    Button verifyButton() {
+        return verify;
     }
 
     /** The recap buttons shown (tests). */

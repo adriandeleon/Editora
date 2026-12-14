@@ -9,6 +9,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- **Checked or not verified, on each ADE turn.** A turn that changed code now says on its footer whether the agent
+  checked it after its last edit: **Checked** when a build, test, diagnostics or browser check passed, **Checks
+  failed** when the last one failed, **Not verified** when none ran. A docs-only turn shows nothing. When the agent's
+  answer says the work is done but the chip disagrees, the chip turns to the accent colour and the recap offers **Ask
+  the Agent to verify**, which puts a message in the composer for you to send, or not. Nothing is sent and nothing
+  blocks. The new strings in the ten other languages are machine-made and wait for a native speaker's review.
 - **A History pane in the ADE.** The ninth side pane (`Ctrl+Alt+9`, `⌥⌘9` on a Mac) lists every prompt you sent and
   everything the sessions made: the files the agent changed or created, pictures, plans and links. **This Session**
   follows the session shown; **All Sessions** covers every session, closed and archived ones included, with a filter.
