@@ -75,6 +75,7 @@ class SshAgentLoginFxTest {
             engine.shutdown().get(30, TimeUnit.SECONDS); // its connections closed before the server stops
         }
         if (server != null) {
+            EmbeddedSftpFixture.awaitConnectionsEnded(server); // the server took the connection's end in
             server.stop(true);
         }
         if (agent != null) {

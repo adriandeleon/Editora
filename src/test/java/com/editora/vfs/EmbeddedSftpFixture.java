@@ -388,6 +388,18 @@ public final class EmbeddedSftpFixture implements AutoCloseable {
      * when {@code server.stop} closes it.
      */
     public boolean awaitConnectionsEnded() throws InterruptedException {
+        return awaitConnectionsEnded(server);
+    }
+
+    /**
+     * {@link #awaitConnectionsEnded()} for a test's own {@code server}: called after the engine connected to it has
+     * shut down ({@code RemoteFileSystems.shutdown().get(...)}) and before {@code server.stop}, so the server is not
+     * still taking that connection's end in while it stops. True when nothing was left open.
+     */
+    public static boolean awaitConnectionsEnded(SshServer server) throws InterruptedException {
+        if (!server.isStarted()) {
+            return true;
+        }
         List<AbstractSession> open = server.getActiveSessions();
         CountDownLatch closed = new CountDownLatch(open.size());
         open.forEach(session -> session.addCloseFutureListener(future -> closed.countDown()));

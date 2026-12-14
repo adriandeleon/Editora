@@ -85,6 +85,7 @@ class RemoteFileSystemsEd25519FxTest {
             assertEquals("hi\n", Files.readString(result.get().root().resolve("hello.txt")));
         } finally {
             engine.shutdown().get(30, TimeUnit.SECONDS); // its connections closed before the server stops
+            EmbeddedSftpFixture.awaitConnectionsEnded(server); // the server took the connection's end in
             server.stop(true);
         }
     }
