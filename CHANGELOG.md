@@ -28,6 +28,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   configuration starts, the session's agent is told with your next prompt: what runs, where, its process id and where
   its output goes, and later that it stopped, with its exit code. The new strings in the ten other languages are
   machine-made and wait for a native speaker's review.
+- **A setup check before an ADE session starts.** The ADE's start screen and New session dialog check what a session in
+  the chosen folder needs, with Doctor's own probes: the agent's program and its version, `gh` (or `glab` for a GitLab
+  remote) signed in with a token that works, a Chrome-family browser for Preview in a web project, and the language
+  servers and JDK the project's build files call for. The first problem shows as one line under the folder, with its
+  fix and **Open Doctor**; it never stops a session from starting. Each folder is checked once per run of Editora, off
+  the UI thread, and again after Doctor's Refresh. The new strings in the ten other languages are machine-made and
+  wait for a native speaker's review.
 - **What fills the context, in the ADE.** As in Claude Code Desktop, a click on the composer's context ring (or
   **Session: Show Context Usage**) opens a popover with the totals, a bar across the context window and a row per part:
   system prompt, system tools, MCP tools, memory files, skills, messages, the autocompact buffer and free space, each

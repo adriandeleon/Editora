@@ -881,6 +881,27 @@ that one first. In the first prompt, Enter or Ctrl+Enter starts the chat (when S
 adds a line. With the worktree switch on, a line under the name and base fields says the name may be left empty (it comes
 from the first prompt) and the base too (the branch checked out); the fields have no placeholders.
 
+**The setup check** (T7 of `ade-ide-tools.md`, decision D8). New session's folder field and the
+start screen's card each carry one line (`AdeSetupCheck.Line`, made by `AdeFirstRun.setupLine`) saying the first thing
+a session in the chosen folder would lack, with Doctor's fix and **Open Doctor**. It runs the Doctor rows that folder
+needs (`AdeSetupCheck.rows`, pure): the agent's program and its version (with AI on and an agent that is a program;
+the Claude Code CLI also asked `claude auth status`), `gh` for a remote on GitHub or `glab` for one on GitLab (with
+that support on) signed in with a token that works, a Chromium for Preview in a web project (TypeScript or Astro build
+files, or an `index.html`), the language servers the root's build files call for (`DoctorNeeds`, LSP on, the server
+not switched off) and a JDK for a Java build. The probes are Doctor's own (`DoctorService`'s pool, `DoctorProbes`,
+`DoctorCoordinator.ghCheck`/`glabCheck`/`claudeCliRow`); the folder's root names and its remotes are read off the FX
+thread first. A failure is a missing tool or a warning, except "could not say" (`claude auth status` that answered
+nothing); a forge CLI whose `auth status` failed says its token may have expired. More than one failure: the first is
+named and the line says Doctor lists the others. All well, or still checking: no line, and no gap.
+
+The line never holds Start or Send. **Open Doctor** opens the IDE's Doctor tab through the Open-in-IDE path
+(`WindowManager.inIdeOn` on the folder, then `MainController.showDoctor`); in the dialog it cancels the dialog first,
+because the dialog is modal over the IDE's windows too (the start screen keeps what was typed). The check runs when
+the dialog opens and when its folder or agent changes, and when the start screen shows a folder; one check runs at a
+time (a second screen's waits), each folder's answer, per agent and per the settings that decide its rows, is kept
+for the app's life, and Doctor's Refresh (any Doctor run, `DoctorService.refreshed`) makes the next one ask again. No
+setting.
+
 **No first prompt** (G18). Started with First prompt blank and no branch name typed, in a folder of a Git
 repository, the session starts in its
 project folder and where it runs stays a choice in its composer until a prompt is sent: the place chip
