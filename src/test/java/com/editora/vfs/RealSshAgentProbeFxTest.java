@@ -95,7 +95,7 @@ class RealSshAgentProbeFxTest {
                     result.get().ok(),
                     "the agent's key did not log in: " + result.get().error());
         } finally {
-            engine.shutdown();
+            engine.shutdown().get(30, TimeUnit.SECONDS); // its connections closed before the server stops
             server.stop(true);
         }
     }

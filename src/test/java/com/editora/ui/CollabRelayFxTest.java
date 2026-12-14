@@ -3,6 +3,7 @@ package com.editora.ui;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.TimeUnit;
 
 import com.editora.collab.Invite;
 import com.editora.collab.net.HostSession;
@@ -87,7 +88,7 @@ class CollabRelayFxTest {
             fx.dispose();
         }
         if (guestEngine != null) {
-            guestEngine.shutdown();
+            guestEngine.shutdown().get(30, TimeUnit.SECONDS); // its connections closed before the server stops
         }
         if (ssh != null) {
             ssh.close();

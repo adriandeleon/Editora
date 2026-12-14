@@ -364,7 +364,7 @@ public final class EmbeddedSftpFixture implements AutoCloseable {
         for (StatHold hold; (hold = statHolds.poll()) != null; ) {
             hold.release().countDown();
         }
-        fileSystems.shutdown();
+        fileSystems.shutdown().get(30, TimeUnit.SECONDS); // its connections closed before the server stops
         awaitConnectionsEnded(); // false only for a session another engine keeps
         server.stop(true);
         for (Process p : STARTED) {

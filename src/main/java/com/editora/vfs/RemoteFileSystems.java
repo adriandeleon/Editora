@@ -96,6 +96,9 @@ public final class RemoteFileSystems implements Vfs.RemoteProvider, ExecTargets.
     private final KeyIdentityProvider defaultKeys;
 
     private final AtomicBoolean shutDown = new AtomicBoolean();
+    /** Completes once {@link #shutdown} has closed this engine's connections and let go of the client. */
+    private final CompletableFuture<Void> shutDownDone = new CompletableFuture<>();
+
     private final ExecutorService exec = Executors.newSingleThreadExecutor(r -> {
         Thread t = new Thread(r, "sftp-connect");
         t.setDaemon(true);
@@ -808,11 +811,13 @@ public final class RemoteFileSystems implements Vfs.RemoteProvider, ExecTargets.
      * strongly reachable for the life of the process and can never be collected. Only <em>this</em> provider is
      * removed, so every other window's stays live (a closed window no longer strands another's remote paths).
      *
-     * <p>Does not wait: the client is let go of once the connections have closed (see {@link #close}).
+     * <p>Does not wait: the client is let go of once the connections have closed (see {@link #close}), which the
+     * returned future tells (the same future on every call). Whoever stops a server this engine was connected to
+     * waits for it first, as the tests do: stopped meanwhile, the server raced the client's last messages.
      */
-    public void shutdown() {
+    public CompletableFuture<Void> shutdown() {
         if (!shutDown.compareAndSet(false, true)) {
-            return; // once: a second release would stop the shared client under another window
+            return shutDownDone; // once: a second release would stop the shared client under another window
         }
         Vfs.unregisterRemoteProvider(this);
         ExecTargets.unregister(this);
@@ -825,7 +830,11 @@ public final class RemoteFileSystems implements Vfs.RemoteProvider, ExecTargets.
         // was still sending, a read the JDK had just finished was handed to a pool already shut down, and threw
         // "Executor has been shut down" on a JDK thread (RemoteDebugFxTest, CI 2026-12-13). Closed connections first,
         // and off MINA's own threads, where the close futures complete.
-        CompletableFuture.allOf(closing).whenCompleteAsync((v, e) -> SshClients.release());
+        CompletableFuture.allOf(closing).whenCompleteAsync((v, e) -> {
+            SshClients.release();
+            shutDownDone.complete(null);
+        });
+        return shutDownDone;
     }
 
     /**

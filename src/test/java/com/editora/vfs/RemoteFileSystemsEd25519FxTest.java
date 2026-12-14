@@ -84,7 +84,7 @@ class RemoteFileSystemsEd25519FxTest {
             assertEquals(KeyPairProvider.SSH_ED25519, offered.get(), "the host key the user was asked about");
             assertEquals("hi\n", Files.readString(result.get().root().resolve("hello.txt")));
         } finally {
-            engine.shutdown();
+            engine.shutdown().get(30, TimeUnit.SECONDS); // its connections closed before the server stops
             server.stop(true);
         }
     }
