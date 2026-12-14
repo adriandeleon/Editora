@@ -51,6 +51,20 @@ final class AdeAskAgent {
         return out.toString();
     }
 
+    /**
+     * The prompt for an exception in the output of app {@code app}, which writes to {@code log}: what threw ({@code
+     * exception}, its own line; blank when unknown), then {@code excerpt}, the trace with the lines before it (docs/
+     * ade-ide-tools.md, T9).
+     */
+    static String exception(String app, String log, String exception, String excerpt) {
+        StringBuilder out = new StringBuilder(
+                exception.isBlank()
+                        ? tr("ade.ask.exceptionPrompt", app, log)
+                        : tr("ade.ask.exceptionNamedPrompt", app, log, exception.strip()));
+        fenced(out, excerpt);
+        return out.toString();
+    }
+
     /** {@code text} under {@code out}, in a fence longer than any it holds; nothing for blank text. */
     static void fenced(StringBuilder out, String text) {
         if (text.isBlank()) {

@@ -1614,9 +1614,10 @@ every few seconds while the pane shows, and stops when you hide it.
   your own browser when Editora has no browser for the pane). Shift+Open, or
   **Open App in System Browser** in the row's menu, opens it in your own
   browser instead.
-- **Log** shows the app's output: an IDE run's Run window, or the file the
-  agent's command sent it to (`> app.log`, `| tee app.log`). With neither,
-  there is no Log button.
+- **Log** shows the app's output: an IDE run's Run window, or, for an app the
+  agent started, the file its command sent the output to (`> app.log`,
+  `| tee app.log`), right under the app's row. With neither, there is no Log
+  button.
 - **Stop** ends the app. An IDE run stops as its own Stop button would. Any
   other process is stopped only after you say yes; it gets a few seconds to
   shut down cleanly, then it is ended. Editora never stops another user's
@@ -1625,6 +1626,18 @@ every few seconds while the pane shows, and stops when you hide it.
 Tab moves through a row's buttons, Enter on a row opens it, and Shift+F10 or
 the Menu key opens its menu. The commands are **Run: Open App in Preview**,
 **Run: Open App in System Browser**, **Run: Show App Log** and **Run: Stop App**.
+
+An agent-started app's output under its row follows the file while the pane
+shows: new lines appear as the app writes them, and a log that is rotated or
+truncated starts again from its first line. Errors are red and warnings amber.
+**Errors**, **Warnings** and **All** filter the lines; a Java stack trace or a
+Python traceback counts as an error. Double-click a stack trace's line, or
+press Enter on it, to open that file at the line in the [Files](#files) pane
+(a file outside the session's folder opens in the IDE). When the output holds
+an exception, **Ask the Agent** puts a prompt with the trace and the 20 lines
+before it in the composer, for you to read and send. **Open in IDE** opens the
+whole file in the IDE window, and × closes the output. Hiding the pane stops
+following the file; the output is back when you show the pane again.
 
 On Windows, Editora cannot read another program's working folder, so it lists
 a program only when its command line names the folder
