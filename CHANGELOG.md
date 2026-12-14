@@ -9,6 +9,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- **Edit and rerun, and Fork from here, in the ADE.** A prompt's row has two more buttons. **Edit and rerun…** turns the
+  prompt into an editor; Enter puts the files back as before that prompt (and, in a Claude Code session, the agent's
+  conversation too), then sends your edited text in its place: one step where Rewind and send took two. **Fork from
+  here** starts a new session as this one was when that turn ended: in a worktree of its own holding that turn's files,
+  and, for Claude Code, with the conversation up to there as its own (other agents get it as a note with the first
+  prompt). The new strings in the ten other languages are machine-made and wait for a native speaker's review.
 - **Rewind now covers every change, however it was made.** In a Git repository the ADE snapshots a session's files as
   each turn starts and ends, under `refs/editora/turns/`, without touching your branch, index or stash. **Rewind to
   Here…** puts back files the agent changed with shell commands (`sed -i`, `npm install`) or by writing them itself,

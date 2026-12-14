@@ -746,6 +746,15 @@ final class AgentSession implements AcpClient.Host {
                 : agentRewinds || agent().claudeCli();
     }
 
+    /**
+     * Whether a new session can start as a copy of this one's conversation (Fork from here, H10): its agent copies
+     * conversations (the Claude Code CLI). A released session's is known by its agent.
+     */
+    boolean forksConversation() {
+        AcpClient c = client;
+        return c != null && sessionId != null && c.isAlive() ? c.forks() : agent().claudeCli();
+    }
+
     /** Whether the agent this session last ran said it rewinds its conversation; kept once it is let go. */
     private volatile boolean agentRewinds;
 
@@ -787,8 +796,20 @@ final class AgentSession implements AcpClient.Host {
      * conversation (a side session that forks its parent, G6; the Claude Code CLI only). FX thread.
      */
     void forkFrom(@Nullable String parentSessionId) {
-        forkFrom = parentSessionId;
+        forkFrom(parentSessionId, null);
     }
+
+    /**
+     * {@link #forkFrom(String)}, the copy ending at message {@code at} of the parent's conversation (Fork from here,
+     * H10; null: where the parent's conversation is now). FX thread.
+     */
+    void forkFrom(@Nullable String parentSessionId, @Nullable String at) {
+        forkFrom = parentSessionId;
+        forkAt = parentSessionId == null ? null : at;
+    }
+
+    /** The message of {@link #forkFrom}'s conversation the copy ends at, or null for all of it. */
+    private @Nullable String forkAt;
 
     /** Sends the turn's prompt with {@code prompt}, unless Stop came first: then the turn ends {@code cancelled}. */
     private CompletableFuture<String> prompted(java.util.function.Supplier<CompletableFuture<String>> prompt) {
@@ -1059,15 +1080,17 @@ final class AgentSession implements AcpClient.Host {
         List<AcpJson.McpServer> tools = ops.editoraTools(); // on the FX thread: it reads settings
         List<String> extra = ops.extraFolders();
         String fork = forkFrom;
+        String at = forkAt;
         return openSession(cwd, (fresh, folder) -> {
             if (fork != null && !fresh.forks()) {
                 return CompletableFuture.failedFuture(new IOException(tr("ade.sideStart.forkUnsupported")));
             }
-            return fresh.newSession(folder, tools, extra, fork).thenApply(info -> {
+            return fresh.newSession(folder, tools, extra, fork, at).thenApply(info -> {
                 if (fork != null) {
                     Platform.runLater(() -> {
                         if (forkFrom == fork) {
                             forkFrom = null; // copied: the session is its own from here
+                            forkAt = null;
                         }
                     });
                 }

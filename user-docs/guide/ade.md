@@ -1263,6 +1263,41 @@ the turn first, or let it end. A prompt that ran before the session was opened i
 this window (one its log or its agent shows again) has no **↶**: Editora has
 no record of what it changed.
 
+### Editing a prompt and running it again
+
+**Edit and rerun…** on a prompt's row (or its right-click menu) does a rewind
+and a new prompt in one step. The prompt's card turns into an editor holding
+its text. Change it and press **Enter** (**Shift+Enter** starts a new line,
+**Esc** puts the card back). Nothing is rewound until you press Enter.
+
+- The files go back as **Rewind to Here…** puts them back. When some file
+  would change, the same list of files is shown first; when none would, no
+  question is asked.
+- In a Claude Code session the agent's conversation goes back too: there is no
+  choice to make, since rerunning a prompt means its turn never happened. With
+  other agents, the edited prompt carries the note that says what was put
+  back, and the line under the editor says so.
+- If the files cannot go back, or you answer no, your edited text waits in
+  the composer, unsent.
+
+### Forking a session from a turn
+
+**Fork from here** on a prompt's row (or **Fork from Here** in its right-click
+menu) starts a new session as this one was when that turn ended. It is offered
+once the turn has ended.
+
+- In a Git repository the new session gets a worktree of its own, cut from the
+  branch this session works on. Its files are made what they were at the end of
+  that turn (from the turn's snapshot), shown as uncommitted changes. Changes
+  made since, here or by later turns, are not in the fork. Without a snapshot of
+  that turn, the worktree has its branch's last commit, and the transcript says
+  so. Outside a Git repository the fork works in the same folder.
+- In a Claude Code session the new session's agent starts with this session's
+  conversation up to the end of that turn, as its own. Other agents cannot
+  copy a conversation: the earlier prompts and replies (their last 6,000
+  characters) go with your first prompt as a note, and the transcript says so.
+- The fork waits for your first prompt, with the same agent, model and mode.
+
 ### The recap's buttons
 
 When a turn ends, its footer ends the transcript. Over the footer of the last

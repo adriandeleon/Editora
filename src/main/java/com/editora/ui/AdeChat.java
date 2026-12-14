@@ -24,6 +24,13 @@ final class AdeChat {
     String rewindNote;
 
     /**
+     * Fork from here for an agent that cannot copy a conversation (H10): the parent's conversation up to the fork, sent
+     * once, with the first prompt. Not shown under the prompt: a line in the transcript says it went. Null when none.
+     */
+    @Nullable
+    String forkNote;
+
+    /**
      * The prompt a side session's note started on this chat as its parent (docs/ade-side-sessions.md, D7), until it is
      * sent: it carries the notes alone, and is never given back to the composer. Null when none waits.
      */

@@ -182,6 +182,15 @@ final class AdeRewind {
         default CompletableFuture<Boolean> rewindConversation(int turn) {
             return CompletableFuture.failedFuture(new UnsupportedOperationException());
         }
+
+        /**
+         * Edit and rerun (H10): the rewind was done, and {@code text} goes to the agent now as the prompt in place of
+         * the rewound one, with {@code agentNote} before it (null: none, the agent was rewound too). By default it is
+         * only given back, as Rewind to here gives the prompt back.
+         */
+        default void rerun(String text, @Nullable String agentNote) {
+            rewound(text, agentNote);
+        }
     }
 
     /** What a rewind takes back: the files only, or the agent's conversation too (G6). In the question's order. */
@@ -219,13 +228,29 @@ final class AdeRewind {
 
     /** Rewinds {@code host}'s chat to before prompt turn {@code promptTurn}, after asking. FX thread. */
     static void rewind(Host host, int promptTurn) {
+        rewind(host, promptTurn, null);
+    }
+
+    /**
+     * Edit and rerun (H10): rewinds {@code host}'s chat to before prompt turn {@code promptTurn}, its files and, where
+     * the agent can, its conversation, then sends {@code text} in place of that prompt ({@link Host#rerun}). Asks only
+     * when files would be put back; the scope is not asked, as rerunning means the conversation goes back too. FX
+     * thread.
+     */
+    static void rerun(Host host, int promptTurn, String text) {
+        rewind(host, promptTurn, text);
+    }
+
+    private static void rewind(Host host, int promptTurn, @Nullable String rerun) {
         if (host.transcript().busy()) {
             host.say(tr("ade.rewind.busy"));
+            keep(host, rerun);
             return;
         }
         AgentRewindBook.Mark asked = host.book().mark(promptTurn);
         if (asked == null || asked.rewound()) {
             host.say(tr(asked == null ? "ade.rewind.unknown" : "ade.rewind.already", promptTurn));
+            keep(host, rerun);
             return;
         }
         List<AgentRewindBook.Mark> marks = host.book().from(promptTurn); // newest first
@@ -247,7 +272,7 @@ final class AdeRewind {
                             toTurn,
                             reads.reads(),
                             reads.checkpointed(),
-                            plan -> confirmAndApply(host, plan, marks));
+                            plan -> confirmAndApply(host, plan, marks, rerun));
                 });
     }
 
@@ -400,10 +425,30 @@ final class AdeRewind {
         return a != null && LineEndings.toLf(a).equals(LineEndings.toLf(b));
     }
 
-    /** Shows the plan; on yes, and while no turn runs, puts the files back. FX thread. */
-    private static void confirmAndApply(Host host, Plan plan, List<AgentRewindBook.Mark> marks) {
+    /**
+     * An Edit and rerun that did not go (refused, answered no, or no file went back): its edited prompt is kept in the
+     * composer, unsent, as Rewind to here gives a prompt back. Nothing for a plain rewind.
+     */
+    private static void keep(Host host, @Nullable String rerun) {
+        if (rerun != null) {
+            host.rewound(rerun, null);
+        }
+    }
+
+    /**
+     * Shows the plan; on yes, and while no turn runs, puts the files back. With {@code rerun} (Edit and rerun), the
+     * scope is not asked and a plan that puts no file back is not shown. FX thread.
+     */
+    private static void confirmAndApply(
+            Host host, Plan plan, List<AgentRewindBook.Mark> marks, @Nullable String rerun) {
         Scope scope;
-        if (host.rewindsConversation()) {
+        if (rerun != null) {
+            scope = host.rewindsConversation() ? Scope.FILES_AND_CONVERSATION : Scope.FILES;
+            if (!plan.changing().isEmpty() && !host.confirm(rerunQuestion(plan, host.root()))) {
+                keep(host, rerun);
+                return;
+            }
+        } else if (host.rewindsConversation()) {
             scope = host.askScope(scopeQuestion(plan, host.root()));
             if (scope == null) {
                 return;
@@ -415,6 +460,7 @@ final class AdeRewind {
         }
         if (host.transcript().busy()) { // a turn began while the question was up
             host.say(tr("ade.rewind.busy"));
+            keep(host, rerun);
             return;
         }
         List<Step> changing = plan.changing();
@@ -427,9 +473,10 @@ final class AdeRewind {
             }
             if (!changing.isEmpty() && put.isEmpty()) {
                 host.say(tr("ade.rewind.failed", failures.isEmpty() ? "" : failures.get(0)));
+                keep(host, rerun);
                 return;
             }
-            finish(host, plan, marks, put, failures, scope);
+            finish(host, plan, marks, put, failures, scope, rerun);
         };
         for (Step s : changing) {
             pending[0]++;
@@ -452,7 +499,8 @@ final class AdeRewind {
      * Marks the turns rewound, tells the transcript, the composer and the agent's next prompt. When some files did not
      * go back, no turn is marked rewound: Rewind to Here on the same prompt tries those files again (the ones that
      * went back are back already, and are left), and the prompt stays where it is until then. The agent is still told
-     * what was put back (ADE full review 2026-12-10, W9). FX thread.
+     * what was put back (ADE full review 2026-12-10, W9). With {@code rerun} (Edit and rerun) that text is sent once
+     * the rewind is done; when it is not done, it goes to the composer instead, unsent. FX thread.
      */
     private static void finish(
             Host host,
@@ -460,7 +508,8 @@ final class AdeRewind {
             List<AgentRewindBook.Mark> marks,
             List<Path> put,
             List<String> failures,
-            Scope scope) {
+            Scope scope,
+            @Nullable String rerun) {
         if (!failures.isEmpty()) {
             String partial = tr("ade.rewind.partial", put.size(), failures.size(), failures.get(0));
             host.transcript().add(new TranscriptEvent.Line(partial));
@@ -468,7 +517,7 @@ final class AdeRewind {
                 // Its turns are not marked: the conversation goes back with them, on the next Rewind to Here.
                 host.transcript().add(new TranscriptEvent.Line(tr("ade.rewind.conversation.notYet")));
             }
-            host.rewound(null, agentNote(plan, put, List.of()));
+            host.rewound(rerun, agentNote(plan, put, List.of())); // an edited prompt is kept, not sent
             host.say(partial);
             return;
         }
@@ -484,11 +533,17 @@ final class AdeRewind {
         String prompt = promptText(host.transcript(), plan.fromTurn());
         String note = agentNote(plan, put, created);
         if (scope == Scope.FILES) {
-            host.rewound(prompt, note);
+            if (rerun != null) {
+                host.rerun(rerun, note);
+            } else {
+                host.rewound(prompt, note);
+            }
             host.say(line);
             return;
         }
-        host.rewound(prompt, null); // the agent forgets those turns: no note of what was put back
+        if (rerun == null) {
+            host.rewound(prompt, null); // the agent forgets those turns: no note of what was put back
+        }
         host.say(line);
         host.rewindConversation(plan.fromTurn())
                 .whenComplete((done, error) -> Platform.runLater(() -> {
@@ -499,6 +554,9 @@ final class AdeRewind {
                                         : "ade.rewind.conversation.pending");
                         host.transcript().add(new TranscriptEvent.Line(said));
                         host.say(said);
+                        if (rerun != null) {
+                            host.rerun(rerun, null); // after the rewind: the agent runs it on the shorter conversation
+                        }
                         return;
                     }
                     // The agent keeps the turns after all: it is told what was put back, as Files only tells it.
@@ -508,7 +566,11 @@ final class AdeRewind {
                                     : error;
                     String failed = tr("ade.rewind.conversation.failed", String.valueOf(cause.getMessage()));
                     host.transcript().add(new TranscriptEvent.Line(failed));
-                    host.rewound(null, note);
+                    if (rerun != null) {
+                        host.rerun(rerun, note);
+                    } else {
+                        host.rewound(null, note);
+                    }
                     host.say(failed);
                 }));
     }
@@ -540,6 +602,22 @@ final class AdeRewind {
 
     private static String names(List<Path> files) {
         return files.stream().map(Path::toString).collect(Collectors.joining(", "));
+    }
+
+    /**
+     * The question before Edit and rerun puts files back (H10): {@link #question}'s list of files, then that the
+     * edited prompt is sent once they are back. Pure.
+     */
+    static Confirm.Question rerunQuestion(Plan plan, @Nullable Path root) {
+        Confirm.Question files = question(plan, root);
+        String message = files.message();
+        String context = tr("ade.rewind.context");
+        int at = message.lastIndexOf(context);
+        if (at >= 0) {
+            message = (message.substring(0, at) + message.substring(at + context.length())).strip();
+        }
+        message = (message + "\n\n" + tr("ade.rerun.explain")).strip();
+        return new Confirm.Question(files.title(), files.header(), message, tr("ade.rerun.action"));
     }
 
     /** The question before a rewind, its files named by their absolute paths. Pure. */

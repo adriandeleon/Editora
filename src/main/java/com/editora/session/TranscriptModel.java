@@ -1157,6 +1157,22 @@ public final class TranscriptModel {
     /** {@link #resumePoint}'s answer for a rewind to before the conversation's first prompt. */
     public static final String CONVERSATION_START = "";
 
+    /**
+     * Where a copy of the agent's conversation ends for Fork from here on prompt turn {@code turn} (H10): the last
+     * message named before the next turn's prompt, or the last one named so far for the latest turn once it has ended.
+     * Null when it is not known (no message was named, or the turn still runs) or not of this chat's agent.
+     */
+    public @Nullable String endPoint(int turn) {
+        if (turn < 1 || turn > this.turn) {
+            return null;
+        }
+        if (turn < this.turn) {
+            String next = resumePoints.get(turn + 1);
+            return next == null || next.equals(CONVERSATION_START) ? null : next;
+        }
+        return busy() ? null : lastMark;
+    }
+
     /** The uuid prompt turn {@code turn} was sent under, or null when it has none or is no longer kept. */
     public @Nullable String promptMessageId(int turn) {
         for (TranscriptEvent e : entries) {

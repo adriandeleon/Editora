@@ -1870,6 +1870,28 @@ final class AdeSessions implements AdeWindow.Content, AdeChatOwner.Events {
                     composer.draft(text);
                     composer.focusInput();
                 });
+        transcript.setSteering(
+                new AdeTranscript.Steering() { // Edit and rerun, Fork from here (H10)
+                    @Override
+                    public void rerun(int turn, String text) {
+                        chatActions.rerun(chat, turn, text);
+                    }
+
+                    @Override
+                    public String rerunHint() {
+                        return AdeChatActions.rerunHint(chat);
+                    }
+
+                    @Override
+                    public boolean canFork(int turn) {
+                        return lifecycle.canForkAt(chat, turn);
+                    }
+
+                    @Override
+                    public void fork(int turn) {
+                        lifecycle.forkAt(chat, turn);
+                    }
+                });
         transcript.setOnStopSubagent(run -> chat.agentSession().cancelSubagent(run)); // Stop on a subagent's card
         transcript.turnCards().setAsker(new AdeRecapAsker(chatActions.recapHost(chat), text -> {
             composer.draft(text); // a recap reply that is not its label is read before Enter sends it (C22)

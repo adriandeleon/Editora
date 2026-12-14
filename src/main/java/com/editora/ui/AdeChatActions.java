@@ -203,97 +203,121 @@ final class AdeChatActions {
 
     /** Rewinds {@code chat} to before prompt turn {@code turn} (Rewind to here). FX thread. */
     void rewind(AdeChat chat, int turn) {
+        AdeRewind.rewind(rewindHost(chat), turn);
+    }
+
+    /**
+     * Edit and rerun (H10): rewinds {@code chat} to before prompt turn {@code turn}, then sends {@code text} in that
+     * prompt's place. FX thread.
+     */
+    void rerun(AdeChat chat, int turn, String text) {
+        AdeRewind.rerun(rewindHost(chat), turn, text);
+    }
+
+    /** The line under Edit and rerun's editor in {@code chat}: whether its agent's conversation goes back too. */
+    static String rerunHint(AdeChat chat) {
+        return tr(chat.agentSession().rewindsConversation() ? "ade.rerun.hint.conversation" : "ade.rerun.hint.note");
+    }
+
+    /** What a rewind of {@code chat} works on and tells. FX thread. */
+    private AdeRewind.Host rewindHost(AdeChat chat) {
         AgentSession session = chat.agentSession();
         SessionRecord known = host.record(chat.id).orElse(null);
         Path folder = chat.place != null ? chat.place.folder() : known == null ? null : AdeChat.folderOf(known);
-        AdeRewind.rewind(
-                new AdeRewind.Host() {
-                    @Override
-                    public TranscriptModel transcript() {
-                        return chat.transcript();
-                    }
+        return new AdeRewind.Host() {
+            @Override
+            public TranscriptModel transcript() {
+                return chat.transcript();
+            }
 
-                    @Override
-                    public @Nullable AgentChangeSets changes() {
-                        return session.changes();
-                    }
+            @Override
+            public @Nullable AgentChangeSets changes() {
+                return session.changes();
+            }
 
-                    @Override
-                    public AgentRewindBook book() {
-                        return session.rewinds();
-                    }
+            @Override
+            public AgentRewindBook book() {
+                return session.rewinds();
+            }
 
-                    @Override
-                    public @Nullable String textNow(Path file) throws Exception {
-                        return session.textNow(file);
-                    }
+            @Override
+            public @Nullable String textNow(Path file) throws Exception {
+                return session.textNow(file);
+            }
 
-                    @Override
-                    public java.util.concurrent.CompletableFuture<@Nullable String> putBack(
-                            Path file, String expected, String text) {
-                        return session.putBack(file, expected, text);
-                    }
+            @Override
+            public java.util.concurrent.CompletableFuture<@Nullable String> putBack(
+                    Path file, String expected, String text) {
+                return session.putBack(file, expected, text);
+            }
 
-                    @Override
-                    public AdeRewind.History history() {
-                        return localHistory.apply(folder);
-                    }
+            @Override
+            public AdeRewind.History history() {
+                return localHistory.apply(folder);
+            }
 
-                    @Override
-                    public @Nullable AdeTurnCheckpoints checkpoints() {
-                        return chat.place == null ? null : chat.place.turnCheckpoints();
-                    }
+            @Override
+            public @Nullable AdeTurnCheckpoints checkpoints() {
+                return chat.place == null ? null : chat.place.turnCheckpoints();
+            }
 
-                    @Override
-                    public java.util.concurrent.CompletableFuture<@Nullable String> remove(Path file, String expected) {
-                        return session.remove(file, expected);
-                    }
+            @Override
+            public java.util.concurrent.CompletableFuture<@Nullable String> remove(Path file, String expected) {
+                return session.remove(file, expected);
+            }
 
-                    @Override
-                    public boolean confirm(Confirm.Question question) {
-                        return Confirm.ask(host.window(), question, 560);
-                    }
+            @Override
+            public boolean confirm(Confirm.Question question) {
+                return Confirm.ask(host.window(), question, 560);
+            }
 
-                    @Override
-                    public @Nullable Path root() {
-                        return folder;
-                    }
+            @Override
+            public @Nullable Path root() {
+                return folder;
+            }
 
-                    @Override
-                    public void say(String text) {
-                        host.echo().say(text);
-                    }
+            @Override
+            public void say(String text) {
+                host.echo().say(text);
+            }
 
-                    @Override
-                    public boolean rewindsConversation() {
-                        return session.rewindsConversation();
-                    }
+            @Override
+            public boolean rewindsConversation() {
+                return session.rewindsConversation();
+            }
 
-                    @Override
-                    public AdeRewind.@Nullable Scope askScope(Confirm.Choice question) {
-                        return AdeChatActions.askScope(host.window(), question);
-                    }
+            @Override
+            public AdeRewind.@Nullable Scope askScope(Confirm.Choice question) {
+                return AdeChatActions.askScope(host.window(), question);
+            }
 
-                    @Override
-                    public java.util.concurrent.CompletableFuture<Boolean> rewindConversation(int fromTurn) {
-                        return session.rewindConversation(fromTurn);
-                    }
+            @Override
+            public java.util.concurrent.CompletableFuture<Boolean> rewindConversation(int fromTurn) {
+                return session.rewindConversation(fromTurn);
+            }
 
-                    @Override
-                    public void rewound(@Nullable String prompt, @Nullable String agentNote) {
-                        if (agentNote != null) { // none: the agent's conversation goes back too, it needs no note
-                            chat.rewindNote = agentNote;
-                        }
-                        if (prompt != null) {
-                            if (sides.showing(chat.id)) {
-                                host.giveBack(chat, prompt); // the composer of the side showing it
-                            } else {
-                                drafts.put(chat.id, prompt); // its draft, shown when the chat is
-                            }
-                        }
+            @Override
+            public void rewound(@Nullable String prompt, @Nullable String agentNote) {
+                if (agentNote != null) { // none: the agent's conversation goes back too, it needs no note
+                    chat.rewindNote = agentNote;
+                }
+                if (prompt != null) {
+                    if (sides.showing(chat.id)) {
+                        host.giveBack(chat, prompt); // the composer of the side showing it
+                    } else {
+                        drafts.put(chat.id, prompt); // its draft, shown when the chat is
                     }
-                },
-                turn);
+                }
+            }
+
+            @Override
+            public void rerun(String text, @Nullable String agentNote) {
+                if (agentNote != null) {
+                    chat.rewindNote = agentNote; // goes before the edited prompt, as after Rewind to here
+                }
+                host.sendTo(chat, text);
+            }
+        };
     }
 
     /**
