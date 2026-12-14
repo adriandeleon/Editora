@@ -258,6 +258,7 @@ public final class AcpClient {
                     steers = editora.path("steer").asBoolean(false);
                     rewindsConversation = editora.path("rewind").asBoolean(false);
                     forks = editora.path("fork").asBoolean(false);
+                    takesInstructions = editora.path("instructions").asBoolean(false);
                     return result;
                 });
     }
@@ -270,6 +271,15 @@ public final class AcpClient {
 
     /** Whether the agent can start a session as a copy of another's conversation ({@code _meta.editora.forkFrom}). */
     private volatile boolean forks;
+
+    /**
+     * Whether the agent puts standing instructions sent with a session ({@code _meta.editora.instructions}) in its
+     * system prompt: the Claude Code CLI agent and the Editora Agent say so at {@code initialize}.
+     */
+    private volatile boolean takesInstructions;
+
+    /** The standing instructions sent with the next {@code session/new} and resume; null for none. */
+    private volatile @Nullable String instructions;
 
     /**
      * Whether the agent takes a message while a turn runs, folded into the turn ({@link #steer}): the Claude Code CLI
@@ -287,6 +297,31 @@ public final class AcpClient {
     /** Whether a new session can start as a copy of another session's conversation ({@link #newSession} forkFrom). */
     public boolean forks() {
         return forks;
+    }
+
+    /**
+     * Whether the agent takes standing instructions with a session, for its system prompt ({@link #instructions}); an
+     * agent that does not is given them before its first prompt instead (docs/ade-harness-wants.md, H2).
+     */
+    public boolean takesInstructions() {
+        return takesInstructions;
+    }
+
+    /**
+     * The standing instructions to send with the sessions this client opens or resumes from now on, to an agent that
+     * {@link #takesInstructions} ({@code _meta.editora.instructions}); null or blank for none.
+     */
+    public void instructions(@Nullable String text) {
+        this.instructions = text == null || text.isBlank() ? null : text;
+    }
+
+    /** {@code params} with the standing instructions, for an agent that takes them. */
+    private ObjectNode withInstructions(ObjectNode params) {
+        String text = instructions;
+        if (text != null && takesInstructions) {
+            AcpJson.withEditora(params, "instructions", mapper.getNodeFactory().textNode(text));
+        }
+        return params;
     }
 
     /** Whether the agent takes embedded {@code resource} blocks in a prompt (it said so at {@code initialize}). */
@@ -343,6 +378,7 @@ public final class AcpClient {
         if (forkFrom != null) {
             AcpJson.withEditora(params, "forkFrom", mapper.getNodeFactory().textNode(forkFrom));
         }
+        withInstructions(params);
         return request("session/new", params)
                 .thenApply(result -> rememberSessionConfig(textOf(result, "sessionId"), result));
     }
@@ -385,6 +421,7 @@ public final class AcpClient {
         if (rewind != null) {
             AcpJson.withEditora(params, "rewind", rewind.toJson(mapper));
         }
+        withInstructions(params);
         return request(method, params).thenApply(result -> {
             AcpJson.SessionInfo parsed = rememberSessionConfig(sessionId, result);
             return new AcpJson.SessionInfo(

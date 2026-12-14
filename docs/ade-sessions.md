@@ -395,6 +395,29 @@ popover (gap G17; `AdeMcpServers`) under the session header:
   folder's later sessions too; the popover says so. After a switch the list is read again; a refusal puts the switch
   back and says why.
 
+## Standing instructions
+
+Every session's agent gets the user's standing instructions (docs/ade-harness-wants.md, H2;
+`com.editora.agent.StandingInstructions`): `agent.md` in Editora's config folder (every project), then the session
+folder's `.editora/agent.md` (the project's, committed with it), each with HTML comments removed and cut at 10,000
+characters, each under a line saying whose it is (where they differ, the user's win). For the Claude Code CLI, which
+reads `CLAUDE.md` but not `AGENTS.md`, a line pointing at `AGENTS.md` follows when the folder has one and no `CLAUDE.md`.
+
+They are read off the FX thread as a session opens or resumes (`AgentCoordinator.Ops.standingInstructions`, which the
+ADE's `AdeChatPlace` answers; the IDE window's panel sends none) and delivered by what the agent says at `initialize`:
+
+- **`_meta.editora.instructions: true`** (the Claude Code CLI adapter, the Editora Agent): `AcpClient.instructions`
+  sends the text as `_meta.editora.instructions` on `session/new` and on every resume or load. The CLI adapter adds it
+  to the `--append-system-prompt-file` text, after the ask to prefer Editora's tools; the Editora Agent puts it at the
+  end of its system prompt (`SystemPrompt.withStanding`). An edit reaches the next session or resume.
+- **Any other agent**: ahead of the session's first prompt alone, inside `<standing_instructions>` tags
+  (`AgentSession.withInstructions`). A resumed chat has them in its conversation already, and a fork has them in the
+  conversation it copies, so neither is sent them again.
+
+The palette's **ADE: Edit Standing Instructions** (`ade.editInstructions`, `AdeSwitches`) makes `agent.md` from a
+template that is all one HTML comment (so it says nothing until written in) when there is none, then opens it in the
+IDE window used last, or the no-project window.
+
 ## Attention
 
 UX items 2, 13, 14 and 16 of [ade-ux-comparison-2026-12.md](ade-ux-comparison-2026-12.md).

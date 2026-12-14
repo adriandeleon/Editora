@@ -584,6 +584,21 @@ final class AdeChatPlace implements AgentSession.Place {
         }
 
         /**
+         * The user's and the project's standing instructions for the chat's agent (docs/ade-harness-wants.md, H2):
+         * {@value com.editora.agent.StandingInstructions#FILE} in Editora's config folder and
+         * {@value com.editora.agent.StandingInstructions#PROJECT_FILE} in the session's folder, and, for the Claude Code
+         * CLI, which reads {@code CLAUDE.md} but not {@code AGENTS.md}, a pointer to the latter. Read off the FX thread
+         * as the session opens. FX thread.
+         */
+        @Override
+        public java.util.function.Function<Path, @Nullable String> standingInstructions() {
+            Path configDir = owner.configDir();
+            AgentSession s = session;
+            boolean cli = s != null && s.agent().claudeCli();
+            return f -> com.editora.agent.StandingInstructions.read(configDir, f, cli);
+        }
+
+        /**
          * The chat's side-session tools for the Editora Agent, which takes no MCP: the same service its relay's token
          * stands for with the other agents ({@link #editoraTools}), held by the agent itself, which ends with the chat's
          * place (docs/ade-side-sessions.md, S4). None for a place with no chat.

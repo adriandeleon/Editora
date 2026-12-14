@@ -61,6 +61,18 @@ When the ADE is the first window Editora ever opens, its empty window also asks
 which keys your fingers know, as the IDE's Welcome page does: pick a keymap, or
 keep the one there is.
 
+### Standing instructions
+
+Things you would tell every agent, every time (*run the tests before you say
+you are done*, *never push without asking*), go in your standing
+instructions. Run **ADE: Edit Standing Instructions** from the palette: it opens
+`agent.md` in your Editora config folder, made from a short template the first
+time. A project can add its own in `.editora/agent.md`, committed with it; where
+the two differ, yours win. Every new session's agent gets both: Claude Code and
+the Editora Agent in their system prompt, other agents ahead of the session's
+first prompt. When a project has an `AGENTS.md` and no `CLAUDE.md`, Claude Code
+is also told to read `AGENTS.md`, which it does not do by itself.
+
 ## Opening the ADE
 
 There is one ADE window per Editora. Open it any of these ways:

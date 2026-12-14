@@ -486,13 +486,15 @@ public final class ClaudeCodeAgent {
                 .putObject("promptCapabilities")
                 .put("embeddedContext", true)
                 .put("image", true);
-        // Editora's own: a message written during a turn, a rewind of the conversation, a fork (docs/ade-sessions.md).
+        // Editora's own: a message written during a turn, a rewind of the conversation, a fork (docs/ade-sessions.md),
+        // and standing instructions for the system prompt (docs/ade-harness-wants.md, H2).
         capabilities
                 .putObject(ClaudeTranscript.META)
                 .putObject(ClaudeTranscript.EDITORA)
                 .put("steer", true)
                 .put("rewind", true)
-                .put("fork", true);
+                .put("fork", true)
+                .put("instructions", true);
         r.putObject("agentInfo").put("name", "claude-code-cli").put("title", "Claude Code");
         r.putArray("authMethods");
         return r;
@@ -539,6 +541,7 @@ public final class ClaudeCodeAgent {
             throw new IllegalArgumentException("Not a session id: " + forkParent);
         }
         JsonNode rewind = resumeId != null ? editora.path("rewind") : m.missingNode();
+        String instructions = textOrNull(editora, "instructions");
         List<String> addDirs = addDirs(params);
         work.submit(() -> {
             String sid = resumeId != null ? resumeId : UUID.randomUUID().toString();
@@ -546,9 +549,8 @@ public final class ClaudeCodeAgent {
             Path prompt = null;
             try {
                 mcp = writeMcpConfig(servers);
-                prompt = config.preferEditoraTools() && offersEditora(servers)
-                        ? ownerOnlyTempFile("editora-claude-prompt-", ".txt", ClaudeCli.EDITORA_TOOLS_PROMPT)
-                        : null;
+                String appended = appendedPrompt(config.preferEditoraTools() && offersEditora(servers), instructions);
+                prompt = appended == null ? null : ownerOnlyTempFile("editora-claude-prompt-", ".txt", appended);
                 Chat c = new Chat(sid, folder, mcp, prompt, config.model(), resumeId != null);
                 ClaudeTranscript t = config.transcripts();
                 List<ObjectNode> kept = new ArrayList<>(resumeId != null && t != null ? t.read(sid) : List.of());
@@ -851,6 +853,19 @@ public final class ClaudeCodeAgent {
             return null;
         }
         return ownerOnlyTempFile("editora-claude-mcp-", ".json", root.toString());
+    }
+
+    /**
+     * What is added to the CLI's system prompt ({@code --append-system-prompt-file}): the ask to prefer Editora's tools
+     * when {@code preferTools}, then the standing instructions ({@code instructions}, null for none,
+     * docs/ade-harness-wants.md, H2); null when neither. Pure.
+     */
+    static @Nullable String appendedPrompt(boolean preferTools, @Nullable String instructions) {
+        String rules = instructions == null || instructions.isBlank() ? null : instructions.strip();
+        if (!preferTools) {
+            return rules;
+        }
+        return rules == null ? ClaudeCli.EDITORA_TOOLS_PROMPT : ClaudeCli.EDITORA_TOOLS_PROMPT.strip() + "\n\n" + rules;
     }
 
     /** Whether the panel offers Editora's own MCP server ({@value #EDITORA_SERVER}) among {@code servers}. Pure. */

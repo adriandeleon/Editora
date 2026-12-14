@@ -823,12 +823,24 @@ final class AgentSession implements AcpClient.Host {
         if (c == null) {
             return CompletableFuture.<String>failedFuture(new IOException(tr("status.agent.noSession")));
         }
+        String text = withInstructions(instructionsBeforePrompt, composed);
+        instructionsBeforePrompt = null; // sent once, with the session's first prompt
         if (attached.isEmpty()) {
-            return prompted(() -> c.prompt(sid, composed, List.of(), messageId));
+            return prompted(() -> c.prompt(sid, text, List.of(), messageId));
         }
         // Problems, a diff and the like are read from the window and git off the FX thread.
         return attachments(c, attached, folder)
-                .thenCompose(blocks -> prompted(() -> c.prompt(sid, composed, blocks, messageId)));
+                .thenCompose(blocks -> prompted(() -> c.prompt(sid, text, blocks, messageId)));
+    }
+
+    /**
+     * {@code composed} with standing instructions before it ({@code instructions}, null for none), for an agent that
+     * takes none with its session (H2). Pure.
+     */
+    static String withInstructions(@Nullable String instructions, String composed) {
+        return instructions == null || instructions.isBlank()
+                ? composed
+                : "<standing_instructions>\n" + instructions.strip() + "\n</standing_instructions>\n\n" + composed;
     }
 
     /** What {@code attached} sends to {@code c}'s agent, read by the place off the FX thread; a skip says why. */
@@ -925,6 +937,12 @@ final class AgentSession implements AcpClient.Host {
 
     /** The chat whose conversation a new session starts as a copy of (its agent session id), or null. */
     private @Nullable String forkFrom;
+
+    /**
+     * Standing instructions still to go before the next prompt, for an agent that takes none with its session
+     * ({@link AcpClient#takesInstructions}): set as a new session opens, taken by the first prompt (H2). Any thread.
+     */
+    private volatile @Nullable String instructionsBeforePrompt;
 
     /**
      * Starts this session, when its agent first starts, as a copy of agent session {@code parentSessionId}'s
@@ -1101,6 +1119,7 @@ final class AgentSession implements AcpClient.Host {
         keptUntilReplay = keepShown ? entry.label() : null;
         List<AcpJson.McpServer> tools = ops.editoraTools();
         List<String> extra = ops.extraFolders();
+        java.util.function.Function<Path, @Nullable String> standing = ops.standingInstructions();
         // A session that ran in a private folder resumes in a new one: that folder went with it. The catalog keeps
         // such a chat with no folder (""), which is not the current directory.
         boolean privateFolder = cwd == null || isPrivateFolder(cwd);
@@ -1111,6 +1130,9 @@ final class AgentSession implements AcpClient.Host {
                         post((Runnable) () -> replaceKeptTranscript(entry.label()));
                     }
                     AcpClient.ConversationRewind rewind = fresh.rewindsConversation() ? pendingRewind : null;
+                    // An agent that keeps them in its system prompt gets them again; another has them in its
+                    // conversation already, sent before its first prompt.
+                    fresh.instructions(standing.apply(folder));
                     return fresh.resumeSession(entry.sessionId(), folder, tools, extra, rewind)
                             .thenApply(info -> {
                                 if (rewind != null) {
@@ -1205,11 +1227,16 @@ final class AgentSession implements AcpClient.Host {
         Path cwd = startFolder(); // null: a private folder, made as the agent starts
         List<AcpJson.McpServer> tools = ops.editoraTools(); // on the FX thread: it reads settings
         List<String> extra = ops.extraFolders();
+        java.util.function.Function<Path, @Nullable String> standing = ops.standingInstructions();
         String fork = forkFrom;
         return openSession(cwd, (fresh, folder) -> {
             if (fork != null && !fresh.forks()) {
                 return CompletableFuture.failedFuture(new IOException(tr("ade.sideStart.forkUnsupported")));
             }
+            String rules = standing.apply(folder); // off the FX thread: it reads the instruction files
+            fresh.instructions(rules);
+            // A fork has them in the conversation it copies; an agent that takes them has them in its system prompt.
+            instructionsBeforePrompt = fork == null && !fresh.takesInstructions() ? rules : null;
             return fresh.newSession(folder, tools, extra, fork).thenApply(info -> {
                 if (fork != null) {
                     Platform.runLater(() -> {

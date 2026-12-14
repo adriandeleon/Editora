@@ -72,6 +72,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   prompt box** on a prompt or **Open in a new tab** on a reply. In the ADE the prompt's **↶ Rewind to here** moved onto
   the row. The ADE's chat log keeps the times, so a chat opened again still says when each message was sent. The two
   new strings in the ten other languages are machine-made and wait for a native speaker's review.
+- **Standing instructions for every ADE session.** **ADE: Edit Standing Instructions** opens `agent.md` in your
+  config folder; a project can add `.editora/agent.md`. Every session's agent gets both: Claude Code and the Editora
+  Agent in their system prompt, other agents ahead of the first prompt. Claude Code is also pointed at a project's
+  `AGENTS.md` when it has no `CLAUDE.md`. The new strings in the ten other languages are machine-made.
 - **Russian, Simplified Chinese and Hindi.** The interface, the HTTP Client and the command palette now come in
   eleven languages: pick one in Settings → Appearance → Language (it takes effect on the next launch). Russian counts
   use the right form for 1, 2–4 and 5+ (21 файл, 22 файла, 25 файлов), as Polish already did. The Hindi interface uses
