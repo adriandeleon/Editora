@@ -1233,6 +1233,14 @@ pick one.
   replaced. A file the agent created is left for you to delete.
 - An open file is put back as one edit you can undo. A closed file gets a
   Local History copy first.
+- In a Git repository, Editora also takes a snapshot of the session's files as
+  each turn starts. A file the agent changed without Editora seeing it (with a
+  shell command such as `sed -i` or `npm install`, or an agent that writes files
+  itself) goes back to that snapshot, and a file it made in those turns is
+  removed. Ignored files (those in `.gitignore`) are not in the snapshots and
+  are left as they are. The snapshots never touch your branch, your staged
+  changes or your stash, and they are deleted when you archive or delete the
+  session.
 - The rewound prompts are marked **↶ Rewound**, and the first one goes back
   into the composer, so you can edit it and send it again.
 - If some files could not be put back (one you typed into meanwhile), the

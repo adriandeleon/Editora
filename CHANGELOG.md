@@ -9,6 +9,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- **Rewind now covers every change, however it was made.** In a Git repository the ADE snapshots a session's files as
+  each turn starts and ends, under `refs/editora/turns/`, without touching your branch, index or stash. **Rewind to
+  Here…** puts back files the agent changed with shell commands (`sed -i`, `npm install`) or by writing them itself,
+  and removes files it made; the Diff pane's turn view lists them too. Ignored files are not covered. The snapshots go
+  when the session is archived or deleted. The new strings in the ten other languages are machine-made.
 - **A History pane in the ADE.** The ninth side pane (`Ctrl+Alt+9`, `⌥⌘9` on a Mac) lists every prompt you sent and
   everything the sessions made: the files the agent changed or created, pictures, plans and links. **This Session**
   follows the session shown; **All Sessions** covers every session, closed and archived ones included, with a filter.

@@ -33,6 +33,10 @@ import static com.editora.i18n.Messages.tr;
  *       instead ({@link History}). With neither, it is listed and left.
  *   <li>A file a rewound turn created is listed and left, as Revert Turn leaves it. A file no rewound turn changed is
  *       never touched.
+ *   <li>A file the change sets do not know (an agent's shell wrote it, or an ACP agent that writes to the disk
+ *       itself) goes back to the chat's turn checkpoint from the start of the oldest rewound turn ({@link
+ *       AdeTurnCheckpoints}, docs/ade-harness-wants.md, H4); one made since that checkpoint is removed. Ignored files
+ *       are not in the checkpoints, and are left.
  *   <li>A chat whose turn runs refuses. After the rewind the transcript marks the rewound prompts, the composer gets
  *       the first one back, and the agent's next prompt carries a note of what was put back: ACP has no message to
  *       drop turns from an agent's context, so the agent is told rather than made to forget.
@@ -62,7 +66,11 @@ final class AdeRewind {
         /** A rewound turn created it: left, as Revert Turn leaves it. */
         CREATED,
         /** Neither the change sets nor Local History keep it as it was: left. */
-        SKIPPED
+        SKIPPED,
+        /** The change sets do not know it: the turn checkpoint's text from before the turn (H4). */
+        CHECKPOINT,
+        /** The change sets do not know it and the turn checkpoint does not have it: made since, so removed (H4). */
+        CHECKPOINT_NEW
     }
 
     /**
@@ -130,6 +138,16 @@ final class AdeRewind {
         /** Asks the user; true to go on. */
         boolean confirm(Confirm.Question question);
 
+        /** The chat's turn checkpoints (H4), or null when it keeps none (no Git repository, or a host with none). */
+        default @Nullable AdeTurnCheckpoints checkpoints() {
+            return null;
+        }
+
+        /** Removes {@code file} while it still holds {@code expected}; null when done (H4: a file made since). */
+        default CompletableFuture<@Nullable String> remove(Path file, String expected) {
+            return CompletableFuture.completedFuture(tr("ade.rewind.removeFailed", String.valueOf(file.getFileName())));
+        }
+
         /** The folder the chat works in: the question names files from it (U10). Null: absolute paths. */
         default @Nullable Path root() {
             return null;
@@ -196,6 +214,9 @@ final class AdeRewind {
     private record Read(
             FileTurns turns, @Nullable String now, @Nullable Long after) {}
 
+    /** What is read off the FX thread: the change sets' files, and the steps of the files only checkpoints know. */
+    private record Reads(List<Read> reads, List<Step> checkpointed) {}
+
     /** Rewinds {@code host}'s chat to before prompt turn {@code promptTurn}, after asking. FX thread. */
     static void rewind(Host host, int promptTurn) {
         if (host.transcript().busy()) {
@@ -210,14 +231,24 @@ final class AdeRewind {
         List<AgentRewindBook.Mark> marks = host.book().from(promptTurn); // newest first
         int toTurn = Math.max(promptTurn, host.transcript().turn());
         List<FileTurns> files = filesOf(marks, host.changes());
-        OffFx.then(READ_SITE, () -> read(host, files), answer -> {
-            List<Read> reads = answer.value();
-            if (reads == null) {
-                host.say(tr("ade.diff.readFailed"));
-                return;
-            }
-            plan(host, promptTurn, toTurn, reads, plan -> confirmAndApply(host, plan, marks));
-        });
+        AdeTurnCheckpoints checkpoints = host.checkpoints();
+        OffFx.then(
+                READ_SITE,
+                () -> new Reads(read(host, files), checkpointed(host, checkpoints, promptTurn, files)),
+                answer -> {
+                    Reads reads = answer.value();
+                    if (reads == null) {
+                        host.say(tr("ade.diff.readFailed"));
+                        return;
+                    }
+                    plan(
+                            host,
+                            promptTurn,
+                            toTurn,
+                            reads.reads(),
+                            reads.checkpointed(),
+                            plan -> confirmAndApply(host, plan, marks));
+                });
     }
 
     /** Each file the rewound turns changed, with the oldest and newest of them that did, oldest file first. */
@@ -261,8 +292,56 @@ final class AdeRewind {
         return out;
     }
 
+    /**
+     * The steps of the files that differ from the checkpoint taken as prompt turn {@code promptTurn} started and that
+     * no rewound turn's change set names (H4): each goes back to the checkpoint's text, or, made since, is removed.
+     * None without a checkpoint. Off the FX thread.
+     */
+    private static List<Step> checkpointed(
+            Host host, @Nullable AdeTurnCheckpoints checkpoints, int promptTurn, List<FileTurns> known)
+            throws Exception {
+        if (checkpoints == null) {
+            return List.of();
+        }
+        String tree = checkpoints.tree(promptTurn, false);
+        if (tree == null) {
+            return List.of();
+        }
+        java.util.Set<Path> named = new java.util.HashSet<>();
+        for (FileTurns f : known) {
+            named.add(f.file.toAbsolutePath().normalize());
+        }
+        List<Step> out = new ArrayList<>();
+        for (AdeTurnCheckpoints.Change c : checkpoints.changes(tree, null)) {
+            if (named.contains(c.file())) {
+                continue;
+            }
+            String now;
+            try {
+                now = host.textNow(c.file());
+            } catch (Exception e) {
+                out.add(new Step(c.file(), Source.SKIPPED, null, "", false, promptTurn, 0));
+                continue;
+            }
+            if (c.kind() == AdeTurnCheckpoints.Kind.ADDED) {
+                if (now != null) {
+                    out.add(new Step(c.file(), Source.CHECKPOINT_NEW, "", now, false, promptTurn, 0));
+                }
+                continue;
+            }
+            String before = checkpoints.text(tree, c.file());
+            if (before == null) {
+                out.add(new Step(c.file(), Source.SKIPPED, null, now == null ? "" : now, false, promptTurn, 0));
+            } else if (now == null || !same(before, now)) {
+                out.add(new Step(c.file(), Source.CHECKPOINT, before, now == null ? "" : now, false, promptTurn, 0));
+            }
+        }
+        return out;
+    }
+
     /** Decides each file, asking Local History where it must, then calls {@code then} with the plan. FX thread. */
-    private static void plan(Host host, int fromTurn, int toTurn, List<Read> reads, Consumer<Plan> then) {
+    private static void plan(
+            Host host, int fromTurn, int toTurn, List<Read> reads, List<Step> checkpointed, Consumer<Plan> then) {
         @Nullable Step[] steps = new Step[reads.size()];
         int[] pending = {1};
         Runnable done = () -> {
@@ -273,6 +352,7 @@ final class AdeRewind {
                         kept.add(s);
                     }
                 }
+                kept.addAll(checkpointed);
                 then.accept(new Plan(fromTurn, toTurn, kept));
             }
         };
@@ -353,7 +433,9 @@ final class AdeRewind {
         };
         for (Step s : changing) {
             pending[0]++;
-            host.putBack(s.file(), s.now(), java.util.Objects.requireNonNull(s.target()))
+            (s.source() == Source.CHECKPOINT_NEW
+                            ? host.remove(s.file(), s.now())
+                            : host.putBack(s.file(), s.now(), java.util.Objects.requireNonNull(s.target())))
                     .thenAccept(failure -> {
                         if (failure == null) {
                             put.add(s.file());
@@ -547,6 +629,8 @@ final class AdeRewind {
                                         java.time.ZoneId.systemDefault())));
             case CREATED -> tr("ade.rewind.step.created");
             case SKIPPED -> tr("ade.rewind.step.skipped", s.beforeTurn());
+            case CHECKPOINT -> tr("ade.rewind.step.checkpoint", s.beforeTurn());
+            case CHECKPOINT_NEW -> tr("ade.rewind.step.checkpointNew", s.beforeTurn());
         };
     }
 

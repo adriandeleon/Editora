@@ -1612,6 +1612,21 @@ final class AdeChatLifecycle {
         }
     }
 
+    /**
+     * Deletes chat {@code record}'s turn checkpoints (H4), off the FX thread: through its live place's when it has one,
+     * else through its folder. Best effort: a folder already gone keeps them until the repository is cleaned.
+     */
+    static void dropCheckpoints(SessionRecord record, @Nullable AdeChat chat) {
+        AdeTurnCheckpoints live = chat == null || chat.place == null ? null : chat.place.turnCheckpoints();
+        Path folder = AdeChat.folderOf(record);
+        AdeTurnCheckpoints going = live != null
+                ? live
+                : folder == null ? null : new AdeTurnCheckpoints(AdeWorktrees.SYSTEM, folder, record.id());
+        if (going != null) {
+            Thread.ofVirtual().name("ade-turn-checkpoints-drop").start(going::removeAll);
+        }
+    }
+
     /** The chat is archived: its agent stops, and it leaves the middle column. */
     void letGo(SessionRecord record) {
         if (disposed) {
@@ -1621,6 +1636,7 @@ final class AdeChatLifecycle {
         if (chat != null && chat.session != null) {
             chat.session.dispose();
         }
+        dropCheckpoints(record, chat); // what Rewind could go back to goes with the chat (H4)
         com.editora.browser.ChatBrowsers.chatEnded(record.id()); // its browser tab closes (docs/ade-browser.md)
         host.unshow(record.id()); // whichever side shows it
         panes.chatsChanged();
@@ -1683,6 +1699,7 @@ final class AdeChatLifecycle {
             if (chat != null && chat.session != null) {
                 chat.session.dispose(); // a live chat's agent ends with it
             }
+            dropCheckpoints(r, chat); // and its turn checkpoints (H4)
             com.editora.browser.ChatBrowsers.chatEnded(r.id()); // and its browser tab
             host.unshow(r.id());
         }
