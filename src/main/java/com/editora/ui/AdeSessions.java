@@ -2013,8 +2013,16 @@ final class AdeSessions implements AdeWindow.Content, AdeChatOwner.Events {
             }
 
             @Override
-            public void moreOptions(AdeNewSessionDialog.Places offered, AcpAgentRegistry.AgentDef agent, String draft) {
-                askInDialog(new AdeNewSessionDialog.Places(offered.choices(), offered.chosen(), true), agent, draft);
+            public boolean moreOptions(
+                    AdeNewSessionDialog.Places offered,
+                    AcpAgentRegistry.AgentDef agent,
+                    String draft,
+                    List<AgentMention> attachments) {
+                return askInDialog(
+                        new AdeNewSessionDialog.Places(offered.choices(), offered.chosen(), true),
+                        agent,
+                        draft,
+                        attachments);
             }
 
             @Override
@@ -2252,23 +2260,27 @@ final class AdeSessions implements AdeWindow.Content, AdeChatOwner.Events {
             records.retryIfFailed();
             return;
         }
-        askInDialog(places(null, true), null, "");
+        askInDialog(places(null, true), null, "", List.of());
     }
 
     /**
      * The New session dialog on {@code places}, with {@code agent} (null: the settings' agent) and First prompt holding
      * {@code draft}; its Start starts the session ({@link #start}). The test seam answers in its place.
      */
-    private void askInDialog(
-            AdeNewSessionDialog.Places places, AcpAgentRegistry.@Nullable AgentDef agent, String draft) {
+    private boolean askInDialog(
+            AdeNewSessionDialog.Places places,
+            AcpAgentRegistry.@Nullable AgentDef agent,
+            String draft,
+            List<AgentMention> attachments) {
         if (!records.isOpen()) {
             echo.say(tr("ade.catalog.opening"));
-            return;
+            return false;
         }
         lastPlaces = places;
         Function<List<Path>, Optional<AdeNewSessionDialog.Request>> asked = askNewSession;
+        // The test seam answers as the dialog's Start would: with what the dialog was given attached.
         Optional<AdeNewSessionDialog.Request> request = asked != null
-                ? asked.apply(places.folders())
+                ? asked.apply(places.folders()).map(r -> r.withAttachments(attachments))
                 : AdeNewSessionDialog.ask(
                         window,
                         places,
@@ -2280,8 +2292,10 @@ final class AdeSessions implements AdeWindow.Content, AdeChatOwner.Events {
                         a -> AdeAgentChoices.offer(shared.getSettings(), a),
                         firstRun,
                         null,
-                        draft);
+                        draft,
+                        attachments);
         request.ifPresent(this::start);
+        return request.isPresent();
     }
 
     /** Starts the chat {@code request} asks for ({@link AdeChatLifecycle#start}). */

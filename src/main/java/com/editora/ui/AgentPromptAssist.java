@@ -16,6 +16,7 @@ import javafx.scene.control.Label;
 import javafx.scene.control.TextArea;
 import javafx.scene.image.Image;
 import javafx.scene.input.Clipboard;
+import javafx.scene.input.DataFormat;
 import javafx.scene.input.KeyCode;
 import javafx.scene.input.KeyEvent;
 import javafx.scene.layout.HBox;
@@ -66,6 +67,11 @@ final class AgentPromptAssist {
     private Supplier<@Nullable String> mentionNote = () -> null;
     /** Saves a pasted picture to a file of its own, off the FX thread, and answers it (null: not saved). */
     private BiConsumer<Image, Consumer<@Nullable Path>> savePicture = (image, then) -> then.accept(null);
+    /**
+     * Saves a dropped picture's own bytes (a web browser's) to a file of its own, off the FX thread, and answers it
+     * (null: not saved).
+     */
+    private BiConsumer<DroppedPicture, Consumer<@Nullable Path>> saveDropped = AgentCoordinator::saveDroppedPicture;
     /** Counts @ queries, so a late answer to an old one is dropped. */
     private long mentionQuery;
 
@@ -108,6 +114,11 @@ final class AgentPromptAssist {
      */
     void setMentionNote(Supplier<@Nullable String> note) {
         this.mentionNote = note;
+    }
+
+    /** Sets how a dropped picture's bytes are saved to a file to attach (tests). */
+    void setDroppedPictureSaver(BiConsumer<DroppedPicture, Consumer<@Nullable Path>> saver) {
+        this.saveDropped = saver;
     }
 
     /** Sets how a pasted picture is saved to a file to attach. */
@@ -187,8 +198,50 @@ final class AgentPromptAssist {
             return true;
         }
         if (clipboard.hasImage()) {
-            Image image = clipboard.getImage();
-            savePicture.accept(image, saved -> {
+            attachPicture(clipboard.getImage());
+            return true;
+        }
+        return false;
+    }
+
+    /** A picture dropped as its own bytes, with the extension its header says ({@code png}, {@code jpg}, …). */
+    record DroppedPicture(byte[] bytes, String extension) {}
+
+    /**
+     * The type a web browser gives a dragged picture's own bytes on Linux: Chrome offers no {@code image/*} type, so
+     * JavaFX sees no image, only these bytes (and the picture's address as text, never fetched).
+     */
+    static final String BYTES_TYPE = "application/octet-stream";
+
+    /**
+     * {@link #BYTES_TYPE} as a data format, made once: a lookup finds none until something made it, and a drag's own
+     * types are only made when asked for.
+     */
+    static final DataFormat BYTES = bytesFormat();
+
+    private static DataFormat bytesFormat() {
+        DataFormat known = DataFormat.lookupMimeType(BYTES_TYPE);
+        return known != null ? known : new DataFormat(BYTES_TYPE);
+    }
+
+    /**
+     * What dropped on the composer attaches: its files; else a picture with no file, saved as a file of its own as a
+     * pasted one is: one JavaFX reads as an image, or a web browser's dragged picture, given as its own bytes
+     * ({@link #BYTES_TYPE}) whose header says it is a PNG, JPEG, GIF or WebP. A picture's address is never fetched.
+     * True when it attached something. A {@link javafx.scene.input.Dragboard} is a {@link Clipboard}.
+     */
+    boolean dropAttachments(Clipboard board) {
+        if (board.hasFiles()) {
+            attachFiles(board.getFiles());
+            return true;
+        }
+        if (board.hasImage()) {
+            attachPicture(board.getImage());
+            return true;
+        }
+        DroppedPicture dropped = droppedPicture(board);
+        if (dropped != null) {
+            saveDropped.accept(dropped, saved -> {
                 if (saved != null) {
                     addMention(AgentMention.upload(saved));
                 }
@@ -198,7 +251,79 @@ final class AgentPromptAssist {
         return false;
     }
 
+    /**
+     * Whether {@code board} may hold something {@link #dropAttachments} attaches: files, an image, or bytes that may be
+     * a picture. Reads only its types, so a drag over the composer moves no data; the drop reads the bytes.
+     */
+    static boolean dropsAttachments(Clipboard board) {
+        return board.hasFiles() || board.hasImage() || board.hasContent(BYTES);
+    }
+
+    /** The picture {@code board} holds as its own bytes ({@link #BYTES_TYPE}), or null when it holds none. */
+    static @Nullable DroppedPicture droppedPicture(Clipboard board) {
+        if (!board.hasContent(BYTES)) {
+            return null;
+        }
+        byte[] bytes = switch (board.getContent(BYTES)) {
+            case java.nio.ByteBuffer b -> {
+                byte[] copy = new byte[b.remaining()];
+                b.duplicate().get(copy);
+                yield copy;
+            }
+            case byte[] b -> b;
+            case null, default -> null;
+        };
+        String extension = bytes == null ? null : pictureExtension(bytes);
+        return bytes == null || extension == null ? null : new DroppedPicture(bytes, extension);
+    }
+
+    /**
+     * The extension of the picture {@code b} holds, by its header: {@code png}, {@code jpg}, {@code gif} or
+     * {@code webp} (the types an agent is sent, {@link AgentMention#IMAGE_EXTENSIONS}); null for anything else. Pure.
+     */
+    static @Nullable String pictureExtension(byte[] b) {
+        if (b.length >= 8 && (b[0] & 0xFF) == 0x89 && b[1] == 'P' && b[2] == 'N' && b[3] == 'G') {
+            return "png";
+        }
+        if (b.length >= 3 && (b[0] & 0xFF) == 0xFF && (b[1] & 0xFF) == 0xD8 && (b[2] & 0xFF) == 0xFF) {
+            return "jpg";
+        }
+        if (b.length >= 6 && b[0] == 'G' && b[1] == 'I' && b[2] == 'F' && b[3] == '8') {
+            return "gif";
+        }
+        if (b.length >= 12
+                && b[0] == 'R'
+                && b[1] == 'I'
+                && b[2] == 'F'
+                && b[3] == 'F'
+                && b[8] == 'W'
+                && b[9] == 'E'
+                && b[10] == 'B'
+                && b[11] == 'P') {
+            return "webp";
+        }
+        return null;
+    }
+
+    /** Saves {@code image} (pasted, or dropped with no file) as a PNG of its own and attaches it once saved. */
+    private void attachPicture(@Nullable Image image) {
+        if (image == null) {
+            return;
+        }
+        savePicture.accept(image, saved -> {
+            if (saved != null) {
+                addMention(AgentMention.upload(saved));
+            }
+        });
+    }
+
     // --- the keys ------------------------------------------------------------------------------------------------
+
+    /** Whether {@code e} is a paste: Shortcut+V, or the keymap's paste (Emacs C-y). */
+    static boolean isPaste(KeyEvent e) {
+        return (e.isShortcutDown() && e.getCode() == KeyCode.V && !e.isShiftDown() && !e.isAltDown())
+                || "edit.paste".equals(keymapCommand(e));
+    }
 
     /** The command the configured keymap binds {@code e}'s chord to ({@code nav.lineDown} for Emacs C-n), or null. */
     static @Nullable String keymapCommand(KeyEvent e) {
@@ -217,9 +342,7 @@ final class AgentPromptAssist {
      */
     boolean handleKey(KeyEvent e) {
         String command = keymapCommand(e);
-        boolean paste = (e.isShortcutDown() && e.getCode() == KeyCode.V && !e.isShiftDown() && !e.isAltDown())
-                || "edit.paste".equals(command); // Emacs C-y too
-        if (paste && pasteAttachments(Clipboard.getSystemClipboard())) {
+        if (isPaste(e) && pasteAttachments(Clipboard.getSystemClipboard())) {
             e.consume();
             return true;
         }
@@ -424,12 +547,40 @@ final class AgentPromptAssist {
         return chip;
     }
 
-    /** The chips of {@code attached}: each with a × that takes it off through {@code remove}. */
+    /**
+     * The chips of {@code attached}: each with a × that takes it off through {@code remove}. A picture is not among
+     * them: it is a tile of {@link #mentionTiles}.
+     */
     static List<Node> mentionChips(List<AgentMention> attached, Consumer<AgentMention> remove) {
         List<Node> out = new ArrayList<>();
         for (AgentMention m : attached) {
-            out.add(chip(m.label(), "mention", m.detail(), () -> remove.accept(m), true));
+            if (!isPicture(m)) {
+                out.add(chip(m.label(), "mention", m.detail(), () -> remove.accept(m), true));
+            }
         }
         return out;
+    }
+
+    /**
+     * The pictures among {@code attached}, as tiles above the prompt (a thumbnail with a × that takes it off through
+     * {@code remove}), as Claude Code shows a pasted screenshot. Reads nothing here: each is decoded off the FX thread.
+     */
+    static List<Node> mentionTiles(List<AgentMention> attached, Consumer<AgentMention> remove) {
+        List<Node> out = new ArrayList<>();
+        List<com.editora.agent.TranscriptImage> pictures = AgentCoordinator.attachedImages(attached);
+        int i = 0;
+        for (AgentMention m : attached) {
+            if (isPicture(m)) {
+                com.editora.agent.TranscriptImage picture = pictures.get(i++);
+                out.add(AgentImages.tile(picture, picture.name(), () -> remove.accept(m)));
+            }
+        }
+        return out;
+    }
+
+    /** Whether {@code m} is a picture the user attached (shown as a tile, not a chip). */
+    static boolean isPicture(AgentMention m) {
+        Path file = m.path();
+        return m.kind() == AgentMention.Kind.UPLOAD && file != null && AgentMention.isImage(file);
     }
 }

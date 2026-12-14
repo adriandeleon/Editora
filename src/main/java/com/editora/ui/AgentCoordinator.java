@@ -2286,6 +2286,26 @@ final class AgentCoordinator implements AcpClient.Host {
     }
 
     /**
+     * Saves a picture dropped as its own bytes (a web browser's) as a file of its own, its bytes as they are, in a
+     * folder only this user can open, deleted when Editora exits; {@code then} hears its file (null: it could not be
+     * saved), on the FX thread.
+     */
+    static void saveDroppedPicture(AgentPromptAssist.DroppedPicture picture, Consumer<@Nullable Path> then) {
+        byte[] bytes = picture.bytes();
+        OffFx.then(
+                PICTURE_SITE,
+                () -> {
+                    Path dir = Files.createTempDirectory("editora-pasted-");
+                    dir.toFile().deleteOnExit();
+                    Path file = dir.resolve("dropped-" + System.currentTimeMillis() + "." + picture.extension());
+                    Files.write(file, bytes);
+                    file.toFile().deleteOnExit();
+                    return file;
+                },
+                answer -> then.accept(answer.value()));
+    }
+
+    /**
      * Saves a picture pasted into the prompt as a PNG of its own, in a folder only this user can open, deleted when
      * Editora exits; {@code then} hears its file (null: it could not be saved), on the FX thread.
      */
