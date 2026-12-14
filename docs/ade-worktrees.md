@@ -465,8 +465,8 @@ session's title as the first line, cut at 72 characters, then the start of the l
 comment, code fences, heading marks and emphasis dropped; at most 600 characters, wrapped at 72), else the record's
 `lastRecap` (`AdeCommit.draft`). Under the field, "First line: N of 72 characters" turns to the warning colour past 72.
 A line names the files an IDE window holds unsaved under the folder (`AdeChatOwner.unsavedUnder`): the commit takes
-what is on disk. Another, in the amber ink, says how many lines the session's change left behind (TODO, FIXME and XXX
-comments and skipped tests; T8, see [ade-ui-design.md](ade-ui-design.md#left-behind)): read from Git off the FX thread
+what is on disk. Another, in the amber ink, says how many lines the session's change left behind (TODO, FIXME, XXX, HACK
+and NOTE comments and skipped tests; T8, see [ade-ui-design.md](ade-ui-design.md#left-behind)): read from Git off the FX thread
 with the plan (`AdeWaysBackFlow.planned`, `AdeLeftBehind.await`), against the branch's base for a worktree session (the
 whole branch's list, as the ship track shows it, not only the files ticked) and against `HEAD` for a project-folder one
 (what the commit takes), so it says the same after a restart. It warns only (D6): Commit stays enabled, and a count that fails says

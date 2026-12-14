@@ -118,7 +118,7 @@ public final class McpChats {
         }
 
         /**
-         * {@code todo_scan} with {@code added_by_session} (T8 of docs/ade-ide-tools.md): the TODO, FIXME and XXX
+         * {@code todo_scan} with {@code added_by_session} (T8 of docs/ade-ide-tools.md): the TODO, FIXME, XXX, HACK and NOTE
          * comments and skipped tests the caller's changes added, as its ship track's Left behind lists them, in
          * todo_scan's shape (no tag or priority). Refused by default: a chat with no window.
          */

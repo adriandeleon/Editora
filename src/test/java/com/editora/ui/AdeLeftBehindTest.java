@@ -149,11 +149,19 @@ class AdeLeftBehindTest {
     }
 
     @Test
-    void keywordsAreWholeWordsAndCaseSensitiveAndOnlyTodoFixmeXxx() {
+    void keywordsAreWholeWordsAndCaseSensitiveTodoFixmeXxxHackAndNote() {
         assertNull(AdeLeftBehind.find("// todo lower case"));
         assertNull(AdeLeftBehind.find("String TODOS = \"\";"));
-        assertNull(AdeLeftBehind.find("// NOTE and HACK are not left behind"));
+        assertNull(AdeLeftBehind.find("// note: lower case"));
+        assertNull(
+                AdeLeftBehind.find("// DONE: marked done in the tool window"), "DONE is a state, not a marker");
         assertEquals("XXX", AdeLeftBehind.find("/* XXX */").marker());
+        assertEquals(
+                "HACK",
+                AdeLeftBehind.find("x = y; // HACK until the API is fixed").marker());
+        AdeLeftBehind.Found note = AdeLeftBehind.find("# NOTE the order matters");
+        assertEquals("NOTE", note.marker());
+        assertEquals(3, note.col());
     }
 
     @Test

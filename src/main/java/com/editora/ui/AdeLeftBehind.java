@@ -28,7 +28,7 @@ import org.jspecify.annotations.Nullable;
 import static com.editora.i18n.Messages.tr;
 
 /**
- * Left behind (T8 of docs/ade-ide-tools.md): the TODO, FIXME and XXX comments and the skipped tests ({@code @Disabled},
+ * Left behind (T8 of docs/ade-ide-tools.md): the TODO, FIXME, XXX, HACK and NOTE comments and the skipped tests ({@code @Disabled},
  * {@code @Ignore}, {@code it.skip(}, {@code pytest.skip(} and the like) that a session's change <em>added</em>, so the
  * ship track can say so before Commit. Read from Git, so it survives a restart: a worktree session's change is its
  * branch against where it left its base, committed and uncommitted (the Diff pane's Branch scope, {@link
@@ -52,12 +52,15 @@ final class AdeLeftBehind {
 
     /**
      * One line left behind: {@code file} at {@code line} and {@code col} (both 1-based), the {@code marker} found there
-     * ("TODO", "FIXME", "XXX", "@Disabled", "it.skip(") and the line's text, stripped and cut at {@link #MAX_TEXT}.
+     * ("TODO", "FIXME", "HACK", "@Disabled", "it.skip(") and the line's text, stripped and cut at {@link #MAX_TEXT}.
      */
     record Item(Path file, int line, int col, String marker, String text) {}
 
-    /** The comment keywords that count: TODO, FIXME and XXX, as the TODO tool window matches them (whole word, case). */
-    static final Set<String> KEYWORDS = Set.of("TODO", "FIXME", "XXX");
+    /**
+     * The comment keywords that count: TODO, FIXME, XXX, HACK and NOTE, the TODO tool window's defaults but DONE, matched
+     * as it matches them (whole word, case).
+     */
+    static final Set<String> KEYWORDS = Set.of("TODO", "FIXME", "XXX", "HACK", "NOTE");
 
     private static final List<TodoPatterns.Compiled> COMMENTS = comments();
 

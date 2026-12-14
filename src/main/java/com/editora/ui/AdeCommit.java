@@ -107,7 +107,7 @@ final class AdeCommit {
     /**
      * The words of the question, pure data so they are tested with no dialog: the plan, the drafted message, how
      * many files under the folder have unsaved changes in an IDE window (the commit takes what is on disk), and how many
-     * lines the session's change left behind ({@code leftBehind}: TODO, FIXME and XXX comments and skipped tests, T8 of
+     * lines the session's change left behind ({@code leftBehind}: TODO, FIXME, XXX, HACK and NOTE comments and skipped tests, T8 of
      * docs/ade-ide-tools.md), said as a warning that never stops the commit (D6).
      */
     record Words(Plan plan, String message, int unsaved, int leftBehind) {

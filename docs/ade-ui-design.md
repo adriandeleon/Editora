@@ -98,8 +98,8 @@ alone rather than to nothing (nothing while the step is Working, which the pill 
 #### Left behind
 
 Since 2026-12-13 (T8 of docs/ade-ide-tools.md). Between Review and Committed, an amber chip, **Left behind: N**, shows
-while the session's change added TODO, FIXME or XXX comments or skipped tests, and hides when it added none. It is a
-warning and not a step: the track goes on to Committed, and Commit is never stopped (D6).
+while the session's change added TODO, FIXME, XXX, HACK or NOTE comments or skipped tests, and hides when it added none.
+It is a warning and not a step: the track goes on to Committed, and Commit is never stopped (D6).
 
 What counts (`AdeLeftBehind`, pure):
 
@@ -109,8 +109,9 @@ What counts (`AdeLeftBehind`, pure):
   Only the diff's added lines count: a marker the base already had is not listed, and neither is one the change only
   moved or re-indented within its file (its stripped text is among the lines the file's diff took out). A new or
   untracked file counts every line; a binary one none.
-- **The comment keywords** TODO, FIXME and XXX, matched as the TODO tool window matches them (`TodoPatterns.defaults`,
-  `TodoScanner`: whole word, case-sensitive). NOTE and HACK are not left behind.
+- **The comment keywords** TODO, FIXME, XXX, HACK and NOTE, matched as the TODO tool window matches them
+  (`TodoPatterns.defaults`, `TodoScanner`: whole word, case-sensitive). DONE, the window's "marked done" state, is not
+  left behind.
 - **Test skips:** JUnit's `@Disabled…` and `@Ignore`; pytest's `@pytest.mark.skip`/`skipif`/`xfail` and
   `pytest.skip(`; unittest's `@unittest.skip…` and `.skipTest(`; Jest, Mocha, Vitest and Jasmine's `it.skip(`,
   `test.skip(`, `describe.skip(` and `xit(`/`xdescribe(`/`xtest(`; Go's `t.Skip(`; Rust's `#[ignore]`.

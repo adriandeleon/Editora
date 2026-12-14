@@ -133,7 +133,7 @@ final class AdeSessionHeader extends HBox {
         }
 
         /**
-         * Left behind (T8 of docs/ade-ide-tools.md): the TODO, FIXME and XXX comments and skipped tests that
+         * Left behind (T8 of docs/ade-ide-tools.md): the TODO, FIXME, XXX, HACK and NOTE comments and skipped tests that
          * {@code branch}, the header's own reading of {@code folder} against the base, added ({@link
          * AdeLeftBehind#fromDiff}), worked out off the FX thread; {@code done} on FX. Asked only with a reading that
          * found files changed, while the ship track shows, never on a timer.

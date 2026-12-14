@@ -229,8 +229,8 @@ file acts on the window the MCP server belongs to (the first one that turned it
 on): `find_in_files` and `todo_scan` search that window's project, together
 with the unsaved text of its open buffers, and `todo_scan` gives each marker's
 file, line and column. An ADE session's agent can pass `added_by_session` to
-`todo_scan` for only the TODO, FIXME and XXX comments and skipped tests its own
-changes added, as the session's **Left behind** step lists them. `get_selection` is the exception: it reads the window you
+`todo_scan` for only the TODO, FIXME, XXX, HACK and NOTE comments and skipped
+tests its own changes added, as the session's **Left behind** step lists them. `get_selection` is the exception: it reads the window you
 were in last, where you selected the text.
 
 An agent working in another checkout or worktree names it with **`root`**, the

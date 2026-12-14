@@ -10,7 +10,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Added
 
 - **Left behind, in the ADE's ship track.** Before Commit, a worktree session's ship track shows an amber **Left
-  behind** step when the session's changes added TODO, FIXME or XXX comments or skipped tests (`@Disabled`,
+  behind** step when the session's changes added TODO, FIXME, XXX, HACK or NOTE comments or skipped tests (`@Disabled`,
   `@Ignore`, `it.skip(`, `xit(`, `pytest.skip(`, `t.Skip(`, `#[ignore]` and the like). It reads the branch's
   changes from Git, committed or not, so it survives a restart, and only lines the branch added count, not the ones
   the base already had. Each row opens the Diff pane at its change, and **Ask the Agent to Finish

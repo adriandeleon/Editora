@@ -381,7 +381,7 @@ final class McpToolCatalog {
                 "Scan the active project, or the folder at root (and open buffers' unsaved text), for"
                         + " TODO/FIXME-style highlight patterns; returns each match's file, line/col, keyword, tag,"
                         + " priority, and line text. With added_by_session (an ADE session's agent only), only the"
-                        + " TODO, FIXME and XXX comments and skipped tests (@Disabled, @Ignore, it.skip(, pytest.skip("
+                        + " TODO, FIXME, XXX, HACK and NOTE comments and skipped tests (@Disabled, @Ignore, it.skip(, pytest.skip("
                         + " and the like) your session's changes added, not the ones the files already had: check it"
                         + " before you wrap up.",
                 todoScanProps()));
@@ -654,8 +654,9 @@ final class McpToolCatalog {
         props.set("root", strProp("Scan only this folder: " + ROOT_TOOL));
         props.set(
                 "added_by_session",
-                boolProp("Only what your ADE session's changes added: TODO, FIXME and XXX comments and skipped"
-                        + " tests (default false). root is then ignored."));
+                boolProp(
+                        "Only what your ADE session's changes added: TODO, FIXME, XXX, HACK and NOTE comments and skipped"
+                                + " tests (default false). root is then ignored."));
         return props;
     }
 

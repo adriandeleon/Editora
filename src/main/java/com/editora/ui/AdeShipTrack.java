@@ -40,7 +40,7 @@ import static com.editora.i18n.Messages.tr;
  * chip alone ({@link #setCompact}); the header counts both widths ({@link #fullWidth}, {@link #compactWidth}).
  *
  * <p>Between Review and Committed, <b>Left behind</b> (T8 of docs/ade-ide-tools.md) shows only while the session's
- * change added TODO, FIXME or XXX comments or skipped tests ({@link AdeLeftBehind}), with their number. Its menu lists
+ * change added TODO, FIXME, XXX, HACK or NOTE comments or skipped tests ({@link AdeLeftBehind}), with their number. Its menu lists
  * them, each opening the Diff pane at its hunk, and Ask the Agent drafts "finish or remove these" into the composer.
  * It warns only: Commit is never stopped (D6). The header gives it the list it read ({@link #leftBehind}). FX thread.
  */
