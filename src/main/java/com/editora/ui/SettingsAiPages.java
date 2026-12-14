@@ -667,6 +667,7 @@ final class SettingsAiPages {
             String title = tr(a.commandLabelKey());
             w.toolRows(c, Category.AGENT, title, null, agentCommandFields.get(a.id()), null, status, a.keywords());
             String setup = switch (a.id()) {
+                case "claude" -> "settings.agent.claudeHint";
                 case "codex" -> "settings.agent.codexHint";
                 case "lmstudio" -> "settings.agent.lmstudioHint";
                 case "claude-cli" -> "settings.agent.claudeCliHint";
@@ -902,7 +903,7 @@ final class SettingsAiPages {
         return AcpAgentRegistry.commandFor(a.id(), Map.of(a.id(), a.getCommand().get()));
     }
 
-    /** The program an agent client runs (claude-code-acp, gemini, codex-acp, …), as its pill names it. */
+    /** The program an agent client runs (claude-agent-acp, gemini, codex-acp, …), as its pill names it. */
     private static String agentToolName(AgentClientUi a) {
         return ToolStatusRow.toolName(agentArgv(a), a.id());
     }

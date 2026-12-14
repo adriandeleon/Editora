@@ -1,7 +1,7 @@
 ---
 title: Plugin
 description: "Installa plugin dal registro, sistema quello che non funziona e scrivi i tuoi per estendere Editora."
-source: 0f1f04b1462d
+source: fb9081a8a3a4
 ---
 
 Editora si può estendere con i **plugin**, che aggiungono comandi, scorciatoie, finestre

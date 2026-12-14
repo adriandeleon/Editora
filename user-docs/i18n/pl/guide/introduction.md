@@ -1,7 +1,7 @@
 ---
 title: Wprowadzenie
 description: "Czym jest Editora i jak zorganizowana jest dokumentacja."
-source: 52736c6218ef
+source: 58cd23009fde
 ---
 
 **Editora** to szybki, obsługiwany z klawiatury, wieloplatformowy edytor tekstu dla programistów.
@@ -131,6 +131,8 @@ Dostosowywanie:
 Integracje:
 
 - **[Wsparcie AI](/docs/ai)**: akcje AI i wbudowany agent programistyczny.
+- **[ADE](/docs/ade)** (alfa): okno do prowadzenia sesji agentów obok siebie,
+  każdej we własnym worktree.
 - **[Serwer MCP](/docs/mcp)**: pozwól agentowi LLM obserwować edytor i nim sterować.
 - **[Wtyczki](/docs/plugins)**: instaluj i pisz rozszerzenia.
 
