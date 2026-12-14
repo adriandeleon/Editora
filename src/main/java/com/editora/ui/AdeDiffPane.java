@@ -455,10 +455,10 @@ final class AdeDiffPane implements AdePane, TranscriptView {
                 RowMenus.row(MARK_REVIEWED, Icons.check(), this::toggleReviewed),
                 RowMenus.row(KEEP_ALL, Icons.check(), this::keepAll)));
         if (wide) {
-            rows.add(RowMenus.row(COMMENT, null, this::commentOnSelected));
+            rows.add(RowMenus.row(COMMENT, Icons.review(), this::commentOnSelected));
             rows.add(RowMenus.row(MARK_ALL_REVIEWED, Icons.check(), this::markAllReviewed));
         }
-        rows.add(RowMenus.row(SEND_COMMENTS, null, this::sendComments));
+        rows.add(RowMenus.row(SEND_COMMENTS, Icons.send(), this::sendComments));
         rows.add(RowMenus.row(OPEN_IN_IDE, Icons.openInTab(), this::openSelected));
         RowMenus.install(
                 list,

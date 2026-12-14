@@ -751,6 +751,13 @@
 .menu-item.danger .menu-item-title {
     -fx-text-fill: -state-red;
 }
+/* Its icon too, so a red Delete… is not drawn beside a grey bin. */
+.menu-item.danger .toolbar-icon {
+    -fx-fill: -state-red;
+}
+.menu-item.danger .icon-line {
+    -fx-stroke: -state-red;
+}
 /* A menu bar row whose command cannot run now (MainMenuBar.showAvailability): grayed as a disabled row is, but
    still a row, so its tooltip can say why. The palette dims its grayed rows the same way. */
 .menu-item.unavailable .menu-item-icon,

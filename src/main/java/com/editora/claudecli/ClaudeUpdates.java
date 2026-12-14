@@ -45,6 +45,12 @@ public final class ClaudeUpdates {
     private final Set<String> streamed = new HashSet<>();
     private final Map<String, ToolInfo> tools = new HashMap<>();
 
+    /** The field of a {@code usage_update}'s {@code _meta.editora} that lists the context's parts. */
+    public static final String CONTEXT_META = "context";
+
+    /** The model's context window in tokens, from the CLI's last {@link #contextUpdate}; 0 before it. */
+    private long contextSize;
+
     /** The chat's session id: a child's is this plus {@code /} and the CLI's {@code agent_id}. */
     private final String sessionId;
 
@@ -185,6 +191,9 @@ public final class ClaudeUpdates {
             when u.usage().promptTokens() > 0 -> {
                 ObjectNode n = update("usage_update");
                 n.put("used", u.usage().promptTokens() + u.usage().outputTokens());
+                if (contextSize > 0) {
+                    n.put("size", contextSize); // the window last asked about: the ring fills during the turn
+                }
                 out.add(n);
             }
             default -> {}
@@ -591,5 +600,32 @@ public final class ClaudeUpdates {
 
     private ObjectNode update(String kind) {
         return m.createObjectNode().put("sessionUpdate", kind);
+    }
+
+    /**
+     * The {@code usage_update} for the CLI's answer to {@code get_context_usage}: what the context holds of the
+     * model's window ({@code used}, {@code size}) and, in {@code _meta.editora.context}, the parts it comes to (each
+     * {@code id}, {@code name}, {@code tokens}, {@code kind}), what the composer's context popover lists. The window's
+     * size is kept for the usage updates of the turns that follow.
+     */
+    public ObjectNode contextUpdate(ClaudeStream.ContextUsage usage) {
+        contextSize = usage.size();
+        ObjectNode n = update("usage_update");
+        n.put("used", usage.used());
+        n.put("size", usage.size());
+        ArrayNode parts = n.putObject("_meta").putObject("editora").putArray(CONTEXT_META);
+        for (ClaudeStream.ContextPart p : usage.parts()) {
+            parts.addObject()
+                    .put("id", p.id())
+                    .put("name", p.name())
+                    .put("tokens", p.tokens())
+                    .put("kind", p.kind());
+        }
+        return n;
+    }
+
+    /** The model's context window in tokens, as the CLI last said; 0 before it said (tests). */
+    long contextSize() {
+        return contextSize;
     }
 }
