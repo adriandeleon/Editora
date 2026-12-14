@@ -464,7 +464,7 @@ file's unless you pick another, and leaves every other server running. *LSP:
 Restart Language Servers* (`lsp.restartServers`) restarts every server in the
 window, on every project. Either asks first when a Java debug session is running
 inside the Java server, since restarting it ends that session. Projects on a remote host, in a container or in
-WSL, and other language servers, still get one server per window.
+WSL still get one server per window.
 
 jdtls keeps an index for every Java folder you have opened, under
 `jdtls-workspaces` in your config folder: about 40 MB each, and often far more.

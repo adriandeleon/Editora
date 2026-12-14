@@ -1,7 +1,7 @@
 ---
 title: Einführung
 description: "Was Editora ist und wie die Dokumentation aufgebaut ist."
-source: 52736c6218ef
+source: 58cd23009fde
 ---
 
 **Editora** ist ein schneller, tastaturgesteuerter, plattformübergreifender Texteditor für Programmierer.
@@ -130,6 +130,8 @@ Anpassung:
 Integrationen:
 
 - **[KI-Unterstützung](/docs/ai)**: KI-Aktionen und ein eingebetteter Coding-Agent.
+- **[ADE](/docs/ade)** (Alpha): ein Fenster, in dem Agent-Sitzungen nebeneinander laufen,
+  jede in einem eigenen Worktree.
 - **[MCP-Server](/docs/mcp)**: einen LLM-Agenten den Editor beobachten und steuern lassen.
 - **[Plug-ins](/docs/plugins)**: Erweiterungen installieren und schreiben.
 

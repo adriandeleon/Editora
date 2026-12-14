@@ -582,6 +582,11 @@ final class AdeTurnCards {
         return past;
     }
 
+    /** The card of a plan the agent wrote in Markdown ({@link AdePlanCard#written}); {@code removed}: taken back. */
+    AdePlanCard writtenPlanCard(String text, boolean removed) {
+        return AdePlanCard.written(text, removed, onLink);
+    }
+
     /** The card of the plan that waits, or null (tests). */
     @Nullable
     AdePlanCard currentPlanCard() {

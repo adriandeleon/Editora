@@ -1,7 +1,7 @@
 ---
 title: JavaScript & TypeScript
 description: "De TypeScript-server, ESLint en opmaak, Node.js- en Deno-scripts uitvoeren, tests met Jest, Vitest, Deno en node:test, en Node.js-, Deno- en browsercode debuggen."
-source: 952a52043b46
+source: 4a2036cf0015
 ---
 
 JavaScript en TypeScript krijgen code-intelligentie van `typescript-language-server`, draaien onder Node.js (of Deno) vanuit de marge, voeren tests uit met Jest, Vitest, Deno of `node --test`, en debuggen met js-debug van VS Code, in Node.js of in een browser. Wat alle talen delen, staat op de pagina's over [taalservers](/docs/lsp), [uitvoeren](/docs/run-debug) en [debuggen](/docs/debugging); deze pagina gaat over wat bijzonder is aan JavaScript en TypeScript.
@@ -98,6 +98,20 @@ Een `tsserver` die crasht, herstart de server, binnen de
 [crashlimiet](/docs/lsp#while-the-server-works), en de statusbalk zegt dat hij
 onverwacht is gestopt. JavaScript- en TypeScript-bestanden houden hun server tot
 **50.000 regels**, ook als de grens **Taalserver uitschakelen boven** lager is ingesteld.
+
+**Een project dat te groot is voor het geheugen van de server.** `tsserver` draait in Node.js, dat
+hem standaard een heap van 4 GB geeft; een heel groot programma (de eigen
+repository van VS Code, 12.000 bestanden in één `tsconfig.json`) heeft meer nodig. Als het geheugen opraakt,
+wordt de server niet opnieuw tegen dezelfde muur gestart: de statusbalk zegt "TypeScript
+had op *project* te weinig geheugen (heap van 4 GB)", de tabbladen van het project verliezen hun
+diagnostiek, en Editora biedt aan het geheugen te verdubbelen en de server opnieuw te starten, tot
+de helft van het geheugen van je computer. **Instellingen → LSP → TypeScript → Geheugen van de
+TypeScript-server (MB)** stelt het zelf in, voor elk project (0 behoudt de standaard van Node). Op een groot
+project (2.000 TypeScript- en JavaScript-bestanden of meer, `node_modules`, `dist` en `out`
+niet meegeteld) telt een server met meer dan het standaardgeheugen als een van de
+[grote servers die om beurten draaien](/docs/lsp#workspace-roots-and-lifetime), naar
+verhouding van zijn grootte: bij 8 GB kan hij wachten tot een Java-server eerst stopt. Een
+kleiner project vult dat geheugen nooit, dus zijn server start meteen.
 
 **Werkruimteroots.** Zonder geopend project is de serverroot van een bestand de
 dichtstbijzijnde map met een `tsconfig.json` of `jsconfig.json`, dan een met een

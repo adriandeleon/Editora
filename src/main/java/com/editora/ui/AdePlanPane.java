@@ -73,6 +73,17 @@ final class AdePlanPane implements AdePane, TranscriptView {
     private final VBox waitingBox;
     private final Label waitingHead = new Label(tr("ade.planPane.waiting"));
     private final TextArea waitingText = new TextArea();
+    /** The text of the plan that waits, or was approved: shown over the tasks. */
+    private String askedPlan = "";
+    /** The head over {@link #askedPlan}: waiting, or approved in which turn. */
+    private String waitingTitle = tr("ade.planPane.waiting");
+    /**
+     * The plan the agent wrote in Markdown last ({@code plan_update}), and its id: shown over the tasks while no plan
+     * waits or was approved, kept across prompts until the agent rewrites it, takes it back or the chat is cleared.
+     */
+    private @Nullable String writtenId;
+
+    private String writtenPlan = "";
     /** The plan shown over the tasks was approved (in turn {@link #approvedTurn}), not waiting. */
     private boolean approved;
 
@@ -212,7 +223,9 @@ final class AdePlanPane implements AdePane, TranscriptView {
         model = next;
         replayed = List.of();
         waitingId = -1;
-        waitingText.clear();
+        askedPlan = "";
+        writtenId = null;
+        writtenPlan = "";
         approved = false;
         turn = 0;
         busy = false;
@@ -270,6 +283,24 @@ final class AdePlanPane implements AdePane, TranscriptView {
                 waiting(w.id(), w.text());
                 return;
             }
+            case TranscriptEvent.PlanText t -> {
+                writtenId = t.planId();
+                writtenPlan = t.markdown();
+                if (!replaying) {
+                    showWaiting();
+                }
+                return;
+            }
+            case TranscriptEvent.PlanRemoved r -> {
+                if (r.planId().equals(writtenId)) {
+                    writtenId = null;
+                    writtenPlan = "";
+                    if (!replaying) {
+                        showWaiting();
+                    }
+                }
+                return;
+            }
             case TranscriptEvent.PlanAnswered a -> {
                 if (a.id() == waitingId && !approved) {
                     answered(a.outcome());
@@ -290,6 +321,8 @@ final class AdePlanPane implements AdePane, TranscriptView {
             }
             case TranscriptEvent.Cleared _ -> {
                 approved = false;
+                writtenId = null;
+                writtenPlan = "";
                 waiting(-1, "");
                 next = List.of();
             }
@@ -349,8 +382,8 @@ final class AdePlanPane implements AdePane, TranscriptView {
     private void waiting(long id, String text) {
         waitingId = id;
         approved = false;
-        waitingText.setText(text);
-        waitingHead.setText(tr("ade.planPane.waiting"));
+        askedPlan = text;
+        waitingTitle = tr("ade.planPane.waiting");
         if (!replaying) {
             showWaiting();
         }
@@ -361,7 +394,7 @@ final class AdePlanPane implements AdePane, TranscriptView {
         if (outcome == TranscriptEvent.PlanOutcome.IMPLEMENT || outcome == TranscriptEvent.PlanOutcome.APPROVE) {
             approved = true;
             approvedTurn = turn;
-            waitingHead.setText(tr("ade.planPane.approved", approvedTurn));
+            waitingTitle = tr("ade.planPane.approved", approvedTurn);
             if (!replaying) {
                 showWaiting();
             }
@@ -370,8 +403,20 @@ final class AdePlanPane implements AdePane, TranscriptView {
         }
     }
 
+    /**
+     * Shows over the tasks the plan that waits or was approved, else the plan the agent wrote last, else nothing: one
+     * plan at a time, the one that asks something of the user first.
+     */
     private void showWaiting() {
-        boolean on = (waitingId >= 0 || approved) && !waitingText.getText().isBlank();
+        boolean asked = (waitingId >= 0 || approved) && !askedPlan.isBlank();
+        String text = asked ? askedPlan : writtenPlan;
+        String head = asked ? waitingTitle : tr("ade.planCard.written");
+        waitingHead.setText(head);
+        waitingText.setAccessibleText(head);
+        if (!text.equals(waitingText.getText())) {
+            waitingText.setText(text);
+        }
+        boolean on = !text.isBlank();
         waitingBox.setVisible(on);
         waitingBox.setManaged(on);
         showParts();
