@@ -13,8 +13,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   (through codex-acp) sends the plan it writes in Plan mode as a plan, not as its reply. It shows as one card in the
   ADE transcript, and as one message in the AI Agent panel, headed "The agent's plan" and rewritten in place while
   the agent writes it. The Plan pane shows it too, and keeps it until the agent rewrites it or takes it back. The
-  History pane lists it once. A task list sent the same way fills the task list as before. The new strings in the ten
-  other languages are machine-made and wait for a native speaker's review.
+  History pane lists it once. A task list sent the same way fills the task list as before. A plan the agent asks you
+  to approve shows once, on its approval card: Codex writes its plan and then asks "Implement this plan?" with it,
+  and Claude Code (through claude-agent-acp) sends the plan you approved after its "Approve Plan" card. Codex's card
+  shows the plan itself, not only that question. The new strings in the ten other languages are machine-made and wait
+  for a native speaker's review.
 - **A History pane in the ADE.** The ninth side pane (`Ctrl+Alt+9`, `⌥⌘9` on a Mac) lists every prompt you sent and
   everything the sessions made: the files the agent changed or created, pictures, plans and links. **This Session**
   follows the session shown; **All Sessions** covers every session, closed and archived ones included, with a filter.

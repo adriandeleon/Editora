@@ -1084,6 +1084,12 @@ public final class AcpJson {
                 ? new Problems(
                         editora.get("errors").asInt(), editora.get("warnings").asInt())
                 : null;
+        // A plan request that carries its plan only as input (Codex's "Implement this plan?": rawInput.plan, no
+        // content) shows that plan, as Claude Code's carries it in content.
+        JsonNode plan = update.path("rawInput").path("plan");
+        if (output.isEmpty() && "switch_mode".equals(textOf(update, "kind")) && plan.isTextual()) {
+            output.append(plan.asText(), 0, Math.min(plan.asText().length(), MAX_TOOL_OUTPUT_CHARS));
+        }
         JsonNode cmd = update.path("rawInput").path("command");
         String command = null;
         if (cmd.isTextual()) {

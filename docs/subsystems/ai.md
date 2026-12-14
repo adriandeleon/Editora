@@ -231,7 +231,9 @@ Plans an agent writes as Markdown (`plan_update`, unstable in ACP v1; `initializ
 `clientCapabilities.plan`) are `UpdateKind.PLAN_TEXT`, with the plan's id in `Update.planId`, and become
 `TranscriptEvent.PlanText`. The model keeps one entry per plan id and gives its latest text in place, as it does a tool
 call's updates. `plan_removed` is `UpdateKind.PLAN_REMOVED` and `TranscriptEvent.PlanRemoved`. An `items` plan is a
-plain `PLAN` update with its id ([ade-transcript.md](../ade-transcript.md), "Plans an agent writes").
+plain `PLAN` update with its id ([ade-transcript.md](../ade-transcript.md), "Plans an agent writes"). A written plan
+with the text of a plan permission request, before or after it (`TranscriptModel.planAsked`), is marked
+`PlanText.asked`, and views show it only on the request's card.
 
 A permission request is the model's: `askPermission` shows it in every view, the first answer from any of them
 wins (`settlePermission`), and the other views show it answered (`AgentPermissionCard.settledElsewhere`). The end

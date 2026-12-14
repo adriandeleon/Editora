@@ -111,7 +111,10 @@ public final class ChatHistory {
                 }
             }
             case TranscriptLog.Note n when n.kind().equals("plan") -> plan(n);
-            // A plan the agent wrote: one artifact per plan, its latest text (a rewrite replaces it in place).
+            // A plan the agent wrote: one artifact per plan, its latest text (a rewrite replaces it in place). One
+            // whose
+            // approval the agent asked for is that request's plan, listed already.
+            case TranscriptEvent.PlanText t when t.asked() -> artifacts.remove("plan:written:" + t.planId());
             case TranscriptEvent.PlanText t -> plan("plan:written:" + t.planId(), t.markdown());
             default -> {
                 // replies' thoughts, lines, chapters, notes of other kinds: not prompts, not artifacts

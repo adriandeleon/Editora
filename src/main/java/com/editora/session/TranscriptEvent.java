@@ -406,9 +406,16 @@ public sealed interface TranscriptEvent {
     /**
      * Plan {@code planId} as the agent wrote it, in Markdown ({@code plan_update}; docs/ade-transcript.md, "Plans an
      * agent writes"): the whole plan, which replaces the one with the same id. The model keeps it where the plan first
-     * came, as a tool call's updates, and a view shows the plan there, updated in place.
+     * came, as a tool call's updates, and a view shows the plan there, updated in place. {@code asked}: the agent asks
+     * for this plan's approval too (a plan permission request with the same text, before or after it), so the
+     * approval card is the plan and a view shows no card of its own for it ({@link TranscriptModel#planAsked}).
      */
-    record PlanText(String planId, String markdown) implements TranscriptEvent {
+    record PlanText(String planId, String markdown, boolean asked) implements TranscriptEvent {
+        /** A plan written, its approval not asked for (yet). */
+        public PlanText(String planId, String markdown) {
+            this(planId, markdown, false);
+        }
+
         @Override
         public int chars() {
             return markdown.length();

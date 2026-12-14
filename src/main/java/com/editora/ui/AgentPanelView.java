@@ -85,7 +85,7 @@ final class AgentPanelView implements TranscriptView {
             // The plan card is the ADE's (docs/ade-transcript.md, "Plan actions"); the panel shows the plan as text.
             case TranscriptEvent.PlanWait _ -> {}
             case TranscriptEvent.PlanAnswered _ -> {}
-            case TranscriptEvent.PlanText t -> panel.planText(t.planId(), t.markdown());
+            case TranscriptEvent.PlanText t -> panel.planText(t.planId(), t.markdown(), t.asked());
             case TranscriptEvent.PlanRemoved r -> panel.planRemoved(r.planId());
             // A subagent is a folded card here; its steps are the ADE's (docs/ade-side-sessions.md, D1), never the
             // chat's.
