@@ -431,9 +431,11 @@ class AdePautaChromeFxTest {
                     1,
                     subs.get(com.editora.i18n.Messages.tr("ade.menu.worktrees")).size(),
                     subs.toString());
-            // Previous, Next, Next Waiting and Focus Session: moved under Go To to make room for G11's rows.
+            // Previous, Next, Next Waiting and Focus Session: moved under Go To to make room for G11's rows; then
+            // Previous
+            // and Next Prompt (docs/ade-history.md).
             assertEquals(
-                    4, subs.get(com.editora.i18n.Messages.tr("ade.menu.goTo")).size(), subs.toString());
+                    6, subs.get(com.editora.i18n.Messages.tr("ade.menu.goTo")).size(), subs.toString());
         });
     }
 

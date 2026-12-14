@@ -43,9 +43,9 @@ import static com.editora.i18n.Messages.tr;
  * {@link TranscriptModel} and folder: every other pane, and every pane while the column is hidden, is attached to no
  * model, watches nothing, and does no work per event.
  *
- * <p>A pane is built the first time it shows (PERF-14/15). All eight are real: Diff, Plan (with the task lists the
- * Tasks pane had, W19), Terminal, Files, Run, Problems, PR (built only once {@link #prParts} gave it its parts) and
- * Preview. A pane that needs more than the transcript and folder (the Diff pane) gets the chat's whole
+ * <p>A pane is built the first time it shows (PERF-14/15). All nine are real: Diff, Plan (with the task lists the
+ * Tasks pane had, W19), Terminal, Files, Run, Problems, PR (built only once {@link #prParts} gave it its parts),
+ * Preview and History (built only once {@link #setHistoryHost} gave it its host). A pane that needs more than the transcript and folder (the Diff pane) gets the chat's whole
  * {@link AdePane.Context}.
  *
  * <p>The column's title row has a hide button, and a press of the open pane's stripe button hides the column, as the
@@ -82,6 +82,14 @@ final class AdePanes implements AdeWindow.Panes {
      */
     static final String ASK_AGENT = "ade.pane.askAgent";
 
+    /** The History pane's row commands (docs/ade-history.md): they act on its selected row while it shows. */
+    static final String HISTORY_SHOW = "ade.history.show";
+
+    static final String HISTORY_OPEN = "ade.history.open";
+    static final String HISTORY_DRAFT = "ade.history.useAsDraft";
+    static final String HISTORY_COPY = "ade.history.copy";
+    static final String HISTORY_REFRESH = "ade.history.refresh";
+
     /** Ignore for Auto-fix (D12): the check selected in the PR pane, or Watch for Auto-fix when it is ignored. */
     static final String AUTOFIX_IGNORE_CHECK = "ade.autofix.ignoreCheckRow";
 
@@ -107,6 +115,9 @@ final class AdePanes implements AdeWindow.Panes {
 
     /** Where Attach Selection to Prompt puts terminal text: the shown session's composer (G12); null: nothing taken. */
     private Consumer<@Nullable AgentMention> attachToPrompt = mention -> {};
+
+    /** What the History pane reads and does; null builds it as a placeholder (tests of other panes). */
+    private AdeHistoryPane.@Nullable Host historyHost;
 
     /** Where Ask the Agent puts its prompt: the shown session's composer, as a draft (W24). */
     private Consumer<String> askAgent = prompt -> {};
@@ -548,6 +559,31 @@ final class AdePanes implements AdeWindow.Panes {
                 terminal.attachSelection();
             }
         }));
+        registry.register(Command.of(HISTORY_SHOW, () -> {
+            if (shownPane() instanceof AdeHistoryPane history) {
+                history.showSelected();
+            }
+        }));
+        registry.register(Command.of(HISTORY_OPEN, () -> {
+            if (shownPane() instanceof AdeHistoryPane history) {
+                history.openSelected();
+            }
+        }));
+        registry.register(Command.of(HISTORY_DRAFT, () -> {
+            if (shownPane() instanceof AdeHistoryPane history) {
+                history.draftSelected();
+            }
+        }));
+        registry.register(Command.of(HISTORY_COPY, () -> {
+            if (shownPane() instanceof AdeHistoryPane history) {
+                history.copySelected();
+            }
+        }));
+        registry.register(Command.of(HISTORY_REFRESH, () -> {
+            if (shownPane() instanceof AdeHistoryPane history) {
+                history.refresh();
+            }
+        }));
         registry.register(Command.of(AUTOFIX_IGNORE_CHECK, () -> {
             if (shownPane() instanceof AdePrPane pr) {
                 pr.ignoreCheck();
@@ -617,6 +653,11 @@ final class AdePanes implements AdeWindow.Panes {
         if (built.get("pr") instanceof AdePrPane pr) {
             pr.setCommitActions(actions);
         }
+    }
+
+    /** Sets what the History pane reads and does (docs/ade-history.md); before it is first shown. */
+    void setHistoryHost(AdeHistoryPane.Host host) {
+        this.historyHost = host;
     }
 
     /** Sets where Ask the Agent puts the prompt it drafts: the shown session's composer, unsent (W24). */
@@ -915,6 +956,7 @@ final class AdePanes implements AdeWindow.Panes {
         AdePrHost pr = prHost;
         Consumer<AdePrWatch.Snapshot> open = openPr;
         AdeAutofixSwitch fix = autofix;
+        AdeHistoryPane.Host history = historyHost;
         return switch (pane) {
             case "pr" -> {
                 if (watch == null || pr == null || open == null) {
@@ -949,6 +991,7 @@ final class AdePanes implements AdeWindow.Panes {
                 problems.setAsk(this::ask);
                 yield problems;
             }
+            case "history" -> history != null ? new AdeHistoryPane(history) : new Later(pane);
             default -> new Later(pane);
         };
     }
@@ -963,6 +1006,7 @@ final class AdePanes implements AdeWindow.Panes {
             case "runTest" -> Icons.run();
             case "preview" -> Icons.htmlPreview();
             case "problems" -> Icons.problems();
+            case "history" -> Icons.history();
             default -> Icons.merge();
         };
     }
