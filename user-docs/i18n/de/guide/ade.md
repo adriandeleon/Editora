@@ -858,6 +858,42 @@ je länger sich nichts ändert.
 Wird der Pull Request gemergt, wird der Chat archiviert, mit Rückgängig in der Meldungszeile.
 Sein Worktree bleibt, bis Sie ihn entfernen.
 
+### Git
+
+Das Repository, in dem die Sitzung arbeitet (ihr Worktree, sonst ihr Projekt), nur
+zum Lesen. Oben: der Branch (*Auf Branch feature/login* oder *Losgelöster HEAD bei
+1a2b3c4*), wie weit er von dem Branch entfernt ist, dem er folgt (*2 Commits zum
+Pushen nach origin/feature/login*, *Auf dem Stand von origin/main*, *Folgt keinem
+Remote-Branch: noch nicht gepusht*), ein laufender Merge, Rebase, Cherry-Pick,
+Revert oder Bisect, und was nicht committet ist (*Gestaget: 2 · Geändert: 3 · Nicht
+verfolgt: 1*, Konflikte zuerst). Liegt der Ordner der Sitzung tiefer in einem
+Repository, nennt der Bereich auch dessen obersten Ordner.
+
+Darunter ein Abschnitt pro Teil des Repositorys, jeder so auf- oder zugeklappt, wie
+Sie ihn verlassen:
+
+- **Nicht committet**: jede Datei mit ihrem Zustand als Buchstabe (M, A, D, R, ? für
+  nicht verfolgt, U für einen Konflikt, Konflikte zuerst) und in Worten.
+- **Letzte Commits**: die letzten 20, jeder mit kurzem Hash, Autor und Datum.
+- **Branches**: die lokalen Branches, der aktuelle zuerst und mit ● markiert, jeder
+  mit seinem Abstand zu seinem Remote-Branch (↑ zum Pushen, ↓ zum Pullen) oder
+  *existiert nicht mehr*.
+- **Remotes**, **Stashes**, **Arbeitsbäume** (wenn das Repository mehr als einen
+  hat; der eigene der Sitzung ist mit ● markiert) und die neuesten **Tags**.
+
+Ein leerer Abschnitt wird weggelassen. Enter oder ein Doppelklick öffnet eine Datei
+in der IDE und die Seite eines Remotes (GitHub, GitLab, …) in Ihrem Browser; auf
+einem Commit oder einem Branch zeigt es das Git-Log der IDE. **In der IDE zeigen**
+tut das auch. Kopieren (über das Menü der Zeile oder Ihre Tastenkombination zum
+Kopieren) kopiert den Pfad einer Datei, den vollständigen Hash eines Commits, den
+Namen eines Branches oder die URL eines Remotes.
+
+Der Bereich liest das Repository erneut, wenn der Zug des Agenten endet, wenn ein
+Befehl oder eine Bearbeitung des Agenten endet, wenn Sie nach Git-Arbeit anderswo
+ins Fenster zurückkehren, und mit seiner Schaltfläche ↻ (**Git-Bereich: Neu
+einlesen**). Zum Committen, Pushen oder Öffnen eines Pull Requests nutzen Sie den
+Sitzungskopf oder den Bereich PR.
+
 ## Tastenreferenz
 
 Die ADE verwendet Ihre [Tastenbelegung](/docs/keymaps). Die Tastenkürzel unten sind die der Tastenbelegung CUA
@@ -876,7 +912,7 @@ Sublime Text entsprechen CUA, außer wo vermerkt.
 | Jede Taste, in einer Liste | `help.keyboardShortcuts` | `Ctrl+/` | `⌘/` | `M-;` |
 | Nächster Chat, der auf Sie wartet | `ade.nextWaiting` | `Ctrl+Alt+W` | `⌥⌘W` | `C-M-w` |
 | Erster bis neunter Chat der Liste | `ade.goToSession1` … `9` | `Ctrl+1` … `9` | `⌘1` … `9` | `C-1` … `9` |
-| Bereich Diff, Plan, Aufgaben, Terminal, Dateien, Ausführen, Probleme, PR | `tool.adeDiff` … `tool.adePr` | `Ctrl+Alt+1` … `8` | `⌥⌘1` … `8` | `C-M-1` … `8` |
+| Bereich Diff, Plan, Terminal, Dateien, Ausführen, Probleme, PR, Vorschau, Git | `tool.adeDiff` … `tool.adeGit` | `Ctrl+Alt+1` … `9` | `⌥⌘1` … `9` | `C-M-1` … `9` |
 | Einmal erlauben | `agent.permission.allow` | `Ctrl+Alt+Y` | `⌥⌘Y` | `C-M-y` |
 | Für diese Sitzung erlauben | `agent.permission.allowAlways` | `Ctrl+Alt+Shift+Y` | `⌥⇧⌘Y` | `C-M-S-y` |
 | Ablehnen | `agent.permission.reject` | `Ctrl+Alt+X` | `⌥⌘X` | `C-M-x` |

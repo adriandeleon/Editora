@@ -856,6 +856,43 @@ pendant que la fenêtre de l’ADE a le focus et que la discussion est affichée
 Quand la pull request est fusionnée, la discussion est archivée, avec Annuler dans la ligne
 de message. Son worktree reste jusqu’à ce que vous le supprimiez.
 
+### Git
+
+Le dépôt dans lequel travaille la session (son worktree, sinon son projet), en
+lecture seule. En haut : la branche (*Sur la branche feature/login* ou *HEAD
+détachée sur 1a2b3c4*), son écart avec la branche qu’elle suit (*2 commits à pousser
+vers origin/feature/login*, *À jour avec origin/main*, *Ne suit aucune branche
+distante : pas encore poussée*), un merge, rebase, cherry-pick, revert ou bisect en
+cours, et ce qui n’est pas commité (*Indexés : 2 · Modifiés : 3 · Non suivis : 1*,
+les conflits d’abord). Quand le dossier de la session est plus profond dans un
+dépôt, le panneau nomme aussi le dossier racine du dépôt.
+
+En dessous, une section par partie du dépôt, chacune pliée ou dépliée comme vous la
+laissez :
+
+- **Non commité** : chaque fichier avec son état en une lettre (M, A, D, R, ? pour
+  non suivi, U pour un conflit, les conflits d’abord) et en mots.
+- **Commits récents** : les 20 derniers, chacun avec son hash court, son auteur et
+  sa date.
+- **Branches** : les branches locales, la branche courante d’abord et marquée ●,
+  chacune avec son écart avec sa branche distante (↑ à pousser, ↓ à tirer), ou
+  *n’existe plus*.
+- **Dépôts distants**, **Remises**, **Arbres de travail** (quand le dépôt en a plus
+  d’un ; celui de la session est marqué ●) et les **Étiquettes** les plus récentes.
+
+Une section vide n’est pas affichée. Entrée ou un double-clic ouvre un fichier dans
+l’IDE, et la page d’un dépôt distant (GitHub, GitLab, …) dans votre navigateur ; sur
+un commit ou une branche, il affiche le Git Log de l’IDE. **Afficher dans l’IDE**
+fait de même. Copier (le menu de la ligne, ou votre raccourci de copie) copie le
+chemin d’un fichier, le hash complet d’un commit, le nom d’une branche ou l’URL d’un
+dépôt distant.
+
+Le panneau relit le dépôt quand le tour de l’agent se termine, quand une commande ou
+une modification de l’agent se termine, quand vous revenez à la fenêtre après avoir
+utilisé Git ailleurs, et avec son bouton ↻ (**Panneau Git : Relire**). Pour
+commiter, pousser ou ouvrir une pull request, utilisez l’en-tête de la session ou le
+panneau PR.
+
 ## Référence clavier
 
 L’ADE utilise vos [raccourcis clavier](/docs/keymaps). Les raccourcis ci-dessous sont ceux du jeu CUA
@@ -874,7 +911,7 @@ Sublime Text correspondent à CUA sauf indication contraire.
 | Toutes les touches, dans une liste | `help.keyboardShortcuts` | `Ctrl+/` | `⌘/` | `M-;` |
 | Discussion suivante qui vous attend | `ade.nextWaiting` | `Ctrl+Alt+W` | `⌥⌘W` | `C-M-w` |
 | Première à neuvième discussion de la liste | `ade.goToSession1` … `9` | `Ctrl+1` … `9` | `⌘1` … `9` | `C-1` … `9` |
-| Panneau Diff, Plan, Tâches, Terminal, Fichiers, Exécuter, Problèmes, PR | `tool.adeDiff` … `tool.adePr` | `Ctrl+Alt+1` … `8` | `⌥⌘1` … `8` | `C-M-1` … `8` |
+| Panneau Diff, Plan, Terminal, Fichiers, Exécuter, Problèmes, PR, Aperçu, Git | `tool.adeDiff` … `tool.adeGit` | `Ctrl+Alt+1` … `9` | `⌥⌘1` … `9` | `C-M-1` … `9` |
 | Autoriser une fois | `agent.permission.allow` | `Ctrl+Alt+Y` | `⌥⌘Y` | `C-M-y` |
 | Autoriser pour cette session | `agent.permission.allowAlways` | `Ctrl+Alt+Shift+Y` | `⌥⇧⌘Y` | `C-M-S-y` |
 | Refuser | `agent.permission.reject` | `Ctrl+Alt+X` | `⌥⌘X` | `C-M-x` |

@@ -856,6 +856,40 @@ im dłużej nic się nie zmienia.
 Gdy pull request zostanie scalony, czat jest archiwizowany, z Cofnij w wierszu
 komunikatów. Jego worktree zostaje, dopóki go nie usuniesz.
 
+### Git
+
+Repozytorium, w którym pracuje sesja (jej worktree, a w przeciwnym razie jej
+projekt), tylko do odczytu. Na górze: gałąź (*Na gałęzi feature/login* albo
+*Odłączony HEAD na 1a2b3c4*), jak daleko jest od gałęzi, którą śledzi (*Do
+wypchnięcia do origin/feature/login: 2 commity*, *Aktualna względem origin/main*,
+*Nie śledzi gałęzi zdalnej: jeszcze nie wypchnięta*), trwający merge, rebase,
+cherry-pick, revert lub bisect oraz to, co nie jest zatwierdzone (*W indeksie: 2 ·
+Zmienione: 3 · Nieśledzone: 1*, najpierw konflikty). Gdy folder sesji leży głębiej
+w repozytorium, panel podaje też główny folder repozytorium.
+
+Pod spodem sekcja dla każdej części repozytorium, każda zwinięta lub rozwinięta tak,
+jak ją zostawisz:
+
+- **Niezatwierdzone**: każdy plik z jego stanem jako literą (M, A, D, R, ? dla
+  nieśledzonego, U dla konfliktu, najpierw konflikty) i słowami.
+- **Ostatnie commity**: ostatnie 20, każdy z krótkim hashem, autorem i datą.
+- **Gałęzie**: gałęzie lokalne, bieżąca pierwsza i oznaczona ●, każda z tym, jak
+  daleko jest od swojej gałęzi zdalnej (↑ do wypchnięcia, ↓ do pobrania), albo *już
+  nie istnieje*.
+- **Repozytoria zdalne**, **Schowki**, **Drzewa robocze** (gdy repozytorium ma ich
+  więcej niż jedno; to sesji jest oznaczone ●) i najnowsze **Tagi**.
+
+Pusta sekcja jest pomijana. Enter lub dwukrotne kliknięcie otwiera plik w IDE,
+a stronę repozytorium zdalnego (GitHub, GitLab, …) w przeglądarce; na commicie lub
+gałęzi pokazuje Git Log w IDE. **Pokaż w IDE** robi to samo. Kopiuj (menu wiersza
+albo Twój skrót kopiowania) kopiuje ścieżkę pliku, pełny hash commita, nazwę gałęzi
+lub URL repozytorium zdalnego.
+
+Panel czyta repozytorium ponownie, gdy kończy się tura agenta, gdy kończy się
+polecenie lub edycja agenta, gdy wracasz do okna po użyciu Gita gdzie indziej, oraz
+przyciskiem ↻ (**Panel Git: Wczytaj ponownie**). Aby zatwierdzić, wypchnąć lub
+otworzyć pull request, użyj nagłówka sesji albo panelu PR.
+
 ## Lista skrótów klawiszowych
 
 ADE używa twojej [mapy klawiszy](/docs/keymaps). Poniższe skróty pochodzą z mapy klawiszy CUA
@@ -874,7 +908,7 @@ Sublime Text są zgodne z CUA, chyba że zaznaczono inaczej.
 | Wszystkie klawisze na liście | `help.keyboardShortcuts` | `Ctrl+/` | `⌘/` | `M-;` |
 | Następny czat czekający na ciebie | `ade.nextWaiting` | `Ctrl+Alt+W` | `⌥⌘W` | `C-M-w` |
 | Od pierwszego do dziewiątego czatu na liście | `ade.goToSession1` … `9` | `Ctrl+1` … `9` | `⌘1` … `9` | `C-1` … `9` |
-| Panel Diff, Plan, Zadania, Terminal, Pliki, Uruchom, Problemy, PR | `tool.adeDiff` … `tool.adePr` | `Ctrl+Alt+1` … `8` | `⌥⌘1` … `8` | `C-M-1` … `8` |
+| Panel Diff, Plan, Terminal, Pliki, Uruchom, Problemy, PR, Podgląd, Git | `tool.adeDiff` … `tool.adeGit` | `Ctrl+Alt+1` … `9` | `⌥⌘1` … `9` | `C-M-1` … `9` |
 | Zezwól raz | `agent.permission.allow` | `Ctrl+Alt+Y` | `⌥⌘Y` | `C-M-y` |
 | Zezwól w tej sesji | `agent.permission.allowAlways` | `Ctrl+Alt+Shift+Y` | `⌥⇧⌘Y` | `C-M-S-y` |
 | Odrzuć | `agent.permission.reject` | `Ctrl+Alt+X` | `⌥⌘X` | `C-M-x` |

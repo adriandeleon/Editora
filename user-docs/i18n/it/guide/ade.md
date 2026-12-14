@@ -817,6 +817,41 @@ chat è mostrata, sempre meno spesso quanto più a lungo non cambia nulla.
 Quando la pull request viene unita, la chat viene archiviata, con Annulla nella riga dei messaggi.
 Il suo worktree resta finché non lo rimuovi.
 
+### Git
+
+Il repository in cui lavora la sessione (il suo worktree, altrimenti il suo
+progetto), in sola lettura. In alto: il branch (*Sul branch feature/login* o *HEAD
+scollegato su 1a2b3c4*), quanto dista dal branch che segue (*2 commit da inviare a
+origin/feature/login*, *Allineato con origin/main*, *Non segue nessun branch remoto:
+non ancora inviato*), un merge, rebase, cherry-pick, revert o bisect in corso, e
+cosa non è committato (*In stage: 2 · Modificati: 3 · Non tracciati: 1*, prima i
+conflitti). Quando la cartella della sessione è più in profondità in un repository,
+il pannello ne nomina anche la cartella principale.
+
+Sotto, una sezione per ogni parte del repository, ciascuna chiusa o aperta come la
+lasci:
+
+- **Non committato**: ogni file con il suo stato come lettera (M, A, D, R, ? se non
+  tracciato, U per un conflitto, prima i conflitti) e a parole.
+- **Commit recenti**: gli ultimi 20, ciascuno con hash breve, autore e data.
+- **Branch**: i branch locali, quello corrente per primo e segnato con ●, ciascuno
+  con quanto dista dal suo branch remoto (↑ da inviare, ↓ da ricevere), oppure *non
+  esiste più*.
+- **Remoti**, **Stash**, **Alberi di lavoro** (quando il repository ne ha più di
+  uno; quello della sessione è segnato con ●) e i **Tag** più recenti.
+
+Una sezione vuota non viene mostrata. Invio o un doppio clic apre un file nell’IDE,
+e la pagina di un remoto (GitHub, GitLab, …) nel browser; su un commit o un branch
+mostra il Git Log dell’IDE. **Mostra nell’IDE** fa lo stesso. Copia (il menu della
+riga o la tua scorciatoia per copiare) copia il percorso di un file, l’hash completo
+di un commit, il nome di un branch o l’URL di un remoto.
+
+Il pannello rilegge il repository quando finisce il turno dell’agente, quando
+finisce un comando o una modifica dell’agente, quando torni alla finestra dopo aver
+usato Git altrove, e con il suo pulsante ↻ (**Pannello Git: Rileggi**). Per fare
+commit, inviare o aprire una pull request, usa l’intestazione della sessione o il
+pannello PR.
+
 ## Riferimento della tastiera
 
 L'ADE usa la tua [mappatura tasti](/docs/keymaps). Le combinazioni qui sotto sono quelle della
@@ -835,7 +870,7 @@ Sublime Text coincidono con CUA salvo dove indicato.
 | Tutti i tasti, in un elenco | `help.keyboardShortcuts` | `Ctrl+/` | `⌘/` | `M-;` |
 | Prossima chat che ti aspetta | `ade.nextWaiting` | `Ctrl+Alt+W` | `⌥⌘W` | `C-M-w` |
 | Dalla prima alla nona chat dell'elenco | `ade.goToSession1` … `9` | `Ctrl+1` … `9` | `⌘1` … `9` | `C-1` … `9` |
-| Pannello Diff, Piano, Attività, Terminale, File, Esegui, Problemi, PR | `tool.adeDiff` … `tool.adePr` | `Ctrl+Alt+1` … `8` | `⌥⌘1` … `8` | `C-M-1` … `8` |
+| Pannello Diff, Piano, Terminale, File, Esegui, Problemi, PR, Anteprima, Git | `tool.adeDiff` … `tool.adeGit` | `Ctrl+Alt+1` … `9` | `⌥⌘1` … `9` | `C-M-1` … `9` |
 | Consentire una volta | `agent.permission.allow` | `Ctrl+Alt+Y` | `⌥⌘Y` | `C-M-y` |
 | Consentire per questa sessione | `agent.permission.allowAlways` | `Ctrl+Alt+Shift+Y` | `⌥⇧⌘Y` | `C-M-S-y` |
 | Rifiutare | `agent.permission.reject` | `Ctrl+Alt+X` | `⌥⌘X` | `C-M-x` |
