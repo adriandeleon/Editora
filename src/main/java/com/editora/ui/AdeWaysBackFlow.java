@@ -381,6 +381,23 @@ final class AdeWaysBackFlow {
         }
     }
 
+    /** A commit's plan and how many lines the session left behind (T8), read together off the FX thread. */
+    private record Planned(AdeCommit.Plan plan, int leftBehind) {}
+
+    /** {@code plan} with {@code leftBehind} counted, unless it refuses; a count that fails is none (D6). */
+    private static Planned planned(AdeCommit.Plan plan, java.util.function.IntSupplier leftBehind) {
+        if (plan.refused()) {
+            return new Planned(plan, 0);
+        }
+        int n;
+        try {
+            n = Math.max(0, leftBehind.getAsInt());
+        } catch (RuntimeException e) {
+            n = 0; // Left behind only warns: it never stands between you and a commit
+        }
+        return new Planned(plan, n);
+    }
+
     /**
      * Commit… for the session titled {@code title}, working in {@code folder} (a worktree or a project folder): works
      * out what is uncommitted off the FX thread and says why when it cannot commit (nothing to commit, no branch, a
@@ -415,21 +432,38 @@ final class AdeWaysBackFlow {
             Supplier<@Nullable String> stillFree,
             Consumer<Committed> committed,
             Runnable finished) {
+        commit(folder, message, unsaved, () -> 0, stillFree, committed, finished);
+    }
+
+    /**
+     * As {@link #commit(Path, String, int, Supplier, Consumer, Runnable)}, the question also saying how many lines the
+     * session's change left behind (T8 of docs/ade-ide-tools.md): {@code leftBehind} is counted off the FX thread with
+     * the plan. A warning only: a count that fails is none, and it never stops the commit (D6).
+     */
+    void commit(
+            Path folder,
+            String message,
+            int unsaved,
+            java.util.function.IntSupplier leftBehind,
+            Supplier<@Nullable String> stillFree,
+            Consumer<Committed> committed,
+            Runnable finished) {
         if (!start(finished)) {
             return;
         }
         host.echo().say(tr("ade.back.working"));
         AdeWorktrees.Git commands = git;
-        OffFx.then(SITE, () -> AdeCommit.plan(commands, folder), answered -> {
-            AdeCommit.Plan plan = answered.value();
-            if (plan == null || plan.refused()) {
+        OffFx.then(SITE, () -> planned(AdeCommit.plan(commands, folder), leftBehind), answered -> {
+            Planned found = answered.value();
+            AdeCommit.Plan plan = found == null ? null : found.plan();
+            if (found == null || plan == null || plan.refused()) {
                 done();
                 host.echo().error(plan == null ? failure(answered.failure()) : String.valueOf(plan.refusal()));
                 return;
             }
             host.echo().say(null);
             Optional<AdeCommit.Answer> chosen =
-                    AdeCommit.ask(host.window(), new AdeCommit.Words(plan, message, unsaved));
+                    AdeCommit.ask(host.window(), new AdeCommit.Words(plan, message, unsaved, found.leftBehind()));
             if (chosen.isEmpty()) {
                 done();
                 host.echo().say(tr("ade.commit.cancelled"));

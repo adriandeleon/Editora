@@ -293,6 +293,7 @@ final class AdeHeaderActions {
         }
         String reply = chat.transcript().lastReply();
         goingBack = chat.id; // a prompt sent meanwhile waits, as during a way back (W1)
+        com.editora.git.GitService.ChangesBase from = AdeLeftBehind.baseOf(r); // Left behind's count (T8): from Git
         waysBack.commit(
                 folder,
                 message != null
@@ -300,6 +301,15 @@ final class AdeHeaderActions {
                         : AdeCommit.draft(
                                 AdeSessionList.titleOf(r), reply != null && !reply.isBlank() ? reply : r.lastRecap()),
                 owner.unsavedUnder(folder),
+                () -> {
+                    try { // off the FX thread, with the commit's plan
+                        return AdeLeftBehind.await(owner::folderChanges, folder, from)
+                                .size();
+                    } catch (InterruptedException e) {
+                        Thread.currentThread().interrupt();
+                        return 0;
+                    }
+                },
                 () -> chat.transcript().busy() ? tr("ade.back.turnRunning") : null,
                 done -> {
                     // The commit's line in the transcript: the PR pane links the commit to this session by its hash

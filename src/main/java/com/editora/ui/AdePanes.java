@@ -873,6 +873,20 @@ final class AdePanes implements AdeWindow.Panes {
     }
 
     /**
+     * As {@link #reviewFile}, with the hunk that holds {@code line} (1-based, of the file now) selected: a Left behind
+     * row of the ship track (T8 of docs/ade-ide-tools.md).
+     */
+    void reviewLine(Path file, int line) {
+        CommandRegistry commands = registry;
+        if (!"diff".equals(shown) && commands != null) {
+            commands.run(AdeWindow.paneCommand("diff"));
+        }
+        if (shownPane() instanceof AdeDiffPane diff) {
+            diff.reviewLine(file, line);
+        }
+    }
+
+    /**
      * Shows the Files pane with {@code file} in its viewer at {@code line} (1-based), through the window's own command,
      * as {@link #reviewFile} does: a stack frame in an app's output in the Run pane (docs/ade-ide-tools.md, T9).
      */

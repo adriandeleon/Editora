@@ -457,6 +457,9 @@ It opens from:
 - the Diff pane's **Open review** button (an icon at the end of its tools row, named "Open review");
 - the ship track's **Review** and **Committed** steps (see [ade-ui-design.md](ade-ui-design.md#the-ship-track)).
 
+A ship track **Left behind** row (T8, [ade-ui-design.md](ade-ui-design.md#left-behind)) opens the Diff pane, not review
+mode, in its Branch scope with the hunk that holds its line selected (`AdeDiffPane.reviewLine`).
+
 Review mode and the start screen over a session (New Session, P5) share the middle column one at a time: New Session
 closes review mode and shows the start screen, and Review puts a start screen over the session away before review mode
 opens, so Esc from either goes back to the transcript. A file link in the transcript still shows the Diff pane on that file: a glance, not a review. **Esc** (or **Back**)

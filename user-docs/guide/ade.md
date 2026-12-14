@@ -880,6 +880,19 @@ Each file has **Undo File**, which puts it back as the base branch has it (with
 A file the session created can't be undone here; delete it if it does not
 belong. The step only warns: **Commit** always works.
 
+Next to it, an amber **Left behind** step shows when
+the session's changes added TODO, FIXME, XXX, HACK or NOTE comments or
+skipped tests (`@Disabled`, `@Ignore`, `it.skip(`, `pytest.skip(`, `t.Skip(`
+and the like). It reads the branch's changes from Git, committed or not, so
+it says the same after Editora restarts; lines the base branch already had do
+not count. Click it for the list: a row opens the Diff pane's **Branch** view
+at that change, and **Ask the Agent to Finish or Remove These** puts a prompt
+with the list in the message box for you to read and send. The prompt asks
+the agent to keep a NOTE comment that only explains something. It is only a
+warning: you can still commit, and the **Commit…** question says the same
+count. The step hides when there is nothing left behind. An agent can check the same list itself
+with the `todo_scan` tool's `added_by_session` option.
+
 #### More folders
 
 A Claude Code CLI session can work in more folders than its own: a library
@@ -916,7 +929,10 @@ title as its first line, then the start of the agent's last reply. Change it
 as you like; under it, a count says how long the first line is and turns to a
 warning past 72 characters, where Git and the forges cut it. If an IDE window
 has unsaved changes to files in that folder, the question says so: the commit
-takes what is on disk.
+takes what is on disk. If the session's changes added TODO, FIXME, XXX, HACK
+or NOTE comments or skipped tests, the question says how many, as the ship track's
+**Left behind** step does (in the project folder: the ones in what you are
+committing). It is only a warning: **Commit** still works.
 
 Commit runs the repository's hooks, as a commit in the IDE does. If a
 pre-commit hook fails, nothing is committed and a window shows what the hook

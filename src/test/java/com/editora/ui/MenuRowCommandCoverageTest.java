@@ -46,10 +46,13 @@ class MenuRowCommandCoverageTest {
                             + " proposal is no command (G7)"),
             allow(
                     "AdeShipTrack",
-                    3,
+                    6,
                     "Outside the task's Undo File and Keep act on the one file their submenu names, and its count row"
                             + " is a label: a file the session changed is no command, as a chat or a chapter is not"
-                            + " (H8 of docs/ade-harness-wants.md)"),
+                            + " (H8 of docs/ade-harness-wants.md). Left behind's rows each name one line the session's"
+                            + " change left behind and open the Diff pane at its hunk, its count row is a label, and Ask"
+                            + " the Agent drafts a prompt about that list: a line is no command either (T8 of"
+                            + " docs/ade-ide-tools.md)"),
             allow(
                     "AdeChaptersButton",
                     1,

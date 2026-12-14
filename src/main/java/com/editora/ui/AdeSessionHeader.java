@@ -159,6 +159,25 @@ final class AdeSessionHeader extends HBox {
          * pane's way ({@link AdeDiffPane#undoHunks}); {@code done} on FX once it is done or refused.
          */
         default void undoFile(SessionRecord shown, Path file, AdeOutsideTask.Item item, Runnable done) {}
+
+        /**
+         * Left behind (T8 of docs/ade-ide-tools.md): the TODO, FIXME, XXX, HACK and NOTE comments and skipped tests that
+         * {@code branch}, the header's own reading of {@code folder} against the base, added ({@link
+         * AdeLeftBehind#fromDiff}), worked out off the FX thread; {@code done} on FX. Asked only with a reading that
+         * found files changed, while the ship track shows, never on a timer.
+         */
+        default void leftBehind(Path folder, GitChanges.Result branch, Consumer<List<AdeLeftBehind.Item>> done) {
+            com.editora.perf.OffFx.then(
+                    AdeLeftBehind.SITE,
+                    () -> AdeLeftBehind.fromDiff(folder, branch),
+                    answer -> done.accept(answer.value() == null ? List.of() : answer.value()));
+        }
+
+        /** A Left behind row was chosen: the Diff pane at {@code item}'s hunk. */
+        default void showLeftBehind(AdeLeftBehind.Item item) {}
+
+        /** Left behind's Ask the Agent: {@code prompt} into the composer, for the user to read and send. */
+        default void askAgent(String prompt) {}
     }
 
     /** A session's family as its header shows it: its parent (null: a top session) and its own side sessions. */
@@ -261,28 +280,41 @@ final class AdeSessionHeader extends HBox {
     AdeSessionHeader(Host host) {
         this.host = host;
         this.ring = host.ring();
-        this.track = new AdeShipTrack(host::run, new AdeShipTrack.OutsideActions() {
-            @Override
-            public void undo(AdeOutsideTask.Item item) {
-                SessionRecord shown = record;
-                Path at = folder;
-                if (shown != null && at != null) {
-                    host.undoFile(shown, at.resolve(item.path()), item, () -> refresh());
-                }
-            }
+        this.track = new AdeShipTrack(
+                host::run,
+                new AdeShipTrack.OutsideActions() {
+                    @Override
+                    public void undo(AdeOutsideTask.Item item) {
+                        SessionRecord shown = record;
+                        Path at = folder;
+                        if (shown != null && at != null) {
+                            host.undoFile(shown, at.resolve(item.path()), item, () -> refresh());
+                        }
+                    }
 
-            @Override
-            public void keep(AdeOutsideTask.Item item) {
-                SessionRecord shown = record;
-                if (shown != null) {
-                    keptOutside
-                            .computeIfAbsent(shown.id(), k -> new java.util.HashSet<>())
-                            .add(item.path());
-                    showOutside();
-                    apply();
-                }
-            }
-        });
+                    @Override
+                    public void keep(AdeOutsideTask.Item item) {
+                        SessionRecord shown = record;
+                        if (shown != null) {
+                            keptOutside
+                                    .computeIfAbsent(shown.id(), k -> new java.util.HashSet<>())
+                                    .add(item.path());
+                            showOutside();
+                            apply();
+                        }
+                    }
+                },
+                new AdeShipTrack.LeftBehindActions() {
+                    @Override
+                    public void open(AdeLeftBehind.Item item) {
+                        host.showLeftBehind(item);
+                    }
+
+                    @Override
+                    public void ask(List<AdeLeftBehind.Item> items) {
+                        host.askAgent(AdeLeftBehind.prompt(items, folder));
+                    }
+                });
         getStyleClass().add("ade-session-header");
         setAccessibleRole(AccessibleRole.PARENT);
         setAccessibleText(tr("ade.header.accessible"));
@@ -419,6 +451,7 @@ final class AdeSessionHeader extends HBox {
             wantCounts = false;
             outsideRead = List.of(); // never the last session's list while this one's is read
             track.outside(List.of());
+            track.leftBehind(List.of(), at); // never the last session's list while this one's is read
         }
         if (shown == null) {
             state.show(null, 0);
@@ -746,10 +779,18 @@ final class AdeSessionHeader extends HBox {
                     finish.accept(() -> {
                         outsideRead = List.of(); // nothing to ship: nothing outside the task
                         showOutside();
+                        track.leftBehind(List.of(), at); // nothing to ship: nothing left behind
                         showCounts(result, result.ok() ? 0 : -1);
                     });
                     return;
                 }
+                // Left behind (T8): from the same reading as the counts, while the track shows, never on a timer.
+                host.leftBehind(at, result, items -> {
+                    if (asked == generation) { // still the session and the read it was asked for
+                        track.leftBehind(items, at);
+                        apply();
+                    }
+                });
                 // Outside the task (H8): from the same reading as the counts, while the track shows, never on a timer.
                 host.outsideTask(at, result, host.planText(shown), items -> {
                     if (asked == generation) { // still the session and the read it was asked for

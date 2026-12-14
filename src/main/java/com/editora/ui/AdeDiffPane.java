@@ -673,6 +673,22 @@ final class AdeDiffPane implements AdePane, TranscriptView {
     }
 
     /**
+     * Shows the hunk of {@code file} that holds {@code line} (1-based, of its text now) once the changes are read, else
+     * the file's row: a Left behind row of the ship track (T8 of docs/ade-ide-tools.md). In the Branch scope when the
+     * chat has one, where Left behind reads its lines (committed ones too); else in the agent's changes.
+     */
+    void reviewLine(Path file, int line) {
+        wantedFile = file.toAbsolutePath().normalize();
+        wantedLine = line;
+        boolean branch = offered().stream().anyMatch(s -> s.kind() == Kind.BRANCH);
+        scopes(branch ? Kind.BRANCH : Kind.AGENT, 0);
+        list.requestFocus();
+    }
+
+    /** The line of {@link #wantedFile} whose hunk the next reading selects; 0 for the file's row. */
+    private int wantedLine;
+
+    /**
      * Selects {@code file}'s row: now, when the list shows it and is not being read; else when the next reading shows
      * (a turn footer's file chip, after the turn's Review, P2; review mode's file list, P8).
      */
@@ -1512,8 +1528,16 @@ final class AdeDiffPane implements AdePane, TranscriptView {
             return;
         }
         Path wanted = wantedFile;
+        int line = wantedLine;
+        wantedLine = 0;
         if (wanted != null) {
             wantedFile = null;
+            int hunk = line > 0 ? hunkAt(rows, wanted, line) : -1;
+            if (hunk >= 0) {
+                list.getSelectionModel().select(hunk);
+                list.scrollTo(hunk);
+                return;
+            }
             for (int i = 0; i < rows.size(); i++) {
                 if (rows.get(i) instanceof FileRow f && f.file().equals(wanted)) {
                     list.getSelectionModel().select(i);
@@ -1530,6 +1554,23 @@ final class AdeDiffPane implements AdePane, TranscriptView {
         if (again >= 0) {
             list.getSelectionModel().select(again);
         }
+    }
+
+    /**
+     * The index of {@code file}'s hunk row in {@code rows} whose lines of the new text hold {@code line} (1-based), or
+     * -1. Pure.
+     */
+    static int hunkAt(List<Row> rows, Path file, int line) {
+        for (int i = 0; i < rows.size(); i++) {
+            if (rows.get(i) instanceof HunkRow h && h.file().equals(file)) {
+                int first = h.hunk().newStart() + 1;
+                if (line >= first
+                        && line < first + Math.max(1, h.hunk().newLines().size())) {
+                    return i;
+                }
+            }
+        }
+        return -1;
     }
 
     /** "3 files, 5 hunks" over the list; "" when it has no hunk. Pure. */

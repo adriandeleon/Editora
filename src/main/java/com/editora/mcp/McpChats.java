@@ -116,6 +116,15 @@ public final class McpChats {
                 throws InterruptedException {
             return Reply.refused(NO_WINDOW);
         }
+
+        /**
+         * {@code todo_scan} with {@code added_by_session} (T8 of docs/ade-ide-tools.md): the TODO, FIXME, XXX, HACK and NOTE
+         * comments and skipped tests the caller's changes added, as its ship track's Left behind lists them, in
+         * todo_scan's shape (no tag or priority). Refused by default: a chat with no window.
+         */
+        default Reply<List<McpBridge.TodoItem>> leftBehind() throws InterruptedException {
+            return Reply.refused(NO_WINDOW);
+        }
     }
 
     /** {@link Sessions#reviewEdit}'s answers: Accept, Reject, or none in time (the card is withdrawn). */
