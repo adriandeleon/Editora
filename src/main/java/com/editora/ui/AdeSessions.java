@@ -2696,6 +2696,29 @@ final class AdeSessions implements AdeWindow.Content, AdeChatOwner.Events {
             public AdeRowMarks.@Nullable Pr pr(SessionRecord shown) {
                 return list.prOf(shown); // the row's pull request, as the watch last read it (P8's ship track)
             }
+
+            @Override
+            public String planText(SessionRecord shown) {
+                AdeChat chat = chats.get(shown.id());
+                return chat == null ? "" : AdeOutsideTask.planText(chat.transcript());
+            }
+
+            @Override
+            public void undoFile(SessionRecord shown, Path file, AdeOutsideTask.Item item, Runnable done) {
+                AdeChat chat = chats.get(shown.id());
+                if (chat == null) {
+                    echo.say(tr("ade.outside.undo.notOpen"));
+                    done.run();
+                    return;
+                }
+                AdeDiffPane.undoHunks(
+                        echo,
+                        chat.agentSession(),
+                        file,
+                        String.valueOf(file.getFileName()),
+                        AdeHunks.hunks(item.diff()),
+                        done);
+            }
         };
     }
 

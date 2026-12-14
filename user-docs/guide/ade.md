@@ -834,6 +834,29 @@ Click **Review** or **Committed** to open review mode, **PR open** or
 **Merged** to open the [PR pane](#pr). When the line is narrow, only the
 current step stays. A session in the project folder has no track.
 
+Before you commit, an amber **Outside the task** step can show between
+**Review** and **Committed**, with a number. It lists the files the session
+changed that look unrelated to what it was asked, each with why:
+
+- **Risk list**: the path is in the project's `.github/risk-paths.txt`, if it
+  has one (its `[group]` headers, globs and `!` lines).
+- **CI, build or release config**: workflows, `pom.xml`, `build.gradle`,
+  `package.json`, `Makefile`, a `Dockerfile` and the like.
+- **Lockfile**: `package-lock.json`, `yarn.lock`, `Cargo.lock`, `go.sum` and
+  the other package managers' locks.
+- **Generated file**: minified files, source maps, generated code, and
+  anything under `node_modules/` or a top-level `dist/`, `build/` or
+  `target/`.
+- **Formatting only**: the change is only whitespace, such as indentation,
+  spacing or line breaks.
+- **Not in the plan**: the session's plan names some of the changed files,
+  but not this one.
+
+Each file has **Undo File**, which puts it back as the base branch has it (with
+**Undo** in the status bar), and **Keep**, which hides it for this session.
+A file the session created can't be undone here; delete it if it does not
+belong. The step only warns: **Commit** always works.
+
 #### More folders
 
 A Claude Code CLI session can work in more folders than its own: a library

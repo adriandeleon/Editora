@@ -9,6 +9,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- **Outside the task, before Commit in the ADE.** A worktree session's ship track gets an amber **Outside the task**
+  step between Review and Committed. It lists the files the session changed that look unrelated to its task, each
+  with why: in the project's risk list (`.github/risk-paths.txt`), CI, build or release config, a lockfile or a
+  generated file, a formatting-only change, or a file the session's plan does not name. Each row has **Undo File**,
+  which puts the file back as the base has it, and **Keep**, which hides it for the session. It warns and never stops
+  a commit. The new strings in the ten other languages are machine-made and wait for a native speaker's review.
 - **A History pane in the ADE.** The ninth side pane (`Ctrl+Alt+9`, `⌥⌘9` on a Mac) lists every prompt you sent and
   everything the sessions made: the files the agent changed or created, pictures, plans and links. **This Session**
   follows the session shown; **All Sessions** covers every session, closed and archived ones included, with a filter.
