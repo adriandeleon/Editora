@@ -833,6 +833,8 @@ chat log show `••••••` in its place (`AcpQuestions.withoutSecrets`, 
 is the dock row's text (the IDE panel's card shows it above the fields). `AcpClient` asks with a question request
 (`isQuestion()` holds for one of a message alone too), and answers `{action: accept, content}` with each value in
 its field's type (`AcpElicitation.result`), `decline` for **Decline**, or `cancel` when the turn ended first. A form
+the agent withdraws (`$/cancel_request`: codex-acp does when a question times out) is answered `cancel` at once, and
+its card closes; the card's own answer is then not sent. A form
 it cannot show (a required field of an unknown type, more than 32 fields) is declined at once. Before, the client
 refused the method, and codex-acp, seeing no `elicitation` capability, silently gave Codex's `request_user_input`
 empty answers and cancelled MCP servers' forms.

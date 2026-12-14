@@ -26,7 +26,7 @@ class AcpClientElicitationTest {
     Path dir;
 
     /** A host whose question card is answered by {@code answer} at once. */
-    static final class Host implements AcpClient.Host {
+    static class Host implements AcpClient.Host {
         final List<AcpJson.PermissionRequest> asked = new CopyOnWriteArrayList<>();
         final StringBuilder text = new StringBuilder();
         final Function<AcpJson.PermissionRequest, @Nullable String> answer;
@@ -103,5 +103,39 @@ class AcpClientElicitationTest {
     void aDeclinedFormSaysSoAndAnUnansweredOneIsCancelled() throws Exception {
         assertEquals("ANSWER:{\"action\":\"decline\"}", turn(new Host(request -> AcpQuestions.DECLINE_OPTION)));
         assertEquals("ANSWER:{\"action\":\"cancel\"}", turn(new Host(request -> null)));
+    }
+
+    @Test
+    void aFormTheAgentWithdrawsIsAnsweredCancelledOnceAndItsCardLetGo() throws Exception {
+        List<CompletableFuture<String>> cards = new CopyOnWriteArrayList<>();
+        Host host = new Host(request -> null) {
+            @Override
+            public CompletableFuture<String> requestPermission(AcpJson.PermissionRequest request) {
+                asked.add(request);
+                CompletableFuture<String> card = new CompletableFuture<>(); // never answered: only a withdrawal ends it
+                cards.add(card);
+                return card;
+            }
+        };
+        AcpClient client = new AcpClient(new InProcessAcpTransport("fake", FakeAcpAgent.server("ok")), dir, host);
+        try {
+            assertTrue(client.start());
+            client.initialize().get(30, TimeUnit.SECONDS);
+            String sid = client.newSession(dir).get(30, TimeUnit.SECONDS).sessionId();
+            // Before: a withdrawn form was refused with an error and its card stayed up, its answer still to come.
+            assertEquals("end_turn", client.prompt(sid, "#formwithdraw").get(30, TimeUnit.SECONDS));
+            synchronized (host.text) {
+                assertEquals("ANSWER:{\"action\":\"cancel\"}", host.text.toString());
+            }
+            for (CompletableFuture<String> card : cards) {
+                assertTrue(card.isCancelled(), "the card's answer is no longer waited for");
+            }
+            assertEquals("end_turn", client.prompt(sid, "hello").get(30, TimeUnit.SECONDS));
+            synchronized (host.text) {
+                assertEquals(1, host.text.toString().split("ANSWER:", -1).length - 1, "one answer only");
+            }
+        } finally {
+            client.dispose();
+        }
     }
 }

@@ -718,6 +718,22 @@ public final class FakeAcpAgent {
                     .put("kind", "reject_once");
             request(PLAN_REQUEST, "session/request_permission", p);
             return false;
+        } else if (text.contains("#formwithdraw")) {
+            // Asks for a form, then withdraws it at once ($/cancel_request): the editor's one answer ends the turn.
+            ObjectNode p = M.createObjectNode()
+                    .put("sessionId", session)
+                    .put("mode", "form")
+                    .put("message", "Codex needs your input to continue.");
+            ObjectNode schema = p.putObject("requestedSchema").put("type", "object");
+            schema.putObject("properties")
+                    .putObject("note")
+                    .put("type", "string")
+                    .put("title", "Note");
+            request(709, "elicitation/create", p);
+            ObjectNode cancel = M.createObjectNode().put("jsonrpc", "2.0").put("method", "$/cancel_request");
+            cancel.putObject("params").put("requestId", 709);
+            out.println(cancel);
+            return false;
         } else if (text.contains("#form")) {
             // A form to fill in (elicitation/create), as Codex asks its questions: the answer ends the turn.
             ObjectNode p = M.createObjectNode()

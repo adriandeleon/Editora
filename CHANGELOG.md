@@ -19,7 +19,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   question card now shows it in the ADE and the AI Agent panel: what the agent says it needs, then a pick, a text or
   number field, Yes or No, or check boxes for each thing it asks, with optional ones marked. **Answer** waits until
   each answer is one the form takes (a number within its bounds, say). A secret, such as a token, is typed as dots and
-  never shown in the chat or kept in its log. Before, Codex's questions got empty answers without asking you. The new
+  never shown in the chat or kept in its log. A form the agent takes back closes. Before, Codex's questions got empty
+  answers without asking you. The new
   strings in the ten other languages are machine-made and wait for a native speaker's review.
 - **A History pane in the ADE.** The ninth side pane (`Ctrl+Alt+9`, `⌥⌘9` on a Mac) lists every prompt you sent and
   everything the sessions made: the files the agent changed or created, pictures, plans and links. **This Session**
