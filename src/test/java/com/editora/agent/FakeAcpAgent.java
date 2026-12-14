@@ -718,6 +718,24 @@ public final class FakeAcpAgent {
                     .put("kind", "reject_once");
             request(PLAN_REQUEST, "session/request_permission", p);
             return false;
+        } else if (text.contains("#withdraw")) {
+            // Asks, then withdraws the question at once ($/cancel_request), as an agent does whose turn was stopped:
+            // the editor's answer, whichever it is, ends the turn.
+            ObjectNode p = M.createObjectNode().put("sessionId", session);
+            p.putObject("toolCall")
+                    .put("toolCallId", "gone")
+                    .put("title", "rm -rf build")
+                    .put("kind", "execute");
+            p.putArray("options")
+                    .addObject()
+                    .put("optionId", "once")
+                    .put("name", "Allow")
+                    .put("kind", "allow_once");
+            request(705, "session/request_permission", p);
+            ObjectNode cancel = M.createObjectNode().put("jsonrpc", "2.0").put("method", "$/cancel_request");
+            cancel.putObject("params").put("requestId", 705);
+            out.println(cancel);
+            return false;
         } else if (text.contains("#runask")) {
             // A command to run, asked mid-turn: its card offers "Always allow in this project" (git status).
             ObjectNode p = M.createObjectNode().put("sessionId", session);

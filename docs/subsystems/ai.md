@@ -238,6 +238,16 @@ wins (`settlePermission`), and the other views show it answered (`AgentPermissio
 of a turn (`setTurnBusy(false)`) and `clear()` end requests still waiting, unanswered. Tests: `TranscriptModelTest`,
 `AgentTwoViewsFxTest`.
 
+An agent can withdraw a request it made with `$/cancel_request` (`params.requestId`; [ade-acp-v2.md
+§4](../ade-acp-v2.md)). Codex's adapter does this for its open permission requests whenever its turn is cancelled, from either side.
+`AcpClient` keeps each of the agent's requests until it is answered (`inbound`, keyed by the id's JSON). Whichever
+comes first, the handler's answer or the withdrawal, removes the request and sends the only answer. A withdrawn
+permission request is answered with the `cancelled` outcome, which every agent knows from `session/cancel`; any other
+withdrawn request gets error `-32800`. The future the answer waited on is cancelled. `AgentSession.requestPermission`
+then settles the card unanswered, or never shows it if it was not built yet. A withdrawal for an unknown or
+already-answered id is ignored. Tests: `AcpClientCancelRequestTest`, and the withdraw cases in
+`AgentCoordinatorSessionFxTest`.
+
 An agent's subagents (ACP child sessions, opted in by `AgentSession`) are the model's `SubagentRun`s:
 `subagent(patch)` makes or patches one, `linkSubagent` ties it to the parent's tool call, and `subagentStep` adds a
 child call or child text to it; the events are `TranscriptEvent.Subagent` and `TranscriptEvent.SubagentStep`, which

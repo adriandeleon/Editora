@@ -538,6 +538,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **JavaScript debugging leaves no js-debug server behind.** When Editora or a test run was killed, its js-debug
   servers kept running and listening on a port, for days. js-debug now ends when Editora's end of its input closes,
   however Editora ended.
+- **An agent can take back a question it asked.** An agent can withdraw a permission request on its own, with ACP's
+  `$/cancel_request`. Codex sends one for each open question whenever its turn is cancelled. The approval card now
+  closes unanswered, and the agent hears the request was cancelled. Before, the card stayed up until the turn ended,
+  and nothing answered the withdrawn request until then.
 - **Stop while the agent starts stops the turn.** In the IDE's AI Agent panel, **Stop** pressed while the agent was
   still starting did nothing, and the prompt then ran once the session was up. It now ends the turn and the prompt is
   not sent.
