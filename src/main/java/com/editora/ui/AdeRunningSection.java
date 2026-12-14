@@ -6,6 +6,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.RejectedExecutionException;
+import java.util.function.BiConsumer;
 import java.util.function.Consumer;
 
 import javafx.animation.Animation;
@@ -42,7 +43,9 @@ import static com.editora.i18n.Messages.tr;
 
 /**
  * The Run pane's Running section (docs/ade-side-panes.md): the apps that run from the chat's folder, above the last
- * test run. One row each, with its name, its ports and where it came from, and Open, Show Log and Stop.
+ * test run. One row each, with its name, its ports and where it came from, and Open, Show Log and Stop. Show Log on an
+ * app the agent started opens its output under its row ({@link AdeRunLog}; docs/ade-ide-tools.md, T9), followed only
+ * while the section shows; an IDE run's goes to its IDE window's Run tool window.
  *
  * <p>It scans only while the pane shows a folder and its window is on screen: off the FX thread ({@link
  * AdePaneHost#scans}), one scan at a time, the next {@link #EVERY} after the last one ended. {@link #stop} (the pane
@@ -61,6 +64,9 @@ final class AdeRunningSection {
     /** The most of the pane's height the rows take before they scroll ({@link #limitTo}). */
     static final double SHARE = 0.4;
 
+    /** {@link #SHARE} while an app's output shows under its row: the output needs the room. */
+    static final double SHARE_WITH_LOG = 0.75;
+
     /** The commands of the section's rows; titles are {@code command.<id>}. */
     static final String OPEN = "ade.run.openApp";
 
@@ -75,6 +81,24 @@ final class AdeRunningSection {
 
     /** What shows an address in the ADE's Preview pane; null: nothing does, so Open is the system browser's. */
     private @Nullable Consumer<String> preview;
+
+    /** What shows a file of the folder at a line in the Files pane; null: the IDE window does. */
+    private @Nullable BiConsumer<Path, Integer> viewFile;
+
+    /** Where Ask the Agent on an app's output puts its prompt: the shown session's composer. */
+    private Consumer<String> ask = AdeAskAgent.NOWHERE;
+
+    /** The app output shown under its row, null when none is. */
+    private @Nullable AdeRunLog log;
+
+    /** The output shown when the section last stopped: it shows again when the section starts on the same folder. */
+    private @Nullable Shown reopen;
+
+    /** An app's output: the folder, the file, the app's name and process id. */
+    private record Shown(Path folder, Path file, String app, long pid) {}
+
+    /** The share of the pane's height the rows take ({@link #SHARE}, or {@link #SHARE_WITH_LOG}). */
+    private final javafx.beans.property.DoubleProperty share = new javafx.beans.property.SimpleDoubleProperty(SHARE);
 
     private final Label heading = new Label();
     private final VBox rows = new VBox();
@@ -133,6 +157,11 @@ final class AdeRunningSection {
             chat.attach(commands); // replays the transcript: the commands are rebuilt in one go
         }
         active = true;
+        Shown again = reopen;
+        reopen = null;
+        if (again != null && again.folder().equals(where)) {
+            openLog(again); // back from the Files pane (a frame opened there): the output is where it was
+        }
         tick();
     }
 
@@ -141,6 +170,12 @@ final class AdeRunningSection {
         active = false;
         generation++;
         next.stop();
+        AdeRunLog open = log;
+        if (open != null) {
+            Path f = folder;
+            closeLog();
+            reopen = f == null ? null : new Shown(f, open.file(), open.app(), open.pid());
+        }
         TranscriptModel m = model;
         model = null;
         if (m != null) {
@@ -228,6 +263,18 @@ final class AdeRunningSection {
             }
             row.set(a);
             order.add(row.box);
+            AdeRunLog l = log;
+            if (l != null && l.pid() == a.pid()) {
+                order.add(l.view); // under its app's row
+            }
+        }
+        AdeRunLog l = log;
+        if (l != null) {
+            boolean gone = !byPid.containsKey(l.pid());
+            l.setEnded(gone);
+            if (gone) {
+                order.add(l.view); // the app ended: its output stays, last, until closed
+            }
         }
         if (!rows.getChildren().equals(order)) {
             rows.getChildren().setAll(order); // a row kept keeps its focus
@@ -240,7 +287,7 @@ final class AdeRunningSection {
         String text = a == null ? tr("ade.running.looking") : a.isEmpty() ? tr("ade.running.none") : "";
         empty.setText(text);
         AdeFolderPane.shown(empty, !text.isEmpty());
-        AdeFolderPane.shown(scroller, a != null && !a.isEmpty());
+        AdeFolderPane.shown(scroller, (a != null && !a.isEmpty()) || log != null);
     }
 
     /**
@@ -250,7 +297,7 @@ final class AdeRunningSection {
     void limitTo(ObservableDoubleValue paneHeight) {
         scroller.maxHeightProperty()
                 .bind(javafx.beans.binding.Bindings.createDoubleBinding(
-                        () -> Math.max(0, paneHeight.get() * SHARE), paneHeight));
+                        () -> Math.max(0, paneHeight.get() * share.get()), paneHeight, share));
     }
 
     /** The rows' scroller (tests). */
@@ -323,7 +370,10 @@ final class AdeRunningSection {
         return "http://localhost:" + port;
     }
 
-    /** Shows {@code app}'s output: an IDE run's Run tool window, or the file an agent's command wrote it to. */
+    /**
+     * Shows {@code app}'s output: an IDE run's Run tool window; else the file an agent's command wrote it to, under the
+     * app's row (D9 of docs/ade-ide-tools.md), with the keyboard in it.
+     */
     boolean showLog(AdeRunningApps.@Nullable App app) {
         if (app == null) {
             return false;
@@ -333,13 +383,109 @@ final class AdeRunningSection {
             ide.showLog().run();
             return true;
         }
-        Path log = app.log();
+        Path file = app.log();
         Path f = folder;
-        if (log == null || f == null) {
+        if (file == null || f == null) {
             return false;
         }
-        host.openInIde(f, log, 0);
+        AdeRunLog open = log;
+        if (open == null || open.pid() != app.pid() || !open.file().equals(file)) {
+            openLog(new Shown(f, file, app.name(), app.pid()));
+        }
+        AdeRunLog now = log;
+        if (now != null) {
+            scroller.applyCss(); // the rows join the scene with the scroller's skin (see focus())
+            now.focus();
+        }
         return true;
+    }
+
+    /** Shows {@code shown}'s output under its app's row, in place of the one shown. */
+    private void openLog(Shown shown) {
+        closeLog();
+        AdeRunLog opened = new AdeRunLog(shown.folder(), shown.file(), shown.app(), shown.pid(), new AdeRunLog.Host() {
+            @Override
+            public java.util.concurrent.Executor io() {
+                return host.io();
+            }
+
+            @Override
+            public void view(Path file, int line) {
+                BiConsumer<Path, Integer> v = viewFile;
+                if (v != null && file.startsWith(shown.folder())) {
+                    v.accept(file, line);
+                } else {
+                    host.openInIde(shown.folder(), file, line); // outside the folder: the Files pane does not list it
+                }
+            }
+
+            @Override
+            public void openInIde(Path file, int line) {
+                host.openInIde(shown.folder(), file, line);
+            }
+
+            @Override
+            public void ask(String prompt) {
+                ask.accept(prompt);
+            }
+
+            @Override
+            public void close() {
+                closeLog();
+            }
+        });
+        log = opened;
+        share.set(SHARE_WITH_LOG);
+        opened.view.focusWithinProperty().addListener((o, was, now) -> {
+            if (now) {
+                reveal(opened.view);
+            }
+        });
+        List<AdeRunningApps.App> a = apps;
+        if (a != null) {
+            draw(a);
+        } else {
+            rows.getChildren().setAll(opened.view);
+            drawEmpty();
+        }
+        opened.start();
+    }
+
+    /** Closes the output shown, if one is: its file is no longer followed. */
+    void closeLog() {
+        AdeRunLog open = log;
+        if (open == null) {
+            return;
+        }
+        log = null;
+        open.close();
+        boolean hadFocus = open.focused();
+        rows.getChildren().remove(open.view);
+        share.set(SHARE);
+        drawEmpty();
+        if (hadFocus) {
+            Row row = shown.get(open.pid());
+            if (row != null) {
+                row.name.requestFocus(); // the keyboard goes back to the app it came from
+            }
+        }
+    }
+
+    /** Sets what shows a file of the folder at a line in the Files pane (a stack frame of an app's output). */
+    void setViewFile(@Nullable BiConsumer<Path, Integer> viewFile) {
+        this.viewFile = viewFile;
+    }
+
+    /** Sets where Ask the Agent on an app's output puts its prompt. */
+    void setAsk(Consumer<String> ask) {
+        this.ask = ask;
+    }
+
+    /** The app output shown, when the keyboard is in it; else null. */
+    @Nullable
+    AdeRunLog focusedLog() {
+        AdeRunLog l = log;
+        return l != null && l.focused() ? l : null;
     }
 
     /**
@@ -586,6 +732,12 @@ final class AdeRunningSection {
 
     String emptyText() {
         return empty.getText();
+    }
+
+    /** The app output shown under its row, null when none is. */
+    @Nullable
+    AdeRunLog log() {
+        return log;
     }
 
     /** The commands of the chat followed. */

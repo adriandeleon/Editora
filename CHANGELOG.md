@@ -9,6 +9,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- **An app's output in the ADE's Run pane.** **Log** on an app the agent started now shows its output right under the
+  app's row, instead of opening it in the IDE window: the end of the file, followed as the app writes it (a rotated or
+  truncated log starts again from its first line), errors in red and warnings in amber, filtered to **Errors**,
+  **Warnings** or **All**. A Java stack trace's or Python traceback's line opens its file at the line in the Files
+  pane, and **Ask the Agent** puts the exception, its trace and the 20 lines before it in the composer, unsent.
+  **Open in IDE** still opens the file in the IDE, and an IDE run's Log still shows its Run window. The new strings in
+  the ten other languages are machine-made and wait for a native speaker's review.
 - **A row under each chat message.** As in Claude Code Desktop, pointing at a prompt or a reply in the AI Agent panel
   or the ADE shows a row under it: when it was sent (the full date on the time's tooltip), **Copy**, and **Edit in the
   prompt box** on a prompt or **Open in a new tab** on a reply. In the ADE the prompt's **↶ Rewind to here** moved onto
