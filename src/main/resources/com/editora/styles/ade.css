@@ -659,6 +659,7 @@
 .ade-tasks-list,
 .ade-run-list,
 .ade-problems-list,
+.ade-history-list,
 .ade-files-tree,
 .ade-preview-console-list,
 .ade-pr-pane .list-view { -fx-border-width: 0; }
@@ -696,6 +697,16 @@
 .ade-plan-list .list-cell:filled:selected,
 .ade-tasks-list .list-cell:filled:selected { -fx-background-color: -state-sel; }
 .ade-plan-pane-progress { -fx-font-weight: bold; }
+/* The History pane (docs/ade-history.md): a row is the prompt's words (or an artifact's name) over a muted line that
+   says its session, turn and time; its glyph says prompt, file, picture, plan or link, and the words say it too. */
+.ade-history-list { -fx-background-color: transparent; -fx-background-insets: 0; -fx-padding: 0; }
+.ade-history-list .list-cell { -fx-background-color: transparent; -fx-padding: 8 4 8 4; }
+.ade-history-list .list-cell:filled:hover { -fx-background-color: -color-bg-subtle; }
+.ade-history-list .list-cell:filled:selected { -fx-background-color: -state-sel; }
+.ade-history-text { -fx-text-fill: -color-fg-default; }
+.ade-history-meta { -fx-text-fill: -color-fg-muted; -fx-font-size: 12px; }
+.ade-history-glyph { -fx-padding: 2 0 0 0; -fx-opacity: 0.8; }
+.ade-history-head .toggle-button { -fx-padding: 2 12 2 12; }
 .ade-plan-pane .ade-plan-progress,
 .ade-tasks-pane .ade-plan-progress { -fx-pref-height: 6; }
 .ade-plan-pane .ade-plan-progress > .bar,
@@ -1030,15 +1041,21 @@
 .ade-composer-card .ade-composer-input .content { -fx-padding: 4 0 4 0; }
 .ade-composer-card .ade-composer-input:focus-visible { -fx-border-width: 0; }
 /* What is attached, over the field: quiet chips on the frame's tone, a × to take each off. */
-.ade-composer .agent-chip {
+.ade-composer .agent-chip,
+.ade-start-card .agent-chip,
+.ade-new-session-attached .agent-chip {
     -fx-background-color: -ade-frame;
     -fx-border-color: transparent;
     -fx-background-radius: 1em;
     -fx-border-radius: 1em;
     -fx-padding: 2 2 2 8;
 }
-.ade-composer .agent-chip-label { -fx-font-size: 12px; -fx-text-fill: -color-fg-default; }
-.ade-composer .agent-chip-remove {
+.ade-composer .agent-chip-label,
+.ade-start-card .agent-chip-label,
+.ade-new-session-attached .agent-chip-label { -fx-font-size: 12px; -fx-text-fill: -color-fg-default; }
+.ade-composer .agent-chip-remove,
+.ade-start-card .agent-chip-remove,
+.ade-new-session-attached .agent-chip-remove {
     -fx-padding: 0 4 0 4;
     -fx-font-size: 12px;
     -fx-text-fill: -color-fg-muted;

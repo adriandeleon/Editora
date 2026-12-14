@@ -1156,7 +1156,7 @@ Cherry-pick, Push, both Hand offs, Open in IDE), **Pull Request** (Open PR, Fix 
 | `ade.openSession`, `ade.renameSession` | Enter, F2 in the list |
 | `ade.nextWaiting` | Ctrl+Alt+W (⌘⌥W, Emacs `C-M-w`) |
 | `ade.goToSession1` … `9` | Ctrl+1 … 9 (⌘1 … 9; IntelliJ on macOS ⌃1 … 9, its ⌘ digits being tool windows) |
-| `tool.adeDiff` … `tool.adePr` | Ctrl+Alt+1 … 8 (⌘⌥1 … 8, Emacs `C-M-1` … `8`) |
+| `tool.adeDiff` … `tool.adeHistory` | Ctrl+Alt+1 … 9 (⌘⌥1 … 9, Emacs `C-M-1` … `9`) |
 | `agent.permission.allow`, `.allowAlways`, `.reject` | Ctrl+Alt+Y, Ctrl+Alt+Shift+Y, Ctrl+Alt+X (the IDE's too) |
 | `ade.toggleUnread`, `ade.togglePin`, `ade.archiveSession` | Ctrl+Alt+U, Ctrl+Alt+Shift+P, Ctrl+Alt+Shift+A |
 | `help.keyboardShortcuts` | The keymap's Toggle Comment key (Ctrl+/, ⌘/, Emacs `M-;`); no `C-h b`, since the pickers keep `C-h` for their docs key |
