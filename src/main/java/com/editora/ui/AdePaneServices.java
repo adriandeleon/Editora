@@ -51,6 +51,12 @@ final class AdePaneServices implements AdePaneHost {
     /** The runs the Run pane's Start began (G13): ended with the window. */
     private final AdeConfigRuns configRuns;
 
+    /** What the chats' agents are told of the configurations the Run pane started. FX thread. */
+    final AdeRunNotes runNotes = new AdeRunNotes();
+
+    /** How long after an IDE window's Run is asked for its console may still be idle: the save before it runs first. */
+    static final long IDE_START_GRACE_NANOS = 3_000_000_000L;
+
     AdePaneServices(
             WindowManager windows,
             SharedConfig shared,
@@ -251,17 +257,78 @@ final class AdePaneServices implements AdePaneHost {
             Path project,
             Path folder,
             java.util.function.Consumer<@Nullable String> done) {
+        if (AdeConfigRuns.ideOnly(config) != null) {
+            startInIde(config, project, folder, done);
+            return;
+        }
+        String kind = AdeConfigRuns.kindName(config.type());
         io().execute(() -> {
             String failed;
+            AdeConfigRuns.Run run = null;
             try {
-                configRuns.start(config, project, folder);
+                run = configRuns.start(config, project, folder);
                 failed = null;
             } catch (IOException | RuntimeException e) {
                 failed = tr("ade.configs.startFailed", config.name(), String.valueOf(e.getMessage()));
             }
             String why = failed;
-            javafx.application.Platform.runLater(() -> done.accept(why));
+            AdeConfigRuns.Run started = run;
+            javafx.application.Platform.runLater(() -> {
+                if (started != null) {
+                    runNotes.started(new AdeRunNotes.Entry(
+                            config.name(),
+                            kind,
+                            started.folder(),
+                            tr(
+                                    "ade.runNotes.whereAde",
+                                    started.folder().toString(),
+                                    started.log().toString()),
+                            AdeRunNotes.ofProcess(started.process())));
+                }
+                done.accept(why);
+            });
         });
+    }
+
+    /**
+     * Starts {@code config}, a kind that needs an IDE window ({@link AdeConfigRuns#ideOnly}), in the Run console of the
+     * IDE window on {@code folder} as its own Run does, without bringing that window to the front; with none open on
+     * it, one opens there first. Refused while that console already runs something. FX thread.
+     */
+    private void startInIde(
+            com.editora.config.RunConfiguration config,
+            Path project,
+            Path folder,
+            java.util.function.Consumer<@Nullable String> done) {
+        Path where = folder.toAbsolutePath().normalize();
+        com.editora.config.RunConfiguration cfg =
+                AdeConfigRuns.rebased(config, project.toAbsolutePath().normalize(), where);
+        java.util.function.Consumer<MainController> run = c -> {
+            if (c.runCoordinator.isRunning()) {
+                done.accept(tr("ade.configs.ideBusy", config.name()));
+                return;
+            }
+            c.runCoordinator.runConfig(cfg);
+            runNotes.started(new AdeRunNotes.Entry(
+                    config.name(),
+                    AdeConfigRuns.kindName(config.type()),
+                    where,
+                    tr(cfg.runInTerminal() ? "ade.runNotes.whereTerminal" : "ade.runNotes.whereIde", where.toString()),
+                    AdeRunNotes.ofIdeRun(
+                            c.runCoordinator::runningProcess,
+                            c.runCoordinator::runsInTerminal,
+                            c.runCoordinator::isRunning,
+                            () -> !windows.liveControllers().contains(c),
+                            System::nanoTime,
+                            IDE_START_GRACE_NANOS)));
+            done.accept(null);
+        };
+        MainController open = windows.ideControllerOn(where);
+        if (open != null) {
+            run.accept(open);
+        } else {
+            windows.inIdeOn(where, run);
+        }
     }
 
     /** The window's Run tool window, its run's live output, in front. */

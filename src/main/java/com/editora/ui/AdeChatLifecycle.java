@@ -148,6 +148,32 @@ final class AdeChatLifecycle {
         this.side = sideSessions;
     }
 
+    /** What the agents are told of the run configurations the Run pane started; null until the window sets it. */
+    private @Nullable AdeRunNotes runNotes;
+
+    /** Gives the lifecycle the window's Run pane notes (docs/ade-side-panes.md, "Run"). */
+    void runNotes(AdeRunNotes notes) {
+        this.runNotes = notes;
+    }
+
+    /**
+     * The Run pane's note for chat {@code chat}'s next prompt (what it started in the chat's folder, and how each run
+     * is now), marked told; null when there is nothing new.
+     */
+    private @Nullable String runNoteFor(AdeChat chat, @Nullable SessionRecord known) {
+        AdeRunNotes notes = runNotes;
+        if (notes == null) {
+            return null;
+        }
+        Path folder = chat.place != null ? chat.place.folder() : known == null ? null : AdeChat.folderOf(known);
+        return notes.noteFor(chat.id, folder);
+    }
+
+    /** {@code first}, then {@code second}, a blank line between; either may be null. Pure. */
+    static @Nullable String joined(@Nullable String first, @Nullable String second) {
+        return first == null ? second : second == null ? first : first + "\n\n" + second;
+    }
+
     /** Sessions opened in their project folder after their worktree could not be made again (this window). */
     private final Set<String> openedWithoutWorktree = new HashSet<>();
 
@@ -1071,7 +1097,7 @@ final class AdeChatLifecycle {
                 }
                 return;
             }
-            String note = notedForIde(chat.id, chat.rewindNote);
+            String note = joined(notedForIde(chat.id, chat.rewindNote), runNoteFor(chat, known));
             chat.rewindNote = null;
             // The IDE window's agent runs it; both windows show the turn. A rewind's note goes first, as written.
             ide.sendPrompt(note == null ? text : note + "\n\n" + text, prompt.mentions());
@@ -1126,7 +1152,8 @@ final class AdeChatLifecycle {
         if (woken && !byAutofix && notes == null) {
             return; // heard meanwhile: nothing to start a turn for
         }
-        String rewound = chat.rewindNote; // what a rewind put back: shown under the prompt, sent before it
+        // What a rewind put back, then what the Run pane started: shown under the prompt, sent before it.
+        String rewound = joined(chat.rewindNote, runNoteFor(chat, known));
         chat.rewindNote = null;
         String note = withSideNotes(rewound, notes);
         String attachedNote = AgentCoordinator.attachedLine(prompt.mentions()).strip(); // "Attached: Foo.java"

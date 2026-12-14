@@ -472,6 +472,7 @@ final class AdeSessions implements AdeWindow.Content, AdeChatOwner.Events {
                 lifecycleHost());
         this.sideSessions = new AdeSideSessions(sideSessionsHost());
         lifecycle.sideSessions(sideSessions);
+        lifecycle.runNotes(paneServices.runNotes); // the Run pane's starts reach the agents (docs/ade-side-panes.md)
         this.proposals = new AdeProposals(proposalsHost());
         this.sessionTools = new AdeSessionTools(sessionToolsHost());
         this.export = new AdeTranscriptExport(exportHost());
@@ -4379,6 +4380,11 @@ final class AdeSessions implements AdeWindow.Content, AdeChatOwner.Events {
     @Nullable
     AdeChat chat(String id) {
         return chats.get(id);
+    }
+
+    /** What the agents are told of the configurations the Run pane started (tests). */
+    AdeRunNotes runNotes() {
+        return paneServices.runNotes;
     }
 
     /** The chats' Auto-fix switches (tests). */

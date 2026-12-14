@@ -16,6 +16,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   artifact opens it, and **Use as Draft** puts an old prompt back in the composer. In the transcript,
   `Ctrl+Shift+↑` / `↓` (`⌘↑` / `↓`) jump to the previous and next prompt. The new strings in the ten other languages
   are machine-made and wait for a native speaker's review.
+- **Start any run configuration from the ADE's Run pane, and the agent knows it runs.** A Java, Spring Boot or other
+  configuration that needs an IDE window now has **Start** too: it starts in the Run console of the IDE window on the
+  session's folder (one opens there when none is), and shows under Running once its program runs. Whichever way a
+  configuration starts, the session's agent is told with your next prompt: what runs, where, its process id and where
+  its output goes, and later that it stopped, with its exit code. The new strings in the ten other languages are
+  machine-made and wait for a native speaker's review.
 - **A row under each chat message.** As in Claude Code Desktop, pointing at a prompt or a reply in the AI Agent panel
   or the ADE shows a row under it: when it was sent (the full date on the time's tooltip), **Copy**, and **Edit in the
   prompt box** on a prompt or **Open in a new tab** on a reply. In the ADE the prompt's **↶ Rewind to here** moved onto
