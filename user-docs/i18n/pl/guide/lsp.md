@@ -1,7 +1,7 @@
 ---
 title: Serwery języka (LSP)
 description: "29 serwerów języka: jak Editora je znajduje i instaluje, katalogi główne obszaru roboczego, serwery na zdalnym hoście lub w kontenerze oraz co robić, gdy serwer pracuje."
-source: 98603433610f
+source: 0c6455c3e758
 ---
 
 Editora obsługuje **Language Server Protocol**, więc po zainstalowaniu serwera
@@ -426,10 +426,39 @@ cofnięcie zaufania do dołączonego katalogu głównego uruchamia go ponownie. 
 Serwery uruchamiają się **dla każdej karty, gdy ją odwiedzasz**, a nie wszystkie naraz
 podczas przywracania sesji, i **wyłączają się, gdy zamknie się ich ostatni plik**, po
 trzyminutowym okresie karencji, aby ponowne otwarcie pliku zastało serwer rozgrzany.
+Pytanie, które agent zadaje serwerowi projektu bez otwartego pliku (o jego problemy,
+odwołania, symbole, definicję lub dokumentację po najechaniu), liczy się jako użycie:
+serwer zatrzymuje się trzy minuty po zamknięciu ostatniego pliku lub po ostatnim
+pytaniu, zależnie od tego, co nastąpiło później.
 
-**Dwa okna z jednym projektem Java dzielą jeden serwer Java.** Drugie okno
-dołącza do jdtls, który działa w pierwszym, więc projekt nie jest importowany dwa razy, a
-drugie okno nie kosztuje dodatkowej pamięci (jdtls zajmuje około 1,5 GB). Oba okna
+**Duże serwery działają na zmianę.** jdtls (Java), serwer Kotlin i Metals
+(Scala) zajmują po gigabajcie lub dwa, a indeksowanie dużego projektu zajmuje kilka
+rdzeni przez minutę. pyright (Python) dołącza do nich przy dużym projekcie (2000
+plików Python lub więcej): przeszukanie całego projektu (Przejdź do symbolu w obszarze
+roboczym, Znajdź odwołania, wyszukiwanie symboli przez agenta) sprawia, że odczytuje on
+każdy plik, a potem zajmuje 1,5–4 GB. Bez względu na to, ile okien i worktree agentów
+masz otwartych, Editora uruchamia naraz najwyżej od jednego do sześciu z nich, zależnie od
+pamięci komputera (jeden przy 8 GB, dwa przy 16 GB, pięć przy 32 GB, sześć przy 64 GB lub
+więcej), a indeksować projekt od zera może naraz najwyżej od jednego do trzech z nich (więcej
+przy 32 GB i 8 rdzeniach). Serwer ponad limit czeka, a pasek stanu to mówi
+(„jdtls: Java czeka na wolne miejsce”); uruchamia się, gdy inny się zatrzyma.
+Serwer, którego wszystkie pliki są zamknięte i którego żaden agent o nic nie pytał
+w ciągu ostatnich trzech minut, jest zatrzymywany od razu, aby zrobić miejsce, zamiast
+po okresie karencji. Projekt Java otwarty już wcześniej uruchamia się ponownie ze
+swojego zapisanego indeksu w kilka sekund i nie czeka na indeksowanie innego projektu.
+Serwer TypeScript z pamięcią większą niż domyślna w Node (zobacz
+[JavaScript & TypeScript](/docs/javascript-typescript#language-server)) też się liczy
+przy dużym projekcie (2000 plików TypeScript i JavaScript lub więcej), z wagą
+zależną od jego pamięci. Inne serwery (TypeScript z domyślną pamięcią lub przy mniejszym
+projekcie, XML, …) oraz pyright przy mniejszym projekcie nigdy nie czekają.
+pyright i TypeScript nigdy nie czekają na indeksowanie innego projektu, tylko na
+wolne miejsce.
+
+**Dwa okna z jednym projektem dzielą jego serwery języka.** Drugie okno
+dołącza do serwerów działających w pierwszym, więc projekt Java nie jest importowany
+dwa razy, a drugie okno nie kosztuje dodatkowej pamięci (jdtls zajmuje około 1,5 GB).
+To samo dotyczy każdego serwera działającego na tym komputerze (pyright, gopls,
+rust-analyzer, …); serwery projektu zdalnego należą do jego okna. Oba okna
 pokazują jego diagnostykę; okno otwarte, gdy jdtls nadal importuje
 projekt, czeka na zakończenie, zanim powie, że projekt jest gotowy. Pytanie
 zadane przez serwer, na przykład którą klasę zaimportować,
@@ -443,7 +472,7 @@ pliku, chyba że wybierzesz inny, a każdy inny serwer zostawia działający. *L
 Uruchom ponownie serwery języka* (`lsp.restartServers`) uruchamia ponownie każdy serwer w
 oknie, we wszystkich projektach. Oba pytają najpierw, gdy wewnątrz serwera Java działa
 sesja debugowania Javy, bo jego ponowne uruchomienie kończy tę sesję. Projekty na zdalnym hoście, w kontenerze lub w
-WSL, a także inne serwery języka, nadal mają jeden serwer na okno.
+WSL nadal mają jeden serwer na okno.
 
 jdtls przechowuje indeks dla każdego otwartego folderu Java, w
 `jdtls-workspaces` w twoim folderze konfiguracji: około 40 MB każdy, a często znacznie więcej.
@@ -451,6 +480,12 @@ jdtls przechowuje indeks dla każdego otwartego folderu Java, w
 indeks, którego nie używa żaden działający serwer, i podaje zwolnione miejsce; te
 w użyciu są zachowywane i liczone. jdtls odbudowuje indeks projektu przy następnym
 otwarciu projektu. Działa to także przy wyłączonym LSP.
+
+Indeksy JDK i twoich bibliotek są przechowywane raz dla wszystkich projektów, w
+`jdtls-shared-index` obok `jdtls-workspaces`, więc każdy kolejny projekt lub
+worktree dodaje tylko własne źródła. Polecenie czyści też ten folder, ale tylko
+wtedy, gdy nie działa żaden serwer Java, w tym oknie ani w żadnej innej Editorze;
+w przeciwnym razie go zachowuje i liczy razem z tymi w użyciu.
 
 Plik Java bez nazwy `.java` (skrypt shebang `java --source 25` bez rozszerzenia
 albo plik ustawiony na Java na pasku stanu) jest pokazywany jdtls jako

@@ -1297,6 +1297,92 @@ public final class AgentPanel extends VBox implements ToolWindowContent {
         renderThrottle.request();
     }
 
+    /** A plan the agent wrote in Markdown, as the panel shows it: its entry, where its render goes, and its text. */
+    private static final class PlanBlock {
+        final Node entry;
+        final VBox body;
+        final Label head;
+        String markdown = "";
+
+        PlanBlock(Node entry, VBox body, Label head) {
+            this.entry = entry;
+            this.body = body;
+            this.head = head;
+        }
+    }
+
+    /** The plans the agent wrote in Markdown, by their id (docs/ade-transcript.md, "Plans an agent writes"). */
+    private final Map<String, PlanBlock> planBlocks = new HashMap<>();
+
+    /**
+     * Shows plan {@code planId} as the agent wrote it, in Markdown ({@code plan_update}): a message of its own, headed
+     * as the agent's plan, made where the plan first comes and rendered anew, in place, each time the agent rewrites
+     * it. The Markdown is parsed off the FX thread; a render that lands after a newer text is dropped.
+     */
+    public void planText(String planId, String markdown) {
+        String md = capEntry(markdown.strip());
+        PlanBlock block = planBlocks.get(planId);
+        if (block == null || !transcriptBox.getChildren().contains(block.entry)) {
+            finalizeCurrentMessage();
+            endThought();
+            Label head = new Label(tr("ade.planCard.written"));
+            head.getStyleClass().add("agent-plan-text-head");
+            VBox body = new VBox();
+            VBox wrapper = new VBox(head, body);
+            wrapper.getStyleClass().add("agent-plan-text");
+            PlanBlock[] made = new PlanBlock[1];
+            Node entry = messageEntry(
+                    wrapper,
+                    () -> made[0] == null ? "" : made[0].markdown,
+                    com.editora.session.TranscriptEvent.UNKNOWN_TIME);
+            block = new PlanBlock(entry, body, head);
+            made[0] = block;
+            planBlocks.put(planId, block);
+            transcriptBox.getChildren().add(entry);
+        } else if (block.markdown.equals(md)) {
+            return;
+        }
+        block.markdown = md;
+        account(block.entry, md.length());
+        plansToRender.add(block);
+        planRender.request(); // a plan streamed in snapshots is rendered at most every REWRITE_MILLIS
+        trimIfNeeded();
+    }
+
+    /** Plans rewritten since they were last rendered. */
+    private final java.util.Set<PlanBlock> plansToRender = new java.util.LinkedHashSet<>();
+
+    private final FxThrottle planRender = new FxThrottle(AdePlanCard.REWRITE_MILLIS, false, this::renderPlans);
+
+    private void renderPlans() {
+        boolean math = MathImages.isEnabled();
+        for (PlanBlock block : plansToRender) {
+            String md = block.markdown;
+            String surface = "agent-" + MESSAGES.incrementAndGet() + ":";
+            OffFx.then(PARSE_SITE, () -> parsed(md, math), answer -> {
+                if (block.markdown.equals(md)) { // a newer text has a render of its own coming
+                    block.body.getChildren().setAll(rendered(md, answer.value(), surface, 0, false, false));
+                }
+            });
+        }
+        plansToRender.clear();
+    }
+
+    /** Plan {@code planId} was taken back by the agent: its head says so, its text stays to be read. */
+    public void planRemoved(String planId) {
+        PlanBlock block = planBlocks.get(planId);
+        if (block != null) {
+            block.head.setText(tr("ade.planCard.removed"));
+        }
+    }
+
+    /** The Markdown of plan {@code planId} as the panel holds it, or null (tests). */
+    @Nullable
+    String planTextShown(String planId) {
+        PlanBlock block = planBlocks.get(planId);
+        return block == null || !transcriptBox.getChildren().contains(block.entry) ? null : block.markdown;
+    }
+
     /** Appends {@code line} as its own plain-text entry (tool activity, prompts, status notes) — finalizes
      *  (flushes) whatever agent message was streaming first, so the next chunk starts a fresh message. */
     public void appendLine(String line) {
@@ -2313,6 +2399,8 @@ public final class AgentPanel extends VBox implements ToolWindowContent {
         currentAgentEntry = null;
         currentAgentMarkdown.setLength(0);
         toolCards.clear();
+        planBlocks.clear();
+        plansToRender.clear();
         subagentCards.clear();
         subagentByCall.clear();
         currentThought = null;

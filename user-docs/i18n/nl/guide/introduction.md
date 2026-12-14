@@ -1,7 +1,7 @@
 ---
 title: Inleiding
 description: "Wat Editora is en hoe de documentatie is opgebouwd."
-source: 52736c6218ef
+source: 58cd23009fde
 ---
 
 **Editora** is een snelle, toetsenbordgestuurde teksteditor voor programmeurs die op elk platform draait.
@@ -130,6 +130,8 @@ Aanpassen:
 Integraties:
 
 - **[AI-ondersteuning](/docs/ai)**: AI-acties en een ingebouwde codeeragent.
+- **[ADE](/docs/ade)** (alfa): een venster om agentsessies naast elkaar te draaien,
+  elk in een eigen worktree.
 - **[MCP-server](/docs/mcp)**: laat een LLM-agent de editor observeren en besturen.
 - **[Plug-ins](/docs/plugins)**: extensies installeren en schrijven.
 

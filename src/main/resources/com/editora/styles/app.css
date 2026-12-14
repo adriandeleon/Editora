@@ -6144,6 +6144,9 @@
    squeezed it in a narrow dock. */
 .agent-panel .agent-message .markdown-preview-wrap { -fx-padding: 6 8 4 8; -fx-background-color: transparent; }
 .agent-panel .agent-message .markdown-preview { -fx-padding: 0; -fx-spacing: 10; -fx-background-color: transparent; }
+/* A plan the agent wrote in Markdown (plan_update): a message headed as the agent's plan, edged as the plan card is. */
+.agent-panel .agent-plan-text { -fx-border-color: transparent transparent transparent -color-border-default; -fx-border-width: 0 0 0 2; }
+.agent-panel .agent-plan-text-head { -fx-padding: 4 8 0 8; -fx-font-weight: bold; -fx-text-fill: -color-fg-muted; }
 
 /* A chat message's hover row, in the AI Agent panel and the ADE (docs/agent-message-hover.md): when it was sent and
    its buttons, under the message, shown while the pointer is over it. Muted until a button is pointed at. */

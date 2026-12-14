@@ -1,7 +1,7 @@
 ---
 title: Plugins
 description: "Instale plugins do registro, conserte um que não funciona e escreva os seus próprios para estender o Editora."
-source: 0f1f04b1462d
+source: fb9081a8a3a4
 ---
 
 O Editora pode ser estendido com **plugins**, que acrescentam comandos, atalhos de teclado,

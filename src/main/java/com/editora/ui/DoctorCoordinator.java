@@ -1157,7 +1157,19 @@ final class DoctorCoordinator {
                 if (AcpAgentRegistry.from(agentId).claudeCli()) {
                     specs.add(probe(agent, base -> claudeCliRow(base, agentCmd)));
                 } else {
+                    Map<String, String> overrides = agentOverrides(s);
                     specs.add(probe(agent, base -> {
+                        if (AcpAgentRegistry.legacyOnly(agentId, overrides, AgentCoordinator::agentAvailable)) {
+                            // Claude Code's adapter under its old name: it runs, but it gets no updates.
+                            List<String> old = AcpAgentRegistry.launchCommand(
+                                    agentId, overrides, AgentCoordinator::agentAvailable);
+                            return base.warn(
+                                    DoctorProbes.resolvedPath(old),
+                                    "doctor.tip.legacyAdapter",
+                                    old.get(0),
+                                    agentCmd.get(0),
+                                    AcpAgentRegistry.CLAUDE_PACKAGE);
+                        }
                         String path = DoctorProbes.resolvedPath(agentCmd);
                         return path.isEmpty()
                                 ? base.missing(

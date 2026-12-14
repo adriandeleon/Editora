@@ -1,7 +1,7 @@
 ---
 title: Actividad
 description: "La pestaña Actividad: lo que Editora está ejecutando y lo que cuesta (su propia memoria y CPU, los programas que inició, el trabajo en segundo plano y el tiempo de los complementos) y cómo detenerlos, reiniciarlos o cancelarlos."
-source: e6c8bd93edcc
+source: 79ada2ba0400
 ---
 
 **`View: Activity`** (en el menú Herramientas, junto a Doctor, y en la paleta de
@@ -19,25 +19,35 @@ La pestaña se actualiza cada 2 segundos mientras es la pestaña que estás
 mirando. Cuando está cerrada, detrás de otra pestaña o con su ventana
 minimizada, no mide nada.
 
-![La pestaña Actividad: Heap 120 MB de 2.00 GB, Memoria, CPU, recolección de basura, hilos, búferes y retraso del hilo de la interfaz arriba; los botones Detener, Reiniciar, Cancelar tarea y Copiar el informe; la lista muestra Programas que inició Editora con el propio Editora y el bash de un terminal, desplegado hasta el sleep 600 que ejecuta, cada uno con PID, CPU, memoria y tiempo; abajo, la ventana de herramientas Terminal ejecuta sleep 600](/screenshots/docs/activity.png "Actividad con un terminal abierto: bash cuenta el sleep que inició y se despliega para mostrarlo.")
+![La pestaña Actividad: tarjetas de CPU, Memoria, Heap, retraso del hilo de la UI, recolección de basura, hilos y búferes arriba, las tres primeras sobre una línea de sus últimos dos minutos; los botones Detener, Reiniciar, Cancelar tarea y Copiar el informe; la lista muestra Programas que inició Editora con el propio Editora y el bash de un terminal, desplegado hasta el sleep 600 que ejecuta, cada uno con su icono, PID, CPU, memoria y tiempo, con una barra bajo CPU y Memoria; abajo, la ventana de herramientas Terminal ejecuta sleep 600](/screenshots/docs/activity.png "Actividad con un terminal abierto: bash cuenta el sleep que inició y se despliega para mostrarlo.")
 
 ## Las cifras de arriba
 
-- **Heap**: la memoria que usa el código Java de Editora, sobre el máximo que
-  puede usar.
+Cada cifra es una tarjeta. **CPU**, **Memoria** y **Retraso del hilo de la UI**
+dibujan sus últimos dos minutos junto al número, así que una subida o un pico
+se ven de un vistazo; **Heap** muestra una barra de lo lleno que está.
+
+- **CPU**: lo ocupado que está Editora, como porcentaje de un núcleo (200 %
+  equivale a dos núcleos).
 - **Memoria**: toda la memoria que ocupa el proceso de Editora (el heap, más el
   entorno de ejecución de Java, la canalización gráfica y las bibliotecas
   nativas).
-- **CPU**: lo ocupado que está Editora, como porcentaje de un núcleo (200 %
-  equivale a dos núcleos).
-- **Recolección de basura, último minuto**: el tiempo dedicado a liberar
-  memoria. Ver segundos aquí suele significar que el heap está casi lleno.
+- **Heap**: la memoria que usa el código Java de Editora, sobre el máximo que
+  puede usar.
+- **Retraso del hilo de la UI**: con cuánto retraso responde la interfaz de
+  usuario, con el peor retraso de los últimos 10 segundos debajo. Unos pocos
+  milisegundos es lo normal; un retraso que se nota aparece aquí como cientos.
+  **Copiar el informe** también da el más largo desde que se abrió la pestaña.
+- **Recolección de basura**: el tiempo dedicado a liberar memoria en el último
+  minuto. Ver segundos aquí suele significar que el heap está casi lleno.
 - **Hilos** y **Búferes**: el número de hilos, y la memoria fuera del heap (el
   índice de búsqueda se lee del disco de esta forma).
-- **Retraso del hilo de la interfaz**: con cuánto retraso responde la interfaz
-  de usuario. Unos pocos milisegundos es lo normal; un retraso que se nota
-  aparece aquí como cientos, y **más largo** conserva el peor desde que se abrió
-  la pestaña.
+
+Una tarjeta se vuelve ámbar cuando su cifra merece un vistazo y roja cuando es
+un problema: un retraso del hilo de la UI de 100 ms (rojo a partir de medio
+segundo) en los últimos 10 segundos, un heap lleno al 85 % (rojo a partir del
+95 %) o un segundo de recolección de basura en el último minuto (rojo a partir
+de cinco).
 
 ## La lista
 
@@ -45,7 +55,9 @@ minimizada, no mide nada.
 ejecuta: servidores de lenguaje, adaptadores de depuración, shells del
 terminal, configuraciones de ejecución, builds, agentes y vigilantes de
 archivos. Cada fila muestra qué tipo de programa es y su carpeta de proyecto,
-con la CPU, la memoria y cuánto tiempo lleva en marcha. Una fila cuenta los
+con la CPU, la memoria y cuánto tiempo lleva en marcha. Un icono indica qué
+tipo de programa es cada fila, y una barra bajo CPU y Memoria muestra qué filas
+cuestan más. Una fila cuenta los
 programas que a su vez inició (jdtls, por ejemplo, es un script que inicia
 Java); despliégala para verlos.
 
