@@ -68,7 +68,7 @@ class RemoteFileSystemsHostKeyFxTest {
     }
 
     private static SshServer sftpServer(Path hostKey, int port) throws Exception {
-        SshServer sshd = SshServer.setUpDefaultServer();
+        SshServer sshd = EmbeddedSshServers.create();
         sshd.setHost("127.0.0.1");
         sshd.setPort(port);
         // Generate the host key now, not on the first key exchange: a P-521 key is slow to make on a loaded
