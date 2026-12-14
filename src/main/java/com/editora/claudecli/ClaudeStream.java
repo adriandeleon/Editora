@@ -264,6 +264,50 @@ public final class ClaudeStream {
     public record ControlResponse(String requestId, boolean ok, JsonNode response, String error) implements Event {}
 
     /**
+     * One part of the context window, as {@code /context} lists it: {@code id} ({@code system_prompt},
+     * {@code system_tools}, {@code memory_files}, {@code messages}, {@code free_space}, …), the CLI's English
+     * {@code name} for it, its {@code tokens}, and its {@code kind}: {@code used}, {@code deferred} (loaded only when
+     * asked for: it takes no room), {@code buffer} (kept free for compaction) or {@code free}.
+     */
+    public record ContextPart(String id, String name, long tokens, String kind) {}
+
+    /**
+     * The CLI's answer to {@code get_context_usage}: {@code used} tokens of the model's window of {@code size}, and the
+     * parts they come to, in the CLI's order.
+     */
+    public record ContextUsage(long used, long size, List<ContextPart> parts) {
+        public ContextUsage {
+            parts = List.copyOf(parts);
+        }
+    }
+
+    /** The control request that asks how full the context window is and what fills it (what {@code /context} shows). */
+    public static ObjectNode contextUsageRequest(ObjectMapper m) {
+        return m.createObjectNode().put("subtype", "get_context_usage");
+    }
+
+    /**
+     * Reads the answer to {@link #contextUsageRequest}; null when it names no window size (an answer of another shape).
+     * A part with no id or no tokens is left out.
+     */
+    public static @Nullable ContextUsage contextUsage(JsonNode answer) {
+        long size = answer.path("maxTokens").asLong(0);
+        if (size <= 0) {
+            return null;
+        }
+        List<ContextPart> parts = new ArrayList<>();
+        for (JsonNode c : answer.path("categories")) {
+            String id = c.path("id").asText("");
+            long tokens = c.path("tokens").asLong(0);
+            if (!id.isBlank() && tokens > 0) {
+                parts.add(new ContextPart(
+                        id, c.path("name").asText(id), tokens, c.path("kind").asText("used")));
+            }
+        }
+        return new ContextUsage(Math.max(0, answer.path("totalTokens").asLong(0)), size, parts);
+    }
+
+    /**
      * {@code rate_limit_event}: the user's Claude plan limits, as the CLI read them from the API's answer headers. The
      * CLI writes one at its first answer and again whenever a window's rounded share, reset time, status or warning
      * threshold moves. {@code status} ({@code allowed}, {@code allowed_warning}, {@code rejected}) and {@code limiting}

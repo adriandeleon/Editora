@@ -153,8 +153,11 @@ interface AdePaneHost {
     }
 
     /**
-     * Starts {@code config} of the project at {@code project} in {@code folder} with no IDE window ({@link
-     * AdeConfigRuns}); {@code done} hears null once it started, else why not, on the FX thread. Refuses by default.
+     * Starts {@code config} of the project at {@code project} in {@code folder}: with no IDE window ({@link
+     * AdeConfigRuns}), or, for a kind that needs one ({@link AdeConfigRuns#ideOnly}), in the Run console of the IDE
+     * window on the folder (one opens there when none is). {@code done} hears null once it started, else why not, on
+     * the FX thread; the chats in the folder tell their agents with their next prompt ({@link AdeRunNotes}). Refuses by
+     * default.
      */
     default void startConfiguration(
             com.editora.config.RunConfiguration config,

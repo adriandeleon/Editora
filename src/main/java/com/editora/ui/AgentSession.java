@@ -1525,7 +1525,7 @@ final class AgentSession implements AcpClient.Host {
         post((Runnable) () -> {
             if (Objects.equals(sessionId, updatedSessionId)) {
                 transcript.add(new TranscriptEvent.Usage(usageText(usage)));
-                transcript.add(new TranscriptEvent.ContextUse(usage.used(), usage.size()));
+                transcript.add(new TranscriptEvent.ContextUse(usage.used(), usage.size(), usage.parts()));
             }
         });
     }

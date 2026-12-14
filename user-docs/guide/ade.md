@@ -1069,6 +1069,14 @@ Beside the round button, a small ring fills as the session uses the agent's
 context window, amber from 80 % and red from 95 %; its tooltip has the share,
 the tokens and what the session cost, when the agent says.
 
+Click the ring, or run **Session: Show Context Usage** (Session ▸ Agent), to
+see what fills the window. With Claude Code you get a bar and a row per part,
+as its `/context` command lists them: the system prompt, system tools, MCP
+tools, memory files, skills, the messages, the buffer kept free for compacting
+and the free space, each with its tokens and its share. A new session shows
+them before your first prompt, and they are read again after each turn. Other
+agents report only the total. Press Esc or click elsewhere to close it.
+
 ### Claude usage limits
 
 With Claude Code, the foot of the sidebar shows how much of your Claude plan
@@ -1429,7 +1437,7 @@ first). Widen the window and it sits beside the transcript again.
 
 A pane with nothing in it yet offers what to do next: the Run pane, before any
 run, has **Run Tests** and, when the project has a run configuration the ADE
-can start, **Run App**; the PR pane offers **Open PR…** once the session's
+can start (or an IDE window on the folder can), **Run App**; the PR pane offers **Open PR…** once the session's
 branch has commits; Preview puts the keys in its address field and offers the
 address of an app that runs from the folder.
 
@@ -1614,12 +1622,26 @@ environment and working folder are the configuration's. It then shows under
 Running *started from the ADE*; **Log** opens its output, both streams, in the
 IDE (a file of its own, replaced by its next start), and **Stop** ends it and
 what it started without asking, as you started it here. Shell scripts, Make,
-npm scripts, Node.js and Python start here. A configuration that needs an IDE
-window says why on its row and offers **Open in IDE** instead: Java and Spring
-Boot (the language server resolves them), the other compiled and JVM languages,
-one that runs on a deployment, in a terminal, or with a before-launch step.
+npm scripts, Node.js and Python start here.
+
+A configuration that needs an IDE window has **Start** too, and its row says
+so and why: Java and Spring Boot (the language server resolves them), the other
+compiled and JVM languages, and one that runs on a deployment, in a terminal,
+or with a before-launch step. It starts in the Run console of the IDE window
+on the folder, as that window's own Run does, without bringing the window to
+the front; with none open on the folder, one opens there first. Once its
+program runs it shows under Running *from the IDE*. The IDE window runs one
+program at a time, so a Start while it runs something says to stop that first.
+Its menu also has **Show in IDE**. A configuration that names nothing to run
+yet offers only **Show in IDE**, to complete it there.
+
+Whichever way it starts, the session's agent is told with your next prompt:
+which configuration runs, where, its process id, and where its output goes, so
+it uses the running app instead of starting another copy. It is told again
+when the app stops, with its exit code. The note shows under your prompt.
 **Run: Start Configuration** in the command palette starts the configuration
-the keyboard is on, else the first one the ADE can start.
+the keyboard is on, else the first one the ADE can start (or, with an IDE
+window on the folder, the first one that window can).
 
 Under it, the last test run in the folder, live: ◐ Running, ✔ Passed or ✖ Failed with
 the counts, then one row per test, failures first, and the selected test's
@@ -1925,8 +1947,10 @@ The ADE is for running and reviewing agents. For these, use an IDE window
   Run pane's test results and the Problems pane show only what runs without
   a window; the Run pane's Running section lists the window's own runs too.
 - **Java, Spring Boot and compiled-language run configurations**, and any run
-  configuration on a deployment, in a terminal or with a before-launch step.
-  The Run pane's **Start** runs shell, Make, npm, Node.js and Python ones.
+  configuration on a deployment, in a terminal or with a before-launch step,
+  run in an IDE window. The Run pane's **Start** runs shell, Make, npm,
+  Node.js and Python ones itself, and starts the others in the IDE window on
+  the folder, opening one when none is.
 
 Editora's own tools need no IDE window: while the [MCP server](/docs/mcp) is
 on, a session's agent gets them (diagnostics, definitions and references, test
