@@ -63,7 +63,8 @@ final class AdeNewSessionDialog {
     /**
      * What the user asked for: {@code folder} null for a chat with no project (it gets a private folder);
      * {@code worktree} whether the chat gets a worktree of its own, on {@code agent/<branchName>} ({@code branchName}
-     * blank: named from the prompt), cut from {@code baseBranch} (blank: the branch the project has checked out).
+     * blank: named from the prompt), cut from {@code baseBranch} (blank: the branch the project has checked out);
+     * {@code attachments} what the first prompt attaches (a pasted screenshot, a dropped file: the start screen's).
      */
     record Request(
             @Nullable Path folder,
@@ -75,10 +76,49 @@ final class AdeNewSessionDialog {
             @Nullable String model,
             @Nullable String mode,
             List<Path> extraFolders,
-            @Nullable String forkFrom) {
+            @Nullable String forkFrom,
+            List<AgentMention> attachments) {
 
         Request {
             extraFolders = List.copyOf(extraFolders);
+            attachments = List.copyOf(attachments);
+        }
+
+        /** A chat whose first prompt attaches nothing. */
+        Request(
+                @Nullable Path folder,
+                AcpAgentRegistry.AgentDef agent,
+                String prompt,
+                boolean worktree,
+                String branchName,
+                String baseBranch,
+                @Nullable String model,
+                @Nullable String mode,
+                List<Path> extraFolders,
+                @Nullable String forkFrom) {
+            this(
+                    folder,
+                    agent,
+                    prompt,
+                    worktree,
+                    branchName,
+                    baseBranch,
+                    model,
+                    mode,
+                    extraFolders,
+                    forkFrom,
+                    List.of());
+        }
+
+        /** This request, its first prompt attaching {@code more}. */
+        Request withAttachments(List<AgentMention> more) {
+            return new Request(
+                    folder, agent, prompt, worktree, branchName, baseBranch, model, mode, extraFolders, forkFrom, more);
+        }
+
+        /** Whether the first prompt has anything to send: words, or something attached. */
+        boolean hasFirstPrompt() {
+            return !prompt.isBlank() || !attachments.isEmpty();
         }
 
         /** A chat with {@code extraFolders} (G16) that starts fresh, its agent's conversation empty. */
@@ -323,6 +363,24 @@ final class AdeNewSessionDialog {
             AdeFirstRun ai,
             @Nullable Side side,
             String draft) {
+        return ask(owner, places, agent, remembered, offers, ai, side, draft, List.of());
+    }
+
+    /**
+     * {@link #ask(Window, Places, AcpAgentRegistry.AgentDef, java.util.function.Function, java.util.function.Function,
+     * AdeFirstRun, Side, String)} with {@code attachments} under First prompt: the start screen's More options…
+     * carries what was attached there (a pasted screenshot) too, and Start sends it with the first prompt.
+     */
+    static Optional<Request> ask(
+            @Nullable Window owner,
+            Places places,
+            AcpAgentRegistry.AgentDef agent,
+            java.util.function.Function<Path, AdeWorktreeChoice.Remembered> remembered,
+            java.util.function.Function<AcpAgentRegistry.AgentDef, Offer> offers,
+            AdeFirstRun ai,
+            @Nullable Side side,
+            String draft,
+            List<AgentMention> attachments) {
         Dialog<Request> dialog = Dialogs.styled(new Dialog<>());
         if (owner != null) {
             dialog.initOwner(owner);
@@ -330,7 +388,8 @@ final class AdeNewSessionDialog {
         dialog.setTitle(tr(side == null ? "ade.newSession.title" : "ade.newSideSession.title"));
         dialog.setHeaderText(null);
         ButtonType start = new ButtonType(tr("ade.newSession.start"), ButtonBar.ButtonData.OK_DONE);
-        dialog.getDialogPane().getButtonTypes().addAll(start, Dialogs.cancel());
+        ButtonType cancel = Dialogs.cancel();
+        dialog.getDialogPane().getButtonTypes().addAll(start, cancel);
         Form form = new Form(
                 places,
                 agent,
@@ -343,11 +402,25 @@ final class AdeNewSessionDialog {
         if (!draft.isBlank()) {
             form.prompt.setText(draft);
         }
+        // The setup check (T7): what a session in the folder lacks, one line under it; Open Doctor closes the dialog
+        // first, as it is modal over the IDE's windows too. It never stops Start (D8).
+        form.setupCheck(ai.setupLine(true, () -> {
+            if (dialog.getDialogPane().lookupButton(cancel) instanceof Button b) {
+                b.fire();
+            }
+        }));
+        form.attach(attachments);
         dialog.getDialogPane().setContent(withAiCard(form.content(), ai));
         // DIALOG_SHOWN comes before the window is on screen, and the show then gives the keyboard to Start: ask once
         // it is there (re-check 2026-12-11, F6).
         dialog.setOnShown(e ->
                 javafx.application.Platform.runLater(() -> form.firstFocus().requestFocus()));
+        // AI on: the agent's row is asked too. The first run outlives the dialog, so its listener goes with it.
+        javafx.beans.value.ChangeListener<Boolean> aiTurnedOn = (o, was, now) -> form.checkSetup();
+        ai.onProperty().addListener(aiTurnedOn);
+        dialog.addEventHandler(
+                javafx.scene.control.DialogEvent.DIALOG_HIDDEN,
+                e -> ai.onProperty().removeListener(aiTurnedOn));
         Node startButton = dialog.getDialogPane().lookupButton(start);
         startButton
                 .disableProperty()
@@ -402,6 +475,14 @@ final class AdeNewSessionDialog {
         final ComboBox<AdeAgentChoices.Option> modes = new ComboBox<>();
 
         final TextArea prompt = new TextArea();
+        /** What the first prompt attaches (the start screen's, through More options…), in the order attached. */
+        final List<AgentMention> attachments = new ArrayList<>();
+        /** The pictures attached, as tiles under First prompt (a thumbnail with a ×). */
+        final javafx.scene.layout.FlowPane attachedTiles = new javafx.scene.layout.FlowPane();
+        /** The files attached that are not pictures, as chips under the tiles. */
+        final javafx.scene.layout.FlowPane attachedChips = new javafx.scene.layout.FlowPane();
+        /** The tiles and the chips; hidden while nothing is attached. */
+        final javafx.scene.layout.VBox attached = new javafx.scene.layout.VBox(attachedTiles, attachedChips);
         /**
          * Says the agent's models and modes come once it has started; shown while it has offered none, so Model and
          * Mode hold only its default (Windows smoke 2026-12-11, L4).
@@ -409,6 +490,10 @@ final class AdeNewSessionDialog {
         final Label choicesHint = new Label(tr("ade.newSession.choicesLater"));
         /** Says the folder chosen is not there any more; shown, it disables Start (ADE review 2026-12, L5). */
         final Label notAFolder = new Label();
+        /** The lines under the project: {@link #notAFolder}, then the setup check's when there is one. */
+        final javafx.scene.layout.VBox underFolder = new javafx.scene.layout.VBox();
+        /** The setup check's line (T7); null until {@link #setupCheck} gives one (a form a test fills has none). */
+        AdeSetupCheck.@Nullable Line setup;
         /** Where the chat runs: the worktree switch, its name and base; hidden for a folder with no Git. */
         final AdeWorktreeChoice tree;
 
@@ -626,7 +711,10 @@ final class AdeNewSessionDialog {
             gitOnly.run();
 
             grid.addRow(0, label(tr("ade.newSession.project"), folder), folderRow);
-            grid.add(notAFolder, 1, 1);
+            underFolder.getChildren().add(notAFolder);
+            UiZoom.spacing(underFolder, 4);
+            underFolder.managedProperty().bind(notAFolder.visibleProperty()); // no gap while it says nothing
+            grid.add(underFolder, 1, 1);
             grid.addRow(2, treeLabel, tree.row);
             grid.add(tree.hint, 1, 3);
             grid.addRow(4, label(tr("ade.newSession.agent"), agents), agents);
@@ -639,6 +727,18 @@ final class AdeNewSessionDialog {
             grid.addRow(8, label(tr("ade.newSession.extraFolders"), addExtra), extraRow);
             GridPane.setHgrow(extraRow, Priority.ALWAYS);
             grid.addRow(9, label(tr("ade.newSession.prompt"), prompt), prompt);
+            attached.getStyleClass().add("ade-new-session-attached");
+            attachedTiles.getStyleClass().add("agent-image-tiles");
+            attachedChips.getStyleClass().add("ade-composer-chips");
+            for (javafx.scene.layout.FlowPane row : List.of(attachedTiles, attachedChips)) {
+                row.setHgap(UiZoom.px(row == attachedTiles ? 6 : 4));
+                row.setVgap(UiZoom.px(row == attachedTiles ? 6 : 4));
+                row.managedProperty().bind(row.visibleProperty());
+            }
+            UiZoom.spacing(attached, 4);
+            attached.managedProperty().bind(attached.visibleProperty());
+            attached.setVisible(false);
+            grid.add(attached, 1, 10);
             GridPane.setHgrow(folderRow, Priority.ALWAYS);
             GridPane.setHgrow(agents, Priority.ALWAYS);
             GridPane.setHgrow(models, Priority.ALWAYS);
@@ -655,6 +755,56 @@ final class AdeNewSessionDialog {
             tree.hint.visibleProperty().addListener(refit);
             notAFolder.visibleProperty().addListener(refit);
             choicesHint.visibleProperty().addListener(refit);
+            attached.visibleProperty().addListener(refit);
+        }
+
+        /** Attaches {@code more} to the first prompt, shown under First prompt; × takes one off. */
+        void attach(List<AgentMention> more) {
+            for (AgentMention m : more) {
+                if (!attachments.contains(m)) {
+                    attachments.add(m);
+                }
+            }
+            showAttached();
+        }
+
+        private void detach(AgentMention m) {
+            if (attachments.remove(m)) {
+                showAttached();
+            }
+        }
+
+        private void showAttached() {
+            attachedTiles.getChildren().setAll(AgentPromptAssist.mentionTiles(attachments, this::detach));
+            attachedTiles.setVisible(!attachedTiles.getChildren().isEmpty());
+            attachedChips.getChildren().setAll(AgentPromptAssist.mentionChips(attachments, this::detach));
+            attachedChips.setVisible(!attachedChips.getChildren().isEmpty());
+            attached.setVisible(!attachments.isEmpty());
+            refit();
+        }
+
+        /**
+         * Puts the setup check's {@code line} under the project (T7 of docs/ade-ide-tools.md) and has it check the
+         * project and agent chosen: now, and each time either changes. The window fits it as it comes and goes.
+         */
+        void setupCheck(AdeSetupCheck.Line line) {
+            setup = line;
+            underFolder.getChildren().add(line);
+            underFolder.managedProperty().unbind();
+            underFolder.managedProperty().bind(notAFolder.visibleProperty().or(line.visibleProperty()));
+            folder.valueProperty().addListener((o, was, now) -> checkSetup());
+            agents.valueProperty().addListener((o, was, now) -> checkSetup());
+            line.visibleProperty().addListener((o, was, now) -> refit());
+            checkSetup();
+        }
+
+        /** Has the setup line check the project and agent chosen (again only when they, or its settings, changed). */
+        void checkSetup() {
+            AdeSetupCheck.Line line = setup;
+            if (line != null) {
+                Choice c = folder.getValue();
+                line.check(c == null ? null : c.folder(), agents.getValue() == null ? agent : agents.getValue());
+            }
         }
 
         /**
@@ -868,17 +1018,18 @@ final class AdeNewSessionDialog {
             Path picked = pickedFolder(c);
             boolean git = picked != null && (picked.equals(checked) ? checkedAs.git() : AdeWorktrees.inGitRepo(picked));
             return requestFor(
-                    picked,
-                    git,
-                    def,
-                    prompt.getText(),
-                    tree.worktree.isSelected(),
-                    tree.branchName(),
-                    tree.baseBranch(),
-                    chosen(models),
-                    chosen(modes),
-                    extraFolders,
-                    fork.isVisible() && fork.isSelected() && !fork.isDisabled() ? forkFrom : null);
+                            picked,
+                            git,
+                            def,
+                            prompt.getText(),
+                            tree.worktree.isSelected(),
+                            tree.branchName(),
+                            tree.baseBranch(),
+                            chosen(models),
+                            chosen(modes),
+                            extraFolders,
+                            fork.isVisible() && fork.isSelected() && !fork.isDisabled() ? forkFrom : null)
+                    .withAttachments(attachments);
         }
 
         /** The box's choice, or null for the agent's default. */

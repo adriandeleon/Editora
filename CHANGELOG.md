@@ -9,12 +9,32 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- **Plans the agent writes, shown as plans.** Editora now tells ACP agents it shows plans (`plan_update`), so Codex
+  (through codex-acp) sends the plan it writes in Plan mode as a plan, not as its reply. It shows as one card in the
+  ADE transcript, and as one message in the AI Agent panel, headed "The agent's plan" and rewritten in place while
+  the agent writes it. The Plan pane shows it too, and keeps it until the agent rewrites it or takes it back. The
+  History pane lists it once. A task list sent the same way fills the task list as before. The new strings in the ten
+  other languages are machine-made and wait for a native speaker's review.
+- **A History pane in the ADE.** The ninth side pane (`Ctrl+Alt+9`, `⌥⌘9` on a Mac) lists every prompt you sent and
+  everything the sessions made: the files the agent changed or created, pictures, plans and links. **This Session**
+  follows the session shown; **All Sessions** covers every session, closed and archived ones included, with a filter.
+  Selecting a prompt takes the transcript to it, so the arrow keys walk the chat from prompt to prompt; Enter on an
+  artifact opens it, and **Use as Draft** puts an old prompt back in the composer. In the transcript,
+  `Ctrl+Shift+↑` / `↓` (`⌘↑` / `↓`) jump to the previous and next prompt. The new strings in the ten other languages
+  are machine-made and wait for a native speaker's review.
 - **Start any run configuration from the ADE's Run pane, and the agent knows it runs.** A Java, Spring Boot or other
   configuration that needs an IDE window now has **Start** too: it starts in the Run console of the IDE window on the
   session's folder (one opens there when none is), and shows under Running once its program runs. Whichever way a
   configuration starts, the session's agent is told with your next prompt: what runs, where, its process id and where
   its output goes, and later that it stopped, with its exit code. The new strings in the ten other languages are
   machine-made and wait for a native speaker's review.
+- **A setup check before an ADE session starts.** The ADE's start screen and New session dialog check what a session in
+  the chosen folder needs, with Doctor's own probes: the agent's program and its version, `gh` (or `glab` for a GitLab
+  remote) signed in with a token that works, a Chrome-family browser for Preview in a web project, and the language
+  servers and JDK the project's build files call for. The first problem shows as one line under the folder, with its
+  fix and **Open Doctor**; it never stops a session from starting. Each folder is checked once per run of Editora, off
+  the UI thread, and again after Doctor's Refresh. The new strings in the ten other languages are machine-made and
+  wait for a native speaker's review.
 - **What fills the context, in the ADE.** As in Claude Code Desktop, a click on the composer's context ring (or
   **Session: Show Context Usage**) opens a popover with the totals, a bar across the context window and a row per part:
   system prompt, system tools, MCP tools, memory files, skills, messages, the autocompact buffer and free space, each
@@ -22,6 +42,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   session starts and after each turn. A Claude Code session's context ring, empty until now because the CLI's usage
   said no window size, now fills, in the ADE and in the IDE's AI Agent panel. The new strings in the ten other
   languages are machine-made and wait for a native speaker's review.
+- **Pictures in the prompt show as thumbnails.** As in Claude Code, a screenshot you paste, drop or attach in the
+  AI Agent panel or the ADE now shows as a thumbnail over the prompt instead of a "🖼 name.png" chip: click it to see
+  the picture whole, × (or Backspace in an empty prompt) takes it off. The ADE's start screen (**What should the agent
+  do?**) takes pictures and files too, and a new session's first prompt sends them; it can start with only a
+  picture. **More options…** takes them into the New session dialog, under First prompt. A picture dragged straight out of a web browser is attached too: Chrome on Linux gives only the picture's bytes
+  (no file, no image type), which are now saved as a file of their own; its web address is never fetched.
 - **A row under each chat message.** As in Claude Code Desktop, pointing at a prompt or a reply in the AI Agent panel
   or the ADE shows a row under it: when it was sent (the full date on the time's tooltip), **Copy**, and **Edit in the
   prompt box** on a prompt or **Open in a new tab** on a reply. In the ADE the prompt's **↶ Rewind to here** moved onto
@@ -450,6 +476,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   theme's colours ([docs/ade-transcript.md](docs/ade-transcript.md#syntax-colours)).
 ### Changed
 
+- **Claude Code's ACP adapter is now `claude-agent-acp`.** Its old name, `claude-code-acp`, is deprecated and gets no
+  updates, so the Claude Code agent's default command is now `claude-agent-acp` (`npm install -g
+  @agentclientprotocol/claude-agent-acp`). Nothing stops working: a command you set yourself is kept, and when only the
+  old adapter is installed it still runs. In that case the status bar and Doctor say so and name the new package, and
+  Settings → AI Agent shows the install command on the Claude Code card.
 - **Icons in the ADE's menus.** Every row of a chat's, a heading's and a proposed session's right-click menu in the
   sidebar now has an icon, as do the pane stripe's Show and Hide, a prompt's Rewind to here, the Running list's Open
   in browser and Show log, the Files pane's Refresh, a check's Ignore and the diff's Comment and Send comments. A row
@@ -484,6 +515,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   ([docs/ade-lsp-memory-2026-12.md](docs/ade-lsp-memory-2026-12.md#g1-for-jdtls-measured-2026-12-09)).
 ### Fixed
 
+- **Undo for agents that write files themselves.** Claude Code over ACP (claude-agent-acp), Codex and OpenCode change
+  files on disk, not through the editor. Their changes were missing from the turn, so Undo, Review and Rewind had
+  nothing to put back. Editora now keeps each file's text before the change, with a Local History copy. It copies the
+  file when the agent asks permission or announces the edit. Failing that, it works the text out backwards from the
+  edit's diff. In an ADE chat with its own worktree, it takes a snapshot of the worktree as the prompt goes, which
+  also covers files a shell command changed. An edit you reject, or one that fails, leaves no trace.
 - **The ADE's Tools popover had no background.** The session's Tools (MCP servers) popover drew its text on nothing,
   hard to read over the transcript and unreadable in a dark theme; it now has the paper, a hairline ring and a shadow,
   as the new context popover does.

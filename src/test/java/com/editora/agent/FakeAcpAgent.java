@@ -6,6 +6,7 @@ import java.io.FileOutputStream;
 import java.io.InputStreamReader;
 import java.io.PrintStream;
 import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.HashSet;
@@ -62,6 +63,12 @@ import org.jspecify.annotations.Nullable;
  * ends the turn with it still running. {@code #bgask} starts it too, and it asks permission on its own id; once
  * {@link #GATE} exists the turn ends while the request waits, and once answered it says {@code BG-ANSWER:<optionId>}
  * and ends.
+ *
+ * <p>Plans (unstable {@code plan_update}, docs/ade-acp-v2.md): {@code #planwrite}, to a client that offers
+ * {@code clientCapabilities.plan}, writes plan {@code p1} in Markdown twice, as codex-acp streams one ("# Fix\n\n1.
+ * Read", then the whole "# Fix\n\n1. Read\n2. Fix the bug"), sends task list {@code t1} as an {@code items} plan,
+ * and says {@code Planned.}; to one that does not, it says the plan as its reply ({@code PLAN-AS-REPLY}).
+ * {@code #planremove} takes both back ({@code plan_removed}).
  */
 public final class FakeAcpAgent {
 
@@ -78,6 +85,8 @@ public final class FakeAcpAgent {
 
     /** Whether the client opted in to subagent sessions at {@code initialize}. */
     private boolean subagentsOffered;
+    /** Whether the client offered {@code clientCapabilities.plan}: {@code #planwrite} then sends plans as plans. */
+    private boolean planOffered;
 
     /** The children of {@code #subagents} the client stopped: not ended again when the turn finishes. */
     private final Set<String> stoppedChildren = new HashSet<>();
@@ -96,6 +105,18 @@ public final class FakeAcpAgent {
 
     /** The request id of the plan approval {@code #planask} asks for. */
     private static final long PLAN_REQUEST = 702;
+
+    /**
+     * The id of {@code #diskedit}'s read of the file it then writes itself: the agent announced the edit (a pending
+     * tool call) before the read, so the editor has seen the announcement by the time the read is answered.
+     */
+    private static final long DISK_READ_REQUEST = 712;
+
+    /** The file {@code #diskedit} or {@code #diskreject} works on, until the editor answers its read; else null. */
+    private @Nullable Path diskEdit;
+
+    /** Whether the edit under way is {@code #diskreject}'s: the call fails and the file is left alone. */
+    private boolean diskReject;
 
     /** The turns a {@code replay} agent plays; null for every other scenario. */
     private @Nullable Replay replay;
@@ -261,6 +282,12 @@ public final class FakeAcpAgent {
                     }
                     continue;
                 }
+                if (msg.path("id").asLong() == DISK_READ_REQUEST && diskEdit != null) {
+                    finishDiskEdit(session);
+                    endTurn(promptId, "end_turn");
+                    promptId = null;
+                    continue;
+                }
                 if (msg.path("id").asLong() == BG_REQUEST) { // #bgask's: no turn waits on it
                     String g = session + "/g";
                     String chosen =
@@ -311,6 +338,7 @@ public final class FakeAcpAgent {
                 case "initialize" -> {
                     subagentsOffered =
                             params.path("clientCapabilities").path("subagents").isObject();
+                    planOffered = params.path("clientCapabilities").path("plan").isObject();
                     ObjectNode init = M.createObjectNode().put("protocolVersion", 1);
                     if (scenario.equals("load")) {
                         init.putObject("agentCapabilities").put("loadSession", true);
@@ -619,6 +647,38 @@ public final class FakeAcpAgent {
             out.println("{\"jsonrpc\":\"2.0\",\"id\":\"abc\",\"result\":{}}");
             out.println("{\"jsonrpc\":\"2.0\",\"method\":\"telemetry/event\",\"params\":{}}");
             chunk(session, " Done.");
+        } else if (text.contains("#planwrite")) {
+            if (planOffered) {
+                for (String md : List.of("# Fix\n\n1. Read", "# Fix\n\n1. Read\n2. Fix the bug")) {
+                    update(
+                            session,
+                            "plan_update",
+                            u -> u.putObject("plan")
+                                    .put("type", "markdown")
+                                    .put("planId", "p1")
+                                    .put("content", md));
+                }
+                update(session, "plan_update", u -> {
+                    ObjectNode plan = u.putObject("plan").put("type", "items").put("planId", "t1");
+                    ArrayNode entries = plan.putArray("entries");
+                    entries.addObject()
+                            .put("content", "Read")
+                            .put("status", "completed")
+                            .put("priority", "high");
+                    entries.addObject()
+                            .put("content", "Fix the bug")
+                            .put("status", "pending")
+                            .put("priority", "high");
+                });
+                chunk(session, "Planned.");
+            } else {
+                chunk(session, "PLAN-AS-REPLY");
+            }
+        } else if (text.contains("#planremove")) {
+            for (String planId : List.of("p1", "t1")) {
+                update(session, "plan_removed", u -> u.put("planId", planId));
+            }
+            chunk(session, "Removed.");
         } else if (text.contains("#planask")) {
             // Claude Code's ExitPlanMode: a switch_mode call with the plan as its text, asked mid-turn.
             ObjectNode p = M.createObjectNode().put("sessionId", session);
@@ -749,6 +809,43 @@ public final class FakeAcpAgent {
             ObjectNode p = M.createObjectNode().put("sessionId", session).put("path", argument(text, "#read "));
             request(700, "fs/read_text_file", p);
             return false;
+        } else if (text.contains("#diskquiet ")) {
+            // What a shell command does: the file changes on disk and no tool call names it.
+            writeQuietly(Path.of(argument(text, "#diskquiet ")), "changed by a command\n");
+        } else if (text.contains("#diskask ")) {
+            // Asks before an edit of the file, and of one outside the session folder: the answer ends the turn.
+            ObjectNode p = M.createObjectNode().put("sessionId", session);
+            ObjectNode call =
+                    p.putObject("toolCall").put("toolCallId", "disk-2").put("kind", "edit");
+            call.put("title", "Edit");
+            call.putArray("locations")
+                    .add(M.createObjectNode().put("path", argument(text, "#diskask ")))
+                    .add(M.createObjectNode().put("path", "/etc/hosts"));
+            p.putArray("options")
+                    .addObject()
+                    .put("optionId", "once")
+                    .put("name", "Allow")
+                    .put("kind", "allow_once");
+            request(713, "session/request_permission", p);
+            return false;
+        } else if (text.contains("#diskedit-late ")) {
+            Path file = Path.of(argument(text, "#diskedit-late "));
+            writeQuietly(file, readQuietly(file).replace("before", "after"));
+            diskCall(session, file, "completed", "before", "after");
+        } else if (text.contains("#diskcreate ")) {
+            Path file = Path.of(argument(text, "#diskcreate "));
+            writeQuietly(file, "made on disk\n");
+            diskCall(session, file, "completed", null, "made on disk\n");
+        } else if (text.contains("#diskedit ") || text.contains("#diskreject ")) {
+            diskReject = text.contains("#diskreject ");
+            Path file = Path.of(argument(text, diskReject ? "#diskreject " : "#diskedit "));
+            diskEdit = file;
+            diskCall(session, file, "pending", readQuietly(file), "edited on disk\n");
+            request(
+                    DISK_READ_REQUEST,
+                    "fs/read_text_file",
+                    M.createObjectNode().put("sessionId", session).put("path", file.toString()));
+            return false;
         } else if (text.contains("#write ")) {
             ObjectNode p = M.createObjectNode()
                     .put("sessionId", session)
@@ -762,6 +859,60 @@ public final class FakeAcpAgent {
         }
         endTurn(id, "end_turn");
         return true;
+    }
+
+    /**
+     * The disk edit {@code #diskedit} announced: written now, as an agent with its own file tools writes, and reported
+     * done; {@code #diskreject}'s fails and writes nothing.
+     */
+    private void finishDiskEdit(String session) {
+        Path file = diskEdit;
+        diskEdit = null;
+        if (file == null) {
+            return;
+        }
+        if (diskReject) {
+            update(
+                    session,
+                    "tool_call_update",
+                    u -> u.put("toolCallId", "disk-1").put("status", "failed"));
+            return;
+        }
+        writeQuietly(file, "edited on disk\n");
+        update(session, "tool_call_update", u -> u.put("toolCallId", "disk-1").put("status", "completed"));
+    }
+
+    /** A {@code tool_call} of kind edit on {@code file}, with a diff from {@code oldText} (null: a new file). */
+    private void diskCall(String session, Path file, String status, @Nullable String oldText, String newText) {
+        update(session, "tool_call", u -> {
+            u.put("toolCallId", "disk-1")
+                    .put("title", "Edit " + file.getFileName())
+                    .put("kind", "edit");
+            u.put("status", status);
+            u.putArray("locations").addObject().put("path", file.toString());
+            ObjectNode diff =
+                    u.putArray("content").addObject().put("type", "diff").put("path", file.toString());
+            if (oldText != null) {
+                diff.put("oldText", oldText);
+            }
+            diff.put("newText", newText);
+        });
+    }
+
+    private static String readQuietly(Path file) {
+        try {
+            return Files.readString(file);
+        } catch (java.io.IOException e) {
+            throw new java.io.UncheckedIOException(e);
+        }
+    }
+
+    private static void writeQuietly(Path file, String text) {
+        try {
+            Files.writeString(file, text);
+        } catch (java.io.IOException e) {
+            throw new java.io.UncheckedIOException(e);
+        }
     }
 
     /** The first offered MCP server's command line as a process, its {@code env} list in its environment. */

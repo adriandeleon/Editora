@@ -1,7 +1,7 @@
 ---
 title: JavaScript & TypeScript
 description: "Le serveur TypeScript, ESLint et le formatage, l’exécution de scripts Node.js et Deno, les tests Jest, Vitest, Deno et node:test, et le débogage du code Node.js, Deno et navigateur."
-source: 952a52043b46
+source: 4a2036cf0015
 ---
 
 JavaScript et TypeScript tirent leur intelligence du code de `typescript-language-server`, s’exécutent sous Node.js (ou Deno) depuis la gouttière, lancent leurs tests avec Jest, Vitest, Deno ou `node --test`, et se déboguent avec js-debug de VS Code, dans Node.js ou dans un navigateur. Ce que tous les langages partagent se trouve dans les pages [serveurs de langage](/docs/lsp), [exécution](/docs/run-debug) et [débogage](/docs/debugging) ; cette page couvre ce qui est propre à JavaScript et TypeScript.
@@ -97,6 +97,21 @@ Un `tsserver` qui meurt redémarre le serveur, dans la limite du
 [plafond de plantages](/docs/lsp#while-the-server-works), et la barre d’état indique qu’il s’est arrêté
 de façon inattendue. Les fichiers JavaScript et TypeScript gardent leur serveur jusqu’à
 **50 000 lignes**, même quand la limite **Désactiver le serveur de langage au-delà de** est plus basse.
+
+**Un projet trop gros pour la mémoire du serveur.** `tsserver` s’exécute dans Node.js, qui
+lui donne par défaut un heap de 4 Go ; un très gros programme (le propre dépôt de VS Code,
+12 000 fichiers dans un seul `tsconfig.json`) a besoin de plus. Quand la mémoire lui manque,
+le serveur n’est pas redémarré pour se heurter au même mur : la barre d’état indique « TypeScript
+a manqué de mémoire sur *projet* avec un tas de 4 Go », les onglets du projet perdent leurs
+diagnostics, et Editora propose de doubler la mémoire et de redémarrer le serveur, jusqu’à
+la moitié de la mémoire de votre ordinateur. **Paramètres → LSP → TypeScript → Mémoire du
+serveur TypeScript (Mo)** la règle vous-même, pour tous les projets (0 garde la valeur par
+défaut de Node). Sur un gros projet (2 000 fichiers TypeScript et JavaScript ou plus, sans
+compter `node_modules`, `dist` et `out`), un serveur doté de plus que la mémoire par défaut
+compte parmi les
+[gros serveurs qui se relaient](/docs/lsp#workspace-roots-and-lifetime), en
+proportion de sa taille : à 8 Go, il peut attendre qu’un serveur Java s’arrête d’abord. Un
+projet plus petit ne remplit jamais cette mémoire, si bien que son serveur démarre aussitôt.
 
 **Racines d’espace de travail.** Sans projet ouvert, la racine du serveur d’un fichier est le
 dossier le plus proche qui contient un `tsconfig.json` ou un `jsconfig.json`, puis un dossier avec un

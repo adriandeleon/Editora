@@ -124,7 +124,7 @@ The protocol matters more to Editora than Zed's UI does, because Editora is an A
 | `additionalDirectories` | Stable 2026-06-01 | Not handled | Sessions that span several repos |
 | `$/cancel_request` | Stable 2026-06-29 | Not handled | Cancels one slow request without stopping the turn |
 | `session/fork`, `session/rewind` | Unstable (2026-12-10) and draft (2026-12-11) | Not handled | Protocol route to gap G6; rewind does not restore files, so Local History still matters |
-| v2: client `fs/*` and `terminal/*` removed | Preview | Editora serves both | The biggest change for Editora: it offers MCP servers instead, so the windowless-edit and Local History paths must move to MCP |
+| v2: client `fs/*` and `terminal/*` removed | Preview | Editora serves `fs/*` only (corrected 2026-12-13; see [ade-acp-v2.md](ade-acp-v2.md)) | The biggest change for Editora: it offers MCP servers instead, so the windowless-edit and Local History paths must move to MCP |
 | v2: turn state via `state_update`, prompts queue mid-turn | Preview | n/a | Steering (gap G4) becomes the protocol's job |
 
 ## Emdash and the agent-agnostic orchestrators

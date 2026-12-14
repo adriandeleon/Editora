@@ -6,6 +6,7 @@ import java.util.Map;
 import org.junit.jupiter.api.Test;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 class AcpAgentRegistryTest {
@@ -30,7 +31,7 @@ class AcpAgentRegistryTest {
 
     @Test
     void defaultCommandForEachAgent() {
-        assertEquals("claude-code-acp", AcpAgentRegistry.defaultCommandFor("claude"));
+        assertEquals("claude-agent-acp", AcpAgentRegistry.defaultCommandFor("claude"), "the adapter's new name");
         assertEquals("claude", AcpAgentRegistry.defaultCommandFor("claude-cli"));
         assertEquals("gemini --acp", AcpAgentRegistry.defaultCommandFor("gemini"));
         assertEquals("copilot --acp", AcpAgentRegistry.defaultCommandFor("copilot"));
@@ -39,6 +40,48 @@ class AcpAgentRegistryTest {
         assertEquals("opencode acp", AcpAgentRegistry.defaultCommandFor("opencode"));
         assertEquals("opencode acp", AcpAgentRegistry.defaultCommandFor("lmstudio"));
         assertEquals("", AcpAgentRegistry.defaultCommandFor("unknown"));
+    }
+
+    /** Which programs are installed, by name, for {@link AcpAgentRegistry#launchCommand}. */
+    private static java.util.function.Predicate<List<String>> installed(String... programs) {
+        java.util.Set<String> there = java.util.Set.of(programs);
+        return argv -> !argv.isEmpty() && there.contains(argv.get(0));
+    }
+
+    @Test
+    void claudeCodeRunsItsOldAdapterOnlyWhenThatIsAllThereIs() {
+        Map<String, String> none = Map.of();
+        assertEquals(
+                List.of("claude-agent-acp"),
+                AcpAgentRegistry.launchCommand("claude", none, installed("claude-agent-acp", "claude-code-acp")),
+                "both installed: the new one");
+        assertEquals(
+                List.of("claude-agent-acp"),
+                AcpAgentRegistry.launchCommand("claude", none, installed()),
+                "neither: the new one, so the error names what to install");
+        assertEquals(
+                List.of("claude-code-acp"),
+                AcpAgentRegistry.launchCommand("claude", none, installed("claude-code-acp")),
+                "only the old one: it still runs");
+        assertTrue(AcpAgentRegistry.legacyOnly("claude", none, installed("claude-code-acp")));
+        assertFalse(AcpAgentRegistry.legacyOnly("claude", none, installed("claude-agent-acp", "claude-code-acp")));
+
+        Map<String, String> own = Map.of("claude", "/opt/bin/claude-code-acp --verbose");
+        assertEquals(
+                List.of("/opt/bin/claude-code-acp", "--verbose"),
+                AcpAgentRegistry.launchCommand("claude", own, installed("claude-code-acp")),
+                "your own command is kept as it is");
+        assertFalse(AcpAgentRegistry.legacyOnly("claude", own, installed("claude-code-acp")));
+    }
+
+    @Test
+    void otherAgentsHaveNoOldCommand() {
+        java.util.function.Predicate<List<String>> never = argv -> {
+            throw new AssertionError("no lookup for an agent with no old command: " + argv);
+        };
+        assertEquals(List.of("codex-acp"), AcpAgentRegistry.launchCommand("codex", Map.of(), never));
+        assertEquals(List.of("gemini", "--acp"), AcpAgentRegistry.launchCommand("gemini", Map.of(), never));
+        assertFalse(AcpAgentRegistry.legacyOnly("unknown", Map.of(), never), "an unknown id is not Claude Code");
     }
 
     @Test
