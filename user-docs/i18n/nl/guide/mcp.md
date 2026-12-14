@@ -1,7 +1,7 @@
 ---
 title: MCP-server
 description: "Laat een LLM-agent de toestand van de editor bekijken en opdrachten uitvoeren via een ingebouwde Model Context Protocol-server."
-source: 8012cc35301a
+source: 08caf951a690
 ---
 
 Editora kan een kleine [Model Context Protocol](https://modelcontextprotocol.io)-server
@@ -20,6 +20,14 @@ deze tools aan, in vier groepen:
 | **Schrijven** | `edit_buffer` (bewerkingen met str-replace die ongedaan kunnen worden gemaakt), `propose_edit` (dezelfde bewerking, eerst aan jou getoond om te accepteren of af te wijzen), `save_buffer` |
 | **Acties** | `open_file`, `execute_command` |
 | **Review** | `list_review_comments`, `add_review_comment`, `reply_to_review_comment`, `resolve_review_comment` |
+
+Een chat die de ADE draait, krijgt ook `start_session`, `send_to_session` en
+`list_sessions`, om zijn [nevensessies](/docs/ade#side-sessions) te starten en te bereiken,
+en `terminal_read`, dat het [Terminal-paneel](/docs/ade#terminal) van
+zijn map leest: de namen van de tabbladen en de laatste regels (hooguit 400) van het actieve tabblad
+of een genoemd tabblad, met geheimen verborgen. Het leest alleen; geen enkele tool typt in je
+terminal. Ze zijn aan die chat gekoppeld door een token in de omgeving van zijn MCP-relay,
+zodat MCP-clients die je zelf verbindt ze nooit zien.
 
 Zo kan een agent de actuele toestand bekijken, **bewerkingen maken die ongedaan kunnen worden gemaakt**, en de editor besturen
 via hetzelfde opdrachtenregister dat het palet gebruikt. Hij draait op de ingebouwde
