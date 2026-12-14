@@ -1061,6 +1061,8 @@ final class AdeDiffPane implements AdePane, TranscriptView {
             return;
         }
         Map<Path, @Nullable String> since = changes.sinceReview();
+        int promptTurn = s.kind() == Kind.TURN ? session.rewinds().promptTurnOf(s.turn()) : 0;
+        AdeTurnCheckpoints checkpoints = promptTurn > 0 ? session.turnCheckpoints() : null;
         if (s.kind() == Kind.TURN) {
             AgentChangeSets.Turn turn = changes.turn(s.turn());
             Map<Path, @Nullable String> only = new LinkedHashMap<>();
@@ -1078,18 +1080,59 @@ final class AdeDiffPane implements AdePane, TranscriptView {
         Path folder = c.folder();
         Set<Path> open = openFiles(session, compared.keySet());
         Reads known = reads;
-        OffFx.then(READ_SITE, () -> agentRows(session, compared, turnsOf, folder, marks, open, known), answer -> {
-            if (asked != generation) {
-                return;
+        OffFx.then(
+                READ_SITE,
+                () -> agentRows(
+                        session, checkpointed(checkpoints, promptTurn, compared), turnsOf, folder, marks, open, known),
+                answer -> {
+                    if (asked != generation) {
+                        return;
+                    }
+                    List<Row> rows = answer.value();
+                    if (rows == null) {
+                        show(List.of(), tr("ade.diff.readFailed"), "");
+                    } else {
+                        dropStale(c, rows);
+                        show(rows, tr("ade.diff.allKept"), summaryOf(rows));
+                    }
+                });
+    }
+
+    /**
+     * {@code compared} with the files that changed between prompt turn {@code promptTurn}'s start and end checkpoints
+     * and that the change sets do not know (H4: an agent's shell wrote them, or an agent that writes to the disk
+     * itself), each compared with its text at the turn's start (null: made in the turn). A file that is not text is
+     * left out. {@code compared} alone without both checkpoints. Off the FX thread.
+     */
+    static Map<Path, @Nullable String> checkpointed(
+            @Nullable AdeTurnCheckpoints checkpoints, int promptTurn, Map<Path, @Nullable String> compared) {
+        if (checkpoints == null) {
+            return compared;
+        }
+        String start = checkpoints.tree(promptTurn, false);
+        String end = checkpoints.tree(promptTurn, true);
+        if (start == null || end == null) {
+            return compared;
+        }
+        Map<Path, @Nullable String> all = new LinkedHashMap<>(compared);
+        Set<Path> known = new HashSet<>();
+        for (Path p : compared.keySet()) {
+            known.add(p.toAbsolutePath().normalize());
+        }
+        for (AdeTurnCheckpoints.Change c : checkpoints.changes(start, end)) {
+            if (known.contains(c.file())) {
+                continue;
             }
-            List<Row> rows = answer.value();
-            if (rows == null) {
-                show(List.of(), tr("ade.diff.readFailed"), "");
+            if (c.kind() == AdeTurnCheckpoints.Kind.ADDED) {
+                all.put(c.file(), null);
             } else {
-                dropStale(c, rows);
-                show(rows, tr("ade.diff.allKept"), summaryOf(rows));
+                String before = checkpoints.text(start, c.file());
+                if (before != null) {
+                    all.put(c.file(), before);
+                }
             }
-        });
+        }
+        return all;
     }
 
     /**
@@ -1642,33 +1685,53 @@ final class AdeDiffPane implements AdePane, TranscriptView {
             host.echo().say(tr("ade.diff.noHunk"));
             return;
         }
-        Path file = f.file();
-        List<AdeHunks.Hunk> listed = hunks.stream().map(HunkRow::hunk).toList();
+        undoHunks(
+                host.echo(),
+                session,
+                f.file(),
+                f.name(),
+                hunks.stream().map(HunkRow::hunk).toList(),
+                this::load);
+    }
+
+    /**
+     * Puts {@code listed}, hunks of {@code file} (called {@code name}), back: the file's text read off the FX thread,
+     * every hunk reverted, then written through {@code session}'s put-back (one undoable edit in an open buffer, else
+     * on disk with a Local History copy first), with Undo offered in the echo area (CONF-01). {@code after} runs once
+     * it is done or refused, and again after that Undo. The Diff pane's U on a file row and Outside the task's Undo
+     * file (H8) both use it. FX thread.
+     */
+    static void undoHunks(
+            AdeWindow.Echo echo,
+            AgentSession session,
+            Path file,
+            String name,
+            List<AdeHunks.Hunk> listed,
+            Runnable after) {
         OffFx.then(READ_SITE, () -> session.textNow(file), answer -> {
             String now = answer.failure() == null ? answer.value() : null;
             String text = now == null ? "" : now;
             String reverted = AdeHunks.revertAll(text, listed);
             if (reverted == null || answer.failure() != null) {
-                host.echo().say(tr("ade.diff.changedSince", f.name()));
-                load();
+                echo.say(tr("ade.diff.changedSince", name));
+                after.run();
                 return;
             }
             session.putBack(file, text, reverted).thenAccept(failure -> {
                 if (failure != null) {
-                    host.echo().error(failure);
+                    echo.error(failure);
                 } else {
-                    host.echo()
-                            .sayWithAction(
-                                    tr("ade.diff.undoneFile", f.name()),
-                                    tr("ade.undo"),
-                                    () -> session.putBack(file, reverted, text).thenAccept(again -> {
-                                        if (again != null) {
-                                            host.echo().error(again);
-                                        }
-                                        load();
-                                    }));
+                    echo.sayWithAction(
+                            tr("ade.diff.undoneFile", name),
+                            tr("ade.undo"),
+                            () -> session.putBack(file, reverted, text).thenAccept(again -> {
+                                if (again != null) {
+                                    echo.error(again);
+                                }
+                                after.run();
+                            }));
                 }
-                load();
+                after.run();
             });
         });
     }

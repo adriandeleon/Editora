@@ -220,6 +220,22 @@ final class AdeChatPlace implements AgentSession.Place {
         return folder;
     }
 
+    /** The chat's turn checkpoints, made on first use; null in tests with no chat id. */
+    private @Nullable AdeTurnCheckpoints checkpoints;
+
+    /**
+     * The chat's turn checkpoints (docs/ade-harness-wants.md, H4), made the first time a turn starts: none for a
+     * private folder, which is in no repository of the user's. A folder in no Git repository gets an object that
+     * keeps nothing. FX thread.
+     */
+    @Nullable
+    AdeTurnCheckpoints turnCheckpoints() {
+        if (checkpoints == null && folder != null && chatId != null) {
+            checkpoints = new AdeTurnCheckpoints(AdeWorktrees.SYSTEM, folder, chatId);
+        }
+        return checkpoints;
+    }
+
     @Override
     public CoordinatorHost host() {
         return host;
@@ -542,6 +558,11 @@ final class AdeChatPlace implements AgentSession.Place {
                 server = server.withEnv(McpChats.TOKEN_ENV, token);
             }
             return List.of(server);
+        }
+
+        @Override
+        public @Nullable AdeTurnCheckpoints turnCheckpoints() {
+            return AdeChatPlace.this.turnCheckpoints();
         }
 
         /**

@@ -75,6 +75,7 @@ class ChildLocalePolicyTest {
             "run/RunService.java", // `java -version`
             "run/RuntimeProbe.java", // the Run/Debug runtime chip: `java -XshowSettings`, `--version`
             "toolchain/JkitCli.java", // jkit's --json documents and `jkit --version`
+            "ui/AdeSetupCheck.java", // `git config --get-regexp`: the remote URLs that pick a forge
             "ui/NodeRunLauncher.java", // `node --version`: whether this Node strips TypeScript types
             "search/RemoteFiles.java", // rg --version and file lists on a remote host
             "search/Ripgrep.java", // rg --version

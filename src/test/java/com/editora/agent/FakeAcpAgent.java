@@ -37,7 +37,9 @@ import org.jspecify.annotations.Nullable;
  * {@code session/resume}, as the Claude Code CLI wrapper did: ADE review 2026-12-10, L2), {@code plan} (a plan mode among the modes, the session in it; every prompt is answered with
  * {@code MODE[<mode>] PROMPT[[<text>]]}, so a test sees both), {@code replay <file>} (each turn is played from a
  * fixture file: see {@link Replay}; the screenshot harness's ADE pictures use it), {@code effort} (as
- * {@code configopts}, with an effort level as a {@code thought_level} option: Low, Medium, High), {@code steer} (it
+ * {@code configopts}, with an effort level as a {@code thought_level} option: Low, Medium, High), {@code mixed} (models
+ * and modes as catalogs, the effort level as the only config option, and a config answer that carries the options
+ * alone, as Qwen Code does), {@code steer} (it
  * says Editora's {@code steer}, {@code rewind} and {@code fork} as the Claude Code CLI agent does: a message written
  * during a {@code #hang} turn is answered {@code STEERED[[<text>|<messageId>]]} and ends it, each ended turn names a
  * message, and a rewind or a fork is written to {@link #REWOUND} or {@link #FORKED} in its folder).
@@ -434,7 +436,16 @@ public final class FakeAcpAgent {
                     } else {
                         mode = params.path("value").asText();
                     }
-                    result(id, sessionInfo(scenario, session, model, mode));
+                    if (scenario.equals("mixed")) {
+                        // As Qwen Code answers: the options list alone, not the models and modes beside it.
+                        ObjectNode answer = M.createObjectNode();
+                        answer.set(
+                                "configOptions",
+                                sessionInfo(scenario, session, model, mode).get("configOptions"));
+                        result(id, answer);
+                    } else {
+                        result(id, sessionInfo(scenario, session, model, mode));
+                    }
                 }
                 case "session/prompt" -> {
                     String text = params.path("prompt").path(0).path("text").asText();
@@ -723,6 +734,24 @@ public final class FakeAcpAgent {
             props.putObject("port").put("type", "integer").put("title", "Port").put("minimum", 1);
             props.putObject("note").put("type", "string").put("title", "Note");
             request(708, "elicitation/create", p);
+            return false;
+        } else if (text.contains("#withdraw")) {
+            // Asks, then withdraws the question at once ($/cancel_request), as an agent does whose turn was stopped:
+            // the editor's answer, whichever it is, ends the turn.
+            ObjectNode p = M.createObjectNode().put("sessionId", session);
+            p.putObject("toolCall")
+                    .put("toolCallId", "gone")
+                    .put("title", "rm -rf build")
+                    .put("kind", "execute");
+            p.putArray("options")
+                    .addObject()
+                    .put("optionId", "once")
+                    .put("name", "Allow")
+                    .put("kind", "allow_once");
+            request(705, "session/request_permission", p);
+            ObjectNode cancel = M.createObjectNode().put("jsonrpc", "2.0").put("method", "$/cancel_request");
+            cancel.putObject("params").put("requestId", 705);
+            out.println(cancel);
             return false;
         } else if (text.contains("#runask")) {
             // A command to run, asked mid-turn: its card offers "Always allow in this project" (git status).
@@ -1091,6 +1120,19 @@ public final class FakeAcpAgent {
                         .put("description", "thinks longer");
             }
             return info;
+        }
+        if (scenario.equals("mixed")) {
+            // Models and modes the v1 way, the effort level as a config option beside them (Qwen Code, G10).
+            ObjectNode effortOption = info.putArray("configOptions")
+                    .addObject()
+                    .put("type", "select")
+                    .put("category", "thought_level")
+                    .put("id", "effort-option")
+                    .put("currentValue", effort);
+            ArrayNode effortValues = effortOption.putArray("options");
+            effortValues.addObject().put("value", "low").put("name", "Low");
+            effortValues.addObject().put("value", "medium").put("name", "Medium");
+            effortValues.addObject().put("value", "high").put("name", "High");
         }
         ObjectNode models = info.putObject("models").put("currentModelId", model);
         ArrayNode availableModels = models.putArray("availableModels");

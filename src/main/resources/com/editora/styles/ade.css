@@ -746,6 +746,18 @@
 .ade-running-scroll { -fx-padding: 0; -fx-background-insets: 0; -fx-border-width: 0; }
 .ade-running-glyph { -fx-text-fill: -state-accent; }
 .ade-running-name { -fx-font-weight: bold; -fx-text-fill: -color-fg-default; }
+/* An agent-started app's output under its row (docs/ade-ide-tools.md, T9): monospaced lines coloured by level, as the log
+   viewer colours them; a line that names a source location is underlined, as a link. Every level is a word in the line
+   too, so colour is never the only sign (ACC-05). */
+.ade-run-log { -fx-padding: 4 0 8 16; }
+.ade-run-log-title { -fx-text-fill: -color-fg-muted; -fx-font-size: 12px; }
+.ade-run-log-list { -fx-border-color: -color-border-muted; -fx-border-width: 1; }
+.ade-run-log-list .list-cell { -fx-padding: 0 4 0 4; -fx-font-family: "JetBrains Mono", "monospace"; -fx-font-size: 12px; }
+.ade-run-log-list .list-cell.ade-log-error { -fx-text-fill: -state-red; }
+.ade-run-log-list .list-cell.ade-log-warn { -fx-text-fill: -state-amber; }
+.ade-run-log-list .list-cell.ade-log-debug { -fx-text-fill: -color-fg-muted; }
+.ade-run-log-list .list-cell.ade-log-link { -fx-underline: true; }
+.ade-run-log-list .list-cell:filled:selected { -fx-text-fill: -color-fg-default; }
 .ade-run-summary { -fx-font-weight: bold; -fx-text-fill: -color-fg-default; }
 .ade-run-summary.ade-run-running { -fx-text-fill: -state-accent; }
 .ade-run-summary.ade-run-failed { -fx-text-fill: -state-red; }
@@ -798,6 +810,9 @@
 .ade-new-side-of { -fx-font-weight: bold; -fx-text-fill: -color-fg-default; }
 /* The New session dialog: a typed path that is not a folder (ADE review 2026-12, L5). */
 .ade-new-session-error { -fx-text-fill: -state-red; }
+/* The setup check under the project (T7 of docs/ade-ide-tools.md): what a session there lacks, on amber ("not ready
+   yet", never blocking), with Open Doctor beside it. */
+.ade-setup-warn { -fx-text-fill: -state-amber; }
 .ade-composer { -fx-background-color: -ade-paper; }
 /* P3 decision dock (docs/ade-ui-design.md, "Decision dock"): what blocks the agent sits on top of the composer's field
    until answered, on the amber of "waiting on you" (ICON-18: amber is "not durable yet"), its top corners round, the
@@ -977,6 +992,23 @@
 .ade-transcript .ade-recap .ade-box-ask { -fx-padding: 0; }
 .ade-transcript .ade-recap-line { -fx-text-fill: -color-fg-muted; -fx-font-size: 12px; }
 .ade-transcript .ade-recap-line:failed { -fx-text-fill: -state-red; }
+/* H6 (docs/ade-sessions.md, "Turn evidence"): a finished turn's evidence chip on its footer. Checked green, Checks
+   failed red, Not verified quiet on the frame's tone; the accent, bold, when the agent's reply claims a success the
+   evidence does not show (:claimed, last so it wins). Each also says its state in words and a glyph (ACC-05). */
+.ade-transcript .ade-evidence-chip {
+    -fx-background-color: -ade-frame;
+    -fx-background-radius: 1em;
+    -fx-padding: 2 8 2 8;
+    -fx-font-size: 12px;
+    -fx-text-fill: -color-fg-muted;
+}
+.ade-transcript .ade-evidence-chip.ade-evidence-passed { -fx-background-color: -state-green-bg; -fx-text-fill: -state-green; }
+.ade-transcript .ade-evidence-chip.ade-evidence-failed { -fx-background-color: -state-red-bg; -fx-text-fill: -state-red; }
+.ade-transcript .ade-evidence-chip:claimed {
+    -fx-background-color: -state-accent-bg;
+    -fx-text-fill: -state-accent;
+    -fx-font-weight: bold;
+}
 /* P7 side pane (docs/ade-redesign-proposals-2026-12-12.md; docs/ade-side-panes.md, "The rail"). The rail's badges say
    what a closed pane has for the session shown: a count in a pill (Diff in the accent, Problems amber or red with an
    error), done/total for the plan in a quiet pill, and a dot for a run (green) or the pull request's checks (green,
@@ -1168,6 +1200,9 @@
 .button.ade-track-step.ade-track-done { -fx-background-color: -state-accent-bg; -fx-text-fill: -state-accent; }
 .button.ade-track-step.ade-track-on { -fx-background-color: -state-accent; -fx-text-fill: -color-fg-emphasis; }
 .button.ade-track-step.ade-track-on:hover { -fx-background-color: -color-accent-emphasis; }
+/* H8 Outside the task: a warning before Committed, the amber tint with the amber ink (its name says it in words). */
+.button.ade-track-step.ade-track-warn { -fx-background-color: -state-amber-bg; -fx-text-fill: -state-amber; }
+.button.ade-track-step.ade-track-warn:hover { -fx-background-color: -color-neutral-muted; }
 .ade-review-mode { -fx-background-color: -ade-paper; }
 .ade-review-top {
     -fx-background-color: -ade-frame;

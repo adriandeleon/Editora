@@ -31,6 +31,20 @@ class AdeAskAgentTest {
     }
 
     @Test
+    void anExceptionPromptNamesTheAppItsOutputAndWhatThrew() {
+        String prompt =
+                AdeAskAgent.exception("node server.js", "server.log", "ValueError: bad ", "a\nValueError: bad\n");
+        assertEquals(
+                tr("ade.ask.exceptionNamedPrompt", "node server.js", "server.log", "ValueError: bad")
+                        + "\n\n```\na\nValueError: bad\n```",
+                prompt);
+        assertEquals(
+                tr("ade.ask.exceptionPrompt", "app", "out.log") + "\n\n```\nx\n```",
+                AdeAskAgent.exception("app", "out.log", " ", "x"),
+                "nothing named: the plain sentence");
+    }
+
+    @Test
     void aFenceIsLongerThanAnyTheTextHolds() {
         StringBuilder out = new StringBuilder("head");
         AdeAskAgent.fenced(out, "a ``` b ```` c");

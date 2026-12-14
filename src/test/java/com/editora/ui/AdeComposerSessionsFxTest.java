@@ -563,4 +563,33 @@ class AdeComposerSessionsFxTest {
                 "high",
                 FxTestSupport.callOnFx(() -> sessions.chat(id).agentSession().effortId()));
     }
+
+    /**
+     * G10 (docs/ade-acp-v2.md §6): an agent with models the v1 way and its effort as a config option, whose config
+     * answer carries the options alone. Before, picking an effort emptied the model and mode chips.
+     */
+    @Test
+    void pickingAnEffortKeepsTheModelAndModeChipsOfAnAgentThatOffersThemTheV1Way() throws Exception {
+        start("mixed");
+        AdeSessions sessions = openAde();
+        String id = startChat(sessions, "hello");
+        awaitDone(sessions, id);
+        Await.until(() -> onFx(() -> sessions.composer().effortChip().isVisible()), "the effort chip shows");
+        AgentSession session = FxTestSupport.callOnFx(() -> sessions.chat(id).agentSession());
+        int models = FxTestSupport.callOnFx(() -> session.models().size());
+        int modes = FxTestSupport.callOnFx(() -> session.modes().size());
+        assertTrue(models > 0 && modes > 0, "the v1 catalogs are offered");
+        FxTestSupport.runOnFx(() -> sessions.composer().effortChip().button.getItems().stream()
+                .filter(i -> i.getText().startsWith("High"))
+                .findFirst()
+                .orElseThrow()
+                .fire());
+        Await.until(() -> onFx(() -> "high".equals(session.effortId())), "the agent took the level");
+        FxTestSupport.runOnFx(() -> {
+            assertEquals(models, session.models().size(), "the model chip keeps its models");
+            assertEquals(modes, session.modes().size(), "and the mode chip its modes");
+            assertTrue(sessions.composer().modelChip().isVisible());
+            assertTrue(sessions.composer().modeChip().isVisible());
+        });
+    }
 }

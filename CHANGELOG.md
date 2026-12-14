@@ -28,12 +28,26 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   artifact opens it, and **Use as Draft** puts an old prompt back in the composer. In the transcript,
   `Ctrl+Shift+↑` / `↓` (`⌘↑` / `↓`) jump to the previous and next prompt. The new strings in the ten other languages
   are machine-made and wait for a native speaker's review.
+- **An app's output in the ADE's Run pane.** **Log** on an app the agent started now shows its output right under the
+  app's row, instead of opening it in the IDE window: the end of the file, followed as the app writes it (a rotated or
+  truncated log starts again from its first line), errors in red and warnings in amber, filtered to **Errors**,
+  **Warnings** or **All**. A Java stack trace's or Python traceback's line opens its file at the line in the Files
+  pane, and **Ask the Agent** puts the exception, its trace and the 20 lines before it in the composer, unsent.
+  **Open in IDE** still opens the file in the IDE, and an IDE run's Log still shows its Run window. The new strings in
+  the ten other languages are machine-made and wait for a native speaker's review.
 - **Start any run configuration from the ADE's Run pane, and the agent knows it runs.** A Java, Spring Boot or other
   configuration that needs an IDE window now has **Start** too: it starts in the Run console of the IDE window on the
   session's folder (one opens there when none is), and shows under Running once its program runs. Whichever way a
   configuration starts, the session's agent is told with your next prompt: what runs, where, its process id and where
   its output goes, and later that it stopped, with its exit code. The new strings in the ten other languages are
   machine-made and wait for a native speaker's review.
+- **A setup check before an ADE session starts.** The ADE's start screen and New session dialog check what a session in
+  the chosen folder needs, with Doctor's own probes: the agent's program and its version, `gh` (or `glab` for a GitLab
+  remote) signed in with a token that works, a Chrome-family browser for Preview in a web project, and the language
+  servers and JDK the project's build files call for. The first problem shows as one line under the folder, with its
+  fix and **Open Doctor**; it never stops a session from starting. Each folder is checked once per run of Editora, off
+  the UI thread, and again after Doctor's Refresh. The new strings in the ten other languages are machine-made and
+  wait for a native speaker's review.
 - **What fills the context, in the ADE.** As in Claude Code Desktop, a click on the composer's context ring (or
   **Session: Show Context Usage**) opens a popover with the totals, a bar across the context window and a row per part:
   system prompt, system tools, MCP tools, memory files, skills, messages, the autocompact buffer and free space, each
@@ -57,12 +71,23 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   use the right form for 1, 2–4 and 5+ (21 файл, 22 файла, 25 файлов), as Polish already did. The Hindi interface uses
   the bundled IBM Plex Sans Devanagari, because Inter has no Devanagari; Chinese uses the system's CJK font. The
   translations are machine-made and wait for a native speaker's review.
+- **Rewind now covers every change, however it was made.** In a Git repository the ADE snapshots a session's files as
+  each turn starts and ends, under `refs/editora/turns/`, without touching your branch, index or stash. **Rewind to
+  Here…** puts back files the agent changed with shell commands (`sed -i`, `npm install`) or by writing them itself,
+  and removes files it made; the Diff pane's turn view lists them too. Ignored files are not covered. The snapshots go
+  when the session is archived or deleted. The new strings in the ten other languages are machine-made.
 - **The user guide in ten more languages.** The guide's Getting started, Customization, Navigation, Help, Editing,
   Workspace, Version control, Code intelligence, Run & debug, Integrations, Tools and Languages pages, the whole
   guide, are translated into German, Spanish, French, Italian, Portuguese, Dutch, Polish, Russian, Simplified Chinese
   and Hindi, using the interface's own words for menus, commands and settings. Once the website publishes them,
   Help ▸ Documentation and every Help link open the page in the interface language. The translations are
   machine-made and wait for a native speaker's review.
+- **Outside the task, before Commit in the ADE.** A worktree session's ship track gets an amber **Outside the task**
+  step between Review and Committed. It lists the files the session changed that look unrelated to its task, each
+  with why: in the project's risk list (`.github/risk-paths.txt`), CI, build or release config, a lockfile or a
+  generated file, a formatting-only change, or a file the session's plan does not name. Each row has **Undo File**,
+  which puts the file back as the base has it, and **Keep**, which hides it for the session. It warns and never stops
+  a commit. The new strings in the ten other languages are machine-made and wait for a native speaker's review.
 - **Activity.** **View: Activity** (Tools menu, or a click on the status bar's busy indicator) opens a tab that shows
   what Editora is running and what it costs: its own heap, memory, CPU, garbage collection and UI-thread delay; every
   program it started (language servers, debug adapters, terminals, runs, builds, agents, file watchers) with CPU,
@@ -78,6 +103,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   Agent → Always-allowed requests** lists the kept rules and removes them. **Agent: Allow Always** is now **Agent:
   Allow for This Session**, and Reject no longer sends an agent's standing "never" answer
   ([docs/subsystems/ai.md](docs/subsystems/ai.md)).
+- **Checked or not verified, on each ADE turn.** A turn that changed code now says on its footer whether the agent
+  checked it after its last edit: **Checked** when a build, test, diagnostics or browser check passed, **Checks
+  failed** when the last one failed, **Not verified** when none ran. A docs-only turn shows nothing. When the agent's
+  answer says the work is done but the chip disagrees, the chip turns to the accent colour and the recap offers **Ask
+  the Agent to verify**, which puts a message in the composer for you to send, or not. Nothing is sent and nothing
+  blocks. The new strings in the ten other languages are machine-made and wait for a native speaker's review.
 - **ADE window (alpha).** The ADE is a second kind of window, made for running agent sessions as Claude Code Desktop
   does: a sessions sidebar, the open chat's transcript and composer, and one side pane. It runs in the same process
   as the IDE windows, over the same settings, keymap, chats and language servers; the IDE's AI Agent panel stays as it
@@ -530,6 +561,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **JavaScript debugging leaves no js-debug server behind.** When Editora or a test run was killed, its js-debug
   servers kept running and listening on a port, for days. js-debug now ends when Editora's end of its input closes,
   however Editora ended.
+- **An agent can take back a question it asked.** An agent can withdraw a permission request on its own, with ACP's
+  `$/cancel_request`. Codex sends one for each open question whenever its turn is cancelled. The approval card now
+  closes unanswered, and the agent hears the request was cancelled. Before, the card stayed up until the turn ended,
+  and nothing answered the withdrawn request until then.
 - **Stop while the agent starts stops the turn.** In the IDE's AI Agent panel, **Stop** pressed while the agent was
   still starting did nothing, and the prompt then ran once the session was up. It now ends the turn and the prompt is
   not sent.
@@ -545,6 +580,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Go to Symbol in Workspace asks the language server once.** Opened with a selection, it sent the same
   `workspace/symbol` request twice, the second 150 ms later even when the picker had already closed; text typed just
   before closing it was also still searched.
+- **Switching an agent's effort no longer hides its model and mode pickers.** With an agent that offers its models
+  and modes the older ACP way and its effort level as a config option, such as Qwen Code, picking an effort emptied
+  the model and mode chips, and a model or mode you had switched could snap back to the one the session started with.
+  Editora now keeps the agent's whole state and changes only the part each answer is about.
 - **A click on a terminal gives it the keyboard.** The terminal's tab bar took the focus back from every press inside
   it, so after a click the cursor stayed hollow and what you typed went nowhere. Only the keyboard (the Terminal toggle,
   or cycling the regions) focused it.
