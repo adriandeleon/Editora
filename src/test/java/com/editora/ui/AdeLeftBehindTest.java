@@ -163,6 +163,34 @@ class AdeLeftBehindTest {
         assertEquals(3, note.col());
     }
 
+    /** The pre-check that spares a plain line the regexes never turns away a line that holds a marker. */
+    @Test
+    void thePreCheckPassesEveryMarkerAndSkipsPlainLines() {
+        assertTrue(!AdeLeftBehind.mayHold("    int value = compute(1, other);"));
+        assertNull(AdeLeftBehind.find("    int value = compute(1, other);"));
+        for (String line : List.of(
+                "// TODO a",
+                "// FIXME b",
+                "/* XXX */",
+                "# HACK c",
+                "-- NOTE d",
+                "@Disabled(\"x\")",
+                "@DisabledOnOs(OS.MAC)",
+                "@Ignore",
+                "@pytest.mark.skipif(True, reason=\"x\")",
+                "@unittest.expectedFailure",
+                "pytest.skip(\"x\")",
+                "self.skipTest(\"x\")",
+                "describe.skip('x', f)",
+                "xspecify('x', f)",
+                "xcontext('x', f)",
+                "t.SkipNow()",
+                "#[ignore]")) {
+            assertTrue(AdeLeftBehind.mayHold(line), line);
+            assertTrue(AdeLeftBehind.find(line) != null, line);
+        }
+    }
+
     @Test
     void javaTestSkipsCount() {
         assertEquals("@Disabled", AdeLeftBehind.find("    @Disabled(\"flaky\")").marker());

@@ -92,10 +92,44 @@ final class AdeLeftBehind {
             Pattern.compile("#\\[ignore\\b"));
 
     /**
+     * Text that every marker holds: each keyword (its pattern is the whole word) and a literal piece of each {@link
+     * #SKIPS} pattern. A line with none of them holds no marker, so {@link #find} skips the regexes for it: most of a
+     * diff's lines. A new skip pattern adds its piece here; the skip tests fail without it.
+     */
+    private static final List<String> TRIGGERS = List.of(
+            "TODO",
+            "FIXME",
+            "XXX",
+            "HACK",
+            "NOTE", // KEYWORDS
+            "@", // @Disabled…, @Ignore, @pytest.mark…, @unittest…
+            "skip", // pytest.skip(, .skipTest(, it.skip( and the like
+            "Skip", // t.Skip(
+            "xit",
+            "xtest",
+            "xdescribe",
+            "xcontext",
+            "xspecify", // xit( and the like
+            "#["); // #[ignore]
+
+    /** Whether {@code line} may hold a marker: it holds one of {@link #TRIGGERS}. Pure. */
+    static boolean mayHold(String line) {
+        for (String t : TRIGGERS) {
+            if (line.contains(t)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    /**
      * What {@code line} holds that counts as left behind, or null: a comment keyword ({@link #KEYWORDS}), else a test
      * skip (the first on the line). Pure.
      */
     static @Nullable Found find(String line) {
+        if (!mayHold(line)) {
+            return null;
+        }
         List<TodoMatch> hits = TodoScanner.scan(line, COMMENTS);
         if (!hits.isEmpty()) {
             TodoMatch first = hits.get(0);
