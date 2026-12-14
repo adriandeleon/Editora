@@ -607,7 +607,7 @@ final class AdeChatLifecycle {
             rememberStartChoices(request);
         }
         Path folder = request.folder();
-        if (request.prompt().isBlank()
+        if (!request.hasFirstPrompt()
                 && (!request.worktree() || request.branchName().isBlank())
                 && folder != null
                 && AdeWorktrees.inGitRepo(folder)) {
@@ -803,18 +803,20 @@ final class AdeChatLifecycle {
                     .add(new TranscriptEvent.Line(
                             tr("ade.worktree.baseChanges", tree.baseChanges(), tree.base(), tree.branch())));
         }
+        // The first prompt carries what the start screen attached (a pasted screenshot), as a composer's prompt does.
+        AgentPanel.Outgoing first = new AgentPanel.Outgoing(prompt, request.attachments(), false);
         if (quiet) {
             list.setRecords(records.all()); // listed under its parent; what the user looks at stays
-            if (!prompt.isBlank()) {
-                sendTo(chat, prompt);
+            if (request.hasFirstPrompt()) {
+                sendTo(chat, first);
             }
             return record;
         }
         host.showChat(chat, record);
         list.setRecords(records.all());
         list.selectNew(record.id()); // a filter that would hide it is cleared (ADE UI/UX review 2026-12-11, V4)
-        if (!prompt.isBlank()) {
-            send(prompt);
+        if (request.hasFirstPrompt()) {
+            send(first);
         }
         // The keyboard goes to the composer of the side that shows it, after a first prompt too: it stayed on the
         // sidebar's New session button, so the next space opened the dialog again (ADE UI/UX review 2026-12-11, V1).
