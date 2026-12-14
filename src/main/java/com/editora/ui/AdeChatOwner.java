@@ -122,7 +122,7 @@ final class AdeChatOwner implements AdeChatPlace.Owner {
     public AdeChatPlace.FolderBridge folderBridge(Path folder, String holder) {
         // A lease: nothing is built until a tool asks, and the folder's services outlive the chat for a while.
         ProjectServicesRegistry.Lease lease = windows.projectServices().acquire(folder, holder);
-        WindowlessMcpBridge home = new WindowlessMcpBridge(lease.services(), shared, shared::getSettings);
+        WindowlessMcpBridge home = windows.windowlessBridgeOf(lease.services());
         return new AdeChatPlace.FolderBridge(windows.sessionBridge(home), () -> {
             home.close();
             lease.close();

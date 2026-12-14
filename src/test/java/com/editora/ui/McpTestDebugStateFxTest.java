@@ -81,6 +81,30 @@ class McpTestDebugStateFxTest {
         assertEquals(2, fx.controller.testResults(true).tests().size());
     }
 
+    /**
+     * What an ADE chat's agent and an MCP client reach when this window owns their folder (docs/ade-debugger.md §2d):
+     * the window's own session refuses a second start and steps only while paused, as its Debug window does.
+     */
+    @Test
+    void theWindowRefusesASecondStartAndAStepWhileNotPaused() throws Exception {
+        DebugPanel panel = FxTestSupport.callOnFx(() -> new DebugPanel(noopActions()));
+        WindowMcpBridge.Host host = (WindowMcpBridge.Host) Proxy.newProxyInstance(
+                WindowMcpBridge.Host.class.getClassLoader(), new Class<?>[] {WindowMcpBridge.Host.class}, (p, m, a) -> {
+                    if (m.getName().equals("debugPanel")) {
+                        return panel;
+                    }
+                    throw new UnsupportedOperationException(m.getName());
+                });
+        WindowMcpBridge window = new WindowMcpBridge(host);
+        FxTestSupport.runOnFx(() -> panel.setState(DapManager.State.RUNNING));
+        String again = window.startDebugTest(Path.of("/r/FooTest.java"), 3, false);
+        assertTrue(again != null && again.contains("already running in the IDE window"), again);
+        assertEquals("The program is not paused. debug_state says where it is.", window.debugControl("over"));
+        assertEquals("The action is continue, over, into, out or stop.", window.debugControl("sideways"));
+        FxTestSupport.runOnFx(() -> panel.setState(DapManager.State.INACTIVE));
+        assertEquals("No debug session is running.", window.debugControl("stop"));
+    }
+
     @Test
     void aPanelsStackAndExpandedVariablesAreWhatItShows() throws Exception {
         DebugPanel panel = FxTestSupport.callOnFx(() -> new DebugPanel(noopActions()));

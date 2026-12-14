@@ -111,9 +111,60 @@ public final class WindowlessMcpBridge implements McpBridge {
      * @param settings the app's settings, read at each call
      */
     public WindowlessMcpBridge(ProjectServices services, SharedConfig shared, Supplier<Settings> settings) {
+        this(services, shared, settings, () -> null);
+    }
+
+    /**
+     * A bridge whose debug calls go to {@code owningWindow}'s bridge while an IDE window is open on the folder and this
+     * bridge has no live session of its own ({@code docs/ade-debugger.md} §2d). {@code owningWindow} is asked off the
+     * FX thread.
+     */
+    public WindowlessMcpBridge(
+            ProjectServices services,
+            SharedConfig shared,
+            Supplier<Settings> settings,
+            Supplier<@Nullable McpBridge> owningWindow) {
         this.services = services;
         this.shared = shared;
         this.settings = settings;
+        this.owningWindow = owningWindow;
+    }
+
+    /** Plans a test's debug launch: {@link WindowlessDebugLaunches#test}, or a test's own. */
+    @FunctionalInterface
+    interface TestLaunches {
+        DebugLaunch plan(ProjectServices services, Settings settings, Path file, int line, boolean wholeClass);
+    }
+
+    private volatile TestLaunches testLaunches = WindowlessDebugLaunches::test;
+
+    /** Plans test launches with {@code launches} instead (tests: a launch that attaches to a fake adapter). */
+    void useTestLaunches(TestLaunches launches) {
+        this.testLaunches = launches;
+    }
+
+    /** The bridge of the IDE window open on the folder, if any. */
+    private final Supplier<@Nullable McpBridge> owningWindow;
+
+    /**
+     * The IDE window that owns the folder's debugging now, or null when the folder's own debugger does: a window owns
+     * every new start, but a session this bridge started stays with it until it ends (§2d, decision 2).
+     */
+    private @Nullable McpBridge debugOwner() {
+        McpBridge window;
+        try {
+            window = owningWindow.get();
+        } catch (RuntimeException e) {
+            return null; // the windows could not be asked: the folder's own debugger answers
+        }
+        if (window == null) {
+            return null;
+        }
+        boolean mineLives = onFx(() -> {
+            FolderDebugger debugger = services.debuggerIfBuilt();
+            return debugger != null && debugger.startedBy(starter) != null;
+        });
+        return mineLives ? null : window;
     }
 
     /** The folder this bridge answers for. */
@@ -388,6 +439,10 @@ public final class WindowlessMcpBridge implements McpBridge {
 
     @Override
     public DebugState debugState() {
+        McpBridge window = debugOwner();
+        if (window != null) {
+            return window.debugState();
+        }
         return onFx(() -> {
             DebugModel m = session();
             return m == null ? new DebugState("INACTIVE", List.of(), -1, List.of()) : m.snapshot(DEBUG_ROWS);
@@ -396,6 +451,10 @@ public final class WindowlessMcpBridge implements McpBridge {
 
     @Override
     public long debugStops() {
+        McpBridge window = debugOwner();
+        if (window != null) {
+            return window.debugStops();
+        }
         return onFx(() -> {
             DebugModel m = session();
             return m == null ? 0L : m.stopStamp();
@@ -404,6 +463,10 @@ public final class WindowlessMcpBridge implements McpBridge {
 
     @Override
     public long debugStarts() {
+        McpBridge window = debugOwner();
+        if (window != null) {
+            return window.debugStarts();
+        }
         return onFx(() -> {
             DebugModel m = session();
             return m == null ? 0L : m.startStamp();
@@ -412,6 +475,10 @@ public final class WindowlessMcpBridge implements McpBridge {
 
     @Override
     public @Nullable String startDebugTest(Path file, int line, boolean wholeClass) {
+        McpBridge window = debugOwner();
+        if (window != null) {
+            return window.startDebugTest(file, line, wholeClass); // the window on the folder debugs it (§2d)
+        }
         Path test;
         DebugLaunch launch;
         try {
@@ -422,7 +489,7 @@ public final class WindowlessMcpBridge implements McpBridge {
             if (line < 1) {
                 return "Give the line of the test method or class.";
             }
-            launch = WindowlessDebugLaunches.test(services, settings.get(), test, line, wholeClass);
+            launch = testLaunches.plan(services, settings.get(), test, line, wholeClass);
         } catch (IllegalStateException e) {
             return e.getMessage();
         }
@@ -449,6 +516,10 @@ public final class WindowlessMcpBridge implements McpBridge {
 
     @Override
     public @Nullable String debugControl(String action) {
+        McpBridge window = debugOwner();
+        if (window != null) {
+            return window.debugControl(action);
+        }
         return onFx(() -> {
             DebugModel m = session();
             if (m == null || m.ended()) {
@@ -471,6 +542,10 @@ public final class WindowlessMcpBridge implements McpBridge {
 
     @Override
     public String evaluate(String expression) {
+        McpBridge window = debugOwner();
+        if (window != null) {
+            return window.evaluate(expression);
+        }
         CompletableFuture<ConsoleEvaluation> answer = new CompletableFuture<>();
         String refused = onFx(() -> {
             DebugModel m = session();

@@ -651,6 +651,15 @@ final class McpTools {
             case "local_history" -> reviewTool(() -> localHistoryResult(args));
             case "test_results" -> reviewTool(() -> testResultsResult(bool(args, "include_passed")));
             case "debug_state" -> reviewTool(this::debugStateResult);
+            case "debug_test" -> debugCall(() -> debugTestText(args));
+            case "debug_step" ->
+                debugCall(() ->
+                        DebugCalls.step(bridge, req(args, "action").strip().toLowerCase(Locale.ROOT), DEBUG));
+            case "evaluate" ->
+                debugCall(() ->
+                        DebugCalls.evaluate(bridge, req(args, "expression").strip()));
+            case "debug_stop" -> debugCall(() -> DebugCalls.stop(bridge));
+            case "breakpoints" -> debugCall(() -> breakpointsText(args));
             case "spring_beans" -> reviewTool(() -> springBeansResult(text(args, "query")));
             case "spring_mappings" -> reviewTool(() -> springMappingsResult(text(args, "query")));
             case "spring_live" -> reviewTool(() -> springLiveResult(req(args, "endpoint"), text(args, "query")));
@@ -1203,6 +1212,160 @@ final class McpTools {
             }
         }
         return textResult(o);
+    }
+
+    // --- the debug tools (docs/ade-debugger.md §2g): the Editora Agent's text, through DebugCalls -----------
+
+    /** A debug tool's body: its answer, or why the call was not made. */
+    @FunctionalInterface
+    private interface DebugCall {
+        String run() throws DebugCalls.Refused;
+    }
+
+    /** An MCP client's side of a debug call: absolute paths, its own Stop (an interrupted call), a run's counts. */
+    private static final DebugCalls.Caller DEBUG = new DebugCalls.Caller() {
+        @Override
+        public boolean stopped() {
+            return Thread.currentThread().isInterrupted();
+        }
+
+        @Override
+        public String relative(String path) {
+            return path;
+        }
+
+        @Override
+        public String testRun(McpBridge.TestSummary run) {
+            return testRunText(run);
+        }
+    };
+
+    private ObjectNode debugCall(DebugCall call) {
+        try {
+            return plainResult(call.run());
+        } catch (DebugCalls.Refused e) {
+            return errorResult(e.why());
+        } catch (IllegalStateException e) {
+            return errorResult(String.valueOf(e.getMessage()));
+        }
+    }
+
+    private String debugTestText(@Nullable JsonNode args) throws DebugCalls.Refused {
+        String path = req(args, "path");
+        String bad = pathProblem(path);
+        if (bad != null) {
+            throw new DebugCalls.Refused(bad);
+        }
+        int line = place(args, "line");
+        List<DebugCalls.Breakpoint> breakpoints = debugBreakpoints(text(args, "breakpoints"));
+        DebugCalls.checkCanStart(bridge);
+        String notes = DebugCalls.setBreakpoints(bridge, breakpoints, DEBUG);
+        int timeout = intArg(args, "timeout");
+        return notes
+                + DebugCalls.runTest(
+                        bridge,
+                        Path.of(path).normalize(),
+                        line,
+                        bool(args, "whole_class"),
+                        timeout > 0 ? timeout : DebugCalls.DEFAULT_TIMEOUT_SECONDS,
+                        DEBUG);
+    }
+
+    private String breakpointsText(@Nullable JsonNode args) throws DebugCalls.Refused {
+        String action = req(args, "action").strip().toLowerCase(Locale.ROOT);
+        String at = text(args, "at");
+        return switch (action) {
+            case "list" -> {
+                if (at == null) {
+                    yield DebugCalls.listBreakpoints(bridge, null, DEBUG);
+                }
+                String bad = pathProblem(at);
+                if (bad != null) {
+                    throw new DebugCalls.Refused(bad);
+                }
+                yield DebugCalls.listBreakpoints(bridge, Path.of(at).normalize(), DEBUG);
+            }
+            case "set", "remove" -> {
+                List<DebugCalls.Breakpoint> one = debugBreakpoints(at);
+                if (one.size() != 1) {
+                    throw new DebugCalls.Refused("Give 'at' as one absolute path:line.");
+                }
+                yield action.equals("set")
+                        ? DebugCalls.setBreakpoint(bridge, one.get(0), DEBUG)
+                        : DebugCalls.removeBreakpoint(bridge, one.get(0), DEBUG);
+            }
+            default -> throw new DebugCalls.Refused("'action' is list, set or remove.");
+        };
+    }
+
+    /** Parses absolute {@code path:line} pairs separated by commas. Pure. */
+    static List<DebugCalls.Breakpoint> debugBreakpoints(@Nullable String spec) throws DebugCalls.Refused {
+        List<DebugCalls.Breakpoint> out = new ArrayList<>();
+        if (spec == null) {
+            return out;
+        }
+        for (String raw : spec.split(",")) {
+            String item = raw.strip();
+            if (item.isEmpty()) {
+                continue;
+            }
+            int colon = item.lastIndexOf(':');
+            int line;
+            try {
+                line = colon < 0
+                        ? -1
+                        : Integer.parseInt(item.substring(colon + 1).strip());
+            } catch (NumberFormatException e) {
+                line = -1;
+            }
+            String path = colon < 0 ? item : item.substring(0, colon).strip();
+            if (line < 1 || pathProblem(path) != null) {
+                throw new DebugCalls.Refused(
+                        "Breakpoint '" + item + "' is not an absolute path:line (/home/me/app/src/Foo.java:42).");
+            }
+            out.add(new DebugCalls.Breakpoint(Path.of(path).normalize(), line));
+        }
+        return out;
+    }
+
+    /** A finished test run in a few lines: its counts and each test that did not pass. Pure. */
+    static String testRunText(McpBridge.TestSummary run) {
+        StringBuilder sb = new StringBuilder("Tests: ")
+                .append(run.total())
+                .append(" run, ")
+                .append(run.passed())
+                .append(" passed, ")
+                .append(run.failed())
+                .append(" failed, ")
+                .append(run.errored())
+                .append(" errors, ")
+                .append(run.skipped())
+                .append(" skipped (exit code ")
+                .append(run.exitCode())
+                .append(").");
+        for (McpBridge.TestCase t : run.tests()) {
+            if (t.status().equals("PASSED") || t.status().equals("SKIPPED")) {
+                continue;
+            }
+            sb.append('\n')
+                    .append(t.status())
+                    .append(' ')
+                    .append(t.suite())
+                    .append('.')
+                    .append(t.name());
+            if (!t.message().isBlank()) {
+                sb.append(": ").append(DebugCalls.clip(t.message().replace('\n', ' '), 300));
+            }
+        }
+        return sb.toString();
+    }
+
+    /** {@code text} as a single MCP text block, as it is (not JSON). */
+    private ObjectNode plainResult(String text) {
+        ObjectNode r = m.createObjectNode();
+        r.putArray("content").addObject().put("type", "text").put("text", text);
+        r.put("isError", false);
+        return r;
     }
 
     private ObjectNode debugStateResult() {

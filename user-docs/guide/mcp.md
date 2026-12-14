@@ -20,7 +20,7 @@ these tools, in four groups:
 | --- | --- |
 | **Reads** | `list_open_files`, `list_tabs`, `read_buffer`, `get_selection`, `get_diagnostics`, `document_symbols`, `lsp_definition`, `lsp_references`, `lsp_hover`, `workspace_symbols`, `local_history`, `test_results`, `debug_state`, `spring_beans`, `spring_mappings`, `spring_live`, `git_status`, `todo_scan`, `find_in_files`, `list_commands` |
 | **Writes** | `edit_buffer` (undoable str-replace edits), `propose_edit` (the same edit, shown to you to accept or reject first), `save_buffer` |
-| **Actions** | `open_file`, `execute_command` |
+| **Actions** | `open_file`, `execute_command`, [`debug_test`, `debug_step`, `evaluate`, `debug_stop`, `breakpoints`](#debugging) |
 | **Review** | `list_review_comments`, `add_review_comment`, `reply_to_review_comment`, `resolve_review_comment` |
 
 A chat the ADE runs also gets `start_session`, `send_to_session` and
@@ -182,6 +182,30 @@ Two more read what a window shows, without running anything:
   paused), the call stack, the selected frame, and the variables as far as you
   have expanded them in the Debug window. To let an agent see inside a
   variable, expand it there.
+
+### Debugging
+
+An agent can also run a test under the debugger itself, with the same tools
+and answers as the [Editora Agent](/docs/ai):
+
+- `debug_test` runs the test at `line` of the file at `path` (or its whole
+  class, with `whole_class`) with the `breakpoints` it names (absolute
+  `path:line` pairs, separated by commas), and answers where it stopped: the
+  call stack and the paused frame's variables. It waits up to `timeout`
+  seconds (180 by default) for a stop or the end.
+- `debug_step` moves the paused program on (`continue`, `over`, `into`, `out`)
+  and answers where it stops next; `evaluate` evaluates an expression in the
+  paused frame; `debug_stop` ends the session.
+- `breakpoints` lists (`action: list`), sets or removes (`set`, `remove`,
+  with `at` as an absolute `path:line`) line breakpoints. They are your own
+  breakpoints: the editor shows them.
+
+In a folder an IDE window has open, the run is that window's: it shows in its
+Debug window. In a folder only an [ADE](/docs/ade#the-agent-debugs-a-test)
+session works in, the folder's own debugger runs it, for Java (Maven, Gradle),
+Python and Node tests. `debug_test`, `debug_step`, `evaluate` and `debug_stop`
+are marked as tools that run code, so your agent asks you before them, as it
+does before any such tool.
 
 ### Review comments
 

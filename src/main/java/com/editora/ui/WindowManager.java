@@ -320,11 +320,24 @@ public class WindowManager {
                 }
                 return false;
             });
-            bridge = windowlessBridges.computeIfAbsent(
-                    services, set -> new WindowlessMcpBridge(set, shared, shared::getSettings));
+            bridge = windowlessBridges.computeIfAbsent(services, this::windowlessBridgeOf);
         }
         gone.forEach(WindowlessMcpBridge::close);
         return bridge;
+    }
+
+    /** A new windowless bridge on {@code set}, whose debug calls go to an IDE window open on its folder (§2d). */
+    WindowlessMcpBridge windowlessBridgeOf(ProjectServices set) {
+        Path root = set.root();
+        return new WindowlessMcpBridge(set, shared, shared::getSettings, () -> windowBridgeOn(root));
+    }
+
+    /** The bridge of the IDE window whose project is {@code folder}, or null when none is open on it. Any thread. */
+    com.editora.mcp.@Nullable McpBridge windowBridgeOn(Path folder) {
+        return WindowMcpBridge.mcpOnFx(() -> {
+            MainController c = ideControllerOn(folder);
+            return c == null ? null : c.mcpBridge;
+        });
     }
 
     /**

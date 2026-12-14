@@ -476,6 +476,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   theme's colours ([docs/ade-transcript.md](docs/ade-transcript.md#syntax-colours)).
 ### Changed
 
+- **The agent debugs tests in the ADE, and any MCP client can too.** An ADE session's agent can now run a failing
+  test under the debugger with no IDE window open: Java (Maven, Gradle), Python (pytest, unittest) and Node
+  (`node --test`) tests run under the folder's own debugger, and `debug_test`, `debug_state`, `evaluate`,
+  `debug_step` and `debug_stop` work as in an IDE window. With an IDE window open on the folder, the agent debugs
+  in that window instead. A new `breakpoints` tool lists, sets and removes your breakpoints, for the Editora Agent
+  everywhere. Editora's MCP server now offers all five tools and `breakpoints` to every client (Claude Code, Codex
+  and others), marked as tools that run code so the client asks you first. The ADE's Debug pane comes next.
 - **A debugger for a folder with no IDE window (ADE, groundwork).** The first phase of debugging from the ADE
   (`docs/ade-debugger.md`): each project folder's services can now run their own debug
   sessions, with no window, for a test at a line of a file in Java (Maven, Gradle), Python (pytest, unittest) or Node

@@ -415,6 +415,11 @@ class McpJsonRpcToolsTest {
                         "local_history",
                         "test_results",
                         "debug_state",
+                        "debug_test",
+                        "debug_step",
+                        "evaluate",
+                        "debug_stop",
+                        "breakpoints",
                         "spring_beans",
                         "spring_mappings",
                         "spring_live",
@@ -429,6 +434,10 @@ class McpJsonRpcToolsTest {
 
         for (JsonNode tool : tools) {
             String name = tool.get("name").asText();
+            if (List.of("debug_test", "debug_step", "evaluate", "debug_stop", "breakpoints")
+                    .contains(name)) {
+                continue; // several reads and a wait for the stop: McpDebugToolsTest covers them
+            }
             // The least a client can send: every required argument, as a string.
             ObjectNode arguments = mapper.createObjectNode();
             if (tool.get("inputSchema").has("required")) {

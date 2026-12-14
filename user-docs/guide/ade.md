@@ -25,7 +25,7 @@ listed under [Not there yet](#not-there-yet) are still to come.
 | you work on the code yourself and ask the agent for help on the side | the agent does the work and you watch, answer and review |
 | one session at a time is enough | several sessions run at once, in one project or several |
 | you want the agent's edits in your open buffers right away | each session should work on a branch of its own, away from your files |
-| you need the debugger, Spring tools or edit proposals in the session | you mostly read transcripts, answer approvals and keep or undo hunks |
+| you want to step through a debugger yourself, or need Spring tools or edit proposals in the session | you mostly read transcripts, answer approvals and keep or undo hunks |
 
 You can use both. A session started in one shows in the other, and opening a file
 from the ADE takes you to an IDE window.
@@ -1981,9 +1981,9 @@ The ADE is for running and reviewing agents. For these, use an IDE window
   agent starts again; turning the tools off takes them from running sessions too.
 - **The agent's window-only tools.** A session with no IDE window on its folder
   can read, search, edit, use Git, the language servers, Local History, review
-  comments and run tests, but is not offered debugging, the Spring Boot tools,
-  edit proposals or showing a file. Open the folder in an IDE window to give
-  the agent those.
+  comments, run tests and [debug them](#the-agent-debugs-a-test), but is not
+  offered the Spring Boot tools, edit proposals or showing a file. Open the
+  folder in an IDE window to give the agent those.
 - **Program runs and test results for a folder an IDE window has open.** The
   Run pane's test results and the Problems pane show only what runs without
   a window; the Run pane's Running section lists the window's own runs too.
@@ -1997,6 +1997,36 @@ Editora's own tools need no IDE window: while the [MCP server](/docs/mcp) is
 on, a session's agent gets them (diagnostics, definitions and references, test
 results, local history), and a search or question that names no file is about
 the session's folder.
+
+## The agent debugs a test
+
+A session's agent can run a failing test under the debugger to see why it
+fails, with no IDE window open: Java tests (Maven or Gradle), Python tests
+(pytest or unittest) and Node tests (`node --test`). It uses the same tools as
+in an IDE window: **debug_test** runs the test with the breakpoints it picks
+and gets back where it stopped (the call stack and the variables), then
+**evaluate**, **debug_step**, **debug_state** and **debug_stop**, and
+**breakpoints** lists, sets and removes breakpoints. The Editora Agent has
+them built in; Claude Code, Codex and other agents get them from Editora's
+[MCP server](/docs/mcp#debugging).
+
+- **You are asked first.** Starting a debug run asks, and so does each
+  expression the agent evaluates, since it can run code in the program. Steps,
+  stops and breakpoints do not ask. In Plan mode the agent only reads.
+- **Breakpoints are yours.** The agent's breakpoints go into the same list as
+  the ones you set in an IDE window: they show in its gutter, and yours stop
+  the agent's run too.
+- **The session goes on after the turn,** until the agent or you stop it, so the
+  agent can read it again in the next turn. Each folder runs at most four
+  debug sessions and Editora eight; a start past that is refused, and nothing
+  is stopped to make room.
+- **With an IDE window on the folder,** the agent debugs in that window: the
+  run shows in its Debug window, where you can step or take it over. A session
+  the agent started before the window opened stays where it is until it ends.
+  An IDE window on the main checkout does not take over a session's worktree.
+
+The ADE has no Debug pane yet: with no IDE window open you see the session in
+the agent's tool results only.
 
 ## Not there yet
 

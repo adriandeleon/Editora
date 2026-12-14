@@ -35,9 +35,10 @@ public interface Tool {
     String run(JsonNode args, Context ctx) throws Failure;
 
     /**
-     * The tools that act on an IDE window's tabs, caret, commands, proposal pane, debugger, Project Map or Spring Boot
-     * index: hidden from a chat whose folder no window has (ADE M2 §4), because a cheap model retries a tool that
-     * fails. {@code open_project} is not one: it opens a window.
+     * The tools that act on an IDE window's tabs, caret, commands, proposal pane, Project Map or Spring Boot index:
+     * hidden from a chat whose folder no window has (ADE M2 §4), because a cheap model retries a tool that fails.
+     * {@code open_project} is not one: it opens a window. Nor are the debug tools, which use the folder's own debugger
+     * there ({@code docs/ade-debugger.md} §2g).
      */
     Set<String> NEEDS_WINDOW = Set.of(
             "show_file",
@@ -45,11 +46,6 @@ public interface Tool {
             "run_command",
             "propose_edit",
             "show_on_map",
-            "debug_test",
-            "debug_state",
-            "evaluate",
-            "debug_step",
-            "debug_stop",
             "spring_beans",
             "spring_mappings",
             "spring_live");

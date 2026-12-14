@@ -56,6 +56,9 @@ public final class DebugModel implements DapManager.Listener {
     private @Nullable String endReason;
     private boolean takenOver;
     private int stoppedThread = -1;
+    /** Whether the current suspension's stack has arrived (a stopped event can trail the state). */
+    private boolean stopArrived;
+
     private String stopReason = "";
     private List<DapModels.StackFrameInfo> frames = List.of();
     private int selectedFrame = -1;
@@ -101,12 +104,18 @@ public final class DebugModel implements DapManager.Listener {
         return dap;
     }
 
-    /** The state as {@link McpBridge.DebugState} names it: {@code STARTING} until the manager says otherwise. */
+    /**
+     * The state as {@link McpBridge.DebugState} names it: {@code STARTING} until the manager says otherwise, and
+     * {@code RUNNING} while a suspension's stack has not arrived, so a reader that sees {@code SUSPENDED} sees the stop.
+     */
     public String state() {
         if (ended) {
             return DapManager.State.TERMINATED.name();
         }
         DapManager.State s = state;
+        if (s == DapManager.State.SUSPENDED && !stopArrived) {
+            return DapManager.State.RUNNING.name();
+        }
         return s == null || s == DapManager.State.INACTIVE ? STARTING : s.name();
     }
 
@@ -299,6 +308,7 @@ public final class DebugModel implements DapManager.Listener {
             return;
         }
         stoppedThread = threadId;
+        stopArrived = true;
         stopReason = reason == null ? "" : reason;
         frames = List.copyOf(stack);
         selectedFrame = frames.isEmpty() ? -1 : frames.get(0).id();
@@ -320,14 +330,18 @@ public final class DebugModel implements DapManager.Listener {
             if (stop != stopStamp || ended) {
                 return; // a newer stop (or the end) came first
             }
-            fetchScopes(new ArrayList<>(scopes), stop);
+            fetchScopes(new ArrayList<>(scopes), stop, new ArrayList<>());
         });
     }
 
-    private void fetchScopes(List<DapModels.ScopeInfo> scopes, long stop) {
-        while (!scopes.isEmpty() && variables.size() < VARIABLE_ROWS) {
+    /**
+     * Reads each scope's variables in turn into {@code rows}, and shows them all once the last has come, so a reader
+     * never sees a scope without the variables that follow it.
+     */
+    private void fetchScopes(List<DapModels.ScopeInfo> scopes, long stop, List<McpBridge.Variable> rows) {
+        while (!scopes.isEmpty() && rows.size() < VARIABLE_ROWS) {
             DapModels.ScopeInfo scope = scopes.remove(0);
-            variables.add(new McpBridge.Variable(0, scope.name(), "", ""));
+            rows.add(new McpBridge.Variable(0, scope.name(), "", ""));
             if (scope.expensive() || scope.variablesReference() <= 0) {
                 continue; // a global scope: listed, not fetched, as the Debug window leaves it collapsed
             }
@@ -336,17 +350,18 @@ public final class DebugModel implements DapManager.Listener {
                     return;
                 }
                 for (DapModels.VariableInfo v : vars) {
-                    if (variables.size() >= VARIABLE_ROWS) {
+                    if (rows.size() >= VARIABLE_ROWS) {
                         break;
                     }
-                    variables.add(new McpBridge.Variable(
+                    rows.add(new McpBridge.Variable(
                             1, v.name(), v.type() == null ? "" : v.type(), v.value() == null ? "" : v.value()));
                 }
-                changed.accept(this);
-                fetchScopes(scopes, stop);
+                fetchScopes(scopes, stop, rows);
             });
             return; // the rest follow this scope's answer, so the rows stay in scope order
         }
+        variables.clear();
+        variables.addAll(rows);
         changed.accept(this);
     }
 
@@ -433,6 +448,7 @@ public final class DebugModel implements DapManager.Listener {
         variables.clear();
         exception = null;
         stoppedThread = -1;
+        stopArrived = false;
         stopReason = "";
     }
 

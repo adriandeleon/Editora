@@ -161,6 +161,11 @@ final class WindowMcpBridge implements McpBridge {
             return java.util.Set.of();
         }
 
+        /** The stored breakpoints of the window's project in {@code file}, or in every file with null. FX thread. */
+        default List<BreakpointInfo> breakpointList(@Nullable Path file) {
+            return List.of();
+        }
+
         /** Toggles the breakpoint at 0-based {@code line} of {@code file}, whose text is {@code text}. FX thread. */
         default void toggleBreakpoint(Path file, int line, String text) {}
 
@@ -1249,6 +1254,55 @@ final class WindowMcpBridge implements McpBridge {
             DebugPanel panel = host.debugPanel();
             return panel == null ? 0L : panel.stopStamp();
         });
+    }
+
+    /**
+     * Debugs the test at {@code line} as the Tests window's Debug does: the file is opened at the line and the window's
+     * debug-at-caret command runs. What an ADE chat's agent uses when this window owns its folder ({@code
+     * docs/ade-debugger.md} §2d), and an MCP client's {@code debug_test}.
+     */
+    @Override
+    public @Nullable String startDebugTest(Path file, int line, boolean wholeClass) {
+        String state = debugState().state();
+        if (com.editora.mcp.DebugCalls.LIVE.contains(state)) {
+            return "A debug session is already running in the IDE window (" + state.toLowerCase(java.util.Locale.ROOT)
+                    + "). Read it with debug_state, or end it with debug_stop first.";
+        }
+        String failed = openFile(file.toString(), line, 1);
+        if (failed != null) {
+            return failed;
+        }
+        String command = wholeClass ? "test.debugClassAtCaret" : "test.debugAtCaret";
+        return executeCommand(command) ? null : "The editor did not start the debugger (" + command + ").";
+    }
+
+    /** Continues, steps or stops the window's session through the Debug window's commands. */
+    @Override
+    public @Nullable String debugControl(String action) {
+        String command = switch (action) {
+            case "continue" -> "debug.continue";
+            case "over" -> "debug.stepOver";
+            case "into" -> "debug.stepInto";
+            case "out" -> "debug.stepOut";
+            case "stop" -> "debug.stop";
+            default -> null;
+        };
+        if (command == null) {
+            return "The action is continue, over, into, out or stop.";
+        }
+        String state = debugState().state();
+        if (action.equals("stop") ? !com.editora.mcp.DebugCalls.LIVE.contains(state) : !"SUSPENDED".equals(state)) {
+            return action.equals("stop")
+                    ? "No debug session is running."
+                    : "The program is not paused. debug_state says where it is.";
+        }
+        return executeCommand(command) ? null : "The debugger did not take " + action + ".";
+    }
+
+    @Override
+    public List<BreakpointInfo> breakpoints(@Nullable Path file) {
+        Path f = file == null ? null : file.toAbsolutePath().normalize();
+        return mcpOnFx(() -> host.breakpointList(f));
     }
 
     @Override

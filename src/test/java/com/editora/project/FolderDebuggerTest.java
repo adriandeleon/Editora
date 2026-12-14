@@ -255,6 +255,26 @@ class FolderDebuggerTest {
         }
     }
 
+    @Test
+    void aSuspensionReadsAsAStopOnlyOnceItsStackHasCome() throws Exception {
+        DapManager dap = new DapManager(lsp);
+        DebugModel model = onFx(() -> new DebugModel(dir, "bridge:1", "t", dap, m -> {}));
+        onFx(() -> {
+            model.onState(DapManager.State.RUNNING);
+            // The manager can say SUSPENDED before the stopped event's stack: a reader that took that for the stop
+            // (debug_test waits for SUSPENDED and a new stop stamp) would describe an empty frame.
+            model.onState(DapManager.State.SUSPENDED);
+            assertEquals("RUNNING", model.state(), "no stop until its stack has come");
+            model.onStopped(1, "breakpoint", List.of());
+            assertEquals("SUSPENDED", model.state());
+            model.onState(DapManager.State.RUNNING);
+            model.onState(DapManager.State.SUSPENDED);
+            assertEquals("RUNNING", model.state(), "a step's suspension waits for its own stack too");
+            return null;
+        });
+        dap.shutdown();
+    }
+
     // --- caps -------------------------------------------------------------------------------------------
 
     @Test

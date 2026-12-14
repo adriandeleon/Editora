@@ -342,6 +342,58 @@ final class McpToolCatalog {
                         + " call stack (frames with file and 1-based line), the selected frame, and the variables as"
                         + " far as they are expanded there (depth 0 is a scope). Nothing is asked of the program.",
                 obj()));
+        // The debug tools of docs/ade-debugger.md §2g, as the Editora Agent has them (decision 6: every client).
+        ObjectNode debugTest = obj();
+        debugTest.set("path", strProp("Absolute path of the test file."));
+        debugTest.set("line", intProp("A 1-based line inside the test method (or the class) to run."));
+        debugTest.set(
+                "breakpoints",
+                strProp("Optional: where to stop, absolute path:line pairs separated by commas. Without any, it stops"
+                        + " only on an exception the debugger is set to stop on."));
+        debugTest.set("whole_class", boolProp("Debug every test in the class at that line (default false)."));
+        debugTest.set(
+                "timeout",
+                intProp("Optional: seconds to wait for a stop or the end (default " + DebugCalls.DEFAULT_TIMEOUT_SECONDS
+                        + ")."));
+        tools.add(toolReq(
+                "debug_test",
+                "Run one test (or its whole class) under the debugger with breakpoints, and get where it stopped: the"
+                        + " call stack and the paused frame's variables. Put breakpoints where the wrong value is made,"
+                        + " not only at the assertion. Then evaluate, debug_step, debug_stop. In a folder an IDE window"
+                        + " has open the run shows in its Debug window; otherwise the folder's own debugger runs it."
+                        + " Java (Maven, Gradle), Python (pytest, unittest) and Node (node --test) tests.",
+                debugTest,
+                "path",
+                "line"));
+        tools.add(toolReq(
+                "debug_step",
+                "Move the paused program on and get where it stops next: continue (to the next breakpoint or the"
+                        + " end), over (the next line), into (the call on this line) or out (back to the caller).",
+                obj().set("action", strProp("continue, over, into or out.")),
+                "action"));
+        tools.add(toolReq(
+                "evaluate",
+                "Evaluate an expression in the paused frame (a variable's field, a method call, a comparison), as the"
+                        + " Debug window's evaluate field does. It can run code in the program.",
+                obj().set("expression", strProp("The expression, in the program's language.")),
+                "expression"));
+        tools.add(tool(
+                "debug_stop",
+                "End the debug session. Do it once you know what you needed, before you change code and run the"
+                        + " tests again.",
+                obj()));
+        ObjectNode breakpoints = obj();
+        breakpoints.set("action", strProp("list, set or remove."));
+        breakpoints.set(
+                "at",
+                strProp("For set and remove: absolute path:line. For list: an absolute file path to list only its"
+                        + " breakpoints (every file's without)."));
+        tools.add(toolReq(
+                "breakpoints",
+                "List, set or remove line breakpoints. They are the user's own: the editor shows them, and every debug"
+                        + " run stops at them. Remove the ones you set for a run once you are done.",
+                breakpoints,
+                "action"));
         tools.add(tool(
                 "spring_beans",
                 "The beans of the Spring Boot project of the active file, from the Spring Boot language server's index of"
@@ -588,6 +640,11 @@ final class McpToolCatalog {
             case "local_history" -> new Info("Local History", Kind.READ);
             case "test_results" -> new Info("Test Results", Kind.READ);
             case "debug_state" -> new Info("Debug State", Kind.READ);
+            case "debug_test" -> new Info("Debug Test", Kind.COMMAND);
+            case "debug_step" -> new Info("Debug Step", Kind.COMMAND);
+            case "evaluate" -> new Info("Evaluate in Debugger", Kind.COMMAND);
+            case "debug_stop" -> new Info("Stop Debugging", Kind.COMMAND);
+            case "breakpoints" -> new Info("Breakpoints", Kind.VIEW);
             case "spring_beans" -> new Info("Spring Beans", Kind.READ);
             case "spring_mappings" -> new Info("Spring Request Mappings", Kind.READ);
             case "spring_live" -> new Info("Spring Running App", Kind.READ);
