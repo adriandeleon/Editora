@@ -9,6 +9,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- **A History pane in the ADE.** The ninth side pane (`Ctrl+Alt+9`, `⌥⌘9` on a Mac) lists every prompt you sent and
+  everything the sessions made: the files the agent changed or created, pictures, plans and links. **This Session**
+  follows the session shown; **All Sessions** covers every session, closed and archived ones included, with a filter.
+  Selecting a prompt takes the transcript to it, so the arrow keys walk the chat from prompt to prompt; Enter on an
+  artifact opens it, and **Use as Draft** puts an old prompt back in the composer. In the transcript,
+  `Ctrl+Shift+↑` / `↓` (`⌘↑` / `↓`) jump to the previous and next prompt. The new strings in the ten other languages
+  are machine-made and wait for a native speaker's review.
 - **Start any run configuration from the ADE's Run pane, and the agent knows it runs.** A Java, Spring Boot or other
   configuration that needs an IDE window now has **Start** too: it starts in the Run console of the IDE window on the
   session's folder (one opens there when none is), and shows under Running once its program runs. Whichever way a

@@ -792,6 +792,12 @@ then card to card, scrolling each into view and marking it (`:cursor`); the scro
 card's text. The Menu key and Shift+F10 open the menu of the card it is on (`AdeTranscript.showCursorMenu`), else
 the newest prompt's as before. Esc lets go.
 
+Ctrl+Shift+↑ and Ctrl+Shift+↓ (⌘↑ / ⌘↓ on macOS, the terminal's prompt jumps, `TerminalKeys.isPreviousPrompt`)
+step to the previous or next prompt card (`AdeTranscript.stepPrompt`): from the keyboard place when it is on a prompt,
+else from the first card on screen; the prompt scrolls to the top and takes the keyboard place. **Previous Prompt**
+and **Next Prompt** (`ade.transcript.previousPrompt` / `nextPrompt`, Session ▸ Go To and the palette) do the same. The
+History pane takes the transcript to any prompt through `jumpToPrompt` ([ade-history.md](ade-history.md)).
+
 The keymap's find key (`find.show`; Ctrl+F in CUA) anywhere in the window, the composer included (`AdeController.KEY_ALIASES`; ADE UI/UX review 2026-12-11, W6), or **Find in Transcript**
 (`ade.transcript.find`, Session ▸ Plan and Turn), opens the IDE's find bar over its top right (`ConsoleFindBar.overTarget`; ADE review
 2026-12-10, U16; FIND-01/02). It searches the entries' text, each entry's copy text one after another, and follows

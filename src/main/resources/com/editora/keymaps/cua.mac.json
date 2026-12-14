@@ -92,6 +92,7 @@
   "M-Cmd-6": "tool.adeProblems",
   "M-Cmd-7": "tool.adePr",
   "M-Cmd-8": "tool.adePreview",
+  "M-Cmd-9": "tool.adeHistory",
   "M-Cmd-w": "ade.nextWaiting",
   "Cmd-k": "ade.jump",
   "M-Cmd-y": "agent.permission.allow",
