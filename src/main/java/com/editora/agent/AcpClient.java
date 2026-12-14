@@ -91,6 +91,14 @@ public final class AcpClient {
         default @Nullable Path writeProtectedDirectory() {
             return null;
         }
+
+        /**
+         * A tool call of session {@code sessionId} is about to change files, or has changed them: told before the
+         * update itself ({@link #onUpdate}) and before a permission request about the call, so the host can keep a
+         * copy of each file before an agent that writes the disk itself gets to it (docs/ade-acp-v2.md §2). Reader
+         * or request thread; may block briefly. The default keeps nothing.
+         */
+        default void beforeEdits(@Nullable String sessionId, AcpEdits.Hint hint) {}
     }
 
     private final AcpTransport transport;
@@ -680,6 +688,9 @@ public final class AcpClient {
                     host.onAvailableCommands(
                             params.path("sessionId").asText(), AcpJson.parseAvailableCommands(params.path("update")));
                 } else {
+                    if ("tool_call".equals(kind) || "tool_call_update".equals(kind)) {
+                        tellEdits(params, params.path("update"));
+                    }
                     host.onUpdate(AcpJson.parseUpdate(params));
                 }
             } catch (RuntimeException e) {
@@ -712,6 +723,7 @@ public final class AcpClient {
                     send(AcpJson.response(mapper, id, null));
                 }
                 case "session/request_permission" -> {
+                    tellEdits(params, params == null ? null : params.get("toolCall"));
                     host.requestPermission(AcpJson.parsePermissionRequest(params))
                             .whenComplete((optionId, error) -> send(AcpJson.response(
                                     mapper, id, AcpJson.permissionOutcome(mapper, error == null ? optionId : null))));
@@ -723,6 +735,30 @@ public final class AcpClient {
         } catch (Exception e) {
             LOG.log(Level.FINE, "ACP client-side handler failed: " + method, e);
             send(AcpJson.errorResponse(mapper, id, AcpJson.INTERNAL_ERROR, String.valueOf(e.getMessage())));
+        }
+    }
+
+    /**
+     * Tells the host which files tool call {@code call} changes ({@link Host#beforeEdits}), each resolved inside the
+     * session folder as an {@code fs/write_text_file} would be; a path that write would refuse is left out. Never
+     * throws: a hint that fails must not cost the update.
+     */
+    private void tellEdits(@Nullable JsonNode params, @Nullable JsonNode call) {
+        try {
+            Path root = fsRoot;
+            Path protectedDir = host.writeProtectedDirectory();
+            AcpEdits.Hint hint = AcpEdits.of(call, path -> {
+                try {
+                    return AcpFsGuard.checkWrite(root, protectedDir, path).normalize();
+                } catch (IOException | RuntimeException refused) {
+                    return null;
+                }
+            });
+            if (hint != null) {
+                host.beforeEdits(textOf(params, "sessionId"), hint);
+            }
+        } catch (RuntimeException e) {
+            LOG.log(Level.FINE, "ACP edit hint failed", e);
         }
     }
 

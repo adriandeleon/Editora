@@ -79,4 +79,24 @@ class AgentUploadTest {
         assertTrue(AgentCoordinator.looksBinary(new byte[] {'a', 0}));
         assertFalse(AgentCoordinator.looksBinary("plain".getBytes()));
     }
+
+    /** A dropped picture's type is read from its header, never from a name it does not have. */
+    @Test
+    void aDroppedPicturesTypeComesFromItsHeader() {
+        assertEquals(
+                "png", AgentPromptAssist.pictureExtension(new byte[] {(byte) 0x89, 'P', 'N', 'G', 13, 10, 26, 10}));
+        assertEquals("jpg", AgentPromptAssist.pictureExtension(new byte[] {(byte) 0xFF, (byte) 0xD8, (byte) 0xFF, 0}));
+        assertEquals(
+                "gif",
+                AgentPromptAssist.pictureExtension("GIF89a".getBytes(java.nio.charset.StandardCharsets.US_ASCII)));
+        assertEquals(
+                "webp",
+                AgentPromptAssist.pictureExtension(
+                        "RIFF\0\0\0\0WEBPVP8 ".getBytes(java.nio.charset.StandardCharsets.US_ASCII)));
+        assertEquals(
+                null,
+                AgentPromptAssist.pictureExtension("<svg>".getBytes(java.nio.charset.StandardCharsets.US_ASCII)),
+                "an SVG is not taken: it could load more");
+        assertEquals(null, AgentPromptAssist.pictureExtension(new byte[0]));
+    }
 }

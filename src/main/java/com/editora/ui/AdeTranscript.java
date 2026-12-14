@@ -219,6 +219,8 @@ public final class AdeTranscript extends VBox implements TranscriptView {
 
     private final Map<Long, AdeTranscriptEntry.Summary> summaries = new HashMap<>();
     private final Map<Long, AdeTranscriptEntry.PlanWait> planWaits = new HashMap<>();
+    /** The plans the agent wrote in Markdown, by their id: a rewrite updates its card in place. */
+    private final Map<String, AdeTranscriptEntry.PlanText> planTexts = new HashMap<>();
     /** The needs-you note of each side session that waits on you, by its id: its next note answers it (C29). */
     private final Map<String, AdeTranscriptEntry.SideNote> waitingNotes = new HashMap<>();
     /** The cards of the side sessions this chat started, kept current by {@link #sideSessionsChanged}. */
@@ -782,6 +784,13 @@ public final class AdeTranscript extends VBox implements TranscriptView {
                 }
             }
             case TranscriptEvent.ToolCall c -> toolCall(c.call());
+            case TranscriptEvent.PlanText t -> planText(t);
+            case TranscriptEvent.PlanRemoved r -> {
+                AdeTranscriptEntry.PlanText written = planTexts.get(r.planId());
+                if (written != null) {
+                    written.remove();
+                }
+            }
             case TranscriptEvent.ToolLine l -> {
                 closeOpen();
                 add(new AdeTranscriptEntry.Line(l.command(), true));
@@ -991,6 +1000,22 @@ public final class AdeTranscript extends VBox implements TranscriptView {
         if (!replaying) {
             trim();
         }
+    }
+
+    /** A plan the agent wrote: its card made where it first comes, then rewritten in place. */
+    private void planText(TranscriptEvent.PlanText t) {
+        AdeTranscriptEntry.PlanText entry = planTexts.get(t.planId());
+        if (entry == null) {
+            closeOpen();
+            entry = new AdeTranscriptEntry.PlanText(t.planId(), t.markdown());
+            planTexts.put(t.planId(), entry);
+            add(entry);
+            return;
+        }
+        int before = entry.chars();
+        entry.update(t.markdown());
+        chars += entry.chars() - before;
+        textChanged();
     }
 
     private void toolCall(AcpJson.ToolCall call) {
@@ -2019,6 +2044,98 @@ public final class AdeTranscript extends VBox implements TranscriptView {
         flow.layout();
     }
 
+    // --- prompts (docs/ade-history.md, "Going to a prompt") ----------------------------------------------------
+
+    /** Characters of two prompts' starts compared to say they are the same prompt: a card holds a capped text. */
+    static final int SAME_PROMPT_CHARS = 500;
+
+    /**
+     * Scrolls the card of a prompt the History pane lists to the top and marks it as the keyboard's place, as Alt+↑
+     * does: the one sent at {@code at} (epoch milliseconds; not known when not above 0) with {@code text}, else the one
+     * {@code fromEnd} places before the newest prompt when its text is {@code text}, else the first with that text.
+     * False when the transcript shows none (dropped from a long chat's start, or a chat its agent played again with
+     * other words): the caller finds its words instead.
+     */
+    boolean jumpToPrompt(String text, long at, int fromEnd) {
+        List<Integer> prompts = new ArrayList<>();
+        for (int i = 0; i < flowItems.size(); i++) {
+            if (flowItems.get(i) instanceof AdeTranscriptEntry.Prompt) {
+                prompts.add(i);
+            }
+        }
+        int found = -1;
+        if (at > 0) {
+            for (int i : prompts) {
+                AdeTranscriptEntry.Prompt p = (AdeTranscriptEntry.Prompt) flowItems.get(i);
+                if (p.at == at && samePrompt(p.text, text)) {
+                    found = i;
+                }
+            }
+        }
+        if (found < 0 && fromEnd >= 0 && fromEnd < prompts.size()) {
+            int i = prompts.get(prompts.size() - 1 - fromEnd);
+            if (samePrompt(((AdeTranscriptEntry.Prompt) flowItems.get(i)).text, text)) {
+                found = i;
+            }
+        }
+        for (int k = 0; found < 0 && k < prompts.size(); k++) {
+            if (samePrompt(((AdeTranscriptEntry.Prompt) flowItems.get(prompts.get(k))).text, text)) {
+                found = prompts.get(k);
+            }
+        }
+        if (found < 0) {
+            return false;
+        }
+        landOnPrompt(found);
+        return true;
+    }
+
+    /**
+     * Previous Prompt and Next Prompt (docs/ade-history.md): scrolls the prompt card before ({@code down} false) or
+     * after the keyboard's place, else the top of the screen, to the top and marks it. False when there is none that
+     * way.
+     */
+    boolean stepPrompt(boolean down) {
+        AdeTranscriptEntry at = cursor;
+        int from = at instanceof AdeTranscriptEntry.Prompt ? flowItems.indexOf(at) : -1;
+        if (from < 0) {
+            boolean none = flow.visibleCells().isEmpty();
+            // ↓ goes to the first prompt under the screen's top card; ↑ to the last above it.
+            from = none ? (down ? -1 : flowItems.size()) : flow.getFirstVisibleIndex();
+        }
+        for (int i = from + (down ? 1 : -1); i >= 0 && i < flowItems.size(); i += down ? 1 : -1) {
+            if (flowItems.get(i) instanceof AdeTranscriptEntry.Prompt) {
+                landOnPrompt(i);
+                return true;
+            }
+        }
+        return false;
+    }
+
+    /** Puts prompt card {@code index} at the top, marked as the keyboard's place; the end is no longer followed. */
+    private void landOnPrompt(int index) {
+        setFollowing(false);
+        flow.showAsFirst(index);
+        flow.layout();
+        markCursor(flowItems.get(index));
+    }
+
+    /**
+     * Whether a card's text {@code shown} and a listed prompt's {@code text} are the same prompt: equal, or both long
+     * and alike in their first {@link #SAME_PROMPT_CHARS} characters (each side may hold a cut text). Pure.
+     */
+    static boolean samePrompt(String shown, String text) {
+        String a = shown.strip();
+        String b = text.strip();
+        if (a.equals(b)) {
+            return true;
+        }
+        // Not the same length: the same prompt only when both are long, one of them cut (a card's, or the list's).
+        return a.length() >= SAME_PROMPT_CHARS
+                && b.length() >= SAME_PROMPT_CHARS
+                && a.regionMatches(0, b, 0, SAME_PROMPT_CHARS);
+    }
+
     // --- proposals (docs/ade-side-sessions.md, "Proposals") ---------------------------------------------------
 
     /** Gives the proposal cards their Start and Dismiss; before they are built. */
@@ -2116,6 +2233,7 @@ public final class AdeTranscript extends VBox implements TranscriptView {
                 planWaits.remove(w.id, w);
                 decisions.remove(w);
             }
+            case AdeTranscriptEntry.PlanText t -> planTexts.remove(t.planId, t);
             case AdeTranscriptEntry.SideNote n -> waitingNotes.remove(n.note.childId(), n);
             case AdeTranscriptEntry.Steps run -> {
                 run.dropped = true; // its steps left behind show as in other views
@@ -2170,6 +2288,7 @@ public final class AdeTranscript extends VBox implements TranscriptView {
         decisions.clear();
         summaries.clear();
         planWaits.clear();
+        planTexts.clear();
         waitingNotes.clear();
         sideLinks.clear();
         runs.clear();
@@ -2579,6 +2698,14 @@ public final class AdeTranscript extends VBox implements TranscriptView {
                 && !e.isShortcutDown()
                 && !e.isShiftDown()) {
             moveCursor(e.getCode() == KeyCode.DOWN);
+            e.consume();
+            return;
+        }
+        // The terminal's prompt keys (Ctrl+Shift+↑/↓, ⌘↑/↓ on macOS) step through the user's prompts here too.
+        boolean mac = KeymapManager.isMac();
+        if (com.editora.terminal.TerminalKeys.isPreviousPrompt(e, mac)
+                || com.editora.terminal.TerminalKeys.isNextPrompt(e, mac)) {
+            stepPrompt(e.getCode() == KeyCode.DOWN);
             e.consume();
             return;
         }
@@ -2998,6 +3125,11 @@ public final class AdeTranscript extends VBox implements TranscriptView {
     boolean footerLast() {
         AdeTranscriptEntry.Footer f = footer;
         return f != null && !entries.isEmpty() && entries.getLast() == f;
+    }
+
+    /** The focus stop its keys are heard on (tests). */
+    javafx.scene.Node scrollPane() {
+        return scroll;
     }
 
     VirtualFlow<AdeTranscriptEntry, EntryCell> flow() {

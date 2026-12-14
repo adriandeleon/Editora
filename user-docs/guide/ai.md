@@ -146,10 +146,10 @@ model (default `claude-haiku-4-5`), separate from the action model (default
 
 The **AI Agent** is a chat with an embedded coding agent over the
 [Agent Client Protocol](https://agentclientprotocol.com) (ACP). The default is
-Claude Code's `claude-code-acp` adapter, but any ACP agent works
+Claude Code's `claude-agent-acp` adapter, but any ACP agent works
 (Settings → AI Agent). The agent is a **user-installed external tool, never
 bundled**. Each client has a card with its command and a line saying whether
-it is there, for example *claude-code-acp: found (/usr/local/bin/claude-code-acp)*
+it is there, for example *claude-agent-acp: found (/usr/local/bin/claude-agent-acp)*
 or *gemini: not found*; the card of the client in use is marked **In use**.
 
 Pick a client in the **Active agent client** list. Eight are external tools
@@ -158,7 +158,7 @@ the ninth, the [Editora Agent](#editora-agent), is built in.
 
 | Client | Default command |
 | --- | --- |
-| Claude Code | `claude-code-acp` |
+| Claude Code | `claude-agent-acp` (the ACP adapter: `npm install -g @agentclientprotocol/claude-agent-acp`) |
 | Claude Code CLI (your Claude plan) | `claude`, the official program itself: see [Claude Code CLI](#claude-code-cli) |
 | Gemini CLI | `gemini --acp` |
 | GitHub Copilot CLI | `copilot --acp` |
@@ -167,6 +167,10 @@ the ninth, the [Editora Agent](#editora-agent), is built in.
 | OpenCode | `opencode acp` |
 | LM Studio / Bionic (OpenCode) | `opencode acp`, pointed at the model and local API endpoint set for LM Studio / Bionic on the AI Actions page |
 | Editora Agent | none: it runs inside Editora |
+
+Claude Code's adapter was renamed: its old command, `claude-code-acp`, gets no
+updates. While it is the only one installed it still runs, and Doctor and the
+status bar name the new package.
 
 - While the [MCP server](/docs/mcp) is on, each new session also gets
   **Editora's own tools**: your open files, edits you can undo or approve,
@@ -264,7 +268,8 @@ the ninth, the [Editora Agent](#editora-agent), is built in.
   the agent reads; the selection, problems and Git changes are sent as text.
 - **📎 Attach files** adds files from anywhere on disk to the prompt; you can
   also drop files on the panel, or paste them (or a screenshot) into the
-  prompt. Each shows as a chip. A text file goes with the prompt as its text
+  prompt. A picture shows as a thumbnail over the prompt (click it to see it
+  whole, × takes it off); any other file as a chip. A text file goes with the prompt as its text
   (up to 256 KB); an image (PNG, JPEG, GIF, WebP, up to 5 MB) goes as a picture
   to an agent that reads images, such as Claude Code. A file that is too
   large, not text, or an image for an agent that does not read images (the

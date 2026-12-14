@@ -6144,6 +6144,9 @@
    squeezed it in a narrow dock. */
 .agent-panel .agent-message .markdown-preview-wrap { -fx-padding: 6 8 4 8; -fx-background-color: transparent; }
 .agent-panel .agent-message .markdown-preview { -fx-padding: 0; -fx-spacing: 10; -fx-background-color: transparent; }
+/* A plan the agent wrote in Markdown (plan_update): a message headed as the agent's plan, edged as the plan card is. */
+.agent-panel .agent-plan-text { -fx-border-color: transparent transparent transparent -color-border-default; -fx-border-width: 0 0 0 2; }
+.agent-panel .agent-plan-text-head { -fx-padding: 4 8 0 8; -fx-font-weight: bold; -fx-text-fill: -color-fg-muted; }
 
 /* A chat message's hover row, in the AI Agent panel and the ADE (docs/agent-message-hover.md): when it was sent and
    its buttons, under the message, shown while the pointer is over it. Muted until a button is pointed at. */
@@ -6225,6 +6228,42 @@
 .agent-panel .agent-image-placeholder { -fx-text-fill: -color-fg-muted; -fx-font-size: 0.9em; -fx-padding: 4; }
 .agent-image-viewer-canvas { -fx-background-color: -color-bg-inset; }
 .agent-image-viewer-status { -fx-text-fill: -color-fg-muted; }
+/* Pictures attached to a prompt not sent yet, in either composer (the ADE's and the IDE's AI Agent panel): a square
+   tile above the chips, the picture fitted inside on a quiet ground, a round × in its corner, as Claude Code shows a
+   pasted screenshot. The tile opens the picture whole; the focus ring is the accent's. */
+.agent-image-tiles { -fx-padding: 2 0 2 0; }
+.agent-image-tile-open {
+    -fx-cursor: hand;
+    -fx-padding: 0;
+    -fx-background-color: -color-bg-inset;
+    -fx-background-radius: 8;
+    -fx-border-radius: 8;
+    -fx-border-color: -color-border-muted;
+    -fx-border-width: 1;
+}
+.agent-image-tile-open:hover { -fx-border-color: -color-border-default; }
+.agent-image-tile-open:focused { -fx-border-color: -color-accent-emphasis; -fx-border-width: 2; }
+.agent-image-tile .agent-image-frame { -fx-background-color: transparent; }
+.agent-image-tile .agent-image-placeholder { -fx-text-fill: -color-fg-muted; -fx-font-size: 0.85em; -fx-padding: 4; }
+.agent-image-tile .agent-image-tile-remove {
+    -fx-translate-x: -4;
+    -fx-translate-y: 4;
+    -fx-min-width: 20;
+    -fx-min-height: 20;
+    -fx-pref-width: 20;
+    -fx-pref-height: 20;
+    -fx-padding: 0;
+    -fx-font-size: 12px;
+    -fx-background-color: -color-bg-default;
+    -fx-background-radius: 10;
+    -fx-border-color: -color-border-default;
+    -fx-border-radius: 10;
+    -fx-border-width: 1;
+    -fx-text-fill: -color-fg-default;
+    -fx-cursor: hand;
+}
+.agent-image-tile .agent-image-tile-remove:hover { -fx-background-color: -color-bg-subtle; }
+.agent-image-tile .agent-image-tile-remove:focused { -fx-border-color: -color-accent-emphasis; }
 .agent-panel .agent-tool-location {
     -fx-text-fill: -color-accent-fg;
     -fx-cursor: hand;
