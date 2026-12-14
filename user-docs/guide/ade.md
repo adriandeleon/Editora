@@ -194,6 +194,10 @@ in.
 
 With no session open, the middle column asks **What should the agent do?**
 Type the task in its box and press **Enter** (**Shift+Enter** adds a line).
+Paste a screenshot or drop files on the box to send them with the first
+prompt, as in a session's box; a picture alone is enough to start.
+**More options…** takes them into the New session dialog, under **First
+prompt**, where × takes one off.
 The chips under the box say where and with what it runs; click one to change
 it:
 
@@ -1026,10 +1030,11 @@ As in the IDE's agent panel:
   **Finding files in** the folder. A session with no folder has nothing to
   mention: the list says so, and you attach files instead.
 - Choose **+ → Attach files…** or **+ → Attach image…**, paste files or a
-  picture, or drop files on the field to attach them.
-  Each shows as a chip in the card, over the field; × or Backspace in an empty field takes it
-  off. The prompt in the transcript says what went with it, and shows an
-  attached picture as a thumbnail.
+  picture (a screenshot), or drop files or a picture from a web browser on the
+  field to attach them. A picture shows as a thumbnail over the field (click it
+  to see it whole), any other file as a chip; × or Backspace in an empty field
+  takes the last one off. The prompt in the transcript says what went with it,
+  and shows an attached picture as a thumbnail.
 - Type `/` for Editora's own commands first: `/new` (a new session), `/side`
   (a side session from this one), `/model`, `/mode`, `/review` and `/undo`
   (the last turn's changes), `/rewind` (to an earlier prompt) and `/copy` (the
@@ -1415,8 +1420,8 @@ same way.
 ## Side panes
 
 The rail at the window's right edge has a button per pane, in the order of
-their keys: Diff, Plan, Terminal, Files, Run, Problems, PR and Preview
-(`Ctrl+Alt+1` … `8`). Point at a button to see its pane's name and key. Press
+their keys: Diff, Plan, Terminal, Files, Run, Problems, PR, Preview and
+History (`Ctrl+Alt+1` … `9`). Point at a button to see its pane's name and key. Press
 one to show that pane and move into it; press the
 button of the pane shown to hide the column and go back to the transcript. The
 **×** in the pane's title row hides it too. A pane's key moves into it when it
@@ -1871,6 +1876,30 @@ pane showing the tab, or the agent's first look. Each tab keeps the last 500
 console lines and 300 requests. Request headers reach the agent only when it
 asks, and the `Authorization`, `Cookie` and `Set-Cookie` headers are never kept.
 
+### History
+
+Every prompt you sent and everything the sessions made, in one list. **Prompts**
+lists your prompts, newest first, with their turn and time; **Artifacts** lists
+the files the agent changed or created (with the lines added and removed over
+the session), the pictures you attached or a tool took, the plans the agent
+proposed, and the links in its replies. **This Session** shows the session in
+the transcript; **All Sessions** shows every session, closed and archived ones
+included, each row naming its session. Type in the filter to narrow the list.
+
+![The History pane beside a finished session: the Prompts tab in All Sessions lists two prompts, each with its turn, its time and its session](/screenshots/docs/ade-history.png "Every prompt of every session, newest first.")
+
+In **This Session**, selecting a prompt scrolls the transcript to it, so ↑ and
+↓ in the list walk the chat from prompt to prompt. An artifact goes to the
+prompt of the turn it came from. In **All Sessions**, Enter or a double-click
+shows the row's session at that prompt. Enter on an artifact opens it: a file
+in the IDE, a picture in the picture viewer, a link in your browser. The row's
+menu also has **Use as Draft**, which puts a prompt back in the composer for
+you to change and send, and **Copy**. The list keeps up while a session works.
+
+In the transcript itself, `Ctrl+Shift+↑` and `Ctrl+Shift+↓` (`⌘↑` and `⌘↓` on
+a Mac) jump to the previous and next prompt, as in the terminal; **Previous
+Prompt** and **Next Prompt** are in **Session → Go To** and the command palette.
+
 ## Keyboard reference
 
 The ADE uses your [keymap](/docs/keymaps). The chords below are the CUA keymap's
@@ -1889,7 +1918,7 @@ Sublime Text keymaps match CUA except where noted.
 | Every key, in a list | `help.keyboardShortcuts` | `Ctrl+/` | `⌘/` | `M-;` |
 | Next session waiting on you | `ade.nextWaiting` | `Ctrl+Alt+W` | `⌥⌘W` | `C-M-w` |
 | First to ninth session in the list | `ade.goToSession1` … `9` | `Ctrl+1` … `9` | `⌘1` … `9` | `C-1` … `9` |
-| Diff, Plan, Terminal, Files, Run, Problems, PR, Preview pane | `tool.adeDiff` … `tool.adePreview` | `Ctrl+Alt+1` … `8` | `⌥⌘1` … `8` | `C-M-1` … `8` |
+| Diff, Plan, Terminal, Files, Run, Problems, PR, Preview, History pane | `tool.adeDiff` … `tool.adeHistory` | `Ctrl+Alt+1` … `9` | `⌥⌘1` … `9` | `C-M-1` … `9` |
 | Allow once | `agent.permission.allow` | `Ctrl+Alt+Y` | `⌥⌘Y` | `C-M-y` |
 | Allow for this session | `agent.permission.allowAlways` | `Ctrl+Alt+Shift+Y` | `⌥⇧⌘Y` | `C-M-S-y` |
 | Reject | `agent.permission.reject` | `Ctrl+Alt+X` | `⌥⌘X` | `C-M-x` |
@@ -1925,10 +1954,11 @@ Keys inside a focused list or field:
 | Sessions list | Enter opens, F2 renames, Delete (`⌘⌫` on a Mac) archives (deletes an archived session), ↑ ↓ skip the headings, typing goes to the filter and Backspace edits it, Shift+F10 or the Menu key opens the row menu |
 | Composer | Enter sends (queues while a turn runs), Shift+Enter adds a line, Esc stops (and pauses the queue), `@` mentions, `/` commands, ↑ ↓ earlier prompts |
 | Diff pane | K keeps, U undoes, Alt+↓ / Alt+↑ next / previous hunk, Enter opens in the IDE |
-| Transcript | Page Up / Page Down, Ctrl+Home / Ctrl+End; Enter or Space opens a tool call or a picture's thumbnail; Alt+↑ / Alt+↓ move to the previous / next card, the Menu key opens its menu, Esc lets go; Ctrl+F (your keymap's find) finds in it |
+| Transcript | Page Up / Page Down, Ctrl+Home / Ctrl+End; Enter or Space opens a tool call or a picture's thumbnail; Alt+↑ / Alt+↓ move to the previous / next card, the Menu key opens its menu, Esc lets go; Ctrl+Shift+↑ / Ctrl+Shift+↓ (⌘↑ / ⌘↓) jump to the previous / next prompt; Ctrl+F (your keymap's find) finds in it |
 | Picture viewer | Ctrl+C copies the picture, Ctrl+S saves it, Esc closes |
 | Request docked on the composer | Enter in the empty composer allows once, text and Enter rejects with that reason; on the dock ← → choose, Enter answers, Esc rejects, ↑ ↓ step between waiting requests |
 | New session dialog | Space or Enter flips the **Own worktree** switch |
+| History pane | ↑ ↓ walk the prompts (This Session), Enter shows the prompt or opens the artifact, Down in the filter moves into the list, Esc clears the filter |
 
 ## What needs an IDE window
 

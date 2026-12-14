@@ -264,7 +264,8 @@ the ninth, the [Editora Agent](#editora-agent), is built in.
   the agent reads; the selection, problems and Git changes are sent as text.
 - **📎 Attach files** adds files from anywhere on disk to the prompt; you can
   also drop files on the panel, or paste them (or a screenshot) into the
-  prompt. Each shows as a chip. A text file goes with the prompt as its text
+  prompt. A picture shows as a thumbnail over the prompt (click it to see it
+  whole, × takes it off); any other file as a chip. A text file goes with the prompt as its text
   (up to 256 KB); an image (PNG, JPEG, GIF, WebP, up to 5 MB) goes as a picture
   to an agent that reads images, such as Claude Code. A file that is too
   large, not text, or an image for an agent that does not read images (the
