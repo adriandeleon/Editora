@@ -299,13 +299,19 @@ public final class EditoraAgent {
     private ObjectNode initializeResult() {
         ObjectNode r = m.createObjectNode();
         r.put("protocolVersion", 1);
-        r.putObject("agentCapabilities")
-                .put("loadSession", store != null)
-                .putObject("promptCapabilities")
-                .put("embeddedContext", true);
+        ObjectNode capabilities = r.putObject("agentCapabilities").put("loadSession", store != null);
+        capabilities.putObject("promptCapabilities").put("embeddedContext", true);
+        // Standing instructions sent with a session go in the system prompt (docs/ade-harness-wants.md, H2).
+        capabilities.putObject("_meta").putObject("editora").put("instructions", true);
         r.putObject("agentInfo").put("name", "editora-agent").put("title", "Editora Agent");
         r.putArray("authMethods");
         return r;
+    }
+
+    /** The standing instructions a session was sent with ({@code _meta.editora.instructions}), or null. */
+    private static @Nullable String standing(JsonNode params) {
+        JsonNode t = params.path("_meta").path("editora").path("instructions");
+        return t.isTextual() && !t.asText().isBlank() ? t.asText() : null;
     }
 
     private ObjectNode newSession(JsonNode params) {
@@ -313,7 +319,10 @@ public final class EditoraAgent {
         Path folder =
                 cwd.isBlank() ? connectionFolder : Path.of(cwd).toAbsolutePath().normalize();
         Session s = new Session(
-                UUID.randomUUID().toString(), folder, SystemPrompt.build(folder, os.get(), hasWindow), config.model());
+                UUID.randomUUID().toString(),
+                folder,
+                SystemPrompt.withStanding(SystemPrompt.build(folder, os.get(), hasWindow), standing(params)),
+                config.model());
         sessions.put(s.id, s);
         ObjectNode r = m.createObjectNode().put("sessionId", s.id);
         addConfigOptions(r, s);
@@ -342,7 +351,7 @@ public final class EditoraAgent {
         Session s = new Session(
                 saved.id(),
                 folder,
-                SystemPrompt.build(folder, os.get(), hasWindow),
+                SystemPrompt.withStanding(SystemPrompt.build(folder, os.get(), hasWindow), standing(params)),
                 saved.model().isBlank() ? config.model() : saved.model());
         Mode mode = Mode.from(saved.mode());
         if (mode != null) {

@@ -106,6 +106,9 @@ public final class FakeAcpAgent {
     /** The MCP servers the last {@code session/new}, {@code session/resume} or {@code session/load} offered. */
     private JsonNode mcpServers = M.createArrayNode();
 
+    /** The standing instructions the last session/new or resume carried ({@code _meta.editora.instructions}). */
+    private String instructions = "";
+
     private FakeAcpAgent(PrintStream out, Path workDir) {
         this.out = out;
         this.workDir = workDir;
@@ -314,6 +317,12 @@ public final class FakeAcpAgent {
                     ObjectNode init = M.createObjectNode().put("protocolVersion", 1);
                     if (scenario.equals("load")) {
                         init.putObject("agentCapabilities").put("loadSession", true);
+                    } else if (scenario.equals("rules")) {
+                        // Takes standing instructions with a session, as the Claude Code CLI agent does (H2).
+                        init.putObject("agentCapabilities")
+                                .putObject("_meta")
+                                .putObject("editora")
+                                .put("instructions", true);
                     } else if (scenario.equals("steer")) {
                         // Editora's own, as the Claude Code CLI agent says them (G4, G6).
                         init.putObject("agentCapabilities")
@@ -334,6 +343,10 @@ public final class FakeAcpAgent {
                 }
                 case "session/new" -> {
                     mcpServers = params.path("mcpServers");
+                    instructions = params.path("_meta")
+                            .path("editora")
+                            .path("instructions")
+                            .asText("");
                     String fork = params.path("_meta")
                             .path("editora")
                             .path("forkFrom")
@@ -357,6 +370,10 @@ public final class FakeAcpAgent {
                 }
                 case "session/resume" -> {
                     mcpServers = params.path("mcpServers");
+                    instructions = params.path("_meta")
+                            .path("editora")
+                            .path("instructions")
+                            .asText("");
                     JsonNode rewind = params.path("_meta").path("editora").path("rewind");
                     if (rewind.isObject()) {
                         note(
@@ -710,6 +727,10 @@ public final class FakeAcpAgent {
             chunk(session, "MCPPID[[" + startMcpServer() + "]] MCP[[" + mcpServers + "]]");
         } else if (text.contains("#mcp")) {
             chunk(session, "MCP[[" + mcpServers + "]]");
+        } else if (text.contains("#rules")) {
+            chunk(
+                    session,
+                    "RULES[[" + instructions.replace("\n", "⏎") + "]] PROMPT[[" + text.replace("\n", "⏎") + "]]");
         } else if (text.contains("#echo")) {
             chunk(session, "PROMPT[[" + text.replace("\n", "⏎") + "]]");
         } else if (text.contains("#gated")) {

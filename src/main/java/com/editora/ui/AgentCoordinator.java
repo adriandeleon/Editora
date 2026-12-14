@@ -122,6 +122,16 @@ final class AgentCoordinator implements AcpClient.Host {
         }
 
         /**
+         * The user's standing instructions for an agent working in a folder (docs/ade-harness-wants.md, H2), read when
+         * its session opens or resumes: called off the FX thread with the session's folder, it answers the text or
+         * null. Asked for on the FX thread. None by default (the IDE window's panel).
+         */
+        default java.util.function.Function<java.nio.file.Path, @org.jspecify.annotations.Nullable String>
+                standingInstructions() {
+            return folder -> null;
+        }
+
+        /**
          * More folders the agent works in beside {@link #projectRoot} (absolute; an ADE session's extra folders, G16),
          * each trusted: sent as the session's {@code additionalDirectories}. None by default. FX thread.
          */

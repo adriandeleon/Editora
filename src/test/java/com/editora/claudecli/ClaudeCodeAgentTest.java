@@ -909,6 +909,44 @@ class ClaudeCodeAgentTest {
     }
 
     /**
+     * Standing instructions (docs/ade-harness-wants.md, H2): the agent says it takes them, and a session sent some has
+     * them in the CLI's system prompt, after the ask to prefer Editora's tools when it is made, on a new session and a
+     * resume alike; a session sent none, offered no Editora tools, has no prompt file.
+     */
+    @Test
+    void standingInstructionsGoInTheSystemPromptOnNewAndResume() throws Exception {
+        List<AcpJson.McpServer> editora = List.of(new AcpJson.McpServer("editora", "editora", List.of("mcp")));
+        String flag = "--append-system-prompt-file";
+        preferTools = true;
+        AcpClient c = start("text.jsonl");
+        try {
+            assertTrue(c.takesInstructions(), "the CLI agent says it takes them");
+            c.instructions("Run the tests before you say you are done.");
+            c.newSession(dir).get(60, TimeUnit.SECONDS);
+            Path prompt = flagValue(flag);
+            assertNotNull(prompt, "no Editora tools, but instructions: " + argv());
+            assertEquals(
+                    "Run the tests before you say you are done.", Files.readString(prompt, StandardCharsets.UTF_8));
+
+            Files.delete(dir.resolve(FakeClaudeCli.ARGV));
+            c.resumeSession("0f6d1c38-7a1e-4d4c-9a55-2f1d2b0c7e11", dir, editora)
+                    .get(60, TimeUnit.SECONDS);
+            String both = Files.readString(flagValue(flag), StandardCharsets.UTF_8);
+            assertTrue(both.startsWith(ClaudeCli.EDITORA_TOOLS_PROMPT.strip()), both);
+            assertTrue(both.endsWith("Run the tests before you say you are done."), both);
+
+            Files.delete(dir.resolve(FakeClaudeCli.ARGV));
+            c.instructions("  ");
+            c.newSession(dir).get(60, TimeUnit.SECONDS);
+            assertNull(flagValue(flag), "blank is none");
+        } finally {
+            c.dispose();
+        }
+        assertNull(ClaudeCodeAgent.appendedPrompt(false, null));
+        assertEquals(ClaudeCli.EDITORA_TOOLS_PROMPT, ClaudeCodeAgent.appendedPrompt(true, " "));
+    }
+
+    /**
      * ADE review 2026-12-10, L2: the wrapper replays a resumed chat from what it kept, so it says it loads sessions;
      * a client then takes the replay as the chat instead of showing it below what it kept. With nowhere to keep chats
      * nothing is replayed, and nothing is promised.

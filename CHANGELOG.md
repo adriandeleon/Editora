@@ -9,6 +9,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- **Standing instructions for every ADE session.** **ADE: Edit Standing Instructions** opens `agent.md` in your
+  config folder; a project can add `.editora/agent.md`. Every session's agent gets both: Claude Code and the Editora
+  Agent in their system prompt, other agents ahead of the first prompt. Claude Code is also pointed at a project's
+  `AGENTS.md` when it has no `CLAUDE.md`. The new strings in the ten other languages are machine-made.
 - **A History pane in the ADE.** The ninth side pane (`Ctrl+Alt+9`, `⌥⌘9` on a Mac) lists every prompt you sent and
   everything the sessions made: the files the agent changed or created, pictures, plans and links. **This Session**
   follows the session shown; **All Sessions** covers every session, closed and archived ones included, with a filter.
