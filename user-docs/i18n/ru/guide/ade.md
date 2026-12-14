@@ -909,7 +909,7 @@ Sublime Text совпадают с CUA, кроме отмеченных мест
 | Все клавиши списком | `help.keyboardShortcuts` | `Ctrl+/` | `⌘/` | `M-;` |
 | Следующий чат, который ждёт вас | `ade.nextWaiting` | `Ctrl+Alt+W` | `⌥⌘W` | `C-M-w` |
 | С первого по девятый чат в списке | `ade.goToSession1` … `9` | `Ctrl+1` … `9` | `⌘1` … `9` | `C-1` … `9` |
-| Панели «Сравнение», «План», «Терминал», «Файлы», «Запуск», «Проблемы», «PR», «Просмотр», «Git» | `tool.adeDiff` … `tool.adeGit` | `Ctrl+Alt+1` … `9` | `⌥⌘1` … `9` | `C-M-1` … `9` |
+| Панели «Сравнение», «План», «Терминал», «Файлы», «Запуск», «Проблемы», «PR», «Просмотр», «История», «Git» | `tool.adeDiff` … `tool.adeGit` | `Ctrl+Alt+1` … `9`, `0` | `⌥⌘1` … `9`, `0` | `C-M-1` … `9`, `0` |
 | Разрешить один раз | `agent.permission.allow` | `Ctrl+Alt+Y` | `⌥⌘Y` | `C-M-y` |
 | Разрешить для этого сеанса | `agent.permission.allowAlways` | `Ctrl+Alt+Shift+Y` | `⌥⇧⌘Y` | `C-M-S-y` |
 | Отклонить | `agent.permission.reject` | `Ctrl+Alt+X` | `⌥⌘X` | `C-M-x` |

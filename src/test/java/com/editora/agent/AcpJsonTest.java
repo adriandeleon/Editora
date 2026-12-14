@@ -440,4 +440,32 @@ class AcpJsonTest {
         assertEquals(AcpJson.UpdateKind.MESSAGE_MARK, mark.kind());
         assertEquals("m-1", mark.text());
     }
+
+    /** A {@code usage_update} with Editora's {@code _meta.editora.context}: the context's parts; without it, none. */
+    @Test
+    void aUsageUpdateReadsTheContextsParts() throws Exception {
+        AcpJson.Usage usage = AcpJson.parseUsage(m.readTree("""
+                {"sessionUpdate":"usage_update","used":44406,"size":1000000,
+                 "_meta":{"editora":{"context":[
+                   {"id":"system_prompt","name":"System prompt","tokens":3809,"kind":"used"},
+                   {"id":"system_tools_deferred","name":"System tools (deferred)","tokens":22136,"kind":"deferred"},
+                   {"id":"empty","tokens":0},
+                   {"id":"free_space","name":"Free space","tokens":922594,"kind":"free"}]}}}
+                """));
+        assertEquals(44_406, usage.used());
+        assertEquals(1_000_000, usage.size());
+        assertEquals(
+                List.of(
+                        new AcpJson.ContextPart("system_prompt", "System prompt", 3_809, AcpJson.ContextPart.USED),
+                        new AcpJson.ContextPart(
+                                "system_tools_deferred",
+                                "System tools (deferred)",
+                                22_136,
+                                AcpJson.ContextPart.DEFERRED),
+                        new AcpJson.ContextPart("free_space", "Free space", 922_594, AcpJson.ContextPart.FREE)),
+                usage.parts());
+        assertTrue(AcpJson.parseUsage(m.readTree("{\"used\":5,\"size\":10}"))
+                .parts()
+                .isEmpty());
+    }
 }

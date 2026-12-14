@@ -911,7 +911,7 @@ Sublime Text correspondent à CUA sauf indication contraire.
 | Toutes les touches, dans une liste | `help.keyboardShortcuts` | `Ctrl+/` | `⌘/` | `M-;` |
 | Discussion suivante qui vous attend | `ade.nextWaiting` | `Ctrl+Alt+W` | `⌥⌘W` | `C-M-w` |
 | Première à neuvième discussion de la liste | `ade.goToSession1` … `9` | `Ctrl+1` … `9` | `⌘1` … `9` | `C-1` … `9` |
-| Panneau Diff, Plan, Terminal, Fichiers, Exécuter, Problèmes, PR, Aperçu, Git | `tool.adeDiff` … `tool.adeGit` | `Ctrl+Alt+1` … `9` | `⌥⌘1` … `9` | `C-M-1` … `9` |
+| Panneau Diff, Plan, Terminal, Fichiers, Exécuter, Problèmes, PR, Aperçu, Historique, Git | `tool.adeDiff` … `tool.adeGit` | `Ctrl+Alt+1` … `9`, `0` | `⌥⌘1` … `9`, `0` | `C-M-1` … `9`, `0` |
 | Autoriser une fois | `agent.permission.allow` | `Ctrl+Alt+Y` | `⌥⌘Y` | `C-M-y` |
 | Autoriser pour cette session | `agent.permission.allowAlways` | `Ctrl+Alt+Shift+Y` | `⌥⇧⌘Y` | `C-M-S-y` |
 | Refuser | `agent.permission.reject` | `Ctrl+Alt+X` | `⌥⌘X` | `C-M-x` |

@@ -779,7 +779,7 @@ VS Code 和 Sublime Text 键位映射与 CUA 相同。
 | 列出所有按键 | `help.keyboardShortcuts` | `Ctrl+/` | `⌘/` | `M-;` |
 | 下一个等待你的对话 | `ade.nextWaiting` | `Ctrl+Alt+W` | `⌥⌘W` | `C-M-w` |
 | 列表中的第一到第九个对话 | `ade.goToSession1` … `9` | `Ctrl+1` … `9` | `⌘1` … `9` | `C-1` … `9` |
-| 差异、计划、终端、文件、运行、问题、PR、预览、Git 窗格 | `tool.adeDiff` … `tool.adeGit` | `Ctrl+Alt+1` … `9` | `⌥⌘1` … `9` | `C-M-1` … `9` |
+| 差异、计划、终端、文件、运行、问题、PR、预览、历史、Git 窗格 | `tool.adeDiff` … `tool.adeGit` | `Ctrl+Alt+1` … `9`, `0` | `⌥⌘1` … `9`, `0` | `C-M-1` … `9`, `0` |
 | 允许一次 | `agent.permission.allow` | `Ctrl+Alt+Y` | `⌥⌘Y` | `C-M-y` |
 | 在此会话中允许 | `agent.permission.allowAlways` | `Ctrl+Alt+Shift+Y` | `⌥⇧⌘Y` | `C-M-S-y` |
 | 拒绝 | `agent.permission.reject` | `Ctrl+Alt+X` | `⌥⌘X` | `C-M-x` |

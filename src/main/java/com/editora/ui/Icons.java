@@ -1164,4 +1164,64 @@ final class Icons {
     static Node image() {
         return line("M2.5 3h11v10h-11zM2.5 11l3.5-3.5 2.5 2.5 2-2 3 3M10 5.8a.8.8 0 1 0 1.6 0a.8.8 0 1 0-1.6 0");
     }
+
+    // ---- The ADE's row menus (sessions list, panes) ------------------------------------------------------
+
+    /** {@link #pin()} struck through — Unpin a chat. */
+    static Node unpin() {
+        return line("M9.5 2l4.5 4.5-2.6.6-2.5 2.5.3 3.4-2.7-2.7L3 14M6.5 7.3L4 4.8l3-.5zM1.8 1.8l12.4 12.4");
+    }
+
+    /** A box with its lid and an arrow down into it — Archive a chat. */
+    static Node archive() {
+        return line("M2 3h12v3H2zM3 6v7.5h10V6M8 7.6v4.2M6.3 10.1L8 11.8l1.7-1.7");
+    }
+
+    /** {@link #archive()} with the arrow coming out — Unarchive a chat. */
+    static Node unarchive() {
+        return line("M2 3h12v3H2zM3 6v7.5h10V6M8 11.8V7.6M6.3 9.3L8 7.6l1.7 1.7");
+    }
+
+    /** A closed envelope — Mark as Unread. */
+    static Node markUnread() {
+        return line("M2 3.5h12v9H2zM2 3.5l6 4.5 6-4.5");
+    }
+
+    /** An open envelope — Mark as Read. */
+    static Node markRead() {
+        return line("M2 6.5L8 2.5l6 4v7H2zM2 6.5l6 4 6-4");
+    }
+
+    /**
+     * A tick in a circle — Mark as Done. Not the bare {@link #check()}: in a menu that is where a ticked check item
+     * draws its tick, so a row with it would read as already on.
+     */
+    static Node markDone() {
+        return line("M2 8a6 6 0 1 0 12 0a6 6 0 1 0-12 0M5.3 8.2l1.9 1.9 3.6-3.8");
+    }
+
+    /** A struck-through circle — Mark as Not Done (the pair of {@link #markDone()}). */
+    static Node markNotDone() {
+        return line("M2 8a6 6 0 1 0 12 0a6 6 0 1 0-12 0M3.8 3.8l8.4 8.4");
+    }
+
+    /** A line forking off a trunk — a side session, started from a chat. */
+    static Node sideSession() {
+        return line("M4.5 2v12M4.5 5.5c0 2.5 2 3.5 4.5 3.5h4M11 7l2 2-2 2");
+    }
+
+    /** A chevron pointing down — Expand a folded heading, Show side sessions. */
+    static Node expand() {
+        return line("M4 6l4 4 4-4");
+    }
+
+    /** A chevron pointing up — Collapse a heading, Hide side sessions. */
+    static Node collapse() {
+        return line("M4 10l4-4 4 4");
+    }
+
+    /** A paper plane — send (the ADE diff's Send comments to the agent). */
+    static Node send() {
+        return line("M14 2L2 7l5 2 2 5zM7 9l7-7");
+    }
 }

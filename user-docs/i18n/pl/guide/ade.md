@@ -908,7 +908,7 @@ Sublime Text są zgodne z CUA, chyba że zaznaczono inaczej.
 | Wszystkie klawisze na liście | `help.keyboardShortcuts` | `Ctrl+/` | `⌘/` | `M-;` |
 | Następny czat czekający na ciebie | `ade.nextWaiting` | `Ctrl+Alt+W` | `⌥⌘W` | `C-M-w` |
 | Od pierwszego do dziewiątego czatu na liście | `ade.goToSession1` … `9` | `Ctrl+1` … `9` | `⌘1` … `9` | `C-1` … `9` |
-| Panel Diff, Plan, Terminal, Pliki, Uruchom, Problemy, PR, Podgląd, Git | `tool.adeDiff` … `tool.adeGit` | `Ctrl+Alt+1` … `9` | `⌥⌘1` … `9` | `C-M-1` … `9` |
+| Panel Diff, Plan, Terminal, Pliki, Uruchom, Problemy, PR, Podgląd, Historia, Git | `tool.adeDiff` … `tool.adeGit` | `Ctrl+Alt+1` … `9`, `0` | `⌥⌘1` … `9`, `0` | `C-M-1` … `9`, `0` |
 | Zezwól raz | `agent.permission.allow` | `Ctrl+Alt+Y` | `⌥⌘Y` | `C-M-y` |
 | Zezwól w tej sesji | `agent.permission.allowAlways` | `Ctrl+Alt+Shift+Y` | `⌥⇧⌘Y` | `C-M-S-y` |
 | Odrzuć | `agent.permission.reject` | `Ctrl+Alt+X` | `⌥⌘X` | `C-M-x` |

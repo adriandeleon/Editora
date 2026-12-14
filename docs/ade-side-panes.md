@@ -1,7 +1,7 @@
 # ADE side panes
 
 Milestone M4 in [ade-plan.md](ade-plan.md). The ADE window's right-hand column holds one side pane at a time, chosen
-from a stripe of eight pane buttons. All eight work:
+from a stripe of ten pane buttons. All ten work:
 
 - **Plan** (PR #2177, with the Tasks pane's lists folded into it since the UI/UX review, W19), which follows the shown
   chat's transcript;
@@ -11,6 +11,10 @@ from a stripe of eight pane buttons. All eight work:
 
 - **PR** (milestone M6), which follows the shown chat's branch and pull request through the Forge layer, with Open
   PR and the PR and checks banner over the transcript (see [The PR pane](#the-pr-pane)).
+- **Preview**, the session's browser tab ([ade-browser.md](ade-browser.md)).
+- **History**, every prompt and artifact of the shown session or of all sessions, which takes the transcript to a
+  prompt ([ade-history.md](ade-history.md)).
+- **Git**, the read-only state of the shown session's repository (see [Git](#git)).
 
 The visual design is in [ade-ui-design.md](ade-ui-design.md) (Layout, Keyboard).
 
@@ -99,7 +103,7 @@ on top.
 | Finding | What changed | Where |
 | --- | --- | --- |
 | W19 | Tasks is no pane of its own: its lists are the Plan pane's **Earlier task lists**, folded under the current list (the lists of the turns before the current one). `tool.adeTasks` stays, with no key, and shows the Plan pane; a saved `"pane": "tasks"` opens on Plan (`AdeWindowState.OLD_TASKS_PANE`). The Plan pane forwards its events to `AdeTasksPane`, so one transcript view serves both (viewCount 1). | `AdePlanPane`, `AdeTasksPane`, `AdeWindowState`, `AdeController` |
-| W20 | Stripe and keys in one order: Diff 1, Plan 2, Terminal 3, Files 4, Run 5, Problems 6, PR 7, Preview 8, in all nine keymaps. | `AdeWindowState.PANES`, keymaps |
+| W20 | Stripe and keys in one order: Diff 1, Plan 2, Terminal 3, Files 4, Run 5, Problems 6, PR 7, Preview 8, in all nine keymaps (History 9 and Git 0 came later, [ade-history.md](ade-history.md)). | `AdeWindowState.PANES`, keymaps |
 | W21 | A hide button (×) on the column's title row, named with the pane's key. A pane's key focuses the pane when it shows but the focus is elsewhere, and hides it only from inside it. The stripe button of the pane shown hides the column. | `AdePanes`, `AdeController.togglePane`/`hidePane` |
 | W22 | The Diff pane names an agent file by its path in the folder (`AdeReviewed.key`), as the Branch scope does; the label cuts at the front and its tooltip is the whole path. | `AdeDiffPane` |
 | W23 | K and U on a file row act on every hunk of the file (`AdeHunks.applyAll`/`revertAll`, last hunk first); the file row has Keep and Undo; each button's tooltip names its key; **Diff: Keep All** (`ade.diff.keepAll`) in the row menu. | `AdeDiffPane`, `AdeHunks` |
@@ -198,10 +202,11 @@ The stripe sits at the window's right edge, outside the split, so it stays when 
 
 The names, chords and the column heading are built again when the keymap changes (`AdeController.settingsApplied`).
 
-Window ▸ Side Panes lists the same nine commands, each row titled with its pane's name (TBAR-08, MENU-01). The ADE's
+Window ▸ Side Panes lists the same ten commands, each row titled with its pane's name (TBAR-08, MENU-01). The ADE's
 Command Palette lists them too, as **Side Pane: …** rows with their chords.
 
-**Chords.** Every keymap gives the panes Ctrl+Alt+1…9 (`⌘⌥1`…`⌘⌥9` on a Mac, `C-M-1`…`C-M-9` in Emacs), with the
+**Chords.** Every keymap gives the panes Ctrl+Alt+1…9 and 0 for the tenth, Git (`⌘⌥1`…`⌘⌥9`, `⌘⌥0` on a Mac,
+`C-M-1`…`C-M-9`, `C-M-0` in Emacs), with the
 other ADE commands in each keymap file. The panes are also reached through the menu, the stripe and the region cycle.
 
 ## Right-click menus and Copy

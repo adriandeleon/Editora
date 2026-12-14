@@ -912,7 +912,7 @@ Sublime Text entsprechen CUA, außer wo vermerkt.
 | Jede Taste, in einer Liste | `help.keyboardShortcuts` | `Ctrl+/` | `⌘/` | `M-;` |
 | Nächster Chat, der auf Sie wartet | `ade.nextWaiting` | `Ctrl+Alt+W` | `⌥⌘W` | `C-M-w` |
 | Erster bis neunter Chat der Liste | `ade.goToSession1` … `9` | `Ctrl+1` … `9` | `⌘1` … `9` | `C-1` … `9` |
-| Bereich Diff, Plan, Terminal, Dateien, Ausführen, Probleme, PR, Vorschau, Git | `tool.adeDiff` … `tool.adeGit` | `Ctrl+Alt+1` … `9` | `⌥⌘1` … `9` | `C-M-1` … `9` |
+| Bereich Diff, Plan, Terminal, Dateien, Ausführen, Probleme, PR, Vorschau, Verlauf, Git | `tool.adeDiff` … `tool.adeGit` | `Ctrl+Alt+1` … `9`, `0` | `⌥⌘1` … `9`, `0` | `C-M-1` … `9`, `0` |
 | Einmal erlauben | `agent.permission.allow` | `Ctrl+Alt+Y` | `⌥⌘Y` | `C-M-y` |
 | Für diese Sitzung erlauben | `agent.permission.allowAlways` | `Ctrl+Alt+Shift+Y` | `⌥⇧⌘Y` | `C-M-S-y` |
 | Ablehnen | `agent.permission.reject` | `Ctrl+Alt+X` | `⌥⌘X` | `C-M-x` |

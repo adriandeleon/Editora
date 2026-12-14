@@ -11,6 +11,7 @@ import java.util.function.Consumer;
 import javafx.geometry.Pos;
 import javafx.scene.AccessibleRole;
 import javafx.scene.Node;
+import javafx.scene.control.Button;
 import javafx.scene.control.Label;
 import javafx.scene.image.Image;
 import javafx.scene.image.ImageView;
@@ -58,6 +59,15 @@ final class AgentImages {
 
     /** The style class of a thumbnail (tests, CSS). */
     static final String THUMB_CLASS = "agent-image-thumb";
+
+    /**
+     * A composer tile's side, in logical pixels: a picture attached to the prompt and not sent yet shows as a square
+     * this size, the picture fitted inside it, as Claude Code shows one.
+     */
+    static final double TILE_SIDE = 96;
+
+    /** The style class of a composer tile (tests, CSS). */
+    static final String TILE_CLASS = "agent-image-tile";
 
     private static final LinkedHashMap<String, Image> CACHE = new LinkedHashMap<>(16, 0.75f, true);
     private static long cacheBytes;
@@ -162,6 +172,53 @@ final class AgentImages {
         return button;
     }
 
+    /**
+     * A picture attached to the prompt and not sent yet, as the composer shows it: a {@link #TILE_SIDE} square with
+     * the picture fitted inside (a button that opens it whole, as a transcript's thumbnail), and a × in its corner
+     * that takes it off through {@code remove}. Its square does not wait for the picture, so the composer does not
+     * jump when it lands. Decoded off the FX thread, kept apart from the transcript's thumbnails.
+     */
+    static StackPane tile(TranscriptImage image, String name, Runnable remove) {
+        double side = UiZoom.px(TILE_SIDE);
+        StackPane frame = new StackPane();
+        frame.getStyleClass().add("agent-image-frame");
+        frame.setMinSize(side, side);
+        frame.setPrefSize(side, side);
+        frame.setMaxSize(side, side);
+        PressableBox open = new PressableBox(() -> {});
+        open.getStyleClass().add("agent-image-tile-open");
+        open.setAlignment(Pos.CENTER);
+        open.getChildren().add(frame);
+        open.setAccessibleRole(AccessibleRole.BUTTON);
+        open.setAccessibleText(name);
+        open.setAccessibleHelp(tr("agent.image.openHelp"));
+        LazyTooltip.install(open, () -> name);
+        open.setAction(() -> AgentImageViewer.show(windowOf(open), image, name));
+        frame.getChildren().setAll(placeholder(""));
+        double scale = scale();
+        load(image, scale, new double[] {TILE_SIDE, TILE_SIDE}, "#tile", thumb -> {
+            if (thumb == null) {
+                frame.getChildren().setAll(placeholder(shownName(image, name)));
+                return;
+            }
+            ImageView view = new ImageView(thumb);
+            view.setPreserveRatio(true);
+            view.setSmooth(true);
+            view.setFitWidth(side);
+            view.setFitHeight(side);
+            frame.getChildren().setAll(view);
+        });
+        Button off = new Button("×");
+        off.getStyleClass().addAll("flat", "agent-image-tile-remove");
+        Icons.name(off, tr("agent.removeChip", name));
+        off.setOnAction(e -> remove.run());
+        StackPane tile = new StackPane(open, off);
+        tile.getStyleClass().add(TILE_CLASS);
+        StackPane.setAlignment(off, Pos.TOP_RIGHT);
+        tile.setMaxSize(StackPane.USE_PREF_SIZE, StackPane.USE_PREF_SIZE);
+        return tile;
+    }
+
     private static String shownName(TranscriptImage image, String name) {
         return image.name().isEmpty() ? name : image.name();
     }
@@ -200,7 +257,16 @@ final class AgentImages {
      * decoded off the FX thread (null: it cannot be read or decoded).
      */
     static void load(TranscriptImage image, double scale, Consumer<@Nullable Image> then) {
-        String key = key(image, scale);
+        load(image, scale, box(image), "", then);
+    }
+
+    /**
+     * As {@link #load(TranscriptImage, double, Consumer)}, decoded to fit {@code box} (logical pixels); {@code kind}
+     * keeps thumbnails of one picture at other sizes apart in the cache ("" for the transcript's).
+     */
+    private static void load(
+            TranscriptImage image, double scale, double[] box, String kind, Consumer<@Nullable Image> then) {
+        String key = key(image, scale) + kind;
         Image kept = CACHE.get(key);
         if (kept != null) {
             then.accept(kept);
@@ -214,7 +280,6 @@ final class AgentImages {
         List<Consumer<@Nullable Image>> list = new ArrayList<>();
         list.add(then);
         WAITING.put(key, list);
-        double[] box = box(image);
         OffFx.then(DECODE_SITE, () -> decode(image, box[0] * scale, box[1] * scale), answer -> {
             Image thumb = answer.value();
             if (thumb != null) {

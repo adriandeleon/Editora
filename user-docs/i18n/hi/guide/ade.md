@@ -907,7 +907,7 @@ Sublime Text कीमैप CUA से मेल खाते हैं, सि
 | हर कुंजी, एक सूची में | `help.keyboardShortcuts` | `Ctrl+/` | `⌘/` | `M-;` |
 | आपकी प्रतीक्षा वाली अगली चैट | `ade.nextWaiting` | `Ctrl+Alt+W` | `⌥⌘W` | `C-M-w` |
 | सूची में पहली से नौवीं चैट | `ade.goToSession1` … `9` | `Ctrl+1` … `9` | `⌘1` … `9` | `C-1` … `9` |
-| अंतर, योजना, टर्मिनल, फ़ाइलें, चलाएँ, समस्याएँ, PR, पूर्वावलोकन, Git पेन | `tool.adeDiff` … `tool.adeGit` | `Ctrl+Alt+1` … `9` | `⌥⌘1` … `9` | `C-M-1` … `9` |
+| अंतर, योजना, टर्मिनल, फ़ाइलें, चलाएँ, समस्याएँ, PR, पूर्वावलोकन, इतिहास, Git पेन | `tool.adeDiff` … `tool.adeGit` | `Ctrl+Alt+1` … `9`, `0` | `⌥⌘1` … `9`, `0` | `C-M-1` … `9`, `0` |
 | एक बार अनुमति दें | `agent.permission.allow` | `Ctrl+Alt+Y` | `⌥⌘Y` | `C-M-y` |
 | इस सत्र के लिए अनुमति दें | `agent.permission.allowAlways` | `Ctrl+Alt+Shift+Y` | `⌥⇧⌘Y` | `C-M-S-y` |
 | अस्वीकार करें | `agent.permission.reject` | `Ctrl+Alt+X` | `⌥⌘X` | `C-M-x` |
