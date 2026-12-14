@@ -601,6 +601,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   everything instead of only files.
 - **Menus drop the command family in Hindi and Chinese.** "File: New File" reads "New File" inside the File menu;
   the family prefix was left in place for scripts with vowel signs and for languages without spaces.
+- **The ADE session row's Auto-fix wrench and menu tick follow the switch at once.** Right after **Turn Off Auto-fix
+  for Every Session**, or after turning a switch on or off in the PR pane, the session row could still show the old
+  wrench, and its menu the old tick, for a moment, so a click did the opposite of what the tick promised. Both now
+  read the switch itself, as the PR pane does, instead of the record the sidebar last heard.
 - **A TypeScript server out of memory says so instead of crash-looping.** On a project too big for Node's 4 GB
   default heap (VS Code's own repository, for one) tsserver aborted within a minute, and Editora restarted it twice,
   each time filling 4.6 GB, before saying it "keeps crashing" with no reason. It now stays stopped, the status says

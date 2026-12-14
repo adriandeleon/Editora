@@ -512,6 +512,7 @@ final class AdeSessions implements AdeWindow.Content, AdeChatOwner.Events {
             }
         });
         this.prWatch = pr.watch;
+        pr.autofix.listen(list::autofixSwitched); // the row's wrench and menu tick: the switch, before the catalog
         prWatch.listen(list::prSeen); // the sidebar row's pull request icon: what the watch read, no read of its own
         prWatch.listen(
                 seen -> { // after the row: the headers' ship tracks read the row's pull request (P8)
@@ -1634,6 +1635,11 @@ final class AdeSessions implements AdeWindow.Content, AdeChatOwner.Events {
                 if (record.id().equals(shownId())) {
                     pr.toggleAutofix();
                 }
+            }
+
+            @Override
+            public boolean autofixOn(SessionRecord record) {
+                return pr.autofix.on(record.id());
             }
 
             @Override
