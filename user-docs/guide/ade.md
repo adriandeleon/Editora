@@ -1171,9 +1171,10 @@ page:
    under it; do it again to fold them.
 3. **The agent's answer.**
 4. **A footer**: a chip for each file the turn changed, with the lines added
-   and removed, then **Review**, **Undo**, how long the turn took, and a copy
-   button for the answer. Click a chip to see that file's change from this turn
-   in the [Diff](#diff) pane.
+   and removed, then **Review**, **Undo**, whether the change was checked (see
+   [Checked or not verified](#checked-or-not-verified)), how long the turn
+   took, and a copy button for the answer. Click a chip to see that file's
+   change from this turn in the [Diff](#diff) pane.
 
 When one of the agent's steps failed, the line shows ✗ and says so, and the
 steps stay open at the one that failed. To see every turn's steps open, while
@@ -1224,6 +1225,30 @@ turns that changed the same files: an open file gets one undoable edit, a
 closed file is written to disk with a Local History copy kept first), and
 **Save All** saves the files an IDE
 window has open with unsaved changes.
+
+#### Checked or not verified
+
+A turn that changed code says on its footer whether the agent checked the
+change after its last edit:
+
+- **✓ Checked**: a build, test, diagnostics or browser check ran after the
+  last edit and passed.
+- **✗ Checks failed**: the last such check failed.
+- **○ Not verified**: the code changed and no check ran after it.
+
+A turn that changed nothing, or only documentation (Markdown, text, a README),
+shows no chip. Editora reads the turn's own tool calls: commands such as
+`mvn test`, `npm test`, `pytest`, `go test`, `cargo test`, `gradle test` or
+`make test`, and Editora's **test_results**, **get_diagnostics** and browser
+tools. Point at the chip to see which check it rests on.
+
+When the agent's answer says the work is done (*tests pass*, *fixed*, *done*)
+but the chip says **Checks failed** or **Not verified**, the chip turns to the
+accent colour and the recap offers **Ask the Agent to verify**. It puts a
+message in the composer asking the agent to run its checks, or to look at the
+one that failed. Nothing is sent until you send it, and nothing waits on it:
+the chip only tells you. The command **Session: Ask the Agent to Verify** in
+the Command Palette does the same.
 
 ### Rewinding to a prompt
 

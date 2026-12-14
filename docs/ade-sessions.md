@@ -518,6 +518,41 @@ with the composer under it.
   [subsystems/ai.md](subsystems/ai.md). A session's "this session" answers are its own; an ADE chat and an IDE chat
   in the same project share the project's "Always" rules.
 
+### Turn evidence
+
+H6 of the harness plan (docs/ade-harness-wants.md; decision D5: mark the turn, draft a message, never send or block).
+When a turn ends, `AdeTranscript.closeTurn` hands its work's tool calls (their final, merged state) and its last
+reply to `TurnEvidence.of` (`com.editora.session`, pure), once per finished turn; nothing of it runs per streamed
+chunk or per tool update. A replayed log does the same at each turn's end.
+
+- **Code changed**: a call of kind `edit`, `delete` or `move` that did not fail, or one of Editora's MCP editing
+  tools (`edit_buffer`, `propose_edit`, and the Editora Agent's `write_file`, `edit_file`, `rename_symbol`), on a file
+  that is not documentation (`.md`, `.txt`, `.rst`, `.adoc`, README, CHANGELOG, LICENSE …). An edit naming no file
+  counts as code. A Bash edit (`sed -i`) is not seen.
+- **A check**: a finished `execute` call whose command, part by part (`cd app && npm test | tail`), runs a build,
+  test or type check (`mvn test|verify|install|package|compile`, `gradle test|build|check`, `npm|pnpm|yarn|bun
+  test|build|lint|typecheck`, `npx tsc|jest|vitest`, `pytest`, `python -m pytest`, `go test|build|vet`, `cargo
+  test|build|check|clippy`, `make [test|check|build]`, `dotnet test|build`, `tsc`, `mypy`, …); Editora's
+  `test_results` and `get_diagnostics` (or the Editora Agent's `run_tests`, `test_results`, `diagnostics`); and the
+  browser tools that look at the page (`browser_screenshot`, `browser_read`, `browser_console`, `browser_find`). A
+  check fails when its call failed (the CLI marks a non-zero exit so), or its output says so: an exit code, `BUILD
+  FAILURE`, `Tests run: …, Failures: 1`, `--- FAIL`, `N failed`, a test result's failed or errored count, an error
+  diagnostic. A test result with no finished run is no check.
+- **The chip** (`AdeTurnEvidence.chip`, on the turn's `AdeTranscriptEntry.Footer`): **Checked** when the last check
+  after the last code edit passed, **Checks failed** when it failed, **Not verified** when there was none. No chip
+  for no change or documentation only. Its tooltip names the check. Each state has a glyph (✓ ✗ ○) as well as its
+  colour (ACC-05); green and red are the success and danger tokens.
+- **A claim**: a sentence near the end of the last reply that says tests pass, the build is green, or the work is
+  fixed, done, resolved, verified or works, with no "not", "never", "cannot" or "n't" in it. English only, the
+  language agents answer in by default. A claim under Checks failed or Not verified (`Verdict.attention`) draws the
+  chip in the accent (`:claimed`) and the recap shows **Ask the Agent to verify** (`AdeTurnCards.verifyOffered`). It
+  drafts `ade.evidence.verifyPrompt` (or `verifyFailedPrompt`, naming the failed check) into the composer through
+  `AdeTurnCards.setOnDraft`, which the ADE wires to the composer as the recap's own drafts are; it never sends. The
+  command `ade.turn.askToVerify` (palette only) presses it, grayed with a reason while it is not offered. The next
+  prompt takes the offer away; the chip stays on its turn.
+- **Not done yet**: the standing instructions (H2) are to tell agents that the chip exists; a subagent's own calls
+  are not read (its card stands for them); coverage (T2 of docs/ade-ide-tools.md) is the other half of "verified".
+
 ### What the composer shares with the IDE panel
 
 The ADE composer and the IDE's agent panel share their prompt helpers, `AgentPromptAssist` (ADE review 2026-12-10, U4):
@@ -1227,6 +1262,11 @@ row of the list's right-click menu is tagged with the command that does the same
 
 ## Tests
 
+- `TurnEvidenceTest` (pure, H6): a table of transcripts (an edit with no test is Not verified; an edit then a
+  passing test Checked; a test then an edit Not verified; a failing test under a "fixed" claim Checks failed in the
+  accent; a docs-only change no chip), the build and test commands it knows and those it does not, claims and
+  hedges. `AdeTurnEvidenceFxTest`: the chip on a finished turn's footer, the accent, Ask the Agent to verify drafting
+  without sending, the next turn taking the offer away, and no chip for a docs-only turn.
 - `AdeStartScreenFxTest`, with the fake ACP agent: the start screen in the middle column with no session; Enter starts
   a session with the chosen project, base, worktree and agent, the keyboard then in its composer; the start screen and
   the dialog make the same request; a gone folder is said and starts nothing; New Session's chord over an open session

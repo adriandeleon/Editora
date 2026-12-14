@@ -86,6 +86,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   Agent → Always-allowed requests** lists the kept rules and removes them. **Agent: Allow Always** is now **Agent:
   Allow for This Session**, and Reject no longer sends an agent's standing "never" answer
   ([docs/subsystems/ai.md](docs/subsystems/ai.md)).
+- **Checked or not verified, on each ADE turn.** A turn that changed code now says on its footer whether the agent
+  checked it after its last edit: **Checked** when a build, test, diagnostics or browser check passed, **Checks
+  failed** when the last one failed, **Not verified** when none ran. A docs-only turn shows nothing. When the agent's
+  answer says the work is done but the chip disagrees, the chip turns to the accent colour and the recap offers **Ask
+  the Agent to verify**, which puts a message in the composer for you to send, or not. Nothing is sent and nothing
+  blocks. The new strings in the ten other languages are machine-made and wait for a native speaker's review.
 - **ADE window (alpha).** The ADE is a second kind of window, made for running agent sessions as Claude Code Desktop
   does: a sessions sidebar, the open chat's transcript and composer, and one side pane. It runs in the same process
   as the IDE windows, over the same settings, keymap, chats and language servers; the IDE's AI Agent panel stays as it

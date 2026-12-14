@@ -185,6 +185,8 @@ final class AdeSessions implements AdeWindow.Content, AdeChatOwner.Events {
     static final String RECAP_FIRST = "ade.recap.first";
     /** The wrap-up card's second button. */
     static final String RECAP_SECOND = "ade.recap.second";
+    /** The recap's Ask the Agent to verify (H6): drafts a message asking the agent to run its checks, unsent. */
+    static final String ASK_TO_VERIFY = "ade.turn.askToVerify";
 
     /** Test seam: builds the window's {@link AdePrHost} instead of the app's (a fake forge). */
     static @Nullable Function<WindowManager, AdePrHost> prHostForTest;
@@ -924,6 +926,7 @@ final class AdeSessions implements AdeWindow.Content, AdeChatOwner.Events {
         cardCommand(registry, RETRY_TURN, AdeTranscript::retry);
         cardCommand(registry, RECAP_FIRST, t -> t.turnCards().pressRecapButton(0));
         cardCommand(registry, RECAP_SECOND, t -> t.turnCards().pressRecapButton(1));
+        cardCommand(registry, ASK_TO_VERIFY, t -> t.turnCards().askToVerify());
         cardCommand(registry, OPEN_LATEST_IMAGE, AdeSessions::openLatestImage);
     }
 
@@ -1065,6 +1068,7 @@ final class AdeSessions implements AdeWindow.Content, AdeChatOwner.Events {
             case RECAP_FIRST -> cards != null && cards.recapButtons() >= 1 ? null : "ade.cards.why.noButton";
             case RECAP_SECOND -> cards != null && cards.recapButtons() >= 2 ? null : "ade.cards.why.noButton";
             case RETRY_TURN -> shown != null && shown.canRetry() ? null : "ade.cards.why.noRetry";
+            case ASK_TO_VERIFY -> cards != null && cards.verifyOffered() ? null : "ade.cards.why.noVerify";
             case OPEN_LATEST_IMAGE -> shown != null && shown.model().lastImage() != null ? null : "ade.image.why.none";
             default -> null;
         };
@@ -1877,6 +1881,13 @@ final class AdeSessions implements AdeWindow.Content, AdeChatOwner.Events {
             composer.draft(text); // a recap reply that is not its label is read before Enter sends it (C22)
             composer.focusInput();
         }));
+        transcript
+                .turnCards()
+                .setOnDraft(
+                        text -> { // Ask the Agent to verify (H6): drafted, never sent (D5)
+                            composer.draft(text);
+                            composer.focusInput();
+                        });
         transcript.setOnAvailabilityChanged(() -> {
             if (sides.focused.view == transcript) {
                 availabilityChanged.run();

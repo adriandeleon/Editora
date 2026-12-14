@@ -543,6 +543,7 @@ opens ("Opens Commit…: you see the files and the message, and nothing is commi
   | `ade.turn.review`, `ade.turn.undo` | The last turn's Review and Undo (its footer's), from the turn's `TurnActions`, whatever the `Asker` drew | yes |
   | `ade.turn.retry` | The last turn's failure's Retry, once; the next turn drops it | yes |
   | `ade.recap.first`, `ade.recap.second` | The recap's first and second button, the agent's own included (Review and Undo, drawn on the footer, count) | palette only |
+  | `ade.turn.askToVerify` | The recap's Ask the Agent to verify (H6, [ade-sessions.md](ade-sessions.md#turn-evidence)): drafts the message, never sends | palette only |
 
   Each acts only while its card shows. Otherwise its menu row and its palette line are grayed and say why
   (`AdeWindow.Content.unavailable`, KBD-04), and running it says the same in the echo area. The transcript tells
