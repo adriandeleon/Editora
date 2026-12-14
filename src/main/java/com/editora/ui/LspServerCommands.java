@@ -127,6 +127,50 @@ final class LspServerCommands {
         };
     }
 
+    /**
+     * Whether {@code serverId}'s own enable toggle is on in {@code s}, under the global LSP switch (a project's
+     * {@code .editora/settings.json} may still turn it off): the mirror of {@link #setServerEnabled}.
+     */
+    static boolean globalEnabled(Settings s, String serverId) {
+        CustomServers.Server custom = CustomServers.byId(serverId);
+        if (custom != null) {
+            return custom.enabled(); // language-servers.json's "enabled" (the Java default below is not its)
+        }
+        return switch (serverId) {
+            case "typescript" -> s.isTypescriptLspEnabled();
+            case "python" -> s.isPythonLspEnabled();
+            case "xml" -> s.isXmlLspEnabled();
+            case "json" -> s.isJsonLspEnabled();
+            case "bash" -> s.isBashLspEnabled();
+            case "yaml" -> s.isYamlLspEnabled();
+            case "go" -> s.isGoLspEnabled();
+            case "rust" -> s.isRustLspEnabled();
+            case "php" -> s.isPhpLspEnabled();
+            case "ruby" -> s.isRubyLspEnabled();
+            case "clangd" -> s.isClangdLspEnabled();
+            case "html" -> s.isHtmlLspEnabled();
+            case "css" -> s.isCssLspEnabled();
+            case "kotlin" -> s.isKotlinLspEnabled();
+            case "groovy" -> s.isGroovyLspEnabled();
+            case "spring-boot" -> s.isSpringBootLspEnabled();
+            case "scala" -> s.isScalaLspEnabled();
+            case "clojure" -> s.isClojureLspEnabled();
+            case "lua" -> s.isLuaLspEnabled();
+            case "dart" -> s.isDartLspEnabled();
+            case "elixir" -> s.isElixirLspEnabled();
+            case "powershell" -> s.isPowershellLspEnabled();
+            case "dockerfile" -> s.isDockerfileLspEnabled();
+            case "sql" -> s.isSqlLspEnabled();
+            case "terraform" -> s.isTerraformLspEnabled();
+            case "toml" -> s.isTomlLspEnabled();
+            case "csharp" -> s.isCsharpLspEnabled();
+            case "typst" -> s.isTypstLspEnabled();
+            case "astro" -> s.isAstroLspEnabled();
+            case "maven-pom" -> s.isMavenPomLspEnabled();
+            default -> s.isJavaLspEnabled();
+        };
+    }
+
     /** Sets {@code serverId}'s per-server enable toggle in {@code s} — the mirror of the window's enable read. */
     static void setServerEnabled(Settings s, String serverId, boolean on) {
         if (CustomServers.byId(serverId) != null) {
