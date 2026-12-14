@@ -1417,6 +1417,11 @@ rail's buttons carry badges about the session you are looking at:
 - **PR**: a dot for the pull request's checks: green when they pass, amber while
   they run, red when one fails.
 - **Plan**: how many tasks of the plan are done, as *2/5*.
+- **Git**: what the branch waits for. A red count of conflicts; else an amber
+  dot while a merge or rebase is in progress; else the commits to push, as
+  *↑2* (*↑2↓1* in amber when there are commits to pull too, *↓1* when there
+  are only those). Nothing when the branch is up to date with the one it
+  tracks.
 
 The button's tooltip says the same in words. Each session remembers its own
 side pane: whether it was open, which pane, and how wide. Switch sessions and

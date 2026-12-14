@@ -13,7 +13,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   session works in: the branch, how far it is from its remote branch, a merge or rebase in progress and what is
   uncommitted, then the uncommitted files, recent commits, branches, remotes, stashes, work trees and tags. Enter
   opens a file in the IDE or a remote's web page; Copy copies a path, hash, name or URL. It reads again when the
-  agent's turn ends, when you come back to the window, and on Refresh. The agent's `show_pane` can show it too. The
+  agent's turn ends, when you come back to the window, and on Refresh. With the pane closed, its rail button carries
+  a badge: the conflicts in red, an amber dot during a merge or rebase, else the commits to push as ↑2. The agent's `show_pane` can show it too. The
   new strings in the ten other languages are machine-made and wait for a native speaker's review.
 - **Start any run configuration from the ADE's Run pane, and the agent knows it runs.** A Java, Spring Boot or other
   configuration that needs an IDE window now has **Start** too: it starts in the Run console of the IDE window on the

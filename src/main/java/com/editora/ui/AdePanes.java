@@ -118,6 +118,9 @@ final class AdePanes implements AdeWindow.Panes {
     /** The number badges of the stripe buttons whose pane counts something ({@link AdePane#count}), once built. */
     private final Map<String, Label> counts = new LinkedHashMap<>();
 
+    /** How wide a one-digit rail badge is at 100 %: a wider one moves left by the rest to stay on the rail. */
+    private static final double RAIL_BADGE_ONE_DIGIT = 16;
+
     /** The rail's badges for the session shown (P7); null until the window asks for them ({@link #railBadges}). */
     private @Nullable AdePaneBadges rail;
 
@@ -260,10 +263,15 @@ final class AdePanes implements AdeWindow.Panes {
         railBadge.setMouseTransparent(true);
         railBadge.setMinSize(Region.USE_PREF_SIZE, Region.USE_PREF_SIZE);
         railBadge.setMaxSize(Region.USE_PREF_SIZE, Region.USE_PREF_SIZE);
+        // Over the icon's top-right corner; a pill wider than one digit's ("3/3", "↑2") moves left by the rest, or the
+        // rail's edge would cut it.
+        Runnable place = () -> railBadge.setTranslateX(
+                UiZoom.px(2) - Math.max(0, railBadge.getWidth() - UiZoom.px(RAIL_BADGE_ONE_DIGIT)));
         UiZoom.follow(railBadge, () -> {
-            railBadge.setTranslateX(UiZoom.px(2));
+            place.run();
             railBadge.setTranslateY(UiZoom.px(-6));
         });
+        railBadge.widthProperty().addListener((o, was, now) -> place.run());
         StackPane.setAlignment(railBadge, Pos.TOP_RIGHT);
         railBadge.setVisible(false);
         box.getChildren().add(railBadge);
@@ -706,6 +714,10 @@ final class AdePanes implements AdeWindow.Panes {
         if (!disposed && c != null && c.session() == session && reviewing != null) {
             reviewing.filesChanged();
         }
+        AdePaneBadges badges = rail;
+        if (!disposed && c != null && c.session() == session && badges != null) {
+            badges.gitChanged(); // a write no event tells of may be a commit
+        }
     }
 
     /**
@@ -723,6 +735,10 @@ final class AdePanes implements AdeWindow.Panes {
         AdePane reviewing = review;
         if (!disposed && r != null && r.id().equals(id) && reviewing != null) {
             reviewing.filesChanged();
+        }
+        AdePaneBadges badges = rail;
+        if (!disposed && r != null && r.id().equals(id) && badges != null) {
+            badges.gitChanged(); // a squash or merge moved the branch
         }
     }
 

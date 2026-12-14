@@ -99,6 +99,16 @@ record AdeGitInfo(
                 List.of());
     }
 
+    /** A reading of the status alone ({@code operation} beside it), for the rail's Git badge. */
+    static AdeGitInfo ofStatus(GitStatus status, GitOperation operation) {
+        if (!status.isRepo()) {
+            return none();
+        }
+        return new AdeGitInfo(
+                Kind.REPO, null, "", status, operation, List.of(), List.of(), List.of(), List.of(), List.of(),
+                List.of());
+    }
+
     /** A repository Git will not work in, and why. */
     static AdeGitInfo refused(String why) {
         AdeGitInfo none = none();

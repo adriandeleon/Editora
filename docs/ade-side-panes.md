@@ -58,17 +58,19 @@ S2).
 | Pane | Badge | Source |
 |---|---|---|
 | Diff | Files to review, an accent pill | `AgentChangeSets.toReview()`: the files the kept turns wrote since you last kept them, from two counters per file, no text read; told by `addWatcher`, beside the chat's own `setOnChanged` listener (the header's and the Diff pane's), never in its place |
-| Problems | Errors and warnings in the files this session changed, amber, red with an error | the touched files (`AdeTouchedFiles`) and the folder's diagnostics, only when its services are live already (`AdePaneHost.liveServices`: no lease taken, none started); looked for again when a turn ends |
+| Problems | Errors and warnings in the files this session changed, amber, red with an error | the touched files (`AdeTouchedFiles`) and the folder's diagnostics, through its services (`AdePaneHost.liveServices`, kept up by the Git badge's lease; no language server is started for it); looked for again when a turn ends |
 | Run | A green dot | an `execute` tool call in progress, or the folder's windowless test run running |
 | PR | A dot by the checks: green passing, amber pending, red failing, accent with none | the window's `AdePrWatch`, which follows the shown session already (`AdePaneBadges.pr`) |
 | Plan | done/total, a quiet pill | the transcript's `lastPlan()` |
+| Git | Conflicts, a red count; else a merge or rebase in progress, an amber dot; else commits to push, `↑N` in the accent (`↑N↓M` amber when it also has commits to pull, `↓M` quiet when it only has those); nothing when up to date, tracking no branch or detached | one `git status` through the badges' own lease on the shown session's folder (built lazily, so the lease starts nothing; a host without services has no badge), when the session is shown, when a turn or an `execute` tool call ends, and on `AdePanes.filesChanged` / a squash or merge; one at a time, a request during a reading making one more after it. Its words are the Git pane's own (`AdePaneBadges.git`, pure) |
 
 Preview keeps its own count of errors and failed requests (B4). Each badge's words follow the pane's name and chord in
 the button's tooltip and accessible name (`ade.rail.named`), never colour alone (ACC-05).
 
 **Cost.** No pane is built to count: the badges follow the shown session with one transcript view, which ignores all
-but tool calls, `Busy`, `Plan` and `Cleared`, and the touched-files reader the Problems pane uses. They take no lease,
-start no service and run no timer. Changes from any thread (an agent's write, a diagnostics report) are counted once
+but tool calls, `Busy`, `Plan` and `Cleared`, and the touched-files reader the Problems pane uses. They start no service
+and run no timer. The one lease is the Git badge's, on the shown session's folder, and its `git status` the one
+process they start. Changes from any thread (an agent's write, a diagnostics report) are counted once
 per pulse (`recountSoon`). `AdeSidePaneRailFxTest.theBadgesSayWhatEachClosedPaneHas` asserts one count for four
 events in a pulse and that no pane was built. A running app the agent left in the background is not badged: only the
 Run pane's scan finds it, and it runs only while the pane shows.
@@ -84,7 +86,7 @@ Plan and Tasks were merged in batch F6 (W19, below): one pane, `tool.adeTasks` k
 
 | Test | What it covers |
 | --- | --- |
-| `AdeSidePaneRailFxTest` | A new window and a new session start closed (the first session no longer opens Diff); a file change badges Diff and opens nothing, a keep clears it, a write after brings it back; the Plan, Run and Problems badges, their colours and words, one count per pulse, no pane built; the PR dot's colours; each session's pane and width restored on switch and saved; below 1,100 px the pane lies over, Esc and a click outside close it, it docks at 1,300 px and lies over again at 1,000; every `tool.ade*` command opens its pane; the empty Diff and Run panes |
+| `AdeSidePaneRailFxTest` | A new window and a new session start closed (the first session no longer opens Diff); a file change badges Diff and opens nothing, a keep clears it, a write after brings it back; the Plan, Run and Problems badges, their colours and words, one count per pulse, no pane built; the PR dot's colours; the Git badge (`↑1` after a commit from the agent's shell, gone once pushed, no pane built); each session's pane and width restored on switch and saved; below 1,100 px the pane lies over, Esc and a click outside close it, it docks at 1,300 px and lies over again at 1,000; every `tool.ade*` command opens its pane; the empty Diff and Run panes |
 | `AdeConfigSectionFxTest` | Run App starts the first configuration the ADE starts, in the chat's folder, and hides with none |
 | `AdePrFxTest` | Open PR is offered only when the branch has commits |
 | `AdeSidePanesFxTest` | An older build's `ade-state.json` (schema 5, Tasks pane open) opens the kept chat on the Plan pane |
