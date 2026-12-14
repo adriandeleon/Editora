@@ -73,6 +73,20 @@ class AdeJumpFolderTest {
     }
 
     @Test
+    void theExactNameLeadsAmongMoreMatchesThanTheFilesPaneTakes() throws Exception {
+        // 1,500 files whose names hold the query: past the Files pane's 500, inside Jump's 2,000, so wherever the
+        // walk meets the exact name it is taken, and it leads.
+        for (int i = 0; i < 1500; i++) {
+            write("many/d" + (i % 30) + "/shelfish" + i + ".txt", "");
+        }
+        write("deep/in/here/shelf.txt", "");
+        List<AdeJumpFolder.FileHit> found = AdeJumpFolder.files(dir, "shelf", () -> false);
+        assertEquals(AdeJumpFolder.MAX_FILES, found.size());
+        assertEquals("deep/in/here/shelf.txt", found.getFirst().rel());
+        assertTrue(AdeJumpFolder.MAX_WALKED >= 2000);
+    }
+
+    @Test
     void anInterruptedWalkStopsAndListsNothing() throws Exception {
         for (int i = 0; i < 20; i++) {
             write("src/f" + i + "/Shelf" + i + ".java", "x");

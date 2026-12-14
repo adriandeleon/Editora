@@ -30,8 +30,12 @@ final class AdeJumpFolder {
     /** The name the search of the folder's code is heard by, off the FX thread. */
     static final String CODE_SITE = "AdeJump.code";
 
-    /** Most files the walk takes, as the Files pane's filter ({@link AdeFilesPane#MAX_MATCHES}). */
-    static final int MAX_WALKED = AdeFilesPane.MAX_MATCHES;
+    /**
+     * Most matching files the walk takes before the best are picked. It is more than the Files pane filter's 500
+     * ({@link AdeFilesPane#MAX_MATCHES}): that pane lists every file it takes, but Jump lists only the best
+     * {@link #MAX_FILES}, so a short query must not stop the walk before the best names are reached.
+     */
+    static final int MAX_WALKED = 2000;
 
     /** Most files listed: the best of those walked. */
     static final int MAX_FILES = 50;
@@ -131,11 +135,15 @@ final class AdeJumpFolder {
         return score == FuzzyMatch.NO_SCORE ? 0 : score; // a path that holds the query whole, past the fuzzy terms
     }
 
-    /** {@code hits} best first (score, then the shorter path, then the path), at most {@code most}. Pure. */
+    /**
+     * {@code hits} best first, at most {@code most}: by score, then the shorter name (the tighter match: "shelf" puts
+     * {@code shelf.txt} before {@code shelfish.txt}, which scores the same), then the shorter path, then the path. Pure.
+     */
     static List<FileHit> best(List<FileHit> hits, int most) {
         List<FileHit> sorted = new ArrayList<>(hits);
         sorted.sort(Comparator.comparingInt(FileHit::score)
                 .reversed()
+                .thenComparingInt(h -> h.name().length())
                 .thenComparingInt(h -> h.rel().length())
                 .thenComparing(FileHit::rel));
         return sorted.size() > most ? List.copyOf(sorted.subList(0, most)) : sorted;

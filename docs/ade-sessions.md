@@ -819,10 +819,12 @@ so its palette is unchanged, and `palette.show` still opens the palette on the c
   project). Two sections, under the ranked rows and above the transcripts' places, each searched on a thread of its
   own and cancelled by the next character, as the transcripts are:
   - **Files** (tag "File", threads `jump-files`), from the first character: the walk the Files pane's filter uses
-    (`ProjectWalk`, gitignored folders and dot-folders left out, at most 500 files taken), `AdeJumpFolder.files`. A file
-    is taken when its name matches the query fuzzily or its path holds the query as typed (a fuzzy match through the
-    folders alone would fill the cap with noise); the 50 best by the IDE's Go to File score (`FuzzyMatch.scoreOfPath`)
-    are listed, the name with the matched letters marked and its folder muted after it.
+    (`ProjectWalk`, gitignored folders and dot-folders left out), `AdeJumpFolder.files`. It takes at most 2,000
+    matching files, more than the Files pane's 500, because Jump lists only the best and a short query must not stop
+    the walk before it reaches them. A file is taken when its name matches the query fuzzily or its path holds the
+    query as typed (a fuzzy match through the folders alone would fill the cap with noise). The 50 best are listed,
+    by the IDE's Go to File score (`FuzzyMatch.scoreOfPath`) and then the shorter name, each name with its matched
+    letters marked and its folder muted after it.
   - **In the code** (tag "Code", threads `jump-code`), from three characters: the folder's files searched for the
     words, case ignored, by a `SearchService` the jump makes the first time and ends with the window, on Find in
     Files' backend: ripgrep while Settings → Search's "Use ripgrep when available" is on and its command launches
@@ -1356,7 +1358,7 @@ row of the list's right-click menu is tagged with the command that does the same
   its top; Alt+Enter mentions the line or the file; a cancelled `SearchService` search never answers; with "Use
   ripgrep" on, a stand-in `rg` is probed once and asked to search (and the walker answers when it fails), with it off
   it is never run.
-  `AdeJumpFolderTest` (the name/path match, the order, the walk's pruning and interrupt, a line's snippet and mark, the
+  `AdeJumpFolderTest` (the name/path match, the order, the exact name leading among 1,500 matches, the walk's pruning and interrupt, a line's snippet and mark, the
   caps, the `#L` link a mentioned line sends) and `PaletteJumpTest` (which queries search the folder).
 - Jump To… (P10): `AdeJumpFxTest`, in a real ADE window with three sessions and their logs: Ctrl+K opens and closes
   it; sessions (archived last, marked), projects and commands are ranked together; the sigils narrow the list; the
