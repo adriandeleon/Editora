@@ -591,6 +591,33 @@ fill a meter beside Send, the share of the context window in use, amber from 80 
 and the session's cost in its tooltip. A cleared chat resets it; the transcript itself shows neither (see
 [ade-transcript.md](ade-transcript.md)).
 
+**What fills the context.** A click on the ring, or **Session: Show Context Usage** (`ade.contextUsage`, Session ▸
+Agent and the palette), opens `AdeContextPopover` over it: the totals, a stacked bar across the window, and a row per
+part with its tokens and its share. Escape, a click elsewhere, another chat or a cleared one closes it; the command
+toggles it. The parts are those Claude Code's `/context` lists (system prompt, system tools, MCP tools, custom agents,
+memory files, skills, messages, the autocompact buffer, free space); a deferred part (tools loaded only when asked for)
+takes no room and is left out, and a part Editora does not know keeps the agent's own name.
+
+- **Where the figures come from.** The Claude Code adapter asks the CLI with its `get_context_usage` control request
+  (`ClaudeStream.contextUsageRequest`) when a chat starts (so a new chat shows its system prompt, tools and memory
+  before the first prompt), after a rewind, and after every `result`. It sends the answer as a `usage_update` with
+  `used`, `size` and the parts in `_meta.editora.context` (`ClaudeUpdates.contextUpdate`); `AcpJson.parseUsage` reads
+  them into `Usage.parts`, and `TranscriptEvent.ContextUse` carries them. Before this the CLI's usage updates had no
+  `size`, so a Claude Code chat's ring stayed empty, here and in the IDE's panel.
+- **During a turn.** Each finished API message's usage update carries the window the CLI last gave
+  (`ClaudeUpdates.contextSize`), so the ring moves as the turn goes. Those updates have no parts: the composer keeps the
+  last parts and the popover says they are from the end of the last turn once the total moved by more than 1 % of the
+  window.
+- **A CLI that does not answer** (older than `get_context_usage`) leaves the meter as before: the request times out
+  after `MCP_SECONDS` and its future is let go. Other ACP agents send only the totals, and the popover says so.
+- The usage updates are kept with the chat's log like its other updates, so a chat opened again shows its last parts
+  until its CLI answers anew.
+
+![The context popover, light](images/ade-context/ade-context-light.png)
+![The context popover, dark](images/ade-context/ade-context-dark.png)
+
+`AdeContextPopoverShotsFxTest` writes these with `-Deditora.test.shots=<dir>`.
+
 ## Split view
 
 **Session: Toggle Split View** (`ade.toggleSplit`) shows two chats side by side in the middle column (artboard 7 in
@@ -1129,7 +1156,7 @@ Cherry-pick, Push, both Hand offs, Open in IDE), **Pull Request** (Open PR, Fix 
 | `ade.openSession`, `ade.renameSession` | Enter, F2 in the list |
 | `ade.nextWaiting` | Ctrl+Alt+W (⌘⌥W, Emacs `C-M-w`) |
 | `ade.goToSession1` … `9` | Ctrl+1 … 9 (⌘1 … 9; IntelliJ on macOS ⌃1 … 9, its ⌘ digits being tool windows) |
-| `tool.adeDiff` … `tool.adePr` | Ctrl+Alt+1 … 8 (⌘⌥1 … 8, Emacs `C-M-1` … `8`) |
+| `tool.adeDiff` … `tool.adeHistory` | Ctrl+Alt+1 … 9 (⌘⌥1 … 9, Emacs `C-M-1` … `9`) |
 | `agent.permission.allow`, `.allowAlways`, `.reject` | Ctrl+Alt+Y, Ctrl+Alt+Shift+Y, Ctrl+Alt+X (the IDE's too) |
 | `ade.toggleUnread`, `ade.togglePin`, `ade.archiveSession` | Ctrl+Alt+U, Ctrl+Alt+Shift+P, Ctrl+Alt+Shift+A |
 | `help.keyboardShortcuts` | The keymap's Toggle Comment key (Ctrl+/, ⌘/, Emacs `M-;`); no `C-h b`, since the pickers keep `C-h` for their docs key |

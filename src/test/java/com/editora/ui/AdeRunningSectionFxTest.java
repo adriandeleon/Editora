@@ -500,6 +500,7 @@ class AdeRunningSectionFxTest {
                     "each row tagged (MENU-05)");
             for (MenuItem item : menu.getItems()) {
                 assertFalse(item.getText().isBlank());
+                assertNotNull(item.getGraphic(), item.getText() + " has an icon");
             }
             menu.getItems().getFirst().fire();
             assertEquals("preview http://localhost:4000", host.urls.getLast());

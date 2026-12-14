@@ -567,6 +567,7 @@ public final class ClaudeCodeAgent {
                 }
                 respond(id, configResult(c));
                 advertiseCommands(c);
+                askContext(c); // what the context holds before the first prompt: system prompt, tools, memory
             } catch (StartFailure e) {
                 deleteQuietly(mcp);
                 deleteQuietly(prompt);
@@ -985,6 +986,7 @@ public final class ClaudeCodeAgent {
                 start(c);
                 advertiseCommands(c);
                 respond(id, m.createObjectNode());
+                askContext(c); // the rewound conversation is shorter
             } catch (StartFailure e) {
                 error(id, -32603, String.valueOf(e.getMessage()));
             } catch (IOException | RuntimeException e) {
@@ -1577,8 +1579,43 @@ public final class ClaudeCodeAgent {
         }
     }
 
+    /**
+     * Asks {@code c}'s CLI how full the context is and what fills it ({@code get_context_usage}, what {@code /context}
+     * shows) and sends the answer as a {@code usage_update} with the window's size and its parts, without holding the
+     * calling thread. A CLI that is not running, does not know the request or does not answer in
+     * {@link #MCP_SECONDS} sends nothing: the meter keeps what it had.
+     */
+    private void askContext(Chat c) {
+        Process p = c.process;
+        if (p == null || !p.isAlive()) {
+            return;
+        }
+        CompletableFuture<JsonNode> asked;
+        try {
+            asked = control(c, ClaudeStream.contextUsageRequest(m));
+        } catch (IOException e) {
+            LOG.log(Level.FINE, "Claude Code CLI: the context usage request failed", e);
+            return;
+        }
+        asked.orTimeout(MCP_SECONDS, TimeUnit.SECONDS).whenComplete((answer, failed) -> {
+            if (failed != null) {
+                c.controls.values().removeIf(f -> f == asked); // an older CLI that never answers keeps no future here
+                return;
+            }
+            ClaudeStream.ContextUsage usage = ClaudeStream.contextUsage(answer);
+            if (usage != null && chats.get(c.id) == c) {
+                ObjectNode u;
+                synchronized (c.updates) {
+                    u = c.updates.contextUpdate(usage);
+                }
+                send(c, u);
+            }
+        });
+    }
+
     /** The turn's {@code result}: says why it failed, if it did, and answers the prompt. */
     private void finish(Chat c, ClaudeStream.Result r) {
+        askContext(c); // the turn changed what the context holds (and a compaction emptied it)
         if (!r.sessionId().isBlank() && !r.signedOut()) {
             c.kept = true;
             c.resumeAt = null; // an answered prompt: the CLI keeps the session with it (an echo says so first)

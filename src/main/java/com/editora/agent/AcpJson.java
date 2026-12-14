@@ -374,19 +374,53 @@ public final class AcpJson {
 
     /**
      * A {@code usage_update}: the tokens the session's context holds ({@code used}) out of its window ({@code size},
-     * 0 when unknown), and what the session has cost so far ({@code costAmount}, null when the agent does not know).
+     * 0 when unknown), what the session has cost so far ({@code costAmount}, null when the agent does not know), and
+     * the parts the context comes to ({@code parts}, empty when the agent does not say; Editora's own extension,
+     * {@code _meta.editora.context}).
      */
-    public record Usage(long used, long size, @Nullable Double costAmount, String currency) {}
+    public record Usage(long used, long size, @Nullable Double costAmount, String currency, List<ContextPart> parts) {
+        public Usage {
+            parts = List.copyOf(parts);
+        }
+
+        /** A usage update that does not break the context down. */
+        public Usage(long used, long size, @Nullable Double costAmount, String currency) {
+            this(used, size, costAmount, currency, List.of());
+        }
+    }
+
+    /**
+     * One part of a session's context: its {@code id} ({@code system_prompt}, {@code system_tools}, {@code messages},
+     * {@code free_space}, …), the agent's own {@code name} for it, its {@code tokens}, and its {@code kind}:
+     * {@link #USED}, {@link #DEFERRED} (loaded only when asked for: it takes no room), {@link #BUFFER} (kept free for
+     * compaction) or {@link #FREE}.
+     */
+    public record ContextPart(String id, String name, long tokens, String kind) {
+        public static final String USED = "used";
+        public static final String DEFERRED = "deferred";
+        public static final String BUFFER = "buffer";
+        public static final String FREE = "free";
+    }
 
     /** Reads a {@code usage_update} update object. */
     public static Usage parseUsage(JsonNode update) {
         JsonNode cost = update.path("cost");
         Double amount = cost.path("amount").isNumber() ? cost.path("amount").asDouble() : null;
+        List<ContextPart> parts = new ArrayList<>();
+        for (JsonNode p : update.path("_meta").path("editora").path("context")) {
+            String id = p.path("id").asText("");
+            long tokens = p.path("tokens").asLong(0);
+            if (!id.isBlank() && tokens > 0) {
+                parts.add(new ContextPart(
+                        id, p.path("name").asText(id), tokens, p.path("kind").asText(ContextPart.USED)));
+            }
+        }
         return new Usage(
                 update.path("used").asLong(0),
                 update.path("size").asLong(0),
                 amount,
-                cost.path("currency").asText("USD"));
+                cost.path("currency").asText("USD"),
+                parts);
     }
 
     /** One parsed {@code session/update} notification. {@code planEntries} is non-empty only for

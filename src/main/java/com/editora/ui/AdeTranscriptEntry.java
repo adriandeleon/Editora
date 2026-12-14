@@ -429,7 +429,7 @@ abstract sealed class AdeTranscriptEntry {
             java.util.function.IntConsumer rewind = transcript.onRewind();
             // Not tagged with the Rewind command (MENU-15): that command opens a picker of prompts, this row rewinds
             // this one, so the command's chord would promise something else.
-            MenuItem item = new MenuItem(tr("ade.rewind.menu"));
+            MenuItem item = new MenuItem(tr("ade.rewind.menu"), Icons.history()); // as the Session menu's Rewind
             RowReasons.because(
                     item,
                     rewound

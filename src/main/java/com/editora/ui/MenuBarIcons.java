@@ -7,6 +7,7 @@ import java.util.function.Supplier;
 
 import javafx.scene.Node;
 
+import com.editora.config.AdeWindowState;
 import org.jspecify.annotations.Nullable;
 
 /**
@@ -39,6 +40,9 @@ final class MenuBarIcons {
      * otherwise invisible, rendering as the empty icon column that half the entries legitimately have.
      */
     private static final Map<String, Supplier<Node>> ICONS = new LinkedHashMap<>();
+
+    /** The ADE window's command ids this table maps (declared before the static block that fills it), for the test that keeps them out of the IDE's menus. */
+    private static final Set<String> ADE = new java.util.HashSet<>();
 
     private static void add(String commandId, Supplier<Node> glyph) {
         ICONS.put(commandId, glyph);
@@ -179,6 +183,8 @@ final class MenuBarIcons {
         add("tool.terminal", Icons::terminal);
         // The AI menu: the AI Agent tool window's robot, and the sparkle the Commit window's AI button carries.
         add("tool.agent", Icons::agent);
+        add("agent.newSession", Icons::plus); // the ADE's Session menu and sidebar too
+        add("agent.stop", Icons::stopSquare);
         add("ai.generateCommitMessage", Icons::aiGenerate);
         add("ai.generatePrDescription", Icons::aiGenerate);
         add("terminal.new", Icons::plus);
@@ -186,6 +192,53 @@ final class MenuBarIcons {
         add("file.openTerminal", Icons::terminal);
         add("view.debugLog", Icons::fileSheet); // not the Terminal tool window's own glyph
         add("help.about", Icons::about);
+
+        // The ADE window's own commands (its menu bar shares this table, and so do the session header's menus). Only
+        // ids the IDE's menus do not have, so nothing here changes the IDE's menu bar; MenuBarIconsTest checks both.
+        ade("ade.closeWindow", Icons::closeSmall);
+        ade("ade.showIde", Icons::ideWindow);
+        ade("ade.showIdeProject", Icons::ideWindow);
+        ade("ade.help.guide", Icons::about); // as the IDE's Help ▸ Documentation
+        for (String pane : AdeWindowState.PANES) {
+            ade(AdeWindow.paneCommand(pane), () -> AdePanes.icon(pane)); // the stripe button's own glyph
+        }
+        ade(AdeSessions.NEW_SIDE_SESSION, Icons::sideSession);
+        ade(AdeSessions.OPEN_SESSION, Icons::open);
+        ade(AdeSessions.RENAME_SESSION, Icons::edit);
+        ade(AdeSessions.TOGGLE_PIN, Icons::pin);
+        ade(AdeSessions.TOGGLE_UNREAD, Icons::markUnread);
+        ade(AdeSessions.TOGGLE_DONE, Icons::markDone);
+        ade(AdeSessions.ARCHIVE_SESSION, Icons::archive);
+        ade(AdeSessions.DELETE_SESSION, Icons::trash);
+        ade(AdeSessions.SEARCH_SESSIONS, Icons::find);
+        ade(AdeSessions.OPEN_BESIDE, Icons::splitVertical);
+        ade(AdeSessions.SESSION_REVIEW, Icons::review);
+        ade(AdeSessions.COPY_BRANCH, Icons::copy);
+        ade(AdeSessions.COMMIT, Icons::git); // as the IDE's Commit
+        ade(AdeSessions.MERGE, Icons::merge);
+        ade(AdeSessions.PUSH, Icons::gitPush);
+        ade(AdeSessions.SESSION_OPEN_IN_IDE, Icons::ideWindow);
+        ade(AdeSessions.OPEN_PR, Icons::github);
+        ade(AdeSessions.REFRESH_PR, Icons::refresh);
+        ade(AdeSessions.IMPLEMENT_PLAN, Icons::run);
+        ade(AdeSessions.APPROVE_PLAN, Icons::check);
+        ade(AdeSessions.REJECT_PLAN, Icons::closeSmall);
+        ade(AdeSessions.OPEN_PLAN, Icons::outline); // the Plan pane's glyph
+        ade(AdeSessions.REVIEW_TURN, Icons::diff);
+        ade(AdeSessions.UNDO_TURN, Icons::undo);
+        ade(AdeSessions.RETRY_TURN, Icons::refresh);
+        ade(AdeSessions.REWIND, Icons::history); // back in the chat's time; Undo Turn has the undo arrow
+        ade(AdeSessions.FIND_IN_TRANSCRIPT, Icons::find);
+        ade(AdeSessions.EXPORT_TRANSCRIPT, Icons::exportDocument);
+        ade(AdeSessions.COPY_TRANSCRIPT_MARKDOWN, Icons::copy);
+        ade(AdeMcpServers.COMMAND, Icons::tools);
+        ade(AdeSessionFolders.ADD, Icons::newFolder);
+        ade(AdeSessionFolders.REMOVE, Icons::remove);
+    }
+
+    private static void ade(String commandId, Supplier<Node> glyph) {
+        ADE.add(commandId);
+        add(commandId, glyph);
     }
 
     /** The glyph for {@code commandId}, or {@code null} when nothing existing depicts it. */
@@ -197,5 +250,10 @@ final class MenuBarIcons {
     /** Every mapped command id, for the test that keeps this table and the menu model in step. */
     static Set<String> mappedCommandIds() {
         return Set.copyOf(ICONS.keySet());
+    }
+
+    /** The mapped ids that are the ADE window's commands (its menu bar and the session header's menus). */
+    static Set<String> adeCommandIds() {
+        return Set.copyOf(ADE);
     }
 }
