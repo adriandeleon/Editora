@@ -45,7 +45,7 @@ import org.fxmisc.richtext.CodeArea;
  * </pre>
  *
  * Modes: {@code typing LINES | scroll LINES | idle | hl LINES | open MB | memory TABS | find MB | save | bare LINES
- * | agent CHUNKS | heap}
+ * | agent CHUNKS | heap | ade-start SESSIONS}
  * and the diagnostics {@code histo TABS | canvases TABS | console}. {@code -Dprobe.jfr=FILE} dumps a running JFR
  * recording (start one with {@code -XX:StartFlightRecording}) before the JVM halts.
  */
@@ -71,7 +71,11 @@ public final class PerfProbe {
         Path cfg = Files.createTempDirectory("editora-probe-cfg");
         Files.writeString(
                 cfg.resolve("settings.json"),
-                System.getProperty("probe.settings", mode.equals("agent") ? agentSettings() : defaultSettings()));
+                System.getProperty(
+                        "probe.settings",
+                        mode.equals("agent")
+                                ? agentSettings()
+                                : mode.equals("ade-start") ? adeStartSettings() : defaultSettings()));
         long t0 = System.nanoTime();
         fx = createFixture(cfg);
         long buildMs = (System.nanoTime() - t0) / 1_000_000;
@@ -103,6 +107,7 @@ public final class PerfProbe {
                 case "open" -> open(Double.parseDouble(args[1]));
                 case "agent" -> agent(Integer.parseInt(args[1]));
                 case "heap" -> heap();
+                case "ade-start" -> adeStart(args.length > 1 ? Integer.parseInt(args[1]) : 4);
                 default -> throw new IllegalArgumentException(mode);
             }
             out("done");
@@ -144,21 +149,35 @@ public final class PerfProbe {
      * on this probe's own class path that streams a reply without a model.
      */
     static String agentSettings() {
+        return agentSettings(List.of(), "");
+    }
+
+    /**
+     * {@link #agentSettings()} with {@code agentArgs} after {@link StreamAgent}'s class name, and {@code more} (JSON
+     * members, each with a leading comma) added.
+     */
+    static String agentSettings(List<String> agentArgs, String more) {
         String d = defaultSettings();
-        List<String> argv = List.of(
+        List<String> argv = new ArrayList<>(List.of(
                 Path.of(System.getProperty("java.home"), "bin", "java").toString(),
                 "-Xshare:auto",
                 "-XX:TieredStopAtLevel=1",
                 "-cp",
                 absoluteClassPath(),
-                StreamAgent.class.getName());
+                StreamAgent.class.getName()));
+        argv.addAll(agentArgs);
         StringBuilder cmd = new StringBuilder();
         for (String a : argv) {
             cmd.append(cmd.length() > 0 ? " " : "").append('"').append(a).append('"');
         }
-        String json = cmd.toString().replace("\\", "\\\\").replace("\"", "\\\"");
         return d.substring(0, d.length() - 1) + (d.length() > 2 ? "," : "")
-                + "\"aiEnabled\":true,\"agentSupport\":true,\"agentCommand\":\"" + json + "\"}";
+                + "\"aiEnabled\":true,\"agentSupport\":true,\"agentCommand\":\"" + jsonText(cmd.toString()) + "\""
+                + more + "}";
+    }
+
+    /** {@code s} as the inside of a JSON string. */
+    static String jsonText(String s) {
+        return s.replace("\\", "\\\\").replace("\"", "\\\"");
     }
 
     /**
@@ -614,6 +633,407 @@ public final class PerfProbe {
             Thread.sleep(started ? 5 : 20);
         }
         throw new IllegalStateException("the agent's turn '" + prompt + "' did not end (started=" + started + ")");
+    }
+
+    /** Where {@link StreamAgent} writes when it heard what ({@link #adeStart}); made by {@link #adeStartSettings}. */
+    static Path adeTimes;
+
+    /**
+     * {@link #agentSettings()} for {@link #adeStart}: the stand-in agent writes its times into {@link #adeTimes}, and
+     * {@code -Dprobe.claude=PROGRAM} becomes the Claude Code CLI agent's program.
+     */
+    static String adeStartSettings() {
+        try {
+            adeTimes = work("ade-times");
+        } catch (Exception e) {
+            throw new IllegalStateException(e);
+        }
+        String claude = System.getProperty("probe.claude", "");
+        return agentSettings(
+                List.of("--times", adeTimes.toString()),
+                claude.isBlank() ? "" : ",\"claudeCliAgentCommand\":\"" + jsonText(claude) + "\"");
+    }
+
+    /**
+     * One ADE session's start, in ms from its New session command: the command's FX work, the chat shown, the agent's
+     * process started (tracked by Editora), its session ready (adopted), its first reply chunk in the transcript, and
+     * what the agent heard and answered when ({@link StreamAgent}'s keys: {@code jvm} (its JVM's start), {@code main},
+     * {@code initialize}, {@code initialize.answered}, {@code session/new}, {@code session/new.answered},
+     * {@code session/prompt}, {@code first_chunk}). NaN where not known.
+     */
+    record AdeRun(double fx, double shown, double process, double ready, double token, Map<String, Double> agent) {
+
+        double at(String what) {
+            return agent.getOrDefault(what, Double.NaN);
+        }
+
+        /**
+         * Editora's share of the time to the first token: all of it but the agent's own work, which is its boot (from
+         * its process start until it answered {@code initialize}, which Editora wrote as the process started), its
+         * answer to {@code session/new}, and its first chunk. NaN when not known.
+         */
+        double editora() {
+            double agentOwn = (at("initialize.answered") - process)
+                    + (at("session/new.answered") - at("session/new"))
+                    + (at("first_chunk") - at("session/prompt"));
+            return token - agentOwn;
+        }
+    }
+
+    /**
+     * The ADE's New session, timed to the agent's first streamed token (H3 of {@code docs/ade-harness-wants.md}). The
+     * project is a Git repository of {@link #src}'s files (some 2,800, 43 MB), trusted, so the session is offered
+     * Editora's tools as a user's is. A first session, cold (classes loading, the catalog's first write), is reported
+     * alone; then {@code sessions} sessions in a new worktree (New session's default in a Git project) and
+     * {@code sessions} in the project folder, alternating. Each prompt asks {@link StreamAgent} for three chunks.
+     *
+     * <p>Phases, from the New session command: the command's own FX work; the chat shown (in a worktree, once Git made
+     * it); the agent process started (as Editora tracks it); the agent heard {@code initialize},
+     * {@code session/new} and {@code session/prompt} (its clock, the same machine's); the session ready (its id
+     * adopted); the first reply chunk in the transcript.
+     *
+     * <p>{@code -Dprobe.realClaude=true} runs the real {@code claude} program instead, as the Claude Code CLI agent: it
+     * is paid, so never by default, and {@code ade-start 1} is enough (three short turns). Its process starts after
+     * {@code claude auth status}, which Editora runs first; what the agent heard when is not known.
+     * {@code -Dprobe.claude=PROGRAM} names the program.
+     */
+    static void adeStart(int sessions) throws Exception {
+        Object found;
+        try {
+            found = FxTestSupport.field(fx, "windowManager");
+        } catch (RuntimeException e) {
+            found = null; // a fixture older than its window manager
+        }
+        Object windows = found;
+        if (windows == null || !hasMethod(windows.getClass(), "openAde", Path.class)) {
+            out("[ade-start] this build has no ADE window: nothing to measure");
+            return;
+        }
+        int n = Math.max(1, Math.min(sessions, 6)); // the worktrees stay under a project's cap (15)
+        boolean cli = Boolean.getBoolean("probe.realClaude");
+        String key = cli ? "ade_start_cli." : "ade_start.";
+        Path project = adeProject();
+        Object trust = FxTestSupport.call(FxTestSupport.field(fx, "shared"), "getTrustStore", new Class<?>[] {});
+        FxTestSupport.call(trust, "trust", new Class<?>[] {Path.class}, project);
+        FxTestSupport.runOnFx(() -> FxTestSupport.call(windows, "openAde", new Class<?>[] {Path.class}, project));
+        Object adeSessions = until(
+                () -> FxTestSupport.callOnFx(() -> {
+                    Object ade = FxTestSupport.call(windows, "ade", new Class<?>[] {});
+                    if (ade == null || !(Boolean) FxTestSupport.call(ade, "isBuilt", new Class<?>[] {})) {
+                        return null;
+                    }
+                    Object c = FxTestSupport.call(ade, "content", new Class<?>[] {});
+                    return c != null
+                                    && c.getClass().getSimpleName().equals("AdeSessions")
+                                    && FxTestSupport.call(c, "catalog", new Class<?>[] {}) != null
+                            ? c
+                            : null;
+                }),
+                "the ADE window built and read its session list",
+                60_000);
+        Object registry = FxTestSupport.callOnFx(() -> FxTestSupport.call(
+                FxTestSupport.call(windows, "ade", new Class<?>[] {}), "registry", new Class<?>[] {}));
+        Class<?> defClass = Class.forName("com.editora.agent.AcpAgentRegistry$AgentDef");
+        String defName = cli ? "CLAUDE_CLI" : "CLAUDE";
+        Object def = java.util.Arrays.stream(defClass.getEnumConstants())
+                .filter(e -> ((Enum<?>) e).name().equals(defName))
+                .findFirst()
+                .orElseThrow();
+        out("[ade-start] agent %s, %d sessions in a worktree and %d in the folder after a cold one",
+                cli ? "the real claude program (paid)" : "StreamAgent (no model)", n, n);
+        settle(2000); // the window's own startup work
+        AdeRun cold = adeSession(adeSessions, registry, project, defClass, def, false, adePrompt(cli, 0));
+        adeReport("cold, folder", cold);
+        settle(1000);
+        List<AdeRun> folder = new ArrayList<>();
+        List<AdeRun> tree = new ArrayList<>();
+        Sampler s = new Sampler();
+        s.start();
+        for (int i = 1; i <= n; i++) {
+            AdeRun t = adeSession(adeSessions, registry, project, defClass, def, true, adePrompt(cli, 2 * i - 1));
+            adeReport("worktree " + i, t);
+            tree.add(t);
+            settle(1000);
+            AdeRun f = adeSession(adeSessions, registry, project, defClass, def, false, adePrompt(cli, 2 * i));
+            adeReport("folder " + i, f);
+            folder.add(f);
+            settle(1000);
+        }
+        s.stop();
+        double fxPerSession = s.busyMs() / (2 * n);
+        out("[ade-start] FX busy %.1f ms a session (the start, its turn, and a second after), longest stall %.1f ms",
+                fxPerSession, s.longestMs());
+        metric(key + "cold_first_token_ms", cold.token());
+        metric(key + "fx_start_ms", median(folder.stream().map(AdeRun::fx).toList()));
+        metric(key + "process_ms", median(folder.stream().map(AdeRun::process).toList()));
+        metric(key + "ready_ms", median(folder.stream().map(AdeRun::ready).toList()));
+        metric(key + "first_token_ms", median(folder.stream().map(AdeRun::token).toList()));
+        if (!cli) {
+            metric(key + "editora_ms", median(folder.stream().map(AdeRun::editora).toList()));
+        }
+        metric(key + "worktree_shown_ms", median(tree.stream().map(AdeRun::shown).toList()));
+        metric(key + "worktree_first_token_ms", median(tree.stream().map(AdeRun::token).toList()));
+        metric(key + "fx_ms_per_session", fxPerSession);
+        s.report("[ade-start]", 2 * n);
+        deleteTree(project.getParent()); // the project and its worktrees: some 200 MB a run
+    }
+
+    /** Deletes {@code dir} and everything in it, as far as it can. */
+    static void deleteTree(Path dir) {
+        try (var st = Files.walk(dir)) {
+            st.sorted(java.util.Comparator.reverseOrder()).forEach(p -> p.toFile().delete());
+        } catch (Exception e) {
+            out("could not delete %s: %s", dir, e);
+        }
+    }
+
+    static String adePrompt(boolean cli, int i) {
+        return cli ? "Reply with the single word: ok" : "Probe session " + i + " 3";
+    }
+
+    static void adeReport(String label, AdeRun r) {
+        out("[ade-start] %s: command %.1f ms on FX, shown %.1f, process %.1f, agent JVM %.1f main %.1f,"
+                        + " initialize heard %.1f answered %.1f, session/new heard %.1f answered %.1f, ready %.1f,"
+                        + " prompt heard %.1f, first chunk sent %.1f, first token %.1f ms; Editora's share %.1f ms",
+                label, r.fx(), r.shown(), r.process(), r.at("jvm"), r.at("main"), r.at("initialize"),
+                r.at("initialize.answered"),
+                r.at("session/new"), r.at("session/new.answered"), r.ready(), r.at("session/prompt"),
+                r.at("first_chunk"), r.token(), r.editora());
+    }
+
+    /** Starts one ADE session as New session's Start does, and times it to its first token and the end of its turn. */
+    static AdeRun adeSession(
+            Object sessions,
+            Object registry,
+            Path project,
+            Class<?> defClass,
+            Object def,
+            boolean worktree,
+            String prompt)
+            throws Exception {
+        Class<?> requestClass = Class.forName("com.editora.ui.AdeNewSessionDialog$Request");
+        java.lang.reflect.Constructor<?> make =
+                requestClass.getDeclaredConstructor(Path.class, defClass, String.class, boolean.class, String.class);
+        make.setAccessible(true);
+        Object request = make.newInstance(project, def, prompt, worktree, "");
+        java.lang.reflect.Field ask = sessions.getClass().getDeclaredField("askNewSession");
+        ask.setAccessible(true);
+        ask.set(sessions, (java.util.function.Function<Object, java.util.Optional<Object>>)
+                folders -> java.util.Optional.of(request));
+        Class<?> viewClass = Class.forName("com.editora.session.TranscriptView");
+        Object before = FxTestSupport.callOnFx(() -> FxTestSupport.call(sessions, "shownId", new Class<?>[] {}));
+        java.util.concurrent.atomic.AtomicLong token = new java.util.concurrent.atomic.AtomicLong();
+        java.util.concurrent.atomic.AtomicBoolean attached = new java.util.concurrent.atomic.AtomicBoolean();
+        java.util.concurrent.atomic.AtomicBoolean early = new java.util.concurrent.atomic.AtomicBoolean();
+        Object view = java.lang.reflect.Proxy.newProxyInstance(
+                viewClass.getClassLoader(), new Class<?>[] {viewClass}, (self, m, a) -> switch (m.getName()) {
+                    case "apply" -> {
+                        if (a[0].getClass().getSimpleName().equals("AgentText")) {
+                            if (attached.get()) {
+                                token.compareAndSet(0, System.nanoTime());
+                            } else {
+                                early.set(true);
+                            }
+                        }
+                        yield null;
+                    }
+                    case "equals" -> self == a[0];
+                    case "hashCode" -> System.identityHashCode(self);
+                    default -> "probe-first-token-view";
+                });
+        // The agent's process, as Editora tracks it once started (ProcessRegistry): looked for every 0.25 ms.
+        java.util.Set<Process> running = new java.util.HashSet<>(agentProcesses());
+        java.util.concurrent.atomic.AtomicLong spawned = new java.util.concurrent.atomic.AtomicLong();
+        Thread watch = new Thread(
+                () -> {
+                    try {
+                        while (spawned.get() == 0 && !Thread.currentThread().isInterrupted()) {
+                            for (Process p : agentProcesses()) {
+                                if (!running.contains(p)) {
+                                    spawned.compareAndSet(0, System.nanoTime());
+                                }
+                            }
+                            java.util.concurrent.locks.LockSupport.parkNanos(250_000);
+                        }
+                    } catch (Exception e) {
+                        out("[ade-start] the process watch failed: %s", e);
+                    }
+                },
+                "probe-ade-process");
+        watch.setDaemon(true);
+        long deadline = System.currentTimeMillis() + 180_000;
+        watch.start();
+        long t0 = System.nanoTime();
+        java.time.Instant w0 = java.time.Instant.now();
+        FxTestSupport.runOnFx(
+                () -> FxTestSupport.call(registry, "run", new Class<?>[] {String.class}, "agent.newSession"));
+        double fxMs = (System.nanoTime() - t0) / 1e6;
+        // The chat shows at once in the project folder, and once Git made it in a worktree.
+        Object[] transcript = new Object[1];
+        Object session = null;
+        while (session == null) {
+            session = FxTestSupport.callOnFx(() -> {
+                Object id = FxTestSupport.call(sessions, "shownId", new Class<?>[] {});
+                if (id == null || id.equals(before)) {
+                    return null;
+                }
+                Object chat = FxTestSupport.call(sessions, "chat", new Class<?>[] {String.class}, id);
+                Object own = chat == null ? null : FxTestSupport.field(chat, "session");
+                if (own == null) {
+                    return null;
+                }
+                transcript[0] = FxTestSupport.call(own, "transcript", new Class<?>[] {});
+                FxTestSupport.call(transcript[0], "attach", new Class<?>[] {viewClass}, view);
+                attached.set(true);
+                return own;
+            });
+            if (session == null) {
+                ensureBefore(deadline, "the new chat to show (" + (worktree ? "in a worktree" : "in the folder") + ")");
+                java.util.concurrent.locks.LockSupport.parkNanos(2_000_000);
+            }
+        }
+        double shown = (System.nanoTime() - t0) / 1e6;
+        if (early.get()) {
+            throw new IllegalStateException(
+                    "the reply had started before the chat showed: the first token is not timed");
+        }
+        java.lang.reflect.Field sessionId = session.getClass().getDeclaredField("sessionId");
+        sessionId.setAccessible(true);
+        while (sessionId.get(session) == null) {
+            ensureBefore(deadline, "the agent session to start (see the agent's stderr)");
+            java.util.concurrent.locks.LockSupport.parkNanos(250_000);
+        }
+        double ready = (System.nanoTime() - t0) / 1e6;
+        while (token.get() == 0) {
+            ensureBefore(deadline, "the agent's first reply chunk");
+            java.util.concurrent.locks.LockSupport.parkNanos(250_000);
+        }
+        double first = (token.get() - t0) / 1e6;
+        watch.interrupt();
+        double process = spawned.get() == 0 ? Double.NaN : (spawned.get() - t0) / 1e6;
+        while (FxTestSupport.callOnFx(() -> (Boolean) FxTestSupport.call(transcript[0], "busy", new Class<?>[] {}))) {
+            ensureBefore(deadline, "the turn to end");
+            Thread.sleep(10);
+        }
+        FxTestSupport.runOnFx(() -> FxTestSupport.call(transcript[0], "detach", new Class<?>[] {viewClass}, view));
+        Map<String, Double> heard = agentHeard(String.valueOf(sessionId.get(session)), w0);
+        return new AdeRun(fxMs, shown, process, ready, first, heard);
+    }
+
+    /**
+     * When {@link StreamAgent} session {@code agentSessionId} heard what, in ms from {@code w0}: empty for another
+     * agent.
+     */
+    static Map<String, Double> agentHeard(String agentSessionId, java.time.Instant w0) throws Exception {
+        Map<String, Double> heard = new HashMap<>();
+        if (adeTimes == null || !agentSessionId.startsWith("probe-")) {
+            return heard;
+        }
+        Path file = adeTimes.resolve(agentSessionId + ".txt");
+        long end = System.currentTimeMillis() + 5_000;
+        while (!Files.exists(file) && System.currentTimeMillis() < end) {
+            Thread.sleep(10);
+        }
+        long w0Us = w0.getEpochSecond() * 1_000_000 + w0.getNano() / 1000;
+        for (String line : Files.readAllLines(file)) {
+            String[] kv = line.split(" ");
+            heard.put(kv[0], (Long.parseLong(kv[1]) - w0Us) / 1000.0);
+        }
+        return heard;
+    }
+
+    static java.lang.reflect.Method tracked;
+    static java.lang.reflect.Method trackedProcess;
+    static java.lang.reflect.Method trackedLabel;
+    static java.lang.reflect.Method labelKind;
+
+    /** The agents' programs Editora runs now ({@code ProcessRegistry.tracked()}, labelled {@code AGENT}). */
+    static List<Process> agentProcesses() throws Exception {
+        if (tracked == null) {
+            Class<?> t = Class.forName("com.editora.process.ProcessRegistry$Tracked");
+            trackedProcess = t.getMethod("process");
+            trackedLabel = t.getMethod("label");
+            labelKind = Class.forName("com.editora.process.ProcessLabel").getMethod("kind");
+            tracked = Class.forName("com.editora.process.ProcessRegistry").getMethod("tracked");
+        }
+        List<Process> out = new ArrayList<>();
+        for (Object t : (List<?>) tracked.invoke(null)) {
+            if (String.valueOf(labelKind.invoke(trackedLabel.invoke(t))).equals("AGENT")) {
+                out.add((Process) trackedProcess.invoke(t));
+            }
+        }
+        return out;
+    }
+
+    /** A Git repository of {@link #src}'s files, committed: the project the ADE sessions start in. */
+    static Path adeProject() throws Exception {
+        long t0 = System.nanoTime();
+        Path project = work("ade").resolve("project");
+        Path into = project.resolve("src");
+        long files = 0;
+        try (var st = Files.walk(src)) {
+            for (Path p : (Iterable<Path>) st::iterator) {
+                Path dst = into.resolve(src.relativize(p).toString());
+                if (Files.isDirectory(p)) {
+                    Files.createDirectories(dst);
+                } else {
+                    Files.copy(p, dst);
+                    files++;
+                }
+            }
+        }
+        git(project, "init", "-q");
+        git(project, "add", "-A");
+        git(project, "-c", "user.name=Editora probe", "-c", "user.email=probe@localhost", "-c", "commit.gpgsign=false",
+                "-c", "core.hooksPath=.no-hooks", "commit", "-q", "-m", "The probe's project");
+        out("[ade-start] project: %d files committed in %s (%d ms)", files, project,
+                (System.nanoTime() - t0) / 1_000_000);
+        return project;
+    }
+
+    static void git(Path dir, String... args) throws Exception {
+        List<String> cmd = new ArrayList<>(List.of("git"));
+        cmd.addAll(List.of(args));
+        Process p = new ProcessBuilder(cmd)
+                .directory(dir.toFile())
+                .redirectErrorStream(true)
+                .redirectOutput(ProcessBuilder.Redirect.DISCARD)
+                .start();
+        if (p.waitFor() != 0) {
+            throw new IllegalStateException("git " + String.join(" ", args) + " failed in " + dir);
+        }
+    }
+
+    /** Whether {@code c} or a superclass declares {@code name(params)}. */
+    static boolean hasMethod(Class<?> c, String name, Class<?>... params) {
+        for (Class<?> k = c; k != null; k = k.getSuperclass()) {
+            try {
+                k.getDeclaredMethod(name, params);
+                return true;
+            } catch (NoSuchMethodException e) {
+                // the superclass
+            }
+        }
+        return false;
+    }
+
+    /** Polls {@code value} every 20 ms until it is not null; fails after {@code timeoutMs}. */
+    static <T> T until(java.util.concurrent.Callable<T> value, String what, long timeoutMs) throws Exception {
+        long end = System.currentTimeMillis() + timeoutMs;
+        while (true) {
+            T v = value.call();
+            if (v != null) {
+                return v;
+            }
+            ensureBefore(end, what);
+            Thread.sleep(20);
+        }
+    }
+
+    static void ensureBefore(long deadline, String what) {
+        if (System.currentTimeMillis() > deadline) {
+            throw new IllegalStateException("timed out waiting for " + what);
+        }
     }
 
     /** The live heap of a window that has just started, with nothing open: what the IDE holds at rest. */
@@ -1358,8 +1778,14 @@ public final class PerfProbe {
     }
 
     /**
-     * A stand-in ACP agent for {@link #agent}: newline-delimited JSON-RPC on stdin/stdout, no model. A prompt
-     * {@code stream N} (or {@code warm N}) answers with N message chunks, one every 5 ms, then ends the turn.
+     * A stand-in ACP agent for {@link #agent} and {@link #adeStart}: newline-delimited JSON-RPC on stdin/stdout, no
+     * model. A prompt ending in a number N ({@code stream N}, {@code warm N}) answers with N message chunks, one every
+     * 5 ms (10 when it ends in none), then ends the turn.
+     *
+     * <p>{@code --times DIR}: its session is {@code probe-<pid>}, and as its first turn ends it writes
+     * {@code DIR/probe-<pid>.txt}, one {@code <what> <epoch µs>} line each for its JVM's start, its {@code main}, the
+     * first {@code initialize}, {@code session/new} and {@code session/prompt} it read, its answers to the first two
+     * ({@code <method>.answered}), and its first chunk written.
      */
     public static final class StreamAgent {
         private static final com.fasterxml.jackson.databind.ObjectMapper M =
@@ -1370,11 +1796,17 @@ public final class PerfProbe {
         };
 
         public static void main(String[] args) throws Exception {
+            long mainUs = nowUs();
+            Path times = args.length >= 2 && args[0].equals("--times") ? Path.of(args[1]) : null;
+            String sessionId = times == null ? "probe-session" : "probe-" + ProcessHandle.current().pid();
+            Map<String, Long> heard = new java.util.LinkedHashMap<>();
+            heard.put("main", mainUs);
             java.io.PrintStream out = new java.io.PrintStream(
                     new java.io.FileOutputStream(java.io.FileDescriptor.out), true, StandardCharsets.UTF_8);
             var in = new java.io.BufferedReader(new java.io.InputStreamReader(System.in, StandardCharsets.UTF_8));
             String line;
             while ((line = in.readLine()) != null) {
+                long readUs = nowUs();
                 if (line.isBlank()) {
                     continue;
                 }
@@ -1384,13 +1816,20 @@ public final class PerfProbe {
                 }
                 var id = msg.get("id");
                 var result = M.createObjectNode();
-                switch (msg.get("method").asText()) {
+                String method = msg.get("method").asText();
+                heard.putIfAbsent(method, readUs);
+                switch (method) {
                     case "initialize" -> result.put("protocolVersion", 1);
-                    case "session/new" -> result.put("sessionId", "probe-session");
+                    case "session/new" -> result.put("sessionId", sessionId);
                     case "session/prompt" -> {
                         String text = msg.path("params").path("prompt").path(0).path("text").asText();
                         String[] w = text.strip().split("\\s+");
-                        int n = w.length > 1 ? Integer.parseInt(w[w.length - 1]) : 10;
+                        int n = 10;
+                        try {
+                            n = w.length > 1 ? Integer.parseInt(w[w.length - 1]) : 10;
+                        } catch (NumberFormatException e) {
+                            // a prompt with more after its number: the default
+                        }
                         for (int i = 0; i < n; i++) {
                             StringBuilder chunk = new StringBuilder();
                             for (int k = 0; k < 6; k++) {
@@ -1407,9 +1846,18 @@ public final class PerfProbe {
                                     .put("type", "text")
                                     .put("text", chunk.toString());
                             out.println(u);
+                            heard.putIfAbsent("first_chunk", nowUs());
                             java.util.concurrent.locks.LockSupport.parkNanos(5_000_000);
                         }
                         result.put("stopReason", "end_turn");
+                        Path file = times == null ? null : times.resolve(sessionId + ".txt");
+                        if (file != null && !Files.exists(file)) {
+                            StringBuilder sb = new StringBuilder("jvm ")
+                                    .append(ManagementFactory.getRuntimeMXBean().getStartTime() * 1000)
+                                    .append('\n');
+                            heard.forEach((k, v) -> sb.append(k).append(' ').append(v).append('\n'));
+                            Files.writeString(file, sb);
+                        }
                     }
                     default -> {}
                 }
@@ -1417,7 +1865,14 @@ public final class PerfProbe {
                 reply.set("id", id);
                 reply.set("result", result);
                 out.println(reply);
+                heard.putIfAbsent(method + ".answered", nowUs());
             }
+        }
+
+        /** Now, in µs since the epoch: comparable with the probe's clock, on the same machine. */
+        private static long nowUs() {
+            java.time.Instant now = java.time.Instant.now();
+            return now.getEpochSecond() * 1_000_000 + now.getNano() / 1000;
         }
     }
 }

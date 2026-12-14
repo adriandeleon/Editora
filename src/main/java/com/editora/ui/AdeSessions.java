@@ -378,6 +378,8 @@ final class AdeSessions implements AdeWindow.Content, AdeChatOwner.Events {
         this.firstRun =
                 new AdeFirstRun(shared::getSettings, windows::turnOnAiFromAde, () -> windows.turnOnMcpFromAde(window));
         this.firstRun.setOpenUrl(windows::openUrlFromAde); // the install hint's guide link (ADE UI/UX review, C30)
+        // The setup line's Open Doctor: Doctor in an IDE window on the folder (T7 of docs/ade-ide-tools.md).
+        this.firstRun.setDoctor(folder -> windows.inIdeOn(folder, MainController::showDoctor), shared.getConfigDir());
         this.switches = new AdeSwitches(windows, () -> window, () -> overlay, text -> echo.say(text));
         this.list = new AdeSessionList(listActions(), keymap.displayChord(NEW_SESSION));
         list.chordOf = keymap::displayChord; // the row actions' tooltips say their chords (P6)
@@ -3941,6 +3943,11 @@ final class AdeSessions implements AdeWindow.Content, AdeChatOwner.Events {
     @Override
     public com.editora.mcp.McpChats.@Nullable Sessions sessionTools(String chatId) {
         return sessionTools.forChat(chatId);
+    }
+
+    @Override
+    public @Nullable String worktreeFolder(String chatId) {
+        return record(chatId).map(SessionRecord::worktreeFolder).orElse(null);
     }
 
     /** Chat {@code chatId}'s extra folders, as its record keeps them (G16). */
