@@ -27,7 +27,8 @@ import static com.editora.i18n.Messages.tr;
  * <p>It also lists the shown session's folder (its worktree, else its project; T5 of docs/ade-ide-tools.md, D7): its
  * <b>files</b> whose names match ({@link AdeJumpFolder#files}, the Files pane filter's walk) and, from
  * {@link PaletteJump#MIN_TEXT} characters on, the lines <b>in the code</b> that hold the words, found by a
- * {@link SearchService} of its own. Each runs off the FX thread once a query is typed and stops at the next character.
+ * {@link SearchService} of its own with Find in Files' backend (ripgrep when Settings → Search says to use it and it launches,
+ * else the Java walker). Each runs off the FX thread once a query is typed and stops at the next character.
  * Choosing one shows the file in the Files pane's viewer, at the line with the words marked; Alt+Enter adds it to the
  * composer as an {@code @} mention. FX thread, but for the searches it hands out.
  */
@@ -73,6 +74,12 @@ final class AdeJump implements PaletteJump.Source {
 
         /** Adds {@code mention} to the shown session's composer, as the {@code @} list does. */
         void mention(AgentMention mention);
+
+        /**
+         * The ripgrep command Find in Files uses ({@code Ripgrep.command} of Settings → Search's "ripgrep command") while
+         * "Use ripgrep when available" is on; empty while it is off, and the code is searched by the Java walker.
+         */
+        List<String> ripgrep();
     }
 
     private final Host host;
@@ -89,6 +96,9 @@ final class AdeJump implements PaletteJump.Source {
     private long lastSent;
 
     private long codeSearches;
+
+    /** Whether each ripgrep command asked for launches, found once per command off the FX thread, as the IDE's probe. */
+    private final Map<List<String>, Boolean> ripgrepFound = new java.util.concurrent.ConcurrentHashMap<>();
 
     AdeJump(Host host) {
         this.host = host;
@@ -214,7 +224,7 @@ final class AdeJump implements PaletteJump.Source {
         SearchService made = service;
         SearchService.Channel line = channel;
         if (made == null || line == null) {
-            made = new SearchService(); // the Java walker, gitignore applied: as the windowless find_in_files
+            made = new SearchService(); // its backend is set per search, from the setting as it is then
             line = made.newChannel();
             service = made;
             channel = line;
@@ -222,12 +232,25 @@ final class AdeJump implements PaletteJump.Source {
         SearchService searching = made;
         SearchService.Channel on = line;
         long mine = ++codeSearches;
+        List<String> rg = List.copyOf(host.ripgrep()); // the setting as it is now, read on the FX thread
         return emit -> {
+            // The Find in Files backend: ripgrep when it is on and launches, else the walker (gitignore applied).
+            boolean useRg =
+                    useRipgrep(rg, cmd -> ripgrepFound.computeIfAbsent(cmd, com.editora.search.Ripgrep::detect));
+            searching.setBackend(useRg, rg, true, !rg.isEmpty());
             SearchService.Outcome outcome = searchCode(searching, on, mine, folder, query);
             if (!Thread.currentThread().isInterrupted()) {
                 emit.accept(codeRows(AdeJumpFolder.lines(folder, outcome)));
             }
         };
+    }
+
+    /**
+     * Whether the code is searched with ripgrep: the setting is on ({@code command} not empty) and {@code launches}
+     * says the command starts. Pure but for {@code launches}.
+     */
+    static boolean useRipgrep(List<String> command, java.util.function.Predicate<List<String>> launches) {
+        return !command.isEmpty() && launches.test(command);
     }
 
     /**

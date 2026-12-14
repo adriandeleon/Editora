@@ -1052,6 +1052,12 @@ final class AdeSessions implements AdeWindow.Content, AdeChatOwner.Events {
                 sides.focused.composer.addMention(mention);
                 sides.focused.composer.focusInput();
             }
+
+            @Override
+            public List<String> ripgrep() {
+                Settings s = shared.getSettings();
+                return s.isRipgrepSearch() ? com.editora.search.Ripgrep.command(s.getRipgrepCommand()) : List.of();
+            }
         };
     }
 

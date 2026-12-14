@@ -361,6 +361,39 @@ class AdeJumpFilesFxTest {
     }
 
     @Test
+    @org.junit.jupiter.api.condition.DisabledOnOs(org.junit.jupiter.api.condition.OS.WINDOWS) // a shell-script "rg"
+    void theCodeIsSearchedWithRipgrepWhenFindInFilesUsesIt() throws Exception {
+        openAde();
+        // A stand-in for rg: it notes how it was run, then fails as a rejected pattern does, so the search falls back
+        // to the walker and still lists the lines. What it noted says whether ripgrep was asked.
+        Path marker = dir.resolve("rg-runs.txt");
+        Path fake = dir.resolve("fake-rg.sh");
+        Files.writeString(fake, "#!/bin/sh\nprintf '%s\\n' \"$*\" >> '" + marker + "'\nexit 2\n");
+        assertTrue(fake.toFile().setExecutable(true));
+
+        FxTestSupport.runOnFx(() -> {
+            fx.shared.getSettings().setRipgrepCommand(fake.toString());
+            fx.shared.getSettings().setRipgrepSearch(false);
+        });
+        openJump();
+        assertEquals(2, of(typed("walrus"), PaletteJump.Kind.CODE).size());
+        assertFalse(Files.exists(marker), "the setting off: ripgrep is not even looked for");
+
+        FxTestSupport.runOnFx(() -> fx.shared.getSettings().setRipgrepSearch(true));
+        List<Command> rows = typed("oysters");
+        String runs = Files.readString(marker);
+        assertTrue(runs.contains("--version"), "looked for, as the IDE's probe does: " + runs);
+        assertTrue(runs.contains("oysters"), "and asked to search: " + runs);
+        assertEquals(1, of(rows, PaletteJump.Kind.CODE).size(), "the walker answered after it failed: " + rows);
+
+        typed("walrus");
+        long probes = Files.readAllLines(marker).stream()
+                .filter(l -> l.contains("--version"))
+                .count();
+        assertEquals(1, probes, "looked for once per command");
+    }
+
+    @Test
     void aCancelledSearchOfTheCodeNeverAnswers() throws Exception {
         openAde();
         SearchService service = new SearchService();

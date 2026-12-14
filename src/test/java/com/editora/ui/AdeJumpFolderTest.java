@@ -139,6 +139,18 @@ class AdeJumpFolderTest {
         assertFalse(sent.get(1).uri().contains("#L"));
     }
 
+    @Test
+    void theCodeIsSearchedWithRipgrepOnlyWhenTheSettingIsOnAndItLaunches() {
+        List<String> rg = List.of("rg");
+        assertTrue(AdeJump.useRipgrep(rg, cmd -> true));
+        assertFalse(AdeJump.useRipgrep(rg, cmd -> false), "not found: the walker, as Find in Files");
+        assertFalse(
+                AdeJump.useRipgrep(List.of(), cmd -> {
+                    throw new AssertionError("the setting off: nothing is launched to find out");
+                }),
+                "the setting off");
+    }
+
     private void write(String rel, String text) throws Exception {
         Path p = dir.resolve(rel);
         Files.createDirectories(p.getParent());

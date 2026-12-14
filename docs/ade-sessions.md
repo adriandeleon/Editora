@@ -797,8 +797,10 @@ so its palette is unchanged, and `palette.show` still opens the palette on the c
     folders alone would fill the cap with noise); the 50 best by the IDE's Go to File score (`FuzzyMatch.scoreOfPath`)
     are listed, the name with the matched letters marked and its folder muted after it.
   - **In the code** (tag "Code", threads `jump-code`), from three characters: the folder's files searched for the
-    words, case ignored, by a `SearchService` the jump makes the first time and ends with the window (the Java walker,
-    gitignore applied, as the windowless `find_in_files`), on a channel of its own: the next query supersedes the
+    words, case ignored, by a `SearchService` the jump makes the first time and ends with the window, on Find in
+    Files' backend: ripgrep while Settings → Search's "Use ripgrep when available" is on and its command launches
+    (`Ripgrep.detect`, once per command, off the FX thread; `AdeJump.useRipgrep`), else the Java walker; gitignore
+    applied either way. It runs on a channel of its own: the next query supersedes the
     last search there, and a query cut below three characters or the card closed cancels it
     (`SearchService.cancel`). At most 3 lines per file and 60 in all; a row reads "Shelf.java:42" and the line, its
     indent dropped and the words marked. `searchDetached` was not used: nothing can cancel a detached search.
@@ -1324,7 +1326,9 @@ row of the list's right-click menu is tagged with the command that does the same
   Files and In the code sections between the ranked rows and the transcripts, the ignored folder left out; nothing
   walked before a query nor searched before three characters; the next character interrupts the walk and the search
   for the last query; a line chosen opens the Files pane on its file at the line with the words selected, a file at
-  its top; Alt+Enter mentions the line or the file; a cancelled `SearchService` search never answers.
+  its top; Alt+Enter mentions the line or the file; a cancelled `SearchService` search never answers; with "Use
+  ripgrep" on, a stand-in `rg` is probed once and asked to search (and the walker answers when it fails), with it off
+  it is never run.
   `AdeJumpFolderTest` (the name/path match, the order, the walk's pruning and interrupt, a line's snippet and mark, the
   caps, the `#L` link a mentioned line sends) and `PaletteJumpTest` (which queries search the folder).
 - Jump To… (P10): `AdeJumpFxTest`, in a real ADE window with three sessions and their logs: Ctrl+K opens and closes

@@ -12,8 +12,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Files and code in the ADE's Jump To….** `Ctrl+K` in the ADE window now also lists the files of the shown session's
   folder (its worktree, else its project) whose names match, with gitignored folders left out, and, from three
   letters on, the lines of its code that hold the words. Enter shows the file in the Files pane, at the line with the
-  words selected; Alt+Enter adds the file or line to the prompt as an `@` mention. Both searches run off the UI thread
-  and stop at the next keystroke; nothing is searched until Jump To… is open and something is typed.
+  words selected; Alt+Enter adds the file or line to the prompt as an `@` mention. The code is searched with ripgrep
+  when Find in Files uses it. Both searches run off the UI thread and stop at the next keystroke; nothing is searched
+  until Jump To… is open and something is typed.
 - **A row under each chat message.** As in Claude Code Desktop, pointing at a prompt or a reply in the AI Agent panel
   or the ADE shows a row under it: when it was sent (the full date on the time's tooltip), **Copy**, and **Edit in the
   prompt box** on a prompt or **Open in a new tab** on a reply. In the ADE the prompt's **↶ Rewind to here** moved onto
