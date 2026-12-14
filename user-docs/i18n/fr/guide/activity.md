@@ -1,7 +1,7 @@
 ---
 title: Activité
 description: "L’onglet Activité : ce qu’Editora exécute et ce que cela coûte (sa propre mémoire et son CPU, les programmes qu’il a lancés, le travail en arrière-plan et le temps des extensions), et comment les arrêter, les redémarrer ou les annuler."
-source: e6c8bd93edcc
+source: 79ada2ba0400
 ---
 
 **`View: Activity`** (**Affichage : Activité**, dans le menu Outils à côté de
@@ -19,24 +19,36 @@ L’onglet se met à jour toutes les 2 secondes tant que c’est l’onglet affi
 Quand il est fermé, caché derrière un autre onglet, ou que sa fenêtre est
 réduite, il ne mesure rien.
 
-![L’onglet Activité : Heap 120 Mo sur 2,00 Go, Mémoire, CPU, ramasse-miettes, threads, tampons et retard du thread de l’interface en haut ; les boutons Arrêter, Redémarrer, Annuler la tâche et Copier le rapport ; la liste montre les programmes lancés par Editora, avec Editora lui-même et le bash d’un terminal, déplié jusqu’au sleep 600 qu’il exécute, chacun avec PID, CPU, mémoire et temps ; la fenêtre d’outils Terminal en dessous exécute sleep 600](/screenshots/docs/activity.png "Activité avec un terminal ouvert : bash compte le sleep qu’il a lancé, et se déplie pour le montrer.")
+![L’onglet Activité : des cartes pour CPU, Mémoire, Heap, retard du thread de l’interface, ramasse-miettes, threads et tampons en haut, les trois premières au-dessus d’une courbe de leurs deux dernières minutes ; les boutons Arrêter, Redémarrer, Annuler la tâche et Copier le rapport ; la liste montre les programmes lancés par Editora, avec Editora lui-même et le bash d’un terminal, déplié jusqu’au sleep 600 qu’il exécute, chacun avec son icône, PID, CPU, mémoire et temps, avec une barre sous CPU et Mémoire ; la fenêtre d’outils Terminal en dessous exécute sleep 600](/screenshots/docs/activity.png "Activité avec un terminal ouvert : bash compte le sleep qu’il a lancé, et se déplie pour le montrer.")
 
 ## Les chiffres du haut
 
-- **Heap** : la mémoire qu’utilise le code Java d’Editora, sur le maximum
-  autorisé.
-- **Mémoire** : toute la mémoire que détient le processus Editora (le heap,
-  plus le runtime Java, le pipeline graphique et les bibliothèques natives).
+Chaque chiffre est une carte. **CPU**, **Mémoire** et **Retard du thread de
+l’interface** tracent leurs deux dernières minutes à côté du nombre, si bien
+qu’une hausse ou un pic se voit d’un coup d’œil ; **Heap** montre une barre de
+son taux de remplissage.
+
 - **CPU** : l’activité d’Editora, en pourcentage d’un cœur (200 % équivaut à
   deux cœurs).
-- **Ramasse-miettes, dernière minute** : le temps passé à libérer de la
-  mémoire. Des secondes ici signifient en général que le heap est presque plein.
+- **Mémoire** : toute la mémoire que détient le processus Editora (le heap,
+  plus le runtime Java, le pipeline graphique et les bibliothèques natives).
+- **Heap** : la mémoire qu’utilise le code Java d’Editora, sur le maximum
+  autorisé.
+- **Retard du thread de l’interface** : le retard avec lequel l’interface
+  répond, avec en dessous le pire retard des 10 dernières secondes. Quelques
+  millisecondes, c’est normal ; un retard perceptible apparaît ici en
+  centaines. **Copier le rapport** donne aussi le plus long depuis l’ouverture
+  de l’onglet.
+- **Ramasse-miettes** : le temps passé à libérer de la mémoire pendant la
+  dernière minute. Des secondes ici signifient en général que le heap est
+  presque plein.
 - **Threads** et **Tampons** : le nombre de threads, et la mémoire hors du heap
   (l’index de recherche est lu depuis le disque de cette façon).
-- **Retard du thread de l’interface** : le retard avec lequel l’interface
-  répond. Quelques millisecondes, c’est normal ; un retard perceptible
-  apparaît ici en centaines, et **plus long** conserve le pire depuis
-  l’ouverture de l’onglet.
+
+Une carte passe à l’orange quand son chiffre mérite un coup d’œil et au rouge
+quand il pose problème : un retard du thread de l’interface de 100 ms (rouge à
+une demi-seconde) dans les 10 dernières secondes, un heap plein à 85 % (rouge à
+95 %), ou une seconde de ramasse-miettes dans la dernière minute (rouge à cinq).
 
 ## La liste
 
@@ -44,7 +56,9 @@ réduite, il ne mesure rien.
 qu’il exécute : serveurs de langage, adaptateurs de débogage, shells du
 terminal, configurations d’exécution, builds, agents et surveillances de
 fichiers. Chaque ligne indique le type de programme et son dossier de projet,
-avec le CPU, la mémoire et la durée d’exécution. Une ligne compte les programmes
+avec le CPU, la mémoire et la durée d’exécution. Une icône indique le type de
+programme de chaque ligne, et une barre sous CPU et Mémoire montre quelles
+lignes coûtent le plus. Une ligne compte les programmes
 qu’il a lancés à son tour (jdtls, par exemple, est un script qui lance Java) ;
 dépliez-la pour les voir.
 
