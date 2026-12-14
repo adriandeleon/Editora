@@ -388,6 +388,10 @@ public final class PermissionScopes {
      * files in this project", "this exact command", "this same request". Pure.
      */
     public static String describe(String key) {
+        AgentOutward.Kind outward = AgentOutward.Kind.ofRule(key);
+        if (outward != null) {
+            return tr("agent.outward.rule", AgentOutward.label(outward));
+        }
         if (key.startsWith("shell:")) {
             return tr("agent.scope.rule.prefix", key.substring("shell:".length()));
         }

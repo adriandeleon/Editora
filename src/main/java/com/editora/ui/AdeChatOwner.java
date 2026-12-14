@@ -122,6 +122,22 @@ final class AdeChatOwner implements AdeChatPlace.Owner {
         shared.saveSettings();
     }
 
+    /**
+     * Chat {@code chatId}'s own branch for the outward gate (H5): its worktree's branch, as the catalog records it;
+     * null for a chat in the project folder, or while the catalog is not open. FX thread; reads no disk.
+     */
+    @Override
+    public @Nullable String ownBranch(String chatId) {
+        com.editora.session.SessionCatalog catalog =
+                com.editora.session.SessionCatalogs.of(shared).ifOpen();
+        if (catalog == null) {
+            return null;
+        }
+        com.editora.session.SessionRecord r = catalog.find(chatId).orElse(null);
+        String branch = r == null || r.worktreeFolder() == null ? null : r.branch();
+        return branch == null || branch.isBlank() ? null : branch;
+    }
+
     @Override
     public AdeChatPlace.FolderBridge folderBridge(Path folder, String holder) {
         // A lease: nothing is built until a tool asks, and the folder's services outlive the chat for a while.
@@ -494,6 +510,18 @@ final class AdeChatOwner implements AdeChatPlace.Owner {
             }
         }
         return out;
+    }
+
+    /**
+     * What commit {@code hash} of the repository at {@code folder} changed, through the folder's own {@code GitService}
+     * under a lease held for the read: review mode's One commit scope (T10 of docs/ade-ide-tools.md).
+     */
+    void commitChanges(Path folder, String hash, java.util.function.Consumer<com.editora.git.GitChanges.Result> done) {
+        ProjectServicesRegistry.Lease lease = windows.projectServices().acquire(folder, "ade:diff");
+        lease.services().git().commitChanges(folder, hash, result -> {
+            lease.close();
+            done.accept(result);
+        });
     }
 
     /** The changes in {@code folder} since it left {@code base}, with the folder's own Git, off the FX thread. */

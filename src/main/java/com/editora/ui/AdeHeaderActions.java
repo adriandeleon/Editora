@@ -302,6 +302,16 @@ final class AdeHeaderActions {
                 owner.unsavedUnder(folder),
                 () -> chat.transcript().busy() ? tr("ade.back.turnRunning") : null,
                 done -> {
+                    // The commit's line in the transcript: the PR pane links the commit to this session by its hash
+                    // (T10 of docs/ade-ide-tools.md).
+                    for (String hash : AdePrCommits.committed(done.output())) {
+                        chat.transcript()
+                                .add(new com.editora.session.TranscriptEvent.Line(tr(
+                                        "ade.commit.line",
+                                        hash,
+                                        done.plan().branch(),
+                                        AdeCommit.subject(done.answer().message()))));
+                    }
                     AdeSessionHeader at = host.headerOf(r.id()); // either side of the split view
                     if (at != null) {
                         at.refresh();

@@ -85,7 +85,12 @@ final class RunTools {
                                 + " this chat. Never force-push, rebase, merge or close the pull request; merge the"
                                 + " base in and push with plain `git push`.");
                     }
-                    ctx.allowAction("Run: " + shorten(command, 200), permissionKey(command), "execute", command);
+                    if (com.editora.agent.AgentOutward.asks(ctx.sessionId(), command) != null) {
+                        // An outward command in a chat the ADE watches (H5): asked every time, in every mode.
+                        ctx.allowOutward("Run: " + shorten(command, 200), command);
+                    } else {
+                        ctx.allowAction("Run: " + shorten(command, 200), permissionKey(command), "execute", command);
+                    }
                     String saved = ctx.saveEdits();
                     String result = run(command, ctx.root(), timeout, ctx::stopped);
                     return saved.isEmpty() ? result : saved + "\n" + result;

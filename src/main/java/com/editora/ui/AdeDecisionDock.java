@@ -483,7 +483,10 @@ final class AdeDecisionDock extends VBox {
         return card;
     }
 
-    /** The muted line: who asks, and "2 of 3 waiting" while more than one waits; the arrows with it. */
+    /**
+     * The muted line: an outward action's class, who asks, and "2 of 3 waiting" while more than one waits; the arrows
+     * with it.
+     */
     private void showMeta() {
         AdeTranscriptEntry at = shown;
         if (at == null) {
@@ -491,6 +494,12 @@ final class AdeDecisionDock extends VBox {
             return;
         }
         List<String> parts = new ArrayList<>();
+        if (at instanceof AdeTranscriptEntry.Permission p && !p.plan) {
+            String outward = p.dockCard(transcript).outwardNote();
+            if (outward != null) {
+                parts.add(outward); // an outward action asks in every mode (H5): said first
+            }
+        }
         String who = transcript.askedBy(at);
         if (who != null) {
             parts.add(tr("ade.dock.subagent", who));
