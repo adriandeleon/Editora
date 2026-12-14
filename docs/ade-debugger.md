@@ -1,10 +1,11 @@
 # ADE: debugging from the ADE window (design, 2026-12-13)
 
-Status: design only, nothing built. This is T1 of [ade-ide-tools.md](ade-ide-tools.md) (the plan's PR #2398),
+Status: design only, nothing built. adl took all twelve decisions as recommended on 2026-12-13
+([Decisions](#decisions)); phase 1 can start. This is T1 of [ade-ide-tools.md](ade-ide-tools.md) (the plan's PR #2398),
 where adl took D1 as recommended: **the ADE debugs on its own**, through a per-folder debugger leased like LSP and its
 own Debug pane, and an IDE window open on the folder owns the debug session. That reopens M2's decision 4 and
-finding 5 ("DAP stays per window", [ade-m2-project-services.md](ade-m2-project-services.md)), so no code is written
-before adl reads this doc and answers the [decisions](#decisions).
+finding 5 ("DAP stays per window", [ade-m2-project-services.md](ade-m2-project-services.md)), so no code was
+written before adl read this doc and answered the [decisions](#decisions).
 
 **Goal.** A session in the ADE can debug its folder (its worktree, else its project) with no IDE window: the user
 from a Debug pane, a failed test or a run configuration, and the agent with the same debug tools it has in an IDE
@@ -165,8 +166,8 @@ public final class FolderDebugger {               // com.editora.project; one pe
   the last session ends. The jdtls pin is the existing `retain` (`dap/JavaLaunches.java:845`).
 - **Threads.** `DapManager` delivers on the FX thread (`dap/DapManager.java:471-474`). That is fine: the ADE runs in
   the same JavaFX process (M2 §1). `FolderDebugger` is FX-confined like `ProjectServicesRegistry`.
-- **No `ui` imports.** `FolderDebugger` and `DebugModel` live in `com.editora.project` (or a new `com.editora.debug`
-  if adl prefers, decision 1) and use `dap`, `config` and `lsp`. `PackageDependencyTest` keeps guarding it.
+- **No `ui` imports.** `FolderDebugger` and `DebugModel` live in `com.editora.project` (decision 1) and use `dap`,
+  `config` and `lsp`. `PackageDependencyTest` keeps guarding it.
 
 ### 2b. A model below the panel: `DebugModel`
 
@@ -189,10 +190,10 @@ would remove the duplicate, but it is a refactor of a 4,800-line class. As with 
 
 ### 2c. Breakpoints: one store, shared with the IDE
 
-- **Reading.** The folder debugger's supplier reads the store's bucket for the folder (decision 4 for a worktree) and
-  re-anchors each file's breakpoints with `ClosedFileBreakpoints.of`, moved from `ui` to `dap`. It also reads the
-  bucket's exception breakpoints and method or field breakpoints. Muted breakpoints and groups follow the same
-  rules as in a window.
+- **Reading.** The folder debugger's supplier reads the store's bucket for the folder (a worktree's is its chat's
+  project's, decision 4) and re-anchors each file's breakpoints with `ClosedFileBreakpoints.of`, moved from `ui` to
+  `dap`. It also reads the bucket's exception breakpoints and method or field breakpoints. Muted breakpoints and groups
+  follow the same rules as in a window.
 - **Live changes.** The store gets a change listener. `WindowManager.broadcastMarksChanged`
   (`ui/WindowManager.java:3116`) also tells the live folder debuggers, which send the file's new set to their live
   sessions, as `breakpointsChangedElsewhere` does (`ui/DebugCoordinator.java:2163-2189`). So a breakpoint set in the
@@ -219,7 +220,7 @@ The rule from D1: **an IDE window open on the folder owns debugging there.**
    tools go there too (§2g).
 2. **Showing it in the ADE.** The Debug pane then shows **Debugging in the IDE window**, with the window's state read
    through its bridge (`WindowMcpBridge.debugState`, `ui/WindowMcpBridge.java:1226`): the state, the top frame and
-   Show in IDE. Whether it also forwards Continue, Step and Stop is decision 3.
+   Show in IDE. Continue, Step and Stop are forwarded to the window's commands (decision 3).
 3. **A window opens during an ADE session.** The ADE's live session stays with the ADE until it ends. Moving a live
    DAP session between listeners is not worth the risk. The IDE window's Debug window shows **Debugging in the ADE**
    with Show in ADE, and its debug actions on that folder refuse with that reason while the ADE's session lives. The
@@ -310,7 +311,7 @@ default List<BreakpointInfo> breakpoints(@Nullable Path file) { return List.of()
 **External agents (Claude Code, Codex).** The MCP catalog gets `debug_test`, `debug_step`, `evaluate`, `debug_stop` and
 `breakpoints` beside `debug_state`, with the same arguments and text as the harness's. Their annotations
 (`mcp/McpToolCatalog.java:555-619`) say `COMMAND` for `debug_test`, `evaluate`, `debug_step` and `debug_stop`, and
-`VIEW` for `breakpoints`. Whether they are offered to every MCP client or only to ADE chats is decision 6.
+`VIEW` for `breakpoints`. They are offered to every MCP client, not only to ADE chats (decision 6).
 
 **Permissions.**
 
@@ -427,8 +428,8 @@ worktree's own (M2 §3, "Key"). So:
 ## 4. Tests
 
 Each PR adds tests that fail without its change (the repository's rule). CI uses `FakeDebugAdapter`
-(`src/test/java/com/editora/dap/FakeDebugAdapter.java`, already used by 68 test classes). The real adapters run in opt-in
-probes, as `MavenDebugTestProbeFxTest` does (`@Tag("probe")`, `-Dlsp.probe=true`).
+(`src/test/java/com/editora/dap/FakeDebugAdapter.java`, already used by 68 test classes). The real adapters run in
+opt-in probes, as `MavenDebugTestProbeFxTest` does (`@Tag("probe")`, `-Dlsp.probe=true`).
 
 - **`FolderDebuggerTest`** (no FX window): start against the fake adapter, a stop fills the model, a step and
   continue, evaluate, stop; the lease is held while live and released after; breakpoints from the store, including a
@@ -484,9 +485,9 @@ needs T4.
 
 ## Decisions
 
-Nothing is decided yet. Each row gives the recommendation first.
+adl took every recommendation on 2026-12-13 ("accept all 12").
 
-| # | Question | Recommended | Alternatives |
+| # | Question | Taken (recommended) | Alternatives not taken |
 | --- | --- | --- | --- |
 | 1 | Where does the folder debugger live? | **`ProjectServices.debugger()`**, a `FolderDebugger` in `com.editora.project` over one `DapManager` per session on the folder's headless `LspManager`, with a UI-free `DebugModel`. | A new `com.editora.debug` package for `FolderDebugger` and `DebugModel` (cleaner name, one more package to guard). Or a headless `DebugCoordinator`: it is 5,000 lines of buffer and panel code, so no. |
 | 2 | Who owns a session when an IDE window has the folder open? | **The window owns every new start** (the Run pane's Debug and the agent's tools go there). A session the ADE started before the window opened stays in the ADE until it ends. | Hand a live session over to the window when it opens (risky: listeners and threads move mid-session). Or the ADE always debugs its own sessions, even with a window open (two debuggers on one folder, two Debug views). |
