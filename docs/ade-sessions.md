@@ -963,6 +963,57 @@ Shift+Tab does in Claude Code; Shift+Tab itself stays focus traversal (ACC-06). 
 and Next Mode `Ctrl+Alt+Shift+M` (`⌘⌥⇧M`), the same in every keymap and free in all nine; Choose Model has no chord.
 The three are the Session menu's **Agent** submenu, and the two with chords are in the Ctrl+/ list.
 
+## Outward actions
+
+H5 of the ADE harness plan (`docs/ade-harness-wants.md`, PR #2416), decision D4. A command whose effect leaves the machine and others
+see asks first, in every mode, Auto and bypass included. `AgentOutward` (`com.editora.agent`, pure) sorts a shell
+command line into classes: **pushes** (`OWN_PUSH`, the session's own branch; `PUSH`, anything else: another branch,
+a tag, a forced or deleting push, `--all`, a URL or path, a push after `cd` or through `xargs`), **forge** changes
+(`gh` and `glab` pull or merge requests, issues, releases, repositories, gists, workflow runs, secrets, `api` calls
+that write), **publish** (`npm`/`pnpm`/`yarn`/`bun publish`, `mvn deploy`, Gradle `publish*` but `publishToMavenLocal`,
+`cargo publish`, `twine upload`, `poetry`/`uv`/`hatch publish`, `gem push`, `docker push`, `goreleaser`, …),
+**deploy** (`vercel`, `netlify deploy`, `fly deploy`, `kubectl apply` and other writes, `helm upgrade`, `terraform
+apply`, `pulumi up`, `firebase deploy`, `wrangler deploy`, `aws s3 sync`, `gcloud … deploy`, …) and **mail** (`git
+send-email`, `sendmail`, `mail -s`, `curl --mail-rcpt`). It splits the line where the shell would (`&&`, `||`, `;`,
+pipes, `&`, subshells, `$(…)` and back-ticks, also inside double quotes, `sh -c '…'`, `eval`) and skips `VAR=x`,
+`env`, `sudo`, `nice`, `timeout`, `npx` and the like. A `--dry-run`, `--help` or `--version` is not outward. It reads
+the line, not what it runs: a script, an alias or a program it does not know goes unseen. It is a gate on the common
+case, not a sandbox (D8 plans that).
+
+**Allowed by default:** the session's own push: a push to a remote named by name (or none) of `HEAD` or the
+session's branch, to a branch of the same name. The branch is the worktree's (`SessionRecord.branch` when the chat has
+a `worktreeFolder`; `AdeChatOwner.ownBranch`); a chat in the project folder has none, so every push of it asks.
+**Every other class asks**, unless the project allows it: the outward card's **Allow… → Always allow ‹class› in this
+project** keeps the rule `outward:<class>` among the project's "Always allow" rules (`Settings.agentAllowRules`, no
+schema change), which **Settings → AI Agent → Always-allowed requests** lists ("outward actions: pushes to other
+branches") and removes.
+
+**Where it hooks in.** `AdeChatPlace.outwardGate()` gives each ADE chat an `AgentOutward.Gate` (its own branch); the
+IDE's panel gives none and is not gated. `AgentSession` reads it on the FX thread as the agent starts and, once the
+session is adopted (before the first prompt), registers it by agent session id (`AgentOutward.watch`), and drops it
+when the session ends. Then:
+
+- **Claude Code CLI.** `ClaudeStream.initialize` registers a second PreToolUse hook, `editora_outward`, on `Bash`
+  (with `timeout` a day and `onFailure: block`, so a card left open or a failed callback never lets the command
+  through). PreToolUse hooks run in every permission mode. `ClaudeCodeAgent.outward` answers it: for a watched chat
+  and an outward command outside the default, it asks `session/request_permission` (this once, or reject) and answers
+  the hook `allow` (the CLI's own check is skipped: one card, not two) or `deny` with what the model is told. Anything
+  else continues to the CLI's own check. Auto-fix's deny rules (`AgentGuards`) still refuse first.
+- **Editora Agent.** `run_shell` asks through `Tool.Context.allowOutward`: every time, in every mode but Plan, with no
+  "Allow for this chat".
+- **Other ACP agents.** They run their own commands. Where they ask (`session/request_permission` with an `execute`
+  tool call and its command), `AgentOutwardCards.check` turns the request into the outward card: no kept rule answers
+  it, the agent's own standing allow (`allow_always`) is left off, and its title starts with ↗ ("↗ Outward action:
+  pushes to other branches"), which the decision dock shows on its muted line. Where they do not ask (a mode that
+  asks nothing), `AgentOutwardCards.observe` flags the turn once the call has ended: a line "↗ Outward action ran
+  without asking (‹class›): ‹command›". A request whose every outward part is of a class the project allows is
+  answered unasked.
+
+Cost: one pass over the command's words per shell command or permission request; no hot path is touched.
+`AgentOutwardTest` (pure: each class, chained commands, `git push origin HEAD:main`, the own push),
+`ClaudeCodeAgentTest` (the CLI's hook in Auto mode: card, deny, allow, unwatched), `RunToolsTest` and
+`AdeOutwardCardFxTest` (the card over a kept rule, Reject, Always allow, answered unasked after, the unasked flag).
+
 ## First launch
 
 A launch that opens only the ADE never shows the IDE's Welcome page, which asks once which keymap to use. Until a

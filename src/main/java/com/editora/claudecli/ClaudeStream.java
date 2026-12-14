@@ -344,6 +344,20 @@ public final class ClaudeStream {
     public static final List<String> WRITE_TOOLS = List.of("Edit", "MultiEdit", "Write", "NotebookEdit");
 
     /**
+     * The id of the PreToolUse hook callback that runs before the CLI's Bash tool: the outward gate (H5 of
+     * docs/ade-harness-wants.md). It runs in every permission mode, bypass included, where a permission request does
+     * not.
+     */
+    public static final String OUTWARD_HOOK = "editora_outward";
+
+    /**
+     * How long the CLI waits for the {@link #OUTWARD_HOOK}'s answer, in seconds: it waits on the user's card. A day,
+     * so a card left open is not let through by a timeout; a failed or timed-out callback blocks the command
+     * ({@code onFailure: block}).
+     */
+    static final int OUTWARD_HOOK_SECONDS = 86_400;
+
+    /**
      * The event on {@code line}, or null when it is not a JSON object (a stray line on standard output). Never
      * throws for well-formed JSON of an unknown shape: that is {@link Ignored}.
      */
@@ -706,7 +720,10 @@ public final class ClaudeStream {
         return n.toString();
     }
 
-    /** {@code initialize}, registering {@link #BEFORE_WRITE_HOOK} before every {@link #WRITE_TOOLS} call. */
+    /**
+     * {@code initialize}, registering {@link #BEFORE_WRITE_HOOK} before every {@link #WRITE_TOOLS} call and
+     * {@link #OUTWARD_HOOK} before every Bash call.
+     */
     public static ObjectNode initialize(ObjectMapper m) {
         return initialize(m, false);
     }
@@ -718,9 +735,15 @@ public final class ClaudeStream {
      */
     public static ObjectNode initialize(ObjectMapper m, boolean subagentText) {
         ObjectNode r = m.createObjectNode().put("subtype", "initialize");
-        ObjectNode hook = r.putObject("hooks").putArray("PreToolUse").addObject();
+        ArrayNode pre = r.putObject("hooks").putArray("PreToolUse");
+        ObjectNode hook = pre.addObject();
         hook.put("matcher", String.join("|", WRITE_TOOLS));
         hook.putArray("hookCallbackIds").add(BEFORE_WRITE_HOOK);
+        ObjectNode outward = pre.addObject();
+        outward.put("matcher", "Bash");
+        outward.putArray("hookCallbackIds").add(OUTWARD_HOOK);
+        outward.put("timeout", OUTWARD_HOOK_SECONDS);
+        outward.put("onFailure", "block"); // a callback that fails or times out never lets the command through
         if (subagentText) {
             r.put("forwardSubagentText", true);
         }
@@ -783,6 +806,19 @@ public final class ClaudeStream {
                     .put("permissionDecision", "deny")
                     .put("permissionDecisionReason", refusal);
         }
+        return r;
+    }
+
+    /**
+     * A PreToolUse hook's answer that decides the call: {@code allow} (runs it without the CLI's own permission
+     * check, in every mode) or {@code deny}, with {@code reason} (what the model is told for a deny).
+     */
+    public static ObjectNode hookDecision(ObjectMapper m, boolean allow, String reason) {
+        ObjectNode r = m.createObjectNode().put("continue", true);
+        r.putObject("hookSpecificOutput")
+                .put("hookEventName", "PreToolUse")
+                .put("permissionDecision", allow ? "allow" : "deny")
+                .put("permissionDecisionReason", reason);
         return r;
     }
 

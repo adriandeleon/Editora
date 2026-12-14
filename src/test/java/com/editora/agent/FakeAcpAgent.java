@@ -661,6 +661,40 @@ public final class FakeAcpAgent {
             options.addObject().put("optionId", "no").put("name", "Reject").put("kind", "reject_once");
             request(704, "session/request_permission", p);
             return false;
+        } else if (text.contains("#outwardask")) {
+            // An outward command, asked (H5): a push to another branch than the session's own.
+            ObjectNode p = M.createObjectNode().put("sessionId", session);
+            p.putObject("toolCall")
+                    .put("toolCallId", "push")
+                    .put("title", "git push origin HEAD:main")
+                    .put("kind", "execute")
+                    .putObject("rawInput")
+                    .put("command", "git push origin HEAD:main");
+            ArrayNode options = p.putArray("options");
+            options.addObject().put("optionId", "once").put("name", "Allow").put("kind", "allow_once");
+            options.addObject()
+                    .put("optionId", "always")
+                    .put("name", "Always allow")
+                    .put("kind", "allow_always");
+            options.addObject().put("optionId", "no").put("name", "Reject").put("kind", "reject_once");
+            request(705, "session/request_permission", p);
+            return false;
+        } else if (text.contains("#outwardran")) {
+            // An outward command run without asking, as an agent in a mode that asks nothing runs it (H5).
+            update(
+                    session,
+                    "tool_call",
+                    u -> u.put("toolCallId", "release")
+                            .put("title", "gh release create v1.0.0")
+                            .put("kind", "execute")
+                            .put("status", "in_progress")
+                            .putObject("rawInput")
+                            .put("command", "gh release create v1.0.0"));
+            update(
+                    session,
+                    "tool_call_update",
+                    u -> u.put("toolCallId", "release").put("status", "completed"));
+            chunk(session, "released");
         } else if (text.contains("#plan")) {
             update(session, "plan", u -> {
                 ArrayNode entries = u.putArray("entries");

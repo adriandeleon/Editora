@@ -9,6 +9,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- **The ADE asks before outward actions, in every mode.** A command that pushes a branch other than the session's own,
+  opens, comments on or merges a pull request, creates a release or an issue (`gh`, `glab`), publishes a package
+  (`npm publish`, `mvn deploy`, `cargo publish`, …), deploys (`vercel`, `kubectl apply`, `terraform apply`, …) or sends
+  mail now docks as a request marked *↗ Outward action*, in Auto mode too and over any rule kept before. Pushing the
+  session's own branch still runs unasked. **Always allow … in this project** allows one class for the project.
+  Claude Code and the Editora Agent wait at the card; another agent that runs such a command without asking gets a line
+  in its turn that says so. The new strings in the ten other languages are machine-made and wait for a native
+  speaker's review.
 - **A History pane in the ADE.** The ninth side pane (`Ctrl+Alt+9`, `⌥⌘9` on a Mac) lists every prompt you sent and
   everything the sessions made: the files the agent changed or created, pictures, plans and links. **This Session**
   follows the session shown; **All Sessions** covers every session, closed and archived ones included, with a filter.

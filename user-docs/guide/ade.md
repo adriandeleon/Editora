@@ -1377,6 +1377,30 @@ answered in one window shows as answered in the other.
 To take an "Always" answer back, open **Settings → AI Agent → Always-allowed
 requests** (from an IDE window) and **Remove** it; the agent asks again.
 
+### Outward actions
+
+Some commands reach beyond your machine: pushing a branch, opening or merging
+a pull request, creating a release, publishing a package, deploying, sending
+mail. In the ADE these always ask first, **in every mode, Auto included**,
+and even when an earlier answer would have allowed the command. The request
+docks as usual, with a line under it that says what kind of action it is:
+*↗ Outward action: pushes to other branches*. Its **Allow…** menu offers
+**Always allow pushes to other branches in this project** (or the class the
+command is in) instead of "for this session"; **Settings → AI Agent →
+Always-allowed requests** lists it, and **Remove** takes it back.
+
+Pushing the session's own branch (its worktree's, as in `git push -u origin
+HEAD`) does not ask. A push to any other branch does, and so does
+`git push origin HEAD:main`, a forced push, a tag, or any push from a session
+that works in the project folder rather than in its own worktree.
+
+Editora reads each command line, chained commands included, but not what a
+script or alias runs. Claude Code, the Editora Agent and agents that ask
+before their commands are held at the card. An agent that runs its commands
+without asking is not stopped: the turn shows a line instead, *↗ Outward
+action ran without asking (pull requests, issues and releases): gh release
+create v1.0.0*.
+
 ### Questions from the agent
 
 Claude Code sometimes asks you to choose before it goes on: which approach to

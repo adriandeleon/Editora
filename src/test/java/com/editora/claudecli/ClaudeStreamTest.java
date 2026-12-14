@@ -183,6 +183,17 @@ class ClaudeStreamTest {
         assertEquals(
                 ClaudeStream.BEFORE_WRITE_HOOK,
                 hook.path("hookCallbackIds").get(0).asText());
+        JsonNode outward = init.path("request").path("hooks").path("PreToolUse").get(1);
+        assertEquals("Bash", outward.path("matcher").asText(), "the outward gate's hook (H5)");
+        assertEquals(
+                ClaudeStream.OUTWARD_HOOK,
+                outward.path("hookCallbackIds").get(0).asText());
+        assertEquals("block", outward.path("onFailure").asText(), "a failed callback never lets the command run");
+        assertTrue(outward.path("timeout").asInt() >= 3600, "the user's card is waited for");
+        JsonNode allowed = ClaudeStream.hookDecision(m, true, "ok");
+        assertEquals(
+                "allow",
+                allowed.path("hookSpecificOutput").path("permissionDecision").asText());
 
         JsonNode ok = m.readTree(ClaudeStream.controlSuccess(m, "r1", ClaudeStream.hookAnswer(m, null)));
         assertEquals("success", ok.path("response").path("subtype").asText());
