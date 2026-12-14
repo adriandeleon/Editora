@@ -178,6 +178,12 @@ class AdeRunningAppsTest {
         assertEquals(List.of(5L, 6L), apps.stream().map(AdeRunningApps.App::pid).toList(), "only the apps");
         assertTrue(AdeRunningApps.agentCli(List.of("C:\\tools\\codex.exe")));
         assertFalse(AdeRunningApps.agentCli(List.of()));
+        // Claude Code's ACP adapter under its new name and package, and Codex's, are agents, not apps.
+        assertTrue(AdeRunningApps.agentCli(List.of("/usr/local/bin/claude-agent-acp")));
+        assertTrue(AdeRunningApps.agentCli(
+                List.of("node", "/usr/lib/node_modules/@agentclientprotocol/claude-agent-acp/dist/index.js")));
+        assertTrue(AdeRunningApps.agentCli(
+                List.of("node", "/usr/lib/node_modules/@agentclientprotocol/codex-acp/dist/index.js")));
         assertFalse(AdeRunningApps.editoraHelper(List.of("node", "/x/plugins/dap/server.js")));
     }
 

@@ -244,12 +244,23 @@ final class AdeRunningApps {
     }
 
     /** The agents' command-line programs, by {@link AdeAppLabels#program} name. */
-    static final Set<String> AGENT_CLIS =
-            Set.of("claude", "claude-code-acp", "codex", "codex-acp", "gemini", "opencode", "cursor-agent", "aider");
+    static final Set<String> AGENT_CLIS = Set.of(
+            "claude",
+            "claude-agent-acp",
+            "claude-code-acp",
+            "codex",
+            "codex-acp",
+            "gemini",
+            "opencode",
+            "cursor-agent",
+            "aider");
 
     /** The npm packages of agents a runtime ({@code node}) runs, as their script's path names them. */
     static final List<String> AGENT_PACKAGES = List.of(
             "/@anthropic-ai/claude-code/",
+            "/@agentclientprotocol/claude-agent-acp/",
+            "/@agentclientprotocol/codex-acp/",
+            "/@zed-industries/claude-agent-acp/",
             "/@zed-industries/claude-code-acp/",
             "/@openai/codex/",
             "/@google/gemini-cli/",

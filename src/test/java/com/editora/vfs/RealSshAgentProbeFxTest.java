@@ -50,7 +50,7 @@ class RealSshAgentProbeFxTest {
                         Files.readString(Path.of(System.getProperty("remote.probe.agentKey")))
                                 .strip())
                 .resolvePublicKey(null, Map.of(), null);
-        SshServer server = SshServer.setUpDefaultServer();
+        SshServer server = EmbeddedSshServers.create();
         server.setHost("127.0.0.1");
         server.setPort(0);
         server.setKeyPairProvider(new SimpleGeneratorHostKeyProvider(dir.resolve("host.ser")));
