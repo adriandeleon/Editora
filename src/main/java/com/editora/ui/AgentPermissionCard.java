@@ -93,6 +93,21 @@ final class AgentPermissionCard extends VBox {
     private @Nullable MenuButton dockMore;
     private @Nullable Button dockReject;
 
+    /**
+     * What a question request says above its questions: its title when that is not just its first question (Claude
+     * Code's questions are titled so; a form's message is not); null for none.
+     */
+    static @Nullable String messageOf(AcpJson.PermissionRequest request) {
+        String title = request.title().strip();
+        if (title.isEmpty()) {
+            return null;
+        }
+        return request.questions().isEmpty()
+                        || !title.equals(request.questions().getFirst().question())
+                ? title
+                : null;
+    }
+
     AgentPermissionCard(
             AcpJson.PermissionRequest request,
             LongSupplier clock,
@@ -108,7 +123,7 @@ final class AgentPermissionCard extends VBox {
         if (request.isQuestion()) {
             getStyleClass().add("agent-question-card");
             Label asks = new Label(tr(
-                    request.questions().size() == 1 ? "agent.question.ask" : "agent.question.askMany",
+                    request.questions().size() <= 1 ? "agent.question.ask" : "agent.question.askMany",
                     request.questions().size()));
             asks.getStyleClass().add("agent-permission-question");
             questions = new AgentQuestionForm(request.questions(), this::answerQuestions, () -> answer("reject_once"));
@@ -116,7 +131,16 @@ final class AgentPermissionCard extends VBox {
             hint.getStyleClass().add("agent-permission-hint");
             hint.setWrapText(true);
             setAccessibleText(tr("agent.question.accessible", request.title()));
-            getChildren().addAll(asks, questions, hint);
+            getChildren().add(asks);
+            String message = messageOf(request);
+            if (message != null) {
+                // A form the agent asks for says what it needs (elicitation): above its fields.
+                Label says = new Label(message);
+                says.getStyleClass().add("agent-permission-title");
+                says.setWrapText(true);
+                getChildren().add(says);
+            }
+            getChildren().addAll(questions, hint);
             return;
         }
         questions = null;
@@ -418,9 +442,14 @@ final class AgentPermissionCard extends VBox {
     /** The dock's question: "Allow {@code mvn test}?", "Allow this change? Edit Foo.java", "The agent has a question". */
     private TextFlow dockQuestionFlow() {
         if (questions != null) {
-            return AdeDecisionRecord.plain(tr(
-                    request.questions().size() == 1 ? "agent.question.ask" : "agent.question.askMany",
-                    request.questions().size()));
+            // A form the agent asks for: what it says it needs, in the row. Claude Code's questions: how many.
+            String message = messageOf(request);
+            return AdeDecisionRecord.plain(
+                    message != null
+                            ? message
+                            : tr(
+                                    request.questions().size() <= 1 ? "agent.question.ask" : "agent.question.askMany",
+                                    request.questions().size()));
         }
         String command = commandOf(request);
         if (command != null) {
@@ -682,7 +711,7 @@ final class AgentPermissionCard extends VBox {
         Map<String, String> answers = AcpQuestions.answersOf(optionId);
         String line;
         if (answers != null) {
-            line = tr("agent.question.answered", AcpQuestions.summary(request.questions(), answers));
+            line = tr("agent.question.answered", AcpQuestions.summary(request, answers));
         } else if (AcpQuestions.DECLINE_OPTION.equals(optionId)) {
             line = tr("agent.question.declined", request.title());
         } else {

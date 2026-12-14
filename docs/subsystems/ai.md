@@ -9,6 +9,11 @@ and speaks over its stdio; `InProcessAcpTransport` runs an agent inside the edit
 in-memory `BytePipe`s. Everything above the transport (the JSON-RPC loop, `AcpFsGuard`, the panel) is the same
 for both. `FakeAcpAgent` runs either way, so the tests check the two transports against each other.
 
+Beyond `fs/*` and `session/request_permission`, `AcpClient` answers `elicitation/create` in form mode: the form is
+asked as a question request and shown on the question card (`AcpElicitation`, see
+[ade-transcript.md](../ade-transcript.md#questions)). `CodexAiClient`, which has no card, answers every request with
+nothing, so a form there is cancelled.
+
 AI Actions supports Anthropic Messages, OpenAI-compatible chat completions, the dedicated
 LM Studio / Bionic provider, Codex, the Claude Code CLI (`AiProvider.CLAUDE_CLI`), and `AiProvider.AGENT`: the Editora Agent's provider, endpoint, model and
 key (`Settings.get*For(AGENT)` resolve them through `ai.AgentProviders`; the `set*For(AGENT)` calls do nothing,

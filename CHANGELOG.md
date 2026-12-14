@@ -9,6 +9,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- **Forms an agent asks you to fill in.** When Codex (through codex-acp) or an MCP server it uses asks for input, the
+  question card now shows it in the ADE and the AI Agent panel: what the agent says it needs, then a pick, a text or
+  number field, Yes or No, or check boxes for each thing it asks, with optional ones marked. **Answer** waits until
+  each answer is one the form takes (a number within its bounds, say). A secret, such as a token, is typed as dots and
+  never shown in the chat or kept in its log. Before, Codex's questions got empty answers without asking you. The new
+  strings in the ten other languages are machine-made and wait for a native speaker's review.
 - **Start any run configuration from the ADE's Run pane, and the agent knows it runs.** A Java, Spring Boot or other
   configuration that needs an IDE window now has **Start** too: it starts in the Run console of the IDE window on the
   session's folder (one opens there when none is), and shows under Running once its program runs. Whichever way a

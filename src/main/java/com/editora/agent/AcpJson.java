@@ -87,6 +87,9 @@ public final class AcpJson {
         fs.put("writeTextFile", true);
         ObjectNode caps = m.createObjectNode();
         caps.set("fs", fs);
+        // Forms the agent asks the user to fill in: shown as a question card (AcpElicitation). Not URL mode yet: an
+        // agent that would open a page asks with a permission request instead.
+        caps.putObject("elicitation").putObject("form");
         if (subagents) {
             caps.putObject("subagents");
         }
@@ -598,7 +601,9 @@ public final class AcpJson {
          * question card, and no permission rule ever answers it.
          */
         public boolean isQuestion() {
-            return !questions.isEmpty();
+            // A form with no field (only its message) still is: it offers the question's own answer.
+            return !questions.isEmpty()
+                    || options.stream().anyMatch(o -> AcpQuestions.ANSWER_OPTION.equals(o.optionId()));
         }
     }
 

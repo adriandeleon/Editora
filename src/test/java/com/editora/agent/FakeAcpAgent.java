@@ -647,6 +647,23 @@ public final class FakeAcpAgent {
                     .put("kind", "reject_once");
             request(PLAN_REQUEST, "session/request_permission", p);
             return false;
+        } else if (text.contains("#form")) {
+            // A form to fill in (elicitation/create), as Codex asks its questions: the answer ends the turn.
+            ObjectNode p = M.createObjectNode()
+                    .put("sessionId", session)
+                    .put("mode", "form")
+                    .put("message", "Codex needs your input to continue.");
+            ObjectNode schema = p.putObject("requestedSchema").put("type", "object");
+            schema.putArray("required").add("db").add("port");
+            ObjectNode props = schema.putObject("properties");
+            ObjectNode db = props.putObject("db").put("type", "string").put("title", "Which database?");
+            db.putArray("oneOf")
+                    .add(M.createObjectNode().put("const", "pg").put("title", "PostgreSQL"))
+                    .add(M.createObjectNode().put("const", "sqlite").put("title", "SQLite"));
+            props.putObject("port").put("type", "integer").put("title", "Port").put("minimum", 1);
+            props.putObject("note").put("type", "string").put("title", "Note");
+            request(708, "elicitation/create", p);
+            return false;
         } else if (text.contains("#runask")) {
             // A command to run, asked mid-turn: its card offers "Always allow in this project" (git status).
             ObjectNode p = M.createObjectNode().put("sessionId", session);

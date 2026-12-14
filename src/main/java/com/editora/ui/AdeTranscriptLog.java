@@ -145,7 +145,8 @@ final class AdeTranscriptLog implements TranscriptView {
     /** Plan requests not answered yet, by id: their answer is written as how the plan was answered (C12). */
     private final Map<Long, AcpJson.PermissionRequest> plans = new HashMap<>();
     /** Question requests not answered yet, by id: their answer is written once, as what was picked. */
-    private final java.util.Set<Long> questions = new java.util.HashSet<>();
+    private final java.util.Map<Long, java.util.List<com.editora.agent.AcpQuestions.Question>> questions =
+            new java.util.HashMap<>();
     /** Plans whose answer was written, the last few: a settled request then writes nothing more. */
     private final java.util.Set<Long> answered = java.util.Collections.newSetFromMap(new java.util.LinkedHashMap<>() {
         @Override
@@ -252,12 +253,17 @@ final class AdeTranscriptLog implements TranscriptView {
                 }
             }
             case TranscriptEvent.PermissionSettled settled
-            when questions.remove(settled.id()) -> {
-                // A question answered or declined: what was picked, so its card shows answered again.
+            when questions.containsKey(settled.id()) -> {
+                // A question answered or declined: what was picked, so its card shows answered again. A secret
+                // answer (a password a form asks for) is not kept.
+                java.util.List<com.editora.agent.AcpQuestions.Question> asked = questions.remove(settled.id());
                 if (TranscriptLog.line(settled, s -> s) == null) {
                     return; // ended unanswered: the reader shows it so
                 }
-                into.add(new Pending(settled));
+                into.add(new Pending(new TranscriptEvent.PermissionSettled(
+                        settled.id(),
+                        com.editora.agent.AcpQuestions.withoutSecrets(
+                                asked == null ? java.util.List.of() : asked, settled.optionId()))));
             }
             case TranscriptEvent.PermissionSettled settled -> {
                 // A plan request answered: how, as a line of its own, so its card shows answered again (C12).
@@ -273,7 +279,7 @@ final class AdeTranscriptLog implements TranscriptView {
                     return; // state and settled requests: not the log's
                 }
                 if (event instanceof TranscriptEvent.Permission p && p.request().isQuestion()) {
-                    questions.add(p.id());
+                    questions.put(p.id(), p.request().questions());
                 } else if (event instanceof TranscriptEvent.Permission p
                         && AdePlanApproval.isPlanRequest(p.request())) {
                     plans.put(p.id(), p.request());

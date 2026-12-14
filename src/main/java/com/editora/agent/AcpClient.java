@@ -661,6 +661,7 @@ public final class AcpClient {
                             .whenComplete((optionId, error) -> send(AcpJson.response(
                                     mapper, id, AcpJson.permissionOutcome(mapper, error == null ? optionId : null))));
                 }
+                case AcpElicitation.METHOD -> askForm(id, params);
                 default ->
                     send(AcpJson.errorResponse(
                             mapper, id, AcpJson.METHOD_NOT_FOUND, "Method not supported: " + method));
@@ -669,6 +670,42 @@ public final class AcpClient {
             LOG.log(Level.FINE, "ACP client-side handler failed: " + method, e);
             send(AcpJson.errorResponse(mapper, id, AcpJson.INTERNAL_ERROR, String.valueOf(e.getMessage())));
         }
+    }
+
+    /**
+     * A form the agent asks the user to fill in ({@code elicitation/create}): asked as a question request, its fields
+     * the questions ({@link AcpElicitation}), and answered with the content, a decline, or a cancel when the card ended
+     * unanswered. One this client cannot show (a URL, an unknown required type) is declined at once.
+     */
+    private void askForm(JsonNode id, JsonNode params) {
+        AcpElicitation.Form form = AcpElicitation.parse(params);
+        if (form == null) {
+            send(AcpJson.response(mapper, id, AcpElicitation.result(mapper, emptyForm(), null, true)));
+            return;
+        }
+        AcpJson.PermissionRequest request = new AcpJson.PermissionRequest(
+                form.message(),
+                List.of(
+                        new AcpJson.PermissionOption(AcpQuestions.ANSWER_OPTION, "Answer", "allow_once"),
+                        new AcpJson.PermissionOption(AcpQuestions.DECLINE_OPTION, "Decline", "reject_once")),
+                null,
+                textOf(params, "sessionId"),
+                form.questions());
+        host.requestPermission(request).whenComplete((optionId, error) -> {
+            String chosen = error == null ? optionId : null;
+            send(AcpJson.response(
+                    mapper,
+                    id,
+                    AcpElicitation.result(
+                            mapper,
+                            form,
+                            AcpQuestions.answersOf(chosen),
+                            AcpQuestions.DECLINE_OPTION.equals(chosen) || "reject_once".equals(chosen))));
+        });
+    }
+
+    private static AcpElicitation.Form emptyForm() {
+        return new AcpElicitation.Form("", List.of());
     }
 
     private void failPending(Exception cause) {
