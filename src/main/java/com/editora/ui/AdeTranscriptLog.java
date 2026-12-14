@@ -134,6 +134,11 @@ final class AdeTranscriptLog implements TranscriptView {
     private final List<Pending> replay = new ArrayList<>();
     /** Tool calls not handed over yet, by id: an update merges into its entry. */
     private final Map<String, Pending> calls = new HashMap<>();
+    /**
+     * Plans the agent wrote not handed over yet, by id: a rewrite replaces its text, so a plan streamed in many
+     * snapshots is one line per hand-over, not one per snapshot.
+     */
+    private final Map<String, Pending> planTexts = new HashMap<>();
 
     private boolean attaching;
     private boolean muted;
@@ -251,6 +256,16 @@ final class AdeTranscriptLog implements TranscriptView {
                     into.add(p);
                 }
             }
+            case TranscriptEvent.PlanText t -> {
+                Pending kept = planTexts.get(t.planId());
+                if (kept != null) {
+                    kept.event = t;
+                } else if (TranscriptLog.keeps(t)) {
+                    Pending p = new Pending(t);
+                    planTexts.put(t.planId(), p);
+                    into.add(p);
+                }
+            }
             case TranscriptEvent.PermissionSettled settled
             when questions.remove(settled.id()) -> {
                 // A question answered or declined: what was picked, so its card shows answered again.
@@ -313,6 +328,7 @@ final class AdeTranscriptLog implements TranscriptView {
         replay.clear();
         live.clear();
         calls.clear();
+        planTexts.clear();
         if (!replayEntries.isEmpty() || !liveEntries.isEmpty()) {
             sink.write(new Batch(replayEntries, liveEntries, redact));
         }

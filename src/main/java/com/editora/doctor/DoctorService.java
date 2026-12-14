@@ -42,6 +42,13 @@ public final class DoctorService {
 
     private final AtomicLong generation = new AtomicLong();
 
+    /**
+     * How many Doctor runs have started in this app (its Refresh, and opening it): what another screen's cached probe
+     * answers compare against, so a Refresh in Doctor makes them ask again (the ADE's setup check, T7 of
+     * docs/ade-ide-tools.md). Any thread.
+     */
+    private static final AtomicLong REFRESHES = new AtomicLong();
+
     /** Delivers results on the FX thread ({@link Platform#runLater}; a direct executor in tests). */
     private final Executor fxPost;
 
@@ -51,6 +58,16 @@ public final class DoctorService {
 
     DoctorService(Executor fxPost) {
         this.fxPost = fxPost;
+    }
+
+    /** Counts a Doctor run starting ({@link #refreshes}): answers cached elsewhere are stale from now on. */
+    public static void refreshed() {
+        REFRESHES.incrementAndGet();
+    }
+
+    /** How many Doctor runs have started in this app; a cache made at another count is stale. */
+    public static long refreshes() {
+        return REFRESHES.get();
     }
 
     /**

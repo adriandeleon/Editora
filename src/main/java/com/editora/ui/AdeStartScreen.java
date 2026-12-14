@@ -130,6 +130,9 @@ final class AdeStartScreen extends VBox {
     /** The chosen folder is gone (L5): said under the card; nothing starts until another is chosen. */
     final Label error = new Label();
 
+    /** The setup check (T7): what a session in the chosen folder lacks, said under the card; never blocks Send. */
+    final AdeSetupCheck.Line setup;
+
     final Hyperlink moreOptions = new Hyperlink(tr("ade.start.moreOptions"));
     /**
      * Start from an issue (round-2 idea 10): shown for a project in a Git repository; it lists the open issues on its
@@ -245,6 +248,7 @@ final class AdeStartScreen extends VBox {
         error.setWrapText(true);
         error.setVisible(false);
         error.managedProperty().bind(error.visibleProperty());
+        setup = firstRun.setupLine(false, () -> {});
         moreOptions.getStyleClass().add("ade-start-more");
         moreOptions.setOnAction(e -> {
             // What is attached goes into the dialog with what is typed; once it started a session, both went with it.
@@ -287,6 +291,7 @@ final class AdeStartScreen extends VBox {
                         aiSlot,
                         card,
                         error,
+                        setup,
                         links,
                         needsYou,
                         recent,
@@ -322,7 +327,10 @@ final class AdeStartScreen extends VBox {
             }
         });
 
-        firstRun.onProperty().addListener((o, was, now) -> refreshSend());
+        firstRun.onProperty().addListener((o, was, now) -> {
+            refreshSend();
+            setup.check(model.chosen().folder(), model.agent()); // AI on: the agent's row is asked too
+        });
         model.onChange(this::showModel);
         showModel();
     }
@@ -479,6 +487,7 @@ final class AdeStartScreen extends VBox {
         String why = model.blocked();
         error.setText(why == null ? "" : why);
         error.setVisible(why != null);
+        setup.check(folder, def); // asked again only for another folder or agent (T7)
         refreshSend();
     }
 

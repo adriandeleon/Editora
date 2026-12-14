@@ -45,8 +45,12 @@ final class AdePlanCard extends VBox {
     /** Where the plan's actions go while it waits. */
     private final VBox actions = new VBox();
 
-    private final String text;
+    private String text;
     private final @Nullable Consumer<String> onLink;
+    /** A written plan's latest text, shown at most this often while the agent rewrites it ({@link #showText}). */
+    static final int REWRITE_MILLIS = 400;
+
+    private @Nullable FxThrottle rewrite;
     private boolean answered;
 
     /**
@@ -79,6 +83,55 @@ final class AdePlanCard extends VBox {
         actions.setManaged(false);
         getChildren().addAll(head, body, actions);
         showBody();
+    }
+
+    /**
+     * A card for a plan the agent wrote in Markdown ({@code plan_update}; docs/ade-transcript.md, "Plans an agent
+     * writes"): nothing to approve, so not amber; its head says it is the agent's plan, or that the agent took it
+     * back ({@code removed}).
+     */
+    static AdePlanCard written(String text, boolean removed, @Nullable Consumer<String> onLink) {
+        AdePlanCard card = new AdePlanCard(text, tr("ade.planCard.written"), onLink);
+        card.getStyleClass().remove("ade-plan-needs-you");
+        card.getStyleClass().add("ade-plan-written");
+        if (removed) {
+            card.removed();
+        }
+        return card;
+    }
+
+    /**
+     * A written plan rewritten: its text becomes {@code next}, shown at most every {@link #REWRITE_MILLIS} while the
+     * agent streams it, the whole plan still shown if it was.
+     */
+    void showText(String next) {
+        String stripped = next.strip();
+        if (stripped.equals(text)) {
+            return;
+        }
+        text = stripped;
+        FxThrottle t = rewrite;
+        if (t == null) {
+            t = new FxThrottle(REWRITE_MILLIS, false, this::rewritten);
+            rewrite = t;
+        }
+        t.request();
+    }
+
+    private void rewritten() {
+        AdeFoldedText f = folded;
+        boolean whole = f != null && f.folds() && f.wholeShown();
+        showBody();
+        if (whole) {
+            showWhole();
+        }
+    }
+
+    /** A written plan the agent took back ({@code plan_removed}): its head says so, the plan stays to be read. */
+    void removed() {
+        glyph.setText("·");
+        title.setText(tr("ade.planCard.removed"));
+        pseudoClassStateChanged(ANSWERED, true);
     }
 
     /** The plan's own text as its card shows it, or "" when it is the reply above. */

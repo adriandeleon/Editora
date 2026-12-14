@@ -1,7 +1,7 @@
 ---
 title: ADE (sessões de agente)
 description: "Uma segunda janela do Editora construída em torno de sessões de agente: uma lista delas de todos os projetos, cada uma em um worktree do Git próprio, com o plano, o diff, o terminal, os arquivos, os testes e os problemas ao lado da transcrição."
-source: 6769a9eaf9c0
+source: 338398fe1070
 ---
 
 O **ADE** (ambiente de desenvolvimento agêntico) é um segundo tipo de janela do
@@ -191,6 +191,9 @@ trabalha.
 
 Sem nenhuma sessão aberta, a coluna do meio pergunta **O que o agente deve fazer?**
 Digite a tarefa na caixa dela e pressione **Enter** (**Shift+Enter** adiciona uma linha).
+Cole uma captura de tela ou solte arquivos na caixa para enviá-los com a primeira mensagem, como
+na caixa de uma sessão; uma imagem sozinha basta para começar. **Mais opções…** os leva para o
+diálogo Nova sessão, em **Primeira mensagem**, onde × retira um.
 Os chips abaixo da caixa dizem onde e com o que ela roda; clique em um para
 alterá-lo:
 
@@ -1011,9 +1014,10 @@ Como no painel do agente do IDE:
   **Procurando arquivos em** e a pasta. Uma sessão sem pasta não tem nada para
   mencionar: a lista diz isso, e você anexa arquivos em vez disso.
 - Escolha **+ → Anexar arquivos…** ou **+ → Anexar imagem…**, cole arquivos ou uma
-  imagem, ou solte arquivos no campo para anexá-los.
-  Cada um aparece como um chip no cartão, acima do campo; × ou Backspace em um campo vazio o
-  retira. O prompt na transcrição diz o que foi junto com ele, e mostra uma
+  imagem (uma captura de tela), ou solte arquivos ou uma imagem de um navegador web no campo
+  para anexá-los. Uma imagem aparece como miniatura acima do campo (clique nela para vê-la
+  inteira), qualquer outro arquivo como um chip; × ou Backspace em um campo vazio retira o
+  último. O prompt na transcrição diz o que foi junto com ele, e mostra uma
   imagem anexada como miniatura.
 - Digite `/` para ver primeiro os comandos próprios do Editora: `/new` (uma nova sessão), `/side`
   (uma sessão paralela a partir desta), `/model`, `/mode`, `/review` e `/undo`
@@ -1400,8 +1404,8 @@ mesmo jeito.
 ## Painéis laterais
 
 A faixa na borda direita da janela tem um botão por painel, na ordem das
-teclas deles: Diff, Plano, Terminal, Arquivos, Executar, Problemas, PR e Pré-visualização
-(`Ctrl+Alt+1` … `8`). Aponte para um botão para ver o nome e a tecla do painel dele. Pressione
+teclas deles: Diff, Plano, Terminal, Arquivos, Executar, Problemas, PR, Pré-visualização e
+Histórico (`Ctrl+Alt+1` … `9`). Aponte para um botão para ver o nome e a tecla do painel dele. Pressione
 um para mostrar esse painel e entrar nele; pressione o
 botão do painel mostrado para ocultar a coluna e voltar à transcrição. O
 **×** na linha de título do painel também o oculta. A tecla de um painel entra nele quando ele
@@ -1569,7 +1573,7 @@ Cada linha mostra o ícone do tipo de arquivo dela, como faz a árvore do projet
 colore o arquivo pela linguagem dele nas cores do tema do editor (um arquivo com mais de
 160.000 caracteres aparece sem cores). Os arquivos que o agente alterou nesta sessão são
 marcados com ✎, e as pastas que contêm um, com •.
-Depois de **Rebobinar até aqui**, um arquivo que só os turnos rebobinados alteraram perde a marca.
+Depois de **Rebobinar até aqui…**, um arquivo que só os turnos rebobinados alteraram perde a marca.
 Enter ou um clique duplo abre um arquivo no IDE (na linha do cursor do visualizador
 quando o visualizador mostra esse arquivo). Em um arquivo HTML, o **Abrir na
 pré-visualização** do menu da linha mostra a página no painel Pré-visualização, servida a partir da pasta neste
@@ -1773,7 +1777,7 @@ request da linha: simples enquanto ele vigia, com um anel enquanto o turno dele 
 quando ele está pausado ou parado. A dica da linha e o que um leitor de tela diz
 terminam com "Auto-fix ligado", "Auto-fix a corrigir", "Auto-fix em pausa" ou "Auto-fix parado", e o menu da linha tem
 um item **Auto-fix**. Uma espera ou uma parada marca a sessão como não lida. O banner acima
-da sessão termina com "Auto-fix ligado", e o **Corrigir checks** dele diz que o Auto-fix age
+da transcrição termina com "Auto-fix ligado", e o **Corrigir checks** dele diz que o Auto-fix age
 sozinho.
 
 Notificações na área de trabalho: o que o Auto-fix fez (um push, nenhum push, uma espera, uma pausa, uma
@@ -1856,6 +1860,30 @@ painel mostrando a aba, ou a primeira olhada do agente. Cada aba guarda as últi
 linhas de console e 300 solicitações. Os cabeçalhos das solicitações só chegam ao agente quando ele
 pede, e os cabeçalhos `Authorization`, `Cookie` e `Set-Cookie` nunca são guardados.
 
+### Histórico
+
+Cada prompt que você enviou e tudo o que as sessões produziram, em uma só lista. **Prompts** lista
+seus prompts, do mais recente para o mais antigo, com o turno e a hora de cada um; **Artefatos**
+lista os arquivos que o agente alterou ou criou (com as linhas adicionadas e removidas ao longo da
+sessão), as imagens que você anexou ou que uma ferramenta capturou, os planos que o agente propôs e
+os links nas respostas dele. **Esta sessão** mostra a sessão da transcrição; **Todas as sessões**
+mostra todas as sessões, incluindo as fechadas e as arquivadas, e cada linha diz qual é a sua
+sessão. Digite no filtro para restringir a lista.
+
+![O painel Histórico ao lado de uma sessão concluída: a aba Prompts em Todas as sessões lista dois prompts, cada um com o turno, a hora e a sessão dele](/screenshots/docs/ade-history.png "Cada prompt de cada sessão, do mais recente para o mais antigo.")
+
+Em **Esta sessão**, selecionar um prompt rola a transcrição até ele, então ↑ e ↓ na lista percorrem
+a sessão de prompt em prompt. Um artefato leva ao prompt do turno de onde veio. Em
+**Todas as sessões**, Enter ou um clique duplo mostra a sessão da linha nesse prompt. Enter em um
+artefato o abre: um arquivo no IDE, uma imagem no visualizador de imagens, um link no seu
+navegador. O menu da linha também tem **Usar como rascunho**, que coloca um prompt de volta no
+compositor para você mudar e enviar, e **Copiar**. A lista se mantém atualizada enquanto uma sessão
+trabalha.
+
+Na própria transcrição, `Ctrl+Shift+↑` e `Ctrl+Shift+↓` (`⌘↑` e `⌘↓` em um Mac) pulam para o
+prompt anterior e para o próximo, como no terminal; **Prompt anterior** e **Próximo prompt** ficam
+em **Sessão → Ir para** e na paleta de comandos.
+
 ## Referência de teclado
 
 O ADE usa o seu [mapa de teclas](/docs/keymaps). Os atalhos abaixo são os do mapa de teclas CUA
@@ -1874,7 +1902,7 @@ Sublime Text seguem o CUA, exceto onde indicado.
 | Todas as teclas, em uma lista | `help.keyboardShortcuts` | `Ctrl+/` | `⌘/` | `M-;` |
 | Próxima sessão esperando por você | `ade.nextWaiting` | `Ctrl+Alt+W` | `⌥⌘W` | `C-M-w` |
 | Da primeira à nona sessão da lista | `ade.goToSession1` … `9` | `Ctrl+1` … `9` | `⌘1` … `9` | `C-1` … `9` |
-| Painel Diff, Plano, Terminal, Arquivos, Executar, Problemas, PR, Pré-visualização | `tool.adeDiff` … `tool.adePreview` | `Ctrl+Alt+1` … `8` | `⌥⌘1` … `8` | `C-M-1` … `8` |
+| Painel Diff, Plano, Terminal, Arquivos, Executar, Problemas, PR, Pré-visualização, Histórico | `tool.adeDiff` … `tool.adeHistory` | `Ctrl+Alt+1` … `9` | `⌥⌘1` … `9` | `C-M-1` … `9` |
 | Permitir uma vez | `agent.permission.allow` | `Ctrl+Alt+Y` | `⌥⌘Y` | `C-M-y` |
 | Permitir nesta sessão | `agent.permission.allowAlways` | `Ctrl+Alt+Shift+Y` | `⌥⇧⌘Y` | `C-M-S-y` |
 | Rejeitar | `agent.permission.reject` | `Ctrl+Alt+X` | `⌥⌘X` | `C-M-x` |
@@ -1910,10 +1938,11 @@ Teclas dentro de uma lista ou de um campo focado:
 | Lista de sessões | Enter abre, F2 renomeia, Delete (`⌘⌫` em um Mac) arquiva (exclui uma sessão arquivada), ↑ ↓ pulam os títulos, digitar vai para o filtro e Backspace o edita, Shift+F10 ou a tecla Menu abre o menu da linha |
 | Compositor | Enter envia (põe na fila enquanto um turno roda), Shift+Enter adiciona uma linha, Esc para (e pausa a fila), `@` menciona, `/` comandos, ↑ ↓ prompts anteriores |
 | Painel Diff | K mantém, U desfaz, Alt+↓ / Alt+↑ bloco seguinte / anterior, Enter abre no IDE |
-| Transcrição | Page Up / Page Down, Ctrl+Home / Ctrl+End; Enter ou Espaço abre uma chamada de ferramenta ou a miniatura de uma imagem; Alt+↑ / Alt+↓ vão para o cartão anterior / seguinte, a tecla Menu abre o menu dele, Esc o solta; Ctrl+F (o localizar do seu mapa de teclas) localiza nela |
+| Transcrição | Page Up / Page Down, Ctrl+Home / Ctrl+End; Enter ou Espaço abre uma chamada de ferramenta ou a miniatura de uma imagem; Alt+↑ / Alt+↓ vão para o cartão anterior / seguinte, a tecla Menu abre o menu dele, Esc o solta; Ctrl+Shift+↑ / Ctrl+Shift+↓ (⌘↑ / ⌘↓) pulam para o prompt anterior / próximo; Ctrl+F (o localizar do seu mapa de teclas) localiza nela |
 | Visualizador de imagens | Ctrl+C copia a imagem, Ctrl+S a salva, Esc fecha |
 | Pedido acoplado ao compositor | Enter no compositor vazio permite uma vez, texto e Enter rejeita com esse motivo; na área acoplada ← → escolhem, Enter responde, Esc rejeita, ↑ ↓ passam entre os pedidos em espera |
 | Diálogo Nova sessão | Espaço ou Enter alterna a chave **Worktree próprio** |
+| Painel Histórico | ↑ ↓ percorrem os prompts (Esta sessão), Enter mostra o prompt ou abre o artefato, ↓ no filtro entra na lista, Esc limpa o filtro |
 
 ## O que precisa de uma janela do IDE
 

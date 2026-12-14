@@ -144,10 +144,10 @@ modelu (domyślnie `claude-haiku-4-5`), oddzielnego od modelu akcji (domyślnie
 
 **Agent AI** to czat z wbudowanym agentem kodowania przez
 [Agent Client Protocol](https://agentclientprotocol.com) (ACP). Domyślnie jest to
-adapter `claude-code-acp` Claude Code, ale działa każdy agent ACP
+adapter `claude-agent-acp` Claude Code, ale działa każdy agent ACP
 (Ustawienia → Agent AI). Agent jest **zewnętrznym narzędziem instalowanym przez użytkownika, nigdy
 nie jest dołączany**. Każdy klient ma kartę ze swoim poleceniem i wierszem mówiącym, czy
-jest dostępny, na przykład *claude-code-acp: znaleziono (/usr/local/bin/claude-code-acp)*
+jest dostępny, na przykład *claude-agent-acp: znaleziono (/usr/local/bin/claude-agent-acp)*
 albo *gemini: nie znaleziono*; karta używanego klienta jest oznaczona **W użyciu**.
 
 Wybierz klienta na liście **Aktywny klient agenta**. Osiem to narzędzia zewnętrzne
@@ -156,7 +156,7 @@ dziewiąty, [Agent Editora](#editora-agent), jest wbudowany.
 
 | Klient | Domyślne polecenie |
 | --- | --- |
-| Claude Code | `claude-code-acp` |
+| Claude Code | `claude-agent-acp` (adapter ACP: `npm install -g @agentclientprotocol/claude-agent-acp`) |
 | Claude Code CLI (Twój plan Claude) | `claude`, sam oficjalny program: zobacz [Claude Code CLI](#claude-code-cli) |
 | Gemini CLI | `gemini --acp` |
 | GitHub Copilot CLI | `copilot --acp` |
@@ -165,6 +165,8 @@ dziewiąty, [Agent Editora](#editora-agent), jest wbudowany.
 | OpenCode | `opencode acp` |
 | LM Studio / Bionic (OpenCode) | `opencode acp`, skierowany na model i lokalny punkt końcowy API ustawione dla LM Studio / Bionic na stronie Akcje AI |
 | Agent Editora | brak: działa wewnątrz Editory |
+
+Adapter Claude Code zmienił nazwę: stare polecenie, `claude-code-acp`, nie dostaje już aktualizacji. Dopóki jest jedynym zainstalowanym, nadal działa, a Doctor i pasek stanu podają nowy pakiet.
 
 - Gdy [serwer MCP](/docs/mcp) jest włączony, każda nowa sesja dostaje też
   **własne narzędzia Editory**: twoje otwarte pliki, zmiany, które możesz cofnąć lub zatwierdzić,

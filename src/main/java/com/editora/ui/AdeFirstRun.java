@@ -61,6 +61,35 @@ final class AdeFirstRun {
     /** Opens a link in the user's browser (the guide's page on agents); null: the install hint has no link. */
     private @Nullable Consumer<String> openUrl;
 
+    /** Opens Doctor in an IDE window on a folder (null: no project), the setup line's Open Doctor; null: no link. */
+    private @Nullable Consumer<@Nullable Path> openDoctor;
+
+    /** Editora's config folder, where its own server copies are: what the setup check's server rows look in. */
+    private @Nullable Path configDir;
+
+    /**
+     * Sets what the setup line's Open Doctor does ({@code open}: Doctor in an IDE window on the folder, through the
+     * Open-in-IDE path) and where Editora's config folder is (T7 of docs/ade-ide-tools.md).
+     */
+    void setDoctor(Consumer<@Nullable Path> open, @Nullable Path configDir) {
+        this.openDoctor = open;
+        this.configDir = configDir;
+    }
+
+    /**
+     * A setup line ({@link AdeSetupCheck.Line}) for New session or the start screen: the first problem a session in
+     * the folder would have, with its fix and Open Doctor, which runs {@code beforeOpen} first ({@code inDialog}: the
+     * dialog closes, as it is modal over the IDE's windows too, and its tooltip says so).
+     */
+    AdeSetupCheck.Line setupLine(boolean inDialog, Runnable beforeOpen) {
+        return new AdeSetupCheck.Line(
+                settings,
+                () -> configDir,
+                openDoctor,
+                beforeOpen,
+                tr(inDialog ? "ade.setup.openDoctor.tipDialog" : "ade.setup.openDoctor.tip"));
+    }
+
     /** Where the guide says how to set up an agent. */
     static String agentGuideUrl() {
         return com.editora.base.AppInfo.docsUrl() + "/ai#ai-agent";
@@ -274,7 +303,7 @@ final class AdeFirstRun {
 
     /** Whether {@code agent}'s command ({@code overrides}' when set) is on this computer. Off the FX thread only. */
     private static boolean onPath(AcpAgentRegistry.AgentDef agent, Map<String, String> overrides) {
-        List<String> command = AcpAgentRegistry.commandFor(agent.id(), overrides);
+        List<String> command = AcpAgentRegistry.launchCommand(agent.id(), overrides, AgentCoordinator::agentAvailable);
         if (command.isEmpty()) {
             return false;
         }
