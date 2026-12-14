@@ -391,6 +391,8 @@ final class AdeSessionList extends VBox {
     private final ContextMenu menu = new ContextMenu();
     /** The chats whose folder's trust question is open: they wait on you though their record says otherwise (S9). */
     private Set<String> asking = Set.of();
+    /** The chats whose turn looks stuck (H7, {@link AdeLooksStuck}): they wait on you while their turn runs. */
+    private Set<String> stuck = Set.of();
 
     private boolean refilling;
     /**
@@ -1267,9 +1269,41 @@ final class AdeSessionList extends VBox {
         }
     }
 
-    /** The status a row shows for {@code r}: waiting on you while its trust question is open, else its own. */
+    /**
+     * The chats whose running turn looks stuck, by id (H7). Nothing in the record says so: the list shows them as
+     * waiting on you, "Looks stuck", until the user answers the dock's card or the turn ends.
+     */
+    void setStuck(Set<String> ids) {
+        if (!ids.equals(stuck)) {
+            stuck = Set.copyOf(ids);
+            refill();
+        }
+    }
+
+    /** Whether chat {@code id}'s running turn looks stuck (H7). */
+    boolean looksStuck(String id) {
+        return stuck.contains(id);
+    }
+
+    /** The chats that wait on you though their record says otherwise: a trust question open, or a turn stuck. */
+    private Set<String> wanting() {
+        if (stuck.isEmpty()) {
+            return asking;
+        }
+        if (asking.isEmpty()) {
+            return stuck;
+        }
+        Set<String> both = new java.util.HashSet<>(asking);
+        both.addAll(stuck);
+        return both;
+    }
+
+    /**
+     * The status a row shows for {@code r}: waiting on you while its trust question is open or its turn looks stuck,
+     * else its own.
+     */
     SessionRecord.Status shownStatus(SessionRecord r) {
-        return asking.contains(r.id()) ? SessionRecord.Status.NEEDS_YOU : r.status();
+        return asking.contains(r.id()) || stuck.contains(r.id()) ? SessionRecord.Status.NEEDS_YOU : r.status();
     }
 
     /** The chats shown, in the list's order (headings left out). */
@@ -1501,7 +1535,7 @@ final class AdeSessionList extends VBox {
      */
     List<Group> headings() {
         List<Group> out = new ArrayList<>();
-        for (Row row : tree(placed, null, false, asking, Set.of(), true)) {
+        for (Row row : tree(placed, null, false, wanting(), Set.of(), true)) {
             if (row instanceof Group g && (g.kind() == Kind.PROJECT || g.kind() == Kind.FOLDER)) {
                 out.add(g);
             }
@@ -1781,7 +1815,7 @@ final class AdeSessionList extends VBox {
                 placed,
                 filter.getText(),
                 archived.isSelected(),
-                asking,
+                wanting(),
                 collapsed,
                 allProjectsOpen,
                 allProjectsShut,
@@ -3450,7 +3484,9 @@ final class AdeSessionList extends VBox {
                     title.title(),
                     ready
                             ? tr("ade.sessions.readyToMerge")
-                            : tr("ade.status." + shownStatus.name().toLowerCase(Locale.ROOT)),
+                            : stuck.contains(r.id())
+                                    ? tr("ade.status.looksStuck")
+                                    : tr("ade.status." + shownStatus.name().toLowerCase(Locale.ROOT)),
                     line);
             if (r.pinned()) {
                 said = joined(said, tr("ade.session.pinned"));
@@ -3483,6 +3519,11 @@ final class AdeSessionList extends VBox {
             String agent = manyAgents ? AcpAgentRegistry.from(r.agentId()).displayName() : null;
             Meta m = meta(r, status, prOf(r), counts.get(r.id()), clock.getAsLong(), agent, it.place());
             String lead = m.lead();
+            if (stuck.contains(r.id())) {
+                lead = lead.isEmpty()
+                        ? tr("ade.stuck.state")
+                        : tr("ade.sessions.fromLine", tr("ade.stuck.state"), lead);
+            }
             Nest n = it.nest();
             String parent = n.parent();
             if (!n.lifted() && parent != null) {

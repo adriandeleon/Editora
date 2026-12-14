@@ -421,7 +421,9 @@ public final class AcpJson {
     }
 
     /** One parsed {@code session/update} notification. {@code planEntries} is non-empty only for
-     *  {@link UpdateKind#PLAN}; {@code sessionId} is null when the agent's notification named none. */
+     *  {@link UpdateKind#PLAN}; {@code sessionId} is null when the agent's notification named none. {@code input} is
+     *  a tool call's arguments ({@code rawInput}) as a short fingerprint, the same for the same arguments: what tells
+     *  the ADE's {@link LoopWatch} one call from another (null when the update carried none). */
     public record Update(
             @Nullable String sessionId,
             UpdateKind kind,
@@ -431,7 +433,22 @@ public final class AcpJson {
             @Nullable SubagentPatch subagent,
             @Nullable String childSession,
             @Nullable String messageId,
-            boolean duringTurn) {
+            boolean duringTurn,
+            @Nullable String input) {
+
+        /** An update that carries no tool call arguments. */
+        public Update(
+                @Nullable String sessionId,
+                UpdateKind kind,
+                String text,
+                List<PlanEntry> planEntries,
+                @Nullable ToolCall toolCall,
+                @Nullable SubagentPatch subagent,
+                @Nullable String childSession,
+                @Nullable String messageId,
+                boolean duringTurn) {
+            this(sessionId, kind, text, planEntries, toolCall, subagent, childSession, messageId, duringTurn, null);
+        }
 
         /**
          * An update with no message id: {@code messageId} is the uuid Editora gave a replayed prompt
@@ -752,7 +769,10 @@ public final class AcpJson {
                         List.of(),
                         toolCall(update),
                         null,
-                        childSessionOf(update));
+                        childSessionOf(update),
+                        null,
+                        false,
+                        inputOf(update));
             case "tool_call_update" ->
                 new Update(
                         sessionId,
@@ -761,7 +781,10 @@ public final class AcpJson {
                         List.of(),
                         toolCall(update),
                         null,
-                        childSessionOf(update));
+                        childSessionOf(update),
+                        null,
+                        false,
+                        inputOf(update));
             case "subagent_update" -> {
                 SubagentPatch patch = parseSubagent(update);
                 yield patch == null
@@ -773,6 +796,19 @@ public final class AcpJson {
                 new Update(sessionId, UpdateKind.MODE_CHANGED, textOrEmpty(update, "currentModeId"), List.of());
             default -> new Update(sessionId, UpdateKind.OTHER, "", List.of());
         };
+    }
+
+    /**
+     * A tool call's arguments ({@code rawInput}) as a fingerprint: equal arguments give equal text, without writing the
+     * arguments out (a Write's whole file). Null when the update carried none, or an empty object (an agent that
+     * sends the arguments in a later update).
+     */
+    static @Nullable String inputOf(JsonNode update) {
+        JsonNode raw = update.get("rawInput");
+        if (raw == null || raw.isNull() || raw.isMissingNode() || (raw.isContainerNode() && raw.isEmpty())) {
+            return null;
+        }
+        return Integer.toHexString(raw.hashCode()) + ":" + raw.size();
     }
 
     /** The text of a {@code {type:"text", text:…}} content block carried in {@code update.content}. */

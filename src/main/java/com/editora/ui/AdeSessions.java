@@ -31,6 +31,7 @@ import javafx.scene.layout.VBox;
 import javafx.stage.Window;
 
 import com.editora.agent.AcpAgentRegistry;
+import com.editora.agent.AcpJson;
 import com.editora.claudecli.ClaudePlanUsage;
 import com.editora.command.Command;
 import com.editora.command.CommandRegistry;
@@ -338,6 +339,9 @@ final class AdeSessions implements AdeWindow.Content, AdeChatOwner.Events {
 
     /** Rewind, the recap's buttons and the plan actions; its {@code chooseRewind} is a test seam. */
     final AdeChatActions chatActions;
+
+    /** Looks stuck (H7): a loop watch per running chat, its row and its dock's card. */
+    final AdeLooksStuck looksStuck = new AdeLooksStuck(looksStuckHost());
 
     /** The session header's commands: Review, Open in IDE, the ways back and Hand off. */
     private final AdeHeaderActions headerActions;
@@ -1881,6 +1885,7 @@ final class AdeSessions implements AdeWindow.Content, AdeChatOwner.Events {
             }
         });
         transcript.attach();
+        transcript.dock().setStuck(stuckCard(chat)); // a turn that looks stuck shows its card again (H7)
         VBox.setVgrow(transcript, Priority.ALWAYS);
         sides.focused.view = transcript;
         availabilityChanged.run();
@@ -3859,7 +3864,59 @@ final class AdeSessions implements AdeWindow.Content, AdeChatOwner.Events {
         if (chat != null) {
             idle.touch(chat.id); // a turn (or a resume) began or ended
             idle.changed();
+            looksStuck.turnChanged(chat); // the loop watch starts again; a stuck card goes with the turn (H7)
         }
+    }
+
+    /** A live tool call update of a chat's turn: the loop watch reads it (H7); the Editora Agent keeps its own. */
+    @Override
+    public void toolCall(AgentSession session, AcpJson.Update update) {
+        AdeChat chat = lifecycle.chatOf(session);
+        if (chat != null && !session.agent().inProcess()) {
+            looksStuck.toolCall(chat, update);
+        }
+    }
+
+    /** What Looks stuck asks of the window (H7). */
+    private AdeLooksStuck.Host looksStuckHost() {
+        return new AdeLooksStuck.Host() {
+            @Override
+            public void changed(String id) {
+                looksStuckChanged(id);
+            }
+
+            @Override
+            public void stop(AdeChat chat) {
+                chatActions.pause(chat.id); // as Stop does: a queue waits rather than going on
+                lifecycle.stop(chat);
+            }
+
+            @Override
+            public boolean nudge(AdeChat chat, String note) {
+                return chatActions.nudge(chat, note);
+            }
+        };
+    }
+
+    /** Chat {@code id} began or stopped looking stuck: its row, the waiting count and its dock's card follow. */
+    private void looksStuckChanged(String id) {
+        if (disposed()) {
+            return;
+        }
+        list.setStuck(looksStuck.stuckIds());
+        attention.listed(records.all());
+        AdeChatSide side = sides.sideOf(id);
+        AdeChat chat = chats.get(id);
+        AdeTranscript view = side == null ? null : side.view;
+        if (view != null && chat != null) {
+            view.dock().setStuck(stuckCard(chat));
+        }
+    }
+
+    /** The Looks stuck card of {@code chat}'s dock, or null when its turn does not look stuck. */
+    private AdeDecisionDock.@Nullable Stuck stuckCard(AdeChat chat) {
+        AgentSession own = chat.session;
+        return looksStuck.card(chat, own != null && own.takesPromptsDuringTurn());
     }
 
     @Override

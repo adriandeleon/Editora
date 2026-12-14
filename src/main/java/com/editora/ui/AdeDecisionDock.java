@@ -32,7 +32,9 @@ import static com.editora.i18n.Messages.tr;
  * what blocks the agent, on top of the composer and joined to it, until it is answered. A permission request is one
  * row (the question, Allow once, Allow…, Reject); a question shows its compact form; a plan waiting for approval shows
  * the plan's actions. With several waiting, the oldest shows with "1 of 3 waiting", and ↑ and ↓ (or the small arrows)
- * step through them. Reject with a reason is the composer itself ({@link #rejectWithReason}).
+ * step through them. Reject with a reason is the composer itself ({@link #rejectWithReason}). A chat whose turn looks
+ * stuck (H7, {@link AdeLooksStuck}) shows a {@link Stuck} card here while no request waits: Nudge, Let it run and Stop.
+ * It blocks nothing, so text written in the composer goes to the agent as usual.
  *
  * <p>The transcript ({@link AdeTranscript}) owns it and says when what waits changed ({@link #refresh}); the composer
  * ({@link AdeComposer#setDock}) shows it over its field. It holds no state of its own beyond which request it shows:
@@ -90,6 +92,21 @@ final class AdeDecisionDock extends VBox {
     private Runnable onChange = () -> {};
 
     private int refreshes;
+
+    /**
+     * A Looks stuck card (H7): what the loop watch saw ({@code title}), a muted {@code detail}, what Nudge does
+     * ({@code nudgeTip}), and the card's three answers.
+     */
+    record Stuck(String title, String detail, String nudgeTip, Runnable stop, Runnable nudge, Runnable letRun) {}
+
+    /** The chat's Looks stuck card, or null; shown while no request waits. */
+    private @Nullable Stuck stuck;
+    /** Whether the dock shows {@link #stuck} now. */
+    private boolean stuckShown;
+    /** Whether {@link #stuck} changed since its card was built. */
+    private boolean stuckDirty;
+    /** The stuck card's buttons, as built: Nudge, Let it run, Stop. */
+    private List<Button> stuckButtons = List.of();
 
     /**
      * Whether the keyboard is on the dock, as the scene last said. An answer takes away the control that had the
@@ -172,9 +189,40 @@ final class AdeDecisionDock extends VBox {
         return scroll.getMaxHeight();
     }
 
-    /** Whether something waits in the dock. */
+    /** Whether something shows in the dock: a request that waits, or a Looks stuck card. */
     boolean waits() {
+        return shown != null || stuckShown;
+    }
+
+    /** Whether a request waits in the dock, which blocks the agent: text written in the composer answers it. */
+    boolean blocks() {
         return shown != null;
+    }
+
+    /** Shows {@code next} as the chat's Looks stuck card while no request waits (null: none). FX thread. */
+    void setStuck(@Nullable Stuck next) {
+        if (stuck == null && next == null) {
+            return;
+        }
+        stuck = next;
+        stuckDirty = true;
+        refresh();
+    }
+
+    /** The Looks stuck card given, or null (tests). */
+    @Nullable
+    Stuck stuck() {
+        return stuck;
+    }
+
+    /** Whether the Looks stuck card shows (tests). */
+    boolean stuckShown() {
+        return stuckShown;
+    }
+
+    /** The Looks stuck card's buttons, Nudge, Let it run and Stop; empty while it does not show (tests). */
+    List<Button> stuckButtons() {
+        return stuckShown ? stuckButtons : List.of();
     }
 
     /** What waits, oldest first (tests). */
@@ -202,17 +250,22 @@ final class AdeDecisionDock extends VBox {
         refreshes++;
         List<AdeTranscriptEntry> now = transcript.waitingDecisions();
         AdeTranscriptEntry was = shown;
+        boolean wasStuck = stuckShown;
         boolean hadFocus = focusInside();
         waiting = now;
         AdeTranscriptEntry pick = was != null && now.contains(was) ? was : now.isEmpty() ? null : now.getFirst();
-        boolean changed = pick != was;
+        boolean nowStuck = pick == null && stuck != null; // a request that blocks the agent comes first
+        boolean changed = pick != was || nowStuck != wasStuck || (nowStuck && stuckDirty);
+        stuckDirty = false;
         shown = pick;
+        stuckShown = nowStuck;
         if (changed) {
             showContent();
         }
         showMeta();
-        boolean arrives = pick != null && !isVisible();
-        setVisible(pick != null);
+        boolean any = pick != null || nowStuck;
+        boolean arrives = any && !isVisible();
+        setVisible(any);
         if (arrives) {
             AdeMotion.appear(this, true); // a short fade and rise over the composer; reduced motion: at once (P11)
         }
@@ -263,6 +316,10 @@ final class AdeDecisionDock extends VBox {
             }
             return false;
         }
+        if (shown == null && stuckShown && !stuckButtons.isEmpty()) {
+            stuckButtons.getFirst().requestFocus(); // Nudge
+            return true;
+        }
         if (shown != null) {
             for (Node n : cards.planActionsView().getChildrenUnmodifiable()) {
                 if (n instanceof ButtonBase b && b.isVisible() && !b.isDisabled()) {
@@ -283,7 +340,7 @@ final class AdeDecisionDock extends VBox {
         if (shown instanceof AdeTranscriptEntry.Permission p && !p.plan && !p.request.isQuestion()) {
             return p.dockCard(transcript).pressPrimary();
         }
-        return shown != null && focusFirst();
+        return (shown != null || stuckShown) && focusFirst();
     }
 
     /**
@@ -321,6 +378,9 @@ final class AdeDecisionDock extends VBox {
 
     /** What the composer's placeholder says while the dock shows its request: a catalog key. */
     String placeholderKey() {
+        if (shown == null && stuckShown) {
+            return "ade.dock.placeholder.stuck";
+        }
         if (shown instanceof AdeTranscriptEntry.Permission p && !p.plan) {
             return p.request.isQuestion() ? "ade.dock.placeholder.question" : "ade.dock.placeholder.permission";
         }
@@ -351,7 +411,11 @@ final class AdeDecisionDock extends VBox {
         AdeTranscriptEntry at = shown;
         pseudoClassStateChanged(PLAN, false);
         if (at == null) {
-            scroll.setContent(null);
+            Stuck s = stuckShown ? stuck : null;
+            scroll.setContent(s == null ? null : stuckCard(s));
+            if (s == null) {
+                stuckButtons = List.of();
+            }
             return;
         }
         if (at instanceof AdeTranscriptEntry.Permission p && !p.plan) {
@@ -373,6 +437,50 @@ final class AdeDecisionDock extends VBox {
         VBox plan = UiZoom.spacing(new VBox(head, cards.planActionsView(), cards.rejectRowView()), 6);
         plan.getStyleClass().addAll("ade-dock-card", "ade-dock-plan");
         scroll.setContent(plan);
+    }
+
+    /** The Looks stuck card (H7): its head, then Nudge, Let it run and Stop. */
+    private Node stuckCard(Stuck s) {
+        Label glyph = new Label("⟳");
+        glyph.getStyleClass().add("ade-dock-glyph");
+        glyph.setMinWidth(Region.USE_PREF_SIZE);
+        Label title = new Label(s.title());
+        title.getStyleClass().add("ade-dock-question");
+        title.setWrapText(true);
+        Label detail = new Label(s.detail());
+        detail.getStyleClass().add("ade-dock-meta");
+        detail.setWrapText(true);
+        VBox texts = UiZoom.spacing(new VBox(title, detail), 2);
+        texts.setMinWidth(0);
+        HBox.setHgrow(texts, Priority.ALWAYS);
+        HBox head = UiZoom.spacing(new HBox(glyph, texts), 8);
+        head.setAlignment(Pos.CENTER_LEFT);
+        head.getStyleClass().add("ade-dock-head");
+        Button nudge = new Button(tr("ade.stuck.nudge"));
+        nudge.getStyleClass().addAll("accent", "ade-dock-primary");
+        ControlNames.tip(nudge, s.nudgeTip());
+        nudge.setAccessibleHelp(s.nudgeTip());
+        nudge.setOnAction(e -> s.nudge().run());
+        Button letRun = new Button(tr("ade.stuck.letRun"));
+        ControlNames.tip(letRun, tr("ade.stuck.letRun.tip"));
+        letRun.setAccessibleHelp(tr("ade.stuck.letRun.tip"));
+        letRun.setOnAction(e -> s.letRun().run());
+        Button stop = new Button(tr("ade.stuck.stop"));
+        stop.getStyleClass().add("ade-dock-reject");
+        ControlNames.tip(stop, tr("ade.stuck.stop.tip"));
+        stop.setAccessibleHelp(tr("ade.stuck.stop.tip"));
+        stop.setOnAction(e -> s.stop().run());
+        stuckButtons = List.of(nudge, letRun, stop);
+        for (Button b : stuckButtons) {
+            b.setMinWidth(Region.USE_PREF_SIZE);
+        }
+        HBox actions = UiZoom.spacing(new HBox(nudge, letRun, stop), 8);
+        actions.setAlignment(Pos.CENTER_LEFT);
+        VBox card = UiZoom.spacing(new VBox(head, actions), 6);
+        card.getStyleClass().addAll("ade-dock-card", "ade-dock-stuck");
+        card.setAccessibleRole(AccessibleRole.PARENT);
+        card.setAccessibleText(s.title());
+        return card;
     }
 
     /** The muted line: who asks, and "2 of 3 waiting" while more than one waits; the arrows with it. */

@@ -115,6 +115,13 @@ final class AgentSession implements AcpClient.Host {
         default void ended(AgentSession session) {}
 
         /**
+         * {@code session}'s own agent (not a subagent) opened or updated a tool call during a turn, live (not a
+         * replay): the ADE's loop watch reads it (H7, {@link AdeLooksStuck}). Once per tool call update, never per
+         * streamed chunk. FX thread.
+         */
+        default void toolCall(AgentSession session, AcpJson.Update update) {}
+
+        /**
          * {@code session}'s mode or model changed: a pick, the agent's own switch (a plan approved, the Claude Code
          * CLI falling back), or the start choices put in place ({@link #startWith}). Not the agent's defaults as a
          * session opens. FX thread.
@@ -1571,6 +1578,7 @@ final class AgentSession implements AcpClient.Host {
             case TOOL_CALL -> {
                 if (update.toolCall() != null) {
                     transcript.add(new TranscriptEvent.ToolCall(update.toolCall()));
+                    watchCall(update);
                     String step = update.toolCall().title();
                     if (step != null && !step.isBlank() && transcript.busy()) {
                         place.activity(
@@ -1588,6 +1596,7 @@ final class AgentSession implements AcpClient.Host {
             case TOOL_CALL_UPDATE -> {
                 if (update.toolCall() != null) {
                     transcript.add(new TranscriptEvent.ToolCall(update.toolCall()));
+                    watchCall(update);
                 } else if ("failed".equals(update.text())) {
                     transcript.add(new TranscriptEvent.Line("⚙ ✗ " + tr("agent.toolFailed")));
                 }
@@ -1620,6 +1629,13 @@ final class AgentSession implements AcpClient.Host {
             case OTHER -> {
                 // unknown updates are ignored (forward-compatible)
             }
+        }
+    }
+
+    /** A live tool call update of a running turn goes to the place's loop watch (H7); a replayed one does not. */
+    private void watchCall(AcpJson.Update update) {
+        if (!replaying && transcript.busy()) {
+            place.toolCall(this, update);
         }
     }
 

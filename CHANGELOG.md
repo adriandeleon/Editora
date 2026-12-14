@@ -9,6 +9,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- **Looks stuck, for every agent in the ADE.** When an agent makes the same call three times, fails the same call
+  three times, or makes twenty calls that change no file and read no new one, its session shows **Looks stuck** in
+  the sidebar and counts as waiting on you. A card over the composer offers **Nudge** (a note telling the agent what
+  it is doing: into the running turn for Claude Code, as the next prompt for other agents), **Let it run** and
+  **Stop**. The ADE never stops a turn by itself. The Editora Agent's own loop guard now shares the same rule and
+  words. The new strings in the ten other languages are machine-made and wait for a native speaker's review.
 - **A History pane in the ADE.** The ninth side pane (`Ctrl+Alt+9`, `⌥⌘9` on a Mac) lists every prompt you sent and
   everything the sessions made: the files the agent changed or created, pictures, plans and links. **This Session**
   follows the session shown; **All Sessions** covers every session, closed and archived ones included, with a filter.

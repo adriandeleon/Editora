@@ -647,6 +647,20 @@ final class AdeChatActions {
     }
 
     /**
+     * Nudge on a Looks stuck card (H7): {@code note} goes into {@code chat}'s running turn where its agent takes a
+     * message during one (the Claude Code CLI), else it waits in the queue as the next prompt. True when it went into
+     * the turn. FX thread.
+     */
+    boolean nudge(AdeChat chat, String note) {
+        AgentPanel.Outgoing prompt = new AgentPanel.Outgoing(note, List.of(), false);
+        if (steer(chat, prompt)) {
+            return true;
+        }
+        queue(chat, prompt);
+        return false;
+    }
+
+    /**
      * Stop on chat {@code id} (the Stop button, Esc, the Stop command): its queue, if it has one, pauses rather than
      * sending the next prompt as the stopped turn ends. Its rows stay, under "Queue paused".
      */
