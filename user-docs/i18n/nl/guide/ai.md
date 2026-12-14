@@ -1,7 +1,7 @@
 ---
 title: AI-ondersteuning
 description: "Eenmalige AI-acties en een ingebouwde codeeragent, met de Anthropic API, een lokaal OpenAI-compatibel model, de provider van de Editora-agent, Codex of de Claude Code CLI. Standaard uit."
-source: 6fe1316984e2
+source: 6c0c1a4e9e92
 ---
 
 Editora heeft optionele AI, **standaard uit** en door jou in te stellen. Ze
@@ -261,7 +261,7 @@ de negende, de [Editora-agent](#editora-agent), is ingebouwd.
   die de agent leest; de selectie, problemen en Git-wijzigingen worden als tekst gestuurd.
 - **📎 Bestanden bijvoegen** voegt bestanden van overal op schijf aan de prompt toe; je kunt
   ook bestanden op het paneel neerzetten, of ze (of een schermafbeelding) in de
-  prompt plakken. Elk verschijnt als chip. Een tekstbestand gaat met de prompt mee als tekst
+  prompt plakken. Een afbeelding verschijnt als miniatuur boven de prompt (klik erop om de hele afbeelding te zien, × haalt haar weg); elk ander bestand als chip. Een tekstbestand gaat met de prompt mee als tekst
   (tot 256 KB); een afbeelding (PNG, JPEG, GIF, WebP, tot 5 MB) gaat als plaatje
   naar een agent die afbeeldingen leest, zoals Claude Code. Een bestand dat te
   groot is, geen tekst is, of een afbeelding voor een agent die geen afbeeldingen leest (de

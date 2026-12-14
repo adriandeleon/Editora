@@ -1,7 +1,7 @@
 ---
 title: Assistance IA
 description: "Des actions IA ponctuelles et un agent de code intégré, avec l’API Anthropic, un modèle local compatible OpenAI, le fournisseur de l’Agent Editora, Codex ou le Claude Code CLI. Désactivé par défaut."
-source: 6fe1316984e2
+source: 6c0c1a4e9e92
 ---
 
 Editora propose une IA facultative, **désactivée par défaut** et que vous configurez à votre guise. Elle
@@ -262,7 +262,7 @@ le neuvième, l’[Agent Editora](#editora-agent), est intégré.
   que l’agent lit ; la sélection, les problèmes et les modifications Git sont envoyés sous forme de texte.
 - **📎 Joindre des fichiers** ajoute au prompt des fichiers de n’importe où sur le disque ; vous pouvez
   aussi déposer des fichiers sur le panneau, ou les coller (ou une capture d’écran) dans le
-  prompt. Chacun s’affiche sous forme de puce. Un fichier texte accompagne le prompt sous forme de texte
+  prompt. Une image s’affiche sous forme de vignette au-dessus du prompt (cliquez dessus pour la voir en entier, × la retire) ; tout autre fichier, sous forme de puce. Un fichier texte accompagne le prompt sous forme de texte
   (jusqu’à 256 Ko) ; une image (PNG, JPEG, GIF, WebP, jusqu’à 5 Mo) part comme image
   vers un agent qui lit les images, comme Claude Code. Un fichier trop
   gros, qui n’est pas du texte, ou une image pour un agent qui ne lit pas les images (les
