@@ -654,10 +654,10 @@ final class AdeRunningSection {
             List<MenuItem> items = new ArrayList<>();
             if (open.isVisible()) {
                 items.add(RowMenus.row(OPEN, Icons.open(), () -> open(app)));
-                items.add(RowMenus.row(OPEN_IN_BROWSER, null, () -> openInBrowser(app)));
+                items.add(RowMenus.row(OPEN_IN_BROWSER, Icons.htmlPreview(), () -> openInBrowser(app)));
             }
             if (log.isVisible()) {
-                items.add(RowMenus.row(SHOW_LOG, null, () -> showLog(app)));
+                items.add(RowMenus.row(SHOW_LOG, Icons.fileSheet(), () -> showLog(app)));
             }
             items.add(RowMenus.row(STOP, Icons.stopSquare(), () -> stopApp(app)));
             return new ContextMenu(items.toArray(MenuItem[]::new));

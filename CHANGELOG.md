@@ -16,6 +16,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   pane, and **Ask the Agent** puts the exception, its trace and the 20 lines before it in the composer, unsent.
   **Open in IDE** still opens the file in the IDE, and an IDE run's Log still shows its Run window. The new strings in
   the ten other languages are machine-made and wait for a native speaker's review.
+- **Start any run configuration from the ADE's Run pane, and the agent knows it runs.** A Java, Spring Boot or other
+  configuration that needs an IDE window now has **Start** too: it starts in the Run console of the IDE window on the
+  session's folder (one opens there when none is), and shows under Running once its program runs. Whichever way a
+  configuration starts, the session's agent is told with your next prompt: what runs, where, its process id and where
+  its output goes, and later that it stopped, with its exit code. The new strings in the ten other languages are
+  machine-made and wait for a native speaker's review.
 - **A row under each chat message.** As in Claude Code Desktop, pointing at a prompt or a reply in the AI Agent panel
   or the ADE shows a row under it: when it was sent (the full date on the time's tooltip), **Copy**, and **Edit in the
   prompt box** on a prompt or **Open in a new tab** on a reply. In the ADE the prompt's **↶ Rewind to here** moved onto
@@ -444,6 +450,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   theme's colours ([docs/ade-transcript.md](docs/ade-transcript.md#syntax-colours)).
 ### Changed
 
+- **Icons in the ADE's menus.** Every row of a chat's, a heading's and a proposed session's right-click menu in the
+  sidebar now has an icon, as do the pane stripe's Show and Hide, a prompt's Rewind to here, the Running list's Open
+  in browser and Show log, the Files pane's Refresh, a check's Ignore and the diff's Comment and Send comments. A row
+  that flips (Pin and Unpin, Mark as read and unread, Archive and Bring back, Collapse and Expand) draws the icon of
+  what it does now. The ADE window's menu bar (File, Session and its submenus, Window ▸ Side Panes, Help) and the
+  session header's Branch and ⋯ menus show the same icon for the same command, and the prompt box's + ▸ Mention a
+  file and the start screen's Other folder… have one too. Lists you pick one from (models, modes, branches, chapters)
+  have none. The AI menu's New Session and Stop now have the same plus and stop icons as the ADE's, and a red menu row
+  (Delete…, Undo hunk) has a red icon too, in the IDE as well.
 - **Heavy language servers wait their turn.** jdtls, Kotlin and Metals now share a cap for the whole app: one to six
   may run at once, by the machine's memory, and one to three may index a project from scratch at once, by memory and
   cores. A server over the cap starts when another stops, and its status bar says so ("jdtls: Java is waiting for a

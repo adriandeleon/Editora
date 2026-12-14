@@ -37,8 +37,8 @@ import static com.editora.i18n.Messages.tr;
  * The Run pane's Start (docs/ade-side-panes.md, "Run"; ADE vs CCD gap G13): the folder's run configurations, the ones
  * the IDE saved for the project, started with no IDE window. A configuration of a kind that needs the IDE window's
  * services (Java and Spring Boot, resolved by the language server; the JVM and compiled languages; a run on a
- * deployment, in a terminal, or with a before-launch step) is not started here: {@link #ideOnly} says why, and the row
- * offers the IDE window instead. The rest (shell scripts, Make, npm scripts, Node.js and Python) start in the chat's
+ * deployment, in a terminal, or with a before-launch step) is not started here: {@link #ideOnly} says why, and the Run
+ * pane starts it in the IDE window on the folder instead ({@code AdePaneServices#startConfiguration}). The rest (shell scripts, Make, npm scripts, Node.js and Python) start in the chat's
  * folder (its worktree, else its project) with the configuration's arguments, environment and working folder, their
  * output, both streams, to a log file of their own; each run is tracked as a Run process (the Activity view lists it,
  * and quitting Editora ends it), shows in the Running section as started from the ADE, and Stop ends it and what it

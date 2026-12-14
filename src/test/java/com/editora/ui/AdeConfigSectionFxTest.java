@@ -25,8 +25,9 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
  * The Run pane's run configurations (G13): the project's configurations listed with Start, a kind that needs an IDE
- * window saying why with Open in IDE, Start asking the host and the Running section looking again, a failure said,
- * and a folder with none hiding the section.
+ * window saying it starts in one (and why) and starting there, its menu also offering Show in IDE, one that names
+ * nothing to run offering only Show in IDE, Start asking the host and the Running section looking again, the agent's
+ * hearing of it said, a failure said, and a folder with none hiding the section.
  */
 @Tag("fx")
 class AdeConfigSectionFxTest {
@@ -44,6 +45,7 @@ class AdeConfigSectionFxTest {
         List<RunConfiguration> configs = List.of();
         final List<String> started = new ArrayList<>();
         final List<String> shown = new ArrayList<>();
+        boolean ide;
 
         @Nullable
         String failure;
@@ -75,7 +77,7 @@ class AdeConfigSectionFxTest {
 
         @Override
         public boolean ideWindowOn(Path folder) {
-            return false;
+            return ide;
         }
 
         @Override
@@ -115,7 +117,8 @@ class AdeConfigSectionFxTest {
     @Test
     void configurationsAreListedStartedOrSentToTheIde() throws Exception {
         Host host = new Host();
-        host.configs = List.of(config("Serve", "shell", "serve.sh"), config("App", "java", ""));
+        host.configs =
+                List.of(config("Serve", "shell", "serve.sh"), config("App", "java", ""), config("Half", "npm", ""));
         AdeConfigSection section = FxTestSupport.callOnFx(() -> new AdeConfigSection(host));
         int[] looked = {0};
         Path project = Path.of("/w/app");
@@ -128,9 +131,15 @@ class AdeConfigSectionFxTest {
         List<String> rows = FxTestSupport.callOnFx(section::rowsText);
         assertEquals("Serve | Shell | " + tr("ade.configs.start"), rows.get(0));
         assertEquals(
-                "App | " + tr("ade.configs.needsIde", "Java", tr("ade.configs.ideOnly.java")) + " | "
+                "App | " + tr("ade.configs.opensIde", "Java", tr("ade.configs.ideOnly.java")) + " | "
+                        + tr("ade.configs.start"),
+                rows.get(1),
+                "no IDE window on the folder: Start opens one");
+        assertEquals(
+                "Half | " + tr("ade.configs.needsIde", "npm", tr("ade.configs.ideOnly.incomplete")) + " | "
                         + tr("ade.folderPane.openInIde"),
-                rows.get(1));
+                rows.get(2),
+                "nothing to run yet: completed in an IDE window");
         assertTrue(FxTestSupport.callOnFx(() -> section.view.isVisible()));
 
         FxTestSupport.runOnFx(() -> {
@@ -142,24 +151,53 @@ class AdeConfigSectionFxTest {
         });
         assertEquals(List.of("Serve in app-tree"), host.started, "started in the chat's folder");
         assertEquals(1, looked[0], "the Running section looks again");
-        assertEquals(tr("ade.configs.started", "Serve"), FxTestSupport.callOnFx(section::noteText));
+        assertEquals(
+                tr("ade.configs.started", "Serve") + " " + tr("ade.configs.agentHears"),
+                FxTestSupport.callOnFx(section::noteText),
+                "and the agent hears of it");
 
+        // A Java configuration starts in the IDE window on the folder, as its own Run does.
         FxTestSupport.runOnFx(
                 () -> java.util.Objects.requireNonNull(section.button("App")).fire());
+        assertEquals(List.of("Serve in app-tree", "App in app-tree"), host.started, "the host starts it there");
+        assertEquals(2, looked[0], "the Running section looks again");
+        assertEquals(
+                tr("ade.configs.startedInIde", "App") + " " + tr("ade.configs.agentHears"),
+                FxTestSupport.callOnFx(section::noteText));
+        FxTestSupport.runOnFx(() -> {
+            var items = java.util.Objects.requireNonNull(section.menuOf("App")).getItems();
+            assertEquals(2, items.size(), "Start, and Show in IDE");
+            items.get(1).fire();
+        });
         assertEquals(List.of(AdePaneHost.RUN), host.shown, "the IDE window's Run");
-        assertFalse(FxTestSupport.callOnFx(() -> section.startConfig(config("App", "java", ""))));
-        assertEquals(tr("ade.configs.ideOnly.java"), FxTestSupport.callOnFx(section::noteText));
+
+        assertFalse(FxTestSupport.callOnFx(() -> section.startConfig(config("Half", "npm", ""))));
+        assertEquals(tr("ade.configs.ideOnly.incomplete"), FxTestSupport.callOnFx(section::noteText));
+        FxTestSupport.runOnFx(() -> {
+            var items = java.util.Objects.requireNonNull(section.menuOf("Half")).getItems();
+            assertEquals(1, items.size(), "nothing to start: Show in IDE alone");
+        });
+        assertEquals(2, host.started.size(), "nothing to run: nothing started");
 
         host.failure = "no make";
         FxTestSupport.runOnFx(() -> section.startConfig(config("Build", "make", "")));
         assertEquals("no make", FxTestSupport.callOnFx(section::noteText));
-        assertEquals(1, looked[0], "nothing started, nothing to look for");
+        assertEquals(2, looked[0], "nothing started, nothing to look for");
 
         FxTestSupport.runOnFx(() -> java.util.Objects.requireNonNull(section.menuOf("Serve"))
                 .getItems()
                 .getFirst()
                 .fire());
-        assertEquals(3, host.started.size(), "the row menu's Start, after Serve and the failed Build");
+        assertEquals(4, host.started.size(), "the row menu's Start, after Serve, App and the failed Build");
+
+        // With an IDE window on the folder, the row says it starts there.
+        host.ide = true;
+        FxTestSupport.runOnFx(section::read);
+        FxTestSupport.drainFx();
+        assertEquals(
+                "App | " + tr("ade.configs.inIde", "Java", tr("ade.configs.ideOnly.java")) + " | "
+                        + tr("ade.configs.start"),
+                FxTestSupport.callOnFx(section::rowsText).get(1));
 
         host.configs = List.of();
         FxTestSupport.runOnFx(() -> section.start(project, project));
@@ -196,6 +234,17 @@ class AdeConfigSectionFxTest {
         host.configs = List.of(config("App", "java", ""));
         FxTestSupport.runOnFx(() -> pane.follow(new com.editora.session.TranscriptModel(), Path.of("/w/other")));
         FxTestSupport.drainFx();
-        FxTestSupport.runOnFx(() -> assertFalse(pane.nextActions().get(1).isVisible(), "none it starts: no Run App"));
+        FxTestSupport.runOnFx(() -> assertFalse(
+                pane.nextActions().get(1).isVisible(), "only an IDE kind and no IDE window: Run App opens none"));
+
+        host.ide = true; // an IDE window on the folder: Run App starts the Java configuration there
+        FxTestSupport.runOnFx(() -> pane.follow(new com.editora.session.TranscriptModel(), Path.of("/w/third")));
+        FxTestSupport.drainFx();
+        FxTestSupport.runOnFx(() -> {
+            Button runApp = pane.nextActions().get(1);
+            assertTrue(runApp.isVisible(), "the IDE window starts it");
+            runApp.fire();
+        });
+        assertEquals(List.of("Serve in app", "App in third"), host.started);
     }
 }

@@ -149,6 +149,33 @@ class InProcessAcpTransportTest {
         }
     }
 
+    /**
+     * Once the agent's exit status is known it no longer runs: the client reports the exit as soon as its stream
+     * ends, and asks {@code isAlive} right after (CI, PR #2404: {@link #anAgentThatFailsEndsLikeACrashedProcess} saw
+     * status 1 reported while the agent still said it ran, three runs in a row). The status was set, the stream
+     * closed, and only then the agent marked ended. A watcher spinning on both through each end sees them disagree
+     * there; never once they agree by construction.
+     */
+    @Test
+    void anAgentWhoseExitStatusIsKnownNoLongerRuns(@TempDir Path dir) throws Exception {
+        int disagreed = 0;
+        for (int i = 0; i < 200; i++) {
+            AcpTransport.Connection c = new InProcessAcpTransport("dies", (in, out, cwd) -> {
+                        throw new IllegalStateException("agent failed on purpose");
+                    })
+                    .open(dir);
+            while (!c.ended().isDone()) {
+                int code = c.exitCode(); // first the status, then whether it runs: a known status means it ended
+                if (code != -1 && c.isAlive()) {
+                    disagreed++;
+                }
+            }
+            assertFalse(c.isAlive());
+            assertEquals(1, c.exitCode());
+        }
+        assertEquals(0, disagreed, "times an agent with a known exit status still said it ran");
+    }
+
     @Test
     void anAgentThatFailsEndsLikeACrashedProcess(@TempDir Path dir) throws Exception {
         RecordingHost host = new RecordingHost();

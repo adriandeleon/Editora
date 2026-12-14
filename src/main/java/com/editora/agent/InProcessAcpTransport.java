@@ -84,7 +84,11 @@ public final class InProcessAcpTransport implements AcpTransport {
 
             @Override
             public boolean isAlive() {
-                return !ended.isDone();
+                // Its status is set before the client's stream closes, and the client reports the exit as soon as
+                // that stream ends: by then {@code ended} may not have completed yet, but the status is known.
+                synchronized (status) {
+                    return status[0] == -1;
+                }
             }
 
             @Override
