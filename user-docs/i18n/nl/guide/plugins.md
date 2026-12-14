@@ -1,7 +1,7 @@
 ---
 title: Plug-ins
 description: "Installeer plug-ins uit het register, herstel er een die niet werkt, en schrijf je eigen om Editora uit te breiden."
-source: 0f1f04b1462d
+source: fb9081a8a3a4
 ---
 
 Editora kan worden uitgebreid met **plug-ins**, die opdrachten, sneltoetsen,
