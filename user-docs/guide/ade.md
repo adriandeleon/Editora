@@ -627,7 +627,7 @@ press Left and Right, to fold and unfold them. **Hide Side Sessions** and
 the family's most urgent state. A side session that waits on you always
 shows in **Needs you**, as "Parent › Side session", even when its parent is
 folded. A side session whose parent is archived is listed on its own, with
-"from <parent>" on its second line.
+"from \<parent\>" on its second line.
 
 **Where it started.** When a side session starts, by you or by the agent,
 its parent's transcript gets a card at that point: the side session's
