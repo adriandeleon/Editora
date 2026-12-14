@@ -1,7 +1,7 @@
 ---
 title: Aktywność
 description: "Karta Aktywność: co uruchamia Editora i ile to kosztuje — jej własna pamięć i CPU, uruchomione przez nią programy, praca w tle i czas wtyczek — oraz jak je zatrzymać, uruchomić ponownie lub anulować."
-source: e6c8bd93edcc
+source: 79ada2ba0400
 ---
 
 **`View: Activity`** (**Widok: Aktywność**, w menu Narzędzia, obok Doctor, oraz w
@@ -18,23 +18,33 @@ zainstalowane i skonfigurowane.
 Karta odświeża się co 2 sekundy, dopóki to na nią patrzysz. Gdy jest zamknięta,
 schowana za inną kartą albo jej okno jest zminimalizowane, niczego nie mierzy.
 
-![Karta Aktywność: u góry Sterta 120 MB z 2.00 GB, Pamięć, CPU, odśmiecanie pamięci, wątki, bufory i opóźnienie wątku interfejsu; przyciski Zatrzymaj, Uruchom ponownie, Anuluj zadanie i Kopiuj raport; lista pokazuje Programy uruchomione przez Editorę z samą Editorą i bashem terminala, rozwiniętym do uruchomionego przez niego sleep 600, każdy z PID, CPU, pamięcią i czasem; poniżej panel Terminal uruchamia sleep 600](/screenshots/docs/activity.png "Aktywność z otwartym terminalem: bash wlicza uruchomiony przez siebie sleep i rozwija się, aby go pokazać.")
+![Karta Aktywność: u góry karty CPU, Pamięć, Sterta, opóźnienie wątku UI, odśmiecanie pamięci, wątki i bufory, pierwsze trzy nad linią z ich ostatnich dwóch minut; przyciski Zatrzymaj, Uruchom ponownie, Anuluj zadanie i Kopiuj raport; lista pokazuje Programy uruchomione przez Editorę z samą Editorą i bashem terminala, rozwiniętym do uruchomionego przez niego sleep 600, każdy z ikoną, PID, CPU, pamięcią i czasem, z paskiem w kolumnach CPU i Pamięć; poniżej panel Terminal uruchamia sleep 600](/screenshots/docs/activity.png "Aktywność z otwartym terminalem: bash wlicza uruchomiony przez siebie sleep i rozwija się, aby go pokazać.")
 
 ## Wartości u góry
 
-- **Sterta** — pamięć używana przez kod Java Editory, w odniesieniu do
-  maksimum, jakie może wykorzystać.
-- **Pamięć** — cała pamięć zajmowana przez proces Editory (sterta oraz środowisko
-  uruchomieniowe Java, potok graficzny i biblioteki natywne).
+Każda wartość to osobna karta. Karty **CPU**, **Pamięć** i **Opóźnienie wątku UI**
+rysują obok liczby swoje ostatnie dwie minuty, więc wzrost lub skok widać na
+pierwszy rzut oka; karta **Sterta** pokazuje pasek jej zapełnienia.
+
 - **CPU** — jak bardzo zajęta jest Editora, jako procent jednego rdzenia (200 %
   oznacza pracę dwóch rdzeni).
-- **Odśmiecanie pamięci, ostatnia minuta** — czas poświęcony na zwalnianie
-  pamięci. Sekundy w tym miejscu zwykle oznaczają, że sterta jest prawie pełna.
+- **Pamięć** — cała pamięć zajmowana przez proces Editory (sterta oraz środowisko
+  uruchomieniowe Java, potok graficzny i biblioteki natywne).
+- **Sterta** — pamięć używana przez kod Java Editory, w odniesieniu do
+  maksimum, jakie może wykorzystać.
+- **Opóźnienie wątku UI** — jak późno odpowiada interfejs użytkownika, a pod
+  spodem najgorsze opóźnienie z ostatnich 10 sekund. Kilka milisekund to norma;
+  opóźnienie, które da się odczuć, widać tu jako setki. **Kopiuj raport** podaje
+  też najdłuższe od otwarcia karty.
+- **Odśmiecanie pamięci** — czas poświęcony na zwalnianie pamięci w ostatniej
+  minucie. Sekundy w tym miejscu zwykle oznaczają, że sterta jest prawie pełna.
 - **Wątki** i **Bufory** — liczba wątków i pamięć poza stertą (w ten sposób
   odczytywany jest z dysku indeks wyszukiwania).
-- **Opóźnienie wątku interfejsu** — jak późno odpowiada interfejs użytkownika.
-  Kilka milisekund to norma; opóźnienie, które da się odczuć, widać tu jako
-  setki, a **najdłuższe** zachowuje najgorsze od otwarcia karty.
+
+Karta robi się bursztynowa, gdy jej wartość warto sprawdzić, i czerwona, gdy
+oznacza problem: opóźnienie wątku UI wynoszące 100 ms (czerwona przy pół
+sekundy) w ostatnich 10 sekundach, sterta zapełniona w 85 % (czerwona przy
+95 %) albo sekunda odśmiecania pamięci w ostatniej minucie (czerwona przy pięciu).
 
 ## Lista
 
@@ -42,6 +52,8 @@ schowana za inną kartą albo jej okno jest zminimalizowane, niczego nie mierzy.
 uruchamia: serwery języka, adaptery debugowania, powłoki terminala, konfiguracje
 uruchamiania, budowania, agentów i obserwatory plików. Każdy wiersz pokazuje
 rodzaj programu i jego folder projektu, a także CPU, pamięć i czas działania.
+Ikona mówi, jakiego rodzaju programem jest każdy wiersz, a pasek w kolumnach CPU
+i Pamięć pokazuje, które wiersze kosztują najwięcej.
 Wiersz wlicza programy, które z kolei sam uruchomił (jdtls to na przykład skrypt,
 który uruchamia Javę); rozwiń go, aby je zobaczyć.
 

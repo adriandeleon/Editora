@@ -1,7 +1,7 @@
 ---
 title: Wtyczki
 description: "Instaluj wtyczki z rejestru, napraw tę, która nie działa, i napisz własną, aby rozszerzyć Editorę."
-source: 0f1f04b1462d
+source: fb9081a8a3a4
 ---
 
 Editorę można rozszerzać **wtyczkami**, które dodają polecenia, skróty klawiszowe, okna

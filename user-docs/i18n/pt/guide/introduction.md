@@ -1,7 +1,7 @@
 ---
 title: Introdução
 description: "O que é o Editora e como a documentação está organizada."
-source: 52736c6218ef
+source: 58cd23009fde
 ---
 
 O **Editora** é um editor de texto para programadores rápido, guiado pelo
@@ -136,6 +136,8 @@ Personalização:
 Integrações:
 
 - **[Assistência de IA](/docs/ai)**: ações de IA e um agente de programação embutido.
+- **[ADE](/docs/ade)** (alfa): uma janela para executar sessões de agente lado a
+  lado, cada uma no seu próprio worktree.
 - **[Servidor MCP](/docs/mcp)**: deixe um agente LLM observar e controlar o editor.
 - **[Plugins](/docs/plugins)**: instale e escreva extensões.
 

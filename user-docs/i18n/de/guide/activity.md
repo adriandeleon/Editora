@@ -1,7 +1,7 @@
 ---
 title: Aktivität
 description: "Der Tab „Aktivität“: was Editora gerade ausführt und was es kostet – der eigene Speicher und die eigene CPU-Last, die gestarteten Programme, Hintergrundarbeit und die Zeit der Plug-ins – und wie Sie diese stoppen, neu starten oder abbrechen."
-source: e6c8bd93edcc
+source: 79ada2ba0400
 ---
 
 **`View: Activity`** (**Ansicht: Aktivität**, im Menü **Werkzeuge** neben Doctor und in der
@@ -16,30 +16,41 @@ beantwortet eine andere Frage – ob Ihre Werkzeuge installiert und eingerichtet
 Der Tab wird alle 2 Sekunden aktualisiert, solange Sie ihn ansehen. Ist er geschlossen, liegt er
 hinter einem anderen Tab oder ist sein Fenster minimiert, misst er nichts.
 
-![Der Tab „Aktivität“: oben Heap 120 MB von 2,00 GB, Speicher, CPU, Garbage Collection, Threads, Puffer und Verzögerung des UI-Threads; die Schaltflächen Stoppen, Neu starten, Aufgabe abbrechen und Bericht kopieren; die Liste zeigt unter „Von Editora gestartete Programme“ Editora selbst und die bash eines Terminals, aufgeklappt bis zum darin laufenden sleep 600, jeweils mit PID, CPU, Speicher und Zeit; darunter das Terminal-Panel, in dem sleep 600 läuft](/screenshots/docs/activity.png "Aktivität mit geöffnetem Terminal: bash zählt das von ihm gestartete sleep mit und lässt sich aufklappen, um es zu zeigen.")
+![Der Tab „Aktivität“: oben Karten für CPU, Speicher, Heap, Verzögerung des UI-Threads, Garbage Collection, Threads und Puffer, die ersten drei über einer Linie ihrer letzten zwei Minuten; die Schaltflächen Stoppen, Neu starten, Aufgabe abbrechen und Bericht kopieren; die Liste zeigt unter „Von Editora gestartete Programme“ Editora selbst und die bash eines Terminals, aufgeklappt bis zum darin laufenden sleep 600, jeweils mit Symbol, PID, CPU, Speicher und Zeit, mit einem Balken unter CPU und Speicher; darunter das Terminal-Panel, in dem sleep 600 läuft](/screenshots/docs/activity.png "Aktivität mit geöffnetem Terminal: bash zählt das von ihm gestartete sleep mit und lässt sich aufklappen, um es zu zeigen.")
 
 ## Die Werte oben
 
-- **Heap** – der Speicher, den der Java-Code von Editora belegt, im Verhältnis zum Höchstwert,
-  den er belegen darf.
-- **Speicher** – der gesamte Speicher, den der Editora-Prozess hält (der Heap plus die
-  Java-Laufzeitumgebung, die Grafik-Pipeline und native Bibliotheken).
+Jeder Wert ist eine Karte. **CPU**, **Speicher** und **Verzögerung des UI-Threads** zeichnen
+neben der Zahl ihre letzten zwei Minuten, sodass ein Anstieg oder eine Spitze auf einen Blick
+zu sehen ist; **Heap** zeigt als Balken, wie voll er ist.
+
 - **CPU** – wie beschäftigt Editora ist, in Prozent eines Kerns (200 % bedeutet die Leistung
   von zwei Kernen).
-- **Garbage Collection, letzte Minute** – die Zeit, die zum Freigeben von Speicher aufgewendet
-  wurde. Sekunden bedeuten hier meist, dass der Heap fast voll ist.
+- **Speicher** – der gesamte Speicher, den der Editora-Prozess hält (der Heap plus die
+  Java-Laufzeitumgebung, die Grafik-Pipeline und native Bibliotheken).
+- **Heap** – der Speicher, den der Java-Code von Editora belegt, im Verhältnis zum Höchstwert,
+  den er belegen darf.
+- **Verzögerung des UI-Threads** – wie spät die Benutzeroberfläche antwortet, darunter die
+  schlimmste Verzögerung der letzten 10 Sekunden. Einige Millisekunden sind normal; eine
+  spürbare Verzögerung erscheint hier als Hunderte. **Bericht kopieren** nennt zudem die
+  längste seit dem Öffnen des Tabs.
+- **Garbage Collection** – die Zeit, die in der letzten Minute zum Freigeben von Speicher
+  aufgewendet wurde. Sekunden bedeuten hier meist, dass der Heap fast voll ist.
 - **Threads** und **Puffer** – die Anzahl der Threads und der Speicher außerhalb des Heaps
   (der Suchindex wird auf diese Weise von der Festplatte gelesen).
-- **Verzögerung des UI-Threads** – wie spät die Benutzeroberfläche antwortet. Einige
-  Millisekunden sind normal; eine spürbare Verzögerung erscheint hier als Hunderte, und
-  **längste** behält den schlimmsten Wert seit dem Öffnen des Tabs.
+
+Eine Karte wird bernsteinfarben, wenn ihr Wert einen Blick wert ist, und rot, wenn er ein Problem ist:
+eine Verzögerung des UI-Threads von 100 ms (rot ab einer halben Sekunde) in den letzten
+10 Sekunden, ein zu 85 % voller Heap (rot ab 95 %) oder eine Sekunde Garbage Collection in
+der letzten Minute (rot ab fünf).
 
 ## Die Liste
 
 **Von Editora gestartete Programme** listet Editora selbst und jedes Programm auf, das es ausführt:
 Sprachserver, Debug-Adapter, Terminal-Shells, Ausführungskonfigurationen, Builds, Agenten und
 Dateiüberwachungen. Jede Zeile zeigt, welche Art von Programm es ist, und seinen Projektordner,
-dazu CPU, Speicher und die bisherige Laufzeit. Eine Zeile zählt die Programme mit, die es seinerseits
+dazu CPU, Speicher und die bisherige Laufzeit. Ein Symbol zeigt, welche Art von Programm jede
+Zeile ist, und ein Balken unter CPU und Speicher zeigt, welche Zeilen am meisten kosten. Eine Zeile zählt die Programme mit, die es seinerseits
 gestartet hat (jdtls etwa ist ein Skript, das Java startet); klappen Sie sie auf, um sie zu sehen.
 
 **Nicht von Editora verfolgt** erscheint nur, wenn Editora einen Kindprozess hat, den es nicht über
