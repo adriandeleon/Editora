@@ -179,4 +179,30 @@ class AdeMcpServersFxTest {
         assertEquals(AdeMcpServers.State.UNKNOWN, AdeMcpServers.State.of("brand-new"));
         assertEquals(0, AdeMcpServers.parse(null).size());
     }
+
+    /**
+     * Before: the popover's box carried only {@code hover-card}, a class no sheet styles, so a Popup (which draws
+     * nothing of its own) showed its text on nothing, unreadable in a dark theme. Both ADE popovers draw the paper
+     * with a hairline ring.
+     */
+    @Test
+    void theToolsAndContextPopoversDrawTheirOwnSurface() throws Exception {
+        Fake fake = new Fake();
+        FxTestSupport.runOnFx(() -> {
+            AdeMcpServers tools = new AdeMcpServers(fake, fake, javafx.stage.Popup::new);
+            AdeContextPopover context = new AdeContextPopover(javafx.stage.Popup::new);
+            for (javafx.scene.layout.Region box : List.of(tools.box, context.box)) {
+                javafx.scene.Scene scene = new javafx.scene.Scene(new javafx.scene.layout.StackPane(box), 400, 300);
+                scene.getStylesheets().setAll(AdeChrome.sheets());
+                box.applyCss();
+                javafx.scene.layout.Background ground = box.getBackground();
+                assertNotNull(ground, box.getStyleClass() + " has a background");
+                assertTrue(
+                        ground.getFills().stream()
+                                .anyMatch(f -> f.getFill() instanceof javafx.scene.paint.Color c && c.getOpacity() > 0),
+                        box.getStyleClass() + " fills it");
+                assertNotNull(box.getBorder(), box.getStyleClass() + " has a hairline ring");
+            }
+        });
+    }
 }

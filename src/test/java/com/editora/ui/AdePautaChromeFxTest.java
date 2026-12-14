@@ -422,10 +422,10 @@ class AdePautaChromeFxTest {
             // and the transcript's three views, Export Transcript… and Copy as Markdown (G9).
             assertEquals(
                     14, subs.get(com.editora.i18n.Messages.tr("ade.menu.cards")).size(), subs.toString());
-            // Choose Mode, Next Mode, Choose Model (docs/ade-sessions.md, "Mode and model"), then Tools and MCP Servers
-            // (G17), Add Folder and Remove Folder (G16).
+            // Choose Mode, Next Mode, Choose Model (docs/ade-sessions.md, "Mode and model"), Show Context Usage
+            // ("Context and usage"), then Tools and MCP Servers (G17), Add Folder and Remove Folder (G16).
             assertEquals(
-                    6, subs.get(com.editora.i18n.Messages.tr("ade.menu.agent")).size(), subs.toString());
+                    7, subs.get(com.editora.i18n.Messages.tr("ade.menu.agent")).size(), subs.toString());
             // Clean Up Worktrees… (G15 of docs/ade-ccd-gaps-2026-12-11.md).
             assertEquals(
                     1,
