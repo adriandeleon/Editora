@@ -26,6 +26,12 @@ public final class AcpJson {
     /** JSON-RPC error code: internal error (a client-side handler threw). */
     public static final int INTERNAL_ERROR = -32603;
 
+    /** The answer to a request its sender withdrew with {@code $/cancel_request} (as LSP's). */
+    public static final int REQUEST_CANCELLED = -32800;
+
+    /** The notification that withdraws a request not answered yet, either way ({@code params.requestId}). */
+    public static final String CANCEL_REQUEST = "$/cancel_request";
+
     private AcpJson() {}
 
     // --- envelopes ----------------------------------------------------------------------------------
@@ -90,6 +96,9 @@ public final class AcpJson {
         fs.put("writeTextFile", true);
         ObjectNode caps = m.createObjectNode();
         caps.set("fs", fs);
+        // Forms the agent asks the user to fill in: shown as a question card (AcpElicitation). Not URL mode yet: an
+        // agent that would open a page asks with a permission request instead.
+        caps.putObject("elicitation").putObject("form");
         if (subagents) {
             caps.putObject("subagents");
         }
@@ -659,7 +668,9 @@ public final class AcpJson {
          * question card, and no permission rule ever answers it.
          */
         public boolean isQuestion() {
-            return !questions.isEmpty();
+            // A form with no field (only its message) still is: it offers the question's own answer.
+            return !questions.isEmpty()
+                    || options.stream().anyMatch(o -> AcpQuestions.ANSWER_OPTION.equals(o.optionId()));
         }
     }
 
@@ -910,6 +921,49 @@ public final class AcpJson {
             }
         }
         return new SessionInfo(sessionId, models, currentModelId, modes, currentModeId, efforts, currentEffortId);
+    }
+
+    /**
+     * The session's state ({@code state}: what {@code session/new} or a reopen answered, as kept) after a config answer
+     * ({@code answer}: a {@code session/set_config_option} result or a {@code config_option_update}): its
+     * {@code configOptions} replaced by the answer's, as each answer carries the whole list, and the rest kept (the
+     * {@code models} and {@code modes} catalogs an agent may offer beside its options). An answer with no list leaves
+     * the state as it was. Pure: {@code state} is not changed.
+     */
+    public static ObjectNode withConfigAnswer(@Nullable JsonNode state, JsonNode answer) {
+        ObjectNode out = state instanceof ObjectNode o ? o.deepCopy() : new ObjectMapper().createObjectNode();
+        JsonNode options = answer.get("configOptions");
+        if (options != null && options.isArray()) {
+            out.set("configOptions", options.deepCopy());
+        }
+        return out;
+    }
+
+    /**
+     * The session's state with {@code value} in force for {@code category} ({@code "mode"} or {@code "model"}): the
+     * agent took it by its v1 request ({@code session/set_mode}, {@code session/set_model}) or said so
+     * ({@code current_mode_update}). Its catalog's current id moves, and so does the current value of a config option
+     * of that category, so a later config answer does not put back the old one. Pure.
+     */
+    public static ObjectNode withCurrent(@Nullable JsonNode state, String category, String value) {
+        ObjectNode out = state instanceof ObjectNode o ? o.deepCopy() : new ObjectMapper().createObjectNode();
+        String catalog = "mode".equals(category) ? "modes" : "models";
+        String current = "mode".equals(category) ? "currentModeId" : "currentModelId";
+        if (out.get(catalog) instanceof ObjectNode c) {
+            c.put(current, value);
+        }
+        JsonNode options = out.get("configOptions");
+        if (options != null && options.isArray()) {
+            for (JsonNode option : options) {
+                if (option instanceof ObjectNode o
+                        && "select".equals(textOf(o, "type"))
+                        && category.equals(textOf(o, "category"))) {
+                    o.put("currentValue", value);
+                    break;
+                }
+            }
+        }
+        return out;
     }
 
     /** First supported selector in an ACP semantic category (ids need not equal the category). */

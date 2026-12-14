@@ -12,6 +12,7 @@ import java.util.Set;
 import java.util.WeakHashMap;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
+import java.util.concurrent.RejectedExecutionException;
 import java.util.function.Consumer;
 import java.util.logging.Level;
 import java.util.logging.Logger;
@@ -115,7 +116,7 @@ final class HttpVariableHints {
         String env = source.environment(buffer);
         Path envDir = source.envDir(buffer);
         Path dir = folderOf(buffer);
-        worker.execute(() -> {
+        submit(() -> {
             String now = fingerprint(env, envDir, dir);
             Platform.runLater(() -> {
                 if (!now.equals(fingerprints.get(buffer))) {
@@ -135,6 +136,18 @@ final class HttpVariableHints {
         worker.shutdownNow();
     }
 
+    /**
+     * Hands {@code task} to the worker, or drops it when the worker was shut down: also between the caller's
+     * {@code isShutdown()} look and this call, when {@link #shutdown()} runs on another thread (CI, 2026-12-14).
+     */
+    private void submit(Runnable task) {
+        try {
+            worker.execute(task);
+        } catch (RejectedExecutionException closed) {
+            // the window closed meanwhile: nothing shows the marks any more
+        }
+    }
+
     private void check(EditorBuffer buffer, String text, Consumer<List<MarkdownLint.Diagnostic>> done) {
         if (worker.isShutdown()) {
             return; // the window closed: nothing shows the marks any more (see refresh)
@@ -142,7 +155,7 @@ final class HttpVariableHints {
         String env = source.environment(buffer);
         Path envDir = source.envDir(buffer); // as last read: no file access here
         Path dir = folderOf(buffer);
-        worker.execute(() -> {
+        submit(() -> {
             String checkedAgainst = fingerprint(env, envDir, dir); // what this check reads, before it reads it
             HttpVariableIndex.Context ctx = HttpVariableIndex.Context.EMPTY;
             Map<String, List<String>> defined = Map.of();

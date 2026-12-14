@@ -185,6 +185,8 @@ final class AdeSessions implements AdeWindow.Content, AdeChatOwner.Events {
     static final String RECAP_FIRST = "ade.recap.first";
     /** The wrap-up card's second button. */
     static final String RECAP_SECOND = "ade.recap.second";
+    /** The recap's Ask the Agent to verify (H6): drafts a message asking the agent to run its checks, unsent. */
+    static final String ASK_TO_VERIFY = "ade.turn.askToVerify";
 
     /** Test seam: builds the window's {@link AdePrHost} instead of the app's (a fake forge). */
     static @Nullable Function<WindowManager, AdePrHost> prHostForTest;
@@ -452,6 +454,7 @@ final class AdeSessions implements AdeWindow.Content, AdeChatOwner.Events {
         panes.setPlanComments(chatActions::commentOnPlan);
         panes.setAskAgent(this::draftFromPane); // the panes' Ask the Agent (ADE UI/UX review 2026-12-11, W24)
         panes.setAttachToPrompt(this::attachFromPane); // the Terminal pane's Attach Selection to Prompt (G12)
+        panes.setCommitActions(prCommitActions()); // the PR pane's commits: their turns, their diffs (T10)
         panes.setHistoryHost(historyHost()); // the History pane's prompts and artifacts (docs/ade-history.md)
         this.uninstallTerminalReads = com.editora.mcp.McpTerminals.install(new AdeTerminalReads(
                 id -> record(id).map(AdeSessions::workFolder).orElse(null), panes::terminalTabs, System.getenv()));
@@ -509,6 +512,7 @@ final class AdeSessions implements AdeWindow.Content, AdeChatOwner.Events {
             }
         });
         this.prWatch = pr.watch;
+        pr.autofix.listen(list::autofixSwitched); // the row's wrench and menu tick: the switch, before the catalog
         prWatch.listen(list::prSeen); // the sidebar row's pull request icon: what the watch read, no read of its own
         prWatch.listen(
                 seen -> { // after the row: the headers' ship tracks read the row's pull request (P8)
@@ -924,6 +928,7 @@ final class AdeSessions implements AdeWindow.Content, AdeChatOwner.Events {
         cardCommand(registry, RETRY_TURN, AdeTranscript::retry);
         cardCommand(registry, RECAP_FIRST, t -> t.turnCards().pressRecapButton(0));
         cardCommand(registry, RECAP_SECOND, t -> t.turnCards().pressRecapButton(1));
+        cardCommand(registry, ASK_TO_VERIFY, t -> t.turnCards().askToVerify());
         cardCommand(registry, OPEN_LATEST_IMAGE, AdeSessions::openLatestImage);
     }
 
@@ -1065,6 +1070,7 @@ final class AdeSessions implements AdeWindow.Content, AdeChatOwner.Events {
             case RECAP_FIRST -> cards != null && cards.recapButtons() >= 1 ? null : "ade.cards.why.noButton";
             case RECAP_SECOND -> cards != null && cards.recapButtons() >= 2 ? null : "ade.cards.why.noButton";
             case RETRY_TURN -> shown != null && shown.canRetry() ? null : "ade.cards.why.noRetry";
+            case ASK_TO_VERIFY -> cards != null && cards.verifyOffered() ? null : "ade.cards.why.noVerify";
             case OPEN_LATEST_IMAGE -> shown != null && shown.model().lastImage() != null ? null : "ade.image.why.none";
             default -> null;
         };
@@ -1632,6 +1638,11 @@ final class AdeSessions implements AdeWindow.Content, AdeChatOwner.Events {
             }
 
             @Override
+            public boolean autofixOn(SessionRecord record) {
+                return pr.autofix.on(record.id());
+            }
+
+            @Override
             public void newSession() {
                 AdeSessions.this.newSession();
             }
@@ -1877,6 +1888,13 @@ final class AdeSessions implements AdeWindow.Content, AdeChatOwner.Events {
             composer.draft(text); // a recap reply that is not its label is read before Enter sends it (C22)
             composer.focusInput();
         }));
+        transcript
+                .turnCards()
+                .setOnDraft(
+                        text -> { // Ask the Agent to verify (H6): drafted, never sent (D5)
+                            composer.draft(text);
+                            composer.focusInput();
+                        });
         transcript.setOnAvailabilityChanged(() -> {
             if (sides.focused.view == transcript) {
                 availabilityChanged.run();
@@ -2697,6 +2715,29 @@ final class AdeSessions implements AdeWindow.Content, AdeChatOwner.Events {
             @Override
             public AdeRowMarks.@Nullable Pr pr(SessionRecord shown) {
                 return list.prOf(shown); // the row's pull request, as the watch last read it (P8's ship track)
+            }
+
+            @Override
+            public String planText(SessionRecord shown) {
+                AdeChat chat = chats.get(shown.id());
+                return chat == null ? "" : AdeOutsideTask.planText(chat.transcript());
+            }
+
+            @Override
+            public void undoFile(SessionRecord shown, Path file, AdeOutsideTask.Item item, Runnable done) {
+                AdeChat chat = chats.get(shown.id());
+                if (chat == null) {
+                    echo.say(tr("ade.outside.undo.notOpen"));
+                    done.run();
+                    return;
+                }
+                AdeDiffPane.undoHunks(
+                        echo,
+                        chat.agentSession(),
+                        file,
+                        String.valueOf(file.getFileName()),
+                        AdeHunks.hunks(item.diff()),
+                        done);
             }
         };
     }
@@ -3612,6 +3653,46 @@ final class AdeSessions implements AdeWindow.Content, AdeChatOwner.Events {
         mode.focus();
     }
 
+    /**
+     * Opens review mode on commit {@code commit} of the repository at {@code folder}, read-only: the PR pane's Enter on
+     * a commit (T10 of docs/ade-ide-tools.md). Refused, saying why, as Review Changes is.
+     */
+    void openReviewCommit(Path folder, AdePrCommits.Commit commit) {
+        openReview(null);
+        AdeReviewMode mode = reviewMode;
+        if (reviewing && mode != null) {
+            mode.reviewCommit(folder, commit.hash(), commit.shortHash(), commit.subject());
+        }
+    }
+
+    /**
+     * What the PR pane's commit rows do in this window (T10): a turn's link scrolls the shown session's transcript to
+     * it, leaving review mode first; Enter opens the commit in review mode.
+     */
+    private AdePrPane.CommitActions prCommitActions() {
+        return new AdePrPane.CommitActions() {
+            @Override
+            public boolean showTurn(int turn) {
+                AdeTranscript view = sides.focused.view;
+                if (view == null) {
+                    return false;
+                }
+                closeReview();
+                return view.jumpToTurn(turn);
+            }
+
+            @Override
+            public void openCommit(Path folder, AdePrCommits.Commit commit) {
+                openReviewCommit(folder, commit);
+            }
+
+            @Override
+            public void say(String text) {
+                echo.say(text);
+            }
+        };
+    }
+
     /** Back to the transcript from review mode (Esc, Back, Review again); the side pane comes back as it was. */
     void closeReview() {
         AdeReviewMode mode = reviewMode;
@@ -3703,6 +3784,12 @@ final class AdeSessions implements AdeWindow.Content, AdeChatOwner.Events {
                     com.editora.git.GitService.ChangesBase base,
                     java.util.function.Consumer<com.editora.git.GitChanges.Result> done) {
                 owner.folderChanges(folder, base, done);
+            }
+
+            @Override
+            public void commitChanges(
+                    Path folder, String hash, java.util.function.Consumer<com.editora.git.GitChanges.Result> done) {
+                owner.commitChanges(folder, hash, done);
             }
 
             @Override

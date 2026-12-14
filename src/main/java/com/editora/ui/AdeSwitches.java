@@ -39,9 +39,18 @@ final class AdeSwitches {
     /** The ADE's own settings, a picker of them as the IDE's palette has it (W4). */
     static final String CHANGE_SETTING = "ade.changeSetting";
 
+    /** The user's standing instructions for every session's agent, opened to edit (docs/ade-harness-wants.md, H2). */
+    static final String EDIT_INSTRUCTIONS = "ade.editInstructions";
+
     /** Every id this class registers, in the palette's order. */
     static final List<String> IDS = List.of(
-            TOGGLE_TOOLS, TOGGLE_PREFER_TOOLS, SET_APP_THEME, SET_EDITOR_THEME, RELOAD_USER_THEMES, CHANGE_SETTING);
+            TOGGLE_TOOLS,
+            TOGGLE_PREFER_TOOLS,
+            SET_APP_THEME,
+            SET_EDITOR_THEME,
+            RELOAD_USER_THEMES,
+            CHANGE_SETTING,
+            EDIT_INSTRUCTIONS);
 
     private final WindowManager windows;
     private final Supplier<@Nullable Window> window;
@@ -84,6 +93,7 @@ final class AdeSwitches {
                 RELOAD_USER_THEMES,
                 () -> windows.reloadUserThemesFromAde(() -> say.accept(tr("status.userThemesReloaded")))));
         registry.register(Command.of(CHANGE_SETTING, this::changeSetting));
+        registry.register(Command.of(EDIT_INSTRUCTIONS, windows::editInstructionsFromAde));
     }
 
     /**
