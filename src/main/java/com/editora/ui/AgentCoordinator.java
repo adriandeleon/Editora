@@ -146,6 +146,15 @@ final class AgentCoordinator implements AcpClient.Host {
             return null;
         }
 
+        /**
+         * Whether the chat works in its session's own Git worktree, made for it (docs/ade-acp-v2.md §2, layer 4, decision
+         * D4): then a file changed with nothing announced is the agent's. Never for an IDE window's panel, whose folder
+         * is yours. FX thread.
+         */
+        default boolean ownWorktree() {
+            return false;
+        }
+
         /** Where the window keeps what agents changed, turn by turn; null for a host without one (a test's). */
         default @Nullable AgentChangeSets agentChanges() {
             return null;
@@ -2589,6 +2598,11 @@ final class AgentCoordinator implements AcpClient.Host {
     @Override
     public void onAvailableCommands(String updatedSessionId, List<AcpJson.AvailableCommand> commands) {
         session.onAvailableCommands(updatedSessionId, commands);
+    }
+
+    @Override
+    public void beforeEdits(@Nullable String sessionId, com.editora.agent.AcpEdits.Hint hint) {
+        session.beforeEdits(sessionId, hint);
     }
     /** "$0.0123 · 12k / 128k tokens", or the tokens alone when the cost is unknown. Pure. */
     static String usageText(AcpJson.Usage usage) {

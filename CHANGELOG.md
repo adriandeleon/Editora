@@ -497,6 +497,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   ([docs/ade-lsp-memory-2026-12.md](docs/ade-lsp-memory-2026-12.md#g1-for-jdtls-measured-2026-12-09)).
 ### Fixed
 
+- **Undo for agents that write files themselves.** Claude Code over ACP (claude-agent-acp), Codex and OpenCode change
+  files on disk, not through the editor. Their changes were missing from the turn, so Undo, Review and Rewind had
+  nothing to put back. Editora now keeps each file's text before the change, with a Local History copy. It copies the
+  file when the agent asks permission or announces the edit. Failing that, it works the text out backwards from the
+  edit's diff. In an ADE chat with its own worktree, it takes a snapshot of the worktree as the prompt goes, which
+  also covers files a shell command changed. An edit you reject, or one that fails, leaves no trace.
 - **The ADE's Tools popover had no background.** The session's Tools (MCP servers) popover drew its text on nothing,
   hard to read over the transcript and unreadable in a dark theme; it now has the paper, a hairline ring and a shadow,
   as the new context popover does.
