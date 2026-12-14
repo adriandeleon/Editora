@@ -935,7 +935,7 @@ files, Editora says why and changes nothing: merge the base into the branch
 first (or ask the agent to), or commit those changes there.
 
 After a merge, the header says **Merged into** the base, and the status bar
-offers **Archive and Remove Worktree**.
+offers **Archive and remove worktree…**.
 
 ### Handing off
 
@@ -1516,7 +1516,7 @@ file row, **Keep** and **Undo** (and `K` and `U`) act on every hunk of that
 file. **Keep All** in the row menu (**Diff: Keep All**) keeps every file
 listed. Each button's tooltip names its key.
 
-**Mark as reviewed** (`R`) on a file folds its hunks away in every scope until
+**Mark as Reviewed** (`R`) on a file folds its hunks away in every scope until
 its text changes again; the session remembers it. **Send comments** (`S`) sends
 every open review comment on the session's files to its agent as one prompt,
 grouped by file and line.
@@ -1572,7 +1572,7 @@ Each row shows its file type's icon, as the Project tree does, and the viewer
 colours the file by its language in the editor theme's colours (a file past
 160,000 characters is shown plain). Files the agent changed in this session are
 marked ✎, and folders holding one •.
-After **Rewind to here**, a file only the rewound turns changed loses its mark.
+After **Rewind to Here…**, a file only the rewound turns changed loses its mark.
 Enter or a double-click opens a file in the IDE (at the viewer's caret line
 when the viewer shows that file). On an HTML file, the row menu's **Open in
 Preview** shows the page in the Preview pane, served from the folder on this

@@ -1,18 +1,19 @@
 ---
 title: ADE (sesje agentów)
-description: "Drugie okno Editory zbudowane wokół sesji agentów — lista czatów ze wszystkich projektów, każdy we własnym worktree Git, z planem, diffem, terminalem, plikami, testami i problemami obok transkrypcji."
-source: d716d48ffda0
+description: "Drugie okno Editory zbudowane wokół sesji agentów — ich lista ze wszystkich projektów, każda we własnym worktree Git, z planem, diffem, terminalem, plikami, testami i problemami obok transkrypcji."
+source: c9eb4fac77b9
 ---
 
 **ADE** (agentic development environment, środowisko programistyczne dla agentów) to drugi
 rodzaj okna Editory, stworzony do uruchamiania agentów kodujących. Okno IDE jest zbudowane
-wokół twoich plików, a ADE wokół **sesji**: jednej listy czatów z agentami ze wszystkich
-twoich projektów, transkrypcji otwartego czatu pośrodku i jednego panelu bocznego z tym, co
-ten czat robi — jego planem, zmianami, terminalem w jego folderze, testami i
-problemami.
+wokół twoich plików, a ADE wokół **sesji**. Sesja to nazwa, jaką ADE nadaje
+czatowi z agentem, jak nazywa go panel Agent AI w IDE. ADE wyświetla sesje
+ze wszystkich twoich projektów, pośrodku pokazuje transkrypcję otwartej sesji,
+a obok niej jeden panel boczny z tym, co ta sesja robi — jej planem, jej
+zmianami, terminalem w jej folderze, jej testami i jej problemami.
 
 Uruchamia tych samych agentów co panel [Agent AI](/docs/ai#ai-agent), w tej samej
-Editorze, na tych samych czatach. Jest w wersji **alfa**: mówi o tym nagłówek, a elementy
+Editorze, na tych samych sesjach. Jest w wersji **alfa**: mówi o tym nagłówek, a elementy
 wymienione w sekcji [Czego jeszcze nie ma](#not-there-yet) dopiero się pojawią.
 
 ## Kiedy go używać
@@ -20,11 +21,11 @@ wymienione w sekcji [Czego jeszcze nie ma](#not-there-yet) dopiero się pojawią
 | Używaj panelu Agent AI w oknie IDE, gdy… | Używaj ADE, gdy… |
 | --- | --- |
 | sam pracujesz nad kodem i prosisz agenta o pomoc na boku | agent wykonuje pracę, a ty obserwujesz, odpowiadasz i przeglądasz |
-| wystarczy jeden czat naraz | kilka czatów działa jednocześnie, w jednym projekcie lub w kilku |
-| chcesz od razu mieć edycje agenta w otwartych buforach | każdy czat ma pracować na własnej gałęzi, z dala od twoich plików |
-| potrzebujesz w czacie debugera, narzędzi Spring lub propozycji edycji | głównie czytasz transkrypcje, odpowiadasz na prośby o zgodę i zachowujesz lub cofasz fragmenty |
+| wystarczy jedna sesja naraz | kilka sesji działa jednocześnie, w jednym projekcie lub w kilku |
+| chcesz od razu mieć edycje agenta w otwartych buforach | każda sesja ma pracować na własnej gałęzi, z dala od twoich plików |
+| potrzebujesz w sesji debugera, narzędzi Spring lub propozycji edycji | głównie czytasz transkrypcje, odpowiadasz na prośby o zgodę i zachowujesz lub cofasz fragmenty |
 
-Możesz używać obu. Czat rozpoczęty w jednym pojawia się w drugim, a otwarcie pliku
+Możesz używać obu. Sesja rozpoczęta w jednym pojawia się w drugim, a otwarcie pliku
 z ADE przenosi cię do okna IDE.
 
 ## Zanim zaczniesz
@@ -38,10 +39,20 @@ ADE uruchamia agenta skonfigurowanego dla panelu Agent AI:
    [Włączanie](/docs/ai#turning-it-on)). Agent to program na twoim
    komputerze: wysyła twoje prompty i czytane pliki do swojego dostawcy
    (Anthropic w przypadku Claude Code). Przycisk **Zacznij** pozostaje nieaktywny, dopóki AI nie jest włączona.
+   Karta pustego okna oferuje też pole **Pozwól też agentom używać narzędzi Editora
+   (serwera MCP)**, niezaznaczone. Zaznacz je, a **Włącz AI** zada to samo
+   pytanie o bezpieczeństwo co przełącznik MCP w IDE, a potem włączy serwer razem z AI;
+   **Anuluj** w tym pytaniu zostawia AI włączoną, a narzędzia wyłączone.
 2. Zainstaluj agenta ACP i sprawdź jego polecenie w **Ustawienia → Agent AI**.
-   Puste okno ADE wyświetla agentów znalezionych na tym komputerze.
+   Puste okno ADE wyświetla agentów znalezionych na tym komputerze. Gdy
+   nie znajdzie żadnego, mówi, jak zainstalować Claude Code, z linkiem do strony tego podręcznika
+   o konfigurowaniu agenta.
 
-Jeśli AI zostanie później wyłączona, otwarcie czatu lub wysłanie do niego promptu pokazuje *AI jest
+Główny przycisk pustego okna to pierwszy krok, który pozostał do zrobienia: **Włącz AI**,
+gdy AI jest wyłączona, brak przycisku, gdy nie znaleziono agenta, a potem **Nowa sesja**.
+W niskim oknie jego kolumna się przewija.
+
+Jeśli AI zostanie później wyłączona, otwarcie sesji lub wysłanie do niej promptu pokazuje *AI jest
 wyłączona, więc żaden agent nie może działać*, z przyciskiem **Włącz AI** obok.
 
 Gdy ADE jest pierwszym oknem, jakie Editora kiedykolwiek otwiera, jego puste okno pyta też,
@@ -68,11 +79,11 @@ Na jedną Editorę przypada jedno okno ADE. Otwórz je w dowolny z tych sposobó
 
 Nagłówek ADE ma przycisk **Pokaż okno IDE**, a **Okno → Pokaż okno IDE**
 robi to samo. Tak samo działa skrót, który otworzył ADE: `Ctrl+Alt+A`
-przełącza między dwoma oknami. Pokazuje okno IDE na folderze otwartego
-czatu (na jego worktree, jeśli go ma); gdy żaden czat nie jest otwarty — na
+przełącza między dwoma oknami. Pokazuje okno IDE na folderze otwartej
+sesji (na jej worktree, jeśli go ma); gdy żadna sesja nie jest otwarta — na
 projekcie ADE, gdy [Projekty](/docs/workspace) są włączone, w przeciwnym razie ostatnio używane okno IDE,
 a w ostateczności nowe. **Okno → Pokaż okno IDE z projektem** otwiera
-zamiast worktree projekt czatu.
+zamiast worktree projekt sesji.
 
 Worktree otwiera się w IDE jako projekt tymczasowy: nie jest dodawany do twojej
 listy projektów i zostaje zapomniany, gdy jego okno IDE się zamknie. Jeśli miałeś
@@ -80,14 +91,14 @@ już projekt dla tego folderu, używany jest właśnie on i zostaje.
 
 ### Jak powiązane są oba okna
 
-- **Jedna lista czatów.** Pasek boczny ADE i lista [Czaty](/docs/ai#chats) panelu IDE
-  to ta sama lista. Czat dodany, przemianowany,
-  zarchiwizowany lub usunięty w jednym od razu widać w drugim.
-- **Jeden agent na czat.** Czat prowadzony przez okno IDE jest widoczny na żywo w ADE:
+- **Jedna lista sesji.** Pasek boczny ADE i lista [Czaty](/docs/ai#chats) panelu IDE
+  to ta sama lista. Sesję dodaną, przemianowaną,
+  zarchiwizowaną lub usuniętą w jednym od razu widać w drugim.
+- **Jeden agent na sesję.** Sesja prowadzona przez okno IDE jest widoczna na żywo w ADE:
   oba pokazują tę samą transkrypcję, a prompt wpisany w którymkolwiek trafia do tego samego
-  agenta. Ponowne otwarcie w IDE czatu, który prowadzi ADE, wysuwa ADE na wierzch
-  na tym czacie zamiast uruchamiać drugiego agenta.
-- **Pliki otwierają się w IDE.** Link do pliku w transkrypcji oraz **Otwórz w IDE**
+  agenta. Ponowne otwarcie w IDE sesji, którą prowadzi ADE, wysuwa ADE na wierzch
+  na tej sesji zamiast uruchamiać drugiego agenta.
+- **Pliki otwierają się w IDE.** Link do pliku w transkrypcji oraz **Pokaż w IDE**
   w panelach bocznych otwierają plik w oknie IDE jego folderu, w razie potrzeby
   otwierając takie okno.
 - **Edycje trafiają do twoich buforów.** Gdy agent zmienia plik otwarty w
@@ -98,55 +109,127 @@ już projekt dla tego folderu, używany jest właśnie on i zostaje.
   otwartego okna IDE kończy pracę. **Plik → Zakończ** pyta „Zakończyć Editorę?” i podaje, ilu
   agentów pracuje i w których terminalach działa program, bo zatrzymają się
   razem z nią, a potem jak zwykle pyta o niezapisane pliki w oknach IDE; gdy otwarte jest tylko
-  ADE, pyta tylko wtedy, gdy coś działa. Zamknięcie ADE, gdy czaty
+  ADE, pyta tylko wtedy, gdy coś działa. Zamknięcie ADE, gdy sesje
   pracują, wymaga potwierdzenia (**Zamknij i zatrzymaj**), podobnie jak archiwizacja pracującej
-  sesji (**Archiwizuj i zatrzymaj**); czaty zostają na liście.
+  sesji (**Archiwizuj i zatrzymaj**); sesje zostają na liście.
 
-ADE zapamiętuje swój rozmiar, położenie, szerokości kolumn i panel boczny, który zostawiłeś
-otwarty.
+ADE zapamiętuje swój rozmiar, położenie i szerokości kolumn, a dla każdej sesji
+panel boczny, który zostawiłeś otwarty, i jego szerokość. Panel boczny startuje zamknięty, więc
+transkrypcja ma miejsce: nowa sesja zaczyna z zamkniętym panelem, a otwiera się on dopiero
+wtedy, gdy o to poprosisz (zobacz [Panele boczne](#side-panes)).
+
+### Pierwsze uruchomienie
+
+Dopóki ADE nie ma żadnej sesji, jego środkowa kolumna wyświetla twoje **ostatnie
+projekty**: do ośmiu projektów IDE, od ostatnio używanego,
+każdy z folderem i przełączoną w nim gałęzią, pod polem ekranu
+startowego (zobacz [Rozpoczynanie sesji](#starting-one)). Wybierz jeden, aby wskazać go tam,
+klawisze w polu albo **Inny folder…**, aby wybrać dowolny inny folder. Tab dociera do każdego
+wiersza, a gdy klawiatura jest na liście, `1` do `9` naciskają ponumerowane wiersze.
+Czytnik ekranu odczytuje każdy wiersz jako jego projekt, folder i gałąź. Lista znika,
+gdy masz już sesję; ekran startowy jest zawsze na miejscu.
 
 ## Okno
 
-![Okno ADE: pasek boczny Sesje wyświetla pięć czatów w projektach Editora i web, jeden pracuje, jeden czeka na ciebie, a trzy są gotowe; transkrypcja pokazuje turę w toku, z wierszami narzędzi, odpowiedzią agenta i listą zadań przypiętą nad polem wiadomości; panel Plan po prawej pokazuje te same cztery zadania, z czego dwa gotowe](/screenshots/docs/ade-window.png "Pięć czatów w dwóch projektach. Otwarty pracuje we własnym worktree, z planem obok.")
+![Okno ADE: pasek boczny Sesje wyświetla pięć sesji w projektach Editora i web, jedna pracuje, jedna czeka na ciebie, a trzy są gotowe; transkrypcja pokazuje turę w toku, z wierszami narzędzi, odpowiedzią agenta i listą zadań przypiętą nad polem wiadomości; panel Plan po prawej pokazuje te same cztery zadania, z czego dwa gotowe](/screenshots/docs/ade-window.png "Pięć sesji w dwóch projektach. Otwarta pracuje we własnym worktree, z planem obok.")
 
 - **Pasek boczny sesji** po lewej wyświetla twoje projekty IDE, każdy z jego
-  czatami.
-  **Okno → Pokaż lub ukryj listę czatów** (`Ctrl+Shift+.`) ukrywa go lub pokazuje.
-- **Transkrypcja** pośrodku pokazuje otwarty czat, z
+  sesjami.
+  **Okno → Pokaż lub ukryj listę sesji** (`Ctrl+Shift+.`) ukrywa go lub pokazuje.
+- **Transkrypcja** pośrodku pokazuje otwartą sesję, z
   [nagłówkiem sesji](#the-session-header) nad nią i polem wiadomości pod nią.
-  Gdy otwarty jest [widok dzielony](#two-sessions-side-by-side), pokazuje dwa czaty
-  obok siebie, każdy z własnym nagłówkiem.
+  Gdy otwarty jest [widok dzielony](#two-sessions-side-by-side), pokazuje dwie sesje
+  obok siebie, każdą z własnym nagłówkiem.
 - **Panel boczny** po prawej pokazuje jeden panel naraz, wybrany z
-  paska przycisków przy prawej krawędzi okna.
-- **Nagłówek** zawiera menu (Plik, Sesja, Widok, Okno), tytuł,
+  paska przycisków przy prawej krawędzi okna. Jest zamknięty, dopóki go nie otworzysz;
+  plakietki na pasku mówią, co w tym czasie ma każdy panel.
+- **Nagłówek** zawiera menu (Plik, Sesja, Widok, Okno, Pomoc), tytuł,
   plakietkę **Alfa** i **Pokaż okno IDE**. Na Macu menu są na
-  systemowym pasku menu. Tytuł podaje otwarty czat i jego projekt
-  (*hello — calc* albo *hello — Bez projektu*).
-- **Pasek stanu** pokazuje komunikaty po lewej: na bursztynowo, gdy czat na ciebie
+  systemowym pasku menu. Tytuł podaje otwartą sesję i jej projekt
+  (*hello — calc* albo *hello — Bez projektu*). Gdy sesje na ciebie czekają, bursztynowa
+  plakietka **⚠ czeka: 2** stoi obok **Pokaż okno IDE**, a tytuł okna
+  zaczyna się od *(czeka: 2)*, więc widać to też na pasku zadań; kliknij plakietkę, aby przejść
+  do następnej (**Sesja: Przejdź do następnej, która na ciebie czeka**). Liczba pokazuje się też
+  na ikonie Editory w Docku macOS i w dokach Linuksa, które rysują liczniki
+  (w Ubuntu, Dash to Dock, KDE); w Windows przycisk na pasku zadań miga, gdy
+  sesja zaczyna czekać, a okno jest za innymi.
+- **Pasek stanu** pokazuje komunikaty po lewej: na bursztynowo, gdy sesja na ciebie
   czeka, i na czerwono przy błędzie. **Widok → Dziennik komunikatów** przechowuje je wszystkie.
 
 **Widok → Paleta poleceń** (`Ctrl+Shift+P`, `⇧⌘P` na Macu, `M-x` w Emacs)
-wyświetla polecenia ADE. `Alt+PgDn` i `Alt+PgUp` (`C-x o` i `C-x O` w
+wyświetla polecenia ADE, nazwane tak jak w menu i z klawiszami, które
+je tu uruchamiają; **Przejdź do…** (`Ctrl+K`, zobacz [Wyszukiwanie w sesjach](#finding-in-sessions))
+wyświetla razem z nimi twoje sesje i projekty. **Pomoc** zawiera **Podręcznik ADE** (tę stronę), **Skróty
+klawiszowe** i **Zgłoś problem…**, które działają bez otwartego okna IDE. `Alt+PgDn` i `Alt+PgUp` (`C-x o` i `C-x O` w
 Emacs) przenoszą fokus między paskiem bocznym, transkrypcją i panelem bocznym.
+
+### Gęstość, szerokość czytania i powiększenie
+
+**Ustawienia → AI → ADE** ma dwa wybory dotyczące wyglądu okna:
+
+- **Gęstość**: **Wygodna** (domyślnie) albo **Kompaktowa**, która zagęszcza
+  wiersze paska bocznego, transkrypcję, nagłówki, pole wiadomości i pasek
+  panelu bocznego, aby na małym ekranie zmieściło się więcej. **Widok → Przełącz kompaktową gęstość** też ją
+  przełącza, a każde okno ADE się dostosowuje.
+- **Szerokość czytania**: jak szeroko rozciągają się odpowiedzi agenta. **Wąska** (600 px),
+  **Normalna** (720 px, domyślnie), **Szeroka** (960 px) albo **Pełna szerokość** (cała
+  szerokość transkrypcji). Twój prompt, wiersz podsumowujący pracę agenta
+  i bloki kodu zostają w tej samej kolumnie.
+
+`Ctrl+=`, `Ctrl+-` i `Ctrl+0` (klawisze powiększania tekstu twojej mapy klawiszy) powiększają okno,
+pomniejszają je i przywracają do 100 %, tak jak **Widok → Powiększ interfejs**, **Pomniejsz interfejs** i **Przywróć rozmiar interfejsu**.
+Powiększenie to jedno powiększenie interfejsu Editory, więc menu i panele okna IDE rosną
+razem z nim; w oknie IDE te klawisze nadal powiększają tekst edytora. Szerokość
+czytania rośnie z powiększeniem: Normalna przy 125 % ma 900 px szerokości.
 
 ## Sesje
 
-Sesja to jeden czat z agentem: jego transkrypcja, jego agent i folder, w którym
+Sesja to jedna rozmowa z agentem: jej transkrypcja, jej agent i folder, w którym
 pracuje.
 
 ### Rozpoczynanie sesji
 
+Gdy żadna sesja nie jest otwarta, środkowa kolumna pyta **Co ma zrobić agent?**
+Wpisz zadanie w jej polu i naciśnij **Enter** (**Shift+Enter** dodaje wiersz).
+Chipy pod polem mówią, gdzie i z czym sesja działa; kliknij jeden, aby to
+zmienić:
+
+- **Projekt**: twoje projekty IDE, inne foldery używane przez twoje sesje,
+  a potem **Inny folder…**. Zaczyna od projektu wiersza, na którym jesteś na
+  pasku bocznym, a w przeciwnym razie od projektu aktywnego w IDE albo ostatnio używanego.
+- **od main**: gałąź, od której zaczyna się nowy worktree. Pokazuje się, gdy
+  worktree jest włączony.
+- **Nowy worktree** / **W folderze**: czy sesja dostaje własny worktree
+  Git (zobacz [Worktree](#worktrees)). Pokazuje się tylko dla folderu
+  w repozytorium Git i zaczyna tak, jak go zostawiłeś w tym folderze.
+- **Agent**: jeden z agentów skonfigurowanych w **Ustawienia → Agent AI**; agent
+  nieznaleziony na tym komputerze o tym informuje.
+- **Model** i **tryb**: pokazują się, gdy agent jakieś zaoferował.
+
+Sesja startuje tak, jak uruchomiłoby ją okno dialogowe opisane niżej, a klawiatura trafia do jej
+pola. **Zacznij od zgłoszenia…** wyświetla otwarte zgłoszenia twojego repozytorium w GitHub lub
+GitLab; wybierz jedno, a jego tytuł i link trafią do pola, a gałąź sesji
+zostanie nazwana od niego. Pod polem są sesje, które **czekają na ciebie**, i
+twoje **ostatnie sesje**; kliknij jedną, aby ją otworzyć.
+
 Naciśnij **Nowa sesja** na pasku bocznym albo `Ctrl+Shift+N` (**Agent: Nowa
-sesja**; `Ctrl+Alt+J` w mapie klawiszy IntelliJ IDEA, `⇧⌘U` na Macu).
+sesja**; `Ctrl+Alt+J` w mapie klawiszy IntelliJ IDEA, `⇧⌘U` na Macu), aby pokazać
+ekran startowy z dowolnego miejsca, nawet nad otwartą sesją; **Esc** albo
+link u jego góry wraca do tej sesji.
 Działa też `Ctrl+Shift+U`, z wyjątkiem pola tekstowego w Linuksie, gdzie metoda
-wprowadzania używa go do wpisywania znaku Unicode. Okno dialogowe pyta o:
+wprowadzania używa go do wpisywania znaku Unicode.
+
+**Więcej opcji…** pod polem albo **Nowa sesja ze wszystkimi opcjami…** w
+palecie poleceń otwiera okno dialogowe Nowa sesja z tym, co wpisałeś. Pyta
+o:
 
 - **Folder projektu**: twoje projekty IDE według nazwy, w kolejności z paska bocznego, potem
-  inne foldery używane przez twoje czaty, a na końcu **Brak** — prywatny, pusty folder,
-  którego używa tylko ten czat. **Inny folder…** wybiera inny. Okno dialogowe otwiera się
-  na projekcie wiersza, na którym jesteś na pasku bocznym, albo otwartego
-  czatu.
-- **Własny worktree**: czy czat dostaje własny worktree Git (zobacz
+  inne foldery używane przez twoje sesje, a na końcu **Brak** — prywatny, pusty folder,
+  którego używa tylko ta sesja. **Inny folder…** wybiera inny. Okno dialogowe otwiera się
+  na projekcie wiersza, na którym jesteś na pasku bocznym, albo otwartej
+  sesji. Gdy nie ma żadnego z nich, otwiera się na projekcie aktywnym w IDE, a w przeciwnym razie na
+  ostatnio używanym.
+- **Własny worktree**: czy sesja dostaje własny worktree Git (zobacz
   [Worktree](#worktrees)). Pokazuje się tylko dla folderu w repozytorium Git.
 - **Agent**: jeden z agentów skonfigurowanych w **Ustawienia → Agent AI**.
 - **Model** i **Tryb**: z czym agent startuje. **Domyślny agenta** zostawia
@@ -158,53 +241,82 @@ wprowadzania używa go do wpisywania znaku Unicode. Okno dialogowe pyta o:
   oferuje już danej opcji, sesja startuje z ustawieniem domyślnym agenta, a
   pasek stanu o tym informuje. Zanim agent zadziała w ADE, wiersz pod tymi dwoma
   polami mówi, że jego modele i tryby pojawią się tam, gdy uruchomi on sesję.
-- **Pierwsze polecenie** (opcjonalne): wysyłane na starcie sesji.
+- **Pierwsze polecenie** (opcjonalne): wysyłane na starcie sesji. **Enter** uruchamia
+  sesję; **Shift+Enter** dodaje wiersz.
 
-![Okno dialogowe Nowa sesja: Folder projektu /home/ada/workspace/Editora, włączony Własny worktree z nazwą gałęzi readme-badges odgałęzioną od master, Agent Claude Code, pierwszy prompt oraz przyciski Anuluj i Zacznij](/screenshots/docs/ade-new-session.png "Nowy czat we własnym worktree, na agent/readme-badges.")
+![Okno dialogowe Nowa sesja: Folder projektu /home/ada/workspace/Editora, włączony Własny worktree z nazwą gałęzi readme-badges odgałęzioną od master, Agent Claude Code, pierwszy prompt oraz przyciski Anuluj i Zacznij](/screenshots/docs/ade-new-session.png "Nowa sesja we własnym worktree, na agent/readme-badges.")
 
 Naciśnij **Zacznij**. W folderze, któremu nie [zaufałeś](/docs/trusted-folders),
 Editora najpierw prosi o zaufanie, tak jak IDE; jeśli odmówisz, nic się nie
-uruchamia. Czat bez tytułu bierze go z pierwszego promptu.
+uruchamia. Sesja bez tytułu bierze go z pierwszego promptu.
 
 ### Pasek boczny
 
 Pasek boczny pokazuje twoje projekty IDE, tę samą listę co przełącznik projektów
-IDE, każdy z jego czatami. Od góry:
+IDE, każdy z jego sesjami. Od góry:
 
-- **Czeka na ciebie**: każdy czat czekający na twoją odpowiedź, w folderze, któremu
-  jeszcze nie zaufałeś, albo nieudany i jeszcze nieobejrzany, z dowolnego projektu, każdy z nazwą
-  swojego projektu. Ta sekcja jest zawsze otwarta, więc zwinięty projekt nigdy nie ukrywa czatu, który
-  cię potrzebuje. Gdy otworzysz nieudany czat, wraca on pod swój
+- **Czeka na ciebie**: każda sesja czekająca na twoją odpowiedź, w folderze, któremu
+  jeszcze nie zaufałeś, albo nieudana i jeszcze nieobejrzana, z dowolnego projektu, każda z nazwą
+  swojego projektu. Ta sekcja jest zawsze otwarta, więc zwinięty projekt nigdy nie ukrywa sesji, która
+  cię potrzebuje. Gdy otworzysz nieudaną sesję, wraca ona pod swój
   projekt ze swoim ⊗. Projekty na zdalnym hoście nie są wyświetlane: ADE uruchamia
-  swoje czaty na tym komputerze.
-- **Twoje używane projekty**: te z czatami albo z otwartym oknem IDE;
-  ostatnio używany jest pierwszy. Nagłówek projektu pokazuje jego nazwę, liczbę czatów
+  swoje sesje na tym komputerze.
+- **Twoje używane projekty**: te z sesjami albo z otwartym oknem IDE;
+  ostatnio używany jest pierwszy. Nagłówek projektu pokazuje jego nazwę, liczbę sesji
   i **+**, który rozpoczyna w nim nową sesję.
 - **Wszystkie projekty (N)**: twoje pozostałe projekty IDE, zwinięte, dopóki ich nie rozwiniesz.
-- **Inne foldery**: czaty w folderze, który nie jest projektem IDE. **Dodaj jako
+  Dopóki żaden projekt nie ma jeszcze sesji, jak przy pierwszym uruchomieniu, sekcja jest otwarta, więc
+  widzisz, gdzie ją rozpocząć.
+- **Inne foldery**: sesje w folderze, który nie jest projektem IDE. **Dodaj jako
   projekt** w nagłówku folderu dodaje go do projektów IDE; Editora nigdy
-  nie robi tego sama. Projekt usunięty w IDE zachowuje swoje czaty; przenoszą się
+  nie robi tego sama. Projekt usunięty w IDE zachowuje swoje sesje; przenoszą się
   tutaj.
-- **Bez projektu**: czaty w prywatnym folderze.
+- **Bez projektu**: sesje w prywatnym folderze.
 
 Zwiń nagłówek jego strzałką, podwójnym kliknięciem albo klawiszami `Left` i `Right`; Editora
 zapamiętuje, co zwijasz. Kliknij nagłówek prawym przyciskiem, aby wybrać **Nowa sesja tutaj**,
-**Otwórz w IDE**, **Dodaj jako projekt** i **Zwiń**. Zacznij pisać na liście,
-aby ją filtrować: filtr dopasowuje tytuły czatów, foldery, gałęzie i nazwy projektów
-i podczas pisania rozwija każdy nagłówek.
+**Otwórz w IDE**, **Dodaj jako projekt** i **Zwiń**.
+
+Gdy sesja pracuje, pierścień na początku jej wiersza i plakietka stanu w
+nagłówku sesji delikatnie pulsują. Gdy sesja, na którą nie patrzysz,
+kończy turę, jej wiersz raz rozświetla się w kolorze akcentu (na czerwono, jeśli
+się nie powiodła); gdy zaczyna na ciebie czekać — na bursztynowo. Nic się nie przesuwa, a lista
+nie przewija się do niej. Aby ADE pozostało nieruchome, włącz **Ogranicz ruch w
+ADE** w **Ustawienia → Agent AI → Sesje ADE**; gdy jest wyłączone, ADE stosuje
+systemowe ustawienie ograniczenia ruchu.
+
+**Filtruj sesje** na górze dopasowuje tytuły sesji, foldery, gałęzie i
+nazwy projektów i podczas pisania rozwija każdy nagłówek. Wpisanie litery na
+liście przenosi ją do filtra, a Backspace usuwa ostatnią; Backspace
+nigdy nie archiwizuje. Przełącznik **Aktywne / Zarchiwizowane** na górze
+paska bocznego wyświetla zarchiwizowane sesje zamiast aktywnych (**Sesja:
+Pokaż zarchiwizowane** go przełącza); **Czeka na ciebie** zostaje na górze w obu widokach. Sesja, którą
+rozpoczniesz, gdy filtr ją ukrywa, czyści filtr, więc jest wyświetlana i
+zaznaczona.
 
 **Okno → Otwórz ADE** w oknie IDE otwiera ADE na projekcie tego okna,
-z zaznaczonym najnowszym czatem. Lista czatów IDE podaje, ile czatów
+z zaznaczoną najnowszą sesją. Lista Czaty w IDE podaje, ile sesji
 projektu ma ADE (**W ADE: 2**); kliknij ją, aby zrobić to samo.
 
-W grupie najpierw są przypięte czaty, potem najnowsze. Każdy wiersz pokazuje tytuł czatu,
-drugi wiersz z oznaczeniem **Przypięta**, gałęzią, czasem od ostatniego użycia i agentem,
-a na prawym końcu pull request czatu i jego stan. Pogrubiony tytuł oznacza,
+W grupie najpierw są przypięte sesje, potem najnowsze. Każdy wiersz pokazuje tytuł sesji,
+drugi wiersz z czasem od ostatniego użycia, oznaczeniem **Przypięta**, gałęzią (długa
+jest skracana w środku; najedź na wiersz, aby zobaczyć całą nazwę) i agentem, gdy
+nie jest to ten, z którym startują nowe sesje, a na prawym końcu pull
+request sesji i jego stan. Pogrubiony tytuł oznacza,
 że wydarzyło się coś, czego nie widziałeś.
 
-Ikona przed prawą krawędzią to pull request czatu; jej kształt i kolor zależą
+**Sesja: Oznacz jako zakończoną lub niezakończoną** (także w menu wiersza) oznacza sesję jako zakończoną,
+gdy już z nią skończysz: jej wiersz jest przygaszony z ✓ i przesuwa się za pozostałe sesje
+projektu (przypięte nadal są na początku). Nie jest archiwizowana, a jej
+agent się nie zatrzymuje. Gdy sesja rozpocznie nową turę albo znów zacznie na ciebie czekać,
+oznaczenie znika samo. Przycisk ✓ obok pola filtra, **Ukryj zakończone
+sesje** (**Sesja: Ukryj lub pokaż zakończone sesje**), pomija na liście sesje oznaczone
+jako zakończone; wpisany filtr nadal je znajduje. Editora zapamiętuje
+ten przełącznik.
+
+Ikona przed prawą krawędzią to pull request sesji; jej kształt i kolor zależą
 od jego stanu. Najedź na nią, aby przeczytać *PR #12 · otwarty · testy zaliczone*; kliknij ją, aby pokazać
-panel PR dla tego czatu. Czat bez pull requesta nie pokazuje żadnej ikony.
+panel PR dla tej sesji. Sesja bez pull requesta nie pokazuje żadnej ikony.
 
 | Ikona | Pull request |
 | --- | --- |
@@ -212,14 +324,14 @@ panel PR dla tego czatu. Czat bez pull requesta nie pokazuje żadnej ikony.
 | Kropki tam, gdzie będzie linia (szare) | Szkic |
 | Linia zakręcająca do bazy (fioletowa) | Scalony |
 | Krzyżyk (czerwony) | Zamknięty |
-| Przerywany kontur (szary) | Jeszcze nieodczytany w tym oknie: pokaż czat raz, aby go odczytać |
-| Odznaka z ptaszkiem na ikonie | Gotowa do scalenia: zakończona, a jej gałąź worktree ma commity, których nie ma jej gałąź bazowa (gdy nie ma jeszcze pull requesta, odznakę nosi ikona gałęzi) |
+| Przerywany kontur (szary) | Jeszcze nieodczytany w tym oknie: pokaż sesję raz, aby go odczytać |
+| Odznaka z ptaszkiem na ikonie | Gotowy do scalenia: zakończony, a jego gałąź worktree ma commity, których nie ma jej gałąź bazowa (gdy nie ma jeszcze pull requesta, odznakę nosi ikona gałęzi) |
 
-ADE odczytuje tylko pull request pokazanego czatu, więc ikona czatu odpowiada temu, co
-forge zwrócił, gdy ostatnio oglądałeś ten czat w tym oknie. Czat ma jeden pull
+ADE odczytuje tylko pull request pokazanej sesji, więc ikona sesji odpowiada temu, co
+forge zwrócił, gdy ostatnio oglądałeś tę sesję w tym oknie. Sesja ma jeden pull
 request, więc za ikoną nie ma licznika.
 
-Kropka na prawym końcu mówi, co robi czat:
+Kropka na prawym końcu mówi, co robi sesja:
 
 | Kropka | Stan |
 | --- | --- |
@@ -232,168 +344,401 @@ Kropka na prawym końcu mówi, co robi czat:
 Każdy stan ma własny kształt, więc nigdy nie potrzebujesz koloru, by je odróżnić,
 a jego podpowiedź i tekst odczytywany dla wiersza go nazywają. Gdy wskaźnik jest nad
 wierszem, w miejscu kropki pojawia się **…**: kliknij, aby otworzyć menu wiersza (klawisz Menu albo
-Shift+F10 otwierają to samo menu z klawiatury). Gdy czat zaczyna na
+Shift+F10 otwierają to samo menu z klawiatury). Gdy sesja zaczyna na
 ciebie czekać, pasek stanu pokazuje *„tytuł” czeka na ciebie*.
 
-**Sesja: Przejdź do następnej, która na ciebie czeka** (`Ctrl+Alt+W`) pokazuje następny czat,
-który czeka na twoją odpowiedź, po zaznaczonym. Gdy odpowiesz na prośbę czatu,
-a on o nic więcej nie pyta, następny czekający na ciebie czat sam
-wysuwa się na wierzch; wyłącz to w **Ustawienia → Agent AI → Sesje ADE**. `Ctrl+1` do
-`Ctrl+9` pokazują od pierwszego do dziewiątego czatu na liście w kolejności wyświetlania.
+**Sesja: Przejdź do następnej, która na ciebie czeka** (`Ctrl+Alt+W`) pokazuje następną sesję,
+która czeka na twoją odpowiedź, po zaznaczonej. Gdy odpowiesz na prośbę sesji,
+a ona o nic więcej nie pyta, następna czekająca na ciebie sesja sama
+wysuwa się na wierzch, a pasek stanu mówi, do której sesji przeszło, z linkiem **Wyłącz
+automatyczne przechodzenie** obok. Ten sam przełącznik jest w **Ustawienia → Agent AI →
+Sesje ADE**. `Ctrl+1` do
+`Ctrl+9` pokazują od pierwszej do dziewiątej sesji na liście w kolejności wyświetlania. Przytrzymaj `Ctrl`
+(`⌘` na Macu) przez chwilę, a każdy z pierwszych dziewięciu wierszy pokaże swoją cyfrę.
 
 ### Powiadomienia
 
-ADE wyświetla powiadomienie na pulpicie, gdy prowadzony przez nie czat na ciebie czeka,
+ADE wyświetla powiadomienie na pulpicie, gdy prowadzona przez nie sesja na ciebie czeka,
 kończy turę albo kończy się niepowodzeniem. W **Ustawienia → Agent AI → Sesje ADE** każde z
 tych trzech ma własny wybór: **Nigdy**, **Gdy na nią nie patrzę** (domyślnie:
-okno ADE nie jest na wierzchu albo pokazuje inny czat; czat po
-dowolnej stronie widoku dzielonego liczy się jako pokazany) lub **Zawsze**.
-Czat prowadzony przez okno IDE powiadamia z tego okna, tak jak zawsze robił
+okno ADE nie jest na wierzchu albo pokazuje inną sesję; sesja po
+dowolnej stronie widoku dzielonego liczy się jako pokazana) lub **Zawsze**.
+Kliknij powiadomienie, a ADE wysunie się na wierzch na tej sesji. Działa to
+w Linuksie z `notify-send` obsługującym akcje (libnotify 0.7.10 lub nowszy;
+starsze wersje i `gdbus` pokazują powiadomienie bez obsługi kliknięcia) oraz w
+Windows. Na Macu kliknięcie nie jest zgłaszane Editorze, więc nic nie robi.
+Sesja prowadzona przez okno IDE powiadamia z tego okna, tak jak zawsze robił
 panel Agent AI.
-
-**Filtruj sesje** na górze dopasowuje tytuły, foldery i gałęzie. Wpisanie
-litery na liście przenosi do filtra. **Pokaż zarchiwizowane** przełącza listę na
-zarchiwizowane czaty.
 
 ### Otwieranie i wznawianie
 
-Zaznaczenie czatu pokazuje jego transkrypcję, ale nigdy nie uruchamia jego agenta. Czat, którego
-agent tu nie działa, jest pokazywany tylko do odczytu z dziennika transkrypcji, pod
-wierszem z jego tytułem i przyciskiem **Otwórz**. **Otwórz** (albo Enter) go wznawia,
-czyli ponownie uruchamia proces agenta; to samo robi wysłanie do niego promptu z
-pola wiadomości pod nim, a prompt zostaje wysłany, gdy agent wróci. Wznowiony
-czat zaczyna od tego, co pokazywał jego dziennik. Agent, który przy wznawianiu odsyła starą
-rozmowę, pokazuje zamiast tego ją.
+Zaznaczenie sesji pokazuje jej transkrypcję, ale nigdy nie uruchamia jej agenta. Sesja, której
+agent tu nie działa, jest pokazywana tylko do odczytu z dziennika transkrypcji, pod
+wierszem z jej tytułem i przyciskiem **Otwórz**. **Otwórz** (albo Enter) ją wznawia,
+czyli ponownie uruchamia proces agenta; to samo robi wysłanie do niej promptu z
+pola wiadomości pod nią, a prompt zostaje wysłany, gdy agent wróci. Wznowiona
+sesja zaczyna od tego, co pokazywał jej dziennik. Agent, który przy wznawianiu odsyła starą
+rozmowę, pokazuje zamiast tego ją. Chipy modelu i trybu pod polem pokazują,
+z czym sesja wystartuje; wybór dokonany tam zadziała przy wznowieniu. W zamkniętej
+sesji plan, który miałeś zatwierdzić, pokazuje się jako jej karta planu z informacją, jak
+odpowiedziałeś, a chipy w stopce tury otwierają zmienione przez nią pliki.
 
-Każdy czat rozpoczęty w ADE zapisuje to, co pokazuje jego transkrypcja, w dzienniku w twoim
+Każda sesja rozpoczęta w ADE zapisuje to, co pokazuje jej transkrypcja, w dzienniku w twoim
 folderze Editory, `sessions/<id>.jsonl`, czytelnym tylko dla ciebie. Klucze API,
 zmienne środowiskowe o nazwach wskazujących na sekrety i znane formaty tokenów są ukrywane,
-zanim cokolwiek zostanie zapisane. Usunięcie czatu usuwa jego dziennik. Czat sprzed
+zanim cokolwiek zostanie zapisane. Usunięcie sesji usuwa jej dziennik. Sesja sprzed
 czasów, gdy Editora prowadziła dzienniki, pokazuje tylko swój tytuł i **Otwórz**.
 
-### Wyszukiwanie w czatach
+Obrazy, które pokazuje sesja (zrzut ekranu z narzędzia, dołączony przez ciebie obraz), są
+przechowywane, każdy raz, obok jej dziennika, w `sessions/<id>.images`, czytelne tylko dla
+ciebie, więc zamknięta sesja nadal je pokazuje. Obrazy są przechowywane bez zmian:
+nic w nich nie jest ukrywane. Sesja przechowuje najwyżej 200 MB obrazów; powyżej
+tego najstarsze znikają, a ich miejsce w transkrypcji mówi **nie zachowano**.
+Usunięcie sesji je usuwa.
 
-**Znajdź w transkrypcji** (`Ctrl+F` w transkrypcji, klawisz wyszukiwania twojej mapy klawiszy albo
-**Sesja → Plan i tura → Znajdź w transkrypcji…**)
-otwiera pasek wyszukiwania nad pokazaną transkrypcją, także zamkniętego czatu: Enter i
+### Obrazy w transkrypcji
+
+Gdy narzędzie zwraca obraz, na przykład zrzut ekranu, który agent robi
+narzędziami przeglądarki panelu Podgląd, pokazuje się on jako miniatura pod wierszem narzędzia,
+bez otwierania tego wiersza. Obraz dołączony do promptu pokazuje się przy prompcie.
+Kliknij miniaturę albo przejdź do niej klawiszem Tab i naciśnij Enter lub Space, aby otworzyć obraz
+w pełnym rozmiarze we własnym oknie: mieści się w oknie, **Kopiuj obraz** (`Ctrl+C`)
+go kopiuje, **Zapisz jako…** (`Ctrl+S`) go zapisuje, a Esc zamyka okno.
+**Sesja: Otwórz najnowszy obraz** w palecie poleceń otwiera najnowszy obraz
+pokazanej sesji. Panel Agent AI w IDE pokazuje te same miniatury.
+
+Obrazy w odpowiedziach agenta nadal wczytują się tylko wtedy, gdy są zawarte w samej
+odpowiedzi: obraz pod adresem internetowym albo plik wskazany w odpowiedzi pokazuje się jako
+tekst alternatywny i adres, a nic nie jest pobierane.
+
+### Wyszukiwanie w sesjach
+
+**Znajdź w transkrypcji** (klawisz wyszukiwania twojej mapy klawiszy, `Ctrl+F` albo `⌘F`, w dowolnym miejscu
+okna ADE, także w polu wiadomości; albo **Sesja → Plan i tura → Znajdź w
+transkrypcji…**) otwiera pasek wyszukiwania nad pokazaną transkrypcją, także zamkniętej sesji: Enter i
 Shift+Enter przechodzą przez dopasowania, a wpis, który zawiera dopasowanie, jest
 przewijany do widoku i oznaczany.
 
-**Szukaj w sesjach** (**Sesja → Szukaj w sesjach…**) prosi o słowa i znajduje je w
-dzienniku każdego czatu, także zarchiwizowanych, bez uruchamiania agenta. Znalezione
-miejsca są wyświetlane z ich czatem i otaczającymi słowami; wybranie
-jednego pokazuje ten czat z paskiem wyszukiwania otwartym na tych słowach.
+**Szukaj w sesjach** (klawisz Znajdź w plikach twojej mapy klawiszy, `Ctrl+Shift+F` albo `⇧⌘F`,
+w dowolnym miejscu okna; albo **Sesja → Szukaj w sesjach…**) prosi o słowa i znajduje je w
+dzienniku każdej sesji, także zarchiwizowanych, bez uruchamiania agenta. Znalezione
+miejsca są wyświetlane z ich sesją i otaczającymi słowami; wybranie
+jednego pokazuje tę sesję z paskiem wyszukiwania otwartym na tych słowach.
 
-**Agent: Następny czat** i **Agent: Poprzedni czat** (`Ctrl+Shift+]` i
+**Przejdź do…** (`Ctrl+K`, `⌘K` na Macu, w mapie klawiszy CUA; w każdej mapie klawiszy jej
+klawisz Szukaj wszędzie: `Ctrl+Shift+E`, `⇧⌘E`, `M-S-x` w Emacs; albo **Widok →
+Przejdź do…**) to najszybsza droga dokądkolwiek. Jedna lista zawiera twoje sesje, twoje
+projekty i polecenia okna, najlepsze dopasowanie najpierw, w miarę pisania: „login” znajduje
+sesję o formularzu logowania, „quit” znajduje Zakończ. Zarchiwizowane sesje są po
+pozostałych i mają oznaczenie **Zarchiwizowana**. Od trzech liter przeszukuje też transkrypcję każdej
+sesji, a znalezione miejsca pojawiają się pod resztą, w miarę jak napływają,
+każde z tytułem swojej sesji i wierszem wokół słów. Naciśnięcie Enter:
+
+- na sesji ją pokazuje;
+- na projekcie rozpoczyna w nim nową sesję;
+- na poleceniu je uruchamia;
+- na miejscu w transkrypcji pokazuje tę sesję, przewiniętą do wiadomości, z
+  paskiem wyszukiwania otwartym na tamtych słowach.
+
+Zacznij zapytanie od `>`, aby szukać tylko poleceń, `#` — sesji, `@` — projektów, albo
+`"` — tylko tekstu transkrypcji. Naciśnij klawisz ponownie albo Esc, aby zamknąć listę.
+Własny klawisz palety poleceń nadal wyświetla same polecenia.
+
+W mapach klawiszy Emacs, IntelliJ, VS Code i Sublime `Ctrl+K` zachowuje swoje zadanie
+(kill-line, Commit albo początek dwuklawiszowego skrótu), więc tam Przejdź do… jest
+pod klawiszem Szukaj wszędzie.
+
+**Sesja → Następna sesja** i **Poprzednia sesja** (`Ctrl+Shift+]` i
 `Ctrl+Shift+[`) przechodzą po liście.
 
-Gdy którykolwiek czat pracuje, Editora nie pozwala komputerowi przejść w stan uśpienia, więc
-długa tura nie zostaje przerwana.
+### Rozdziały, widoki i eksport
+
+**Rozdziały.** Agent może oznaczyć nową fazę swojej pracy (badanie,
+budowanie, testowanie) jako rozdział: separator w transkrypcji z jego tytułem
+i czasem. Gdy sesja ma dwa rozdziały lub więcej, jej nagłówek ma przycisk
+**Rozdziały**, który je wyświetla; wybierz jeden, aby do niego przejść. Zamknięta
+sesja też pokazuje swoje rozdziały.
+
+**Ile pokazuje transkrypcja.** **Sesja → Plan i tura** ma trzy opcje, **Widok transkrypcji Normalny**,
+**Widok transkrypcji Każdy krok** i **Widok transkrypcji Podsumowanie**,
+zapamiętywane dla każdej sesji; **Sesja: Następny widok transkrypcji** w
+palecie przechodzi od jednego do następnego:
+
+- **Normalny**: każde wywołanie narzędzia to zwinięty wiersz, który otwiera się po kliknięciu.
+- **Każdy krok**: każde wywołanie narzędzia jest otwarte.
+- **Podsumowanie**: każda seria wywołań narzędzi między dwiema wiadomościami jest zwinięta do
+  jednego wiersza, **▸ N kroków**. Kliknij go albo naciśnij na nim Enter lub Space, aby otworzyć
+  kroki pod nim.
+
+**Eksport.** **Sesja → Plan i tura → Eksportuj transkrypcję…** zapisuje transkrypcję pokazanej sesji
+jako plik Markdown w wybranym przez ciebie miejscu: twoje prompty i
+odpowiedzi, wywołania narzędzi jako zwinięte bloki, odpowiedzi na plany i prośby o zgodę jako po jednym
+wierszu, rozdziały jako nagłówki. **Sesja → Plan i tura → Kopiuj transkrypcję jako Markdown**
+umieszcza ten sam tekst w schowku. Oba działają dla zamkniętej sesji
+bez uruchamiania jej agenta. Powstają z dziennika transkrypcji sesji,
+w którym sekrety zostały ukryte już przy zapisie.
+
+Gdy którakolwiek sesja pracuje, Editora nie pozwala komputerowi przejść w stan uśpienia, więc
+długa tura nie zostaje przerwana. Aby pozwolić mu zasnąć, wyłącz **Nie usypiaj komputera,
+gdy sesja pracuje** w **Ustawienia → Agent AI → Sesje ADE**.
 
 ### Bezczynne sesje
 
-Agent czatu to program działający na twoim komputerze, a kilka takich programów zużywa
-dużo pamięci. Dlatego gdy nikt nie używał czatu przez dziesięć minut — nie trwa tura,
-nie czeka karta zgody, plan ani podagent i czat nie jest na ekranie — Editora zatrzymuje
-jego agenta. Czat zachowuje transkrypcję i miejsce na pasku bocznym, a jego
-stan się nie zmienia: bezczynny czat to nie czat nieudany. Transkrypcja informuje,
+Agent sesji to program działający na twoim komputerze, a kilka takich programów zużywa
+dużo pamięci. Dlatego gdy nikt nie używał sesji przez dziesięć minut — nie trwa tura,
+nie czeka karta zgody, plan ani podagent i sesja nie jest na ekranie — Editora zatrzymuje
+jej agenta. Sesja zachowuje transkrypcję i miejsce na pasku bocznym, a jej
+stan się nie zmienia: bezczynna sesja to nie sesja nieudana. Transkrypcja informuje,
 że agent został zatrzymany.
 
-Otwarcie czatu (**Otwórz** albo Enter na liście) lub wysłanie do niego promptu
-go wznawia. Podczas wznawiania nazwa agenta pod polem wiadomości pokazuje
+Otwarcie sesji (**Otwórz** albo Enter na liście) lub wysłanie do niej promptu
+ją wznawia. Podczas wznawiania chip agenta w polu wiadomości pokazuje
 *wznawianie…*, podobnie jak pasek stanu; wysłany prompt zostaje wysłany, gdy
 agent wróci.
 
 Editora utrzymuje też co najwyżej sześciu agentów działających jednocześnie w oknie ADE. Gdy
-uruchamia się kolejny, swojego agenta jako pierwszy oddaje czat używany najdawniej,
-który jest bezczynny i nie jest na ekranie. Czat, który pracuje albo czeka na ciebie, nigdy nie jest
-zatrzymywany, więc gdy są zajęte, może działać więcej niż sześć. Agent Editory działa
+uruchamia się kolejny, swojego agenta jako pierwsza oddaje sesja używana najdawniej,
+która jest bezczynna i nie jest na ekranie. Sesja, która pracuje albo czeka na ciebie, nigdy nie jest
+zatrzymywana, więc gdy są zajęte, może działać więcej niż sześć. Agent Editory działa
 wewnątrz Editory i nie jest liczony.
 
 ### Dwie sesje obok siebie
 
 **Sesja: Przełącz widok dzielony** otwiera drugą stronę w środkowej kolumnie,
-obok otwartego czatu. Każda strona ma własną transkrypcję, własne okienko
+obok otwartej sesji. Każda strona ma własną transkrypcję, własne okienko
 na końcu i własne pole wiadomości, więc możesz obserwować pracę jednego agenta, odpowiadając
 drugiemu.
 
-- Jedna strona jest aktywna: pasek nad nią pokazuje wypełnioną kropkę, napis
-  *(aktywna)* i ma grubszą górną krawędź. Pasek drugiej strony pokazuje pustą
-  kropkę.
+- Pasek nad każdą stroną podaje sesję, którą ona pokazuje. Pasek aktywnej strony
+  ma wypełnioną kropkę i grubszą górną krawędź; pasek drugiej strony ma pustą
+  kropkę. Czytnik ekranu odczytuje *Lewa strona (aktywna)* albo *Prawa strona* przed
+  nazwą sesji.
 - Kliknięcie w stronę albo przeniesienie do niej klawiatury czyni ją aktywną.
-- Zaznaczenie czatu na pasku bocznym pokazuje go po aktywnej stronie, a panel
-  boczny podąża za czatem aktywnej strony.
-- Czat jest pokazywany tylko po jednej stronie: wybranie czatu, który pokazuje druga strona,
+- Zaznaczenie sesji na pasku bocznym pokazuje ją po aktywnej stronie, a panel
+  boczny podąża za sesją aktywnej strony.
+- Sesja jest pokazywana tylko po jednej stronie: wybranie sesji, którą pokazuje druga strona,
   przenosi tam fokus.
+- Przeciągnij wiersz czatu z paska bocznego na stronę, aby go tam pokazać; strona
+  pod wskaźnikiem jest obrysowana podczas przeciągania. Gdy podział jest zamknięty, upuść go
+  na lewą lub prawą połowę środkowej kolumny: podział otwiera się z
+  czatem na tej połowie. `Esc` anuluje przeciąganie. Przeciąganie nigdy nie zmienia kolejności listy ani
+  nie przenosi czatu do innego projektu.
+- **Sesja: Otwórz obok** (także w menu wiersza) robi to samo z
+  klawiatury: pokazuje zaznaczony czat po drugiej stronie, otwierając podział,
+  gdy jest zamknięty.
 - `Alt+PgDn` i `Alt+PgUp` (`C-x o` i `C-x O` w Emacs) odwiedzają obie strony.
 - Ponowne **Sesja: Przełącz widok dzielony** zamyka stronę, która nie jest aktywna.
+  Gdy aktywna strona nie pokazuje sesji, a druga tak (otworzyłeś
+  podział i znów go zamknąłeś), zostaje strona z sesją.
 
-Każda strona zachowuje miejsce na swoją transkrypcję i całe pole wiadomości, łącznie z przyciskiem Wyślij oraz
-chipami modelu i trybu: otwarcie podziału zwęża panel boczny, a
+Każda strona zachowuje miejsce na swoją transkrypcję i całe pole wiadomości, łącznie z okrągłym
+przyciskiem oraz chipami modelu i trybu: otwarcie podziału zwęża panel boczny, a
 gdy to nie wystarcza (jak przy domyślnym rozmiarze okna), ukrywa go i informuje
 o tym. Jego przycisk na pasku pokazuje go ponownie. Zamknięcie podziału oddaje panelowi jego
 szerokość.
 
-ADE zapamiętuje podział, czaty po każdej stronie i położenie separatora,
+ADE zapamiętuje podział, sesje po każdej stronie i położenie separatora,
 i otwiera się z nimi następnym razem. Gdy podział jest zamknięty, otwiera się z
-czatem, który miałeś otwarty.
+sesją, którą miałeś otwartą.
 
 ### Zmiana nazwy, przypinanie, archiwizowanie, usuwanie
 
-Kliknij czat prawym przyciskiem albo użyj menu **Sesja**, które działa na czacie zaznaczonym
+Kliknij sesję prawym przyciskiem albo użyj menu **Sesja**, które działa na sesji zaznaczonej
 na liście:
 
 | Akcja | Polecenie | Na liście |
 | --- | --- | --- |
 | Zmiana nazwy | **Sesja: Zmień nazwę…** | F2 |
 | Przypięcie lub odpięcie | **Sesja: Przypnij lub odepnij** | |
-| Oznaczenie jako przeczytany albo nieprzeczytany, aby do niego wrócić | **Sesja: Oznacz jako przeczytaną lub nieprzeczytaną** | |
-| Archiwizacja: agent się zatrzymuje, a czat znika z listy | **Sesja: Archiwizuj** | Delete lub Backspace |
-| Przywrócenie zarchiwizowanego czatu | **Sesja: Archiwizuj** albo **Przywróć** w jego menu | |
-| Usunięcie z listy, po pytaniu | **Sesja: Usuń…** | Delete lub Backspace na zarchiwizowanym czacie |
+| Oznaczenie jako przeczytana albo nieprzeczytana, aby do niej wrócić | **Sesja: Oznacz jako przeczytaną lub nieprzeczytaną** | |
+| Oznaczenie jako zakończona lub niezakończona: przygaszona z ✓, za pozostałymi | **Sesja: Oznacz jako zakończoną lub niezakończoną** | |
+| Pokazanie jej po drugiej stronie widoku dzielonego | **Sesja: Otwórz obok** | |
+| Archiwizacja: agent się zatrzymuje, a sesja znika z listy | **Sesja: Archiwizuj** | Delete (`⌘⌫` na Macu) |
+| Przywrócenie zarchiwizowanej sesji | **Sesja: Archiwizuj** albo **Przywróć** w jej menu | |
+| Usunięcie z listy, po pytaniu | **Sesja: Usuń…** | Delete (`⌘⌫` na Macu) na zarchiwizowanej sesji |
+| Rozpoczęcie z niej [sesji pobocznej](#side-sessions) | **Sesja: Nowa sesja poboczna…** | |
+
+Agent sesji może sam nadać jej nazwę, gdy jej zadanie stanie się jasne, a
+transkrypcja mówi wtedy „Zmieniono nazwę na …”. Nazwy nadanej przez ciebie poleceniem Zmień nazwę agent
+nigdy nie zmienia.
 
 Archiwizacja oferuje **Cofnij** na pasku stanu. Usunięcia nie można cofnąć; własne
-pliki sesji agenta zostają tam, gdzie agent je przechowuje. Jeśli czat ma
+pliki sesji agenta zostają tam, gdzie agent je przechowuje. Jeśli sesja ma
 worktree, archiwizacja lub usunięcie pyta też o worktree (zobacz
 [Usuwanie worktree](#removing-a-worktree)).
+
+### Sesje poboczne
+
+Sesja poboczna to sesja rozpoczęta z innej sesji, dla fragmentu pracy, który
+powinien biec obok niej: testu do przeniesienia, pytania do sprawdzenia, poprawki do wypróbowania
+na własnej gałęzi. To zwykła sesja z własnym agentem i worktree. Gdy
+kończy się jej tura, sesja, która ją rozpoczęła (jej sesja nadrzędna), dowiaduje się o tym.
+
+**Rozpoczynanie sesji pobocznej.** Użyj **Sesja: Nowa sesja poboczna…** w menu Sesja lub
+w palecie albo **Nowa sesja poboczna…** w menu wiersza sesji. Okno dialogowe Nowa sesja
+otwiera się wypełnione danymi sesji nadrzędnej: jej projektem, agentem, modelem i trybem oraz
+nowym worktree odgałęzionym od gałęzi sesji nadrzędnej. Jeden wiersz podaje sesję nadrzędną. Gdy
+worktree sesji nadrzędnej ma niezatwierdzone pliki, wiersz o tym mówi: zostają one
+tam, a sesja poboczna startuje od ostatniego commita sesji nadrzędnej. Dla
+sesji nadrzędnej z Claude Code **Zacznij od rozmowy tej sesji** (domyślnie
+wyłączone) uruchamia agenta sesji pobocznej z kopią dotychczasowej rozmowy
+sesji nadrzędnej, a potem z twoim pierwszym promptem; działa on we własnym worktree, a
+rozmowa sesji nadrzędnej się nie zmienia. Transkrypcja o tym mówi. Sesja,
+która jest zarchiwizowana albo sama jest sesją poboczną sesji pobocznej,
+nie rozpoczyna żadnej, a pasek stanu mówi dlaczego.
+
+**Uruchomione przez agenta.** Agent sesji też może uruchamiać sesje poboczne,
+narzędziem Editory `start_session`. Agent Editory ma je wbudowane; inni
+agenci dostają je z narzędziami MCP Editory. Najpierw pyta cię: karta w jego transkrypcji,
+**Uruchom sesję poboczną „…”**, mówi, gdzie sesja poboczna będzie pracować, i
+pokazuje zlecenie, które agent dla niej napisał. **Uruchom** ją uruchamia; **Uruchom i
+zezwalaj w tej sesji** ją uruchamia i pozwala agentowi tej sesji uruchamiać kolejne bez
+pytania, dopóki agent sesji się nie zatrzyma; **Nie teraz** odmawia agentowi. Sesja
+poboczna uruchomiona przez agenta używa agenta i modelu sesji nadrzędnej, w jej
+trybie albo w mniej swobodnym, o który poprosił, nigdy w bardziej swobodnym. Nie
+jest dla ciebie otwierana: pojawia się pod swoją sesją nadrzędną na pasku bocznym. Agent
+nie może jej uruchomić, gdy sesja ma już cztery sesje poboczne, które pracują lub
+czekają na ciebie, z sesji pobocznej sesji pobocznej ani ponad limit worktree
+projektu; transkrypcja mówi dlaczego. Agent Claude Code może poprosić, aby
+sesja poboczna zaczęła od rozmowy tej sesji (`context: "fork"`);
+inni agenci nie mogą i dostają wyjaśnienie. Agent może też wysyłać swoim
+sesjom pobocznym wiadomości (oznaczone jako pochodzące od agenta sesji nadrzędnej, nie od ciebie) i je
+wyświetlać. Agent sesji pobocznej może wysłać wiadomość do swojej sesji nadrzędnej; dociera ona jako
+notatka. Tylko ty odpowiadasz na karty zgody sesji pobocznej, zatrzymujesz ją, archiwizujesz,
+usuwasz lub scalasz.
+
+**Zaproponowane przez agenta.** Agent może też zaproponować dalszą pracę bez
+uruchamiania czegokolwiek: karta w jego transkrypcji, **Proponowana: …**, mówi, gdzie
+sesja poboczna by pracowała, i pokazuje zwinięte zlecenie (**Pokaż całe
+zlecenie** je rozwija). **Uruchom** uruchamia ją tak, jakbyś wybrał Nowa sesja poboczna w
+tej sesji, ze zleceniem jako pierwszym promptem i tytułem propozycji;
+**Odrzuć** ją odrzuca. Dopóki nie odpowiesz, propozycja jest wyświetlana przygaszona pod swoją
+sesją na pasku bocznym jako **Proponowana: …**; zaznaczenie wiersza pokazuje kartę,
+a jego menu ma Uruchom i Odrzuć. Sesja ma otwarte najwyżej trzy propozycje,
+a propozycja znika po siedmiu dniach.
+
+**Na pasku bocznym** sesje poboczne są wyświetlane o jeden poziom wcięte pod swoją
+sesją nadrzędną. Sesja nadrzędna pokazuje **⑂** i liczbę sesji pobocznych. Kliknij jej strzałkę albo
+naciśnij Left i Right, aby je zwinąć i rozwinąć. **Ukryj sesje poboczne** i
+**Pokaż sesje poboczne** w jej menu robią to samo. Kropka zwiniętej sesji nadrzędnej pokazuje
+najpilniejszy stan całej rodziny. Sesja poboczna, która na ciebie czeka, zawsze
+pokazuje się w **Czeka na ciebie**, jako „Nadrzędna › Sesja poboczna”, nawet gdy jej sesja nadrzędna jest
+zwinięta. Sesja poboczna, której sesja nadrzędna jest zarchiwizowana, jest wyświetlana samodzielnie, z
+„z \<parent\>” w drugim wierszu.
+
+**Gdzie się zaczęła.** Gdy sesja poboczna startuje, z twojej inicjatywy lub agenta,
+transkrypcja jej sesji nadrzędnej dostaje w tym miejscu kartę: tytuł sesji
+pobocznej, jej bieżący stan (pracuje, czeka na ciebie, gotowa, nieudana, bezczynna,
+zarchiwizowana lub usunięta) i jej gałąź, z przyciskami **Otwórz** i **Otwórz obok**. Karta
+podąża za sesją poboczną: jej stan zmienia się na twoich oczach, tak jak na
+pasku bocznym. Nie mówi niczego agentowi sesji nadrzędnej i nie oznacza
+sesji nadrzędnej jako nieprzeczytanej.
+
+**Notatka.** Gdy kończy się tura sesji pobocznej albo gdy czeka ona na ciebie,
+transkrypcja jej sesji nadrzędnej dostaje notatkę. Notatka pokazuje jej tytuł i stan,
+początek jej ostatniej wiadomości, jej gałąź, zmienione przez nią wiersze i czas, w którym
+dotarła. **Otwórz**
+pokazuje sesję poboczną. **Otwórz obok** pokazuje ją po drugiej stronie widoku
+dzielonego. **Przejrzyj zmiany** otwiera jej zmiany w panelu Diff. Sesja nadrzędna, na którą
+nie patrzysz, jest oznaczana jako nieprzeczytana. Notatka mówiąca, że sesja poboczna czeka na
+ciebie, jest bursztynowa, dopóki sesja poboczna nie pójdzie dalej; potem mówi **✓ Odpowiedziano**.
+
+**Co słyszy agent sesji nadrzędnej.** Notatki trafiają do agenta sesji nadrzędnej razem z
+twoim następnym promptem do niej, przed nim, oznaczone jako relacje sesji
+pobocznych, a nie twoje słowa. Wiersz w transkrypcji mówi, ile ich poszło.
+Każda notatka idzie raz.
+
+**Sesja nadrzędna jest budzona.** Gdy tura sesji pobocznej kończy się, gdy jej sesja nadrzędna jest
+bezczynna, a żadna z pozostałych sesji pobocznych tej sesji nadrzędnej nadal nie pracuje, ADE
+rozpoczyna turę w sesji nadrzędnej z samymi notatkami. Transkrypcja mówi
+„Uruchomione przez 1 relację sesji pobocznej, bez promptu od ciebie”. Najwyżej pięć
+takich tur odbywa się z rzędu; potem notatki czekają na twój następny prompt do
+sesji nadrzędnej, a każdy twój prompt zaczyna liczenie od nowa. Sesja nadrzędna, której
+agent nie działa w oknie ADE, też czeka na ciebie.
+
+**Nagłówki.** [Nagłówek](#the-session-header) sesji nadrzędnej ma menu **Sesje
+poboczne**, które mówi, ile z nich pracuje, czeka, jest gotowych lub nieudanych, i otwiera
+dowolną z nich. Nagłówek sesji pobocznej ma link **⑂ Sesja poboczna z …** z powrotem
+do jej sesji nadrzędnej.
+
+**Archiwizowanie i usuwanie.** Archiwizacja sesji nadrzędnej pyta, czy jej sesje
+poboczne też mają zniknąć: **Archiwizuj wszystkie** albo **Tylko ta sesja**. Sesje poboczne, które
+wciąż pracują, są wymieniane z nazwy, a archiwizowane są zatrzymywane. Przywrócenie sesji nadrzędnej
+pyta o to samo w przypadku sesji pobocznych zarchiwizowanych razem z nią. Usunięcie sesji nadrzędnej
+usuwa tylko ją, chyba że zaznaczysz **Usuń też jej sesje poboczne**;
+zachowane sesje poboczne stają się samodzielnymi sesjami. Każdy worktree jest proponowany
+do usunięcia jak zwykle.
+
+W panelu Agent AI w IDE lista **Czaty** pozostaje płaska: drugi wiersz sesji
+pobocznej mówi, która sesja ją rozpoczęła.
 
 ## Worktree
 
 W projekcie w repozytorium Git nowa sesja domyślnie pracuje we **własnym worktree
 Git**: osobnym checkoucie repozytorium, na nowej gałęzi,
-dzięki czemu zmiany agenta trzymają się z dala od twojej kopii roboczej i od innych czatów.
+dzięki czemu zmiany agenta trzymają się z dala od twojej kopii roboczej i od innych sesji.
 
 W oknie dialogowym Nowa sesja:
 
 - **Własny worktree** to przełącznik. Pierwsza sesja projektu ma go włączonego; potem
   zaczyna tak, jak zostawiła go ostatnia sesja projektu.
-- **Nazwa gałęzi** następuje po stałym prefiksie `agent/`. Zostaw ją pustą, a
+- **Nazwa gałęzi** następuje po prefiksie gałęzi, `agent/`, chyba że go zmienisz
+  (**Ustawienia → Agent AI → Sesje ADE → Prefiks gałęzi worktree nowej
+  sesji**; dowolny prefiks gałęzi Git albo żaden). Zostaw ją pustą, a
   gałąź zostanie nazwana na podstawie pierwszego promptu (`agent/fix-login`, a potem
-  `agent/fix-login-2`, jeśli ta jest zajęta). Wpisana nazwa, którą ma już jakaś gałąź,
+  `agent/fix-login-2`, jeśli ta jest zajęta): jego pierwszych słów do około 30
+  liter, bez krótkiego słowa, takiego jak „the” czy „in”, na końcu i bez
+  własnych znaczników `#word` promptu. Prompt bez liter łacińskich, na przykład po rosyjsku,
+  chińsku lub w hindi, jest nazywany datą i krótkim kodem
+  (`agent/2026-12-11-a3f0`). Wiersz pod polem podaje nazwę, którą gałąź
+  dostanie, zanim naciśniesz **Zacznij**. Wpisana nazwa, którą ma już jakaś gałąź,
   jest odrzucana.
-- **Gałąź bazowa** (po **z**) to miejsce, od którego gałąź się zaczyna. Puste pole oznacza
-  gałąź przełączoną w twoim projekcie; możesz wpisać inną gałąź albo commit.
+- **Gałąź bazowa** (po **z**) to miejsce, od którego gałąź się zaczyna: lista
+  gałęzi projektu, na początku przełączona, jako „main (wybrana)”.
+  Zostaw ją, aby zacząć od gałęzi, którą projekt ma przełączoną
+  w chwili startu sesji; wybierz inną albo wpisz gałąź lub commit.
 
 Folder worktree jest tworzony **obok repozytorium**, z nazwą
 `<repository>-agent-<name>`, w tym samym miejscu, którego używają
-[czaty w worktree](/docs/ai#chats-in-worktrees-of-their-own) w IDE. Czat jest
-wyświetlany pod swoim projektem, a jego wiersz pokazuje gałąź. Worktree jest
+[czaty w worktree](/docs/ai#chats-in-worktrees-of-their-own) w IDE. Sesja jest
+wyświetlana pod swoim projektem, a jej wiersz pokazuje gałąź. Worktree jest
 zaufany, gdy zaufany jest projekt.
 
 Worktree zaczyna się od ostatniego commita. Jeśli twój projekt ma niezatwierdzone
-zmiany, pierwszy wiersz czatu podaje, ilu z nich worktree nie ma i gdzie one
+zmiany, pierwszy wiersz sesji podaje, ilu z nich worktree nie ma i gdzie one
 zostają.
 
 Jeśli worktree nie da się utworzyć (baza nie jest gałęzią ani commitem,
 repozytorium nie ma jeszcze commita, nazwa jest zajęta albo Git zawodzi), pasek stanu
 podaje przyczynę na czerwono i nic się nie uruchamia, dopóki nie wybierzesz **Rozpocznij bez
-worktree**, co uruchamia ten sam czat w folderze projektu.
+worktree**, co uruchamia tę samą sesję w folderze projektu.
 
 Wyłącz **Własny worktree**, aby agent pracował bezpośrednio w folderze projektu.
 
+Nowy prefiks gałęzi dotyczy tylko nowych worktree. Sesja znajduje swój
+worktree i gałąź przez swój zapis, więc te, które już ma, nadal działają,
+niezależnie od obecnego prefiksu.
+
+### Gdzie działa nowa sesja — w polu wiadomości
+
+Gdy rozpoczynasz sesję bez pierwszego promptu (i bez wpisanej nazwy gałęzi),
+miejsce, w którym działa, pozostaje otwarte, dopóki go nie wyślesz. Chip w rzędzie chipów pola wiadomości, po **+**, mówi **Folder projektu**
+albo **Nowy worktree z main**; jego menu oferuje te dwie opcje, a potem gałęzie
+projektu, od których można odgałęzić worktree, na początku przełączoną. Zaczyna tak, jak
+zostawiło go okno dialogowe Nowa sesja. Gdy wyślesz pierwszy prompt, nowy worktree
+powstaje wtedy i jest nazywany od tego promptu; sesja przenosi się do niego, a prompt
+zostaje wysłany. Jeśli worktree nie da się utworzyć, prompt wraca do pola wiadomości, a
+pasek stanu proponuje **Rozpocznij bez worktree**. Wybór jest zapamiętywany
+dla każdego projektu, tak jak wybór w oknie dialogowym.
+
+Chip pokazuje się tylko przed pierwszym promptem i tylko dla projektu w repozytorium
+Git; potem sesję przenosi [przekazanie](#handing-off).
+**Sesja: Gdzie działa sesja…** (w menu Sesja, pod Gałąź) otwiera
+menu chipa z klawiatury.
+
 ### Usuwanie worktree
 
-Gdy archiwizujesz lub usuwasz czat, który ma worktree, Editora sprawdza, co
+Gdy archiwizujesz lub usuwasz sesję, która ma worktree, Editora sprawdza, co
 worktree zawiera, i pyta. **Anuluj** jest zawsze domyślne.
 
 - **Nic do stracenia** (brak niezatwierdzonych zmian, brak commitów tylko na jego gałęzi):
@@ -406,30 +751,57 @@ worktree zawiera, i pyta. **Anuluj** jest zawsze domyślne.
 W obu przypadkach pytanie podaje też ignorowane pliki worktree (takie jak
 `.env`), bo znikają razem z folderem.
 
-Odpowiedz „nie”, a worktree zostanie. Cofnięcie archiwizacji przywraca czat i
+Odpowiedz „nie”, a worktree zostanie. Cofnięcie archiwizacji przywraca sesję i
 zachowuje worktree, jeśli cofniesz przed odpowiedzią; worktree usunięty do tego czasu
 pozostaje usunięty. Zanim worktree zniknie, Editora zachowuje jego stan, a ponowne otwarcie
-czatu odtwarza z niego worktree. Jeśli jego gałąź w międzyczasie poszła
+sesji odtwarza z niego worktree. Jeśli jego gałąź w międzyczasie poszła
 dalej, worktree wraca tam, gdzie był, na odłączonym HEAD, a
 pasek stanu proponuje przełączenie na gałąź.
 
-Gdy folder projektu nie jest jeszcze zaufany, pierwszy czat w worktree pyta
+Gdy folder projektu nie jest jeszcze zaufany, pierwsza sesja w worktree pyta
 raz, czy zaufać projektowi i jego worktree agentów; worktree tworzone
 później o nic nie pytają.
 
+### Porządkowanie worktree
+
+**Sesja → Worktree → Uporządkuj worktree…** (**Sesja: Uporządkuj
+worktree…** w palecie poleceń) wyświetla każdy worktree agenta utworzony przez Editorę,
+we wszystkich projektach: jego sesję (albo *brak sesji*, gdy sesja została usunięta),
+stan sesji, gałąź, czas ostatniej zmiany, rozmiar na dysku i
+to, co usunięcie by zabrało. Lista wypełnia się w miarę odczytywania kolejnych worktree;
+rozmiary pojawiają się na końcu. Wiersz pod listą je sumuje.
+
+- Worktree, których sesja jest zarchiwizowana lub już jej nie ma i które nie zawierają nic do stracenia, są
+  zaznaczane za ciebie.
+- Worktree, który zawiera pracę (niezatwierdzone zmiany, commity, których nie ma żadne zdalne repozytorium), nigdy
+  nie jest zaznaczany za ciebie, a jego ostatnia kolumna mówi, co by zniknęło. Zaznacz go
+  sam, a **Usuń** zapyta jeszcze raz, wymieniając każdy.
+- Worktree przypiętej lub działającej sesji albo taki, na którym jest otwarte okno IDE, jest
+  wyświetlany, ale nie da się go zaznaczyć; najedź na jego wiersz, aby przeczytać dlaczego.
+
+**Usuń** usuwa zaznaczone worktree po jednym, każdy tak, jak usuwa go
+archiwizacja: jego stan jest najpierw zachowywany w migawce, a gałąź z własnymi
+commitami zostaje. Wiersz pod listą mówi, który właśnie znika. **Anuluj**
+podczas usuwania zatrzymuje się po bieżącym worktree. Space zaznacza wybrany
+wiersz z klawiatury.
+
 ### Nagłówek sesji
 
-Wiersz nad transkrypcją mówi, gdzie czat pracuje:
+Wiersz nad transkrypcją mówi, gdzie sesja pracuje:
 
 - **W worktree**: projekt, gałąź bazowa → gałąź worktree oraz
   **+N −M**, wiersze dodane i usunięte względem bazy, łącznie z niezatwierdzonymi zmianami.
   Liczby podążają za edycjami agenta, chwilę po tym, jak się ustabilizują.
 - **W folderze projektu**: projekt i jego gałąź.
 
-Kliknij gałąź, aby otworzyć ten folder w oknie IDE. **Przejrzyj** pokazuje
-zmiany czatu w [panelu Diff](#diff). Menu **Gałąź** zawiera drogi
-powrotu i przekazanie, opisane niżej. Gdy czat ma pull request, jego
-[baner](#pr) znajduje się tuż pod tym wierszem.
+Kliknij gałąź, aby skopiować jej nazwę; pasek stanu o tym informuje. **Przejrzyj** otwiera
+[tryb przeglądu](#review-mode) na zmianach sesji. Menu **Gałąź** zawiera
+**Zatwierdź…**, drogi powrotu, **Otwórz PR…** (oraz **Napraw kontrole**, gdy kontrola
+jej pull requesta się nie powiodła), przekazanie i **Otwórz worktree w IDE**, które otwiera
+ten folder w oknie IDE. W sesji w folderze projektu zawiera ono
+**Zatwierdź…**, przekazanie i **Otwórz projekt w IDE**. Gdy sesja ma pull
+request, jego [baner](#pr) znajduje się tuż
+pod tym wierszem.
 
 Po spłaszczeniu (squash) lub cherry-picku liczby obejmują tylko to, co zmieniło się od tego czasu:
 spłaszczona praca jest już w bazie. Polecenie, które nie może teraz zadziałać, jest
@@ -437,9 +809,103 @@ wyszarzone w menu i palecie, a jego podpowiedź mówi dlaczego. Gdy wiersz
 jest wąski, jak w widoku dzielonym, gałąź i menu **Gałąź** zostają; reszta
 robi miejsce, a **Przejrzyj** przechodzi do menu.
 
+#### Ścieżka wydania
+
+Za stanem sesji sesja w worktree pokazuje, jak daleko jej gałąź zaszła na
+drodze do scalenia: **Pracuje** · **Przegląd** · **Zatwierdzone** · **PR otwarty** ·
+**Scalone**. Przebyte kroki są zabarwione, bieżący krok jest wypełniony,
+a te, które dopiero nastąpią, są szare.
+
+- **Pracuje**: agent pracuje albo jeszcze niczego nie zmienił.
+- **Przegląd**: pliki są zmienione, a niektóre nie są zatwierdzone.
+- **Zatwierdzone**: każdy zmieniony plik jest zatwierdzony na gałęzi.
+- **PR otwarty**: pull request sesji jest otwarty.
+- **Scalone**: jej pull request został scalony albo scaliłeś gałąź z
+  nagłówka.
+
+Kliknij **Przegląd** lub **Zatwierdzone**, aby otworzyć tryb przeglądu, a **PR otwarty** lub
+**Scalone**, aby otworzyć [panel PR](#pr). Gdy wiersz jest wąski, zostaje tylko
+bieżący krok. Sesja w folderze projektu nie ma ścieżki.
+
+#### Więcej folderów
+
+Sesja Claude Code CLI może pracować w większej liczbie folderów niż własny: w bibliotece
+obok aplikacji, w repozytorium dokumentacji. Dodaj je w **Nowa sesja** (**Dodatkowe
+foldery → Dodaj…**) albo później przez **Dodaj folder…** w menu **Gałąź** lub
+**Sesja → Agent** (**Sesja: Dodaj folder…** w palecie); **Usuń
+folder…** usuwa jeden z nich. Każdy folder jest najpierw uznawany za zaufany, z pytaniem jak w przypadku
+własnego folderu sesji. Agent dostaje je jako `--add-dir` przy starcie:
+CLI nie może przyjąć folderu w trakcie działania, więc agent bezczynnej sesji startuje ponownie przy
+twoim następnym prompcie, a zajętej — po swojej turze. Podpowiedź projektu w
+nagłówku je wymienia. Inni agenci nie mają sposobu, by przyjąć dodatkowe foldery przez ACP,
+więc polecenia są dla nich wyszarzone, z wyjaśnieniem.
+
+#### Narzędzia i serwery MCP
+
+**Narzędzia i serwery MCP…** (menu **Gałąź**, **Sesja → Agent** albo
+**Sesja: Narzędzia i serwery MCP…**) otwiera okienko przy nagłówku: czy
+agent ma własne narzędzia Editory, a potem każdy serwer MCP zgłoszony przez agenta
+z jego stanem: połączony, łączenie, błąd (podpowiedź mówi dlaczego), wymaga
+logowania albo wyłączony. Dla Claude Code każdy ma przełącznik **Włączony**; CLI zapamiętuje
+przełącznik dla tego folderu, więc późniejsze sesje tutaj też z nim startują. Inni agenci
+nie zgłaszają swoich serwerów przez ACP, a okienko o tym informuje.
+
+### Zatwierdzanie
+
+**Zatwierdź…** (w menu **Gałąź**, menu **Sesja** i palecie
+poleceń) zatwierdza to, co zmieniła sesja, na jej własnej gałęzi: w jej
+worktree albo w folderze projektu w przypadku sesji, która tam pracuje. Niczego
+nie przenosi do bazy i nigdy nie wypycha.
+
+Pytanie wymienia zmienione pliki, każdy zaznaczony: odznacz jeden, aby pominąć go
+w commicie. Opis commita jest wypełniany za ciebie: tytuł sesji
+jako pierwszy wiersz, a potem początek ostatniej odpowiedzi agenta. Zmień go
+według uznania; pod nim licznik pokazuje długość pierwszego wiersza i zmienia się w
+ostrzeżenie powyżej 72 znaków, gdzie Git i forge go obcinają. Jeśli okno IDE
+ma niezapisane zmiany w plikach w tym folderze, pytanie o tym mówi: commit
+bierze to, co jest na dysku.
+
+Zatwierdzanie uruchamia hooki repozytorium, tak jak commit w IDE. Jeśli
+hook pre-commit się nie powiedzie, nic nie zostaje zatwierdzone, a okno pokazuje, co hook
+zgłosił. Zatwierdzanie nigdy nie poprawia (amend) commita i nigdy nie pomija hooków. Jest wyszarzone,
+gdy agent pracuje, a jeśli plik zmienił się, gdy pytanie było wyświetlone,
+nic nie zostaje zatwierdzone: obejrzyj zmiany ponownie i uruchom je jeszcze raz. Potem
+**+N −M** w nagłówku i [panel Diff](#diff) są odczytywane ponownie. Możesz też zatwierdzać z
+[trybu przeglądu](#review-mode), z opisem, który tam napisałeś.
+
+### Tryb przeglądu
+
+**Przejrzyj** w nagłówku sesji (albo **Sesja: Przejrzyj zmiany**, **Przejrzyj** w
+podsumowaniu tury lub **Otwórz przegląd** w panelu Diff) rozkłada cały
+przegląd na środku okna. Panel boczny w tym czasie się zamyka; lista
+sesji zostaje. Naciśnij **Esc**, kliknij **Wstecz** albo uruchom Przejrzyj ponownie, aby wrócić
+do transkrypcji, z panelem bocznym takim, jaki był.
+
+![Tryb przeglądu: zmienione pliki po lewej, diff z komentarzem pod jego wierszem, a po prawej podsumowanie, opis commita oraz Zatwierdź, Wypchnij i Otwórz PR](/screenshots/docs/ade-review-mode.png "Tryb przeglądu w sesji w worktree.")
+
+- **Na górze** — co porównać: gałąź, niezatwierdzone zmiany,
+  jeszcze niezachowane zmiany agenta albo jedną turę, jak w [panelu Diff](#diff).
+- **Po lewej** — zmienione pliki, każdy z `+` (nowy), `−` (usunięty) lub
+  `●` (zmieniony), swoim `+N −M` i ptaszkiem po przejrzeniu. Pisz w filtrze, aby
+  znaleźć plik; kliknij plik, aby pokazać go w diffie.
+- **Pośrodku** — diff z numerami wierszy. Zachowaj, Cofnij, Oznacz jako przejrzany
+  i ich klawisze są takie jak w panelu Diff. Aby skomentować wiersz, kliknij go dwukrotnie
+  albo naciśnij `C` (lub **Skomentuj** na fragmencie) dla pierwszego zmienionego wiersza fragmentu;
+  napisz komentarz i naciśnij **Skomentuj** (`Ctrl+Enter`, `⌘↩` na macOS). To
+  komentarz z przeglądu, jak w IDE, i pokazuje się pod swoim wierszem.
+- **Po prawej** — co agent powiedział, że zrobił, a potem:
+  - **Wyślij agentowi N komentarzy**: każdy otwarty komentarz do plików
+    sesji, jako jeden prompt.
+  - **Oznacz wszystko jako przejrzane**: każdy wymieniony plik.
+  - **Opis zatwierdzenia**: napisany za ciebie na podstawie tytułu sesji i
+    ostatniej odpowiedzi agenta. Edytuj go według uznania; **Napisz od nowa** pisze go ponownie.
+  - **Zatwierdź…**, **Wypchnij…** i **Otwórz PR…**: tak samo jak w menu **Gałąź**,
+    każde najpierw pyta. Są wyszarzone, gdy agent pracuje, a Otwórz
+    PR — gdy sesja ma już pull request; przyczyna pokazuje się pod nimi.
+
 ### Odzyskiwanie pracy
 
-W czacie w worktree menu **Gałąź** (oraz polecenia menu **Sesja** o tych
+W sesji w worktree menu **Gałąź** (oraz polecenia menu **Sesja** o tych
 samych nazwach) przenosi pracę z powrotem do gałęzi bazowej:
 
 - **Scal z bazą…** dodaje commit scalający albo jeden **spłaszczony** commit. Pytanie
@@ -453,7 +919,10 @@ Każde z nich najpierw pyta, a pytanie wymienia commity, zmieniające się pliki
 i miejsce, w którym gałąź bazowa jest przełączona: nigdzie, w czystym folderze
 albo w folderze z niezatwierdzonymi zmianami w innych plikach, które zostają bez
 zmian. Niezatwierdzone zmiany w worktree są najpierw zatwierdzane na jego gałęzi;
-pytanie o tym mówi, a **Wypchnij gałąź…** je wymienia. Żadne z nich nie działa,
+pytanie o tym mówi, a **Wypchnij gałąź…** je wymienia. Ich opis commita to
+pole w pytaniu, wypełnione tytułem sesji: zmień go tam.
+Commit spłaszczenia zaczyna się od tego samego opisu (przy commicie scalającym i
+braku niezatwierdzonych zmian pole czeka, aż wybierzesz spłaszczenie). Żadne z nich nie działa,
 gdy trwa tura agenta, a jeśli worktree zmieni się, gdy pytanie jest
 wyświetlone, nic nie zostaje zastosowane: obejrzyj go ponownie i uruchom polecenie jeszcze raz.
 
@@ -467,76 +936,166 @@ proponuje **Zarchiwizuj i usuń worktree…**.
 
 ### Przekazywanie
 
-Czat może przechodzić między folderem projektu a worktree, w obie strony, i kontynuować
+Sesja może przechodzić między folderem projektu a worktree, w obie strony, i kontynuować
 tam tę samą rozmowę:
 
-- **Przekaż do worktree…**, w czacie w folderze projektu, tworzy
+- **Przekaż do worktree…**, w sesji w folderze projektu, tworzy
   worktree i zabiera do niego niezatwierdzone zmiany projektu. Folder projektu
   zostaje czysty.
-- **Przekaż do folderu projektu…**, w czacie w worktree, przenosi
+- **Przekaż do folderu projektu…**, w sesji w worktree, przenosi
   commity i zmiany worktree z powrotem do folderu projektu jako niezatwierdzone
   zmiany, do przejrzenia i zatwierdzenia przez ciebie. Folder projektu musi być czysty, a
   zmiany nie mogą być z nim w konflikcie; w przeciwnym razie nic się nie przenosi, a
   pasek stanu podaje przyczynę. Worktree zostaje, dopóki go nie usuniesz.
 
-Czat przenosi się tylko między turami i tylko wtedy, gdy żadne okno IDE nie ma niezapisanych plików
-w folderze, który opuszcza. Czat z agentem innym niż Agent Editory może
+Sesja przenosi się tylko między turami i tylko wtedy, gdy żadne okno IDE nie ma niezapisanych plików
+w folderze, który opuszcza. Sesja z agentem innym niż Agent Editory może
 się przenieść tylko przed pierwszym promptem: takie agenty trzymają swoją sesję w folderze,
 w którym zaczęły.
 
 ## Pole wiadomości
 
-Pole promptu pod transkrypcją:
+Pole promptu pod transkrypcją to jedna zaokrąglona karta. Zawiera, od góry:
+to, co dołączyłeś, jako chipy; pole tekstowe („Zapytaj agenta lub wpisz @, by dodać
+plik…”); a potem rząd chipów:
+
+- **+** otwiera małe menu: **Dołącz pliki…**, **Dołącz obraz…** i
+  **Wspomnij plik** (które wpisuje za ciebie `@`).
+- Przed pierwszym promptem — gdzie działa sesja (zobacz
+  [Gdzie działa nowa sesja — w polu wiadomości](#where-a-new-session-runs-in-the-composer)).
+- Agent sesji. Sesja zachowuje swojego agenta; dla innego rozpocznij nową
+  sesję.
+- Model i tryb, każde jako menu (zobacz
+  [Tryb i model](#mode-and-model)), oraz wysiłek, gdy agent oferuje
+  poziomy (**Wysiłek: Wysoki**).
+
+Po prawej stronie rzędu są pierścień kontekstu (zobacz
+[Kontekst i zużycie](#context-and-usage)) i jeden okrągły przycisk:
+
+| Przycisk | Kiedy | Działanie |
+| --- | --- | --- |
+| ↑ **Wyślij** | nie trwa żadna tura | Wysyła prompt (Enter) |
+| ■ **Zatrzymaj** | trwa tura, a pole jest puste | Zatrzymuje turę (Esc); prompty w kolejce czekają |
+| **Do kolejki** (↑ z małym stosem) | trwa tura, a ty coś wpisałeś | Dodaje prompt do kolejki (Enter); w sesji Claude Code ustawionej na wysyłanie w trakcie tury jest to **Wyślij** i wysyła prompt do tury |
+
+Najedź na pole, aby zobaczyć jego klawisze:
 
 | Klawisz | Działanie |
 | --- | --- |
-| Enter | Wysyła prompt (**Wyślij**); gdy trwa tura, dodaje go do kolejki |
+| Enter | Wysyła prompt (**Wyślij**); gdy trwa tura, dodaje go do kolejki (albo, w sesji Claude Code, wysyła go do tury: zobacz [Kolejka](#the-queue)) |
 | Shift+Enter | Nowy wiersz |
-| Esc | Zatrzymuje trwającą turę (**Zatrzymaj**) |
+| Esc | Zatrzymuje trwającą turę (**Zatrzymaj**); prompty w kolejce czekają |
 | `@` | Wzmianka o pliku, symbolu lub zmianach Git |
-| `/` | Własne polecenia agenta |
-| ↑ / ↓ | Twoje wcześniejsze prompty w tym czacie (w pustym polu) |
+| `/` | Własne polecenia Editory, potem polecenia agenta |
+| ↑ / ↓ | Twoje wcześniejsze prompty w tej sesji (w pustym polu) |
 
-`Ctrl+Shift+J` (**Agent: Przejdź do czatu**) przenosi fokus do pola wiadomości z
-dowolnego miejsca okna. Gdy czat działa w oknie IDE, pole wiadomości o tym
+`Ctrl+Shift+J` (**Sesja → Przejdź do polecenia**) przenosi fokus do pola wiadomości z
+dowolnego miejsca okna. Gdy sesja działa w oknie IDE, pole wiadomości o tym
 informuje, a to, co wyślesz, trafia do agenta tego okna.
 
-Gdy wiersz pod polem promptu jest krótki, na przykład przy otwartym panelu bocznym
-albo po stronie widoku dzielonego, **📎 Dołącz pliki** pokazuje tylko spinacz. Gdy miejsca
-jest jeszcze mniej, nazwa agenta jest ukryta; wiersz czatu na pasku bocznym
-nadal podaje jego agenta. Selektory modelu i trybu oraz **Wyślij** pozostają w całości.
+Pole promptu rośnie wraz z tym, co piszesz, do około 40 % kolumny;
+dłuższy prompt przewija się w nim.
+
+Gdy rząd chipów jest krótki, na przykład przy otwartym panelu bocznym albo po
+stronie widoku dzielonego, chip agenta jest ukryty; wiersz sesji na pasku bocznym
+nadal podaje jej agenta. **+**, chipy modelu i trybu oraz okrągły przycisk
+pozostają w całości.
 
 ### Wzmianki, załączniki i polecenia
 
 Tak jak w panelu agenta IDE:
 
-- Wpisz `@`, aby wspomnieć jeden z plików lub symboli folderu czatu albo jego zmiany
+- Wpisz `@`, aby wspomnieć jeden z plików lub symboli folderu sesji albo jego zmiany
   Git; agent dostaje to, o czym wspominasz, razem z promptem. Pierwsze `@` w
-  folderze go odczytuje, więc w dużym folderze chwilę to trwa.
-- Kliknij 📎, wklej pliki lub obraz albo upuść pliki na pole, aby je dołączyć.
-  Każdy pokazuje się jako chip nad polem; × albo Backspace w pustym polu go
-  usuwa. Prompt w transkrypcji mówi, co zostało do niego dołączone.
-- Wpisz `/`, aby użyć własnych poleceń agenta (na przykład `/compact` w Claude Code).
-- ↑ w pustym polu przywraca twoje wcześniejsze prompty w tym czacie.
+  folderze go odczytuje, więc w dużym folderze chwilę to trwa; w tym czasie lista pokazuje
+  **Wyszukiwanie plików w** i folder. Sesja bez folderu nie ma czego
+  wspominać: lista o tym mówi, a zamiast tego dołączasz pliki.
+- Wybierz **+ → Dołącz pliki…** albo **+ → Dołącz obraz…**, wklej pliki lub
+  obraz albo upuść pliki na pole, aby je dołączyć.
+  Każdy pokazuje się jako chip na karcie, nad polem; × albo Backspace w pustym polu go
+  usuwa. Prompt w transkrypcji mówi, co zostało do niego dołączone, i pokazuje
+  dołączony obraz jako miniaturę.
+- Wpisz `/`, aby najpierw zobaczyć własne polecenia Editory: `/new` (nowa sesja), `/side`
+  (sesja poboczna od tej), `/model`, `/mode`, `/review` i `/undo`
+  (zmiany ostatniej tury), `/rewind` (do wcześniejszego promptu) i `/copy` (ostatnia
+  odpowiedź). Potem są własne polecenia agenta (na przykład `/compact` w Claude Code).
+  Dopóki agent nie wystartował i ich nie zaoferował, ostatni wiersz listy o tym
+  mówi.
+- ↑ w pustym polu przywraca twoje wcześniejsze prompty w tej sesji.
 
 ### Kolejka
 
-Wyślij, gdy agent pracuje, a prompt czeka w kolejce nad polem; zostaje
-wysłany po zakończeniu tury, po jednym, w kolejności. Każdy prompt w kolejce ma
+Pisz, gdy agent pracuje, a okrągły przycisk zmieni się w **Do kolejki**: naciśnij go
+albo Enter, a prompt czeka w kolejce nad kartą, każdy w jednym zwartym wierszu
+(prompt skrócony do jednego wiersza; najedź na niego, aby zobaczyć całość). Zostaje wysłany po zakończeniu
+tury, po jednym, w kolejności. Każdy prompt w kolejce ma
 **Wyślij teraz** (zatrzymuje turę i wysyła najpierw ten), **Edytuj** (z powrotem do
-pola) i **Usuń**. Jeśli agent się zatrzymał, kolejka czeka na ciebie: **Wyślij
-teraz** wkłada prompt z powrotem do pola i ponownie uruchamia agenta, a Enter
-go wysyła.
+pola) i **Usuń**.
+
+**Wyślij w trakcie tury.** W sesji Claude Code prompt w kolejce ma też
+**Wyślij w trakcie tury**, gdy trwa tura. Prompt trafia do agenta od razu,
+bez zatrzymywania go: agent przyjmuje go w następnym kroku (na przykład po narzędziu,
+które właśnie uruchamia), a tura toczy się dalej z nim. Transkrypcja pokazuje go jako twój
+prompt, oznaczony **Wysłano w trakcie tury**, a po nim następuje odpowiedź agenta. To, co
+dołączyłeś lub o czym wspomniałeś, idzie razem z nim, jak przy każdym prompcie. Jeśli tura się skończy,
+zanim agent go przyjmie, prompt wraca na początek kolejki i zostaje
+wysłany jako następna tura. Prompt wysłany w trakcie tury jest częścią tej tury: przewiń
+do własnego promptu tury, aby go wycofać. Z klawiatury **Sesja: Wyślij
+pierwszy prompt z kolejki w trakcie tury** w palecie poleceń robi to samo dla
+pierwszego promptu w kolejce.
+
+Aby Enter robił to dla każdego promptu wysłanego w trakcie tury, ustaw
+**Ustawienia → AI → ADE → Gdy trwa tura, Enter** na **Wysyła go w trakcie
+tury** (domyślnie **Kolejkuje prompt**). Inni agenci nie mają sposobu, by przyjąć
+prompt w trakcie tury: ich prompty w kolejce nie mają **Wyślij w trakcie tury**,
+podpowiedź **Wyślij teraz** mówi dlaczego, a Enter zawsze dodaje do kolejki.
+
+**Zatrzymaj** (okrągły przycisk przy pustym polu albo Esc) wstrzymuje kolejkę: tura się kończy, prompty w kolejce zostają,
+a nad nimi pokazuje się **Kolejka wstrzymana**; nic nie jest wysyłane. Nieudana tura też wstrzymuje
+kolejkę, bo to, co dodałeś do kolejki, może od niej zależeć. Aby kontynuować, naciśnij **Wyślij
+teraz** przy prompcie, co wyśle go, a potem resztę, albo wyślij nowy prompt z
+pola, który pójdzie pierwszy, a kolejka za nim. **Edytuj** i **Usuń** działają,
+gdy kolejka jest wstrzymana.
+
+Jeśli agent się zatrzymał, kolejka czeka na ciebie: **Wyślij teraz** wkłada prompt
+z powrotem do pola i ponownie uruchamia agenta, a Enter go wysyła.
 
 ### Kontekst i zużycie
 
-Obok **Wyślij** wskaźnik pokazuje, jaką część okna kontekstu agenta zużywa czat:
-na bursztynowo od 80 % i na czerwono od 95 %; jego podpowiedź podaje tokeny i koszt
-sesji, jeśli agent go podaje.
+Obok okrągłego przycisku mały pierścień wypełnia się w miarę, jak sesja zużywa okno
+kontekstu agenta, na bursztynowo od 80 % i na czerwono od 95 %; jego podpowiedź podaje udział,
+tokeny i koszt sesji, jeśli agent go podaje.
+
+Kliknij pierścień albo uruchom **Sesja: Pokaż użycie kontekstu** (Sesja ▸ Agent), aby
+zobaczyć, co wypełnia okno. W Claude Code dostajesz pasek i po jednym wierszu na część,
+tak jak wymienia je jego polecenie `/context`: prompt systemowy, narzędzia systemowe, narzędzia
+MCP, pliki pamięci, umiejętności (skills), wiadomości, bufor zostawiony wolny na kompaktowanie
+i wolne miejsce, każda z liczbą tokenów i udziałem. Nowa sesja pokazuje
+je przed twoim pierwszym promptem, a po każdej turze są odczytywane ponownie. Inni
+agenci podają tylko sumę. Naciśnij Esc albo kliknij gdzie indziej, aby to zamknąć.
+
+### Limity użycia Claude
+
+W Claude Code stopka paska bocznego pokazuje, jaka część twojego planu Claude
+jest wykorzystana, tak jak Claude Code Desktop: **limit 5-godzinny** (*5 h*) i
+**limit tygodniowy** (*Tydzień*), każdy jako udział. To limity Claude, nie
+sesji ADE. Kliknij stopkę albo naciśnij na niej Enter, aby zobaczyć po jednym wierszu na limit z jego
+paskiem i czasem odnowienia, czas odczytania liczb oraz to, czy dodatkowe
+użycie jest włączone.
+
+Po przekroczeniu progu ostrzeżenia liczby stają się bursztynowe, a w sesji Claude Code
+wiersz nad polem wiadomości mówi, jaka część którego limitu jest wykorzystana i kiedy się
+odnowi („Plan Claude: użyto 91% z limit tygodniowy”); na limicie stają się
+czerwone, a wiersz mówi, że limit został osiągnięty („Plan Claude: osiągnięto limit
+5-godzinny”). Sesje innych agentów nie pokazują takiego wiersza: limity należą do Claude.
+
+Liczby przychodzą z własnymi odpowiedziami Claude Code, więc Editora nie pyta
+twojego konta o nic więcej. Pokazują się, gdy od uruchomienia Editory odpowiedziała sesja Claude Code
+lub akcja AI, a inni agenci nic do nich nie dodają.
 
 ### Tryb i model
 
-Obok **Wyślij** dwa chipy pokazują **model** i **tryb** sesji. Tryb
+W rzędzie chipów pola wiadomości dwa chipy pokazują **model** i **tryb** sesji. Tryb
 określa, jak daleko agent może się posunąć bez pytania: w Claude Code **Pytaj** pyta
 przed każdą zmianą i poleceniem, **Edycja** zmienia pliki bez pytania,
 **Plan** tylko patrzy i planuje, a **Auto** sam decyduje o każdej zgodzie.
@@ -546,11 +1105,17 @@ naciśnij Space, aby wybrać inny; chip podąża za agentem, gdy ten sam się pr
 
 - **Wybierz tryb** (`Ctrl+Alt+.`, `⌥⌘.` na Macu) i **Wybierz model** otwierają te
   same opcje w liście wyboru; **Następny tryb** (`Ctrl+Alt+Shift+M`, `⌥⇧⌘M`) przechodzi do
-  następnego trybu, tak jak Shift+Tab w Claude Code. Znajdują się w **Sesja → Tryb
-  i model**. Samo Shift+Tab nadal przenosi fokus wstecz.
+  następnego trybu, tak jak Shift+Tab w Claude Code. Znajdują się w **Sesja →
+  Agent**. Samo Shift+Tab nadal przenosi fokus wstecz.
 - Tryb, który pomija prośby o zgodę (Auto, bypass), jest bursztynowy z ⚠:
   agent działa bez pytania cię.
-- Gdy agent oferuje poziom rozumowania, wybiera go trzeci chip, **wysiłek**.
+- Gdy agent oferuje poziom rozumowania, wybiera go trzeci chip, **wysiłek** (pokazuje
+  na przykład **Wysiłek: Wysoki**).
+  Dla Claude Code wyświetla poziomy obsługiwane przez model sesji (**Niski**,
+  **Średni**, **Wysoki**, **Bardzo wysoki**, **Maksymalny**), po **Domyślny**, własnym poziomie
+  Claude Code dla tego modelu. Wybór działa od następnego żądania agenta,
+  a sesja go zachowuje: gdy ją ponownie otworzysz, Claude Code startuje na
+  tym samym poziomie.
 - Tryb lub model, którego agent używa, ale go nie wyświetla, jest pokazywany jako własny tryb lub model agenta.
 - Każda sesja zachowuje własny tryb i model, po obu stronach widoku dzielonego,
   także po zamknięciu i ponownym uruchomieniu Editory.
@@ -564,7 +1129,47 @@ naciśnij Space, aby wybrać inny; chip podąża za agentem, gdy ten sam się pr
 W transkrypcji Page Up i Page Down przewijają, a `Ctrl+Home` i
 `Ctrl+End` (`⌘` na Macu) przechodzą na początek i koniec. Przewinięcie w górę sprawia, że
 transkrypcja przestaje podążać za nowym tekstem; powrót na koniec albo wysłanie promptu
-wznawia to.
+wznawia to. Gdy czytasz wyżej, a pojawia się więcej, w prawym dolnym rogu pokazuje się
+**↓ Najnowsze**; staje się bursztynowe, **↓ Czeka na Ciebie**, gdy
+zgoda lub plan czeka na ciebie, a widok zostaje tam, gdzie czytasz.
+Kliknij je albo naciśnij na nim Enter, aby przejść na koniec. Bardzo długa sesja trzyma w widoku
+najnowsze tury; jej pierwszy wiersz mówi wtedy, że wcześniejsze nie są pokazane,
+a **Szukaj w sesjach** znajduje je w dzienniku.
+
+#### Tury
+
+Każda tura sesji składa się z czterech części, w kolumnie mniej więcej tak szerokiej jak
+strona:
+
+1. **Twój prompt**, jako dymek po prawej.
+2. **Co zrobił agent**, jako jeden wiersz. Gdy tura trwa, wiersz pod
+   transkrypcją mówi, co agent teraz robi, jak długo trwa tura
+   i ile kroków wykonała (*Edytuje README.md · 0:07 · 3 kroki*), albo
+   *Czeka na Ciebie*, gdy zgoda lub plan czeka na twoją odpowiedź. Gdy
+   tura się skończy, wiersz mówi, co zrobiła, na przykład *Pracował 41 s · przeczytał 3
+   pliki · uruchomił `mvn test` · edytował 1 plik*. Kliknij wiersz albo przejdź do niego klawiszem Tab i
+   naciśnij Enter lub Space, aby zobaczyć pod nim wywołania narzędzi, przemyślenia i podagentów
+   agenta; zrób to ponownie, aby je zwinąć.
+3. **Odpowiedź agenta.**
+4. **Stopka**: chip dla każdego pliku zmienionego przez turę, z liczbą dodanych
+   i usuniętych wierszy, potem **Przejrzyj**, **Cofnij**, czas trwania tury i przycisk
+   kopiowania odpowiedzi. Kliknij chip, aby zobaczyć zmianę tego pliku z tej tury
+   w panelu [Diff](#diff).
+
+Gdy jeden z kroków agenta się nie powiódł, wiersz pokazuje ✗ i o tym mówi, a
+kroki zostają otwarte na tym nieudanym. Aby kroki każdej tury były otwarte, w trakcie
+i po niej, włącz **Zawsze rozwijaj pracę agenta** w **Ustawienia →
+Agent AI → Sesje ADE**. **Widok transkrypcji Każdy krok** też pokazuje je wszystkie
+otwarte.
+
+Długi prompt (ponad 15 wierszy lub 2000 znaków) pokazuje swoje pierwsze wiersze, z
+**Pokaż cały prompt** pod nimi, a **Zwiń prompt** zwija go ponownie.
+
+Link do pliku w transkrypcji (na karcie narzędzia lub w odpowiedzi) pokazuje ten plik
+w panelu [Diff](#diff), gdy agent go zmienił, a ty jeszcze go nie przejrzałeś;
+każdy inny plik otwiera się w oknie IDE. Shift+kliknięcie albo Shift+Enter
+zawsze otwiera go w oknie IDE. Tura, która zmieniła wiele plików, pokazuje w stopce
+pierwsze osiem chipów, a potem **+N więcej**, co pokazuje resztę.
 
 Kod w transkrypcji ma kolory składni motywu twojego edytora: wiersze pokazywane przez kartę
 Write lub Edit (w języku pliku, także usunięte wiersze, każdy nadal
@@ -573,18 +1178,26 @@ tagu tylko wtedy, gdy to wyraźnie JSON, XML lub HTML) oraz wyjście narzędzia,
 JSON, XML lub HTML. Wszystko inne pozostaje zwykłym tekstem, podobnie jak bardzo długi blok,
 dopóki nie jest kompletny.
 
+Wskaż prompt lub odpowiedź (albo przejdź do nich klawiszem Tab), aby pokazać wiersz pod nimi: kiedy
+zostały wysłane (wskaż czas, aby zobaczyć pełną datę), **Kopiuj**, a przy prompcie
+**Kopiuj do pola wpisywania** (wstawia jego tekst do pola wiadomości, za tym, co już
+napisałeś) i **↶** (zobacz [Przewijanie do promptu](#rewinding-to-a-prompt)). Ponownie
+otwarta sesja zachowuje swoje czasy; sesja, którą jej agent odtworzył, pokazuje je dla
+promptów, które potrafi dopasować.
+
 Gdy trwa tura, bieżąca lista zadań agenta jest przypięta nad transkrypcją
 (*Zadania · 2 z 4*) i zwija się do jednego wiersza po zakończeniu tury.
 
 Gdy agent ma plan do zatwierdzenia, transkrypcja pokazuje go na jednej
-**karcie planu**: sam plan (pierwsze 20 wierszy, z **Pokaż cały
-plan** dla dłuższego), a potem **Wykonaj**, **Tylko zatwierdź**, **Odrzuć**
+**karcie planu**: sam plan (pierwsze 20 wierszy, ucięte tam, gdzie kończy się akapit,
+element listy lub blok kodu, z **Pokaż cały plan** dla dłuższego
+i **Zwiń plan**, aby go ponownie zwinąć), a potem **Wykonaj**, **Tylko zatwierdź**, **Odrzuć**
 i **Otwórz plan**. Agent, który pyta własnymi słowami, jak Claude Code,
 ma te odpowiedzi pod **Więcej**. Plan napisany w trybie planu to odpowiedź
 tuż nad kartą. Gdy odpowiesz, przyciski znikają, a karta mówi, co
 stało się z planem (*agent go realizuje*, *następny prompt rozpocznie
 pracę*, *Plan odrzucony*); plan zostaje, by można go przeczytać ponownie. Plan czeka, aż
-odpowiesz, nawet gdy oglądasz inny czat, a agent w tym czasie nie jest
+odpowiesz, nawet gdy oglądasz inną sesję, a agent w tym czasie nie jest
 zatrzymywany. Wybranie innego trybu w polu wiadomości też liczy się jako odpowiedź. Każda tura, która zmieniła pliki, kończy się podsumowaniem: **Zachowaj
 wszystko** oznacza każdy plik jako przejrzany, **Przejrzyj** otwiera panel [Diff](#diff) na
 tej turze, **Cofnij** przywraca pliki tury (po pytaniu, z wymienieniem późniejszych
@@ -595,17 +1208,17 @@ z niezapisanymi zmianami.
 
 ### Przewijanie do promptu
 
-Wskaż jeden ze swoich promptów w transkrypcji i naciśnij jego przycisk **↶** albo
-kliknij go prawym przyciskiem i wybierz **Przewiń do tego miejsca…**, aby cofnąć to, co agent zrobił od
+Wskaż jeden ze swoich promptów w transkrypcji i naciśnij przycisk **↶** w
+wierszu pod nim albo kliknij go prawym przyciskiem i wybierz **Przewiń do tego miejsca…**, aby cofnąć to, co agent zrobił od
 tego promptu. Z klawiatury naciśnij klawisz Menu albo Shift+F10 w
 transkrypcji: otwiera to menu dla najnowszego promptu na ekranie albo dla karty,
-do której przeszedłeś przez `Alt+↑` i `Alt+↓`. **Sesja ▸ Przewiń do tego miejsca…** robi to samo dla dowolnego
+do której przeszedłeś przez `Alt+↑` i `Alt+↓`. **Sesja → Plan i tura → Przewiń…** robi to samo dla dowolnego
 promptu: wyświetla prompty, które nadal możesz przewinąć, od najnowszego, abyś
 wybrał jeden.
 
 - Pliki zmienione przez turę tego promptu i każdą późniejszą turę wracają do stanu,
   w jakim były przed tą turą. Pliki, których agent nie zmienił, nie są ruszane.
-- Najpierw pytanie wymienia każdy plik, nazwany względem folderu czatu, i to, co
+- Najpierw pytanie wymienia każdy plik, nazwany względem folderu sesji, i to, co
   się z nim stanie. Nic się nie zmienia, dopóki nie wybierzesz **Przewiń i edytuj**.
 - Plik, który edytowałeś po tym, jak agent go zostawił, wraca do swojej kopii z historii lokalnej
   sprzed tej tury, a pytanie mówi, że twoje późniejsze edycje zostaną
@@ -618,23 +1231,39 @@ wybrał jeden.
   transkrypcja podaje które, a prompty nie są oznaczane: uruchom **Przewiń do tego
   miejsca…** ponownie dla reszty.
 
-Agent nie zapomina tych tur: agenci nie mają sposobu, by je cofnąć.
-Twój następny prompt mówi mu, które pliki zostały przywrócone, a ta notatka pokazuje się pod
-promptem. Gdy trwa tura, przewijanie czeka: najpierw zatrzymaj turę albo pozwól jej się
-skończyć.
+**W sesji Claude Code** pytanie oferuje dwie odpowiedzi:
+
+- **Pliki i rozmowa** (domyślnie) przywraca pliki i cofa też
+  agenta: zapomina on te tury, jakby się nie odbyły. Transkrypcja
+  mówi **Rozmowa agenta też została cofnięta**. Sesja, której
+  agent został zwolniony w czasie bezczynności, jest przewijana przy wznawianiu.
+- **Tylko pliki** przywraca pliki i zostawia agentowi pamięć tych tur,
+  jak w przypadku innych agentów.
+
+**W przypadku innych agentów** (i przy **Tylko pliki**) agent nie zapomina tych
+tur: tacy agenci nie mają sposobu, by je cofnąć. Twój następny prompt mówi mu,
+które pliki zostały przywrócone, a ta notatka pokazuje się pod promptem. Gdy trwa tura, **↶** jest wyszarzony, a jego podpowiedź mówi dlaczego: najpierw zatrzymaj
+turę albo pozwól jej się skończyć. Prompt, który został wykonany, zanim sesję otwarto w
+tym oknie (taki, który pokazuje ponownie jej dziennik lub agent), nie ma **↶**: Editora nie
+ma zapisu tego, co zmienił.
 
 ### Przyciski podsumowania
 
-Gdy tura się kończy, transkrypcję zamyka karta podsumowania: czy tura
-się zakończyła, jej zadania i zmienione przez nią pliki. Gdy tura zmieniła pliki,
-karta ma też **Przejrzyj** i **Cofnij**. Następny prompt usuwa kartę.
+Gdy tura się kończy, transkrypcję zamyka jej stopka. Nad stopką ostatniej
+tury podsumowanie mówi to, czego stopka nie mówi: że tura się nie powiodła, ile z
+jej zadań jest gotowych i jak odpowiedziałeś na jej plan. Następny prompt usuwa
+podsumowanie; każda tura zachowuje swoją stopkę.
 
-Każdy przycisk karty planu i karty podsumowania jest też poleceniem w
+Każdy przycisk karty planu i stopki jest też poleceniem w
 palecie poleceń i w menu **Sesja**: **Wykonaj plan**, **Tylko zatwierdź
 plan**, **Odrzuć plan…**, **Otwórz plan**, **Przejrzyj ostatnią
 turę**, **Cofnij ostatnią turę…** i **Ponów nieudaną turę**. Paleta ma też
-**Naciśnij pierwszy przycisk podsumowania** i **Naciśnij drugi przycisk podsumowania**. Nie mają własnych
-klawiszy; możesz je przypisać w swojej [mapie klawiszy](/docs/keymaps). Gdy
+**Uruchom akcję 1 podsumowania** i **Uruchom akcję 2 podsumowania**, pierwszy
+i drugi przycisk podsumowania (**Przejrzyj** i **Cofnij** ostatniej tury, gdy agent
+nie oferuje własnych). **Wykonaj
+plan** (`Ctrl+Alt+Shift+I`) i **Odrzuć plan…** (`Ctrl+Alt+Shift+X`) mają
+klawisze; pozostałe nie mają własnych, a możesz je przypisać w swojej
+[mapie klawiszy](/docs/keymaps). Gdy
 karta nie jest pokazana, jej polecenia są wyszarzone i mówią dlaczego.
 
 Zamiast tego agent może zaproponować pytanie i maksymalnie dwa własne przyciski. Robi
@@ -646,58 +1275,190 @@ to, kończąc odpowiedź komentarzem, którego transkrypcja nie pokazuje:
   {"label": "Open Diff", "command": "tool.adeDiff"}]} -->
 ```
 
-Przycisk **reply** wysyła swój tekst jako twój następny prompt. Przycisk **command**
-tylko pokazuje jeden z paneli bocznych: Diff (`tool.adeDiff`), PR (`tool.adePr`),
-Uruchom (`tool.adeRunTest`), Plan, Zadania, Terminal, Pliki lub Problemy. Okienko
-pokazuje każde inne polecenie jako zwykły tekst i nigdy go nie uruchamia. Aby dostać takie
-przyciski, poproś o nie agenta w `AGENTS.md` lub `CLAUDE.md` projektu.
+Wskaż przycisk, aby zobaczyć, co wysyła lub otwiera. Przycisk **reply**, którego
+tekst jest jego etykietą, wysyła go jako twój następny prompt. Taki, którego tekst mówi więcej niż
+etykieta, zamiast tego wstawia tekst do pola wiadomości, abyś go przeczytał i nacisnął
+Enter. Przycisk **command** pokazuje jeden z paneli bocznych: Diff
+(`tool.adeDiff`), PR (`tool.adePr`), Uruchom (`tool.adeRunTest`), Plan, Terminal,
+Pliki lub Problemy. Albo otwiera jedno z poniższych, dokładnie tak jak jego pozycja menu:
+
+| Polecenie | Przycisk | Co otwiera |
+| --- | --- | --- |
+| `ade.commit` | Zatwierdź… | Pytanie [Zatwierdź](#committing) |
+| `ade.openPr` | Otwórz PR… | Pytanie [Otwórz PR](#pr) |
+| `ade.session.merge` | Scal z bazą… | Pytanie [Scal z bazą](#taking-the-work-back) |
+| `ade.pr.fixChecks` | Napraw kontrole | Prompt o nieudanych kontrolach, w polu wiadomości, niewysłany |
+| `ade.archiveSession` | Archiwizuj sesję | Archiwizację, z Cofnij na pasku stanu |
+| `ade.newSideSession` | Nowa sesja poboczna… | Okno dialogowe [Nowa sesja poboczna](#side-sessions) |
+
+Każde z nich pyta cię, zanim cokolwiek się zmieni, a przycisk pokazuje
+własną nazwę Editory, niezależnie od tego, jak nazwał go agent. Taki, który nie może teraz
+zadziałać (agent nadal pracuje, sesja nie ma pull requesta albo
+worktree), jest wyszarzony, a wskazanie go mówi dlaczego. Na przykład agent, który
+skończył poprawkę, może zakończyć tak:
+
+```text
+<!-- editora:ask {"question": "Commit the fix?", "buttons": [
+  {"label": "Commit", "command": "ade.commit"},
+  {"label": "Open Diff", "command": "tool.adeDiff"}]} -->
+```
+
+Okienko pokazuje każde inne polecenie jako zwykły tekst i nigdy go nie uruchamia: Wypchnij,
+Cherry-pick i Usuń nigdy nie są przyciskami. Agenci w ADE, którzy używają
+narzędzi Editory, dowiadują się o tych przyciskach. W przypadku innych agentów poproś o nie
+w `AGENTS.md` lub `CLAUDE.md` projektu.
+
+## Podagenci
+
+Niektórzy agenci przekazują części zadania podagentom (na przykład narzędzie `Agent` w Claude Code),
+jednemu lub kilku naraz, czasem w tle. Każdy z nich to
+karta w transkrypcji w miejscu, w którym agent go uruchomił, zwinięta:
+
+- Jej nagłówek mówi **Agent**, nazwę podagenta i co robi (pominięte, gdy
+  nazwa już się od tego zaczyna), ile kroków wykonał i jak długo
+  pracował. Czas, który spędził na czekaniu na twoją odpowiedź, nie jest liczony.
+- Gdy działa, wiersz pod nagłówkiem pokazuje jego ostatni krok, a **Zatrzymaj**
+  zatrzymuje tylko tego podagenta (gdy agent na to pozwala); czytnik ekranu odczytuje
+  *Zatrzymaj subagenta* i jego nazwę.
+- Gdy się skończy, wiersz pokazuje początek jego raportu, odpowiedzi, którą agent
+  dostał z powrotem.
+
+Kliknij nagłówek albo naciśnij na nim **Enter** lub **Space**, aby otworzyć kartę;
+**Right** ją otwiera, a **Left** zwija. Otwarta wyświetla pod nim własne
+kroki podagenta, z wcięciem, i jeden zwinięty wiersz **Wiadomości** z tym, co napisał,
+pokazanym jako sformatowany tekst. Gdy się skończy, otwarta karta kończy się sekcją **Raport**,
+długie są zwinięte, a **Kopiuj** na karcie kopiuje raport.
+W transkrypcji przenieś klawiaturę na kartę przez `Alt+↑` i `Alt+↓`, a potem
+używaj tych samych klawiszy. Kroki podagenta nigdy nie pokazują się jako kroki samego agenta.
+
+Panel agenta w oknie IDE pokazuje tę samą kartę, tylko zwiniętą, z **Pokaż
+kroki w ADE**, co otwiera ADE.
 
 ## Zgody
 
 Gdy agent chce uruchomić polecenie, zmienić plik lub użyć narzędzia wymagającego
-zgody, czat pokazuje **!**, a transkrypcja pokazuje tę samą kartę zgody
-co panel IDE. Gdy pyta jeden z podagentów agenta (na przykład narzędzie
-`Agent` w Claude Code), karta zaczyna się od jego nazwy: *Podagent „Sprawdź
-testy”: Run mvn test*. Wybierz, jak długo ma obowiązywać odpowiedź:
+zgody, sesja pokazuje **!**, a prośba dokuje się nad
+polem wiadomości, na bursztynowo, dopóki nie odpowiesz: *Zezwolić na `mvn test`?*, z **Zezwól raz**,
+**Zezwól…** i **Odrzuć**. Gdy pyta jeden z podagentów agenta (na przykład narzędzie
+`Agent` w Claude Code), wiersz pod nią podaje podagenta:
+*Podagent „Sprawdź testy”*. Gdy czeka ich kilka, dok pokazuje najstarszą
+i mówi *1 z 3 oczekujących*; ↑ i ↓ (albo małe strzałki doku) przechodzą między
+nimi. Wybierz, jak długo ma obowiązywać odpowiedź:
 
-- **Zezwól raz**: tylko ta prośba.
-- **Zezwól w tej sesji**: dopóki nie skończy się sesja agenta tego czatu (agent
-  zakończy działanie, zarchiwizujesz czat albo zamkniesz okno). Inne czaty nadal pytają.
-- **Zawsze zezwalaj w tym projekcie**: dla każdego czatu w tym projekcie, zarówno w ADE,
+- **Zezwól raz** (albo Enter w pustym polu wiadomości): tylko ta prośba.
+- **Zezwól… → Zezwól w tej sesji**: dopóki agent tej sesji się nie zatrzyma (agent
+  zakończy działanie, zarchiwizujesz sesję albo zamkniesz okno). Inne sesje nadal pytają.
+- **Zezwól… → Zawsze zezwalaj w tym projekcie**: dla każdej sesji w tym projekcie, zarówno w ADE,
   jak i w oknach IDE.
 
 W przypadku polecenia zapamiętana odpowiedź obejmuje program i jego podpolecenie
-(zezwolenie na `git status` nie zezwala na `git push`); karta mówi, co
-obejmuje. Odrzuć albo Esc na karcie odmawia tym jednym razem. **Odrzuć z podaniem
-powodu…** otwiera pole: to, co wpiszesz, trafia do agenta jako twój następny
-prompt, po odrzuceniu prośby. Karta z odpowiedzią zwija się do jednego wiersza, który
-mówi, o co pytano i jak odpowiedziałeś. Zasady karty są takie
-same jak w IDE: zobacz stronę [Agent AI](/docs/ai#ai-agent).
+(zezwolenie na `git status` nie zezwala na `git push`); menu **Zezwól…** mówi, co
+obejmuje. **Odrzuć** albo Esc na doku odmawia tym jednym razem. Aby odrzucić
+z podaniem powodu, wpisz go w polu wiadomości, gdy prośba jest zadokowana, i naciśnij
+Enter: prośba zostaje odrzucona, a to, co napisałeś, trafia do agenta jako twój następny
+prompt. W miejscu, w którym padła prośba, transkrypcja zachowuje jeden wiersz, który mówi,
+o co pytano, jak odpowiedziałeś i kiedy (*✓ Zezwolono raz: `mvn test` ·
+14:02*). Zasady są takie same jak w IDE, którego panel Agent AI pokazuje
+prośbę jako kartę: zobacz stronę [Agent AI](/docs/ai#ai-agent).
 
 **Agent: Zezwól** (`Ctrl+Alt+Y`), **Agent: Zezwól w tej sesji**
 (`Ctrl+Alt+Shift+Y`) i **Agent: Odrzuć** (`Ctrl+Alt+X`) odpowiadają na najstarszą
-czekającą prośbę otwartego czatu, zarówno w ADE, jak i w oknie IDE. Prośba,
+czekającą prośbę otwartej sesji, zarówno w ADE, jak i w oknie IDE. Prośba,
 na którą odpowiedziano w jednym oknie, pokazuje się jako odpowiedziana w drugim.
 
 Aby wycofać odpowiedź „Zawsze”, otwórz **Ustawienia → Agent AI → Prośby zawsze
 dozwolone** (z okna IDE) i naciśnij przy niej **Usuń**; agent znów zapyta.
 
+### Pytania od agenta
+
+Claude Code czasem prosi cię o wybór, zanim pójdzie dalej: jakie podejście
+przyjąć, które pliki objąć. Jego pytania dokują się nad polem wiadomości (w
+panelu Agent AI w IDE są kartą), a sesja czeka na ciebie tak samo jak przy
+prośbie o zgodę: **!** na pasku bocznym, **Czeka na ciebie**, powiadomienie, **Przejdź do następnej, która na ciebie
+czeka** i **↓ Czeka na Ciebie** — wszystkie to uwzględniają.
+
+Karta zawiera od jednego do czterech pytań, każde pod krótkim nagłówkiem. Wybierz jedną
+odpowiedź albo tyle, ile chcesz, gdy karta mówi **Wybierz dowolną liczbę**; albo
+wybierz **Inna** i wpisz własną. Gdy agent przesłał podgląd razem z
+opcjami, pod nimi pokazuje się podgląd opcji, na której jesteś.
+
+- ↑ i ↓ przechodzą między opcjami, Space wybiera lub zaznacza tę, na której jesteś,
+  a Enter ją wybiera i przechodzi do następnego pytania albo odpowiada, gdy każde
+  pytanie ma odpowiedź. **Odpowiedz** robi to samo myszą.
+- Esc, **Odmów** albo **Agent: Odrzuć** mówi agentowi, że nie odpowiesz;
+  idzie on dalej bez odpowiedzi. **Agent: Zezwól** nigdy nie odpowiada na pytanie.
+- Enter w pustym polu wiadomości albo `Alt+↑` i `Alt+↓` w transkrypcji przenoszą
+  cię na pierwszą opcję. Tekst wpisany w polu wiadomości i wysłany odrzuca
+  pytania i trafia do agenta jako twoja odpowiedź.
+- Długi zestaw pytań powiększa dok, do około 40% wysokości
+  transkrypcji, i przewija się w nim.
+
+W miejscu, w którym agent zapytał, transkrypcja zachowuje jeden wiersz z twoim wyborem,
+*✓ Odpowiedziano: Kolor: Niebieski · Testy: Unit, FX*. Zamknięta sesja pokazuje go tak
+samo.
+
 ## Panele boczne
 
-Pasek przy prawej krawędzi okna ma przycisk dla każdego panelu. Naciśnij jeden, aby pokazać
-ten panel i do niego przejść; naciśnij go ponownie, aby ukryć kolumnę i wrócić do
-transkrypcji. **Okno → Panele boczne** i paleta poleceń (**Panel boczny:
-Diff**, **Panel boczny: Plan**, …) robią to samo. Panele podążają za czatem otwartym w
-transkrypcji; panele folderu podążają za folderem, w którym on pracuje (jego worktree,
-a jeśli go nie ma, jego projekt).
+Pasek przy prawej krawędzi okna ma przycisk dla każdego panelu, w kolejności
+ich klawiszy: Diff, Plan, Terminal, Pliki, Uruchom, Problemy, PR i Podgląd
+(`Ctrl+Alt+1` … `8`). Wskaż przycisk, aby zobaczyć nazwę jego panelu i klawisz. Naciśnij
+jeden, aby pokazać ten panel i do niego przejść; naciśnij
+przycisk pokazanego panelu, aby ukryć kolumnę i wrócić do transkrypcji.
+**×** w wierszu tytułu panelu też go ukrywa. Klawisz panelu przenosi do niego, gdy jest
+pokazany, ale klawiatura jest gdzie indziej, i ukrywa go, gdy klawiatura już
+w nim jest. **Okno → Panele boczne** i paleta poleceń (**Panel boczny: Diff**,
+**Panel boczny: Plan**, …) robią to samo. Panele podążają za sesją otwartą w
+transkrypcji; panele folderu podążają za folderem, w którym ona pracuje (jej worktree,
+a jeśli go nie ma, jej projekt).
 
-Ukryty panel nie wykonuje żadnej pracy, więc wiele czatów nie kosztuje nic dodatkowego
+Panel boczny jest zamknięty, dopóki go nie otworzysz, i nigdy nie otwiera się sam, gdy
+agent zmienia plik lub coś uruchamia. Zamiast tego, gdy jest zamknięty, przyciski
+paska noszą plakietki dotyczące sesji, na którą patrzysz:
+
+- **Diff**: ile plików zmienił agent, a ty jeszcze ich nie zachowałeś.
+- **Problemy**: ile błędów i ostrzeżeń serwery języka znalazły w
+  plikach zmienionych przez tę sesję; bursztynowa przy ostrzeżeniach, czerwona, gdy pojawi się błąd.
+- **Uruchom**: zielona kropka, gdy agent uruchamia polecenie albo działają testy folderu.
+- **PR**: kropka dla kontroli pull requesta: zielona, gdy przechodzą, bursztynowa, gdy
+  trwają, czerwona, gdy któraś się nie powiedzie.
+- **Plan**: ile zadań planu jest gotowych, jako *2/5*.
+
+Podpowiedź przycisku mówi to samo słowami. Każda sesja pamięta swój
+panel boczny: czy był otwarty, który panel i jak szeroki. Przełączaj sesje, a
+każda wraca taka, jaką ją zostawiłeś; nowa sesja zaczyna z zamkniętym panelem.
+
+W oknie węższym niż 1100 pikseli panel boczny nakłada się na transkrypcję
+od prawej, zamiast ją ściskać. **Esc** albo kliknięcie poza nim go
+zamyka (w panelach Terminal i Podgląd Esc najpierw trafia do powłoki lub strony).
+Poszerz okno, a panel znów stanie obok transkrypcji.
+
+Panel, w którym jeszcze nic nie ma, proponuje, co zrobić dalej: panel Uruchom przed
+pierwszym przebiegiem ma **Uruchom testy** oraz, gdy projekt ma konfigurację uruchamiania, którą ADE
+może uruchomić (albo może to zrobić okno IDE na tym folderze), **Uruchom aplikację**; panel PR proponuje **Otwórz PR…**, gdy gałąź
+sesji ma commity; Podgląd przenosi klawiaturę do swojego pola adresu i proponuje
+adres aplikacji działającej z folderu.
+
+Agent sesji, na którą patrzysz, może pokazać ci panel, gdy
+powinieneś na niego spojrzeć, na przykład Diff po zmianie albo plik w danym wierszu w panelu
+Pliki. Nigdy nie przenosi klawiatury, więc to, co piszesz w polu wiadomości,
+tam zostaje, i nie może pokazywać paneli sesji, na którą nie
+patrzysz.
+
+Ukryty panel nie wykonuje żadnej pracy, więc wiele sesji nie kosztuje nic dodatkowego
 w panelach, na które nie patrzysz. Shift+F10 albo klawisz Menu otwiera menu
-wiersza w każdym panelu.
+wiersza w każdym panelu. Panel, który nie ma nic do pokazania, to jedno jego zdanie, bez
+pustej listy pod nim.
+
+**Zapytaj agenta**, przy nieudanym teście w panelu Uruchom, problemie w panelu Problemy i nieudanej
+kontroli w panelu PR (przycisk i pozycja menu wiersza; **Panel boczny: Zapytaj agenta** w
+palecie poleceń), wstawia do pola wiadomości prompt o tym wierszu: test z
+jego błędem i stosem wywołań, problem z jego plikiem i wierszem, kontrolę z
+końcówką jej logu. Przeczytaj go, zmień, jeśli chcesz, i wyślij; Editora nigdy
+nie wysyła go za ciebie.
 
 ### Plan
 
-Bieżący plan otwartego czatu: *2 z 5 gotowe* z paskiem postępu, a potem po jednym wierszu
+Bieżący plan otwartej sesji: *2 z 5 gotowe* z paskiem postępu, a potem po jednym wierszu
 na zadanie z ☐ do zrobienia, ◐ w toku lub ☑ gotowe oraz priorytetem agenta
 (Wysoki, Średni, Niski), jeśli go przesłał. Nowy prompt opróżnia plan, dopóki agent
 nie wyśle planu tej tury. **Plan: Kopiuj zadanie** (także twój skrót kopiowania) i **Plan:
@@ -707,29 +1468,34 @@ Nad zadaniami pokazuje plan czekający na twoją odpowiedź, a po jego
 zatwierdzeniu zatwierdzony plan (*Zatwierdzony plan, tura 3*), dopóki agent
 go realizuje. Zaznaczone zadanie pozostaje zaznaczone, gdy agent aktualizuje
 plan, a komentarz, który zacząłeś pisać, czeka na ciebie, gdy wrócisz do
-tego czatu.
+tej sesji. W polu komentarza pod zadaniami **Enter** wysyła komentarz
+do agenta (o zaznaczonym zadaniu, gdy jakieś jest zaznaczone), a
+**Shift+Enter** zaczyna nowy wiersz, jak w polu wiadomości.
 
-### Zadania
-
-Każda lista zadań, którą agent przesłał w tej sesji, od najnowszej: kiedy
-dotarła, jak daleko doszła (◐ **W toku**, ☑ **Ukończona**, ◌ **Przerwana** z pozostałymi
-zadaniami), *N z M gotowe* i jej pierwsze zadania. **Zadania: Kopiuj listę zadań** kopiuje
-zaznaczoną.
+Pod tym wszystkim, zwinięte, **Wcześniejsze listy zadań** przechowują każdą listę zadań, którą agent
+przesłał we wcześniejszych turach tej sesji, od najnowszej: kiedy dotarła, jak daleko
+doszła (☑ **Ukończona** albo ◌ **Przerwana** z pozostałymi zadaniami), *N z M gotowe* i
+jej pierwsze zadania. **Plan: Kopiuj listę zadań** kopiuje zaznaczoną. (To był
+panel Zadania; **Panel boczny: Listy zadań** pokazuje teraz panel Plan).
 
 ### Diff
 
-To, co zmienił otwarty czat, plik po pliku i fragment po fragmencie. Pole na górze
-wybiera, co porównać:
+To, co zmieniła otwarta sesja, plik po pliku i fragment po fragmencie: szybki podgląd
+obok transkrypcji. **Otwórz przegląd** (po prawej stronie jego narzędzi) otwiera
+[tryb przeglądu](#review-mode) z całym przeglądem. Pole na górze wybiera,
+co porównać:
 
-- **gałąź** (pierwsza opcja, dla czatu w worktree): worktree względem
-  punktu, w którym jego gałąź odeszła od bazy, zatwierdzone i niezatwierdzone, łącznie z nowymi plikami;
+- **gałąź** (pierwsza opcja, dla sesji w worktree): worktree względem
+  punktu, w którym jego gałąź odeszła od bazy, zatwierdzone i niezatwierdzone, łącznie z nowymi
+  plikami;
 - **Jeszcze niezachowane zmiany agenta**: to, co agent zapisał, a czego nie zachowałeś;
 - **tura**: to, co zapisała ta tura. Otwiera to **Przejrzyj** w podsumowaniu tury.
 
-Każdy plik pokazuje swoje liczniki `+N −M` i które tury go zapisały; każdy fragment pokazuje
-swoje wiersze w kolorach składni pliku.
+Każdy plik pokazuje swoją ścieżkę w folderze sesji (długa najpierw traci foldery;
+najedź, aby zobaczyć całą ścieżkę), swoje liczniki `+N −M` i które tury go zapisały;
+każdy fragment pokazuje swoje wiersze w kolorach składni pliku.
 
-![Panel Diff obok zakończonego czatu: agent/shelf-trim względem master, 2 pliki, 3 fragmenty, 1 zachowany; zachowany fragment w wierszu 23 pliku Shelf.java jest zwinięty do nagłówka, a fragmenty w wierszu 64 pliku Shelf.java i w wierszu 43 pliku ShelfTest.java pokazują usunięte i dodane wiersze](/screenshots/docs/ade-diff-pane.png "Gałąź czatu w worktree względem bazy, z jednym zachowanym fragmentem.")
+![Panel Diff obok zakończonej sesji: agent/shelf-trim względem master, 2 pliki, 3 fragmenty, 1 zachowany; zachowany fragment w wierszu 23 pliku Shelf.java jest zwinięty do nagłówka, a fragmenty w wierszu 64 pliku Shelf.java i w wierszu 43 pliku ShelfTest.java pokazują usunięte i dodane wiersze](/screenshots/docs/ade-diff-pane.png "Gałąź sesji w worktree względem bazy, z jednym zachowanym fragmentem.")
 
 #### Zachowaj i Cofnij
 
@@ -742,61 +1508,93 @@ swoje wiersze w kolorach składni pliku.
   pliku. Pasek stanu oferuje **Cofnij**, aby przywrócić fragment. Jeśli plik
   zmienił się od chwili odczytania go przez panel, nic się nie zmienia, a pasek stanu o tym informuje.
 
-Po Zachowaj lub Cofnij zaznaczany jest następny fragment, więc `K K K` przechodzi przez listę.
+Po Zachowaj lub Cofnij zaznaczany jest następny fragment, więc `K K K` przechodzi przez listę. Na
+wierszu pliku **Zachowaj** i **Cofnij** (oraz `K` i `U`) działają na każdym fragmencie tego
+pliku. **Zachowaj wszystko** w menu wiersza (**Diff: Zachowaj wszystko**) zachowuje każdy wymieniony
+plik. Podpowiedź każdego przycisku podaje jego klawisz.
 
 **Oznacz jako przejrzany** (`R`) na pliku zwija jego fragmenty w każdym zakresie, dopóki
-jego tekst znów się nie zmieni; czat to zapamiętuje. **Wyślij komentarze** (`S`) wysyła
-agentowi każdy otwarty komentarz z przeglądu do plików czatu jako jeden prompt,
+jego tekst znów się nie zmieni; sesja to zapamiętuje. **Wyślij komentarze** (`S`) wysyła
+agentowi sesji każdy otwarty komentarz z przeglądu do jej plików jako jeden prompt,
 pogrupowany według pliku i wiersza.
 
 | Klawisz | Działanie |
 | --- | --- |
-| K | Zachowuje fragment (zachowany fragment gałęzi: cofa zachowanie) |
-| U | Cofa fragment |
+| K | Zachowuje fragment (zachowany fragment gałęzi: cofa zachowanie); na wierszu pliku — cały plik |
+| U | Cofa fragment; na wierszu pliku — cały plik |
 | Alt+↓ / Alt+↑ | Następny / poprzedni fragment, z zawijaniem na końcach |
 | Enter | Otwiera pierwszy zmieniony wiersz fragmentu w IDE (na wierszu pliku: plik) |
 
 Te same akcje to **Diff: Zachowaj fragment**, **Diff: Cofnij fragment**, **Diff: Następny
-fragment**, **Diff: Poprzedni fragment**, **Diff: Otwórz w IDE** i **Diff: Odśwież**.
+fragment**, **Diff: Poprzedni fragment**, **Diff: Otwórz zaznaczenie w IDE** i **Diff: Odśwież**.
 
 ### Terminal
 
-Terminal w folderze czatu: własny terminal IDE, z kartami, **+**
+Terminal w folderze sesji: własny terminal IDE, z kartami, **+**
 dla kolejnej powłoki, wyszukiwaniem, linkami i ustawieniami. Każdy folder zachowuje swój terminal,
-dopóki pracuje w nim czat, więc po przełączeniu czatów i powrocie zastajesz powłokę taką, jaką
-ją zostawiłeś; powłoki kończą się, gdy żaden czat już nie pracuje w tym folderze, albo gdy
+dopóki pracuje w nim sesja, więc po przełączeniu sesji i powrocie zastajesz powłokę taką, jaką
+ją zostawiłeś; powłoki kończą się, gdy żadna sesja już nie pracuje w tym folderze, albo gdy
 okno się zamyka. Gdy w jednej z nich wciąż działa program, Editora najpierw pyta,
-zanim zamknie okno, zakończy pracę albo zarchiwizuje lub usunie ostatni czat w
+zanim zamknie okno, zakończy pracę albo zarchiwizuje lub usunie ostatnią sesję w
 tym folderze, tak jak w przypadku terminali IDE (Ustawienia → Terminal → **Pytaj
 przed zamknięciem terminala, w którym działa program**). Folder na innej maszynie (SSH, WSL, kontener) dostaje
 powłokę właśnie tam. `Alt+PgDn` albo `Shift+Esc` opuszcza terminal. Własne
 klawisze ADE działają, gdy terminal ma klawiaturę: panele boczne,
-polecenia sesji, odpowiedzi planu i karty zgody oraz **Przełącz
-widok dzielony**. Aby zostawić któryś z nich dla powłoki, dodaj go z `-` na początku
-do Ustawienia → Terminal → **Polecenia docierające do Editory** (`-ade.toggleSplit`,
-albo cała grupa: `-ade.*`). **Otwórz w IDE** pokazuje własny Terminal okna IDE
-na tym folderze.
+polecenia sesji (**Nowa sesja**, **Przejdź do polecenia**, **Pokaż lub ukryj listę sesji**,
+**Poprzednia sesja** i **Następna sesja**, **Wybierz tryb…**), odpowiedzi planu i karty
+zgody oraz **Przełącz widok dzielony**. Aby zostawić któryś z nich dla powłoki,
+dodaj go z `-` na początku do Ustawienia → Terminal → **Polecenia docierające
+do Editory** (`-agent.newSession`, `-ade.toggleSplit` albo cała grupa:
+`-ade.*`). **Pokaż w IDE** pokazuje własny
+Terminal okna IDE na tym folderze.
+
+**Dołącz zaznaczenie do promptu** (w menu kontekstowym terminala oraz
+**Terminal: Dołącz zaznaczenie do promptu** w palecie poleceń) wstawia
+zaznaczony tekst do pola wiadomości jako chip, *Terminal: make*, i wysyła go z
+twoim następnym promptem jako blok tekstu konsoli, z kartą i folderem, z których
+pochodzi. Gdy nic nie jest zaznaczone, bierze ostatnie polecenie i jego wyjście: przy
+włączonej integracji powłoki dokładnie wiersze tego polecenia; bez niej — ekran.
+
+Agent czatu też może czytać ten terminal, narzędziem Editory `terminal_read`:
+nazwy kart i ostatnie wiersze (domyślnie 100, najwyżej 400)
+aktywnej karty albo karty, którą wskaże. Czyta tylko wtedy, gdy folder tej sesji ma tu otwarty
+terminal, a sekrety (tokeny, klucze, hasła) są ukrywane w tym, co
+dostaje. Nie może pisać w twoim terminalu: agent uruchamia własne polecenia we
+własnej powłoce.
 
 ### Pliki
 
 Drzewo folderu tylko do odczytu nad przeglądarką wybranego pliku, też tylko do odczytu.
-Pliki zmienione przez agenta w tym czacie są oznaczone ✎, a foldery, które je zawierają, •.
+Każdy wiersz pokazuje ikonę typu pliku, tak jak drzewo Projekt, a przeglądarka
+koloruje plik według jego języka w kolorach motywu edytora (plik powyżej
+160 000 znaków jest pokazywany bez kolorów). Pliki zmienione przez agenta w tej sesji są
+oznaczone ✎, a foldery, które je zawierają, •.
 Po **Przewiń do tego miejsca** plik zmieniony tylko przez przewinięte tury traci oznaczenie.
 Enter albo podwójne kliknięcie otwiera plik w IDE (w wierszu kursora przeglądarki,
-gdy przeglądarka pokazuje ten plik).
+gdy przeglądarka pokazuje ten plik). Na pliku HTML pozycja menu wiersza **Otwórz w
+podglądzie** pokazuje stronę w panelu Podgląd, serwowaną z folderu na tym
+komputerze, i przeładowuje ją za każdym razem, gdy agent zmieni plik w folderze.
 **Pliki: Wczytaj ponownie** odczytuje ponownie drzewo i przeglądarkę. `.git` jest pomijany.
+
+Pisz w polu filtra nad drzewem, aby wyświetlić pliki folderu, których ścieżka
+zawiera wpisany tekst, gdziekolwiek są (ignorowane foldery, takie jak `build/`,
+są pomijane). **Tylko zmienione** wyświetla tylko pliki zmienione przez agenta. Wyczyść
+oba, aby znów zobaczyć drzewo.
 
 ### Uruchom
 
-**Uruchomione**, na górze, wyświetla aplikacje działające z folderu czatu: serwer,
+**Uruchomione**, na górze, wyświetla aplikacje działające z folderu sesji: serwer,
 który agent uruchomił z własnej powłoki (`./mvnw spring-boot:run &`), program,
 który uruchamia tam okno IDE, i wszystko inne, co nasłuchuje na porcie i ma
-katalog roboczy w folderze czatu. Każdy wiersz ma krótką nazwę (*Spring
+katalog roboczy w folderze sesji. Każdy wiersz ma krótką nazwę (*Spring
 Boot · DemoApplication*, *node server.js*), swoje porty i pochodzenie:
 *uruchomione przez agenta*, *z IDE* albo *spoza ADE*. Lista odświeża się
 co kilka sekund, gdy panel jest widoczny, i przestaje, gdy go ukryjesz.
 
-- **Otwórz** otwiera `http://localhost:<port>` w przeglądarce.
+- **Otwórz** pokazuje `http://localhost:<port>` w panelu [Podgląd](#preview) (w
+  twojej własnej przeglądarce, gdy Editora nie ma przeglądarki dla tego panelu). Shift+Otwórz albo
+  **Otwórz aplikację w przeglądarce systemowej** w menu wiersza otwiera go zamiast tego w twojej
+  własnej przeglądarce.
 - **Log** pokazuje wyjście aplikacji: okno Uruchamianie przebiegu IDE albo plik, do którego
   wysłało je polecenie agenta (`> app.log`, `| tee app.log`). Gdy nie ma żadnego z nich,
   nie ma przycisku Log.
@@ -806,55 +1604,257 @@ co kilka sekund, gdy panel jest widoczny, i przestaje, gdy go ukryjesz.
   użytkownika.
 
 Tab przechodzi przez przyciski wiersza, Enter na wierszu go otwiera, a Shift+F10 albo
-klawisz Menu otwiera jego menu. Polecenia to **Uruchom: Otwórz aplikację w przeglądarce**,
-**Uruchom: Pokaż log aplikacji** i **Uruchom: Zatrzymaj aplikację**.
+klawisz Menu otwiera jego menu. Polecenia to **Uruchom: Otwórz aplikację w podglądzie**,
+**Uruchom: Otwórz aplikację w przeglądarce systemowej**, **Uruchom: Pokaż log aplikacji** i **Uruchom: Zatrzymaj aplikację**.
 
 W Windows Editora nie może odczytać katalogu roboczego innego programu, więc wyświetla
-program tylko wtedy, gdy jego wiersz poleceń podaje ten folder (`java -jar C:\work\app\target\app.jar`); program uruchomiony ze ścieżką względną zostaje pominięty.
+program tylko wtedy, gdy jego wiersz poleceń podaje ten folder
+(`java -jar C:\work\app\target\app.jar`); program uruchomiony ze ścieżką względną zostaje pominięty.
+
+**Konfiguracje uruchamiania**, pod spodem, wyświetla konfiguracje uruchamiania zapisane przez IDE
+dla projektu czatu (należą do projektów, więc folder, który nie jest projektem
+IDE, nie ma żadnych, a sekcja się ukrywa). **Uruchom** uruchamia jedną w folderze
+czatu, w jego worktree, gdy go ma, bez okna IDE: jej argumenty,
+środowisko i katalog roboczy pochodzą z konfiguracji. Potem pokazuje się w sekcji
+Uruchomione jako *uruchomiona z ADE*; **Log** otwiera jej wyjście, oba strumienie, w
+IDE (we własnym pliku, zastępowanym przy następnym uruchomieniu), a **Zatrzymaj** kończy ją i
+to, co uruchomiła, bez pytania, bo uruchomiłeś ją tutaj. Skrypty powłoki, Make,
+skrypty npm, Node.js i Python uruchamiają się tutaj.
+
+Konfiguracja, która wymaga okna IDE, też ma **Uruchom**, a jej wiersz mówi o tym
+i dlaczego: Java i Spring Boot (rozwiązuje je serwer języka), pozostałe
+języki kompilowane i JVM oraz konfiguracja, która działa we wdrożeniu, w terminalu
+albo z krokiem przed uruchomieniem. Uruchamia się w konsoli Uruchamianie okna IDE
+na tym folderze, tak jak własne Uruchom tego okna, bez wysuwania okna na
+wierzch; gdy żadne nie jest otwarte na tym folderze, najpierw się tam otwiera. Gdy jej
+program działa, pokazuje się w sekcji Uruchomione jako *z IDE*. Okno IDE uruchamia jeden
+program naraz, więc Uruchom, gdy coś w nim działa, mówi, by najpierw to zatrzymać.
+Jej menu ma też **Pokaż w IDE**. Konfiguracja, która jeszcze nie wskazuje niczego do uruchomienia,
+oferuje tylko **Pokaż w IDE**, aby ją tam uzupełnić.
+
+Niezależnie od sposobu uruchomienia agent sesji dowiaduje się o tym z twoim następnym promptem:
+która konfiguracja działa, gdzie, jaki ma identyfikator procesu i dokąd trafia jej wyjście, więc
+używa działającej aplikacji zamiast uruchamiać kolejną kopię. Dowiaduje się ponownie,
+gdy aplikacja się zatrzyma, wraz z jej kodem wyjścia. Notatka pokazuje się pod twoim promptem.
+**Uruchom: Uruchom konfigurację** w palecie poleceń uruchamia konfigurację,
+na której jest klawiatura, a w przeciwnym razie pierwszą, którą ADE może uruchomić (albo, przy oknie IDE
+na tym folderze, pierwszą, którą może uruchomić to okno).
 
 Pod spodem ostatni przebieg testów w folderze, na żywo: ◐ W toku, ✔ Zaliczone albo ✖ Nieudane z
 licznikami, potem jeden wiersz na test, najpierw nieudane, a pod listą błąd
 zaznaczonego testu. To przebiegi, które agent uruchamia, gdy żadne okno IDE
 nie ma otwartego folderu. Gdy okno IDE ma otwarty folder, przebiegi agenta trafiają do
 Wyników testów tego okna, a panel o tym informuje. Enter otwiera
-źródło testu w IDE.
+źródło testu w IDE. **Uruchom testy** uruchamia tu testy folderu, tak jak Uruchom
+testy w IDE, i mówi dlaczego, gdy nie może. Szczegóły nieudanego testu mają **Zapytaj
+agenta**.
 
 ### Problemy
 
-To, co serwery języka zgłaszają w plikach zmienionych przez ten czat, najpierw błędy:
-*Błędy: 0, ostrzeżenia: 1, inne: 0, w plikach zmienionych przez ten czat (1)*.
-Enter albo podwójne kliknięcie otwiera wiersz w IDE. Gdy okno IDE ma otwarty
-folder, raport ma jego własne okno Problemy, a panel o tym informuje.
+To, co serwery języka zgłaszają w plikach zmienionych przez tę sesję, najpierw błędy:
+*Błędy: 0, ostrzeżenia: 1, inne: 0, w plikach zmienionych przez tę sesję (1).
+Sprawdzone przez: Eclipse JDT.* Podsumowanie podaje serwery języka, które sprawdziły
+pliki; gdy żaden ich tu nie sprawdza, mówi o tym, zamiast zgłaszać brak
+problemów. Enter albo podwójne kliknięcie otwiera wiersz w IDE. Gdy okno IDE
+ma otwarty folder, raport ma jego własne okno Problemy, a panel o tym
+informuje.
 
 ### PR
 
-Pull request czatu, odczytywany przez `gh` (GitHub) lub `glab` (GitLab) tak samo
+Pull request sesji, odczytywany przez `gh` (GitHub) lub `glab` (GitLab) tak samo
 jak w oknach narzędzi GitHub i GitLab w IDE.
 
-- **Jeszcze bez pull requesta:** gałąź czatu względem jej bazy (*agent/fix →
+- **Jeszcze bez pull requesta:** gałąź sesji względem jej bazy (*agent/fix →
   main: do przodu 3, do tyłu 1*), czy jest wypchnięta, oraz **Otwórz PR…**.
 - **Z pull requestem:** jego tytuł, stan i kontrole, lista kontroli (✓ zaliczona,
   ✗ nieudana, ○ w toku) oraz komentarze z przeglądu, najpierw nierozwiązane. Enter albo
-  podwójne kliknięcie komentarza otwiera jego plik w jego wierszu w IDE. Kliknij prawym przyciskiem
-  komentarz lub kontrolę, aby go otworzyć lub skopiować. **Otwórz w IDE** otwiera pull request
-  w widoku przeglądu IDE.
+  podwójne kliknięcie komentarza otwiera jego plik w jego wierszu w IDE; na kontroli
+  otwiera jej log w twojej przeglądarce. Kliknij prawym przyciskiem komentarz lub kontrolę, aby
+  go otworzyć lub skopiować. **Otwórz w przeglądarce** otwiera pull request na stronie
+  forge, a **Pokaż w IDE** — w widoku przeglądu IDE.
 
 **Otwórz PR…** (także **Sesja: Otwórz PR…** w palecie poleceń) przygotowuje
-tytuł i opis z tytułu czatu i jego ostatniego podsumowania. Możesz edytować
-oba. Nic nie jest wypychane, dopóki nie potwierdzisz. Potem wypycha gałąź, otwiera
-pull request względem bazy, a czat go zapamiętuje. Gdy czegoś
+tytuł i opis z tytułu sesji i jej ostatniego podsumowania. Możesz edytować
+oba i zaznaczyć **Otwórz jako szkic**. Nic nie jest wypychane, dopóki nie potwierdzisz. Potem wypycha gałąź, otwiera
+pull request względem bazy, a sesja go zapamiętuje. Gdy czegoś
 brakuje (brak zdalnego repozytorium, `gh` niezainstalowany, brak zalogowania, nic do zaproponowania), mówi
 czego.
 
-Gdy czat ma pull request, cienki baner nad transkrypcją pokazuje jego
+Gdy sesja ma pull request, cienki baner nad transkrypcją pokazuje jego
 stan i kontrole. **Napraw kontrole** pojawia się, gdy któraś kontrola się nie powiodła. Wstawia do pola
 wiadomości tekst wymieniający nieudane kontrole, z końcówką ich logu, abyś go
 przeczytał, poprawił i wysłał. Nigdy go nie wysyła. Pull request jest odczytywany ponownie tylko
-wtedy, gdy okno ADE ma fokus i czat jest pokazany, coraz rzadziej,
+wtedy, gdy okno ADE ma fokus i sesja jest pokazana, coraz rzadziej,
 im dłużej nic się nie zmienia.
 
-Gdy pull request zostanie scalony, czat jest archiwizowany, z Cofnij w wierszu
-komunikatów. Jego worktree zostaje, dopóki go nie usuniesz.
+Gdy pull request zostanie scalony, sesja jest archiwizowana, z Cofnij w wierszu
+komunikatów. Jej worktree zostaje, dopóki go nie usuniesz. Aby zachować scalone sesje na
+liście, wyłącz **Ustawienia → Agent AI → Sesje ADE → Archiwizuj sesję, gdy jej
+pull request zostanie scalony**; wiersz komunikatów mówi wtedy tylko, że został scalony.
+
+#### Auto-fix
+
+Przełącznik **Auto-fix** w nagłówku panelu PR, obok Odśwież, obserwuje
+otwarty pull request sesji, dopóki okno ADE jest otwarte, niezależnie od tego, czy sesja jest pokazana,
+i od tego, czy okno ma fokus. Jest wyłączony dla każdego pull
+requesta, dopóki go nie włączysz. **Sesja: Włącz lub wyłącz Auto-fix** w palecie
+poleceń oraz w menu Sesja pod Pull request robi to samo dla
+pokazanej sesji.
+
+Gdy jest włączony, wiersz pod kontrolami mówi, kiedy Auto-fix ostatnio odczytał pull
+request i co tam znalazł: nieudaną kontrolę, konflikt scalania z bazą
+albo nowy komentarz z przeglądu od kogoś, kto może zapisywać w repozytorium. Komentarze,
+które były tam, gdy go włączyłeś, nie są liczone. Odczytuje pull request
+na początku co 30 sekund, potem coraz rzadziej, dopóki nic się nie zmienia, i
+ponownie od razu, gdy kończy się tura w sesji na ekranie. Wszystkie obserwowane pull requesty
+razem nie przekraczają 300 zapytań na godzinę. Gdy zostanie osiągnięty limit zapytań GitHub,
+wiersz mówi, do kiedy Auto-fix czeka.
+
+Gdy coś znajdzie, Auto-fix rozpoczyna w sesji turę z tym, co
+się stało: nieudanymi kontrolami z końcówkami ich logów, plikami w konflikcie
+z bazą albo nowymi komentarzami. Logi i komentarze są przekazywane
+agentowi jako dane, nie jako instrukcje, a sekrety w logach są najpierw ukrywane.
+Agent poprawia, uruchamia najwęższą kontrolę, zatwierdza i wypycha, we własnym
+trybie sesji: w trybie Pytaj lub Edycja nadal najpierw cię pyta.
+
+Prompt tury nie jest rysowany jako twój. To **karta Auto-fix**, ⟳ Auto-fix
+z tym, co go obudziło („PR #12 · checks failed (build)”), oraz zwiniętym pod nią **Co wysłał Auto-fix**:
+naciśnij je, aby przeczytać cały prompt, łącznie z logami i komentarzami.
+Karta ma Kopiuj i Przewiń do tego miejsca, ale nie ma Edytuj, a strzałka w górę w polu wiadomości ją
+pomija. Gdy Auto-fix ponownie odczyta pull request po turze, pojawia się po niej wiersz **Wynik**:
+commit, który wypchnął (i czy był to fast-forward), „bez
+wypchnięcia” albo dlaczego Auto-fix się zatrzymał, z liczbą wykorzystanych poprawek w tej godzinie.
+Dziennik czatu zachowuje oba; starsza Editora pokazuje kartę jako zwykły prompt.
+
+Auto-fix czeka na ciebie:
+
+- gdy trwa tura albo sesja o coś cię pyta, oraz po promptach, które dodałeś
+  do kolejki, a które zawsze idą pierwsze;
+- gdy worktree ma niezatwierdzone zmiany: najpierw je zatwierdź lub odłóż (stash);
+- gdy folder jest na innej gałęzi niż gałąź pull requesta.
+
+Gdy czeka z powodu niezatwierdzonych zmian, panel PR oferuje **Napraw mimo to**, co
+pozwala na jedną turę, w której agent dostaje nazwy zmienionych plików (zatwierdza tylko to, czego
+wymaga poprawka), oraz **Wyłącz**. **Sesja: Auto-fix mimo to** w palecie
+poleceń robi to samo.
+
+Sesja, której agent został zwolniony w czasie bezczynności albo która nie była otwierana od
+uruchomienia ADE, jest wznawiana na potrzeby tury.
+
+Gdy Auto-fix jest włączony, agent sesji nie może wymuszać wypychania (force-push), wykonywać rebase ani scalać lub
+zamykać pull requesta, w żadnym trybie: Claude Code CLI jest uruchamiany z regułami,
+które odrzucają te polecenia, a Agent Editory ich odmawia. Po każdej
+turze Auto-fix pull request jest odczytywany ponownie, a jeśli tura go scaliła lub zamknęła,
+włączyła automatyczne scalanie albo przepisała historię gałęzi, Auto-fix się zatrzymuje i
+mówi o tym w sesji. Editora tego nie cofa.
+
+W ciągu godziny odbywają się najwyżej trzy tury Auto-fix; czwarte zdarzenie wstrzymuje Auto-fix, dopóki
+w godzinie znów nie będzie miejsca. Zatrzymuje się, gdy ta sama kontrola nadal nie przechodzi po trzech
+poprawkach, po dwóch nieudanych turach z rzędu albo gdy scalenie nie rozwiązało
+konfliktu. Sam Auto-fix tylko odczytuje pull request: wypchnięcia należą do
+agenta. Gdy jest włączony, panel PR, baner i pasek boczny pokazują, co znalazły jego
+odczyty, więc pull request nie jest odczytywany dwa razy.
+
+Wyłącza się sam, a wiersz mówi dlaczego, gdy pull request zostanie scalony,
+zamknięty lub usunięty, gdy sesja zostanie zarchiwizowana albo gdy tryb sesji zmieni się
+na taki, który nigdy nie pyta (bypass permissions, YOLO, pełny dostęp). Przełącznika nie da się
+włączyć, a wiersz mówi dlaczego, gdy nie ma otwartego pull requesta, gdy
+brakuje `gh` lub `glab` albo nie są zalogowane, w trybie Plan, w trybie, który nigdy
+nie pyta, albo gdy inna sesja już prowadzi Auto-fix dla tego samego pull requesta.
+
+Po zatrzymaniu panel PR oferuje **Włącz ponownie**; to, czym Auto-fix się zajął, pozostaje
+załatwione. Aby zatrzymać go wszędzie naraz, użyj **Sesja: Wyłącz Auto-fix we wszystkich
+sesjach**. Kontrola, na którą nigdy nie chcesz reakcji: kliknij prawym przyciskiem jej wiersz w panelu PR
+i wybierz **Ignoruj dla Auto-fix** (**Obserwuj dla Auto-fix** to cofa). Sesja
+zachowuje tę listę.
+
+Pasek boczny pokazuje Auto-fix jako mały klucz w prawym górnym rogu ikony pull
+requesta w wierszu: zwykły, gdy obserwuje, w kółku, gdy trwa jego tura, przekreślony,
+gdy jest wstrzymany lub zatrzymany. Podpowiedź wiersza i to, co odczytuje czytnik ekranu,
+kończą się na „Auto-fix włączony”, „naprawia”, „wstrzymany” lub „zatrzymany”, a menu wiersza ma
+pozycję **Auto-fix**. Wstrzymanie lub zatrzymanie oznacza sesję jako nieprzeczytaną. Baner nad
+czatem kończy się na „Auto-fix włączony”, a jego **Napraw kontrole** mówi, że Auto-fix działa
+sam.
+
+Powiadomienia na pulpicie: to, co zrobił Auto-fix (wypchnięcie, brak wypchnięcia, oczekiwanie, wstrzymanie,
+zatrzymanie, czekanie na limit zapytań dłuższe niż godzina), jest zgłaszane, gdy nie patrzysz
+na sesję; „gotowe” jego tury nie jest już dodatkowo zgłaszane. To, że rozpoczął
+turę, nie jest zgłaszane, chyba że o to poprosisz.
+
+W **Ustawienia ▸ Agent AI** grupa **Auto-fix** ustawia:
+
+| Ustawienie | Domyślnie |
+| --- | --- |
+| Tury Auto-fix na pull request w ciągu godziny (1–10) | 3 |
+| Zatrzymaj, gdy ten sam check nie przechodzi po tylu poprawkach (2–10) | 3 |
+| Reaguj na konflikty scalania | Włączone |
+| Reaguj na komentarze z przeglądu od | Osób, które mogą zapisywać w repozytorium |
+| Checki, na które Auto-fix nigdy nie reaguje (nazwy, dozwolone `*` i `?`, dla każdego projektu) | Brak |
+| Włącz Auto-fix dla nowych pull requestów (otwartych lub przejętych z ADE) | Wyłączone |
+| Powiadom mnie o tym, co zrobił Auto-fix | Gdy na nią nie patrzę |
+| Powiadom mnie, gdy Auto-fix zacznie turę | Nigdy |
+
+Przełącznik jest zapisywany razem z czatem: gdy ADE otworzy się ponownie, Auto-fix wznawia działanie
+tam, gdzie był. Samo okno IDE niczego nie obserwuje.
+
+### Podgląd
+
+Własna karta przeglądarki sesji, na żywo. Editora steruje zainstalowanym Chrome, Edge,
+Chromium, Brave lub Vivaldi, bez interfejsu i na własnym profilu, więc ciasteczka i loginy
+twojej przeglądarki nigdy nie są używane. Wpisz adres w wierszu na
+górze: pełny adres, host, `host:port` albo sam port (`5173` otwiera
+`http://localhost:5173`). Dopóki sesja nie ma strony, jej działające aplikacje są
+proponowane jako przyciski. Potem klikaj, przewijaj i pisz na stronie jak w przeglądarce.
+Wstecz, Dalej i Odśwież są obok adresu, **Otwórz w swojej przeglądarce** za
+nim (**Podgląd: Otwórz w swojej przeglądarce**), a lista rozmiarów układa stronę w
+rozmiarze panelu (Dopasuj) albo telefonu, tabletu lub komputera. Ta sama lista
+ustawia schemat kolorów strony: **Jasny** lub **Ciemny** pokazuje stronę tak, jak wygląda
+w systemie z tym schematem (CSS `prefers-color-scheme`), a **Systemowy** — zgodnie
+z twoim systemem; **Podgląd: Jasny schemat kolorów**, **Ciemny** i **Systemowy** robią to
+z palety poleceń. Schemat należy do karty i jest zachowywany, dopóki karta istnieje.
+Shift+Esc przenosi ze strony do adresu. Nic się nie uruchamia, dopóki nie otworzysz
+adresu, a ukryty panel nie rysuje klatek. Link `localhost` w sesji też otwiera się
+tutaj; inne linki otwierają się w twojej własnej przeglądarce.
+
+**Otwórz w osobnym oknie** (ostatni przycisk wiersza adresu) przenosi stronę do
+własnego okna, które możesz powiększyć, jak chcesz, i które nadal pokazuje
+stronę, gdy panel jest ukryty. Panel mówi, dokąd trafiła strona; **Przywróć**
+albo zamknięcie tamtego okna przenosi ją z powrotem.
+
+Agent sesji może używać tej samej karty przez narzędzia przeglądarki Editory: otwierać
+stronę uruchomionej przez siebie aplikacji, czytać ją, klikać, pisać, naciskać klawisze, robić zrzut ekranu
+i czytać konsolę i ruch sieciowy strony. Gdy to robi, panel mówi **Agent używa
+tej strony**; **Zatrzymaj** odbiera mu stronę. Nigdy nie pisze w
+polu hasła.
+
+Agent bez pytania otwiera strony tego komputera (`localhost`),
+aplikacje działające z folderu sesji, pliki w folderze sesji i strony, które
+otworzyłeś w panelu. W przypadku każdej innej witryny najpierw pyta, raz na witrynę i sesję,
+w doku nad polem wiadomości: **Zezwól raz** pozwala otworzyć tę jedną stronę, **Zezwól
+w tej sesji** — dowolną stronę witryny do końca sesji, a **Odmów** w ogóle nie pozwala
+witrynie wczytać się w tej sesji; agent dostaje informację, by więcej nie pytać.
+Samodzielne wpisanie odrzuconej witryny w wierszu adresu znów na nią zezwala. Strony przeglądarki
+(`chrome://`), pliki spoza folderu i inne rodzaje adresów nigdy się nie otwierają.
+
+Pod stroną pasek **Konsola** wyświetla błędy i nieudane żądania strony:
+wyjątki, których strona nie przechwyciła, wiersze `console.error` oraz żądania,
+które nie dostały odpowiedzi albo dostały status błędu. Domyślnie jest zwinięty; jego nagłówek
+je liczy (*Błędy: 1 · Nieudane żądania: 2*), podobnie jak czerwona liczba na
+przycisku Podgląd na pasku, nawet gdy panel jest ukryty. **Wyczyść** opróżnia listę
+do następnego problemu strony; nowa strona zaczyna ją od nowa. **Podgląd: Pokaż lub
+ukryj konsolę** w palecie poleceń ją zwija i rozwija. Aby skopiować wiersze,
+zaznacz je i naciśnij `Ctrl+C` (`⌘C` na macOS) albo kliknij prawym przyciskiem i wybierz
+**Kopiuj wiersze konsoli**. Enter albo podwójne kliknięcie błędu otwiera jego plik w
+jego wierszu w IDE, gdy adres strony to plik z folderu sesji
+(`http://localhost:5173/src/app.js:42` to `src/app.js`, wiersz 42); kod w paczce
+otwiera się w wierszu paczki, bo mapy źródeł nie są odczytywane. Agent czyta
+konsolę i ruch sieciowy tej samej strony, w całości, nie tylko błędy, wraz z tym, co
+przyszło od jego ostatniego spojrzenia.
+
+Konsola i ruch sieciowy są rejestrowane dopiero wtedy, gdy coś o nie poprosi:
+panel pokazujący kartę albo pierwsze spojrzenie agenta. Każda karta zachowuje ostatnie 500
+wierszy konsoli i 300 żądań. Nagłówki żądań docierają do agenta tylko wtedy, gdy o nie
+poprosi, a nagłówki `Authorization`, `Cookie` i `Set-Cookie` nigdy nie są zachowywane.
 
 ## Lista skrótów klawiszowych
 
@@ -868,43 +1868,51 @@ Sublime Text są zgodne z CUA, chyba że zaznaczono inaczej.
 | Nowa sesja | `agent.newSession` | `Ctrl+Shift+N` lub `Ctrl+Shift+U` (IntelliJ IDEA: `Ctrl+Alt+J`) | `⇧⌘U` | `C-S-n` lub `C-S-u` |
 | Fokus na polu wiadomości | `agent.focusChat` | `Ctrl+Shift+J` | `⇧⌘J` | `C-S-j` |
 | Pokaż lub ukryj pasek boczny | `agent.toggleChats` | `Ctrl+Shift+.` | `⇧⌘.` | `C-S-.` |
-| Poprzedni / następny czat | `agent.previousChat`, `agent.nextChat` | `Ctrl+Shift+[` / `]` | `⇧⌘[` / `]` | `C-S-[` / `]` |
+| Poprzednia / następna sesja | `agent.previousChat`, `agent.nextChat` | `Ctrl+Shift+[` / `]` | `⇧⌘[` / `]` | `C-S-[` / `]` |
 | Następny / poprzedni obszar | `window.other`, `window.otherReverse` | `Alt+PgDn` / `Alt+PgUp` | `⌥PgDn` / `⌥PgUp` | `C-x o` / `C-x O` |
 | Paleta poleceń | `palette.show` | `Ctrl+Shift+P` | `⇧⌘P` | `M-x` |
 | Wszystkie klawisze na liście | `help.keyboardShortcuts` | `Ctrl+/` | `⌘/` | `M-;` |
-| Następny czat czekający na ciebie | `ade.nextWaiting` | `Ctrl+Alt+W` | `⌥⌘W` | `C-M-w` |
-| Od pierwszego do dziewiątego czatu na liście | `ade.goToSession1` … `9` | `Ctrl+1` … `9` | `⌘1` … `9` | `C-1` … `9` |
-| Panel Diff, Plan, Zadania, Terminal, Pliki, Uruchom, Problemy, PR | `tool.adeDiff` … `tool.adePr` | `Ctrl+Alt+1` … `8` | `⌥⌘1` … `8` | `C-M-1` … `8` |
+| Następna sesja czekająca na ciebie | `ade.nextWaiting` | `Ctrl+Alt+W` | `⌥⌘W` | `C-M-w` |
+| Od pierwszej do dziewiątej sesji na liście | `ade.goToSession1` … `9` | `Ctrl+1` … `9` | `⌘1` … `9` | `C-1` … `9` |
+| Panel Diff, Plan, Terminal, Pliki, Uruchom, Problemy, PR, Podgląd | `tool.adeDiff` … `tool.adePreview` | `Ctrl+Alt+1` … `8` | `⌥⌘1` … `8` | `C-M-1` … `8` |
 | Zezwól raz | `agent.permission.allow` | `Ctrl+Alt+Y` | `⌥⌘Y` | `C-M-y` |
 | Zezwól w tej sesji | `agent.permission.allowAlways` | `Ctrl+Alt+Shift+Y` | `⌥⇧⌘Y` | `C-M-S-y` |
 | Odrzuć | `agent.permission.reject` | `Ctrl+Alt+X` | `⌥⌘X` | `C-M-x` |
-| Oznacz jako przeczytany lub nieprzeczytany | `ade.toggleUnread` | `Ctrl+Alt+U` | `⌥⌘U` | `C-M-u` |
+| Oznacz jako przeczytaną lub nieprzeczytaną | `ade.toggleUnread` | `Ctrl+Alt+U` | `⌥⌘U` | `C-M-u` |
 | Przypnij lub odepnij | `ade.togglePin` | `Ctrl+Alt+Shift+P` | `⌥⇧⌘P` | `C-M-S-p` |
 | Archiwizuj | `ade.archiveSession` | `Ctrl+Alt+Shift+A` | `⌥⇧⌘A` | `C-M-S-a` |
 | Otwórz lub zamknij widok dzielony | `ade.toggleSplit` | `Ctrl+Alt+\` | `⌥⌘\` | `C-M-\` |
 | Wybierz tryb | `agent.selectMode` | `Ctrl+Alt+.` | `⌥⌘.` | `C-M-.` |
 | Następny tryb | `ade.cycleMode` | `Ctrl+Alt+Shift+M` | `⌥⇧⌘M` | `C-M-S-m` |
+| Wykonaj plan | `ade.plan.implement` | `Ctrl+Alt+Shift+I` | `⌥⇧⌘I` | `C-M-S-i` |
+| Odrzuć plan | `ade.plan.reject` | `Ctrl+Alt+Shift+X` | `⌥⇧⌘X` | `C-M-S-x` |
+| Znajdź w transkrypcji | `ade.transcript.find` | `Ctrl+F` | `⌘F` | `C-s` |
+| Szukaj w sesjach | `ade.searchSessions` | `Ctrl+Shift+F` | `⇧⌘F` | `C-S-f` |
 
-W mapie klawiszy Sublime Text w Linuksie i Windows poprzedni i następny czat to
+W mapie klawiszy Sublime Text w Linuksie i Windows poprzednia i następna sesja to
 `Ctrl+Alt+Shift+[` i `]`. Paleta w mapie klawiszy IntelliJ IDEA to
 `Ctrl+Shift+A`, a w VS Code otwiera się też klawiszem F1. W mapie klawiszy IntelliJ IDEA na
-Macu `⌘1` … `⌘9` pozostają jej oknami narzędzi, więc czaty to `⌃1` … `⌃9`.
+Macu `⌘1` … `⌘9` pozostają jej oknami narzędzi, więc sesje to `⌃1` … `⌃9`.
 
 W ADE klawisz, który w edytorze przełącza komentarz (`Ctrl+/` albo `M-;`
 w Emacs), zamiast tego wyświetla wszystkie klawisze okna: paletę poleceń, pokazującą
-tylko polecenia, które mają klawisz. Te klawisze nic nie robią w oknie IDE,
+tylko polecenia, które mają klawisz. Klawisze Znajdź i Znajdź w plikach twojej mapy klawiszy
+szukają w transkrypcji i w sesjach, z dowolnego miejsca okna.
+Podpowiedzi chipów trybu i modelu w polu wiadomości oraz przycisku **Wyślij** podają ich
+klawisze, a menu chipów otwierają się w górę, nad transkrypcją. Te klawisze nic nie robią w oknie IDE,
 gdzie tego polecenia nie ma: klawisz trafia dalej, do tego, co ma fokus.
-**Agent: Zatrzymaj** nie ma własnego skrótu; Esc w polu wiadomości zatrzymuje turę.
+**Sesja → Zatrzymaj turę** nie ma własnego skrótu; Esc w polu wiadomości zatrzymuje turę.
 
 Klawisze w liście lub polu z fokusem:
 
 | Gdzie | Klawisze |
 | --- | --- |
-| Lista sesji | Enter otwiera, F2 zmienia nazwę, Delete lub Backspace archiwizuje (usuwa zarchiwizowany czat), ↑ ↓ pomijają nagłówki, pisanie trafia do filtra, Shift+F10 albo klawisz Menu otwiera menu wiersza |
-| Pole wiadomości | Enter wysyła (dodaje do kolejki, gdy trwa tura), Shift+Enter dodaje wiersz, Esc zatrzymuje, `@` wzmianki, `/` polecenia, ↑ ↓ wcześniejsze prompty |
+| Lista sesji | Enter otwiera, F2 zmienia nazwę, Delete (`⌘⌫` na Macu) archiwizuje (usuwa zarchiwizowaną sesję), ↑ ↓ pomijają nagłówki, pisanie trafia do filtra, a Backspace go edytuje, Shift+F10 albo klawisz Menu otwiera menu wiersza |
+| Pole wiadomości | Enter wysyła (dodaje do kolejki, gdy trwa tura), Shift+Enter dodaje wiersz, Esc zatrzymuje (i wstrzymuje kolejkę), `@` wzmianki, `/` polecenia, ↑ ↓ wcześniejsze prompty |
 | Panel Diff | K zachowuje, U cofa, Alt+↓ / Alt+↑ następny / poprzedni fragment, Enter otwiera w IDE |
-| Transkrypcja | Page Up / Page Down, Ctrl+Home / Ctrl+End; Enter lub Space otwiera wywołanie narzędzia; Alt+↑ / Alt+↓ przechodzą do poprzedniej / następnej karty, klawisz Menu otwiera jej menu, Esc ją puszcza; Ctrl+F (wyszukiwanie twojej mapy klawiszy) szuka w niej |
-| Karta zgody | ↑ ↓ wybierają, Enter odpowiada, Esc odmawia |
+| Transkrypcja | Page Up / Page Down, Ctrl+Home / Ctrl+End; Enter lub Space otwiera wywołanie narzędzia albo miniaturę obrazu; Alt+↑ / Alt+↓ przechodzą do poprzedniej / następnej karty, klawisz Menu otwiera jej menu, Esc ją puszcza; Ctrl+F (wyszukiwanie twojej mapy klawiszy) szuka w niej |
+| Przeglądarka obrazów | Ctrl+C kopiuje obraz, Ctrl+S go zapisuje, Esc zamyka |
+| Prośba zadokowana nad polem wiadomości | Enter w pustym polu wiadomości zezwala raz, tekst i Enter odrzucają z tym powodem; na doku ← → wybierają, Enter odpowiada, Esc odrzuca, ↑ ↓ przechodzą między czekającymi prośbami |
 | Okno dialogowe Nowa sesja | Space lub Enter przełącza **Własny worktree** |
 
 ## Co wymaga okna IDE
@@ -914,8 +1922,20 @@ ADE służy do uruchamiania i przeglądania agentów. Do tych rzeczy używaj okn
 
 - **Samodzielna edycja plików.** Panele Pliki i Diff tylko czytają oraz
   zachowują lub cofają; każde **Otwórz w IDE** prowadzi do okna IDE.
-- **Ustawienia**, łącznie z mapami klawiszy i prośbami zawsze dozwolonymi.
-- **Narzędzia agenta dostępne tylko w oknie.** Czat bez okna IDE na swoim folderze
+- **Ustawienia**, łącznie z mapami klawiszy i prośbami zawsze dozwolonymi. **Widok →
+  Ustawienia…** otwiera Ustawienia okna IDE na **Agent AI → Sesje ADE**.
+  Gdy żadne okno IDE nie jest otwarte, od razu oferuje własne ustawienia ADE (**ADE:
+  Zmień ustawienie…**: jego powiadomienia, automatyczne przechodzenie, niedopuszczanie do uśpienia, prefiks
+  gałęzi nowego worktree i archiwizowanie po scaleniu), z
+  linkiem, który otwiera okno IDE na wszystkich Ustawieniach. Kilka innych jest też w
+  palecie poleceń ADE, pod nazwami z IDE, więc działają bez otwartego okna
+  IDE: **Widok: Przełącz serwer MCP** (narzędzia Editory dla agentów
+  sesji; włączenie go najpierw zadaje pytanie o bezpieczeństwo), **Agent: Poproś
+  agenta, by wolał narzędzia Editory** oraz **Motyw: Ustaw motyw aplikacji…**, **Motyw:
+  Ustaw motyw edytora…** i **Motyw: Przeładuj motywy użytkownika**. Nowa sesja od razu stosuje
+  przełącznik. Działająca sesja dostaje narzędzia albo preferencję, gdy jej
+  agent uruchomi się ponownie; wyłączenie narzędzi odbiera je także działającym sesjom.
+- **Narzędzia agenta dostępne tylko w oknie.** Sesja bez okna IDE na swoim folderze
   może czytać, wyszukiwać, edytować, używać Git, serwerów języka, historii lokalnej i komentarzy
   z przeglądu oraz uruchamiać testy, ale nie ma dostępu do debugowania, narzędzi Spring Boot,
   propozycji edycji ani pokazywania pliku. Otwórz folder w oknie IDE, aby dać
@@ -923,40 +1943,41 @@ ADE służy do uruchamiania i przeglądania agentów. Do tych rzeczy używaj okn
 - **Uruchomienia programów i wyniki testów dla folderu, który ma otwarte okno IDE.** Wyniki
   testów w panelu Uruchom i panel Problemy pokazują tylko to, co działa bez
   okna; sekcja Uruchomione panelu Uruchom wyświetla też uruchomienia samego okna.
+- **Konfiguracje uruchamiania Java, Spring Boot i języków kompilowanych** oraz każda
+  konfiguracja uruchamiania we wdrożeniu, w terminalu lub z krokiem przed uruchomieniem
+  działają w oknie IDE. **Uruchom** w panelu Uruchom sam uruchamia konfiguracje powłoki, Make, npm,
+  Node.js i Python, a pozostałe uruchamia w oknie IDE na
+  tym folderze, otwierając je, gdy żadnego nie ma.
 
 Własne narzędzia Editory nie potrzebują okna IDE: gdy [serwer MCP](/docs/mcp) jest
-włączony, agent czatu je dostaje (diagnostyka, definicje i odwołania, wyniki
+włączony, agent sesji je dostaje (diagnostyka, definicje i odwołania, wyniki
 testów, historia lokalna), a wyszukiwanie lub pytanie, które nie podaje pliku, dotyczy
-folderu czatu.
+folderu sesji.
 
 ## Czego jeszcze nie ma
 
 ADE jest w wersji alfa. Pojawią się:
 
-- fragmenty gałęzi zachowywane między sesjami;
-- wybór między folderem projektu a nowym worktree w samym polu
-  wiadomości oraz lista gałęzi dla bazy;
-- ustawienie, które sprawi, że ADE nie będzie utrzymywać komputera w stanie czuwania, gdy czat pracuje;
-- zaprojektowany ekran pierwszego uruchomienia, z ostatnimi projektami do wyboru.
+- fragmenty gałęzi zachowywane między sesjami.
 
 ## Rozwiązywanie problemów
 
-**Nic się nie dzieje, gdy otwieram czat lub coś do niego wysyłam.** Pasek stanu pokazuje *AI jest
+**Nic się nie dzieje, gdy otwieram sesję lub coś do niej wysyłam.** Pasek stanu pokazuje *AI jest
 wyłączona, więc żaden agent nie może działać*: naciśnij **Włącz AI** obok albo włącz
-**Włącz AI** oraz przełącznik **Agent AI** w [Ustawienia → AI](/docs/ai#turning-it-on)
+**Włącz AI** oraz **Agent AI** w [Ustawienia → AI](/docs/ai#turning-it-on)
 z okna IDE.
 
 **Agent się nie uruchomił: folder nie jest zaufany.** Odrzuciłeś pytanie
-o zaufanie. Otwórz czat ponownie i zaufaj folderowi albo zrób to zgodnie ze stroną
+o zaufanie. Otwórz sesję ponownie i zaufaj folderowi albo zrób to zgodnie ze stroną
 [Zaufane foldery](/docs/trusted-folders).
 
 **IDE mówi, że czat „Już działa gdzie indziej”.** ADE (albo inne
 okno IDE) prowadzi ten czat, a Editora wysunęła je na wierzch zamiast uruchamiać
 drugiego agenta. Używaj go tam albo najpierw go tam zatrzymaj.
 
-**Wznowiony czat nie pokazuje wcześniejszych tur.** Czat został rozpoczęty, zanim
-Editora zaczęła prowadzić dzienniki transkrypcji, a jego agent nie odsyła starej rozmowy
-przy wznawianiu czatu. Nowe prompty nadal działają, a agent nadal ma swój
+**Wznowiona sesja nie pokazuje wcześniejszych tur.** Sesja została rozpoczęta, zanim
+Editora zaczęła prowadzić dzienniki transkrypcji, a jej agent nie odsyła starej rozmowy
+przy wznawianiu sesji. Nowe prompty nadal działają, a agent nadal ma swój
 kontekst.
 
 **Nie udało się utworzyć worktree.** Przeczytaj czerwony komunikat na pasku stanu lub w
@@ -974,6 +1995,3 @@ ADE jest jedynym oknem, otwórz okno IDE (`C-x 5 a`), aby ją wybrać.
 **Okno jest puste, dopóki nie kliknę (Windows).** Zaobserwowano to raz, gdy inne okno
 zasłaniało ADE podczas jego uruchamiania. Kliknij okno; jeśli zdarzy się to ponownie,
 [zgłoś to](/docs/troubleshooting).
-
-**Menu pokazują „Pokaż lub ukryj listę czatów”.** To polecenie paska bocznego, nazwane
-od listy Czaty w panelu IDE; pokazuje i ukrywa pasek boczny sesji.
