@@ -114,4 +114,116 @@ class AcpQuestionsTest {
                 "Color: Blue · Tests?: Unit, FX",
                 AcpQuestions.summary(qs, Map.of("Which color?", "Blue", "Tests?", "Unit, FX", "Not answered?", " ")));
     }
+
+    @Test
+    void aTypedOrOptionalQuestionKeepsWhatItTakesThroughTheLog() {
+        AcpQuestions.Question port = new AcpQuestions.Question(
+                "",
+                "Port",
+                List.of(),
+                false,
+                false,
+                true,
+                new AcpQuestions.Input(AcpQuestions.Kind.INTEGER, 1.0, 65535.0, null, null, null, "8080", true));
+        AcpQuestions.Question tags = new AcpQuestions.Question(
+                "T",
+                "Tags",
+                List.of(new AcpQuestions.Option("a", "", null), new AcpQuestions.Option("b", "", null)),
+                true,
+                false,
+                false,
+                new AcpQuestions.Input(AcpQuestions.Kind.CHOICE, 1.0, 1.0, null, null, null, "", false));
+        List<AcpQuestions.Question> qs = List.of(port, tags);
+        assertEquals(qs, AcpQuestions.parseKept(AcpQuestions.toJson(m, qs)));
+        assertEquals(List.of(tags), AcpQuestions.parse(AcpQuestions.toJson(m, List.of(tags))));
+    }
+
+    @Test
+    void anAnswerIsCheckedAgainstWhatItsQuestionTakes() {
+        AcpQuestions.Question integer = new AcpQuestions.Question(
+                "",
+                "n",
+                List.of(),
+                false,
+                false,
+                false,
+                new AcpQuestions.Input(AcpQuestions.Kind.INTEGER, 1.0, 10.0, null, null, null, "", false));
+        assertTrue(AcpQuestions.valid(integer, "5", 0));
+        assertFalse(AcpQuestions.valid(integer, "5.5", 0), "a whole number");
+        assertFalse(AcpQuestions.valid(integer, "11", 0), "above its maximum");
+        assertFalse(AcpQuestions.valid(integer, "", 0), "required");
+
+        AcpQuestions.Question number = new AcpQuestions.Question(
+                "",
+                "x",
+                List.of(),
+                false,
+                false,
+                true,
+                new AcpQuestions.Input(AcpQuestions.Kind.NUMBER, null, null, null, null, null, "", false));
+        assertTrue(AcpQuestions.valid(number, "", 0), "optional");
+        assertTrue(AcpQuestions.valid(number, "-0.25", 0));
+        assertFalse(AcpQuestions.valid(number, "NaN", 0));
+        assertFalse(AcpQuestions.valid(number, "abc", 0));
+
+        AcpQuestions.Question text = new AcpQuestions.Question(
+                "",
+                "t",
+                List.of(),
+                false,
+                false,
+                false,
+                new AcpQuestions.Input(AcpQuestions.Kind.TEXT, null, null, 2, 4, "^[a-z]+$", "", false));
+        assertTrue(AcpQuestions.valid(text, "abc", 0));
+        assertFalse(AcpQuestions.valid(text, "a", 0), "too short");
+        assertFalse(AcpQuestions.valid(text, "abcde", 0), "too long");
+        assertFalse(AcpQuestions.valid(text, "AB", 0), "does not match");
+
+        AcpQuestions.Question many = new AcpQuestions.Question(
+                "",
+                "m",
+                List.of(new AcpQuestions.Option("a", "", null)),
+                true,
+                false,
+                false,
+                new AcpQuestions.Input(AcpQuestions.Kind.CHOICE, 1.0, 2.0, null, null, null, "", false));
+        assertTrue(AcpQuestions.valid(many, "a", 1));
+        assertFalse(AcpQuestions.valid(many, "a, b, c", 3), "more picks than it allows");
+
+        AcpQuestions.Question claude =
+                new AcpQuestions.Question("", "c", List.of(new AcpQuestions.Option("a", "", null)), false);
+        assertTrue(claude.other(), "Claude Code's questions offer Other");
+        assertTrue(AcpQuestions.valid(claude, "my own", 0));
+        assertFalse(AcpQuestions.valid(claude, " ", 0));
+    }
+
+    @Test
+    void aSecretAnswerIsHiddenInTheSummaryAndKeptOutOfTheLoggedAnswer() {
+        AcpQuestions.Question token = new AcpQuestions.Question(
+                "",
+                "Token",
+                List.of(),
+                false,
+                false,
+                false,
+                new AcpQuestions.Input(AcpQuestions.Kind.TEXT, null, null, null, null, null, "", true));
+        AcpQuestions.Question name = new AcpQuestions.Question(
+                "",
+                "Name",
+                List.of(),
+                false,
+                false,
+                false,
+                new AcpQuestions.Input(AcpQuestions.Kind.TEXT, null, null, null, null, null, "", false));
+        java.util.Map<String, String> answers = new java.util.LinkedHashMap<>();
+        answers.put("Name", "ci");
+        answers.put("Token", "sk-123");
+        assertEquals("Name: ci · Token: " + AcpQuestions.HIDDEN, AcpQuestions.summary(List.of(name, token), answers));
+        String logged = AcpQuestions.withoutSecrets(List.of(name, token), AcpQuestions.answered(answers));
+        assertEquals(java.util.Map.of("Name", "ci", "Token", AcpQuestions.HIDDEN), AcpQuestions.answersOf(logged));
+        String plain = AcpQuestions.answered(java.util.Map.of("Name", "ci"));
+        assertSame(plain, AcpQuestions.withoutSecrets(List.of(name), plain), "nothing secret: as it was");
+        assertEquals(
+                AcpQuestions.DECLINE_OPTION, AcpQuestions.withoutSecrets(List.of(token), AcpQuestions.DECLINE_OPTION));
+    }
 }

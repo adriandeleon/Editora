@@ -1363,7 +1363,7 @@ abstract sealed class AdeTranscriptEntry {
                 sb.append(q.question());
                 String a = answers == null ? null : answers.get(q.question());
                 if (a != null) {
-                    sb.append(" → ").append(a);
+                    sb.append(" → ").append(com.editora.agent.AcpQuestions.shown(q, a));
                 }
             }
             return sb.toString();
@@ -1448,7 +1448,7 @@ abstract sealed class AdeTranscriptEntry {
                             "✓",
                             AdeDecisionRecord.plain(tr(
                                     "ade.dock.record.answered",
-                                    com.editora.agent.AcpQuestions.summary(request.questions(), answers))),
+                                    com.editora.agent.AcpQuestions.summary(request, answers))),
                             answeredAt,
                             false);
                 } else if (com.editora.agent.AcpQuestions.DECLINE_OPTION.equals(optionId)) {
