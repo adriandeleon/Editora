@@ -28,6 +28,10 @@ import com.fasterxml.jackson.databind.node.ObjectNode;
  * echo, the assistant lines and the result) is the one the agent sent it under. Every line it reads is
  * appended to {@link #RECEIVED} in that folder, and its arguments to {@link #ARGV}, for the tests to check.
  *
+ * <p>The agent asks how full the context is ({@code get_context_usage}) when a chat starts and after each turn. A
+ * fixture that did not record that request does not wait for it: the fake leaves it unanswered, as a CLI too old to
+ * know it would, and appends it to {@link #CONTEXT_ASKED} instead of {@link #RECEIVED}.
+ *
  * <p>{@code auth} as the first argument after the fixture answers {@code claude auth status} with the second
  * argument's {@code loggedIn} instead.
  */
@@ -35,6 +39,7 @@ public final class FakeClaudeCli {
 
     static final String RECEIVED = "fake-claude-received.jsonl";
     static final String ARGV = "fake-claude-argv.txt";
+    static final String CONTEXT_ASKED = "fake-claude-context-asked.jsonl";
 
     private FakeClaudeCli() {}
 
@@ -89,6 +94,15 @@ public final class FakeClaudeCli {
             JsonNode line = rec.path("line");
             if (rec.path("dir").asText().equals("in")) {
                 String got = in.readLine();
+                while (got != null && !isContextAsk(line) && !got.isBlank() && isContextAsk(m.readTree(got))) {
+                    Files.writeString(
+                            cwd.resolve(CONTEXT_ASKED),
+                            got + "\n",
+                            StandardCharsets.UTF_8,
+                            StandardOpenOption.CREATE,
+                            StandardOpenOption.APPEND);
+                    got = in.readLine(); // not in this fixture: unanswered, the next line is the one it waits for
+                }
                 if (got == null) {
                     return; // the agent closed our input: the session is over
                 }
@@ -126,9 +140,24 @@ public final class FakeClaudeCli {
             }
             out.println(text);
         }
-        while (in.readLine() != null) {
+        String more;
+        while ((more = in.readLine()) != null) {
             // the session stays open until the agent closes it, as the real CLI does between turns
+            if (!more.isBlank() && isContextAsk(m.readTree(more))) {
+                Files.writeString(
+                        cwd.resolve(CONTEXT_ASKED),
+                        more + "\n",
+                        StandardCharsets.UTF_8,
+                        StandardOpenOption.CREATE,
+                        StandardOpenOption.APPEND);
+            }
         }
+    }
+
+    /** Whether {@code line} is the agent's {@code get_context_usage} control request. */
+    private static boolean isContextAsk(JsonNode line) {
+        return line.path("type").asText().equals("control_request")
+                && line.path("request").path("subtype").asText().equals("get_context_usage");
     }
 
     private static String jsonEscaped(String s) {

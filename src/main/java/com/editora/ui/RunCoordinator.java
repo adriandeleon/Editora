@@ -1929,6 +1929,11 @@ final class RunCoordinator {
         return program != null && program.isRunning();
     }
 
+    /** Whether a configuration's program runs in a Terminal tab now, for the ADE's Run pane notes ({@link AdeRunNotes}). */
+    boolean runsInTerminal() {
+        return terminalProgramRunning();
+    }
+
     /** Set by the first launch (or before-launch step) that reaches the console; never cleared. */
     private boolean consoleUsed;
 

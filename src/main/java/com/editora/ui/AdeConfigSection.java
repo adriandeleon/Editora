@@ -28,11 +28,14 @@ import static com.editora.i18n.Messages.tr;
 
 /**
  * The Run pane's run configurations (docs/ade-side-panes.md, "Run"; gap G13), between Running and the tests: the ones
- * the IDE saved for the chat's project, each with <b>Start</b>, which starts it in the chat's folder with no IDE window
- * ({@link AdeConfigRuns}); it then shows under Running, started from the ADE, with its Log and Stop. A configuration of
- * a kind that needs an IDE window says so on its row and offers <b>Open in IDE</b> instead. A folder that is no IDE
- * project has no configurations (they belong to projects), and the section hides. The list is read off the FX thread
- * each time the pane shows the folder and after each Start. FX thread.
+ * the IDE saved for the chat's project, each with <b>Start</b>. A kind the ADE starts itself runs in the chat's folder
+ * with no IDE window ({@link AdeConfigRuns}) and shows under Running, started from the ADE, with its Log and Stop. A
+ * kind that needs an IDE window (Java, Spring Boot, a before-launch step, …) starts in the Run console of the IDE window
+ * on the folder, which opens when none has it, and shows under Running from the IDE once its program runs; its row says
+ * so, and its menu also offers <b>Show in IDE</b>. Either way the chats in the folder tell their agents with their next
+ * prompt ({@link AdeRunNotes}). A configuration that names nothing to run yet offers only Show in IDE. A folder that
+ * is no IDE project has no configurations (they belong to projects), and the section hides. The list is read off the FX
+ * thread each time the pane shows the folder and after each Start. FX thread.
  */
 final class AdeConfigSection {
 
@@ -50,6 +53,9 @@ final class AdeConfigSection {
     private @Nullable Path folder;
     /** Bumped by every start and stop: a read of an older folder is dropped. */
     private long generation;
+
+    /** Whether an IDE window had the folder open when the list was last drawn: where an IDE-only kind starts. */
+    private boolean ideOpen;
 
     /** What runs once a configuration started: the Running section looks again. */
     private Runnable started = () -> {};
@@ -130,6 +136,8 @@ final class AdeConfigSection {
     }
 
     private void draw(List<RunConfiguration> configs) {
+        Path f = folder;
+        ideOpen = f != null && host.ideWindowOn(f);
         shown.clear();
         List<Node> boxes = new ArrayList<>();
         for (RunConfiguration c : configs) {
@@ -139,17 +147,45 @@ final class AdeConfigSection {
         }
         rows.getChildren().setAll(boxes);
         AdeFolderPane.shown(view, !configs.isEmpty());
-        startable.set(configs.stream().anyMatch(c -> AdeConfigRuns.ideOnly(c) == null));
+        startable.set(first() != null);
     }
 
-    /** Run App (P7): starts the first configuration the ADE starts; false when there is none. */
+    /**
+     * Run App (P7): starts the first configuration the ADE starts, else the first one the IDE window open on the folder
+     * starts; false when there is none.
+     */
     boolean startFirst() {
+        return startConfig(first());
+    }
+
+    /**
+     * Whether {@code cfg} has a Start: it names something to run, and the ADE starts its kind or an IDE window does.
+     * Pure.
+     */
+    static boolean hasStart(RunConfiguration cfg) {
+        return !(com.editora.run.ScriptRunCommand.needsTarget(cfg.type())
+                && cfg.target().isBlank());
+    }
+
+    /**
+     * The configuration Run App and the keyboard's Start take with none chosen: the first the ADE starts itself, else,
+     * with an IDE window open on the folder, the first it starts there; null when there is none. Opening an IDE window
+     * is left to a row's own Start.
+     */
+    private @Nullable RunConfiguration first() {
         for (Row row : shown) {
             if (AdeConfigRuns.ideOnly(row.config) == null) {
-                return startConfig(row.config);
+                return row.config;
             }
         }
-        return false;
+        if (ideOpen) {
+            for (Row row : shown) {
+                if (hasStart(row.config)) {
+                    return row.config;
+                }
+            }
+        }
+        return null;
     }
 
     private void showNote(String text) {
@@ -158,8 +194,9 @@ final class AdeConfigSection {
     }
 
     /**
-     * Starts {@code config} in the folder: a configuration of a kind the ADE starts, else nothing (its row says why).
-     * False when nothing was started.
+     * Starts {@code config} in the folder: with no IDE window for a kind the ADE starts, else in the IDE window on the
+     * folder ({@link AdePaneHost#startConfiguration}). A configuration that names nothing to run yet is not started
+     * (its row says why). False when nothing was started.
      */
     boolean startConfig(@Nullable RunConfiguration config) {
         Path p = project;
@@ -167,21 +204,28 @@ final class AdeConfigSection {
         if (config == null || p == null || f == null) {
             return false;
         }
-        String why = AdeConfigRuns.ideOnly(config);
-        if (why != null) {
-            showNote(why);
+        if (!hasStart(config)) {
+            showNote(tr("ade.configs.ideOnly.incomplete"));
             return false;
         }
+        boolean inIde = AdeConfigRuns.ideOnly(config) != null;
         long gen = generation;
         showNote(tr("ade.configs.starting", config.name()));
         host.startConfiguration(config, p, f, failed -> {
             if (gen != generation) {
                 return;
             }
-            showNote(failed == null ? tr("ade.configs.started", config.name()) : failed);
-            if (failed == null) {
-                started.run();
+            if (failed != null) {
+                showNote(failed);
+                return;
             }
+            String said =
+                    inIde ? tr("ade.configs.startedInIde", config.name()) : tr("ade.configs.started", config.name());
+            showNote(said + " " + tr("ade.configs.agentHears"));
+            if (inIde) {
+                ideOpen = true; // it is now: the rows say "the IDE window" from the next read on
+            }
+            started.run();
         });
         return true;
     }
@@ -206,15 +250,13 @@ final class AdeConfigSection {
                 }
             }
         }
-        for (Row row : shown) {
-            if (AdeConfigRuns.ideOnly(row.config) == null) {
-                return row.config;
-            }
-        }
-        return null;
+        return first();
     }
 
-    /** One configuration: its name and kind (or why it needs an IDE window), then Start or Open in IDE. */
+    /**
+     * One configuration: its name and kind (and, for a kind that needs an IDE window, that it starts in one, and why),
+     * then Start, or Show in IDE for one that names nothing to run yet.
+     */
     private final class Row {
         final RunConfiguration config;
         final HBox box;
@@ -225,13 +267,19 @@ final class AdeConfigSection {
         Row(RunConfiguration config) {
             this.config = config;
             String why = AdeConfigRuns.ideOnly(config);
+            boolean start = hasStart(config);
             String kind = AdeConfigRuns.kindName(config.type());
             name.setText(config.name().isBlank() ? kind : config.name());
             name.getStyleClass().add("ade-running-name");
             name.setFocusTraversable(true); // the row's stop for the keyboard: Enter starts, the Menu key lists
             name.setAccessibleRole(AccessibleRole.TEXT);
             name.setMinWidth(0);
-            detail.setText(why == null ? kind : tr("ade.configs.needsIde", kind, why));
+            detail.setText(
+                    why == null
+                            ? kind
+                            : !start
+                                    ? tr("ade.configs.needsIde", kind, tr("ade.configs.ideOnly.incomplete"))
+                                    : tr(ideOpen ? "ade.configs.inIde" : "ade.configs.opensIde", kind, why));
             detail.getStyleClass().add("ade-placeholder");
             detail.setWrapText(true);
             detail.setMinWidth(0);
@@ -245,6 +293,10 @@ final class AdeConfigSection {
             if (why == null) {
                 action.setText(tr("ade.configs.start"));
                 CommandTips.name(action, START, () -> tr("ade.configs.startTip", name.getText()));
+                action.setOnAction(e -> startConfig(config));
+            } else if (start) {
+                action.setText(tr("ade.configs.start"));
+                CommandTips.name(action, START, () -> tr("ade.configs.startInIdeTip", name.getText()));
                 action.setOnAction(e -> startConfig(config));
             } else {
                 action.setText(tr("ade.folderPane.openInIde"));
@@ -267,10 +319,14 @@ final class AdeConfigSection {
         }
 
         ContextMenu menu() {
-            MenuItem item = AdeConfigRuns.ideOnly(config) == null
-                    ? RowMenus.row(START, Icons.run(), () -> startConfig(config))
-                    : RowMenus.row(AdePanes.OPEN_IN_IDE, Icons.open(), AdeConfigSection.this::openInIde);
-            return new ContextMenu(item);
+            List<MenuItem> items = new ArrayList<>();
+            if (hasStart(config)) {
+                items.add(RowMenus.row(START, Icons.run(), () -> startConfig(config)));
+            }
+            if (AdeConfigRuns.ideOnly(config) != null) {
+                items.add(RowMenus.row(AdePanes.OPEN_IN_IDE, Icons.open(), AdeConfigSection.this::openInIde));
+            }
+            return new ContextMenu(items.toArray(MenuItem[]::new));
         }
     }
 

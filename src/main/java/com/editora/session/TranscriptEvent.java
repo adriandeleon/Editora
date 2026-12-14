@@ -475,8 +475,20 @@ public sealed interface TranscriptEvent {
         }
     }
 
-    /** How much of the context window is used: {@code used} of {@code size} tokens. */
-    record ContextUse(long used, long size) implements TranscriptEvent {
+    /**
+     * How much of the context window is used: {@code used} of {@code size} tokens, and the parts it comes to
+     * ({@code parts}, empty when the agent did not say).
+     */
+    record ContextUse(long used, long size, List<AcpJson.ContextPart> parts) implements TranscriptEvent {
+        public ContextUse {
+            parts = List.copyOf(parts);
+        }
+
+        /** A context use that does not break the context down. */
+        public ContextUse(long used, long size) {
+            this(used, size, List.of());
+        }
+
         @Override
         public boolean isState() {
             return true;
