@@ -443,6 +443,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   theme's colours ([docs/ade-transcript.md](docs/ade-transcript.md#syntax-colours)).
 ### Changed
 
+- **Icons in the ADE's menus.** Every row of a chat's, a heading's and a proposed session's right-click menu in the
+  sidebar now has an icon, as do the pane stripe's Show and Hide, a prompt's Rewind to here, the Running list's Open
+  in browser and Show log, the Files pane's Refresh, a check's Ignore and the diff's Comment and Send comments. A row
+  that flips (Pin and Unpin, Mark as read and unread, Archive and Bring back, Collapse and Expand) draws the icon of
+  what it does now. The ADE window's menu bar (File, Session and its submenus, Window ▸ Side Panes, Help) and the
+  session header's Branch and ⋯ menus show the same icon for the same command, and the prompt box's + ▸ Mention a
+  file and the start screen's Other folder… have one too. Lists you pick one from (models, modes, branches, chapters)
+  have none. The AI menu's New Session and Stop now have the same plus and stop icons as the ADE's, and a red menu row
+  (Delete…, Undo hunk) has a red icon too, in the IDE as well.
 - **Heavy language servers wait their turn.** jdtls, Kotlin and Metals now share a cap for the whole app: one to six
   may run at once, by the machine's memory, and one to three may index a project from scratch at once, by memory and
   cores. A server over the cap starts when another stops, and its status bar says so ("jdtls: Java is waiting for a

@@ -486,7 +486,9 @@ final class AdeSessionHeader extends HBox {
     private List<MenuItem> branchRows(SessionRecord shown, boolean tree) {
         String base = shown.baseBranch() == null ? "" : shown.baseBranch();
         String branch = shown.branch() == null ? "" : shown.branch();
-        MenuItem copy = MenuChords.tag(new MenuItem(tr("ade.header.copyBranch")), AdeSessions.COPY_BRANCH);
+        MenuItem copy = MenuChords.tag(
+                new MenuItem(tr("ade.header.copyBranch"), MenuBarIcons.forCommand(AdeSessions.COPY_BRANCH)),
+                AdeSessions.COPY_BRANCH);
         copy.setUserData(AdeSessions.COPY_BRANCH);
         copy.setOnAction(e -> copyBranch()); // this side's branch, whichever side is focused
         List<MenuItem> rows = new java.util.ArrayList<>();
@@ -528,7 +530,9 @@ final class AdeSessionHeader extends HBox {
         }
         boolean tree = inWorktree(shown);
         // Tagged with the Session menu's Rename (its chord shows); here it edits the title in place.
-        MenuItem rename = MenuChords.tag(new MenuItem(tr("ade.header.rename")), AdeSessions.RENAME_SESSION);
+        MenuItem rename = MenuChords.tag(
+                new MenuItem(tr("ade.header.rename"), MenuBarIcons.forCommand(AdeSessions.RENAME_SESSION)),
+                AdeSessions.RENAME_SESSION);
         rename.setOnAction(e -> startRename());
         more.getItems().add(rename);
         if (tree) {
@@ -550,7 +554,7 @@ final class AdeSessionHeader extends HBox {
         Family family = host.family(shown);
         SessionRecord parent = family.parent();
         if (parent != null) {
-            MenuItem back = new MenuItem(tr("ade.header.openParent", AdeSessionList.titleOf(parent)));
+            MenuItem back = new MenuItem(tr("ade.header.openParent", AdeSessionList.titleOf(parent)), Icons.arrowUp());
             back.setMnemonicParsing(false);
             back.setOnAction(e -> host.openChat(parent.id()));
             more.getItems().add(back);
@@ -592,7 +596,8 @@ final class AdeSessionHeader extends HBox {
     }
 
     private MenuItem item(String text, String command) {
-        MenuItem item = MenuChords.tag(new MenuItem(text), command);
+        // The menu bar's glyph for the command, so a row looks the same in ⋯, the Branch chip and the Session menu.
+        MenuItem item = MenuChords.tag(new MenuItem(text, MenuBarIcons.forCommand(command)), command);
         item.setMnemonicParsing(false);
         item.setUserData(command);
         item.setOnAction(e -> host.run(command));

@@ -2648,10 +2648,10 @@ final class AdeSessionList extends VBox {
     private void fillMenu(ContextMenu menu) {
         menu.getItems().clear();
         if (list.getSelectionModel().getSelectedItem() instanceof Proposed p) {
-            MenuItem start = new MenuItem(tr("ade.proposal.start"));
+            MenuItem start = new MenuItem(tr("ade.proposal.start"), Icons.run());
             start.setOnAction(
                     e -> actions.startProposal(p.parent(), p.proposal().id()));
-            MenuItem dismiss = new MenuItem(tr("ade.proposal.dismiss"));
+            MenuItem dismiss = new MenuItem(tr("ade.proposal.dismiss"), Icons.closeSmall());
             dismiss.setOnAction(
                     e -> actions.dismissProposal(p.parent(), p.proposal().id()));
             menu.getItems().addAll(start, dismiss);
@@ -2663,41 +2663,55 @@ final class AdeSessionList extends VBox {
             return;
         }
         if (r == null) {
-            MenuItem add = MenuChords.tag(new MenuItem(tr("command.agent.newSession")), AdeSessions.NEW_SESSION);
+            MenuItem add =
+                    MenuChords.tag(new MenuItem(tr("command.agent.newSession"), Icons.plus()), AdeSessions.NEW_SESSION);
             add.setOnAction(e -> actions.newSession());
             menu.getItems().add(add);
             return;
         }
-        MenuItem open = MenuChords.tag(new MenuItem(tr("ade.session.open")), AdeSessions.OPEN_SESSION);
+        MenuItem open = MenuChords.tag(new MenuItem(tr("ade.session.open"), Icons.open()), AdeSessions.OPEN_SESSION);
         open.setOnAction(e -> actions.open(r));
-        MenuItem rename = MenuChords.tag(new MenuItem(tr("ade.session.rename")), AdeSessions.RENAME_SESSION);
+        MenuItem rename =
+                MenuChords.tag(new MenuItem(tr("ade.session.rename"), Icons.edit()), AdeSessions.RENAME_SESSION);
         rename.setOnAction(e -> actions.rename(r));
         MenuItem pin = MenuChords.tag(
-                new MenuItem(tr(r.pinned() ? "ade.session.unpin" : "ade.session.pin")), AdeSessions.TOGGLE_PIN);
+                new MenuItem(
+                        tr(r.pinned() ? "ade.session.unpin" : "ade.session.pin"),
+                        r.pinned() ? Icons.unpin() : Icons.pin()),
+                AdeSessions.TOGGLE_PIN);
         pin.setOnAction(e -> actions.togglePin(r));
         MenuItem unread = MenuChords.tag(
-                new MenuItem(tr(r.unread() ? "ade.session.markRead" : "ade.session.markUnread")),
+                new MenuItem(
+                        tr(r.unread() ? "ade.session.markRead" : "ade.session.markUnread"),
+                        r.unread() ? Icons.markRead() : Icons.markUnread()),
                 AdeSessions.TOGGLE_UNREAD);
         unread.setOnAction(e -> actions.toggleUnread(r));
         MenuItem archive = MenuChords.tag(
-                new MenuItem(tr(r.archived() ? "ade.session.unarchive" : "ade.session.archive")),
+                new MenuItem(
+                        tr(r.archived() ? "ade.session.unarchive" : "ade.session.archive"),
+                        r.archived() ? Icons.unarchive() : Icons.archive()),
                 AdeSessions.ARCHIVE_SESSION);
         archive.setOnAction(e -> actions.archive(r, !r.archived()));
         menu.getItems().add(open);
         if (!r.archived()) {
-            MenuItem beside = MenuChords.tag(new MenuItem(tr("ade.session.openBeside")), AdeSessions.OPEN_BESIDE);
+            MenuItem beside = MenuChords.tag(
+                    new MenuItem(tr("ade.session.openBeside"), Icons.splitVertical()), AdeSessions.OPEN_BESIDE);
             beside.setOnAction(e -> actions.openBeside(r));
             menu.getItems().add(beside);
-            MenuItem side =
-                    MenuChords.tag(new MenuItem(tr("ade.session.newSideSession")), AdeSessions.NEW_SIDE_SESSION);
+            MenuItem side = MenuChords.tag(
+                    new MenuItem(tr("ade.session.newSideSession"), Icons.sideSession()), AdeSessions.NEW_SIDE_SESSION);
             side.setOnAction(e -> actions.newSideSession(r));
             menu.getItems().add(side);
         }
         // A family's top chat: show or hide its side sessions from the menu too, as Left and Right do.
         if (list.getSelectionModel().getSelectedItem() instanceof Item it
                 && it.nest().heads()) {
-            MenuItem fold = new MenuItem(tr(
-                    it.nest().folded() ? "ade.sessions.menu.showSideSessions" : "ade.sessions.menu.hideSideSessions"));
+            MenuItem fold = new MenuItem(
+                    tr(
+                            it.nest().folded()
+                                    ? "ade.sessions.menu.showSideSessions"
+                                    : "ade.sessions.menu.hideSideSessions"),
+                    it.nest().folded() ? Icons.expand() : Icons.collapse());
             fold.setOnAction(e -> setFamilyFolded(r.id(), !it.nest().folded()));
             menu.getItems().add(fold);
         }
@@ -2710,14 +2724,17 @@ final class AdeSessionList extends VBox {
         }
         if (!r.archived()) {
             MenuItem done = MenuChords.tag(
-                    new MenuItem(tr(r.markedDone() ? "ade.session.markNotDone" : "ade.session.markDone")),
+                    new MenuItem(
+                            tr(r.markedDone() ? "ade.session.markNotDone" : "ade.session.markDone"),
+                            r.markedDone() ? Icons.markNotDone() : Icons.markDone()),
                     AdeSessions.TOGGLE_DONE);
             done.setOnAction(e -> actions.toggleDone(r));
             menu.getItems().add(done);
         }
         menu.getItems().addAll(new SeparatorMenuItem(), archive);
         if (r.archived()) {
-            MenuItem delete = MenuChords.tag(new MenuItem(tr("ade.session.delete")), AdeSessions.DELETE_SESSION);
+            MenuItem delete =
+                    MenuChords.tag(new MenuItem(tr("ade.session.delete"), Icons.trash()), AdeSessions.DELETE_SESSION);
             delete.setOnAction(e -> actions.delete(r));
             menu.getItems().add(ListRowCommands.danger(delete)); // MENU-12 (M6 audit P8); Archive can be undone
         }
@@ -2731,19 +2748,20 @@ final class AdeSessionList extends VBox {
     private void fillHeadingMenu(ContextMenu menu, Group g) {
         boolean place = g.kind() == Kind.PROJECT || g.kind() == Kind.FOLDER || g.kind() == Kind.NO_PROJECT;
         if (place) {
-            MenuItem here = MenuChords.tag(new MenuItem(tr("ade.sessions.menu.newHere")), AdeSessions.NEW_SESSION_HERE);
+            MenuItem here = MenuChords.tag(
+                    new MenuItem(tr("ade.sessions.menu.newHere"), Icons.plus()), AdeSessions.NEW_SESSION_HERE);
             here.setOnAction(e -> actions.newSessionIn(g));
             menu.getItems().add(here);
         }
         if (g.kind() == Kind.PROJECT || g.kind() == Kind.FOLDER) {
-            MenuItem ide =
-                    MenuChords.tag(new MenuItem(tr("ade.sessions.menu.openInIde")), AdeSessions.OPEN_GROUP_IN_IDE);
+            MenuItem ide = MenuChords.tag(
+                    new MenuItem(tr("ade.sessions.menu.openInIde"), Icons.ideWindow()), AdeSessions.OPEN_GROUP_IN_IDE);
             ide.setOnAction(e -> actions.openInIde(g));
             menu.getItems().add(ide);
         }
         if (g.kind() == Kind.FOLDER) {
-            MenuItem add =
-                    MenuChords.tag(new MenuItem(tr("ade.sessions.menu.addAsProject")), AdeSessions.ADD_AS_PROJECT);
+            MenuItem add = MenuChords.tag(
+                    new MenuItem(tr("ade.sessions.menu.addAsProject"), Icons.project()), AdeSessions.ADD_AS_PROJECT);
             add.setOnAction(e -> actions.addAsProject(g));
             menu.getItems().add(add);
         }
@@ -2752,7 +2770,9 @@ final class AdeSessionList extends VBox {
                 menu.getItems().add(new SeparatorMenuItem());
             }
             MenuItem fold = MenuChords.tag(
-                    new MenuItem(tr(g.collapsed() ? "ade.sessions.menu.expand" : "ade.sessions.menu.collapse")),
+                    new MenuItem(
+                            tr(g.collapsed() ? "ade.sessions.menu.expand" : "ade.sessions.menu.collapse"),
+                            g.collapsed() ? Icons.expand() : Icons.collapse()),
                     AdeSessions.TOGGLE_GROUP);
             fold.setOnAction(e -> toggle(g));
             menu.getItems().add(fold);
