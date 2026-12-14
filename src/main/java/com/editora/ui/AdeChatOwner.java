@@ -70,6 +70,11 @@ final class AdeChatOwner implements AdeChatPlace.Owner {
         default java.util.List<String> extraFolders(String chatId) {
             return java.util.List.of();
         }
+
+        /** Chat {@code chatId}'s worktree, as its record names it; null for a chat with none. */
+        default @Nullable String worktreeFolder(String chatId) {
+            return null;
+        }
     }
 
     private final WindowManager windows;
@@ -131,6 +136,26 @@ final class AdeChatOwner implements AdeChatPlace.Owner {
     @Override
     public com.editora.mcp.McpChats.@Nullable Sessions sessionTools(String chatId) {
         return events.sessionTools(chatId);
+    }
+
+    @Override
+    public boolean ownWorktree(String chatId, Path folder) {
+        return sameFolder(events.worktreeFolder(chatId), folder);
+    }
+
+    /** Whether {@code named}, a record's folder, is {@code folder}. */
+    static boolean sameFolder(@Nullable String named, Path folder) {
+        if (named == null || named.isBlank()) {
+            return false;
+        }
+        try {
+            return Path.of(named)
+                    .toAbsolutePath()
+                    .normalize()
+                    .equals(folder.toAbsolutePath().normalize());
+        } catch (RuntimeException e) {
+            return false;
+        }
     }
 
     /** The chat's extra folders that are trusted: one that is not is asked about now, as the main folder is (G16). */

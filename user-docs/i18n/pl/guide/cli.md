@@ -1,7 +1,7 @@
 ---
 title: Wiersz poleceń
 description: "Flagi wiersza poleceń do otwierania plików, projektów, folderów konfiguracji i trybów skupienia oraz uruchamianie plików .http z wiersza poleceń."
-source: a3e62f68b220
+source: f7ac243d86ef
 ---
 
 Editora przyjmuje kilka argumentów wiersza poleceń. W instalatorach natywnych
@@ -58,6 +58,7 @@ swój kod wyjścia.
 | `--agent` | Otwiera Agenta AI w [układzie agenta](/docs/ai#agent-layout): czat zajmuje okno, a pliki, które pokazuje, otwierają się obok. Z folderem, jak w `editora --agent .`, jest to okno tego projektu |
 | `--prompt <text>`, `--prompt=<text>` | Wysyła `<text>` do Agenta AI po otwarciu okna, jak w `editora --agent . --prompt "Fix the failing tests"` (implikuje `--agent`) |
 | `--resume` | Ponownie otwiera ostatni czat Agenta AI w projekcie (implikuje `--agent`); z `--prompt` monit trafia do tego czatu |
+| `--ade` | Otwiera ADE, okno sesji agentów (alfa), zamiast IDE; z `--project <dir>` w tym folderze. Pliki podane razem z nim nadal otwierają się w IDE. Ustawienia → Obszar roboczy → **Uruchamiaj z** wybiera okno, które otwiera zwykłe uruchomienie |
 | `--disable-plugins` | Uruchamia bez załadowanych wtyczek (tylko na tę sesję) |
 | `--single-window[=project]` | Otwiera tylko jedno okno zamiast całego zapisanego zestawu (tylko na tę sesję) |
 | `--no-session` | Otwiera tylko podane tu pliki; nie przywraca zapisanej sesji |
@@ -151,6 +152,9 @@ otwiera okna; aby narzędzia działały, Editora musi być uruchomiona z włącz
 serwerem MCP. Przekaż `--config-dir <path>` lub `--dev`, aby dotrzeć do Editory
 uruchomionej z tymi flagami; bez nich `EDITORA_DEV=1` działa jak `--dev`, a
 `EDITORA_CONFIG_DIR` wskazuje folder konfiguracji, tak jak w przypadku Editory.
+`--root <folder>` (ścieżka bezwzględna) sprawia, że wywołania narzędzi, które nie
+wskazują pliku, takie jak wyszukiwanie czy stan Git, dotyczą tego folderu zamiast
+folderu okna z fokusem; przekazują go własni agenci Editory.
 W systemie Windows użyj `editora-cli mcp`.
 
 ## Otwieranie plików
@@ -185,6 +189,7 @@ prosiło uruchomienie:
 | `--project <dir>` | Otwiera się okno tego projektu albo wysuwa się na wierzch, jeśli jest już otwarte; pliki podane razem z nim otwierają się jako karty w tym oknie |
 | `--new-file` | Nowy bufor otwiera się w nowym oknie |
 | `--diff-ui LEFT RIGHT` | Porównanie otwiera się we własnym oknie |
+| `--ade` | Otwiera się okno ADE albo wysuwa się na wierzch, jeśli jest już otwarte |
 | Nic do otwarcia (`editora` lub ikona aplikacji) | Bieżące okno edytora jest wysuwane na wierzch |
 
 Pliki otwierają się w **nowym oknie**, wysuniętym na wierzch, z zastosowanym
@@ -199,8 +204,8 @@ niezależne bufory tego samego pliku gubią zmiany: zapisanie jednego pozostawia
 drugi nieaktualnym.
 
 Pliki w folderze projektu, który jest **otwarty w oknie**, trafiają do tego okna,
-tak jak przy `code FILE` lub `idea FILE`: uruchomienie `editora
-src/App.java` z terminala w projekcie otwiera go obok innych plików projektu, z
+tak jak przy `code FILE` lub `idea FILE`: uruchomienie
+`editora src/App.java` z terminala w projekcie otwiera go obok innych plików projektu, z
 jego budowaniem, konfiguracjami uruchamiania i zaufaniem, a nie w oknie bez
 projektu.
 
