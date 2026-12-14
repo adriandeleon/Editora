@@ -425,6 +425,29 @@ It replaced the plan actions on the task list and the permission card that showe
 - **Focus (T15).** If the keyboard was inside the card when its buttons went, `PlanHost.focusComposer` gives it to the
   chat's composer (`AdeChatActions.ChatPlanHost`).
 
+#### Plans an agent writes
+
+ACP v2 plan, V1 (docs/ade-acp-v2.md). Editora offers `clientCapabilities.plan`, unstable in ACP v1, so an agent can
+send a plan as a plan (`plan_update`) and take it back (`plan_removed`). codex-acp does, for the plan Codex writes in
+its Plan collaboration mode; without the capability it sends that plan as its reply. Each plan has a `planId`, and each
+update replaces the whole plan with that id.
+
+- **Kinds.** An `items` plan is a task list, shown as a `plan` update's is (the task list, the Plan pane). A `markdown`
+  plan is `TranscriptEvent.PlanText`. A `file` plan is a link to its file, as Markdown. A `plan_removed` of the task
+  list empties it; of a Markdown plan it is `TranscriptEvent.PlanRemoved`.
+- **One card, rewritten.** `TranscriptModel` keeps a `PlanText` where the plan first came and gives its latest text in
+  that place, as it does a tool call's updates. A codex-acp plan comes as snapshots every 150 ms while Codex writes
+  it, and is one entry. The ADE shows it as an `AdePlanCard.written` card: "The agent's plan", not amber, since there
+  is nothing to approve. The card renders the new text at most every 400 ms (`AdePlanCard.REWRITE_MILLIS`). The IDE
+  panel shows it as a message headed the same way (`AgentPanel.planText`), on the same throttle. Taken back, the head
+  says "Plan taken back by the agent" and the text stays to be read.
+- **The Plan pane** shows the latest Markdown plan over the tasks while no plan waits for approval or was approved. It
+  keeps it across prompts until the agent rewrites it, takes it back or the chat is cleared.
+- **Log and History.** The log writes one `planText` line per plan per hand-over, not one per snapshot
+  (`AdeTranscriptLog`), and a `planRemoved` line. The History pane lists each plan once, as last written.
+- **Tests.** `AcpPlanUpdateTest`, `TranscriptPlanTextTest`, `AgentPlanTextFxTest` (FakeAcpAgent `#planwrite` and
+  `#planremove`).
+
 ### Recap buttons
 
 UX comparison item 8, M5's half. `AdeRecapAsker` makes the recap's question and buttons act.

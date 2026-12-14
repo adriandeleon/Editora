@@ -188,7 +188,9 @@ Added from the [UX comparison](ade-ux-comparison-2026-12.md) on 2026-12-08 (item
 
 Later: Auto-fix on CI failure, conflicts and review comments (planned in [ade-autofix.md](ade-autofix.md)), side
 sessions (planned in [ade-side-sessions.md](ade-side-sessions.md)), a browser preview pane, plugin-contributed ADE
-panes (additive API level, gated on `apiVersion`).
+panes (additive API level, gated on `apiVersion`). Which of the IDE's tools come to the ADE next, and in what
+shape, is planned in [ade-ide-tools.md](ade-ide-tools.md) (T1–T10; adl took decisions D1–D9 as recommended on
+2026-12-13).
 
 ## Branches and pull requests
 
@@ -282,6 +284,8 @@ The [UX comparison](ade-ux-comparison-2026-12.md) reversed none of 1–7 and sha
 - [ade-redesign-proposals-2026-12-12.md](ade-redesign-proposals-2026-12-12.md) — UI/UX redesign: twelve proposals
   (P1–P12) in four phases — visual system, decision dock, one header, turns, composer card, start screen, sidebar
   rows, side pane, review mode, Ctrl+K, liveness, density; decisions D1–D6 accepted 2026-12-12.
+- [ade-acp-v2.md](ade-acp-v2.md) — plan: ACP v2 in Editora (no client `fs/*`, turn state, config options); how
+  agent edits keep their before-write copy, steps V0–V4, decisions D1–D8 accepted; V0 inventory done.
 - [ade-remote.md](ade-remote.md) — plan: ADE sessions on SSH, WSL and container folders (gap G8): agents on the target,
   MCP over a reverse forward, worktrees and panes on the host; decisions for adl, nothing built.
 

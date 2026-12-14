@@ -61,8 +61,8 @@ import static com.editora.i18n.Messages.tr;
  */
 final class AgentCoordinator implements AcpClient.Host {
 
-    /** The default agent command — Claude Code's ACP adapter (npm: {@code @zed-industries/claude-code-acp}). */
-    static final String DEFAULT_COMMAND = "claude-code-acp";
+    /** The default agent command — Claude Code's ACP adapter (npm: {@code @agentclientprotocol/claude-agent-acp}). */
+    static final String DEFAULT_COMMAND = "claude-agent-acp";
 
     /** The agent-specific window services beyond {@link CoordinatorHost}. */
     interface Ops {
@@ -152,6 +152,15 @@ final class AgentCoordinator implements AcpClient.Host {
          */
         default com.editora.mcp.@Nullable McpBridge editorBridge() {
             return null;
+        }
+
+        /**
+         * Whether the chat works in its session's own Git worktree, made for it (docs/ade-acp-v2.md §2, layer 4, decision
+         * D4): then a file changed with nothing announced is the agent's. Never for an IDE window's panel, whose folder
+         * is yours. FX thread.
+         */
+        default boolean ownWorktree() {
+            return false;
         }
 
         /** Where the window keeps what agents changed, turn by turn; null for a host without one (a test's). */
@@ -1715,10 +1724,15 @@ final class AgentCoordinator implements AcpClient.Host {
             Platform.runLater(() -> onResult.accept(hit));
             return;
         }
-        List<String> command = AcpAgentRegistry.commandFor(agentId, agentCommandOverrides());
+        Map<String, String> overrides = agentCommandOverrides();
+        List<String> command = AcpAgentRegistry.commandFor(agentId, overrides);
         boolean claudeCli = AcpAgentRegistry.from(agentId).claudeCli();
         lifecycleExec.submit(() -> {
-            boolean ok = claudeCli ? locateClaude(command) != null : agentAvailable(command);
+            // Claude Code's old adapter counts while it is the only one installed: it is what a chat runs then.
+            boolean ok = claudeCli
+                    ? locateClaude(command) != null
+                    : agentAvailable(
+                            AcpAgentRegistry.launchCommand(agentId, overrides, AgentCoordinator::agentAvailable));
             agentAvailableCache.put(agentId, ok);
             Platform.runLater(() -> onResult.accept(ok));
         });
@@ -2597,6 +2611,11 @@ final class AgentCoordinator implements AcpClient.Host {
     @Override
     public void onAvailableCommands(String updatedSessionId, List<AcpJson.AvailableCommand> commands) {
         session.onAvailableCommands(updatedSessionId, commands);
+    }
+
+    @Override
+    public void beforeEdits(@Nullable String sessionId, com.editora.agent.AcpEdits.Hint hint) {
+        session.beforeEdits(sessionId, hint);
     }
     /** "$0.0123 · 12k / 128k tokens", or the tokens alone when the cost is unknown. Pure. */
     static String usageText(AcpJson.Usage usage) {

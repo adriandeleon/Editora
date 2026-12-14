@@ -1,7 +1,7 @@
 ---
 title: Serveurs de langage (LSP)
 description: "29 serveurs de langage : comment Editora les trouve et les installe, les racines d’espace de travail, les serveurs sur un hôte distant ou dans un conteneur, et que faire pendant qu’un serveur travaille."
-source: 98603433610f
+source: 0c6455c3e758
 ---
 
 Editora parle le **Language Server Protocol**, donc avec un serveur installé
@@ -469,12 +469,44 @@ l’approbation d’une racine rattachée le redémarre. Démarrez Editora avec
 Les serveurs démarrent **par onglet, quand vous le visitez**, plutôt que tous à
 la fois pendant la restauration d’une session, et ils **s’arrêtent quand leur
 dernier fichier se ferme**, après un délai de grâce de trois minutes pour que la
-réouverture d’un fichier garde le serveur prêt.
+réouverture d’un fichier garde le serveur prêt. Une question qu’un agent pose au
+serveur d’un projet sans fichier ouvert (ses problèmes, des références, des
+symboles, une définition ou un survol) compte comme une utilisation : le serveur
+s’arrête trois minutes après la fermeture de son dernier fichier et la dernière
+question posée, selon ce qui arrive en dernier.
 
-**Deux fenêtres sur un même projet Java partagent un seul serveur Java.** La
-seconde fenêtre rejoint le jdtls que la première exécute, donc le projet n’est
-pas importé deux fois et la seconde fenêtre ne coûte pas de mémoire
-supplémentaire (un jdtls prend environ 1,5 Go). Les deux fenêtres affichent ses
+**Les gros serveurs se relaient.** jdtls (Java), le serveur Kotlin et Metals
+(Scala) prennent chacun un ou deux gigaoctets, et l’indexation d’un gros projet
+occupe plusieurs cœurs pendant une minute. pyright (Python) les rejoint sur un
+gros projet (2 000 fichiers Python ou plus) : une recherche dans tout le projet
+(*LSP : Aller au symbole dans l’espace de travail*, *LSP : Rechercher les
+références*, la recherche de symboles d’un agent) lui fait lire chaque fichier,
+et il occupe alors 1,5 à 4 Go. Quel que soit le nombre de fenêtres et de
+worktrees d’agent que vous avez ouverts, Editora en exécute au plus un à six à
+la fois, selon la mémoire de votre ordinateur (un à 8 Go, deux à 16 Go, cinq à
+32 Go, six à 64 Go ou plus), et en laisse au plus un à trois indexer un projet
+de zéro en même temps (davantage avec 32 Go et 8 cœurs). Un serveur au-delà de
+la limite attend, et la barre d’état l’indique (« jdtls: Java attend un
+emplacement libre ») ; il démarre quand un autre s’arrête. Un serveur dont tous
+les fichiers sont fermés, et auquel aucun agent n’a rien demandé dans les trois
+dernières minutes, est arrêté aussitôt pour faire de la place, au lieu de
+l’être après son délai de grâce. Un projet Java déjà ouvert auparavant redémarre
+à partir de son index enregistré en quelques secondes et n’attend pas
+l’indexation d’un autre projet. Un serveur TypeScript doté de plus de mémoire
+que la valeur par défaut de Node (voir
+[JavaScript & TypeScript](/docs/javascript-typescript#language-server)) compte
+aussi sur un gros projet (2 000 fichiers TypeScript et JavaScript ou plus),
+pondéré par sa mémoire. Les autres serveurs (TypeScript avec sa mémoire par
+défaut ou sur un projet plus petit, XML, …), et pyright sur un projet plus
+petit, n’attendent jamais. pyright et TypeScript n’attendent jamais
+l’indexation d’un autre projet, seulement un emplacement.
+
+**Deux fenêtres sur un même projet partagent ses serveurs de langage.** La
+seconde fenêtre rejoint les serveurs que la première exécute, donc un projet
+Java n’est pas importé deux fois et la seconde fenêtre ne coûte pas de mémoire
+supplémentaire (un jdtls prend environ 1,5 Go). Il en va de même pour chaque
+serveur qui tourne sur cet ordinateur (pyright, gopls, rust-analyzer, …) ; les
+serveurs d’un projet distant appartiennent à sa fenêtre. Les deux fenêtres affichent ses
 diagnostics ; une fenêtre qui s’ouvre pendant que jdtls importe encore le projet
 attend la fin avant d’indiquer que le projet est prêt. Une question
 que pose le serveur, comme la classe à importer,
@@ -489,7 +521,7 @@ du fichier actif sauf si vous en choisissez un autre, et laisse tous les autres
 serveurs tourner. *LSP : Redémarrer les serveurs de langage* (`lsp.restartServers`) redémarre tous les serveurs de la
 fenêtre, sur tous les projets. L’une comme l’autre demande d’abord quand une
 session de débogage Java tourne dans le serveur Java, puisque le redémarrer met fin à cette session. Les projets sur un hôte distant, dans un conteneur ou dans
-WSL, et les autres serveurs de langage, ont toujours un serveur par fenêtre.
+WSL ont toujours un serveur par fenêtre.
 
 jdtls garde un index pour chaque dossier Java que vous avez ouvert, sous
 `jdtls-workspaces` dans votre dossier de configuration : environ 40 Mo chacun,
@@ -499,6 +531,13 @@ chaque index qu’aucun serveur en cours d’exécution n’utilise et indique l
 libéré ; ceux qui sont utilisés sont gardés et comptés. jdtls reconstruit l’index
 d’un projet la prochaine fois que le projet s’ouvre. La commande fonctionne aussi
 avec LSP désactivé.
+
+Les index du JDK et de vos bibliothèques sont gardés une seule fois pour tous les
+projets, dans `jdtls-shared-index` à côté de `jdtls-workspaces`, si bien que
+chaque projet ou worktree supplémentaire n’ajoute que ses propres sources. La
+commande vide aussi ce dossier, mais seulement quand aucun serveur Java ne
+tourne, dans cette fenêtre ou dans un autre Editora ; sinon elle le garde et le
+compte avec ceux qui sont utilisés.
 
 Un fichier Java sans nom en `.java` (un script shebang `java --source 25` sans
 extension, ou un fichier passé en Java dans la barre d’état) est présenté à
