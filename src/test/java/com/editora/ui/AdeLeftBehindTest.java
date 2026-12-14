@@ -153,8 +153,7 @@ class AdeLeftBehindTest {
         assertNull(AdeLeftBehind.find("// todo lower case"));
         assertNull(AdeLeftBehind.find("String TODOS = \"\";"));
         assertNull(AdeLeftBehind.find("// note: lower case"));
-        assertNull(
-                AdeLeftBehind.find("// DONE: marked done in the tool window"), "DONE is a state, not a marker");
+        assertNull(AdeLeftBehind.find("// DONE: marked done in the tool window"), "DONE is a state, not a marker");
         assertEquals("XXX", AdeLeftBehind.find("/* XXX */").marker());
         assertEquals(
                 "HACK",
