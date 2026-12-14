@@ -9,6 +9,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- **Start any run configuration from the ADE's Run pane, and the agent knows it runs.** A Java, Spring Boot or other
+  configuration that needs an IDE window now has **Start** too: it starts in the Run console of the IDE window on the
+  session's folder (one opens there when none is), and shows under Running once its program runs. Whichever way a
+  configuration starts, the session's agent is told with your next prompt: what runs, where, its process id and where
+  its output goes, and later that it stopped, with its exit code. The new strings in the ten other languages are
+  machine-made and wait for a native speaker's review.
 - **What fills the context, in the ADE.** As in Claude Code Desktop, a click on the composer's context ring (or
   **Session: Show Context Usage**) opens a popover with the totals, a bar across the context window and a row per part:
   system prompt, system tools, MCP tools, memory files, skills, messages, the autocompact buffer and free space, each

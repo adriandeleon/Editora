@@ -384,6 +384,58 @@ class AdeSidePanesFxTest {
         assertTrue(FxTestSupport.callOnFx(() -> fx.windowManager.ideWindowOn(folder)));
     }
 
+    /**
+     * The Run pane starts a configuration that needs an IDE window (here: one with a before-launch step) in the Run
+     * console of the IDE window on the chat's folder, which opens for it: its program then shows under Running from the
+     * IDE, the agent's note says it runs with its pid, a second Start while it runs is refused with why, and once it is
+     * stopped the note says so.
+     */
+    @Test
+    void aConfigurationThatNeedsAnIdeWindowStartsInTheIdeWindowAndTheAgentIsTold() throws Exception {
+        org.junit.jupiter.api.Assumptions.assumeFalse(
+                System.getProperty("os.name", "")
+                        .toLowerCase(java.util.Locale.ROOT)
+                        .contains("win"),
+                "the script and its before-launch step need a POSIX sh");
+        AdeSessions sessions = openAde();
+        String id = startChat(sessions, "look");
+        Path folder = project.toAbsolutePath().normalize();
+        Files.writeString(folder.resolve("serve.sh"), "#!/bin/sh\nexec sleep 120\n");
+        var cfg = new com.editora.config.RunConfiguration(
+                "demo", "shell", "serve.sh", "", "", "", "", "", "", "true", "", "", "", false, "");
+        assertNotNull(AdeConfigRuns.ideOnly(cfg), "a before-launch step: an IDE window's");
+        AdePaneHost host = FxTestSupport.callOnFx(() -> sessions.sidePanes().host());
+        assertFalse(FxTestSupport.callOnFx(() -> host.ideWindowOn(folder)));
+
+        List<String> heard = new java.util.concurrent.CopyOnWriteArrayList<>();
+        FxTestSupport.runOnFx(
+                () -> host.startConfiguration(cfg, folder, folder, why -> heard.add(String.valueOf(why))));
+        Await.until(() -> heard.size() == 1, "the start is answered");
+        assertEquals("null", heard.get(0), "started");
+        Await.until(
+                () -> onFx(
+                        () -> host.ideWindowOn(folder) && !host.ideRuns(folder).isEmpty()),
+                "an IDE window opened on the folder, and its Run console runs the program");
+        long pid = FxTestSupport.callOnFx(() -> host.ideRuns(folder).getFirst().pid());
+        String note = FxTestSupport.callOnFx(() -> sessions.runNotes().noteFor(id, folder));
+        assertNotNull(note);
+        assertTrue(note.contains("demo") && note.contains(Long.toString(pid)), "the agent hears it runs: " + note);
+
+        FxTestSupport.runOnFx(
+                () -> host.startConfiguration(cfg, folder, folder, why -> heard.add(String.valueOf(why))));
+        Await.until(() -> heard.size() == 2, "the second start is answered");
+        assertEquals(tr("ade.configs.ideBusy", "demo"), heard.get(1), "the console already runs it");
+
+        FxTestSupport.runOnFx(() -> host.ideRuns(folder).getFirst().stop().run());
+        Await.until(() -> onFx(() -> host.ideRuns(folder).isEmpty()), "stopped");
+        String after = FxTestSupport.callOnFx(() -> sessions.runNotes().noteFor(id, folder));
+        assertNotNull(after);
+        String stopped = tr("ade.runNotes.ended", "demo", "Shell");
+        stopped = stopped.substring(0, stopped.length() - 1); // with or without its exit code
+        assertTrue(after.contains(stopped), "the agent hears it stopped: " + after);
+        assertFalse(after.contains(Long.toString(pid)), "no longer said to run: " + after);
+    }
+
     @Test
     void theAppsPaneHostStartsATerminalInTheChatsFolderAndShowsTheIdesToolWindows() throws Exception {
         AdeSessions sessions = openAde();
