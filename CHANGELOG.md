@@ -13,9 +13,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   behind** step when the session's changes added TODO, FIXME or XXX comments or skipped tests (`@Disabled`,
   `@Ignore`, `it.skip(`, `xit(`, `pytest.skip(`, `t.Skip(`, `#[ignore]` and the like). Only lines the session added
   count, not the ones the files already had. Each row opens the Diff pane at its change, and **Ask the Agent to Finish
-  or Remove These** drafts a prompt with the list for you to send. It only warns: Commit is never stopped. The agent
-  can ask for the same list with `todo_scan`'s new `added_by_session` option. The new strings in the ten other
-  languages are machine-made and wait for a native speaker's review.
+  or Remove These** drafts a prompt with the list for you to send. The **Commit…** question says the same count. It
+  only warns: Commit is never stopped. The agent can ask for the same list with `todo_scan`'s new `added_by_session`
+  option. The new strings in the ten other languages are machine-made and wait for a native speaker's review.
 - **A row under each chat message.** As in Claude Code Desktop, pointing at a prompt or a reply in the AI Agent panel
   or the ADE shows a row under it: when it was sent (the full date on the time's tooltip), **Copy**, and **Edit in the
   prompt box** on a prompt or **Open in a new tab** on a reply. In the ADE the prompt's **↶ Rewind to here** moved onto

@@ -112,6 +112,8 @@
 .ade-commit-count { -fx-text-fill: -color-fg-muted; }
 .ade-commit-count:warn { -fx-text-fill: -state-amber; }
 .ade-commit-note { -fx-text-fill: -color-fg-muted; }
+/* T8: Left behind in the Commit question, a warning in the amber ink. */
+.ade-commit-warn { -fx-text-fill: -state-amber; }
 /* The plan card (AdePlanCard): one card in the transcript for a plan that waits for approval, in the app's "needs
    you" amber while it waits; once answered it stays, quiet, so the approved plan can be read again (U2). */
 .ade-transcript .ade-plan-card.ade-plan-needs-you {

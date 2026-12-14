@@ -118,6 +118,9 @@ At most 200 rows, files up to 4 MB, as they are on disk. The chip's menu lists u
 line selected (`AdeDiffPane.reviewLine`; the file's row when no hunk holds it, say after a Keep). **Ask the Agent to
 Finish or Remove These** drafts the list into the composer (`AdeSessions.draftFromPane`), never sending it.
 
+The **Commit** question says the same count in a line of its own ("Left behind: 3. …"), read again as it opens, off
+the FX thread with the commit's plan; Commit stays enabled (see [ade-worktrees.md](ade-worktrees.md#commit)).
+
 **Cost.** The scan runs off the FX thread (`AdeLeftBehind.SITE`) with the header's counts, at the moments they are
 read (a session shown, a turn's end, a quiet moment after files change) and only when the track shows with files
 changed against the base: never on a timer, and never for a project-folder session. It reads only the files the

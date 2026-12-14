@@ -293,6 +293,7 @@ final class AdeHeaderActions {
         }
         String reply = chat.transcript().lastReply();
         goingBack = chat.id; // a prompt sent meanwhile waits, as during a way back (W1)
+        AgentChangeSets changes = chat.agentSession().changes(); // Left behind's count, read off FX with the plan (T8)
         waysBack.commit(
                 folder,
                 message != null
@@ -300,6 +301,7 @@ final class AdeHeaderActions {
                         : AdeCommit.draft(
                                 AdeSessionList.titleOf(r), reply != null && !reply.isBlank() ? reply : r.lastRecap()),
                 owner.unsavedUnder(folder),
+                () -> AdeLeftBehind.scan(changes).size(),
                 () -> chat.transcript().busy() ? tr("ade.back.turnRunning") : null,
                 done -> {
                     AdeSessionHeader at = host.headerOf(r.id()); // either side of the split view

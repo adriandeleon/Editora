@@ -836,7 +836,8 @@ the session's changes added TODO, FIXME or XXX comments or skipped tests
 Lines the files already had before the session do not count. Click it for the
 list: a row opens the Diff pane at that change, and **Ask the Agent to Finish
 or Remove These** puts a prompt with the list in the message box for you to
-read and send. It is only a warning: you can still commit. The step hides
+read and send. It is only a warning: you can still commit, and the
+**Commit…** question says the same count. The step hides
 when there is nothing left behind. An agent can check the same list itself
 with the `todo_scan` tool's `added_by_session` option.
 
@@ -876,7 +877,9 @@ title as its first line, then the start of the agent's last reply. Change it
 as you like; under it, a count says how long the first line is and turns to a
 warning past 72 characters, where Git and the forges cut it. If an IDE window
 has unsaved changes to files in that folder, the question says so: the commit
-takes what is on disk.
+takes what is on disk. If the session's changes added TODO, FIXME or XXX
+comments or skipped tests, the question says how many, as the ship track's
+**Left behind** step does. It is only a warning: **Commit** still works.
 
 Commit runs the repository's hooks, as a commit in the IDE does. If a
 pre-commit hook fails, nothing is committed and a window shows what the hook

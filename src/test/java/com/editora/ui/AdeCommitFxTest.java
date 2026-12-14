@@ -248,6 +248,58 @@ class AdeCommitFxTest {
         }
     }
 
+    /** Commits {@code tree} with Left behind counted by {@code leftBehind}; answers the question's warning, or null. */
+    private @Nullable String leftBehindSaid(Path tree, java.util.function.IntSupplier leftBehind) throws Exception {
+        AtomicReference<String> warning = new AtomicReference<>();
+        AtomicReference<Boolean> commitOn = new AtomicReference<>();
+        Dialogs.answerWith(asked -> {
+            for (javafx.scene.control.Label l :
+                    find(asked.dialog().getDialogPane().getContent(), javafx.scene.control.Label.class)) {
+                if (l.getStyleClass().contains("ade-commit-warn")) {
+                    warning.set(l.getText());
+                }
+            }
+            javafx.scene.control.ButtonType commit =
+                    asked.dialog().getDialogPane().getButtonTypes().get(0);
+            commitOn.set(!asked.dialog().getDialogPane().lookupButton(commit).isDisable());
+            return asked.answer(tr("ade.commit.action"));
+        });
+        AtomicReference<AdeWaysBackFlow.Committed> done = new AtomicReference<>();
+        AdeWaysBackFlow flow = flow();
+        FxTestSupport.runOnFx(() -> flow.commit(tree, "Task", 0, leftBehind, () -> null, done::set, () -> {}));
+        Await.until(() -> onFx(() -> !flow.busy()), "the commit ended");
+        assertNotNull(done.get(), "Left behind never stops a commit (D6): " + said);
+        assertEquals(Boolean.TRUE, commitOn.get(), "Commit is enabled whatever was left behind");
+        return warning.get();
+    }
+
+    /**
+     * T8 of docs/ade-ide-tools.md: the Commit question says how many lines the session's change left behind, as the
+     * ship track's Left behind does, counted off the FX thread with the plan. A warning only (D6): Commit stays enabled
+     * and commits; none, or a count that fails, says nothing.
+     */
+    @Test
+    void theCommitQuestionSaysWhatTheSessionLeftBehindAndStillCommits() throws Exception {
+        Setup s = setup();
+        AtomicReference<Thread> countedOn = new AtomicReference<>();
+        assertEquals(tr("ade.commit.leftBehind", 3), leftBehindSaid(s.tree(), () -> {
+            countedOn.set(Thread.currentThread());
+            return 3;
+        }));
+        Thread fx = FxTestSupport.callOnFx(Thread::currentThread);
+        assertFalse(fx == countedOn.get(), "counted off the FX thread");
+
+        write(s.tree(), "more.txt", "more\n");
+        assertNull(leftBehindSaid(s.tree(), () -> 0), "nothing left behind: no line");
+
+        write(s.tree(), "again.txt", "again\n");
+        assertNull(
+                leftBehindSaid(s.tree(), () -> {
+                    throw new IllegalStateException("unreadable");
+                }),
+                "a count that fails is none");
+    }
+
     @Test
     void cancelCommitsNothing() throws Exception {
         Setup s = setup();

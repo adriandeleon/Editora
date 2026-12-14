@@ -465,7 +465,11 @@ session's title as the first line, cut at 72 characters, then the start of the l
 comment, code fences, heading marks and emphasis dropped; at most 600 characters, wrapped at 72), else the record's
 `lastRecap` (`AdeCommit.draft`). Under the field, "First line: N of 72 characters" turns to the warning colour past 72.
 A line names the files an IDE window holds unsaved under the folder (`AdeChatOwner.unsavedUnder`): the commit takes
-what is on disk. Commit is grayed while no file is ticked or the message is blank; Cancel holds the focus, as in the
+what is on disk. Another, in the amber ink, says how many lines the session's change left behind (TODO, FIXME and XXX
+comments and skipped tests; T8, see [ade-ui-design.md](ade-ui-design.md#left-behind)): counted from the chat's change
+sets off the FX thread with the plan (`AdeWaysBackFlow.planned`, `AdeLeftBehind.scan`), the whole session's list as the
+ship track shows it, not only the files ticked. It warns only (D6): Commit stays enabled, and a count that fails says
+nothing. Commit is grayed while no file is ticked or the message is blank; Cancel holds the focus, as in the
 ways back's questions.
 
 **After the question** the flow asks again whether a turn started (W1), then reads the folder again
