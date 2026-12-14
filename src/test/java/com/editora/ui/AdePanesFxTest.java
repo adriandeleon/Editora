@@ -101,6 +101,10 @@ class AdePanesFxTest {
             menu.getOnShowing().handle(new javafx.stage.WindowEvent(menu, javafx.stage.WindowEvent.WINDOW_SHOWING));
             assertEquals(tr("ade.pane.menu.show"), row.getText());
             assertEquals(
+                    AdeSessionListFxTest.glyph(Icons.diff()),
+                    AdeSessionListFxTest.glyph(row.getGraphic()),
+                    "Show: the pane's own icon");
+            assertEquals(
                     AdeWindow.paneCommand("diff"),
                     com.editora.editor.MenuChords.commandOf(row),
                     "the row shows the pane command's chord");
@@ -109,6 +113,10 @@ class AdePanesFxTest {
             panes.show("diff");
             menu.getOnShowing().handle(new javafx.stage.WindowEvent(menu, javafx.stage.WindowEvent.WINDOW_SHOWING));
             assertEquals(tr("toolwindow.hide"), row.getText(), "shown: Hide");
+            assertEquals(
+                    AdeSessionListFxTest.glyph(Icons.closeSmall()),
+                    AdeSessionListFxTest.glyph(row.getGraphic()),
+                    "Hide: the pane header's close icon");
 
             String command = AdeWindow.paneCommand("diff");
             String chord = "C-S-F9";

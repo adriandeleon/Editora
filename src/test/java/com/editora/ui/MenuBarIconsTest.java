@@ -43,10 +43,42 @@ class MenuBarIconsTest {
     void everyMappedCommandActuallyAppearsInAMenu() {
         Set<String> inMenus = new LinkedHashSet<>(menuCommandIds());
         List<String> orphans = MenuBarIcons.mappedCommandIds().stream()
-                .filter(id -> !inMenus.contains(id))
+                .filter(id ->
+                        !inMenus.contains(id) && !MenuBarIcons.adeCommandIds().contains(id))
                 .sorted()
                 .toList();
         assertTrue(orphans.isEmpty(), "mapped to an icon but in no menu: " + orphans);
+    }
+
+    /**
+     * The ADE window's rows (its menu bar and the session header's menus share this table): each is a command the ADE
+     * window has, so a typo is caught, and none is one the IDE's menus have, so an ADE icon never changes the IDE's
+     * menu bar.
+     */
+    @Test
+    void theAdesMappedCommandsAreItsOwnAndNotTheIdes() throws Exception {
+        Set<String> ade = new LinkedHashSet<>();
+        for (String type : List.of(
+                "com.editora.ui.AdeSessions",
+                "com.editora.ui.AdeMcpServers",
+                "com.editora.ui.AdeSessionFolders",
+                "com.editora.ade.AdeController")) {
+            for (java.lang.reflect.Field f : Class.forName(type).getDeclaredFields()) {
+                if (java.lang.reflect.Modifier.isStatic(f.getModifiers()) && f.getType() == String.class) {
+                    f.setAccessible(true);
+                    ade.add((String) f.get(null));
+                }
+            }
+        }
+        for (String pane : com.editora.config.AdeWindowState.PANES) {
+            ade.add(AdeWindow.paneCommand(pane));
+        }
+        Set<String> ide = new LinkedHashSet<>(menuCommandIds());
+        assertFalse(MenuBarIcons.adeCommandIds().isEmpty());
+        for (String id : MenuBarIcons.adeCommandIds()) {
+            assertTrue(ade.contains(id), id + " is not a command of the ADE window");
+            assertFalse(ide.contains(id), id + " is in the IDE's menus: map it with the IDE's commands");
+        }
     }
 
     @Test

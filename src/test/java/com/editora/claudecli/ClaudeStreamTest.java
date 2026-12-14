@@ -340,4 +340,35 @@ class ClaudeStreamTest {
                         .asText());
         assertFalse(m.readTree(ClaudeStream.userMessage(m, content, null)).has("uuid"));
     }
+
+    /** The recorded answer to {@code get_context_usage} (context.jsonl): the window, its total and its parts. */
+    @Test
+    void theContextUsageAnswerGivesTheWindowItsTotalAndItsParts() throws IOException {
+        ClaudeStream.ContextUsage usage = events(m, "context.jsonl").stream()
+                .filter(e -> e instanceof ClaudeStream.ControlResponse r
+                        && r.requestId().equals("editora-2"))
+                .map(e -> ClaudeStream.contextUsage(((ClaudeStream.ControlResponse) e).response()))
+                .findFirst()
+                .orElseThrow();
+        assertEquals(1_000_000, usage.size());
+        assertEquals(3809 + 23167 + 9302 + 6579 + 1549, usage.used());
+        assertEquals(8, usage.parts().size());
+        ClaudeStream.ContextPart deferred = usage.parts().get(2);
+        assertEquals("system_tools_deferred", deferred.id());
+        assertEquals("deferred", deferred.kind());
+        assertEquals("free", usage.parts().getLast().kind());
+        assertEquals(
+                "get_context_usage",
+                ClaudeStream.contextUsageRequest(m).path("subtype").asText());
+    }
+
+    @Test
+    void aContextUsageAnswerWithNoWindowIsNoneAndEmptyPartsAreLeftOut() throws IOException {
+        assertNull(ClaudeStream.contextUsage(m.readTree("{\"totalTokens\":10}")));
+        ClaudeStream.ContextUsage usage = ClaudeStream.contextUsage(
+                m.readTree("{\"totalTokens\":10,\"maxTokens\":100,\"categories\":[{\"id\":\"mcp_tools\",\"tokens\":0},"
+                        + "{\"tokens\":5},{\"id\":\"messages\",\"name\":\"Messages\",\"tokens\":10}]}"));
+        assertNotNull(usage);
+        assertEquals(List.of(new ClaudeStream.ContextPart("messages", "Messages", 10, "used")), usage.parts());
+    }
 }

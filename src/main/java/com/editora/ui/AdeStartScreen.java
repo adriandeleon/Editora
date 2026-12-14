@@ -416,7 +416,7 @@ final class AdeStartScreen extends VBox {
             row.setOnAction(e -> model.choose(c));
             rows.add(row);
         }
-        MenuItem other = new MenuItem(tr("ade.newSession.otherFolder"));
+        MenuItem other = new MenuItem(tr("ade.newSession.otherFolder"), Icons.openFolder());
         other.setOnAction(e -> {
             java.io.File picked = host.chooseFolder();
             if (picked != null) {
