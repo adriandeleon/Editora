@@ -15,6 +15,19 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   words selected; Alt+Enter adds the file or line to the prompt as an `@` mention. The code is searched with ripgrep
   when Find in Files uses it. Both searches run off the UI thread and stop at the next keystroke; nothing is searched
   until Jump To… is open and something is typed.
+- **Start any run configuration from the ADE's Run pane, and the agent knows it runs.** A Java, Spring Boot or other
+  configuration that needs an IDE window now has **Start** too: it starts in the Run console of the IDE window on the
+  session's folder (one opens there when none is), and shows under Running once its program runs. Whichever way a
+  configuration starts, the session's agent is told with your next prompt: what runs, where, its process id and where
+  its output goes, and later that it stopped, with its exit code. The new strings in the ten other languages are
+  machine-made and wait for a native speaker's review.
+- **What fills the context, in the ADE.** As in Claude Code Desktop, a click on the composer's context ring (or
+  **Session: Show Context Usage**) opens a popover with the totals, a bar across the context window and a row per part:
+  system prompt, system tools, MCP tools, memory files, skills, messages, the autocompact buffer and free space, each
+  with its tokens and its share. Editora asks the Claude Code CLI with its own `get_context_usage` request when a
+  session starts and after each turn. A Claude Code session's context ring, empty until now because the CLI's usage
+  said no window size, now fills, in the ADE and in the IDE's AI Agent panel. The new strings in the ten other
+  languages are machine-made and wait for a native speaker's review.
 - **A row under each chat message.** As in Claude Code Desktop, pointing at a prompt or a reply in the AI Agent panel
   or the ADE shows a row under it: when it was sent (the full date on the time's tooltip), **Copy**, and **Edit in the
   prompt box** on a prompt or **Open in a new tab** on a reply. In the ADE the prompt's **↶ Rewind to here** moved onto
@@ -443,6 +456,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   theme's colours ([docs/ade-transcript.md](docs/ade-transcript.md#syntax-colours)).
 ### Changed
 
+- **Icons in the ADE's menus.** Every row of a chat's, a heading's and a proposed session's right-click menu in the
+  sidebar now has an icon, as do the pane stripe's Show and Hide, a prompt's Rewind to here, the Running list's Open
+  in browser and Show log, the Files pane's Refresh, a check's Ignore and the diff's Comment and Send comments. A row
+  that flips (Pin and Unpin, Mark as read and unread, Archive and Bring back, Collapse and Expand) draws the icon of
+  what it does now. The ADE window's menu bar (File, Session and its submenus, Window ▸ Side Panes, Help) and the
+  session header's Branch and ⋯ menus show the same icon for the same command, and the prompt box's + ▸ Mention a
+  file and the start screen's Other folder… have one too. Lists you pick one from (models, modes, branches, chapters)
+  have none. The AI menu's New Session and Stop now have the same plus and stop icons as the ADE's, and a red menu row
+  (Delete…, Undo hunk) has a red icon too, in the IDE as well.
 - **Heavy language servers wait their turn.** jdtls, Kotlin and Metals now share a cap for the whole app: one to six
   may run at once, by the machine's memory, and one to three may index a project from scratch at once, by memory and
   cores. A server over the cap starts when another stops, and its status bar says so ("jdtls: Java is waiting for a
@@ -468,6 +490,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   ([docs/ade-lsp-memory-2026-12.md](docs/ade-lsp-memory-2026-12.md#g1-for-jdtls-measured-2026-12-09)).
 ### Fixed
 
+- **The ADE's Tools popover had no background.** The session's Tools (MCP servers) popover drew its text on nothing,
+  hard to read over the transcript and unreadable in a dark theme; it now has the paper, a hairline ring and a shadow,
+  as the new context popover does.
 - **A long streaming reply no longer slows the ADE down.** A reply written as one long paragraph is drawn whole at
   each update while it streams. Once one update took longer than the pause between updates, the next started at once,
   back to back, inside the agent's own messages. Each update now waits the full pause after the one before ends, and
