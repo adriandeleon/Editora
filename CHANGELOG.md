@@ -484,6 +484,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   ([docs/ade-lsp-memory-2026-12.md](docs/ade-lsp-memory-2026-12.md#g1-for-jdtls-measured-2026-12-09)).
 ### Fixed
 
+- **Switching an agent's effort no longer hides its model and mode pickers.** With an agent that offers its models
+  and modes the older ACP way and its effort level as a config option, such as Qwen Code, picking an effort emptied
+  the model and mode chips, and a model or mode you had switched could snap back to the one the session started with.
+  Editora now keeps the agent's whole state and changes only the part each answer is about.
 - **The ADE's Tools popover had no background.** The session's Tools (MCP servers) popover drew its text on nothing,
   hard to read over the transcript and unreadable in a dark theme; it now has the paper, a hairline ring and a shadow,
   as the new context popover does.

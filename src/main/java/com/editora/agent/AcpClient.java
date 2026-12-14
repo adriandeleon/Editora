@@ -112,7 +112,19 @@ public final class AcpClient {
         return t;
     });
 
+    /**
+     * The session's state as the agent last said it: the answer to {@code session/new} or a reopen, with each config
+     * answer's {@code configOptions} put in ({@link AcpJson#withConfigAnswer}) and each mode or model taken by a v1
+     * request put in ({@link AcpJson#withCurrent}). The chips are parsed from it whole, so a config answer does not
+     * drop a catalog the agent offers beside its options. Replaced, never changed in place; written under
+     * {@link #configLock}.
+     */
     private volatile @Nullable JsonNode sessionConfig;
+
+    /** The session {@link #sessionConfig} is of: the one opened last. */
+    private volatile @Nullable String configSession;
+
+    private final Object configLock = new Object();
     /** The folder {@code fs/*} requests are confined to: the latest session's cwd, else the process cwd. */
     private volatile Path fsRoot;
 
@@ -306,7 +318,8 @@ public final class AcpClient {
         if (forkFrom != null) {
             AcpJson.withEditora(params, "forkFrom", mapper.getNodeFactory().textNode(forkFrom));
         }
-        return request("session/new", params).thenApply(this::rememberSessionConfig);
+        return request("session/new", params)
+                .thenApply(result -> rememberSessionConfig(textOf(result, "sessionId"), result));
     }
 
     /** Reopens a saved session → its model/mode catalogs: {@code session/load} when the agent offers it, so the chat
@@ -348,7 +361,7 @@ public final class AcpClient {
             AcpJson.withEditora(params, "rewind", rewind.toJson(mapper));
         }
         return request(method, params).thenApply(result -> {
-            AcpJson.SessionInfo parsed = rememberSessionConfig(result);
+            AcpJson.SessionInfo parsed = rememberSessionConfig(sessionId, result);
             return new AcpJson.SessionInfo(
                     sessionId,
                     parsed.models(),
@@ -462,7 +475,10 @@ public final class AcpClient {
             return setConfigOption(sessionId, option.path("id").asText(), modelId);
         }
         return request("session/set_model", AcpJson.setModelParams(mapper, sessionId, modelId))
-                .thenApply(result -> null);
+                .thenApply(result -> {
+                    tookCurrent(sessionId, "model", modelId);
+                    return null;
+                });
     }
 
     /** {@code session/set_mode} — switches the running session's active mode. Result body is ignored. */
@@ -472,7 +488,10 @@ public final class AcpClient {
             return setConfigOption(sessionId, option.path("id").asText(), modeId);
         }
         return request("session/set_mode", AcpJson.setModeParams(mapper, sessionId, modeId))
-                .thenApply(result -> null);
+                .thenApply(result -> {
+                    tookCurrent(sessionId, "mode", modeId);
+                    return null;
+                });
     }
 
     /**
@@ -487,14 +506,43 @@ public final class AcpClient {
         return setConfigOption(sessionId, option.path("id").asText(), effortId);
     }
 
-    private AcpJson.SessionInfo rememberSessionConfig(JsonNode result) {
-        sessionConfig = result;
+    /** Keeps {@code result}, the answer that opened session {@code sessionId}, as its whole state. */
+    private AcpJson.SessionInfo rememberSessionConfig(@Nullable String sessionId, JsonNode result) {
+        synchronized (configLock) {
+            sessionConfig = result;
+            configSession = sessionId;
+        }
         return AcpJson.parseSessionInfo(result);
+    }
+
+    /**
+     * Puts config answer {@code answer} for session {@code sessionId} into its state ({@link AcpJson#withConfigAnswer})
+     * and returns the whole state parsed. Another session's answer (a child's) leaves the state alone and is parsed by
+     * itself.
+     */
+    private AcpJson.SessionInfo configAnswer(String sessionId, JsonNode answer) {
+        synchronized (configLock) {
+            if (!sessionId.equals(configSession)) {
+                return AcpJson.parseSessionInfo(answer);
+            }
+            ObjectNode state = AcpJson.withConfigAnswer(sessionConfig, answer);
+            sessionConfig = state;
+            return AcpJson.parseSessionInfo(state);
+        }
+    }
+
+    /** Session {@code sessionId} is in {@code value} for {@code category} now ({@link AcpJson#withCurrent}). */
+    private void tookCurrent(String sessionId, String category, String value) {
+        synchronized (configLock) {
+            if (sessionId.equals(configSession)) {
+                sessionConfig = AcpJson.withCurrent(sessionConfig, category, value);
+            }
+        }
     }
 
     private CompletableFuture<Void> setConfigOption(String sessionId, String configId, String value) {
         return request("session/set_config_option", AcpJson.setConfigOptionParams(mapper, sessionId, configId, value))
-                .thenAccept(result -> host.onSessionConfig(sessionId, rememberSessionConfig(result)));
+                .thenAccept(result -> host.onSessionConfig(sessionId, configAnswer(sessionId, result)));
     }
 
     private CompletableFuture<JsonNode> request(String method, JsonNode params) {
@@ -617,8 +665,15 @@ public final class AcpClient {
                         ? ""
                         : params.path("update").path("sessionUpdate").asText();
                 if ("config_option_update".equals(kind)) {
-                    host.onSessionConfig(
-                            params.path("sessionId").asText(), rememberSessionConfig(params.path("update")));
+                    String sid = params.path("sessionId").asText();
+                    host.onSessionConfig(sid, configAnswer(sid, params.path("update")));
+                } else if ("current_mode_update".equals(kind)) {
+                    // The agent moved its mode itself: kept, so a later config answer does not put the old one back.
+                    String mode = params.path("update").path("currentModeId").asText("");
+                    if (!mode.isEmpty()) {
+                        tookCurrent(params.path("sessionId").asText(), "mode", mode);
+                    }
+                    host.onUpdate(AcpJson.parseUpdate(params));
                 } else if ("usage_update".equals(kind)) {
                     host.onUsage(params.path("sessionId").asText(), AcpJson.parseUsage(params.path("update")));
                 } else if ("available_commands_update".equals(kind)) {

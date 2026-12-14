@@ -36,7 +36,9 @@ import org.jspecify.annotations.Nullable;
  * {@code session/resume}, as the Claude Code CLI wrapper did: ADE review 2026-12-10, L2), {@code plan} (a plan mode among the modes, the session in it; every prompt is answered with
  * {@code MODE[<mode>] PROMPT[[<text>]]}, so a test sees both), {@code replay <file>} (each turn is played from a
  * fixture file: see {@link Replay}; the screenshot harness's ADE pictures use it), {@code effort} (as
- * {@code configopts}, with an effort level as a {@code thought_level} option: Low, Medium, High), {@code steer} (it
+ * {@code configopts}, with an effort level as a {@code thought_level} option: Low, Medium, High), {@code mixed} (models
+ * and modes as catalogs, the effort level as the only config option, and a config answer that carries the options
+ * alone, as Qwen Code does), {@code steer} (it
  * says Editora's {@code steer}, {@code rewind} and {@code fork} as the Claude Code CLI agent does: a message written
  * during a {@code #hang} turn is answered {@code STEERED[[<text>|<messageId>]]} and ends it, each ended turn names a
  * message, and a rewind or a fork is written to {@link #REWOUND} or {@link #FORKED} in its folder).
@@ -406,7 +408,16 @@ public final class FakeAcpAgent {
                     } else {
                         mode = params.path("value").asText();
                     }
-                    result(id, sessionInfo(scenario, session, model, mode));
+                    if (scenario.equals("mixed")) {
+                        // As Qwen Code answers: the options list alone, not the models and modes beside it.
+                        ObjectNode answer = M.createObjectNode();
+                        answer.set(
+                                "configOptions",
+                                sessionInfo(scenario, session, model, mode).get("configOptions"));
+                        result(id, answer);
+                    } else {
+                        result(id, sessionInfo(scenario, session, model, mode));
+                    }
                 }
                 case "session/prompt" -> {
                     String text = params.path("prompt").path(0).path("text").asText();
@@ -923,6 +934,19 @@ public final class FakeAcpAgent {
                         .put("description", "thinks longer");
             }
             return info;
+        }
+        if (scenario.equals("mixed")) {
+            // Models and modes the v1 way, the effort level as a config option beside them (Qwen Code, G10).
+            ObjectNode effortOption = info.putArray("configOptions")
+                    .addObject()
+                    .put("type", "select")
+                    .put("category", "thought_level")
+                    .put("id", "effort-option")
+                    .put("currentValue", effort);
+            ArrayNode effortValues = effortOption.putArray("options");
+            effortValues.addObject().put("value", "low").put("name", "Low");
+            effortValues.addObject().put("value", "medium").put("name", "Medium");
+            effortValues.addObject().put("value", "high").put("name", "High");
         }
         ObjectNode models = info.putObject("models").put("currentModelId", model);
         ArrayNode availableModels = models.putArray("availableModels");
