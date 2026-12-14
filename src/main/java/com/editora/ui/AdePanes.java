@@ -93,6 +93,9 @@ final class AdePanes implements AdeWindow.Panes {
     /** Ignore for Auto-fix (D12): the check selected in the PR pane, or Watch for Auto-fix when it is ignored. */
     static final String AUTOFIX_IGNORE_CHECK = "ade.autofix.ignoreCheckRow";
 
+    /** The PR pane's selected commit: the transcript scrolls to the turn that made it (T10 of docs/ade-ide-tools.md). */
+    static final String SHOW_COMMIT_TURN = "ade.pr.showCommitTurn";
+
     /** The terminal's way out (Shift+Escape in most keymaps): it always reaches the window from a shell. */
     static final String TERMINAL_OUT = "terminal.focusEditor";
 
@@ -118,6 +121,9 @@ final class AdePanes implements AdeWindow.Panes {
 
     /** Where Ask the Agent puts its prompt: the shown session's composer, as a draft (W24). */
     private Consumer<String> askAgent = prompt -> {};
+
+    /** What the PR pane's commit rows do in the window (T10); nothing until the window sets it (tests). */
+    private AdePrPane.CommitActions commitActions = AdePrPane.CommitActions.NONE;
 
     private final Map<String, AdePane> built = new LinkedHashMap<>();
     private final Map<String, Button> buttons = new LinkedHashMap<>();
@@ -583,6 +589,11 @@ final class AdePanes implements AdeWindow.Panes {
                 pr.ignoreCheck();
             }
         }));
+        registry.register(Command.of(SHOW_COMMIT_TURN, () -> {
+            if (shownPane() instanceof AdePrPane pr) {
+                pr.showCommitTurn();
+            }
+        }));
         registry.register(Command.of(ASK_AGENT, () -> {
             AdePane now = shownPane();
             if (now != null) {
@@ -634,6 +645,14 @@ final class AdePanes implements AdeWindow.Panes {
     /** Sets where a comment written on the Plan pane goes (the chat shown's agent, as a prompt). */
     void setPlanComments(Consumer<String> comments) {
         this.planComments = comments;
+    }
+
+    /** Sets what the PR pane's commit rows do in the window: a turn in the transcript, a diff in Review mode (T10). */
+    void setCommitActions(AdePrPane.CommitActions actions) {
+        this.commitActions = actions;
+        if (built.get("pr") instanceof AdePrPane pr) {
+            pr.setCommitActions(actions);
+        }
     }
 
     /** Sets what the History pane reads and does (docs/ade-history.md); before it is first shown. */
@@ -757,6 +776,9 @@ final class AdePanes implements AdeWindow.Panes {
         AdePane now = shownPane();
         if (!disposed && r != null && r.id().equals(id) && now != null) {
             now.filesChanged();
+            if (now instanceof AdePrPane pr) {
+                pr.branchMoved(); // its commits and counts: the watch reads the branch again (T10)
+            }
         }
         AdePane reviewing = review;
         if (!disposed && r != null && r.id().equals(id) && reviewing != null) {
@@ -957,6 +979,7 @@ final class AdePanes implements AdeWindow.Panes {
                 }
                 AdePrPane prPane = new AdePrPane(watch, pr, open, host::openUrl, fix);
                 prPane.setAsk(this::ask);
+                prPane.setCommitActions(commitActions);
                 yield prPane;
             }
             case "diff" -> diff != null ? new AdeDiffPane(diff) : new Later(pane);

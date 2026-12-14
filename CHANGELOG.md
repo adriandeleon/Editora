@@ -55,6 +55,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   do?**) takes pictures and files too, and a new session's first prompt sends them; it can start with only a
   picture. **More options…** takes them into the New session dialog, under First prompt. A picture dragged straight out of a web browser is attached too: Chrome on Linux gives only the picture's bytes
   (no file, no image type), which are now saved as a file of their own; its web address is never fetched.
+- **The branch's commits in the ADE's PR pane.** The PR pane lists the commits the session's branch has that its base
+  does not, newest first (up to 200), each with its subject, short hash and time. A commit the session made, by the
+  agent running `git commit` or by the ADE's **Commit…**, links to the turn that made it; click **Turn N** to scroll
+  the transcript there. Any other commit says *Not from this session*. Enter opens the commit's diff in Review mode,
+  read-only. The commits are read once when the pane shows and again only when the branch's head moves.
 - **A row under each chat message.** As in Claude Code Desktop, pointing at a prompt or a reply in the AI Agent panel
   or the ADE shows a row under it: when it was sent (the full date on the time's tooltip), **Copy**, and **Edit in the
   prompt box** on a prompt or **Open in a new tab** on a reply. In the ADE the prompt's **↶ Rewind to here** moved onto

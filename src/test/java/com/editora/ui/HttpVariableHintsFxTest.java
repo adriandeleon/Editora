@@ -139,6 +139,30 @@ class HttpVariableHintsFxTest {
         });
     }
 
+    /**
+     * CI, 2026-12-14 (PR #2414, shard 3): {@link HttpVariableHints#shutdown()} on another thread landed between a
+     * refresh's {@code isShutdown()} look and its hand-over to the worker, and the rejection reached the FX thread.
+     * The source here shuts the hints down at exactly that point.
+     */
+    @Test
+    void aShutdownBetweenTheLookAndTheHandOverRejectsNothing(@TempDir Path root) throws Exception {
+        EditorBuffer b = open(root.resolve("a.http"), "GET {{host}}/x\n");
+        HttpVariableHints[] racing = new HttpVariableHints[1];
+        racing[0] = new HttpVariableHints(new HttpVariableHints.Source() {
+            @Override
+            public String environment(EditorBuffer buffer) {
+                return "";
+            }
+
+            @Override
+            public Path envDir(EditorBuffer buffer) {
+                racing[0].shutdown(); // after the look, before the hand-over
+                return root;
+            }
+        });
+        FxTestSupport.runOnFx(() -> racing[0].refresh(b)); // threw RejectedExecutionException
+    }
+
     private static final class Host extends CoordinatorHostStub {
         final Settings settings = new Settings();
         final List<EditorBuffer> buffers = new CopyOnWriteArrayList<>();

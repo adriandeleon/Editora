@@ -62,6 +62,43 @@ class GitServiceWorkingChangesRepoTest {
         assertEquals('A', found.file("src/Staged.java").status(), "staged: against HEAD all the same");
     }
 
+    /** One commit against its first parent (the ADE review mode's One commit scope, T10): a root commit too. */
+    @Test
+    void oneCommitsChangesAgainstItsParentBelowAFolder() throws Exception {
+        Path repo = Files.createDirectories(temp.resolve("one"));
+        GitServiceRecentChangesTest.git(repo, null, "init", "-q", "-b", "main");
+        Files.createDirectories(repo.resolve("app"));
+        Files.writeString(repo.resolve("app/A.java"), "class A {\n  int one;\n}\n");
+        Files.writeString(repo.resolve("README.md"), "# Readme\n");
+        GitServiceRecentChangesTest.commit(repo, 1, "Ada", "start");
+        String root =
+                GitService.runBackground(repo, false, "rev-parse", "HEAD").out().strip();
+        Files.writeString(repo.resolve("app/A.java"), "class A {\n  long one;\n}\n");
+        Files.writeString(repo.resolve("app/B.java"), "class B {}\n");
+        Files.writeString(repo.resolve("README.md"), "# Changed outside app\n");
+        GitServiceRecentChangesTest.git(repo, null, "add", "-A");
+        GitServiceRecentChangesTest.commit(repo, 2, "Ada", "second");
+        String second =
+                GitService.runBackground(repo, false, "rev-parse", "HEAD").out().strip();
+        Files.writeString(repo.resolve("app/A.java"), "class A {\n  short one;\n}\n"); // uncommitted: not shown
+
+        GitChanges.Result found = service.commitChangesNow(repo.resolve("app"), second);
+        assertTrue(found.ok(), found.error());
+        assertEquals(
+                List.of("A.java", "B.java"),
+                found.files().stream().map(GitChanges.FileDiff::path).toList());
+        assertEquals('A', found.file("B.java").status());
+        assertEquals(1, found.file("A.java").added(), "against the parent, not the working tree");
+        assertEquals(1, found.file("A.java").removed());
+
+        GitChanges.Result first = service.commitChangesNow(repo, root);
+        assertTrue(first.ok(), first.error());
+        assertEquals(
+                List.of("README.md", "app/A.java"),
+                first.files().stream().map(GitChanges.FileDiff::path).toList());
+        assertFalse(service.commitChangesNow(repo, "--output=x").ok(), "not a hash: never passed to git");
+    }
+
     @Test
     void aMapCardsChangeBarsComeFromItsFilesOwnRepository() throws Exception {
         Path repo = Files.createDirectories(temp.resolve("bars"));

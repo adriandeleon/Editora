@@ -925,7 +925,10 @@ back to the transcript, with the side pane as it was.
 ![Review mode: the changed files at the left, the diff with a comment under its line, and the summary, the commit message and Commit, Push and Open PR at the right](/screenshots/docs/ade-review-mode.png "Review mode on a worktree session.")
 
 - **At the top**, what to compare: the branch, the uncommitted changes, the
-  agent's changes not kept yet, or one turn, as in the [Diff pane](#diff).
+  agent's changes not kept yet, or one turn, as in the [Diff pane](#diff). A
+  commit opened from the [PR pane](#pr) shows what that commit changed, named
+  at the top. It is only for reading: Keep, Undo, Mark as reviewed and comments
+  are not offered. Pick a scope at the top to leave it.
 - **At the left**, the changed files, each with `+` (new), `−` (deleted) or
   `●` (changed), its `+N −M` and a tick once reviewed. Type in the filter to
   find one; click one to show it in the diff.
@@ -1784,6 +1787,14 @@ way as the IDE's GitHub and GitLab tool windows.
   it opens the check's log in your browser. Right-click a comment or a check to
   open or copy it. **Open in Browser** opens the pull request on the forge's
   site, and **Show in IDE** in the IDE's review view.
+- **Commits:** the commits on the session's branch that its base does not have,
+  newest first, with or without a pull request: each one's subject, short hash
+  and how long ago it was made. A commit the session made, by the agent running
+  `git commit` or by the ADE's **Commit…**, shows **Turn N**: click it (or
+  right-click the commit and choose **Show the Commit's Turn**) to scroll the
+  transcript to that turn. Any other commit says *Not from this session*. Enter
+  or a double-click opens the commit in [Review mode](#review-mode), read-only.
+  At most the newest 200 are listed.
 
 **Open PR…** (also **Session: Open PR…** in the command palette) drafts
 the title and description from the session's title and its last recap. You can edit

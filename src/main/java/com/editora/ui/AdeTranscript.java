@@ -2061,6 +2061,24 @@ public final class AdeTranscript extends VBox implements TranscriptView {
         flow.layout();
     }
 
+    /**
+     * Scrolls turn {@code turn}'s prompt card to the top and marks it as the keyboard's place: the PR pane's link to the
+     * turn that made a commit (T10 of docs/ade-ide-tools.md). False when the transcript shows no such prompt (dropped
+     * from a long chat's start, or rewound away).
+     */
+    boolean jumpToTurn(int turn) {
+        for (int i = 0; i < flowItems.size(); i++) {
+            if (flowItems.get(i) instanceof AdeTranscriptEntry.Prompt p && p.turn == turn && !p.duringTurn) {
+                setFollowing(i == flowItems.size() - 1);
+                flow.showAsFirst(i);
+                flow.layout();
+                markCursor(p);
+                return true;
+            }
+        }
+        return false;
+    }
+
     // --- prompts (docs/ade-history.md, "Going to a prompt") ----------------------------------------------------
 
     /** Characters of two prompts' starts compared to say they are the same prompt: a card holds a capped text. */
