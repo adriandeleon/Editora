@@ -1642,33 +1642,53 @@ final class AdeDiffPane implements AdePane, TranscriptView {
             host.echo().say(tr("ade.diff.noHunk"));
             return;
         }
-        Path file = f.file();
-        List<AdeHunks.Hunk> listed = hunks.stream().map(HunkRow::hunk).toList();
+        undoHunks(
+                host.echo(),
+                session,
+                f.file(),
+                f.name(),
+                hunks.stream().map(HunkRow::hunk).toList(),
+                this::load);
+    }
+
+    /**
+     * Puts {@code listed}, hunks of {@code file} (called {@code name}), back: the file's text read off the FX thread,
+     * every hunk reverted, then written through {@code session}'s put-back (one undoable edit in an open buffer, else
+     * on disk with a Local History copy first), with Undo offered in the echo area (CONF-01). {@code after} runs once
+     * it is done or refused, and again after that Undo. The Diff pane's U on a file row and Outside the task's Undo
+     * file (H8) both use it. FX thread.
+     */
+    static void undoHunks(
+            AdeWindow.Echo echo,
+            AgentSession session,
+            Path file,
+            String name,
+            List<AdeHunks.Hunk> listed,
+            Runnable after) {
         OffFx.then(READ_SITE, () -> session.textNow(file), answer -> {
             String now = answer.failure() == null ? answer.value() : null;
             String text = now == null ? "" : now;
             String reverted = AdeHunks.revertAll(text, listed);
             if (reverted == null || answer.failure() != null) {
-                host.echo().say(tr("ade.diff.changedSince", f.name()));
-                load();
+                echo.say(tr("ade.diff.changedSince", name));
+                after.run();
                 return;
             }
             session.putBack(file, text, reverted).thenAccept(failure -> {
                 if (failure != null) {
-                    host.echo().error(failure);
+                    echo.error(failure);
                 } else {
-                    host.echo()
-                            .sayWithAction(
-                                    tr("ade.diff.undoneFile", f.name()),
-                                    tr("ade.undo"),
-                                    () -> session.putBack(file, reverted, text).thenAccept(again -> {
-                                        if (again != null) {
-                                            host.echo().error(again);
-                                        }
-                                        load();
-                                    }));
+                    echo.sayWithAction(
+                            tr("ade.diff.undoneFile", name),
+                            tr("ade.undo"),
+                            () -> session.putBack(file, reverted, text).thenAccept(again -> {
+                                if (again != null) {
+                                    echo.error(again);
+                                }
+                                after.run();
+                            }));
                 }
-                load();
+                after.run();
             });
         });
     }

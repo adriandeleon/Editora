@@ -71,6 +71,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   and Hindi, using the interface's own words for menus, commands and settings. Once the website publishes them,
   Help ▸ Documentation and every Help link open the page in the interface language. The translations are
   machine-made and wait for a native speaker's review.
+- **Outside the task, before Commit in the ADE.** A worktree session's ship track gets an amber **Outside the task**
+  step between Review and Committed. It lists the files the session changed that look unrelated to its task, each
+  with why: in the project's risk list (`.github/risk-paths.txt`), CI, build or release config, a lockfile or a
+  generated file, a formatting-only change, or a file the session's plan does not name. Each row has **Undo File**,
+  which puts the file back as the base has it, and **Keep**, which hides it for the session. It warns and never stops
+  a commit. The new strings in the ten other languages are machine-made and wait for a native speaker's review.
 - **Activity.** **View: Activity** (Tools menu, or a click on the status bar's busy indicator) opens a tab that shows
   what Editora is running and what it costs: its own heap, memory, CPU, garbage collection and UI-thread delay; every
   program it started (language servers, debug adapters, terminals, runs, builds, agents, file watchers) with CPU,

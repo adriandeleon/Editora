@@ -1200,6 +1200,9 @@
 .button.ade-track-step.ade-track-done { -fx-background-color: -state-accent-bg; -fx-text-fill: -state-accent; }
 .button.ade-track-step.ade-track-on { -fx-background-color: -state-accent; -fx-text-fill: -color-fg-emphasis; }
 .button.ade-track-step.ade-track-on:hover { -fx-background-color: -color-accent-emphasis; }
+/* H8 Outside the task: a warning before Committed, the amber tint with the amber ink (its name says it in words). */
+.button.ade-track-step.ade-track-warn { -fx-background-color: -state-amber-bg; -fx-text-fill: -state-amber; }
+.button.ade-track-step.ade-track-warn:hover { -fx-background-color: -color-neutral-muted; }
 .ade-review-mode { -fx-background-color: -ade-paper; }
 .ade-review-top {
     -fx-background-color: -ade-frame;
