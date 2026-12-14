@@ -174,6 +174,72 @@ class ShardTestsTest implements AutoCloseable {
     }
 
     @Test
+    void shardOneStartsTheFxDealWithWhatItsAloneClassesCost() {
+        var seconds = new HashMap<String, Double>();
+        seconds.put("com/editora/ui/PerfBudgetFxTest.java", 30.0);
+        seconds.put("com/editora/ui/MapCardCostFxTest.java", 10.0);
+        // Run after the list, one at a time, while the list shared the runner between two JVMs.
+        assertEquals(80.0, ShardTests.aloneLoad(seconds, 2));
+        // A timings file with no line for them (the Linux one) changes nothing.
+        assertEquals(0.0, ShardTests.aloneLoad(Map.of(), 2));
+
+        var classes = names("p/U%03dFxTest.java", 30);
+        for (String c : classes) {
+            seconds.put(c, 10.0);
+        }
+        var first = ShardTests.shard(classes, 1, 3, seconds, 80.0);
+        var second = ShardTests.shard(classes, 2, 3, seconds, 80.0);
+        var third = ShardTests.shard(classes, 3, 3, seconds, 80.0);
+        assertEquals(30, first.size() + second.size() + third.size());
+        // 300 s of classes and the 80 s head start: shards 2 and 3 catch up first, then all three share the rest.
+        assertEquals(List.of(5, 13, 12), List.of(first.size(), second.size(), third.size()));
+    }
+
+    @Test
+    void theRealFxSuiteSplitsIntoMacosShardsOfSimilarDuration() {
+        var classes = ShardTests.withoutAlone(ShardTests.testClasses(ShardTests.testRoot()));
+        var seconds = ShardTests.timings(ShardTests.timingsFile().resolveSibling("test-timings-macos-fx.txt"));
+        assertTrue(seconds.size() > 100, "scripts/ci/test-timings-macos-fx.txt lists " + seconds.size() + " classes");
+        double head = ShardTests.aloneLoad(seconds, 2);
+        assertTrue(head > 100, "the classes that run alone are listed: " + head);
+        int count = 5;
+        var loads = new ArrayList<Double>();
+        for (int index = 1; index <= count; index++) {
+            loads.add(ShardTests.load(ShardTests.shard(classes, index, count, seconds, head), seconds)
+                    + (index == 1 ? head : 0));
+        }
+        double most = loads.stream().max(Double::compare).get();
+        double least = loads.stream().min(Double::compare).get();
+        // A class longer than a whole share cannot be split: refresh the timings, or split the class.
+        assertTrue(most - least <= 0.05 * most, count + " shards: " + loads);
+    }
+
+    @Test
+    void listReadsTheTimingsFileAndForksItIsGiven() throws IOException {
+        Path file = dir.resolve("timings.txt");
+        Files.writeString(file, "500.0 com/editora/ui/PerfBudgetFxTest.java\n");
+        var plain = new ByteArrayOutputStream();
+        var withHead = new ByteArrayOutputStream();
+        var err = new PrintStream(new ByteArrayOutputStream());
+        assertEquals(0, ShardTests.run(new String[] {"loads", "2"}, new PrintStream(plain), err));
+        assertEquals(0, ShardTests.run(new String[] {"loads", "2", "--timings", file.toString(), "--forks", "2"},
+                new PrintStream(withHead), err));
+        assertContains(withHead.toString(), "the classes that run alone included");
+        assertTrue(!plain.toString().contains("run alone"), plain.toString());
+    }
+
+    @Test
+    void anUnknownOptionOrOneWithoutAValueIsRefused() {
+        for (var args : List.of(new String[] {"list", "1", "2", "--shards", "3"}, new String[] {"list", "1", "2", "--forks"},
+                new String[] {"timings", "--forks", "2", "reports"})) {
+            var err = new ByteArrayOutputStream();
+            assertEquals(2, ShardTests.run(args, new PrintStream(new ByteArrayOutputStream()), new PrintStream(err)),
+                    String.join(" ", args));
+            assertContains(err.toString(), "usage:");
+        }
+    }
+
+    @Test
     void aClassWithATestAndNoReportIsNamed() throws IOException {
         source("a/RanTest.java");
         source("a/LostTest.java");

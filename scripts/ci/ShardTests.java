@@ -46,6 +46,20 @@ import lib.Repo;
  *   java scripts/ci/ShardTests.java timings target/ci-reports/test-shard-*&#47;surefire-reports &gt; scripts/ci/test-timings.txt
  * </pre>
  *
+ * <p>A lane whose runners take very different times names its own file: the macOS FX lane reads
+ * {@code scripts/ci/test-timings-macos-fx.txt} ({@code list 2 5 --timings <file> --forks 2}), because the
+ * Linux durations left one of its shards five minutes behind the others. Its shards upload their reports, so:
+ *
+ * <pre>
+ *   gh run download &lt;run-id&gt; --pattern 'surefire-reports-fx-macos-shard-*' --dir target/macos-reports
+ *   java scripts/ci/ShardTests.java timings --runner macos-15 \
+ *       $(find target/macos-reports -name 'TEST-*.xml' -printf '%h\n' | sort -u) &gt; scripts/ci/test-timings-macos-fx.txt
+ * </pre>
+ *
+ * <p>Shard 1 also runs the {@link #ALONE} classes, one at a time in a JVM of their own, after its list. They count
+ * against its share: the deal starts shard 1 with their seconds times {@code --forks} (the test JVMs its list
+ * shares the runner between, 1 unless given), so it gets that much less of the rest.
+ *
  * <p>A list of includes replaces Surefire's own, so a class missing from every list would silently stop
  * running. {@code check} is the guard, run on the reports of all shards together:
  *
@@ -143,13 +157,31 @@ public final class ShardTests {
 
     /** The classes of shard {@code index} (1-based) of {@code count}, dealt by the {@code seconds} each takes. */
     static List<String> shard(List<String> classes, int index, int count, Map<String, Double> seconds) {
+        return shard(classes, index, count, seconds, 0);
+    }
+
+    /**
+     * The classes of shard {@code index} (1-based) of {@code count}, dealt by the {@code seconds} each takes, with
+     * shard 1 starting the deal of the FX classes {@code head} seconds in: what the {@link #ALONE} classes it also
+     * runs cost it (see {@link #aloneLoad}).
+     */
+    static List<String> shard(List<String> classes, int index, int count, Map<String, Double> seconds, double head) {
         var fx = classes.stream().filter(c -> c.endsWith("FxTest.java")).toList();
         var rest = classes.stream().filter(c -> !c.endsWith("FxTest.java")).toList();
         var dealt = new ArrayList<String>();
-        dealt.addAll(deal(fx, count, seconds).get(index - 1));
-        dealt.addAll(deal(rest, count, seconds).get(index - 1));
+        dealt.addAll(deal(fx, count, seconds, head).get(index - 1));
+        dealt.addAll(deal(rest, count, seconds, 0).get(index - 1));
         dealt.sort(null);
         return dealt;
+    }
+
+    /**
+     * What the {@link #ALONE} classes cost shard 1, in the seconds of a shard's load: their own seconds (they run
+     * one after the other) times the {@code forks} the rest of its list shares the runner between. A timings file
+     * with no line for them (the Linux one) leaves the deal as it was.
+     */
+    static double aloneLoad(Map<String, Double> seconds, int forks) {
+        return forks * ALONE.stream().mapToDouble(c -> seconds.getOrDefault(c, 0.0)).sum();
     }
 
     /**
@@ -157,6 +189,11 @@ public final class ShardTests {
      * first of them when several have the same). With every class taking the same time that deals them in turn.
      */
     static List<List<String>> deal(List<String> classes, int count, Map<String, Double> seconds) {
+        return deal(classes, count, seconds, 0);
+    }
+
+    /** As {@link #deal(List, int, Map)}, with the first shard starting {@code head} seconds in. */
+    static List<List<String>> deal(List<String> classes, int count, Map<String, Double> seconds, double head) {
         var order = new ArrayList<>(classes);
         order.sort(Comparator.comparingDouble((String c) -> -seconds.getOrDefault(c, DEFAULT_SECONDS))
                 .thenComparing(Comparator.naturalOrder()));
@@ -165,6 +202,7 @@ public final class ShardTests {
             shards.add(new ArrayList<>());
         }
         double[] load = new double[count];
+        load[0] = head;
         for (String c : order) {
             int lightest = 0;
             for (int i = 1; i < count; i++) {
@@ -242,44 +280,73 @@ public final class ShardTests {
         return missing;
     }
 
+    /**
+     * The words of {@code args} from {@code from} on, with each {@code --name value} pair among them taken out into
+     * {@code options}; {@code null} when an option has no value or is not one of {@code known}.
+     */
+    static List<String> withoutOptions(String[] args, int from, Set<String> known, Map<String, String> options) {
+        var words = new ArrayList<String>();
+        for (int i = from; i < args.length; i++) {
+            if (args[i].startsWith("--")) {
+                if (!known.contains(args[i]) || i + 1 >= args.length) {
+                    return null;
+                }
+                options.put(args[i], args[++i]);
+            } else {
+                words.add(args[i]);
+            }
+        }
+        return words;
+    }
+
+    private static final Set<String> DEAL_OPTIONS = Set.of("--timings", "--forks");
+
     static int run(String[] args, PrintStream out, PrintStream err) {
-        if (args.length == 3 && args[0].equals("list")) {
-            int index = Integer.parseInt(args[1]);
-            int count = Integer.parseInt(args[2]);
+        var options = new HashMap<String, String>();
+        var words = args.length == 0
+                ? null
+                : withoutOptions(args, 1, args[0].equals("timings") ? Set.of("--runner") : DEAL_OPTIONS, options);
+        Path timingsFile = options.containsKey("--timings") ? Path.of(options.get("--timings")) : timingsFile();
+        int forks = Integer.parseInt(options.getOrDefault("--forks", "1"));
+        if (words != null && words.size() == 2 && args[0].equals("list")) {
+            int index = Integer.parseInt(words.get(0));
+            int count = Integer.parseInt(words.get(1));
             if (index < 1 || index > count) {
                 err.println("shard " + index + " of " + count + " does not exist");
                 return 2;
             }
+            var seconds = timings(timingsFile);
             out.println(String.join(
-                    "\n", shard(withoutAlone(testClasses(testRoot())), index, count, timings(timingsFile()))));
+                    "\n",
+                    shard(withoutAlone(testClasses(testRoot())), index, count, seconds, aloneLoad(seconds, forks))));
             return 0;
         }
         if (args.length == 1 && args[0].equals("alone")) {
             out.println(String.join("\n", testClasses(testRoot()).stream().filter(ALONE::contains).toList()));
             return 0;
         }
-        if (args.length == 2 && args[0].equals("loads")) {
-            int count = Integer.parseInt(args[1]);
+        if (words != null && words.size() == 1 && args[0].equals("loads")) {
+            int count = Integer.parseInt(words.get(0));
             var classes = withoutAlone(testClasses(testRoot()));
-            var seconds = timings(timingsFile());
+            var seconds = timings(timingsFile);
+            double head = aloneLoad(seconds, forks);
             for (int index = 1; index <= count; index++) {
-                var shard = shard(classes, index, count, seconds);
-                out.println(String.format(
-                        Locale.ROOT, "shard %d of %d: %d classes, %.0f s", index, count, shard.size(), load(shard, seconds)));
+                var shard = shard(classes, index, count, seconds, head);
+                double load = load(shard, seconds) + (index == 1 ? head : 0);
+                out.println(String.format(Locale.ROOT, "shard %d of %d: %d classes, %.0f s%s", index, count,
+                        shard.size(), load, index == 1 && head > 1 ? " (the classes that run alone included)" : ""));
             }
             return 0;
         }
-        if (args.length >= 2 && args[0].equals("timings")) {
-            var dirs = new ArrayList<Path>();
-            for (int i = 1; i < args.length; i++) {
-                dirs.add(Path.of(args[i]));
-            }
+        if (words != null && !words.isEmpty() && args[0].equals("timings")) {
+            var dirs = words.stream().map(Path::of).toList();
             var lines = timingLines(testClasses(testRoot()), dirs);
             if (lines.isEmpty()) {
                 err.println("no Surefire report of a test class taking " + LISTED_FROM_SECONDS + " s or more in " + dirs);
                 return 1;
             }
-            out.println("# Seconds each test class takes on a Linux CI runner, for scripts/ci/ShardTests.java to deal the");
+            out.println("# Seconds each test class takes on a " + options.getOrDefault("--runner", "Linux")
+                    + " CI runner, for scripts/ci/ShardTests.java to deal the");
             out.println("# classes out by. A class under " + LISTED_FROM_SECONDS + " s is left out and counts as "
                     + DEFAULT_SECONDS + " s. Written by `ShardTests.java timings`");
             out.println("# (see that file's comment for the commands); do not edit by hand.");
@@ -300,10 +367,10 @@ public final class ShardTests {
             out.println("All " + classes.size() + " test classes are accounted for.");
             return 0;
         }
-        err.println("usage: java scripts/ci/ShardTests.java list <index> <count>");
+        err.println("usage: java scripts/ci/ShardTests.java list <index> <count> [--timings <file>] [--forks <n>]");
         err.println("       java scripts/ci/ShardTests.java alone");
-        err.println("       java scripts/ci/ShardTests.java loads <count>");
-        err.println("       java scripts/ci/ShardTests.java timings <surefire-reports-dir>...");
+        err.println("       java scripts/ci/ShardTests.java loads <count> [--timings <file>] [--forks <n>]");
+        err.println("       java scripts/ci/ShardTests.java timings [--runner <name>] <surefire-reports-dir>...");
         err.println("       java scripts/ci/ShardTests.java check <surefire-reports-dir>");
         return 2;
     }
