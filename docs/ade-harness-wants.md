@@ -1,6 +1,7 @@
 # ADE: what a developer wants from an agent and its harness (plan, 2026-12-13)
 
-Status: plan only, nothing built. Decisions D1–D8 wait for adl ([Decisions](#decisions)). Three docs it links
+Status: plan only, nothing built. adl took all eight decisions (D1–D8) as recommended on 2026-12-13
+([Decisions](#decisions)). Three docs it links
 (`ade-ide-tools.md` #2398, `ade-debugger.md` #2408, `ade-acp-v2.md` #2396) are in open pull requests; the links work
 once those merge.
 
@@ -289,7 +290,9 @@ touch [risk paths](../.github/risk-paths.txt) and need `adl-reviewed`.
 
 ## Decisions
 
-| # | Question | Recommendation |
+adl accepted all eight recommendations on 2026-12-13.
+
+| # | Question | Decision |
 | --- | --- | --- |
 | D1 | Are Editora's tools on by default for ADE chats in trusted folders, through a per-chat scoped token, with the global MCP setting unchanged? | **Yes.** Most of the ADE's context and verification depends on them, and an opt-in that starts unchecked leaves most users without them. Untrusted folders and outside agents keep today's behaviour. |
 | D2 | Where do standing instructions live? | **Both:** a global ADE setting and an optional `.editora/agent.md` per project, project text after global. The CLI gets a pointer to `AGENTS.md` when there is no `CLAUDE.md`. |
