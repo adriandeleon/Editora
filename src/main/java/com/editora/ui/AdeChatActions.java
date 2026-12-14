@@ -19,6 +19,7 @@ import javafx.stage.Window;
 import com.editora.agent.AcpJson;
 import com.editora.command.CommandRegistry;
 import com.editora.config.AdeWindowState;
+import com.editora.session.SessionContinuity;
 import com.editora.session.SessionRecord;
 import com.editora.session.TranscriptEvent;
 import com.editora.session.TranscriptModel;
@@ -525,6 +526,17 @@ final class AdeChatActions {
      */
     private final Set<String> paused = new HashSet<>();
 
+    /** Each chat's kept queue and recall (H9); null until the window sets it. */
+    private @Nullable AdeDecisions continuity;
+
+    /** The chats whose kept queue was put back in theirs: from then on, each change of it is kept. */
+    private final Set<String> restored = new HashSet<>();
+
+    /** Gives the actions the app's kept queues and recall (H9: a restart loses neither). */
+    void continuity(AdeDecisions kept) {
+        this.continuity = kept;
+    }
+
     /** What the composers' {@code @} lists offer, a walk per folder for the window's chats. */
     private final AdeMentions mentions = new AdeMentions();
 
@@ -551,6 +563,34 @@ final class AdeChatActions {
         composer.setSlashNote(() -> slashNote(chat.agentSession()));
         composer.setPlanLimited(AdePlanUsage.billsClaudePlan(chat.agentSession().agent()));
         composer.showQueue(queued(chat.id), paused(chat.id), queueActions(chat));
+        AdeDecisions kept = continuity;
+        if (kept != null) {
+            // What the chat kept when it was last open: Up's prompts, and the first time its queue, paused (H9).
+            kept.load(chat.id, c -> {
+                restore(chat, c);
+                composer.recallKept(chat.id, c.recall());
+            });
+        }
+    }
+
+    /**
+     * Puts {@code kept}'s queue in front of what {@code chat} queued since, once: a queue kept from before a restart
+     * waits paused, for Send now or a new prompt, and is never sent by itself. From then on each change of the chat's
+     * queue is kept.
+     */
+    private void restore(AdeChat chat, SessionContinuity kept) {
+        if (!restored.add(chat.id) || host.disposed() || chats.get(chat.id) != chat) {
+            return;
+        }
+        if (!kept.queue().isEmpty()) {
+            Deque<AgentPanel.Outgoing> q = queues.computeIfAbsent(chat.id, k -> new ArrayDeque<>());
+            List<SessionContinuity.QueuedPrompt> back = kept.queue();
+            for (int i = back.size() - 1; i >= 0; i--) {
+                q.addFirst(AdeDecisions.outgoingOf(back.get(i)));
+            }
+            paused.add(chat.id); // never sent by itself: Send now on a row, or a new prompt, sends it on
+        }
+        refreshQueue(chat);
     }
 
     /**
@@ -790,6 +830,14 @@ final class AdeChatActions {
         }
         if (!queues.containsKey(chat.id)) {
             paused.remove(chat.id);
+        }
+        AdeDecisions kept = continuity;
+        if (kept != null) {
+            if (restored.contains(chat.id)) {
+                kept.queueChanged(chat.id, queued(chat.id)); // written only when it changed (H9)
+            } else {
+                kept.load(chat.id, c -> restore(chat, c)); // the kept queue first, then this one is kept too
+            }
         }
         AdeComposer side = host.composerOf(chat.id);
         if (side != null) {

@@ -128,12 +128,31 @@ final class AdeChatLogs {
 
     // --- writing ------------------------------------------------------------------------------------
 
+    /**
+     * Hears, with its chat's id, what a tracked chat shows as it happens: not its log read back nor its agent's replay
+     * (the Decisions, H9). Null for nothing.
+     */
+    private java.util.function.@Nullable BiConsumer<String, TranscriptEvent> onLive;
+
+    /** Sets what hears what each tracked chat shows as it happens ({@link #onLive}). */
+    void setOnLive(java.util.function.@Nullable BiConsumer<String, TranscriptEvent> onLive) {
+        this.onLive = onLive;
+    }
+
     /** Writes what chat {@code id}'s {@code model} shows from now on to its log. */
     void track(String id, TranscriptModel model) {
         if (writers.containsKey(model)) {
             return;
         }
-        writers.put(model, new AdeTranscriptLog(model, redact, batch -> host.onCatalog(c -> write(c, id, batch))));
+        AdeTranscriptLog writer =
+                new AdeTranscriptLog(model, redact, batch -> host.onCatalog(c -> write(c, id, batch)));
+        writer.setOnLive(event -> {
+            java.util.function.BiConsumer<String, TranscriptEvent> heard = onLive;
+            if (heard != null) {
+                heard.accept(id, event);
+            }
+        });
+        writers.put(model, writer);
     }
 
     /**

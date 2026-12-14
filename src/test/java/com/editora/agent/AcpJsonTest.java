@@ -441,6 +441,23 @@ class AcpJsonTest {
         assertEquals("m-1", mark.text());
     }
 
+    /** H9: Editora's compaction mark is read with its trigger and size; one that says neither is still a mark. */
+    @Test
+    void aCompactionMarkIsRead() throws Exception {
+        AcpJson.Update mark = AcpJson.parseUpdate(m.readTree("""
+                {"sessionId":"s1","update":{"sessionUpdate":"_editora_compacted","trigger":"auto","preTokens":154321}}"""));
+        assertEquals(AcpJson.UpdateKind.COMPACTED, mark.kind());
+        assertEquals(new AcpJson.Compacted("auto", 154_321), AcpJson.Compacted.of(mark.text()));
+        AcpJson.Update bare = AcpJson.parseUpdate(m.readTree("""
+                {"sessionId":"s1","update":{"sessionUpdate":"_editora_compacted"}}"""));
+        assertEquals(AcpJson.UpdateKind.COMPACTED, bare.kind());
+        assertEquals(new AcpJson.Compacted("", 0), AcpJson.Compacted.of(bare.text()));
+        assertEquals(
+                new AcpJson.Compacted("auto", 154_321),
+                AcpJson.Compacted.of(new AcpJson.Compacted("auto", 154_321).text()),
+                "the text goes there and back");
+    }
+
     /** A {@code usage_update} with Editora's {@code _meta.editora.context}: the context's parts; without it, none. */
     @Test
     void aUsageUpdateReadsTheContextsParts() throws Exception {

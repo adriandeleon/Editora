@@ -73,10 +73,11 @@ class MenuRowCommandCoverageTest {
                     "a row per scope of a narrow review switch, as the segments it stands in for: a scope is no command"),
             allow(
                     "AdeTranscriptEntry",
-                    2,
+                    3,
                     "Rewind to Here on a prompt card rewinds that prompt; ade.rewind (Session menu) asks which prompt in a"
                             + " picker, so it is no exact equivalent to tag (MENU-15). Copy on a card copies that card"
-                            + " (ade.transcript.copyLastReply copies the latest reply from the keys)"),
+                            + " (ade.transcript.copyLastReply copies the latest reply from the keys). Pin to Decisions"
+                            + " (H9) pins that prompt's text: no command names one prompt"),
             allow(
                     "AdeTurnCards",
                     1,

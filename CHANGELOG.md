@@ -9,6 +9,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- **The ADE shows where the agent compacted its context, and your decisions survive it.** A **Context compacted**
+  divider marks the place in the transcript (Claude Code's `compact_boundary`, and the Editora Agent's own
+  compaction), with the tokens before and the time. Each session keeps a **Decisions** list: your answers to the
+  agent's questions, the plans you approved or sent back, the tools you always allowed or refused, and your own
+  messages you pin from their hover row (**Pin to Decisions**). After a compaction the next prompt carries the list
+  to the agent once, within 2,000 characters, and says so under your prompt; the Plan pane lists it, and **×** takes
+  one out. A session's queued prompts and the prompts **Up** recalls are kept with it too, so closing the ADE no
+  longer loses them: a kept queue comes back paused. The new strings in the ten other languages are machine-made and
+  wait for a native speaker's review.
 - **A History pane in the ADE.** The ninth side pane (`Ctrl+Alt+9`, `⌥⌘9` on a Mac) lists every prompt you sent and
   everything the sessions made: the files the agent changed or created, pictures, plans and links. **This Session**
   follows the session shown; **All Sessions** covers every session, closed and archived ones included, with a filter.

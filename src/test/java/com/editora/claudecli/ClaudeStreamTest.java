@@ -170,6 +170,26 @@ class ClaudeStreamTest {
     }
 
     @Test
+    void aCompactBoundaryIsTheCompactionWithItsTriggerAndTokens() throws IOException {
+        // H9: /compact recorded (CLI 2.1.346, against fakeapi.py): one compact_boundary, between its status lines.
+        List<ClaudeStream.Compacted> compactions = events(m, "compact.jsonl").stream()
+                .filter(ClaudeStream.Compacted.class::isInstance)
+                .map(ClaudeStream.Compacted.class::cast)
+                .toList();
+        assertEquals(List.of(new ClaudeStream.Compacted("manual", 70)), compactions);
+        assertEquals(
+                new ClaudeStream.Compacted("auto", 154_321),
+                ClaudeStream.parse(
+                        m,
+                        "{\"type\":\"system\",\"subtype\":\"compact_boundary\","
+                                + "\"compact_metadata\":{\"trigger\":\"auto\",\"pre_tokens\":154321}}"));
+        assertEquals(
+                new ClaudeStream.Compacted("", 0),
+                ClaudeStream.parse(m, "{\"type\":\"system\",\"subtype\":\"compact_boundary\"}"),
+                "no metadata at all is still a compaction");
+    }
+
+    @Test
     void whatEditoraWritesHasTheShapeTheCliReads() throws IOException {
         JsonNode user = m.readTree(ClaudeStream.userMessage(m, "Hi"));
         assertEquals("user", user.path("type").asText());

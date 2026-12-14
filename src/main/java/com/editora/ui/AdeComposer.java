@@ -916,6 +916,16 @@ final class AdeComposer extends VBox {
         return assist.suggestions();
     }
 
+    /**
+     * Gives Up chat {@code id}'s prompts kept from when it was last open ({@code kept}, oldest first; H9), when the
+     * composer still writes to it: a restart loses none of them.
+     */
+    void recallKept(String id, List<String> kept) {
+        if (id.equals(followed) && !kept.isEmpty()) {
+            assist.recallKept(kept);
+        }
+    }
+
     /** The prompts Up walks, oldest first (tests). */
     List<String> history() {
         return assist.history();

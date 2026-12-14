@@ -582,7 +582,10 @@ While a turn runs, Send queues the prompt (decision 3 of the 2026-12-10 review) 
 - A queue whose agent ended or will not take a prompt (released, failed) is kept and never sent on its own: the echo
   area says so. Send now on such a row goes the way of any prompt to an ended agent (H2): back into the field while
   the agent's session is resumed, for Enter to send.
-- The queue lives for the window's life and is not stored. A chat the window lets go of says what was not sent.
+- The queue is kept with the session (H9): each change is saved to `sessions/<id>.continuity.json` (below) once the
+  file was read. When a window opens the chat again, the kept queue goes in front of anything queued since, **paused**
+  (`AdeChatActions.restore`): a queue never sends itself after a restart. The prompts Up recalls are kept there too
+  (`AgentPromptAssist.recallKept`), at most 100.
 
 ### Context and usage
 
@@ -786,6 +789,31 @@ Each chat this window runs writes what its transcript shows to `sessions/<id>.js
   chat with the find bar open on the words (`AdeTranscript.find`, deferred until a closed chat's log is read).
 - **Not here.** The sidebar filter does not search the logs (it filters titles), and the IDE's agent panel writes no
   log.
+
+## Decisions
+
+A session's Decisions (H9 of docs/ade-harness-wants.md; decision D6) survive the agent's compaction
+(docs/ade-transcript.md, "Compacted"). `AdeDecisions` (app-wide, `SharedConfig.kept`) holds them per chat and hears
+each chat's live transcript events (`AdeTranscriptLog.setOnLive`: not a log's fill, not an agent's replay):
+
+- **Captured.** A question card answered (`AcpQuestions` answers: "question → answer"); a plan request answered or a
+  turn's plan wait answered (approved or sent back, the plan's text or else the reply before it); a permission
+  answered with an `allow_always` option (**Always allowed**, the request's title) or a `reject_*` one (**Refused**).
+  Not an allow-once, not a declined question.
+- **Pinned.** The pin button in a prompt's hover row, or **Pin to Decisions** in its right-click menu
+  (`AdeTranscript.setOnPinPrompt` → `AdeSessions.pin`). Auto-fix's prompts have none. The same text twice is one.
+- **Capped.** A decision is cut at 400 characters; the list keeps its newest within 2,000 characters
+  (`SessionContinuity.MAX_CHARS`), the oldest going first.
+- **Sent once.** A `Compacted` event marks the list pending; the next prompt sent (`AdeChatLifecycle`, as the rewind
+  and run notes are) carries it as a note before the user's words, `<decisions>…</decisions>` in English, and the
+  prompt's context line says "Decisions sent". Then it is not pending until the next compaction. An empty list sends
+  nothing and clears the mark.
+- **Shown.** The Plan pane's Decisions part (`AdeDecisionsView`) lists them with their kind; × removes one.
+- **Kept.** `sessions/<id>.continuity.json` (`SessionCatalog.continuityFile`, `SessionContinuity`), version 1:
+  `decisions`, `notePending`, `queue` (each prompt's text, context flag and attachments) and `recall`. Read and written
+  on the catalog's write chain, off the FX thread, written only when it changed (atomically), deleted when empty and
+  with the chat. A change made before the file was read is applied to what is read.
+- **Not here.** An IDE-run chat (one shown in the IDE window) is not heard, so its answers are not captured there.
 
 ## Jump To… (Ctrl+K)
 

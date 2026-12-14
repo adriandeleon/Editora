@@ -4,6 +4,7 @@ import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.function.Consumer;
 import java.util.function.UnaryOperator;
 
 import com.editora.agent.AcpJson;
@@ -178,6 +179,17 @@ final class AdeTranscriptLog implements TranscriptView {
         }
     }
 
+    /**
+     * Hears what the chat shows as it happens, before the log takes what it keeps of it: not what the log is filled
+     * with ({@link #muted(Runnable)}), not a replay, not what the model held as this view attached (the Decisions, H9).
+     */
+    private @Nullable Consumer<TranscriptEvent> onLive;
+
+    /** Sets what hears what the chat shows as it happens ({@link #onLive}); null for nothing. */
+    void setOnLive(@Nullable Consumer<TranscriptEvent> onLive) {
+        this.onLive = onLive;
+    }
+
     /** Whether what the model is given now is left out of the log. */
     boolean muted() {
         return muted;
@@ -222,6 +234,10 @@ final class AdeTranscriptLog implements TranscriptView {
             }
             case TranscriptEvent.UserPrompt _ -> keepMark();
             default -> {}
+        }
+        Consumer<TranscriptEvent> hears = onLive;
+        if (hears != null && !replaying) {
+            hears.accept(event);
         }
         List<Pending> into = replaying ? replay : live;
         Pending last = into.isEmpty() ? null : into.getLast();

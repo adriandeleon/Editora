@@ -1503,6 +1503,12 @@ public final class ClaudeCodeAgent {
                 follow(c, i.permissionMode());
             }
             case ClaudeStream.ModeChanged mc -> follow(c, mc.permissionMode());
+            case ClaudeStream.Compacted k -> {
+                // The transcript's Compacted divider (H9); kept, so a reopened chat shows it where it was. The meter
+                // shows the emptied context now rather than at the turn's end.
+                send(c, new com.editora.agent.AcpJson.Compacted(k.trigger(), k.preTokens()).toUpdate(m));
+                askContext(c);
+            }
             case ClaudeStream.UserEcho echo -> {
                 if (echo.parentToolUseId() == null) {
                     // Taken in: the CLI keeps the session with it, past a rewind's resume point and a fork's copy.

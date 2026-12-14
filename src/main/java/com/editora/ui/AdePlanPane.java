@@ -57,6 +57,9 @@ final class AdePlanPane implements AdePane, TranscriptView {
     /** The comment field and its Send row: shown only while there is a plan or a task list to comment on (V9). */
     private final VBox commentBox;
 
+    /** The session's Decisions, under the comment field (H9). */
+    private final AdeDecisionsView decisions = new AdeDecisionsView();
+
     /** The session's earlier task lists, folded under the current one (W19). */
     private final AdeTasksPane earlier = new AdeTasksPane();
     /** Whether the chat followed is an unopened chat's preview: the placeholder says to open it. */
@@ -165,7 +168,11 @@ final class AdePlanPane implements AdePane, TranscriptView {
 
         root = UiZoom.spacing(
                 UiZoom.padding(
-                        new VBox(head, waitingBox, placeholder, list, commentBox, earlier.view()), 0, 12, 12, 12),
+                        new VBox(head, waitingBox, placeholder, list, commentBox, decisions.view(), earlier.view()),
+                        0,
+                        12,
+                        12,
+                        12),
                 8);
         root.getStyleClass().add("ade-plan-pane");
         show(List.of());
@@ -176,12 +183,30 @@ final class AdePlanPane implements AdePane, TranscriptView {
         return root;
     }
 
+    /** Shows the session's Decisions from {@code kept} (H9); null shows none. */
+    void setDecisions(@Nullable AdeDecisions kept) {
+        decisions.setDecisions(kept);
+    }
+
+    /** The Decisions shown (tests). */
+    AdeDecisionsView decisions() {
+        return decisions;
+    }
+
+    @Override
+    public void dispose() {
+        followChat(null);
+        decisions.dispose();
+    }
+
     /**
      * An unopened chat's preview has no run to show (M6 Windows smoke W4): it says to open the session, not that none
      * is open while the chat shows (ADE review 2026-12-10, U14), as the Tasks pane does.
      */
     @Override
     public void followChat(@Nullable Context chat) {
+        com.editora.session.SessionRecord record = chat == null ? null : chat.record();
+        decisions.follow(record == null ? null : record.id()); // a preview's too: they are read from its file
         previewing = chat != null && chat.preview();
         follow(previewing || chat == null ? null : chat.transcript());
         if (model == null) {

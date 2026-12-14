@@ -170,6 +170,16 @@
 .ade-transcript .ade-chapter { -fx-padding: 8 0 4 0; }
 .ade-transcript .ade-chapter .separator { -fx-opacity: 0.7; }
 .ade-transcript .ade-chapter-title { -fx-text-fill: -color-fg-muted; -fx-font-weight: bold; -fx-font-size: 12px; }
+/* H9: where the agent compacted its context, a dashed rule with a muted label (docs/ade-transcript.md, "Compacted"). */
+.ade-transcript .ade-compacted { -fx-padding: 8 0 4 0; }
+.ade-transcript .ade-compacted .separator .line { -fx-border-style: segments(4, 4); -fx-opacity: 0.8; }
+.ade-transcript .ade-compacted-title { -fx-text-fill: -color-fg-muted; -fx-font-size: 12px; }
+/* H9: the Plan pane's Decisions, under its comment field. */
+.ade-plan-pane .ade-decisions { -fx-padding: 8 0 0 0; }
+.ade-plan-pane .ade-decisions-head { -fx-font-weight: bold; -fx-text-fill: -color-fg-muted; }
+.ade-plan-pane .ade-decision-kind { -fx-text-fill: -color-fg-muted; -fx-font-size: 12px; }
+.ade-plan-pane .ade-decision-remove { -fx-opacity: 0.7; }
+.ade-plan-pane .ade-decision-remove:hover { -fx-opacity: 1; }
 /* Summary's "N steps" line: a run of tool calls folded; it opens on a click (docs/ade-transcript.md). */
 .ade-transcript .button.ade-steps {
     -fx-text-fill: -color-fg-muted;

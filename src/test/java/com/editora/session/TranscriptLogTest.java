@@ -274,6 +274,7 @@ class TranscriptLogTest {
                 new TranscriptEvent.AutofixResult("pushed abc123", false),
                 new TranscriptEvent.SideStarted("child", "Side", 10),
                 new TranscriptEvent.Chapter("Tests", 10),
+                new TranscriptEvent.Compacted("auto", 120_000, 10),
                 new TranscriptEvent.Proposal("p1", "Side", "brief", true, 10),
                 new TranscriptEvent.MessageMark("m-1"),
                 new TranscriptEvent.PermissionSettled(1, com.editora.agent.AcpQuestions.DECLINE_OPTION),
@@ -285,5 +286,19 @@ class TranscriptLogTest {
         for (TranscriptEvent e : events) {
             assertEquals(TranscriptLog.line(e, UnaryOperator.identity()) != null, TranscriptLog.keeps(e), e.toString());
         }
+    }
+
+    /** H9: where the agent compacted its context is kept and read back, with how and from how many tokens. */
+    @Test
+    void aCompactionIsKeptAndReadBack() {
+        TranscriptEvent.Compacted c = new TranscriptEvent.Compacted("manual", 154_321, 1_700_000_000_000L);
+        String line = TranscriptLog.line(c, UnaryOperator.identity());
+        assertEquals(c, TranscriptLog.parse(java.util.Objects.requireNonNull(line), null));
+        TranscriptEvent.Compacted unknown = new TranscriptEvent.Compacted("", 0, TranscriptEvent.UNKNOWN_TIME);
+        assertEquals(
+                unknown,
+                TranscriptLog.parse(
+                        java.util.Objects.requireNonNull(TranscriptLog.line(unknown, UnaryOperator.identity())), null),
+                "no trigger, size or time: none read back");
     }
 }

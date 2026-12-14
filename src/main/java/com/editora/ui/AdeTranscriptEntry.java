@@ -272,13 +272,19 @@ abstract sealed class AdeTranscriptEntry {
                 com.editora.editor.ControlNames.tip(during, tr("ade.prompt.duringTurn.tip"));
                 turnCard.getChildren().add(during);
             }
-            // Its hover row (docs/agent-message-hover.md): when it was sent, Copy, Edit and Rewind to here.
+            // Its hover row (docs/agent-message-hover.md): when it was sent, Copy, Edit, Pin and Rewind to here.
             List<Button> actions = new ArrayList<>();
             actions.add(ChatMessageBar.action(Icons.copy(), tr("agent.copyMessage"), () -> RowMenus.copy(text)));
             Consumer<String> edit = transcript.onEditPrompt();
             if (edit != null && autofix == null) { // Auto-fix's prompt is not the user's to edit and send again
                 actions.add(
                         ChatMessageBar.action(Icons.edit(), tr("ade.message.copyToComposer"), () -> edit.accept(text)));
+            }
+            Consumer<String> pin = transcript.onPinPrompt();
+            if (pin != null && autofix == null) { // H9: the user's own message, kept for after a compaction (D6)
+                Button pinButton = ChatMessageBar.action(Icons.pin(), tr("ade.message.pin"), () -> pin.accept(text));
+                pinButton.getStyleClass().add("ade-prompt-pin");
+                actions.add(pinButton);
             }
             java.util.function.IntConsumer rewind = transcript.onRewind();
             Button rewindButton = null;
@@ -423,7 +429,10 @@ abstract sealed class AdeTranscriptEntry {
             return text;
         }
 
-        /** The card's context menu: Rewind to here, disabled with the reason when it cannot, and Copy. */
+        /**
+         * The card's context menu: Rewind to here, disabled with the reason when it cannot, Pin to Decisions (H9), and
+         * Copy.
+         */
         @Override
         ContextMenu menu(AdeTranscript transcript) {
             java.util.function.IntConsumer rewind = transcript.onRewind();
@@ -442,7 +451,16 @@ abstract sealed class AdeTranscriptEntry {
             if (rewind != null && !duringTurn) {
                 item.setOnAction(e -> rewind.accept(turn));
             }
-            return new ContextMenu(item, copyRow());
+            Consumer<String> pin = transcript.onPinPrompt();
+            if (pin == null) {
+                return new ContextMenu(item, copyRow());
+            }
+            MenuItem pinRow = new MenuItem(tr("ade.message.pin"), Icons.pin()); // H9: into the session's Decisions
+            RowReasons.because(pinRow, autofix != null ? "ade.decisions.why.autofix" : null);
+            if (autofix == null) {
+                pinRow.setOnAction(e -> pin.accept(text));
+            }
+            return new ContextMenu(item, pinRow, copyRow());
         }
 
         private static void showRewound(VBox entry) {
@@ -1665,6 +1683,67 @@ abstract sealed class AdeTranscriptEntry {
             row.getStyleClass().add("ade-chapter");
             row.setAccessibleRole(javafx.scene.AccessibleRole.TEXT);
             row.setAccessibleText(tr("ade.chapter.accessible", label()));
+            return row;
+        }
+    }
+
+    /**
+     * Where the agent compacted its context (H9 of docs/ade-harness-wants.md; docs/ade-transcript.md, "Compacted"): a
+     * rule with "Context compacted", how many tokens it held before when known, and when. What comes before it is a
+     * summary to the agent now; the session's Decisions go to it once with the next prompt.
+     */
+    static final class Compacted extends AdeTranscriptEntry {
+        final TranscriptEvent.Compacted event;
+
+        Compacted(TranscriptEvent.Compacted event) {
+            this.event = event;
+        }
+
+        @Override
+        int chars() {
+            return 0;
+        }
+
+        @Override
+        String copyText() {
+            return label(event);
+        }
+
+        /** "Context compacted · 154K tokens before · 14:02": the parts not known are left out. */
+        static String label(TranscriptEvent.Compacted c) {
+            StringBuilder out = new StringBuilder(tr(c.manual() ? "ade.compacted.manual" : "ade.compacted.auto"));
+            if (c.preTokens() > 0) {
+                out.append(" · ").append(tr("ade.compacted.tokens", AgentCoordinator.compactCount(c.preTokens())));
+            }
+            if (c.at() > 0) {
+                String when = ChatMessageBar.timeText(
+                        c.at(),
+                        System.currentTimeMillis(),
+                        java.time.ZoneId.systemDefault(),
+                        java.util.Locale.getDefault(java.util.Locale.Category.FORMAT));
+                if (!when.isEmpty()) {
+                    out.append(" · ").append(when);
+                }
+            }
+            return out.toString();
+        }
+
+        @Override
+        Node build(AdeTranscript transcript) {
+            javafx.scene.control.Separator before = new javafx.scene.control.Separator();
+            javafx.scene.control.Separator after = new javafx.scene.control.Separator();
+            HBox.setHgrow(after, javafx.scene.layout.Priority.ALWAYS);
+            UiZoom.prefWidth(before, 16);
+            before.setMinWidth(javafx.scene.layout.Region.USE_PREF_SIZE);
+            Label name = new Label(label(event));
+            name.getStyleClass().add("ade-compacted-title");
+            name.setMinWidth(javafx.scene.layout.Region.USE_PREF_SIZE);
+            com.editora.editor.ControlNames.tip(name, tr("ade.compacted.tip"));
+            HBox row = UiZoom.spacing(new HBox(before, name, after), 8);
+            row.setAlignment(Pos.CENTER_LEFT);
+            row.getStyleClass().add("ade-compacted");
+            row.setAccessibleRole(javafx.scene.AccessibleRole.TEXT);
+            row.setAccessibleText(label(event));
             return row;
         }
     }

@@ -823,6 +823,25 @@ It lists them, numbered, oldest first; a row scrolls its divider to the top, and
 end. The button follows the transcript it is given (`follow`): the focused side's header follows the live chat's
 transcript, and a closed session's line over its transcript has its own button. The find bar is not affected.
 
+## Compacted
+
+When the agent compacts its context (H9 of docs/ade-harness-wants.md), the transcript gets a `TranscriptEvent.Compacted`
+(trigger `auto` or `manual`, the tokens before, the time), drawn as a dashed divider (`AdeTranscriptEntry.Compacted`,
+`.ade-compacted`): "Context compacted" (or "… with /compact"), the tokens before and the time, with a tooltip that
+says the Decisions go with the next prompt. The update is Editora's `_editora_compacted` session update
+(`AcpJson.COMPACTED_UPDATE`, `{"trigger", "preTokens"}`):
+
+- **Claude Code.** The CLI's `system` message with subtype `compact_boundary` (`compact_metadata.trigger`,
+  `pre_tokens`) is `ClaudeStream.Compacted`; `ClaudeCodeAgent` sends the update and asks the context usage again at
+  once. Recorded with CLI 2.1.346 against `scripts/claude-cli-fixtures/fakeapi.py` (`compact.jsonl`: a turn, then
+  `/compact`). `ClaudeTranscript` keeps the update, so a resumed chat shows the divider.
+- **The Editora Agent.** `harness/Compaction` summing up old turns (automatic, or `/compact`) sends it before the
+  context's count is reset.
+- **The IDE panel** shows it as a line. The transcript log writes `"type":"compacted"`; Markdown export writes a
+  line.
+
+What happens next is the session's Decisions: docs/ade-sessions.md, "Decisions".
+
 ## How much shows
 
 Three views (`SessionExtras.NORMAL`, `EVERY_STEP`, `SUMMARY`), chosen per session and kept in its record

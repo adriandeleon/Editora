@@ -165,6 +165,12 @@ class EditoraAgentChatsTest {
                         Compaction.SUMMARY_REQUEST,
                         asked.get(asked.size() - 1).path("content").asText());
                 assertTrue(host.text(AcpJson.UpdateKind.AGENT_MESSAGE).contains("(1)"), "the panel is told");
+                List<AcpJson.Update> marks = host.updates.stream()
+                        .filter(u -> u.kind() == AcpJson.UpdateKind.COMPACTED)
+                        .toList();
+                assertEquals(1, marks.size(), "the transcript's Compacted divider (H9)");
+                assertEquals(
+                        "manual", AcpJson.Compacted.of(marks.getFirst().text()).trigger());
 
                 client.prompt(sid, "q4").get(30, TimeUnit.SECONDS);
                 List<JsonNode> next = messages(server.requests.get(4));

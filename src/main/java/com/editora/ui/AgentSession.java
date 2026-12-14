@@ -1610,6 +1610,14 @@ final class AgentSession implements AcpClient.Host {
                 }
             }
             case MESSAGE_MARK -> transcript.add(new TranscriptEvent.MessageMark(update.text()));
+            case COMPACTED -> {
+                // The divider (H9); a reopened chat's replay shows it where it was, with no time.
+                AcpJson.Compacted c = AcpJson.Compacted.of(update.text());
+                transcript.add(new TranscriptEvent.Compacted(
+                        c.trigger(),
+                        c.preTokens(),
+                        replaying ? TranscriptEvent.UNKNOWN_TIME : System.currentTimeMillis()));
+            }
             case PLAN -> transcript.add(new TranscriptEvent.Plan(update.planEntries()));
             case MODE_CHANGED -> {
                 currentModeId = update.text();
@@ -1653,7 +1661,8 @@ final class AgentSession implements AcpClient.Host {
      */
     private static boolean replays(AcpJson.Update update) {
         return switch (update.kind()) {
-            case AGENT_MESSAGE, AGENT_THOUGHT, TOOL_CALL, TOOL_CALL_UPDATE, PLAN, SUBAGENT, MESSAGE_MARK -> true;
+            case AGENT_MESSAGE, AGENT_THOUGHT, TOOL_CALL, TOOL_CALL_UPDATE, PLAN, SUBAGENT, MESSAGE_MARK, COMPACTED ->
+                true;
             case USER_MESSAGE -> !update.text().isBlank();
             case MODE_CHANGED, OTHER -> false;
         };
