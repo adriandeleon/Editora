@@ -603,6 +603,50 @@ class AdeAutofixScenarioFxTest {
         Await.until(() -> recordOf(sessions, id).autofixOn(), "the row menu turned it on again");
     }
 
+    /**
+     * The row menu's Auto-fix tick is the switch as it is now, which its click flips, not the record the list last
+     * heard: that comes back only after the catalog's write, off the FX thread (the flake of 2026-12-14, where Turn
+     * Off Auto-fix for Every Session left the tick on). Each check runs in the FX runnable that flipped the switch, so
+     * the list cannot have heard the change yet.
+     */
+    @Test
+    void theRowMenuTicksTheSwitchAsItIsNotAsTheListLastHeardIt() throws Exception {
+        host.status = FakePrHost.open(12, FakePrHost.check("build", "pass"));
+        host.watchAnswer = passing("h1");
+        AdeSessions sessions = openAde();
+        String id = startChat(sessions, "fix the parser");
+        awaitIdle(sessions, id);
+        autofixOn(sessions, id);
+        awaitFirstRead(sessions, id);
+        Await.until(
+                () -> onFx(() ->
+                        sessions.list().select(id) && sessions.list().selected().autofixOn()),
+                "the list heard the switch on");
+
+        FxTestSupport.runOnFx(() -> {
+            fx.ade().registry().run(AdeSessions.AUTOFIX_TURN_OFF_ALL);
+            assertTrue(sessions.list().selected().autofixOn(), "the list has not heard it go off yet");
+            assertFalse(rowAutofix(sessions).isSelected(), "turned off: the row menu does not tick it");
+        });
+
+        Await.until(() -> onFx(() -> !sessions.list().selected().autofixOn()), "the list heard the switch off");
+        FxTestSupport.runOnFx(() -> {
+            SessionRecord r = sessions.list().selected();
+            sessions.autofix().turnOn(r, project, Forge.GITHUB, "https://github.com/o/r/pull/12", 12);
+            assertFalse(sessions.list().selected().autofixOn(), "the list has not heard it come on yet");
+            assertTrue(rowAutofix(sessions).isSelected(), "turned on: the row menu ticks it");
+        });
+    }
+
+    /** The selected row's menu's Auto-fix item, as a right-click makes it. FX thread. */
+    private static javafx.scene.control.CheckMenuItem rowAutofix(AdeSessions sessions) {
+        return sessions.list().menuRowsForTest().stream()
+                .filter(i -> i instanceof javafx.scene.control.CheckMenuItem)
+                .map(i -> (javafx.scene.control.CheckMenuItem) i)
+                .findFirst()
+                .orElseThrow();
+    }
+
     /** How many times the echo area said {@code text}. */
     private long said(String text) {
         try {

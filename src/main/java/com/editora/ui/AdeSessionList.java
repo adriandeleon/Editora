@@ -147,6 +147,15 @@ final class AdeSessionList extends VBox {
          * row was selected, so the chat is shown and its PR pane's switch is the one flipped, with its reasons.
          */
         default void toggleAutofix(SessionRecord record) {}
+
+        /**
+         * Whether {@code record}'s Auto-fix switch is on now: the row menu's tick, which {@link #toggleAutofix} flips.
+         * The window answers from the switch itself; the record as listed trails it by the catalog's write, so a
+         * switch just turned off could still read as on.
+         */
+        default boolean autofixOn(SessionRecord record) {
+            return record.autofixOn();
+        }
     }
 
     /** What a heading heads (docs/ade-projects.md, section 1). */
@@ -2718,7 +2727,7 @@ final class AdeSessionList extends VBox {
         menu.getItems().addAll(rename, pin, unread);
         if (r.prNumber() > 0 && !r.archived()) {
             CheckMenuItem fix = MenuChords.tag(new CheckMenuItem(tr("ade.autofix.switch")), AdeSessions.AUTOFIX_TOGGLE);
-            fix.setSelected(r.autofixOn());
+            fix.setSelected(actions.autofixOn(r));
             fix.setOnAction(e -> actions.toggleAutofix(r));
             menu.getItems().add(fix);
         }

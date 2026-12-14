@@ -1630,6 +1630,11 @@ final class AdeSessions implements AdeWindow.Content, AdeChatOwner.Events {
             }
 
             @Override
+            public boolean autofixOn(SessionRecord record) {
+                return pr.autofix.on(record.id());
+            }
+
+            @Override
             public void newSession() {
                 AdeSessions.this.newSession();
             }

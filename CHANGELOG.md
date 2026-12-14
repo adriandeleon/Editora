@@ -497,6 +497,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   ([docs/ade-lsp-memory-2026-12.md](docs/ade-lsp-memory-2026-12.md#g1-for-jdtls-measured-2026-12-09)).
 ### Fixed
 
+- **The ADE row menu's Auto-fix tick follows the switch at once.** Right after **Turn Off Auto-fix for Every
+  Session**, or after turning a switch on or off in the PR pane, the session row's menu could still show the old tick
+  for a moment, so a click did the opposite of what the tick promised. The tick now reads the switch itself, as the PR
+  pane does, instead of the record the sidebar last heard.
 - **The ADE's Tools popover had no background.** The session's Tools (MCP servers) popover drew its text on nothing,
   hard to read over the transcript and unreadable in a dark theme; it now has the paper, a hairline ring and a shadow,
   as the new context popover does.
