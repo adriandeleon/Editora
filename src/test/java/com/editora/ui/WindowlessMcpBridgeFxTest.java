@@ -167,6 +167,151 @@ class WindowlessMcpBridgeFxTest {
         assertThrows(IllegalStateException.class, () -> bridge.springMappings(null));
     }
 
+    // --- the folder's debugger (docs/ade-debugger.md, phase 1) ---------------------------------------
+
+    /** The changes the debug bridge told the windows about, and what listens to them. */
+    private final List<MarkMerge.Change> broadcasts = new CopyOnWriteArrayList<>();
+
+    private final List<java.util.function.Consumer<MarkMerge.Change>> markListeners = new CopyOnWriteArrayList<>();
+
+    /** A bridge whose folder has a debugger, over the real breakpoint store. */
+    private WindowlessMcpBridge debugBridge(ProjectServices[] set) {
+        WindowlessDebugSetup debuggers = new WindowlessDebugSetup(
+                shared,
+                () -> {
+                    throw new IllegalStateException("no session starts here");
+                },
+                change -> {
+                    broadcasts.add(change);
+                    markListeners.forEach(l -> l.accept(change));
+                },
+                l -> {
+                    markListeners.add(l);
+                    return () -> markListeners.remove(l);
+                });
+        set[0] = new ProjectServices(root, GitService::new, null, null, null, debuggers);
+        return new WindowlessMcpBridge(set[0], shared, shared::getSettings);
+    }
+
+    @Test
+    void readingTheDebugStateBuildsNoDebuggerAndControlsRefuseWithNoSession() {
+        ProjectServices[] set = new ProjectServices[1];
+        WindowlessMcpBridge debug = debugBridge(set);
+        try {
+            assertEquals("INACTIVE", debug.debugState().state());
+            assertEquals(0L, debug.debugStarts());
+            assertEquals(0L, debug.debugStops());
+            assertNull(set[0].debuggerIfBuilt(), "reading the state builds nothing (§3a)");
+            assertEquals("No debug session is running.", debug.debugControl("over"));
+            IllegalStateException e = assertThrows(IllegalStateException.class, () -> debug.evaluate("1 + 1"));
+            assertEquals("No debug session is running.", e.getMessage());
+        } finally {
+            debug.close();
+        }
+    }
+
+    @Test
+    void breakpointsAreWrittenToTheStoreAndEveryWindowIsTold() throws Exception {
+        ProjectServices[] set = new ProjectServices[1];
+        WindowlessMcpBridge debug = debugBridge(set);
+        try {
+            Path f = file("src/shelf.py", "a = 1\nb = 2\nc = 3\n");
+            assertNull(debug.setBreakpoint(f.toString(), 2));
+            assertNull(debug.setBreakpoint(f.toString(), 2), "set again: still one, not toggled off");
+            String key = DebugCoordinator.key(f);
+            List<com.editora.config.Breakpoint> stored = FxTestSupport.callOnFx(
+                    () -> List.copyOf(shared.breakpointsBucket("").get(key)));
+            assertEquals(1, stored.size());
+            assertEquals(1, stored.get(0).line(), "the store keeps 0-based lines");
+            assertEquals("b = 2", stored.get(0).lineText(), "with the line's text, to re-anchor it later");
+            assertEquals(1, broadcasts.size(), "the windows are told once, for the one write");
+            MarkMerge.Change told = broadcasts.get(0);
+            assertEquals(MarkMerge.Kind.BREAKPOINTS, told.kind());
+            assertEquals(key, told.fileKey());
+            assertTrue(
+                    FxTestSupport.callOnFx(() -> told.bucket() == shared.breakpointsBucket("")),
+                    "the live bucket a window on the file compares with, so it shows the breakpoint");
+
+            assertTrue(debug.hasBreakpoint(f.toString(), 2));
+            assertFalse(debug.hasBreakpoint(f.toString(), 3));
+            assertEquals(List.of(new McpBridge.BreakpointInfo(f.toString(), 2, true, "")), debug.breakpoints(null));
+            assertEquals(List.of(), debug.breakpoints(file("other.py", "x\n")));
+
+            debug.removeBreakpoint(f.toString(), 2);
+            assertEquals(List.of(), debug.breakpoints(null));
+            assertEquals(2, broadcasts.size());
+
+            assertTrue(debug.setBreakpoint(f.toString(), 99).contains("outside"));
+            Path outside = Files.writeString(tmp.resolve("outside.py"), "x\n");
+            assertTrue(debug.setBreakpoint(outside.toString(), 1).startsWith("Refused"));
+        } finally {
+            debug.close();
+        }
+    }
+
+    @Test
+    void aChangeMadeInAWindowReachesWhatWatchesTheFoldersBreakpoints() throws Exception {
+        Path f = file("src/shelf.py", "a = 1\nb = 2\n");
+        StoreBreakpoints store = new StoreBreakpoints(root, shared, broadcasts::add, l -> {
+            markListeners.add(l);
+            return () -> markListeners.remove(l);
+        });
+        List<Path> heard = new CopyOnWriteArrayList<>();
+        Runnable stop = store.watch(p -> heard.add(p == null ? Path.of("-") : p));
+        assertEquals(1, markListeners.size(), "it listens to the windows only while watched");
+        String key = DebugCoordinator.key(f);
+        FxTestSupport.runOnFx(() -> {
+            var bucket = shared.breakpointsBucket("");
+            bucket.put(
+                    key,
+                    List.of(new com.editora.config.Breakpoint(0, "", "", true, "a = 1", "", false, List.of(), false)));
+            markListeners.forEach(l -> l.accept(new MarkMerge.Change(MarkMerge.Kind.BREAKPOINTS, bucket, key)));
+            markListeners.forEach(l -> l.accept(new MarkMerge.Change(MarkMerge.Kind.BOOKMARKS, bucket, key)));
+            markListeners.forEach(l ->
+                    l.accept(new MarkMerge.Change(MarkMerge.Kind.BREAKPOINTS, shared.breakpointsBucket("other"), key)));
+        });
+        assertEquals(List.of(f), heard, "only this bucket's breakpoints, not bookmarks or another project's");
+        var sent = store.of(f);
+        assertEquals(
+                List.of(0),
+                sent.breakpoints().stream()
+                        .map(com.editora.dap.DapModels.LineBreakpoint::line)
+                        .toList());
+        stop.run();
+        assertTrue(markListeners.isEmpty());
+    }
+
+    @Test
+    void aFolderUsesTheBucketOfTheProjectThatHoldsIt() {
+        var outer = new com.editora.config.Project("outer", "Outer", tmp.toString());
+        var inner = new com.editora.config.Project("inner", "Inner", root.toString());
+        Path worktree = root.resolve(".claude/worktrees/feature");
+        assertEquals("inner", StoreBreakpoints.bucketKey(root, List.of(outer, inner)));
+        assertEquals("inner", StoreBreakpoints.bucketKey(worktree, List.of(outer, inner)), "decision 4: a worktree");
+        assertEquals("outer", StoreBreakpoints.bucketKey(root, List.of(outer)));
+        assertEquals("", StoreBreakpoints.bucketKey(root, List.of()), "no project: the no-project bucket");
+    }
+
+    @Test
+    void aTestIsDebuggedOnlyInTheLanguagesOfVersionOne() throws Exception {
+        ProjectServices[] set = new ProjectServices[1];
+        WindowlessMcpBridge debug = debugBridge(set);
+        try {
+            Path notes = file("notes.txt", "x\n");
+            assertEquals(WindowlessDebugLaunches.NOT_A_TEST_LANGUAGE, debug.startDebugTest(notes, 1, false));
+            Path outside = Files.writeString(tmp.resolve("test_out.py"), "def test_x():\n    pass\n");
+            assertTrue(debug.startDebugTest(outside, 1, false).startsWith("Refused"));
+            assertTrue(
+                    debug.startDebugTest(root.resolve("gone_test.py"), 1, false).startsWith("No such file"));
+            FxTestSupport.runOnFx(() -> shared.getSettings().setDebugSupport(false));
+            Path test = file("test_shelf.py", "def test_total():\n    assert 1\n");
+            assertEquals("Debugging is off in Settings (Debugging).", debug.startDebugTest(test, 1, false));
+            assertNull(set[0].debuggerIfBuilt(), "a refused start builds no debugger");
+        } finally {
+            debug.close();
+        }
+    }
+
     @Test
     void searchTodosAndGitAnswerForTheFolder() throws Exception {
         file("src/a.txt", "needle here\n// TODO: tidy\n");

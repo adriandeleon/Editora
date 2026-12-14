@@ -600,6 +600,21 @@ final class McpWindowRouter implements McpBridge {
     }
 
     @Override
+    public @Nullable String startDebugTest(Path file, int line, boolean wholeClass) {
+        return windows.home().startDebugTest(file, line, wholeClass);
+    }
+
+    @Override
+    public @Nullable String debugControl(String action) {
+        return windows.home().debugControl(action);
+    }
+
+    @Override
+    public List<BreakpointInfo> breakpoints(@Nullable Path file) {
+        return windows.home().breakpoints(file);
+    }
+
+    @Override
     public @Nullable String showOnMap(String title, List<MapStop> stops) {
         return windows.home().showOnMap(title, stops);
     }

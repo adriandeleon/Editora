@@ -463,6 +463,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   theme's colours ([docs/ade-transcript.md](docs/ade-transcript.md#syntax-colours)).
 ### Changed
 
+- **A debugger for a folder with no IDE window (ADE, groundwork).** The first phase of debugging from the ADE
+  (`docs/ade-debugger.md`): each project folder's services can now run their own debug
+  sessions, with no window, for a test at a line of a file in Java (Maven, Gradle), Python (pytest, unittest) or Node
+  (`node --test`). Breakpoints come from the same store as the IDE's: one set from an ADE chat shows in the gutter of
+  an IDE window on the file, and one set in the IDE reaches a running ADE session at once. A folder runs at most four
+  sessions and the app eight, and a start past either is refused rather than ending another. Nothing shows yet: the
+  agent's debug tools and the Debug pane come in the next phases.
 - **Icons in the ADE's menus.** Every row of a chat's, a heading's and a proposed session's right-click menu in the
   sidebar now has an icon, as do the pane stripe's Show and Hide, a prompt's Rewind to here, the Running list's Open
   in browser and Show log, the Files pane's Refresh, a check's Ignore and the diff's Comment and Send comments. A row

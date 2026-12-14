@@ -22,6 +22,7 @@ import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CompletionException;
+import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.Executor;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicReference;
@@ -263,13 +264,17 @@ public class WindowManager {
         this.settingsSync = new SettingsSync(shared, this);
         HeadlessLspSetup headlessLsp = new HeadlessLspSetup(shared);
         WindowlessWriters writers = new WindowlessWriters(shared, this);
+        // A folder's debugger leases its own set while a session lives: the registry is read when one starts.
+        WindowlessDebugSetup debuggers = new WindowlessDebugSetup(
+                shared, this::projectServices, change -> broadcastMarksChanged(null, change), this::listenMarks);
         this.projectServices = new ProjectServicesRegistry(
                 root -> new ProjectServices(
                         root,
                         GitService::new,
                         headlessLsp,
                         writers,
-                        folder -> new TestRunTracker(folder, TestRunTracker.buildService(), shared::getSettings)),
+                        folder -> new TestRunTracker(folder, TestRunTracker.buildService(), shared::getSettings),
+                        debuggers),
                 ProjectServicesRegistry.defaultScheduler());
     }
 
@@ -3118,16 +3123,28 @@ public class WindowManager {
     }
 
     /**
-     * {@code origin} rewrote a file's notes, bookmarks or breakpoints. Each window holds its own buffer for a
+     * {@code origin} (null: an ADE chat's folder debugger) rewrote a file's notes, bookmarks or breakpoints. Each window holds its own buffer for a
      * file and each buffer its own copy of those marks, so every other window re-reads the store: a buffer
      * left with a stale copy showed marks that were gone and wrote them back over the other window's.
      */
-    void broadcastMarksChanged(MainController origin, MarkMerge.Change change) {
+    void broadcastMarksChanged(@Nullable MainController origin, MarkMerge.Change change) {
         for (Holder h : new ArrayList<>(windows)) {
             if (h.controller != origin) {
                 h.controller.marksChangedElsewhere(change);
             }
         }
+        for (Consumer<MarkMerge.Change> listener : markListeners) {
+            listener.accept(change); // a folder debugger with a live session (docs/ade-debugger.md §2c)
+        }
+    }
+
+    /** What hears {@link #broadcastMarksChanged} besides the windows: live folder debuggers. */
+    private final List<Consumer<MarkMerge.Change>> markListeners = new CopyOnWriteArrayList<>();
+
+    /** Has {@code listener} hear every change of notes, bookmarks or breakpoints (FX thread); the handle stops it. */
+    Runnable listenMarks(Consumer<MarkMerge.Change> listener) {
+        markListeners.add(listener);
+        return () -> markListeners.remove(listener);
     }
 
     /** Re-registers the synthetic {@code externalTool.run.*} commands in every window after the set changed. */
