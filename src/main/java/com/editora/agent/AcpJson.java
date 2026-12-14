@@ -912,6 +912,49 @@ public final class AcpJson {
         return new SessionInfo(sessionId, models, currentModelId, modes, currentModeId, efforts, currentEffortId);
     }
 
+    /**
+     * The session's state ({@code state}: what {@code session/new} or a reopen answered, as kept) after a config answer
+     * ({@code answer}: a {@code session/set_config_option} result or a {@code config_option_update}): its
+     * {@code configOptions} replaced by the answer's, as each answer carries the whole list, and the rest kept (the
+     * {@code models} and {@code modes} catalogs an agent may offer beside its options). An answer with no list leaves
+     * the state as it was. Pure: {@code state} is not changed.
+     */
+    public static ObjectNode withConfigAnswer(@Nullable JsonNode state, JsonNode answer) {
+        ObjectNode out = state instanceof ObjectNode o ? o.deepCopy() : new ObjectMapper().createObjectNode();
+        JsonNode options = answer.get("configOptions");
+        if (options != null && options.isArray()) {
+            out.set("configOptions", options.deepCopy());
+        }
+        return out;
+    }
+
+    /**
+     * The session's state with {@code value} in force for {@code category} ({@code "mode"} or {@code "model"}): the
+     * agent took it by its v1 request ({@code session/set_mode}, {@code session/set_model}) or said so
+     * ({@code current_mode_update}). Its catalog's current id moves, and so does the current value of a config option
+     * of that category, so a later config answer does not put back the old one. Pure.
+     */
+    public static ObjectNode withCurrent(@Nullable JsonNode state, String category, String value) {
+        ObjectNode out = state instanceof ObjectNode o ? o.deepCopy() : new ObjectMapper().createObjectNode();
+        String catalog = "mode".equals(category) ? "modes" : "models";
+        String current = "mode".equals(category) ? "currentModeId" : "currentModelId";
+        if (out.get(catalog) instanceof ObjectNode c) {
+            c.put(current, value);
+        }
+        JsonNode options = out.get("configOptions");
+        if (options != null && options.isArray()) {
+            for (JsonNode option : options) {
+                if (option instanceof ObjectNode o
+                        && "select".equals(textOf(o, "type"))
+                        && category.equals(textOf(o, "category"))) {
+                    o.put("currentValue", value);
+                    break;
+                }
+            }
+        }
+        return out;
+    }
+
     /** First supported selector in an ACP semantic category (ids need not equal the category). */
     public static @Nullable JsonNode configOption(@Nullable JsonNode result, String category) {
 
