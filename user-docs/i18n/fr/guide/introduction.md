@@ -1,7 +1,7 @@
 ---
 title: Introduction
 description: "Ce qu’est Editora et comment la documentation est organisée."
-source: 52736c6218ef
+source: 58cd23009fde
 ---
 
 **Editora** est un éditeur de texte pour programmeurs, rapide, piloté au clavier et
@@ -149,6 +149,8 @@ Personnalisation :
 Intégrations :
 
 - **[Assistance IA](/docs/ai)** : actions d’IA et agent de codage intégré.
+- **[ADE](/docs/ade)** (alpha) : une fenêtre pour faire tourner des sessions d’agent
+  côte à côte, chacune dans son propre worktree.
 - **[Serveur MCP](/docs/mcp)** : laissez un agent LLM observer et piloter
   l’éditeur.
 - **[Extensions](/docs/plugins)** : installez et écrivez des extensions.
