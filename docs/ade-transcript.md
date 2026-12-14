@@ -443,6 +443,10 @@ update replaces the whole plan with that id.
   says "Plan taken back by the agent" and the text stays to be read.
 - **The Plan pane** shows the latest Markdown plan over the tasks while no plan waits for approval or was approved. It
   keeps it across prompts until the agent rewrites it, takes it back or the chat is cleared.
+- **Approving it.** After a plan, Codex asks "Implement this plan?" with a `switch_mode` permission request, the
+  plan approval of "Plan actions". The request carries the plan only in `rawInput.plan`, with no content, so
+  `AcpJson.toolCall` takes that as the call's text. That is the text the approval card and the Plan pane show, as
+  they show Claude Code's plan, rather than just the request's title.
 - **Log and History.** The log writes one `planText` line per plan per hand-over, not one per snapshot
   (`AdeTranscriptLog`), and a `planRemoved` line. The History pane lists each plan once, as last written.
 - **Tests.** `AcpPlanUpdateTest`, `TranscriptPlanTextTest`, `AgentPlanTextFxTest` (FakeAcpAgent `#planwrite` and
