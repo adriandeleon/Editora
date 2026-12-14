@@ -1,7 +1,7 @@
 ---
 title: AI 辅助
 description: "一次性 AI 操作和内嵌的编码智能体，可使用 Anthropic API、本地 OpenAI 兼容模型、Editora 智能体的提供方、Codex 或 Claude Code CLI。默认关闭。"
-source: 6fe1316984e2
+source: 6c0c1a4e9e92
 ---
 
 Editora 带有可选的 AI 功能，**默认关闭**，由你自己配置。它分为两部分：快速的一次性操作，以及一个完整的内嵌智能体。要并排运行多个智能体对话，并让每个对话都在自己的工作树中，还有 [ADE](/docs/ade)：一个围绕智能体会话构建的窗口（alpha）。
@@ -84,14 +84,14 @@ Editora 带有可选的 AI 功能，**默认关闭**，由你自己配置。它�
 
 **AI 智能体**是与内嵌编码智能体的对话，通过
 [Agent Client Protocol](https://agentclientprotocol.com)（ACP）进行。默认是
-Claude Code 的 `claude-code-acp` 适配器，但任何 ACP 智能体都可以使用（设置 → AI 智能体）。智能体是**由用户安装的外部工具，从不捆绑**。每个客户端都有一张卡片，显示其命令和一行说明它是否存在，例如 *claude-code-acp：已找到（/usr/local/bin/claude-code-acp）*
+Claude Code 的 `claude-agent-acp` 适配器，但任何 ACP 智能体都可以使用（设置 → AI 智能体）。智能体是**由用户安装的外部工具，从不捆绑**。每个客户端都有一张卡片，显示其命令和一行说明它是否存在，例如 *claude-agent-acp：已找到（/usr/local/bin/claude-agent-acp）*
 或 *gemini：未找到*；正在使用的客户端的卡片会标为**使用中**。
 
 在**当前智能体客户端**列表中选择一个客户端。其中八个是外部工具，各有自己的卡片，卡片中的命令字段会替换默认命令；第九个，[Editora 智能体](#editora-agent)，是内置的。
 
 | 客户端 | 默认命令 |
 | --- | --- |
-| Claude Code | `claude-code-acp` |
+| Claude Code | `claude-agent-acp`（ACP 适配器：`npm install -g @agentclientprotocol/claude-agent-acp`） |
 | Claude Code CLI（你的 Claude 套餐） | `claude`，即官方程序本身：参见 [Claude Code CLI](#claude-code-cli) |
 | Gemini CLI | `gemini --acp` |
 | GitHub Copilot CLI | `copilot --acp` |
@@ -100,6 +100,8 @@ Claude Code 的 `claude-code-acp` 适配器，但任何 ACP 智能体都可以�
 | OpenCode | `opencode acp` |
 | LM Studio / Bionic (OpenCode) | `opencode acp`，指向在 AI 操作页面上为 LM Studio / Bionic 设置的模型和本地 API 端点 |
 | Editora 智能体 | 无：它在 Editora 内部运行 |
+
+Claude Code 的适配器已改名：旧命令 `claude-code-acp` 不再获得更新。在仅安装了它时它仍可运行，Doctor 和状态栏会给出新软件包的名称。
 
 - 当 [MCP 服务器](/docs/mcp)开启时，每个新会话还会获得
   **Editora 自己的工具**：你打开的文件、可以撤销或批准的编辑、诊断、搜索、定义和引用、审查评论、测试结果以及调试状态。智能体会为此启动 Editora 的 `editora mcp`，并像对待其他工具一样，在每个操作之前询问你。**设置 → AI
@@ -128,7 +130,7 @@ Claude Code 的 `claude-code-acp` 适配器，但任何 ACP 智能体都可以�
 - 提示词上方的标签显示随它一起发送的内容。第一个标签指出编辑器作为上下文发送的文件和行（或所选的行）；它的 × 只会让下一条提示词不带上下文。
   **@ 添加上下文**，或输入 `@`，会打开一个列表来附加更多内容：选区、活动文件或所有打开文件中的问题、相对于 `HEAD` 的 Git 更改，以及来自[项目索引](/docs/code-navigation#go-to-symbol-in-project)的项目文件和符号。Up 和 Down 在列表中移动，
   Enter 或 Tab 附加，Esc 关闭列表。文件或符号作为智能体会去读取的链接发送；选区、问题和 Git 更改作为文本发送。
-- **📎 附加文件**会把磁盘上任意位置的文件添加到提示词中；你也可以把文件拖到面板上，或把它们（或截图）粘贴到提示词中。每个文件都显示为一个标签。文本文件以其文本随提示词发送（最多 256 KB）；图片（PNG、JPEG、GIF、WebP，最多 5 MB）会作为图片发送给能读取图片的智能体，例如 Claude Code。过大、不是文本，或者是发给不能读取图片的智能体的图片（
+- **📎 附加文件**会把磁盘上任意位置的文件添加到提示词中；你也可以把文件拖到面板上，或把它们（或截图）粘贴到提示词中。图片以缩略图显示在提示词上方（单击可查看完整图片，× 可将其移除）；其他文件都显示为一个标签。文本文件以其文本随提示词发送（最多 256 KB）；图片（PNG、JPEG、GIF、WebP，最多 5 MB）会作为图片发送给能读取图片的智能体，例如 Claude Code。过大、不是文本，或者是发给不能读取图片的智能体的图片（
   Editora 智能体的 DeepSeek 模型不能读取图片），都不会发送，对话记录会说明这一点。粘贴的截图会保存到一个私有临时文件中，在 Editora 退出时删除。
 - 在提示词开头输入 `/` 会列出命令：`/new`、`/model`、
   `/mode`、`/agent`、`/history`、`/review`、`/undo`、`/copy`，以及智能体提供的命令（智能体自己的命令会替你输入好，由你发送）。

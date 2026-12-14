@@ -111,6 +111,8 @@ public final class ChatHistory {
                 }
             }
             case TranscriptLog.Note n when n.kind().equals("plan") -> plan(n);
+            // A plan the agent wrote: one artifact per plan, its latest text (a rewrite replaces it in place).
+            case TranscriptEvent.PlanText t -> plan("plan:written:" + t.planId(), t.markdown());
             default -> {
                 // replies' thoughts, lines, chapters, notes of other kinds: not prompts, not artifacts
             }
@@ -222,13 +224,37 @@ public final class ChatHistory {
     }
 
     private void plan(TranscriptLog.Note note) {
-        String text = note.text().strip();
+        plan("plan:" + artifacts.size(), note.text()); // empty: a turn that ended in plan mode, the reply above
+    }
+
+    /** The plan {@code text} as artifact {@code key}; one that was kept already keeps its place and turn. */
+    private void plan(String key, String plan) {
+        String text = plan.strip();
         if (text.isEmpty()) {
-            return; // a turn that ended in plan mode: its plan is the reply above
+            return;
+        }
+        Artifact was = artifacts.get(key);
+        if (was != null) {
+            artifacts.put(
+                    key,
+                    new Artifact(
+                            Kind.PLAN,
+                            firstLine(text),
+                            text,
+                            null,
+                            null,
+                            was.prompt(),
+                            was.turn(),
+                            was.at(),
+                            false,
+                            0,
+                            0,
+                            1));
+            return;
         }
         Prompt p = lastPrompt();
         artifacts.put(
-                "plan:" + artifacts.size(),
+                key,
                 new Artifact(
                         Kind.PLAN,
                         firstLine(text),

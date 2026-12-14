@@ -1,7 +1,7 @@
 ---
 title: Assistance IA
 description: "Des actions IA ponctuelles et un agent de code intégré, avec l’API Anthropic, un modèle local compatible OpenAI, le fournisseur de l’Agent Editora, Codex ou le Claude Code CLI. Désactivé par défaut."
-source: 6fe1316984e2
+source: 6c0c1a4e9e92
 ---
 
 Editora propose une IA facultative, **désactivée par défaut** et que vous configurez à votre guise. Elle
@@ -144,10 +144,10 @@ rapide (par défaut `claude-haiku-4-5`), distinct du modèle des actions (par d�
 
 L’**Agent IA** est une discussion avec un agent de code intégré via
 l’[Agent Client Protocol](https://agentclientprotocol.com) (ACP). Par défaut, c’est
-l’adaptateur `claude-code-acp` de Claude Code, mais tout agent ACP fonctionne
+l’adaptateur `claude-agent-acp` de Claude Code, mais tout agent ACP fonctionne
 (Paramètres → Agent IA). L’agent est un **outil externe installé par l’utilisateur, jamais
 fourni avec Editora**. Chaque client a une carte avec sa commande et une ligne qui indique s’il
-est présent, par exemple *claude-code-acp: found (/usr/local/bin/claude-code-acp)*
+est présent, par exemple *claude-agent-acp: found (/usr/local/bin/claude-agent-acp)*
 ou *gemini: not found* ; la carte du client utilisé est marquée **Utilisé**.
 
 Choisissez un client dans la liste **Client agent actif**. Huit sont des outils externes
@@ -156,7 +156,7 @@ le neuvième, l’[Agent Editora](#editora-agent), est intégré.
 
 | Client | Commande par défaut |
 | --- | --- |
-| Claude Code | `claude-code-acp` |
+| Claude Code | `claude-agent-acp` (l’adaptateur ACP : `npm install -g @agentclientprotocol/claude-agent-acp`) |
 | Claude Code CLI (votre abonnement Claude) | `claude`, le programme officiel lui-même : voir [Claude Code CLI](#claude-code-cli) |
 | Gemini CLI | `gemini --acp` |
 | GitHub Copilot CLI | `copilot --acp` |
@@ -165,6 +165,8 @@ le neuvième, l’[Agent Editora](#editora-agent), est intégré.
 | OpenCode | `opencode acp` |
 | LM Studio / Bionic (OpenCode) | `opencode acp`, dirigé vers le modèle et le point de terminaison d’API local définis pour LM Studio / Bionic sur la page Actions IA |
 | Agent Editora | aucune : il s’exécute dans Editora |
+
+L’adaptateur de Claude Code a été renommé : son ancienne commande, `claude-code-acp`, ne reçoit plus de mises à jour. Tant qu’il est le seul installé, il fonctionne encore, et Doctor ainsi que la barre d’état indiquent le nouveau paquet.
 
 - Tant que le [serveur MCP](/docs/mcp) est activé, chaque nouvelle session reçoit aussi
   **les propres outils d’Editora** : vos fichiers ouverts, des modifications que vous pouvez annuler ou approuver,
@@ -262,7 +264,7 @@ le neuvième, l’[Agent Editora](#editora-agent), est intégré.
   que l’agent lit ; la sélection, les problèmes et les modifications Git sont envoyés sous forme de texte.
 - **📎 Joindre des fichiers** ajoute au prompt des fichiers de n’importe où sur le disque ; vous pouvez
   aussi déposer des fichiers sur le panneau, ou les coller (ou une capture d’écran) dans le
-  prompt. Chacun s’affiche sous forme de puce. Un fichier texte accompagne le prompt sous forme de texte
+  prompt. Une image s’affiche sous forme de vignette au-dessus du prompt (cliquez dessus pour la voir en entier, × la retire) ; tout autre fichier, sous forme de puce. Un fichier texte accompagne le prompt sous forme de texte
   (jusqu’à 256 Ko) ; une image (PNG, JPEG, GIF, WebP, jusqu’à 5 Mo) part comme image
   vers un agent qui lit les images, comme Claude Code. Un fichier trop
   gros, qui n’est pas du texte, ou une image pour un agent qui ne lit pas les images (les

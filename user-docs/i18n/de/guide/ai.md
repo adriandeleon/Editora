@@ -1,7 +1,7 @@
 ---
 title: KI-Unterstützung
 description: "Einmalige KI-Aktionen und ein eingebetteter Coding-Agent, über die Anthropic-API, ein lokales OpenAI-kompatibles Modell, den Anbieter des Editora-Agenten, Codex oder die Claude Code CLI. Standardmäßig aus."
-source: 6fe1316984e2
+source: 6c0c1a4e9e92
 ---
 
 Editora hat optionale KI, **standardmäßig aus** und von Ihnen zu konfigurieren. Sie
@@ -144,10 +144,10 @@ Modell (Standard `claude-haiku-4-5`), getrennt vom Modell der Aktionen (Standard
 
 Der **KI-Agent** ist ein Chat mit einem eingebetteten Coding-Agenten über das
 [Agent Client Protocol](https://agentclientprotocol.com) (ACP). Standard ist der
-Adapter `claude-code-acp` von Claude Code, aber jeder ACP-Agent funktioniert
+Adapter `claude-agent-acp` von Claude Code, aber jeder ACP-Agent funktioniert
 (Einstellungen → KI-Agent). Der Agent ist ein **selbst installiertes externes Werkzeug, nie
 mitgeliefert**. Jeder Client hat eine Karte mit seinem Befehl und einer Zeile, die sagt, ob
-er vorhanden ist, zum Beispiel *claude-code-acp: gefunden (/usr/local/bin/claude-code-acp)*
+er vorhanden ist, zum Beispiel *claude-agent-acp: gefunden (/usr/local/bin/claude-agent-acp)*
 oder *gemini: nicht gefunden*; die Karte des verwendeten Clients ist mit **Aktiv** markiert.
 
 Wählen Sie einen Client in der Liste **Aktiver Agent-Client**. Acht sind externe Werkzeuge
@@ -156,7 +156,7 @@ der neunte, der [Editora-Agent](#editora-agent), ist eingebaut.
 
 | Client | Standardbefehl |
 | --- | --- |
-| Claude Code | `claude-code-acp` |
+| Claude Code | `claude-agent-acp` (der ACP-Adapter: `npm install -g @agentclientprotocol/claude-agent-acp`) |
 | Claude Code CLI (Ihr Claude-Abo) | `claude`, das offizielle Programm selbst: siehe [Claude Code CLI](#claude-code-cli) |
 | Gemini CLI | `gemini --acp` |
 | GitHub Copilot CLI | `copilot --acp` |
@@ -165,6 +165,8 @@ der neunte, der [Editora-Agent](#editora-agent), ist eingebaut.
 | OpenCode | `opencode acp` |
 | LM Studio / Bionic (OpenCode) | `opencode acp`, ausgerichtet auf das Modell und den lokalen API-Endpunkt, die auf der Seite KI-Aktionen für LM Studio / Bionic festgelegt sind |
 | Editora-Agent | keiner: Er läuft in Editora |
+
+Der Adapter von Claude Code wurde umbenannt: Sein alter Befehl, `claude-code-acp`, erhält keine Updates mehr. Solange nur er installiert ist, läuft er weiter, und Doctor sowie die Statusleiste nennen das neue Paket.
 
 - Solange der [MCP-Server](/docs/mcp) an ist, bekommt jede neue Sitzung außerdem
   **die eigenen Werkzeuge von Editora**: Ihre geöffneten Dateien, Änderungen, die Sie rückgängig machen oder freigeben können,
@@ -263,7 +265,7 @@ der neunte, der [Editora-Agent](#editora-agent), ist eingebaut.
   den der Agent liest; die Auswahl, Probleme und Git-Änderungen werden als Text gesendet.
 - **📎 Dateien anhängen** fügt dem Prompt Dateien von überall auf der Festplatte hinzu; Sie können
   Dateien auch auf das Panel ziehen oder sie (oder einen Screenshot) in den
-  Prompt einfügen. Jede erscheint als Chip. Eine Textdatei geht als ihr Text mit dem Prompt
+  Prompt einfügen. Ein Bild erscheint als Vorschaubild über dem Prompt (klicken Sie darauf, um es ganz zu sehen, × entfernt es); jede andere Datei als Chip. Eine Textdatei geht als ihr Text mit dem Prompt
   (bis zu 256 KB); ein Bild (PNG, JPEG, GIF, WebP, bis zu 5 MB) geht als Bild
   an einen Agenten, der Bilder liest, etwa Claude Code. Eine Datei, die zu
   groß ist, kein Text ist, oder ein Bild für einen Agenten, der keine Bilder liest (die

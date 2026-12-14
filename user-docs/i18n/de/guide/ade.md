@@ -1,7 +1,7 @@
 ---
 title: ADE (Agent-Sitzungen)
 description: "Ein zweites Editora-Fenster rund um Agent-Sitzungen: eine Liste davon über Projekte hinweg, jede in einem eigenen Git-Worktree, mit Plan, Diff, Terminal, Dateien, Tests und Problemen neben dem Verlauf."
-source: 6769a9eaf9c0
+source: 338398fe1070
 ---
 
 Die **ADE** (agentische Entwicklungsumgebung) ist eine zweite Art von Editora-Fenster,
@@ -192,6 +192,10 @@ arbeitet.
 
 Ist keine Sitzung offen, fragt die mittlere Spalte **Was soll der Agent tun?**
 Tippen Sie die Aufgabe in ihr Feld und drücken Sie **Enter** (**Shift+Enter** fügt eine Zeile hinzu).
+Fügen Sie einen Screenshot ein oder legen Sie Dateien auf dem Feld ab, um sie mit dem ersten
+Prompt zu senden, wie im Feld einer Sitzung; ein Bild allein genügt für den Anfang.
+**Weitere Optionen…** nimmt sie in den Dialog Neue Sitzung mit, unter **Erste Eingabe**,
+wo × eines davon wieder entfernt.
 Die Chips unter dem Feld sagen, wo und womit sie läuft; klicken Sie auf einen, um ihn zu
 ändern:
 
@@ -1012,9 +1016,10 @@ Wie im Agent-Panel der IDE:
   **Dateien in … werden gesucht**. Eine Sitzung ohne Ordner hat nichts zu
   erwähnen: Die Liste sagt es, und Sie hängen stattdessen Dateien an.
 - Wählen Sie **+ → Dateien anhängen…** oder **+ → Bild anhängen…**, fügen Sie Dateien oder ein
-  Bild ein, oder ziehen Sie Dateien auf das Feld, um sie anzuhängen.
-  Jede erscheint als Chip in der Karte, über dem Feld; × oder Backspace in einem leeren Feld nimmt sie
-  wieder weg. Der Prompt im Verlauf sagt, was mit ihm ging, und zeigt ein
+  Bild (einen Screenshot) ein, oder ziehen Sie Dateien oder ein Bild aus einem Webbrowser auf das
+  Feld, um sie anzuhängen. Ein Bild erscheint als Vorschaubild über dem Feld (klicken Sie darauf, um
+  es ganz zu sehen), jede andere Datei als Chip; × oder Backspace in einem leeren Feld nimmt
+  das letzte wieder weg. Der Prompt im Verlauf sagt, was mit ihm ging, und zeigt ein
   angehängtes Bild als Vorschaubild.
 - Tippen Sie `/` zuerst für die eigenen Befehle von Editora: `/new` (eine neue Sitzung), `/side`
   (eine Nebensitzung aus dieser), `/model`, `/mode`, `/review` und `/undo`
@@ -1575,7 +1580,7 @@ Jede Zeile zeigt das Symbol ihres Dateityps, wie es der Projektbaum tut, und die
 färbt die Datei nach ihrer Sprache in den Farben des Editor-Designs (eine Datei über
 160.000 Zeichen wird schlicht gezeigt). Dateien, die der Agent in dieser Sitzung geändert hat, sind
 mit ✎ markiert, und Ordner, die eine solche enthalten, mit •.
-Nach **Bis hierher zurückspulen** verliert eine Datei, die nur die zurückgespulten Züge geändert haben, ihre Markierung.
+Nach **Bis hierher zurückspulen…** verliert eine Datei, die nur die zurückgespulten Züge geändert haben, ihre Markierung.
 Enter oder ein Doppelklick öffnet eine Datei in der IDE (in der Zeile des Cursors der Ansicht,
 wenn die Ansicht diese Datei zeigt). Bei einer HTML-Datei zeigt **In der Vorschau öffnen** im
 Zeilenmenü die Seite im Bereich Vorschau, ausgeliefert aus dem Ordner auf diesem
@@ -1862,6 +1867,31 @@ Bereich, der den Tab zeigt, oder der erste Blick des Agenten. Jeder Tab behält 
 Konsolenzeilen und 300 Anfragen. Anfrage-Header erreichen den Agenten nur, wenn er
 fragt, und die Header `Authorization`, `Cookie` und `Set-Cookie` werden nie aufbewahrt.
 
+### Verlauf
+
+Jeder Prompt, den Sie gesendet haben, und alles, was die Sitzungen erstellt haben, in einer Liste.
+**Prompts** listet Ihre Prompts auf, die neuesten zuerst, mit ihrem Zug und ihrer Uhrzeit;
+**Artefakte** listet die Dateien auf, die der Agent geändert oder angelegt hat (mit den über die
+Sitzung hinzugefügten und entfernten Zeilen), die Bilder, die Sie angehängt haben oder die ein
+Werkzeug aufgenommen hat, die Pläne, die der Agent vorgeschlagen hat, und die Links in seinen
+Antworten. **Diese Sitzung** zeigt die Sitzung im Verlauf; **Alle Sitzungen** zeigt jede
+Sitzung, geschlossene und archivierte eingeschlossen, und jede Zeile nennt ihre Sitzung. Tippen
+Sie in den Filter, um die Liste einzugrenzen.
+
+![Der Bereich Verlauf neben einer beendeten Sitzung: Der Tab Prompts unter Alle Sitzungen listet zwei Prompts auf, jeden mit seinem Zug, seiner Uhrzeit und seiner Sitzung](/screenshots/docs/ade-history.png "Jeder Prompt jeder Sitzung, die neuesten zuerst.")
+
+In **Diese Sitzung** scrollt die Auswahl eines Prompts den Verlauf zu ihm, sodass ↑ und ↓ in
+der Liste die Sitzung von Prompt zu Prompt durchgehen. Ein Artefakt führt zum Prompt des Zuges, aus
+dem es stammt. In **Alle Sitzungen** zeigt Enter oder ein Doppelklick die Sitzung der Zeile an
+diesem Prompt. Enter auf einem Artefakt öffnet es: eine Datei in der IDE, ein Bild im
+Bildbetrachter, einen Link in Ihrem Browser. Das Menü der Zeile hat außerdem **Als Entwurf
+verwenden**, das einen Prompt zurück ins Eingabefeld setzt, damit Sie ihn ändern und senden
+können, und **Kopieren**. Die Liste hält Schritt, während eine Sitzung arbeitet.
+
+Im Verlauf selbst springen `Ctrl+Shift+↑` und `Ctrl+Shift+↓` (`⌘↑` und `⌘↓` auf einem Mac) zum
+vorherigen und nächsten Prompt, wie im Terminal; **Vorheriger Prompt** und **Nächster Prompt**
+stehen in **Sitzung → Gehe zu** und in der Befehlspalette.
+
 ### Git
 
 Das Repository, in dem die Sitzung arbeitet (ihr Worktree, sonst ihr Projekt), nur
@@ -1952,10 +1982,11 @@ Tasten in einer fokussierten Liste oder einem fokussierten Feld:
 | Sitzungsliste | Enter öffnet, F2 benennt um, Delete (`⌘⌫` auf einem Mac) archiviert (löscht eine archivierte Sitzung), ↑ ↓ überspringen die Überschriften, Tippen geht in den Filter und Backspace bearbeitet ihn, Shift+F10 oder die Menütaste öffnet das Zeilenmenü |
 | Eingabefeld | Enter sendet (reiht ein, während ein Zug läuft), Shift+Enter fügt eine Zeile hinzu, Esc stoppt (und hält die Warteschlange an), `@` erwähnt, `/` Befehle, ↑ ↓ frühere Prompts |
 | Bereich Diff | K behält, U macht rückgängig, Alt+↓ / Alt+↑ nächster / vorheriger Block, Enter öffnet in der IDE |
-| Verlauf | Page Up / Page Down, Ctrl+Home / Ctrl+End; Enter oder Space öffnet einen Werkzeugaufruf oder das Vorschaubild eines Bildes; Alt+↑ / Alt+↓ gehen zur vorherigen / nächsten Karte, die Menütaste öffnet ihr Menü, Esc lässt los; Ctrl+F (die Suche Ihrer Tastenbelegung) sucht darin |
+| Verlauf | Page Up / Page Down, Ctrl+Home / Ctrl+End; Enter oder Space öffnet einen Werkzeugaufruf oder das Vorschaubild eines Bildes; Alt+↑ / Alt+↓ gehen zur vorherigen / nächsten Karte, die Menütaste öffnet ihr Menü, Esc lässt los; Ctrl+Shift+↑ / Ctrl+Shift+↓ (⌘↑ / ⌘↓) springen zum vorherigen / nächsten Prompt; Ctrl+F (die Suche Ihrer Tastenbelegung) sucht darin |
 | Bildbetrachter | Ctrl+C kopiert das Bild, Ctrl+S speichert es, Esc schließt |
 | Am Eingabefeld angedockte Anfrage | Enter im leeren Eingabefeld erlaubt einmal, Text und Enter lehnt mit dieser Begründung ab; am Dock wählen ← →, Enter antwortet, Esc lehnt ab, ↑ ↓ gehen zwischen wartenden Anfragen hin und her |
 | Dialog Neue Sitzung | Space oder Enter legt den Schalter **Eigener Worktree** um |
+| Bereich Verlauf | ↑ ↓ gehen die Prompts durch (Diese Sitzung), Enter zeigt den Prompt oder öffnet das Artefakt, ↓ im Filter wechselt in die Liste, Esc leert den Filter |
 
 ## Was ein IDE-Fenster braucht
 

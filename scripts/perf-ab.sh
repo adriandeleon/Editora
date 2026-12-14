@@ -18,7 +18,9 @@
 #
 # Environment:
 #   PERF_MODES      modes to run, "mode:arg" separated by spaces
-#                   (default "typing:2000 scroll:20000 idle hl:79000 open:20 memory:30 find:45 save bare:2000")
+#                   (default "typing:2000 scroll:20000 idle hl:79000 open:20 memory:30 find:45 save bare:2000
+#                   ade-start:4"). ade-start prints no metric on a build without the ADE window (v0.31.0 and
+#                   before), so its rows show "–" for such a baseline.
 #   PERF_CPUS       cores the runs may use (default: a quarter of the machine, 2..4). Shared machine: never all.
 #   PERF_JAVA_HOME  JDK to build and run with (default ~/.jkit/global/jdk if present, else JAVA_HOME). JDK 25:
 #                   Spotless's palantir formatter breaks on newer JDKs, and the release builds on 25.
@@ -49,7 +51,7 @@ BASE_SHA=$(git rev-parse --verify --quiet "$BASE_REF^{commit}") || die "unknown 
 NEW_SHA=$(git rev-parse HEAD)
 MAIN=$(dirname "$(git rev-parse --path-format=absolute --git-common-dir)")
 BASE_DIR=${PERF_BASE_DIR:-$(dirname "$MAIN")/$(basename "$MAIN")-worktrees/perf-base-${BASE_REF//\//-}}
-MODES=${PERF_MODES:-"typing:2000 scroll:20000 idle hl:79000 open:20 memory:30 find:45 save bare:2000"}
+MODES=${PERF_MODES:-"typing:2000 scroll:20000 idle hl:79000 open:20 memory:30 find:45 save bare:2000 ade-start:4"}
 TIMEOUT=${PERF_TIMEOUT:-900}
 OUT=${PERF_OUT:-$NEW_DIR/target/perf-ab/$(date +%Y%m%d-%H%M%S)}
 mkdir -p "$OUT/runs"

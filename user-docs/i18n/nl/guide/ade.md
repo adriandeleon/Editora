@@ -1,7 +1,7 @@
 ---
 title: ADE (agentsessies)
 description: "Een tweede Editora-venster rond agentsessies: een lijst ervan over projecten heen, elk in een eigen Git-worktree, met het plan, de diff, de terminal, de bestanden, de tests en de problemen naast het transcript."
-source: 6769a9eaf9c0
+source: 338398fe1070
 ---
 
 De **ADE** (agentic development environment, een agentische ontwikkelomgeving) is een tweede soort
@@ -191,6 +191,10 @@ werkt.
 
 Zonder geopende sessie vraagt de middelste kolom **Wat moet de agent doen?**
 Typ de taak in het vak en druk op **Enter** (**Shift+Enter** voegt een regel toe).
+Plak een schermafbeelding of sleep bestanden op het vak om ze met de eerste
+prompt mee te sturen, zoals in het vak van een sessie; een afbeelding alleen is genoeg om te beginnen.
+**Meer opties…** neemt ze mee naar de dialoog Nieuwe sessie, onder **Eerste
+prompt**, waar × er een weghaalt.
 De chips onder het vak zeggen waar en waarmee de sessie draait; klik op een chip om
 hem te wijzigen:
 
@@ -1008,12 +1012,13 @@ Zoals in het agentpaneel van de IDE:
 - Typ `@` om een van de bestanden of symbolen van de sessiemap te noemen, of haar
   Git-wijzigingen; de agent krijgt wat je noemt bij de prompt. De eerste `@` in een
   map leest die in, dus een grote map duurt even; intussen zegt de lijst
-  **Bestanden in** de map **zoeken…**. Een sessie zonder map heeft niets om te
+  **Bestanden in de map zoeken…**. Een sessie zonder map heeft niets om te
   noemen: de lijst zegt dat, en je voegt in plaats daarvan bestanden bij.
 - Kies **+ → Bestanden bijvoegen…** of **+ → Afbeelding bijvoegen…**, plak bestanden of een
-  afbeelding, of sleep bestanden op het veld om ze bij te voegen.
-  Elk verschijnt als chip in de kaart, boven het veld; × of Backspace in een leeg veld haalt hem
-  weg. De prompt in het transcript zegt wat erbij zat, en toont een
+  afbeelding (een schermafbeelding), of sleep bestanden of een afbeelding uit een webbrowser op het
+  veld om ze bij te voegen. Een afbeelding verschijnt als miniatuur boven het veld (klik erop
+  om hem helemaal te zien), elk ander bestand als chip; × of Backspace in een leeg veld haalt
+  de laatste weg. De prompt in het transcript zegt wat erbij zat, en toont een
   bijgevoegde afbeelding als miniatuur.
 - Typ `/` voor eerst de eigen opdrachten van Editora: `/new` (een nieuwe sessie), `/side`
   (een nevensessie vanuit deze), `/model`, `/mode`, `/review` en `/undo`
@@ -1776,7 +1781,7 @@ van de rij: gewoon zolang het volgt, omringd terwijl zijn beurt loopt, doorgestr
 als het gepauzeerd of gestopt is. De tooltip van de rij en wat een schermlezer zegt,
 eindigen met „Auto-fix aan”, „Auto-fix herstelt”, „Auto-fix gepauzeerd” of „Auto-fix gestopt”, en het menu van de rij heeft
 een item **Auto-fix**. Een wachtstand of een stop markeert de sessie als ongelezen. De banner boven
-de sessie eindigt met „Auto-fix aan”, en zijn **Checks herstellen** zegt dat Auto-fix
+het transcript eindigt met „Auto-fix aan”, en zijn **Checks herstellen** zegt dat Auto-fix
 uit zichzelf handelt.
 
 Bureaubladmeldingen: wat Auto-fix deed (een push, geen push, een wachtstand, een pauze, een
@@ -1858,6 +1863,30 @@ De console en het netwerk worden pas opgenomen zodra iets erom vraagt: het
 paneel dat het tabblad toont, of de eerste blik van de agent. Elk tabblad bewaart de laatste 500
 consoleregels en 300 verzoeken. Verzoekheaders bereiken de agent alleen als hij erom
 vraagt, en de headers `Authorization`, `Cookie` en `Set-Cookie` worden nooit bewaard.
+
+### Geschiedenis
+
+Elke prompt die je stuurde en alles wat de sessies maakten, in één lijst. **Prompts**
+toont je prompts, nieuwste eerst, met hun beurt en tijd; **Artefacten** toont
+de bestanden die de agent wijzigde of aanmaakte (met de regels die in de loop van de sessie
+zijn toegevoegd en verwijderd), de afbeeldingen die je bijvoegde of die een tool maakte, de plannen die
+de agent voorstelde, en de links in zijn antwoorden. **Deze sessie** toont de sessie in het
+transcript; **Alle sessies** toont elke sessie, gesloten en gearchiveerde inbegrepen, en elke
+rij noemt zijn sessie. Typ in het filter om de lijst te verkleinen.
+
+![Het paneel Geschiedenis naast een afgeronde sessie: het tabblad Prompts in Alle sessies toont twee prompts, elk met zijn beurt, zijn tijd en zijn sessie](/screenshots/docs/ade-history.png "Elke prompt van elke sessie, nieuwste eerst.")
+
+In **Deze sessie** scrolt het selecteren van een prompt het transcript ernaartoe, zodat ↑ en
+↓ in de lijst de sessie van prompt tot prompt doorlopen. Een artefact gaat naar de
+prompt van de beurt waar het uit kwam. In **Alle sessies** toont Enter of een dubbelklik
+de sessie van de rij bij die prompt. Enter op een artefact opent het: een bestand
+in de IDE, een afbeelding in de afbeeldingsviewer, een link in je browser. Het menu van de
+rij heeft ook **Als concept gebruiken**, dat een prompt terugzet in het invoerveld zodat je
+hem kunt wijzigen en versturen, en **Kopiëren**. De lijst blijft bij terwijl een sessie werkt.
+
+In het transcript zelf springen `Ctrl+Shift+↑` en `Ctrl+Shift+↓` (`⌘↑` en `⌘↓` op
+een Mac) naar de vorige en volgende prompt, zoals in de terminal; **Vorige
+prompt** en **Volgende prompt** staan in **Sessie → Ga naar** en in het opdrachtpalet.
 
 ### Git
 
@@ -1949,10 +1978,11 @@ Toetsen in een lijst of veld met de focus:
 | Sessielijst | Enter opent, F2 hernoemt, Delete (`⌘⌫` op een Mac) archiveert (verwijdert een gearchiveerde sessie), ↑ ↓ slaan de koppen over, typen gaat naar het filter en Backspace bewerkt het, Shift+F10 of de Menu-toets opent het rijmenu |
 | Invoerveld | Enter verstuurt (zet in de wachtrij terwijl een beurt loopt), Shift+Enter voegt een regel toe, Esc stopt (en pauzeert de wachtrij), `@` vermeldingen, `/` opdrachten, ↑ ↓ eerdere prompts |
 | Paneel Diff | K behoudt, U maakt ongedaan, Alt+↓ / Alt+↑ volgend / vorig blok, Enter opent in de IDE |
-| Transcript | Page Up / Page Down, Ctrl+Home / Ctrl+End; Enter of Space opent een toolaanroep of de miniatuur van een afbeelding; Alt+↑ / Alt+↓ gaan naar de vorige / volgende kaart, de Menu-toets opent zijn menu, Esc laat los; Ctrl+F (de zoektoets van je schema) zoekt erin |
+| Transcript | Page Up / Page Down, Ctrl+Home / Ctrl+End; Enter of Space opent een toolaanroep of de miniatuur van een afbeelding; Alt+↑ / Alt+↓ gaan naar de vorige / volgende kaart, de Menu-toets opent zijn menu, Esc laat los; Ctrl+Shift+↑ / Ctrl+Shift+↓ (⌘↑ / ⌘↓) springen naar de vorige / volgende prompt; Ctrl+F (de zoektoets van je schema) zoekt erin |
 | Afbeeldingsviewer | Ctrl+C kopieert de afbeelding, Ctrl+S slaat haar op, Esc sluit |
 | Verzoek boven het invoerveld | Enter in het lege invoerveld staat eenmaal toe, tekst en Enter weigert met die reden; op het vak kiezen ← →, Enter antwoordt, Esc weigert, ↑ ↓ lopen door de wachtende verzoeken |
 | Dialoog Nieuwe sessie | Space of Enter zet de schakelaar **Eigen worktree** om |
+| Paneel Geschiedenis | ↑ ↓ lopen door de prompts (Deze sessie), Enter toont de prompt of opent het artefact, ↓ in het filter gaat naar de lijst, Esc wist het filter |
 
 ## Wat een IDE-venster nodig heeft
 

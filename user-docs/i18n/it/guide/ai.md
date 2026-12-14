@@ -1,7 +1,7 @@
 ---
 title: Assistenza IA
 description: "Azioni IA immediate e un agente di programmazione integrato, con l'API Anthropic, un modello locale compatibile con OpenAI, il provider dell'Agente di Editora, Codex o la CLI di Claude Code. Disattivata per impostazione predefinita."
-source: 6fe1316984e2
+source: 6c0c1a4e9e92
 ---
 
 Editora ha un'IA facoltativa, **disattivata per impostazione predefinita** e configurata da te. Si
@@ -144,10 +144,10 @@ veloce (predefinito `claude-haiku-4-5`), separato dal modello delle azioni (pred
 
 L'**Agente IA** è una chat con un agente di programmazione integrato tramite
 l'[Agent Client Protocol](https://agentclientprotocol.com) (ACP). Quello predefinito è
-l'adattatore `claude-code-acp` di Claude Code, ma funziona qualsiasi agente ACP
+l'adattatore `claude-agent-acp` di Claude Code, ma funziona qualsiasi agente ACP
 (Impostazioni → Agente IA). L'agente è uno **strumento esterno installato dall'utente, mai
 incluso**. Ogni client ha una scheda con il suo comando e una riga che dice se
-è presente, per esempio *claude-code-acp: trovato (/usr/local/bin/claude-code-acp)*
+è presente, per esempio *claude-agent-acp: trovato (/usr/local/bin/claude-agent-acp)*
 o *gemini: non trovato*; la scheda del client in uso è contrassegnata **In uso**.
 
 Scegli un client nell'elenco **Client agente attivo**. Otto sono strumenti esterni
@@ -156,7 +156,7 @@ il nono, l'[Agente di Editora](#editora-agent), è integrato.
 
 | Client | Comando predefinito |
 | --- | --- |
-| Claude Code | `claude-code-acp` |
+| Claude Code | `claude-agent-acp` (l'adattatore ACP: `npm install -g @agentclientprotocol/claude-agent-acp`) |
 | Claude Code CLI (il tuo piano Claude) | `claude`, il programma ufficiale stesso: vedi [Claude Code CLI](#claude-code-cli) |
 | Gemini CLI | `gemini --acp` |
 | GitHub Copilot CLI | `copilot --acp` |
@@ -165,6 +165,8 @@ il nono, l'[Agente di Editora](#editora-agent), è integrato.
 | OpenCode | `opencode acp` |
 | LM Studio / Bionic (OpenCode) | `opencode acp`, puntato sul modello e sull'endpoint dell'API locale impostati per LM Studio / Bionic nella pagina Azioni IA |
 | Agente di Editora | nessuno: gira dentro Editora |
+
+L’adattatore di Claude Code è stato rinominato: il vecchio comando, `claude-code-acp`, non riceve più aggiornamenti. Finché è l’unico installato continua a funzionare, e Doctor e la barra di stato indicano il nuovo pacchetto.
 
 - Finché il [server MCP](/docs/mcp) è attivo, ogni nuova sessione riceve anche
   **gli strumenti di Editora**: i tuoi file aperti, modifiche che puoi annullare o approvare,
@@ -262,7 +264,7 @@ il nono, l'[Agente di Editora](#editora-agent), è integrato.
   che l'agente legge; la selezione, i problemi e le modifiche Git vengono inviati come testo.
 - **📎 Allega file** aggiunge al prompt file da qualsiasi punto del disco; puoi
   anche trascinare file sulla finestra strumenti, o incollarli (o uno screenshot) nel
-  prompt. Ognuno compare come chip. Un file di testo va con il prompt come testo
+  prompt. Un'immagine compare come miniatura sopra il prompt (fai clic per vederla per intero, × la toglie); ogni altro file come chip. Un file di testo va con il prompt come testo
   (fino a 256 KB); un'immagine (PNG, JPEG, GIF, WebP, fino a 5 MB) va come immagine
   a un agente che legge le immagini, come Claude Code. Un file troppo
   grande, non di testo, o un'immagine per un agente che non legge immagini (i

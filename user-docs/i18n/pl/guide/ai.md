@@ -1,7 +1,7 @@
 ---
 title: Wsparcie AI
 description: "Jednorazowe akcje AI i wbudowany agent kodowania, korzystające z API Anthropic, lokalnego modelu zgodnego z OpenAI, dostawcy Agenta Editora, Codex lub Claude Code CLI. Domyślnie wyłączone."
-source: 6fe1316984e2
+source: 6c0c1a4e9e92
 ---
 
 Editora ma opcjonalne AI, **domyślnie wyłączone**, które konfigurujesz sam. Składa
@@ -144,10 +144,10 @@ modelu (domyślnie `claude-haiku-4-5`), oddzielnego od modelu akcji (domyślnie
 
 **Agent AI** to czat z wbudowanym agentem kodowania przez
 [Agent Client Protocol](https://agentclientprotocol.com) (ACP). Domyślnie jest to
-adapter `claude-code-acp` Claude Code, ale działa każdy agent ACP
+adapter `claude-agent-acp` Claude Code, ale działa każdy agent ACP
 (Ustawienia → Agent AI). Agent jest **zewnętrznym narzędziem instalowanym przez użytkownika, nigdy
 nie jest dołączany**. Każdy klient ma kartę ze swoim poleceniem i wierszem mówiącym, czy
-jest dostępny, na przykład *claude-code-acp: znaleziono (/usr/local/bin/claude-code-acp)*
+jest dostępny, na przykład *claude-agent-acp: znaleziono (/usr/local/bin/claude-agent-acp)*
 albo *gemini: nie znaleziono*; karta używanego klienta jest oznaczona **W użyciu**.
 
 Wybierz klienta na liście **Aktywny klient agenta**. Osiem to narzędzia zewnętrzne
@@ -156,7 +156,7 @@ dziewiąty, [Agent Editora](#editora-agent), jest wbudowany.
 
 | Klient | Domyślne polecenie |
 | --- | --- |
-| Claude Code | `claude-code-acp` |
+| Claude Code | `claude-agent-acp` (adapter ACP: `npm install -g @agentclientprotocol/claude-agent-acp`) |
 | Claude Code CLI (Twój plan Claude) | `claude`, sam oficjalny program: zobacz [Claude Code CLI](#claude-code-cli) |
 | Gemini CLI | `gemini --acp` |
 | GitHub Copilot CLI | `copilot --acp` |
@@ -165,6 +165,8 @@ dziewiąty, [Agent Editora](#editora-agent), jest wbudowany.
 | OpenCode | `opencode acp` |
 | LM Studio / Bionic (OpenCode) | `opencode acp`, skierowany na model i lokalny punkt końcowy API ustawione dla LM Studio / Bionic na stronie Akcje AI |
 | Agent Editora | brak: działa wewnątrz Editory |
+
+Adapter Claude Code zmienił nazwę: stare polecenie, `claude-code-acp`, nie dostaje już aktualizacji. Dopóki jest jedynym zainstalowanym, nadal działa, a Doctor i pasek stanu podają nowy pakiet.
 
 - Gdy [serwer MCP](/docs/mcp) jest włączony, każda nowa sesja dostaje też
   **własne narzędzia Editory**: twoje otwarte pliki, zmiany, które możesz cofnąć lub zatwierdzić,
@@ -262,7 +264,7 @@ dziewiąty, [Agent Editora](#editora-agent), jest wbudowany.
   który agent odczytuje; zaznaczenie, problemy i zmiany Git są wysyłane jako tekst.
 - **📎 Dołącz pliki** dodaje do promptu pliki z dowolnego miejsca na dysku; możesz
   też upuścić pliki na panel albo wkleić je (lub zrzut ekranu) do
-  promptu. Każdy pojawia się jako etykieta. Plik tekstowy idzie z promptem jako tekst
+  promptu. Obraz pojawia się jako miniatura nad promptem (kliknij miniaturę, aby zobaczyć cały obraz, × go usuwa); każdy inny plik jako etykieta. Plik tekstowy idzie z promptem jako tekst
   (do 256 KB); obraz (PNG, JPEG, GIF, WebP, do 5 MB) idzie jako obraz
   do agenta, który czyta obrazy, takiego jak Claude Code. Plik, który jest zbyt
   duży, nie jest tekstem albo jest obrazem dla agenta, który nie czyta obrazów (modele
