@@ -63,6 +63,12 @@ import org.jspecify.annotations.Nullable;
  * ends the turn with it still running. {@code #bgask} starts it too, and it asks permission on its own id; once
  * {@link #GATE} exists the turn ends while the request waits, and once answered it says {@code BG-ANSWER:<optionId>}
  * and ends.
+ *
+ * <p>Plans (unstable {@code plan_update}, docs/ade-acp-v2.md): {@code #planwrite}, to a client that offers
+ * {@code clientCapabilities.plan}, writes plan {@code p1} in Markdown twice, as codex-acp streams one ("# Fix\n\n1.
+ * Read", then the whole "# Fix\n\n1. Read\n2. Fix the bug"), sends task list {@code t1} as an {@code items} plan,
+ * and says {@code Planned.}; to one that does not, it says the plan as its reply ({@code PLAN-AS-REPLY}).
+ * {@code #planremove} takes both back ({@code plan_removed}).
  */
 public final class FakeAcpAgent {
 
@@ -79,6 +85,8 @@ public final class FakeAcpAgent {
 
     /** Whether the client opted in to subagent sessions at {@code initialize}. */
     private boolean subagentsOffered;
+    /** Whether the client offered {@code clientCapabilities.plan}: {@code #planwrite} then sends plans as plans. */
+    private boolean planOffered;
 
     /** The children of {@code #subagents} the client stopped: not ended again when the turn finishes. */
     private final Set<String> stoppedChildren = new HashSet<>();
@@ -330,6 +338,7 @@ public final class FakeAcpAgent {
                 case "initialize" -> {
                     subagentsOffered =
                             params.path("clientCapabilities").path("subagents").isObject();
+                    planOffered = params.path("clientCapabilities").path("plan").isObject();
                     ObjectNode init = M.createObjectNode().put("protocolVersion", 1);
                     if (scenario.equals("load")) {
                         init.putObject("agentCapabilities").put("loadSession", true);
@@ -638,6 +647,38 @@ public final class FakeAcpAgent {
             out.println("{\"jsonrpc\":\"2.0\",\"id\":\"abc\",\"result\":{}}");
             out.println("{\"jsonrpc\":\"2.0\",\"method\":\"telemetry/event\",\"params\":{}}");
             chunk(session, " Done.");
+        } else if (text.contains("#planwrite")) {
+            if (planOffered) {
+                for (String md : List.of("# Fix\n\n1. Read", "# Fix\n\n1. Read\n2. Fix the bug")) {
+                    update(
+                            session,
+                            "plan_update",
+                            u -> u.putObject("plan")
+                                    .put("type", "markdown")
+                                    .put("planId", "p1")
+                                    .put("content", md));
+                }
+                update(session, "plan_update", u -> {
+                    ObjectNode plan = u.putObject("plan").put("type", "items").put("planId", "t1");
+                    ArrayNode entries = plan.putArray("entries");
+                    entries.addObject()
+                            .put("content", "Read")
+                            .put("status", "completed")
+                            .put("priority", "high");
+                    entries.addObject()
+                            .put("content", "Fix the bug")
+                            .put("status", "pending")
+                            .put("priority", "high");
+                });
+                chunk(session, "Planned.");
+            } else {
+                chunk(session, "PLAN-AS-REPLY");
+            }
+        } else if (text.contains("#planremove")) {
+            for (String planId : List.of("p1", "t1")) {
+                update(session, "plan_removed", u -> u.put("planId", planId));
+            }
+            chunk(session, "Removed.");
         } else if (text.contains("#planask")) {
             // Claude Code's ExitPlanMode: a switch_mode call with the plan as its text, asked mid-turn.
             ObjectNode p = M.createObjectNode().put("sessionId", session);
