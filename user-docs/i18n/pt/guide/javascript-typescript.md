@@ -1,7 +1,7 @@
 ---
 title: "JavaScript & TypeScript"
 description: "O servidor TypeScript, ESLint e formatação, executar scripts Node.js e Deno, testes Jest, Vitest, Deno e node:test, e depurar código Node.js, Deno e de navegador."
-source: 952a52043b46
+source: 4a2036cf0015
 ---
 
 O JavaScript e o TypeScript recebem inteligência de código do `typescript-language-server`, rodam no Node.js (ou no Deno) a partir do gutter, executam testes com Jest, Vitest, Deno ou `node --test`, e depuram com o js-debug do VS Code, no Node.js ou em um navegador. O que todas as linguagens compartilham está nas páginas de [servidores de linguagem](/docs/lsp), de [execução](/docs/run-debug) e de [depuração](/docs/debugging); esta página trata do que é próprio do JavaScript e do TypeScript.
@@ -98,6 +98,21 @@ Um `tsserver` que morre reinicia o servidor, dentro do
 [limite de falhas](/docs/lsp#while-the-server-works), e a barra de status diz que ele parou
 inesperadamente. Os arquivos JavaScript e TypeScript mantêm o servidor até
 **50.000 linhas**, mesmo quando o limite **Desativar o servidor de linguagem acima de** está mais baixo.
+
+**Um projeto grande demais para a memória do servidor.** O `tsserver` roda no Node.js, que
+lhe dá um heap de 4 GB por padrão; um programa muito grande (o próprio repositório do
+VS Code, 12.000 arquivos em um único `tsconfig.json`) precisa de mais. Quando a memória acaba,
+o servidor não é reiniciado contra a mesma parede: a barra de status diz "O TypeScript
+ficou sem memória em *projeto* (heap de 4 GB)", as abas do projeto perdem os seus
+diagnósticos, e o Editora oferece dobrar a memória e reiniciar o servidor, até
+a metade da memória do seu computador. **Configurações → LSP → TypeScript → Memória do servidor
+TypeScript (MB)** define isso você mesmo, para todos os projetos (0 mantém o padrão do Node). Em um
+projeto grande (2.000 arquivos TypeScript e JavaScript ou mais, sem contar
+`node_modules`, `dist` e `out`), um servidor com mais memória que o padrão
+conta como um dos
+[servidores grandes que se revezam](/docs/lsp#workspace-roots-and-lifetime), na
+proporção do seu tamanho: com 8 GB, ele pode esperar que um servidor Java pare primeiro. Um
+projeto menor nunca enche essa memória, então o servidor dele inicia na hora.
 
 **Raízes do espaço de trabalho.** Sem um projeto aberto, a raiz do servidor de um arquivo é a
 pasta mais próxima com um `tsconfig.json` ou `jsconfig.json`, depois uma com um

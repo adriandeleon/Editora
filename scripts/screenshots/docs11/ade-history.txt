@@ -1,0 +1,28 @@
+# The ADE's History pane (docs/ade-history.md): two sessions played by the stand-in agent from fixtures/ade-agent.jsonl,
+# then the pane on the second one: its prompts, every session's prompts, and the artifacts its turns left (the files
+# the worktree session changed). The worktree is beside the workspace (Shoot removes it before each run).
+#@ trust ..
+#@ timeout 420
+set spellCheck false
+set updateCheck false
+set lspSupport false
+set lspInstallPrompts false
+set keymap "cua"
+fakeagent ${fixtures}/fixtures/ade-agent.jsonl
+size 1440 860
+start
+ade ${workspace}
+adestart ${workspace}|no||Explain how Local History stores its snapshots
+adewait DONE ^Explain
+adestart ${workspace}|yes|shelf-trim|Trim the spaces around item names and quantities in the shelf sample
+adewait DONE ^Trim
+adeopen ^Trim
+adepane history
+wait 1200
+shot ${out}/ade-history-prompts${suffix}.png
+click All Sessions
+wait 1200
+shot ${out}/ade-history-all${suffix}.png
+click Artifacts
+wait 1200
+shot ${out}/ade-history-artifacts${suffix}.png

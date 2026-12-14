@@ -120,7 +120,7 @@ public final class EmbeddedSftpFixture implements AutoCloseable {
         home = Files.createDirectories(base.resolve("remote-home")).toRealPath();
         SftpSubsystemFactory sftp = new LinkCountingSubsystemFactory();
         sftp.addSftpEventListener(new FaultListener());
-        server = SshServer.setUpDefaultServer();
+        server = EmbeddedSshServers.create();
         server.setHost("127.0.0.1");
         server.setPort(0);
         server.setKeyPairProvider(new SimpleGeneratorHostKeyProvider(base.resolve("host-key.ser")));

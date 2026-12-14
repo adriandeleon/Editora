@@ -1,7 +1,7 @@
 ---
 title: Activiteit
 description: "Het tabblad Activiteit: wat Editora draait en wat het kost — het eigen geheugen en de eigen CPU, de programma's die het heeft gestart, achtergrondwerk en de tijd van plug-ins — en hoe je ze stopt, opnieuw start of annuleert."
-source: e6c8bd93edcc
+source: 79ada2ba0400
 ---
 
 **`View: Activity`** (**Beeld: Activiteit**, in het menu Tools, naast Doctor, en in het
@@ -16,29 +16,41 @@ beantwoordt een andere vraag: of je tools geïnstalleerd en ingesteld zijn.
 Het tabblad wordt elke 2 seconden bijgewerkt zolang het het tabblad is waar je naar kijkt. Als het
 gesloten is, achter een ander tabblad ligt of het venster geminimaliseerd is, meet het niets.
 
-![Het tabblad Activiteit: bovenaan Heap 120 MB van 2.00 GB, Geheugen, CPU, garbagecollection, threads, buffers en vertraging van de UI-thread; de knoppen Stoppen, Opnieuw starten, Taak annuleren en Rapport kopiëren; de lijst toont Programma's gestart door Editora met Editora zelf en de bash van een terminal, uitgeklapt tot de sleep 600 die hij draait, elk met PID, CPU, geheugen en tijd; het Terminal-paneel eronder draait sleep 600](/screenshots/docs/activity.png "Activiteit met een open terminal: bash telt de sleep die hij heeft gestart mee, en klapt uit om die te tonen.")
+![Het tabblad Activiteit: bovenaan kaarten voor CPU, Geheugen, Heap, vertraging van de UI-thread, garbagecollection, threads en buffers, de eerste drie boven een lijn van hun laatste twee minuten; de knoppen Stoppen, Opnieuw starten, Taak annuleren en Rapport kopiëren; de lijst toont Programma's gestart door Editora met Editora zelf en de bash van een terminal, uitgeklapt tot de sleep 600 die hij draait, elk met zijn pictogram, PID, CPU, geheugen en tijd, met een balk onder CPU en Geheugen; het Terminal-paneel eronder draait sleep 600](/screenshots/docs/activity.png "Activiteit met een open terminal: bash telt de sleep die hij heeft gestart mee, en klapt uit om die te tonen.")
 
 ## De cijfers bovenaan
 
-- **Heap**: het geheugen dat de Java-code van Editora gebruikt, van het maximum dat het mag gebruiken.
-- **Geheugen**: al het geheugen dat het Editora-proces vasthoudt (de heap, plus de
-  Java-runtime, de grafische pijplijn en native bibliotheken).
+Elk cijfer is een kaart. **CPU**, **Geheugen** en **Vertraging UI-thread** tekenen hun
+laatste twee minuten naast het getal, zodat een stijging of een piek in één oogopslag zichtbaar is;
+**Heap** toont een balk van hoe vol hij is.
+
 - **CPU**: hoe druk Editora is, als percentage van één kern (200 % betekent het werk van twee
   kernen).
-- **Garbagecollection, laatste minuut**: de tijd die is besteed aan het vrijmaken van geheugen. Seconden hier
-  betekenen meestal dat de heap bijna vol is.
+- **Geheugen**: al het geheugen dat het Editora-proces vasthoudt (de heap, plus de
+  Java-runtime, de grafische pijplijn en native bibliotheken).
+- **Heap**: het geheugen dat de Java-code van Editora gebruikt, van het maximum dat het mag gebruiken.
+- **Vertraging UI-thread**: hoe laat de gebruikersinterface antwoordt, met de slechtste
+  vertraging van de laatste 10 seconden eronder. Een paar milliseconden is normaal; een vertraging
+  die je kunt voelen, verschijnt hier als honderden. **Rapport kopiëren** geeft ook de
+  langste sinds het tabblad werd geopend.
+- **Garbage collection**: de tijd die in de laatste minuut is besteed aan het vrijmaken van geheugen.
+  Seconden hier betekenen meestal dat de heap bijna vol is.
 - **Threads** en **Buffers**: het aantal threads, en geheugen buiten de
   heap (de zoekindex wordt op deze manier van schijf gelezen).
-- **Vertraging UI-thread**: hoe laat de gebruikersinterface antwoordt. Een paar
-  milliseconden is normaal; een vertraging die je kunt voelen, verschijnt hier als honderden, en
-  **langste** bewaart de ergste sinds het tabblad werd geopend.
+
+Een kaart wordt oranje wanneer het cijfer een blik waard is en rood wanneer het een
+probleem is: een vertraging van de UI-thread van 100 ms (rood bij een halve seconde) in de laatste 10
+seconden, een heap die voor 85 % vol is (rood bij 95 %), of een seconde garbagecollection in
+de laatste minuut (rood bij vijf).
 
 ## De lijst
 
 **Programma's gestart door Editora** toont Editora zelf en elk programma dat het draait: taalservers,
 debugadapters, terminalshells, Uitvoeren-configuraties, builds, agents
 en bestandswatchers. Elke rij toont wat voor programma het is en de projectmap,
-met CPU, geheugen en hoe lang het al draait. Een rij telt de programma's die het op zijn beurt
+met CPU, geheugen en hoe lang het al draait. Een pictogram zegt wat voor
+programma elke rij is, en een balk onder CPU en Geheugen laat zien welke rijen het meest
+kosten. Een rij telt de programma's die het op zijn beurt
 heeft gestart (jdtls is bijvoorbeeld een script dat Java start); klap de rij uit om
 ze te zien.
 

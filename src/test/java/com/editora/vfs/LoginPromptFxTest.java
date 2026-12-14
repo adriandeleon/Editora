@@ -97,7 +97,7 @@ class LoginPromptFxTest {
     }
 
     private SshServer baseServer() throws Exception {
-        SshServer s = SshServer.setUpDefaultServer();
+        SshServer s = EmbeddedSshServers.create();
         s.setHost("127.0.0.1");
         s.setPort(0);
         s.setKeyPairProvider(new SimpleGeneratorHostKeyProvider(dir.resolve("host-key.ser")));

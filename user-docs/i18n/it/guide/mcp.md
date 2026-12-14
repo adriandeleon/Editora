@@ -1,7 +1,7 @@
 ---
 title: Server MCP
 description: "Consenti a un agente LLM di osservare lo stato dell'editor ed eseguire comandi tramite un server Model Context Protocol integrato."
-source: 8012cc35301a
+source: 08caf951a690
 ---
 
 Editora può eseguire un piccolo server [Model Context Protocol](https://modelcontextprotocol.io)
@@ -20,6 +20,14 @@ questi strumenti, in quattro gruppi:
 | **Scritture** | `edit_buffer` (modifiche annullabili di sostituzione di stringhe), `propose_edit` (la stessa modifica, mostrata prima a te da accettare o rifiutare), `save_buffer` |
 | **Azioni** | `open_file`, `execute_command` |
 | **Revisione** | `list_review_comments`, `add_review_comment`, `reply_to_review_comment`, `resolve_review_comment` |
+
+Una chat eseguita dall'ADE riceve anche `start_session`, `send_to_session` e
+`list_sessions`, per avviare e raggiungere le sue [sessioni secondarie](/docs/ade#side-sessions),
+e `terminal_read`, che legge il [pannello Terminale](/docs/ade#terminal) della
+sua cartella: i nomi delle schede e le ultime righe (al massimo 400) della scheda attiva
+o di una indicata per nome, con i segreti nascosti. Si limita a leggere; nessuno strumento scrive nel tuo
+terminale. Sono legati a quella chat da un token nell'ambiente del suo relay MCP,
+così i client MCP che colleghi tu non li vedono mai.
 
 Così un agente può osservare lo stato in tempo reale, fare **modifiche annullabili** e guidare l'editor
 tramite lo stesso registro dei comandi usato dalla palette. Gira sul server HTTP integrato

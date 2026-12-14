@@ -53,7 +53,7 @@ class RemoteFileSystemsEd25519FxTest {
         Path served = Files.createDirectories(dir.resolve("served"));
         Files.writeString(served.resolve("hello.txt"), "hi\n");
 
-        SshServer server = SshServer.setUpDefaultServer();
+        SshServer server = EmbeddedSshServers.create();
         server.setHost("127.0.0.1");
         server.setPort(0);
         server.setKeyPairProvider(KeyPairProvider.wrap(hostKey));

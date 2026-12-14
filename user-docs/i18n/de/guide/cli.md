@@ -1,7 +1,7 @@
 ---
 title: Kommandozeile
 description: "Kommandozeilen-Optionen zum Öffnen von Dateien, Projekten, Konfigurationsordnern und den Fokusmodi sowie zum Ausführen von .http-Dateien auf der Kommandozeile."
-source: a3e62f68b220
+source: f7ac243d86ef
 ---
 
 Editora nimmt einige Kommandozeilen-Argumente entgegen. Bei den nativen Installationspaketen
@@ -54,6 +54,7 @@ ausgeben: `editora-cli --version`, `editora-cli --help` und
 | `--agent` | Den KI-Agenten in der [Agenten-Anordnung](/docs/ai#agent-layout) öffnen: Der Chat bekommt das Fenster, und Dateien, die er zeigt, öffnen sich daneben. Mit einem Ordner, wie in `editora --agent .`, ist es das Fenster dieses Projekts |
 | `--prompt <text>`, `--prompt=<text>` | `<text>` an den KI-Agenten senden, sobald das Fenster offen ist, wie in `editora --agent . --prompt "Fix the failing tests"` (impliziert `--agent`) |
 | `--resume` | Den letzten Chat des KI-Agenten im Projekt wieder öffnen (impliziert `--agent`); mit `--prompt` geht der Prompt an diesen Chat |
+| `--ade` | Die ADE, das Fenster für Agent-Sitzungen (Alpha), statt der IDE öffnen; mit `--project <dir>` auf diesem Ordner. Damit genannte Dateien öffnen sich weiterhin in der IDE. Einstellungen → Arbeitsbereich → **Starten mit** wählt das Fenster, das ein einfacher Start öffnet |
 | `--disable-plugins` | Ohne geladenes Plug-in starten (nur für die Sitzung) |
 | `--single-window[=project]` | Nur ein Fenster öffnen, nicht die ganze gespeicherte Gruppe (nur für die Sitzung) |
 | `--no-session` | Nur die hier angegebenen Dateien öffnen; die gespeicherte Sitzung nicht wiederherstellen |
@@ -142,7 +143,10 @@ claude mcp add --scope user editora -- editora mcp
 muss mit eingeschaltetem MCP-Server laufen, damit die Werkzeuge funktionieren. Übergeben Sie
 `--config-dir <path>` oder `--dev`, um ein Editora zu erreichen, das damit gestartet wurde; ohne
 diese Optionen bewirkt `EDITORA_DEV=1` dasselbe wie `--dev`, und `EDITORA_CONFIG_DIR` nennt den
-Konfigurationsordner, wie bei Editora. Unter Windows verwenden Sie `editora-cli mcp`.
+Konfigurationsordner, wie bei Editora. `--root <folder>` (ein absoluter Pfad) sorgt dafür, dass sich die
+Werkzeugaufrufe, die keine Datei nennen, etwa eine Suche oder der Git-Status, auf diesen Ordner
+beziehen statt auf den des fokussierten Fensters; die eigenen Agenten von Editora übergeben ihn.
+Unter Windows verwenden Sie `editora-cli mcp`.
 
 ## Dateien öffnen
 
@@ -174,6 +178,7 @@ laufende Editor tut, hängt davon ab, was der Start verlangt hat:
 | `--project <dir>` | Das Fenster dieses Projekts öffnet sich oder kommt nach vorn, wenn es bereits offen ist; zusammen damit genannte Dateien öffnen sich als Tabs in diesem Fenster |
 | `--new-file` | Der neue Puffer öffnet sich in einem neuen Fenster |
 | `--diff-ui LEFT RIGHT` | Der Vergleich öffnet sich in einem eigenen Fenster |
+| `--ade` | Das ADE-Fenster öffnet sich oder kommt nach vorn, wenn es schon geöffnet ist |
 | Nichts zu öffnen (`editora` oder das Anwendungssymbol) | Das aktuelle Fenster des Editors wird nach vorn geholt |
 
 Dateien öffnen sich in einem **neuen Fenster**, nach vorn geholt, mit dem Fokusmodus, den Sie
@@ -186,8 +191,8 @@ vorn geholt, statt sie ein zweites Mal zu öffnen, denn zwei unabhängige Puffer
 verlieren Änderungen: Speichert man den einen, ist der andere veraltet.
 
 Dateien im Ordner eines Projekts, das **in einem Fenster geöffnet** ist, gehen an dieses
-Fenster, wie bei `code FILE` oder `idea FILE`: Führen Sie `editora
-src/App.java` in einem Terminal in Ihrem Projekt aus, öffnet es die Datei neben den anderen Dateien des
+Fenster, wie bei `code FILE` oder `idea FILE`: Führen Sie
+`editora src/App.java` in einem Terminal in Ihrem Projekt aus, öffnet es die Datei neben den anderen Dateien des
 Projekts, mit dessen Build, Ausführungskonfigurationen und Vertrauensstatus, statt in einem
 Fenster ohne Projekt.
 

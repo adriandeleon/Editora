@@ -103,7 +103,7 @@ class SshAgentLoginFxTest {
     }
 
     private void startServer(KeyPair accepted, List<String> offered) throws Exception {
-        server = SshServer.setUpDefaultServer();
+        server = EmbeddedSshServers.create();
         server.setHost("127.0.0.1");
         server.setPort(0);
         server.setKeyPairProvider(new SimpleGeneratorHostKeyProvider(dir.resolve("host.ser")));
