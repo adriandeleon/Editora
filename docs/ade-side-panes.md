@@ -461,6 +461,13 @@ mode across a restart.
 **Top row:** Back, "Review", the session's title, and the Diff pane's scope switch (Branch, Uncommitted, Since review,
 Last turn and its turn box), moved up from the diff.
 
+**One commit** (T10 of [ade-ide-tools.md](ade-ide-tools.md)): the PR pane's Enter on a commit opens review mode on what
+that commit changed against its first parent (`GitService.commitChanges`; a root commit against the empty tree),
+under the session's folder. It is the Diff pane's `COMMIT` scope, added for this: no segment of the switch is lit, a
+line in the tools row names the commit ("Commit 1a2b3c4: Fix the parser"), and the rows are the commit's files and
+hunks with no Keep, Undo, Mark as reviewed or comment buttons. Their keys say in the echo area that a commit is only
+read here. Picking a segment of the switch leaves it; the record of the session changing does not.
+
 **Left, the files:** each changed file of the scope with a glyph of its own shape for its state (`+` new, `−` deleted,
 `●` changed, ACC-05), its path (cut from the left), `+N −M`, and a tick once reviewed. A filter field keeps the files
 whose path holds what is typed; Esc empties it first, ↓ goes to the list. Under the list, "N files · M reviewed".
@@ -943,11 +950,48 @@ gets a fresh name.
   chat's folder; the path is the repository's, resolved against its top. **Open in IDE** opens the pull request in
   the IDE's review view (`GitHubCoordinator.reviewPrIn`, the same tab as the GitHub tool window's). `ade.pane.openInIde`,
   `ade.pane.openSelected` and `ade.pane.copySelected` act on the PR pane too.
-- **Right-click** (MENU-05): a comment has Open and Copy; a check has Copy (its name). The keymap's Copy chord copies the
-  selected row of either list.
+- **The branch's commits** (T10 of [ade-ide-tools.md](ade-ide-tools.md)), with or without a pull request: the commits
+  ahead of the base, newest first, at most `AdePrCommits.MAX` (200; a line under the list says when the branch has
+  more). Each row shows the subject, then the short hash, the time ("2 hours ago", the Git Log's words) and where it
+  came from: **Turn N**, a link, when a turn of the shown session made it, else "Not from this session". The link (and
+  `ade.pr.showCommitTurn`, *Side Pane: Show the Commit's Turn*, also in the row menu) scrolls the transcript to that
+  turn's prompt, leaving review mode first; a turn dropped from a long transcript's start is said in the echo area.
+  **Enter** (or a double-click, or `ade.pane.openSelected`) opens the commit in [review mode](#review-mode-p8), read-only.
+  Copy copies the full hash. A branch with nothing ahead of its base lists nothing.
+- **Right-click** (MENU-05): a comment has Open and Copy; a check has Copy (its name); a commit has Open, Show the
+  Commit's Turn and Copy. The keymap's Copy chord copies the selected row of any list.
 - **Colours:** a failed check is red and a passed one green. Pending, cancelled and skipped checks take the muted
   ink, because none of them is broken or a warning (ICON-18).
 - **Refresh** reads everything again (`ade.pr.refresh`).
+
+### Which turn made a commit
+
+`AdePrCommits.turns` walks the shown session's transcript once per read, keeping the number of the last prompt seen.
+A commit is the session's when the transcript shows it being made:
+
+- a tool call (the agent's, or a subagent's, which counts as the turn that ran the subagent) whose command runs `git`
+  and whose output holds git's commit line, `[agent/fix 1a2b3c4] Fix the parser` (also the `(root-commit)` and
+  `detached HEAD` shapes; `git revert` and `git cherry-pick` print it too). A `git log` that only lists a commit does
+  not count;
+- the line the ADE's own **Commit…** writes in the transcript once it committed (`ade.commit.line`, "Committed 1a2b3c4
+  on agent/fix: …"), matched by the hash in it. A commit made this way before the first prompt is "From this session"
+  with no turn to go to.
+
+Git prints a short hash; a commit matches when its full hash starts with it. The first turn that printed it wins.
+Anything else, a commit made in a terminal, in the IDE or by another session, is "Not from this session".
+
+### Reading the commits
+
+One `git log --pretty=format:%H%x1f%h%x1f%ct%x1f%s -n 201 <baseRef>..<branch>` (`AdePrServices.readCommits`, off the
+FX thread), where `baseRef` is the base as the branch read compared it (`main`, else `origin/main`). The branch read
+also takes the branch's head (`AdePr.Branch.head`, one `git rev-parse`). The pane reads the commits:
+
+- when it shows (it follows a chat), once;
+- when the watch reads the branch again (a turn ended, Refresh, the ADE's Commit… or a way back moved it) **and** the
+  head, base or count moved. The same head is not read again.
+
+A hidden pane reads nothing: it does not listen to the watch. Matching turns walks the transcript on the FX thread
+only after a read, so it costs nothing between commits.
 
 ### Open PR
 

@@ -462,6 +462,18 @@ final class AdeChatOwner implements AdeChatPlace.Owner {
         return out;
     }
 
+    /**
+     * What commit {@code hash} of the repository at {@code folder} changed, through the folder's own {@code GitService}
+     * under a lease held for the read: review mode's One commit scope (T10 of docs/ade-ide-tools.md).
+     */
+    void commitChanges(Path folder, String hash, java.util.function.Consumer<com.editora.git.GitChanges.Result> done) {
+        ProjectServicesRegistry.Lease lease = windows.projectServices().acquire(folder, "ade:diff");
+        lease.services().git().commitChanges(folder, hash, result -> {
+            lease.close();
+            done.accept(result);
+        });
+    }
+
     /** The changes in {@code folder} since it left {@code base}, with the folder's own Git, off the FX thread. */
     void folderChanges(
             Path folder,

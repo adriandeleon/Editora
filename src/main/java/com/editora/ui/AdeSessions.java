@@ -438,6 +438,7 @@ final class AdeSessions implements AdeWindow.Content, AdeChatOwner.Events {
         panes.setPlanComments(chatActions::commentOnPlan);
         panes.setAskAgent(this::draftFromPane); // the panes' Ask the Agent (ADE UI/UX review 2026-12-11, W24)
         panes.setAttachToPrompt(this::attachFromPane); // the Terminal pane's Attach Selection to Prompt (G12)
+        panes.setCommitActions(prCommitActions()); // the PR pane's commits: their turns, their diffs (T10)
         this.uninstallTerminalReads = com.editora.mcp.McpTerminals.install(new AdeTerminalReads(
                 id -> record(id).map(AdeSessions::workFolder).orElse(null), panes::terminalTabs, System.getenv()));
         this.headerActions = new AdeHeaderActions(
@@ -3481,6 +3482,46 @@ final class AdeSessions implements AdeWindow.Content, AdeChatOwner.Events {
         mode.focus();
     }
 
+    /**
+     * Opens review mode on commit {@code commit} of the repository at {@code folder}, read-only: the PR pane's Enter on
+     * a commit (T10 of docs/ade-ide-tools.md). Refused, saying why, as Review Changes is.
+     */
+    void openReviewCommit(Path folder, AdePrCommits.Commit commit) {
+        openReview(null);
+        AdeReviewMode mode = reviewMode;
+        if (reviewing && mode != null) {
+            mode.reviewCommit(folder, commit.hash(), commit.shortHash(), commit.subject());
+        }
+    }
+
+    /**
+     * What the PR pane's commit rows do in this window (T10): a turn's link scrolls the shown session's transcript to
+     * it, leaving review mode first; Enter opens the commit in review mode.
+     */
+    private AdePrPane.CommitActions prCommitActions() {
+        return new AdePrPane.CommitActions() {
+            @Override
+            public boolean showTurn(int turn) {
+                AdeTranscript view = sides.focused.view;
+                if (view == null) {
+                    return false;
+                }
+                closeReview();
+                return view.jumpToTurn(turn);
+            }
+
+            @Override
+            public void openCommit(Path folder, AdePrCommits.Commit commit) {
+                openReviewCommit(folder, commit);
+            }
+
+            @Override
+            public void say(String text) {
+                echo.say(text);
+            }
+        };
+    }
+
     /** Back to the transcript from review mode (Esc, Back, Review again); the side pane comes back as it was. */
     void closeReview() {
         AdeReviewMode mode = reviewMode;
@@ -3572,6 +3613,12 @@ final class AdeSessions implements AdeWindow.Content, AdeChatOwner.Events {
                     com.editora.git.GitService.ChangesBase base,
                     java.util.function.Consumer<com.editora.git.GitChanges.Result> done) {
                 owner.folderChanges(folder, base, done);
+            }
+
+            @Override
+            public void commitChanges(
+                    Path folder, String hash, java.util.function.Consumer<com.editora.git.GitChanges.Result> done) {
+                owner.commitChanges(folder, hash, done);
             }
 
             @Override
