@@ -432,6 +432,16 @@ final class AgentPermissionCard extends VBox {
                 tr(isEdit() ? "ade.dock.allowEdit" : "ade.dock.allowThis", AdeDecisionRecord.SLOT), title, false);
     }
 
+    /**
+     * The outward gate's line for this card ("↗ Outward action: pushes to other branches", H5), or null for any other
+     * request: the dock shows it over who asks.
+     */
+    @Nullable
+    String outwardNote() {
+        String title = request.title();
+        return title.startsWith(com.editora.agent.AgentOutward.MARK) ? title : null;
+    }
+
     /** Sets the dock's muted line under the question ("" hides it): who asks, and "1 of 3 waiting". */
     void setDockMeta(String text) {
         Label meta = dockMeta;

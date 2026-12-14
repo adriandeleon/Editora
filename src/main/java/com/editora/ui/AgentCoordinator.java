@@ -122,6 +122,14 @@ final class AgentCoordinator implements AcpClient.Host {
         }
 
         /**
+         * The chat's turn checkpoints (docs/ade-harness-wants.md, H4): its repository snapshotted as each turn starts
+         * and ends, for Rewind and the Diff pane. None by default (the IDE window's panel). FX thread.
+         */
+        default @org.jspecify.annotations.Nullable AdeTurnCheckpoints turnCheckpoints() {
+            return null;
+        }
+
+        /**
          * More folders the agent works in beside {@link #projectRoot} (absolute; an ADE session's extra folders, G16),
          * each trusted: sent as the session's {@code additionalDirectories}. None by default. FX thread.
          */

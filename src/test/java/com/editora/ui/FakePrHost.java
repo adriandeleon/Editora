@@ -39,6 +39,15 @@ final class FakePrHost implements AdePrHost {
         done.accept(branch);
     }
 
+    /** What {@link #commits} answers: the branch's commits ahead of its base (the PR pane's commits, T10). */
+    volatile AdePrCommits.Read commits = AdePrCommits.Read.NONE;
+
+    @Override
+    public void commits(Path folder, AdePr.Branch b, int max, Consumer<AdePrCommits.Read> done) {
+        calls.add("commits " + b.head());
+        done.accept(commits);
+    }
+
     @Override
     public void where(Path folder, Consumer<AdePr.Where> done) {
         calls.add("where");

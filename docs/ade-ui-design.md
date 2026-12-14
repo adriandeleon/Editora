@@ -50,7 +50,7 @@ It is one row of about 44 px:
 | Title | the session's title, 15 px bold | A click, Enter, Space or F2 edits it in place: Enter saves (as a title set by hand, so the agent's own title leaves it), Esc cancels, leaving the field saves. Session ▸ Rename Session… still asks in a dialog. A long title ends in "…"; its tooltip keeps it whole. |
 | Breadcrumb | `project · branch ← base` (a project-folder session: `project · branch`) | Opens the Branch actions: Copy Branch Name (the old branch link, also a command, `ade.session.copyBranch`), Commit…, Merge, Cherry-pick, Push, Open PR…, Fix Checks (only while a check fails), the hand-offs, Open in IDE. Its tooltip says where the session works ("Worktree on X, cut from Y."), which the status bar no longer repeats. |
 | State pill (`AdeStatePill`) | Working with the turn's time, Needs you, Done, Failed, Idle | The record's status, in the colours of the table below. The clock ticks once a second only while the session works and the header shows; it changes its own label alone (a `SteadyLabelBox`), so a tick lays out nothing else. |
-| Ship track (`AdeShipTrack`, P8) | Review · Committed · PR open · Merged, after the pill | A worktree session only. See "The ship track" below. |
+| Ship track (`AdeShipTrack`, P8) | Review · Committed · PR open · Merged, after the pill | A worktree session only. See "The ship track" below; Outside the task (H8) warns between Review and Committed. |
 | Usage ring (`AdeUsageRing`) | the share of the Claude plan's window nearest its limit | Shown only for a session whose agent bills the plan (C16); its tooltip has every window's figure. The sidebar's foot keeps its full display. |
 | Review | Review with a badge counting the files changed against the base | Opens review mode over the middle column (P8; again goes back). The `+N −M` counts are in its tooltip and in the header's accessible text. |
 | ⋯ | every action the header has | Rename Session, Review, the Branch submenu, the Chapters submenu, the parent and the side sessions, Add Folder…, Tools and MCP Servers…. Each row runs the command the Session menu and the palette run, with its chord. |
@@ -96,6 +96,37 @@ Narrow, the title still wins: the track gives way as the header's other parts do
 alone rather than to nothing (nothing while the step is Working, which the pill already says).
 
 ![The ship track collapsed to its current step in a narrow header, light](images/ade-redesign-2026-12-12/p8-track-narrow-light.png)
+
+#### Outside the task
+
+Since 2026-12-13 (H8 of the ADE harness plan, `docs/ade-harness-wants.md`). Before Commit, between Review and
+Committed, an amber **Outside the task: N** chip shows while some of the files the session changed look unrelated to
+its task (`AdeOutsideTask`). A file is listed, with every reason it has:
+
+| Reason | When |
+|---|---|
+| Risk list: *group* | the project has `.github/risk-paths.txt` and the path is in one of its `[group]`s, read as the `Risk review` check reads it (`*` stays in a directory, `**` crosses them, a `!` line takes paths back out) |
+| CI, build or release config | `.github/workflows/**`, `.github/actions/**`, `.gitlab-ci.yml`, `Jenkinsfile`, `pom.xml`, `build.gradle*`, `package.json`, `Cargo.toml`, `pyproject.toml`, `Makefile`, `Dockerfile*`, compose files, release configs and the like, by path |
+| Lockfile | `package-lock.json`, `yarn.lock`, `pnpm-lock.yaml`, `Cargo.lock`, `go.sum`, `poetry.lock`, `Gemfile.lock` and the other package managers' locks |
+| Generated file | `*.min.js`, `*.min.css`, source maps, protobuf and Dart output, `*.generated.*`; anything under `node_modules/`, `generated/`, `__generated__/`, `__pycache__/`, `.next/` …, or under a top-level `target/`, `build/`, `dist/`, `out/` or `coverage/` (only at the top: `src/…/build/` is often source) |
+| Formatting only | a modified file whose every hunk removes and adds the same text once all whitespace is left out: indentation, spacing, re-wrapped lines, blank lines, line ends |
+| Not in the plan | the session has a plan that names any of the changed files, and it does not name this one by path, file name or name without the extension, as a whole word, case left out |
+
+The plan is every plan the chat had since it was last cleared: the task lists (each turn's last) and the plans that
+waited for approval. A plan of tasks that names none of the changed files says nothing about which files are in it,
+and would list them all, so it is left out.
+
+The chip's menu has a submenu per file, "path · reasons", with **Undo File** and **Keep**. Undo File puts the file back
+as the base has it, the Diff pane's way (`AdeDiffPane.undoHunks`: the file's text read off the FX thread, every hunk of
+the branch's diff reverted, one undoable edit in an open buffer or a Local History copy before the write, Undo in the
+echo area). A file new on the branch is not offered (it would only be emptied), nor a binary file or a diff cut short;
+the row says why. **Keep** hides the row for the session for as long as the window is open. The step warns only: the
+track's step stays where it was and Commit is never stopped. Narrow, the chip goes with the other steps.
+
+Cost: none of its own on Git. It reads the header's own reading of the branch against its base (the counts' reading),
+when that reading found files, at the same moments as the counts, never on a timer. The risk list's read and the
+classification run off the FX thread (`OffFx`, site `AdeOutsideTask.read`); the plan text is a replay of the chat's
+transcript on FX.
 
 ### Review mode
 

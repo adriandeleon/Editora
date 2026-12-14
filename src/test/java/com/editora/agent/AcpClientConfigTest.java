@@ -115,6 +115,135 @@ class AcpClientConfigTest {
     }
 
     @Test
+    void aConfigAnswerKeepsTheCatalogsOfferedBesideItAndWhatTheV1RequestsMoved() throws Exception {
+        // G10 (docs/ade-acp-v2.md §6): an agent may offer models the v1 way beside config options for its mode and
+        // effort (Qwen Code does). Before, each config answer was parsed alone: switching the effort emptied the
+        // model chip, and a model switched by session/set_model came back as the one the session started with.
+        var updates = new AtomicReference<AcpJson.SessionInfo>();
+        var process = new CapturingProcess();
+        var client = new AcpClient(List.of("unused"), Path.of("."), new AcpClient.Host() {
+            public void onUpdate(AcpJson.Update update) {}
+
+            public void onSessionConfig(String sessionId, AcpJson.SessionInfo info) {
+                if (sessionId.equals("s1")) {
+                    updates.set(info);
+                }
+            }
+
+            public void onExit(int code) {}
+
+            public String readTextFile(String path, Integer line, Integer limit) {
+                return "";
+            }
+
+            public void writeTextFile(String path, String content) {}
+
+            public CompletableFuture<String> requestPermission(String title, List<AcpJson.PermissionOption> options) {
+                return CompletableFuture.completedFuture(null);
+            }
+        });
+        Field connectionField = AcpClient.class.getDeclaredField("connection");
+        connectionField.setAccessible(true);
+        connectionField.set(client, AcpTestConnections.alive(process.getOutputStream()));
+        Field writerField = AcpClient.class.getDeclaredField("writer");
+        writerField.setAccessible(true);
+        writerField.set(client, process.writer);
+        try {
+            var mixed = mapper.readTree("""
+                    {"sessionId":"s1",
+                     "models":{"currentModelId":"qwen-a","availableModels":[
+                        {"modelId":"qwen-a","name":"A"},{"modelId":"qwen-b","name":"B"}]},
+                     "configOptions":[
+                      {"id":"approval","category":"mode","type":"select","currentValue":"default",
+                       "options":[{"value":"default","name":"Default"},{"value":"plan","name":"Plan"}]},
+                      {"id":"reasoning","category":"thought_level","type":"select","currentValue":"low",
+                       "options":[{"value":"low","name":"Low"},{"value":"high","name":"High"}]}]}
+                    """);
+            var started = client.newSession(Path.of("."));
+            respond(client, process.take(), mixed);
+            assertEquals(2, started.join().models().size());
+
+            // The model has no config option: session/set_model, and the client keeps that it moved.
+            var model = client.setModel("s1", "qwen-b");
+            var request = process.take();
+            assertEquals("session/set_model", request.path("method").asText());
+            respond(client, request, mapper.createObjectNode());
+            model.join();
+
+            // The effort is a config option; its answer carries only the options.
+            var effort = client.setEffort("s1", "high");
+            request = process.take();
+            assertEquals("session/set_config_option", request.path("method").asText());
+            assertEquals("reasoning", request.path("params").path("configId").asText());
+            var answer = mapper.readTree("""
+                    {"configOptions":[
+                      {"id":"approval","category":"mode","type":"select","currentValue":"default",
+                       "options":[{"value":"default","name":"Default"},{"value":"plan","name":"Plan"}]},
+                      {"id":"reasoning","category":"thought_level","type":"select","currentValue":"high",
+                       "options":[{"value":"low","name":"Low"},{"value":"high","name":"High"}]}]}
+                    """);
+            respond(client, request, answer);
+            effort.join();
+            AcpJson.SessionInfo info = updates.get();
+            assertEquals("high", info.currentEffortId());
+            assertEquals(
+                    List.of("qwen-a", "qwen-b"),
+                    info.models().stream().map(AcpJson.ModelInfo::modelId).toList(),
+                    "the model chip keeps its models");
+            assertEquals("qwen-b", info.currentModelId(), "and the model session/set_model moved to");
+            assertEquals("default", info.currentModeId());
+
+            // The agent moves its own mode (current_mode_update); a later answer with no options list changes
+            // nothing, where before it emptied every chip.
+            var params = mapper.createObjectNode().put("sessionId", "s1");
+            params.putObject("update")
+                    .put("sessionUpdate", "current_mode_update")
+                    .put("currentModeId", "plan");
+            deliver(client, AcpJson.notification(mapper, "session/update", params));
+            var bare = client.setEffort("s1", "low");
+            request = process.take();
+            respond(client, request, mapper.createObjectNode());
+            bare.join();
+            info = updates.get();
+            assertEquals("plan", info.currentModeId(), "an answer with no options keeps the mode the agent moved to");
+            assertEquals("high", info.currentEffortId(), "and does not empty the effort chip");
+            assertEquals("qwen-b", info.currentModelId());
+
+            // A child session's config answer leaves this session's state alone.
+            var child = mapper.createObjectNode().put("sessionId", "child");
+            child.putObject("update")
+                    .put("sessionUpdate", "config_option_update")
+                    .putArray("configOptions");
+            deliver(client, AcpJson.notification(mapper, "session/update", child));
+            var again = client.setEffort("s1", "high");
+            request = process.take();
+            assertEquals("reasoning", request.path("params").path("configId").asText(), "still offered");
+            respond(client, request, answer);
+            again.join();
+            assertEquals(2, updates.get().models().size());
+        } finally {
+            connectionField.set(client, null);
+            client.dispose();
+        }
+    }
+
+    @Test
+    void theStateMovesAsTheAgentSaysAndPureHelpersCopy() throws Exception {
+        JsonNode state = mapper.readTree("""
+                {"modes":{"currentModeId":"a","availableModes":[{"id":"a"},{"id":"b"}]},
+                 "configOptions":[{"id":"m","category":"mode","type":"select","currentValue":"a"}]}""");
+        ObjectNode moved = AcpJson.withCurrent(state, "mode", "b");
+        assertEquals("b", moved.path("modes").path("currentModeId").asText());
+        assertEquals(
+                "b", moved.path("configOptions").get(0).path("currentValue").asText());
+        assertEquals("a", state.path("modes").path("currentModeId").asText(), "the kept state is not changed");
+        ObjectNode answered = AcpJson.withConfigAnswer(state, mapper.readTree("{\"configOptions\":[]}"));
+        assertEquals(0, answered.path("configOptions").size());
+        assertEquals("a", answered.path("modes").path("currentModeId").asText());
+        assertEquals(state, AcpJson.withConfigAnswer(state, mapper.createObjectNode()));
+    }
+
+    @Test
     void aResumeLoadsTheSessionWhenTheAgentCanSoItsChatIsReplayed() throws Exception {
         // Smoke F3: a resumed chat came back empty. session/resume reopens a chat without replaying it; an agent
         // that offers session/load (Codex's adapter, the Editora Agent) replays the chat to a load.

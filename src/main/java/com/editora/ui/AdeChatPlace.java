@@ -153,6 +153,14 @@ final class AdeChatPlace implements AgentSession.Place {
         void remember(AgentSession session, String acpSessionId, String cwd, String label, String agentId);
 
         /**
+         * Chat {@code chatId}'s own branch, which its agent may push without asking (H5, D4): its worktree's branch;
+         * null for a chat with no worktree of its own. FX thread.
+         */
+        default @Nullable String ownBranch(String chatId) {
+            return null;
+        }
+
+        /**
          * Saves the shared settings: an "Always allow in this project" answer changed them. With only the ADE open
          * nothing else would write them (ADE review round 2, P7).
          */
@@ -220,6 +228,22 @@ final class AdeChatPlace implements AgentSession.Place {
         return folder;
     }
 
+    /** The chat's turn checkpoints, made on first use; null in tests with no chat id. */
+    private @Nullable AdeTurnCheckpoints checkpoints;
+
+    /**
+     * The chat's turn checkpoints (docs/ade-harness-wants.md, H4), made the first time a turn starts: none for a
+     * private folder, which is in no repository of the user's. A folder in no Git repository gets an object that
+     * keeps nothing. FX thread.
+     */
+    @Nullable
+    AdeTurnCheckpoints turnCheckpoints() {
+        if (checkpoints == null && folder != null && chatId != null) {
+            checkpoints = new AdeTurnCheckpoints(AdeWorktrees.SYSTEM, folder, chatId);
+        }
+        return checkpoints;
+    }
+
     @Override
     public CoordinatorHost host() {
         return host;
@@ -238,6 +262,16 @@ final class AdeChatPlace implements AgentSession.Place {
     @Override
     public @Nullable Path writeProtectedDir() {
         return owner.configDir();
+    }
+
+    /**
+     * Every ADE chat is gated on outward actions (H5 of docs/ade-harness-wants.md, D4), in every mode: its own branch
+     * (its worktree's) may be pushed, anything else outward asks unless the project allows that class.
+     */
+    @Override
+    public com.editora.agent.AgentOutward.Gate outwardGate() {
+        String id = chatId;
+        return new com.editora.agent.AgentOutward.Gate(id == null ? null : owner.ownBranch(id));
     }
 
     /**
@@ -542,6 +576,11 @@ final class AdeChatPlace implements AgentSession.Place {
                 server = server.withEnv(McpChats.TOKEN_ENV, token);
             }
             return List.of(server);
+        }
+
+        @Override
+        public @Nullable AdeTurnCheckpoints turnCheckpoints() {
+            return AdeChatPlace.this.turnCheckpoints();
         }
 
         /**

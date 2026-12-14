@@ -518,6 +518,41 @@ with the composer under it.
   [subsystems/ai.md](subsystems/ai.md). A session's "this session" answers are its own; an ADE chat and an IDE chat
   in the same project share the project's "Always" rules.
 
+### Turn evidence
+
+H6 of the harness plan (docs/ade-harness-wants.md; decision D5: mark the turn, draft a message, never send or block).
+When a turn ends, `AdeTranscript.closeTurn` hands its work's tool calls (their final, merged state) and its last
+reply to `TurnEvidence.of` (`com.editora.session`, pure), once per finished turn; nothing of it runs per streamed
+chunk or per tool update. A replayed log does the same at each turn's end.
+
+- **Code changed**: a call of kind `edit`, `delete` or `move` that did not fail, or one of Editora's MCP editing
+  tools (`edit_buffer`, `propose_edit`, and the Editora Agent's `write_file`, `edit_file`, `rename_symbol`), on a file
+  that is not documentation (`.md`, `.txt`, `.rst`, `.adoc`, README, CHANGELOG, LICENSE …). An edit naming no file
+  counts as code. A Bash edit (`sed -i`) is not seen.
+- **A check**: a finished `execute` call whose command, part by part (`cd app && npm test | tail`), runs a build,
+  test or type check (`mvn test|verify|install|package|compile`, `gradle test|build|check`, `npm|pnpm|yarn|bun
+  test|build|lint|typecheck`, `npx tsc|jest|vitest`, `pytest`, `python -m pytest`, `go test|build|vet`, `cargo
+  test|build|check|clippy`, `make [test|check|build]`, `dotnet test|build`, `tsc`, `mypy`, …); Editora's
+  `test_results` and `get_diagnostics` (or the Editora Agent's `run_tests`, `test_results`, `diagnostics`); and the
+  browser tools that look at the page (`browser_screenshot`, `browser_read`, `browser_console`, `browser_find`). A
+  check fails when its call failed (the CLI marks a non-zero exit so), or its output says so: an exit code, `BUILD
+  FAILURE`, `Tests run: …, Failures: 1`, `--- FAIL`, `N failed`, a test result's failed or errored count, an error
+  diagnostic. A test result with no finished run is no check.
+- **The chip** (`AdeTurnEvidence.chip`, on the turn's `AdeTranscriptEntry.Footer`): **Checked** when the last check
+  after the last code edit passed, **Checks failed** when it failed, **Not verified** when there was none. No chip
+  for no change or documentation only. Its tooltip names the check. Each state has a glyph (✓ ✗ ○) as well as its
+  colour (ACC-05); green and red are the success and danger tokens.
+- **A claim**: a sentence near the end of the last reply that says tests pass, the build is green, or the work is
+  fixed, done, resolved, verified or works, with no "not", "never", "cannot" or "n't" in it. English only, the
+  language agents answer in by default. A claim under Checks failed or Not verified (`Verdict.attention`) draws the
+  chip in the accent (`:claimed`) and the recap shows **Ask the Agent to verify** (`AdeTurnCards.verifyOffered`). It
+  drafts `ade.evidence.verifyPrompt` (or `verifyFailedPrompt`, naming the failed check) into the composer through
+  `AdeTurnCards.setOnDraft`, which the ADE wires to the composer as the recap's own drafts are; it never sends. The
+  command `ade.turn.askToVerify` (palette only) presses it, grayed with a reason while it is not offered. The next
+  prompt takes the offer away; the chip stays on its turn.
+- **Not done yet**: the standing instructions (H2) are to tell agents that the chip exists; a subagent's own calls
+  are not read (its card stands for them); coverage (T2 of docs/ade-ide-tools.md) is the other half of "verified".
+
 ### What the composer shares with the IDE panel
 
 The ADE composer and the IDE's agent panel share their prompt helpers, `AgentPromptAssist` (ADE review 2026-12-10, U4):
@@ -881,6 +916,27 @@ that one first. In the first prompt, Enter or Ctrl+Enter starts the chat (when S
 adds a line. With the worktree switch on, a line under the name and base fields says the name may be left empty (it comes
 from the first prompt) and the base too (the branch checked out); the fields have no placeholders.
 
+**The setup check** (T7 of `ade-ide-tools.md`, decision D8). New session's folder field and the
+start screen's card each carry one line (`AdeSetupCheck.Line`, made by `AdeFirstRun.setupLine`) saying the first thing
+a session in the chosen folder would lack, with Doctor's fix and **Open Doctor**. It runs the Doctor rows that folder
+needs (`AdeSetupCheck.rows`, pure): the agent's program and its version (with AI on and an agent that is a program;
+the Claude Code CLI also asked `claude auth status`), `gh` for a remote on GitHub or `glab` for one on GitLab (with
+that support on) signed in with a token that works, a Chromium for Preview in a web project (TypeScript or Astro build
+files, or an `index.html`), the language servers the root's build files call for (`DoctorNeeds`, LSP on, the server
+not switched off) and a JDK for a Java build. The probes are Doctor's own (`DoctorService`'s pool, `DoctorProbes`,
+`DoctorCoordinator.ghCheck`/`glabCheck`/`claudeCliRow`); the folder's root names and its remotes are read off the FX
+thread first. A failure is a missing tool or a warning, except "could not say" (`claude auth status` that answered
+nothing); a forge CLI whose `auth status` failed says its token may have expired. More than one failure: the first is
+named and the line says Doctor lists the others. All well, or still checking: no line, and no gap.
+
+The line never holds Start or Send. **Open Doctor** opens the IDE's Doctor tab through the Open-in-IDE path
+(`WindowManager.inIdeOn` on the folder, then `MainController.showDoctor`); in the dialog it cancels the dialog first,
+because the dialog is modal over the IDE's windows too (the start screen keeps what was typed). The check runs when
+the dialog opens and when its folder or agent changes, and when the start screen shows a folder; one check runs at a
+time (a second screen's waits), each folder's answer, per agent and per the settings that decide its rows, is kept
+for the app's life, and Doctor's Refresh (any Doctor run, `DoctorService.refreshed`) makes the next one ask again. No
+setting.
+
 **No first prompt** (G18). Started with First prompt blank and no branch name typed, in a folder of a Git
 repository, the session starts in its
 project folder and where it runs stays a choice in its composer until a prompt is sent: the place chip
@@ -962,6 +1018,57 @@ same choices, the current one marked) on the focused chat. `ade.cycleMode` moves
 Shift+Tab does in Claude Code; Shift+Tab itself stays focus traversal (ACC-06). Choose Mode is `Ctrl+Alt+.` (`⌘⌥.`)
 and Next Mode `Ctrl+Alt+Shift+M` (`⌘⌥⇧M`), the same in every keymap and free in all nine; Choose Model has no chord.
 The three are the Session menu's **Agent** submenu, and the two with chords are in the Ctrl+/ list.
+
+## Outward actions
+
+H5 of the ADE harness plan (`docs/ade-harness-wants.md`, PR #2416), decision D4. A command whose effect leaves the machine and others
+see asks first, in every mode, Auto and bypass included. `AgentOutward` (`com.editora.agent`, pure) sorts a shell
+command line into classes: **pushes** (`OWN_PUSH`, the session's own branch; `PUSH`, anything else: another branch,
+a tag, a forced or deleting push, `--all`, a URL or path, a push after `cd` or through `xargs`), **forge** changes
+(`gh` and `glab` pull or merge requests, issues, releases, repositories, gists, workflow runs, secrets, `api` calls
+that write), **publish** (`npm`/`pnpm`/`yarn`/`bun publish`, `mvn deploy`, Gradle `publish*` but `publishToMavenLocal`,
+`cargo publish`, `twine upload`, `poetry`/`uv`/`hatch publish`, `gem push`, `docker push`, `goreleaser`, …),
+**deploy** (`vercel`, `netlify deploy`, `fly deploy`, `kubectl apply` and other writes, `helm upgrade`, `terraform
+apply`, `pulumi up`, `firebase deploy`, `wrangler deploy`, `aws s3 sync`, `gcloud … deploy`, …) and **mail** (`git
+send-email`, `sendmail`, `mail -s`, `curl --mail-rcpt`). It splits the line where the shell would (`&&`, `||`, `;`,
+pipes, `&`, subshells, `$(…)` and back-ticks, also inside double quotes, `sh -c '…'`, `eval`) and skips `VAR=x`,
+`env`, `sudo`, `nice`, `timeout`, `npx` and the like. A `--dry-run`, `--help` or `--version` is not outward. It reads
+the line, not what it runs: a script, an alias or a program it does not know goes unseen. It is a gate on the common
+case, not a sandbox (D8 plans that).
+
+**Allowed by default:** the session's own push: a push to a remote named by name (or none) of `HEAD` or the
+session's branch, to a branch of the same name. The branch is the worktree's (`SessionRecord.branch` when the chat has
+a `worktreeFolder`; `AdeChatOwner.ownBranch`); a chat in the project folder has none, so every push of it asks.
+**Every other class asks**, unless the project allows it: the outward card's **Allow… → Always allow ‹class› in this
+project** keeps the rule `outward:<class>` among the project's "Always allow" rules (`Settings.agentAllowRules`, no
+schema change), which **Settings → AI Agent → Always-allowed requests** lists ("outward actions: pushes to other
+branches") and removes.
+
+**Where it hooks in.** `AdeChatPlace.outwardGate()` gives each ADE chat an `AgentOutward.Gate` (its own branch); the
+IDE's panel gives none and is not gated. `AgentSession` reads it on the FX thread as the agent starts and, once the
+session is adopted (before the first prompt), registers it by agent session id (`AgentOutward.watch`), and drops it
+when the session ends. Then:
+
+- **Claude Code CLI.** `ClaudeStream.initialize` registers a second PreToolUse hook, `editora_outward`, on `Bash`
+  (with `timeout` a day and `onFailure: block`, so a card left open or a failed callback never lets the command
+  through). PreToolUse hooks run in every permission mode. `ClaudeCodeAgent.outward` answers it: for a watched chat
+  and an outward command outside the default, it asks `session/request_permission` (this once, or reject) and answers
+  the hook `allow` (the CLI's own check is skipped: one card, not two) or `deny` with what the model is told. Anything
+  else continues to the CLI's own check. Auto-fix's deny rules (`AgentGuards`) still refuse first.
+- **Editora Agent.** `run_shell` asks through `Tool.Context.allowOutward`: every time, in every mode but Plan, with no
+  "Allow for this chat".
+- **Other ACP agents.** They run their own commands. Where they ask (`session/request_permission` with an `execute`
+  tool call and its command), `AgentOutwardCards.check` turns the request into the outward card: no kept rule answers
+  it, the agent's own standing allow (`allow_always`) is left off, and its title starts with ↗ ("↗ Outward action:
+  pushes to other branches"), which the decision dock shows on its muted line. Where they do not ask (a mode that
+  asks nothing), `AgentOutwardCards.observe` flags the turn once the call has ended: a line "↗ Outward action ran
+  without asking (‹class›): ‹command›". A request whose every outward part is of a class the project allows is
+  answered unasked.
+
+Cost: one pass over the command's words per shell command or permission request; no hot path is touched.
+`AgentOutwardTest` (pure: each class, chained commands, `git push origin HEAD:main`, the own push),
+`ClaudeCodeAgentTest` (the CLI's hook in Auto mode: card, deny, allow, unwatched), `RunToolsTest` and
+`AdeOutwardCardFxTest` (the card over a kept rule, Reject, Always allow, answered unasked after, the unasked flag).
 
 ## First launch
 
@@ -1206,6 +1313,11 @@ row of the list's right-click menu is tagged with the command that does the same
 
 ## Tests
 
+- `TurnEvidenceTest` (pure, H6): a table of transcripts (an edit with no test is Not verified; an edit then a
+  passing test Checked; a test then an edit Not verified; a failing test under a "fixed" claim Checks failed in the
+  accent; a docs-only change no chip), the build and test commands it knows and those it does not, claims and
+  hedges. `AdeTurnEvidenceFxTest`: the chip on a finished turn's footer, the accent, Ask the Agent to verify drafting
+  without sending, the next turn taking the offer away, and no chip for a docs-only turn.
 - `AdeStartScreenFxTest`, with the fake ACP agent: the start screen in the middle column with no session; Enter starts
   a session with the chosen project, base, worktree and agent, the keyboard then in its composer; the start screen and
   the dialog make the same request; a gone folder is said and starts nothing; New Session's chord over an open session
