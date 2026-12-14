@@ -847,7 +847,9 @@ so its palette is unchanged, and `palette.show` still opens the palette on the c
   line around the words (`AdeTranscriptSearch.phrase`), so the find lands on, scrolls to and marks that message rather
   than the first that holds the words. A closed session's log is read first, as Search Sessions does.
 - **Sigils**, as Search Everywhere has them: `>` commands only, `#` sessions only, `@` projects only, `"` transcript
-  text only (a closing quote is dropped). The legend names them.
+  text only (a closing quote is dropped), and `/` the shown session's folder: its Files and In the code sections alone
+  (T5; `PaletteJump.FOLDER`, the one sigil that keeps two kinds, so `Scope` holds a set). `/src/main` searches for
+  `src/main`, which a file's path in the folder matches. The legend names them.
 - **Keys.** Ctrl+K (⌘K) in the CUA keymaps, where nothing else takes it; pressed again, it closes the card. Emacs
   keeps `C-k` for kill-line (the composer is a text field), IntelliJ keeps Ctrl+K for Commit, and VS Code and Sublime
   use Ctrl+K as a chord prefix; in those keymaps, and in all of them, the keymap's Search Everywhere key opens Jump
@@ -1355,7 +1357,8 @@ row of the list's right-click menu is tagged with the command that does the same
   Files and In the code sections between the ranked rows and the transcripts, the ignored folder left out; nothing
   walked before a query nor searched before three characters; the next character interrupts the walk and the search
   for the last query; a line chosen opens the Files pane on its file at the line with the words selected, a file at
-  its top; Alt+Enter mentions the line or the file; a cancelled `SearchService` search never answers; with "Use
+  its top; Alt+Enter mentions the line or the file; `/` lists the folder's two sections alone and searches no
+  transcript; a cancelled `SearchService` search never answers; with "Use
   ripgrep" on, a stand-in `rg` is probed once and asked to search (and the walker answers when it fails), with it off
   it is never run.
   `AdeJumpFolderTest` (the name/path match, the order, the exact name leading among 1,500 matches, the walk's pruning and interrupt, a line's snippet and mark, the

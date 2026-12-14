@@ -455,8 +455,8 @@ words, each with its file name, line number and the words marked. Pressing Enter
 `Alt+Enter` (`⌥↩` on a Mac) on a file or a line of code adds it to your prompt
 as an `@` mention instead, so you can point the agent at it.
 
-Start the query with `>` for commands only, `#` for sessions, `@` for projects or
-`"` for transcript text only. Press the key again, or Esc, to close it. The
+Start the query with `>` for commands only, `#` for sessions, `@` for projects,
+`"` for transcript text only, or `/` for the session's files and code only. Press the key again, or Esc, to close it. The
 Command Palette's own key still lists the commands alone.
 
 In the Emacs, IntelliJ, VS Code and Sublime keymaps `Ctrl+K` keeps its own job

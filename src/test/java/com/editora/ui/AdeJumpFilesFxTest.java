@@ -227,6 +227,27 @@ class AdeJumpFilesFxTest {
     }
 
     @Test
+    void theSlashSigilListsTheFolderAloneItsFilesAndItsCode() throws Exception {
+        openAde();
+        Set<String> sites = ConcurrentHashMap.newKeySet();
+        BlockingSites.listenForTest((site, thread) -> sites.add(site));
+        openJump();
+        List<Command> rows = typed("/walrus");
+        assertEquals(
+                List.of("walrus.md"),
+                of(rows, PaletteJump.Kind.FILE).stream()
+                        .map(PaletteJump.Row::title)
+                        .toList());
+        assertEquals(2, of(rows, PaletteJump.Kind.CODE).size(), "the two lines: " + rows);
+        assertTrue(
+                rows.stream()
+                        .allMatch(c -> c instanceof PaletteJump.Row r
+                                && (r.kind() == PaletteJump.Kind.FILE || r.kind() == PaletteJump.Kind.CODE)),
+                "no session, project, command or transcript: " + rows);
+        assertFalse(sites.contains(AdeTranscriptSearch.SITE), "the transcripts are not searched");
+    }
+
+    @Test
     void nothingIsSearchedBeforeAQueryNorTheCodeBeforeThreeCharacters() throws Exception {
         openAde();
         Set<String> sites = ConcurrentHashMap.newKeySet();

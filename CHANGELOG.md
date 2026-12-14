@@ -12,7 +12,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Files and code in the ADE's Jump To….** `Ctrl+K` in the ADE window now also lists the files of the shown session's
   folder (its worktree, else its project) whose names match, with gitignored folders left out, and, from three
   letters on, the lines of its code that hold the words. Enter shows the file in the Files pane, at the line with the
-  words selected; Alt+Enter adds the file or line to the prompt as an `@` mention. The code is searched with ripgrep
+  words selected; Alt+Enter adds the file or line to the prompt as an `@` mention. Start the query with `/` to list
+  only those files and lines. The code is searched with ripgrep
   when Find in Files uses it. Both searches run off the UI thread and stop at the next keystroke; nothing is searched
   until Jump To… is open and something is typed.
 - **Start any run configuration from the ADE's Run pane, and the agent knows it runs.** A Java, Spring Boot or other

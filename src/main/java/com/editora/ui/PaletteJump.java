@@ -4,6 +4,7 @@ import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
 import java.util.Locale;
+import java.util.Set;
 import java.util.concurrent.FutureTask;
 import java.util.function.Consumer;
 import java.util.logging.Level;
@@ -20,7 +21,8 @@ import org.jspecify.annotations.Nullable;
  * the words of every session's transcript are searched off the FX thread once the query has {@link #MIN_TEXT} characters,
  * and their places stream in under them. The ADE also lists the shown session's files and the lines of its code that hold
  * the words (T5 of docs/ade-ide-tools.md), searched off the FX thread in the same way, each in its own section. A
- * leading sigil narrows the list to one kind ({@link #scopeOf}), as Search Everywhere's do.
+ * leading sigil narrows the list to one kind, or {@code /} to the shown session's files and code ({@link #scopeOf}), as
+ * Search Everywhere's do.
  *
  * <p>A window that never calls {@link CommandPalette#setJumpSource} lists commands only, as before.
  */
@@ -154,11 +156,28 @@ public final class PaletteJump {
     /** Characters a query needs before the transcripts are searched: fewer would match nearly every line. */
     public static final int MIN_TEXT = 3;
 
-    /** A query's scope: the one kind it is narrowed to ({@code null}: all) and the query without its sigil. */
-    public record Scope(@Nullable Kind only, String query) {
+    /**
+     * A query's scope: the kinds it is narrowed to (empty: all) and the query without its sigil. Every sigil narrows to
+     * one kind but {@code /}, which keeps the shown session's folder: its files and its code (T5).
+     */
+    public record Scope(Set<Kind> kinds, String query) {
+        public Scope {
+            kinds = Set.copyOf(kinds);
+        }
+
+        /** The scope narrowed to {@code only} ({@code null}: all). */
+        public Scope(@Nullable Kind only, String query) {
+            this(only == null ? Set.of() : Set.of(only), query);
+        }
+
+        /** The one kind this scope is narrowed to, or {@code null}: all of them, or the folder's two. */
+        public @Nullable Kind only() {
+            return kinds.size() == 1 ? kinds.iterator().next() : null;
+        }
+
         /** Whether rows of {@code kind} are listed. */
         public boolean lists(Kind kind) {
-            return only == null || only == kind;
+            return kinds.isEmpty() || kinds.contains(kind);
         }
 
         /** Whether the transcripts are searched for this query. */
@@ -177,31 +196,35 @@ public final class PaletteJump {
         }
     }
 
+    /** What {@code /} narrows the list to: the shown session's folder, its file names and its code. */
+    static final Set<Kind> FOLDER = Set.of(Kind.FILE, Kind.CODE);
+
     /**
      * Reads a leading sigil off {@code raw}: {@code >} commands (as in Search Everywhere and VS Code), {@code #}
-     * sessions, {@code @} projects, {@code "} transcript text (a closing quote is dropped too). No sigil: everything.
-     * Pure.
+     * sessions, {@code @} projects, {@code "} transcript text (a closing quote is dropped too), {@code /} the shown
+     * session's files and code. No sigil: everything. Pure.
      */
     public static Scope scopeOf(String raw) {
         String q = raw == null ? "" : raw.strip();
         if (q.isEmpty()) {
-            return new Scope(null, "");
+            return new Scope(Set.of(), "");
         }
-        Kind kind = switch (q.charAt(0)) {
-            case '>' -> Kind.COMMAND;
-            case '#' -> Kind.SESSION;
-            case '@' -> Kind.PROJECT;
-            case '"' -> Kind.TEXT;
-            default -> null;
+        Set<Kind> kinds = switch (q.charAt(0)) {
+            case '>' -> Set.of(Kind.COMMAND);
+            case '#' -> Set.of(Kind.SESSION);
+            case '@' -> Set.of(Kind.PROJECT);
+            case '"' -> Set.of(Kind.TEXT);
+            case '/' -> FOLDER;
+            default -> Set.of();
         };
-        if (kind == null) {
-            return new Scope(null, q);
+        if (kinds.isEmpty()) {
+            return new Scope(kinds, q);
         }
         String rest = q.substring(1).strip();
-        if (kind == Kind.TEXT && rest.endsWith("\"")) {
+        if (kinds.contains(Kind.TEXT) && rest.endsWith("\"")) {
             rest = rest.substring(0, rest.length() - 1).strip();
         }
-        return new Scope(kind, rest);
+        return new Scope(kinds, rest);
     }
 
     /** What a session or project whose title holds the query gains: it leads like a command whose title is the query. */

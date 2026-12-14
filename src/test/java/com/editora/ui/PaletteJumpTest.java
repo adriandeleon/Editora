@@ -1,6 +1,7 @@
 package com.editora.ui;
 
 import java.util.List;
+import java.util.Set;
 
 import com.editora.command.Command;
 import org.junit.jupiter.api.Test;
@@ -55,7 +56,7 @@ class PaletteJumpTest {
 
     @Test
     void sigilsNarrowToOneKind() {
-        assertEquals(new PaletteJump.Scope(null, "fix"), PaletteJump.scopeOf("  fix "));
+        assertEquals(new PaletteJump.Scope(Set.of(), "fix"), PaletteJump.scopeOf("  fix "));
         assertEquals(new PaletteJump.Scope(PaletteJump.Kind.COMMAND, "quit"), PaletteJump.scopeOf("> quit"));
         assertEquals(new PaletteJump.Scope(PaletteJump.Kind.SESSION, "fix"), PaletteJump.scopeOf("#fix"));
         assertEquals(new PaletteJump.Scope(PaletteJump.Kind.PROJECT, ""), PaletteJump.scopeOf("@"));
@@ -76,6 +77,23 @@ class PaletteJumpTest {
         assertFalse(PaletteJump.scopeOf("#abc").searchesFiles(), "a session query walks no folder");
         assertFalse(PaletteJump.scopeOf("\"abc").searchesCode(), "the transcript sigil searches the transcripts only");
         assertFalse(PaletteJump.scopeOf(">abc").searchesFiles());
+    }
+
+    @Test
+    void theSlashSigilNarrowsToTheShownSessionsFilesAndCode() {
+        PaletteJump.Scope folder = PaletteJump.scopeOf("/ shelf");
+        assertEquals("shelf", folder.query());
+        assertNull(folder.only(), "two kinds, not one");
+        assertTrue(folder.searchesFiles());
+        assertTrue(folder.searchesCode());
+        assertFalse(folder.searchesText(), "no transcript");
+        for (PaletteJump.Kind kind :
+                List.of(PaletteJump.Kind.SESSION, PaletteJump.Kind.PROJECT, PaletteJump.Kind.COMMAND)) {
+            assertFalse(folder.lists(kind), kind + " is not listed");
+        }
+        assertTrue(titles("/shelf").isEmpty(), "nothing ranked: the folder's rows come from its own searches");
+        assertEquals(new PaletteJump.Scope(PaletteJump.FOLDER, "src/main"), PaletteJump.scopeOf("/src/main"));
+        assertFalse(PaletteJump.scopeOf("/").searchesFiles(), "the sigil alone walks nothing");
     }
 
     @Test
