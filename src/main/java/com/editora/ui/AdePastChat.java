@@ -38,8 +38,11 @@ final class AdePastChat extends VBox {
     /** The transcript's chapters (docs/ade-transcript.md, "Chapters"), in the line over it. */
     private final AdeChaptersButton chapters = new AdeChaptersButton();
 
-    /** Words to find once the transcript shows (Search Sessions chose this chat before its log was read). */
-    private @Nullable String findWhenShown;
+    /**
+     * What to do once the transcript shows: find words (Search Sessions chose this chat before its log was read), or go
+     * to a prompt (the History pane).
+     */
+    private @Nullable Consumer<AdeTranscript> whenShown;
 
     AdePastChat(SessionRecord record, String title, Runnable open, Consumer<AcpJson.Location> onOpenLocation) {
         this.record = record;
@@ -67,10 +70,10 @@ final class AdePastChat extends VBox {
         VBox.setVgrow(view, Priority.ALWAYS);
         transcript = view;
         getChildren().setAll(header(), view);
-        String query = findWhenShown;
-        if (query != null) {
-            findWhenShown = null;
-            view.find(query);
+        Consumer<AdeTranscript> then = whenShown;
+        if (then != null) {
+            whenShown = null;
+            then.accept(view);
         }
     }
 
@@ -109,11 +112,16 @@ final class AdePastChat extends VBox {
 
     /** Finds {@code query} in the transcript, as soon as it shows. */
     void find(String query) {
+        whenShown(view -> view.find(query));
+    }
+
+    /** Runs {@code action} on the transcript now, or as soon as it shows (replacing what waited for it before). */
+    void whenShown(Consumer<AdeTranscript> action) {
         AdeTranscript view = transcript;
         if (view != null) {
-            view.find(query);
+            action.accept(view);
         } else {
-            findWhenShown = query;
+            whenShown = action;
         }
     }
 

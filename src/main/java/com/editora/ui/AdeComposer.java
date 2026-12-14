@@ -32,6 +32,7 @@ import javafx.scene.text.Text;
 import javafx.stage.FileChooser;
 import javafx.stage.Window;
 
+import com.editora.agent.AcpJson;
 import com.editora.editor.ControlNames;
 import com.editora.editor.LazyTooltip;
 import com.editora.editor.UiZoom;
@@ -152,9 +153,15 @@ final class AdeComposer extends VBox {
     private final ContextMenu addMenu = new ContextMenu();
     private final Label agent = new Label();
     private final FlowPane chips = new FlowPane();
+
+    /** The pictures attached, as tiles above the chips (a thumbnail with a ×), as Claude Code shows them. */
+    private final FlowPane tiles = new FlowPane();
+
     private final VBox queueRows = new VBox();
     /** The context ring (U5, P4): the share of the context in use, its words in the tooltip; the ADE's one ring (P12). */
     private final AdeUsageRing ring = AdeUsageRing.context();
+    /** What fills the context, over the ring: a click on the ring or {@code ade.contextUsage} opens it. */
+    private final AdeContextPopover contextPopover = new AdeContextPopover();
 
     private final Bar bar = new Bar();
     /** What the ring stands for in short: the share in use ("40%"), or the usage line without a context size. */
@@ -228,6 +235,10 @@ final class AdeComposer extends VBox {
 
     private long contextUsed;
     private long contextSize;
+    /** The parts the context came to when the agent last said (the Claude Code CLI, at each turn's end); or none. */
+    private List<AcpJson.ContextPart> contextParts = List.of();
+    /** What {@link #contextParts} add up to: the context's size when they were reported. */
+    private long partsUsed;
 
     AdeComposer(Consumer<AgentPanel.Outgoing> send, Runnable stop) {
         this.send = send;
@@ -294,6 +305,11 @@ final class AdeComposer extends VBox {
         chips.setVgap(4);
         chips.managedProperty().bind(chips.visibleProperty());
         chips.setVisible(false);
+        tiles.getStyleClass().add("agent-image-tiles");
+        tiles.setHgap(UiZoom.px(6));
+        tiles.setVgap(UiZoom.px(6));
+        tiles.managedProperty().bind(tiles.visibleProperty());
+        tiles.setVisible(false);
         queueRows.getStyleClass().add("ade-composer-queue");
         queuePaused.getStyleClass().add("ade-queue-paused");
         queuePaused.setText(tr("ade.queue.paused"));
@@ -303,17 +319,13 @@ final class AdeComposer extends VBox {
         queueRows.setVisible(false);
         // Files dropped on the composer are attached, as on the IDE's panel.
         addEventHandler(DragEvent.DRAG_OVER, e -> {
-            if (e.getDragboard().hasFiles()) {
+            if (AgentPromptAssist.dropsAttachments(e.getDragboard())) {
                 e.acceptTransferModes(TransferMode.COPY);
                 e.consume();
             }
         });
         addEventHandler(DragEvent.DRAG_DROPPED, e -> {
-            boolean done = e.getDragboard().hasFiles();
-            if (done) {
-                assist.attachFiles(e.getDragboard().getFiles());
-            }
-            e.setDropCompleted(done);
+            e.setDropCompleted(assist.dropAttachments(e.getDragboard()));
             e.consume();
         });
         Region spacer = new Region();
@@ -321,6 +333,15 @@ final class AdeComposer extends VBox {
         UiZoom.spacing(bar, 4);
         bar.getStyleClass().add("ade-composer-bar");
         bar.getChildren().addAll(add, place, agent, model, mode, effort, spacer, ring, action);
+        ring.setCursor(javafx.scene.Cursor.HAND);
+        ring.setOnMouseClicked(e -> {
+            if (e.getButton() == javafx.scene.input.MouseButton.PRIMARY) {
+                if (!contextPopover.justClosed()) { // the press that closed it by auto-hide does not reopen it
+                    toggleContext();
+                }
+                e.consume();
+            }
+        });
         bar.setAlignment(Pos.CENTER_LEFT);
         VBox.setVgrow(input, Priority.NEVER);
         limitLine.getStyleClass().add("ade-composer-limit-warn");
@@ -329,7 +350,7 @@ final class AdeComposer extends VBox {
         limitLine.managedProperty().bind(limitLine.visibleProperty());
         limitLine.setVisible(false);
         card.getStyleClass().add("ade-composer-card");
-        card.getChildren().addAll(chips, input, bar);
+        card.getChildren().addAll(tiles, chips, input, bar);
         UiZoom.spacing(card, 4);
         inputStack.getStyleClass().add("ade-composer-stack");
         inputStack.getChildren().add(card);
@@ -906,6 +927,8 @@ final class AdeComposer extends VBox {
     }
 
     private void refreshChips() {
+        tiles.getChildren().setAll(AgentPromptAssist.mentionTiles(assist.mentions(), assist::removeMention));
+        tiles.setVisible(!tiles.getChildren().isEmpty());
         chips.getChildren().setAll(AgentPromptAssist.mentionChips(assist.mentions(), assist::removeMention));
         chips.setVisible(!chips.getChildren().isEmpty());
         refreshAction(); // an attachment alone queues as a prompt does
@@ -1090,6 +1113,10 @@ final class AdeComposer extends VBox {
             case TranscriptEvent.ContextUse c -> {
                 contextUsed = c.used();
                 contextSize = c.size();
+                if (!c.parts().isEmpty()) { // a usage update during a turn keeps the turn's start parts
+                    contextParts = c.parts();
+                    partsUsed = c.used();
+                }
                 refreshMeter();
             }
             case TranscriptEvent.Cleared _ -> {
@@ -1104,7 +1131,32 @@ final class AdeComposer extends VBox {
         usage = null;
         contextUsed = 0;
         contextSize = 0;
+        contextParts = List.of();
+        partsUsed = 0;
+        contextPopover.hide();
         refreshMeter();
+    }
+
+    /**
+     * Opens the context popover over the ring ({@code ade.contextUsage}), or closes it when it is open. False when
+     * there is nothing to show: no chat followed, or its agent has not said how full its context is yet.
+     */
+    boolean toggleContext() {
+        if (contextPopover.isShowing()) {
+            contextPopover.hide();
+            return true;
+        }
+        if (followed == null || (contextSize <= 0 && usage == null) || !ring.isVisible()) {
+            return false;
+        }
+        contextPopover.set(contextUsed, contextSize, contextParts, partsUsed);
+        contextPopover.show(ring);
+        return true;
+    }
+
+    /** The context popover (tests). */
+    AdeContextPopover contextPopover() {
+        return contextPopover;
     }
 
     /**
@@ -1161,12 +1213,16 @@ final class AdeComposer extends VBox {
         if (!sized && used == null) {
             ring.set(0, null, null); // no figures: hidden
             ringText = "";
+            contextPopover.hide();
             return;
         }
         // Without a context size the ring stays empty and its tooltip says the usage.
         double fill = sized ? Math.min(1, (double) contextUsed / contextSize) : 0;
         ring.set(fill, contextTone(fill), meterTip());
         ringText = sized ? tr("ade.context.percent", Math.round(100 * fill)) : used == null ? "" : used;
+        if (contextPopover.isShowing()) {
+            contextPopover.set(contextUsed, contextSize, contextParts, partsUsed);
+        }
     }
 
     /** The ring's colour for {@code share} of the context in use: red from {@link #CONTEXT_DANGER}, amber from {@link
@@ -1194,6 +1250,9 @@ final class AdeComposer extends VBox {
                 tip.append('\n');
             }
             tip.append(tr("ade.context.usage", used));
+        }
+        if (contextSize > 0) {
+            tip.append('\n').append(tr("ade.context.clickTip"));
         }
         return tip.toString();
     }

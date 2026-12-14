@@ -95,7 +95,7 @@ IDE window (exists)  <-- linked -->  ADE window (new)
 ## Window design
 
 Three columns: sessions sidebar, transcript (with session header, pinned task list, wrap-up card and composer), one side
-pane at a time (Ctrl+Alt+1…8). Status dots: blue working, amber waiting on you, green done, red failed. The visual
+pane at a time (Ctrl+Alt+1…9). Status dots: blue working, amber waiting on you, green done, red failed. The visual
 design is in [ade-ui-design.md](ade-ui-design.md).
 
 Added from the [UX comparison](ade-ux-comparison-2026-12.md) on 2026-12-08:
@@ -253,6 +253,8 @@ The [UX comparison](ade-ux-comparison-2026-12.md) reversed none of 1–7 and sha
   Rewind, New Tab), in the ADE and the AI Agent panel, and the message times behind it.
 - [ade-side-panes.md](ade-side-panes.md) — M4: the side pane host, the stripe, the `tool.ade*` commands, and the
   Plan, Tasks, Diff, Terminal, Files, Run / Test and Problems panes.
+- [ade-history.md](ade-history.md) — the History pane (every prompt and artifact, This Session or All Sessions) and
+  Previous / Next Prompt in the transcript.
 - [ade-worktrees.md](ade-worktrees.md) — M5: a worktree per session (making, failure paths, removal) and each chat's
   own turn change sets.
 - [ade-projects.md](ade-projects.md) — plan: the IDE's projects as the sidebar's tree, sessions under each project,
