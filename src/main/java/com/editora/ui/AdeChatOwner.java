@@ -15,6 +15,7 @@ import javafx.scene.control.ButtonType;
 import javafx.scene.control.TextInputDialog;
 import javafx.stage.Window;
 
+import com.editora.agent.AcpJson;
 import com.editora.config.Project;
 import com.editora.config.Settings;
 import com.editora.config.SharedConfig;
@@ -47,6 +48,9 @@ final class AdeChatOwner implements AdeChatPlace.Owner {
         void started(AgentSession session);
 
         void activity(AgentSession session, @Nullable String text, boolean needsYou);
+
+        /** A live tool call update of {@code session}'s turn: the loop watch reads it (H7). */
+        default void toolCall(AgentSession session, AcpJson.Update update) {}
 
         void remember(AgentSession session, String acpSessionId, String cwd, String label, String agentId);
 
@@ -339,6 +343,11 @@ final class AdeChatOwner implements AdeChatPlace.Owner {
     @Override
     public void activity(AgentSession session, @Nullable String text, boolean needsYou) {
         events.activity(session, text, needsYou);
+    }
+
+    @Override
+    public void toolCall(AgentSession session, AcpJson.Update update) {
+        events.toolCall(session, update);
     }
 
     @Override

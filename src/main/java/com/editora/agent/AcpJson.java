@@ -441,8 +441,10 @@ public final class AcpJson {
     }
 
     /** One parsed {@code session/update} notification. {@code planEntries} is non-empty only for
-     *  {@link UpdateKind#PLAN}; {@code sessionId} is null when the agent's notification named none; {@code planId}
-     *  names the plan of a {@code plan_update} or {@code plan_removed}, null for any other. */
+     *  {@link UpdateKind#PLAN}; {@code sessionId} is null when the agent's notification named none. {@code input} is
+     *  a tool call's arguments ({@code rawInput}) as a short fingerprint, the same for the same arguments: what tells
+     *  the ADE's {@link LoopWatch} one call from another (null when the update carried none); {@code planId} names the
+     *  plan of a {@code plan_update} or {@code plan_removed}, null for any other. */
     public record Update(
             @Nullable String sessionId,
             UpdateKind kind,
@@ -453,9 +455,10 @@ public final class AcpJson {
             @Nullable String childSession,
             @Nullable String messageId,
             boolean duringTurn,
+            @Nullable String input,
             @Nullable String planId) {
 
-        /** An update of no plan: {@code planId} is null. */
+        /** An update that carries no tool call arguments and no plan. */
         public Update(
                 @Nullable String sessionId,
                 UpdateKind kind,
@@ -466,7 +469,18 @@ public final class AcpJson {
                 @Nullable String childSession,
                 @Nullable String messageId,
                 boolean duringTurn) {
-            this(sessionId, kind, text, planEntries, toolCall, subagent, childSession, messageId, duringTurn, null);
+            this(
+                    sessionId,
+                    kind,
+                    text,
+                    planEntries,
+                    toolCall,
+                    subagent,
+                    childSession,
+                    messageId,
+                    duringTurn,
+                    null,
+                    null);
         }
 
         /**
@@ -790,7 +804,11 @@ public final class AcpJson {
                         List.of(),
                         toolCall(update),
                         null,
-                        childSessionOf(update));
+                        childSessionOf(update),
+                        null,
+                        false,
+                        inputOf(update),
+                        null);
             case "tool_call_update" ->
                 new Update(
                         sessionId,
@@ -799,7 +817,11 @@ public final class AcpJson {
                         List.of(),
                         toolCall(update),
                         null,
-                        childSessionOf(update));
+                        childSessionOf(update),
+                        null,
+                        false,
+                        inputOf(update),
+                        null);
             case "subagent_update" -> {
                 SubagentPatch patch = parseSubagent(update);
                 yield patch == null
@@ -822,12 +844,26 @@ public final class AcpJson {
                                 null,
                                 null,
                                 false,
+                                null,
                                 planId);
             }
             case "current_mode_update" ->
                 new Update(sessionId, UpdateKind.MODE_CHANGED, textOrEmpty(update, "currentModeId"), List.of());
             default -> new Update(sessionId, UpdateKind.OTHER, "", List.of());
         };
+    }
+
+    /**
+     * A tool call's arguments ({@code rawInput}) as a fingerprint: equal arguments give equal text, without writing the
+     * arguments out (a Write's whole file). Null when the update carried none, or an empty object (an agent that
+     * sends the arguments in a later update).
+     */
+    static @Nullable String inputOf(JsonNode update) {
+        JsonNode raw = update.get("rawInput");
+        if (raw == null || raw.isNull() || raw.isMissingNode() || (raw.isContainerNode() && raw.isEmpty())) {
+            return null;
+        }
+        return Integer.toHexString(raw.hashCode()) + ":" + raw.size();
     }
 
     /** The text of a {@code {type:"text", text:…}} content block carried in {@code update.content}. */
@@ -1165,6 +1201,7 @@ public final class AcpJson {
                         null,
                         null,
                         false,
+                        null,
                         planId);
             case "markdown" -> planText(sessionId, planId, textOrEmpty(plan, "content"));
             case "file" -> {
@@ -1179,7 +1216,8 @@ public final class AcpJson {
 
     private static Update planText(@Nullable String sessionId, String planId, String markdown) {
         String kept = markdown.length() <= MAX_PLAN_TEXT ? markdown : markdown.substring(0, MAX_PLAN_TEXT) + "\n\n…";
-        return new Update(sessionId, UpdateKind.PLAN_TEXT, kept, List.of(), null, null, null, null, false, planId);
+        return new Update(
+                sessionId, UpdateKind.PLAN_TEXT, kept, List.of(), null, null, null, null, false, null, planId);
     }
 
     /** The last part of {@code uri}'s path, or the whole of it when it has none. Pure. */

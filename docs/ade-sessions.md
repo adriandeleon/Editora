@@ -37,6 +37,7 @@ and `AgentCoordinator` are package-private there.
 | `AdeIdleAgents` | Which chats let go of their agent: the idle delay and the cap on live external agents (pure, own clock) |
 | `AdeIdleRelease` | The idle release itself: the timer, the chats it released, and releasing them per `AdeIdleAgents` |
 | `AdeAttention` | Getting you to the chat that needs you: next waiting, auto-advance, Ctrl+1…9, notifications |
+| `AdeLooksStuck` | Looks stuck (H7): a `LoopWatch` per running chat, its row's state and its dock's Nudge, Let it run, Stop |
 | `AdeChatActions` | What a chat's transcript asks: Rewind to here, the recap's buttons, the plan actions |
 | `AdeSessionPr` | The shown chat's pull request: the watch, banner, Open PR, Fix checks, archive on merge |
 | `AdeHeaderActions` | The session header's commands: Review, Open in IDE, Commit, the ways back, Hand off, and why not |
@@ -474,6 +475,24 @@ UX items 2, 13, 14 and 16 of [ade-ux-comparison-2026-12.md](ade-ux-comparison-20
   `ade.changeSetting`: the ADE's through `AdeSwitches`, a picker of `SettingCommands.ade()`. The branch prefix is a
   typed value: the ADE's palette asks for it in a card, the value in force filled in, and refuses one that cannot
   start a Git branch name (`GitRefNames.prefixProblem`, the Settings row's red field too).
+- **Looks stuck** (H7 of the ADE harness plan, `docs/ade-harness-wants.md`, #2416): an agent going round in circles waits on you
+  too. `agent.LoopWatch` is the rule, pure: the same call (the same tool and arguments, `LoopWatch.callKey`) three
+  times among the last 20, the same call failing three times, or 20 calls in a row that changed no file and read no
+  file not read before. A call that changed a file is never a repeat. The ADE feeds one per running chat
+  (`AdeLooksStuck`) from its agent's live `tool_call` and `tool_call_update` updates (`AgentSession.Place.toolCall`,
+  not a replay, not a subagent's; the Editora Agent keeps its own guard in `harness/Endurance`, which shares the key,
+  the thresholds and the note's words). A call is judged when it ends (`completed` or `failed`); its title, kind,
+  command, paths and arguments are merged from all its updates first, since some agents send the arguments after
+  they open the call. The arguments are a fingerprint (`AcpJson.Update.input`: `rawInput`'s hash), not the text. The
+  ADE stops nothing by itself. The chat's row shows as waiting on you with "Looks stuck" leading its meta line
+  (`AdeSessionList.setStuck`, a set beside the trust question's `asking`: nothing is written to the record), counts in
+  the waiting count and Next waiting, and its decision dock shows a card while no request waits there
+  (`AdeDecisionDock.Stuck`): **Nudge** sends `LoopWatch.note(rule)` into the turn where the agent takes a message
+  during one (the Claude Code CLI's steer, `AdeChatActions.nudge`) and queues it as the next prompt for any other ACP
+  agent; **Let it run** hides the card and starts the watch again; **Stop** stops the turn, as Stop does. The card
+  blocks nothing: text written in the composer goes to the agent as usual (`AdeDecisionDock.blocks`). A turn's start
+  or end drops the watch. Cost: a ring of 20 calls and the calls not ended yet (at most 64) per running chat, work
+  per tool call update only, never per streamed chunk. No desktop notification yet (H12).
 - **Settings** (W4): View ▸ Settings… (`view.settings`) opens the Settings window of the IDE window used last on AI
   Agent, scrolled to the ADE sessions card (`SettingsWindow.showAdeSessions`). With no IDE window open it runs
   `ade.changeSetting` at once and the echo area links to an IDE window's Settings (`AdeWindow.Host.showAdeSettingsInIde`,
@@ -1429,6 +1448,10 @@ row of the list's right-click menu is tagged with the command that does the same
   opening New session on the folder, and the list gone once a session exists, archived or not.
 - `AdeAlwaysAllowFxTest`, with the fake agent's `#runask` command request: an "Always allow in this project" answered in
   the ADE reaches `settings.json` (`AdeChatPlace.Owner.saveSettings`; ADE review round 2, P7).
+- `LoopWatchTest`: each of the three rules, edits never a repeat, the ring's window, a changed file starting the
+  20-call count again, reset on Let it run, the notes and the arguments' fingerprint. `AdeLooksStuckFxTest`, with the
+  fake agent's `#loop` (the same call three times, the turn left open): the row, the waiting count and the dock's
+  card; Nudge steering the note into a `steer` agent's turn and queueing it for a plain ACP agent; Let it run; Stop.
 - `AdeAttentionPolicyTest`: the notification modes, the settings' defaults and leniency, keep-awake's hold and release.
 - `power/SleepInhibitorTest`: the call chosen for each OS, the `off` switch, and the fall-backs over a fake native
   layer (a missing library logs once and holds nothing, a refused hold is asked again, a failed release still lets

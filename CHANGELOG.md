@@ -113,6 +113,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   takes. A selected program can be stopped (terminals, runs, builds and agents ask first), a language server
   restarted, background work cancelled, and **Copy Report** puts it all on the clipboard for a bug report. It measures
   only while the tab is shown, so a closed tab costs nothing.
+- **Looks stuck, for every agent in the ADE.** When an agent makes the same call three times, fails the same call
+  three times, or makes twenty calls that change no file and read no new one, its session shows **Looks stuck** in
+  the sidebar and counts as waiting on you. A card over the composer offers **Nudge** (a note telling the agent what
+  it is doing: into the running turn for Claude Code, as the next prompt for other agents), **Let it run** and
+  **Stop**. The ADE never stops a turn by itself. The Editora Agent's own loop guard now shares the same rule and
+  words. The new strings in the ten other languages are machine-made and wait for a native speaker's review.
 - **Approval card scopes.** An agent's permission card offers **Allow once**, **Allow for this session** and
   **Always allow in this project**, and says what a remembered answer covers: a command's program and subcommand
   (*commands starting with “git status”*; never a shell, `sh -c`, or a command that chains, pipes or substitutes),

@@ -934,8 +934,8 @@ public final class EditoraAgent {
         return readOnly;
     }
 
-    /** The same failing call this many times in one turn stops it. */
-    static final int REPEAT_LIMIT = 3;
+    /** The same failing call this many times in one turn stops it: the ADE's Looks stuck rule (H7) for every agent. */
+    static final int REPEAT_LIMIT = com.editora.agent.LoopWatch.SAME_FAILURES;
 
     /** The file a tool call names, absolute, and its 1-based line when it names one. */
     record Location(String path, @Nullable Integer line) {}

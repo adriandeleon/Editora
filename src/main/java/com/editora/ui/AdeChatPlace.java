@@ -97,6 +97,9 @@ final class AdeChatPlace implements AgentSession.Place {
 
         void activity(AgentSession session, @Nullable String text, boolean needsYou);
 
+        /** A live tool call update of {@code session}'s turn ({@link AgentSession.Place#toolCall}): the loop watch. */
+        default void toolCall(AgentSession session, AcpJson.Update update) {}
+
         /** {@code session}'s mode or model changed ({@link AgentSession.Place#choicesChanged}). */
         default void choicesChanged(AgentSession session) {}
 
@@ -319,6 +322,11 @@ final class AdeChatPlace implements AgentSession.Place {
     @Override
     public void activity(AgentSession s, @Nullable String text, boolean needsYou) {
         owner.activity(s, text, needsYou);
+    }
+
+    @Override
+    public void toolCall(AgentSession s, AcpJson.Update update) {
+        owner.toolCall(s, update);
     }
 
     @Override

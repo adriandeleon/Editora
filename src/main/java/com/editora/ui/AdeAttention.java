@@ -125,10 +125,14 @@ final class AdeAttention {
     }
 
     /**
-     * Whether {@code r} waits on you: listed so, and, for a chat whose transcript this window holds, with a request
-     * still unanswered there (the catalog hears an answer a moment after the transcript does).
+     * Whether {@code r} waits on you: its turn looks stuck (H7), or it is listed so and, for a chat whose transcript
+     * this window holds, with a request still unanswered there (the catalog hears an answer a moment after the
+     * transcript does).
      */
     private boolean waits(SessionRecord r) {
+        if (list.looksStuck(r.id())) {
+            return true;
+        }
         if (r.status() != SessionRecord.Status.NEEDS_YOU) {
             return false;
         }

@@ -367,7 +367,7 @@ The dot at the right end says what the session is doing:
 | --- | --- |
 | Filled blue dot | Unread: a turn finished that you have not looked at |
 | Grey ring | Working: a turn is running |
-| ! in an amber dot | Waiting on you: the agent asked for permission |
+| ! in an amber dot | Waiting on you: the agent asked for permission, or looks stuck |
 | × in a red dot | Failed: the last turn ended in an error |
 | (none) | Idle, stopped, or done and seen |
 
@@ -1526,6 +1526,32 @@ options, the preview of the option you are on shows under them.
 Where the agent asked, the transcript keeps one line with what you chose,
 *✓ Answered: Color: Blue · Tests: Unit, FX*. A closed session shows it the
 same way.
+
+### When the agent looks stuck
+
+An agent sometimes goes round in circles: it runs the same command again and
+again, or reads and searches without getting anywhere. The ADE watches every
+agent's tool calls while a turn runs, and the session **looks stuck** when the
+agent makes:
+
+- the same call (the same tool with the same arguments) three times,
+- the same call and it fails three times, or
+- twenty calls in a row that change no file and read no file it had not read
+  before.
+
+The ADE never stops the turn for you. The session shows **!** with *Looks
+stuck* in the sidebar, counts as waiting on you (**Needs you**, **Go to Next
+Waiting** and the waiting count), and a card docks on top of the composer:
+
+- **Nudge** tells the agent what it is doing and asks it to try something
+  else. Claude Code gets the note in the turn that runs; any other agent gets it
+  as your next prompt, in the queue, once the turn ends.
+- **Let it run** hides the card and watches the turn again from now.
+- **Stop** stops the turn, as the Stop button does.
+
+The card does not block the composer: what you type and send goes to the agent
+as usual. The Editora Agent has its own guard and stops a turn that repeats the
+same call five times.
 
 ## Side panes
 

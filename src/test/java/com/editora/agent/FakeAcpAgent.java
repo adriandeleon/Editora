@@ -54,7 +54,8 @@ import org.jspecify.annotations.Nullable;
  * <p>Words of a prompt for the ADE composer's tests: {@code #attached} answers {@code ATTACHED[[name, …]]} with the
  * names of the resources the prompt carried, {@code #usage} reports {@code usage_update} (90k of 100k tokens, $0.42),
  * {@code #commands} offers the slash commands {@code /compact} and {@code /review}, {@code #gated} says
- * {@code working} and ends the turn once {@link #GATE} exists ({@code #gatedfail}: the turn fails then).
+ * {@code working} and ends the turn once {@link #GATE} exists ({@code #gatedfail}: the turn fails then), {@code #loop}
+ * makes the same tool call three times and keeps the turn open (the ADE's Looks stuck, H7).
  *
  * <p>Subagents (ACP child sessions, docs/ade-side-sessions.md part A): {@code #subagents}, to a client that opted in
  * ({@code clientCapabilities.subagents}), starts two, {@code <session>/a} ("Explore the code", from call
@@ -901,6 +902,9 @@ public final class FakeAcpAgent {
                 return true;
             }
             chunk(session, "released");
+        } else if (text.contains("#loop")) {
+            loop(session);
+            return false;
         } else if (text.contains("#hang")) {
             chunk(session, "working");
             return false;
@@ -1416,6 +1420,29 @@ public final class FakeAcpAgent {
         update(session, "tool_call_update", u -> u.put("toolCallId", "task-a").put("status", "completed"));
         update(session, "tool_call_update", u -> u.put("toolCallId", "task-b").put("status", "completed"));
         chunk(session, "SUBAGENTS-DONE:" + optionId);
+    }
+
+    /**
+     * {@code #loop}: the same call three times ({@code ls -la}, each completed), as an agent going round in circles,
+     * then the turn stays open, as {@code #hang}'s, until a cancel (or, in {@code steer}, a message). The first call
+     * names its title and arguments only in an update after it opened, as the Claude Code ACP adapter does.
+     */
+    private void loop(String session) {
+        chunk(session, "looping");
+        for (int i = 1; i <= 3; i++) {
+            String call = "loop-" + i;
+            if (i == 1) {
+                update(session, "tool_call", u -> {
+                    u.put("toolCallId", call).put("title", "Terminal").put("kind", "execute");
+                    u.putObject("rawInput");
+                });
+            }
+            update(session, i == 1 ? "tool_call_update" : "tool_call", u -> {
+                u.put("toolCallId", call).put("title", "ls -la").put("kind", "execute");
+                u.putObject("rawInput").put("command", "ls -la");
+            });
+            update(session, "tool_call_update", u -> u.put("toolCallId", call).put("status", "completed"));
+        }
     }
 
     private void chunk(String session, String text) {
