@@ -375,7 +375,7 @@ menu and the Session menu's Agent submenu have **Add Folder…** (`ade.session.a
   one after its turn ends.
 - **Other agents.** ACP has no way to give an agent more folders, and no agent advertises one, so the commands are
   grayed for any agent but the Claude Code CLI, saying so (`AdeSessionFolders.whyNot`), and for a session whose agent
-  runs in an IDE window. The Claude Code ACP adapter (`claude-code-acp`) is grayed too: it is another program, which
+  runs in an IDE window. The Claude Code ACP adapter (`claude-agent-acp`) is grayed too: it is another program, which
   Editora does not start with `--add-dir`.
 
 ## Tools and MCP servers
@@ -1156,7 +1156,7 @@ Cherry-pick, Push, both Hand offs, Open in IDE), **Pull Request** (Open PR, Fix 
 | `ade.openSession`, `ade.renameSession` | Enter, F2 in the list |
 | `ade.nextWaiting` | Ctrl+Alt+W (⌘⌥W, Emacs `C-M-w`) |
 | `ade.goToSession1` … `9` | Ctrl+1 … 9 (⌘1 … 9; IntelliJ on macOS ⌃1 … 9, its ⌘ digits being tool windows) |
-| `tool.adeDiff` … `tool.adePr` | Ctrl+Alt+1 … 8 (⌘⌥1 … 8, Emacs `C-M-1` … `8`) |
+| `tool.adeDiff` … `tool.adeHistory` | Ctrl+Alt+1 … 9 (⌘⌥1 … 9, Emacs `C-M-1` … `9`) |
 | `agent.permission.allow`, `.allowAlways`, `.reject` | Ctrl+Alt+Y, Ctrl+Alt+Shift+Y, Ctrl+Alt+X (the IDE's too) |
 | `ade.toggleUnread`, `ade.togglePin`, `ade.archiveSession` | Ctrl+Alt+U, Ctrl+Alt+Shift+P, Ctrl+Alt+Shift+A |
 | `help.keyboardShortcuts` | The keymap's Toggle Comment key (Ctrl+/, ⌘/, Emacs `M-;`); no `C-h b`, since the pickers keep `C-h` for their docs key |

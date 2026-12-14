@@ -227,6 +227,12 @@ the same way and is first given the entries kept so far (neighbouring chunks joi
 `TranscriptModel.MAX_PLANS` (`plans()`, `TranscriptModel.PlanRun`): the ADE's Tasks pane reads it
 ([ade-side-panes.md](../ade-side-panes.md)).
 
+Plans an agent writes as Markdown (`plan_update`, unstable in ACP v1; `initializeParams` offers
+`clientCapabilities.plan`) are `UpdateKind.PLAN_TEXT`, with the plan's id in `Update.planId`, and become
+`TranscriptEvent.PlanText`. The model keeps one entry per plan id and gives its latest text in place, as it does a tool
+call's updates. `plan_removed` is `UpdateKind.PLAN_REMOVED` and `TranscriptEvent.PlanRemoved`. An `items` plan is a
+plain `PLAN` update with its id ([ade-transcript.md](../ade-transcript.md), "Plans an agent writes").
+
 A permission request is the model's: `askPermission` shows it in every view, the first answer from any of them
 wins (`settlePermission`), and the other views show it answered (`AgentPermissionCard.settledElsewhere`). The end
 of a turn (`setTurnBusy(false)`) and `clear()` end requests still waiting, unanswered. Tests: `TranscriptModelTest`,
@@ -352,6 +358,50 @@ its turn summaries (ADE M5, [ade-worktrees.md](../ade-worktrees.md#change-sets-p
   conditional write with a Local History copy for a closed file. The ADE's turn Undo and Diff pane use it.
 
 Test: `AgentChangeSetsPerChatFxTest`.
+
+### Agents that write the disk themselves
+
+Most ACP agents never call `fs/write_text_file`: claude-agent-acp, codex-acp and OpenCode write files themselves,
+and so does a shell command any agent runs ([ade-acp-v2.md](../ade-acp-v2.md), V0). Such a write bypasses the
+editor, so the turn would not know the file's text before it, and Undo, Review and Rewind would have nothing to put
+back. `AgentSession` keeps that text in four layers, and the first that has it wins (layers 1–4 of
+[ade-acp-v2.md §2](../ade-acp-v2.md)):
+
+1. **Permission time.** Before `AcpClient` passes on a `session/request_permission`, it tells its host which files the
+   call changes (`Host.beforeEdits`, from `AcpEdits.of`).
+2. **The tool call.** It does the same for every `tool_call` and `tool_call_update` before `onUpdate`. A call is an
+   edit when its kind is `edit`, `delete` or `move`, or when it carries a diff. Its paths go through
+   `AcpFsGuard.checkWrite`, so a path outside the session folder, or in Editora's settings, is left out. While the
+   call is pending or running, the session copies each named file that is not in the turn yet. A copy holds the
+   text, size and modified time, and is read the way `fs/write_text_file` reads it.
+3. **The call's end.** When the call completes or fails, each copy whose file changed joins the turn
+   (`AgentChangeSets.beforeAgentWrite`), with a Local History copy and a reload of an unmodified open buffer. A
+   rejected or failed edit leaves the file as it was, so it leaves no trace. A completed edit that was never announced
+   while pending is worked out backwards from its diff (`AcpEdits.before`):
+   - a whole-file diff gives its old text;
+   - a snippet found exactly once in the file is put back;
+   - a diff with no old text is a new file;
+   - anything else is not guessed.
+   A copy whose call never ended joins the turn at turn end if its file changed.
+4. **The turn baseline.** In an ADE chat that runs in its own Git worktree (`Ops.ownWorktree`, from the chat's
+   record), the prompt goes only once the working tree is kept as a tree object (`AgentTurnBaseline`). The tree is
+   written through a copy of the worktree's index, so git hashes only what changed and the worktree's own index is
+   never touched. The prompt waits at most 2 s; past that, the turn has no baseline. When the answer comes, each file
+   that differs from the tree and is not in the turn joins it with its text from the tree, before the caller hears
+   the turn's end. A binary file, a file over 16 MiB, an encrypted file and anything past 200 files are left out.
+   Your own checkout, or a linked worktree you opened as a project in an IDE window, never gets a baseline: your
+   edits there would pass for the agent's (decision D4).
+
+The Claude Code CLI (its PreToolUse hook) and the in-process Editora Agent (its writes go through the editor) keep
+their own before-texts, so these layers skip them. An agent served through `fs/write_text_file` (Gemini, Qwen) still
+has its write recorded there first. The copy is committed only after the write, so the buffer's text is never
+replaced by the disk's.
+
+Measured on this repository's worktree (9,262 tracked files, warmed JVM): the tree at turn start takes 17 ms
+(median of 15), or 30 ms the first time; the catch-up at turn end takes about 25 ms. Both run off the FX thread.
+
+Tests: `AcpEditsTest`, `AcpClientEditHintsTest`, `AgentTurnBaselineTest`, `AdeChatOwnWorktreeTest`, and the
+`#disk…` cases in `AgentCoordinatorSessionFxTest`, which run against `FakeAcpAgent`.
 
 ### Rewinding several turns
 

@@ -156,6 +156,10 @@ public final class TranscriptLog {
             // A turn that ended in plan mode: its plan is the reply above, so the line holds none (C12).
             case TranscriptEvent.PlanWait w ->
                 n.put("type", "plan").put("id", w.id()).put("text", "").put("wait", true);
+            // A plan the agent wrote: its text as last written (an older build drops the line).
+            case TranscriptEvent.PlanText t ->
+                n.put("type", "planText").put("id", t.planId()).put("text", redact.apply(t.markdown()));
+            case TranscriptEvent.PlanRemoved r -> n.put("type", "planRemoved").put("id", r.planId());
             case TranscriptEvent.PlanAnswered a ->
                 n.put("type", "planAnswered")
                         .put("id", a.id())
@@ -222,6 +226,7 @@ public final class TranscriptLog {
         return switch (event) {
             case TranscriptEvent.AgentText t -> !t.text().isEmpty();
             case TranscriptEvent.Thought t -> !t.text().isEmpty();
+            case TranscriptEvent.PlanText t -> !t.markdown().isBlank();
             case TranscriptEvent.UserPrompt _,
                     TranscriptEvent.ToolCall _,
                     TranscriptEvent.ToolLine _,
@@ -230,6 +235,7 @@ public final class TranscriptLog {
                     TranscriptEvent.Permission _,
                     TranscriptEvent.PlanWait _,
                     TranscriptEvent.PlanAnswered _,
+                    TranscriptEvent.PlanRemoved _,
                     TranscriptEvent.TurnSummary _,
                     TranscriptEvent.TurnFiles _,
                     TranscriptEvent.Rewound _,
@@ -450,6 +456,12 @@ public final class TranscriptLog {
                 String plan = s.isEmpty() ? n.path("title").asText("") : s;
                 yield new Note("plan", plan, n.path("id").asLong(), List.of());
             }
+            case "planText" ->
+                n.hasNonNull("id") && !s.isBlank()
+                        ? new TranscriptEvent.PlanText(n.get("id").asText(), s)
+                        : null;
+            case "planRemoved" ->
+                n.hasNonNull("id") ? new TranscriptEvent.PlanRemoved(n.get("id").asText()) : null;
             case "planAnswered" ->
                 new Note(
                         "planAnswered",
