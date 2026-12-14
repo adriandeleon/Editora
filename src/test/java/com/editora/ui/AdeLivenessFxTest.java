@@ -316,6 +316,11 @@ class AdeLivenessFxTest {
         AdeSessionList list = FxTestSupport.callOnFx(() -> new AdeSessionList(new Quiet(), null));
         Region arriving = new Region();
         FxTestSupport.runOnFx(() -> {
+            // The count of fades is the app's: one an earlier test started may still run (seen on macOS CI, count 2).
+            // Turning reduced motion on ends every fade where it ends; off again, this test starts with none.
+            AdeMotion.setReduceMotion(true);
+            AdeMotion.setReduceMotion(false);
+            assertEquals(0, AdeMotion.arriving(), "no fade left from an earlier test");
             list.setRecords(List.of(a, b));
             shown(new StackPane(list, arriving), 320, 600);
             assertTrue(list.motion().running(), "before: it pulses");
