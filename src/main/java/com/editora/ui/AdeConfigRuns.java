@@ -282,23 +282,43 @@ final class AdeConfigRuns {
      */
     Run start(RunConfiguration cfg, Path project, Path folder) throws IOException {
         Plan plan = plan(cfg, project, folder, Machine.here());
+        // A worktree session's port (docs/ade-worktrees.md, "Worktree setup"): the app it runs listens there, unless
+        // the
+        // configuration sets EDITORA_PORT itself.
+        Map<String, String> env = new LinkedHashMap<>(AdeWorktreeSetup.env(AdeWorktreeSetup.PORTS.leased(folder)));
+        env.putAll(plan.env());
+        return launch(cfg.name(), plan.argv(), plan.dir(), env, folder);
+    }
+
+    /**
+     * Starts {@code argv} in {@code folder} as a run named {@code name}, with {@code env} on top of the user's
+     * environment: a worktree's setup or teardown (docs/ade-worktrees.md, "Worktree setup"). Its output goes to its log,
+     * it is tracked as a Run process, and the Running section lists it with its Stop and its Log. Blocking.
+     *
+     * @throws IOException when the log cannot be written or the program not started
+     */
+    Run startCommand(String name, List<String> argv, Path folder, Map<String, String> env) throws IOException {
+        return launch(name, argv, folder, env, folder);
+    }
+
+    private Run launch(String name, List<String> argv, Path dir, Map<String, String> env, Path folder)
+            throws IOException {
         Files.createDirectories(logs);
-        Path log = logs.resolve(logName(folder, cfg.name()));
+        Path log = logs.resolve(logName(folder, name));
         Files.writeString(
                 log,
-                "$ " + String.join(" ", plan.argv()) + System.lineSeparator() + "# in " + plan.dir()
-                        + System.lineSeparator(),
+                "$ " + String.join(" ", argv) + System.lineSeparator() + "# in " + dir + System.lineSeparator(),
                 StandardCharsets.UTF_8);
-        ProcessBuilder pb = new ProcessBuilder(plan.argv());
-        pb.directory(plan.dir().toFile());
-        ProcessRunner.applyUserEnv(pb.environment(), plan.env());
+        ProcessBuilder pb = new ProcessBuilder(argv);
+        pb.directory(dir.toFile());
+        ProcessRunner.applyUserEnv(pb.environment(), env);
         pb.redirectErrorStream(true);
         pb.redirectOutput(ProcessBuilder.Redirect.appendTo(log.toFile()));
         pb.redirectInput(ProcessBuilder.Redirect.PIPE);
         Process p = pb.start();
         p.getOutputStream().close(); // no input: a program that reads it sees its end
-        ProcessRegistry.track(p, ProcessLabel.of(ProcessKind.RUN, cfg.name(), folder));
-        Run run = new Run(cfg.name(), folder.toAbsolutePath().normalize(), p, log, Instant.now());
+        ProcessRegistry.track(p, ProcessLabel.of(ProcessKind.RUN, name, folder));
+        Run run = new Run(name, folder.toAbsolutePath().normalize(), p, log, Instant.now());
         runs.add(run);
         p.onExit().thenRun(() -> {
             runs.remove(run);

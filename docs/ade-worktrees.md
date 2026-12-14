@@ -71,6 +71,93 @@ one checked out next time (`baseTyped` false). A project with no session yet get
 (`neverPrompted`: no title, no agent session, no worktree or branch) does not count: where it runs is still open in
 its composer.
 
+## Worktree setup
+
+H11 of [ade-harness-wants.md](ade-harness-wants.md) (rank 1 of
+[round 2](ade-ux-comparison-round2-2026-12-12.md#adopt)): a fresh worktree has no `.env`, no `node_modules` and no
+port of its own. A project can commit `.editora/worktree.json` (in the project folder, which may be a subfolder of its
+repository):
+
+```json
+{
+  "setup": ["npm ci", "cp config.example.json config.json"],
+  "teardown": "docker compose down",
+  "windows": { "setup": "npm ci" },
+  "copy": [".env*", "config/local.yml"],
+  "ports": "3000-3099"
+}
+```
+
+- `setup`, `teardown`: a command or a list. They run through the system's shell (`/bin/bash -c`, else `/bin/sh -c`,
+  as one script after `set -e`; `cmd.exe /d /s /c` joined with `&&` on Windows), so the first that fails ends it.
+  `windows.setup` / `windows.teardown` replace them on Windows when present.
+- `copy`: globs, relative to the project, matched against paths with `/` on every system (`*` and `?` stay in a
+  folder, `**` crosses folders, `{a,b}`, `[…]`). A matching file of the main checkout is copied into the worktree when
+  the worktree lacks it; a matching folder is copied whole. Never a file the worktree has (tracked files are there
+  already: what comes over is what git ignores), never a link, never `.git`, at most 10,000 files. A glob that is
+  absolute or has a `..` segment makes the file unreadable.
+- `ports`: `"3000-3099"`, or one port. Each session gets a port of its own from it, as `EDITORA_PORT`.
+- Another key is ignored and named in the session's transcript.
+
+`AdeWorktreeSetup` is the pure part (parse, fingerprint, gate, question, copy, the leases, the shell argv, teardown);
+`AdeWorktreeSetupFlow` runs it for the window.
+
+### When it runs
+
+`AdeWorktreeFlow.create` calls `AdeWorktreeSetupFlow.prepare` after `git worktree add`, before the session starts:
+
+1. The file is read off the FX thread (at most 64 KB). No file: the session starts as before.
+2. The gate (below). Not allowed: the transcript says why, and the session starts.
+3. Off the FX thread: the copy, and the port leased.
+4. The session starts. Its transcript follows the setup as a step (`follow`): what was copied, the port, "Setting up
+   the worktree: …", then done (with the time) or the failure (exit code and the log's path). A failure also goes to
+   the echo area in red. The session starts either way.
+5. The setup runs as a run of the Run pane (`AdeConfigRuns.startCommand`): Running lists it under the session's folder
+   with its Log and Stop, it is tracked as a Run process (Activity, ended at quit), and the agent's first prompt carries
+   its run note (`AdeRunNotes`), so the agent hears it ended and where its output is. It is stopped after 30 minutes.
+
+While it runs, `AdeChatLifecycle.sendTo` holds prompts (`heldForSetup`): the first one (the session's first prompt,
+or the composer's) waits and goes when setup ends, failed or not; a second goes back to the composer with a line; a
+side session's note or Auto-fix waits for the next prompt. Every path that makes a worktree for a session goes through
+`create`: the New session dialog and the start screen, a first prompt that chose a new worktree in the composer (G18),
+and a side session an agent started.
+
+### Trust and asking once
+
+The file holds commands someone committed, so nothing in it is used — no command, no copy, no port — until both hold
+(`AdeWorktreeSetup.gate`):
+
+- **The project is trusted** (`TrustStore`). An untrusted project's worktree asks the question the session's agent
+  would ask a moment later ("Trust “calc” and its agent worktrees?", `AdeWorktreeFlow.trustProject`). No: the step says
+  setup did not run.
+- **This very file is approved.** `TrustStore.worktreeSetups` keeps, per project folder, the SHA-256 of the file's text
+  (line ends made `\n`) the user approved. A file never approved, or changed since, is shown before anything runs:
+  setup and teardown commands for this system, the copy globs and the port range, and that it asks again when the file
+  changes. **Run Setup** approves it (saved at once with trust); Cancel runs nothing and asks again at the next
+  worktree.
+
+Revoking a folder's trust (or all) forgets its approval. The file is read from the **project's main checkout**, never
+from the worktree, which the agent may have changed; the Claude Code CLI and the Editora Agent are refused writes to a
+project's `.editora` folder already, and an edit made another way only makes the next worktree ask again.
+
+### Teardown and the port
+
+Teardown runs from `AdeWorktreeFlow.beforeRemoval`, after the snapshot and before `git worktree remove`, on every
+removal path (archive, delete, the cap, Clean Up Worktrees…). It reads the project's file again and runs only when the
+folder is trusted and the file is the approved one; a file changed since says so in the echo area and runs nothing. It
+runs in the worktree with the session's `EDITORA_PORT`, stopped after two minutes; a failure is said in red and never
+stops the removal.
+
+`AdeWorktreeSetup.PORTS` hands out the ports, process-wide (two ADE windows never give one port twice): a port no live
+session holds and nothing on the loopback listens on, starting at a place picked from the folder's path, so a session
+usually gets the same port back. A session keeps it until its worktree is removed or Editora quits.
+`AgentProcessEnv` (in `com.editora.agent`) gives it to every agent started in the worktree — ACP agents
+(`AgentSession.withFolderEnv`), the Claude Code CLI (`ClaudeCodeAgent.startScrubbed`) and the Editora Agent's shell tool
+(`RunTools.startHere`) — and the Run pane's own starts there get it too (a configuration's own `EDITORA_PORT` wins). A
+session reopened after a restart, or whose worktree was made again from its snapshot, has no lease yet: the first agent
+start leases one, finding the project from the worktree's `.git` file (`AdeWorktreeSetup.projectOf`), when its file is
+trusted and approved.
+
 ## Where a new session runs, in the composer
 
 G18 (decision 3 of [ade-plan.md](ade-plan.md): a visible choice in the composer). A session started with no first
@@ -522,6 +609,8 @@ went.
   folder walk per worktree, all off the FX thread and stopped when the dialog closes.
 - Ways back, Commit and Hand off run only on a command. Their merges are in memory (`merge-tree`), so they touch no working
   tree until the last step.
+- Worktree setup costs nothing at run time: one small file read when a worktree is made (none without one), and the
+  project's own commands. An agent start in a worktree with no port yet reads two small files once.
 - The change-set move adds no work to a turn. The same `AgentChangeSets` calls run, on a different instance. The IDE
   panel's write path is unchanged.
 
@@ -532,6 +621,7 @@ went.
 | `AdeSetupWorktreesTest` | The branch prefix: a valid, empty or refused Git prefix; a worktree made on a custom or empty prefix; after the prefix changed, a session's own branch still deleted with its worktree, its snapshot restored and its worktree made again (record-based, not by prefix); a snapshot or record naming the base refused; Hand Off refused on a session's recorded branch; the IDE's Chats column finds a session worktree on any prefix |
 | `AdePlaceChipFxTest` | The composer's chip: shown before the first prompt of a blank session in a Git project, as the dialog left it; the branches listed, the one checked out first; a pick kept; hidden for a non-Git folder and once the first prompt went; the first prompt makes the worktree named from it and the chat moves there; Project folder sends in place; a failed worktree gives the prompt back with the chip; remembered per project, a never-prompted session not counting; the command opens the menu, and says Hand Off after the first prompt |
 | `AdeWorktreesTest` | Against a real repository: made on `agent/<name>` from the current branch, or from a base typed; a remote `agent/<name>` counts as taken (W2); a branch made between the name and `git worktree add` takes the next name once (W14); removal in a bare-repository layout (W8); ignored files named (W6); a base that is no branch, or looks like an option, refused; the next free name; a subfolder project; uncommitted changes counted, not carried; not a repository; no commit; a taken name or folder; a `git worktree` error and the "already exists" race; a failed checkout leaves no branch behind, but a branch made meanwhile elsewhere stays; a clean worktree removed with its branch; uncommitted and unpushed work counted and the branch kept; commits on a detached HEAD counted and a HEAD off the branch not clean, the branch kept; no `--force`, no loss; unknown state |
+| `AdeWorktreeSetupTest` | `.editora/worktree.json`: parsed (strings or lists, Windows commands, globs, a range or one port, unknown keys named); wrong files say why (not JSON, a glob that leaves the project, a bad range); the fingerprint the same across line ends; copy globs bring in ignored files and whole folders, never overwrite, never a link, never `.git`, `*` in a folder and `**/` across; ports handed out without overlap, never one in use, kept per session and given back; a changed file asks again, an approval is one project's and goes with its trust; teardown runs only the approved file in a trusted folder, in the worktree with its port, gives the port back, and runs through `cmd` on Windows; the worktree's `.git` file names its project; an agent in a worktree gets its port |
 | `AdeWorktreeChoiceTest` | The choice remembered per project: none yet, the newest session decides, a removed worktree still counts, a base left blank is not offered again (W5), folders compared normalized |
 | `AdeWorktreeSessionsFxTest` | The dialog's switch for a Git project only, on by default, with name and base; set as the project's last session chose; the removal hook runs first and a throw stops it; a chat in its worktree, recorded and trusted, a blank base not remembered and a typed one remembered (W5); a taken name offers to start without one; archiving with a dirty worktree asks first and keeps it on No; a clean one removed with its branch on Yes; archiving keeps a snapshot and opening the session makes the worktree again; a snapshot that cannot be restored offers the project folder; over the cap it asks to remove the oldest done worktrees, never pinned or running ones; No removes nothing and still starts the session; a chat that came back while the question was up keeps its worktree (W2); a worktree removed with no snapshot is made again from its branch after asking, and the project folder is only an explicit choice (W3); unsaved IDE edits in the worktree are named in the red question (W4); an archive's Undo before the question keeps the worktree (round-2 W2); a session is not opened while its worktree is removed, nor restored twice (W7); an untrusted project's worktree asks once and trusts the project (U6); Open in IDE, a pane's open in the IDE and Show IDE open a worktree as a temporary project, never listed and gone with its window, while a project you had stays (K5); an IDE window on a folder inside it counts (W13); a worktree made again on a detached HEAD says so and its Check Out puts the branch back (W10) |
 | `AdeNewSessionBranchFxTest` | First prompt says what Enter does; the branch name is said before Start, with `-2` when taken, by date and short id for a Russian prompt, and as typed; the base lists the local branches with "main (checked out)" first, and a late read for another folder is dropped; the dialog falls back to the IDE's active project, then the one used last (W11, V11, W18, V6) |
@@ -551,6 +641,8 @@ went.
 
 ## Not done here
 
+- Worktree setup runs for a worktree made for a new session only: one made again from its snapshot gets its port but
+  no copy and no setup (its ignored files went with the old folder). There is no command to run setup again.
 - The composer's chip lists local branches only; a tag or a commit is typed in the New session dialog.
 - The cap is a constant, not a setting.
 - Old snapshot refs of deleted sessions are not pruned; the echo names each one it leaves. `git update-ref -d

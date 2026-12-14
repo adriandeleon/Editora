@@ -710,6 +710,9 @@ public final class FakeAcpAgent {
             chunk(session, "MCPPID[[" + startMcpServer() + "]] MCP[[" + mcpServers + "]]");
         } else if (text.contains("#mcp")) {
             chunk(session, "MCP[[" + mcpServers + "]]");
+        } else if (text.contains("#env ")) {
+            // A variable of the agent's own environment, as the commands it runs would see it (EDITORA_PORT).
+            chunk(session, "ENV[[" + System.getenv(argument(text, "#env ")) + "]]");
         } else if (text.contains("#echo")) {
             chunk(session, "PROMPT[[" + text.replace("\n", "⏎") + "]]");
         } else if (text.contains("#gated")) {

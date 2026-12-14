@@ -9,6 +9,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- **Worktree setup per project in the ADE.** A project can commit `.editora/worktree.json` with `setup` and
+  `teardown` commands, `copy` globs for the ignored files a fresh worktree lacks (`.env*`), and a `ports` range. When a
+  session gets a new worktree, the files are copied in, the session gets a port of its own as `EDITORA_PORT` (the agent
+  and its commands see it), and setup runs before the agent's first turn: a step in the transcript, its output in the
+  Run pane. A failure is shown and the session starts anyway. Teardown runs before the worktree is removed. Nothing in
+  the file runs until the project is trusted and you approved the file; a changed file is shown and asked about again.
+  The new strings in the ten other languages are machine-made and wait for a native speaker's review.
 - **A History pane in the ADE.** The ninth side pane (`Ctrl+Alt+9`, `⌥⌘9` on a Mac) lists every prompt you sent and
   everything the sessions made: the files the agent changed or created, pictures, plans and links. **This Session**
   follows the session shown; **All Sessions** covers every session, closed and archived ones included, with a filter.

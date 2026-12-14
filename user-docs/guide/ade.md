@@ -743,6 +743,61 @@ repository; after that, [Hand off](#handing-off) moves a session.
 **Session: Where the Session Runs…** (in the Session menu under Branch) opens
 the chip's menu from the keyboard.
 
+### Setting up a new worktree
+
+A fresh worktree has only what Git tracks: no `.env`, no `node_modules`, no
+build output. A project can say what its worktrees need in a file it commits,
+`.editora/worktree.json` in the project folder:
+
+```json
+{
+  "setup": ["npm ci", "cp config.example.json config.json"],
+  "teardown": "docker compose down",
+  "windows": { "setup": "npm ci" },
+  "copy": [".env*", "config/local.yml"],
+  "ports": "3000-3099"
+}
+```
+
+- **`setup`** runs in each new worktree before the agent's first turn: one
+  command or a list, through your shell (`bash`, or `cmd` on Windows). The first
+  command that fails ends it.
+- **`teardown`** runs in the worktree just before Editora removes it (when you
+  archive or delete the session, or clean up worktrees). It is stopped after two
+  minutes, and a failure never keeps the worktree.
+- **`windows`** holds a `setup` or `teardown` used instead on Windows.
+- **`copy`** lists globs of files to copy from your project folder into the new
+  worktree when it does not have them: the files Git ignores, such as `.env`.
+  `*` stays in a folder, `**` crosses folders; a glob that names a folder copies
+  all of it. A file the worktree has is never overwritten, and links are not
+  copied.
+- **`ports`** is a range (or one port). Each session gets a port of its own from
+  it, one no other session holds and nothing listens on, as the environment
+  variable `EDITORA_PORT`: the agent and every command it runs see it, and so do
+  the setup, the teardown and what you start from the session's Run pane. Tell
+  your dev server to listen on it (`npm run dev -- --port $EDITORA_PORT`) and
+  two sessions can run the app at once.
+
+While setup runs, the session's transcript shows it as a step, its output is
+in the [Run pane](#run) under **Running** (with **Log** and **Stop**), and the
+first prompt waits. When it is done the prompt goes. If it fails, the
+transcript says so with the exit code and where its output is, and the session
+starts anyway. Setup is stopped after 30 minutes.
+
+These are commands from the repository, run with your rights, so Editora uses
+nothing in the file until:
+
+- **the project is trusted**; if it is not, Editora asks first, as the session's
+  agent would; and
+- **you approved this very file.** The first time a project's worktree uses it,
+  and again whenever the file changes, Editora shows the commands, the globs and
+  the ports and asks once. **Run Setup** approves it; **Cancel** runs nothing,
+  and the next new worktree asks again.
+
+The file is always read from your project folder, never from the worktree, so
+an agent cannot change what runs. Taking back a folder's trust forgets its
+approval too.
+
 ### Removing a worktree
 
 When you archive or delete a session that has a worktree, Editora checks what the
