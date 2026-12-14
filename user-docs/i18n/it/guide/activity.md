@@ -1,7 +1,7 @@
 ---
 title: Attività
 description: "La scheda Attività: cosa sta eseguendo Editora e quanto costa — la sua memoria e la sua CPU, i programmi che ha avviato, il lavoro in background e il tempo dei plugin — e come arrestarli, riavviarli o annullarli."
-source: e6c8bd93edcc
+source: 79ada2ba0400
 ---
 
 **Vista: Attività** (`View: Activity`, nel menu Strumenti accanto a Doctor, e
@@ -19,24 +19,33 @@ La scheda si aggiorna ogni 2 secondi mentre è la scheda che stai guardando.
 Quando è chiusa, dietro un'altra scheda, o la sua finestra è ridotta a icona,
 non misura nulla.
 
-![La scheda Attività: in alto Heap 120 MB di 2,00 GB, Memoria, CPU, garbage collection, thread, buffer e ritardo del thread della UI; i pulsanti Arresta, Riavvia, Annulla task e Copia rapporto; l'elenco mostra Programmi avviati da Editora con Editora stesso e il bash di un terminale, espanso per mostrare il sleep 600 che esegue, ciascuno con PID, CPU, memoria e tempo; sotto, la finestra strumenti Terminale esegue sleep 600](/screenshots/docs/activity.png "Attività con un terminale aperto: bash conta lo sleep che ha avviato e si espande per mostrarlo.")
+![La scheda Attività: in alto le schede per CPU, Memoria, Heap, ritardo del thread UI, garbage collection, thread e buffer, le prime tre sopra una linea dei loro ultimi due minuti; i pulsanti Arresta, Riavvia, Annulla task e Copia rapporto; l'elenco mostra Programmi avviati da Editora con Editora stesso e il bash di un terminale, espanso per mostrare il sleep 600 che esegue, ciascuno con la sua icona, PID, CPU, memoria e tempo, con una barra sotto CPU e Memoria; sotto, la finestra strumenti Terminale esegue sleep 600](/screenshots/docs/activity.png "Attività con un terminale aperto: bash conta lo sleep che ha avviato e si espande per mostrarlo.")
 
 ## I valori in alto
 
-- **Heap**: la memoria che il codice Java di Editora sta usando, rispetto al
-  massimo che può usare.
-- **Memoria**: tutta la memoria occupata dal processo di Editora (lo heap, più
-  il runtime Java, la pipeline grafica e le librerie native).
+Ogni valore è una scheda. **CPU**, **Memoria** e **Ritardo del thread UI**
+disegnano i loro ultimi due minuti accanto al numero, così una salita o un picco
+si vedono a colpo d'occhio; **Heap** mostra una barra di quanto è pieno.
+
 - **CPU**: quanto è impegnato Editora, come percentuale di un core (200 %
   significa l'equivalente di due core).
-- **Garbage collection, ultimo minuto**: il tempo speso a liberare memoria. Se
-  qui compaiono secondi, di solito lo heap è quasi pieno.
+- **Memoria**: tutta la memoria occupata dal processo di Editora (lo heap, più
+  il runtime Java, la pipeline grafica e le librerie native).
+- **Heap**: la memoria che il codice Java di Editora sta usando, rispetto al
+  massimo che può usare.
+- **Ritardo del thread UI**: con quanto ritardo risponde l'interfaccia utente,
+  con sotto il ritardo peggiore degli ultimi 10 secondi. Qualche millisecondo è
+  normale; un ritardo che si percepisce compare qui come centinaia. **Copia
+  rapporto** riporta anche il più lungo da quando la scheda è stata aperta.
+- **Garbage collection**: il tempo speso a liberare memoria nell'ultimo minuto.
+  Se qui compaiono secondi, di solito lo heap è quasi pieno.
 - **Thread** e **Buffer**: il numero di thread e la memoria fuori dallo heap
   (l'indice di ricerca viene letto dal disco in questo modo).
-- **Ritardo del thread della UI**: con quanto ritardo risponde l'interfaccia
-  utente. Qualche millisecondo è normale; un ritardo che si percepisce compare
-  qui come centinaia, e **più lungo** conserva il peggiore da quando la scheda è
-  stata aperta.
+
+Una scheda diventa ambra quando il suo valore merita un'occhiata e rossa quando è
+un problema: un ritardo del thread UI di 100 ms (rossa a mezzo secondo) negli
+ultimi 10 secondi, uno heap pieno all'85 % (rossa al 95 %), o un secondo di
+garbage collection nell'ultimo minuto (rossa a cinque).
 
 ## L'elenco
 
@@ -44,7 +53,9 @@ non misura nulla.
 esegue: language server, adattatori di debug, shell del terminale,
 configurazioni di esecuzione, build, agenti e monitoraggi dei file. Ogni riga
 mostra che tipo di programma è e la sua cartella di progetto, con CPU, memoria e
-da quanto tempo è in esecuzione. Una riga conta i programmi che a sua volta ha
+da quanto tempo è in esecuzione. Un'icona indica che tipo di programma è ogni
+riga, e una barra sotto CPU e Memoria mostra quali righe costano di più. Una riga
+conta i programmi che a sua volta ha
 avviato (jdtls, per esempio, è uno script che avvia Java); espandila per vederli.
 
 **Non tracciati da Editora** compare solo quando Editora ha un processo figlio

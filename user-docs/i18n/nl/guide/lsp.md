@@ -1,7 +1,7 @@
 ---
 title: Taalservers (LSP)
 description: "29 taalservers: hoe Editora ze vindt en installeert, workspace-roots, servers op een externe host of in een container, en wat je doet terwijl er een bezig is."
-source: 98603433610f
+source: 0c6455c3e758
 ---
 
 Editora spreekt het **Language Server Protocol**, dus met een geïnstalleerde server
@@ -417,11 +417,39 @@ het intrekken van het vertrouwen van een toegevoegde root start hem opnieuw. Sta
 
 Servers starten **per tabblad, als je het bezoekt**, in plaats van allemaal tegelijk terwijl een
 sessie wordt hersteld, en ze **stoppen als hun laatste bestand sluit**, na een
-respijtperiode van drie minuten, zodat de server warm blijft als je een bestand opnieuw opent.
+respijtperiode van drie minuten, zodat de server warm blijft als je een bestand opnieuw opent. Een vraag
+die een agent aan de server van een project stelt zonder dat er een bestand open is (de problemen, verwijzingen,
+symbolen, een definitie of een hover) telt als gebruik: de server stopt drie minuten
+nadat zijn laatste bestand sloot en zijn laatste vraag werd gesteld, wat het laatst is.
 
-**Twee vensters op één Java-project delen één Java-server.** Het tweede venster
-sluit aan bij de jdtls die het eerste draait, dus het project wordt niet twee keer geïmporteerd en het
-tweede venster kost geen extra geheugen (een jdtls neemt ongeveer 1,5 GB). Beide vensters
+**De grote servers draaien om beurten.** jdtls (Java), de Kotlin-server en Metals
+(Scala) nemen elk een of twee gigabyte, en het indexeren van een groot project houdt meerdere
+kernen een minuut lang bezig. pyright (Python) voegt zich bij hen op een groot project (2.000
+Python-bestanden of meer): het hele project doorzoeken (Ga naar symbool in werkruimte,
+Verwijzingen zoeken, de symboolzoekopdracht van een agent) laat het elk bestand lezen, en het
+houdt daarna 1,5–4 GB vast. Hoeveel vensters en agentworktrees je ook open
+hebt, Editora draait er hooguit één tot zes tegelijk, naar het geheugen van je computer
+(één bij 8 GB, twee bij 16 GB, vijf bij 32 GB, zes bij 64 GB of meer), en
+laat er hooguit één tot drie tegelijk een project vanaf nul indexeren (meer met 32 GB
+en 8 kernen). Een server boven de grens wacht, en de statusbalk zegt dat
+("jdtls: Java wacht op een vrije plek"); hij start wanneer een andere stopt.
+Een server waarvan alle bestanden gesloten zijn, en die geen agent in de
+laatste drie minuten iets heeft gevraagd, wordt meteen gestopt om plaats te maken, in plaats van na zijn
+respijtperiode. Een Java-project dat al eerder geopend was, start opnieuw vanuit zijn
+opgeslagen index in een paar seconden en wacht niet op het indexeren van een ander project.
+Een TypeScript-server die meer geheugen krijgt dan de standaard van Node (zie
+[JavaScript & TypeScript](/docs/javascript-typescript#language-server)), telt
+ook mee op een groot project (2.000 TypeScript- en JavaScript-bestanden of meer), gewogen
+naar zijn geheugen. Andere servers (TypeScript met zijn standaardgeheugen of op een kleiner
+project, XML, …), en pyright op een kleiner project, wachten nooit.
+pyright en TypeScript wachten nooit op het indexeren van een ander project, alleen op een
+vrije plek.
+
+**Twee vensters op één project delen de taalservers ervan.** Het tweede venster
+sluit aan bij de servers die het eerste draait, dus een Java-project wordt niet twee keer geïmporteerd en
+het tweede venster kost geen extra geheugen (een jdtls neemt ongeveer 1,5 GB). Hetzelfde
+geldt voor elke server die op deze computer draait (pyright, gopls,
+rust-analyzer, …); de servers van een extern project horen bij zijn venster. Beide vensters
 tonen zijn diagnostiek; een venster dat opent terwijl jdtls het project nog importeert,
 wacht tot dat klaar is voordat het zegt dat het project gereed is. Een vraag
 die de server stelt, zoals welke klasse geïmporteerd moet worden,
@@ -435,7 +463,7 @@ bestand tenzij je een andere kiest, en laat elke andere server draaien. *LSP:
 Taalservers opnieuw starten* (`lsp.restartServers`) start elke server in het
 venster opnieuw, op elk project. Beide vragen het eerst als er een Java-debugsessie draait
 binnen de Java-server, omdat een herstart die sessie beëindigt. Projecten op een externe host, in een container of in
-WSL, en andere taalservers, krijgen nog steeds één server per venster.
+WSL krijgen nog steeds één server per venster.
 
 jdtls houdt een index bij voor elke Java-map die je hebt geopend, onder
 `jdtls-workspaces` in je configuratiemap: ongeveer 40 MB elk, en vaak veel meer.
@@ -443,6 +471,12 @@ jdtls houdt een index bij voor elke Java-map die je hebt geopend, onder
 index die geen draaiende server gebruikt en meldt hoeveel ruimte is vrijgekomen; de indexen
 die in gebruik zijn, worden behouden en meegeteld. jdtls bouwt de index van een project opnieuw op de volgende keer dat het
 project opent. Het werkt ook met LSP uitgeschakeld.
+
+De indexen van de JDK en van je bibliotheken worden één keer voor alle projecten bewaard, in
+`jdtls-shared-index` naast `jdtls-workspaces`, zodat elk volgend project of elke volgende
+worktree alleen zijn eigen bronnen toevoegt. De opdracht wist die map ook, maar alleen
+als er geen Java-server draait, in dit venster of in een andere Editora; anders
+behoudt ze hem en telt ze hem mee met de indexen die in gebruik zijn.
 
 Een Java-bestand zonder `.java`-naam (een `java --source 25`-shebangscript
 zonder extensie, of een bestand dat in de statusbalk op Java is gezet), wordt aan jdtls getoond als een

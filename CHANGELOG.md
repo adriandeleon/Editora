@@ -9,12 +9,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
-- **Outside the task, before Commit in the ADE.** A worktree session's ship track gets an amber **Outside the task**
-  step between Review and Committed. It lists the files the session changed that look unrelated to its task, each
-  with why: in the project's risk list (`.github/risk-paths.txt`), CI, build or release config, a lockfile or a
-  generated file, a formatting-only change, or a file the session's plan does not name. Each row has **Undo File**,
-  which puts the file back as the base has it, and **Keep**, which hides it for the session. It warns and never stops
-  a commit. The new strings in the ten other languages are machine-made and wait for a native speaker's review.
+- **Plans the agent writes, shown as plans.** Editora now tells ACP agents it shows plans (`plan_update`), so Codex
+  (through codex-acp) sends the plan it writes in Plan mode as a plan, not as its reply. It shows as one card in the
+  ADE transcript, and as one message in the AI Agent panel, headed "The agent's plan" and rewritten in place while
+  the agent writes it. The Plan pane shows it too, and keeps it until the agent rewrites it or takes it back. The
+  History pane lists it once. A task list sent the same way fills the task list as before. The new strings in the ten
+  other languages are machine-made and wait for a native speaker's review.
 - **A History pane in the ADE.** The ninth side pane (`Ctrl+Alt+9`, `⌥⌘9` on a Mac) lists every prompt you sent and
   everything the sessions made: the files the agent changed or created, pictures, plans and links. **This Session**
   follows the session shown; **All Sessions** covers every session, closed and archived ones included, with a filter.
@@ -57,6 +57,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   and Hindi, using the interface's own words for menus, commands and settings. Once the website publishes them,
   Help ▸ Documentation and every Help link open the page in the interface language. The translations are
   machine-made and wait for a native speaker's review.
+- **Outside the task, before Commit in the ADE.** A worktree session's ship track gets an amber **Outside the task**
+  step between Review and Committed. It lists the files the session changed that look unrelated to its task, each
+  with why: in the project's risk list (`.github/risk-paths.txt`), CI, build or release config, a lockfile or a
+  generated file, a formatting-only change, or a file the session's plan does not name. Each row has **Undo File**,
+  which puts the file back as the base has it, and **Keep**, which hides it for the session. It warns and never stops
+  a commit. The new strings in the ten other languages are machine-made and wait for a native speaker's review.
 - **Activity.** **View: Activity** (Tools menu, or a click on the status bar's busy indicator) opens a tab that shows
   what Editora is running and what it costs: its own heap, memory, CPU, garbage collection and UI-thread delay; every
   program it started (language servers, debug adapters, terminals, runs, builds, agents, file watchers) with CPU,
@@ -469,6 +475,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   theme's colours ([docs/ade-transcript.md](docs/ade-transcript.md#syntax-colours)).
 ### Changed
 
+- **Claude Code's ACP adapter is now `claude-agent-acp`.** Its old name, `claude-code-acp`, is deprecated and gets no
+  updates, so the Claude Code agent's default command is now `claude-agent-acp` (`npm install -g
+  @agentclientprotocol/claude-agent-acp`). Nothing stops working: a command you set yourself is kept, and when only the
+  old adapter is installed it still runs. In that case the status bar and Doctor say so and name the new package, and
+  Settings → AI Agent shows the install command on the Claude Code card.
 - **Icons in the ADE's menus.** Every row of a chat's, a heading's and a proposed session's right-click menu in the
   sidebar now has an icon, as do the pane stripe's Show and Hide, a prompt's Rewind to here, the Running list's Open
   in browser and Show log, the Files pane's Refresh, a check's Ignore and the diff's Comment and Send comments. A row
@@ -503,6 +514,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   ([docs/ade-lsp-memory-2026-12.md](docs/ade-lsp-memory-2026-12.md#g1-for-jdtls-measured-2026-12-09)).
 ### Fixed
 
+- **Undo for agents that write files themselves.** Claude Code over ACP (claude-agent-acp), Codex and OpenCode change
+  files on disk, not through the editor. Their changes were missing from the turn, so Undo, Review and Rewind had
+  nothing to put back. Editora now keeps each file's text before the change, with a Local History copy. It copies the
+  file when the agent asks permission or announces the edit. Failing that, it works the text out backwards from the
+  edit's diff. In an ADE chat with its own worktree, it takes a snapshot of the worktree as the prompt goes, which
+  also covers files a shell command changed. An edit you reject, or one that fails, leaves no trace.
 - **The ADE's Tools popover had no background.** The session's Tools (MCP servers) popover drew its text on nothing,
   hard to read over the transcript and unreadable in a dark theme; it now has the paper, a hairline ring and a shadow,
   as the new context popover does.

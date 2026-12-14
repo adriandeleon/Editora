@@ -1094,6 +1094,7 @@ scripts/measure-startup.sh -n 7          # on both builds, when the change adds 
 | saving, Local History | `save` |
 | Find, search | `find:45` |
 | timers, watchers, pollers, background work | `idle` |
+| the ADE's New session, a chat's start, the agent's launch and handshake, worktrees | `ade-start:4` |
 
 The table goes in the pull request. A metric marked **▲** (more than 10 % worse, beyond the spread) is fixed before
 merging, or justified in the pull request; **▲?** is re-run with more reps first. A change on no hot path says so in
@@ -1115,6 +1116,41 @@ whether G1 grew the heap before or during the query: a spread of 35–45 % that 
 mode also waits 5 s for the window's startup work before its first query: v0.29.0 frees ~3 MB a few seconds in, and
 when that overlapped the queries a `'return'` result read as 0 MB held instead of 2.75.
 
+### The ADE's time to first token (`ade-start`)
+
+`ade-start N` times an ADE New session to the agent's first streamed token (H3 of the ADE harness plan). The project
+is a Git repository of the probe's source files (some 2,800, 43 MB), trusted, so the chat is offered Editora's tools
+as a user's is. The agent is the probe's `StreamAgent`, a child JVM with no model, which writes down when it heard
+`initialize`, `session/new` and the prompt and when it answered. One cold session comes first (classes loading), then
+N sessions in a new worktree (New session's default in a Git project) and N in the project folder, alternating. Each
+is reported phase by phase, in ms from the command: the command's FX work, the chat shown, the agent's process started
+(as `ProcessRegistry` tracks it), what the agent heard and answered when, the session ready, the first token in the
+transcript.
+
+| Metric | What it is |
+| --- | --- |
+| `ade_start.first_token_ms` | folder session, command to first token (median) |
+| `ade_start.editora_ms` | the same, less the agent's own work (its boot until it answered `initialize`, its answer to `session/new`, its first chunk) |
+| `ade_start.process_ms`, `ade_start.ready_ms` | command to the agent's process started, and to its session adopted |
+| `ade_start.worktree_shown_ms`, `ade_start.worktree_first_token_ms` | in a new worktree: command to the chat shown (the worktree made), and to first token |
+| `ade_start.cold_first_token_ms` | the window's first session |
+| `ade_start.fx_start_ms`, `ade_start.fx_ms_per_session` | the command's FX time, and the FX thread's busy time per session |
+
+On the development machine (December 2026, pinned to 4 cores as `perf-ab.sh` runs it, load 5–6, three runs) a folder
+session reached its first token in 175–280 ms (median 200), of which Editora's own share was 16–41 ms (median 19);
+the rest is the stand-in agent's JVM starting. A worktree session took 390–500 ms: 200–270 ms of it is making the
+worktree, mostly `git worktree add` itself (175–195 ms for this project, unpinned), after a `git status` of the
+project (about 50 ms, for the base's uncommitted changes) that runs before it, not beside it. The window's first
+session took 340–530 ms.
+
+The real Claude Code CLI is paid, so it runs only on request, three short turns a run:
+`PERF_JAVA_OPTS="-Dprobe.realClaude=true" PERF_MODES=ade-start:1 scripts/perf-ab.sh origin/master 1`
+(`-Dprobe.claude=<program>` for another `claude`). Its metrics are `ade_start_cli.*`; what the agent heard when is not
+known, and its start waits for `claude auth status` first (about 45 ms).
+
+These are times, so `PerfBudgetFxTest`, which asserts counts only, has no budget for them: the nightly A/B watches
+them. On a build without the ADE window (v0.31.0 and before) the mode prints no metric.
+
 ## Release A/B review
 
 Every release is measured against the previous release tag before it is tagged ([release](release.md), step 3),
@@ -1131,7 +1167,7 @@ It checks the tag out in a worktree beside the main checkout (reused on later ru
 test fixtures and drives one scenario per run — typing (FX-thread time, process CPU, FX allocation, **rendered
 frames** and pulses per keystroke, newline), smooth scrolling and far jumps, 20 s idle, highlighting a 79k-line
 file (load and edits), opening a 20 MB file, heap per open tab and what closing them leaves behind, Find over
-45 MB, save, and a bare `CodeArea` as a control for machine noise. Runs alternate between the builds (new, base,
+45 MB, save, an ADE session's start to its first token, and a bare `CodeArea` as a control for machine noise. Runs alternate between the builds (new, base,
 then base, new) and the script prints a markdown table of medians with the change and each metric's spread
 (the larger side's (max − min) / median), marking a metric more than 10 % worse **▲** when the change is larger
 than the spread and **▲?** when it is not, or when a side has fewer than 3 runs (likely noise: re-run that mode,
