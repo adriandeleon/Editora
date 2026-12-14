@@ -133,6 +133,34 @@ final class AdeSessionHeader extends HBox {
         }
 
         /**
+         * Every plan {@code shown}'s chat has had, as one text ({@link AdeOutsideTask#planText}); "" for none or a chat
+         * not open. Outside the task (H8) leaves out the files it names.
+         */
+        default String planText(SessionRecord shown) {
+            return "";
+        }
+
+        /**
+         * Outside the task (H8 of docs/ade-harness-wants.md): which files of {@code branch}, the header's own reading
+         * of {@code folder} against the base, look unrelated to the task ({@link AdeOutsideTask#read}), worked out off
+         * the FX thread with the folder's risk list; {@code done} on FX. Asked only with a reading that found files
+         * changed, while the ship track shows, never on a timer.
+         */
+        default void outsideTask(
+                Path folder, GitChanges.Result branch, String plan, Consumer<List<AdeOutsideTask.Item>> done) {
+            com.editora.perf.OffFx.then(
+                    AdeOutsideTask.SITE,
+                    () -> AdeOutsideTask.read(folder, branch, plan),
+                    answer -> done.accept(answer.value() == null ? List.of() : answer.value()));
+        }
+
+        /**
+         * Outside the task's Undo File: {@code item}'s change to {@code file} put back as the base has it, the Diff
+         * pane's way ({@link AdeDiffPane#undoHunks}); {@code done} on FX once it is done or refused.
+         */
+        default void undoFile(SessionRecord shown, Path file, AdeOutsideTask.Item item, Runnable done) {}
+
+        /**
          * Left behind (T8 of docs/ade-ide-tools.md): the TODO, FIXME, XXX, HACK and NOTE comments and skipped tests that
          * {@code branch}, the header's own reading of {@code folder} against the base, added ({@link
          * AdeLeftBehind#fromDiff}), worked out off the FX thread; {@code done} on FX. Asked only with a reading that
@@ -243,20 +271,50 @@ final class AdeSessionHeader extends HBox {
     /** Reads made (tests). */
     private int reads;
 
+    /** Outside the task's rows as last read for the session shown, kept ones too (H8). */
+    private List<AdeOutsideTask.Item> outsideRead = List.of();
+
+    /** The paths each session's Keep hid from Outside the task, by session id: for this window's life. */
+    private final java.util.Map<String, java.util.Set<String>> keptOutside = new java.util.HashMap<>();
+
     AdeSessionHeader(Host host) {
         this.host = host;
         this.ring = host.ring();
-        this.track = new AdeShipTrack(host::run, new AdeShipTrack.LeftBehindActions() {
-            @Override
-            public void open(AdeLeftBehind.Item item) {
-                host.showLeftBehind(item);
-            }
+        this.track = new AdeShipTrack(
+                host::run,
+                new AdeShipTrack.OutsideActions() {
+                    @Override
+                    public void undo(AdeOutsideTask.Item item) {
+                        SessionRecord shown = record;
+                        Path at = folder;
+                        if (shown != null && at != null) {
+                            host.undoFile(shown, at.resolve(item.path()), item, () -> refresh());
+                        }
+                    }
 
-            @Override
-            public void ask(List<AdeLeftBehind.Item> items) {
-                host.askAgent(AdeLeftBehind.prompt(items, folder));
-            }
-        });
+                    @Override
+                    public void keep(AdeOutsideTask.Item item) {
+                        SessionRecord shown = record;
+                        if (shown != null) {
+                            keptOutside
+                                    .computeIfAbsent(shown.id(), k -> new java.util.HashSet<>())
+                                    .add(item.path());
+                            showOutside();
+                            apply();
+                        }
+                    }
+                },
+                new AdeShipTrack.LeftBehindActions() {
+                    @Override
+                    public void open(AdeLeftBehind.Item item) {
+                        host.showLeftBehind(item);
+                    }
+
+                    @Override
+                    public void ask(List<AdeLeftBehind.Item> items) {
+                        host.askAgent(AdeLeftBehind.prompt(items, folder));
+                    }
+                });
         getStyleClass().add("ade-session-header");
         setAccessibleRole(AccessibleRole.PARENT);
         setAccessibleText(tr("ade.header.accessible"));
@@ -391,6 +449,8 @@ final class AdeSessionHeader extends HBox {
             files = -1;
             uncommitted = -1;
             wantCounts = false;
+            outsideRead = List.of(); // never the last session's list while this one's is read
+            track.outside(List.of());
             track.leftBehind(List.of(), at); // never the last session's list while this one's is read
         }
         if (shown == null) {
@@ -717,6 +777,8 @@ final class AdeSessionHeader extends HBox {
             host.changes(at, from, result -> {
                 if (!result.ok() || result.files().isEmpty()) {
                     finish.accept(() -> {
+                        outsideRead = List.of(); // nothing to ship: nothing outside the task
+                        showOutside();
                         track.leftBehind(List.of(), at); // nothing to ship: nothing left behind
                         showCounts(result, result.ok() ? 0 : -1);
                     });
@@ -726,6 +788,14 @@ final class AdeSessionHeader extends HBox {
                 host.leftBehind(at, result, items -> {
                     if (asked == generation) { // still the session and the read it was asked for
                         track.leftBehind(items, at);
+                        apply();
+                    }
+                });
+                // Outside the task (H8): from the same reading as the counts, while the track shows, never on a timer.
+                host.outsideTask(at, result, host.planText(shown), items -> {
+                    if (asked == generation) { // still the session and the read it was asked for
+                        outsideRead = items;
+                        showOutside();
                         apply();
                     }
                 });
@@ -816,6 +886,14 @@ final class AdeSessionHeader extends HBox {
                 uncommitted,
                 pr == null ? null : pr.state(),
                 shown.wayBack() != null)));
+    }
+
+    /** Outside the task's rows for the session shown: those read, less the ones its Keep hid. */
+    private void showOutside() {
+        SessionRecord shown = record;
+        java.util.Set<String> kept =
+                shown == null ? java.util.Set.of() : keptOutside.getOrDefault(shown.id(), java.util.Set.of());
+        track.outside(outsideRead.stream().filter(i -> !kept.contains(i.path())).toList());
     }
 
     /** What a screen reader says for the counts ("12 lines added and 3 removed, in 2 files, against the base"). */

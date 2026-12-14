@@ -263,7 +263,9 @@ class AdeShipTrackFxTest {
             assertEquals(
                     tr("ade.track.leftBehind.accessible", 2), track.leftChip().getAccessibleText());
             int at = track.getChildren().indexOf(track.leftChip());
-            assertEquals(track.getChildren().indexOf(track.chip(AdeShipTrack.Step.REVIEW)) + 1, at, "after Review");
+            // After Review and Outside the task (H8): both warn before Committed, Left behind the last of them.
+            assertEquals(track.getChildren().indexOf(track.outsideChip()) + 1, at, "after Outside the task");
+            assertTrue(track.getChildren().indexOf(track.chip(AdeShipTrack.Step.REVIEW)) < at, "after Review");
             assertEquals(
                     track.getChildren().indexOf(track.chip(AdeShipTrack.Step.COMMITTED)) - 1, at, "before Committed");
             assertEquals(AdeShipTrack.Step.REVIEW, track.step(), "a warning, not a step: Commit is still next (D6)");
@@ -431,6 +433,47 @@ class AdeShipTrackFxTest {
             laidOut(header, 1400);
             assertFalse(track.compact(), "wide again: the whole track is back");
             assertEquals(4, track.shownWords().size());
+        });
+    }
+
+    /**
+     * Outside the task (H8) and Left behind (T8) came in on two branches at the same place: both show at once, Outside
+     * the task first, then Left behind, then Committed, and the full width counts both.
+     */
+    @Test
+    void outsideTheTaskAndLeftBehindShowTogetherBeforeCommitted() throws Exception {
+        FxTestSupport.runOnFx(() -> {
+            AdeShipTrack track = new AdeShipTrack(command -> {});
+            new Scene(new StackPane(track), 1400, 80);
+            track.show(AdeShipTrack.Step.REVIEW);
+            double bare = track.fullWidth();
+            track.outside(List.of(new AdeOutsideTask.Item(
+                    "pom.xml",
+                    List.of(AdeOutsideTask.Reason.CONFIG),
+                    "",
+                    new GitChanges.FileDiff("pom.xml", 'M', List.of(), List.of(), 1, 0, false, false))));
+            track.leftBehind(
+                    List.of(new AdeLeftBehind.Item(Path.of("/w/A.java"), 3, 4, "TODO", "// TODO")), Path.of("/w"));
+
+            assertTrue(track.outsideChip().isVisible());
+            assertTrue(track.leftChip().isVisible());
+            List<javafx.scene.Node> kids = track.getChildren();
+            int review = kids.indexOf(track.chip(AdeShipTrack.Step.REVIEW));
+            assertEquals(review + 1, kids.indexOf(track.outsideChip()));
+            assertEquals(review + 2, kids.indexOf(track.leftChip()));
+            assertEquals(review + 3, kids.indexOf(track.chip(AdeShipTrack.Step.COMMITTED)));
+            track.applyCss();
+            assertTrue(
+                    track.fullWidth()
+                            > bare
+                                    + track.outsideChip().prefWidth(-1)
+                                    + track.leftChip().prefWidth(-1)
+                                    - 1,
+                    "the full width counts both warnings");
+
+            track.outside(List.of());
+            assertFalse(track.outsideChip().isVisible(), "each hides on its own");
+            assertTrue(track.leftChip().isVisible());
         });
     }
 }

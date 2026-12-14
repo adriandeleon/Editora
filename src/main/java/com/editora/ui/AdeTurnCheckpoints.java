@@ -1,0 +1,277 @@
+package com.editora.ui;
+
+import java.io.IOException;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Map;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.logging.Level;
+import java.util.logging.Logger;
+
+import com.editora.git.GitService;
+import com.editora.process.ProcessRunner;
+import org.jspecify.annotations.Nullable;
+
+/**
+ * A chat's turn checkpoints (docs/ade-harness-wants.md, H4): the files of the chat's Git repository as they were when
+ * each turn started and ended, kept as Git trees under {@code refs/editora/turns/<chat>/<n>} (start) and {@code
+ * <n>-end}. They cover what the change sets cannot see, whatever wrote it: an agent's shell ({@code sed -i}, a
+ * codemod, {@code npm install}) or an ACP agent that writes to the disk itself. Rewind and the Diff pane's turn scope
+ * fall back to them for any file the change sets do not know.
+ *
+ * <p>Each tree is written through an index of the chat's own ({@code GIT_INDEX_FILE}, in the repository's Git folder,
+ * started from a copy of the repository's index so that {@code git add -A} only reads files whose size or time moved).
+ * The repository's index, stash, branch and working tree are never touched. Ignored files are not covered. The refs
+ * and the index go with the chat ({@link #removeAll}).
+ *
+ * <p>Snapshots run one after another on the chat's own thread ({@link #snapshotLater}); every other method blocks on
+ * git and is called off the FX thread.
+ */
+final class AdeTurnCheckpoints {
+
+    private static final Logger LOG = Logger.getLogger(AdeTurnCheckpoints.class.getName());
+
+    /** Where the turn refs live. */
+    static final String PREFIX = "refs/editora/turns/";
+
+    /** One file a turn changed, relative to nothing: {@code file} is absolute. */
+    record Change(Path file, Kind kind) {}
+
+    /** How a file differs between two checkpoints. */
+    enum Kind {
+        /** Not in the older tree: made since. */
+        ADDED,
+        /** In both, with other contents. */
+        MODIFIED,
+        /** In the older tree only: deleted since. */
+        DELETED
+    }
+
+    private final AdeWorktrees.Git git;
+    private final Path folder;
+    private final String key;
+    private final ExecutorService thread;
+    private @Nullable Path top;
+    private @Nullable Path index;
+    private boolean noRepo;
+
+    /** The checkpoints of chat {@code chatId}, whose agent works in {@code folder}. */
+    AdeTurnCheckpoints(AdeWorktrees.Git git, Path folder, String chatId) {
+        this.git = git;
+        this.folder = folder.toAbsolutePath().normalize();
+        this.key = safe(chatId);
+        this.thread = Executors.newSingleThreadExecutor(
+                Thread.ofVirtual().name("ade-turn-checkpoints").factory());
+    }
+
+    /** {@code id} as one ref name component: anything but letters, digits, {@code -} and {@code _} becomes {@code _}. */
+    static String safe(String id) {
+        return id.replaceAll("[^A-Za-z0-9_-]", "_");
+    }
+
+    /** The ref of prompt turn {@code turn}'s start ({@code end} false) or end. Pure. */
+    static String ref(String chatId, int turn, boolean end) {
+        return PREFIX + safe(chatId) + "/" + turn + (end ? "-end" : "");
+    }
+
+    /** The folder the chat works in. */
+    Path folder() {
+        return folder;
+    }
+
+    /**
+     * Snapshots the repository on the chat's thread, after any snapshot still running, keeping it as turn {@code
+     * turn}'s start or end; completes with the tree, or null when there is no repository or git failed.
+     */
+    CompletableFuture<@Nullable String> snapshotLater(int turn, boolean end) {
+        CompletableFuture<@Nullable String> done = new CompletableFuture<>();
+        try {
+            thread.execute(() -> {
+                String tree = null;
+                try {
+                    tree = snapshot(turn, end);
+                } catch (RuntimeException e) {
+                    LOG.log(Level.FINE, "Turn checkpoint failed", e);
+                }
+                done.complete(tree);
+            });
+        } catch (java.util.concurrent.RejectedExecutionException e) {
+            done.complete(null); // the chat was closed
+        }
+        return done;
+    }
+
+    /** Snapshots the repository now and keeps it as turn {@code turn}'s start or end: the tree, or null. Blocking. */
+    synchronized @Nullable String snapshot(int turn, boolean end) {
+        String tree = writeTree();
+        Path t = top();
+        if (tree == null || t == null) {
+            return null;
+        }
+        ProcessRunner.Result kept = git.run(t, false, "update-ref", ref(key, turn, end), tree);
+        return kept.ok() ? tree : null;
+    }
+
+    /** The tree kept for turn {@code turn}'s start or end, or null when none is. Blocking. */
+    @Nullable
+    String tree(int turn, boolean end) {
+        Path t = top();
+        if (t == null) {
+            return null;
+        }
+        ProcessRunner.Result r = git.run(t, false, "rev-parse", "--verify", "--quiet", ref(key, turn, end) + "^{tree}");
+        return r.ok() && !r.out().isBlank() ? r.out().strip() : null;
+    }
+
+    /**
+     * The files under the chat's folder that differ between tree {@code from} and tree {@code to} (null: the files
+     * now, snapshotted without a ref). Blocking.
+     */
+    synchronized List<Change> changes(String from, @Nullable String to) {
+        Path t = top();
+        String now = to != null ? to : writeTree();
+        if (t == null || now == null) {
+            return List.of();
+        }
+        ProcessRunner.Result r = git.run(t, false, "diff-tree", "-r", "-z", "--no-renames", "--name-status", from, now);
+        if (!r.ok()) {
+            return List.of();
+        }
+        return parse(t, folder, r.out());
+    }
+
+    /** {@code git diff-tree -z --name-status} output as changes under {@code folder}, files against {@code top}. Pure. */
+    static List<Change> parse(Path top, Path folder, String out) {
+        List<Change> changes = new ArrayList<>();
+        String[] parts = out.split("\0");
+        for (int i = 0; i + 1 < parts.length; i += 2) {
+            String status = parts[i].strip();
+            if (status.isEmpty()) {
+                i--; // a stray separator: realign on the next field
+                continue;
+            }
+            Kind kind = switch (status.charAt(0)) {
+                case 'A' -> Kind.ADDED;
+                case 'D' -> Kind.DELETED;
+                default -> Kind.MODIFIED;
+            };
+            Path file = top.resolve(parts[i + 1]).normalize();
+            if (file.startsWith(folder)) {
+                changes.add(new Change(file, kind));
+            }
+        }
+        return changes;
+    }
+
+    /**
+     * {@code file}'s text in tree {@code tree}: null when the tree has no such file, or it is not text (it holds a NUL
+     * character). Blocking.
+     */
+    @Nullable
+    String text(String tree, Path file) {
+        Path t = top();
+        if (t == null || !file.startsWith(t)) {
+            return null;
+        }
+        String rel = t.relativize(file).toString().replace('\\', '/');
+        ProcessRunner.Result r = git.run(t, false, "cat-file", "blob", tree + ":" + rel);
+        if (!r.ok() || r.out().indexOf('\0') >= 0) {
+            return null;
+        }
+        return r.out();
+    }
+
+    /** Deletes the chat's turn refs and its index, and stops its thread. Blocking. */
+    synchronized void removeAll() {
+        thread.shutdown();
+        Path t = top();
+        if (t == null) {
+            return;
+        }
+        ProcessRunner.Result refs = git.run(t, false, "for-each-ref", "--format=%(refname)", PREFIX + key + "/");
+        if (refs.ok()) {
+            for (String ref : refs.out().split("\n")) {
+                if (ref.startsWith(PREFIX + key + "/")) {
+                    git.run(t, false, "update-ref", "-d", ref.strip());
+                }
+            }
+        }
+        Path own = index;
+        if (own != null) {
+            try {
+                Files.deleteIfExists(own);
+                Files.deleteIfExists(own.resolveSibling(own.getFileName() + ".lock"));
+            } catch (IOException e) {
+                LOG.log(Level.FINE, "Could not delete " + own, e);
+            }
+        }
+    }
+
+    /** The repository's top folder, found once; null when the folder is in no repository. */
+    private synchronized @Nullable Path top() {
+        if (top != null || noRepo) {
+            return top;
+        }
+        ProcessRunner.Result r = git.run(folder, false, "rev-parse", "--show-toplevel");
+        if (!r.ok() || r.out().isBlank()) {
+            noRepo = true;
+            return null;
+        }
+        top = Path.of(r.out().strip()).toAbsolutePath().normalize();
+        return top;
+    }
+
+    /**
+     * Writes the working tree as a tree through the chat's own index, made on first use from a copy of the
+     * repository's index (so later runs read only the files that moved): the tree, or null.
+     */
+    private @Nullable String writeTree() {
+        Path t = top();
+        if (t == null) {
+            return null;
+        }
+        Path own = ownIndex(t);
+        if (own == null) {
+            return null;
+        }
+        Map<String, String> env = Map.of("GIT_INDEX_FILE", own.toString());
+        ProcessRunner.Result added = git.run(t, true, env, GitService.guarded(List.of("add", "-A"), "."));
+        ProcessRunner.Result tree = added.ok() ? git.run(t, false, env, "write-tree") : added;
+        return tree.ok() && !tree.out().isBlank() ? tree.out().strip() : null;
+    }
+
+    /** The chat's index file, in the repository's Git folder, started from a copy of its index; null on failure. */
+    private @Nullable Path ownIndex(Path t) {
+        if (index != null && Files.exists(index)) {
+            return index;
+        }
+        ProcessRunner.Result where = git.run(t, false, "rev-parse", "--git-path", "editora-turns/" + key + ".index");
+        ProcessRunner.Result theirs = git.run(t, false, "rev-parse", "--git-path", "index");
+        if (!where.ok() || where.out().isBlank()) {
+            return null;
+        }
+        Path own = t.resolve(where.out().strip()).toAbsolutePath().normalize();
+        try {
+            Files.createDirectories(own.getParent());
+            Path source = theirs.ok() ? t.resolve(theirs.out().strip()) : null;
+            if (source != null && Files.isRegularFile(source)) {
+                Files.copy(source, own, java.nio.file.StandardCopyOption.REPLACE_EXISTING);
+            } else {
+                ProcessRunner.Result read =
+                        git.run(t, false, Map.of("GIT_INDEX_FILE", own.toString()), "read-tree", "--empty");
+                if (!read.ok()) {
+                    return null;
+                }
+            }
+        } catch (IOException e) {
+            LOG.log(Level.FINE, "Could not make the turn index", e);
+            return null;
+        }
+        index = own;
+        return own;
+    }
+}

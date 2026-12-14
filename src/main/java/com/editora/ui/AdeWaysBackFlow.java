@@ -374,7 +374,12 @@ final class AdeWaysBackFlow {
     // --- Commit -----------------------------------------------------------------------------------------------------
 
     /** What a commit did, for the window: the plan it was asked with, the files and the message committed. */
-    record Committed(AdeCommit.Plan plan, AdeCommit.Answer answer) {}
+    record Committed(AdeCommit.Plan plan, AdeCommit.Answer answer, String output) {
+        /** A commit whose output was not kept. */
+        Committed(AdeCommit.Plan plan, AdeCommit.Answer answer) {
+            this(plan, answer, "");
+        }
+    }
 
     /** A commit's plan and how many lines the session left behind (T8), read together off the FX thread. */
     private record Planned(AdeCommit.Plan plan, int leftBehind) {}
@@ -513,7 +518,7 @@ final class AdeWaysBackFlow {
         }
         host.echo()
                 .say(tr("ade.commit.done", answer.files().size(), plan.branch(), AdeCommit.subject(answer.message())));
-        committed.accept(new Committed(plan, answer));
+        committed.accept(new Committed(plan, answer, r.out() == null ? "" : r.out()));
     }
 
     // --- Hand off ----------------------------------------------------------------------------------------------------
