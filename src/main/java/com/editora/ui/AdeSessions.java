@@ -376,7 +376,7 @@ final class AdeSessions implements AdeWindow.Content, AdeChatOwner.Events {
         this.records = new AdeSessionRecords(
                 shared, SessionCatalogs.of(shared)::open, () -> echo, this::disposed, this::listed);
         this.firstRun =
-                new AdeFirstRun(shared::getSettings, windows::turnOnAiFromAde, () -> windows.turnOnMcpFromAde(window));
+                new AdeFirstRun(shared::getSettings, windows::turnOnAiFromAde, windows::setAgentEditoraToolsFromAde);
         this.firstRun.setOpenUrl(windows::openUrlFromAde); // the install hint's guide link (ADE UI/UX review, C30)
         this.switches = new AdeSwitches(windows, () -> window, () -> overlay, text -> echo.say(text));
         this.list = new AdeSessionList(listActions(), keymap.displayChord(NEW_SESSION));

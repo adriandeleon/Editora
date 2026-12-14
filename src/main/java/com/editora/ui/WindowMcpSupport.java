@@ -4,6 +4,8 @@ import java.io.IOException;
 import java.nio.file.Path;
 import java.util.List;
 import java.util.Map;
+import java.util.function.BooleanSupplier;
+import java.util.function.Supplier;
 import java.util.logging.Level;
 
 import javafx.application.Platform;
@@ -16,6 +18,7 @@ import com.editora.base.AppInfo;
 import com.editora.config.Settings;
 import com.editora.editor.EditorBuffer;
 import com.editora.editor.UiZoom;
+import com.editora.mcp.McpChats;
 import com.editora.mcp.McpConnectCommand;
 import com.editora.mcp.McpServer;
 import com.editora.mcp.ide.ClaudeIdeServer;
@@ -63,6 +66,7 @@ final class WindowMcpSupport {
             // status bar says it runs once it does.
             McpServer s = new McpServer(router(mc), mc.config.getConfigDir());
             s.browserProgram(() -> mc.config.getSettings().getAdeBrowserProgram()); // the ADE chats' browser tools
+            s.chatsOnly(chatsOnly(mc.config::getSettings)); // handed to the ADE when MCP goes off (below)
             MainController.mcpServer = s;
             MainController.mcpOwner = mc;
             Thread.ofVirtual().name("mcp-start").start(() -> {
@@ -95,13 +99,23 @@ final class WindowMcpSupport {
                     }
                 });
             });
+        } else if (!on
+                && MainController.mcpServer != null
+                && MainController.mcpOwner == mc
+                && mc.windowManager != null
+                && keepForAde(mc.config.getSettings(), McpChats.anyHeld())) {
+            // ADE chats are connected and keep Editora's tools (docs/ade-harness-wants.md, H1): the server stays, owned
+            // by no window and open to the chats alone (chatsOnly), as if the ADE had started it.
+            MainController.mcpServer.rebind(appRouter(mc.windowManager));
+            MainController.mcpOwner = null;
         } else if (!on && MainController.mcpServer != null && MainController.mcpOwner == mc) {
             McpServer s = MainController.mcpServer;
             Thread.ofVirtual().name("mcp-stop").start(s::stop); // waits for a start under way, off the FX thread
             MainController.mcpServer = null;
             MainController.mcpOwner = null;
         }
-        mc.statusBar.setMcpRunning(MainController.mcpServer != null && MainController.mcpServer.isRunning());
+        // Off, a server kept for the ADE's chats alone is not this window's to show (H1).
+        mc.statusBar.setMcpRunning(on && MainController.mcpServer != null && MainController.mcpServer.isRunning());
         applyClaudeIde();
     }
 
@@ -126,8 +140,8 @@ final class WindowMcpSupport {
      * only the ADE). An IDE window that opens later takes it over ({@link #applyMcpSupport}). Returns whether it runs
      * or is starting. FX thread.
      */
-    static boolean ensureForAde(WindowManager wm, Settings settings) {
-        if (!settings.isMcpSupport()) {
+    static boolean ensureForAde(WindowManager wm, Supplier<Settings> settings) {
+        if (!forAde(settings.get())) {
             return false;
         }
         if (MainController.mcpServer != null) {
@@ -135,7 +149,8 @@ final class WindowMcpSupport {
         }
         Path configDir = wm.sharedConfigDir();
         McpServer s = new McpServer(appRouter(wm), configDir);
-        s.browserProgram(() -> settings.getAdeBrowserProgram());
+        s.browserProgram(() -> settings.get().getAdeBrowserProgram());
+        s.chatsOnly(chatsOnly(settings));
         MainController.mcpServer = s;
         MainController.mcpOwner = null;
         Thread.ofVirtual().name("mcp-start").start(() -> {
@@ -149,6 +164,27 @@ final class WindowMcpSupport {
             Platform.runLater(() -> startedForAde(s, why));
         });
         return true;
+    }
+
+    /**
+     * Whether the ADE's chats get Editora's tools, so the server runs for them: with the MCP setting on, or, with it
+     * off, through Give the agent Editora's tools alone, open to the chats only (docs/ade-harness-wants.md, H1). Pure.
+     */
+    static boolean forAde(Settings settings) {
+        return settings.isMcpSupport() || settings.isAgentEditoraTools();
+    }
+
+    /** Whether only the ADE's chats may call the server: while the MCP setting is off. Read on every request. */
+    static BooleanSupplier chatsOnly(Supplier<Settings> settings) {
+        return () -> !settings.get().isMcpSupport();
+    }
+
+    /**
+     * Whether a window's server is kept as MCP goes off, for the ADE: its chats hold tokens ({@code chatsLive}) and
+     * still get Editora's tools. Pure.
+     */
+    static boolean keepForAde(Settings settings, boolean chatsLive) {
+        return chatsLive && settings.isAgentEditoraTools();
     }
 
     /**
@@ -176,8 +212,8 @@ final class WindowMcpSupport {
      */
     static void stopUnowned(Settings settings, boolean always) {
         McpServer s = MainController.mcpServer;
-        if (s == null || MainController.mcpOwner != null || (!always && settings.isMcpSupport())) {
-            return;
+        if (s == null || MainController.mcpOwner != null || (!always && forAde(settings))) {
+            return; // still the ADE chats' server while they get Editora's tools (H1)
         }
         MainController.mcpServer = null;
         Thread.ofVirtual().name("mcp-stop").start(s::stop); // off the FX thread (a file left is reaped)

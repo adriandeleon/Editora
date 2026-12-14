@@ -143,7 +143,7 @@ final class AdeChatOwner implements AdeChatPlace.Owner {
 
     @Override
     public boolean editoraMcp() {
-        return WindowMcpSupport.ensureForAde(windows, shared.getSettings());
+        return WindowMcpSupport.ensureForAde(windows, shared::getSettings);
     }
 
     @Override

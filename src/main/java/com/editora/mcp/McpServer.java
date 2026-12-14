@@ -108,6 +108,14 @@ public final class McpServer {
     /** The way to the ADE's browser tools, kept across {@link #rebind}; loads nothing of the browser until used. */
     private final McpBrowsers browsers = new McpBrowsers();
 
+    /**
+     * Whether only ADE chats may call: true while the MCP setting is off and the server runs for the ADE's chats alone
+     * (docs/ade-harness-wants.md, H1). Then a request must also carry a live chat's token ({@link McpChats}), which
+     * only a chat's relay holds, so the user's own clients and other local programs are refused even with the bearer
+     * token from the endpoint file. Read on every request, so turning the setting on or off needs no restart.
+     */
+    private volatile java.util.function.BooleanSupplier chatsOnly = () -> false;
+
     public McpServer(McpBridge bridge, Path configDir) {
         this.configDir = configDir;
         browsers.configDir(configDir);
@@ -295,7 +303,8 @@ public final class McpServer {
                 return;
             }
             Token credential = authorized(ex);
-            if (credential == null) {
+            if (credential == null
+                    || !letIn(chatsOnly.getAsBoolean(), ex.getRequestHeaders().getFirst(McpChats.TOKEN_HEADER))) {
                 sendStatus(ex, 401);
                 return;
             }
@@ -453,6 +462,29 @@ public final class McpServer {
      */
     public static final String ROOT_HEADER = "Editora-Root";
 
+    /** Whether only ADE chats may call ({@link #chatsOnly}): asked on every request. */
+    public void chatsOnly(java.util.function.BooleanSupplier only) {
+        this.chatsOnly = only;
+    }
+
+    /**
+     * Whether a request with chat token {@code chatToken} (null: none) may call: always while anyone may, else only
+     * with a live chat's token. Pure but for the token table.
+     */
+    static boolean letIn(boolean chatsOnly, @Nullable String chatToken) {
+        return !chatsOnly || McpChats.chatFor(chatToken) != null;
+    }
+
+    /**
+     * The folder a request is answered about: the chat's own when its token names a chat with one, whatever the
+     * request's {@link #ROOT_HEADER} says, so a chat's agent cannot reach another folder by naming it; else the one
+     * named ({@code named}, null: none). Pure.
+     */
+    static @Nullable Path rootFor(@Nullable Path named, McpChats.@Nullable Chat chat) {
+        Path own = chat == null ? null : chat.folder();
+        return own != null ? own : named;
+    }
+
     /**
      * The browser named in Settings ({@code adeBrowserProgram}), blank to find one: for the browser tools.
      */
@@ -462,14 +494,15 @@ public final class McpServer {
 
     /**
      * The tools for this request: scoped to its {@link #ROOT_HEADER} folder when it names an absolute one, and, for the
-     * ADE chat whose token ({@link McpChats#TOKEN_HEADER}) it carries, with that chat's browser tools on its own tab
-     * (docs/ade-browser.md, B3; the files they may open are those under the root) and its side-session tools.
+     * ADE chat whose token ({@link McpChats#TOKEN_HEADER}) it carries, to that chat's own folder instead
+     * ({@link #rootFor}), with the chat's browser tools on its own tab (docs/ade-browser.md, B3; the files they may
+     * open are those under the root) and its side-session tools.
      */
     private McpTools toolsFor(HttpExchange ex) {
         McpTools t = tools;
         String header = ex.getRequestHeaders().getFirst(ROOT_HEADER);
-        Path root = header == null ? null : rootOf(McpProtocol.decode(header));
         McpChats.Chat chat = McpChats.chatFor(ex.getRequestHeaders().getFirst(McpChats.TOKEN_HEADER));
+        Path root = rootFor(header == null ? null : rootOf(McpProtocol.decode(header)), chat);
         if (chat != null) {
             t = t.forChat(chat, root);
         }
@@ -848,7 +881,8 @@ public final class McpServer {
                 sendStatus(ex, 403);
                 return;
             }
-            if (authorized(ex) == null) {
+            if (authorized(ex) == null
+                    || !letIn(chatsOnly.getAsBoolean(), ex.getRequestHeaders().getFirst(McpChats.TOKEN_HEADER))) {
                 sendStatus(ex, 401);
                 return;
             }

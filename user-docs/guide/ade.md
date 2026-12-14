@@ -41,10 +41,11 @@ The ADE runs the agent you set up for the AI Agent panel:
    [Turning it on](/docs/ai#turning-it-on)). The agent is a program on your
    computer: it sends your prompts, and the files it reads, to its provider
    (Anthropic, for Claude Code). **Start** stays off until AI is on. The
-   empty window's card also offers **Also let the agents use Editora's tools
-   (the MCP server)**, unticked. Tick it and **Turn on AI** asks the same
-   security question as the IDE's MCP switch, then turns the server on with AI;
-   **Cancel** there leaves AI on and the tools off.
+   empty window's card also has **Let the agents use Editora's tools**,
+   ticked: sessions get Editora's own tools (diagnostics, code navigation, test
+   results, the browser) with AI. Only the ADE's sessions can reach them: the
+   [MCP server](/docs/mcp) for other programs stays as you set it in Settings.
+   Untick it to start sessions without them.
 2. Install an ACP agent and check its command under **Settings → AI Agent**.
    The ADE's empty window lists the agents it found on this computer. When it
    finds none, it says how to install Claude Code, with a link to this guide's
@@ -1962,12 +1963,12 @@ The ADE is for running and reviewing agents. For these, use an IDE window
   prefix of a new worktree and archiving on merge), with a
   link that opens an IDE window on the whole of Settings. A few others are in
   the ADE's Command Palette too, under the IDE's names, so they work with no IDE
-  window open: **View: Toggle MCP Server** (Editora's tools for the
-  sessions' agents; turning it on asks the security question first), **Agent: Ask
+  window open: **Agent: Give the Agent Editora's Tools** (Editora's tools for the
+  sessions' agents), **Agent: Ask
   the Agent to Prefer Editora's Tools**, and **Theme: Set App Theme…**, **Theme:
   Set Editor Theme…** and **Theme: Reload User Themes**. A new session follows a
   switch at once. A running session gets the tools, or the preference, when its
-  agent starts again; turning the tools off takes them from running sessions too.
+  agent starts again; turned off, the tools reach no session started after that.
 - **The agent's window-only tools.** A session with no IDE window on its folder
   can read, search, edit, use Git, the language servers, Local History, review
   comments and run tests, but is not offered debugging, the Spring Boot tools,
@@ -1982,10 +1983,13 @@ The ADE is for running and reviewing agents. For these, use an IDE window
   Node.js and Python ones itself, and starts the others in the IDE window on
   the folder, opening one when none is.
 
-Editora's own tools need no IDE window: while the [MCP server](/docs/mcp) is
-on, a session's agent gets them (diagnostics, definitions and references, test
-results, local history), and a search or question that names no file is about
-the session's folder.
+Editora's own tools need no IDE window and no MCP setting: a session's agent
+gets them (diagnostics, definitions and references, test results, local
+history), and a search or question that names no file is about the session's
+folder. With the [MCP server](/docs/mcp) off in Settings, the server still runs
+for the ADE's sessions, but only they can call it: each session's agent has a
+key of its own, and its calls stay in its own folder. Your other MCP clients
+need the setting on, as before.
 
 ## Not there yet
 

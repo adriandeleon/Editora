@@ -11,6 +11,12 @@ server inside the editor, so an LLM agent (Claude Code, for example) can see wha
 you're working on and act through Editora's own commands. It's **off by default**
 and guarded by a security-notice dialog; enable it in **Settings → MCP Server**.
 
+Sessions in the [ADE](/docs/ade) get Editora's tools without that setting. With
+it off, the server still runs for them, but only they can call it: each session's
+agent holds a key of its own, and its calls stay in its own folder. MCP clients
+you connect yourself are refused until you turn the setting on. **Settings → AI
+Agent → Give the agent Editora's tools** turns the sessions' tools off.
+
 ## What it exposes
 
 A **loopback-only** HTTP/JSON-RPC server with **bearer-token auth** exposes

@@ -9,6 +9,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- **ADE sessions get Editora's tools by default.** Diagnostics, definitions and references, test results, the
+  terminal, the browser and the window tools now reach every ADE session's agent without turning on the MCP server.
+  With the server off in Settings it still runs for the ADE's sessions, but only they can call it: each session's
+  agent has a token of its own, and its calls stay in its own folder, so MCP clients you connect yourself are refused
+  until you turn the setting on. Turning MCP off while a session is connected keeps the server for the sessions. The
+  first-run card's line is now ticked, an opt-out, and asks no security question; the ADE palette's switch is
+  **Agent: Give the Agent Editora's Tools**. **Settings → AI Agent → Give the agent Editora's tools** turns them off.
+  The changed strings in the ten other languages are machine-made and wait for a native speaker's review.
 - **A History pane in the ADE.** The ninth side pane (`Ctrl+Alt+9`, `⌥⌘9` on a Mac) lists every prompt you sent and
   everything the sessions made: the files the agent changed or created, pictures, plans and links. **This Session**
   follows the session shown; **All Sessions** covers every session, closed and archived ones included, with a filter.
