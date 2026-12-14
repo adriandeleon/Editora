@@ -748,6 +748,18 @@
 .ade-running-scroll { -fx-padding: 0; -fx-background-insets: 0; -fx-border-width: 0; }
 .ade-running-glyph { -fx-text-fill: -state-accent; }
 .ade-running-name { -fx-font-weight: bold; -fx-text-fill: -color-fg-default; }
+/* An agent-started app's output under its row (docs/ade-ide-tools.md, T9): monospaced lines coloured by level, as the log
+   viewer colours them; a line that names a source location is underlined, as a link. Every level is a word in the line
+   too, so colour is never the only sign (ACC-05). */
+.ade-run-log { -fx-padding: 4 0 8 16; }
+.ade-run-log-title { -fx-text-fill: -color-fg-muted; -fx-font-size: 12px; }
+.ade-run-log-list { -fx-border-color: -color-border-muted; -fx-border-width: 1; }
+.ade-run-log-list .list-cell { -fx-padding: 0 4 0 4; -fx-font-family: "JetBrains Mono", "monospace"; -fx-font-size: 12px; }
+.ade-run-log-list .list-cell.ade-log-error { -fx-text-fill: -state-red; }
+.ade-run-log-list .list-cell.ade-log-warn { -fx-text-fill: -state-amber; }
+.ade-run-log-list .list-cell.ade-log-debug { -fx-text-fill: -color-fg-muted; }
+.ade-run-log-list .list-cell.ade-log-link { -fx-underline: true; }
+.ade-run-log-list .list-cell:filled:selected { -fx-text-fill: -color-fg-default; }
 .ade-run-summary { -fx-font-weight: bold; -fx-text-fill: -color-fg-default; }
 .ade-run-summary.ade-run-running { -fx-text-fill: -state-accent; }
 .ade-run-summary.ade-run-failed { -fx-text-fill: -state-red; }
@@ -800,6 +812,9 @@
 .ade-new-side-of { -fx-font-weight: bold; -fx-text-fill: -color-fg-default; }
 /* The New session dialog: a typed path that is not a folder (ADE review 2026-12, L5). */
 .ade-new-session-error { -fx-text-fill: -state-red; }
+/* The setup check under the project (T7 of docs/ade-ide-tools.md): what a session there lacks, on amber ("not ready
+   yet", never blocking), with Open Doctor beside it. */
+.ade-setup-warn { -fx-text-fill: -state-amber; }
 .ade-composer { -fx-background-color: -ade-paper; }
 /* P3 decision dock (docs/ade-ui-design.md, "Decision dock"): what blocks the agent sits on top of the composer's field
    until answered, on the amber of "waiting on you" (ICON-18: amber is "not durable yet"), its top corners round, the

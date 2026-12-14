@@ -213,6 +213,16 @@ it:
   found on this computer says so.
 - **Model** and **mode**: they show once the agent has offered some.
 
+**A setup check.** When you choose a folder, Editora checks what a session
+there needs, as **Doctor** would: the agent's program, the GitHub CLI (`gh`)
+or GitLab CLI (`glab`) signed in when the folder's repository is on GitHub or
+GitLab (the PR pane and Auto-fix use it), a Chrome-family browser for Preview
+in a web project, and the language servers and JDK the project's build files
+call for. If something is missing, one line under the box says what and how
+to fix it, with **Open Doctor** to open Doctor in the IDE. It never stops you
+from starting. Each folder is checked once; after you fix something, press
+**Refresh** in Doctor and the next check looks again.
+
 The session starts as the dialog below would start it, and the keys go to its
 box. **Start from an issue…** lists your repository's open issues on GitHub or
 GitLab; pick one and its title and link go into the box, and the session's
@@ -235,7 +245,8 @@ for:
   that only this session uses. **Other folder…** picks another. The dialog opens
   on the project of the row you are on in the sidebar, or of the session you have
   open. With neither, it opens on the project the IDE has active, else on the
-  one you used last.
+  one you used last. The setup check's line shows under it, as on the start
+  screen; there, **Open Doctor** closes the dialog first.
 - **Own worktree**: whether the session gets a Git worktree of its own (see
   [Worktrees](#worktrees)). It shows only for a folder in a Git repository.
 - **Agent**: one of the agents set up in **Settings → AI Agent**.
@@ -1619,9 +1630,10 @@ every few seconds while the pane shows, and stops when you hide it.
   your own browser when Editora has no browser for the pane). Shift+Open, or
   **Open App in System Browser** in the row's menu, opens it in your own
   browser instead.
-- **Log** shows the app's output: an IDE run's Run window, or the file the
-  agent's command sent it to (`> app.log`, `| tee app.log`). With neither,
-  there is no Log button.
+- **Log** shows the app's output: an IDE run's Run window, or, for an app the
+  agent started, the file its command sent the output to (`> app.log`,
+  `| tee app.log`), right under the app's row. With neither, there is no Log
+  button.
 - **Stop** ends the app. An IDE run stops as its own Stop button would. Any
   other process is stopped only after you say yes; it gets a few seconds to
   shut down cleanly, then it is ended. Editora never stops another user's
@@ -1630,6 +1642,18 @@ every few seconds while the pane shows, and stops when you hide it.
 Tab moves through a row's buttons, Enter on a row opens it, and Shift+F10 or
 the Menu key opens its menu. The commands are **Run: Open App in Preview**,
 **Run: Open App in System Browser**, **Run: Show App Log** and **Run: Stop App**.
+
+An agent-started app's output under its row follows the file while the pane
+shows: new lines appear as the app writes them, and a log that is rotated or
+truncated starts again from its first line. Errors are red and warnings amber.
+**Errors**, **Warnings** and **All** filter the lines; a Java stack trace or a
+Python traceback counts as an error. Double-click a stack trace's line, or
+press Enter on it, to open that file at the line in the [Files](#files) pane
+(a file outside the session's folder opens in the IDE). When the output holds
+an exception, **Ask the Agent** puts a prompt with the trace and the 20 lines
+before it in the composer, for you to read and send. **Open in IDE** opens the
+whole file in the IDE window, and × closes the output. Hiding the pane stops
+following the file; the output is back when you show the pane again.
 
 On Windows, Editora cannot read another program's working folder, so it lists
 a program only when its command line names the folder

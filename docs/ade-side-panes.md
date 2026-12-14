@@ -140,6 +140,8 @@ on top.
 | `AdeFilesPane` | `com.editora.ui` | A read-only tree of the folder and a read-only viewer |
 | `AdeRunTestPane` | `com.editora.ui` | The Run pane: the apps that run from the folder, then its last test run, live |
 | `AdeRunningSection` | `com.editora.ui` | The Run pane's Running section: its rows, Open, Show Log and Stop, and the scan loop |
+| `AdeRunLog` | `com.editora.ui` | An agent-started app's output under its row (T9 of `ade-ide-tools.md`): the tail, followed, filtered by level, frames linked, Ask the Agent |
+| `AdeRunLogLines` | `com.editora.ui` | Pure: each output line's level, the Java or Python trace it belongs to, the source location it names; finding that file in the folder |
 | `AdeRunningApps` | `com.editora.ui` | Pure: the scan and the IDE's runs merged by process id, and where each came from |
 | `AdeAppLabels` | `com.editora.ui` | Pure: a short name from a command line, and the chat's shell command that started a process |
 | `ListeningScan` | `com.editora.process` | The processes listening on a TCP port in a folder: `ProcListeningScan` (Linux), `LsofListeningScan` (macOS), `NetstatListeningScan` (Windows) |
@@ -727,11 +729,45 @@ reachable too (Enter opens it), and Shift+F10 or the Menu key opens the row's me
 | Command | What it does |
 | --- | --- |
 | `ade.run.openApp` | **Open**: `http://localhost:<first port>` in the system browser (`AdePaneHost.openUrl`). Hidden for an app with no port. |
-| `ade.run.showAppLog` | **Log**: an IDE run's Run tool window, in front. For the agent's app, the file its command sent the output to (`> file`, `>> file`, `&> file`, `1> file`, or `tee file` in the pipeline; never `/dev/null`), opened in the IDE, when the file is there. Hidden otherwise. |
+| `ade.run.showAppLog` | **Log**: an IDE run's Run tool window, in front. For the agent's app, the file its command sent the output to (`> file`, `>> file`, `&> file`, `1> file`, or `tee file` in the pipeline; never `/dev/null`), shown under the app's row ([An app's output](#an-apps-output)), when the file is there. Hidden otherwise. |
 | `ade.run.stopApp` | **Stop**: an IDE run with that window's own Stop. Any other process only after a question ("Stop java (pid 2716091) on :8080? It wasn't started by Editora."; for an app the chat's agent started, "… The chat's agent started it."), then SIGTERM to it and its descendants, and a force after 5 s (`ProcessRegistry.stopHandleTree`). A process another user owns is never stopped (`ListeningScan.ownedByMe`). |
 
 Each command acts on the row the keyboard is in, else the first row. With nothing running the section says so in one
 sentence.
+
+#### An app's output
+
+T9 of `ade-ide-tools.md`, decision D9: **Log** on an app the agent started shows the file its command
+wrote under the app's row (`AdeRunLog`), with the keyboard in it, instead of opening it in the IDE window. An IDE run's
+Log still brings its window's Run tool window forward, and a configuration started from the ADE still opens its log in
+the IDE.
+
+- **The tail.** The last 12 MB of the file (`LogTail.readTail`, the log viewer's `LogView.FOLLOW_CAP`) is read off
+  the FX thread (`AdePaneHost.io`), then followed (`LogTailService`, a poll every 0.5 s on a thread of its own). The list
+  keeps at most `FOLLOW_CAP` characters and drops the oldest lines past it. The last line shows while its line break is
+  still to come and is read again whole. A rotated file (a new file under the name) or one truncated below what was read
+  starts the list again from its first line and says so; a file gone for a moment is waited for.
+- **Levels.** Each line's level is the log viewer's (`LogPatterns.levelOf`), and a line with none continues the record
+  before it, as in the log viewer. A Java trace (an exception's line, its `at` frames, `Caused by:`, `... n more`) or a
+  Python traceback (from `Traceback (most recent call last):` to the exception's line, a chained one included) is an
+  error on every line, so the **Errors** filter keeps a traceback that has no level word (`AdeRunLogLines`). Errors are
+  red, warnings amber, debug and trace muted; the level word is in the line too (ACC-05). **Errors**, **Warnings**
+  (and errors) and **All** filter the list.
+- **Frames.** A trace's line, or a warning's, that names a source location (`StackTraceLinks.parse`: Java, Python,
+  Node, shell) is underlined. Double-click or Enter finds the file off the FX thread (`AdeRunLogLines.resolve`: an
+  absolute path; a Java frame's class under the folder's source roots, `SourceFileFinder`; a path relative to the
+  folder or a CI runner's path shortened, `RunnerPaths`; else a file of that name in the folder) and shows it in the
+  **Files** pane at the line (`AdePanes.viewFile`). A file outside the folder opens in the IDE; one not found is said in
+  the panel.
+- **Ask the Agent** (shown when the output holds an exception) drafts the selected line's trace, else the last one, with
+  the 20 lines before it, in the session's composer (`AdeAskAgent.exception`); nothing is sent. The pane's own Ask the
+  Agent, Open Selected and Copy act on the output while the keyboard is in it.
+- **Open in IDE** opens the file in the IDE window, as Log did before. **Close** (×) closes the panel.
+- **When it follows.** Only while the panel is open and the pane shows the folder: hiding the pane or moving to
+  another chat stops the follow and ends its thread (`AdeRunningSection.stop`). The section remembers the output it
+  showed, so coming back from the Files pane (a frame opened there) shows it again. When the app ends its output stays,
+  last in the section, titled as ended, until closed. While an output shows, the rows take up to 75 % of the pane
+  (`AdeRunningSection.SHARE_WITH_LOG`).
 
 **When it scans.** Only while the pane shows a folder, and its window shows (not hidden or minimized). Off the FX
 thread (`AdePaneHost.scans`: a virtual thread in the app), one scan at a time: the next is scheduled 3 s after the last
@@ -910,7 +946,9 @@ The rule: **a pane that is not visible does no work per event.**
 | `SessionCatalogTest` | `reviewedFiles` and `worktreeSnapshot` are optional, odd values are skipped, and an update writes them |
 | `AdeDiffPaneFxTest` (round 2) | A Branch hunk at a file end with no final newline gets a note, not nothing (D3) |
 | `AdeHunksTest` | Hunks from two texts and from Git's patch, with context; Keep and Undo of one hunk; a new file; a file changed since; CRLF |
-| `AdeRunningSectionFxTest` | The Run pane's Running section: the IDE's runs and the scan merged by process id, with where each came from and its spoken text; Open and Log (an IDE run's window, the agent's log file); Stop asks first for a process Editora did not start, naming the agent for one the chat's agent started, and never for an IDE run; the commands act on the row the keyboard is in, and the row menu is tagged; one scan at a time, none while the window is hidden, none after the pane hides (a scan under way is dropped); a chat switched mid-scan is scanned after; fifty apps scroll within their share of the pane, the tests stay in the window and the keyboard scrolls a row in; a real server a child JVM runs in the folder is found as the agent's |
+| `AdeRunningSectionFxTest` | The Run pane's Running section: the IDE's runs and the scan merged by process id, with where each came from and its spoken text; Open and Log (an IDE run's window, the agent's log file under its row, Open in IDE from there); Stop asks first for a process Editora did not start, naming the agent for one the chat's agent started, and never for an IDE run; the commands act on the row the keyboard is in, and the row menu is tagged; one scan at a time, none while the window is hidden, none after the pane hides (a scan under way is dropped); a chat switched mid-scan is scanned after; fifty apps scroll within their share of the pane, the tests stay in the window and the keyboard scrolls a row in; a real server a child JVM runs in the folder is found as the agent's |
+| `AdeRunLogFxTest` | An app's output (T9): Log shows it under the app's row with the keyboard in it, not in the IDE; Errors, Warnings and All; lines written later followed, a line without its line break shown then read whole; the app ended, its output stays; hidden, nothing followed, and shown again it is back; a Java and a Python frame open in the Files pane at the line, one outside the folder in the IDE, one not found said; Ask the Agent drafts the trace with the 20 lines before it, and the pane's Ask the Agent does too from the output; none without an exception; a rotated and a truncated file start again from their first line |
+| `AdeRunLogLinesTest` | Levels and continuation lines, a Java trace and a Python traceback (chained) as numbered error blocks with their frames linked, words in a message that are no trace, the unfinished last line read without moving on, the excerpt Ask the Agent takes, a frame's file found under the folder |
 | `AdeRunningAppsTest`, `AdeAppLabelsTest` | The merge (IDE runs listed, deduplication by process id, agent by ancestry or command, helpers, agent programs and other Editoras' helpers left out), what runs in another worktree below the folder left out, the log kept only when its file is there; names from command lines; shell lines split into pipelines and redirections; a process matched to the command that started it |
 | `ListeningParsersTest`, `ListeningScanTest` | `/proc/net/tcp`, `lsof` and `netstat` fixtures; the `/proc` reader on a fake `/proc` (another user's processes and sockets, a folder elsewhere, no listening socket); `lsof` and `netstat` asked only what they need; this OS's scan finds a child JVM's server and `stopHandleTree` ends it |
 | `AdeFolderPanesFxTest` | Each folder pane's content, following the chat shown, opening in the IDE, and leaving nothing behind: one terminal per folder, kept while its chat lives and ended after; the terminal takes the focus and lets the region cycle out; the Files tree, marks, file-type glyphs, viewer and its syntax colours (and their cap), Enter at the caret line, a new file listed without a watcher and without moving the selected row; Enter and double-click on folders and files; Run / Test live from a played `go test -json` run; Problems live, filtered to the touched files, Enter at the line; the touched files read from tool calls and turn summaries; the commands act on the pane that shows; a pane shown and focused in one event (before a pulse makes its skins) still takes the focus |

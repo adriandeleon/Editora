@@ -864,6 +864,21 @@ final class AdePanes implements AdeWindow.Panes {
         }
     }
 
+    /**
+     * Shows the Files pane with {@code file} in its viewer at {@code line} (1-based), through the window's own command,
+     * as {@link #reviewFile} does: a stack frame in an app's output in the Run pane (docs/ade-ide-tools.md, T9).
+     */
+    void viewFile(Path file, int line) {
+        CommandRegistry commands = registry;
+        if (!"files".equals(shown) && commands != null) {
+            commands.run(AdeWindow.paneCommand("files"));
+        }
+        if (!"files".equals(shown)) {
+            show("files"); // no window command (tests): the pane itself
+        }
+        revealFile(file, line);
+    }
+
     /** Shows {@code file} at {@code line} in the Files pane, when it is the pane on screen (the agent's show_pane). */
     void revealFile(Path file, int line) {
         if (shownPane() instanceof AdeFilesPane files) {
@@ -974,6 +989,7 @@ final class AdePanes implements AdeWindow.Panes {
                 AdeRunTestPane run = new AdeRunTestPane(host);
                 run.setAsk(this::ask);
                 run.setPreview(this::preview);
+                run.setViewFile(this::viewFile);
                 yield run;
             }
             case "preview" -> new AdePreviewPane(host);
