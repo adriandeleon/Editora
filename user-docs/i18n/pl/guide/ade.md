@@ -1,7 +1,7 @@
 ---
 title: ADE (sesje agentów)
 description: "Drugie okno Editory zbudowane wokół sesji agentów — ich lista ze wszystkich projektów, każda we własnym worktree Git, z planem, diffem, terminalem, plikami, testami i problemami obok transkrypcji."
-source: c9eb4fac77b9
+source: e638712547d3
 ---
 
 **ADE** (agentic development environment, środowisko programistyczne dla agentów) to drugi
@@ -191,6 +191,10 @@ pracuje.
 
 Gdy żadna sesja nie jest otwarta, środkowa kolumna pyta **Co ma zrobić agent?**
 Wpisz zadanie w jej polu i naciśnij **Enter** (**Shift+Enter** dodaje wiersz).
+Wklej zrzut ekranu albo upuść pliki na pole, aby wysłać je z pierwszym
+promptem, jak w polu sesji; sam obraz wystarczy, żeby zacząć.
+**Więcej opcji…** przenosi je do okna dialogowego Nowa sesja, w sekcji **Pierwsze
+polecenie**, gdzie × usuwa jeden z nich.
 Chipy pod polem mówią, gdzie i z czym sesja działa; kliknij jeden, aby to
 zmienić:
 
@@ -1011,9 +1015,10 @@ Tak jak w panelu agenta IDE:
   **Wyszukiwanie plików w** i folder. Sesja bez folderu nie ma czego
   wspominać: lista o tym mówi, a zamiast tego dołączasz pliki.
 - Wybierz **+ → Dołącz pliki…** albo **+ → Dołącz obraz…**, wklej pliki lub
-  obraz albo upuść pliki na pole, aby je dołączyć.
-  Każdy pokazuje się jako chip na karcie, nad polem; × albo Backspace w pustym polu go
-  usuwa. Prompt w transkrypcji mówi, co zostało do niego dołączone, i pokazuje
+  obraz (zrzut ekranu) albo upuść pliki lub obraz z przeglądarki internetowej na pole,
+  aby je dołączyć. Obraz pokazuje się jako miniatura nad polem (kliknij ją, aby zobaczyć
+  go w całości), każdy inny plik jako chip; × albo Backspace w pustym polu usuwa
+  ostatni z nich. Prompt w transkrypcji mówi, co zostało do niego dołączone, i pokazuje
   dołączony obraz jako miniaturę.
 - Wpisz `/`, aby najpierw zobaczyć własne polecenia Editory: `/new` (nowa sesja), `/side`
   (sesja poboczna od tej), `/model`, `/mode`, `/review` i `/undo`
@@ -1400,8 +1405,8 @@ samo.
 ## Panele boczne
 
 Pasek przy prawej krawędzi okna ma przycisk dla każdego panelu, w kolejności
-ich klawiszy: Diff, Plan, Terminal, Pliki, Uruchom, Problemy, PR i Podgląd
-(`Ctrl+Alt+1` … `8`). Wskaż przycisk, aby zobaczyć nazwę jego panelu i klawisz. Naciśnij
+ich klawiszy: Diff, Plan, Terminal, Pliki, Uruchom, Problemy, PR, Podgląd i
+Historia (`Ctrl+Alt+1` … `9`). Wskaż przycisk, aby zobaczyć nazwę jego panelu i klawisz. Naciśnij
 jeden, aby pokazać ten panel i do niego przejść; naciśnij
 przycisk pokazanego panelu, aby ukryć kolumnę i wrócić do transkrypcji.
 **×** w wierszu tytułu panelu też go ukrywa. Klawisz panelu przenosi do niego, gdy jest
@@ -1856,6 +1861,30 @@ panel pokazujący kartę albo pierwsze spojrzenie agenta. Każda karta zachowuje
 wierszy konsoli i 300 żądań. Nagłówki żądań docierają do agenta tylko wtedy, gdy o nie
 poprosi, a nagłówki `Authorization`, `Cookie` i `Set-Cookie` nigdy nie są zachowywane.
 
+### Historia
+
+Każdy wysłany przez ciebie prompt i wszystko, co zrobiły sesje, na jednej liście. **Prompty**
+wymienia twoje prompty, od najnowszego, z ich turą i czasem; **Artefakty** wymienia
+pliki, które agent zmienił lub utworzył (z wierszami dodanymi i usuniętymi w trakcie
+sesji), obrazy, które dołączyłeś albo które zrobiło narzędzie, plany zaproponowane przez
+agenta i linki w jego odpowiedziach. **Ta sesja** pokazuje sesję z transkrypcji;
+**Wszystkie sesje** pokazuje każdą sesję, łącznie z zamkniętymi i zarchiwizowanymi, a każdy
+wiersz podaje swoją sesję. Pisz w filtrze, aby zawęzić listę.
+
+![Panel Historia obok zakończonej sesji: karta Prompty w widoku Wszystkie sesje wymienia dwa prompty, każdy z turą, czasem i sesją](/screenshots/docs/ade-history.png "Każdy prompt każdej sesji, od najnowszego.")
+
+W widoku **Ta sesja** wybranie promptu przewija do niego transkrypcję, więc ↑ i
+↓ na liście prowadzą przez czat od promptu do promptu. Artefakt prowadzi do
+promptu tury, z której pochodzi. W widoku **Wszystkie sesje** Enter albo dwukrotne kliknięcie
+pokazuje sesję wiersza przy tym prompcie. Enter na artefakcie go otwiera: plik
+w IDE, obraz w przeglądarce obrazów, link w twojej przeglądarce. Menu
+wiersza ma też **Użyj jako szkicu**, które wstawia prompt z powrotem do pola wiadomości,
+żebyś mógł go zmienić i wysłać, oraz **Kopiuj**. Lista nadąża, gdy sesja pracuje.
+
+W samej transkrypcji `Ctrl+Shift+↑` i `Ctrl+Shift+↓` (`⌘↑` i `⌘↓` na
+Macu) przeskakują do poprzedniego i następnego promptu, jak w terminalu; **Poprzedni
+prompt** i **Następny prompt** są w **Sesja → Przejdź do** i w palecie poleceń.
+
 ## Lista skrótów klawiszowych
 
 ADE używa twojej [mapy klawiszy](/docs/keymaps). Poniższe skróty pochodzą z mapy klawiszy CUA
@@ -1874,7 +1903,7 @@ Sublime Text są zgodne z CUA, chyba że zaznaczono inaczej.
 | Wszystkie klawisze na liście | `help.keyboardShortcuts` | `Ctrl+/` | `⌘/` | `M-;` |
 | Następna sesja czekająca na ciebie | `ade.nextWaiting` | `Ctrl+Alt+W` | `⌥⌘W` | `C-M-w` |
 | Od pierwszej do dziewiątej sesji na liście | `ade.goToSession1` … `9` | `Ctrl+1` … `9` | `⌘1` … `9` | `C-1` … `9` |
-| Panel Diff, Plan, Terminal, Pliki, Uruchom, Problemy, PR, Podgląd | `tool.adeDiff` … `tool.adePreview` | `Ctrl+Alt+1` … `8` | `⌥⌘1` … `8` | `C-M-1` … `8` |
+| Panel Diff, Plan, Terminal, Pliki, Uruchom, Problemy, PR, Podgląd, Historia | `tool.adeDiff` … `tool.adeHistory` | `Ctrl+Alt+1` … `9` | `⌥⌘1` … `9` | `C-M-1` … `9` |
 | Zezwól raz | `agent.permission.allow` | `Ctrl+Alt+Y` | `⌥⌘Y` | `C-M-y` |
 | Zezwól w tej sesji | `agent.permission.allowAlways` | `Ctrl+Alt+Shift+Y` | `⌥⇧⌘Y` | `C-M-S-y` |
 | Odrzuć | `agent.permission.reject` | `Ctrl+Alt+X` | `⌥⌘X` | `C-M-x` |
@@ -1910,10 +1939,11 @@ Klawisze w liście lub polu z fokusem:
 | Lista sesji | Enter otwiera, F2 zmienia nazwę, Delete (`⌘⌫` na Macu) archiwizuje (usuwa zarchiwizowaną sesję), ↑ ↓ pomijają nagłówki, pisanie trafia do filtra, a Backspace go edytuje, Shift+F10 albo klawisz Menu otwiera menu wiersza |
 | Pole wiadomości | Enter wysyła (dodaje do kolejki, gdy trwa tura), Shift+Enter dodaje wiersz, Esc zatrzymuje (i wstrzymuje kolejkę), `@` wzmianki, `/` polecenia, ↑ ↓ wcześniejsze prompty |
 | Panel Diff | K zachowuje, U cofa, Alt+↓ / Alt+↑ następny / poprzedni fragment, Enter otwiera w IDE |
-| Transkrypcja | Page Up / Page Down, Ctrl+Home / Ctrl+End; Enter lub Space otwiera wywołanie narzędzia albo miniaturę obrazu; Alt+↑ / Alt+↓ przechodzą do poprzedniej / następnej karty, klawisz Menu otwiera jej menu, Esc ją puszcza; Ctrl+F (wyszukiwanie twojej mapy klawiszy) szuka w niej |
+| Transkrypcja | Page Up / Page Down, Ctrl+Home / Ctrl+End; Enter lub Space otwiera wywołanie narzędzia albo miniaturę obrazu; Alt+↑ / Alt+↓ przechodzą do poprzedniej / następnej karty, klawisz Menu otwiera jej menu, Esc ją puszcza; Ctrl+Shift+↑ / Ctrl+Shift+↓ (⌘↑ / ⌘↓) przeskakują do poprzedniego / następnego promptu; Ctrl+F (wyszukiwanie twojej mapy klawiszy) szuka w niej |
 | Przeglądarka obrazów | Ctrl+C kopiuje obraz, Ctrl+S go zapisuje, Esc zamyka |
 | Prośba zadokowana nad polem wiadomości | Enter w pustym polu wiadomości zezwala raz, tekst i Enter odrzucają z tym powodem; na doku ← → wybierają, Enter odpowiada, Esc odrzuca, ↑ ↓ przechodzą między czekającymi prośbami |
 | Okno dialogowe Nowa sesja | Space lub Enter przełącza **Własny worktree** |
+| Panel Historia | ↑ ↓ przechodzą przez prompty (Ta sesja), Enter pokazuje prompt albo otwiera artefakt, ↓ w filtrze przechodzi do listy, Esc czyści filtr |
 
 ## Co wymaga okna IDE
 

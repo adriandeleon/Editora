@@ -1,7 +1,7 @@
 ---
 title: ADE (Agent-Sitzungen)
 description: "Ein zweites Editora-Fenster rund um Agent-Sitzungen: eine Liste davon über Projekte hinweg, jede in einem eigenen Git-Worktree, mit Plan, Diff, Terminal, Dateien, Tests und Problemen neben dem Transkript."
-source: c9eb4fac77b9
+source: e638712547d3
 ---
 
 Die **ADE** (agentische Entwicklungsumgebung) ist eine zweite Art von Editora-Fenster,
@@ -192,6 +192,10 @@ arbeitet.
 
 Ist keine Sitzung offen, fragt die mittlere Spalte **Was soll der Agent tun?**
 Tippen Sie die Aufgabe in ihr Feld und drücken Sie **Enter** (**Shift+Enter** fügt eine Zeile hinzu).
+Fügen Sie einen Screenshot ein oder legen Sie Dateien auf dem Feld ab, um sie mit der ersten
+Eingabe zu senden, wie im Feld einer Sitzung; ein Bild allein genügt für den Anfang.
+**Weitere Optionen…** nimmt sie in den Dialog Neue Sitzung mit, unter **Erste Eingabe**,
+wo × eines davon wieder entfernt.
 Die Chips unter dem Feld sagen, wo und womit sie läuft; klicken Sie auf einen, um ihn zu
 ändern:
 
@@ -1012,9 +1016,10 @@ Wie im Agent-Panel der IDE:
   **Dateien in … werden gesucht** mit dem Namen des Ordners. Eine Sitzung ohne Ordner hat nichts zu
   erwähnen: Die Liste sagt es, und Sie hängen stattdessen Dateien an.
 - Wählen Sie **+ → Dateien anhängen…** oder **+ → Bild anhängen…**, fügen Sie Dateien oder ein
-  Bild ein, oder ziehen Sie Dateien auf das Feld, um sie anzuhängen.
-  Jede erscheint als Chip in der Karte, über dem Feld; × oder Backspace in einem leeren Feld nimmt sie
-  wieder weg. Der Prompt im Transkript sagt, was mit ihm ging, und zeigt ein
+  Bild (einen Screenshot) ein, oder ziehen Sie Dateien oder ein Bild aus einem Webbrowser auf das
+  Feld, um sie anzuhängen. Ein Bild erscheint als Miniatur über dem Feld (klicken Sie darauf, um
+  es ganz zu sehen), jede andere Datei als Chip; × oder Backspace in einem leeren Feld nimmt
+  das letzte wieder weg. Der Prompt im Transkript sagt, was mit ihm ging, und zeigt ein
   angehängtes Bild als Miniatur.
 - Tippen Sie `/` zuerst für die eigenen Befehle von Editora: `/new` (eine neue Sitzung), `/side`
   (eine Nebensitzung von dieser aus), `/model`, `/mode`, `/review` und `/undo`
@@ -1401,8 +1406,8 @@ genauso.
 ## Seitenbereiche
 
 Die Leiste am rechten Fensterrand hat eine Schaltfläche pro Bereich, in der Reihenfolge
-ihrer Tasten: Diff, Plan, Terminal, Dateien, Ausführen, Probleme, PR und Vorschau
-(`Ctrl+Alt+1` … `8`). Zeigen Sie auf eine Schaltfläche, um den Namen und die Taste ihres Bereichs zu sehen. Drücken Sie
+ihrer Tasten: Diff, Plan, Terminal, Dateien, Ausführen, Probleme, PR, Vorschau und Verlauf
+(`Ctrl+Alt+1` … `9`). Zeigen Sie auf eine Schaltfläche, um den Namen und die Taste ihres Bereichs zu sehen. Drücken Sie
 eine, um diesen Bereich zu zeigen und hineinzuwechseln; drücken Sie die
 Schaltfläche des angezeigten Bereichs, um die Spalte auszublenden und zum Transkript zurückzukehren. Das
 **×** in der Titelzeile des Bereichs blendet ihn ebenfalls aus. Die Taste eines Bereichs wechselt hinein, wenn er
@@ -1857,6 +1862,31 @@ Bereich, der den Tab zeigt, oder der erste Blick des Agenten. Jeder Tab behält 
 Konsolenzeilen und 300 Anfragen. Anfrage-Header erreichen den Agenten nur, wenn er
 danach fragt, und die Header `Authorization`, `Cookie` und `Set-Cookie` werden nie aufbewahrt.
 
+### Verlauf
+
+Jeder Prompt, den Sie gesendet haben, und alles, was die Sitzungen erstellt haben, in einer Liste.
+**Prompts** listet Ihre Prompts auf, die neuesten zuerst, mit ihrem Zug und ihrer Uhrzeit;
+**Artefakte** listet die Dateien auf, die der Agent geändert oder angelegt hat (mit den über die
+Sitzung hinzugefügten und entfernten Zeilen), die Bilder, die Sie angehängt haben oder die ein
+Werkzeug aufgenommen hat, die Pläne, die der Agent vorgeschlagen hat, und die Links in seinen
+Antworten. **Diese Sitzung** zeigt die Sitzung im Transkript; **Alle Sitzungen** zeigt jede
+Sitzung, geschlossene und archivierte eingeschlossen, und jede Zeile nennt ihre Sitzung. Tippen
+Sie in den Filter, um die Liste einzugrenzen.
+
+![Der Bereich Verlauf neben einer beendeten Sitzung: Der Tab Prompts unter Alle Sitzungen listet zwei Prompts auf, jeden mit seinem Zug, seiner Uhrzeit und seiner Sitzung](/screenshots/docs/ade-history.png "Jeder Prompt jeder Sitzung, die neuesten zuerst.")
+
+In **Diese Sitzung** scrollt die Auswahl eines Prompts das Transkript zu ihm, sodass ↑ und ↓ in
+der Liste den Chat von Prompt zu Prompt durchgehen. Ein Artefakt führt zum Prompt des Zuges, aus
+dem es stammt. In **Alle Sitzungen** zeigt Enter oder ein Doppelklick die Sitzung der Zeile an
+diesem Prompt. Enter auf einem Artefakt öffnet es: eine Datei in der IDE, ein Bild im
+Bildbetrachter, einen Link in Ihrem Browser. Das Menü der Zeile hat außerdem **Als Entwurf
+verwenden**, das einen Prompt zurück ins Eingabefeld setzt, damit Sie ihn ändern und senden
+können, und **Kopieren**. Die Liste hält Schritt, während eine Sitzung arbeitet.
+
+Im Transkript selbst springen `Ctrl+Shift+↑` und `Ctrl+Shift+↓` (`⌘↑` und `⌘↓` auf einem Mac) zum
+vorherigen und nächsten Prompt, wie im Terminal; **Vorheriger Prompt** und **Nächster Prompt**
+stehen in **Sitzung → Gehe zu** und in der Befehlspalette.
+
 ## Tastenreferenz
 
 Die ADE verwendet Ihre [Tastenbelegung](/docs/keymaps). Die Tastenkürzel unten sind die der Tastenbelegung CUA
@@ -1875,7 +1905,7 @@ Sublime Text entsprechen CUA, außer wo vermerkt.
 | Jede Taste, in einer Liste | `help.keyboardShortcuts` | `Ctrl+/` | `⌘/` | `M-;` |
 | Nächste Sitzung, die auf Sie wartet | `ade.nextWaiting` | `Ctrl+Alt+W` | `⌥⌘W` | `C-M-w` |
 | Erste bis neunte Sitzung der Liste | `ade.goToSession1` … `9` | `Ctrl+1` … `9` | `⌘1` … `9` | `C-1` … `9` |
-| Bereich Diff, Plan, Terminal, Dateien, Ausführen, Probleme, PR, Vorschau | `tool.adeDiff` … `tool.adePreview` | `Ctrl+Alt+1` … `8` | `⌥⌘1` … `8` | `C-M-1` … `8` |
+| Bereich Diff, Plan, Terminal, Dateien, Ausführen, Probleme, PR, Vorschau, Verlauf | `tool.adeDiff` … `tool.adeHistory` | `Ctrl+Alt+1` … `9` | `⌥⌘1` … `9` | `C-M-1` … `9` |
 | Einmal erlauben | `agent.permission.allow` | `Ctrl+Alt+Y` | `⌥⌘Y` | `C-M-y` |
 | Für diese Sitzung erlauben | `agent.permission.allowAlways` | `Ctrl+Alt+Shift+Y` | `⌥⇧⌘Y` | `C-M-S-y` |
 | Ablehnen | `agent.permission.reject` | `Ctrl+Alt+X` | `⌥⌘X` | `C-M-x` |
@@ -1911,10 +1941,11 @@ Tasten in einer fokussierten Liste oder einem fokussierten Feld:
 | Sitzungsliste | Enter öffnet, F2 benennt um, Delete (`⌘⌫` auf einem Mac) archiviert (löscht eine archivierte Sitzung), ↑ ↓ überspringen die Überschriften, Tippen geht in den Filter und Backspace bearbeitet ihn, Shift+F10 oder die Menütaste öffnet das Zeilenmenü |
 | Eingabefeld | Enter sendet (reiht ein, während ein Zug läuft), Shift+Enter fügt eine Zeile hinzu, Esc stoppt (und hält die Warteschlange an), `@` erwähnt, `/` Befehle, ↑ ↓ frühere Prompts |
 | Bereich Diff | K behält, U macht rückgängig, Alt+↓ / Alt+↑ nächster / vorheriger Block, Enter öffnet in der IDE |
-| Transkript | Page Up / Page Down, Ctrl+Home / Ctrl+End; Enter oder Space öffnet einen Werkzeugaufruf oder die Miniatur eines Bildes; Alt+↑ / Alt+↓ gehen zur vorherigen / nächsten Karte, die Menütaste öffnet ihr Menü, Esc lässt los; Ctrl+F (die Suche Ihrer Tastenbelegung) sucht darin |
+| Transkript | Page Up / Page Down, Ctrl+Home / Ctrl+End; Enter oder Space öffnet einen Werkzeugaufruf oder die Miniatur eines Bildes; Alt+↑ / Alt+↓ gehen zur vorherigen / nächsten Karte, die Menütaste öffnet ihr Menü, Esc lässt los; Ctrl+Shift+↑ / Ctrl+Shift+↓ (⌘↑ / ⌘↓) springen zum vorherigen / nächsten Prompt; Ctrl+F (die Suche Ihrer Tastenbelegung) sucht darin |
 | Bildbetrachter | Ctrl+C kopiert das Bild, Ctrl+S speichert es, Esc schließt |
 | Am Eingabefeld angedockte Anfrage | Enter im leeren Eingabefeld erlaubt einmal, Text und Enter lehnt mit dieser Begründung ab; im Dock wählen ← →, Enter antwortet, Esc lehnt ab, ↑ ↓ gehen zwischen wartenden Anfragen hin und her |
 | Dialog Neue Sitzung | Space oder Enter legt den Schalter **Eigener Worktree** um |
+| Bereich Verlauf | ↑ ↓ gehen die Prompts durch (Diese Sitzung), Enter zeigt den Prompt oder öffnet das Artefakt, ↓ im Filter wechselt in die Liste, Esc leert den Filter |
 
 ## Was ein IDE-Fenster braucht
 

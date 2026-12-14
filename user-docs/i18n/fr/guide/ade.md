@@ -1,7 +1,7 @@
 ---
 title: ADE (sessions d’agent)
 description: "Une seconde fenêtre d’Editora construite autour des sessions d’agent : une liste de ces sessions pour tous vos projets, chacune dans son propre worktree Git, avec son plan, son diff, son terminal, ses fichiers, ses tests et ses problèmes à côté de la transcription."
-source: c9eb4fac77b9
+source: e638712547d3
 ---
 
 L’**ADE** (environnement de développement agentique) est un second type
@@ -190,6 +190,10 @@ travaille.
 
 Sans session ouverte, la colonne du milieu demande **Que doit faire l’agent ?**
 Saisissez la tâche dans sa zone et appuyez sur **Enter** (**Shift+Enter** ajoute une ligne).
+Collez une capture d’écran ou déposez des fichiers sur la zone pour les envoyer avec le premier
+message, comme dans la zone d’une session ; une image seule suffit pour commencer.
+**Plus d’options…** les emporte dans la boîte de dialogue Nouvelle session, sous
+**Premier message**, où × en retire un.
 Les pastilles sous la zone indiquent où et avec quoi la session s’exécute ; cliquez sur l’une d’elles pour la
 changer :
 
@@ -1009,9 +1013,10 @@ Comme dans le panneau d’agent de l’IDE :
   **Recherche des fichiers dans** le dossier. Une session sans dossier n’a rien à
   mentionner : la liste l’indique, et vous joignez plutôt des fichiers.
 - Choisissez **+ → Joindre des fichiers…** ou **+ → Joindre une image…**, collez des fichiers ou une
-  image, ou déposez des fichiers sur le champ pour les joindre.
-  Chacun s’affiche comme une pastille dans la carte, au-dessus du champ ; × ou Backspace dans un champ vide le
-  retire. Le prompt dans la transcription indique ce qui l’accompagnait, et affiche une
+  image (une capture d’écran), ou déposez des fichiers ou une image depuis un navigateur web sur le
+  champ pour les joindre. Une image s’affiche en vignette au-dessus du champ (cliquez dessus pour la
+  voir en entier), tout autre fichier comme une pastille ; × ou Backspace dans un champ vide retire
+  le dernier. Le prompt dans la transcription indique ce qui l’accompagnait, et affiche une
   image jointe sous forme de vignette.
 - Tapez `/` pour d’abord les commandes propres à Editora : `/new` (une nouvelle session), `/side`
   (une session annexe à partir de celle-ci), `/model`, `/mode`, `/review` et `/undo`
@@ -1398,8 +1403,8 @@ même façon.
 ## Panneaux latéraux
 
 La barre du bord droit de la fenêtre a un bouton par panneau, dans l’ordre de
-leurs touches : Diff, Plan, Terminal, Fichiers, Exécuter, Problèmes, PR et Aperçu
-(`Ctrl+Alt+1` … `8`). Pointez un bouton pour voir le nom et la touche de son panneau. Appuyez sur
+leurs touches : Diff, Plan, Terminal, Fichiers, Exécuter, Problèmes, PR, Aperçu et
+Historique (`Ctrl+Alt+1` … `9`). Pointez un bouton pour voir le nom et la touche de son panneau. Appuyez sur
 l’un d’eux pour afficher ce panneau et y aller ; appuyez sur le
 bouton du panneau affiché pour masquer la colonne et revenir à la transcription. Le
 **×** de la ligne de titre du panneau le masque aussi. La touche d’un panneau y amène le clavier quand il
@@ -1854,6 +1859,30 @@ panneau qui affiche l’onglet, ou le premier coup d’œil de l’agent. Chaque
 lignes de console et les 300 dernières requêtes. Les en-têtes des requêtes ne parviennent à l’agent que s’il
 les demande, et les en-têtes `Authorization`, `Cookie` et `Set-Cookie` ne sont jamais gardés.
 
+### Historique
+
+Chaque prompt que vous avez envoyé et tout ce que les sessions ont produit, dans une seule liste.
+**Prompts** liste vos prompts, du plus récent au plus ancien, avec leur tour et leur heure ;
+**Artefacts** liste les fichiers que l’agent a modifiés ou créés (avec les lignes ajoutées et
+supprimées sur l’ensemble de la session), les images que vous avez jointes ou qu’un outil a prises,
+les plans que l’agent a proposés et les liens de ses réponses. **Cette session** montre la session
+de la transcription ; **Toutes les sessions** montre toutes les sessions, fermées et archivées
+comprises, chaque ligne nommant sa session. Tapez dans le filtre pour restreindre la liste.
+
+![Le panneau Historique à côté d’une session terminée : l’onglet Prompts dans Toutes les sessions liste deux prompts, chacun avec son tour, son heure et sa session](/screenshots/docs/ade-history.png "Chaque prompt de chaque session, du plus récent au plus ancien.")
+
+Dans **Cette session**, sélectionner un prompt fait défiler la transcription jusqu’à lui, si bien
+que ↑ et ↓ dans la liste parcourent la conversation de prompt en prompt. Un artefact mène au prompt
+du tour dont il vient. Dans **Toutes les sessions**, Enter ou un double-clic affiche la session de
+la ligne à ce prompt. Enter sur un artefact l’ouvre : un fichier dans l’IDE, une image dans la
+visionneuse d’images, un lien dans votre navigateur. Le menu de la ligne propose aussi
+**Utiliser comme brouillon**, qui remet un prompt dans la zone de saisie pour que vous le modifiiez
+et l’envoyiez, et **Copier**. La liste se tient à jour pendant qu’une session travaille.
+
+Dans la transcription elle-même, `Ctrl+Shift+↑` et `Ctrl+Shift+↓` (`⌘↑` et `⌘↓` sur Mac) sautent
+au prompt précédent et au suivant, comme dans le terminal ; **Prompt précédent** et
+**Prompt suivant** sont dans **Session → Aller à** et dans la palette de commandes.
+
 ## Référence clavier
 
 L’ADE utilise vos [raccourcis clavier](/docs/keymaps). Les raccourcis ci-dessous sont ceux du jeu CUA
@@ -1872,7 +1901,7 @@ Sublime Text correspondent à CUA sauf indication contraire.
 | Toutes les touches, dans une liste | `help.keyboardShortcuts` | `Ctrl+/` | `⌘/` | `M-;` |
 | Session suivante qui vous attend | `ade.nextWaiting` | `Ctrl+Alt+W` | `⌥⌘W` | `C-M-w` |
 | Première à neuvième session de la liste | `ade.goToSession1` … `9` | `Ctrl+1` … `9` | `⌘1` … `9` | `C-1` … `9` |
-| Panneau Diff, Plan, Terminal, Fichiers, Exécuter, Problèmes, PR, Aperçu | `tool.adeDiff` … `tool.adePreview` | `Ctrl+Alt+1` … `8` | `⌥⌘1` … `8` | `C-M-1` … `8` |
+| Panneau Diff, Plan, Terminal, Fichiers, Exécuter, Problèmes, PR, Aperçu, Historique | `tool.adeDiff` … `tool.adeHistory` | `Ctrl+Alt+1` … `9` | `⌥⌘1` … `9` | `C-M-1` … `9` |
 | Autoriser une fois | `agent.permission.allow` | `Ctrl+Alt+Y` | `⌥⌘Y` | `C-M-y` |
 | Autoriser pour cette session | `agent.permission.allowAlways` | `Ctrl+Alt+Shift+Y` | `⌥⇧⌘Y` | `C-M-S-y` |
 | Refuser | `agent.permission.reject` | `Ctrl+Alt+X` | `⌥⌘X` | `C-M-x` |
@@ -1908,10 +1937,11 @@ Touches dans une liste ou un champ qui a le focus :
 | Liste des sessions | Enter ouvre, F2 renomme, Delete (`⌘⌫` sur Mac) archive (supprime une session archivée), ↑ ↓ sautent les intitulés, la saisie va au filtre et Backspace le modifie, Shift+F10 ou la touche Menu ouvre le menu de la ligne |
 | Zone de saisie | Enter envoie (met en file pendant un tour), Shift+Enter ajoute une ligne, Esc arrête (et met la file en pause), `@` mentionne, `/` commandes, ↑ ↓ prompts précédents |
 | Panneau Diff | K garde, U annule, Alt+↓ / Alt+↑ bloc suivant / précédent, Enter ouvre dans l’IDE |
-| Transcription | Page Up / Page Down, Ctrl+Home / Ctrl+End ; Enter ou Space ouvre un appel d’outil ou la vignette d’une image ; Alt+↑ / Alt+↓ passent à la carte précédente / suivante, la touche Menu ouvre son menu, Esc la relâche ; Ctrl+F (la recherche de vos raccourcis clavier) y recherche |
+| Transcription | Page Up / Page Down, Ctrl+Home / Ctrl+End ; Enter ou Space ouvre un appel d’outil ou la vignette d’une image ; Alt+↑ / Alt+↓ passent à la carte précédente / suivante, la touche Menu ouvre son menu, Esc la relâche ; Ctrl+Shift+↑ / Ctrl+Shift+↓ (⌘↑ / ⌘↓) sautent au prompt précédent / suivant ; Ctrl+F (la recherche de vos raccourcis clavier) y recherche |
 | Visionneuse d’images | Ctrl+C copie l’image, Ctrl+S l’enregistre, Esc ferme |
 | Demande ancrée sur la zone de saisie | Enter dans la zone de saisie vide autorise une fois, un texte suivi d’Enter refuse avec cette raison ; sur l’encadré, ← → choisissent, Enter répond, Esc refuse, ↑ ↓ passent d’une demande en attente à l’autre |
 | Boîte de dialogue Nouvelle session | Space ou Enter bascule l’interrupteur **Worktree à part** |
+| Panneau Historique | ↑ ↓ parcourent les prompts (Cette session), Enter affiche le prompt ou ouvre l’artefact, ↓ dans le filtre passe dans la liste, Esc vide le filtre |
 
 ## Ce qui demande une fenêtre IDE
 
