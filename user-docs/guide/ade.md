@@ -196,6 +196,8 @@ With no session open, the middle column asks **What should the agent do?**
 Type the task in its box and press **Enter** (**Shift+Enter** adds a line).
 Paste a screenshot or drop files on the box to send them with the first
 prompt, as in a session's box; a picture alone is enough to start.
+**More options…** takes them into the New session dialog, under **First
+prompt**, where × takes one off.
 The chips under the box say where and with what it runs; click one to change
 it:
 

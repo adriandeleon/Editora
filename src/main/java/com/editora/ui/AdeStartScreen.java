@@ -72,8 +72,15 @@ final class AdeStartScreen extends VBox {
         /** Starts the session {@code request} asks for, as the dialog's Start does ({@link AdeSessions#start}). */
         void start(AdeNewSessionDialog.Request request);
 
-        /** More options…: the New session dialog on {@code places} with {@code agent}, First prompt holding {@code draft}. */
-        void moreOptions(AdeNewSessionDialog.Places places, AcpAgentRegistry.AgentDef agent, String draft);
+        /**
+         * More options…: the New session dialog on {@code places} with {@code agent}, First prompt holding {@code draft}
+         * and {@code attachments} under it. True when it started a session (not cancelled).
+         */
+        boolean moreOptions(
+                AdeNewSessionDialog.Places places,
+                AcpAgentRegistry.AgentDef agent,
+                String draft,
+                List<AgentMention> attachments);
 
         /** Opens {@code record}, as a click on its row does. */
         void open(SessionRecord record);
@@ -239,7 +246,13 @@ final class AdeStartScreen extends VBox {
         error.setVisible(false);
         error.managedProperty().bind(error.visibleProperty());
         moreOptions.getStyleClass().add("ade-start-more");
-        moreOptions.setOnAction(e -> host.moreOptions(model.places(), model.agent(), input.getText()));
+        moreOptions.setOnAction(e -> {
+            // What is attached goes into the dialog with what is typed; once it started a session, both went with it.
+            if (host.moreOptions(model.places(), model.agent(), input.getText(), assist.mentions())) {
+                input.clear();
+                assist.clearMentions();
+            }
+        });
         ControlNames.tip(moreOptions, tr("ade.start.moreOptions.tip"));
         fromIssue.getStyleClass().addAll("flat", "ade-start-issue");
         fromIssue.setVisible(false);

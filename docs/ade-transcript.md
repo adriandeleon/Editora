@@ -122,7 +122,9 @@ composer does not jump. `mentionChips` leaves pictures out. It is decoded like a
 under its own cache key (`#tile`), so the transcript's thumbnail of the same picture is a second, larger decode. A
 drop with a picture and no file (dragged out of a browser) is saved and attached as a paste is
 (`AgentPromptAssist.dropAttachments`). The start screen's attachments go with the new session's first prompt
-(`AdeNewSessionDialog.Request.attachments`).
+(`AdeNewSessionDialog.Request.attachments`); More options… hands them to the New session dialog, which shows them
+under First prompt (`Form.attach`) and puts what is left in its request. The start screen empties once the dialog
+started a session; a cancel leaves them.
 
 **The viewer** (`AgentImageViewer`): a plain window owned by the one the thumbnail is in, with the owner's style
 sheets. The picture is decoded whole off the FX thread (at most `MAX_SIDE`, 8192 px, a side), fitted to the window
