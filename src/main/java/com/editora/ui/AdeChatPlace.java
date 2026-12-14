@@ -124,6 +124,11 @@ final class AdeChatPlace implements AgentSession.Place {
             return List.of();
         }
 
+        /** Whether {@code folder} is the worktree chat {@code chatId}'s record names as its own. False by default. */
+        default boolean ownWorktree(String chatId, Path folder) {
+            return false;
+        }
+
         /**
          * Makes sure the app's MCP server runs for a chat's agent, started for the ADE when no IDE window runs it;
          * false when neither the MCP setting nor Give the agent Editora's tools is on, so the agent gets no Editora
@@ -460,6 +465,13 @@ final class AdeChatPlace implements AgentSession.Place {
         public List<String> extraFolders() {
             String id = chatId;
             return id == null || folder == null ? List.of() : owner.extraFolders(id);
+        }
+
+        @Override
+        public boolean ownWorktree() {
+            String id = chatId;
+            Path f = folder;
+            return id != null && f != null && owner.ownWorktree(id, f);
         }
 
         @Override
