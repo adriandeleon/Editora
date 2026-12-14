@@ -1,7 +1,7 @@
 ---
 title: Opdrachtregel
 description: "Opdrachtregelopties voor het openen van bestanden, projecten, configuratiemappen en de focusmodi, en het uitvoeren van .http-bestanden vanaf de opdrachtregel."
-source: a3e62f68b220
+source: f7ac243d86ef
 ---
 
 Editora accepteert een paar opdrachtregelargumenten. Bij de native installatieprogramma's neemt het
@@ -54,6 +54,7 @@ iets afdrukken: `editora-cli --version`, `editora-cli --help` en
 | `--agent` | De AI-agent openen in de [agentindeling](/docs/ai#agent-layout): de chat krijgt het venster, en bestanden die hij toont, openen ernaast. Met een map, zoals in `editora --agent .`, is het het venster van dat project |
 | `--prompt <text>`, `--prompt=<text>` | `<text>` naar de AI-agent sturen zodra het venster open is, zoals in `editora --agent . --prompt "Fix the failing tests"` (impliceert `--agent`) |
 | `--resume` | De laatste chat met de AI-agent van het project heropenen (impliceert `--agent`); met `--prompt` gaat de prompt naar die chat |
+| `--ade` | De ADE openen, het venster voor agentsessies (alfa), in plaats van de IDE; met `--project <dir>` op die map. Bestanden die ermee worden genoemd, openen nog steeds in de IDE. Instellingen → Werkruimte → **Starten met** kiest het venster dat een gewone start opent |
 | `--disable-plugins` | Starten zonder geladen plug-ins (alleen voor deze sessie) |
 | `--single-window[=project]` | Maar één venster openen, niet de hele opgeslagen set (alleen voor deze sessie) |
 | `--no-session` | Alleen de hier opgegeven bestanden openen; de opgeslagen sessie niet herstellen |
@@ -141,7 +142,10 @@ startprogramma van je installatie in plaats van `editora`. De opdracht opent gee
 moet draaien met de MCP-server aan om de tools te laten werken. Geef
 `--config-dir <path>` of `--dev` mee om een Editora te bereiken die daarmee is gestart; zonder
 die opties doet `EDITORA_DEV=1` wat `--dev` doet en noemt `EDITORA_CONFIG_DIR` de
-configuratiemap, net als bij Editora. Op Windows gebruik je `editora-cli mcp`.
+configuratiemap, net als bij Editora. `--root <folder>` (een absoluut pad) zorgt ervoor dat
+toolaanroepen die geen bestand noemen, zoals een zoekopdracht of de Git-status, over die
+map gaan in plaats van over die van het venster met de focus; de eigen agents van Editora geven het mee. Op
+Windows gebruik je `editora-cli mcp`.
 
 ## Bestanden openen
 
@@ -173,6 +177,7 @@ draaiende editor doet, hangt af van waar de start om vroeg:
 | `--project <dir>` | Het venster van dat project opent, of komt naar voren als het al open is; bestanden die ermee worden genoemd, openen als tabbladen in dat venster |
 | `--new-file` | De nieuwe buffer opent in een nieuw venster |
 | `--diff-ui LEFT RIGHT` | De vergelijking opent in een eigen venster |
+| `--ade` | Het ADE-venster opent, of komt naar voren als het al open is |
 | Niets te openen (`editora`, of het app-pictogram) | Het huidige venster van de editor wordt naar voren gehaald |
 
 Bestanden openen in een **nieuw venster**, naar voren gehaald, met de focusmodus
@@ -185,8 +190,8 @@ naar voren gehaald in plaats van het een tweede keer te openen, omdat twee onafh
 op één bestand bewerkingen kwijtraken: de ene opslaan maakt de andere verouderd.
 
 Bestanden in de map van een project dat **in een venster open is**, gaan naar dat
-venster, zoals bij `code FILE` of `idea FILE`: `editora
-src/App.java` uitvoeren vanuit een terminal in je project opent het naast de andere bestanden van
+venster, zoals bij `code FILE` of `idea FILE`:
+`editora src/App.java` uitvoeren vanuit een terminal in je project opent het naast de andere bestanden van
 het project, met de build, uitvoerconfiguraties en vertrouwen ervan, in plaats van in een
 venster zonder project.
 

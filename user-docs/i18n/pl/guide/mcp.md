@@ -1,7 +1,7 @@
 ---
 title: Serwer MCP
 description: "Pozwól agentowi LLM obserwować stan edytora i uruchamiać polecenia przez wbudowany serwer Model Context Protocol."
-source: 8012cc35301a
+source: 08caf951a690
 ---
 
 Editora może uruchomić w edytorze mały serwer [Model Context Protocol](https://modelcontextprotocol.io),
@@ -20,6 +20,14 @@ te narzędzia, w czterech grupach:
 | **Zapis** | `edit_buffer` (zamiany tekstu w stylu str-replace, które można cofnąć), `propose_edit` (ta sama zmiana, najpierw pokazana tobie do zaakceptowania lub odrzucenia), `save_buffer` |
 | **Akcje** | `open_file`, `execute_command` |
 | **Przegląd** | `list_review_comments`, `add_review_comment`, `reply_to_review_comment`, `resolve_review_comment` |
+
+Czat uruchomiony przez ADE dostaje też `start_session`, `send_to_session` i
+`list_sessions`, aby uruchamiać swoje [sesje poboczne](/docs/ade#side-sessions) i się z nimi komunikować,
+oraz `terminal_read`, które odczytuje [panel Terminal](/docs/ade#terminal) jego
+folderu: nazwy kart i ostatnie wiersze (najwyżej 400) aktywnej karty
+lub wskazanej z nazwy, z ukrytymi sekretami. Tylko odczytuje; żadne narzędzie nie pisze w twoim
+terminalu. Są powiązane z tym czatem tokenem w środowisku jego przekaźnika MCP,
+więc klienci MCP, których podłączasz samodzielnie, nigdy ich nie widzą.
 
 Agent może więc obserwować bieżący stan, wprowadzać **zmiany, które można cofnąć**, i sterować edytorem
 przez ten sam rejestr poleceń, którego używa paleta. Serwer działa na wbudowanym

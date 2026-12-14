@@ -1,11 +1,13 @@
 ---
 title: AI-ondersteuning
 description: "Eenmalige AI-acties en een ingebouwde codeeragent, met de Anthropic API, een lokaal OpenAI-compatibel model, de provider van de Editora-agent, Codex of de Claude Code CLI. Standaard uit."
-source: 24e52eebf595
+source: 6c0c1a4e9e92
 ---
 
 Editora heeft optionele AI, **standaard uit** en door jou in te stellen. Ze
 bestaat uit twee delen: snelle eenmalige acties, en een volwaardige ingebouwde agent.
+Om meerdere agentchats naast elkaar te draaien, elk in een eigen worktree, is er
+ook de [ADE](/docs/ade), een venster dat rond agentsessies is gebouwd (alfa).
 
 ## Aanzetten
 
@@ -141,10 +143,10 @@ model (standaard `claude-haiku-4-5`), los van het model voor acties (standaard
 
 De **AI-agent** is een chat met een ingebouwde codeeragent via het
 [Agent Client Protocol](https://agentclientprotocol.com) (ACP). De standaard is
-de adapter `claude-code-acp` van Claude Code, maar elke ACP-agent werkt
+de adapter `claude-agent-acp` van Claude Code, maar elke ACP-agent werkt
 (Instellingen → AI-agent). De agent is een **externe tool die je zelf installeert, nooit
 meegeleverd**. Elke client heeft een kaart met zijn opdracht en een regel die zegt of
-hij aanwezig is, bijvoorbeeld *claude-code-acp: gevonden (/usr/local/bin/claude-code-acp)*
+hij aanwezig is, bijvoorbeeld *claude-agent-acp: gevonden (/usr/local/bin/claude-agent-acp)*
 of *gemini: niet gevonden*; de kaart van de client die in gebruik is, is gemarkeerd met **In gebruik**.
 
 Kies een client in de lijst **Actieve agentclient**. Acht zijn externe tools
@@ -153,7 +155,7 @@ de negende, de [Editora-agent](#editora-agent), is ingebouwd.
 
 | Client | Standaardopdracht |
 | --- | --- |
-| Claude Code | `claude-code-acp` |
+| Claude Code | `claude-agent-acp` (de ACP-adapter: `npm install -g @agentclientprotocol/claude-agent-acp`) |
 | Claude Code CLI (je Claude-abonnement) | `claude`, het officiële programma zelf: zie [Claude Code CLI](#claude-code-cli) |
 | Gemini CLI | `gemini --acp` |
 | GitHub Copilot CLI | `copilot --acp` |
@@ -163,13 +165,15 @@ de negende, de [Editora-agent](#editora-agent), is ingebouwd.
 | LM Studio / Bionic (OpenCode) | `opencode acp`, gericht op het model en het lokale API-endpoint die voor LM Studio / Bionic zijn ingesteld op de pagina AI-acties |
 | Editora-agent | geen: hij draait in Editora |
 
+De adapter van Claude Code heeft een nieuwe naam: het oude commando, `claude-code-acp`, krijgt geen updates meer. Zolang alleen dat geïnstalleerd is, werkt het nog, en Doctor en de statusbalk noemen het nieuwe pakket.
+
 - Zolang de [MCP-server](/docs/mcp) aan staat, krijgt elke nieuwe sessie ook
   **de eigen tools van Editora**: je open bestanden, bewerkingen die je ongedaan kunt maken of kunt goedkeuren,
   diagnostiek, zoeken, definities en verwijzingen, reviewopmerkingen, testresultaten
   en de debugtoestand. De agent start daarvoor `editora mcp` van Editora,
   en vraagt je vóór elke actie toestemming, zoals voor zijn andere tools. **Instellingen → AI-agent
   → De agent de tools van Editora geven** zet dit uit; het geldt vanaf de
-  volgende sessie.
+  volgende sessie. [ADE](/docs/ade)-chats krijgen ze ook, zonder dat er een IDE-venster open is.
 - Als hij bestanden leest, ziet hij de **niet-opgeslagen** tekst van je open buffers.
 - Zijn bewerkingen van open bestanden worden toegepast als **bufferbewerkingen die ongedaan kunnen worden gemaakt**, die je beoordeelt en
   opslaat.
@@ -182,14 +186,30 @@ de negende, de [Editora-agent](#editora-agent), is ingebouwd.
   of de buffer is gewijzigd sinds de agent het voor het laatst las, ook tekst die jij
   intussen hebt getypt; de agent krijgt te horen dat hij het bestand opnieuw moet lezen.
 - Een actie die toestemming nodig heeft, wordt gevraagd in het transcript, als een oranje
-  kaart: wat de agent wil doen en, bij een wijziging van een bestand, de regels die hij
-  zou wijzigen. Antwoord met de knoppen ervan, of van overal met **Agent: Toestaan**
-  (`agent.permission.allow`), **Agent: Altijd toestaan**
-  (`agent.permission.allowAlways`) of **Agent: Weigeren**
-  (`agent.permission.reject`). De kaart neemt nooit de toetsenbordfocus, dus
-  wat je in de editor typt, blijft daar, en een moment nadat ze
-  verschijnt, beantwoorden klikken en opdrachten haar niet. Een verzoek dat nog openstaat als de
-  beurt eindigt, sluit onbeantwoord. De statusbalk zegt het wanneer er een wacht.
+  kaart: wat de agent wil doen en, bij een wijziging van een bestand, de eerste regels ervan
+  (**Hele wijziging tonen** toont de rest). Kies hoe lang het antwoord geldt:
+  **Eén keer toestaan**, **Toestaan voor deze sessie** (tot de agentsessie eindigt;
+  andere chats vragen het nog steeds) of **Altijd toestaan in dit project**. Een regel op de
+  kaart zegt wat een onthouden antwoord dekt: bij een opdracht het programma en zijn
+  subcommando (*opdrachten die beginnen met “git status”*, nooit `git push`); bij een
+  wijziging, wijzigingen aan bestanden in dit project. Een opdracht die een shell of een
+  interpreter draait, of die koppelt, doorsluist, omleidt of substitueert, wordt onthouden
+  voor die exacte tekst en alleen voor de sessie. Een wijziging buiten het project of
+  in de eigen instellingen van Editora wordt elke keer gevraagd. Weigeren, of **Esc**,
+  weigert het deze ene keer; een weigering wordt nooit onthouden, tenzij je het eigen
+  "nooit"-antwoord van de agent kiest.
+- Tab bereikt de antwoorden van de kaart; **↑** en **↓** gaan van het ene naar het andere, **Enter**
+  antwoordt en **Esc** weigert. Van overal beantwoorden **Agent: Toestaan**
+  (`agent.permission.allow`), **Agent: Toestaan voor deze sessie**
+  (`agent.permission.allowAlways`) en **Agent: Weigeren**
+  (`agent.permission.reject`) haar; "Altijd" wordt alleen ooit op de
+  kaart gekozen. De kaart neemt nooit de toetsenbordfocus, dus wat je in de
+  editor typt, blijft daar, en een moment nadat ze verschijnt, beantwoorden klikken, toetsen en
+  opdrachten haar niet. Een verzoek dat nog openstaat als de beurt eindigt, sluit
+  onbeantwoord. De statusbalk zegt het wanneer er een wacht.
+- **Instellingen → AI-agent → Altijd toegestane verzoeken** toont elk antwoord "Altijd toestaan
+  in dit project" met zijn project; **Verwijderen** (of het rechtsklikmenu van de rij) neemt er een
+  terug, en de agent vraagt het opnieuw.
 - In een projectmap die je niet hebt vertrouwd, vraagt de eerste prompt je om
   de map eerst te vertrouwen, zoals taalservers en builds dat doen: een agent kan
   de eigen instellingen van de map laden als hij start (Claude Code voert de hooks in zijn
@@ -243,7 +263,7 @@ de negende, de [Editora-agent](#editora-agent), is ingebouwd.
   die de agent leest; de selectie, problemen en Git-wijzigingen worden als tekst gestuurd.
 - **📎 Bestanden bijvoegen** voegt bestanden van overal op schijf aan de prompt toe; je kunt
   ook bestanden op het paneel neerzetten, of ze (of een schermafbeelding) in de
-  prompt plakken. Elk verschijnt als chip. Een tekstbestand gaat met de prompt mee als tekst
+  prompt plakken. Een afbeelding verschijnt als miniatuur boven de prompt (klik erop om de hele afbeelding te zien, × haalt haar weg); elk ander bestand als chip. Een tekstbestand gaat met de prompt mee als tekst
   (tot 256 KB); een afbeelding (PNG, JPEG, GIF, WebP, tot 5 MB) gaat als plaatje
   naar een agent die afbeeldingen leest, zoals Claude Code. Een bestand dat te
   groot is, geen tekst is, of een afbeelding voor een agent die geen afbeeldingen leest (de
@@ -296,9 +316,15 @@ de negende, de [Editora-agent](#editora-agent), is ingebouwd.
   aan, dat de pagina ervan in Instellingen opent.
 - Een beurt die mislukt, eindigt met de fout en **Opnieuw**, dat dezelfde
   prompt en bijlagen opnieuw verstuurt.
-- Wijs een antwoord aan (of ga er met Tab naartoe) om de knop **Kopiëren** te tonen, of klik met rechts op een antwoord of een
-  prompt en kies **Kopiëren**. Een antwoord wordt als Markdown gekopieerd. **Agent: Laatste antwoord
-  kopiëren** (`agent.copyLastAnswer`) kopieert het nieuwste antwoord vanaf het toetsenbord.
+- Wijs een prompt of een antwoord aan (of ga er met Tab naartoe) om de rij eronder te tonen: wanneer het
+  is verstuurd (wijs de tijd aan voor de volledige datum), **Kopiëren**, en **Bewerken in het
+  invoerveld** bij een prompt (zet de tekst ervan in de prompt, na wat je hebt
+  geschreven, om te wijzigen en opnieuw te versturen) of **Openen in een nieuw tabblad** bij een antwoord (de
+  Markdown ervan in een nieuw niet-opgeslagen tabblad). Een bericht dat vandaag is verstuurd, toont alleen de tijd; een
+  ouder bericht toont ook de datum, en een chat die zijn agent opnieuw afspeelde, toont geen
+  tijden. Je kunt ook met rechts op een antwoord of een prompt klikken en **Kopiëren** kiezen. Een
+  antwoord wordt als Markdown gekopieerd. **Agent: Laatste antwoord kopiëren**
+  (`agent.copyLastAnswer`) kopieert het nieuwste antwoord vanaf het toetsenbord.
 - Het transcript is begrensd: één item bevat tot 200.000 tekens (een langer
   toolresultaat behoudt het begin en zegt hoeveel er is weggelaten), en het hele
   transcript tot 1.000.000 tekens of 2.000 items, waarbij de oudste het eerst
@@ -328,7 +354,13 @@ in een terminal.
 - Afbeeldingen die je bij een bericht voegt (PNG, JPEG, GIF of WebP), worden als afbeeldingen naar Claude
   Code gestuurd; een ander soort afbeelding wordt bij zijn pad genoemd.
 - Claude Code draait zijn eigen tools (bestanden lezen en bewerken, opdrachten uitvoeren,
-  zoeken) en de tools van Editora als MCP-server, zoals hierboven. De lijst **Modus**
+  zoeken) en de tools van Editora als MCP-server, zoals hierboven. Zolang het de
+  tools van Editora heeft, vragen een paar regels in zijn systeemprompt het die te verkiezen
+  waar ze beter werken dan zijn eigen: diagnostiek na een bewerking,
+  definities en verwijzingen in plaats van de tekst te doorzoeken, de laatste testrun,
+  de lokale geschiedenis. Het kan nog steeds zijn eigen gebruiken. **Instellingen → AI-agent → De agent
+  vragen de tools van Editora te verkiezen** zet dit uit; andere agents krijgen deze vraag
+  niet. De lijst **Modus**
   is die van Claude Code: **Vragen** vraagt vóór elke wijziging en opdracht, **Bewerken**
   wijzigt bestanden zonder te vragen maar vraagt vóór opdrachten, **Plan** kijkt alleen;
   een plan goedkeuren schakelt over naar Vragen. **Auto** is de Auto-modus van Claude Code Desktop:
@@ -337,9 +369,10 @@ in een terminal.
   Code in een andere modus of valt het daarop terug, en de lijst Modus toont de modus
   waarin het draait. De lijst **Model** is die welke Claude Code je abonnement aanbiedt.
 - Elke toestemming waar Claude Code om vraagt, is de gewone toestemmingskaart, met de
-  diff van een bewerking. **Toestaan voor deze chat** bewaart de regel alleen voor deze chat; hij
-  wordt nooit in je instellingen van Claude Code geschreven. De knop noemt de regels
-  die hij bewaart (bijvoorbeeld **Toestaan voor deze chat: Bash(git log:\*)**); alleen regels
+  diff van een bewerking en het menu voor de reikwijdte; er wordt niets in je instellingen van Claude Code
+  geschreven. Waar de kaart geen menu voor de reikwijdte heeft, bewaart **Toestaan voor deze chat**
+  de eigen regel van Claude Code alleen voor deze chat, en de knop noemt de regels die hij
+  bewaart (bijvoorbeeld **Toestaan voor deze chat: Bash(git log:\*)**); alleen regels
   die een tool toestaan, worden bewaard, nooit een toegevoegde map of een wisseling van modus.
 - Claude Code schrijft bestanden zelf in plaats van via de buffers van Editora. Voordat
   het een bestand wijzigt, in elke modus, bewaart Editora een kopie in de
@@ -409,13 +442,15 @@ aanbieder naar een andere:
   of zijn eigen. **run_shell** voert een opdrachtregel (een build, een script, `git`) uit in
   de projectmap en krijgt de exitcode en uitvoer terug; lange uitvoer behoudt het
   begin en het einde. Beide vragen eerst, in elke modus, en de modus Plan biedt ze niet
-  aan. **Toestaan voor deze chat** op een opdracht dekt alleen hetzelfde programma en
-  subcommando (`git status` toestaan staat `git push` niet toe). Een opdracht
-  waarvan het tweede woord geen gewoon subcommando is (een optie, zoals in
-  `git --no-pager log`, of een pad), een opdracht die een shell, een interpreter of
-  een andere opdracht draait (`bash`, `sh`, `python`, `node`, `ruby`, `perl`, `env`,
-  `xargs`, `sudo` en dergelijke), en een opdracht die koppelt, doorsluist of omleidt, worden
-  alleen voor die exacte tekst toegestaan.
+  aan. **Toestaan voor deze sessie** of **Altijd toestaan in dit project** op een
+  opdracht dekt alleen hetzelfde programma en subcommando (`git status` toestaan
+  staat `git push` niet toe). Een opdracht waarvan het tweede woord geen gewoon
+  subcommando is (een optie, zoals in `git --no-pager log`, of een pad), een opdracht die een
+  shell, een interpreter, een andere opdracht of een andere machine draait (`bash`, `sh`,
+  `python`, `node`, `env`, `xargs`, `sudo`, `ssh` en dergelijke), een opdracht waarvan het
+  subcommando uitvoert wat erop volgt (`npm exec`, `uv run`, `docker run`) of instelt
+  wat later draait (`git config`), en een opdracht die koppelt, doorsluist of omleidt,
+  worden alleen voor die exacte tekst toegestaan, en alleen voor de sessie.
   Voordat een van beide draait, worden de bestanden die de agent bewerkte opgeslagen, zodat de run zijn
   wijzigingen ziet. **Stoppen** beëindigt een lopende opdracht (en wat die startte) of testrun.
   In een SSH-, WSL- of containerproject draait run_shell op die host,
@@ -523,7 +558,9 @@ hervatten**).
 De kolom verschijnt vanzelf als het paneel breed is, zoals in de
 [agent-indeling](#agent-layout); de klokknop in de kop van het paneel (of
 **Agent: Chatlijst tonen/verbergen**) toont of verbergt hem, en die keuze blijft daarna bewaard.
-De nieuwste 40 chats worden bewaard.
+De nieuwste 40 chats worden bewaard. De sessiezijbalk van het [ADE](/docs/ade)-venster
+is dezelfde lijst: een chat die in een van beide wordt toegevoegd, hernoemd of verwijderd, verschijnt in
+beide.
 
 **Agent: Volgende chat** en **Agent: Vorige chat** (`Ctrl+Shift+]` en
 `Ctrl+Shift+[`, `Cmd` op een Mac; `Ctrl+Alt+Shift+]` en `[` in het sneltoetsenschema Sublime
@@ -543,7 +580,7 @@ stuurt de taak daarheen als eerste prompt. Begin er zoveel als je wilt; elke cha
 zelfstandig terwijl jij doorwerkt, en geen enkele raakt de bestanden van de andere of
 de jouwe. Een project dat je vertrouwt, laat zijn worktrees mee vertrouwen.
 
-**Agent: Chat naar worktree verplaatsen…** doet hetzelfde voor een chat die al loopt,
+**Agent: Overdragen aan worktree…** doet hetzelfde voor een chat die al loopt,
 als die groter blijkt dan je dacht. Hij maakt de worktree vanaf de
 branch waarop je staat, genoemd naar de titel van de chat, verplaatst je niet-vastgelegde wijzigingen
 daarheen (ook nieuwe bestanden; die verlaten deze map), en dezelfde chat gaat verder in het
@@ -597,8 +634,9 @@ statusbalk sluit wat naast de chat staat en geeft hem het venster weer.
 Voer **Beeld: agent-indeling** opnieuw uit om de indeling te verlaten. Elk venster onthoudt haar
 met zijn project; de Zen- en Expertmodus beëindigen haar, en zij beëindigt die.
 
-`Ctrl+Shift+U` begint een nieuwe chat en `Ctrl+Shift+.` toont of verbergt de lijst
-Chats (`Cmd` op een Mac). Vanuit een terminal opent `editora --agent .` een project
+`Ctrl+Shift+N` of `Ctrl+Shift+U` (`Ctrl+Alt+J` in het sneltoetsenschema IntelliJ IDEA)
+begint een nieuwe chat en `Ctrl+Shift+.` toont of verbergt de lijst
+Chats (`⇧⌘U` en `⇧⌘.` op een Mac). Vanuit een terminal opent `editora --agent .` een project
 op deze manier, en `--prompt "…"` en `--resume` sturen een eerste prompt of heropenen de
 laatste chat van het project (zie [Opdrachtregel](/docs/cli#flags)).
 
@@ -872,6 +910,9 @@ wordt nooit verstuurd: AI-acties weigeren het, en de editorcontext van de agent 
 selectie ervan weg.
 
 ## Gerelateerd
+
+Voor een venster dat rond agentsessies is gebouwd in plaats van rond bestanden, met een worktree,
+een diff en een terminal per chat, zie de [ADE](/docs/ade).
 
 Om een externe agent Editora te laten besturen (in plaats van dat Editora een
 model aanroept), zie de [MCP-server](/docs/mcp).

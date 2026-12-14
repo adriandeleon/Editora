@@ -124,6 +124,23 @@ public final class TranscriptModel {
      */
     private final Map<String, Call> calls = new java.util.HashMap<>();
 
+    /**
+     * Each kept Markdown plan, by its id ({@link TranscriptEvent.PlanText}): the entries hold its first event, where
+     * it was shown, and a replay gives its latest text in that place, as a tool call's.
+     */
+    private final Map<String, PlanDoc> planTexts = new java.util.HashMap<>();
+
+    /** A kept Markdown plan: the event that holds its place in the entries, and its text now. */
+    private static final class PlanDoc {
+        final TranscriptEvent.PlanText first;
+        TranscriptEvent.PlanText now;
+
+        PlanDoc(TranscriptEvent.PlanText first) {
+            this.first = first;
+            this.now = first;
+        }
+    }
+
     /** A kept tool call: the event that holds its place in the entries, and its state now. */
     private static final class Call {
         final TranscriptEvent.ToolCall first;
@@ -473,6 +490,7 @@ public final class TranscriptModel {
         lastMark = null;
         dropped = false;
         calls.clear();
+        planTexts.clear();
         runs.clear();
         pendingLinks.clear();
         droppedRuns.clear();
@@ -634,6 +652,12 @@ public final class TranscriptModel {
             Run r = runs.get(s.run().id());
             if (r != null && r.first == s) {
                 return new TranscriptEvent.Subagent(r.now);
+            }
+        }
+        if (kept instanceof TranscriptEvent.PlanText t) {
+            PlanDoc d = planTexts.get(t.planId());
+            if (d != null && d.first == t) {
+                return d.now;
             }
         }
         return kept;
@@ -1038,6 +1062,17 @@ public final class TranscriptModel {
             }
             calls.put(t.call().id(), new Call(t));
         }
+        if (event instanceof TranscriptEvent.PlanText t) {
+            PlanDoc kept = planTexts.get(t.planId());
+            if (kept != null) {
+                // The plan rewritten: its text replaces the one kept, which a replay gives in the plan's place.
+                entryChars += t.chars() - kept.now.chars();
+                kept.now = t;
+                bound();
+                return;
+            }
+            planTexts.put(t.planId(), new PlanDoc(t));
+        }
         TranscriptEvent last = entries.peekLast();
         String chunk = textOf(event);
         if (chunk != null && last != null && last.getClass() == event.getClass()) {
@@ -1091,6 +1126,14 @@ public final class TranscriptModel {
             if (c != null && c.first == t) {
                 calls.remove(t.call().id());
                 entryChars -= c.now.chars();
+                return;
+            }
+        }
+        if (gone instanceof TranscriptEvent.PlanText t) {
+            PlanDoc d = planTexts.get(t.planId());
+            if (d != null && d.first == t) {
+                planTexts.remove(t.planId());
+                entryChars -= d.now.chars();
                 return;
             }
         }

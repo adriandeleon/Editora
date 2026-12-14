@@ -1,7 +1,7 @@
 ---
 title: Serveur MCP
 description: "Laissez un agent LLM observer l’état de l’éditeur et exécuter des commandes via un serveur Model Context Protocol intégré."
-source: 8012cc35301a
+source: 08caf951a690
 ---
 
 Editora peut exécuter un petit serveur [Model Context Protocol](https://modelcontextprotocol.io)
@@ -20,6 +20,14 @@ ces outils, en quatre groupes :
 | **Écritures** | `edit_buffer` (modifications par remplacement de chaîne, annulables), `propose_edit` (la même modification, qui vous est d’abord montrée pour que vous l’acceptiez ou la refusiez), `save_buffer` |
 | **Actions** | `open_file`, `execute_command` |
 | **Revue** | `list_review_comments`, `add_review_comment`, `reply_to_review_comment`, `resolve_review_comment` |
+
+Une discussion que l’ADE exécute reçoit aussi `start_session`, `send_to_session` et
+`list_sessions`, pour démarrer et joindre ses [sessions annexes](/docs/ade#side-sessions),
+et `terminal_read`, qui lit le [panneau Terminal](/docs/ade#terminal) de
+son dossier : les noms des onglets et les dernières lignes (400 au plus) de l’onglet actif
+ou d’un onglet nommé, avec les secrets masqués. Il ne fait que lire ; aucun outil ne tape dans votre
+terminal. Ils sont liés à cette discussion par un jeton dans l’environnement de son relais MCP,
+si bien que les clients MCP que vous connectez vous-même ne les voient jamais.
 
 Un agent peut ainsi observer l’état en direct, faire des **modifications annulables** et piloter l’éditeur
 par le même registre de commandes que la palette. Il s’exécute sur le serveur HTTP intégré
