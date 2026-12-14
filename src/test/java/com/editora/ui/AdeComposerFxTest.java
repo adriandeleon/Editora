@@ -1,9 +1,15 @@
 package com.editora.ui;
 
+import java.lang.reflect.Proxy;
+import java.nio.ByteBuffer;
+import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
+import java.util.Set;
 
 import javafx.event.Event;
 import javafx.scene.Node;
@@ -13,8 +19,12 @@ import javafx.scene.control.Label;
 import javafx.scene.control.Labeled;
 import javafx.scene.control.TextArea;
 import javafx.scene.input.ClipboardContent;
+import javafx.scene.input.DataFormat;
+import javafx.scene.input.DragEvent;
+import javafx.scene.input.Dragboard;
 import javafx.scene.input.KeyCode;
 import javafx.scene.input.KeyEvent;
+import javafx.scene.input.TransferMode;
 import javafx.scene.layout.HBox;
 import javafx.scene.layout.StackPane;
 import javafx.scene.text.Text;
@@ -28,8 +38,10 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
 import static com.editora.i18n.Messages.tr;
+import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -237,6 +249,106 @@ class AdeComposerFxTest {
             javafx.scene.input.Clipboard.getSystemClipboard().setContent(text);
             assertFalse(composer.assist().dropAttachments(javafx.scene.input.Clipboard.getSystemClipboard()));
         });
+    }
+
+    /**
+     * A picture dragged out of Google Chrome on Linux, dropped on the composer through real drag events. Chrome offers
+     * no {@code image/*} type: only the picture's own bytes as {@code application/octet-stream}, its address as text,
+     * an {@code <img>} as HTML and its own types (recorded from Chrome 159 over XDND, 2026-12-13). Before: the drop was
+     * refused (no file, and JavaFX sees no image), so nothing was attached. Now the bytes, a PNG by their header, are
+     * saved as a file of their own and attached as a tile; the address is never fetched. Bytes that are no picture
+     * are refused.
+     */
+    @Test
+    void aPictureDraggedOutOfChromeIsAttachedByARealDrop() throws Exception {
+        byte[] png = AgentImagesFxTest.png(640, 400, 11);
+        String url = "https://example.invalid/mock.png";
+        AdeComposer composer = FxTestSupport.callOnFx(() -> {
+            AdeComposer c = new AdeComposer(p -> {}, () -> {});
+            Scene scene = new Scene(c, 700, 300);
+            c.applyCss();
+            c.layout();
+            Dragboard board = chromeDragboard(png, url);
+            DragEvent over = drag(c, DragEvent.DRAG_OVER, board);
+            Event.fireEvent(c, over);
+            assertTrue(over.isAccepted(), "the drag is taken over the composer");
+            assertEquals(TransferMode.COPY, over.getAcceptedTransferMode());
+            DragEvent drop = drag(c, DragEvent.DRAG_DROPPED, board);
+            Event.fireEvent(c, drop);
+            assertTrue(drop.isDropCompleted(), "the drop attached something");
+            assertNotNull(scene);
+            return c;
+        });
+        FxTestSupport.awaitFxCondition(() -> composer.mentions().size() == 1, "the picture saved and attached");
+        FxTestSupport.runOnFx(() -> {
+            Path saved = composer.mentions().getFirst().path();
+            assertNotNull(saved);
+            assertTrue(saved.getFileName().toString().endsWith(".png"), "named by its header: " + saved);
+            try {
+                assertArrayEquals(png, Files.readAllBytes(saved), "the picture's own bytes, not re-encoded");
+            } catch (java.io.IOException e) {
+                throw new AssertionError(e);
+            }
+            javafx.scene.layout.FlowPane tiles = FxTestSupport.field(composer, "tiles");
+            assertEquals(1, tiles.getChildren().size(), "a tile, as a pasted picture");
+            // Bytes that are not a picture (Chrome's drag of some other thing) are refused.
+            Dragboard notAPicture = chromeDragboard("not a picture".getBytes(StandardCharsets.UTF_8), url);
+            DragEvent drop = drag(composer, DragEvent.DRAG_DROPPED, notAPicture);
+            Event.fireEvent(composer, drop);
+            assertFalse(drop.isDropCompleted());
+            assertEquals(1, composer.mentions().size());
+        });
+    }
+
+    private static DragEvent drag(Node target, javafx.event.EventType<DragEvent> type, Dragboard board) {
+        return new DragEvent(null, target, type, board, 20, 20, 20, 20, TransferMode.COPY, null, null, null);
+    }
+
+    /** {@code mime} as a data format: the one known by that type, else a new one. */
+    private static DataFormat format(String mime) {
+        DataFormat known = DataFormat.lookupMimeType(mime);
+        return known != null ? known : new DataFormat(mime);
+    }
+
+    /**
+     * A drag board with the types Google Chrome 159 offers for a dragged picture over XDND on Linux (recorded with a
+     * probe, 2026-12-13): no image type and no file, the picture's bytes as {@code application/octet-stream}.
+     */
+    static Dragboard chromeDragboard(byte[] bytes, String url) {
+        Map<DataFormat, Object> content = new LinkedHashMap<>();
+        content.put(DataFormat.PLAIN_TEXT, url);
+        content.put(format("text/x-moz-url"), url);
+        content.put(DataFormat.HTML, "<img src=\"" + url + "\">");
+        content.put(format("chromium/x-renderer-taint"), ByteBuffer.wrap(new byte[7]));
+        content.put(format(AgentPromptAssist.BYTES_TYPE), ByteBuffer.wrap(bytes));
+        content.put(format("XdndDirectSave0"), ByteBuffer.wrap(new byte[1]));
+        content.put(format("chromium/x-drag-id"), ByteBuffer.wrap(new byte[32]));
+        try {
+            Class<?> peerType = Class.forName("com.sun.javafx.tk.TKClipboard");
+            Object peer = Proxy.newProxyInstance(
+                    peerType.getClassLoader(),
+                    new Class<?>[] {peerType},
+                    (proxy, method, args) -> switch (method.getName()) {
+                        case "hasContent" -> content.containsKey(args[0]);
+                        case "getContent" -> {
+                            Object o = content.get(args[0]);
+                            yield o instanceof ByteBuffer b ? b.duplicate() : o;
+                        }
+                        case "getContentTypes" -> content.keySet();
+                        case "getTransferModes" -> Set.of(TransferMode.COPY, TransferMode.MOVE, TransferMode.LINK);
+                        case "putContent" -> false;
+                        case "getDragViewOffsetX", "getDragViewOffsetY" -> 0d;
+                        case "hashCode" -> System.identityHashCode(proxy);
+                        case "equals" -> proxy == args[0];
+                        case "toString" -> "Chrome's drag board";
+                        default -> null;
+                    });
+            return (Dragboard) Class.forName("com.sun.javafx.scene.input.DragboardHelper")
+                    .getMethod("createDragboard", peerType)
+                    .invoke(null, peer);
+        } catch (ReflectiveOperationException e) {
+            throw new AssertionError(e);
+        }
     }
 
     /** Before: Send was refused while a turn ran (AdeComposer.java:151). It queues; each row has its three buttons. */
