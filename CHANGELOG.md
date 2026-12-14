@@ -29,6 +29,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   session starts and after each turn. A Claude Code session's context ring, empty until now because the CLI's usage
   said no window size, now fills, in the ADE and in the IDE's AI Agent panel. The new strings in the ten other
   languages are machine-made and wait for a native speaker's review.
+- **Pictures in the prompt show as thumbnails.** As in Claude Code, a screenshot you paste, drop or attach in the
+  AI Agent panel or the ADE now shows as a thumbnail over the prompt instead of a "🖼 name.png" chip: click it to see
+  the picture whole, × (or Backspace in an empty prompt) takes it off. The ADE's start screen (**What should the agent
+  do?**) takes pictures and files too, and a new session's first prompt sends them; it can start with only a
+  picture. **More options…** takes them into the New session dialog, under First prompt. A picture dragged straight out of a web browser is attached too: Chrome on Linux gives only the picture's bytes
+  (no file, no image type), which are now saved as a file of their own; its web address is never fetched.
 - **A row under each chat message.** As in Claude Code Desktop, pointing at a prompt or a reply in the AI Agent panel
   or the ADE shows a row under it: when it was sent (the full date on the time's tooltip), **Copy**, and **Edit in the
   prompt box** on a prompt or **Open in a new tab** on a reply. In the ADE the prompt's **↶ Rewind to here** moved onto

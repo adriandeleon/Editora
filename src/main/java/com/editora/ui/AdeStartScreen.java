@@ -72,8 +72,15 @@ final class AdeStartScreen extends VBox {
         /** Starts the session {@code request} asks for, as the dialog's Start does ({@link AdeSessions#start}). */
         void start(AdeNewSessionDialog.Request request);
 
-        /** More options…: the New session dialog on {@code places} with {@code agent}, First prompt holding {@code draft}. */
-        void moreOptions(AdeNewSessionDialog.Places places, AcpAgentRegistry.AgentDef agent, String draft);
+        /**
+         * More options…: the New session dialog on {@code places} with {@code agent}, First prompt holding {@code draft}
+         * and {@code attachments} under it. True when it started a session (not cancelled).
+         */
+        boolean moreOptions(
+                AdeNewSessionDialog.Places places,
+                AcpAgentRegistry.AgentDef agent,
+                String draft,
+                List<AgentMention> attachments);
 
         /** Opens {@code record}, as a click on its row does. */
         void open(SessionRecord record);
@@ -106,6 +113,13 @@ final class AdeStartScreen extends VBox {
     private final VBox aiSlot = new VBox();
     private final VBox card = new VBox();
     final TextArea input = new TextArea();
+    /** What the first prompt attaches (a pasted screenshot, a dropped file), as a composer's prompt does. */
+    final AgentPromptAssist assist = new AgentPromptAssist(input, this::refreshAttached);
+    /** The pictures attached, as tiles over the field (a thumbnail with a ×), as Claude Code shows them. */
+    final FlowPane tiles = new FlowPane();
+    /** The files attached that are not pictures, as chips over the field. */
+    final FlowPane attached = new FlowPane();
+
     final MenuButton project = new MenuButton();
     final MenuButton branch = new MenuButton();
     final ToggleButton worktree = new ToggleButton();
@@ -163,6 +177,26 @@ final class AdeStartScreen extends VBox {
         ControlNames.tip(input, tr("ade.start.input.tooltip"));
         input.setAccessibleHelp(tr("ade.start.input.tooltip"));
         input.addEventFilter(KeyEvent.KEY_PRESSED, this::onKey);
+        assist.setPictureSaver(AgentCoordinator::savePicture);
+        for (FlowPane row : List.of(tiles, attached)) {
+            row.setHgap(UiZoom.px(row == tiles ? 6 : 4));
+            row.setVgap(UiZoom.px(row == tiles ? 6 : 4));
+            row.managedProperty().bind(row.visibleProperty());
+            row.setVisible(false);
+        }
+        tiles.getStyleClass().add("agent-image-tiles");
+        attached.getStyleClass().add("ade-composer-chips");
+        // Files or a picture dropped on the card are attached, as on the session's composer.
+        card.addEventHandler(javafx.scene.input.DragEvent.DRAG_OVER, e -> {
+            if (AgentPromptAssist.dropsAttachments(e.getDragboard())) {
+                e.acceptTransferModes(javafx.scene.input.TransferMode.COPY);
+                e.consume();
+            }
+        });
+        card.addEventHandler(javafx.scene.input.DragEvent.DRAG_DROPPED, e -> {
+            e.setDropCompleted(assist.dropAttachments(e.getDragboard()));
+            e.consume();
+        });
         com.editora.command.TextInputKeymap.installShared(input); // the keymap's editing keys, as the composer's
         input.focusedProperty().addListener((o, was, now) -> card.pseudoClassStateChanged(FIELD_FOCUS, now));
         // Send follows whether something is written: only when that flips, never per key.
@@ -206,7 +240,7 @@ final class AdeStartScreen extends VBox {
         bar.setAlignment(Pos.BOTTOM_LEFT);
         bar.getStyleClass().addAll("ade-composer-bar", "ade-start-bar");
         card.getStyleClass().addAll("ade-composer-card", "ade-start-card");
-        card.getChildren().addAll(input, bar);
+        card.getChildren().addAll(tiles, attached, input, bar);
         UiZoom.spacing(card, 6);
         card.setMaxWidth(Double.MAX_VALUE);
 
@@ -216,7 +250,13 @@ final class AdeStartScreen extends VBox {
         error.managedProperty().bind(error.visibleProperty());
         setup = firstRun.setupLine(false, () -> {});
         moreOptions.getStyleClass().add("ade-start-more");
-        moreOptions.setOnAction(e -> host.moreOptions(model.places(), model.agent(), input.getText()));
+        moreOptions.setOnAction(e -> {
+            // What is attached goes into the dialog with what is typed; once it started a session, both went with it.
+            if (host.moreOptions(model.places(), model.agent(), input.getText(), assist.mentions())) {
+                input.clear();
+                assist.clearMentions();
+            }
+        });
         ControlNames.tip(moreOptions, tr("ade.start.moreOptions.tip"));
         fromIssue.getStyleClass().addAll("flat", "ade-start-issue");
         fromIssue.setVisible(false);
@@ -305,6 +345,17 @@ final class AdeStartScreen extends VBox {
     // --- keys and the start --------------------------------------------------------------------------------------
 
     private void onKey(KeyEvent e) {
+        if (AgentPromptAssist.isPaste(e)
+                && assist.pasteAttachments(javafx.scene.input.Clipboard.getSystemClipboard())) {
+            e.consume(); // a screenshot or copied files: attached, not pasted as text
+            return;
+        }
+        List<AgentMention> now = assist.mentions();
+        if (e.getCode() == KeyCode.BACK_SPACE && input.getLength() == 0 && !now.isEmpty()) {
+            e.consume(); // an empty field: Backspace takes the last attachment off, as in the session's composer
+            assist.removeMention(now.getLast());
+            return;
+        }
         if (e.getCode() != KeyCode.ENTER || e.isAltDown()) {
             return;
         }
@@ -325,17 +376,30 @@ final class AdeStartScreen extends VBox {
         if (send.isDisabled()) {
             return;
         }
-        AdeNewSessionDialog.Request request = model.request(input.getText());
+        AdeNewSessionDialog.Request request = model.request(input.getText()).withAttachments(assist.mentions());
         input.clear(); // the prompt went with the request: a worktree that cannot be made offers it back (echo area)
+        assist.clearMentions();
         model.branchName("");
         host.start(request);
     }
 
-    /** Whether Send can start now: something typed, a folder that is there, AI on. */
+    /** Whether Send can start now: something typed or attached, a folder that is there, AI on. */
     private void refreshSend() {
         String text = input.getText();
-        boolean can = text != null && !text.isBlank() && model.blocked() == null && firstRun.isOn();
+        boolean something =
+                (text != null && !text.isBlank()) || !assist.mentions().isEmpty();
+        boolean can = something && model.blocked() == null && firstRun.isOn();
         send.setDisable(!can);
+    }
+
+    /** Shows what is attached: pictures as tiles, other files as chips; Send follows. */
+    private void refreshAttached() {
+        List<AgentMention> now = assist.mentions();
+        tiles.getChildren().setAll(AgentPromptAssist.mentionTiles(now, assist::removeMention));
+        tiles.setVisible(!tiles.getChildren().isEmpty());
+        attached.getChildren().setAll(AgentPromptAssist.mentionChips(now, assist::removeMention));
+        attached.setVisible(!attached.getChildren().isEmpty());
+        refreshSend();
     }
 
     // --- the chips -----------------------------------------------------------------------------------------------

@@ -459,17 +459,13 @@ public final class AgentPanel extends VBox implements ToolWindowContent {
                 e -> assist.chooseFiles(getScene() == null ? null : getScene().getWindow()));
         // Files dropped anywhere on the panel are attached; a file or a picture pasted into the prompt too.
         addEventHandler(DragEvent.DRAG_OVER, e -> {
-            if (e.getDragboard().hasFiles()) {
+            if (AgentPromptAssist.dropsAttachments(e.getDragboard())) {
                 e.acceptTransferModes(TransferMode.COPY);
                 e.consume();
             }
         });
         addEventHandler(DragEvent.DRAG_DROPPED, e -> {
-            boolean done = e.getDragboard().hasFiles();
-            if (done) {
-                assist.attachFiles(e.getDragboard().getFiles());
-            }
-            e.setDropCompleted(done);
+            e.setDropCompleted(assist.dropAttachments(e.getDragboard()));
             e.consume();
         });
         addContextButton.setText(tr("agent.addContext"));
@@ -522,6 +518,11 @@ public final class AgentPanel extends VBox implements ToolWindowContent {
         });
         fitPromptRows();
         chips.managedProperty().bind(chips.visibleProperty());
+        tiles.getStyleClass().add("agent-image-tiles");
+        tiles.setHgap(UiZoom.px(6));
+        tiles.setVgap(UiZoom.px(6));
+        tiles.managedProperty().bind(tiles.visibleProperty());
+        tiles.setVisible(false);
         // The mode keeps its width; the model and the usage give way, ending in "…", only once they have a row of
         // their own: in a narrow dock they move under the buttons rather than shrink to nothing (AGENTUI-8).
         modeLabel.setMinWidth(Region.USE_PREF_SIZE);
@@ -559,7 +560,7 @@ public final class AgentPanel extends VBox implements ToolWindowContent {
                 meter.visibleProperty())) {
             o.addListener(x -> fitFooter(footerRows.getWidth()));
         }
-        VBox composer = UiZoom.spacing(new VBox(assist.suggestions().view(), chips, input, footerRows), 4);
+        VBox composer = UiZoom.spacing(new VBox(assist.suggestions().view(), tiles, chips, input, footerRows), 4);
         composer.getStyleClass().add("agent-composer");
         // The prompt's own border is gone inside the card; the card shows where the keyboard is.
         input.focusedProperty().addListener((obs, was, now) -> composer.pseudoClassStateChanged(FOCUSED_CARD, now));
@@ -983,6 +984,10 @@ public final class AgentPanel extends VBox implements ToolWindowContent {
 
     private final Label sessionTitle = new Label();
     private final FlowPane chips = new FlowPane();
+
+    /** The pictures attached, as tiles above the chips (a thumbnail with a ×), as Claude Code shows them. */
+    private final FlowPane tiles = new FlowPane();
+
     private final Button addContextButton = new Button();
     private final Button attachButton = new Button();
 
@@ -1124,6 +1129,8 @@ public final class AgentPanel extends VBox implements ToolWindowContent {
                             },
                             contextIncluded));
         }
+        tiles.getChildren().setAll(AgentPromptAssist.mentionTiles(assist.mentions(), assist::removeMention));
+        tiles.setVisible(!tiles.getChildren().isEmpty());
         chips.getChildren().addAll(AgentPromptAssist.mentionChips(assist.mentions(), assist::removeMention));
         for (Outgoing waiting : queued) {
             String text = waiting.text().length() > 40 ? waiting.text().substring(0, 40) + "…" : waiting.text();

@@ -194,6 +194,10 @@ in.
 
 With no session open, the middle column asks **What should the agent do?**
 Type the task in its box and press **Enter** (**Shift+Enter** adds a line).
+Paste a screenshot or drop files on the box to send them with the first
+prompt, as in a session's box; a picture alone is enough to start.
+**More options…** takes them into the New session dialog, under **First
+prompt**, where × takes one off.
 The chips under the box say where and with what it runs; click one to change
 it:
 
@@ -1025,10 +1029,11 @@ As in the IDE's agent panel:
   **Finding files in** the folder. A session with no folder has nothing to
   mention: the list says so, and you attach files instead.
 - Choose **+ → Attach files…** or **+ → Attach image…**, paste files or a
-  picture, or drop files on the field to attach them.
-  Each shows as a chip in the card, over the field; × or Backspace in an empty field takes it
-  off. The prompt in the transcript says what went with it, and shows an
-  attached picture as a thumbnail.
+  picture (a screenshot), or drop files or a picture from a web browser on the
+  field to attach them. A picture shows as a thumbnail over the field (click it
+  to see it whole), any other file as a chip; × or Backspace in an empty field
+  takes the last one off. The prompt in the transcript says what went with it,
+  and shows an attached picture as a thumbnail.
 - Type `/` for Editora's own commands first: `/new` (a new session), `/side`
   (a side session from this one), `/model`, `/mode`, `/review` and `/undo`
   (the last turn's changes), `/rewind` (to an earlier prompt) and `/copy` (the

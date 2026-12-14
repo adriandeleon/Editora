@@ -23,6 +23,7 @@ import com.editora.agent.FakeAcpAgent;
 import com.editora.config.Settings;
 import com.editora.github.IssueListParser;
 import com.editora.session.SessionRecord;
+import com.editora.session.TranscriptEvent;
 import com.editora.testkit.Await;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.AfterEach;
@@ -212,6 +213,61 @@ class AdeStartScreenFxTest {
         });
     }
 
+    /**
+     * Before: the start screen's field was text only: a pasted screenshot did nothing, and the new session's first
+     * prompt could attach nothing. Now a picture pasted there is a tile over the field (as on a session's composer,
+     * and as Claude Code shows it), Send starts with only a picture, and the first prompt carries it.
+     */
+    @Test
+    void aScreenshotPastedOnTheStartScreenIsATileAndGoesWithTheFirstPrompt() throws Exception {
+        AdeSessions sessions = openAde(false);
+        Path shot = dir.resolve("shot.png");
+        Files.write(shot, AgentImagesFxTest.png(400, 300, 8));
+        AdeStartScreen screen = FxTestSupport.callOnFx(sessions::startScreen);
+        FxTestSupport.runOnFx(() -> {
+            screen.assist.setPictureSaver((image, then) -> then.accept(shot));
+            javafx.scene.input.ClipboardContent picture = new javafx.scene.input.ClipboardContent();
+            picture.putImage(new javafx.scene.image.WritableImage(4, 4));
+            javafx.scene.input.Clipboard.getSystemClipboard().setContent(picture);
+            Event.fireEvent(screen.input, press(KeyCode.V, false, true));
+            assertEquals(List.of(AgentMention.upload(shot)), screen.assist.mentions());
+            assertEquals("", screen.input.getText(), "attached, not pasted as text");
+            assertTrue(screen.tiles.isVisible());
+            assertEquals(1, screen.tiles.getChildren().size());
+            assertEquals(
+                    "shot.png", screen.tiles.lookup(".agent-image-tile-open").getAccessibleText());
+            assertFalse(screen.send.isDisabled(), "a picture alone is something to start with");
+            Event.fireEvent(screen.input, press(KeyCode.BACK_SPACE, false, false));
+            assertTrue(screen.assist.mentions().isEmpty(), "Backspace in an empty field takes it off");
+            assertFalse(screen.tiles.isVisible());
+            assertTrue(screen.send.isDisabled());
+            screen.assist.addMention(AgentMention.upload(shot));
+            typeAndEnter(screen, "Make the README look like this");
+            assertTrue(screen.assist.mentions().isEmpty(), "the picture went with the session");
+            assertFalse(screen.tiles.isVisible());
+        });
+        Await.until(() -> onFx(() -> sessions.shownId() != null), "the session shown");
+        Await.until(
+                () -> onFx(() -> {
+                    AdeChat chat = sessions.chat(sessions.shownId());
+                    return chat != null
+                            && chat.transcript().entries().stream()
+                                    .anyMatch(e -> e instanceof TranscriptEvent.UserPrompt);
+                }),
+                "the first prompt in the transcript");
+        FxTestSupport.runOnFx(() -> {
+            TranscriptEvent.UserPrompt first = sessions.chat(sessions.shownId()).transcript().entries().stream()
+                    .filter(e -> e instanceof TranscriptEvent.UserPrompt)
+                    .map(e -> (TranscriptEvent.UserPrompt) e)
+                    .findFirst()
+                    .orElseThrow();
+            assertEquals("Make the README look like this", first.text());
+            assertEquals(1, first.images().size(), "the prompt's card shows the picture");
+            assertEquals("shot.png", first.images().getFirst().name());
+        });
+        awaitTurnEnded(sessions);
+    }
+
     @Test
     void enterStartsTheSessionWithTheChosenProjectBranchWorktreeAndAgent() throws Exception {
         AdeSessions sessions = openAde(true);
@@ -262,6 +318,82 @@ class AdeStartScreenFxTest {
             form.folder.setValue(AdeNewSessionDialog.Choice.none());
             assertEquals(form.request(), model.request("  Add a badge  "), "no project: a private folder, both ways");
         });
+    }
+
+    /**
+     * Before: More options… carried what was typed into the New session dialog, but not what was attached (the dialog
+     * took no attachments). Now the dialog shows them under First prompt, a picture as a tile and a file as a chip, ×
+     * takes one off, and its Start sends what is left with the first prompt.
+     */
+    @Test
+    void theDialogShowsWhatTheStartScreenAttachedAndStartSendsIt() throws Exception {
+        Path folder = Files.createDirectories(dir.resolve("plain"));
+        Path shot = dir.resolve("shot.png");
+        Files.write(shot, AgentImagesFxTest.png(300, 200, 9));
+        Path notes = Files.writeString(dir.resolve("notes.txt"), "hello");
+        FxTestSupport.runOnFx(() -> {
+            AdeNewSessionDialog.Form form = new AdeNewSessionDialog.Form(
+                    AdeNewSessionDialog.Places.of(List.of(folder)),
+                    AcpAgentRegistry.AgentDef.CLAUDE,
+                    f -> AdeWorktreeChoice.Remembered.DEFAULT,
+                    () -> null);
+            assertFalse(form.attached.isVisible(), "nothing attached: no row");
+            assertTrue(form.request().attachments().isEmpty());
+            form.attach(List.of(AgentMention.upload(shot), AgentMention.upload(notes)));
+            assertTrue(form.attached.isVisible());
+            assertEquals(1, form.attachedTiles.getChildren().size(), "the picture is a tile");
+            assertEquals(1, form.attachedChips.getChildren().size(), "the file is a chip");
+            assertEquals(
+                    List.of(AgentMention.upload(shot), AgentMention.upload(notes)),
+                    form.request().attachments());
+            ((Button) form.attachedTiles.lookup(".agent-image-tile-remove")).fire();
+            assertEquals(List.of(AgentMention.upload(notes)), form.request().attachments(), "× took the picture off");
+            assertFalse(form.attachedTiles.isVisible());
+        });
+    }
+
+    /**
+     * Before: More options… left the start screen's attachments behind. Now they go into the dialog, and the session
+     * its Start makes sends them with the first prompt; the start screen is empty after. A cancelled dialog keeps them.
+     */
+    @Test
+    void moreOptionsCarriesTheStartScreensAttachmentsToTheFirstPrompt() throws Exception {
+        AdeSessions sessions = openAde(false);
+        Path shot = dir.resolve("shot.png");
+        Files.write(shot, AgentImagesFxTest.png(400, 300, 10));
+        AdeStartScreen screen = FxTestSupport.callOnFx(sessions::startScreen);
+        FxTestSupport.runOnFx(() -> {
+            sessions.askNewSession = folders -> Optional.empty(); // cancelled
+            screen.assist.addMention(AgentMention.upload(shot));
+            screen.input.setText("Like this");
+            screen.moreOptions.fire();
+            assertEquals(List.of(AgentMention.upload(shot)), screen.assist.mentions(), "a cancel keeps them");
+            assertEquals("Like this", screen.input.getText());
+            sessions.askNewSession = folders -> Optional.of(
+                    new AdeNewSessionDialog.Request(project, AcpAgentRegistry.AgentDef.CLAUDE, "Like this"));
+            screen.moreOptions.fire();
+            assertTrue(screen.assist.mentions().isEmpty(), "they went with the session");
+            assertEquals("", screen.input.getText());
+        });
+        Await.until(
+                () -> onFx(() -> {
+                    String id = sessions.shownId();
+                    AdeChat chat = id == null ? null : sessions.chat(id);
+                    return chat != null
+                            && chat.transcript().entries().stream()
+                                    .anyMatch(e -> e instanceof TranscriptEvent.UserPrompt);
+                }),
+                "the first prompt in the transcript");
+        FxTestSupport.runOnFx(() -> {
+            TranscriptEvent.UserPrompt first = sessions.chat(sessions.shownId()).transcript().entries().stream()
+                    .filter(e -> e instanceof TranscriptEvent.UserPrompt)
+                    .map(e -> (TranscriptEvent.UserPrompt) e)
+                    .findFirst()
+                    .orElseThrow();
+            assertEquals(1, first.images().size(), "the picture went with the first prompt");
+            assertEquals("shot.png", first.images().getFirst().name());
+        });
+        awaitTurnEnded(sessions);
     }
 
     @Test
