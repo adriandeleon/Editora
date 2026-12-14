@@ -1,11 +1,13 @@
 ---
 title: Assistenza IA
 description: "Azioni IA immediate e un agente di programmazione integrato, con l'API Anthropic, un modello locale compatibile con OpenAI, il provider dell'Agente di Editora, Codex o la CLI di Claude Code. Disattivata per impostazione predefinita."
-source: 24e52eebf595
+source: 6fe1316984e2
 ---
 
 Editora ha un'IA facoltativa, **disattivata per impostazione predefinita** e configurata da te. Si
 compone di due parti: azioni rapide immediate e un agente integrato completo.
+Per eseguire più chat con gli agenti affiancate, ciascuna in un proprio worktree, c'è
+anche l'[ADE](/docs/ade), una finestra costruita attorno alle sessioni degli agenti (alpha).
 
 ## Attivazione
 
@@ -170,7 +172,7 @@ il nono, l'[Agente di Editora](#editora-agent), è integrato.
   test e stato del debug. Per questo l'agente avvia `editora mcp` di Editora,
   e ti chiede prima di ogni azione come per i suoi altri strumenti. **Impostazioni → Agente
   IA → Dai all’agente gli strumenti di Editora** disattiva questa funzione; vale dalla
-  sessione successiva.
+  sessione successiva. Anche le chat dell'[ADE](/docs/ade) li ricevono, senza alcuna finestra IDE aperta.
 - Le sue letture dei file vedono il testo **non salvato** dei tuoi buffer aperti.
 - Le sue modifiche ai file aperti vengono applicate come **modifiche annullabili del buffer** che rivedi e
   salvi.
@@ -183,14 +185,30 @@ il nono, l'[Agente di Editora](#editora-agent), è integrato.
   o il buffer è cambiato dall'ultima volta che l'agente l'ha letto, compreso il testo che hai scritto nel
   frattempo; all'agente viene detto di rileggere il file.
 - Un'azione che richiede un permesso viene chiesta nella trascrizione, come una scheda
-  ambra: cosa vuole fare l'agente e, per una modifica a un file, le righe che
-  cambierebbe. Rispondi con i suoi pulsanti, oppure da qualsiasi punto con **Agente: Consenti**
-  (`agent.permission.allow`), **Agente: Consenti sempre**
-  (`agent.permission.allowAlways`) o **Agente: Rifiuta**
-  (`agent.permission.reject`). La scheda non prende mai il focus della tastiera, quindi
-  ciò che stai scrivendo nell'editor resta lì, e per un attimo dopo la sua
-  comparsa clic e comandi non le rispondono. Una richiesta ancora aperta quando il
-  turno finisce si chiude senza risposta. La barra di stato dice quando una è in attesa.
+  ambra: cosa vuole fare l'agente e, per una modifica a un file, le sue prime righe
+  (**Mostra tutta la modifica** mostra il resto). Scegli quanto dura la risposta:
+  **Consenti una volta**, **Consenti per questa sessione** (finché la sessione dell'agente non finisce;
+  le altre chat chiedono comunque) o **Consenti sempre in questo progetto**. Una riga sulla
+  scheda dice cosa copre una risposta ricordata: per un comando, il programma e il suo
+  sottocomando (*comandi che iniziano con “git status”*, mai `git push`); per una
+  modifica, le modifiche ai file di questo progetto. Un comando che avvia una shell o un
+  interprete, o che concatena, usa pipe, reindirizza o sostituisce, viene ricordato
+  per quel testo esatto e solo per la sessione. Una modifica fuori dal progetto o
+  alle impostazioni di Editora stesso viene chiesta ogni volta. Rifiuta, o **Esc**,
+  nega questa volta; un rifiuto non viene mai ricordato, a meno che tu non scelga la risposta
+  "mai" dell'agente stesso.
+- Tab raggiunge le risposte della scheda; **↑** e **↓** si spostano tra di esse, **Enter**
+  risponde ed **Esc** nega. Da qualsiasi punto, **Agente: Consenti**
+  (`agent.permission.allow`), **Agente: Consenti per questa sessione**
+  (`agent.permission.allowAlways`) e **Agente: Rifiuta**
+  (`agent.permission.reject`) le rispondono; "Sempre" si sceglie solo sulla
+  scheda. La scheda non prende mai il focus della tastiera, quindi ciò che stai
+  scrivendo nell'editor resta lì, e per un attimo dopo la sua comparsa clic, tasti e
+  comandi non le rispondono. Una richiesta ancora aperta quando il turno finisce si chiude
+  senza risposta. La barra di stato dice quando una è in attesa.
+- **Impostazioni → Agente IA → Richieste sempre consentite** elenca ogni risposta "Consenti sempre
+  in questo progetto" con il suo progetto; **Rimuovi** (o il menu contestuale della riga) ne ritira una,
+  e l'agente chiede di nuovo.
 - In una cartella di progetto che non hai reso attendibile, il primo prompt ti chiede di
   rendere prima attendibile la cartella, come fanno i language server e le build: un agente può caricare
   le impostazioni proprie della cartella all'avvio (Claude Code esegue gli hook del suo
@@ -297,9 +315,15 @@ il nono, l'[Agente di Editora](#editora-agent), è integrato.
   che apre la sua pagina delle Impostazioni.
 - Un turno che fallisce finisce con l'errore e **Riprova**, che invia di nuovo lo stesso
   prompt e gli stessi allegati.
-- Punta una risposta (o raggiungila con Tab) per mostrare il suo pulsante **Copia**, oppure fai clic destro su una risposta o un
-  prompt e scegli **Copia**. Una risposta viene copiata come Markdown. **Agente: Copia ultima
-  risposta** (`agent.copyLastAnswer`) copia l'ultima risposta da tastiera.
+- Punta un prompt o una risposta (o raggiungilo con Tab) per mostrare la riga sotto di esso: quando è
+  stato inviato (punta l'ora per la data completa), **Copia**, e **Modifica nella casella del
+  prompt** su un prompt (mette il suo testo nel prompt, dopo ciò che hai scritto, per
+  modificarlo e inviarlo di nuovo) o **Apri in una nuova scheda** su una risposta (il suo
+  Markdown in una nuova scheda non salvata). Un messaggio inviato oggi mostra solo l'ora; uno
+  più vecchio mostra anche la data, e una chat che il suo agente ha riprodotto non mostra
+  orari. Puoi anche fare clic destro su una risposta o un prompt e scegliere **Copia**. Una
+  risposta viene copiata come Markdown. **Agente: Copia ultima risposta**
+  (`agent.copyLastAnswer`) copia l'ultima risposta da tastiera.
 - La trascrizione ha dei limiti: una voce contiene fino a 200.000 caratteri (un risultato
   di strumento più lungo mantiene l'inizio e dice quanto è stato tagliato), e l'intera
   trascrizione fino a 1.000.000 di caratteri o 2.000 voci, eliminando prima le più
@@ -329,7 +353,13 @@ in un terminale.
 - Le immagini che alleghi a un messaggio (PNG, JPEG, GIF o WebP) vengono inviate a Claude
   Code come immagini; un altro tipo di immagine viene indicato con il suo percorso.
 - Claude Code esegue i propri strumenti (leggere e modificare file, eseguire comandi,
-  cercare) e gli strumenti di Editora come server MCP, come sopra. L'elenco **Modalità**
+  cercare) e gli strumenti di Editora come server MCP, come sopra. Finché ha gli
+  strumenti di Editora, alcune righe aggiunte al suo prompt di sistema gli chiedono di preferirli
+  dove funzionano meglio dei suoi: la diagnostica dopo una modifica, definizioni e
+  riferimenti invece di cercare nel testo, l'ultima esecuzione dei test, la cronologia
+  locale. Può comunque usare i suoi. **Impostazioni → Agente IA → Chiedi all’agente di
+  preferire gli strumenti di Editora** disattiva questa funzione; agli altri agenti non viene
+  chiesto. L'elenco **Modalità**
   è quello di Claude Code: **Chiedi** chiede prima di ogni modifica e comando, **Modifica**
   cambia i file senza chiedere ma chiede prima dei comandi, **Piano** si limita a guardare;
   approvare un piano passa a Chiedi. **Auto** è la modalità Auto di Claude Code Desktop:
@@ -338,8 +368,9 @@ in un terminale.
   Code resta in un'altra modalità o vi ripiega, e l'elenco Modalità mostra quella
   in cui gira. L'elenco **Modello** è quello che Claude Code offre al tuo piano.
 - Ogni permesso che Claude Code chiede è la solita scheda dei permessi, con il
-  diff di una modifica. **Consenti per questa chat** mantiene la regola solo per questa chat; non
-  viene mai scritta nelle tue impostazioni di Claude Code. Il pulsante nomina le regole
+  diff di una modifica e il suo menu dell'ambito; nulla viene scritto nelle tue impostazioni di
+  Claude Code. Dove la scheda non ha un menu dell'ambito, **Consenti per questa chat** mantiene
+  la regola di Claude Code stesso solo per questa chat, e il pulsante nomina le regole
   che mantiene (per esempio **Consenti per questa chat: Bash(git log:\*)**); vengono mantenute solo le regole
   che consentono uno strumento, mai una cartella aggiunta o un cambio di modalità.
 - Claude Code scrive i file da sé invece che tramite i buffer di Editora. Prima
@@ -410,13 +441,15 @@ provider a un altro:
   o sua. **run_shell** esegue una riga di comando (una build, uno script, `git`) nella
   cartella del progetto e riceve il codice di uscita e l'output; un output lungo mantiene
   l'inizio e la fine. Entrambi chiedono prima, in ogni modalità, e la modalità Piano non li
-  offre. **Consenti per questa chat** su un comando copre solo lo stesso programma e
-  sottocomando (consentire `git status` non consente `git push`). Un comando
-  la cui seconda parola non è un semplice sottocomando (un flag, come in
-  `git --no-pager log`, o un percorso), uno che avvia una shell, un interprete o
-  un altro comando (`bash`, `sh`, `python`, `node`, `ruby`, `perl`, `env`,
-  `xargs`, `sudo` e simili), e uno che concatena, usa pipe o reindirizza vengono
-  consentiti solo per quel testo esatto.
+  offre. **Consenti per questa sessione** o **Consenti sempre in questo progetto** su un
+  comando copre solo lo stesso programma e sottocomando (consentire `git status`
+  non consente `git push`). Un comando la cui seconda parola non è un semplice
+  sottocomando (un flag, come in `git --no-pager log`, o un percorso), uno che avvia una
+  shell, un interprete, un altro comando o un'altra macchina (`bash`, `sh`,
+  `python`, `node`, `env`, `xargs`, `sudo`, `ssh` e simili), uno il cui
+  sottocomando esegue ciò che lo segue (`npm exec`, `uv run`, `docker run`) o prepara
+  ciò che verrà eseguito dopo (`git config`), e uno che concatena, usa pipe o reindirizza
+  vengono consentiti solo per quel testo esatto, e solo per la sessione.
   Prima che uno dei due venga eseguito, i file modificati dall'agente vengono salvati, così l'esecuzione vede le sue
   modifiche. **Ferma** termina un comando in corso (e ciò che ha avviato) o un'esecuzione di test.
   In un progetto SSH, WSL o in un container, run_shell viene eseguito su quell'host,
@@ -525,7 +558,9 @@ sessione**).
 La colonna compare da sola quando la finestra strumenti è larga, come nel
 [layout agente](#agent-layout); il pulsante con l'orologio nell'intestazione della finestra strumenti (o
 **Agente: Mostra o nascondi l’elenco delle chat**) la mostra o la nasconde, e quella scelta poi resta.
-Vengono conservate le 40 chat più recenti.
+Vengono conservate le 40 chat più recenti. La barra laterale delle sessioni della finestra
+[ADE](/docs/ade) è lo stesso elenco: una chat aggiunta, rinominata o eliminata in una delle due
+compare in entrambe.
 
 **Agente: Chat successiva** e **Agente: Chat precedente** (`Ctrl+Shift+]` e
 `Ctrl+Shift+[`, `Cmd` su Mac; `Ctrl+Alt+Shift+]` e `[` nella mappatura Sublime
@@ -545,7 +580,7 @@ vi invia il compito come primo prompt. Avviane quante vuoi; ognuna lavora
 per conto suo mentre continui a lavorare, e nessuna tocca i file delle altre o
 i tuoi. Un progetto che hai reso attendibile rende attendibili anche i suoi worktree.
 
-**Agente: Sposta chat in un worktree…** fa lo stesso per una chat già avviata,
+**Agente: Passa a un worktree…** fa lo stesso per una chat già avviata,
 quando si rivela più grande di quanto pensavi. Crea il worktree dal
 ramo su cui sei, con il nome del titolo della chat, sposta lì le tue modifiche non registrate
 (anche i file nuovi; lasciano questa cartella), e la stessa chat continua nella
@@ -599,8 +634,9 @@ di stato chiude ciò che sta accanto alla chat e le restituisce la finestra.
 Esegui di nuovo **Vista: Layout agente** per uscire dal layout. Ogni finestra lo ricorda
 con il suo progetto; le modalità Zen ed Expert lo terminano, e lui termina loro.
 
-`Ctrl+Shift+U` avvia una nuova chat e `Ctrl+Shift+.` mostra o nasconde l'elenco
-Chat (`Cmd` su Mac). Da un terminale, `editora --agent .` apre un progetto
+`Ctrl+Shift+N` o `Ctrl+Shift+U` (`Ctrl+Alt+J` nella mappatura dei tasti IntelliJ IDEA)
+avvia una nuova chat e `Ctrl+Shift+.` mostra o nasconde l'elenco
+Chat (`⇧⌘U` e `⇧⌘.` su Mac). Da un terminale, `editora --agent .` apre un progetto
 in questo modo, e `--prompt "…"` e `--resume` inviano un primo prompt o riaprono
 l'ultima chat del progetto (vedi [Riga di comando](/docs/cli#flags)).
 
@@ -874,6 +910,9 @@ non viene mai inviato: le azioni IA lo rifiutano, e il contesto dell'editor dell
 selezione.
 
 ## Vedi anche
+
+Per una finestra costruita attorno alle sessioni degli agenti invece che ai file, con un worktree,
+un diff e un terminale per chat, vedi l'[ADE](/docs/ade).
 
 Per far guidare Editora da un agente esterno (invece che Editora chiami un
 modello), vedi il [Server MCP](/docs/mcp).

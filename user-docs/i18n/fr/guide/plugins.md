@@ -1,7 +1,7 @@
 ---
 title: Extensions
 description: "Installez des extensions depuis le registre, réparez celle qui ne fonctionne pas et écrivez la vôtre pour étendre Editora."
-source: 0f1f04b1462d
+source: fb9081a8a3a4
 ---
 
 Editora peut être étendu par des **extensions**, qui ajoutent des commandes, des raccourcis, des fenêtres

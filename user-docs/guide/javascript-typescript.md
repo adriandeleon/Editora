@@ -106,8 +106,8 @@ repository, 12,000 files in one `tsconfig.json`) needs more. When it runs out,
 the server is not restarted into the same wall: the status bar says "TypeScript
 ran out of memory on *project* (4 GB heap)", the project's tabs lose their
 diagnostics, and Editora offers to double the memory and restart the server, up
-to half your computer's memory. **Settings → LSP → TypeScript → Maximum memory
-(MB)** sets it yourself, for every project (0 keeps Node's default). On a large
+to half your computer's memory. **Settings → LSP → TypeScript → TypeScript server
+memory (MB)** sets it yourself, for every project (0 keeps Node's default). On a large
 project (2,000 TypeScript and JavaScript files or more, not counting
 `node_modules`, `dist` and `out`) a server with more than the default memory
 counts as one of the

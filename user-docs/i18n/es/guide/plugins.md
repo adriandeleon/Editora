@@ -1,7 +1,7 @@
 ---
 title: Complementos
 description: "Instala complementos desde el registro, arregla uno que no funciona y escribe los tuyos para ampliar Editora."
-source: 0f1f04b1462d
+source: fb9081a8a3a4
 ---
 
 Editora se puede ampliar con **complementos**, que añaden comandos, atajos de teclado, ventanas

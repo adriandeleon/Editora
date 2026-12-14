@@ -1,7 +1,7 @@
 ---
 title: JavaScript & TypeScript
 description: "Serwer TypeScript, ESLint i formatowanie, uruchamianie skryptów Node.js i Deno, testy Jest, Vitest, Deno i node:test oraz debugowanie kodu Node.js, Deno i przeglądarki."
-source: 952a52043b46
+source: 4a2036cf0015
 ---
 
 JavaScript i TypeScript dostają analizę kodu od `typescript-language-server`, uruchamiają się pod Node.js (lub Deno) z marginesu, uruchamiają testy przez Jest, Vitest, Deno lub `node --test` i są debugowane przez js-debug z VS Code, w Node.js lub w przeglądarce. To, co wspólne dla wszystkich języków, opisują strony [serwerów języka](/docs/lsp), [uruchamiania](/docs/run-debug) i [debugowania](/docs/debugging); ta strona opisuje to, co swoiste dla JavaScript i TypeScript.
@@ -98,6 +98,22 @@ Ta wskazówka zastępuje komunikat o gotowości serwera i zostaje na pasku stanu
 [limitu awarii](/docs/lsp#while-the-server-works), a pasek stanu mówi, że serwer nieoczekiwanie się
 zatrzymał. Pliki JavaScript i TypeScript zachowują swój serwer do
 **50 000 wierszy**, nawet gdy limit **Wyłącz serwer języka powyżej** jest ustawiony niżej.
+
+**Projekt za duży na pamięć serwera.** `tsserver` działa w Node.js, który
+domyślnie daje mu stertę 4 GB; bardzo duży program (własne repozytorium
+VS Code, 12 000 plików w jednym `tsconfig.json`) potrzebuje więcej. Gdy zabraknie
+mu pamięci, serwer nie jest uruchamiany ponownie, by uderzyć w tę samą ścianę: pasek
+stanu mówi „TypeScript zabrakło pamięci w *projekcie* (sterta 4 GB)”, karty projektu
+tracą diagnostykę, a Editora proponuje podwojenie pamięci i ponowne uruchomienie
+serwera, maksymalnie do połowy pamięci komputera. **Ustawienia → LSP → TypeScript →
+Pamięć serwera TypeScript (MB)** pozwala ustawić ją samodzielnie, dla każdego projektu
+(0 zachowuje domyślną wartość Node). W dużym projekcie (2000 plików TypeScript
+i JavaScript lub więcej, nie licząc `node_modules`, `dist` i `out`) serwer z pamięcią
+większą niż domyślna liczy się jako jeden z
+[dużych serwerów działających na zmianę](/docs/lsp#workspace-roots-and-lifetime),
+proporcjonalnie do swojego rozmiaru: przy 8 GB może czekać, aż najpierw zatrzyma się
+serwer Java. Mniejszy projekt nigdy nie zapełnia tej pamięci, więc jego serwer
+uruchamia się od razu.
 
 **Katalogi główne obszaru roboczego.** Bez otwartego projektu katalogiem głównym serwera dla pliku jest
 najbliższy folder z `tsconfig.json` lub `jsconfig.json`, potem folder z

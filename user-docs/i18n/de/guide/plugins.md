@@ -1,7 +1,7 @@
 ---
 title: Plug-ins
 description: "Plug-ins aus der Registry installieren, eines reparieren, das nicht funktioniert, und eigene schreiben, um Editora zu erweitern."
-source: 0f1f04b1462d
+source: fb9081a8a3a4
 ---
 
 Editora lässt sich mit **Plug-ins** erweitern, die Befehle, Tastenbelegungen, Werkzeugfenster,
