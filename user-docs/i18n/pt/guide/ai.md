@@ -144,10 +144,10 @@ linha aparece no cursor, e **Tab** a aceita. Ele usa um modelo rápido próprio
 
 O **Agente de IA** é um chat com um agente de programação embutido, via
 [Agent Client Protocol](https://agentclientprotocol.com) (ACP). O padrão é o
-adaptador `claude-code-acp` do Claude Code, mas qualquer agente ACP funciona
+adaptador `claude-agent-acp` do Claude Code, mas qualquer agente ACP funciona
 (Configurações → Agente de IA). O agente é uma **ferramenta externa instalada pelo usuário, nunca
 incluída no Editora**. Cada cliente tem um cartão com o seu comando e uma linha dizendo se
-ele está presente, por exemplo *claude-code-acp: encontrado (/usr/local/bin/claude-code-acp)*
+ele está presente, por exemplo *claude-agent-acp: encontrado (/usr/local/bin/claude-agent-acp)*
 ou *gemini: não encontrado*; o cartão do cliente em uso é marcado com **Em uso**.
 
 Escolha um cliente na lista **Cliente de agente ativo**. Oito são ferramentas externas
@@ -156,7 +156,7 @@ o nono, o [agente do Editora](#editora-agent), é embutido.
 
 | Cliente | Comando padrão |
 | --- | --- |
-| Claude Code | `claude-code-acp` |
+| Claude Code | `claude-agent-acp` (o adaptador ACP: `npm install -g @agentclientprotocol/claude-agent-acp`) |
 | Claude Code CLI (o seu plano Claude) | `claude`, o próprio programa oficial: veja [Claude Code CLI](#claude-code-cli) |
 | Gemini CLI | `gemini --acp` |
 | GitHub Copilot CLI | `copilot --acp` |
@@ -165,6 +165,8 @@ o nono, o [agente do Editora](#editora-agent), é embutido.
 | OpenCode | `opencode acp` |
 | LM Studio / Bionic (OpenCode) | `opencode acp`, apontado para o modelo e o endpoint de API local definidos para LM Studio / Bionic na página Ações de IA |
 | Agente do Editora | nenhum: ele roda dentro do Editora |
+
+O adaptador do Claude Code mudou de nome: o comando antigo, `claude-code-acp`, não recebe mais atualizações. Enquanto for o único instalado, ele continua funcionando, e o Doctor e a barra de status indicam o pacote novo.
 
 - Enquanto o [servidor MCP](/docs/mcp) está ligado, cada nova sessão também recebe
   **as ferramentas do próprio Editora**: os seus arquivos abertos, edições que você pode desfazer ou aprovar,

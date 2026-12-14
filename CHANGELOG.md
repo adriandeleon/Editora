@@ -463,6 +463,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   theme's colours ([docs/ade-transcript.md](docs/ade-transcript.md#syntax-colours)).
 ### Changed
 
+- **Claude Code's ACP adapter is now `claude-agent-acp`.** Its old name, `claude-code-acp`, is deprecated and gets no
+  updates, so the Claude Code agent's default command is now `claude-agent-acp` (`npm install -g
+  @agentclientprotocol/claude-agent-acp`). Nothing stops working: a command you set yourself is kept, and when only the
+  old adapter is installed it still runs. In that case the status bar and Doctor say so and name the new package, and
+  Settings → AI Agent shows the install command on the Claude Code card.
 - **Icons in the ADE's menus.** Every row of a chat's, a heading's and a proposed session's right-click menu in the
   sidebar now has an icon, as do the pane stripe's Show and Hide, a prompt's Rewind to here, the Running list's Open
   in browser and Show log, the Files pane's Refresh, a check's Ignore and the diff's Comment and Send comments. A row
