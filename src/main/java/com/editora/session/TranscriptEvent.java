@@ -417,6 +417,21 @@ public sealed interface TranscriptEvent {
     record PlanAnswered(long id, PlanOutcome outcome) implements TranscriptEvent {}
 
     /**
+     * Plan {@code planId} as the agent wrote it, in Markdown ({@code plan_update}; docs/ade-transcript.md, "Plans an
+     * agent writes"): the whole plan, which replaces the one with the same id. The model keeps it where the plan first
+     * came, as a tool call's updates, and a view shows the plan there, updated in place.
+     */
+    record PlanText(String planId, String markdown) implements TranscriptEvent {
+        @Override
+        public int chars() {
+            return markdown.length();
+        }
+    }
+
+    /** The agent took plan {@code planId} back ({@code plan_removed}): it is no longer the plan to follow. */
+    record PlanRemoved(String planId) implements TranscriptEvent {}
+
+    /**
      * A subagent run was announced, or changed ({@link TranscriptModel#subagent}): {@code run} is its state now. Its
      * first event holds the run's place in the transcript; a view updates the run with the same id in place, and a
      * replay gives the run's latest state there, followed by its steps. A view that does not draw runs leaves this

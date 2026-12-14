@@ -2,6 +2,7 @@ package com.editora.agent;
 
 import java.util.List;
 import java.util.Map;
+import java.util.function.Predicate;
 
 import com.editora.process.ProgramArgs;
 
@@ -20,7 +21,12 @@ public final class AcpAgentRegistry {
 
     /** A known ACP agent: its stable id, display name, and default stdio launch command. */
     public enum AgentDef {
-        CLAUDE("claude", "Claude Code", "claude-code-acp"),
+        /**
+         * Claude Code's ACP adapter, {@code claude-agent-acp} (npm {@value #CLAUDE_PACKAGE}). Its old name,
+         * {@code claude-code-acp}, gets no updates; it still runs when it is the only one installed
+         * ({@link #launchCommand}).
+         */
+        CLAUDE("claude", "Claude Code", "claude-agent-acp"),
         /**
          * The official {@code claude} program driven over stream-json ({@code com.editora.claudecli}): it runs inside the
          * editor like the Editora Agent, and its command is the program's, which the CLI's own sign-in bills.
@@ -57,6 +63,11 @@ public final class AcpAgentRegistry {
             return defaultCommand;
         }
 
+        /** The command the agent's default had before a rename, still run when only it is installed; blank: none. */
+        public String legacyCommand() {
+            return this == CLAUDE ? "claude-code-acp" : "";
+        }
+
         /** Whether the agent is Editora's own, which runs inside the editor rather than as a command. */
         public boolean inProcess() {
             return this == EDITORA;
@@ -70,6 +81,9 @@ public final class AcpAgentRegistry {
             return this == CLAUDE_CLI;
         }
     }
+
+    /** The npm package of Claude Code's ACP adapter (the {@code @zed-industries} ones are deprecated). */
+    public static final String CLAUDE_PACKAGE = "@agentclientprotocol/claude-agent-acp";
 
     private AcpAgentRegistry() {}
 
@@ -123,5 +137,32 @@ public final class AcpAgentRegistry {
         String def = defaultCommandFor(id);
         String cmd = configured == null || configured.isBlank() ? def : configured;
         return cmd.isBlank() ? List.of() : ProgramArgs.commandLine(cmd);
+    }
+
+    /**
+     * The argv to run for {@code id}: {@link #commandFor}, except that with no override, when the default's program
+     * is not installed and the agent's {@linkplain AgentDef#legacyCommand old one} is, the old one (Claude Code's
+     * adapter before its rename: nobody's setup stops working on an update). {@code installed} says whether an argv's
+     * program is there; it is asked only for an agent with an old command. Off the FX thread.
+     */
+    public static List<String> launchCommand(
+            String id, Map<String, String> overrides, Predicate<List<String>> installed) {
+        return legacyOnly(id, overrides, installed)
+                ? ProgramArgs.commandLine(from(id).legacyCommand())
+                : commandFor(id, overrides);
+    }
+
+    /**
+     * Whether {@code id} runs its old command ({@link #launchCommand}): no override, the default not installed, the
+     * old one installed. Then a hint names the new one. Off the FX thread.
+     */
+    public static boolean legacyOnly(String id, Map<String, String> overrides, Predicate<List<String>> installed) {
+        AgentDef def = from(id);
+        String configured = overrides == null ? null : overrides.get(id);
+        if (!def.id.equals(id) || def.legacyCommand().isBlank() || (configured != null && !configured.isBlank())) {
+            return false;
+        }
+        return !installed.test(ProgramArgs.commandLine(def.defaultCommand))
+                && installed.test(ProgramArgs.commandLine(def.legacyCommand()));
     }
 }

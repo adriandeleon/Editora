@@ -221,6 +221,8 @@ public final class AdeTranscript extends VBox implements TranscriptView {
 
     private final Map<Long, AdeTranscriptEntry.Summary> summaries = new HashMap<>();
     private final Map<Long, AdeTranscriptEntry.PlanWait> planWaits = new HashMap<>();
+    /** The plans the agent wrote in Markdown, by their id: a rewrite updates its card in place. */
+    private final Map<String, AdeTranscriptEntry.PlanText> planTexts = new HashMap<>();
     /** The needs-you note of each side session that waits on you, by its id: its next note answers it (C29). */
     private final Map<String, AdeTranscriptEntry.SideNote> waitingNotes = new HashMap<>();
     /** The cards of the side sessions this chat started, kept current by {@link #sideSessionsChanged}. */
@@ -798,6 +800,13 @@ public final class AdeTranscript extends VBox implements TranscriptView {
                 }
             }
             case TranscriptEvent.ToolCall c -> toolCall(c.call());
+            case TranscriptEvent.PlanText t -> planText(t);
+            case TranscriptEvent.PlanRemoved r -> {
+                AdeTranscriptEntry.PlanText written = planTexts.get(r.planId());
+                if (written != null) {
+                    written.remove();
+                }
+            }
             case TranscriptEvent.ToolLine l -> {
                 closeOpen();
                 add(new AdeTranscriptEntry.Line(l.command(), true));
@@ -1011,6 +1020,22 @@ public final class AdeTranscript extends VBox implements TranscriptView {
         if (!replaying) {
             trim();
         }
+    }
+
+    /** A plan the agent wrote: its card made where it first comes, then rewritten in place. */
+    private void planText(TranscriptEvent.PlanText t) {
+        AdeTranscriptEntry.PlanText entry = planTexts.get(t.planId());
+        if (entry == null) {
+            closeOpen();
+            entry = new AdeTranscriptEntry.PlanText(t.planId(), t.markdown());
+            planTexts.put(t.planId(), entry);
+            add(entry);
+            return;
+        }
+        int before = entry.chars();
+        entry.update(t.markdown());
+        chars += entry.chars() - before;
+        textChanged();
     }
 
     private void toolCall(AcpJson.ToolCall call) {
@@ -2228,6 +2253,7 @@ public final class AdeTranscript extends VBox implements TranscriptView {
                 planWaits.remove(w.id, w);
                 decisions.remove(w);
             }
+            case AdeTranscriptEntry.PlanText t -> planTexts.remove(t.planId, t);
             case AdeTranscriptEntry.SideNote n -> waitingNotes.remove(n.note.childId(), n);
             case AdeTranscriptEntry.Steps run -> {
                 run.dropped = true; // its steps left behind show as in other views
@@ -2282,6 +2308,7 @@ public final class AdeTranscript extends VBox implements TranscriptView {
         decisions.clear();
         summaries.clear();
         planWaits.clear();
+        planTexts.clear();
         waitingNotes.clear();
         sideLinks.clear();
         runs.clear();
