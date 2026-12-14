@@ -144,6 +144,7 @@ final class AdeRunTestPane extends AdeFolderPane {
         super(host, tr("ade.runTestPane.openTip"));
         apps = new AdeRunningSection(host);
         apps.limitTo(root.heightProperty());
+        apps.setAsk(prompt -> ask.accept(prompt)); // the pane's, set by the panes after this
         configs = new AdeConfigSection(host);
         configs.setOnStarted(apps::tick); // the app shows under Running at once
         testsHeading.setText(tr("ade.runTestPane.testsHeading"));
@@ -453,11 +454,16 @@ final class AdeRunTestPane extends AdeFolderPane {
     }
 
     /**
-     * Ask the Agent (W24): the selected test, else the first that failed, with its message, its stack and where its
-     * source is, drafted in the session's composer. False when no test failed.
+     * Ask the Agent (W24): the exception of the app output the keyboard is in (T9); else the selected test, else the
+     * first that failed, with its message, its stack and where its source is; else the last exception of the app output
+     * shown. Drafted in the session's composer. False when there is none of these.
      */
     @Override
     public boolean askAgent() {
+        AdeRunLog inLog = apps.focusedLog();
+        if (inLog != null) {
+            return inLog.askAgent();
+        }
         Row row = list.getSelectionModel().getSelectedItem();
         if (row == null || !failed(row.status())) {
             row = list.getItems().stream()
@@ -467,7 +473,8 @@ final class AdeRunTestPane extends AdeFolderPane {
         }
         Path f = folder;
         if (row == null || f == null) {
-            return false;
+            AdeRunLog shownLog = apps.log();
+            return shownLog != null && shownLog.askAgent();
         }
         Path source = sourceOf(row, f);
         String where = source == null ? null : relative(source) + (row.line() > 0 ? ":" + row.line() : "");
@@ -549,9 +556,17 @@ final class AdeRunTestPane extends AdeFolderPane {
         }
     }
 
-    /** The selected test's source at its line when the run named it, else the IDE's Test Results. */
+    /**
+     * The source of the app output's line the keyboard is in (T9); else the selected test's source at its line when the
+     * run named it, else the IDE's Test Results.
+     */
     @Override
     void openSelected() {
+        AdeRunLog inLog = apps.focusedLog();
+        if (inLog != null) {
+            inLog.openSelected();
+            return;
+        }
         Path f = folder;
         Row row = list.getSelectionModel().getSelectedItem();
         if (f != null && row != null) {
@@ -579,6 +594,10 @@ final class AdeRunTestPane extends AdeFolderPane {
 
     @Override
     boolean copySelected() {
+        AdeRunLog inLog = apps.focusedLog();
+        if (inLog != null) {
+            return inLog.copySelected();
+        }
         Row row = list.getSelectionModel().getSelectedItem();
         if (row == null) {
             return false;
@@ -643,6 +662,11 @@ final class AdeRunTestPane extends AdeFolderPane {
         if (pane != null) {
             action.accept(pane.apps);
         }
+    }
+
+    /** Sets what shows a file of the folder at a line in the Files pane, for a frame of an app's output (T9). */
+    void setViewFile(java.util.function.@Nullable BiConsumer<Path, Integer> viewFile) {
+        apps.setViewFile(viewFile);
     }
 
     /** Sets what shows an address in the ADE's Preview pane, for the Running section's Open. */

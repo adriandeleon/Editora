@@ -662,6 +662,99 @@ class ClaudeCodeAgentTest {
         }
     }
 
+    /** The outward hook's answer the fake CLI read (H5): the agent's reply to its {@code editora_outward} callback. */
+    private JsonNode outwardHookAnswer() throws IOException {
+        return received().stream()
+                .filter(n -> n.path("type").asText().equals("control_response")
+                        && n.path("response").path("request_id").asText().equals("outward-hook-1"))
+                .findFirst()
+                .orElseThrow()
+                .path("response")
+                .path("response");
+    }
+
+    /**
+     * H5: in Auto mode, where the CLI asks nothing, a push to another branch than the chat's own is asked about first
+     * through the Bash hook, as the chat's permission card; rejected, the hook denies it.
+     */
+    @Test
+    void anOutwardCommandIsAskedInAutoModeAndARejectDeniesIt() throws Exception {
+        AcpClient client = start("outward-auto.jsonl");
+        String sid = null;
+        try {
+            sid = client.newSession(dir).get(60, TimeUnit.SECONDS).sessionId();
+            com.editora.agent.AgentOutward.watch(sid, new com.editora.agent.AgentOutward.Gate("agent/fix"));
+            client.setMode(sid, "auto").get(30, TimeUnit.SECONDS);
+            host.answer = "reject_once";
+            assertEquals("end_turn", client.prompt(sid, "Push it to main").get(60, TimeUnit.SECONDS));
+            AcpJson.PermissionRequest asked = host.requests.stream()
+                    .filter(r -> r.toolCall() != null
+                            && "git push origin HEAD:main".equals(r.toolCall().command()))
+                    .findFirst()
+                    .orElseThrow(() -> new AssertionError("no card for the push: " + host.requests));
+            assertEquals("execute", asked.toolCall().kind());
+            assertEquals(
+                    List.of("allow_once", "reject_once"),
+                    asked.options().stream().map(AcpJson.PermissionOption::kind).toList(),
+                    "this once, never for the chat");
+            JsonNode hook = outwardHookAnswer();
+            assertEquals(
+                    "deny",
+                    hook.path("hookSpecificOutput").path("permissionDecision").asText());
+            assertTrue(hook.path("hookSpecificOutput")
+                    .path("permissionDecisionReason")
+                    .asText()
+                    .contains("git push origin HEAD:main"));
+        } finally {
+            if (sid != null) {
+                com.editora.agent.AgentOutward.watch(sid, null);
+            }
+            client.dispose();
+        }
+    }
+
+    /** H5: allowed on its card, the outward command runs without the CLI's own check (one card, not two). */
+    @Test
+    void anAllowedOutwardCommandRunsWithoutASecondCard() throws Exception {
+        AcpClient client = start("outward-auto.jsonl");
+        String sid = null;
+        try {
+            sid = client.newSession(dir).get(60, TimeUnit.SECONDS).sessionId();
+            com.editora.agent.AgentOutward.watch(sid, new com.editora.agent.AgentOutward.Gate("agent/fix"));
+            client.setMode(sid, "auto").get(30, TimeUnit.SECONDS);
+            host.answer = "allow_once";
+            assertEquals("end_turn", client.prompt(sid, "Push it to main").get(60, TimeUnit.SECONDS));
+            assertEquals(
+                    "allow",
+                    outwardHookAnswer()
+                            .path("hookSpecificOutput")
+                            .path("permissionDecision")
+                            .asText());
+        } finally {
+            if (sid != null) {
+                com.editora.agent.AgentOutward.watch(sid, null);
+            }
+            client.dispose();
+        }
+    }
+
+    /** H5: a chat nobody watches (the IDE's panel) is not gated: the hook lets the CLI decide, unasked. */
+    @Test
+    void anUnwatchedChatIsNotAskedAboutOutwardCommands() throws Exception {
+        AcpClient client = start("outward-auto.jsonl");
+        try {
+            String sid = client.newSession(dir).get(60, TimeUnit.SECONDS).sessionId();
+            client.setMode(sid, "auto").get(30, TimeUnit.SECONDS);
+            assertEquals("end_turn", client.prompt(sid, "Push it to main").get(60, TimeUnit.SECONDS));
+            assertTrue(host.requests.isEmpty(), "nothing asked: " + host.requests);
+            JsonNode hook = outwardHookAnswer();
+            assertTrue(hook.path("continue").asBoolean());
+            assertTrue(hook.path("hookSpecificOutput").isMissingNode());
+        } finally {
+            client.dispose();
+        }
+    }
+
     @Test
     void stopInterruptsTheCliAndTheTurnEndsCancelled() throws Exception {
         AcpClient client = start("interrupt.jsonl");

@@ -147,6 +147,15 @@ final class AdeSessionList extends VBox {
          * row was selected, so the chat is shown and its PR pane's switch is the one flipped, with its reasons.
          */
         default void toggleAutofix(SessionRecord record) {}
+
+        /**
+         * Whether {@code record}'s Auto-fix switch is on now: the row's wrench and the row menu's tick, which {@link
+         * #toggleAutofix} flips. The window answers from the switch itself; the record as listed trails it by the
+         * catalog's write, so a switch just turned off could still read as on.
+         */
+        default boolean autofixOn(SessionRecord record) {
+            return record.autofixOn();
+        }
     }
 
     /** What a heading heads (docs/ade-projects.md, section 1). */
@@ -1089,6 +1098,29 @@ final class AdeSessionList extends VBox {
             redraw(Set.of(id));
         }
     }
+
+    /**
+     * An Auto-fix switch went on or off in this window ({@link AdeAutofixSwitch#listen}): the rows whose switch
+     * changed draw their wrench again now, as the row menu's tick reads it, not once the catalog lists the change.
+     */
+    void autofixSwitched() {
+        Set<String> on = new HashSet<>();
+        for (SessionRecord r : records) {
+            if (actions.autofixOn(r)) {
+                on.add(r.id());
+            }
+        }
+        Set<String> changed = new HashSet<>(on);
+        changed.addAll(autofixOn);
+        Set<String> both = new HashSet<>(on);
+        both.retainAll(autofixOn);
+        changed.removeAll(both);
+        autofixOn = on;
+        redraw(changed);
+    }
+
+    /** The chats whose switch was on at the last {@link #autofixSwitched}. */
+    private Set<String> autofixOn = Set.of();
 
     /** Whether chat {@code id}'s row shows an Auto-fix turn running (tests). */
     boolean autofixFixing(String id) {
@@ -2718,7 +2750,7 @@ final class AdeSessionList extends VBox {
         menu.getItems().addAll(rename, pin, unread);
         if (r.prNumber() > 0 && !r.archived()) {
             CheckMenuItem fix = MenuChords.tag(new CheckMenuItem(tr("ade.autofix.switch")), AdeSessions.AUTOFIX_TOGGLE);
-            fix.setSelected(r.autofixOn());
+            fix.setSelected(actions.autofixOn(r));
             fix.setOnAction(e -> actions.toggleAutofix(r));
             menu.getItems().add(fix);
         }
@@ -3436,7 +3468,7 @@ final class AdeSessionList extends VBox {
             if (r.markedDone() && !dot.urgent()) {
                 dot = AdeRowMarks.Dot.DONE; // marked done (G11): its check, the row dimmed
             }
-            AdeRowMarks.Autofix fix = AdeRowMarks.Autofix.of(r, autofixFixing.contains(r.id()));
+            AdeRowMarks.Autofix fix = AdeRowMarks.Autofix.of(r, actions.autofixOn(r), autofixFixing.contains(r.id()));
             marks.show(pull, ready, fix, dot);
             setGraphic(chat);
             // P11: a working dot pulses with the others on the window's clock; a row that flashes shows how far.

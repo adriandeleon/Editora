@@ -190,6 +190,8 @@ Later: Auto-fix on CI failure, conflicts and review comments (planned in [ade-au
 sessions (planned in [ade-side-sessions.md](ade-side-sessions.md)), a browser preview pane, plugin-contributed ADE
 panes (additive API level, gated on `apiVersion`). Which of the IDE's tools come to the ADE next, and in what
 shape, is planned in [ade-ide-tools.md](ade-ide-tools.md) (T1–T10; adl took decisions D1–D9 as recommended on
+2026-12-13). Debugging from the ADE, with a per-folder debugger and its own Debug pane, is designed in
+[ade-debugger.md](ade-debugger.md) (T1 of the IDE tools plan; adl took its 12 decisions on
 2026-12-13).
 
 ## Branches and pull requests

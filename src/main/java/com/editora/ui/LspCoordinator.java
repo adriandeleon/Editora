@@ -2519,44 +2519,7 @@ final class LspCoordinator {
 
     /** The global (non-project) enable for {@code serverId}. */
     private boolean globalServerEnabled(String serverId) {
-        CustomServers.Server custom = CustomServers.byId(serverId);
-        if (custom != null) {
-            return custom.enabled(); // language-servers.json's "enabled" (the Java default below is not its)
-        }
-        var s = host.settings();
-        return switch (serverId) {
-            case "typescript" -> s.isTypescriptLspEnabled();
-            case "python" -> s.isPythonLspEnabled();
-            case "xml" -> s.isXmlLspEnabled();
-            case "json" -> s.isJsonLspEnabled();
-            case "bash" -> s.isBashLspEnabled();
-            case "yaml" -> s.isYamlLspEnabled();
-            case "go" -> s.isGoLspEnabled();
-            case "rust" -> s.isRustLspEnabled();
-            case "php" -> s.isPhpLspEnabled();
-            case "ruby" -> s.isRubyLspEnabled();
-            case "clangd" -> s.isClangdLspEnabled();
-            case "html" -> s.isHtmlLspEnabled();
-            case "css" -> s.isCssLspEnabled();
-            case "kotlin" -> s.isKotlinLspEnabled();
-            case "groovy" -> s.isGroovyLspEnabled();
-            case "spring-boot" -> s.isSpringBootLspEnabled();
-            case "scala" -> s.isScalaLspEnabled();
-            case "clojure" -> s.isClojureLspEnabled();
-            case "lua" -> s.isLuaLspEnabled();
-            case "dart" -> s.isDartLspEnabled();
-            case "elixir" -> s.isElixirLspEnabled();
-            case "powershell" -> s.isPowershellLspEnabled();
-            case "dockerfile" -> s.isDockerfileLspEnabled();
-            case "sql" -> s.isSqlLspEnabled();
-            case "terraform" -> s.isTerraformLspEnabled();
-            case "toml" -> s.isTomlLspEnabled();
-            case "csharp" -> s.isCsharpLspEnabled();
-            case "typst" -> s.isTypstLspEnabled();
-            case "astro" -> s.isAstroLspEnabled();
-            case "maven-pom" -> s.isMavenPomLspEnabled();
-            default -> s.isJavaLspEnabled();
-        };
+        return LspServerCommands.globalEnabled(host.settings(), serverId);
     }
 
     /** This window's project scope: its .editora/settings.json, its trust, and the effective values. */

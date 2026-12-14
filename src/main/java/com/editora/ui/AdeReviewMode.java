@@ -386,6 +386,14 @@ final class AdeReviewMode implements AdePane {
         diff.review(turn);
     }
 
+    /**
+     * Shows commit {@code hash} of the repository at {@code folder} (short {@code shortHash}, subject {@code subject}),
+     * read-only: the PR pane's Enter on a commit (T10 of docs/ade-ide-tools.md).
+     */
+    void reviewCommit(Path folder, String hash, String shortHash, String subject) {
+        diff.reviewCommit(folder, hash, shortHash, subject);
+    }
+
     // --- what the columns show --------------------------------------------------------------------------------------
 
     /** The diff listed again: the files column, its count and the actions follow. */

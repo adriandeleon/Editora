@@ -1142,6 +1142,19 @@ public final class EditoraAgent {
             }
 
             @Override
+            public void allowOutward(String title, String command) throws Tool.Failure {
+                if (s.mode == Mode.PLAN) {
+                    throw new Tool.Failure("Plan mode: acting on the editor is off. Say what you would do instead;"
+                            + " the user can switch to Edit mode.");
+                }
+                // Never covered by "Allow for this chat": the card offers only this once (H5, D4).
+                if (!askPermission(s, turn, title, "execute", null, command, null)) {
+                    throw new Tool.Failure("The user did not allow this outward action: " + title
+                            + ". Do not try it another way; ask what they want instead.");
+                }
+            }
+
+            @Override
             public void allowAction(String title, String key, String kind, @Nullable String command)
                     throws Tool.Failure {
                 if (s.mode == Mode.PLAN) {
@@ -1178,7 +1191,8 @@ public final class EditoraAgent {
 
     /**
      * Asks the user (an ACP permission request) whether {@code title} may go ahead; {@code always} runs when they
-     * allow it for the chat. {@code command}, a shell command, is named in the request. True when allowed.
+     * allow it for the chat (null: "Allow for this chat" is not offered). {@code command}, a shell command, is named in
+     * the request. True when allowed.
      */
     private boolean askPermission(
             Session s,
@@ -1187,7 +1201,7 @@ public final class EditoraAgent {
             String kind,
             Tool.@Nullable Change change,
             @Nullable String command,
-            Runnable always)
+            @Nullable Runnable always)
             throws Tool.Failure {
         ObjectNode params = m.createObjectNode().put("sessionId", s.id);
         ObjectNode call = params.putObject("toolCall")
@@ -1206,10 +1220,12 @@ public final class EditoraAgent {
                 .put("optionId", "allow_once")
                 .put("name", tr("agent.option.allow"))
                 .put("kind", "allow_once");
-        options.addObject()
-                .put("optionId", "allow_always")
-                .put("name", tr("agent.option.allowChat"))
-                .put("kind", "allow_always");
+        if (always != null) {
+            options.addObject()
+                    .put("optionId", "allow_always")
+                    .put("name", tr("agent.option.allowChat"))
+                    .put("kind", "allow_always");
+        }
         options.addObject()
                 .put("optionId", "reject_once")
                 .put("name", tr("agent.option.reject"))
@@ -1239,7 +1255,7 @@ public final class EditoraAgent {
         String chosen = "selected".equals(outcome.path("outcome").asText())
                 ? outcome.path("optionId").asText()
                 : "";
-        if (chosen.equals("allow_always")) {
+        if (chosen.equals("allow_always") && always != null) {
             always.run();
         }
         return chosen.startsWith("allow");
