@@ -840,10 +840,11 @@ skipped tests (`@Disabled`, `@Ignore`, `it.skip(`, `pytest.skip(`, `t.Skip(`
 and the like). It reads the branch's changes from Git, committed or not, so
 it says the same after Editora restarts; lines the base branch already had do
 not count. Click it for the list: a row opens the Diff pane's **Branch** view
-at that change, and **Ask the Agent to Finish or Remove These** puts a prompt with the list in the message box for you to
-read and send. It is only a warning: you can still commit, and the
-**Commit…** question says the same count. The step hides
-when there is nothing left behind. An agent can check the same list itself
+at that change, and **Ask the Agent to Finish or Remove These** puts a prompt
+with the list in the message box for you to read and send. The prompt asks
+the agent to keep a NOTE comment that only explains something. It is only a
+warning: you can still commit, and the **Commit…** question says the same
+count. The step hides when there is nothing left behind. An agent can check the same list itself
 with the `todo_scan` tool's `added_by_session` option.
 
 #### More folders

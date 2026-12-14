@@ -119,8 +119,10 @@ What counts (`AdeLeftBehind`, pure):
 At most 200 rows, within what the reading holds (`GitChanges.MAX_FILES` files, `MAX_LINES` lines each). The chip's menu
 lists up to 20 rows ("TODO · src/App.java:12 · // TODO handle null", the rest counted); a row opens the Diff pane in
 its Branch scope with the hunk that holds the line selected (`AdeDiffPane.reviewLine`; the file's row when no hunk
-holds it, say after a Keep folded it). **Ask the Agent to
-Finish or Remove These** drafts the list into the composer (`AdeSessions.draftFromPane`), never sending it.
+holds it, say after a Keep folded it). **Ask the Agent to Finish or Remove These** drafts the list into the composer
+(`AdeSessions.draftFromPane`), never sending it. The prompt (`ade.leftBehind.prompt`) asks the agent to finish or remove
+each one, but to keep a NOTE comment that only explains something, and never to skip or disable a test to make it
+pass.
 
 The **Commit** question says the same count in a line of its own ("Left behind: 3. …"), read again from Git as it
 opens, off the FX thread with the commit's plan; Commit stays enabled (see [ade-worktrees.md](ade-worktrees.md#commit)).
