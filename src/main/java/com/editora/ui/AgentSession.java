@@ -823,6 +823,9 @@ final class AgentSession implements AcpClient.Host {
                 }));
     }
 
+    /** The id of the task list shown, when a {@code plan_update} sent it: a {@code plan_removed} of it empties it. */
+    private @Nullable String taskPlanId;
+
     /** Most characters of the agent's last reply a waiting plan keeps as its text. */
     static final int PLAN_TEXT_MAX = 20_000;
 
@@ -1610,7 +1613,26 @@ final class AgentSession implements AcpClient.Host {
                 }
             }
             case MESSAGE_MARK -> transcript.add(new TranscriptEvent.MessageMark(update.text()));
-            case PLAN -> transcript.add(new TranscriptEvent.Plan(update.planEntries()));
+            case PLAN -> {
+                taskPlanId = update.planId(); // null: a plain plan update, which no plan_removed takes back
+                transcript.add(new TranscriptEvent.Plan(update.planEntries()));
+            }
+            case PLAN_TEXT -> {
+                String planId = update.planId();
+                if (planId != null) {
+                    transcript.add(new TranscriptEvent.PlanText(planId, update.text()));
+                }
+            }
+            case PLAN_REMOVED -> {
+                String planId = update.planId();
+                if (planId != null && planId.equals(taskPlanId)) {
+                    taskPlanId = null;
+                    transcript.add(new TranscriptEvent.Plan(List.of())); // the task list it took back goes
+                }
+                if (planId != null) {
+                    transcript.add(new TranscriptEvent.PlanRemoved(planId));
+                }
+            }
             case MODE_CHANGED -> {
                 currentModeId = update.text();
                 transcript.add(new TranscriptEvent.ModeLabel(modeDisplayName(modes, update.text())));
@@ -1649,11 +1671,19 @@ final class AgentSession implements AcpClient.Host {
 
     /**
      * Whether {@code update}, arriving while a chat is resumed, is part of a replay of that chat: a prompt, a reply, a
-     * thought, a tool call, a subagent or a plan. Selector and command updates come with a plain resume too.
+     * thought, a tool call, a subagent or a plan (or its removal). Selector and command updates come with a plain resume too.
      */
     private static boolean replays(AcpJson.Update update) {
         return switch (update.kind()) {
-            case AGENT_MESSAGE, AGENT_THOUGHT, TOOL_CALL, TOOL_CALL_UPDATE, PLAN, SUBAGENT, MESSAGE_MARK -> true;
+            case AGENT_MESSAGE,
+                    AGENT_THOUGHT,
+                    TOOL_CALL,
+                    TOOL_CALL_UPDATE,
+                    PLAN,
+                    PLAN_TEXT,
+                    PLAN_REMOVED,
+                    SUBAGENT,
+                    MESSAGE_MARK -> true;
             case USER_MESSAGE -> !update.text().isBlank();
             case MODE_CHANGED, OTHER -> false;
         };
