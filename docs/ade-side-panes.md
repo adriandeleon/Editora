@@ -759,10 +759,27 @@ It shows under Running with the source *started from the ADE* (`Source.ADE`, an 
 configuration): **Log** opens the log file in the IDE, and **Stop** ends it and its descendants without asking (the user
 started it here), forcibly after the registry's grace period.
 
-A configuration the ADE does not start says why on its row, and its button is **Open in IDE** (the IDE window's Run on
-the folder): Java and Spring Boot (the language server resolves the class path and main class), the JVM script
-languages and compiled languages (C, C++, Go, Rust, Dart: they build first), one on a deployment, one run in a
-terminal, one with a before-launch step, and one that names nothing to run.
+A configuration of a kind the ADE does not start itself (`AdeConfigRuns.ideOnly`: Java and Spring Boot, which the
+language server resolves; the JVM script and compiled languages, which build first; one on a deployment, run in a
+terminal, or with a before-launch step) still has **Start**: it starts in the Run console of the IDE window on the
+folder (`AdePaneServices.startInIde`, `RunCoordinator.runConfig`, as that window's own Run does, with the configuration
+rebased into a worktree), without bringing the window to the front. With no IDE window on the folder, one opens there
+first (`WindowManager.inIdeOn`). The row says which ("starts in the IDE window on this folder" or "starts in an IDE
+window, which opens"), with why; its menu adds **Show in IDE**. A Start while that console already runs something is
+refused with why (`ade.configs.ideBusy`): the IDE's Run would refuse it too. The program shows under Running *from the
+IDE* once it runs (`ideRuns`). Run App and the keyboard's Start with none chosen take an IDE kind only when an IDE
+window is already on the folder, never opening one. A configuration that names nothing to run offers only **Show in
+IDE**.
+
+**The agent is told** (`AdeRunNotes`). Each Start that went through is an entry of its folder: its name, kind, where it
+runs (with no IDE window and its log file; the IDE window's Run console; a Terminal tab) and its state, read when a
+prompt is sent: *starting* (the before-launch step or build runs, or, 3 s after the start, the save before it), *running*
+with its pid (a Terminal tab's has none), or *stopped*, with its exit code when known. A chat's next prompt in that
+folder, typed or a side session's notes, carries a line for each entry whose state changed since that chat was last
+told, under a heading, in front of the prompt as a rewind's note is, and shown under it. So the agent knows the app
+runs (and not to start a second copy or stop it unasked), where its output is, and when it stopped. Each chat is told
+on its own; at most 32 entries are kept per window, the oldest ended ones dropped first. The Run pane's note after a
+Start says the agent hears it with the next prompt.
 
 #### Last test run
 

@@ -332,7 +332,11 @@ final class AdePanes implements AdeWindow.Panes {
         MenuItem toggle = MenuChords.tag(new MenuItem(), AdeWindow.paneCommand(pane));
         toggle.setOnAction(e -> press(pane, press));
         ContextMenu menu = new ContextMenu(toggle);
-        menu.setOnShowing(e -> toggle.setText(tr(pane.equals(shown) ? "toolwindow.hide" : "ade.pane.menu.show")));
+        menu.setOnShowing(e -> {
+            boolean hide = pane.equals(shown);
+            toggle.setText(tr(hide ? "toolwindow.hide" : "ade.pane.menu.show"));
+            toggle.setGraphic(hide ? Icons.closeSmall() : icon(pane)); // Hide as the pane header's own button draws it
+        });
         return menu;
     }
 
@@ -949,7 +953,8 @@ final class AdePanes implements AdeWindow.Panes {
         };
     }
 
-    private static Node icon(String pane) {
+    /** Pane {@code pane}'s glyph: its stripe button, its menu bar row (MenuBarIcons), Show in its stripe menu. */
+    static Node icon(String pane) {
         return switch (pane) {
             case "diff" -> Icons.diff();
             case "plan" -> Icons.outline();

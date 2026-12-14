@@ -207,6 +207,88 @@ class AdeSessionListFxTest {
         return records.stream().map(SessionRecord::title).toList();
     }
 
+    /**
+     * Every row of the sidebar's right-click menus has an icon, as the IDE's menus do: a chat's, an archived chat's
+     * and a heading's. A row that flips (Pin and Unpin, Mark as Read and Unread, Archive and Unarchive, Collapse and
+     * Expand) draws the icon of what it does now. The Auto-fix check item has its tick instead.
+     */
+    @Test
+    void everyRowOfTheSidebarsMenusHasAnIconThatFollowsWhatItDoes() throws Exception {
+        SessionRecord plain = chat("/src/alpha", "plain", 1).withPullRequest(1, "github");
+        SessionRecord flipped =
+                chat("/src/alpha", "flipped", 2).withPinned(true).withUnread(true);
+        SessionRecord archived = chat("/src/alpha", "archived", 3).withArchived(true);
+        FxTestSupport.runOnFx(() -> {
+            AdeSessionList list = new AdeSessionList(new Heard(), null);
+            list.setRecords(List.of(plain, flipped, archived));
+            Stage stage = styledStage(list, 320);
+            try {
+                list.applyCss();
+                list.layout();
+                assertTrue(list.select(plain.id()));
+                List<javafx.scene.control.MenuItem> rows = list.menuRowsForTest();
+                assertEveryRowHasAnIcon(rows);
+                assertEquals(glyph(Icons.pin()), glyphOf(rows, "ade.session.pin"));
+                assertEquals(glyph(Icons.markUnread()), glyphOf(rows, "ade.session.markUnread"));
+                assertEquals(glyph(Icons.archive()), glyphOf(rows, "ade.session.archive"));
+                assertEquals(glyph(Icons.markDone()), glyphOf(rows, "ade.session.markDone"));
+                assertTrue(rows.stream().anyMatch(i -> i instanceof javafx.scene.control.CheckMenuItem));
+
+                assertTrue(list.select(flipped.id()));
+                rows = list.menuRowsForTest();
+                assertEveryRowHasAnIcon(rows);
+                assertEquals(glyph(Icons.unpin()), glyphOf(rows, "ade.session.unpin"));
+                assertEquals(glyph(Icons.markRead()), glyphOf(rows, "ade.session.markRead"));
+
+                AdeSessionList.Group heading = list.rows().stream()
+                        .filter(r -> r instanceof AdeSessionList.Group g && g.kind().folds && !g.nested())
+                        .map(r -> (AdeSessionList.Group) r)
+                        .findFirst()
+                        .orElseThrow();
+                list.selectForTest(heading);
+                rows = List.copyOf(list.menu().getItems());
+                assertFalse(rows.isEmpty());
+                assertEveryRowHasAnIcon(rows);
+                assertEquals(glyph(Icons.collapse()), glyphOf(rows, "ade.sessions.menu.collapse"));
+
+                list.setArchivedView(true);
+                assertTrue(list.select(archived.id()));
+                rows = list.menuRowsForTest();
+                assertEveryRowHasAnIcon(rows);
+                assertEquals(glyph(Icons.unarchive()), glyphOf(rows, "ade.session.unarchive"));
+                assertEquals(glyph(Icons.trash()), glyphOf(rows, "ade.session.delete"));
+            } finally {
+                stage.hide();
+            }
+        });
+    }
+
+    private static void assertEveryRowHasAnIcon(List<javafx.scene.control.MenuItem> rows) {
+        for (javafx.scene.control.MenuItem row : rows) {
+            if (row instanceof javafx.scene.control.SeparatorMenuItem
+                    || row instanceof javafx.scene.control.CheckMenuItem) {
+                continue;
+            }
+            assertNotNull(row.getGraphic(), row.getText() + " has an icon");
+        }
+    }
+
+    private static String glyphOf(List<javafx.scene.control.MenuItem> rows, String key) {
+        return glyph(rows.stream()
+                .filter(i -> tr(key).equals(i.getText()))
+                .findFirst()
+                .orElseThrow(() -> new AssertionError("no row " + key))
+                .getGraphic());
+    }
+
+    /** The path an {@link Icons} glyph draws, to tell two icons apart. */
+    static String glyph(javafx.scene.@Nullable Node icon) {
+        assertNotNull(icon, "an icon");
+        javafx.scene.Node path =
+                icon instanceof javafx.scene.Group g ? g.getChildren().getFirst() : icon;
+        return ((javafx.scene.shape.SVGPath) path).getContent();
+    }
+
     /** Actions that only record what the list selected: {@code null} for "nothing". */
     private static class Heard implements AdeSessionList.Actions {
         final List<@Nullable String> selected = new ArrayList<>();
