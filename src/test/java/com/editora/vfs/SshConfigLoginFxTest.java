@@ -69,7 +69,7 @@ class SshConfigLoginFxTest {
 
     /** A server that accepts only {@code accepted}, recording each key a client offers, in order. */
     private SshServer keyServer(String name, KeyPair accepted, List<String> offered) throws Exception {
-        SshServer s = SshServer.setUpDefaultServer();
+        SshServer s = EmbeddedSshServers.create();
         s.setHost("127.0.0.1");
         s.setPort(0);
         s.setKeyPairProvider(new SimpleGeneratorHostKeyProvider(dir.resolve(name + "-host.ser")));

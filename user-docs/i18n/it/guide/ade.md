@@ -1,16 +1,16 @@
 ---
 title: ADE (sessioni degli agenti)
 description: "Una seconda finestra di Editora costruita intorno alle sessioni degli agenti: un elenco di sessioni di tutti i progetti, ognuna in un proprio worktree Git, con il suo piano, il diff, il terminale, i file, i test e i problemi accanto alla trascrizione."
-source: fc87fde5ab5e
+source: 338398fe1070
 ---
 
 L'**ADE** (ambiente di sviluppo agentico, agentic development environment) è un secondo tipo di
-finestra di Editora, pensato per eseguire agenti di programmazione. Mentre la finestra IDE è
-costruita intorno ai tuoi file, l'ADE è costruito intorno alle **sessioni**. Sessione è il nome che
-l'ADE dà a una chat con un agente, come la chiama il pannello Agente IA dell'IDE. L'ADE le elenca
-per tutti i tuoi progetti, mostra al centro la trascrizione della sessione aperta e, accanto, un
-pannello laterale con ciò che quella sessione sta facendo: il suo piano, le sue modifiche, un
-terminale nella sua cartella, i suoi test e i suoi problemi.
+finestra di Editora, pensato per eseguire agenti di programmazione. Mentre la finestra IDE è costruita
+intorno ai tuoi file, l'ADE è costruito intorno alle **sessioni**. Una sessione è il nome che l'ADE dà
+a una chat con un agente, come la chiama il pannello Agente IA dell'IDE. L'ADE le elenca per tutti i
+tuoi progetti, mostra al centro la trascrizione della sessione aperta, e accanto un pannello laterale
+con ciò che quella sessione sta facendo: il suo piano, le sue modifiche, un terminale nella sua
+cartella, i suoi test e i suoi problemi.
 
 Esegue gli stessi agenti del pannello [Agente IA](/docs/ai#ai-agent), nello stesso Editora, sulle
 stesse sessioni. È in **alfa**: l'intestazione lo dice, e le parti elencate in
@@ -38,18 +38,18 @@ L'ADE esegue l'agente che hai configurato per il pannello Agente IA:
    **Abilita IA** e **Abilita agente IA** in **Impostazioni → IA** (vedi
    [Attivazione](/docs/ai#turning-it-on)). L'agente è un programma sul tuo computer: invia i tuoi
    prompt, e i file che legge, al suo provider (Anthropic, per Claude Code). **Inizia** resta
-   disattivato finché l'IA non è attiva. La scheda della finestra vuota offre anche **Lascia anche
-   che gli agenti usino gli strumenti di Editora (il server MCP)**, non spuntata. Spuntala e
-   **Attiva IA** pone la stessa domanda di sicurezza dell'interruttore MCP dell'IDE, poi accende il
-   server insieme all'IA; **Annulla** in quella domanda lascia l'IA accesa e gli strumenti spenti.
+   disattivato finché l'IA non è attiva. La scheda della finestra vuota offre anche
+   **Lascia anche che gli agenti usino gli strumenti di Editora (il server MCP)**, non spuntata.
+   Spuntala e **Attiva IA** pone la stessa domanda di sicurezza dell'interruttore MCP dell'IDE, poi
+   accende il server insieme all'IA; **Annulla** lì lascia l'IA attiva e gli strumenti spenti.
 2. Installa un agente ACP e controlla il suo comando in **Impostazioni → Agente IA**. La finestra
    vuota dell'ADE elenca gli agenti che ha trovato su questo computer. Quando non ne trova nessuno,
-   spiega come installare Claude Code, con un link alla pagina di questa guida sulla configurazione
-   di un agente.
+   dice come installare Claude Code, con un link alla pagina di questa guida sulla configurazione di
+   un agente.
 
 Il pulsante principale della finestra vuota è il primo passo ancora da fare: **Attiva IA** finché
-l'IA è spenta, nessuno finché non si trova un agente, e **Nuova sessione** dopo. In una finestra
-bassa la sua colonna scorre.
+l'IA è spenta, nessuno finché non viene trovato un agente, e **Nuova sessione** dopo. In una
+finestra bassa la sua colonna scorre.
 
 Se in seguito l'IA viene spenta, aprire una sessione o inviarle qualcosa dice *L’IA è disattivata,
 quindi nessun agente può essere eseguito*, con **Attiva IA** accanto.
@@ -93,10 +93,10 @@ quella cartella, viene usato quello, e resta.
 - **Un solo elenco di sessioni.** La barra laterale dell'ADE e l'elenco [Chat](/docs/ai#chats) del
   pannello dell'IDE sono lo stesso elenco. Una sessione aggiunta, rinominata, archiviata o eliminata
   in uno compare subito nell'altro.
-- **Un agente per sessione.** Una sessione eseguita da una finestra IDE si vede in diretta
-  nell'ADE: entrambi mostrano la stessa trascrizione, e un prompt scritto in uno dei due va allo
-  stesso agente. Riaprire, nell'IDE, una sessione che l'ADE sta eseguendo porta in primo piano l'ADE
-  su quella sessione invece di avviare un secondo agente.
+- **Un agente per sessione.** Una sessione eseguita da una finestra IDE si vede in diretta nell'ADE:
+  entrambi mostrano la stessa trascrizione, e un prompt scritto in uno dei due va allo stesso
+  agente. Riaprire, nell'IDE, una sessione che l'ADE sta eseguendo porta in primo piano l'ADE su
+  quella sessione invece di avviare un secondo agente.
 - **I file si aprono nell'IDE.** Un link a un file nella trascrizione, e **Mostra nell’IDE** nei
   pannelli laterali, aprono il file nella finestra IDE della sua cartella, aprendone una se serve.
 - **Le modifiche raggiungono i tuoi buffer.** Quando l'agente cambia un file che hai aperto in una
@@ -107,8 +107,8 @@ quella cartella, viene usato quello, e resta.
   **File → Esci** chiede «Uscire da Editora?» e dice quanti agenti stanno lavorando e quali terminali
   eseguono un programma, perché si fermano con Editora, poi chiede dei file non salvati nelle
   finestre IDE come al solito; con solo l'ADE aperto chiede soltanto quando qualcosa è in
-  esecuzione. Chiudere l'ADE mentre delle sessioni lavorano chiede prima (**Chiudi e ferma**), e
-  così archiviare una sessione al lavoro (**Archivia e ferma**); le sessioni restano nell'elenco.
+  esecuzione. Chiudere l'ADE mentre delle sessioni lavorano chiede prima (**Chiudi e ferma**), e così
+  archiviare una sessione al lavoro (**Archivia e ferma**); le sessioni restano nell'elenco.
 
 L'ADE ricorda dimensione, posizione e larghezza delle colonne e, per ogni sessione, il pannello
 laterale che hai lasciato aperto e la sua larghezza. Il pannello laterale parte chiuso, così la
@@ -117,68 +117,68 @@ chiedi (vedi [Pannelli laterali](#side-panes)).
 
 ### Il primo avvio
 
-Finché l'ADE non ha nessuna sessione, la sua colonna centrale elenca i tuoi **progetti recenti**:
+Finché l'ADE non ha nessuna sessione, la sua colonna centrale elenca i tuoi **Progetti recenti**:
 fino a otto progetti dell'IDE, prima quello usato più di recente, ognuno con la sua cartella e il
 ramo che ha estratto, sotto il riquadro della schermata iniziale (vedi [Avviarne una](#starting-one)).
-Scegline uno per selezionarlo lì, con i tasti nel riquadro, o **Altra cartella…** per qualsiasi
-altra cartella. Tab raggiunge ogni riga e, mentre i tasti sono nell'elenco, da `1` a `9` premono le
-righe numerate. Un lettore di schermo legge ogni riga come il suo progetto, la sua cartella e il suo
-ramo. L'elenco sparisce quando hai una sessione; la schermata iniziale c'è sempre.
+Scegline uno per sceglierlo lì, con i tasti nel riquadro, o **Altra cartella…** per qualsiasi altra
+cartella. Tab raggiunge ogni riga, e mentre i tasti sono nell'elenco, da `1` a `9` premono le righe
+numerate. Un lettore di schermo legge ogni riga come il suo progetto, la sua cartella e il suo ramo.
+L'elenco sparisce quando hai una sessione; la schermata iniziale c'è sempre.
 
 ## La finestra
 
 ![La finestra dell'ADE: la barra laterale Sessioni elenca cinque sessioni sotto Editora e web, una al lavoro, una che ti aspetta e tre finite; la trascrizione mostra un turno in corso, con le righe degli strumenti, la risposta dell'agente e l'elenco delle attività fissato sopra il campo del messaggio; il pannello Piano a destra mostra le stesse quattro attività, due completate](/screenshots/docs/ade-window.png "Cinque sessioni in due progetti. Quella aperta lavora nel suo worktree, con il suo piano accanto.")
 
-- **La barra laterale delle sessioni** a sinistra elenca i tuoi progetti dell'IDE, ognuno con le
-  sue sessioni.
+- **La barra laterale delle sessioni** a sinistra elenca i tuoi progetti dell'IDE, ognuno con le sue
+  sessioni.
   **Finestra → Mostra o nascondi l’elenco delle sessioni** (`Ctrl+Shift+.`) la nasconde o la mostra.
 - **La trascrizione** al centro mostra la sessione aperta, con
   l'[intestazione della sessione](#the-session-header) sopra e il campo del messaggio sotto.
   Con la [vista divisa](#two-sessions-side-by-side) aperta, mostra due sessioni affiancate, ognuna
   con la propria intestazione.
 - **Il pannello laterale** a destra mostra un pannello alla volta, scelto dalla striscia di pulsanti
-  sul bordo destro della finestra. Resta chiuso finché non lo apri; i badge della striscia dicono
-  cosa ha nel frattempo ciascun pannello.
-- **L'intestazione** contiene i menu (File, Sessione, Vista, Finestra, Aiuto), il titolo,
-  l'etichetta **Alfa** e **Mostra finestra IDE**. Su Mac i menu sono nella barra dei menu di sistema.
-  Il titolo nomina la sessione che hai aperto e il suo progetto (*hello — calc*, o
-  *hello — Nessun progetto*). Mentre delle sessioni ti aspettano, un'etichetta ambra
-  **⚠ 2 in attesa** sta accanto a **Mostra finestra IDE** e il titolo della finestra inizia con
-  *(2 in attesa)*, così lo mostra anche la barra delle applicazioni; fai clic sull'etichetta per
-  andare alla prossima (**Sessione: Vai alla prossima che ti aspetta**). Il conteggio compare anche
-  sull'icona di Editora nel Dock di macOS e nei dock di Linux che disegnano i conteggi (quello di
-  Ubuntu, Dash to Dock, KDE); su Windows il pulsante della barra delle applicazioni lampeggia quando
-  una sessione inizia ad aspettarti mentre la finestra è dietro le altre.
+  sul bordo destro della finestra. È chiuso finché non lo apri; i badge della striscia dicono nel
+  frattempo che cosa ha ogni pannello.
+- **L'intestazione** contiene i menu (File, Sessione, Vista, Finestra, Aiuto), il titolo, l'etichetta
+  **Alfa** e **Mostra finestra IDE**. Su Mac i menu sono nella barra dei menu di sistema. Il titolo
+  nomina la sessione che hai aperto e il suo progetto (*hello — calc*, o *hello — Nessun progetto*).
+  Mentre delle sessioni ti aspettano, un'etichetta ambra **⚠ 2 in attesa** sta accanto a
+  **Mostra finestra IDE** e il titolo della finestra inizia con *(2 in attesa)*, così lo mostra anche
+  la barra delle applicazioni; fai clic sull'etichetta per andare alla prossima
+  (**Sessione: Vai alla prossima che ti aspetta**). Il conteggio compare anche sull'icona di Editora
+  nel Dock di macOS e nelle dock di Linux che mostrano conteggi (quella di Ubuntu, Dash to Dock, KDE);
+  su Windows il pulsante nella barra delle applicazioni lampeggia quando una sessione inizia ad
+  aspettarti mentre la finestra è dietro altre.
 - **La barra di stato** mostra i messaggi sulla sinistra, in ambra quando una sessione ti aspetta e
   in rosso per un errore. **Vista → Registro messaggi** li conserva tutti.
 
 **Vista → Palette dei comandi** (`Ctrl+Shift+P`, `⇧⌘P` su Mac, `M-x` in Emacs) elenca i comandi
 dell'ADE, chiamati come li chiamano i menu e con i tasti che li eseguono qui; **Vai a…** (`Ctrl+K`,
 vedi [Cercare nelle sessioni](#finding-in-sessions)) elenca con essi le tue sessioni e i tuoi
-progetti. **Aiuto** contiene la **Guida dell’ADE** (questa pagina), **Scorciatoie da tastiera** e
-**Segnala un problema…**, che funzionano senza nessuna finestra IDE aperta. `Alt+PgDn` e `Alt+PgUp`
+progetti. **Aiuto** contiene **Guida dell’ADE** (questa pagina), **Scorciatoie da tastiera** e
+**Segnala un problema…**, che funzionano senza alcuna finestra IDE aperta. `Alt+PgDn` e `Alt+PgUp`
 (`C-x o` e `C-x O` in Emacs) spostano il focus tra la barra laterale, la trascrizione e il pannello
 laterale.
 
 ### Densità, larghezza di lettura e zoom
 
-**Impostazioni → IA → ADE** ha due scelte per come si legge la finestra:
+**Impostazioni → Agente IA → Sessioni dell’ADE** ha due scelte per come si legge la finestra:
 
-- **Densità**: **Comoda** (il predefinito) o **Compatta**, che stringe le righe della barra
-  laterale, la trascrizione, le intestazioni, il campo del messaggio e la striscia del pannello
-  laterale, così su uno schermo piccolo ci sta di più. Anche **Vista → Attiva/disattiva densità
-  compatta** la cambia, e ogni finestra ADE la segue.
-- **Larghezza di lettura**: quanto si allargano le risposte dell'agente. **Stretta (600 px)**,
-  **Normale (720 px)** (il predefinito), **Ampia (960 px)** o **Larghezza piena** (tutta la larghezza
-  della trascrizione). Il tuo prompt, la riga che riassume il lavoro dell'agente e i blocchi di
-  codice restano nella stessa colonna.
+- **Densità**: **Comoda** (il predefinito) o **Compatta**, che stringe le righe della barra laterale,
+  la trascrizione, le intestazioni, il campo del messaggio e la striscia del pannello laterale, così
+  ci sta di più su uno schermo piccolo. Anche **Vista → Attiva/disattiva densità compatta** la cambia,
+  e ogni finestra ADE la segue.
+- **Larghezza di lettura**: quanto si estendono in larghezza le risposte dell'agente. **Stretta**
+  (600 px), **Normale** (720 px, il predefinito), **Ampia** (960 px) o **Larghezza piena** (tutta la
+  larghezza della trascrizione). Il tuo prompt, la riga che riassume il lavoro dell'agente e i blocchi
+  di codice restano nella stessa colonna.
 
-`Ctrl+=`, `Ctrl+-` e `Ctrl+0` (i tasti di zoom del testo della tua mappatura) ingrandiscono la
-finestra, la riducono e la riportano al 100 %, come fanno **Vista → Ingrandisci interfaccia**,
-**Riduci interfaccia** e **Reimposta zoom interfaccia**. Lo zoom è l'unico zoom dell'interfaccia di
-Editora, quindi i menu e i pannelli della finestra IDE crescono con esso; nella finestra IDE quei
-tasti continuano a ingrandire il testo dell'editor. La larghezza di lettura cresce con lo zoom:
-Normale al 125 % è larga 900 px.
+`Ctrl+=`, `Ctrl+-` e `Ctrl+0` (i tasti di zoom del testo della tua mappatura) ingrandiscono, riducono
+e riportano al 100 % la finestra, come fanno **Vista → Ingrandisci interfaccia**, **Riduci
+interfaccia** e **Reimposta zoom interfaccia**. Lo zoom è l'unico zoom dell'interfaccia di Editora,
+quindi i menu e i pannelli della finestra IDE crescono con esso; nella finestra IDE quei tasti
+continuano a ingrandire il testo dell'editor. La larghezza di lettura cresce con lo zoom: Normale al
+125 % è larga 900 px.
 
 ## Sessioni
 
@@ -187,16 +187,16 @@ cui lavora.
 
 ### Avviarne una
 
-Senza nessuna sessione aperta, la colonna centrale chiede **Che cosa deve fare l’agente?**
-Scrivi il compito nel suo riquadro e premi **Enter** (**Shift+Enter** aggiunge una riga).
-Incolla uno screenshot o trascina file sul riquadro per inviarli con il primo messaggio, come nel
-riquadro di una sessione; per iniziare basta anche solo un'immagine. **Altre opzioni…** li porta
-nella finestra di dialogo Nuova sessione, sotto **Primo messaggio**, dove × ne toglie uno.
-I chip sotto il riquadro dicono dove e con cosa viene eseguita; fai clic su uno per cambiarlo:
+Senza sessione aperta, la colonna centrale chiede **Che cosa deve fare l’agente?** Scrivi il compito
+nel suo riquadro e premi **Enter** (**Shift+Enter** aggiunge una riga). Incolla uno screenshot o
+trascina file sul riquadro per inviarli con il primo messaggio, come nel riquadro di una sessione;
+per iniziare basta anche solo un'immagine. **Altre opzioni…** li porta nella finestra di dialogo
+Nuova sessione, sotto **Primo messaggio**, dove × ne toglie uno. I chip sotto il riquadro
+dicono dove e con cosa viene eseguita; fai clic su uno per cambiarlo:
 
 - **Il progetto**: i tuoi progetti dell'IDE, le altre cartelle usate dalle tue sessioni, poi
-  **Altra cartella…**. Parte sul progetto della riga su cui sei nella barra laterale, altrimenti su
-  quello attivo nell'IDE o su quello che hai usato per ultimo.
+  **Altra cartella…**. Parte dal progetto della riga su cui sei nella barra laterale, altrimenti da
+  quello attivo nell'IDE o da quello usato per ultimo.
 - **da main**: il ramo da cui parte un nuovo worktree. Compare mentre il worktree è attivo.
 - **Nuovo worktree** / **Nella cartella**: se la sessione riceve un worktree Git tutto suo (vedi
   [Worktree](#worktrees)). Compare solo per una cartella in un repository Git, e parte come l'hai
@@ -208,14 +208,14 @@ I chip sotto il riquadro dicono dove e con cosa viene eseguita; fai clic su uno 
 La sessione parte come la farebbe partire la finestra di dialogo qui sotto, e i tasti vanno al suo
 riquadro. **Parti da una issue…** elenca le issue aperte del tuo repository su GitHub o GitLab;
 scegline una e il suo titolo e il suo link vanno nel riquadro, e il ramo della sessione prende il
-nome da essa. Sotto il riquadro ci sono le sessioni che **Ha bisogno di te** e le tue
-**Sessioni recenti**; fai clic su una per aprirla.
+suo nome. Sotto il riquadro ci sono le sessioni sotto **Ha bisogno di te** e le tue **Sessioni
+recenti**; fai clic su una per aprirla.
 
-Premi **Nuova sessione** nella barra laterale, o `Ctrl+Shift+N` (**Agente: Nuova
-sessione**; `Ctrl+Alt+J` nella mappatura tasti IntelliJ IDEA, `⇧⌘U` su Mac), per mostrare
-la schermata iniziale da qualsiasi punto, anche sopra una sessione che hai aperto; **Esc**, o
-il link in cima, ti riporta a quella sessione.
-Funziona anche `Ctrl+Shift+U`, tranne in un campo di testo su Linux, dove il metodo di input lo usa
+Premi **Nuova sessione** nella barra laterale, o `Ctrl+Shift+N` (**Agente: Nuova sessione**;
+`Ctrl+Alt+J` nella mappatura tasti IntelliJ IDEA, `⇧⌘U` su Mac), per mostrare la schermata iniziale
+da qualsiasi punto, anche sopra una sessione che hai aperto; **Esc**, o il link in cima, ti riporta a
+quella sessione.
+`Ctrl+Shift+U` funziona anche, tranne in un campo di testo su Linux, dove il metodo di input lo usa
 per digitare un carattere Unicode.
 
 **Altre opzioni…** sotto il riquadro, o **Nuova sessione con tutte le opzioni…** nella palette dei
@@ -225,8 +225,8 @@ comandi, apre la finestra di dialogo Nuova sessione con ciò che hai scritto. Ch
   poi le altre cartelle usate dalle tue sessioni, poi **Nessuna** per una cartella privata e vuota
   che usa solo questa sessione. **Altra cartella…** ne sceglie un'altra. La finestra di dialogo si
   apre sul progetto della riga su cui sei nella barra laterale, o della sessione che hai aperto.
-  Senza nessuna delle due, si apre sul progetto attivo nell'IDE, altrimenti su quello che hai usato
-  per ultimo.
+  Senza nessuna delle due, si apre sul progetto attivo nell'IDE, altrimenti su quello usato per
+  ultimo.
 - **Worktree proprio**: se la sessione riceve un worktree Git tutto suo (vedi
   [Worktree](#worktrees)). Compare solo per una cartella in un repository Git.
 - **Agente**: uno degli agenti configurati in **Impostazioni → Agente IA**.
@@ -253,18 +253,16 @@ sessione senza titolo lo prende dal suo primo prompt.
 La barra laterale mostra i tuoi progetti dell'IDE, lo stesso elenco del selettore di progetti
 dell'IDE, ognuno con le sue sessioni. Dall'alto:
 
-- **Ti aspetta**: ogni sessione che attende una tua risposta, su una cartella che non hai ancora
-  reso attendibile, o non riuscita e non ancora guardata, di qualsiasi progetto, ognuna con il nome
-  del suo progetto. È sempre aperta, così un progetto compresso non nasconde mai una sessione che ha
-  bisogno di te. Una volta aperta una sessione non riuscita, torna sotto il suo progetto con il suo
-  ⊗. I progetti su un host remoto non sono elencati: l'ADE esegue le sue sessioni su questo
-  computer.
+- **Ti aspetta**: ogni sessione che attende una tua risposta, su una cartella che non hai ancora reso
+  attendibile, o non riuscita e non ancora guardata, di qualsiasi progetto, ognuna con il nome del
+  suo progetto. È sempre aperta, così un progetto compresso non nasconde mai una sessione che ha
+  bisogno di te. Una volta aperta una sessione non riuscita, torna sotto il suo progetto con il suo ⊗.
+  I progetti su un host remoto non sono elencati: l'ADE esegue le sue sessioni su questo computer.
 - **I tuoi progetti in uso**: quelli con sessioni, o con una finestra IDE aperta; quello usato per
   ultimo viene per primo. L'intestazione di un progetto mostra il suo nome, quante sessioni ha, e un
   **+** che avvia una nuova sessione al suo interno.
-- **Tutti i progetti (N)**: gli altri tuoi progetti dell'IDE, compressi finché non lo apri.
-  Finché nessun progetto ha ancora una sessione, come al primo avvio, è aperto, così vedi dove
-  avviarne una.
+- **Tutti i progetti (N)**: gli altri tuoi progetti dell'IDE, compressi finché non lo apri. Finché
+  nessun progetto ha ancora una sessione, come al primo avvio, è aperto, così vedi dove avviarne una.
 - **Altre cartelle**: sessioni in una cartella che non è un progetto dell'IDE. **Aggiungi come
   progetto** sull'intestazione di una cartella la aggiunge ai progetti dell'IDE; Editora non lo fa
   mai da solo. Un progetto che rimuovi nell'IDE conserva le sue sessioni; si spostano qui.
@@ -275,37 +273,37 @@ cosa comprimi. Fai clic destro su un'intestazione per **Nuova sessione qui**,
 **Apri nell’IDE**, **Aggiungi come progetto** e **Comprimi**.
 
 Mentre una sessione lavora, l'anello all'inizio della sua riga e l'etichetta di stato
-nell'intestazione della sessione pulsano piano. Quando una sessione che non stai guardando finisce
-il suo turno, la sua riga si illumina una volta nel colore d'accento (rosso se non è riuscita);
-quando una inizia ad aspettarti, in ambra. Niente si sposta, e l'elenco non scorre fino a essa. Per
-tenere ferma l'ADE, attiva **Riduci il movimento nell’ADE** in **Impostazioni → Agente IA → Sessioni
-dell’ADE**; se è disattivato, l'ADE segue l'impostazione di movimento ridotto del tuo sistema.
+nell'intestazione della sessione pulsano leggermente. Quando una sessione che non stai guardando
+finisce il suo turno, la sua riga si illumina una volta nel colore di accento (rosso se non è
+riuscita); quando una inizia ad aspettarti, in ambra. Niente si muove, e l'elenco non scorre fino a
+lei. Per tenere fermo l'ADE, attiva **Riduci il movimento nell’ADE** in **Impostazioni → Agente IA →
+Sessioni dell’ADE**; se è disattivato, l'ADE segue l'impostazione di movimento ridotto del tuo
+sistema.
 
 **Filtra sessioni** in cima cerca nei titoli delle sessioni, nelle cartelle, nei rami e nei nomi dei
 progetti, e apre ogni intestazione mentre scrivi. Digitare una lettera nell'elenco la manda al
-filtro, e Backspace toglie l'ultima; Backspace non archivia mai. Il selettore
-**Attive / Archiviate** in cima alla barra laterale elenca le tue sessioni archiviate invece di
-quelle attive (**Sessione: Mostra archiviate** lo cambia); **Ti aspetta** resta in cima in entrambi i
-casi. Una sessione che avvii mentre il filtro la nasconde azzera il filtro, così viene elencata e
-selezionata.
+filtro, e Backspace toglie l'ultima; Backspace non archivia mai. Il selettore **Attive /
+Archiviate** in cima alla barra laterale elenca le tue sessioni archiviate invece di quelle attive
+(**Sessione: Mostra archiviate** lo cambia); **Ti aspetta** resta in cima in entrambi i casi. Una
+sessione che avvii mentre il filtro la nasconde svuota il filtro, così viene elencata e selezionata.
 
 **Finestra → Apri ADE** in una finestra IDE apre l'ADE sul progetto di quella finestra, con la sua
 sessione più recente selezionata. L'elenco Chat dell'IDE dice quante sessioni del progetto ha l'ADE
 (**2 nell’ADE**); fai clic per fare lo stesso.
 
 In un gruppo, le sessioni fissate vengono per prime, poi le più recenti. Ogni riga mostra il titolo
-della sessione, una seconda riga con quanto tempo fa è stata usata, **Fissata**, il ramo (uno lungo
-viene tagliato a metà; passa sopra la riga per il nome intero) e l'agente quando non è quello con
-cui partono le nuove sessioni, e, all'estremità destra, la pull request della sessione e il suo
-stato. Un titolo in grassetto significa che è successo qualcosa che non hai visto.
+della sessione, una seconda riga con quanto tempo fa è stata usata, **Fissata**, il ramo (uno lungo è
+tagliato a metà; passa sopra la riga per il nome intero) e l'agente quando non è quello con cui
+partono le nuove sessioni, e, all'estremità destra, la pull request della sessione e il suo stato. Un
+titolo in grassetto significa che è successo qualcosa che non hai visto.
 
-**Sessione: Segna come fatta o non fatta** (anche nel menu di una riga) segna una sessione come
-fatta quando hai finito con essa: la sua riga viene attenuata con un ✓ e si sposta dopo le altre
-sessioni del suo progetto (quelle fissate restano in testa). Non viene archiviata e il suo agente
-non si ferma. Quando la sessione avvia un nuovo turno o ti aspetta di nuovo, il segno se ne va da
-solo. Il pulsante ✓ accanto alla casella del filtro, **Nascondi sessioni fatte**
-(**Sessione: Nascondi o mostra le sessioni fatte**), lascia fuori dall'elenco le sessioni segnate
-come fatte; un filtro digitato le trova comunque. Editora ricorda l'interruttore.
+**Sessione: Segna come fatta o non fatta** (anche nel menu di una riga) segna una sessione come fatta
+quando hai finito con lei: la sua riga viene attenuata con un ✓ e si sposta dopo le altre sessioni
+del suo progetto (quelle fissate restano davanti). Non viene archiviata e il suo agente non si
+ferma. Quando la sessione inizia un nuovo turno o ti aspetta di nuovo, il segno se ne va da solo. Il
+pulsante ✓ accanto al campo del filtro, **Nascondi sessioni fatte** (**Sessione: Nascondi o mostra le
+sessioni fatte**), toglie dall'elenco le sessioni segnate come fatte; un filtro scritto le trova
+comunque. Editora ricorda l'interruttore.
 
 L'icona prima del bordo destro è la pull request della sessione, con forma e colore secondo il suo
 stato. Passaci sopra per leggere *PR #12 · aperta · controlli superati*; fai clic per mostrare il
@@ -370,75 +368,74 @@ una riga con il suo titolo e un pulsante **Apri**. **Apri** (o Enter) la riprend
 il processo dell'agente; lo stesso fa inviarle un prompt dal campo del messaggio sotto di essa, e il
 prompt viene inviato appena l'agente è tornato. La sessione ripresa parte da ciò che mostrava il suo
 log. Un agente che, mentre riprende, rimanda la vecchia conversazione mostra invece quella. I chip
-del modello e della modalità sotto di essa mostrano con cosa partirà la sessione; una scelta fatta lì
-si applica alla ripresa. In una sessione chiusa, un piano che ti è stato chiesto di approvare
-compare come la sua scheda del piano, che dice come hai risposto, e i chip in fondo a un turno
-aprono i file che ha cambiato.
+del modello e della modalità sotto di essa mostrano con cosa partirà la sessione; una scelta fatta
+lì si applica mentre riprende. In una sessione chiusa, un piano che ti è stato chiesto di approvare
+compare come la sua scheda del piano, che dice come hai risposto, e i chip in fondo a un turno aprono
+i file che ha cambiato.
 
-Ogni sessione avviata nell'ADE scrive ciò che mostra la sua trascrizione in un log nella tua
-cartella di Editora, `sessions/<id>.jsonl`, leggibile solo da te. Chiavi API, variabili d'ambiente
-con nomi da segreto e formati noti di token vengono nascosti prima che venga scritto qualsiasi cosa.
-Eliminare la sessione ne elimina il log. Una sessione di prima che Editora tenesse i log mostra solo
-il titolo e **Apri**.
+Ogni sessione avviata nell'ADE scrive ciò che mostra la sua trascrizione in un log nella tua cartella
+di Editora, `sessions/<id>.jsonl`, leggibile solo da te. Chiavi API, variabili d'ambiente con nomi da
+segreto e formati noti di token vengono nascosti prima che venga scritto qualsiasi cosa. Eliminare
+la sessione ne elimina il log. Una sessione di prima che Editora tenesse i log mostra solo il titolo
+e **Apri**.
 
 Le immagini che una sessione mostra (lo screenshot di uno strumento, un'immagine che hai allegato)
-vengono conservate una volta ciascuna accanto al suo log, in `sessions/<id>.images`, leggibili solo
-da te, così una sessione chiusa le mostra ancora. Le immagini vengono conservate così come sono:
-niente viene nascosto in esse. Una sessione conserva al massimo 200 MB di immagini; oltre quel limite
-le più vecchie se ne vanno, e il loro posto nella trascrizione dice **non conservata**.
-Eliminare la sessione le elimina.
+sono conservate una volta ciascuna accanto al suo log, in `sessions/<id>.images`, leggibili solo da
+te, così una sessione chiusa le mostra ancora. Le immagini sono conservate così come sono: in esse
+non viene nascosto nulla. Una sessione conserva al massimo 200 MB di immagini; oltre, le più vecchie
+se ne vanno, e il loro posto nella trascrizione dice **non conservata**. Eliminare la sessione le
+elimina.
 
 ### Immagini nella trascrizione
 
 Quando uno strumento restituisce un'immagine, come lo screenshot che l'agente fa con gli strumenti
 del browser del pannello Anteprima, compare come miniatura sotto la riga dello strumento, senza
-aprire la riga. Un'immagine che alleghi a un prompt compare sul prompt.
-Fai clic su una miniatura, o raggiungila con Tab e premi Enter o Space, per aprire l'immagine a
-grandezza intera in una finestra tutta sua: si adatta alla finestra, **Copia immagine** (`Ctrl+C`)
-la copia, **Salva con nome…** (`Ctrl+S`) la salva, ed Esc la chiude.
+aprire la riga. Un'immagine che alleghi a un prompt compare sul prompt. Fai clic su una miniatura, o
+raggiungila con Tab e premi Enter o Space, per aprire l'immagine a grandezza piena in una finestra
+tutta sua: si adatta alla finestra, **Copia immagine** (`Ctrl+C`) la copia, **Salva con nome…**
+(`Ctrl+S`) la salva, ed Esc la chiude.
 **Sessione: Apri l'ultima immagine** nella palette dei comandi apre l'immagine più recente della
 sessione mostrata. Il pannello Agente IA dell'IDE mostra le stesse miniature.
 
-Le immagini nelle risposte dell'agente si caricano comunque solo quando sono dentro la risposta
+Le immagini nelle risposte dell'agente si caricano ancora solo quando sono dentro la risposta
 stessa: un'immagine a un indirizzo web, o un file che la risposta nomina, compare come il suo testo
 alternativo e il suo indirizzo, e non viene scaricato nulla.
 
 ### Cercare nelle sessioni
 
-**Trova nella trascrizione** (il tasto di ricerca della tua mappatura, `Ctrl+F` o `⌘F`, in qualsiasi
-punto della finestra dell'ADE, campo del messaggio compreso; oppure **Sessione → Piano e turno →
-Trova nella trascrizione…**) apre la barra di ricerca sopra la trascrizione mostrata, anche quella di
-una sessione chiusa: Enter e Shift+Enter scorrono le corrispondenze, e la voce che ne contiene una
-viene portata in vista ed evidenziata.
+**Trova nella trascrizione** (il tasto di ricerca della tua mappatura, `Ctrl+F` o `⌘F`, ovunque
+nella finestra dell'ADE, compreso il campo del messaggio; o **Sessione → Piano e turno → Trova nella
+trascrizione…**) apre la barra di ricerca sopra la trascrizione mostrata, anche quella di una
+sessione chiusa: Enter e Shift+Enter scorrono le corrispondenze, e la voce che ne contiene una viene
+portata in vista ed evidenziata.
 
-**Cerca nelle sessioni** (il tasto Trova nei file della tua mappatura, `Ctrl+Shift+F` o `⇧⌘F`, in
-qualsiasi punto della finestra; oppure **Sessione → Cerca nelle sessioni…**) chiede delle parole e
-le trova nel log di ogni sessione, comprese quelle archiviate, senza avviare un agente. I punti
-trovati sono elencati con la loro sessione e le parole intorno; sceglierne uno mostra quella sessione
-con la barra di ricerca aperta su quelle parole.
+**Cerca nelle sessioni** (il tasto Trova nei file della tua mappatura, `Ctrl+Shift+F` o `⇧⌘F`,
+ovunque nella finestra; o **Sessione → Cerca nelle sessioni…**) chiede delle parole e le trova nel
+log di ogni sessione, comprese quelle archiviate, senza avviare un agente. I punti trovati sono
+elencati con la loro sessione e le parole intorno; sceglierne uno mostra quella sessione con la
+barra di ricerca aperta su quelle parole.
 
 **Vai a…** (`Ctrl+K`, `⌘K` su Mac, nella mappatura CUA; in ogni mappatura, il suo tasto Cerca
-ovunque: `Ctrl+Shift+E`, `⇧⌘E`, `M-S-x` in Emacs; oppure **Vista →
-Vai a…**) è il modo più rapido per andare ovunque. Un unico elenco contiene le tue sessioni, i tuoi
-progetti e i comandi della finestra, prima la corrispondenza migliore mentre scrivi: "login" trova la
-sessione sul modulo di login, "esci" trova Esci. Le sessioni archiviate vengono dopo le altre e
-dicono **Archiviata**. Da tre lettere in su cerca anche nella trascrizione di ogni sessione, e i punti
-che trova compaiono sotto il resto man mano che arrivano, ognuno con il titolo della sua sessione e
-la riga intorno alle parole. Premere Enter:
+ovunque: `Ctrl+Shift+E`, `⇧⌘E`, `M-S-x` in Emacs; o **Vista → Vai a…**) è il modo più rapido per
+andare ovunque. Un solo elenco contiene le tue sessioni, i tuoi progetti e i comandi della finestra,
+la migliore corrispondenza per prima mentre scrivi: "login" trova la sessione sul modulo di login,
+"quit" trova Esci. Le sessioni archiviate vengono dopo le altre e dicono **Archiviata**. Da tre
+lettere in su cerca anche nella trascrizione di ogni sessione, e i punti che trova compaiono sotto il
+resto man mano che arrivano, ognuno con il titolo della sua sessione e la riga intorno alle parole.
+Premere Enter:
 
 - su una sessione la mostra;
 - su un progetto avvia lì una nuova sessione;
 - su un comando lo esegue;
-- su un punto in una trascrizione mostra quella sessione, fatta scorrere fino al messaggio, con la
+- su un punto di una trascrizione mostra quella sessione, fatta scorrere fino al messaggio, con la
   barra di ricerca aperta su quelle parole.
 
 Inizia la ricerca con `>` per i soli comandi, `#` per le sessioni, `@` per i progetti o
 `"` per il solo testo delle trascrizioni. Premi di nuovo il tasto, o Esc, per chiuderlo. Il tasto
-proprio della palette dei comandi continua a elencare soltanto i comandi.
+proprio della palette dei comandi elenca ancora i soli comandi.
 
-Nelle mappature Emacs, IntelliJ, VS Code e Sublime `Ctrl+K` mantiene il suo compito
-(kill-line, Commit, o l'inizio di una combinazione di due tasti), quindi lì Vai a… è il tasto Cerca
-ovunque.
+Nelle mappature Emacs, IntelliJ, VS Code e Sublime `Ctrl+K` mantiene il suo compito (kill-line,
+Commit, o l'inizio di una combinazione di due tasti), quindi lì Vai a… è il tasto Cerca ovunque.
 
 **Sessione → Sessione successiva** e **Sessione precedente** (`Ctrl+Shift+]` e
 `Ctrl+Shift+[`) si spostano nell'elenco.
@@ -461,15 +458,15 @@ palette passa dall'una all'altra:
   **▸ N passi**. Fai clic su di essa, o premi Enter o Space su di essa, per aprire i passi sotto.
 
 **Esportazione.** **Sessione → Piano e turno → Esporta la trascrizione…** salva la trascrizione
-della sessione mostrata come file Markdown dove scegli tu: i tuoi prompt e le risposte, le chiamate
-agli strumenti come blocchi compressi, le risposte a piani e permessi come una riga ciascuna, i
+della sessione mostrata come file Markdown dove scegli: i tuoi prompt e le risposte, le chiamate a
+strumenti come blocchi compressi, le risposte ai piani e ai permessi come una riga ciascuna, i
 capitoli come titoli. **Sessione → Piano e turno → Copia la trascrizione come Markdown** mette lo
 stesso testo negli appunti. Entrambi funzionano per una sessione chiusa senza avviarne l'agente.
-Sono ricavati dal log della trascrizione della sessione, in cui i segreti erano già nascosti quando
-è stato scritto.
+Sono ricavati dal log della trascrizione della sessione, in cui i segreti erano già nascosti quando è
+stato scritto.
 
-Finché una qualsiasi sessione lavora, Editora impedisce al computer di andare in sospensione, così un
-turno lungo non viene interrotto. Per lasciarlo andare in sospensione, disattiva **Tieni sveglio il
+Finché una sessione lavora, Editora impedisce al computer di andare in sospensione, così un turno
+lungo non viene interrotto. Per lasciarlo andare in sospensione, disattiva **Tieni sveglio il
 computer mentre una sessione lavora** in **Impostazioni → Agente IA → Sessioni dell’ADE**.
 
 ### Sessioni inattive
@@ -486,36 +483,36 @@ riprende, il chip dell'agente nel campo del messaggio dice *ripresa…*, e così
 prompt che hai inviato parte appena l'agente è tornato.
 
 Editora tiene inoltre al massimo sei agenti in esecuzione contemporaneamente in una finestra ADE.
-Quando ne parte un altro, la sessione usata meno di recente che è inattiva e non è sullo schermo cede
-per prima il suo agente. Una sessione che lavora o che ti aspetta non viene mai fermata, quindi
+Quando ne parte un altro, la sessione usata meno di recente che è inattiva e non è sullo schermo
+cede per prima il suo agente. Una sessione che lavora o che ti aspetta non viene mai fermata, quindi
 possono esserne in esecuzione più di sei mentre sono occupate. L'Agente di Editora gira dentro
 Editora e non conta.
 
 ### Due sessioni affiancate
 
 **Sessione: Attiva/disattiva vista divisa** apre un secondo lato nella colonna centrale, accanto
-alla sessione che hai aperto. Ogni lato ha la sua trascrizione, il suo riquadro finale e il suo
-campo del messaggio, così puoi guardare un agente lavorare mentre rispondi all'altro.
+alla sessione che hai aperto. Ogni lato ha la sua trascrizione, il suo riquadro finale e il suo campo
+del messaggio, così puoi guardare un agente lavorare mentre rispondi all'altro.
 
-- Una striscia sopra ogni lato nomina la sessione che mostra. La striscia del lato attivo ha un
-  punto pieno e un bordo superiore più spesso; quella dell'altro lato ha un punto vuoto. Un lettore
-  di schermo sente *Lato sinistro (attivo)* o *Lato destro* prima del nome della sessione.
-- Fare clic in un lato, o spostarci la tastiera, lo rende attivo.
+- Una striscia sopra ogni lato nomina la sessione che mostra. La striscia del lato attivo ha un punto
+  pieno e un bordo superiore più spesso; quella dell'altro lato ha un punto vuoto. Un lettore di
+  schermo sente *Lato sinistro (attivo)* o *Lato destro* prima del nome della sessione.
+- Fare clic in un lato, o spostarci la tastiera, gli dà il focus.
 - Selezionare una sessione nella barra laterale la mostra sul lato attivo, e il pannello laterale
   segue la sessione del lato attivo.
 - Una sessione compare su un solo lato: scegliere la sessione mostrata dall'altro lato sposta invece
   lì il focus.
-- Trascina la riga di una sessione dalla barra laterale su un lato per mostrarla lì; il lato sotto
-  il puntatore viene contornato mentre trascini. Con la divisione chiusa, rilasciala sulla metà
-  sinistra o destra della colonna centrale: la divisione si apre con la sessione su quella metà.
-  `Esc` annulla un trascinamento. Trascinare non riordina mai l'elenco né sposta una sessione in un
+- Trascina la riga di una sessione dalla barra laterale su un lato per mostrarla lì; il lato sotto il
+  puntatore viene contornato mentre trascini. Con la divisione chiusa, rilasciala sulla metà sinistra
+  o destra della colonna centrale: la divisione si apre con la sessione su quella metà. `Esc`
+  annulla un trascinamento. Trascinare non riordina mai l'elenco e non sposta mai una sessione in un
   altro progetto.
 - **Sessione: Apri accanto** (anche nel menu di una riga) fa lo stesso dalla tastiera: mostra la
   sessione selezionata sull'altro lato, aprendo la divisione quando è chiusa.
 - `Alt+PgDn` e `Alt+PgUp` (`C-x o` e `C-x O` in Emacs) visitano entrambi i lati.
-- **Sessione: Attiva/disattiva vista divisa** di nuovo chiude il lato che non è attivo.
-  Quando il lato attivo non mostra nessuna sessione e l'altro sì (hai aperto la divisione e l'hai
-  richiusa), resta il lato con la sessione.
+- **Sessione: Attiva/disattiva vista divisa** di nuovo chiude il lato che non ha il focus. Quando il
+  lato attivo non mostra alcuna sessione e l'altro sì (hai aperto la divisione e l'hai richiusa),
+  resta il lato con la sessione.
 
 Ogni lato tiene spazio per la sua trascrizione e per il suo intero campo del messaggio, compresi il
 pulsante rotondo e i chip del modello e della modalità: aprire la divisione restringe il pannello
@@ -536,16 +533,16 @@ nell'elenco:
 | Rinominare | **Sessione: Rinomina…** | F2 |
 | Fissare o sbloccare | **Sessione: Fissa o sblocca** | |
 | Segnare come letta, o come non letta per tornarci | **Sessione: Segna come letta o non letta** | |
-| Segnare come fatta o non fatta: attenuata con un ✓, dopo le altre | **Sessione: Segna come fatta o non fatta** | |
+| Segnare come fatta, o non fatta: attenuata con un ✓, dopo le altre | **Sessione: Segna come fatta o non fatta** | |
 | Mostrarla sull'altro lato della vista divisa | **Sessione: Apri accanto** | |
 | Archiviare: l'agente si ferma e la sessione lascia l'elenco | **Sessione: Archivia** | Delete (`⌘⌫` su Mac) |
 | Riportare una sessione archiviata | **Sessione: Archivia**, o **Ripristina** nel suo menu | |
 | Eliminare dall'elenco, dopo aver chiesto | **Sessione: Elimina…** | Delete (`⌘⌫` su Mac) su una sessione archiviata |
 | Avviarne una [sessione secondaria](#side-sessions) | **Sessione: Nuova sessione secondaria…** | |
 
-L'agente di una sessione può dare un nome alla sessione da sé una volta che il suo compito è chiaro,
-e la trascrizione dice "Rinominata in …". Un nome che le hai dato con Rinomina non viene mai cambiato
-dall'agente.
+L'agente di una sessione può dare un nome alla sessione stessa una volta che il suo compito è
+chiaro, e la trascrizione dice «Rinominata in …». Un nome che le hai dato con Rinomina non viene mai
+cambiato dall'agente.
 
 L'archiviazione offre **Annulla** nella barra di stato. L'eliminazione non si può annullare; i file
 di sessione dell'agente restano dove l'agente li tiene. Se la sessione ha un worktree, archiviarla o
@@ -554,98 +551,100 @@ eliminarla chiede anche del worktree (vedi
 
 ### Sessioni secondarie
 
-Una sessione secondaria è una sessione avviata da un'altra sessione, per un lavoro che deve girare
-accanto a essa: un test da portare, una domanda da verificare, una correzione da provare in un ramo
-tutto suo. È una sessione normale con il suo agente e il suo worktree. Quando il suo turno finisce,
-la sessione che l'ha avviata (la sua madre) lo viene a sapere.
+Una sessione secondaria è una sessione avviata da un'altra sessione, per un pezzo di lavoro che deve
+procedere accanto a essa: un test da portare, una domanda da verificare, una correzione da provare
+nel suo ramo. È una sessione normale con il suo agente e il suo worktree. Quando il suo turno finisce,
+la sessione che l'ha avviata (la sua sessione madre) ne viene informata.
 
 **Avviarne una.** Usa **Sessione: Nuova sessione secondaria…** nel menu Sessione o nella palette, o
 **Nuova sessione secondaria…** nel menu della riga di una sessione. La finestra di dialogo Nuova
-sessione si apre compilata dalla madre: il suo progetto, l'agente, il modello e la modalità, e un
-nuovo worktree creato dal ramo della madre. Una riga nomina la madre. Quando il worktree della madre
-ha file senza commit, una riga lo dice: restano lì, e la sessione secondaria parte dall'ultimo
-commit della madre. Per una madre Claude Code, **Inizia con la conversazione di questa sessione**
-(disattivato per impostazione predefinita) avvia l'agente della sessione secondaria con una copia
-della conversazione della madre fino a quel momento, poi il tuo primo prompt; gira nel suo worktree,
-e la conversazione della madre non cambia. La sua trascrizione lo dice. Una sessione archiviata, o
-che è essa stessa una sessione secondaria di una sessione secondaria, non ne avvia nessuna, e la
-barra di stato dice perché.
+sessione si apre compilata dalla sessione madre: il suo progetto, l'agente, il modello e la modalità,
+e un nuovo worktree ricavato dal ramo della sessione madre. Una riga nomina la sessione madre. Quando
+il worktree della sessione madre ha file senza commit, una riga lo dice: restano lì, e la sessione
+secondaria parte dall'ultimo commit della sessione madre. Per una sessione madre Claude Code,
+**Inizia con la conversazione di questa sessione** (disattivato per impostazione predefinita) avvia
+l'agente della sessione secondaria con una copia della conversazione della sessione madre fin lì,
+poi il tuo primo messaggio; lavora nel suo worktree, e la conversazione della sessione madre non
+cambia. La sua trascrizione lo dice. Una sessione archiviata, o che è essa stessa una sessione
+secondaria di una sessione secondaria, non ne avvia nessuna, e la barra di stato dice perché.
 
-**Avviate dall'agente.** Anche l'agente di una sessione può avviare sessioni secondarie, con lo
+**Avviata dall'agente.** Anche l'agente di una sessione può avviare sessioni secondarie, con lo
 strumento `start_session` di Editora. L'Agente di Editora lo ha incorporato; gli altri agenti lo
-ricevono con gli strumenti MCP di Editora. Ti chiede prima: una scheda nella sua trascrizione,
+ricevono con gli strumenti MCP di Editora. Prima ti chiede: una scheda nella sua trascrizione,
 **Avvia una sessione secondaria «…»**, dice dove lavorerà la sessione secondaria e mostra l'incarico
-che l'agente ha scritto per essa. **Avvia** la avvia; **Avvia e consenti per questa sessione** la
+che l'agente ha scritto per lei. **Avvia** la avvia; **Avvia e consenti per questa sessione** la
 avvia e lascia che l'agente di questa sessione ne avvii altre senza chiedere finché l'agente della
 sessione non si ferma; **Non ora** dice di no all'agente. Una sessione secondaria avviata da un
-agente esegue l'agente e il modello della madre, nella modalità della madre o in una meno permissiva
-che ha chiesto, mai in una più permissiva. Non viene aperta per te: compare sotto la sua madre nella
-barra laterale. Un agente non può avviarne una quando la sessione ha già quattro sessioni secondarie
-che lavorano o ti aspettano, da una sessione secondaria di una sessione secondaria, o oltre il limite
-di worktree del progetto; la trascrizione dice perché. Un agente Claude Code può chiedere che la
-sessione secondaria parta con la conversazione di questa sessione (`context: "fork"`); gli altri
-agenti non possono, e viene detto loro perché. L'agente può anche inviare messaggi alle sue sessioni
-secondarie (segnati come provenienti dall'agente della madre, non da te), ed elencarle. L'agente di
-una sessione secondaria può inviare un messaggio alla sua madre, che arriva come nota. Solo tu
-rispondi alle schede di permesso di una sessione secondaria, la fermi, la archivi, la elimini o ne
-fai il merge.
+agente esegue l'agente e il modello della sessione madre, nella modalità della sessione madre o in
+una meno permissiva che ha chiesto, mai in una più permissiva. Non viene aperta per te: compare sotto
+la sua sessione madre nella barra laterale. Un agente non può avviarne una quando la sessione ha già
+quattro sessioni secondarie che lavorano o ti aspettano, da una sessione secondaria di una sessione
+secondaria, o oltre il limite di worktree del progetto; la trascrizione dice perché. Un agente
+Claude Code può chiedere che la sessione secondaria parta con la conversazione di questa sessione
+(`context: "fork"`); gli altri agenti non possono, e viene detto loro perché. L'agente può anche
+inviare messaggi alle sue sessioni secondarie (segnati come provenienti dall'agente della sessione
+madre, non da te), ed elencarle. L'agente di una sessione secondaria può inviare un messaggio alla
+sua sessione madre, che arriva come nota. Solo tu rispondi alle schede di permesso di una sessione
+secondaria, la fermi, la archivi, la elimini o ne fai il merge.
 
-**Proposte dall'agente.** Un agente può anche proporre un seguito senza avviare nulla: una scheda
+**Proposta dall'agente.** Un agente può anche proporre un seguito senza avviare nulla: una scheda
 nella sua trascrizione, **Proposta: …**, dice dove lavorerebbe la sessione secondaria e mostra
 l'incarico compresso (**Mostra tutto l’incarico** lo apre). **Avvia** la avvia come se avessi scelto
-Nuova sessione secondaria su quella sessione, con l'incarico come primo prompt e il titolo della
+Nuova sessione secondaria su quella sessione, con l'incarico come primo messaggio e il titolo della
 proposta; **Scarta** la lascia cadere. Finché non rispondi, la proposta è elencata attenuata sotto la
 sua sessione nella barra laterale come **Proposta: …**; selezionare la riga mostra la scheda, e il
 suo menu ha Avvia e Scarta. Una sessione ha al massimo tre proposte aperte, e una proposta se ne va
 dopo sette giorni.
 
-**Nella barra laterale**, le sessioni secondarie sono elencate con un rientro sotto la loro madre.
-La madre mostra **⑂** e quante ne ha. Fai clic sulla sua freccia, o premi Left e Right, per
-comprimerle ed espanderle. **Nascondi sessioni secondarie** e
-**Mostra sessioni secondarie** nel suo menu fanno lo stesso. Il punto di una madre compressa mostra
-lo stato più urgente della famiglia. Una sessione secondaria che ti aspetta compare sempre in
-**Ti aspetta**, come "Madre › Sessione secondaria", anche quando la sua madre è compressa. Una
-sessione secondaria la cui madre è archiviata è elencata da sola, con "da \<parent\>" sulla sua
-seconda riga.
+**Nella barra laterale**, le sessioni secondarie sono elencate un passo più in dentro sotto la loro
+sessione madre. La sessione madre mostra **⑂** e quante ne ha. Fai clic sulla sua freccia, o premi
+Left e Right, per comprimerle ed espanderle. **Nascondi sessioni secondarie** e
+**Mostra sessioni secondarie** nel suo menu fanno lo stesso. Il punto di una sessione madre compressa
+mostra lo stato più urgente della famiglia. Una sessione secondaria che ti aspetta compare sempre in
+**Ti aspetta**, come «Sessione madre › Sessione secondaria», anche quando la sua sessione madre è
+compressa. Una sessione secondaria la cui sessione madre è archiviata è elencata a sé, con
+«da \<madre\>» sulla seconda riga.
 
 **Dove è partita.** Quando una sessione secondaria parte, avviata da te o dall'agente, la
-trascrizione della sua madre riceve in quel punto una scheda: il titolo della sessione secondaria,
-il suo stato attuale (al lavoro, ha bisogno di te, finita, non riuscita, inattiva, archiviata o
-eliminata) e il suo ramo, con **Apri** e **Apri accanto**. La scheda segue la sessione secondaria:
-il suo stato cambia sotto i tuoi occhi, come nella barra laterale. Non dice nulla all'agente della
-madre e non segna la madre come non letta.
+trascrizione della sua sessione madre riceve una scheda in quel punto: il titolo della sessione
+secondaria, il suo stato attuale (al lavoro, ti aspetta, finita, non riuscita, inattiva, archiviata
+o eliminata) e il suo ramo, con **Apri** e **Apri accanto**. La scheda segue la sessione secondaria:
+il suo stato cambia mentre guardi, come nella barra laterale. Non dice nulla all'agente della
+sessione madre e non segna la sessione madre come non letta.
 
-**La nota.** Quando il turno di una sessione secondaria finisce, o quando ti aspetta, la
-trascrizione della sua madre riceve una nota. La nota mostra il suo titolo e il suo stato, l'inizio
-del suo ultimo messaggio, il suo ramo, le righe che ha cambiato e l'ora in cui è arrivata. **Apri**
+**La nota.** Quando il turno di una sessione secondaria finisce, o quando ti aspetta, la trascrizione
+della sua sessione madre riceve una nota. La nota mostra il suo titolo e il suo stato, l'inizio del
+suo ultimo messaggio, il suo ramo, le righe che ha cambiato e l'ora in cui è arrivata. **Apri**
 mostra la sessione secondaria. **Apri accanto** la mostra sull'altro lato della vista divisa.
-**Rivedi modifiche** apre le sue modifiche nel pannello Diff. Una madre che non stai guardando viene
-segnata come non letta. Una nota che dice che la sessione secondaria ti aspetta è ambra finché la
-sessione secondaria non va avanti; allora dice **✓ Risposto**.
+**Rivedi modifiche** apre le sue modifiche nel pannello Diff. Una sessione madre che non stai
+guardando viene segnata come non letta. Una nota che dice che la sessione secondaria ti aspetta è
+ambra finché la sessione secondaria non va avanti; poi dice **✓ Risposto**.
 
-**Cosa sente l'agente della madre.** Le note vanno all'agente della madre con il tuo prossimo prompt
-alla madre, davanti a esso, segnate come resoconti di sessioni secondarie e non come parole tue. Una
-riga nella trascrizione dice quante ne sono partite. Ogni nota parte una volta sola.
+**Cosa sente l'agente della sessione madre.** Le note vanno all'agente della sessione madre con il
+tuo prossimo prompt alla sessione madre, davanti a esso, segnate come resoconti delle sessioni
+secondarie e non come parole tue. Una riga nella trascrizione dice quante ne sono andate. Ogni nota
+va una volta sola.
 
-**La madre viene risvegliata.** Quando il turno di una sessione secondaria finisce mentre la sua
-madre è inattiva e nessuna delle altre sessioni secondarie della madre sta ancora lavorando, l'ADE
-avvia un turno sulla madre con le sole note. La trascrizione dice
-"Avviato da 1 resoconto di sessione secondaria, senza un tuo prompt". Al massimo cinque turni di
-questo tipo si susseguono; dopo, le note aspettano il tuo prossimo prompt alla madre, e qualsiasi
-prompt da parte tua fa ripartire il conteggio. Anche una madre il cui agente non è in esecuzione
-nella finestra dell'ADE aspetta te.
+**La sessione madre viene risvegliata.** Quando il turno di una sessione secondaria finisce mentre
+la sua sessione madre è inattiva e nessun'altra sessione secondaria della sessione madre sta ancora
+lavorando, l'ADE avvia un turno sulla sessione madre con le sole note. La trascrizione dice «Avviato
+da 1 resoconto di sessione secondaria, senza un tuo prompt». Al massimo cinque turni del genere si
+susseguono; dopo, le note aspettano il tuo prossimo prompt alla sessione madre, e qualsiasi tuo
+prompt fa ripartire il conteggio. Anche una sessione madre il cui agente non è in esecuzione nella
+finestra dell'ADE aspetta te.
 
-**Intestazioni.** L'[intestazione](#the-session-header) di una madre ha un menu **Sessioni
-secondarie** che dice quante lavorano, aspettano, sono finite o non sono riuscite, e apre una
-qualsiasi di esse. L'intestazione di una sessione secondaria ha un link
-**⑂ Sessione secondaria di …** che riporta alla sua madre.
+**Intestazioni.** L'[intestazione](#the-session-header) di una sessione madre ha un menu
+**Sessioni secondarie** che dice quante lavorano, aspettano, sono finite o non sono riuscite, e apre
+una qualsiasi di esse. L'intestazione di una sessione secondaria ha un link
+**⑂ Sessione secondaria di …** che riporta alla sua sessione madre.
 
-**Archiviare ed eliminare.** Archiviare una madre chiede se anche le sue sessioni secondarie se ne
-vanno: **Archivia tutto** o **Solo questa sessione**. Le sessioni secondarie ancora al lavoro vengono
-nominate, e quelle archiviate vengono fermate. Ripristinare la madre chiede lo stesso per le sessioni
-secondarie archiviate con essa. Eliminare una madre elimina solo la madre, a meno che tu non spunti
-**Elimina anche le sue sessioni secondarie**; le sessioni secondarie conservate diventano sessioni a
-sé. Ogni worktree viene offerto per la rimozione come al solito.
+**Archiviare ed eliminare.** Archiviare una sessione madre chiede se se ne vanno anche le sue
+sessioni secondarie: **Archivia tutto** o **Solo questa sessione**. Le sessioni secondarie ancora al
+lavoro vengono nominate, e quelle archiviate vengono fermate. Riportare indietro la sessione madre
+chiede lo stesso per le sessioni secondarie archiviate con essa. Eliminare una sessione madre elimina
+solo la sessione madre a meno che tu non spunti **Elimina anche la sua sessione secondaria**; le
+sessioni secondarie conservate diventano sessioni a sé. Ogni worktree viene proposto per la rimozione
+come al solito.
 
 Nel pannello Agente IA dell'IDE, l'elenco **Chat** resta piatto: la seconda riga di una sessione
 secondaria dice quale sessione l'ha avviata.
@@ -660,25 +659,26 @@ Nella finestra di dialogo Nuova sessione:
 
 - **Worktree proprio** è l'interruttore. La prima sessione di un progetto lo ha attivo; dopo, parte
   come l'ha lasciato l'ultima sessione del progetto.
-- **Nome del ramo** segue il prefisso dei rami, `agent/` a meno che tu non lo cambi
+- **Nome del ramo** segue il prefisso del ramo, `agent/` a meno che tu non lo cambi
   (**Impostazioni → Agente IA → Sessioni dell’ADE → Prefisso del branch del worktree di una nuova
   sessione**; qualsiasi prefisso di ramo Git, o nessuno). Lascialo vuoto e il ramo prende il nome dal
   primo prompt (`agent/fix-login`, poi `agent/fix-login-2` se quello è preso): le sue prime parole
-  fino a circa 30 lettere, senza una parola breve come "the" o "in" alla fine, e senza i segni
-  `#word` del prompt stesso. Un prompt senza lettere latine, in russo, cinese o hindi per esempio,
+  fino a circa 30 lettere, senza una parola breve come "the" o "in" alla fine, e senza i marcatori
+  `#word` del prompt stesso. Un prompt senza lettere latine, per esempio in russo, cinese o hindi,
   prende il nome dalla data e da un breve codice (`agent/2026-12-11-a3f0`). La riga sotto la riga
-  del campo dice il nome che il ramo riceverà prima che tu prema **Inizia**. Un nome che scrivi e
-  che un ramo ha già viene rifiutato.
+  del campo dice il nome che il ramo riceverà prima che tu prema **Inizia**. Un nome che scrivi e che
+  un ramo ha già viene rifiutato.
 - **Ramo di base** (dopo **da**) è il punto da cui parte il ramo: un elenco dei rami del progetto,
-  prima quello che ha estratto, come "main (attivo)". Lascia quello per partire da qualunque ramo il
-  progetto abbia estratto quando la sessione parte; scegline un altro, o scrivi un ramo o un commit.
+  per primo quello che ha estratto, come «main (attivo)». Lascia quello per partire da qualunque
+  ramo il progetto abbia estratto quando la sessione parte; scegline un altro, o scrivi un ramo o un
+  commit.
 
 La cartella del worktree viene creata **accanto al repository**, con il nome
 `<repository>-agent-<name>`, lo stesso posto usato dalle
 [chat in worktree](/docs/ai#chats-in-worktrees-of-their-own) dell'IDE. La sessione è elencata sotto
 il suo progetto, e la sua riga mostra il ramo. Il worktree è attendibile quando lo è il progetto.
 
-Il worktree parte dall'ultimo commit. Se il tuo progetto ha modifiche senza commit, la prima riga
+Il worktree parte dall'ultimo commit. Se il tuo progetto ha modifiche non registrate, la prima riga
 della sessione dice quante il worktree non ne ha e dove restano.
 
 Se il worktree non può essere creato (la base non è un ramo o un commit, il repository non ha ancora
@@ -688,25 +688,25 @@ progetto.
 
 Disattiva **Worktree proprio** perché l'agente lavori direttamente nella cartella del progetto.
 
-Un nuovo prefisso dei rami si applica solo ai nuovi worktree. Una sessione trova il suo worktree e il
-suo ramo tramite il suo record, quindi quelli che ha continuano a funzionare qualunque sia il
-prefisso attuale.
+Un nuovo prefisso del ramo vale solo per i nuovi worktree. Una sessione trova il proprio worktree e
+il proprio ramo tramite il suo record, quindi quelli che ha continuano a funzionare qualunque sia ora
+il prefisso.
 
-### Dove gira una nuova sessione, nel campo del messaggio
+### Dove viene eseguita una nuova sessione, nel campo del messaggio
 
-Quando avvii una sessione senza primo prompt (e senza aver scritto un nome di ramo), dove gira resta
-aperto finché non ne invii uno. Un chip nella riga dei chip del campo del messaggio, dopo **+**, dice
-**Cartella del progetto** o **Nuovo worktree da main**; il suo menu offre le due scelte, poi i rami
-del progetto da cui creare il worktree, prima quello estratto. Parte come l'ha lasciato la finestra
-di dialogo Nuova sessione. Quando invii il primo prompt, viene creato in quel momento un nuovo
-worktree con il nome ricavato da quel prompt; la sessione ci si sposta e il prompt parte. Se il
-worktree non può essere creato, il prompt torna nel campo del messaggio e la barra di stato offre
-**Avvia senza worktree**. La scelta viene ricordata per progetto, come quella della finestra di
-dialogo.
+Quando avvii una sessione senza primo messaggio (e senza un nome di ramo scritto), dove viene
+eseguita resta aperto finché non ne invii uno. Un chip nella riga dei chip del campo del messaggio,
+dopo **+**, dice **Cartella del progetto** o **Nuovo worktree da main**; il suo menu offre le due
+opzioni, poi i rami del progetto da cui ricavare il worktree, per primo quello estratto. Parte come
+l'ha lasciato la finestra di dialogo Nuova sessione. Quando invii il primo prompt, viene creato
+allora un nuovo worktree con il nome ricavato da quel prompt; la sessione ci si sposta e il prompt
+parte. Se il worktree non può essere creato, il prompt torna nel campo del messaggio e la barra di
+stato offre **Avvia senza worktree**. La scelta viene ricordata per progetto, come quella della
+finestra di dialogo.
 
 Il chip compare solo prima del primo prompt, e solo per un progetto in un repository Git; dopo,
 [il passaggio](#handing-off) sposta una sessione.
-**Sessione: Dove gira la sessione…** (nel menu Sessione, sotto Ramo) apre il menu del chip dalla
+**Sessione: Dove gira la sessione…** (nel menu Sessione sotto Ramo) apre il menu del chip dalla
 tastiera.
 
 ### Rimuovere un worktree
@@ -714,12 +714,11 @@ tastiera.
 Quando archivi o elimini una sessione che ha un worktree, Editora controlla cosa contiene il worktree
 e chiede. **Annulla** è sempre la scelta predefinita.
 
-- **Niente da perdere** (nessuna modifica senza commit, nessun commit solo sul suo ramo):
+- **Niente da perdere** (nessuna modifica non registrata, nessun commit solo sul suo ramo):
   **Rimuovi worktree** rimuove la cartella e il suo ramo.
-- **Contiene lavoro**: la domanda nomina la cartella e il ramo e dice cosa andrebbe perso — modifiche
-  senza commit, commit che nessun remote ha, o entrambi. **Elimina
-  worktree** rimuove la cartella e, con essa, le modifiche senza commit. Un ramo con commit propri
-  viene sempre conservato.
+- **Contiene lavoro**: la domanda nomina la cartella e il ramo e dice cosa andrebbe perso: modifiche
+  non registrate, commit che nessun remote ha, o entrambi. **Elimina worktree** rimuove la cartella
+  e, con essa, le modifiche non registrate. Un ramo con commit propri viene sempre conservato.
 
 In ogni caso, la domanda nomina anche i file ignorati del worktree (come
 `.env`), perché se ne vanno con la cartella.
@@ -730,29 +729,29 @@ rimosso. Prima che se ne vada, Editora conserva lo stato del worktree, e riaprir
 il worktree da esso. Se nel frattempo il suo ramo è andato avanti, il worktree torna dov'era, su un
 HEAD staccato, e la barra di stato offre di estrarre il ramo.
 
-Quando la cartella del progetto non è ancora attendibile, la prima sessione in un worktree chiede una
-volta se rendere attendibili il progetto e i worktree dei suoi agenti; i worktree creati dopo non
-chiedono nulla.
+Quando la cartella del progetto non è ancora attendibile, la prima sessione in un worktree chiede
+una volta se rendere attendibili il progetto e i worktree dei suoi agenti; i worktree creati dopo
+non chiedono nulla.
 
 ### Ripulire i worktree
 
-**Sessione → Worktree → Ripulisci i worktree…** (**Sessione: Ripulisci i
-worktree…** nella palette dei comandi) elenca ogni worktree dell'agente creato da Editora, in ogni
-progetto: la sua sessione (o *nessuna sessione*, quando la sessione è stata eliminata), lo stato
-della sessione, il ramo, quando è cambiato l'ultima volta, la sua dimensione su disco, e cosa
-perderebbe rimuovendolo. L'elenco si riempie man mano che ogni worktree viene letto; le dimensioni
-arrivano per ultime. La riga sotto l'elenco le somma.
+**Sessione → Worktree → Ripulisci i worktree…** (**Sessione: Ripulisci i worktree…** nella palette
+dei comandi) elenca ogni worktree dell'agente creato da Editora, in ogni progetto: la sua sessione (o
+*nessuna sessione*, quando la sessione è stata eliminata), lo stato della sessione, il ramo, quando
+è cambiato l'ultima volta, la sua dimensione su disco, e cosa perderebbe la sua rimozione. L'elenco
+si riempie man mano che ogni worktree viene letto; le dimensioni arrivano per ultime. La riga sotto
+l'elenco le somma.
 
 - I worktree la cui sessione è archiviata o non c'è più e che non contengono niente da perdere
   vengono spuntati per te.
-- Un worktree che contiene lavoro (modifiche senza commit, commit che nessun remote ha) non viene mai
-  spuntato per te, e la sua ultima colonna dice cosa andrebbe perso. Spuntalo tu e **Rimuovi**
-  chiede ancora una volta, nominando ciascuno.
+- Un worktree che contiene lavoro (modifiche non registrate, commit che nessun remote ha) non viene
+  mai spuntato per te, e la sua ultima colonna dice cosa andrebbe perso. Spuntalo tu e **Rimuovi**
+  chiede ancora una volta, nominandoli uno per uno.
 - Il worktree di una sessione fissata o in esecuzione, o uno su cui è aperta una finestra IDE, è
   elencato ma non si può spuntare; passa sopra la sua riga per leggere perché.
 
 **Rimuovi** prende i worktree spuntati uno alla volta, ognuno nel modo in cui l'archiviazione ne
-rimuove uno: prima il suo stato viene conservato in uno snapshot, e un ramo con commit propri viene
+rimuove uno: prima il suo stato viene conservato in un'istantanea, e un ramo con commit propri viene
 conservato. Una riga sotto l'elenco dice quale se ne sta andando. **Annulla** durante una rimozione
 si ferma dopo il worktree in corso. Space spunta la riga selezionata dalla tastiera.
 
@@ -761,17 +760,17 @@ si ferma dopo il worktree in corso. Space spunta la riga selezionata dalla tasti
 Una riga sopra la trascrizione dice dove lavora la sessione:
 
 - **In un worktree**: il progetto, il ramo di base → il ramo del worktree, e **+N −M**, le righe
-  aggiunte e rimosse rispetto alla base, comprese le modifiche senza commit. I numeri seguono le
+  aggiunte e rimosse rispetto alla base, comprese le modifiche non registrate. I numeri seguono le
   modifiche dell'agente, un attimo dopo che si sono assestate.
 - **Nella cartella del progetto**: il progetto e il suo ramo.
 
 Fai clic sul ramo per copiarne il nome; la barra di stato lo dice. **Rivedi** apre la
 [modalità revisione](#review-mode) sulle modifiche della sessione. Il menu **Ramo** contiene
 **Commit…**, i modi per riportare indietro il lavoro, **Apri PR…** (e **Correggi i check** mentre un
-check della sua pull request fallisce), il passaggio e **Apri worktree nell’IDE**, che apre quella
-cartella in una finestra IDE. Su una sessione nella cartella del progetto contiene
-**Commit…**, il passaggio e **Apri progetto nell’IDE**. Quando la sessione ha una pull request, il
-suo [banner](#pr) sta subito
+check della sua pull request fallisce), il passaggio, e **Apri worktree nell’IDE**, che apre quella
+cartella in una finestra IDE. Su una sessione nella cartella del progetto contiene **Commit…**, il
+passaggio e **Apri progetto nell’IDE**. Quando la sessione ha una pull request, il suo
+[banner](#pr) sta subito
 sotto questa riga.
 
 Dopo uno squash o un cherry-pick, i numeri contano solo ciò che è cambiato da allora: il lavoro
@@ -779,95 +778,94 @@ compresso è già nella base. Un comando che non può agire in quel momento è i
 nella palette, e il suo tooltip dice perché. Quando la riga è stretta, come nella vista divisa, il
 ramo e il menu **Ramo** restano; il resto fa spazio, e **Rivedi** passa nel menu.
 
-#### Il percorso di consegna
+#### Il percorso verso il merge
 
 Dopo lo stato della sessione, una sessione in un worktree mostra a che punto è il suo ramo sulla
 strada verso il merge: **Al lavoro** · **Revisione** · **Commit fatto** · **PR aperta** ·
-**Unita**. I passi superati sono colorati, il passo in cui si trova ora è pieno, quelli ancora da
-fare sono grigi.
+**Unita**. I passi superati sono colorati, il passo a cui si trova ora è pieno, quelli ancora da
+venire sono grigi.
 
 - **Al lavoro**: l'agente sta lavorando, o non ha ancora cambiato nulla.
-- **Revisione**: dei file sono cambiati, e alcuni non sono in un commit.
-- **Commit fatto**: ogni file cambiato è in un commit sul ramo.
+- **Revisione**: dei file sono cambiati, e alcuni non hanno un commit.
+- **Commit fatto**: ogni file cambiato ha un commit sul ramo.
 - **PR aperta**: la pull request della sessione è aperta.
-- **Unita**: la sua pull request è stata unita, o hai fatto il merge del ramo
-  dall'intestazione.
+- **Unita**: la sua pull request è stata unita, o hai fatto il merge del ramo dall'intestazione.
 
 Fai clic su **Revisione** o **Commit fatto** per aprire la modalità revisione, su **PR aperta** o
 **Unita** per aprire il [pannello PR](#pr). Quando la riga è stretta, resta solo il passo attuale.
-Una sessione nella cartella del progetto non ha percorso.
+Una sessione nella cartella del progetto non ha un percorso.
 
 #### Altre cartelle
 
-Una sessione della CLI di Claude Code può lavorare in più cartelle oltre alla sua: una libreria
-accanto all'app, un repository di documentazione. Aggiungile in **Nuova sessione** (**Cartelle
-aggiuntive → Aggiungi…**) o in seguito con **Aggiungi cartella…** nel menu **Ramo** o in
-**Sessione → Agente** (**Sessione: Aggiungi cartella…** nella palette); **Rimuovi
-cartella…** ne toglie una. Ogni cartella viene prima resa attendibile, con la stessa domanda della
-cartella della sessione. L'agente le riceve come `--add-dir` quando parte: la CLI non può
-riceverne una mentre è in esecuzione, quindi l'agente di una sessione inattiva riparte al tuo
-prossimo prompt, e quello di una occupata dopo il suo turno. Il tooltip del progetto
-nell'intestazione le elenca. Gli altri agenti non hanno modo di ricevere cartelle aggiuntive tramite
-ACP, quindi per loro i comandi sono in grigio, e lo dicono.
+Una sessione della CLI di Claude Code può lavorare in più cartelle oltre la sua: una libreria accanto
+all'app, un repository di documentazione. Aggiungile in **Nuova sessione** (**Cartelle aggiuntive →
+Aggiungi…**) o più tardi con **Aggiungi cartella…** nel menu **Ramo** o in **Sessione → Agente**
+(**Sessione: Aggiungi cartella…** nella palette); **Rimuovi cartella…** ne toglie una.
+Ogni cartella viene prima resa attendibile, con la stessa domanda della cartella della sessione
+stessa. L'agente le riceve come `--add-dir` quando parte: la CLI non può riceverne una mentre è in
+esecuzione, quindi l'agente di una sessione inattiva riparte al tuo prossimo prompt, e quello di una
+sessione occupata dopo il suo turno. Il tooltip del progetto nell'intestazione le elenca. Gli altri
+agenti non hanno modo di ricevere cartelle aggiuntive tramite ACP, quindi per loro i comandi sono in
+grigio, e lo dicono.
 
 #### Strumenti e server MCP
 
 **Strumenti e server MCP…** (il menu **Ramo**, **Sessione → Agente**, o
-**Sessione: Strumenti e server MCP…**) apre un riquadro sull'intestazione: se l'agente ha gli
-strumenti propri di Editora, poi ogni server MCP che l'agente comunica, con il suo stato: connesso,
-in connessione, non riuscito (il tooltip dice perché), richiede l'accesso, o disattivato. Per Claude
-Code ognuno ha un interruttore **Attivo**; la CLI ricorda l'interruttore per questa cartella, così
-anche le sessioni successive qui partono con esso. Gli altri agenti non comunicano i loro server
+**Sessione: Strumenti e server MCP…**) apre un riquadro a comparsa sull'intestazione: se l'agente ha
+gli strumenti propri di Editora, poi ogni server MCP che l'agente comunica con il suo stato:
+connesso, in connessione, non riuscito (il tooltip dice perché), accesso richiesto, o spento. Per
+Claude Code ognuno ha un interruttore **Attivo**; la CLI conserva l'interruttore per questa cartella,
+così anche le sessioni successive qui partono con esso. Gli altri agenti non comunicano i loro server
 tramite ACP, e il riquadro lo dice.
 
 ### Commit
 
-**Commit…** (nel menu **Ramo**, nel menu **Sessione** e nella palette dei
-comandi) fa il commit di ciò che la sessione ha cambiato, sul suo ramo: nel suo worktree, o nella
-cartella del progetto per una sessione che lavora lì. Non riporta nulla sulla base e non fa mai il
-push.
+**Commit…** (nel menu **Ramo**, nel menu **Sessione** e nella palette dei comandi) fa il commit di ciò
+che la sessione ha cambiato, sul suo ramo: nel suo worktree, o nella cartella del progetto per una
+sessione che lavora lì. Non riporta nulla nella base e non fa mai il push.
 
 La domanda elenca i file cambiati, ognuno spuntato: togli la spunta a uno per lasciarlo fuori dal
-commit. Il messaggio del commit è compilato per te: il titolo della sessione come prima riga, poi
+commit. Il messaggio di commit è compilato per te: il titolo della sessione come prima riga, poi
 l'inizio dell'ultima risposta dell'agente. Cambialo come vuoi; sotto, un contatore dice quanto è
-lunga la prima riga e diventa un avviso oltre i 72 caratteri, dove Git e le forge la tagliano. Se
-una finestra IDE ha modifiche non salvate a file in quella cartella, la domanda lo dice: il commit
-prende ciò che è su disco.
+lunga la prima riga e diventa un avviso oltre i 72 caratteri, dove Git e le forge la tagliano. Se una
+finestra IDE ha modifiche non salvate a file di quella cartella, la domanda lo dice: il commit prende
+ciò che è su disco.
 
-Il commit esegue gli hook del repository, come fa un commit nell'IDE. Se un hook pre-commit
-fallisce, non viene fatto alcun commit e una finestra mostra cosa ha detto l'hook. Il commit non fa
-mai l'amend di un commit e non salta mai gli hook. È in grigio mentre l'agente lavora, e se un file è
-cambiato mentre la domanda era aperta, non viene fatto alcun commit: guarda di nuovo ed eseguilo di
-nuovo. Dopo, i **+N −M** dell'intestazione e il [pannello Diff](#diff) vengono riletti. Puoi anche
-fare il commit dalla [modalità revisione](#review-mode), con il messaggio che hai scritto lì.
+Il commit esegue gli hook del repository, come un commit nell'IDE. Se un hook pre-commit fallisce,
+non viene fatto alcun commit e una finestra mostra cosa ha detto l'hook. Il commit non modifica mai
+un commit esistente (amend) e non salta mai gli hook. È in grigio mentre l'agente lavora, e se un
+file è cambiato mentre la domanda era aperta, non viene fatto alcun commit: guarda di nuovo ed
+eseguilo di nuovo. Dopo, il **+N −M** dell'intestazione e il [pannello Diff](#diff) vengono riletti.
+Puoi anche fare il commit dalla [modalità revisione](#review-mode), con il messaggio che hai scritto
+lì.
 
 ### Modalità revisione
 
-**Rivedi** nell'intestazione della sessione (o **Sessione: Rivedi le modifiche**, il **Rivedi** del
+**Rivedi** nell'intestazione della sessione (o **Sessione: Rivedi le modifiche**, **Rivedi** nel
 riepilogo di un turno, o **Apri revisione** nel pannello Diff) stende l'intera revisione sopra il
-centro della finestra. Nel frattempo il pannello laterale si chiude; l'elenco delle sessioni resta.
+centro della finestra. Il pannello laterale nel frattempo si chiude; l'elenco delle sessioni resta.
 Premi **Esc**, fai clic su **Indietro**, o esegui di nuovo Rivedi per tornare alla trascrizione, con
 il pannello laterale com'era.
 
-![La modalità revisione: i file cambiati a sinistra, il diff con un commento sotto la sua riga, e il riepilogo, il messaggio del commit e Commit, Push e Apri PR a destra](/screenshots/docs/ade-review-mode.png "La modalità revisione su una sessione in un worktree.")
+![La modalità revisione: i file cambiati a sinistra, il diff con un commento sotto la sua riga, e a destra il riepilogo, il messaggio di commit e Commit, Push e Apri PR](/screenshots/docs/ade-review-mode.png "La modalità revisione su una sessione in un worktree.")
 
-- **In alto**, cosa confrontare: il ramo, le modifiche senza commit, le modifiche dell'agente non
+- **In alto**, cosa confrontare: il ramo, le modifiche non registrate, le modifiche dell'agente non
   ancora tenute, o un turno, come nel [pannello Diff](#diff).
 - **A sinistra**, i file cambiati, ognuno con `+` (nuovo), `−` (eliminato) o
-  `●` (cambiato), i suoi `+N −M` e una spunta una volta rivisto. Scrivi nel filtro per trovarne
-  uno; fai clic su uno per mostrarlo nel diff.
+  `●` (cambiato), il suo `+N −M` e una spunta una volta rivisto. Scrivi nel filtro per trovarne uno;
+  fai clic su uno per mostrarlo nel diff.
 - **Al centro**, il diff, con i numeri di riga. Tieni, Annulla, Segna come rivisto e i loro tasti
-  sono quelli del pannello Diff. Per commentare una riga, fai doppio clic su di essa,
-  o premi `C` (o **Commenta** su un blocco) per la prima riga modificata del blocco;
-  scrivi il commento e premi **Commenta** (`Ctrl+Enter`, `⌘↩` su macOS). È un commento di
-  revisione, come nell'IDE, e compare sotto la sua riga.
+  sono quelli del pannello Diff. Per commentare una riga, fai doppio clic su di essa, o premi `C` (o
+  **Commenta** su un blocco) per la prima riga modificata del blocco; scrivi il commento e premi
+  **Commenta** (`Ctrl+Enter`, `⌘↩` su macOS). È un commento di revisione, come nell'IDE, e compare
+  sotto la sua riga.
 - **A destra**, ciò che l'agente ha detto di aver fatto, poi:
-  - **Invia N commenti all’agente**: ogni commento aperto sui file della sessione, in un unico
+  - **Invia N commenti all’agente**: ogni commento aperto sui file della sessione, come un unico
     prompt.
   - **Segna tutto come rivisto**: ogni file elencato.
   - **Messaggio di commit**: scritto per te dal titolo della sessione e dall'ultima risposta
     dell'agente. Modificalo come vuoi; **Riscrivi bozza** lo scrive di nuovo.
-  - **Commit…**, **Push…** e **Apri PR…**: gli stessi del menu **Ramo**, ognuno chiede prima. Sono
+  - **Commit…**, **Push…** e **Apri PR…**: gli stessi del menu **Ramo**, ognuno chiedendo prima. Sono
     in grigio mentre l'agente lavora, e Apri PR una volta che la sessione ha una pull request; il
     motivo compare sotto di essi.
 
@@ -884,19 +882,19 @@ riporta il lavoro sul ramo di base:
   come fa il push dell'IDE.
 
 Ognuno chiede prima, e la domanda elenca i commit, i file che cambiano, e dove è estratto il ramo di
-base: da nessuna parte, in una cartella pulita, o in una cartella con modifiche senza commit ad altri
-file, che restano come sono. Le modifiche senza commit nel worktree vengono prima messe in un commit
-sul suo ramo; la domanda lo dice, e **Push del ramo…** le nomina. Il loro messaggio del commit è un
-campo nella domanda, compilato con il titolo della sessione: cambialo lì.
-Il commit di uno squash parte con lo stesso messaggio (con un commit di merge e niente fuori da un
-commit, il campo aspetta finché non scegli lo squash). Nessuno di questi viene eseguito mentre è in
-corso il turno dell'agente, e se il worktree cambia mentre la domanda è aperta, non arriva nulla:
-guarda di nuovo ed eseguilo di nuovo.
+base: da nessuna parte, in una cartella pulita, o in una cartella con modifiche non registrate ad
+altri file, che restano come sono. Le modifiche non registrate nel worktree vengono prima registrate
+con un commit sul suo ramo; la domanda lo dice, e **Push del ramo…** le nomina. Il loro messaggio di
+commit è un campo nella domanda, compilato con il titolo della sessione: cambialo lì. Il commit di
+uno squash parte con lo stesso messaggio (con un commit di merge e niente di non registrato, il campo
+aspetta finché non scegli lo squash). Nessuno di questi viene eseguito mentre è in corso il turno
+dell'agente, e se il worktree cambia mentre la domanda è aperta, non arriva nulla: guarda di nuovo ed
+eseguilo di nuovo.
 
 Niente resta mai a metà merge. Se il merge o un commit andrebbero in conflitto, o la cartella in cui
-è estratta la base ha modifiche senza commit agli stessi file, Editora dice perché e non cambia
-nulla: fai prima il merge della base nel ramo (o chiedilo all'agente), o fai lì il commit di quelle
-modifiche.
+è estratta la base ha modifiche non registrate agli stessi file, Editora dice perché e non cambia
+nulla: fai prima il merge della base nel ramo (o chiedilo all'agente), o registra lì quelle
+modifiche con un commit.
 
 Dopo un merge, l'intestazione dice **Merge eseguito in** seguito dalla base, e la barra di stato
 offre **Archivia e rimuovi worktree…**.
@@ -907,12 +905,12 @@ Una sessione può spostarsi tra la cartella del progetto e un worktree, in entra
 continuare lì con la stessa conversazione:
 
 - **Passa a un worktree…**, su una sessione nella cartella del progetto, crea un worktree e ci porta
-  le modifiche senza commit del progetto. La cartella del progetto resta pulita.
+  le modifiche non registrate del progetto. La cartella del progetto resta pulita.
 - **Passa alla cartella del progetto…**, su una sessione in un worktree, riporta i commit e le
-  modifiche del worktree nella cartella del progetto come modifiche senza commit, perché tu le riveda
-  e ne faccia il commit. La cartella del progetto deve essere pulita, e le modifiche non devono
-  entrare in conflitto con essa; altrimenti non si sposta nulla e la barra di stato dice perché. Il
-  worktree resta finché non lo rimuovi.
+  modifiche del worktree nella cartella del progetto come modifiche non registrate, perché tu le
+  riveda e ne faccia il commit. La cartella del progetto deve essere pulita, e le modifiche non
+  devono entrare in conflitto con essa; altrimenti non si sposta nulla e la barra di stato dice
+  perché. Il worktree resta finché non lo rimuovi.
 
 Una sessione si sposta solo tra un turno e l'altro, e solo quando nessuna finestra IDE ha file non
 salvati nella cartella che lascia. Una sessione con un agente diverso dall'Agente di Editora può
@@ -922,18 +920,18 @@ cui sono partiti.
 ## Il campo del messaggio
 
 Il riquadro del prompt sotto la trascrizione è un'unica scheda arrotondata. Al suo interno,
-dall'alto: ciò che hai allegato, come chip; il campo ("Chiedi all’agente, o digita @ per un
-file…"); poi una riga di chip:
+dall'alto: ciò che hai allegato, come chip; il campo («Chiedi all’agente, o digita @ per un file…»);
+poi una riga di chip:
 
 - **+** apre un piccolo menu: **Allega file…**, **Allega immagine…** e
   **Menziona un file** (che scrive `@` per te).
-- Prima del primo prompt, dove gira la sessione (vedi
-  [Dove gira una nuova sessione, nel campo del messaggio](#where-a-new-session-runs-in-the-composer)).
-- L'agente della sessione. Una sessione mantiene il suo agente; avvia una nuova sessione per
-  un altro.
+- Prima del primo prompt, dove viene eseguita la sessione (vedi
+  [Dove viene eseguita una nuova sessione, nel campo del messaggio](#where-a-new-session-runs-in-the-composer)).
+- L'agente della sessione. Una sessione conserva il suo agente; avvia una nuova sessione per un
+  altro.
 - Il modello e la modalità, ognuno un menu (vedi
-  [Modalità e modello](#mode-and-model)), e l'impegno quando l'agente offre dei
-  livelli (**Impegno: Alto**).
+  [Modalità e modello](#mode-and-model)), e l'impegno quando l'agente offre dei livelli
+  (**Impegno: Alto**).
 
 A destra della riga ci sono l'anello del contesto (vedi
 [Contesto e utilizzo](#context-and-usage)) e un pulsante rotondo:
@@ -942,13 +940,13 @@ A destra della riga ci sono l'anello del contesto (vedi
 | --- | --- | --- |
 | ↑ **Invia** | nessun turno è in corso | Invia il prompt (Enter) |
 | ■ **Ferma** | un turno è in corso e il campo è vuoto | Ferma il turno (Esc); i prompt in coda aspettano |
-| **In coda** (↑ con una piccola pila) | un turno è in corso e hai scritto qualcosa | Mette il prompt in coda (Enter); in una sessione Claude Code impostata per inviare durante il turno, è **Invia** e invia dentro il turno |
+| **In coda** (↑ con una piccola pila) | un turno è in corso e hai scritto qualcosa | Mette in coda il prompt (Enter); in una sessione Claude Code impostata per inviare durante il turno, è **Invia** e invia nel turno |
 
-Passa sopra il campo per i suoi tasti:
+Passa sopra il campo per vedere i suoi tasti:
 
 | Tasto | Cosa fa |
 | --- | --- |
-| Enter | Invia il prompt (**Invia**); mentre un turno è in corso, lo mette in coda (o, in una sessione Claude Code, lo invia dentro il turno: vedi [La coda](#the-queue)) |
+| Enter | Invia il prompt (**Invia**); mentre un turno è in corso, lo mette in coda (o, in una sessione Claude Code, lo invia nel turno: vedi [La coda](#the-queue)) |
 | Shift+Enter | Una nuova riga |
 | Esc | Ferma il turno in corso (**Ferma**); i prompt in coda aspettano |
 | `@` | Menziona un file, un simbolo o le modifiche Git |
@@ -974,19 +972,19 @@ Come nel pannello dell'agente dell'IDE:
 - Scrivi `@` per menzionare uno dei file o dei simboli della cartella della sessione, o le sue
   modifiche Git; l'agente riceve ciò che menzioni insieme al prompt. Il primo `@` in una cartella la
   legge, quindi una cartella grande richiede un momento; nel frattempo l'elenco dice
-  **Ricerca dei file in** quella cartella. Una sessione senza cartella non ha niente da menzionare:
-  l'elenco lo dice, e allora alleghi file.
+  **Ricerca dei file in** seguito dalla cartella. Una sessione senza cartella non ha niente da
+  menzionare: l'elenco lo dice, e allora alleghi dei file.
 - Scegli **+ → Allega file…** o **+ → Allega immagine…**, incolla file o un'immagine (uno
   screenshot), o trascina sul campo file o un'immagine da un browser web per allegarli.
   Un'immagine compare come miniatura sopra il campo (fai clic su di essa per vederla intera),
   ogni altro file come chip; × o Backspace in un campo vuoto toglie l'ultimo.
-  Il prompt nella trascrizione dice cosa è stato inviato con esso, e mostra un'immagine allegata
-  come miniatura.
+  Il prompt nella trascrizione dice cosa è stato inviato con esso, e mostra un'immagine allegata come
+  miniatura.
 - Scrivi `/` prima per i comandi propri di Editora: `/new` (una nuova sessione), `/side`
   (una sessione secondaria da questa), `/model`, `/mode`, `/review` e `/undo`
-  (le modifiche dell'ultimo turno), `/rewind` (a un prompt precedente) e `/copy` (l'ultima
-  risposta). Seguono i comandi propri dell'agente (il `/compact` di Claude Code, per esempio).
-  Finché l'agente non è partito e non li ha offerti, l'ultima riga dell'elenco lo dice.
+  (le modifiche dell'ultimo turno), `/rewind` (a un prompt precedente) e `/copy` (l'ultima risposta).
+  Seguono i comandi propri dell'agente (il `/compact` di Claude Code, per esempio). Finché l'agente
+  non è partito e non li ha offerti, l'ultima riga dell'elenco lo dice.
 - ↑ in un campo vuoto riporta i tuoi prompt precedenti in questa sessione.
 
 ### La coda
@@ -994,32 +992,31 @@ Come nel pannello dell'agente dell'IDE:
 Scrivi mentre l'agente lavora e il pulsante rotondo diventa **In coda**: premilo o premi Enter e il
 prompt aspetta in una coda sopra la scheda, una riga compatta ciascuno (il prompt tagliato a una
 riga; passaci sopra per leggerlo tutto). Parte quando il turno finisce, uno alla volta, in ordine.
-Ogni prompt in coda ha
-**Invia ora** (ferma il turno e invia prima questo), **Modifica** (torna nel campo) e **Rimuovi**.
+Ogni prompt in coda ha **Invia ora** (ferma il turno e invia prima questo), **Modifica** (torna nel
+campo) e **Rimuovi**.
 
-**Invia durante il turno.** In una sessione Claude Code, un prompt in coda ha anche
-**Invia durante il turno** mentre un turno è in corso. Il prompt va subito all'agente, senza
-fermarlo: l'agente lo accoglie al suo passo successivo (dopo lo strumento che sta eseguendo, per
-esempio) e il turno continua con esso. La trascrizione lo mostra come tuo prompt, segnato
-**Inviato durante il turno**, e la risposta dell'agente lo segue. Ciò che hai allegato o menzionato
-va con esso, come con qualsiasi prompt. Se il turno finisce prima che l'agente lo accolga, il prompt
-torna in testa alla coda e viene inviato come turno successivo. Un prompt inviato durante un turno
-fa parte di quel turno: riavvolgi fino al prompt proprio del turno per ritirarlo. Dalla tastiera,
-**Sessione: Invia il primo prompt in coda durante il turno** nella palette dei comandi fa lo stesso
-per il primo prompt in coda.
+**Invia durante il turno.** In una sessione Claude Code, mentre un turno è in corso, un prompt in
+coda ha anche **Invia durante il turno**. Il prompt va subito all'agente, senza fermarlo: l'agente lo
+riceve al suo passo successivo (dopo lo strumento che sta eseguendo, per esempio) e il turno prosegue
+con esso. La trascrizione lo mostra come tuo prompt, segnato **Inviato durante il turno**, e la
+risposta dell'agente lo segue. Ciò che hai allegato o menzionato va con esso, come con qualsiasi
+prompt. Se il turno finisce prima che l'agente lo riceva, il prompt torna in testa alla coda e viene
+inviato come turno successivo. Un prompt inviato durante un turno fa parte di quel turno: riavvolgi
+fino al prompt proprio del turno per ritirarlo. Dalla tastiera, **Sessione: Invia il primo prompt in
+coda durante il turno** nella palette dei comandi fa lo stesso per il primo prompt in coda.
 
-Per far fare questo a Enter per ogni prompt che invii mentre un turno è in corso, imposta
-**Impostazioni → IA → ADE → Mentre un turno è in corso, Invio** su **Lo invia durante il turno**
-(il predefinito è **Mette il prompt in coda**). Gli altri agenti non hanno modo di accogliere un
-prompt durante un turno: i loro prompt in coda non hanno **Invia durante il turno**, il tooltip di
+Perché Enter lo faccia per ogni prompt che invii mentre un turno è in corso, imposta
+**Impostazioni → Agente IA → Sessioni dell’ADE → Mentre un turno è in corso, Invio** su **Lo invia durante il turno** (il
+predefinito è **Mette il prompt in coda**). Gli altri agenti non hanno modo di ricevere un prompt
+durante un turno: i loro prompt in coda non hanno **Invia durante il turno**, il tooltip di
 **Invia ora** dice perché, ed Enter mette sempre in coda.
 
 **Ferma** (il pulsante rotondo con il campo vuoto, o Esc) mette in pausa la coda: il turno finisce,
-i prompt in coda restano, e sopra di essi compare **Coda in pausa**; non viene inviato nulla. Anche
-un turno non riuscito mette in pausa la coda, perché ciò che hai messo in coda potrebbe dipendere da
+i prompt in coda restano, e sopra di essi compare **Coda in pausa**; non viene inviato nulla. Anche un
+turno che non riesce mette in pausa la coda, perché ciò che hai messo in coda potrebbe dipendere da
 esso. Per proseguire, premi **Invia ora** su un prompt, che lo invia e poi invia il resto, o invia un
-nuovo prompt dal campo, che parte per primo e la coda lo segue. **Modifica** e **Rimuovi** funzionano
-mentre è in pausa.
+nuovo prompt dal campo, che parte per primo e la coda lo segue. **Modifica** e **Rimuovi**
+funzionano mentre è in pausa.
 
 Se l'agente si è fermato, la coda aspetta te: **Invia ora** rimette il prompt nel campo e riavvia
 l'agente, e Enter lo invia.
@@ -1030,10 +1027,10 @@ Accanto al pulsante rotondo, un piccolo anello si riempie man mano che la sessio
 contesto dell'agente, in ambra dall'80 % e in rosso dal 95 %; il suo tooltip riporta la quota, i
 token e quanto è costata la sessione, quando l'agente lo dice.
 
-Fai clic sull'anello, o esegui **Sessione: Mostra uso del contesto** (Sessione ▸ Agente), per vedere
+Fai clic sull'anello, o esegui **Sessione: Mostra uso del contesto** (Sessione → Agente), per vedere
 cosa riempie la finestra. Con Claude Code ottieni una barra e una riga per parte, come le elenca il
 suo comando `/context`: il prompt di sistema, gli strumenti di sistema, gli strumenti MCP, i file di
-memoria, le skill, i messaggi, la riserva lasciata libera per la compattazione e lo spazio libero,
+memoria, le skill, i messaggi, il buffer tenuto libero per la compattazione e lo spazio libero,
 ognuno con i suoi token e la sua quota. Una nuova sessione li mostra prima del tuo primo prompt, e
 vengono riletti dopo ogni turno. Gli altri agenti comunicano solo il totale. Premi Esc o fai clic
 altrove per chiuderlo.
@@ -1041,35 +1038,35 @@ altrove per chiuderlo.
 ### Limiti di utilizzo di Claude
 
 Con Claude Code, il fondo della barra laterale mostra quanto del tuo piano Claude è usato, come fa
-Claude Code Desktop: il **Limite di 5 ore** (*5 h*) e il
-**limite settimanale** (*Settimana*), ciascuno come quota. Sono i limiti di Claude, non le sessioni
-dell'ADE. Fai clic su di esso, o premi Enter su di esso, per una riga per limite con la sua barra e
-quando si azzera, l'ora in cui i valori sono stati letti, e se l'utilizzo extra è attivo.
+Claude Code Desktop: il **Limite di 5 ore** (*5 h*) e il **limite settimanale** (*Settimana*),
+ognuno come quota. Sono i limiti di Claude, non le sessioni dell'ADE. Fai clic, o premi Enter su di
+esso, per una riga per limite con la sua barra e quando si azzera, l'ora in cui i valori sono stati
+letti, e se l'utilizzo extra è attivo.
 
 Oltre una soglia di avviso i valori diventano ambra e, in una sessione Claude Code, una riga sopra il
-campo del messaggio dice quanto di quale limite è usato e quando si azzera ("Piano Claude: 91% del
-limite settimanale usato"); al limite diventano rossi e la riga dice che il limite è raggiunto
-("Piano Claude: limite di 5 ore raggiunto"). Le sessioni di altri agenti non mostrano una riga del
+campo del messaggio dice quanto di quale limite è usato e quando si azzera («Piano Claude: 91% del
+limite settimanale usato»); al limite diventano rossi e la riga dice che il limite è raggiunto
+(«Piano Claude: limite di 5 ore raggiunto»). Le sessioni di altri agenti non mostrano una riga del
 genere: i limiti sono di Claude.
 
 I valori arrivano con le risposte stesse di Claude Code, quindi Editora non chiede nient'altro al tuo
 account per averli. Compaiono una volta che una sessione Claude Code o un'azione IA ha risposto da
-quando Editora è partito, e gli altri agenti non aggiungono nulla.
+quando Editora è partito, e gli altri agenti non vi aggiungono nulla.
 
 ### Modalità e modello
 
 Nella riga dei chip del campo del messaggio, due chip mostrano il **modello** e la **modalità** della
-sessione. La modalità dice fin dove l'agente può spingersi senza chiedere: per Claude Code,
-**Chiedi** chiede prima di ogni modifica e comando, **Modifica** cambia i file senza chiedere,
-**Piano** si limita a guardare e pianificare, e **Auto** decide da sé ogni permesso.
-Altri agenti elencano le proprie modalità e i propri modelli. Fai clic su un chip, o raggiungilo con
-Tab e premi Space, per sceglierne un altro; il chip si aggiorna quando l'agente cambia da solo (dopo
-che approvi un piano, per esempio).
+sessione. La modalità dice fin dove l'agente può spingersi senza chiedere: per Claude Code, **Chiedi**
+chiede prima di ogni modifica e comando, **Modifica** cambia i file senza chiedere, **Piano** si
+limita a guardare e pianificare, e **Auto** decide da sé ogni permesso. Altri agenti elencano le
+proprie modalità e i propri modelli. Fai clic su un chip, o raggiungilo con Tab e premi Space, per
+sceglierne un altro; il chip si aggiorna quando l'agente cambia da solo (dopo che approvi un piano,
+per esempio).
 
-- **Scegli modalità** (`Ctrl+Alt+.`, `⌥⌘.` su Mac) e **Scegli modello** aprono le stesse scelte in
+- **Scegli modalità…** (`Ctrl+Alt+.`, `⌥⌘.` su Mac) e **Scegli modello…** aprono le stesse scelte in
   un selettore; **Modalità successiva** (`Ctrl+Alt+Shift+M`, `⌥⇧⌘M`) passa alla modalità
-  successiva, come fa Shift+Tab in Claude Code. Sono in **Sessione →
-  Agente**. Shift+Tab di per sé continua a spostare il focus indietro.
+  successiva, come fa Shift+Tab in Claude Code. Sono in **Sessione → Agente**.
+  Shift+Tab di per sé continua a spostare il focus indietro.
 - Una modalità che salta le richieste di approvazione (Auto, bypass) è in ambra con ⚠: l'agente
   agisce senza chiederti nulla.
 - Quando l'agente offre un livello di ragionamento, un terzo chip, **impegno** (dice
@@ -1092,24 +1089,23 @@ Nella trascrizione, Page Up e Page Down scorrono, e `Ctrl+Home` e
 trascrizione di seguire il nuovo testo; tornare alla fine, o inviare un prompt, la fa ripartire.
 Mentre leggi più in alto e arriva altro, in basso a destra compare **↓ Ultimi**; diventa ambra,
 **↓ Ti sta aspettando**, quando un permesso o un piano ti aspetta, e la vista resta dove stai
-leggendo. Fai clic su di esso, o premi Enter su di esso, per andare alla fine. Una sessione molto
-lunga tiene in vista i suoi turni più recenti; la sua prima riga dice allora che quelli precedenti
-non sono mostrati, e **Cerca nelle sessioni** li trova nel log.
+leggendo. Fai clic, o premi Enter su di esso, per andare alla fine. Una sessione molto lunga tiene in
+vista i suoi turni più recenti; la sua prima riga dice allora che quelli precedenti non sono
+mostrati, e **Cerca nelle sessioni** li trova nel log.
 
 #### Turni
 
 Ogni turno di una sessione si legge in quattro parti, in una colonna larga più o meno come una
 pagina:
 
-1. **Il tuo prompt**, come fumetto a destra.
-2. **Cosa ha fatto l'agente**, in una riga. Mentre il turno è in corso, la riga sotto la
-   trascrizione dice cosa sta facendo l'agente in quel momento, da quanto è in corso il turno e
-   quanti passi ha fatto (*Modifica README.md · 0:07 · 3 passi*), o
-   *Ti sta aspettando* mentre un permesso o un piano attende la tua risposta. Una volta finito il
-   turno, la riga dice cosa ha fatto, per esempio *Ha lavorato 41 s · ha letto 3
-   file · ha eseguito `mvn test` · ha modificato 1 file*. Fai clic sulla riga, o raggiungila con Tab e
-   premi Enter o Space, per vedere sotto di essa le chiamate agli strumenti, i ragionamenti e i
-   subagenti dell'agente; rifallo per comprimerli.
+1. **Il tuo prompt**, come un fumetto sulla destra.
+2. **Cosa ha fatto l'agente**, in una riga. Mentre il turno è in corso, la riga sotto la trascrizione
+   dice cosa sta facendo l'agente in quel momento, da quanto è in corso il turno e quanti passi ha
+   fatto (*Modifica README.md · 0:07 · 3 passi*), o *Ti sta aspettando* mentre un permesso o un piano
+   aspetta la tua risposta. Quando il turno finisce, la riga dice cosa ha fatto, per esempio
+   *Ha lavorato 41 s · ha letto 3 file · ha eseguito `mvn test` · ha modificato 1 file*. Fai clic
+   sulla riga, o raggiungila con Tab e premi Enter o Space, per vedere sotto di essa le chiamate agli
+   strumenti, i ragionamenti e i subagenti dell'agente; fallo di nuovo per comprimerli.
 3. **La risposta dell'agente.**
 4. **Un piè di pagina**: un chip per ogni file che il turno ha cambiato, con le righe aggiunte e
    rimosse, poi **Rivedi**, **Annulla**, quanto è durato il turno, e un pulsante per copiare la
@@ -1118,26 +1114,25 @@ pagina:
 
 Quando uno dei passi dell'agente non è riuscito, la riga mostra ✗ e lo dice, e i passi restano
 aperti su quello non riuscito. Per vedere aperti i passi di ogni turno, mentre è in corso e dopo,
-attiva **Espandi sempre il lavoro dell’agente** in **Impostazioni →
-Agente IA → Sessioni dell’ADE**. Anche **Vista della trascrizione Ogni passo** li mostra tutti
-aperti.
+attiva **Espandi sempre il lavoro dell’agente** in **Impostazioni → Agente IA → Sessioni dell’ADE**.
+Anche **Vista della trascrizione Ogni passo** li mostra tutti aperti.
 
 Un prompt lungo (oltre 15 righe o 2.000 caratteri) mostra le sue prime righe, con
 **Mostra tutto il prompt** sotto, e **Comprimi il prompt** lo comprime di nuovo.
 
 Il link a un file nella trascrizione (nella scheda di uno strumento o in una risposta) mostra quel
-file nel pannello [Diff](#diff) quando l'agente lo ha cambiato e non lo hai ancora rivisto; qualsiasi
-altro file si apre in una finestra IDE. Shift+clic, o Shift+Enter, lo apre sempre in una finestra
-IDE. Un turno che ha cambiato molti file mostra i primi otto chip nel suo piè di pagina, poi
+file nel pannello [Diff](#diff) quando l'agente lo ha cambiato e non lo hai ancora rivisto;
+qualsiasi altro file si apre in una finestra IDE. Shift+clic, o Shift+Enter, lo apre sempre in una
+finestra IDE. Un turno che ha cambiato molti file mostra i primi otto chip nel suo piè di pagina, poi
 **+N altri**, che mostra il resto.
 
 Il codice nella trascrizione usa i colori di sintassi del tema del tuo editor: le righe che mostra
 una scheda Write o Edit (nel linguaggio del file, anche le righe rimosse, ognuna ancora segnata
-`+` o `-`), un blocco di codice in una risposta (secondo il suo tag di linguaggio; uno senza tag
-solo quando è chiaramente JSON, XML o HTML), e l'output di uno strumento quando è JSON, XML o HTML.
-Tutto il resto resta semplice, e così un blocco molto lungo finché non è completo.
+`+` o `-`), un blocco di codice in una risposta (secondo il suo tag di linguaggio; uno senza tag solo
+quando è chiaramente JSON, XML o HTML), e l'output di uno strumento quando è JSON, XML o HTML. Tutto
+il resto resta semplice, e così un blocco molto lungo finché non è completo.
 
-Punta un prompt o una risposta (o raggiungili con Tab) per mostrare la riga sotto di essi: quando è
+Punta un prompt o una risposta (o raggiungilo con Tab) per mostrare la riga sotto di esso: quando è
 stato inviato (punta l'ora per la data completa), **Copia**, e su un prompt
 **Copia nel compositore** (mette il suo testo nel campo del messaggio, dopo ciò che hai scritto) e
 **↶** (vedi [Riavvolgere fino a un prompt](#rewinding-to-a-prompt)). Una sessione riaperta conserva
@@ -1147,31 +1142,30 @@ Mentre un turno è in corso, l'elenco attuale delle attività dell'agente è fis
 trascrizione (*Attività · 2 di 4*), e si comprime in una riga quando il turno finisce.
 
 Quando l'agente ha un piano da farti approvare, la trascrizione lo mostra in un'unica
-**scheda del piano**: il piano stesso (le prime 20 righe, tagliate dove finisce un paragrafo, una
-voce di elenco o un blocco di codice, con **Mostra tutto il piano** per uno più lungo
-e **Comprimi il piano** per comprimerlo di nuovo), poi **Implementa**, **Approva soltanto**,
+**scheda del piano**: il piano stesso (le prime 20 righe, tagliate dove finisce un paragrafo, una voce
+di elenco o un blocco di codice, con **Mostra tutto il piano** per uno più lungo e
+**Comprimi il piano** per comprimerlo di nuovo), poi **Implementa**, **Approva soltanto**,
 **Rifiuta** e **Apri il piano**. Un agente che chiede con parole sue, come fa Claude Code, ha quelle
 risposte sotto **Altro**. Un piano scritto in modalità piano è la risposta appena sopra la scheda.
 Una volta che rispondi, i pulsanti spariscono e la scheda dice che cosa è stato del piano
-(*l’agente lo realizza*, *il tuo prossimo prompt avvia il lavoro*, *Piano rifiutato*); il piano
-resta lì da rileggere. Il piano aspetta finché non rispondi, anche mentre guardi un'altra sessione,
-e l'agente nel frattempo non viene fermato. Anche scegliere un'altra modalità nel campo del
-messaggio conta come risposta. Ogni turno che ha cambiato file finisce con un riepilogo: **Tieni
-tutto** segna ogni file come rivisto, **Rivedi** apre il pannello [Diff](#diff) su quel turno,
-**Annulla** rimette a posto i file del turno (dopo aver chiesto, e nominando i turni successivi che
-hanno cambiato gli stessi file: un file aperto riceve una modifica annullabile, un file chiuso viene
-scritto su disco dopo averne conservato una copia nella Cronologia locale), e
-**Salva tutto** salva i file che una finestra IDE
-ha aperti con modifiche non salvate.
+(*l’agente lo realizza*, *il tuo prossimo prompt avvia il lavoro*, *Piano rifiutato*); il piano resta
+lì da rileggere. Il piano aspetta finché non rispondi, anche mentre guardi un'altra sessione, e
+l'agente nel frattempo non viene fermato. Anche scegliere un'altra modalità nel campo del messaggio
+conta come risposta. Ogni turno che ha cambiato file finisce con un riepilogo: **Tieni tutto** segna
+ogni file come rivisto, **Rivedi** apre il pannello [Diff](#diff) su quel turno, **Annulla** rimette
+a posto i file del turno (dopo aver chiesto, e nominando i turni successivi che hanno cambiato gli
+stessi file: un file aperto riceve una modifica annullabile, un file chiuso viene scritto su disco
+dopo averne conservato una copia nella Cronologia locale), e **Salva tutto** salva i file che una
+finestra IDE ha aperti con modifiche non salvate.
 
 ### Riavvolgere fino a un prompt
 
-Punta uno dei tuoi prompt nella trascrizione e premi il pulsante **↶** nella riga sotto di esso, o fai
-clic destro su di esso e scegli **Riavvolgi fin qui…**, per annullare ciò che l'agente ha fatto da
-quel prompt in poi. Dalla tastiera, premi il tasto Menu o Shift+F10 nella trascrizione: apre quel
-menu per il prompt più recente sullo schermo, o per la scheda su cui ti sei spostato con `Alt+↑` e
-`Alt+↓`. **Sessione → Piano e turno → Riavvolgi…** fa lo stesso per qualsiasi prompt: elenca i
-prompt che puoi ancora riavvolgere, dal più recente, perché tu ne scelga uno.
+Punta uno dei tuoi prompt nella trascrizione e premi il pulsante **↶** nella riga sotto di esso, o
+fai clic destro e scegli **Riavvolgi fin qui…**, per annullare ciò che l'agente ha fatto da quel
+prompt in poi. Dalla tastiera, premi il tasto Menu o Shift+F10 nella trascrizione: apre quel menu per
+il prompt più recente sullo schermo, o per la scheda su cui ti sei spostato con `Alt+↑` e `Alt+↓`.
+**Sessione → Piano e turno → Riavvolgi…** fa lo stesso per qualsiasi prompt: elenca i prompt che puoi
+ancora riavvolgere, dal più recente, perché tu ne scelga uno.
 
 - I file che il turno di quel prompt e ogni turno successivo hanno cambiato tornano com'erano prima
   di quel turno. I file che l'agente non ha cambiato non vengono toccati.
@@ -1185,15 +1179,15 @@ prompt che puoi ancora riavvolgere, dal più recente, perché tu ne scelga uno.
 - I prompt riavvolti vengono segnati **↶ Riavvolto**, e il primo torna nel campo del messaggio, così
   puoi modificarlo e inviarlo di nuovo.
 - Se alcuni file non possono essere ripristinati (uno in cui hai scritto nel frattempo), la
-  trascrizione dice quali, e i prompt non vengono segnati: esegui di nuovo **Riavvolgi fin
-  qui…** per il resto.
+  trascrizione dice quali, e i prompt non vengono segnati: esegui di nuovo **Riavvolgi fin qui…**
+  per il resto.
 
 **In una sessione Claude Code**, la domanda offre due risposte:
 
 - **File e conversazione** (il predefinito) ripristina i file e riporta indietro anche l'agente:
-  dimentica quei turni, come se non fossero stati eseguiti. La trascrizione dice
-  **Anche la conversazione dell'agente è stata riavvolta**. Una sessione il cui agente è stato
-  lasciato andare mentre era inattiva viene riavvolta alla ripresa.
+  dimentica quei turni, come se non fossero avvenuti. La trascrizione dice **Anche la conversazione
+  dell'agente è stata riavvolta**. Una sessione il cui agente è stato lasciato andare mentre era
+  inattiva viene riavvolta alla ripresa.
 - **Solo file** ripristina i file e lascia che l'agente ricordi i turni, come con gli altri agenti.
 
 **Con gli altri agenti** (e con **Solo file**), l'agente non dimentica quei turni: quegli agenti non
@@ -1201,7 +1195,7 @@ hanno modo di ritirarli. Il tuo prossimo prompt gli dice quali file sono stati r
 nota compare sotto il prompt. Mentre un turno è in corso, **↶** è in grigio e il suo tooltip dice
 perché: ferma prima il turno, o lascialo finire. Un prompt eseguito prima che la sessione fosse
 aperta in questa finestra (uno che il suo log o il suo agente mostra di nuovo) non ha **↶**: Editora
-non ha registrato cosa ha cambiato.
+non ha traccia di ciò che ha cambiato.
 
 ### I pulsanti del riepilogo
 
@@ -1210,16 +1204,14 @@ dell'ultimo turno, un riepilogo dice ciò che il piè di pagina non dice: che il
 quante delle sue attività sono completate, e come hai risposto al suo piano. Il prompt successivo
 toglie il riepilogo; ogni turno conserva il suo piè di pagina.
 
-Ogni pulsante della scheda del piano e del piè di pagina è anche un comando nella palette dei
-comandi e nel menu **Sessione**: **Implementa il piano**, **Approva soltanto il
-piano**, **Rifiuta il piano…**, **Apri il piano**, **Rivedi l’ultimo
-turno**, **Annulla l’ultimo turno…** e **Riprova il turno non riuscito**. La palette ha anche
-**Esegui l’azione 1 del riepilogo** ed **Esegui l’azione 2 del riepilogo**, il primo e il secondo
-pulsante del riepilogo (il **Rivedi** e l'**Annulla** dell'ultimo turno quando l'agente non ne offre
-di propri). **Implementa il
-piano** (`Ctrl+Alt+Shift+I`) e **Rifiuta il piano…** (`Ctrl+Alt+Shift+X`) hanno dei tasti; gli
-altri non ne hanno di propri, e puoi assegnarne alcuni nella tua
-[mappatura tasti](/docs/keymaps). Finché una
+Ogni pulsante della scheda del piano e del piè di pagina è anche un comando nella palette dei comandi
+e nel menu **Sessione**: **Implementa il piano**, **Approva soltanto il piano**,
+**Rifiuta il piano…**, **Apri il piano**, **Rivedi l’ultimo turno**, **Annulla l’ultimo turno…** e
+**Riprova il turno non riuscito**. La palette ha anche **Esegui l’azione 1 del riepilogo** ed
+**Esegui l’azione 2 del riepilogo**, il primo e il secondo pulsante del riepilogo (**Rivedi** e
+**Annulla** dell'ultimo turno quando l'agente non ne offre di propri). **Implementa il piano**
+(`Ctrl+Alt+Shift+I`) e **Rifiuta il piano…** (`Ctrl+Alt+Shift+X`) hanno dei tasti; gli altri non ne
+hanno di propri, e puoi assegnarne alcuni nella tua [mappatura tasti](/docs/keymaps). Finché una
 scheda non è mostrata, i suoi comandi sono in grigio e dicono perché.
 
 Un agente può invece offrire una domanda e fino a due pulsanti propri. Lo fa terminando la risposta
@@ -1234,23 +1226,23 @@ con un commento che la trascrizione non mostra:
 Punta un pulsante per vedere cosa invia o apre. Un pulsante **reply** il cui testo è la sua
 etichetta lo invia come tuo prossimo prompt. Uno il cui testo dice più della sua etichetta mette
 invece il testo nel campo del messaggio, perché tu lo legga e prema Enter. Un pulsante **command**
-mostra uno dei pannelli laterali: Diff
-(`tool.adeDiff`), PR (`tool.adePr`), Esegui (`tool.adeRunTest`), Piano, Terminale,
-File o Problemi. Oppure apre uno di questi, esattamente come fa la sua voce di menu:
+mostra uno dei pannelli laterali: Diff (`tool.adeDiff`), PR (`tool.adePr`), Esegui
+(`tool.adeRunTest`), Piano, Terminale, File o Problemi. Oppure apre una di queste cose, esattamente
+come fa la sua voce di menu:
 
 | Comando | Pulsante | Cosa apre |
 | --- | --- | --- |
-| `ade.commit` | Commit… | La domanda di [Commit](#committing) |
-| `ade.openPr` | Apri PR… | La domanda [Apri PR](#pr) |
-| `ade.session.merge` | Merge nella base… | La domanda [Merge nella base](#taking-the-work-back) |
+| `ade.commit` | Commit… | La domanda del [Commit](#committing) |
+| `ade.openPr` | Apri PR… | La domanda di [Apri PR](#pr) |
+| `ade.session.merge` | Merge nella base… | La domanda di [Merge nella base](#taking-the-work-back) |
 | `ade.pr.fixChecks` | Correggi i check | Un prompt sui check falliti, nel campo del messaggio, non inviato |
 | `ade.archiveSession` | Archivia sessione | Archivia, con Annulla nella barra di stato |
 | `ade.newSideSession` | Nuova sessione secondaria… | La finestra di dialogo [Nuova sessione secondaria](#side-sessions) |
 
-Ognuno di questi ti chiede conferma prima che qualcosa cambi, e il pulsante mostra il nome che gli dà
-Editora, comunque l'abbia chiamato l'agente. Uno che non può agire in quel momento (l'agente sta
-ancora lavorando, la sessione non ha una pull request o non ha un worktree) è in grigio, e puntarlo
-dice perché. Per esempio, un agente che ha finito una correzione potrebbe terminare con:
+Ognuno di questi ti chiede prima che qualcosa cambi, e il pulsante mostra il nome che Editora gli
+dà, comunque l'agente l'abbia chiamato. Uno che non può agire in quel momento (l'agente sta ancora
+lavorando, la sessione non ha una pull request o non ha un worktree) è in grigio, e puntarlo dice
+perché. Per esempio, un agente che ha finito una correzione potrebbe terminare con:
 
 ```text
 <!-- editora:ask {"question": "Commit the fix?", "buttons": [
@@ -1259,90 +1251,89 @@ dice perché. Per esempio, un agente che ha finito una correzione potrebbe termi
 ```
 
 Il riquadro mostra qualsiasi altro comando come testo semplice e non lo esegue mai: Push,
-Cherry-pick ed Elimina non sono mai pulsanti. Agli agenti nell'ADE che usano gli strumenti di Editora
-vengono descritti questi pulsanti. Per gli altri agenti, chiedili nel file `AGENTS.md` o `CLAUDE.md`
-del progetto.
+Cherry-pick ed Elimina non sono mai pulsanti. Gli agenti nell'ADE che usano gli strumenti di Editora
+vengono informati di questi pulsanti. Per gli altri agenti, chiedili nel file `AGENTS.md` o
+`CLAUDE.md` del progetto.
 
 ## Subagenti
 
-Alcuni agenti affidano parti di un compito a subagenti (lo strumento `Agent` di Claude Code, per
-esempio), uno o diversi alla volta, a volte in background. Ognuno è una scheda nella trascrizione,
-nel punto in cui l'agente l'ha avviato, compressa:
+Alcuni agenti affidano parti di un compito a dei subagenti (lo strumento `Agent` di Claude Code, per
+esempio), uno o più alla volta, a volte in background. Ognuno è una scheda nella trascrizione nel
+punto in cui l'agente l'ha avviato, compressa:
 
-- La sua intestazione dice **Agente**, il nome del subagente e cosa fa (omesso quando il nome
-  comincia già con esso), quanti passi ha fatto e per quanto tempo ha lavorato. Il tempo passato ad
-  aspettare una tua risposta non viene contato.
-- Mentre è in esecuzione, la riga sotto l'intestazione mostra il suo ultimo passo, e **Ferma**
-  ferma solo quel subagente (quando l'agente lo permette); un lettore di schermo sente
-  *Ferma il subagente* e il suo nome.
-- Una volta finito, la riga mostra l'inizio del suo resoconto, la risposta che l'agente ha ricevuto.
+- La sua intestazione dice **Agente**, il nome del subagente e cosa fa (omesso quando il nome inizia
+  già con quello), quanti passi ha fatto e per quanto tempo ha lavorato. Il tempo passato ad aspettare
+  la tua risposta non viene contato.
+- Mentre è in esecuzione, la riga sotto l'intestazione mostra il suo ultimo passo, e **Ferma** ferma
+  solo quel subagente (quando l'agente lo consente); un lettore di schermo sente *Ferma il subagente*
+  e il suo nome.
+- Quando finisce, la riga mostra l'inizio del suo resoconto, la risposta che l'agente ha ricevuto.
 
 Fai clic sull'intestazione, o premi **Enter** o **Space** su di essa, per aprire la scheda;
 **Right** la apre e **Left** la comprime. Aperta, elenca sotto di sé i passi propri del subagente,
-rientrati, e una riga compressa **Messaggi** con ciò che ha scritto, mostrato come testo
-formattato. Una volta finito, la scheda aperta termina con il suo **Resoconto**, compresso se è
-lungo, e **Copia** sulla scheda copia il resoconto.
-Nella trascrizione, sposta la tastiera su una scheda con `Alt+↑` e `Alt+↓`, poi usa gli stessi
-tasti. I passi di un subagente non compaiono mai come passi propri dell'agente.
+rientrati, e una riga compressa **Messaggi** con ciò che ha scritto, mostrato come testo formattato.
+Quando finisce, la scheda aperta termina con il suo **Resoconto**, quelli lunghi compressi, e
+**Copia** sulla scheda copia il resoconto.
+Nella trascrizione, sposta la tastiera su una scheda con `Alt+↑` e `Alt+↓`, poi usa gli stessi tasti.
+I passi di un subagente non compaiono mai come passi dell'agente stesso.
 
-Il pannello dell'agente della finestra IDE mostra la stessa scheda, solo compressa, con **Mostra i
-passi nell’ADE**, che apre l'ADE.
+Il pannello dell'agente della finestra IDE mostra la stessa scheda, solo compressa, con
+**Mostra i passi nell’ADE**, che apre l'ADE.
 
 ## Approvazioni
 
 Quando l'agente vuole eseguire un comando, cambiare un file o usare uno strumento che richiede un
 permesso, la sessione mostra **!** e la richiesta si aggancia sopra il campo del messaggio, in ambra,
-finché non rispondi: *Consentire `mvn test`?*, con **Consenti una volta**,
-**Consenti…** e **Rifiuta**. Quando chiede uno dei subagenti dell'agente (lo strumento
-`Agent` di Claude Code, per esempio), la riga sotto di essa nomina il subagente:
-*Subagente «Controlla i test»*. Con diverse richieste in attesa, il riquadro mostra la più vecchia e
-dice *1 di 3 in attesa*; ↑ e ↓ (o le piccole frecce del riquadro) passano dall'una all'altra.
-Scegli quanto dura la risposta:
+finché non rispondi: *Consentire `mvn test`?*, con **Consenti una volta**, **Consenti…** e
+**Rifiuta**. Quando chiede uno dei subagenti dell'agente (lo strumento `Agent` di Claude Code, per
+esempio), la riga sotto di essa nomina il subagente: *Subagente «Controlla i test»*. Con più
+richieste in attesa, il riquadro mostra la più vecchia e dice *1 di 3 in attesa*; ↑ e ↓ (o le piccole
+frecce del riquadro) passano dall'una all'altra. Scegli quanto dura la risposta:
 
 - **Consenti una volta** (o Enter nel campo del messaggio vuoto): solo questa richiesta.
 - **Consenti… → Consenti per questa sessione**: finché l'agente di questa sessione non si ferma (il
   suo agente esce, archivi la sessione o chiudi la finestra). Le altre sessioni chiedono comunque.
-- **Consenti… → Consenti sempre in questo progetto**: per ogni sessione di questo progetto,
-  nell'ADE come nelle finestre IDE.
+- **Consenti… → Consenti sempre in questo progetto**: per ogni sessione di questo progetto, nell'ADE
+  come nelle finestre IDE.
 
-Per un comando, una risposta ricordata copre il programma e il suo sottocomando
-(consentire `git status` non consente `git push`); il menu **Consenti…** dice cosa copre.
-**Rifiuta**, o Esc sul riquadro, nega questa volta. Per rifiutare con un motivo, scrivilo nel campo
-del messaggio mentre la richiesta è agganciata e premi Enter: la richiesta viene negata e ciò che hai
-scritto va all'agente come tuo prossimo prompt. Dove la richiesta è stata posta, la trascrizione
-conserva una riga che dice cosa è stato chiesto, come hai risposto e quando (*✓ `mvn test`
-consentito una volta · 14:02*). Le regole sono le stesse dell'IDE, il cui pannello Agente IA mostra
-la richiesta come scheda: vedi la pagina [Agente IA](/docs/ai#ai-agent).
+Per un comando, una risposta ricordata copre il programma e il suo sottocomando (consentire
+`git status` non consente `git push`); il menu **Consenti…** dice cosa copre. **Rifiuta**, o Esc sul
+riquadro, nega questa volta. Per rifiutare con un motivo, scrivilo nel campo del messaggio mentre la
+richiesta è agganciata e premi Enter: la richiesta viene negata e ciò che hai scritto va all'agente
+come tuo prossimo prompt. Dove è stata posta la richiesta, la trascrizione conserva una riga che dice
+cosa è stato chiesto, come hai risposto e quando (*✓ `mvn test` consentito una volta · 14:02*). Le
+regole sono le stesse dell'IDE, il cui pannello Agente IA mostra la richiesta come una scheda: vedi
+la pagina [Agente IA](/docs/ai#ai-agent).
 
 **Agente: Consenti** (`Ctrl+Alt+Y`), **Agente: Consenti per questa sessione**
 (`Ctrl+Alt+Shift+Y`) e **Agente: Rifiuta** (`Ctrl+Alt+X`) rispondono alla richiesta in attesa più
 vecchia della sessione aperta, nell'ADE come in una finestra IDE. Una richiesta a cui si risponde in
 una finestra compare come risposta nell'altra.
 
-Per ritirare una risposta "Sempre", apri **Impostazioni → Agente IA → Richieste sempre
-consentite** (da una finestra IDE) e fai **Rimuovi**; l'agente chiede di nuovo.
+Per ritirare una risposta «Sempre», apri **Impostazioni → Agente IA → Richieste sempre consentite**
+(da una finestra IDE) e fai **Rimuovi**; l'agente chiede di nuovo.
 
 ### Domande dall'agente
 
-Claude Code a volte ti chiede di scegliere prima di proseguire: quale approccio seguire, quali file
+A volte Claude Code ti chiede di scegliere prima di proseguire: quale approccio seguire, quali file
 coprire. Le sue domande si agganciano sopra il campo del messaggio (nel pannello Agente IA dell'IDE
 sono una scheda), e la sessione ti aspetta proprio come per un permesso: **!** nella barra laterale,
-**Ti aspetta**, una notifica, **Vai alla prossima che ti
-aspetta** e **↓ Ti sta aspettando** la contano tutti.
+**Ti aspetta**, una notifica, **Vai alla prossima che ti aspetta** e **↓ Ti sta aspettando** la
+contano tutti.
 
 La scheda contiene da una a quattro domande, ognuna sotto una breve intestazione. Scegli una
 risposta, o quante ne vuoi dove la scheda dice **Scegline quante vuoi**; oppure scegli **Altro** e
 scrivi la tua. Quando l'agente ha inviato un'anteprima con le sue opzioni, l'anteprima dell'opzione
-su cui ti trovi compare sotto di esse.
+su cui sei compare sotto di esse.
 
-- ↑ e ↓ passano da un'opzione all'altra, Space sceglie o spunta quella su cui ti trovi, ed Enter la
-  sceglie e passa alla domanda successiva, o risponde una volta che ogni domanda ha una risposta.
+- ↑ e ↓ passano da un'opzione all'altra, Space sceglie o spunta quella su cui sei, ed Enter la
+  sceglie e passa alla domanda successiva, o risponde quando ogni domanda ha una risposta.
   **Rispondi** fa lo stesso con il mouse.
-- Esc, **Rifiuta** o **Agente: Rifiuta** dice all'agente che non risponderai; prosegue senza le
+- Esc, **Rifiuta** o **Agente: Rifiuta** dicono all'agente che non risponderai; prosegue senza le
   risposte. **Agente: Consenti** non risponde mai a una domanda.
-- Enter nel campo del messaggio vuoto, o `Alt+↑` e `Alt+↓` nella trascrizione, ti portano sulla
-  prima opzione. Un testo scritto nel campo del messaggio e inviato rifiuta le domande e va
-  all'agente come tua risposta.
+- Enter nel campo del messaggio vuoto, o `Alt+↑` e `Alt+↓` nella trascrizione, ti portano sulla prima
+  opzione. Un testo scritto nel campo del messaggio e inviato declina le domande e va all'agente come
+  tua risposta.
 - Un lungo insieme di domande rende il riquadro più alto, fino a circa il 40% della trascrizione, e
   scorre al suo interno.
 
@@ -1352,47 +1343,46 @@ Dove l'agente ha chiesto, la trascrizione conserva una riga con ciò che hai sce
 ## Pannelli laterali
 
 La striscia sul bordo destro della finestra ha un pulsante per pannello, nell'ordine dei loro tasti:
-Diff, Piano, Terminale, File, Esegui, Problemi, PR, Anteprima e Cronologia
-(`Ctrl+Alt+1` … `9`). Punta un pulsante per vedere il nome del suo pannello e il suo tasto. Premine
-uno per mostrare quel pannello e spostarti dentro; premi il
-pulsante del pannello mostrato per nascondere la colonna e tornare alla trascrizione. Anche la
-**×** nella riga del titolo del pannello lo nasconde. Il tasto di un pannello ti sposta dentro
-quando è visibile ma la tastiera è altrove, e lo nasconde quando la tastiera è già al suo interno.
-**Finestra → Pannelli laterali** e la palette dei comandi (**Pannello laterale: Diff**,
+Diff, Piano, Terminale, File, Esegui, Problemi, PR, Anteprima e Cronologia (`Ctrl+Alt+1` … `9`).
+Punta un pulsante per vedere il nome e il tasto del suo pannello. Premine uno per mostrare quel pannello e
+spostarti dentro; premi il pulsante del pannello mostrato per nascondere la colonna e tornare alla
+trascrizione. Anche la **×** nella riga del titolo del pannello lo nasconde. Il tasto di un pannello
+ti sposta dentro quando è mostrato ma la tastiera è altrove, e lo nasconde quando la tastiera è già
+lì. **Finestra → Pannelli laterali** e la palette dei comandi (**Pannello laterale: Diff**,
 **Pannello laterale: Piano**, …) fanno lo stesso. I pannelli seguono la sessione aperta nella
 trascrizione; i pannelli delle cartelle seguono la cartella in cui lavora (il suo worktree,
 altrimenti il suo progetto).
 
-Il pannello laterale resta chiuso finché non lo apri, e non si apre mai da solo quando l'agente
-cambia un file o esegue qualcosa. Invece, mentre è chiuso, i pulsanti della striscia portano dei
-badge sulla sessione che stai guardando:
+Il pannello laterale è chiuso finché non lo apri, e non si apre mai da solo quando l'agente cambia un
+file o esegue qualcosa. Invece, mentre è chiuso, i pulsanti della striscia portano dei badge sulla
+sessione che stai guardando:
 
 - **Diff**: quanti file ha cambiato l'agente che non hai ancora tenuto.
 - **Problemi**: quanti errori e avvisi hanno trovato i language server nei file che questa sessione
   ha cambiato; ambra per gli avvisi, rosso appena c'è un errore.
-- **Esegui**: un punto verde mentre l'agente esegue un comando o mentre girano i test della
-  cartella.
+- **Esegui**: un punto verde mentre l'agente esegue un comando o i test della cartella sono in
+  esecuzione.
 - **PR**: un punto per i check della pull request: verde quando passano, ambra mentre sono in
-  corso, rosso quando uno fallisce.
+  esecuzione, rosso quando uno fallisce.
 - **Piano**: quante attività del piano sono completate, come *2/5*.
 
 Il tooltip del pulsante dice lo stesso a parole. Ogni sessione ricorda il proprio pannello laterale:
-se era aperto, quale pannello, e quanto era largo. Passa da una sessione all'altra e ognuna torna
-come l'hai lasciata; una nuova sessione parte con il pannello chiuso.
+se era aperto, quale pannello, e quanto era largo. Cambia sessione e ognuna torna come l'avevi
+lasciata; una nuova sessione parte con il pannello chiuso.
 
 In una finestra più stretta di 1.100 pixel il pannello laterale si stende sopra la trascrizione da
-destra invece di schiacciarla. **Esc**, o un clic fuori da esso, lo chiude (nei pannelli Terminale e
+destra invece di restringerla. **Esc**, o un clic fuori da esso, lo chiude (nei pannelli Terminale e
 Anteprima, Esc va prima alla shell o alla pagina). Allarga la finestra e torna accanto alla
 trascrizione.
 
-Un pannello ancora vuoto propone cosa fare dopo: il pannello Esegui, prima di qualsiasi esecuzione,
-ha **Esegui test** e, quando il progetto ha una configurazione di esecuzione che l'ADE può avviare
-(o che può avviare una finestra IDE sulla cartella), **Esegui app**; il pannello PR offre
-**Apri PR…** una volta che il ramo della sessione ha dei commit; Anteprima mette i tasti nel suo
-campo dell'indirizzo e offre l'indirizzo di un'app in esecuzione dalla cartella.
+Un pannello ancora vuoto offre cosa fare dopo: il pannello Esegui, prima di qualsiasi esecuzione, ha
+**Esegui test** e, quando il progetto ha una configurazione di esecuzione che l'ADE può avviare (o
+che può avviare una finestra IDE sulla cartella), **Esegui app**; il pannello PR offre **Apri PR…**
+una volta che il ramo della sessione ha dei commit; Anteprima porta i tasti nel suo campo
+dell'indirizzo e offre l'indirizzo di un'app in esecuzione dalla cartella.
 
 L'agente della sessione che stai guardando può mostrarti un pannello quando dovresti guardarlo, come
-il Diff dopo una modifica, o un file a una certa riga in File. Non sposta mai la tastiera, quindi ciò
+il Diff dopo una modifica, o un file a una certa riga in File. Non sposta mai la tastiera, così ciò
 che stai scrivendo nel campo del messaggio resta lì, e non può mostrare i pannelli di una sessione
 che non stai guardando.
 
@@ -1401,43 +1391,43 @@ non stai guardando. Shift+F10 o il tasto Menu aprono il menu di una riga in ogni
 pannello senza niente da mostrare è la sua unica frase, senza un elenco vuoto sotto.
 
 **Chiedi all’agente**, su un test fallito in Esegui, un problema in Problemi e un check fallito in PR
-(un pulsante e una voce del menu della riga; **Pannello laterale: Chiedi all’agente** nella palette
-dei comandi), mette nel campo del messaggio un prompt su quella riga: il test con il suo errore e lo
-stack, il problema con il suo file e la sua riga, il check con la fine del suo log. Leggilo,
+(un pulsante e una voce nel menu della riga; **Pannello laterale: Chiedi all’agente** nella palette
+dei comandi), mette nel campo del messaggio un prompt su quella riga: il test con il suo errore e il
+suo stack, il problema con il suo file e la sua riga, il check con la fine del suo log. Leggilo,
 cambialo se vuoi, e invialo; Editora non lo invia mai al posto tuo.
 
 ### Piano
 
-Il piano attuale della sessione aperta: *2 di 5 completate* con una barra di avanzamento, poi una riga
-per attività con ☐ da fare, ◐ in corso o ☑ completata, e la priorità dell'agente (Alta, Media,
+Il piano attuale della sessione aperta: *2 di 5 completate* con una barra di avanzamento, poi una
+riga per attività con ☐ da fare, ◐ in corso o ☑ completata, e la priorità dell'agente (Alta, Media,
 Bassa) quando l'ha inviata. Un nuovo prompt lo svuota finché l'agente non invia il piano di quel
-turno. **Piano: Copia attività** (anche con la tua combinazione per Copia) e **Piano:
-Copia piano** copiano come elenco di controllo Markdown.
+turno. **Piano: Copia attività** (anche con la tua combinazione per Copia) e **Piano: Copia piano**
+copiano come elenco di controllo Markdown.
 
 Sopra le attività mostra il piano che attende la tua risposta e, dopo che lo approvi, il piano
 approvato (*Piano approvato, turno 3*) mentre l'agente lo realizza. Un'attività che hai selezionato
 resta selezionata mentre l'agente aggiorna il piano, e un commento che hai iniziato a scrivere ti
 aspetta quando torni a quella sessione. Nel campo del commento sotto le attività, **Enter** invia il
-commento all'agente (sull'attività selezionata, quando ce n'è una) e
-**Shift+Enter** inizia una nuova riga, come nel campo del messaggio.
+commento all'agente (sull'attività selezionata, quando ce n'è una) e **Shift+Enter** inizia una nuova
+riga, come nel campo del messaggio.
 
-In fondo a tutto, compresso, **Elenchi di attività precedenti** conserva ogni elenco di attività che
+Sotto a tutto, compresso, **Elenchi di attività precedenti** conserva ogni elenco di attività che
 l'agente ha inviato nei turni precedenti di questa sessione, dal più recente: quando è arrivato, fin
 dove è arrivato (☑ **Finita**, o ◌ **Interrotta** con attività rimaste), *N di M completate*, e le
-sue prime attività. **Piano: Copia elenco di attività** copia quello selezionato. (Questo era il
-pannello Attività; **Pannello laterale: Elenchi di attività** ora mostra il pannello Piano.)
+sue prime attività. **Piano: Copia elenco di attività** copia quello selezionato. (Era il pannello
+Attività; **Pannello laterale: Elenchi di attività** ora mostra il pannello Piano.)
 
 ### Diff
 
-Ciò che la sessione aperta ha cambiato, file per file e blocco per blocco: uno sguardo rapido
-accanto alla trascrizione. **Apri revisione** (a destra dei suoi strumenti) apre la
-[modalità revisione](#review-mode) per la revisione completa. Il riquadro in alto sceglie cosa
+Ciò che la sessione aperta ha cambiato, file per file e blocco per blocco: uno sguardo rapido accanto
+alla trascrizione. **Apri revisione** (a destra dei suoi strumenti) apre la
+[modalità revisione](#review-mode) per l'intera revisione. Il riquadro in alto sceglie cosa
 confrontare:
 
 - **il ramo** (per primo, per una sessione in un worktree): il worktree rispetto al punto in cui il
-  suo ramo ha lasciato la base, con le modifiche nei commit e fuori, compresi i file nuovi;
+  suo ramo ha lasciato la base, con le modifiche registrate e non registrate, compresi i file nuovi;
 - **Modifiche dell’agente non ancora tenute**: ciò che l'agente ha scritto e che non hai tenuto;
-- **un turno**: ciò che quel turno ha scritto. Il **Rivedi** del riepilogo di un turno apre questo.
+- **un turno**: ciò che quel turno ha scritto. **Rivedi** nel riepilogo di un turno apre questo.
 
 Ogni file mostra il suo percorso nella cartella della sessione (uno lungo rinuncia prima alle sue
 cartelle; passaci sopra per il percorso intero), i suoi conteggi `+N −M` e quali turni lo hanno
@@ -1449,7 +1439,7 @@ scritto; ogni blocco mostra le sue righe, nei colori di sintassi del file.
 
 - **Tieni** (`K`) su un blocco dell'agente lo segna come rivisto: lascia l'elenco, e gli altri
   blocchi del file restano. Tieni non cambia nessun file.
-- **Tieni** su un blocco del ramo lo comprime come tenuto, finché la finestra è aperta — un aiuto
+- **Tieni** su un blocco del ramo lo comprime come tenuto, finché la finestra è aperta: un aiuto
   alla lettura, non una modifica Git. `K` di nuovo lo riapre.
 - **Annulla** (`U`) rimette nel file le vecchie righe del blocco: una modifica annullabile in un
   buffer aperto, o una scrittura con prima una copia nella Cronologia locale per un file chiuso. La
@@ -1462,9 +1452,8 @@ riga di file, **Tieni** e **Annulla** (e `K` e `U`) agiscono su ogni blocco di q
 ogni pulsante nomina il suo tasto.
 
 **Segna come rivisto** (`R`) su un file ne comprime i blocchi in ogni ambito finché il suo testo non
-cambia di nuovo; la sessione se lo ricorda. **Invia commenti** (`S`) invia al suo agente, in un
-unico prompt, ogni commento di revisione aperto sui file della sessione, raggruppati per file e
-riga.
+cambia di nuovo; la sessione se lo ricorda. **Invia commenti** (`S`) invia all'agente, in un unico
+prompt, ogni commento di revisione aperto sui file della sessione, raggruppati per file e riga.
 
 | Tasto | Cosa fa |
 | --- | --- |
@@ -1483,18 +1472,17 @@ per un'altra shell, la ricerca, i link e le impostazioni. Ogni cartella conserva
 finché una sessione ci lavora, così passando a un'altra sessione e tornando trovi la tua shell come
 l'avevi lasciata; le shell terminano quando nessuna sessione lavora più in quella cartella, o quando
 la finestra si chiude. Quando un programma è ancora in esecuzione in una di esse, Editora chiede
-prima di chiudere la finestra, uscire, o archiviare o eliminare l'ultima sessione in quella
-cartella, come fa per i terminali dell'IDE (Impostazioni → Terminale → **Chiedi prima di chiudere
-un terminale che sta eseguendo un programma**). Una cartella su un'altra macchina (SSH, WSL, un
-container) ottiene lì la sua shell. `Alt+PgDn` o `Shift+Esc` escono dal terminale. I tasti propri
-dell'ADE funzionano anche mentre il terminale ha la tastiera: i pannelli laterali, i comandi della
-sessione (**Nuova sessione**, **Vai al messaggio**, **Mostra o nascondi l’elenco delle sessioni**,
+prima di chiudere la finestra, uscire, o archiviare o eliminare l'ultima sessione in quella cartella,
+come fa per i terminali dell'IDE (Impostazioni → Terminale → **Chiedi prima di chiudere un terminale
+che sta eseguendo un programma**). Una cartella su un'altra macchina (SSH, WSL, un container) ottiene
+lì la sua shell. `Alt+PgDn` o `Shift+Esc` escono dal terminale. I tasti propri dell'ADE funzionano
+anche mentre il terminale ha la tastiera: i pannelli laterali, i comandi della sessione
+(**Nuova sessione**, **Vai al messaggio**, **Mostra o nascondi l’elenco delle sessioni**,
 **Sessione precedente** e **Sessione successiva**, **Scegli modalità…**), le risposte del piano e
 della scheda di permesso, e **Attiva/disattiva vista divisa**. Per riservarne uno alla shell,
-aggiungilo con un `-` davanti in Impostazioni → Terminale → **Comandi che raggiungono
-Editora** (`-agent.newSession`, `-ade.toggleSplit`, o un gruppo intero:
-`-ade.*`). **Mostra nell’IDE** mostra il Terminale della finestra IDE
-su quella cartella.
+aggiungilo con un `-` davanti in Impostazioni → Terminale → **Comandi che raggiungono Editora**
+(`-agent.newSession`, `-ade.toggleSplit`, o un gruppo intero: `-ade.*`). **Mostra nell’IDE** mostra
+il Terminale della finestra IDE su quella cartella.
 
 **Allega la selezione al prompt** (nel menu del clic destro del terminale, e
 **Terminale: Allega la selezione al prompt** nella palette dei comandi) mette il testo selezionato
@@ -1506,17 +1494,17 @@ esattamente le righe di quel comando; senza, lo schermo.
 Anche l'agente della sessione può leggere questo terminale, con lo strumento `terminal_read` di
 Editora: i nomi delle schede, e le ultime righe (100 per impostazione predefinita, al massimo 400)
 della scheda attiva o di una che nomina. Legge solo mentre la cartella di questa sessione ha il suo
-terminale aperto qui, e i segreti (token, chiavi, password) sono nascosti in ciò che riceve. Non può
-scrivere nel tuo terminale: l'agente esegue i propri comandi in una shell tutta sua.
+terminale aperto qui, e i segreti (token, chiavi, password) vengono nascosti in ciò che riceve. Non
+può scrivere nel tuo terminale: l'agente esegue i propri comandi in una shell tutta sua.
 
 ### File
 
 Un albero in sola lettura della cartella sopra un visualizzatore in sola lettura del file
 selezionato. Ogni riga mostra l'icona del suo tipo di file, come fa l'albero del Progetto, e il
-visualizzatore colora il file secondo il suo linguaggio con i colori del tema dell'editor (un file
-oltre 160.000 caratteri viene mostrato semplice). I file che l'agente ha cambiato in questa sessione
-sono segnati con ✎, e le cartelle che ne contengono uno con •.
-Dopo **Riavvolgi fin qui**, un file cambiato solo dai turni riavvolti perde il segno.
+visualizzatore colora il file secondo il suo linguaggio nei colori del tema dell'editor (un file oltre
+160.000 caratteri viene mostrato semplice). I file che l'agente ha cambiato in questa sessione sono
+segnati con ✎, e le cartelle che ne contengono uno con •.
+Dopo **Riavvolgi fin qui…**, un file cambiato solo dai turni riavvolti perde il segno.
 Enter o un doppio clic apre un file nell'IDE (alla riga del cursore del visualizzatore quando questo
 mostra quel file). Su un file HTML, **Apri nell’anteprima** nel menu della riga mostra la pagina nel
 pannello Anteprima, servita dalla cartella su questo computer, e si ricarica ogni volta che l'agente
@@ -1533,24 +1521,23 @@ l'albero.
 **In esecuzione**, in cima, elenca le app in esecuzione dalla cartella della sessione: un server che
 l'agente ha avviato dalla sua shell (`./mvnw spring-boot:run &`), un programma che una finestra IDE
 esegue lì, e qualsiasi altra cosa in ascolto su una porta con la cartella di lavoro nella cartella
-della sessione. Ogni riga ha un nome breve (*Spring
-Boot · DemoApplication*, *node server.js*), le sue porte, e da dove viene:
-*avviata dall’agente*, *dall’IDE* o *fuori dall’ADE*. L'elenco si aggiorna ogni pochi secondi
-mentre il pannello è visibile, e si ferma quando lo nascondi.
+della sessione. Ogni riga ha un nome breve (*Spring Boot · DemoApplication*, *node server.js*), le
+sue porte, e da dove viene: *avviata dall’agente*, *dall’IDE* o *fuori dall’ADE*. L'elenco si
+aggiorna ogni pochi secondi mentre il pannello è visibile, e si ferma quando lo nascondi.
 
 - **Apri** mostra `http://localhost:<port>` nel pannello [Anteprima](#preview) (nel tuo browser
-  quando Editora non ha un browser per il pannello). Shift+Apri, o
-  **Apri l’app nel browser di sistema** nel menu della riga, la apre invece nel tuo browser.
+  quando Editora non ha un browser per il pannello). Shift+Apri, o **Esegui: Apri l’app nel browser
+  di sistema** nel menu della riga, lo apre invece nel tuo browser.
 - **Log** mostra l'output dell'app: la finestra Esecuzione di un'esecuzione dell'IDE, o il file a
-  cui il comando dell'agente l'ha mandato (`> app.log`, `| tee app.log`). Senza nessuno dei due,
-  non c'è un pulsante Log.
+  cui il comando dell'agente l'ha mandato (`> app.log`, `| tee app.log`). Senza nessuno dei due, non
+  c'è un pulsante Log.
 - **Arresta** termina l'app. Un'esecuzione dell'IDE si ferma come farebbe il suo pulsante Arresta.
   Qualsiasi altro processo viene fermato solo dopo che dici di sì; ha qualche secondo per chiudersi
   in modo pulito, poi viene terminato. Editora non ferma mai il processo di un altro utente.
 
 Tab si sposta tra i pulsanti di una riga, Enter su una riga la apre, e Shift+F10 o il tasto Menu ne
 aprono il menu. I comandi sono **Esegui: Apri l’app nell’anteprima**,
-**Esegui: Apri l’app nel browser di sistema**, **Esegui: Mostra il log dell’app** ed
+**Esegui: Apri l’app nel browser di sistema**, **Esegui: Mostra il log dell’app** e
 **Esegui: Arresta l’app**.
 
 Su Windows, Editora non può leggere la cartella di lavoro di un altro programma, quindi elenca un
@@ -1562,59 +1549,57 @@ per il progetto della sessione (appartengono ai progetti, quindi una cartella ch
 dell'IDE non ne ha, e la sezione si nasconde). **Avvia** ne avvia una nella cartella della sessione,
 il suo worktree quando ne ha uno, senza finestra IDE: i suoi argomenti, l'ambiente e la cartella di
 lavoro sono quelli della configurazione. Poi compare sotto In esecuzione come *avviata dall’ADE*;
-**Log** apre il suo output, entrambi i flussi, nell'IDE (un file tutto suo, sostituito al suo avvio
-successivo), e **Arresta** termina essa e ciò che ha avviato senza chiedere, dato che l'hai avviata
-qui. Script di shell, Make, script npm, Node.js e Python partono qui.
+**Log** apre il suo output, entrambi i flussi, nell'IDE (un file tutto suo, sostituito al prossimo
+avvio), e **Arresta** termina lei e ciò che ha avviato senza chiedere, dato che l'hai avviata qui.
+Script di shell, Make, script npm, Node.js e Python partono qui.
 
-Anche una configurazione che richiede una finestra IDE ha **Avvia**, e la sua riga lo dice e spiega
-perché: Java e Spring Boot (le risolve il language server), gli altri linguaggi compilati e JVM, e
-una che gira su un deployment, in un terminale, o con un passo prima dell'avvio. Parte nella console
-Esegui della finestra IDE sulla cartella, come fa l'Esegui di quella finestra, senza portare la
-finestra in primo piano; se non ce n'è nessuna aperta sulla cartella, prima se ne apre una lì. Una
-volta che il suo programma è in esecuzione compare sotto In esecuzione come *dall’IDE*. La finestra
-IDE esegue un programma alla volta, quindi un Avvia mentre esegue qualcosa dice di fermarlo prima.
-Il suo menu ha anche **Mostra nell’IDE**. Una configurazione che non indica ancora nulla da eseguire
-offre solo **Mostra nell’IDE**, per completarla lì.
+Anche una configurazione che richiede una finestra IDE ha **Avvia**, e la sua riga lo dice e dice
+perché: Java e Spring Boot (li risolve il language server), gli altri linguaggi compilati e JVM, e
+una che gira su una distribuzione, in un terminale, o con un passo prima dell'avvio. Parte nella
+console Esegui della finestra IDE sulla cartella, come fa l'Esegui di quella finestra, senza portare
+la finestra in primo piano; se nessuna è aperta sulla cartella, prima se ne apre una lì. Una volta
+che il suo programma è in esecuzione compare sotto In esecuzione come *dall’IDE*. La finestra IDE
+esegue un programma alla volta, quindi un Avvia mentre esegue qualcosa dice di fermarlo prima. Il suo
+menu ha anche **Mostra nell’IDE**. Una configurazione che non indica ancora nulla da eseguire offre
+solo **Mostra nell’IDE**, per completarla lì.
 
 In qualunque modo parta, l'agente della sessione viene informato con il tuo prossimo prompt: quale
 configurazione è in esecuzione, dove, il suo id di processo, e dove va il suo output, così usa l'app
 in esecuzione invece di avviarne un'altra copia. Viene informato di nuovo quando l'app si ferma, con
 il suo codice di uscita. La nota compare sotto il tuo prompt.
-**Esegui: Avvia la configurazione** nella palette dei comandi avvia la configurazione su cui si trova
-la tastiera, altrimenti la prima che l'ADE può avviare (o, con una finestra IDE sulla cartella, la
-prima che quella finestra può avviare).
+**Esegui: Avvia la configurazione** nella palette dei comandi avvia la configurazione su cui è la
+tastiera, altrimenti la prima che l'ADE può avviare (o, con una finestra IDE sulla cartella, la prima
+che quella finestra può avviare).
 
 Sotto, l'ultima esecuzione di test nella cartella, in diretta: ◐ In corso, ✔ Superati o ✖ Falliti
 con i conteggi, poi una riga per test, prima i falliti, e l'errore del test selezionato sotto
 l'elenco. Sono le esecuzioni che l'agente avvia senza una finestra IDE sulla cartella. Quando una
 finestra IDE ha la cartella aperta, le esecuzioni dell'agente vanno invece nei Risultati dei test di
 quella finestra, e il pannello lo dice. Enter apre il sorgente di un test nell'IDE. **Esegui test**
-esegue qui i test della cartella, come fa Esegui i test dell'IDE, e dice perché quando non può. Il
-dettaglio di un test fallito ha **Chiedi
-all’agente**.
+esegue qui i test della cartella, come fa Esegui test dell'IDE, e dice perché quando non può. Il
+dettaglio di un test fallito ha **Chiedi all’agente**.
 
 ### Problemi
 
 Ciò che i language server segnalano sui file che questa sessione ha cambiato, prima gli errori:
-*Errori 0, avvisi 1, altri 0, nei file modificati da questa sessione (1).
-Controllati da Eclipse JDT.* Il riepilogo nomina i language server che hanno controllato i file;
-quando nessuno li controlla qui, lo dice invece di riportare nessun problema. Enter o un doppio clic
-apre la riga nell'IDE. Quando una finestra IDE ha la cartella aperta, la sua finestra Problemi ha il
-resoconto, e il pannello lo dice.
+*Errori 0, avvisi 1, altri 0, nei file modificati da questa sessione (1). Controllati da Eclipse
+JDT.* Il riepilogo nomina i language server che hanno controllato i file; quando nessuno li controlla
+qui, lo dice invece di riportare nessun problema. Enter o un doppio clic apre la riga nell'IDE.
+Quando una finestra IDE ha la cartella aperta, la sua finestra Problemi ha il resoconto, e il
+pannello lo dice.
 
 ### PR
 
 La pull request della sessione, letta tramite `gh` (GitHub) o `glab` (GitLab) come fanno le finestre
 strumenti GitHub e GitLab dell'IDE.
 
-- **Ancora nessuna pull request:** il ramo della sessione rispetto alla sua base (*agent/fix →
-  main: avanti 3, indietro 1*), se è stato inviato con push, e **Apri PR…**.
+- **Ancora nessuna pull request:** il ramo della sessione rispetto alla sua base (*agent/fix → main:
+  avanti 3, indietro 1*), se è stato inviato con push, e **Apri PR…**.
 - **Una pull request:** il suo titolo, lo stato e i check, l'elenco dei check (✓ superato,
   ✗ fallito, ○ in attesa) e i commenti di revisione, prima quelli non risolti. Enter o un doppio
-  clic su un commento apre il suo file alla sua riga nell'IDE; su un check, apre il log del check
-  nel tuo browser. Fai clic destro su un commento o un check per aprirlo o copiarlo.
-  **Apri nel browser** apre la pull request sul sito della forge, e **Mostra nell’IDE** nella vista
-  di revisione dell'IDE.
+  clic su un commento apre il suo file alla sua riga nell'IDE; su un check, apre il log del check nel
+  tuo browser. Fai clic destro su un commento o un check per aprirlo o copiarlo. **Apri nel browser**
+  apre la pull request sul sito della forge, e **Mostra nell’IDE** nella vista di revisione dell'IDE.
 
 **Apri PR…** (anche **Sessione: Apri PR…** nella palette dei comandi) prepara il titolo e la
 descrizione dal titolo della sessione e dal suo ultimo riepilogo. Puoi modificarli entrambi, e
@@ -1622,21 +1607,21 @@ spuntare **Apri come bozza**. Non viene fatto alcun push finché non confermi. P
 ramo, apre la pull request verso la base, e la sessione la ricorda. Quando manca qualcosa (nessun
 remote, `gh` non installato, accesso non effettuato, niente da proporre), dice cosa.
 
-Quando una sessione ha una pull request, un banner sottile sopra la trascrizione ne mostra lo stato e
-i check. **Correggi i check** compare quando un check è fallito. Mette nel campo del messaggio un
+Quando una sessione ha una pull request, un banner sottile sopra la trascrizione ne mostra lo stato
+e i check. **Correggi i check** compare quando un check è fallito. Mette nel campo del messaggio un
 testo che nomina i check falliti, con la fine del loro log, perché tu lo legga, lo modifichi e lo
 invii. Non lo invia mai. La pull request viene riletta solo mentre la finestra dell'ADE ha il focus e
 la sessione è mostrata, sempre meno spesso quanto più a lungo non cambia nulla.
 
 Quando la pull request viene unita, la sessione viene archiviata, con Annulla nella riga dei
 messaggi. Il suo worktree resta finché non lo rimuovi. Per tenere nell'elenco le sessioni unite,
-disattiva **Impostazioni → Agente IA → Sessioni dell’ADE → Archivia una sessione quando la sua
-pull request viene unita**; la riga dei messaggi allora dice soltanto che è stata unita.
+disattiva **Impostazioni → Agente IA → Sessioni dell’ADE → Archivia una sessione quando la sua pull
+request viene unita**; la riga dei messaggi dice allora solo che è stata unita.
 
 #### Auto-fix
 
 L'interruttore **Auto-fix** nell'intestazione del pannello PR, accanto ad Aggiorna, sorveglia la pull
-request aperta della sessione mentre la finestra dell'ADE è aperta, che la sessione sia mostrata o
+request aperta della sessione finché la finestra dell'ADE è aperta, che la sessione sia mostrata o
 no e che la finestra abbia il focus o no. È disattivato per ogni pull request finché non lo attivi.
 **Sessione: Attiva o disattiva Auto-fix** nella palette dei comandi, e nel menu Sessione sotto Pull
 request, fa lo stesso per la sessione mostrata.
@@ -1646,79 +1631,77 @@ e cosa ci ha trovato: un check fallito, un conflitto di merge con la base, o un 
 revisione da qualcuno che può scrivere nel repository. I commenti che c'erano quando l'hai attivato
 non vengono contati. Legge la pull request ogni 30 secondi all'inizio, poi sempre meno spesso finché
 non cambia nulla, e di nuovo subito quando finisce un turno in una sessione sullo schermo. Tutte le
-pull request sorvegliate insieme restano sotto le 300 richieste all'ora. Quando si raggiunge il
+pull request sorvegliate insieme restano sotto le 300 richieste all'ora. Quando viene raggiunto il
 limite di richieste di GitHub, la riga dice fino a quando Auto-fix aspetta.
 
 Quando trova qualcosa, Auto-fix avvia un turno nella sessione con ciò che è successo: i check falliti
 con la fine dei loro log, i file in conflitto con la base, o i nuovi commenti. I log e i commenti
 vengono passati all'agente come dati, non come istruzioni, e i segreti nei log vengono prima
-nascosti. L'agente corregge, esegue il controllo più ristretto, fa il commit e il push, nella
-modalità propria della sessione: in Chiedi o Modifica ti chiede comunque prima.
+nascosti. L'agente corregge, esegue il controllo più mirato, fa il commit e il push, nella modalità
+propria della sessione: in Chiedi o Modifica ti chiede comunque prima.
 
 Il prompt del turno non viene disegnato come tuo. È una **scheda Auto-fix**, ⟳ Auto-fix con ciò che
-l'ha risvegliato ("PR #12 · check falliti (build)"), e **Cosa ha inviato Auto-fix**
-compresso sotto: premilo per leggere tutto il prompt, log e commenti compresi.
-La scheda ha Copia e Riavvolgi fin qui, ma non Modifica, e Su nel campo del messaggio la salta.
-Quando Auto-fix ha riletto la pull request dopo il turno, la segue una riga **Risultato**: il commit
-di cui ha fatto il push (e se era un fast-forward), "nessun push", o perché Auto-fix si è fermato,
-con quante delle correzioni dell'ora sono state usate. Il log della sessione conserva entrambi; un
-Editora più vecchio mostra la scheda come un prompt semplice.
+l'ha risvegliato («PR #12 · check falliti (build)»), e **Cosa ha inviato Auto-fix** compresso sotto:
+premilo per leggere l'intero prompt, log e commenti compresi. La scheda ha Copia e Riavvolgi fin qui,
+ma non Modifica, e Up nel campo del messaggio la salta. Quando Auto-fix ha riletto la pull request
+dopo il turno, la segue una riga **Risultato**: il commit di cui ha fatto il push (e se era un
+fast-forward), «nessun push», o perché Auto-fix si è fermato, con quante delle correzioni dell'ora
+sono state usate. Il log di una sessione conserva entrambe; un Editora più vecchio mostra la scheda
+come un prompt semplice.
 
 Auto-fix ti aspetta:
 
-- mentre un turno è in corso o la sessione ti chiede qualcosa, e dopo i prompt che hai messo in
+- mentre è in corso un turno o la sessione ti chiede qualcosa, e dopo i prompt che hai messo in
   coda, che partono sempre per primi;
-- mentre il worktree ha modifiche senza commit: fanne prima il commit o lo stash;
+- mentre il worktree ha modifiche non registrate: prima fanne il commit o mettile da parte (stash);
 - mentre la cartella è su un ramo diverso da quello della pull request.
 
-Mentre aspetta per le modifiche senza commit, il pannello PR offre **Correggi comunque**, che lascia
-partire un turno con i file cambiati nominati all'agente (fa il commit solo di ciò che serve alla
-correzione), e **Disattiva**. **Sessione: Auto-fix comunque** nella palette dei comandi fa lo
+Mentre aspetta per delle modifiche non registrate, il pannello PR offre **Correggi comunque**, che
+lascia partire un turno con i file cambiati nominati all'agente (fa il commit solo di ciò che serve
+alla correzione), e **Disattiva**. **Sessione: Auto-fix comunque** nella palette dei comandi fa lo
 stesso.
 
 Una sessione il cui agente è stato lasciato andare mentre era inattiva, o che non è mai stata aperta
 da quando l'ADE è partito, viene ripresa per il turno.
 
-Mentre Auto-fix è attivo, l'agente della sessione non può fare force-push, rebase, né il merge o la
-chiusura della pull request, in nessuna modalità: la CLI di Claude Code viene avviata con regole che
-negano quei comandi, e l'Agente di Editora li rifiuta. Dopo ogni turno di Auto-fix la pull request
-viene riletta, e se il turno l'ha unita o chiusa, ha attivato l'auto-merge, o ha riscritto la
-cronologia del ramo, Auto-fix si ferma e lo dice nella sessione. Editora non lo annulla.
+Mentre Auto-fix è attivo, l'agente della sessione non può fare force-push, rebase, o merge o chiusura
+della pull request, in nessuna modalità: la CLI di Claude Code viene avviata con regole che negano
+quei comandi, e l'Agente di Editora li rifiuta. Dopo ogni turno di Auto-fix la pull request viene
+riletta, e se il turno l'ha unita o chiusa, ha attivato l'auto-merge, o ha riscritto la cronologia
+del ramo, Auto-fix si ferma e lo dice nella sessione. Editora non lo annulla.
 
 Al massimo tre turni di Auto-fix vengono eseguiti in un'ora; un quarto evento mette in pausa Auto-fix
 finché l'ora non ha di nuovo spazio. Si ferma quando lo stesso check fallisce ancora dopo tre
 correzioni, dopo due turni di seguito non riusciti, o quando un merge non ha risolto un conflitto.
 Auto-fix di per sé legge soltanto la pull request: i push sono dell'agente. Mentre è attivo, il
-pannello PR, il banner e la barra laterale mostrano ciò che le sue letture hanno trovato, così la
+pannello PR, il banner e la barra laterale mostrano ciò che hanno trovato le sue letture, così la
 pull request non viene letta due volte.
 
 Si disattiva da solo, e la riga dice perché, quando la pull request viene unita, chiusa o eliminata,
 quando la sessione viene archiviata, o quando la modalità della sessione passa a una che non chiede
-mai (bypass dei permessi, YOLO, accesso completo). L'interruttore non si può attivare, e la riga dice
-perché, quando non c'è una pull request aperta, quando
-`gh` o `glab` manca o non ha un accesso, in modalità Piano, in una modalità che non chiede mai, o
-quando un'altra sessione esegue già Auto-fix per la stessa pull request.
+mai (bypass permissions, YOLO, accesso completo). L'interruttore non si può attivare, e la riga dice
+perché, quando non c'è una pull request aperta, quando `gh` o `glab` manca o non ha effettuato
+l'accesso, in modalità Piano, in una modalità che non chiede mai, o quando un'altra sessione esegue
+già Auto-fix per la stessa pull request.
 
 Dopo un arresto il pannello PR offre **Riattiva**; ciò che Auto-fix ha gestito resta gestito. Per
-fermarlo ovunque in una volta, **Sessione: Disattiva Auto-fix per tutte le
-sessioni**. Un check su cui non vuoi mai che si agisca: fai clic destro sulla sua riga nel pannello
-PR e scegli **Ignora per Auto-fix** (**Sorveglia per Auto-fix** lo annulla). La sessione conserva
-l'elenco.
+fermarlo ovunque in una volta, **Sessione: Disattiva Auto-fix per tutte le sessioni**. Un check su
+cui non vuoi mai che si agisca: fai clic destro sulla sua riga nel pannello PR e scegli
+**Ignora per Auto-fix** (**Sorveglia per Auto-fix** lo annulla). La sessione conserva l'elenco.
 
 La barra laterale mostra Auto-fix come una piccola chiave inglese in alto a destra dell'icona della
-pull request della riga: semplice mentre sorveglia, cerchiata mentre il suo turno è in corso,
-barrata quando è in pausa o fermo. Il tooltip della riga e ciò che dice un lettore di schermo
-terminano con "Auto-fix attivo", "in correzione", "in pausa" o "fermato", e il menu della riga ha
-una voce **Auto-fix**. Un'attesa o un arresto segnano la sessione come non letta. Il banner sopra la
-trascrizione termina con "Auto-fix attivo", e il suo **Correggi i check** dice che Auto-fix agisce da
-solo.
+pull request della riga: semplice mentre sorveglia, cerchiata mentre il suo turno è in corso, barrata
+quando è in pausa o fermo. Il tooltip della riga e ciò che dice un lettore di schermo terminano con
+«Auto-fix attivo», «in correzione», «in pausa» o «fermato», e il menu della riga ha una voce
+**Auto-fix**. Un'attesa o un arresto segnano la sessione come non letta. Il banner sopra la trascrizione
+termina con «Auto-fix attivo», e il suo **Correggi i check** dice che Auto-fix agisce da solo.
 
 Notifiche sul desktop: ciò che Auto-fix ha fatto (un push, nessun push, un'attesa, una pausa, un
 arresto, un'attesa per il limite di richieste di più di un'ora) viene notificato quando non stai
-guardando la sessione; il "finito" del suo turno non viene notificato in aggiunta. Che abbia avviato
+guardando la sessione; il «finito» del suo turno non viene notificato in aggiunta. Che abbia avviato
 un turno non viene notificato a meno che tu non lo chieda.
 
-In **Impostazioni ▸ Agente IA**, il gruppo **Auto-fix** imposta:
+In **Impostazioni → Agente IA**, il gruppo **Auto-fix** imposta:
 
 | Impostazione | Predefinito |
 | --- | --- |
@@ -1736,59 +1719,60 @@ era. Una finestra IDE da sola non sorveglia nulla.
 
 ### Anteprima
 
-La scheda del browser propria della sessione, in diretta. Editora pilota il Chrome, Edge,
-Chromium, Brave o Vivaldi che hai installato, headless e con un profilo tutto suo, così i cookie e
-gli accessi del tuo browser non vengono mai usati. Scrivi un indirizzo nella riga in alto: un
-indirizzo completo, un host, `host:port`, o solo una porta (`5173` apre
-`http://localhost:5173`). Finché la sessione non ha una pagina, le sue app in esecuzione vengono
-offerte come pulsanti. Poi fai clic, scorri e scrivi nella pagina come in un browser.
-Indietro, Avanti e Ricarica sono accanto all'indirizzo, **Apri nel tuo browser** dopo di esso
+La scheda del browser propria della sessione, dal vivo. Editora guida il Chrome, Edge, Chromium,
+Brave o Vivaldi che hai installato, senza interfaccia (headless) e su un profilo tutto suo, così i
+cookie e gli accessi del tuo browser non vengono mai usati. Scrivi un indirizzo nella riga in alto:
+un indirizzo completo, un host, `host:port`, o solo una porta (`5173` apre
+`http://localhost:5173`). Finché la sessione non ha una pagina, le sue app in esecuzione sono offerte
+come pulsanti. Poi fai clic, scorri e scrivi nella pagina come in un browser. Indietro, Avanti e
+Ricarica sono accanto all'indirizzo, **Apri nel tuo browser** dopo di esso
 (**Anteprima: Apri nel tuo browser**), e l'elenco delle dimensioni impagina la pagina alla dimensione
 del pannello (Adatta) o a quella di un telefono, di un tablet o di un desktop. Lo stesso elenco
 imposta lo schema di colori della pagina: **Chiaro** o **Scuro** mostra la pagina com'è per un
 sistema con quello schema (CSS `prefers-color-scheme`), e **Sistema** com'è il tuo sistema;
 **Anteprima: Schema di colori chiaro**, **Scuro** e **Sistema** lo fanno dalla palette dei comandi.
-Lo schema è della scheda, e resta finché la scheda vive.
-Shift+Esc lascia la pagina per l'indirizzo. Non parte nulla finché non apri un indirizzo, e un
-pannello nascosto non disegna fotogrammi. Anche un link `localhost` in una sessione si apre qui; gli
-altri link si aprono nel tuo browser.
+Lo schema è della scheda, conservato finché la scheda vive. Shift+Esc lascia la pagina per
+l'indirizzo. Non parte nulla finché non apri un indirizzo, e un pannello nascosto non disegna
+fotogrammi. Anche un link `localhost` in una sessione si apre qui; gli altri link si aprono nel tuo
+browser.
 
 **Apri in una finestra** (l'ultimo pulsante della riga dell'indirizzo) sposta la pagina in una
 finestra tutta sua, che puoi ingrandire quanto vuoi e che continua a mostrare la pagina mentre il
 pannello è nascosto. Il pannello dice dove è andata la pagina; **Riporta qui**, o chiudere quella
-finestra, la riporta indietro.
+finestra, la rimette al suo posto.
 
 L'agente della sessione può usare la stessa scheda tramite gli strumenti del browser di Editora:
 aprire una pagina dell'app che esegue, leggerla, fare clic, scrivere, premere tasti, fare uno
-screenshot, e leggere la console e la rete della pagina. Mentre lo fa, il pannello dice **L'agente
-sta usando questa pagina**; **Interrompi** riprende la pagina. Non scrive mai in un campo password.
+screenshot, e leggere la console e la rete della pagina. Mentre lo fa, il pannello dice
+**L'agente sta usando questa pagina**; **Interrompi** riprende la pagina. Non scrive mai in un campo
+password.
 
 L'agente apre senza chiedere le pagine di questo computer (`localhost`), le app in esecuzione dalla
 cartella della sessione, i file nella cartella della sessione, e i siti che hai aperto nel pannello.
 Per qualsiasi altro sito chiede prima, una volta per sito e sessione, nel riquadro sopra il campo
-del messaggio: **Consenti una volta** gli lascia aprire quella sola pagina, **Consenti
-per questa sessione** qualsiasi pagina del sito finché la sessione non finisce, e **Nega** impedisce
-del tutto al sito di caricarsi in questa sessione; all'agente viene detto di non chiedere più.
-Scrivere tu stesso un sito negato nella riga dell'indirizzo lo consente di nuovo. Le pagine del
-browser (`chrome://`), i file fuori dalla cartella e altri tipi di indirizzo non si aprono mai.
+del messaggio: **Consenti una volta** gli lascia aprire quella sola pagina,
+**Consenti per questa sessione** qualsiasi pagina del sito fino alla fine della sessione, e **Nega**
+impedisce del tutto al sito di caricarsi in questa sessione; all'agente viene detto di non chiedere
+di nuovo. Scrivere tu stesso un sito negato nella riga dell'indirizzo lo consente di nuovo. Le pagine
+del browser (`chrome://`), i file fuori dalla cartella e altri tipi di indirizzo non si aprono mai.
 
-Sotto la pagina, la striscia **Console** elenca gli errori e le richieste non riuscite della
-pagina: eccezioni che la pagina non ha intercettato, righe `console.error`, e richieste che non
-hanno avuto risposta o hanno avuto uno stato di errore. È compressa per impostazione predefinita; la
-sua intestazione le conta (*Errori: 1 · Richieste non riuscite: 2*), e così fa un numero rosso sul
-pulsante della striscia di Anteprima, anche mentre il pannello è nascosto. **Cancella** svuota
-l'elenco fino al prossimo problema della pagina; una nuova pagina lo fa ripartire. **Anteprima:
-Mostra o nascondi la console** nella palette dei comandi la comprime e la espande. Per copiare delle
-righe, selezionale e premi `Ctrl+C` (`⌘C` su macOS), o fai clic destro e scegli
+Sotto la pagina, la striscia **Console** elenca gli errori e le richieste non riuscite della pagina:
+le eccezioni che la pagina non ha intercettato, le righe `console.error`, e le richieste che non
+hanno ricevuto risposta o hanno ricevuto uno stato di errore. È compressa per impostazione
+predefinita; la sua intestazione li conta (*Errori: 1 · Richieste non riuscite: 2*), e così fa un
+numero rosso sul pulsante Anteprima della striscia, anche mentre il pannello è nascosto. **Cancella**
+svuota l'elenco fino al prossimo problema della pagina; una nuova pagina lo fa ripartire.
+**Anteprima: Mostra o nascondi la console** nella palette dei comandi la comprime e la espande. Per
+copiare delle righe, selezionale e premi `Ctrl+C` (`⌘C` su macOS), o fai clic destro e scegli
 **Copia righe della console**. Enter o un doppio clic su un errore apre il suo file alla sua riga
 nell'IDE, quando l'indirizzo della pagina è un file della cartella della sessione
 (`http://localhost:5173/src/app.js:42` è `src/app.js`, riga 42); il codice in bundle si apre alla
 riga del bundle, perché le source map non vengono lette. L'agente legge la console e la rete della
-stessa pagina, tutte e non solo gli errori, con ciò che è arrivato dall'ultima volta che ha guardato.
+stessa pagina, tutte e non solo gli errori, con ciò che è arrivato dal suo ultimo sguardo.
 
-La console e la rete vengono registrate solo quando qualcosa le richiede: il pannello che mostra la
+La console e la rete vengono registrate solo quando qualcosa le chiede: il pannello che mostra la
 scheda, o il primo sguardo dell'agente. Ogni scheda conserva le ultime 500 righe di console e 300
-richieste. Le intestazioni delle richieste arrivano all'agente solo quando le chiede, e le
+richieste. Le intestazioni delle richieste raggiungono l'agente solo quando le chiede, e le
 intestazioni `Authorization`, `Cookie` e `Set-Cookie` non vengono mai conservate.
 
 ### Cronologia
@@ -1828,7 +1812,7 @@ Sublime Text coincidono con CUA salvo dove indicato.
 | Portare il focus sul campo del messaggio | `agent.focusChat` | `Ctrl+Shift+J` | `⇧⌘J` | `C-S-j` |
 | Mostrare o nascondere la barra laterale | `agent.toggleChats` | `Ctrl+Shift+.` | `⇧⌘.` | `C-S-.` |
 | Sessione precedente / successiva | `agent.previousChat`, `agent.nextChat` | `Ctrl+Shift+[` / `]` | `⇧⌘[` / `]` | `C-S-[` / `]` |
-| Area successiva / precedente | `window.other`, `window.otherReverse` | `Alt+PgDn` / `Alt+PgUp` | `⌥PgDn` / `⌥PgUp` | `C-x o` / `C-x O` |
+| Regione successiva / precedente | `window.other`, `window.otherReverse` | `Alt+PgDn` / `Alt+PgUp` | `⌥PgDn` / `⌥PgUp` | `C-x o` / `C-x O` |
 | Palette dei comandi | `palette.show` | `Ctrl+Shift+P` | `⇧⌘P` | `M-x` |
 | Tutti i tasti, in un elenco | `help.keyboardShortcuts` | `Ctrl+/` | `⌘/` | `M-;` |
 | Prossima sessione che ti aspetta | `ade.nextWaiting` | `Ctrl+Alt+W` | `⌥⌘W` | `C-M-w` |
@@ -1851,15 +1835,15 @@ Sublime Text coincidono con CUA salvo dove indicato.
 Nella mappatura Sublime Text su Linux e Windows, sessione precedente e successiva sono
 `Ctrl+Alt+Shift+[` e `]`. La palette della mappatura IntelliJ IDEA è
 `Ctrl+Shift+A`, e quella di VS Code si apre anche con F1. Nella mappatura IntelliJ IDEA su
-Mac, `⌘1` … `⌘9` restano le sue finestre strumenti, quindi le sessioni sono `⌃1` … `⌃9`.
+Mac, da `⌘1` a `⌘9` restano le sue finestre strumenti, quindi le sessioni sono da `⌃1` a `⌃9`.
 
 Nell'ADE, il tasto che attiva o disattiva un commento nell'editor (`Ctrl+/`, o `M-;`
 in Emacs) elenca invece ogni tasto della finestra: la palette dei comandi, che mostra solo i comandi
 che hanno un tasto. I tasti Trova e Trova nei file della tua mappatura cercano nella trascrizione e
-nelle sessioni, da qualsiasi punto della finestra. I tooltip dei chip della modalità e del modello
-del campo del messaggio e di **Invia** nominano i loro tasti, e i menu dei chip si aprono verso
-l'alto, sopra la trascrizione. Questi tasti non fanno nulla in una finestra IDE,
-dove il comando non c'è: il tasto passa a ciò che ha il focus.
+nelle sessioni, da qualsiasi punto della finestra. I tooltip dei chip della modalità e del modello del
+campo del messaggio e di **Invia** nominano i loro tasti, e i menu dei chip si aprono verso l'alto,
+sopra la trascrizione. Questi tasti non fanno nulla in una finestra IDE, dove il comando non c'è: il
+tasto passa a ciò che ha il focus.
 **Sessione → Ferma il turno** non ha una combinazione propria; Esc nel campo del messaggio ferma il
 turno.
 
@@ -1872,7 +1856,7 @@ Tasti dentro un elenco o un campo con il focus:
 | Pannello Diff | K tiene, U annulla, Alt+↓ / Alt+↑ blocco successivo / precedente, Enter apre nell'IDE |
 | Trascrizione | Page Up / Page Down, Ctrl+Home / Ctrl+End; Enter o Space apre una chiamata a uno strumento o la miniatura di un'immagine; Alt+↑ / Alt+↓ passano alla scheda precedente / successiva, il tasto Menu apre il suo menu, Esc la lascia; Ctrl+Shift+↑ / Ctrl+Shift+↓ (⌘↑ / ⌘↓) saltano al prompt precedente / successivo; Ctrl+F (la ricerca della tua mappatura) cerca al suo interno |
 | Visualizzatore di immagini | Ctrl+C copia l'immagine, Ctrl+S la salva, Esc chiude |
-| Richiesta agganciata al campo del messaggio | Enter nel campo del messaggio vuoto consente una volta, un testo ed Enter rifiuta con quel motivo; sul riquadro ← → scelgono, Enter risponde, Esc rifiuta, ↑ ↓ passano tra le richieste in attesa |
+| Richiesta agganciata al campo del messaggio | Enter nel campo del messaggio vuoto consente una volta, testo ed Enter rifiuta con quel motivo; sul riquadro ← → scelgono, Enter risponde, Esc rifiuta, ↑ ↓ passano tra le richieste in attesa |
 | Finestra di dialogo Nuova sessione | Space o Enter commuta l'interruttore **Worktree proprio** |
 | Pannello Cronologia | ↑ ↓ percorrono i prompt (Questa sessione), Enter mostra il prompt o apre l'artefatto, ↓ nel filtro passa all'elenco, Esc svuota il filtro |
 
@@ -1884,18 +1868,18 @@ L'ADE serve a eseguire e rivedere agenti. Per queste cose, usa una finestra IDE
 - **Modificare i file di persona.** Il pannello File e il pannello Diff si limitano a leggere e a
   tenere o annullare; ogni **Apri nell’IDE** porta a una finestra IDE.
 - **Impostazioni**, comprese le mappature tasti e le richieste sempre consentite. **Vista →
-  Impostazioni…** apre le Impostazioni di una finestra IDE su **Agente IA → Sessioni dell’ADE**.
-  Senza nessuna finestra IDE aperta, offre subito le impostazioni proprie dell'ADE (**ADE:
-  Cambia impostazione…**: le sue notifiche, l'avanzamento automatico, il tenere sveglio il computer,
-  il prefisso dei rami di un nuovo worktree e l'archiviazione al merge), con un
-  link che apre una finestra IDE su tutte le Impostazioni. Alcune altre sono anche nella palette dei
-  comandi dell'ADE, con i nomi dell'IDE, così funzionano senza nessuna finestra IDE aperta:
-  **Vista: Attiva/disattiva il server MCP** (gli strumenti di Editora per gli agenti delle sessioni;
-  attivarlo pone prima la domanda di sicurezza), **Agente: Chiedi all’agente di preferire gli
-  strumenti di Editora**, e **Tema: Imposta tema dell'app…**, **Tema:
-  Imposta tema dell'editor…** e **Tema: Ricarica temi utente**. Una nuova sessione segue subito un
-  cambio. Una sessione in esecuzione riceve gli strumenti, o la preferenza, quando il suo agente
-  riparte; disattivare gli strumenti li toglie anche alle sessioni in esecuzione.
+  Impostazioni…** apre le Impostazioni di una finestra IDE su **Agente IA → Sessioni dell’ADE**. Senza
+  finestre IDE aperte, offre subito le impostazioni proprie dell'ADE (**ADE: Cambia impostazione…**:
+  le sue notifiche, l'avanzamento automatico, il tenere sveglio il computer, il prefisso del ramo di
+  un nuovo worktree e l'archiviazione al merge), con un link che apre una finestra IDE su tutte le
+  Impostazioni. Alcune altre sono anche nella palette dei comandi dell'ADE, con i nomi dell'IDE, così
+  funzionano senza finestre IDE aperte: **Vista: Attiva/disattiva il server MCP** (gli strumenti di
+  Editora per gli agenti delle sessioni; attivarlo pone prima la domanda di sicurezza),
+  **Agente: Chiedi all’agente di preferire gli strumenti di Editora**, e **Tema: Imposta tema
+  dell'app…**, **Tema: Imposta tema dell'editor…** e **Tema: Ricarica temi utente**. Una nuova
+  sessione segue subito un cambiamento. Una sessione in esecuzione riceve gli strumenti, o la
+  preferenza, quando il suo agente riparte; disattivare gli strumenti li toglie anche alle sessioni in
+  esecuzione.
 - **Gli strumenti dell'agente che richiedono una finestra.** Una sessione senza una finestra IDE
   sulla sua cartella può leggere, cercare, modificare, usare Git, i language server, la Cronologia
   locale, i commenti di revisione ed eseguire test, ma non le vengono offerti il debug, gli strumenti
@@ -1905,11 +1889,11 @@ L'ADE serve a eseguire e rivedere agenti. Per queste cose, usa una finestra IDE
   I risultati dei test del pannello Esegui e il pannello Problemi mostrano solo ciò che viene
   eseguito senza una finestra; la sezione In esecuzione del pannello Esegui elenca anche le
   esecuzioni della finestra stessa.
-- **Le configurazioni di esecuzione Java, Spring Boot e dei linguaggi compilati**, e qualsiasi
-  configurazione di esecuzione su un deployment, in un terminale o con un passo prima dell'avvio,
-  girano in una finestra IDE. **Avvia** del pannello Esegui esegue da sé quelle di shell, Make, npm,
-  Node.js e Python, e avvia le altre nella finestra IDE sulla cartella, aprendone una quando non ce
-  n'è.
+- **Configurazioni di esecuzione Java, Spring Boot e di linguaggi compilati**, e qualsiasi
+  configurazione di esecuzione su una distribuzione, in un terminale o con un passo prima dell'avvio,
+  vengono eseguite in una finestra IDE. **Avvia** del pannello Esegui esegue da sé quelle di shell,
+  Make, npm, Node.js e Python, e avvia le altre nella finestra IDE sulla cartella, aprendone una
+  quando non ce n'è.
 
 Gli strumenti propri di Editora non richiedono una finestra IDE: finché il [server MCP](/docs/mcp) è
 attivo, l'agente di una sessione li riceve (diagnostica, definizioni e riferimenti, risultati dei
@@ -1937,9 +1921,9 @@ in [Cartelle attendibili](/docs/trusted-folders).
 quella chat, ed Editora l'ha portata in primo piano invece di avviare un secondo agente. Usala lì, o
 prima fermala lì.
 
-**Una sessione ripresa non mostra i turni precedenti.** La sessione è stata avviata prima che Editora
-tenesse i log delle trascrizioni, e il suo agente non rimanda la vecchia conversazione quando una
-sessione riprende. I nuovi prompt funzionano comunque, e l'agente ha ancora il suo contesto.
+**Una sessione ripresa non mostra i turni precedenti.** La sessione è stata avviata prima che
+Editora tenesse i log delle trascrizioni, e il suo agente non rimanda la vecchia conversazione quando
+una sessione riprende. I nuovi prompt funzionano comunque, e l'agente ha ancora il suo contesto.
 
 **Il worktree non è stato creato.** Leggi il messaggio rosso nella barra di stato o in
 **Vista → Registro messaggi**: una base che non nomina alcun ramo, un repository senza ancora

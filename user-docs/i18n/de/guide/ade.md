@@ -1,15 +1,15 @@
 ---
 title: ADE (Agent-Sitzungen)
-description: "Ein zweites Editora-Fenster rund um Agent-Sitzungen: eine Liste davon über Projekte hinweg, jede in einem eigenen Git-Worktree, mit Plan, Diff, Terminal, Dateien, Tests und Problemen neben dem Transkript."
-source: fc87fde5ab5e
+description: "Ein zweites Editora-Fenster rund um Agent-Sitzungen: eine Liste davon über Projekte hinweg, jede in einem eigenen Git-Worktree, mit Plan, Diff, Terminal, Dateien, Tests und Problemen neben dem Verlauf."
+source: 338398fe1070
 ---
 
 Die **ADE** (agentische Entwicklungsumgebung) ist eine zweite Art von Editora-Fenster,
 gemacht, um Coding-Agenten laufen zu lassen. Während das IDE-Fenster um Ihre
 Dateien herum aufgebaut ist, ist die ADE um **Sitzungen** herum aufgebaut. Eine Sitzung ist der Name der ADE
-für einen Agent-Chat, wie das Panel KI-Agent der IDE ihn nennt. Die ADE listet sie
-über alle Ihre Projekte hinweg auf, zeigt in der Mitte das Transkript der offenen Sitzung
-und daneben einen Seitenbereich mit dem, was diese Sitzung tut: ihren Plan, ihre
+für einen Agent-Chat, wie ihn das Panel KI-Agent der IDE nennt. Die ADE listet sie
+über alle Ihre Projekte hinweg auf, zeigt in der Mitte den Verlauf der offenen Sitzung
+und daneben einen Seitenbereich mit dem, was diese Sitzung tut: ihr Plan, ihre
 Änderungen, ein Terminal in ihrem Ordner, ihre Tests und ihre Probleme.
 
 Sie führt dieselben Agenten aus wie das Panel [KI-Agent](/docs/ai#ai-agent), im selben
@@ -23,7 +23,7 @@ die unter [Noch nicht da](#not-there-yet) stehen, kommen noch.
 | Sie selbst am Code arbeiten und den Agenten nebenbei um Hilfe bitten | der Agent die Arbeit macht und Sie zusehen, antworten und prüfen |
 | eine Sitzung auf einmal genügt | mehrere Sitzungen gleichzeitig laufen, in einem Projekt oder in mehreren |
 | Sie die Änderungen des Agenten sofort in Ihren geöffneten Puffern haben wollen | jede Sitzung auf einem eigenen Branch arbeiten soll, getrennt von Ihren Dateien |
-| Sie in der Sitzung den Debugger, die Spring-Werkzeuge oder Änderungsvorschläge brauchen | Sie vor allem Transkripte lesen, Freigaben beantworten und Blöcke behalten oder rückgängig machen |
+| Sie in der Sitzung den Debugger, die Spring-Werkzeuge oder Änderungsvorschläge brauchen | Sie vor allem Verläufe lesen, Freigaben beantworten und Blöcke behalten oder rückgängig machen |
 
 Sie können beides verwenden. Eine Sitzung, die im einen begonnen wurde, erscheint im anderen, und das Öffnen einer Datei
 aus der ADE bringt Sie in ein IDE-Fenster.
@@ -40,12 +40,12 @@ Die ADE führt den Agenten aus, den Sie für das Panel KI-Agent eingerichtet hab
    Computer: Er sendet Ihre Prompts und die Dateien, die er liest, an seinen Anbieter
    (Anthropic, bei Claude Code). **Starten** bleibt aus, bis KI eingeschaltet ist. Die
    Karte des leeren Fensters bietet außerdem **Den Agenten auch die Werkzeuge von Editora geben
-   (den MCP-Server)** an, nicht angehakt. Haken Sie es an, stellt **KI einschalten** dieselbe
-   Sicherheitsfrage wie der MCP-Schalter der IDE und schaltet dann den Server mit KI ein;
+   (den MCP-Server)** an, nicht angehakt. Haken Sie es an, und **KI einschalten** stellt dieselbe
+   Sicherheitsfrage wie der MCP-Schalter der IDE und schaltet den Server dann mit KI ein;
    **Abbrechen** dort lässt KI eingeschaltet und die Werkzeuge aus.
 2. Installieren Sie einen ACP-Agenten und prüfen Sie seinen Befehl unter **Einstellungen → KI-Agent**.
    Das leere Fenster der ADE listet die Agenten auf, die es auf diesem Computer gefunden hat. Findet es
-   keinen, sagt es, wie man Claude Code installiert, mit einem Link auf die Seite dieses Handbuchs
+   keinen, sagt es, wie Sie Claude Code installieren, mit einem Link auf die Seite dieses Handbuchs
    zum Einrichten eines Agenten.
 
 Die Hauptschaltfläche des leeren Fensters ist der erste Schritt, der noch zu tun ist: **KI einschalten**,
@@ -95,10 +95,10 @@ für diesen Ordner schon hatten, wird verwendet, und es bleibt.
   IDE-Panels sind dieselbe Liste. Eine Sitzung, die in einem hinzugefügt, umbenannt,
   archiviert oder gelöscht wird, erscheint sofort im anderen.
 - **Ein Agent pro Sitzung.** Eine Sitzung, die ein IDE-Fenster ausführt, erscheint live in der ADE:
-  Beide zeigen dasselbe Transkript, und ein Prompt, der in einem von beiden getippt wird, geht an denselben
+  Beide zeigen denselben Verlauf, und ein Prompt, der in einem von beiden getippt wird, geht an denselben
   Agenten. Öffnen Sie in der IDE eine Sitzung wieder, die die ADE ausführt, kommt die ADE
   auf dieser Sitzung nach vorn, statt einen zweiten Agenten zu starten.
-- **Dateien öffnen sich in der IDE.** Ein Dateilink im Transkript und **In der IDE zeigen**
+- **Dateien öffnen sich in der IDE.** Ein Dateilink im Verlauf und **In der IDE öffnen**
   in den Seitenbereichen öffnen die Datei im IDE-Fenster für ihren Ordner und öffnen
   bei Bedarf eines.
 - **Änderungen treffen auf Ihre Puffer.** Ändert der Agent eine Datei, die Sie in
@@ -114,32 +114,32 @@ für diesen Ordner schon hatten, wird verwendet, und es bleibt.
   arbeiten, fragt zuerst (**Schließen und stoppen**), ebenso das Archivieren einer arbeitenden
   Sitzung (**Archivieren und stoppen**); die Sitzungen bleiben in der Liste.
 
-Die ADE merkt sich ihre Größe, ihre Position und die Spaltenbreiten und für jede Sitzung den
-Seitenbereich, den Sie offen gelassen haben, und seine Breite. Der Seitenbereich beginnt geschlossen, damit das
-Transkript den Platz hat: Eine neue Sitzung beginnt mit geschlossenem Bereich, und er öffnet sich nur,
+Die ADE merkt sich ihre Größe, ihre Position und die Spaltenbreiten, und für jede Sitzung den
+Seitenbereich, den Sie offen gelassen haben, und seine Breite. Der Seitenbereich beginnt geschlossen, damit der
+Verlauf den Platz hat: Eine neue Sitzung beginnt mit geschlossenem Bereich, und er öffnet sich nur,
 wenn Sie darum bitten (siehe [Seitenbereiche](#side-panes)).
 
 ### Der erste Start
 
-Solange die ADE überhaupt keine Sitzung hat, listet ihre mittlere Spalte Ihre **letzten
+Solange die ADE gar keine Sitzung hat, listet ihre mittlere Spalte Ihre Projekte unter **Letzte
 Projekte** auf: bis zu acht IDE-Projekte, das zuletzt verwendete zuerst,
 jedes mit seinem Ordner und dem Branch, den es ausgecheckt hat, unter dem Feld des
-Startbildschirms (siehe [Eine beginnen](#starting-one)). Wählen Sie eines, um es dort auszuwählen,
-mit den Tasten im Feld, oder **Anderer Ordner…** für jeden anderen Ordner. Tab erreicht jede
+Startbildschirms (siehe [Eine beginnen](#starting-one)). Wählen Sie eines, um es dort zu wählen,
+die Tasten im Feld, oder **Anderer Ordner…** für jeden anderen Ordner. Tab erreicht jede
 Zeile, und solange die Tasten in der Liste sind, drücken `1` bis `9` die nummerierten Zeilen.
-Ein Bildschirmleser liest jede Zeile als ihr Projekt, ihren Ordner und ihren Branch vor. Die Liste verschwindet,
+Ein Bildschirmleser liest jede Zeile als ihr Projekt, ihren Ordner und ihren Branch. Die Liste verschwindet,
 sobald Sie eine Sitzung haben; der Startbildschirm ist immer da.
 
 ## Das Fenster
 
-![Das ADE-Fenster: Die Seitenleiste Sitzungen listet fünf Sitzungen unter Editora und web auf, eine arbeitet, eine wartet auf Sie und drei sind fertig; das Transkript zeigt einen laufenden Zug mit Werkzeugzeilen, der Antwort des Agenten und der Aufgabenliste, die über dem Eingabefeld angeheftet ist; der Bereich Plan rechts zeigt dieselben vier Aufgaben, zwei davon erledigt](/screenshots/docs/ade-window.png "Fünf Sitzungen in zwei Projekten. Die offene arbeitet in ihrem eigenen Worktree, mit ihrem Plan daneben.")
+![Das ADE-Fenster: Die Seitenleiste Sitzungen listet fünf Sitzungen unter Editora und web auf, eine arbeitet, eine wartet auf Sie und drei sind fertig; der Verlauf zeigt einen laufenden Zug mit Werkzeugzeilen, der Antwort des Agenten und der Aufgabenliste, die über dem Eingabefeld angeheftet ist; der Bereich Plan rechts zeigt dieselben vier Aufgaben, zwei davon erledigt](/screenshots/docs/ade-window.png "Fünf Sitzungen in zwei Projekten. Die offene arbeitet in ihrem eigenen Worktree, mit ihrem Plan daneben.")
 
 - **Die Sitzungsleiste** links listet Ihre IDE-Projekte auf, jedes mit seinen
   Sitzungen.
   **Fenster → Sitzungsliste ein-/ausblenden** (`Ctrl+Shift+.`) blendet sie aus oder ein.
-- **Das Transkript** in der Mitte zeigt die offene Sitzung, mit dem
+- **Der Verlauf** in der Mitte zeigt die offene Sitzung, mit dem
   [Sitzungskopf](#the-session-header) darüber und dem Eingabefeld darunter.
-  Ist die [geteilte Ansicht](#two-sessions-side-by-side) offen, zeigt es zwei Sitzungen
+  Ist die [geteilte Ansicht](#two-sessions-side-by-side) offen, zeigt er zwei Sitzungen
   nebeneinander, jede mit ihrem eigenen Kopf.
 - **Der Seitenbereich** rechts zeigt jeweils einen Bereich, gewählt über die
   Leiste mit Schaltflächen am rechten Fensterrand. Er ist geschlossen, bis Sie ihn öffnen;
@@ -147,12 +147,12 @@ sobald Sie eine Sitzung haben; der Startbildschirm ist immer da.
 - **Der Kopf** trägt die Menüs (Datei, Sitzung, Ansicht, Fenster, Hilfe), den Titel,
   die Plakette **Alpha** und **IDE-Fenster anzeigen**. Auf einem Mac sind die Menüs in der
   Menüleiste des Systems. Der Titel nennt die Sitzung, die Sie offen haben, und ihr Projekt
-  (*hello — calc* oder *hello — Kein Projekt*). Solange Sitzungen auf Sie warten, sitzt eine bernsteinfarbene
-  Plakette **⚠ 2 wartend** neben **IDE-Fenster anzeigen**, und der Titel des Fensters
+  (*hello — calc* oder *hello — Kein Projekt*). Während Sitzungen auf Sie warten, sitzt eine bernsteinfarbene
+  Plakette **⚠ 2 wartend** neben **IDE-Fenster anzeigen**, und der Fenstertitel
   beginnt mit *(2 wartend)*, sodass auch die Taskleiste es zeigt; klicken Sie auf die Plakette, um
-  zur nächsten zu gehen (**Sitzung: Zur nächsten wartenden Sitzung**). Die Anzahl erscheint auch
+  zur nächsten zu gehen (**Sitzung: Zur nächsten wartenden Sitzung**). Die Zahl erscheint auch
   auf dem Symbol von Editora im macOS-Dock und in Linux-Docks, die Zahlen zeichnen
-  (das von Ubuntu, Dash to Dock, KDE); unter Windows blinkt die Taskleisten-Schaltfläche, wenn eine
+  (dem von Ubuntu, Dash to Dock, KDE); unter Windows blinkt die Schaltfläche in der Taskleiste, wenn eine
   Sitzung zu warten beginnt, während das Fenster hinter anderen liegt.
 - **Die Statusleiste** zeigt Meldungen auf ihrer linken Seite, bernsteinfarben, wenn eine Sitzung auf
   Sie wartet, und rot bei einem Fehler. **Ansicht → Nachrichtenprotokoll** bewahrt sie alle auf.
@@ -160,48 +160,48 @@ sobald Sie eine Sitzung haben; der Startbildschirm ist immer da.
 **Ansicht → Befehlspalette** (`Ctrl+Shift+P`, `⇧⌘P` auf einem Mac, `M-x` in Emacs)
 listet die Befehle der ADE auf, so benannt, wie die Menüs sie nennen, und mit den Tasten, die
 sie hier ausführen; **Springen zu…** (`Ctrl+K`, siehe [In Sitzungen suchen](#finding-in-sessions))
-listet Ihre Sitzungen und Projekte mit ihnen auf. **Hilfe** hat das **ADE-Benutzerhandbuch** (diese Seite), **Tastenkürzel**
+listet Ihre Sitzungen und Projekte damit auf. **Hilfe** hat das **ADE-Benutzerhandbuch** (diese Seite), **Tastenkürzel**
 und **Problem melden…**, die ohne offenes IDE-Fenster funktionieren. `Alt+PgDn` und `Alt+PgUp` (`C-x o` und `C-x O` in
-Emacs) bewegen den Fokus zwischen der Seitenleiste, dem Transkript und dem Seitenbereich.
+Emacs) bewegen den Fokus zwischen der Seitenleiste, dem Verlauf und dem Seitenbereich.
 
 ### Dichte, Lesebreite und Zoom
 
-**Einstellungen → KI → ADE** hat zwei Auswahlen dafür, wie sich das Fenster liest:
+**Einstellungen → KI-Agent → ADE-Sitzungen** hat zwei Auswahlen dafür, wie sich das Fenster liest:
 
 - **Dichte**: **Komfortabel** (der Standard) oder **Kompakt**, was die
-  Zeilen der Seitenleiste, das Transkript, die Köpfe, das Eingabefeld und die Leiste des Seitenbereichs
-  enger setzt, sodass mehr auf einen kleinen Bildschirm passt. **Ansicht → Kompakte Dichte umschalten** schaltet
-  sie ebenfalls um, und jedes ADE-Fenster folgt.
-- **Lesebreite**: wie breit die Antworten des Agenten laufen. **Schmal** (600 px),
-  **Normal** (720 px, der Standard), **Breit** (960 px) oder **Volle Breite** (die
-  ganze Breite des Transkripts). Ihr Prompt, die Zeile, die die Arbeit des Agenten zusammenfasst,
+  Zeilen der Seitenleiste, den Verlauf, die Köpfe, das Eingabefeld und die Leiste des Seitenbereichs
+  enger setzt, sodass auf einem kleinen Bildschirm mehr hineinpasst. **Ansicht → Kompakte Dichte umschalten**
+  schaltet sie ebenfalls um, und jedes ADE-Fenster folgt.
+- **Lesebreite**: wie breit die Antworten des Agenten laufen. **Schmal (600 px)**,
+  **Normal (720 px)** (der Standard), **Breit (960 px)** oder **Volle Breite** (die
+  ganze Breite des Verlaufs). Ihr Prompt, die Zeile, die die Arbeit des Agenten zusammenfasst,
   und die Codeblöcke bleiben in derselben Spalte.
 
-`Ctrl+=`, `Ctrl+-` und `Ctrl+0` (die Text-Zoom-Tasten Ihrer Tastenbelegung) zoomen das Fenster
-hinein, heraus und zurück auf 100 %, wie es **Ansicht → Oberfläche vergrößern**, **Oberfläche verkleinern** und **Oberflächen-Zoom zurücksetzen**
-tun. Der Zoom ist der eine UI-Zoom von Editora, daher wachsen die Menüs und Panels des IDE-Fensters
+`Ctrl+=`, `Ctrl+-` und `Ctrl+0` (die Textzoom-Tasten Ihrer Tastenbelegung) vergrößern das Fenster,
+verkleinern es und setzen es auf 100 % zurück, wie es **Ansicht → Oberfläche vergrößern**, **Oberfläche verkleinern** und **Oberflächen-Zoom zurücksetzen**
+tun. Der Zoom ist der eine Oberflächen-Zoom von Editora, daher wachsen die Menüs und Panels des IDE-Fensters
 mit; im IDE-Fenster zoomen diese Tasten weiterhin den Text des Editors. Die
 Lesebreite wächst mit dem Zoom: Normal bei 125 % ist 900 px breit.
 
 ## Sitzungen
 
-Eine Sitzung ist ein Agent-Gespräch: ihr Transkript, ihr Agent und der Ordner, in dem sie
+Eine Sitzung ist ein Agent-Gespräch: ihr Verlauf, ihr Agent und der Ordner, in dem sie
 arbeitet.
 
 ### Eine beginnen
 
 Ist keine Sitzung offen, fragt die mittlere Spalte **Was soll der Agent tun?**
 Tippen Sie die Aufgabe in ihr Feld und drücken Sie **Enter** (**Shift+Enter** fügt eine Zeile hinzu).
-Fügen Sie einen Screenshot ein oder legen Sie Dateien auf dem Feld ab, um sie mit der ersten
-Eingabe zu senden, wie im Feld einer Sitzung; ein Bild allein genügt für den Anfang.
+Fügen Sie einen Screenshot ein oder legen Sie Dateien auf dem Feld ab, um sie mit dem ersten
+Prompt zu senden, wie im Feld einer Sitzung; ein Bild allein genügt für den Anfang.
 **Weitere Optionen…** nimmt sie in den Dialog Neue Sitzung mit, unter **Erste Eingabe**,
 wo × eines davon wieder entfernt.
 Die Chips unter dem Feld sagen, wo und womit sie läuft; klicken Sie auf einen, um ihn zu
 ändern:
 
 - **Das Projekt**: Ihre IDE-Projekte, die anderen Ordner, die Ihre Sitzungen verwenden,
-  dann **Anderer Ordner…**. Es beginnt auf dem Projekt der Zeile, auf der Sie in der
-  Seitenleiste stehen, sonst auf dem, das die IDE aktiv hat oder das Sie zuletzt verwendet haben.
+  dann **Anderer Ordner…**. Es beginnt auf dem Projekt der Zeile, auf der Sie in
+  der Seitenleiste stehen, sonst auf dem, das die IDE aktiv hat oder das Sie zuletzt verwendet haben.
 - **von main**: der Branch, von dem ein neuer Worktree ausgeht. Er erscheint, solange der
   Worktree eingeschaltet ist.
 - **Neuer Worktree** / **Im Ordner**: ob die Sitzung einen eigenen Git-Worktree
@@ -211,11 +211,11 @@ Die Chips unter dem Feld sagen, wo und womit sie läuft; klicken Sie auf einen, 
   auf diesem Computer nicht gefunden wird, sagt es.
 - **Modell** und **Modus**: Sie erscheinen, sobald der Agent welche angeboten hat.
 
-Die Sitzung startet so, wie der Dialog unten sie starten würde, und die Tasten gehen in ihr
+Die Sitzung beginnt so, wie der Dialog unten sie beginnen würde, und die Tasten gehen in ihr
 Feld. **Mit einem Issue beginnen…** listet die offenen Issues Ihres Repositorys auf GitHub oder
 GitLab auf; wählen Sie eines, und sein Titel und Link gehen ins Feld, und der Branch der Sitzung
-wird danach benannt. Unter dem Feld stehen die Sitzungen, die **auf Sie warten**, und
-Ihre **letzten Sitzungen**; klicken Sie auf eine, um sie zu öffnen.
+wird danach benannt. Unter dem Feld stehen die Sitzungen unter **Wartet auf Sie** und
+**Letzte Sitzungen**; klicken Sie auf eine, um sie zu öffnen.
 
 Drücken Sie **Neue Sitzung** in der Seitenleiste oder `Ctrl+Shift+N` (**Agent: Neue
 Sitzung**; `Ctrl+Alt+J` in der Tastenbelegung IntelliJ IDEA, `⇧⌘U` auf einem Mac), um
@@ -224,8 +224,8 @@ der Link oben darauf bringt Sie zu dieser Sitzung zurück.
 `Ctrl+Shift+U` funktioniert auch, außer in einem Textfeld unter Linux, wo die Eingabemethode
 es zum Eintippen eines Unicode-Zeichens nimmt.
 
-**Weitere Optionen…** unter dem Feld, oder **Neue Sitzung mit allen Optionen…** in der
-Befehlspalette, öffnet den Dialog Neue Sitzung mit dem, was Sie getippt haben. Er fragt
+**Weitere Optionen…** unter dem Feld oder **Neue Sitzung mit allen Optionen…** in der
+Befehlspalette öffnet den Dialog Neue Sitzung mit dem, was Sie getippt haben. Er fragt
 nach:
 
 - **Projektordner**: Ihre IDE-Projekte nach Namen, in der Reihenfolge der Seitenleiste, dann
@@ -283,16 +283,16 @@ merkt sich, was Sie einklappen. Klicken Sie mit rechts auf eine Überschrift fü
 **In IDE öffnen**, **Als Projekt hinzufügen** und **Einklappen**.
 
 Während eine Sitzung arbeitet, pulsieren der Ring am Anfang ihrer Zeile und die Zustandsplakette im
-Sitzungskopf sanft. Beendet eine Sitzung, die Sie gerade nicht ansehen,
+Sitzungskopf sanft. Beendet eine Sitzung, die Sie nicht ansehen,
 ihren Zug, leuchtet ihre Zeile einmal in der Akzentfarbe auf (rot, wenn sie
 fehlgeschlagen ist); beginnt eine, auf Sie zu warten, in Bernstein. Nichts bewegt sich, und die Liste
-scrollt nicht zu ihr. Um die ADE ruhig zu halten, schalten Sie **Bewegung im ADE reduzieren**
+scrollt nicht dorthin. Um die ADE ruhig zu halten, schalten Sie **Bewegung im ADE reduzieren**
 unter **Einstellungen → KI-Agent → ADE-Sitzungen** ein; ist es aus, folgt die ADE
 der Einstellung Ihres Systems für reduzierte Bewegung.
 
 **Sitzungen filtern** oben trifft Sitzungstitel, Ordner, Branches und
 Projektnamen und öffnet jede Überschrift, während Sie tippen. Das Tippen eines Buchstabens in der
-Liste geht in den Filter, und Backspace nimmt den letzten wieder weg; Backspace
+Liste geht in den Filter, und Backspace nimmt den letzten wieder heraus; Backspace
 archiviert nie. Der Schalter **Aktiv / Archiviert** oben in
 der Seitenleiste listet Ihre archivierten Sitzungen statt der aktiven auf (**Sitzung:
 Archivierte zeigen** schaltet ihn um); **Braucht Sie** bleibt in beiden oben. Eine Sitzung, die Sie
@@ -306,17 +306,17 @@ Sitzungen des Projekts die ADE hat (**2 im ADE**); klicken Sie darauf, um dassel
 In einer Gruppe kommen angeheftete Sitzungen zuerst, dann die neuesten. Jede Zeile zeigt den Titel der Sitzung,
 eine zweite Zeile damit, wie lange die letzte Verwendung her ist, **Angeheftet**, dem Branch (ein langer
 wird in der Mitte gekürzt; fahren Sie über die Zeile für den ganzen Namen) und dem Agenten, wenn er
-nicht derjenige ist, mit dem neue Sitzungen beginnen, und an ihrem rechten Ende den Pull
+nicht der ist, mit dem neue Sitzungen beginnen, und an ihrem rechten Ende den Pull
 Request der Sitzung und seinen Zustand. Ein fetter Titel bedeutet,
 dass etwas passiert ist, das Sie noch nicht gesehen haben.
 
 **Sitzung: Als erledigt oder nicht erledigt markieren** (auch im Menü einer Zeile) markiert eine Sitzung als erledigt,
-sobald Sie mit ihr fertig sind: Ihre Zeile wird mit einem ✓ abgeblendet und rückt hinter die
-anderen Sitzungen ihres Projekts (angeheftete stehen weiterhin vorn). Sie wird nicht archiviert, und ihr
-Agent stoppt nicht. Beginnt die Sitzung einen neuen Zug oder wartet wieder auf Sie, verschwindet
-die Markierung von selbst. Die Schaltfläche ✓ neben dem Filterfeld, **Erledigte Sitzungen
-ausblenden** (**Sitzung: Erledigte Sitzungen aus- oder einblenden**), lässt die als erledigt markierten
-Sitzungen aus der Liste weg; ein getippter Filter findet sie weiterhin. Editora merkt sich den
+sobald Sie mit ihr fertig sind: Ihre Zeile wird mit einem ✓ abgeblendet und rückt hinter die anderen
+Sitzungen ihres Projekts (angeheftete stehen weiterhin vorn). Sie wird nicht archiviert, und ihr
+Agent stoppt nicht. Beginnt die Sitzung einen neuen Zug oder wartet sie wieder auf Sie,
+verschwindet die Markierung von selbst. Die Schaltfläche ✓ neben dem Filterfeld, **Erledigte
+Sitzungen ausblenden** (**Sitzung: Erledigte Sitzungen aus- oder einblenden**), lässt die als erledigt
+markierten Sitzungen aus der Liste weg; ein getippter Filter findet sie weiterhin. Editora merkt sich den
 Schalter.
 
 Das Symbol vor dem rechten Rand ist der Pull Request der Sitzung, in Form und Farbe
@@ -330,7 +330,7 @@ den Bereich PR für diese Sitzung zu zeigen. Eine Sitzung ohne Pull Request zeig
 | Linie, die in die Basis biegt (lila) | Gemergt |
 | Kreuz (rot) | Geschlossen |
 | Gestrichelter Umriss (grau) | In diesem Fenster noch nicht gelesen: Zeigen Sie die Sitzung einmal, um ihn zu lesen |
-| Häkchen-Abzeichen auf dem Symbol | Bereit zum Mergen: fertig, und sein Worktree-Branch hat Commits, die sein Basis-Branch nicht hat (ein Branch-Symbol trägt das Abzeichen, wenn es noch keinen Pull Request gibt) |
+| Häkchen-Abzeichen auf dem Symbol | Bereit zum Mergen: fertig, und ihr Worktree-Branch hat Commits, die ihr Basis-Branch nicht hat (ein Branch-Symbol trägt das Abzeichen, wenn es noch keinen Pull Request gibt) |
 
 Die ADE liest nur den Pull Request der angezeigten Sitzung, daher ist das Symbol einer Sitzung das, was die
 Forge sagte, als Sie sie zuletzt in diesem Fenster angesehen haben. Eine Sitzung hat einen Pull
@@ -349,14 +349,14 @@ Der Punkt am rechten Ende sagt, was die Sitzung tut:
 Jeder Zustand hat seine eigene Form, sodass Sie die Farbe nie brauchen, um sie zu unterscheiden,
 und sein Tooltip und der gesprochene Text der Zeile nennen ihn. Liegt der Zeiger über einer
 Zeile, nimmt **…** den Platz des Punkts ein: Klicken Sie darauf für das Menü der Zeile (die Menütaste oder
-Shift+F10 öffnen dasselbe Menü von der Tastatur aus). Beginnt eine Sitzung auf
+Shift+F10 öffnen dasselbe Menü von der Tastatur aus). Beginnt eine Sitzung, auf
 Sie zu warten, sagt die Statusleiste *„Titel“ wartet auf Sie*.
 
 **Sitzung: Zur nächsten wartenden Sitzung** (`Ctrl+Alt+W`) zeigt die nächste Sitzung,
 die auf Ihre Antwort wartet, nach der ausgewählten. Wenn Sie die Anfrage einer Sitzung beantworten
 und sie nichts mehr fragt, kommt die nächste Sitzung, die auf Sie wartet, von
 selbst nach vorn, und die Statusleiste sagt, wohin es ging, mit einem Link **Automatisch weiter
-ausschalten** daneben. Derselbe Schalter steht unter **Einstellungen → KI-Agent →
+ausschalten** daneben. Derselbe Schalter ist unter **Einstellungen → KI-Agent →
 ADE-Sitzungen**. `Ctrl+1` bis
 `Ctrl+9` zeigen die erste bis neunte Sitzung der Liste, so wie sie angezeigt wird. Halten Sie `Ctrl`
 (`⌘` auf einem Mac) einen Moment gedrückt, und jede der ersten neun Zeilen zeigt ihre Ziffer.
@@ -377,50 +377,50 @@ schon immer getan hat.
 
 ### Öffnen und fortsetzen
 
-Das Auswählen einer Sitzung zeigt ihr Transkript, startet aber nie ihren Agenten. Eine Sitzung, deren
-Agent hier nicht läuft, wird schreibgeschützt aus ihrem Transkriptprotokoll gezeigt, unter einer
+Das Auswählen einer Sitzung zeigt ihren Verlauf, startet aber nie ihren Agenten. Eine Sitzung, deren
+Agent hier nicht läuft, wird schreibgeschützt aus ihrem Verlaufsprotokoll gezeigt, unter einer
 Zeile mit ihrem Titel und einer Schaltfläche **Öffnen**. **Öffnen** (oder Enter) setzt sie fort,
 was den Prozess des Agenten wieder startet; ebenso das Senden eines Prompts aus dem
 Eingabefeld darunter, und der Prompt wird gesendet, sobald der Agent wieder da ist. Die fortgesetzte
 Sitzung beginnt mit dem, was ihr Protokoll zeigte. Ein Agent, der das alte Gespräch beim
 Fortsetzen zurückschickt, zeigt stattdessen dieses. Die Chips für Modell und Modus darunter zeigen,
 womit die Sitzung beginnen wird; eine Wahl dort gilt beim Fortsetzen. In einer geschlossenen
-Sitzung erscheint ein Plan, den Sie genehmigen sollten, als ihre Plankarte und sagt, wie Sie
+Sitzung erscheint ein Plan, den Sie genehmigen sollten, als seine Plankarte, die sagt, wie Sie
 ihn beantwortet haben, und die Fußzeilen-Chips eines Zugs öffnen die Dateien, die er geändert hat.
 
-Jede in der ADE begonnene Sitzung schreibt, was ihr Transkript zeigt, in ein Protokoll in Ihrem
+Jede in der ADE begonnene Sitzung schreibt, was ihr Verlauf zeigt, in ein Protokoll in Ihrem
 Editora-Ordner, `sessions/<id>.jsonl`, nur für Sie lesbar. API-Schlüssel,
 Umgebungsvariablen mit geheimen Namen und bekannte Token-Formate werden verborgen,
 bevor irgendetwas geschrieben wird. Das Löschen der Sitzung löscht ihr Protokoll. Eine Sitzung aus der Zeit,
 bevor Editora Protokolle führte, zeigt nur ihren Titel und **Öffnen**.
 
 Die Bilder, die eine Sitzung zeigt (der Screenshot eines Werkzeugs, ein Bild, das Sie angehängt haben), werden
-je einmal neben ihrem Protokoll aufbewahrt, in `sessions/<id>.images`, nur für Sie
-lesbar, sodass eine geschlossene Sitzung sie weiterhin zeigt. Bilder werden so aufbewahrt, wie sie sind:
+jeweils einmal neben ihrem Protokoll aufbewahrt, in `sessions/<id>.images`, nur für Sie
+lesbar, sodass eine geschlossene Sitzung sie weiterhin zeigt. Bilder werden aufbewahrt, wie sie sind:
 Nichts in ihnen wird verborgen. Eine Sitzung bewahrt höchstens 200 MB an Bildern auf; darüber hinaus
-gehen ihre ältesten, und ihr Platz im Transkript sagt **nicht behalten**.
+gehen ihre ältesten, und ihr Platz im Verlauf sagt **nicht behalten**.
 Das Löschen der Sitzung löscht sie.
 
-### Bilder im Transkript
+### Bilder im Verlauf
 
 Gibt ein Werkzeug ein Bild zurück, etwa den Screenshot, den der Agent mit den
-Browser-Werkzeugen des Bereichs Vorschau macht, erscheint es als Miniatur unter der Zeile des Werkzeugs,
+Browser-Werkzeugen des Bereichs Vorschau aufnimmt, erscheint es als Vorschaubild unter der Zeile des Werkzeugs,
 ohne die Zeile zu öffnen. Ein Bild, das Sie an einen Prompt anhängen, erscheint am Prompt.
-Klicken Sie auf eine Miniatur, oder gehen Sie mit Tab hin und drücken Sie Enter oder Space, um das Bild
+Klicken Sie auf ein Vorschaubild, oder gehen Sie mit Tab hin und drücken Sie Enter oder Space, um das Bild
 in voller Größe in einem eigenen Fenster zu öffnen: Es passt sich dem Fenster an, **Bild kopieren** (`Ctrl+C`)
 kopiert es, **Speichern unter…** (`Ctrl+S`) speichert es, und Esc schließt es.
 **Sitzung: Neuestes Bild öffnen** in der Befehlspalette öffnet das neueste Bild
-der angezeigten Sitzung. Das Panel KI-Agent der IDE zeigt dieselben Miniaturen.
+der angezeigten Sitzung. Das Panel KI-Agent der IDE zeigt dieselben Vorschaubilder.
 
 Bilder in den Antworten des Agenten werden weiterhin nur geladen, wenn sie in der Antwort
-selbst liegen: Ein Bild unter einer Webadresse oder eine Datei, die die Antwort nennt, erscheint als sein
+selbst stecken: Ein Bild an einer Webadresse oder eine Datei, die die Antwort nennt, erscheint als sein
 Alternativtext und seine Adresse, und nichts wird abgerufen.
 
 ### In Sitzungen suchen
 
 **Im Transkript suchen** (die Suchtaste Ihrer Tastenbelegung, `Ctrl+F` oder `⌘F`, überall im
-ADE-Fenster, das Eingabefeld eingeschlossen; oder **Sitzung → Plan und Zug → Im
-Transkript suchen…**) öffnet die Suchleiste über dem angezeigten Transkript, auch dem einer geschlossenen Sitzung: Enter und
+ADE-Fenster, auch im Eingabefeld; oder **Sitzung → Plan und Zug → Im Transkript
+suchen…**) öffnet die Suchleiste über dem angezeigten Verlauf, auch dem einer geschlossenen Sitzung: Enter und
 Shift+Enter gehen durch die Treffer, und der Eintrag, der einen enthält, wird
 in den sichtbaren Bereich gescrollt und markiert.
 
@@ -434,23 +434,23 @@ einer Stelle zeigt diese Sitzung mit der Suchleiste auf den Wörtern geöffnet.
 Taste für Überall suchen: `Ctrl+Shift+E`, `⇧⌘E`, `M-S-x` in Emacs; oder **Ansicht →
 Springen zu…**) ist der schnellste Weg überallhin. Eine Liste enthält Ihre Sitzungen, Ihre
 Projekte und die Befehle des Fensters, der beste Treffer zuerst, während Sie tippen: „login“ findet
-die Sitzung über das Anmeldeformular, „quit“ findet Beenden. Archivierte Sitzungen kommen nach
-den anderen und sagen **Archiviert**. Ab drei Buchstaben durchsucht es auch das Transkript jeder
-Sitzung, und die Stellen, die es findet, erscheinen unter dem Rest, sobald sie eintreffen,
+die Sitzung über das Login-Formular, „beenden“ findet Beenden. Archivierte Sitzungen kommen nach
+den anderen und sagen **Archiviert**. Ab drei Buchstaben durchsucht es auch den Verlauf jeder
+Sitzung, und die gefundenen Stellen erscheinen unter dem Rest, sobald sie eintreffen,
 jede mit dem Titel ihrer Sitzung und der Zeile um die Wörter herum. Enter drücken:
 
 - auf einer Sitzung zeigt sie;
 - auf einem Projekt beginnt dort eine neue Sitzung;
 - auf einem Befehl führt ihn aus;
-- auf einer Stelle in einem Transkript zeigt diese Sitzung, zur Nachricht gescrollt, mit der
+- auf einer Stelle in einem Verlauf zeigt diese Sitzung, zur Nachricht gescrollt, mit der
   Suchleiste auf den Wörtern dort geöffnet.
 
-Beginnen Sie die Abfrage mit `>` nur für Befehle, `#` für Sitzungen, `@` für Projekte oder
-`"` nur für Transkripttext. Drücken Sie die Taste erneut oder Esc, um es zu schließen. Die
-eigene Taste der Befehlspalette listet weiterhin nur die Befehle auf.
+Beginnen Sie die Anfrage mit `>` nur für Befehle, `#` für Sitzungen, `@` für Projekte oder
+`"` nur für Verlaufstext. Drücken Sie die Taste erneut oder Esc, um es zu schließen. Die
+eigene Taste der Befehlspalette listet weiterhin nur die Befehle.
 
 In den Tastenbelegungen Emacs, IntelliJ, VS Code und Sublime behält `Ctrl+K` seine eigene Aufgabe
-(kill-line, Commit oder der Beginn eines Zwei-Tasten-Kürzels), daher ist Springen zu… dort die
+(kill-line, Commit oder der Anfang eines Tastenkürzels aus zwei Tasten), daher ist Springen zu… dort die
 Taste für Überall suchen.
 
 **Sitzung → Nächste Sitzung** und **Vorherige Sitzung** (`Ctrl+Shift+]` und
@@ -458,33 +458,33 @@ Taste für Überall suchen.
 
 ### Kapitel, Ansichten und Export
 
-**Kapitel.** Ein Agent kann einen neuen Abschnitt seiner Arbeit (erkunden,
-bauen, testen) als Kapitel markieren: ein Trenner im Transkript mit seinem Titel
-und seiner Uhrzeit. Sobald eine Sitzung zwei Kapitel oder mehr hat, hat ihr Kopf eine
+**Kapitel.** Ein Agent kann eine neue Phase seiner Arbeit (Erkunden,
+Bauen, Testen) als Kapitel markieren: eine Trennlinie im Verlauf mit ihrem Titel
+und ihrer Zeit. Sobald eine Sitzung zwei Kapitel oder mehr hat, hat ihr Kopf eine
 Schaltfläche **Kapitel**, die sie auflistet; wählen Sie eines, um dorthin zu springen. Eine geschlossene
 Sitzung zeigt ihre Kapitel ebenfalls.
 
-**Wie viel das Transkript zeigt.** **Sitzung → Plan und Zug** hat drei Auswahlen, **Transkriptansicht Normal**,
+**Wie viel der Verlauf zeigt.** **Sitzung → Plan und Zug** hat drei Auswahlen, **Transkriptansicht Normal**,
 **Transkriptansicht Jeder Schritt** und **Transkriptansicht Zusammenfassung**,
-die für jede Sitzung gemerkt werden; **Sitzung: Nächste Transkriptansicht** in der
+für jede Sitzung gemerkt; **Sitzung: Nächste Transkriptansicht** in der
 Palette geht von einer zur nächsten:
 
-- **Normal**: Jeder Werkzeugaufruf ist eine eingeklappte Zeile, die sich per Klick öffnet.
+- **Normal**: Jeder Werkzeugaufruf ist eine eingeklappte Zeile, die sich auf Klick öffnet.
 - **Jeder Schritt**: Jeder Werkzeugaufruf ist offen.
-- **Zusammenfassung**: Jede Folge von Werkzeugaufrufen zwischen zwei Nachrichten ist zu
+- **Zusammenfassung**: Jede Folge von Werkzeugaufrufen zwischen zwei Nachrichten wird zu
   einer Zeile eingeklappt, **▸ N Schritte**. Klicken Sie darauf, oder drücken Sie Enter oder Space darauf, um
   die Schritte darunter zu öffnen.
 
-**Export.** **Sitzung → Plan und Zug → Transkript exportieren…** speichert das Transkript der angezeigten
-Sitzung als Markdown-Datei, wo Sie wählen: Ihre Prompts und die
+**Export.** **Sitzung → Plan und Zug → Transkript exportieren…** speichert den Verlauf der angezeigten Sitzung
+als Markdown-Datei, wo Sie wählen: Ihre Prompts und die
 Antworten, Werkzeugaufrufe als eingeklappte Blöcke, Plan- und Berechtigungsantworten als je eine
 Zeile, Kapitel als Überschriften. **Sitzung → Plan und Zug → Transkript als Markdown kopieren**
-legt denselben Text in die Zwischenablage. Beides funktioniert für eine geschlossene Sitzung,
-ohne ihren Agenten zu starten. Sie werden aus dem Transkriptprotokoll der Sitzung erstellt,
+legt denselben Text in die Zwischenablage. Beides funktioniert bei einer geschlossenen Sitzung,
+ohne ihren Agenten zu starten. Sie werden aus dem Verlaufsprotokoll der Sitzung erstellt,
 in dem Geheimnisse schon beim Schreiben verborgen wurden.
 
 Solange irgendeine Sitzung arbeitet, hält Editora den Computer davon ab, in den Ruhezustand zu gehen, sodass ein
-langer Zug nicht abgebrochen wird. Damit er schlafen darf, schalten Sie **Computer
+langer Zug nicht abgebrochen wird. Damit er in den Ruhezustand gehen kann, schalten Sie **Computer
 wach halten, während eine Sitzung arbeitet** unter **Einstellungen → KI-Agent → ADE-Sitzungen** aus.
 
 ### Ruhende Sitzungen
@@ -492,8 +492,8 @@ wach halten, während eine Sitzung arbeitet** unter **Einstellungen → KI-Agent
 Der Agent einer Sitzung ist ein Programm, das auf Ihrem Computer läuft, und mehrere davon brauchen
 viel Speicher. Wenn also zehn Minuten lang niemand eine Sitzung verwendet hat (kein Zug
 läuft, keine Berechtigungskarte, kein Plan und kein Subagent wartet, und sie ist nicht auf dem Bildschirm), stoppt Editora
-ihren Agenten. Die Sitzung behält ihr Transkript und ihren Platz in der Seitenleiste, und ihr
-Zustand ändert sich nicht: Eine ruhende Sitzung ist keine fehlgeschlagene. Das Transkript sagt,
+ihren Agenten. Die Sitzung behält ihren Verlauf und ihren Platz in der Seitenleiste, und ihr
+Zustand ändert sich nicht: Eine ruhende Sitzung ist keine fehlgeschlagene. Der Verlauf sagt,
 dass der Agent gestoppt wurde.
 
 Das Öffnen der Sitzung (**Öffnen** oder Enter in der Liste) oder das Senden eines Prompts
@@ -510,7 +510,7 @@ innerhalb von Editora und zählt nicht.
 ### Zwei Sitzungen nebeneinander
 
 **Sitzung: Geteilte Ansicht umschalten** öffnet eine zweite Seite in der mittleren Spalte,
-neben der Sitzung, die Sie offen haben. Jede Seite hat ihr eigenes Transkript, ihren eigenen Abschlusskasten
+neben der Sitzung, die Sie offen haben. Jede Seite hat ihren eigenen Verlauf, ihren eigenen Abschlusskasten
 und ihr eigenes Eingabefeld, sodass Sie einem Agenten bei der Arbeit zusehen können, während Sie dem
 anderen antworten.
 
@@ -524,9 +524,9 @@ anderen antworten.
 - Eine Sitzung erscheint nur auf einer Seite: Die Wahl der Sitzung, die die andere Seite zeigt, verschiebt
   stattdessen den Fokus dorthin.
 - Ziehen Sie die Zeile einer Sitzung aus der Seitenleiste auf eine Seite, um sie dort zu zeigen; die Seite
-  unter dem Zeiger wird beim Ziehen umrandet. Bei geschlossener Teilung legen Sie sie
+  unter dem Zeiger wird umrandet, während Sie ziehen. Bei geschlossener Teilung legen Sie sie
   auf der linken oder rechten Hälfte der mittleren Spalte ab: Die Teilung öffnet sich mit der
-  Sitzung auf dieser Hälfte. `Esc` bricht ein Ziehen ab. Ziehen ordnet die Liste nie um und
+  Sitzung auf dieser Hälfte. `Esc` bricht das Ziehen ab. Ziehen ordnet die Liste nie um und
   verschiebt nie eine Sitzung in ein anderes Projekt.
 - **Sitzung: Daneben öffnen** (auch im Menü einer Zeile) tut dasselbe von der
   Tastatur aus: Es zeigt die ausgewählte Sitzung auf der anderen Seite und öffnet die Teilung,
@@ -536,7 +536,7 @@ anderen antworten.
   Zeigt die fokussierte Seite keine Sitzung und die andere schon (Sie haben die
   Teilung geöffnet und wieder geschlossen), bleibt die Seite mit der Sitzung.
 
-Jede Seite behält Platz für ihr Transkript und ihr ganzes Eingabefeld, die runde
+Jede Seite behält Platz für ihren Verlauf und ihr ganzes Eingabefeld, die runde
 Schaltfläche und die Chips für Modell und Modus eingeschlossen: Das Öffnen der Teilung verschmälert den Seitenbereich, und
 wenn das nicht reicht (wie bei der Standardgröße des Fensters), blendet es ihn aus und sagt
 es. Seine Schaltfläche in der Leiste zeigt ihn wieder. Das Schließen der Teilung gibt dem Bereich seine
@@ -556,16 +556,16 @@ ausgewählte Sitzung wirkt:
 | Umbenennen | **Sitzung: Umbenennen…** | F2 |
 | Anheften oder lösen | **Sitzung: Anheften oder lösen** | |
 | Als gelesen markieren, oder als ungelesen, um später darauf zurückzukommen | **Sitzung: Als gelesen oder ungelesen markieren** | |
-| Als erledigt markieren oder nicht: abgeblendet mit einem ✓, hinter den anderen | **Sitzung: Als erledigt oder nicht erledigt markieren** | |
+| Als erledigt markieren, oder als nicht erledigt: mit einem ✓ abgeblendet, hinter den anderen | **Sitzung: Als erledigt oder nicht erledigt markieren** | |
 | Sie auf der anderen Seite der geteilten Ansicht zeigen | **Sitzung: Daneben öffnen** | |
 | Archivieren: Der Agent stoppt, und die Sitzung verlässt die Liste | **Sitzung: Archivieren** | Delete (`⌘⌫` auf einem Mac) |
 | Eine archivierte Sitzung zurückholen | **Sitzung: Archivieren** oder **Zurückholen** in ihrem Menü | |
 | Nach Rückfrage aus der Liste löschen | **Sitzung: Löschen…** | Delete (`⌘⌫` auf einem Mac) bei einer archivierten Sitzung |
-| Eine [Nebensitzung](#side-sessions) von ihr aus starten | **Sitzung: Neue Nebensitzung…** | |
+| Daraus eine [Nebensitzung](#side-sessions) starten | **Sitzung: Neue Nebensitzung…** | |
 
-Der Agent einer Sitzung kann die Sitzung selbst benennen, sobald ihre Aufgabe klar ist, und
-das Transkript sagt „Umbenannt in …“. Einen Namen, den Sie ihr mit Umbenennen gegeben haben, ändert
-der Agent nie.
+Der Agent einer Sitzung kann die Sitzung selbst benennen, sobald seine Aufgabe klar ist, und
+der Verlauf sagt „Umbenannt in …“. Einen Namen, den Sie ihr mit Umbenennen gegeben haben, ändert der
+Agent nie.
 
 Das Archivieren bietet **Rückgängig** in der Statusleiste an. Das Löschen lässt sich nicht rückgängig machen; die
 eigenen Sitzungsdateien des Agenten bleiben dort, wo der Agent sie aufbewahrt. Hat die Sitzung einen
@@ -574,53 +574,53 @@ Worktree, fragt das Archivieren oder Löschen auch nach dem Worktree (siehe
 
 ### Nebensitzungen
 
-Eine Nebensitzung ist eine Sitzung, die aus einer anderen Sitzung gestartet wird, für ein Stück Arbeit, das
-neben ihr laufen soll: einen Test zum Portieren, eine Frage zum Prüfen, eine Korrektur zum Ausprobieren auf
-ihrem eigenen Branch. Sie ist eine gewöhnliche Sitzung mit eigenem Agenten und Worktree. Wenn
+Eine Nebensitzung ist eine Sitzung, die aus einer anderen Sitzung gestartet wird, für eine Arbeit, die
+neben ihr laufen soll: ein Test, der portiert werden soll, eine Frage, die zu prüfen ist, eine Korrektur, die in
+einem eigenen Branch ausprobiert werden soll. Sie ist eine gewöhnliche Sitzung mit eigenem Agenten und Worktree. Wenn
 ihr Zug endet, erfährt die Sitzung, die sie gestartet hat (ihre übergeordnete Sitzung), davon.
 
-**Eine starten.** Verwenden Sie **Sitzung: Neue Nebensitzung…** im Menü Sitzung oder
-in der Palette, oder **Neue Nebensitzung…** im Zeilenmenü einer Sitzung. Der Dialog Neue Sitzung
-öffnet sich, ausgefüllt aus der übergeordneten Sitzung: ihr Projekt, Agent, Modell und Modus und
+**Eine starten.** Verwenden Sie **Sitzung: Neue Nebensitzung…** im Menü Sitzung oder in
+der Palette, oder **Neue Nebensitzung…** im Zeilenmenü einer Sitzung. Der Dialog Neue Sitzung
+öffnet sich, gefüllt aus der übergeordneten Sitzung: ihr Projekt, Agent, Modell und Modus und
 ein neuer Worktree, abgezweigt vom Branch der übergeordneten Sitzung. Eine Zeile nennt die übergeordnete Sitzung. Hat
 der Worktree der übergeordneten Sitzung nicht committete Dateien, sagt eine Zeile es: Sie bleiben
-dort, und die Nebensitzung startet vom letzten Commit der übergeordneten Sitzung. Bei einer
+dort, und die Nebensitzung beginnt beim letzten Commit der übergeordneten Sitzung. Bei einer
 übergeordneten Sitzung mit Claude Code startet **Mit der Unterhaltung dieser Sitzung beginnen** (standardmäßig
-aus) den Agenten der Nebensitzung mit einer Kopie der bisherigen Unterhaltung der übergeordneten Sitzung,
-dann Ihrer ersten Eingabe; er läuft in seinem eigenen Worktree, und
-die Unterhaltung der übergeordneten Sitzung wird nicht geändert. Ihr Transkript sagt es. Eine Sitzung,
-die archiviert ist oder die selbst eine Nebensitzung einer Nebensitzung ist,
+aus) den Agenten der Nebensitzung mit einer Kopie der bisherigen Unterhaltung der übergeordneten
+Sitzung, dann Ihrem ersten Prompt; sie läuft in ihrem eigenen Worktree, und
+die Unterhaltung der übergeordneten Sitzung wird nicht verändert. Ihr Verlauf sagt es. Eine Sitzung,
+die archiviert ist oder selbst eine Nebensitzung einer Nebensitzung ist,
 startet keine, und die Statusleiste sagt, warum.
 
-**Vom Agenten gestartet.** Der Agent einer Sitzung kann ebenfalls Nebensitzungen starten, mit
+**Vom Agenten gestartet.** Auch der Agent einer Sitzung kann Nebensitzungen starten, mit
 dem Werkzeug `start_session` von Editora. Der Editora-Agent hat es eingebaut; andere
-Agenten bekommen es mit den MCP-Werkzeugen von Editora. Es fragt Sie zuerst: Eine Karte in seinem Transkript,
+Agenten bekommen es mit den MCP-Werkzeugen von Editora. Er fragt Sie zuerst: Eine Karte in seinem Verlauf,
 **Eine Nebensitzung „…“ starten**, sagt, wo die Nebensitzung arbeiten wird, und
 zeigt den Auftrag, den der Agent für sie geschrieben hat. **Starten** startet sie; **Starten und
 für diese Sitzung erlauben** startet sie und lässt den Agenten dieser Sitzung weitere ohne
-Nachfrage starten, bis der Agent der Sitzung stoppt; **Jetzt nicht** sagt dem Agenten nein. Eine Nebensitzung,
-die ein Agent startet, verwendet den Agenten und das Modell der übergeordneten Sitzung, im Modus der übergeordneten
-Sitzung oder einem weniger freizügigen, den er verlangt hat, nie in einem freizügigeren. Sie
-wird nicht für Sie geöffnet: Sie erscheint unter ihrer übergeordneten Sitzung in der Seitenleiste. Ein Agent
+Nachfrage starten, bis der Agent der Sitzung stoppt; **Jetzt nicht** sagt dem Agenten Nein. Eine
+Nebensitzung, die ein Agent startet, verwendet den Agenten und das Modell der übergeordneten Sitzung, im
+Modus der übergeordneten Sitzung oder einem weniger freizügigen, den er verlangt hat, nie einem freizügigeren. Sie
+wird nicht für Sie geöffnet: Sie erscheint in der Seitenleiste unter ihrer übergeordneten Sitzung. Ein Agent
 kann keine starten, wenn die Sitzung schon vier Nebensitzungen hat, die arbeiten oder
-auf Sie warten, aus einer Nebensitzung einer Nebensitzung heraus oder über das
-Worktree-Limit des Projekts hinaus; das Transkript sagt, warum. Ein Claude-Code-Agent kann verlangen, dass die
+auf Sie warten, nicht aus einer Nebensitzung einer Nebensitzung und nicht über das Worktree-Limit des Projekts
+hinaus; der Verlauf sagt, warum. Ein Agent von Claude Code kann verlangen, dass die
 Nebensitzung mit der Unterhaltung dieser Sitzung beginnt (`context: "fork"`);
-andere Agenten können das nicht und erfahren, warum. Der Agent kann seinen Nebensitzungen
-auch Nachrichten senden (markiert als vom Agenten der übergeordneten Sitzung, nicht von Ihnen) und
-sie auflisten. Der Agent einer Nebensitzung kann seiner übergeordneten Sitzung eine Nachricht senden, die als
+andere Agenten können das nicht und erfahren, warum. Der Agent kann seinen
+Nebensitzungen außerdem Nachrichten senden (als vom Agenten der übergeordneten Sitzung markiert, nicht von Ihnen) und sie
+auflisten. Der Agent einer Nebensitzung kann seiner übergeordneten Sitzung eine Nachricht senden, die als
 Notiz ankommt. Nur Sie beantworten die Berechtigungskarten einer Nebensitzung, stoppen, archivieren,
 löschen oder mergen sie.
 
 **Vom Agenten vorgeschlagen.** Ein Agent kann auch eine Folgearbeit vorschlagen, ohne
-etwas zu starten: Eine Karte in seinem Transkript, **Vorgeschlagen: …**, sagt, wo
-die Nebensitzung arbeiten würde, und zeigt den Auftrag eingeklappt (**Ganzen
-Auftrag zeigen** öffnet ihn). **Starten** startet sie, als hätten Sie Neue Nebensitzung auf
-dieser Sitzung gewählt, mit dem Auftrag als erster Eingabe und dem Titel des Vorschlags;
-**Verwerfen** lässt ihn fallen. Bis Sie antworten, wird der Vorschlag abgeblendet unter seiner
+etwas zu starten: Eine Karte in seinem Verlauf, **Vorgeschlagen: …**, sagt, wo
+die Nebensitzung arbeiten würde, und zeigt den Auftrag eingeklappt (**Ganzen Auftrag
+zeigen** öffnet ihn). **Starten** startet sie, als hätten Sie Neue Nebensitzung bei
+dieser Sitzung gewählt, mit dem Auftrag als erstem Prompt und dem Titel des Vorschlags;
+**Verwerfen** verwirft ihn. Bis Sie antworten, wird der Vorschlag abgeblendet unter seiner
 Sitzung in der Seitenleiste als **Vorgeschlagen: …** aufgeführt; das Auswählen der Zeile zeigt die Karte,
-und ihr Menü hat Starten und Verwerfen. Eine Sitzung hat höchstens drei offene Vorschläge,
-und ein Vorschlag verschwindet nach sieben Tagen.
+und ihr Menü hat Starten und Verwerfen. Eine Sitzung hat höchstens drei
+offene Vorschläge, und ein Vorschlag verschwindet nach sieben Tagen.
 
 **In der Seitenleiste** werden Nebensitzungen eine Stufe eingerückt unter ihrer
 übergeordneten Sitzung aufgeführt. Die übergeordnete Sitzung zeigt **⑂** und wie viele sie hat. Klicken Sie auf ihren Pfeil, oder
@@ -628,50 +628,50 @@ drücken Sie Left und Right, um sie ein- und auszuklappen. **Nebensitzungen ausb
 **Nebensitzungen anzeigen** in ihrem Menü tun dasselbe. Der Punkt einer eingeklappten übergeordneten Sitzung zeigt
 den dringendsten Zustand der Familie. Eine Nebensitzung, die auf Sie wartet, erscheint immer
 in **Braucht Sie**, als „Übergeordnete › Nebensitzung“, auch wenn ihre übergeordnete Sitzung
-eingeklappt ist. Eine Nebensitzung, deren übergeordnete Sitzung archiviert ist, wird für sich aufgeführt, mit
-„von \<parent\>“ in ihrer zweiten Zeile.
+eingeklappt ist. Eine Nebensitzung, deren übergeordnete Sitzung archiviert ist, wird eigenständig aufgeführt, mit
+„von \<übergeordnete\>“ in ihrer zweiten Zeile.
 
-**Wo sie begann.** Startet eine Nebensitzung, durch Sie oder durch den Agenten,
-bekommt das Transkript ihrer übergeordneten Sitzung an dieser Stelle eine Karte: den Titel der Nebensitzung,
-ihren Zustand, wie er gerade ist (arbeitet, braucht Sie, fertig, fehlgeschlagen, untätig,
-archiviert oder gelöscht), und ihren Branch, mit **Öffnen** und **Daneben öffnen**. Die
+**Wo sie begann.** Wenn eine Nebensitzung startet, durch Sie oder durch den Agenten,
+bekommt der Verlauf ihrer übergeordneten Sitzung an dieser Stelle eine Karte: den Titel der Nebensitzung,
+ihren aktuellen Zustand (arbeitet, braucht Sie, fertig, fehlgeschlagen, untätig,
+archiviert oder gelöscht) und ihren Branch, mit **Öffnen** und **Daneben öffnen**. Die
 Karte folgt der Nebensitzung: Ihr Zustand ändert sich, während Sie zusehen, wie in
 der Seitenleiste. Sie sagt dem Agenten der übergeordneten Sitzung nichts und markiert die
 übergeordnete Sitzung nicht als ungelesen.
 
-**Die Notiz.** Endet der Zug einer Nebensitzung oder wartet sie auf Sie, bekommt das
-Transkript ihrer übergeordneten Sitzung eine Notiz. Die Notiz zeigt ihren Titel und Zustand, den
-Anfang ihrer letzten Nachricht, ihren Branch, die Zeilen, die sie geändert hat, und die Uhrzeit, zu der sie
+**Die Notiz.** Wenn der Zug einer Nebensitzung endet oder sie auf Sie wartet, bekommt der Verlauf ihrer
+übergeordneten Sitzung eine Notiz. Die Notiz zeigt ihren Titel und Zustand, den
+Anfang ihrer letzten Nachricht, ihren Branch, die Zeilen, die sie geändert hat, und die Zeit, zu der sie
 kam. **Öffnen**
 zeigt die Nebensitzung. **Daneben öffnen** zeigt sie auf der anderen Seite der geteilten
 Ansicht. **Änderungen prüfen** öffnet ihre Änderungen im Bereich Diff. Eine übergeordnete Sitzung, die Sie
 nicht ansehen, wird als ungelesen markiert. Eine Notiz, die sagt, dass die Nebensitzung auf
 Sie wartet, ist bernsteinfarben, bis die Nebensitzung weitermacht; dann sagt sie **✓ Beantwortet**.
 
-**Was der Agent der übergeordneten Sitzung hört.** Die Notizen gehen an den Agenten der übergeordneten Sitzung mit
-Ihrem nächsten Prompt an die übergeordnete Sitzung, vor diesem, markiert als Berichte von Nebensitzungen
-und nicht als Ihre Worte. Eine Zeile im Transkript sagt, wie viele mitgingen.
+**Was der Agent der übergeordneten Sitzung erfährt.** Die Notizen gehen an den Agenten der übergeordneten Sitzung mit
+Ihrem nächsten Prompt an die übergeordnete Sitzung, ihm vorangestellt, als Berichte von
+Nebensitzungen markiert und nicht als Ihre Worte. Eine Zeile im Verlauf sagt, wie viele mitgingen.
 Jede Notiz geht einmal.
 
 **Die übergeordnete Sitzung wird geweckt.** Endet der Zug einer Nebensitzung, während ihre übergeordnete Sitzung
 untätig ist und keine der anderen Nebensitzungen der übergeordneten Sitzung noch arbeitet, startet die ADE
-einen Zug auf der übergeordneten Sitzung nur mit den Notizen. Das Transkript sagt
+einen Zug der übergeordneten Sitzung nur mit den Notizen. Der Verlauf sagt
 „Gestartet von 1 Bericht einer Nebensitzung, ohne Prompt von Ihnen“. Höchstens fünf
-solcher Züge laufen hintereinander; danach warten die Notizen auf Ihren nächsten Prompt an die
-übergeordnete Sitzung, und jeder Prompt von Ihnen startet die Zählung neu. Eine übergeordnete Sitzung, deren
+solche Züge laufen hintereinander; danach warten die Notizen auf Ihren nächsten Prompt an die
+übergeordnete Sitzung, und jeder Prompt von Ihnen beginnt die Zählung von vorn. Eine übergeordnete Sitzung, deren
 Agent nicht im ADE-Fenster läuft, wartet ebenfalls auf Sie.
 
-**Köpfe.** Der [Kopf](#the-session-header) einer übergeordneten Sitzung hat ein Menü **Nebensitzungen**,
-das sagt, wie viele arbeiten, warten, fertig oder fehlgeschlagen sind, und
+**Köpfe.** Der [Kopf](#the-session-header) einer übergeordneten Sitzung hat ein Menü
+**Nebensitzungen**, das sagt, wie viele arbeiten, warten, fertig oder fehlgeschlagen sind, und
 jede davon öffnet. Der Kopf einer Nebensitzung hat einen Link **⑂ Nebensitzung von …** zurück
 zu ihrer übergeordneten Sitzung.
 
-**Archivieren und löschen.** Das Archivieren einer übergeordneten Sitzung fragt, ob ihre Nebensitzungen
-mitgehen: **Alle archivieren** oder **Nur diese Sitzung**. Nebensitzungen, die noch
+**Archivieren und Löschen.** Das Archivieren einer übergeordneten Sitzung fragt, ob ihre
+Nebensitzungen mitgehen: **Alle archivieren** oder **Nur diese Sitzung**. Nebensitzungen, die noch
 arbeiten, werden genannt, und archivierte werden gestoppt. Das Zurückholen der übergeordneten Sitzung
-fragt dasselbe für die mit ihr archivierten Nebensitzungen. Das Löschen einer übergeordneten Sitzung
-löscht nur sie, außer Sie haken **Auch seine Nebensitzungen löschen** an;
-die behaltenen Nebensitzungen werden eigenständige Sitzungen. Jeder Worktree wird
+fragt dasselbe zu den mit ihr archivierten Nebensitzungen. Das Löschen einer übergeordneten Sitzung
+löscht nur die übergeordnete Sitzung, es sei denn, Sie haken **Auch seine Nebensitzungen löschen** an;
+die behaltenen Nebensitzungen werden zu eigenständigen Sitzungen. Jeder Worktree wird
 wie üblich zum Entfernen angeboten.
 
 Im Panel KI-Agent der IDE bleibt die Liste **Chats** flach: Die zweite Zeile einer Nebensitzung
@@ -695,12 +695,12 @@ Im Dialog Neue Sitzung:
   Buchstaben, ohne ein kurzes Wort wie „the“ oder „in“ am Ende und ohne
   die eigenen `#word`-Markierungen des Prompts. Ein Prompt ohne lateinische Buchstaben, etwa auf Russisch,
   Chinesisch oder Hindi, wird nach dem Datum und einem kurzen Code benannt
-  (`agent/2026-12-11-a3f0`). Die Zeile unter der Zeile sagt, welchen Namen der Branch
-  bekommen wird, bevor Sie **Starten** drücken. Ein Name, den Sie tippen und den ein Branch schon
+  (`agent/2026-12-11-a3f0`). Die Zeile unter der Zeile sagt den Namen, den der Branch
+  bekommt, bevor Sie **Starten** drücken. Ein Name, den Sie tippen und den ein Branch schon
   hat, wird abgelehnt.
 - **Basis-Branch** (nach **von**) ist der Ausgangspunkt des Branches: eine Liste der
   Branches des Projekts, der ausgecheckte zuerst, als „main (ausgecheckt)“.
-  Belassen Sie diesen, um von dem Branch auszugehen, den das Projekt beim Start der Sitzung
+  Lassen Sie diesen stehen, um von dem Branch auszugehen, den das Projekt beim Start der Sitzung
   ausgecheckt hat; wählen Sie einen anderen, oder tippen Sie einen Branch oder einen Commit ein.
 
 Der Ordner des Worktrees wird **neben dem Repository** angelegt, benannt
@@ -721,23 +721,23 @@ was dieselbe Sitzung im Projektordner startet.
 Schalten Sie **Eigener Worktree** aus, damit der Agent im Projektordner selbst arbeitet.
 
 Ein neues Branch-Präfix gilt nur für neue Worktrees. Eine Sitzung findet ihren eigenen
-Worktree und Branch über ihren Eintrag, sodass die, die sie hat, weiter funktionieren,
+Worktree und Branch über ihren Eintrag, daher arbeiten die, die sie hat, weiter,
 was auch immer das Präfix jetzt ist.
 
 ### Wo eine neue Sitzung läuft, im Eingabefeld
 
-Starten Sie eine Sitzung ohne erste Eingabe (und ohne getippten Branch-Namen), bleibt
-offen, wo sie läuft, bis Sie eine senden. Ein Chip in der Chipzeile des Eingabefelds, nach **+**, sagt **Projektordner**
+Wenn Sie eine Sitzung ohne ersten Prompt (und ohne getippten Branch-Namen) beginnen,
+bleibt offen, wo sie läuft, bis Sie einen senden. Ein Chip in der Chipzeile des Eingabefelds, nach **+**, sagt **Projektordner**
 oder **Neuer Worktree von main**; sein Menü bietet die beiden an, dann die Branches des Projekts,
-von denen der Worktree abgezweigt werden kann, den ausgecheckten zuerst. Er beginnt so, wie der
-Dialog Neue Sitzung ihn hinterlassen hat. Wenn Sie die erste Eingabe senden, wird dann ein neuer Worktree
+von denen der Worktree abzweigen kann, den ausgecheckten zuerst. Er beginnt so, wie der
+Dialog Neue Sitzung ihn hinterlassen hat. Wenn Sie den ersten Prompt senden, wird dann ein neuer Worktree
 angelegt und nach diesem Prompt benannt; die Sitzung zieht hinein, und der Prompt
 geht. Kann der Worktree nicht angelegt werden, kommt der Prompt zurück ins Eingabefeld, und
 die Statusleiste bietet **Ohne Worktree starten** an. Die Wahl wird
 pro Projekt gemerkt, wie die des Dialogs.
 
-Der Chip erscheint nur vor der ersten Eingabe und nur bei einem Projekt in einem Git-Repository;
-danach verschiebt [Übergeben](#handing-off) eine Sitzung.
+Der Chip erscheint nur vor dem ersten Prompt und nur bei einem Projekt in einem
+Git-Repository; danach verschiebt [Übergeben](#handing-off) eine Sitzung.
 **Sitzung: Wo die Sitzung läuft…** (im Menü Sitzung unter Branch) öffnet
 das Menü des Chips von der Tastatur aus.
 
@@ -781,26 +781,26 @@ Größen kommen zuletzt. Die Zeile unter der Liste zählt sie zusammen.
 - Ein Worktree, der Arbeit enthält (nicht committete Änderungen, Commits, die kein Remote hat), wird
   nie für Sie angehakt, und seine letzte Spalte sagt, was verloren ginge. Haken Sie ihn
   selbst an, und **Entfernen** fragt noch einmal und nennt jeden.
-- Der Worktree einer angehefteten oder laufenden Sitzung, oder einer, auf dem ein IDE-Fenster offen ist, wird
+- Der Worktree einer angehefteten oder laufenden Sitzung oder einer, auf dem ein IDE-Fenster offen ist, wird
   aufgeführt, kann aber nicht angehakt werden; fahren Sie über seine Zeile, um zu lesen, warum.
 
 **Entfernen** nimmt die angehakten Worktrees einen nach dem anderen, jeden so, wie das Archivieren
 einen entfernt: Sein Stand wird zuerst in einem Schnappschuss aufbewahrt, und ein Branch mit eigenen
 Commits wird behalten. Eine Zeile unter der Liste sagt, welcher gerade geht. **Abbrechen**
-während des Entfernens stoppt nach dem Worktree, der gerade dran ist. Space hakt die ausgewählte
+während des Entfernens hält nach dem laufenden Worktree an. Space hakt die ausgewählte
 Zeile von der Tastatur aus an.
 
 ### Der Sitzungskopf
 
-Eine Zeile über dem Transkript sagt, wo die Sitzung arbeitet:
+Eine Zeile über dem Verlauf sagt, wo die Sitzung arbeitet:
 
 - **In einem Worktree**: das Projekt, der Basis-Branch → der Branch des Worktrees und
   **+N −M**, die gegenüber der Basis hinzugefügten und entfernten Zeilen, nicht committete Änderungen
   eingeschlossen. Die Zahlen folgen den Änderungen des Agenten, einen Moment, nachdem sie sich gesetzt haben.
 - **Im Projektordner**: das Projekt und sein Branch.
 
-Klicken Sie auf den Branch, um seinen Namen zu kopieren; die Statusleiste sagt es. **Prüfen** öffnet
-den [Prüfmodus](#review-mode) auf den Änderungen der Sitzung. Das Menü **Branch** enthält
+Klicken Sie auf den Branch, um seinen Namen zu kopieren; die Statusleiste sagt es. **Prüfen** öffnet den
+[Prüfmodus](#review-mode) für die Änderungen der Sitzung. Das Menü **Branch** enthält
 **Committen…**, die Wege zurück, **PR öffnen…** (und **Checks beheben**, solange ein Check
 ihres Pull Requests fehlschlägt), Übergeben und **Worktree in IDE öffnen**, das
 diesen Ordner in einem IDE-Fenster öffnet. Bei einer Sitzung im Projektordner enthält es
@@ -814,11 +814,11 @@ in den Menüs und der Palette ausgegraut, und sein Tooltip sagt, warum. Ist die 
 schmal, wie in der geteilten Ansicht, bleiben der Branch und das Menü **Branch**; der
 Rest macht Platz, und **Prüfen** wandert ins Menü.
 
-#### Der Weg zum Merge
+#### Der Lieferweg
 
 Nach dem Zustand der Sitzung zeigt eine Worktree-Sitzung, wie weit ihr Branch auf
 seinem Weg zum Merge ist: **Arbeitet** · **Prüfen** · **Committet** · **PR offen** ·
-**Gemergt**. Die durchlaufenen Schritte sind getönt, der Schritt, bei dem sie gerade ist, ist gefüllt,
+**Gemergt**. Die durchlaufenen Schritte sind getönt, der Schritt, auf dem sie gerade steht, ist gefüllt,
 die noch kommenden sind grau.
 
 - **Arbeitet**: Der Agent arbeitet oder hat noch nichts geändert.
@@ -830,20 +830,20 @@ die noch kommenden sind grau.
 
 Klicken Sie auf **Prüfen** oder **Committet**, um den Prüfmodus zu öffnen, auf **PR offen** oder
 **Gemergt**, um den [Bereich PR](#pr) zu öffnen. Ist die Zeile schmal, bleibt nur der
-aktuelle Schritt. Eine Sitzung im Projektordner hat keinen Weg.
+aktuelle Schritt. Eine Sitzung im Projektordner hat keinen Lieferweg.
 
 #### Weitere Ordner
 
-Eine Sitzung mit der Claude Code CLI kann in mehr Ordnern als ihrem eigenen arbeiten: eine Bibliothek
-neben der App, ein Doku-Repository. Fügen Sie sie in **Neue Sitzung** hinzu (**Weitere
+Eine Sitzung der Claude Code CLI kann in mehr Ordnern als ihrem eigenen arbeiten: einer Bibliothek
+neben der App, einem Docs-Repository. Fügen Sie sie in **Neue Sitzung** hinzu (**Weitere
 Ordner → Hinzufügen…**) oder später mit **Ordner hinzufügen…** im Menü **Branch** oder
 **Sitzung → Agent** (**Sitzung: Ordner hinzufügen…** in der Palette); **Ordner
 entfernen…** nimmt einen weg. Jedem Ordner wird zuerst vertraut, gefragt wie beim
-eigenen Ordner der Sitzung. Der Agent bekommt sie beim Start als `--add-dir`: Die
+eigenen Ordner der Sitzung. Der Agent bekommt sie als `--add-dir`, wenn er startet: Die
 CLI kann keinen annehmen, während sie läuft, daher startet der Agent einer untätigen Sitzung bei
-Ihrem nächsten Prompt neu, und ein beschäftigter nach seinem Zug. Der Tooltip des Projekts im
+Ihrem nächsten Prompt neu und ein beschäftigter nach seinem Zug. Der Tooltip des Projekts im
 Kopf listet sie auf. Andere Agenten können über ACP keine weiteren Ordner annehmen,
-daher sind die Befehle für sie ausgegraut und sagen das.
+daher sind die Befehle für sie ausgegraut und sagen es.
 
 #### Tools und MCP-Server
 
@@ -851,31 +851,31 @@ daher sind die Befehle für sie ausgegraut und sagen das.
 **Sitzung: Tools und MCP-Server…**) öffnet ein Popover am Kopf: ob
 der Agent die eigenen Werkzeuge von Editora hat, dann jeden MCP-Server, den der Agent meldet,
 mit seinem Zustand: verbunden, verbindet, fehlgeschlagen (der Tooltip sagt, warum), Anmeldung
-nötig oder aus. Bei Claude Code hat jeder einen Schalter **An**; die CLI merkt sich den
+nötig oder aus. Für Claude Code hat jeder einen Schalter **An**; die CLI merkt sich den
 Schalter für diesen Ordner, sodass spätere Sitzungen hier ebenfalls damit beginnen. Andere Agenten
 melden ihre Server nicht über ACP, und das Popover sagt es.
 
 ### Committen
 
-**Committen…** (im Menü **Branch**, im Menü **Sitzung** und in der Befehlspalette)
-committet, was die Sitzung geändert hat, auf ihrem eigenen Branch: in ihrem
+**Committen…** (im Menü **Branch**, im Menü **Sitzung** und in der
+Befehlspalette) committet, was die Sitzung geändert hat, auf ihrem eigenen Branch: in ihrem
 Worktree oder im Projektordner bei einer Sitzung, die dort arbeitet. Es bringt
 nichts zurück in die Basis und pusht nie.
 
-Die Frage listet die geänderten Dateien auf, jede angehakt: Nehmen Sie den Haken bei einer weg, um sie
+Die Frage listet die geänderten Dateien auf, jede angehakt: Entfernen Sie einen Haken, um die Datei
 aus dem Commit herauszulassen. Die Commit-Nachricht ist für Sie ausgefüllt: der Titel der Sitzung
 als erste Zeile, dann der Anfang der letzten Antwort des Agenten. Ändern Sie sie
-nach Belieben; darunter sagt eine Zählung, wie lang die erste Zeile ist, und wird über
-72 Zeichen zur Warnung, wo Git und die Forges sie abschneiden. Hat ein IDE-Fenster
+nach Belieben; darunter sagt eine Zählung, wie lang die erste Zeile ist, und wird zu einer
+Warnung über 72 Zeichen, wo Git und die Forges sie abschneiden. Hat ein IDE-Fenster
 ungespeicherte Änderungen an Dateien in diesem Ordner, sagt die Frage es: Der Commit
 nimmt, was auf der Festplatte steht.
 
 Committen führt die Hooks des Repositorys aus, wie es ein Commit in der IDE tut. Schlägt ein
 Pre-Commit-Hook fehl, wird nichts committet, und ein Fenster zeigt, was der Hook
-gesagt hat. Committen ändert nie einen Commit nachträglich (amend) und überspringt nie die Hooks. Es ist ausgegraut,
+gemeldet hat. Committen ändert nie einen Commit (amend) und überspringt nie die Hooks. Es ist ausgegraut,
 während der Agent arbeitet, und hat sich eine Datei geändert, während die Frage offen war,
-wird nichts committet: Sehen Sie noch einmal hin und führen Sie es erneut aus. Danach werden das
-**+N −M** des Kopfs und der [Bereich Diff](#diff) neu gelesen. Sie können auch aus dem
+wird nichts committet: Sehen Sie noch einmal hin und führen Sie es erneut aus. Danach werden die
+**+N −M** des Kopfs und der [Bereich Diff](#diff) erneut gelesen. Sie können auch aus dem
 [Prüfmodus](#review-mode) committen, mit der Nachricht, die Sie dort geschrieben haben.
 
 ### Prüfmodus
@@ -884,29 +884,29 @@ wird nichts committet: Sehen Sie noch einmal hin und führen Sie es erneut aus. 
 Zusammenfassung eines Zugs oder **Prüfmodus öffnen** im Bereich Diff) legt die ganze
 Prüfung über die Mitte des Fensters. Der Seitenbereich schließt sich währenddessen; die
 Sitzungsliste bleibt. Drücken Sie **Esc**, klicken Sie auf **Zurück**, oder führen Sie Prüfen erneut aus, um
-zum Transkript zurückzukehren, mit dem Seitenbereich, wie er war.
+zum Verlauf zurückzukehren, mit dem Seitenbereich, wie er war.
 
-![Der Prüfmodus: die geänderten Dateien links, der Diff mit einem Kommentar unter seiner Zeile, und rechts die Zusammenfassung, die Commit-Nachricht und Committen, Pushen und PR öffnen](/screenshots/docs/ade-review-mode.png "Der Prüfmodus auf einer Worktree-Sitzung.")
+![Der Prüfmodus: die geänderten Dateien links, der Diff mit einem Kommentar unter seiner Zeile, und rechts die Zusammenfassung, die Commit-Nachricht sowie Committen, Pushen und PR öffnen](/screenshots/docs/ade-review-mode.png "Der Prüfmodus bei einer Worktree-Sitzung.")
 
-- **Oben**, was verglichen wird: der Branch, die nicht committeten Änderungen, die
-  noch nicht behaltenen Agent-Änderungen oder ein Zug, wie im [Bereich Diff](#diff).
+- **Oben** steht, was verglichen wird: der Branch, die nicht committeten Änderungen, die
+  noch nicht behaltenen Änderungen des Agenten oder ein Zug, wie im [Bereich Diff](#diff).
 - **Links** die geänderten Dateien, jede mit `+` (neu), `−` (gelöscht) oder
-  `●` (geändert), ihrem `+N −M` und einem Haken, sobald sie geprüft ist. Tippen Sie in den Filter, um
+  `●` (geändert), ihren `+N −M` und einem Häkchen, sobald sie geprüft ist. Tippen Sie in den Filter, um
   eine zu finden; klicken Sie auf eine, um sie im Diff zu zeigen.
 - **In der Mitte** der Diff, mit Zeilennummern. Behalten, Rückgängig, Als geprüft markieren
   und ihre Tasten sind die des Bereichs Diff. Um eine Zeile zu kommentieren, doppelklicken Sie darauf,
   oder drücken Sie `C` (oder **Kommentieren** an einem Block) für die erste geänderte Zeile des Blocks;
-  schreiben Sie den Kommentar und drücken Sie **Kommentieren** (`Ctrl+Enter`, `⌘↩` unter macOS). Es ist
+  schreiben Sie den Kommentar und drücken Sie **Kommentieren** (`Ctrl+Enter`, `⌘↩` unter macOS). Er ist
   ein Review-Kommentar, wie in der IDE, und erscheint unter seiner Zeile.
-- **Rechts**, was der Agent gesagt hat, dass er getan hat, dann:
+- **Rechts**, was der Agent nach eigener Aussage getan hat, dann:
   - **N Kommentare an den Agenten senden**: jeder offene Kommentar zu den Dateien der Sitzung,
     als ein Prompt.
   - **Alle als geprüft markieren**: jede aufgeführte Datei.
   - **Commit-Nachricht**: für Sie aus dem Titel der Sitzung und der letzten Antwort des
     Agenten geschrieben. Bearbeiten Sie sie nach Belieben; **Neu entwerfen** schreibt sie erneut.
-  - **Committen…**, **Pushen…** und **PR öffnen…**: dasselbe wie im Menü **Branch**,
-    jedes fragt zuerst. Sie sind ausgegraut, während der Agent arbeitet, und PR
-    öffnen, sobald die Sitzung einen Pull Request hat; der Grund steht darunter.
+  - **Committen…**, **Pushen…** und **PR öffnen…**: dieselben wie im Menü **Branch**,
+    jede mit Rückfrage. Sie sind ausgegraut, während der Agent arbeitet, und PR öffnen,
+    sobald die Sitzung einen Pull Request hat; der Grund steht darunter.
 
 ### Die Arbeit zurückholen
 
@@ -925,9 +925,9 @@ Jeder fragt zuerst, und die Frage listet die Commits, die Dateien, die sich
 oder in einem Ordner mit nicht committeten Änderungen an anderen Dateien, die bleiben, wie sie
 sind. Nicht committete Änderungen im Worktree werden zuerst auf seinem Branch committet;
 die Frage sagt es, und **Branch pushen…** nennt sie. Ihre Commit-Nachricht ist
-ein Feld in der Frage, ausgefüllt mit dem Titel der Sitzung: Ändern Sie sie dort.
+ein Feld in der Frage, mit dem Titel der Sitzung ausgefüllt: Ändern Sie sie dort.
 Der Commit eines Squash beginnt mit derselben Nachricht (bei einem Merge-Commit und
-nichts Nicht-Committetem wartet das Feld, bis Sie den Squash wählen). Keiner davon läuft,
+nichts nicht Committetem wartet das Feld, bis Sie den Squash wählen). Keiner davon läuft,
 während der Zug des Agenten läuft, und ändert sich der Worktree, während die Frage
 offen ist, landet nichts: Sehen Sie noch einmal hin und führen Sie ihn erneut aus.
 
@@ -936,7 +936,7 @@ der Ordner, in dem die Basis ausgecheckt ist, nicht committete Änderungen an de
 Dateien, sagt Editora, warum, und ändert nichts: Mergen Sie zuerst die Basis in den Branch
 (oder bitten Sie den Agenten darum), oder committen Sie diese Änderungen dort.
 
-Nach einem Merge sagt der Kopf **In … gemergt** mit dem Namen der Basis, und die Statusleiste
+Nach einem Merge zeigt der Kopf **In … gemergt** mit dem Namen der Basis, und die Statusleiste
 bietet **Archivieren und Worktree entfernen…** an.
 
 ### Übergeben
@@ -960,30 +960,30 @@ in dem sie begonnen haben.
 
 ## Das Eingabefeld
 
-Das Prompt-Feld unter dem Transkript ist eine abgerundete Karte. Darin, von oben:
+Das Prompt-Feld unter dem Verlauf ist eine abgerundete Karte. Darin, von oben:
 was Sie angehängt haben, als Chips; das Feld („Den Agenten fragen, oder @ für eine Datei
 tippen…“); dann eine Zeile mit Chips:
 
 - **+** öffnet ein kleines Menü: **Dateien anhängen…**, **Bild anhängen…** und
   **Datei erwähnen** (das `@` für Sie tippt).
-- Vor der ersten Eingabe, wo die Sitzung läuft (siehe
+- Vor dem ersten Prompt, wo die Sitzung läuft (siehe
   [Wo eine neue Sitzung läuft, im Eingabefeld](#where-a-new-session-runs-in-the-composer)).
-- Der Agent der Sitzung. Eine Sitzung behält ihren Agenten; beginnen Sie für einen
-  anderen eine neue Sitzung.
+- Der Agent der Sitzung. Eine Sitzung behält ihren Agenten; beginnen Sie eine neue Sitzung für
+  einen anderen.
 - Das Modell und der Modus, jeweils ein Menü (siehe
   [Modus und Modell](#mode-and-model)), und der Aufwand, wenn der Agent
   Stufen anbietet (**Aufwand: Hoch**).
 
-Rechts in der Zeile sind der Kontextring (siehe
+Rechts in der Zeile stehen der Kontextring (siehe
 [Kontext und Verbrauch](#context-and-usage)) und eine runde Schaltfläche:
 
 | Die Schaltfläche | Wann | Bewirkt |
 | --- | --- | --- |
 | ↑ **Senden** | kein Zug läuft | Sendet den Prompt (Enter) |
 | ■ **Stopp** | ein Zug läuft und das Feld ist leer | Stoppt den Zug (Esc); eingereihte Prompts warten |
-| **Einreihen** (↑ mit einem kleinen Stapel) | ein Zug läuft und Sie haben etwas getippt | Reiht den Prompt ein (Enter); in einer Claude-Code-Sitzung, die auf Senden während des Zuges eingestellt ist, ist sie **Senden** und sendet in den Zug |
+| **Einreihen** (↑ mit einem kleinen Stapel) | ein Zug läuft und Sie haben etwas getippt | Reiht den Prompt ein (Enter); in einer Claude-Code-Sitzung, die während des Zuges senden soll, ist sie **Senden** und sendet in den Zug |
 
-Fahren Sie über das Feld, um seine Tasten zu sehen:
+Fahren Sie über das Feld für seine Tasten:
 
 | Taste | Bewirkt |
 | --- | --- |
@@ -994,8 +994,8 @@ Fahren Sie über das Feld, um seine Tasten zu sehen:
 | `/` | Die eigenen Befehle von Editora, dann die des Agenten |
 | ↑ / ↓ | Ihre früheren Prompts in dieser Sitzung (in einem leeren Feld) |
 
-`Ctrl+Shift+J` (**Sitzung → Zur Eingabe**) setzt den Fokus von überall im Fenster in das
-Eingabefeld. Läuft die Sitzung in einem IDE-Fenster, sagt das Eingabefeld
+`Ctrl+Shift+J` (**Sitzung → Zur Eingabe**) setzt den Fokus von überall im Fenster in das Eingabefeld.
+Läuft die Sitzung in einem IDE-Fenster, sagt das Eingabefeld
 es, und was Sie senden, geht an den Agenten dieses Fensters.
 
 Das Prompt-Feld wächst mit dem, was Sie schreiben, bis zu etwa 40 % der Spalte; ein
@@ -1013,20 +1013,19 @@ Wie im Agent-Panel der IDE:
 - Tippen Sie `@`, um eine der Dateien oder eines der Symbole des Sitzungsordners oder seine Git-Änderungen
   zu erwähnen; der Agent bekommt, was Sie erwähnen, mit dem Prompt. Das erste `@` in einem
   Ordner liest diesen ein, daher dauert ein großer Ordner einen Moment; währenddessen sagt die Liste
-  **Dateien in … werden gesucht** mit dem Namen des Ordners. Eine Sitzung ohne Ordner hat nichts zu
+  **Dateien in … werden gesucht**. Eine Sitzung ohne Ordner hat nichts zu
   erwähnen: Die Liste sagt es, und Sie hängen stattdessen Dateien an.
 - Wählen Sie **+ → Dateien anhängen…** oder **+ → Bild anhängen…**, fügen Sie Dateien oder ein
   Bild (einen Screenshot) ein, oder ziehen Sie Dateien oder ein Bild aus einem Webbrowser auf das
-  Feld, um sie anzuhängen. Ein Bild erscheint als Miniatur über dem Feld (klicken Sie darauf, um
+  Feld, um sie anzuhängen. Ein Bild erscheint als Vorschaubild über dem Feld (klicken Sie darauf, um
   es ganz zu sehen), jede andere Datei als Chip; × oder Backspace in einem leeren Feld nimmt
-  das letzte wieder weg. Der Prompt im Transkript sagt, was mit ihm ging, und zeigt ein
-  angehängtes Bild als Miniatur.
+  das letzte wieder weg. Der Prompt im Verlauf sagt, was mit ihm ging, und zeigt ein
+  angehängtes Bild als Vorschaubild.
 - Tippen Sie `/` zuerst für die eigenen Befehle von Editora: `/new` (eine neue Sitzung), `/side`
-  (eine Nebensitzung von dieser aus), `/model`, `/mode`, `/review` und `/undo`
+  (eine Nebensitzung aus dieser), `/model`, `/mode`, `/review` und `/undo`
   (die Änderungen des letzten Zugs), `/rewind` (zu einem früheren Prompt) und `/copy` (die
   letzte Antwort). Die eigenen Befehle des Agenten folgen (etwa `/compact` von Claude Code).
-  Bis der Agent gestartet ist und sie angeboten hat, sagt die letzte Zeile der Liste
-  es.
+  Bis der Agent gestartet ist und sie angeboten hat, sagt es die letzte Zeile der Liste.
 - ↑ in einem leeren Feld holt Ihre früheren Prompts in dieser Sitzung zurück.
 
 ### Die Warteschlange
@@ -1041,44 +1040,45 @@ Feld) und **Entfernen**.
 **Während des Zuges senden.** In einer Claude-Code-Sitzung hat ein eingereihter Prompt außerdem
 **Während des Zuges senden**, solange ein Zug läuft. Der Prompt geht sofort an den Agenten,
 ohne ihn zu stoppen: Der Agent nimmt ihn bei seinem nächsten Schritt auf (etwa nach dem Werkzeug, das er
-gerade ausführt), und der Zug geht damit weiter. Das Transkript zeigt ihn als Ihren
+gerade ausführt), und der Zug geht damit weiter. Der Verlauf zeigt ihn als Ihren
 Prompt, markiert mit **Während des Zuges gesendet**, und die Antwort des Agenten folgt ihm. Was
-Sie angehängt oder erwähnt haben, geht mit ihm, wie bei jedem Prompt. Endet der Zug,
+Sie angehängt oder erwähnt haben, geht mit, wie bei jedem Prompt. Endet der Zug,
 bevor der Agent ihn aufnimmt, geht der Prompt zurück an den Anfang der Warteschlange und wird
-als nächster Zug gesendet. Ein während eines Zuges gesendeter Prompt gehört zu diesem Zug: Spulen Sie
-zum eigenen Prompt des Zugs zurück, um ihn zurückzunehmen. Von der Tastatur aus tut **Sitzung: Ersten
-eingereihten Prompt während des Zuges senden** in der Befehlspalette dasselbe für den
-ersten eingereihten Prompt.
+als nächster Zug gesendet. Ein während eines Zuges gesendeter Prompt ist Teil dieses Zuges: Spulen Sie
+zum eigenen Prompt des Zuges zurück, um ihn zurückzunehmen. Von der Tastatur aus tut **Sitzung: Ersten
+eingereihten Prompt während des Zuges senden** in der Befehlspalette dasselbe für
+den ersten eingereihten Prompt.
 
 Damit Enter das für jeden Prompt tut, den Sie senden, während ein Zug läuft, setzen Sie
-**Einstellungen → KI → ADE → Während ein Zug läuft, Eingabe** auf **Sendet ihn während des
+**Einstellungen → KI-Agent → ADE-Sitzungen → Während ein Zug läuft, Eingabe** auf **Sendet ihn während des
 Zuges** (der Standard ist **Reiht den Prompt ein**). Andere Agenten können keinen
 Prompt während eines Zuges annehmen: Ihre eingereihten Prompts haben kein **Während des Zuges senden**,
 der Tooltip von **Jetzt senden** sagt, warum, und Enter reiht immer ein.
 
 **Stopp** (die runde Schaltfläche bei leerem Feld, oder Esc) hält die Warteschlange an: Der Zug endet, die eingereihten Prompts bleiben,
-und **Warteschlange angehalten** erscheint über ihnen; nichts wird gesendet. Ein Zug, der fehlschlägt, hält
+und **Warteschlange angehalten** erscheint über ihnen; nichts wird gesendet. Ein fehlgeschlagener Zug hält
 die Warteschlange ebenfalls an, da das, was Sie eingereiht haben, auf ihm aufbauen kann. Um weiterzumachen, drücken Sie **Jetzt
 senden** bei einem Prompt, was ihn und dann den Rest sendet, oder senden Sie einen neuen Prompt aus dem
 Feld, der zuerst geht, und die Warteschlange folgt. **Bearbeiten** und **Entfernen** funktionieren,
 während sie angehalten ist.
 
-Hat der Agent gestoppt, wartet die Warteschlange auf Sie: **Jetzt senden** setzt den Prompt
-zurück ins Feld und startet den Agenten wieder, und Enter sendet ihn.
+Hat der Agent gestoppt, wartet die Warteschlange auf Sie: **Jetzt
+senden** setzt den Prompt zurück ins Feld und startet den Agenten wieder, und Enter
+sendet ihn.
 
 ### Kontext und Verbrauch
 
-Neben der runden Schaltfläche füllt sich ein kleiner Ring, während die Sitzung das Kontextfenster
-des Agenten verwendet, bernsteinfarben ab 80 % und rot ab 95 %; sein Tooltip enthält den Anteil,
+Neben der runden Schaltfläche füllt sich ein kleiner Ring, während die Sitzung das Kontextfenster des Agenten
+verwendet, bernsteinfarben ab 80 % und rot ab 95 %; sein Tooltip enthält den Anteil,
 die Tokens und was die Sitzung gekostet hat, wenn der Agent es sagt.
 
-Klicken Sie auf den Ring, oder führen Sie **Sitzung: Kontextnutzung anzeigen** (Sitzung ▸ Agent) aus, um
+Klicken Sie auf den Ring, oder führen Sie **Sitzung: Kontextnutzung anzeigen** (Sitzung → Agent) aus, um
 zu sehen, was das Fenster füllt. Mit Claude Code bekommen Sie einen Balken und eine Zeile pro Teil,
 wie sein Befehl `/context` sie auflistet: den Systemprompt, die Systemwerkzeuge, die MCP-Werkzeuge,
-die Speicherdateien, die Skills, die Nachrichten, den für das Kompaktieren freigehaltenen Puffer
+die Speicherdateien, die Skills, die Nachrichten, den für das Komprimieren freigehaltenen Puffer
 und den freien Platz, jeweils mit seinen Tokens und seinem Anteil. Eine neue Sitzung zeigt
-sie vor Ihrem ersten Prompt, und sie werden nach jedem Zug neu gelesen. Andere
-Agenten melden nur die Summe. Drücken Sie Esc oder klicken Sie woanders hin, um es zu schließen.
+sie vor Ihrem ersten Prompt, und sie werden nach jedem Zug erneut gelesen. Andere
+Agenten melden nur die Summe. Drücken Sie Esc oder klicken Sie woandershin, um es zu schließen.
 
 ### Claude-Nutzungslimits
 
@@ -1086,17 +1086,17 @@ Mit Claude Code zeigt der Fuß der Seitenleiste, wie viel Ihres Claude-Plans
 verbraucht ist, wie es Claude Code Desktop tut: das **5-Stunden-Limit** (*5 Std.*) und das
 **Wochenlimit** (*Woche*), jeweils als Anteil. Das sind die Limits von Claude, nicht die
 Sitzungen der ADE. Klicken Sie darauf, oder drücken Sie Enter darauf, für eine Zeile pro Limit mit ihrem
-Balken und dem Zeitpunkt, zu dem es sich zurücksetzt, der Uhrzeit, zu der die Werte gelesen wurden, und ob zusätzliche
+Balken und wann es sich zurücksetzt, die Zeit, zu der die Zahlen gelesen wurden, und ob zusätzliche
 Nutzung an ist.
 
-Über einer Warnschwelle werden die Werte bernsteinfarben, und in einer Claude-Code-Sitzung
+Über einer Warnschwelle werden die Zahlen bernsteinfarben, und in einer Claude-Code-Sitzung
 sagt eine Zeile über dem Eingabefeld, wie viel von welchem Limit verbraucht ist und wann es sich
-zurücksetzt („Claude-Plan: 91% vom Wochenlimit genutzt“); am Limit werden sie
+zurücksetzt („Claude-Plan: 91 % vom Wochenlimit genutzt“); am Limit werden sie
 rot, und die Zeile sagt, dass das Limit erreicht ist („Claude-Plan: 5-Stunden-Limit
 erreicht“). Sitzungen anderer Agenten zeigen keine solche Zeile: Die Limits sind die von Claude.
 
-Die Werte kommen mit den eigenen Antworten von Claude Code, daher fragt Editora Ihr Konto
-dafür nach nichts weiter. Sie erscheinen, sobald eine Claude-Code-Sitzung oder KI-Aktion
+Die Zahlen kommen mit den eigenen Antworten von Claude Code, daher fragt Editora Ihr Konto
+dafür nichts weiter. Sie erscheinen, sobald eine Claude-Code-Sitzung oder KI-Aktion
 geantwortet hat, seit Editora gestartet ist, und andere Agenten tragen nichts dazu bei.
 
 ### Modus und Modell
@@ -1109,7 +1109,7 @@ Andere Agenten listen ihre eigenen Modi und Modelle. Klicken Sie auf einen Chip,
 drücken Space, um einen anderen zu wählen; der Chip folgt, wenn der Agent von
 selbst wechselt (etwa nachdem Sie einen Plan genehmigt haben).
 
-- **Modus wählen** (`Ctrl+Alt+.`, `⌥⌘.` auf einem Mac) und **Modell wählen** öffnen dieselben
+- **Modus wählen…** (`Ctrl+Alt+.`, `⌥⌘.` auf einem Mac) und **Modell wählen…** öffnen dieselben
   Auswahlen in einer Auswahlliste; **Nächster Modus** (`Ctrl+Alt+Shift+M`, `⌥⇧⌘M`) geht zum
   nächsten Modus, wie es Shift+Tab in Claude Code tut. Sie stehen unter **Sitzung →
   Agent**. Shift+Tab selbst bewegt den Fokus weiterhin zurück.
@@ -1117,10 +1117,10 @@ selbst wechselt (etwa nachdem Sie einen Plan genehmigt haben).
   Agent handelt, ohne Sie zu fragen.
 - Bietet der Agent eine Denkstufe an, wählt ein dritter Chip, **Aufwand** (er lautet etwa
   **Aufwand: Hoch**), sie.
-  Bei Claude Code listet er die Stufen auf, die das Modell der Sitzung unterstützt (**Niedrig**,
-  **Mittel**, **Hoch**, **Sehr hoch**, **Maximal**), nach **Standard**, der eigenen Stufe von
-  Claude Code für das Modell. Eine Wahl gilt ab der nächsten Anfrage des Agenten,
-  und die Sitzung behält sie: Wenn Sie sie wieder öffnen, beginnt Claude Code mit
+  Bei Claude Code listet er die Stufen, die das Modell der Sitzung unterstützt (**Niedrig**,
+  **Mittel**, **Hoch**, **Sehr hoch**, **Maximal**), nach **Standard**, der eigenen Stufe von Claude
+  Code für das Modell. Eine Wahl wirkt ab der nächsten Anfrage des Agenten, und die
+  Sitzung behält sie: Öffnen Sie sie wieder, beginnt Claude Code mit
   derselben Stufe.
 - Ein Modus oder Modell, das der Agent verwendet, aber nicht auflistet, wird als dessen eigenes angezeigt.
 - Jede Sitzung behält ihren eigenen Modus und ihr eigenes Modell, auf beiden Seiten der geteilten Ansicht
@@ -1132,9 +1132,9 @@ selbst wechselt (etwa nachdem Sie einen Plan genehmigt haben).
   und Editora weiß nichts über ihn), ist der Chip ausgegraut, und sein Tooltip sagt,
   warum.
 
-Im Transkript scrollen Page Up und Page Down, und `Ctrl+Home` und
-`Ctrl+End` (`⌘` auf einem Mac) gehen an den Anfang und das Ende. Nach oben scrollen hält das
-Transkript davon ab, neuem Text zu folgen; zurück ans Ende gehen oder einen Prompt senden
+Im Verlauf scrollen Page Up und Page Down, und `Ctrl+Home` und
+`Ctrl+End` (`⌘` auf einem Mac) gehen an den Anfang und das Ende. Nach oben scrollen hält den
+Verlauf davon ab, neuem Text zu folgen; zurück ans Ende gehen oder einen Prompt senden
 setzt das wieder in Gang. Während Sie weiter oben lesen und mehr ankommt, erscheint **↓ Neueste**
 unten rechts; es wird bernsteinfarben, **↓ Wartet auf Sie**, wenn eine
 Berechtigung oder ein Plan auf Sie wartet, und die Ansicht bleibt, wo Sie lesen.
@@ -1144,22 +1144,22 @@ und **Sitzungen durchsuchen** findet sie im Protokoll.
 
 #### Züge
 
-Jeder Zug einer Sitzung liest sich als vier Teile, in einer Spalte etwa so breit wie eine
+Jeder Zug einer Sitzung liest sich in vier Teilen, in einer Spalte etwa so breit wie eine
 Seite:
 
 1. **Ihr Prompt**, als Sprechblase rechts.
 2. **Was der Agent getan hat**, als eine Zeile. Während der Zug läuft, sagt die Zeile unter
-   dem Transkript, was der Agent gerade tut, wie lange der Zug schon läuft
-   und wie viele Schritte er gebraucht hat (*Bearbeitet README.md · 0:07 · 3 Schritte*), oder
-   *Wartet auf Sie*, während eine Berechtigung oder ein Plan auf Ihre Antwort wartet. Sobald
+   dem Verlauf, was der Agent gerade tut, wie lange der Zug schon läuft
+   und wie viele Schritte er gebraucht hat (*README.md wird bearbeitet · 0:07 · 3 Schritte*), oder
+   *Wartet auf Sie*, solange eine Berechtigung oder ein Plan auf Ihre Antwort wartet. Sobald
    der Zug endet, sagt die Zeile, was er getan hat, zum Beispiel *41 s gearbeitet · 3 Dateien
    gelesen · `mvn test` ausgeführt · 1 Datei bearbeitet*. Klicken Sie auf die Zeile, oder gehen Sie mit Tab hin und
    drücken Sie Enter oder Space, um die Werkzeugaufrufe, Gedanken und Subagenten des Agenten
    darunter zu sehen; tun Sie es erneut, um sie einzuklappen.
 3. **Die Antwort des Agenten.**
 4. **Eine Fußzeile**: ein Chip für jede Datei, die der Zug geändert hat, mit den hinzugefügten
-   und entfernten Zeilen, dann **Prüfen**, **Rückgängig**, wie lange der Zug gedauert hat, und eine Kopierschaltfläche
-   für die Antwort. Klicken Sie auf einen Chip, um die Änderung dieser Datei aus diesem Zug
+   und entfernten Zeilen, dann **Prüfen**, **Rückgängig**, wie lange der Zug gedauert hat, und eine
+   Schaltfläche zum Kopieren der Antwort. Klicken Sie auf einen Chip, um die Änderung dieser Datei aus diesem Zug
    im Bereich [Diff](#diff) zu sehen.
 
 Ist einer der Schritte des Agenten fehlgeschlagen, zeigt die Zeile ✗ und sagt es, und die
@@ -1171,32 +1171,32 @@ offen.
 Ein langer Prompt (über 15 Zeilen oder 2.000 Zeichen) zeigt seine ersten Zeilen, mit
 **Den ganzen Prompt zeigen** darunter, und **Prompt einklappen** klappt ihn wieder ein.
 
-Der Link einer Datei im Transkript (in der Karte eines Werkzeugs oder einer Antwort) zeigt diese Datei
-im Bereich [Diff](#diff), wenn der Agent sie geändert hat und Sie sie noch nicht geprüft
+Der Link einer Datei im Verlauf (in der Karte eines Werkzeugs oder einer Antwort) zeigt diese Datei
+im Bereich [Diff](#diff), wenn der Agent sie geändert und Sie sie noch nicht geprüft
 haben; jede andere Datei öffnet sich in einem IDE-Fenster. Shift+Klick oder Shift+Enter
 öffnet sie immer in einem IDE-Fenster. Ein Zug, der viele Dateien geändert hat, zeigt die
-ersten acht Chips in seiner Fußzeile, dann **+N weitere**, das den Rest zeigt.
+ersten acht Chips in seiner Fußzeile, dann **+N weitere**, was den Rest zeigt.
 
-Code im Transkript steht in den Syntaxfarben Ihres Editor-Designs: die Zeilen, die eine
+Code im Verlauf steht in den Syntaxfarben Ihres Editor-Designs: die Zeilen, die eine
 Write- oder Edit-Karte zeigt (in der Sprache der Datei, entfernte Zeilen ebenfalls, jede weiterhin
 mit `+` oder `-` markiert), ein Codeblock in einer Antwort (nach seiner Sprachangabe; einer ohne
 Angabe nur, wenn er eindeutig JSON, XML oder HTML ist) und die Ausgabe eines Werkzeugs, wenn sie
 JSON, XML oder HTML ist. Alles andere bleibt schlicht, ebenso ein sehr langer Block,
 bis er vollständig ist.
 
-Zeigen Sie auf einen Prompt oder eine Antwort (oder gehen Sie mit Tab hin), um die Zeile darunter zu zeigen: wann er
-gesendet wurde (zeigen Sie auf die Uhrzeit für das volle Datum), **Kopieren** und bei einem Prompt
+Zeigen Sie auf einen Prompt oder eine Antwort (oder gehen Sie mit Tab hin), um die Zeile darunter zu zeigen: wann
+sie gesendet wurde (zeigen Sie auf die Uhrzeit für das volle Datum), **Kopieren** und bei einem Prompt
 **In den Eingabebereich kopieren** (setzt seinen Text ins Eingabefeld, hinter das, was Sie
 geschrieben haben) und **↶** (siehe [Bis zu einem Prompt zurückspulen](#rewinding-to-a-prompt)). Eine
-wieder geöffnete Sitzung behält ihre Uhrzeiten; eine, die ihr Agent erneut abgespielt hat, zeigt sie für
+wieder geöffnete Sitzung behält ihre Zeiten; eine, die ihr Agent erneut abgespielt hat, zeigt sie für
 die Prompts, die er zuordnen kann.
 
-Während ein Zug läuft, ist die aktuelle Aufgabenliste des Agenten über dem Transkript angeheftet
+Während ein Zug läuft, ist die aktuelle Aufgabenliste des Agenten über dem Verlauf angeheftet
 (*Aufgaben · 2 von 4*), und sie klappt auf eine Zeile zusammen, wenn der Zug endet.
 
-Hat der Agent einen Plan, den Sie genehmigen sollen, zeigt das Transkript ihn auf einer
-**Plankarte**: den Plan selbst (die ersten 20 Zeilen, abgeschnitten dort, wo ein Absatz, ein
-Listeneintrag oder ein Codeblock endet, mit **Den ganzen Plan zeigen** bei einem längeren
+Hat der Agent einen Plan, den Sie genehmigen sollen, zeigt der Verlauf ihn auf einer
+**Plankarte**: den Plan selbst (die ersten 20 Zeilen, abgeschnitten, wo ein Absatz, ein
+Listenpunkt oder ein Codeblock endet, mit **Den ganzen Plan zeigen** bei einem längeren
 und **Plan einklappen**, um ihn wieder einzuklappen), dann **Umsetzen**, **Nur genehmigen**, **Ablehnen**
 und **Plan öffnen**. Ein Agent, der in eigenen Worten fragt, wie Claude Code es tut,
 hat diese Antworten unter **Mehr**. Ein im Planmodus geschriebener Plan ist die Antwort
@@ -1214,10 +1214,10 @@ mit ungespeicherten Änderungen offen hat.
 
 ### Bis zu einem Prompt zurückspulen
 
-Zeigen Sie auf einen Ihrer Prompts im Transkript und drücken Sie die Schaltfläche **↶** in
+Zeigen Sie auf einen Ihrer Prompts im Verlauf und drücken Sie die Schaltfläche **↶** in
 der Zeile darunter, oder klicken Sie mit rechts darauf und wählen Sie **Bis hierher zurückspulen…**, um rückgängig zu machen, was der Agent ab
 diesem Prompt getan hat. Von der Tastatur aus drücken Sie die Menütaste oder Shift+F10 im
-Transkript: Das öffnet dieses Menü für den neuesten Prompt auf dem Bildschirm oder für die Karte,
+Verlauf: Das öffnet dieses Menü für den neuesten Prompt auf dem Bildschirm oder für die Karte,
 zu der Sie sich mit `Alt+↑` und `Alt+↓` bewegt haben. **Sitzung → Plan und Zug → Zurückspulen…** tut dasselbe für jeden
 Prompt: Es listet die Prompts auf, die Sie noch zurückspulen können, den neuesten zuerst, damit Sie
 einen wählen.
@@ -1233,29 +1233,29 @@ einen wählen.
   zuerst eine Kopie im Lokalen Verlauf.
 - Die zurückgespulten Prompts werden mit **↶ Zurückgespult** markiert, und der erste kommt zurück
   ins Eingabefeld, sodass Sie ihn bearbeiten und erneut senden können.
-- Konnten einige Dateien nicht zurückgesetzt werden (eine, in die Sie inzwischen getippt haben), sagt das
-  Transkript, welche, und die Prompts werden nicht markiert: Führen Sie **Bis hierher
+- Konnten einige Dateien nicht zurückgesetzt werden (eine, in die Sie inzwischen getippt haben), sagt der
+  Verlauf, welche, und die Prompts werden nicht markiert: Führen Sie **Bis hierher
   zurückspulen…** erneut für den Rest aus.
 
 **In einer Claude-Code-Sitzung** bietet die Frage zwei Antworten an:
 
-- **Dateien und Unterhaltung** (der Standard) setzt die Dateien zurück und nimmt auch den
-  Agenten zurück: Er vergisst diese Züge, als wären sie nicht gelaufen. Das
-  Transkript sagt **Auch die Unterhaltung des Agenten wurde zurückgespult**. Eine Sitzung, deren
-  Agent im Ruhezustand freigegeben wurde, wird beim Fortsetzen zurückgespult.
+- **Dateien und Unterhaltung** (der Standard) setzt die Dateien zurück und nimmt den
+  Agenten ebenfalls zurück: Er vergisst diese Züge, als wären sie nicht gelaufen. Der
+  Verlauf sagt **Auch die Unterhaltung des Agenten wurde zurückgespult**. Eine Sitzung, deren
+  Agent im Ruhezustand beendet wurde, wird beim Fortsetzen zurückgespult.
 - **Nur Dateien** setzt die Dateien zurück und lässt den Agenten sich an die Züge erinnern,
   wie bei anderen Agenten.
 
-**Bei anderen Agenten** (und mit **Nur Dateien**) vergisst der Agent diese
-Züge nicht: Diese Agenten haben keine Möglichkeit, sie zurückzunehmen. Ihr nächster Prompt sagt ihm,
+**Bei anderen Agenten** (und bei **Nur Dateien**) vergisst der Agent diese Züge nicht:
+Diese Agenten haben keine Möglichkeit, sie zurückzunehmen. Ihr nächster Prompt sagt ihm,
 welche Dateien zurückgesetzt wurden, und dieser Hinweis erscheint unter dem Prompt. Während ein Zug läuft, ist **↶** ausgegraut, und sein Tooltip sagt, warum: Stoppen Sie
 zuerst den Zug, oder lassen Sie ihn enden. Ein Prompt, der lief, bevor die Sitzung in
 diesem Fenster geöffnet wurde (einer, den ihr Protokoll oder ihr Agent erneut zeigt), hat kein **↶**: Editora hat
-keine Aufzeichnung dessen, was er geändert hat.
+keine Aufzeichnung darüber, was er geändert hat.
 
 ### Die Schaltflächen des Rückblicks
 
-Wenn ein Zug endet, schließt seine Fußzeile das Transkript ab. Über der Fußzeile des letzten
+Wenn ein Zug endet, schließt seine Fußzeile den Verlauf ab. Über der Fußzeile des letzten
 Zugs sagt ein Rückblick, was die Fußzeile nicht sagt: dass der Zug fehlgeschlagen ist, wie viele seiner
 Aufgaben erledigt sind und wie Sie seinen Plan beantwortet haben. Der nächste Prompt nimmt den
 Rückblick weg; jeder Zug behält seine Fußzeile.
@@ -1273,7 +1273,7 @@ Tasten; die anderen haben keine eigenen, und Sie können ihnen in Ihrer
 Karte nicht angezeigt wird, sind ihre Befehle ausgegraut und sagen, warum.
 
 Ein Agent kann stattdessen eine Frage und bis zu zwei eigene Schaltflächen anbieten. Er
-tut das, indem er seine Antwort mit einem Kommentar beendet, den das Transkript nicht zeigt:
+tut das, indem er seine Antwort mit einem Kommentar beendet, den der Verlauf nicht zeigt:
 
 ```text
 <!-- editora:ask {"question": "Run the tests now?", "buttons": [
@@ -1286,22 +1286,22 @@ Text ihre Beschriftung ist, sendet ihn als Ihren nächsten Prompt. Eine, deren T
 ihre Beschriftung, setzt den Text stattdessen ins Eingabefeld, damit Sie ihn lesen und
 Enter drücken. Eine Schaltfläche mit **command** zeigt einen der Seitenbereiche: Diff
 (`tool.adeDiff`), PR (`tool.adePr`), Ausführen (`tool.adeRunTest`), Plan, Terminal,
-Dateien oder Probleme. Oder sie öffnet eines hiervon, genau wie sein Menüeintrag:
+Dateien oder Probleme. Oder sie öffnet eines hiervon, genau wie ihr Menüeintrag:
 
 | Befehl | Schaltfläche | Was sie öffnet |
 | --- | --- | --- |
 | `ade.commit` | Committen… | Die Frage [Committen](#committing) |
 | `ade.openPr` | PR öffnen… | Die Frage [PR öffnen](#pr) |
 | `ade.session.merge` | In Basis mergen… | Die Frage [In Basis mergen](#taking-the-work-back) |
-| `ade.pr.fixChecks` | Checks beheben | Einen Prompt zu den fehlschlagenden Checks, im Eingabefeld, nicht gesendet |
+| `ade.pr.fixChecks` | Checks beheben | Einen Prompt zu den fehlgeschlagenen Checks, im Eingabefeld, nicht gesendet |
 | `ade.archiveSession` | Sitzung archivieren | Archivieren, mit Rückgängig in der Statusleiste |
 | `ade.newSideSession` | Neue Nebensitzung… | Den Dialog [Neue Nebensitzung](#side-sessions) |
 
 Jede davon fragt Sie, bevor sich etwas ändert, und die Schaltfläche zeigt
-den eigenen Namen von Editora dafür, wie auch immer der Agent sie genannt hat. Eine, die gerade
-nicht wirken kann (der Agent arbeitet noch, die Sitzung hat keinen Pull Request oder keinen
-Worktree), ist ausgegraut, und das Zeigen darauf sagt, warum. Zum Beispiel könnte ein Agent, der
-eine Korrektur fertiggestellt hat, so enden:
+den eigenen Namen von Editora dafür, wie auch immer der Agent sie genannt hat. Eine, die
+gerade nicht wirken kann (der Agent arbeitet noch, die Sitzung hat keinen Pull Request oder keinen
+Worktree), ist ausgegraut, und das Zeigen darauf sagt, warum. Ein Agent, der
+eine Korrektur fertiggestellt hat, könnte zum Beispiel so enden:
 
 ```text
 <!-- editora:ask {"question": "Commit the fix?", "buttons": [
@@ -1309,36 +1309,36 @@ eine Korrektur fertiggestellt hat, so enden:
   {"label": "Open Diff", "command": "tool.adeDiff"}]} -->
 ```
 
-Der Kasten zeigt jeden anderen Befehl als einfachen Text und führt ihn nie aus: Push,
+Der Kasten zeigt jeden anderen Befehl als einfachen Text und führt ihn nie aus: Pushen,
 Cherry-Pick und Löschen sind nie Schaltflächen. Agenten in der ADE, die die
-Werkzeuge von Editora verwenden, erfahren von diesen Schaltflächen. Für andere Agenten bitten Sie darum
-in der `AGENTS.md` oder `CLAUDE.md` des Projekts.
+Werkzeuge von Editora verwenden, erfahren von diesen Schaltflächen. Bei anderen Agenten bitten Sie in
+der `AGENTS.md` oder `CLAUDE.md` des Projekts darum.
 
 ## Subagenten
 
 Manche Agenten geben Teile einer Aufgabe an Subagenten ab (zum Beispiel das Werkzeug `Agent` von Claude Code),
 einen oder mehrere gleichzeitig, manchmal im Hintergrund. Jeder ist eine
-Karte im Transkript an der Stelle, an der der Agent ihn gestartet hat, eingeklappt:
+Karte im Verlauf an der Stelle, an der der Agent ihn gestartet hat, eingeklappt:
 
 - Ihr Kopf sagt **Agent**, den Namen des Subagenten und was er tut (weggelassen, wenn
-  der Name schon damit beginnt), wie viele Schritte er gebraucht hat und wie lange er
+  der Name schon damit beginnt), wie viele Schritte er gebraucht und wie lange er
   gearbeitet hat. Die Zeit, die er auf Ihre Antwort gewartet hat, wird nicht gezählt.
 - Während er läuft, zeigt die Zeile unter dem Kopf seinen neuesten Schritt, und **Stoppen**
-  stoppt nur diesen Subagenten (wenn der Agent es zulässt); ein Bildschirmleser hört
-  *Subagent stoppen* und seinen Namen.
+  stoppt nur diesen Subagenten (wenn der Agent Sie lässt); ein Bildschirmleser hört
+  *Subagent … stoppen* mit seinem Namen.
 - Sobald er endet, zeigt die Zeile den Anfang seines Berichts, die Antwort, die der Agent
-  zurückbekam.
+  zurückbekommen hat.
 
 Klicken Sie auf den Kopf, oder drücken Sie **Enter** oder **Space** darauf, um die Karte zu öffnen;
-**Right** öffnet sie und **Left** klappt sie ein. Geöffnet listet sie die eigenen
+**Right** öffnet sie und **Left** klappt sie ein. Offen listet sie die eigenen
 Schritte des Subagenten darunter auf, eingerückt, und eine eingeklappte Zeile **Nachrichten** mit dem, was er geschrieben hat,
-als formatierter Text gezeigt. Sobald er endet, schließt die geöffnete Karte mit seinem **Bericht** ab,
+als formatierter Text gezeigt. Sobald er endet, endet die offene Karte mit seinem **Bericht**,
 lange eingeklappt, und **Kopieren** auf der Karte kopiert den Bericht.
-Im Transkript bewegen Sie die Tastatur mit `Alt+↑` und `Alt+↓` zu einer Karte und
-verwenden dann dieselben Tasten. Die Schritte eines Subagenten erscheinen nie als die des Agenten selbst.
+Im Verlauf bewegen Sie die Tastatur mit `Alt+↑` und `Alt+↓` zu einer Karte und
+verwenden dann dieselben Tasten. Die Schritte eines Subagenten erscheinen nie als die eigenen des Agenten.
 
-Das Agent-Panel des IDE-Fensters zeigt dieselbe Karte, nur eingeklappt, mit **Schritte
-im ADE zeigen**, das die ADE öffnet.
+Das Agent-Panel des IDE-Fensters zeigt dieselbe Karte, nur eingeklappt, mit **Schritte im
+ADE zeigen**, was die ADE öffnet.
 
 ## Freigaben
 
@@ -1362,7 +1362,7 @@ Bei einem Befehl deckt eine gemerkte Antwort das Programm und seinen Unterbefehl
 was sie abdeckt. **Ablehnen** oder Esc am Dock verweigert dieses eine Mal. Um mit einer
 Begründung abzulehnen, tippen Sie sie ins Eingabefeld, während die Anfrage angedockt ist, und drücken Sie
 Enter: Die Anfrage wird verweigert, und was Sie geschrieben haben, geht als Ihr nächster
-Prompt an den Agenten. Dort, wo die Anfrage gestellt wurde, behält das Transkript eine Zeile, die sagt,
+Prompt an den Agenten. Dort, wo die Anfrage gestellt wurde, behält der Verlauf eine Zeile, die sagt,
 was gefragt wurde, wie Sie geantwortet haben und wann (*✓ `mvn test` einmal erlaubt ·
 14:02*). Die Regeln sind dieselben wie in der IDE, deren Panel KI-Agent die
 Anfrage als Karte zeigt: siehe die Seite [KI-Agent](/docs/ai#ai-agent).
@@ -1377,14 +1377,14 @@ Anfragen** (aus einem IDE-Fenster) und **Entfernen** Sie sie; der Agent fragt wi
 
 ### Fragen des Agenten
 
-Claude Code bittet Sie manchmal, eine Wahl zu treffen, bevor es weitermacht: welchen Ansatz es
-nehmen soll, welche Dateien es abdecken soll. Seine Fragen docken oben am Eingabefeld an (im
+Claude Code bittet Sie manchmal um eine Wahl, bevor es weitermacht: welcher Ansatz
+genommen werden soll, welche Dateien abzudecken sind. Seine Fragen docken oben am Eingabefeld an (im
 Panel KI-Agent der IDE sind sie eine Karte), und die Sitzung wartet auf Sie, genau wie bei
 einer Berechtigung: **!** in der Seitenleiste, **Braucht Sie**, eine Benachrichtigung, **Zur nächsten
-wartenden Sitzung** und **↓ Wartet auf Sie** zählen sie alle mit.
+wartenden Sitzung** und **↓ Wartet auf Sie** zählen sie alle.
 
 Die Karte enthält eine bis vier Fragen, jede unter einer kurzen Überschrift. Wählen Sie eine
-Antwort oder so viele, wie Sie möchten, wo die Karte **Beliebig viele wählen** sagt; oder
+Antwort, oder so viele Sie möchten, wo die Karte **Beliebig viele wählen** sagt; oder
 wählen Sie **Andere** und tippen Sie Ihre eigene. Hat der Agent mit seinen
 Optionen eine Vorschau gesendet, erscheint die Vorschau der Option, auf der Sie stehen, darunter.
 
@@ -1393,13 +1393,13 @@ Optionen eine Vorschau gesendet, erscheint die Vorschau der Option, auf der Sie 
   Frage eine Antwort hat. **Antworten** tut dasselbe mit der Maus.
 - Esc, **Ablehnen** oder **Agent: Ablehnen** sagt dem Agenten, dass Sie nicht antworten werden;
   er macht ohne die Antworten weiter. **Agent: Erlauben** beantwortet nie eine Frage.
-- Enter im leeren Eingabefeld oder `Alt+↑` und `Alt+↓` im Transkript setzen
+- Enter im leeren Eingabefeld oder `Alt+↑` und `Alt+↓` im Verlauf setzen
   Sie auf die erste Option. Text, der im Eingabefeld getippt und gesendet wird, lehnt die
   Fragen ab und geht als Ihre Antwort an den Agenten.
-- Eine lange Reihe von Fragen macht das Dock höher, bis zu etwa 40% des
-  Transkripts, und scrollt darin.
+- Eine lange Reihe von Fragen macht das Dock höher, bis zu etwa 40 % des
+  Verlaufs, und scrollt darin.
 
-Dort, wo der Agent gefragt hat, behält das Transkript eine Zeile mit dem, was Sie gewählt haben,
+Dort, wo der Agent gefragt hat, behält der Verlauf eine Zeile mit dem, was Sie gewählt haben,
 *✓ Beantwortet: Color: Blue · Tests: Unit, FX*. Eine geschlossene Sitzung zeigt sie
 genauso.
 
@@ -1409,17 +1409,17 @@ Die Leiste am rechten Fensterrand hat eine Schaltfläche pro Bereich, in der Rei
 ihrer Tasten: Diff, Plan, Terminal, Dateien, Ausführen, Probleme, PR, Vorschau und Verlauf
 (`Ctrl+Alt+1` … `9`). Zeigen Sie auf eine Schaltfläche, um den Namen und die Taste ihres Bereichs zu sehen. Drücken Sie
 eine, um diesen Bereich zu zeigen und hineinzuwechseln; drücken Sie die
-Schaltfläche des angezeigten Bereichs, um die Spalte auszublenden und zum Transkript zurückzukehren. Das
+Schaltfläche des angezeigten Bereichs, um die Spalte auszublenden und zum Verlauf zurückzukehren. Das
 **×** in der Titelzeile des Bereichs blendet ihn ebenfalls aus. Die Taste eines Bereichs wechselt hinein, wenn er
 angezeigt wird, die Tastatur aber woanders ist, und blendet ihn aus, wenn die Tastatur schon
 darin ist. **Fenster → Seitenbereiche** und die Befehlspalette (**Seitenbereich: Diff**,
 **Seitenbereich: Plan**, …) tun dasselbe. Die Bereiche folgen der im
-Transkript offenen Sitzung; die Ordnerbereiche folgen dem Ordner, in dem sie arbeitet (ihrem Worktree,
+Verlauf offenen Sitzung; die Ordnerbereiche folgen dem Ordner, in dem sie arbeitet (ihrem Worktree,
 sonst ihrem Projekt).
 
 Der Seitenbereich ist geschlossen, bis Sie ihn öffnen, und er öffnet sich nie von selbst, wenn
-der Agent eine Datei ändert oder etwas ausführt. Stattdessen tragen, solange er geschlossen ist, die
-Schaltflächen der Leiste Abzeichen zur Sitzung, die Sie ansehen:
+der Agent eine Datei ändert oder etwas ausführt. Stattdessen tragen die Schaltflächen der
+Leiste, solange er geschlossen ist, Abzeichen zu der Sitzung, die Sie ansehen:
 
 - **Diff**: wie viele Dateien der Agent geändert hat, die Sie noch nicht behalten haben.
 - **Probleme**: wie viele Fehler und Warnungen die Sprachserver in den
@@ -1433,33 +1433,33 @@ Der Tooltip der Schaltfläche sagt dasselbe in Worten. Jede Sitzung merkt sich i
 Seitenbereich: ob er offen war, welcher Bereich und wie breit. Wechseln Sie die Sitzung, und
 jede kommt so zurück, wie Sie sie verlassen haben; eine neue Sitzung beginnt mit geschlossenem Bereich.
 
-In einem Fenster, das schmaler als 1.100 Pixel ist, liegt der Seitenbereich von rechts über dem Transkript,
-statt es zusammenzudrücken. **Esc** oder ein Klick außerhalb schließt
+In einem Fenster, das schmaler als 1.100 Pixel ist, liegt der Seitenbereich von rechts über dem Verlauf,
+statt ihn zu verdrängen. **Esc** oder ein Klick außerhalb schließt
 ihn (in den Bereichen Terminal und Vorschau geht Esc zuerst an die Shell oder die Seite).
-Verbreitern Sie das Fenster, und er sitzt wieder neben dem Transkript.
+Verbreitern Sie das Fenster, und er sitzt wieder neben dem Verlauf.
 
-Ein Bereich, in dem noch nichts ist, bietet an, was als Nächstes zu tun ist: Der Bereich Ausführen hat vor jedem
+Ein Bereich, in dem noch nichts steht, bietet an, was als Nächstes zu tun ist: Der Bereich Ausführen hat vor jedem
 Lauf **Tests ausführen** und, wenn das Projekt eine Ausführungskonfiguration hat, die die ADE
 starten kann (oder ein IDE-Fenster auf dem Ordner), **App ausführen**; der Bereich PR bietet **PR öffnen…** an, sobald der
-Branch der Sitzung Commits hat; Vorschau setzt die Tasten in ihr Adressfeld und bietet die
+Branch der Sitzung Commits hat; Vorschau setzt die Tasten in sein Adressfeld und bietet die
 Adresse einer App an, die aus dem Ordner läuft.
 
 Der Agent der Sitzung, die Sie ansehen, kann Ihnen einen Bereich zeigen, wenn Sie
 hinsehen sollten, etwa den Diff nach einer Änderung oder eine Datei an einer Zeile in
-Dateien. Er bewegt nie die Tastatur, sodass das, was Sie im Eingabefeld tippen,
-dort bleibt, und er kann nicht die Bereiche einer Sitzung zeigen, die Sie nicht
+Dateien. Er bewegt nie die Tastatur, daher bleibt, was Sie im Eingabefeld tippen,
+dort, und er kann nicht die Bereiche einer Sitzung zeigen, die Sie nicht
 ansehen.
 
 Ein ausgeblendeter Bereich tut keine Arbeit, daher kosten viele Sitzungen nichts zusätzlich
 in den Bereichen, die Sie nicht ansehen. Shift+F10 oder die Menütaste öffnet das Menü einer Zeile
-in jedem Bereich. Ein Bereich ohne Inhalt ist sein einer Satz, ohne
+in jedem Bereich. Ein Bereich, der nichts zu zeigen hat, ist sein einer Satz, ohne
 leere Liste darunter.
 
 **Den Agenten fragen**, bei einem fehlgeschlagenen Test in Ausführen, einem Problem in Probleme und einem fehlgeschlagenen
 Check in PR (eine Schaltfläche und ein Eintrag im Zeilenmenü; **Seitenbereich: Den Agenten fragen** in der
 Befehlspalette), setzt einen Prompt zu dieser Zeile ins Eingabefeld: den Test mit
-seinem Fehlschlag und Stack, das Problem mit seiner Datei und Zeile, den Check mit dem
-Ende seines Logs. Lesen Sie ihn, ändern Sie ihn, wenn Sie möchten, und senden Sie ihn; Editora
+seinem Fehler und Stack, das Problem mit seiner Datei und Zeile, den Check mit dem
+Ende seines Logs. Lesen Sie ihn, ändern Sie ihn nach Belieben und senden Sie ihn; Editora
 sendet ihn nie für Sie.
 
 ### Plan
@@ -1487,7 +1487,7 @@ der Bereich Aufgaben; **Seitenbereich: Aufgabenlisten** zeigt jetzt den Bereich 
 ### Diff
 
 Was die offene Sitzung geändert hat, Datei für Datei und Block für Block: ein schneller Blick
-neben dem Transkript. **Prüfmodus öffnen** (rechts in seinen Werkzeugen) öffnet den
+neben dem Verlauf. **Prüfmodus öffnen** (rechts in seinen Werkzeugen) öffnet den
 [Prüfmodus](#review-mode) für die ganze Prüfung. Das Feld oben wählt,
 was verglichen wird:
 
@@ -1514,7 +1514,7 @@ jeder Block zeigt seine Zeilen, in den Syntaxfarben der Datei.
   Datei. Die Statusleiste bietet **Rückgängig** an, um den Block zurückzuholen. Hat sich die Datei
   geändert, seit der Bereich sie gelesen hat, ändert sich nichts, und die Statusleiste sagt es.
 
-Nach Behalten oder Rückgängig wird der nächste Block ausgewählt, sodass `K K K` die Liste durchgeht. In einer
+Nach Behalten oder Rückgängig wird der nächste Block ausgewählt, sodass `K K K` die Liste durchgeht. Bei einer
 Dateizeile wirken **Behalten** und **Rückgängig** (und `K` und `U`) auf jeden Block dieser
 Datei. **Alle behalten** im Zeilenmenü (**Diff: Alle behalten**) behält jede aufgeführte
 Datei. Der Tooltip jeder Schaltfläche nennt ihre Taste.
@@ -1526,8 +1526,8 @@ gruppiert nach Datei und Zeile.
 
 | Taste | Bewirkt |
 | --- | --- |
-| K | Den Block behalten (bei einem behaltenen Branch-Block: nicht mehr behalten); in einer Dateizeile die ganze Datei |
-| U | Den Block rückgängig machen; in einer Dateizeile die ganze Datei |
+| K | Den Block behalten (bei einem behaltenen Branch-Block: nicht mehr behalten); bei einer Dateizeile die ganze Datei |
+| U | Den Block rückgängig machen; bei einer Dateizeile die ganze Datei |
 | Alt+↓ / Alt+↑ | Nächster / vorheriger Block, am Ende wieder von vorn |
 | Enter | Die erste geänderte Zeile des Blocks in der IDE öffnen (in einer Dateizeile: die Datei) |
 
@@ -1547,8 +1547,8 @@ dem Schließen eines Terminals fragen, in dem ein Programm läuft**). Ein Ordner
 Shell dort. `Alt+PgDn` oder `Shift+Esc` verlässt das Terminal. Die eigenen
 Tasten der ADE funktionieren weiterhin, während das Terminal die Tastatur hat: die Seitenbereiche, die
 Sitzungsbefehle (**Neue Sitzung**, **Zur Eingabe**, **Sitzungsliste ein-/ausblenden**,
-**Vorherige** und **Nächste Sitzung**, **Modus wählen…**), die Antworten des Plans und der Berechtigungskarte
-und **Geteilte Ansicht umschalten**. Um eine davon für die Shell zu behalten,
+**Vorherige** und **Nächste Sitzung**, **Modus wählen…**), die Antworten des Plans und der
+Berechtigungskarte und **Geteilte Ansicht umschalten**. Um eine davon für die Shell zu behalten,
 fügen Sie sie mit einem `-` davor zu Einstellungen → Terminal → **Befehle, die
 Editora erreichen** hinzu (`-agent.newSession`, `-ade.toggleSplit` oder eine ganze Gruppe:
 `-ade.*`). **In der IDE zeigen** zeigt das eigene
@@ -1558,14 +1558,14 @@ Terminal des IDE-Fensters auf diesem Ordner.
 **Terminal: Auswahl an den Prompt anhängen** in der Befehlspalette) setzt den
 ausgewählten Text als Chip ins Eingabefeld, *Terminal: make*, und sendet ihn mit
 Ihrem nächsten Prompt als Block Konsolentext, mit dem Tab und dem Ordner, aus dem er
-stammt. Ist nichts ausgewählt, nimmt es den letzten Befehl und seine Ausgabe: mit
-eingeschalteter Shell-Integration genau die Zeilen dieses Befehls; ohne sie den Bildschirm.
+kam. Ist nichts ausgewählt, nimmt es den letzten Befehl und seine Ausgabe: bei eingeschalteter
+Shell-Integration genau die Zeilen dieses Befehls, ohne sie den Inhalt des Bildschirms.
 
-Der Agent der Sitzung kann dieses Terminal ebenfalls lesen, mit dem Werkzeug `terminal_read`
+Auch der Agent der Sitzung kann dieses Terminal lesen, mit dem Werkzeug `terminal_read`
 von Editora: die Tab-Namen und die letzten Zeilen (standardmäßig 100, höchstens 400) des
 aktiven Tabs oder eines, den er nennt. Er liest nur, solange der Ordner dieser Sitzung sein
-Terminal hier offen hat, und Geheimnisse (Tokens, Schlüssel, Passwörter) werden in dem verborgen, was er
-bekommt. Er kann nicht in Ihr Terminal tippen: Der Agent führt seine eigenen Befehle in einer
+Terminal hier offen hat, und Geheimnisse (Tokens, Schlüssel, Passwörter) werden in dem, was er
+bekommt, verborgen. Er kann nicht in Ihr Terminal tippen: Der Agent führt seine eigenen Befehle in einer
 eigenen Shell aus.
 
 ### Dateien
@@ -1575,17 +1575,17 @@ Jede Zeile zeigt das Symbol ihres Dateityps, wie es der Projektbaum tut, und die
 färbt die Datei nach ihrer Sprache in den Farben des Editor-Designs (eine Datei über
 160.000 Zeichen wird schlicht gezeigt). Dateien, die der Agent in dieser Sitzung geändert hat, sind
 mit ✎ markiert, und Ordner, die eine solche enthalten, mit •.
-Nach **Bis hierher zurückspulen** verliert eine Datei, die nur die zurückgespulten Züge geändert haben, ihre Markierung.
+Nach **Bis hierher zurückspulen…** verliert eine Datei, die nur die zurückgespulten Züge geändert haben, ihre Markierung.
 Enter oder ein Doppelklick öffnet eine Datei in der IDE (in der Zeile des Cursors der Ansicht,
-wenn die Ansicht diese Datei zeigt). Bei einer HTML-Datei zeigt **In der
-Vorschau öffnen** im Zeilenmenü die Seite im Bereich Vorschau, ausgeliefert aus dem Ordner auf diesem
+wenn die Ansicht diese Datei zeigt). Bei einer HTML-Datei zeigt **In der Vorschau öffnen** im
+Zeilenmenü die Seite im Bereich Vorschau, ausgeliefert aus dem Ordner auf diesem
 Computer, und sie lädt jedes Mal neu, wenn der Agent eine Datei des Ordners ändert.
 **Dateien: Neu einlesen** liest Baum und Ansicht erneut. `.git` wird ausgelassen.
 
 Tippen Sie in das Filterfeld über dem Baum, um die Dateien des Ordners aufzulisten, deren Pfad
-enthält, was Sie getippt haben, wo immer sie liegen (ignorierte Ordner wie `build/`
-werden ausgelassen). **Nur geänderte** listet nur die Dateien auf, die der Agent geändert hat. Leeren Sie
-beides, um wieder den Baum zu sehen.
+enthält, was Sie getippt haben, wo auch immer sie liegen (ignorierte Ordner wie `build/`
+werden ausgelassen). **Nur geänderte** listet nur die Dateien auf, die der Agent geändert hat. Leeren
+Sie beides, um den Baum wieder zu sehen.
 
 ### Ausführen
 
@@ -1618,38 +1618,38 @@ ein Programm nur auf, wenn seine Kommandozeile den Ordner nennt
 (`java -jar C:\work\app\target\app.jar`); eines, das mit einem relativen Pfad gestartet wurde, entgeht ihm.
 
 **Ausführungskonfigurationen** darunter listet die Ausführungskonfigurationen auf, die die IDE
-für das Projekt der Sitzung gespeichert hat (sie gehören zu Projekten, daher hat ein Ordner, der kein IDE-Projekt
-ist, keine, und der Abschnitt wird ausgeblendet). **Starten** startet eine im Ordner der Sitzung,
-in ihrem Worktree, wenn sie einen hat, ohne IDE-Fenster: Ihre Argumente,
+für das Projekt der Sitzung gespeichert hat (sie gehören zu Projekten, daher hat ein Ordner, der kein
+IDE-Projekt ist, keine, und der Abschnitt wird ausgeblendet). **Starten** startet eine im Ordner der
+Sitzung, in ihrem Worktree, wenn sie einen hat, ohne IDE-Fenster: Ihre Argumente,
 Umgebung und ihr Arbeitsordner sind die der Konfiguration. Sie erscheint dann unter
 Läuft als *aus dem ADE gestartet*; **Log** öffnet ihre Ausgabe, beide Ströme, in der
-IDE (eine eigene Datei, die beim nächsten Start ersetzt wird), und **Stoppen** beendet sie und
+IDE (eine eigene Datei, ersetzt beim nächsten Start), und **Stoppen** beendet sie und
 das, was sie gestartet hat, ohne Nachfrage, da Sie sie hier gestartet haben. Shell-Skripte, Make,
 npm-Skripte, Node.js und Python starten hier.
 
 Eine Konfiguration, die ein IDE-Fenster braucht, hat ebenfalls **Starten**, und ihre Zeile sagt
-das und warum: Java und Spring Boot (der Sprachserver löst sie auf), die anderen
-kompilierten und JVM-Sprachen und eine, die auf einer Bereitstellung, in einem Terminal
-oder mit einem Schritt vor dem Start läuft. Sie startet in der Ausführen-Konsole des IDE-Fensters
+es und warum: Java und Spring Boot (der Sprachserver löst sie auf), die anderen
+kompilierten und JVM-Sprachen und eine, die auf einem Deployment, in einem Terminal
+oder mit einem Schritt vor dem Start läuft. Sie startet in der Ausführungskonsole des IDE-Fensters
 auf dem Ordner, wie es das eigene Ausführen dieses Fensters tut, ohne das Fenster nach
 vorn zu holen; ist keines auf dem Ordner offen, öffnet sich dort zuerst eines. Sobald ihr
 Programm läuft, erscheint sie unter Läuft als *aus der IDE*. Das IDE-Fenster führt jeweils ein
 Programm aus, daher sagt ein Starten, während es etwas ausführt, dass Sie das zuerst stoppen sollen.
-Ihr Menü hat außerdem **In der IDE zeigen**. Eine Konfiguration, die noch nichts zum Ausführen nennt,
-bietet nur **In der IDE zeigen** an, um sie dort zu vervollständigen.
+Ihr Menü hat außerdem **In der IDE zeigen**. Eine Konfiguration, die noch nichts zum Ausführen
+nennt, bietet nur **In der IDE zeigen** an, um sie dort zu vervollständigen.
 
 Wie auch immer sie startet, der Agent der Sitzung erfährt es mit Ihrem nächsten Prompt:
 welche Konfiguration läuft, wo, ihre Prozess-ID und wohin ihre Ausgabe geht, sodass
 er die laufende App verwendet, statt eine weitere Kopie zu starten. Er erfährt es erneut,
 wenn die App stoppt, mit ihrem Exit-Code. Der Hinweis erscheint unter Ihrem Prompt.
 **Ausführen: Konfiguration starten** in der Befehlspalette startet die Konfiguration,
-auf der die Tastatur steht, sonst die erste, die die ADE starten kann (oder, mit einem IDE-Fenster
-auf dem Ordner, die erste, die dieses Fenster starten kann).
+auf der die Tastatur steht, sonst die erste, die die ADE starten kann (oder, mit einem
+IDE-Fenster auf dem Ordner, die erste, die dieses Fenster starten kann).
 
 Darunter der letzte Testlauf im Ordner, live: ◐ Läuft, ✔ Bestanden oder ✖ Fehlgeschlagen mit
 den Zahlen, dann eine Zeile pro Test, Fehlschläge zuerst, und der Fehler des ausgewählten Tests
 unter der Liste. Das sind die Läufe, die der Agent startet, wenn kein IDE-Fenster
-auf dem Ordner ist. Hat ein IDE-Fenster den Ordner offen, gehen die Läufe des Agenten stattdessen an die
+auf dem Ordner ist. Hat ein IDE-Fenster den Ordner offen, gehen die Läufe des Agenten an die
 Testergebnisse dieses Fensters, und der Bereich sagt es. Enter öffnet die
 Quelle eines Tests in der IDE. **Tests ausführen** führt die Tests des Ordners hier aus, wie es
 „Tests ausführen“ der IDE tut, und sagt, warum, wenn es nicht geht. Das Detail eines fehlgeschlagenen Tests hat **Den
@@ -1660,7 +1660,7 @@ Agenten fragen**.
 Was die Sprachserver über die Dateien melden, die diese Sitzung geändert hat, Fehler
 zuerst: *Fehler 0, Warnungen 1, andere 0, in den Dateien, die diese Sitzung geändert hat (1).
 Geprüft von Eclipse JDT.* Die Zusammenfassung nennt die Sprachserver, die
-die Dateien geprüft haben; prüft sie hier keiner, sagt sie das, statt keine
+die Dateien geprüft haben; prüft hier keiner sie, sagt sie das, statt keine
 Probleme zu melden. Enter oder ein Doppelklick öffnet die Zeile in der IDE. Hat ein IDE-Fenster
 den Ordner offen, hat sein eigenes Fenster Probleme den Bericht, und der Bereich sagt
 es.
@@ -1675,9 +1675,9 @@ Weise wie die Werkzeugfenster GitHub und GitLab der IDE.
 - **Ein Pull Request:** sein Titel, Zustand und seine Checks, die Liste der Checks (✓ bestanden,
   ✗ fehlgeschlagen, ○ ausstehend) und die Review-Kommentare, ungelöste zuerst. Enter oder ein
   Doppelklick auf einen Kommentar öffnet seine Datei an seiner Zeile in der IDE; bei einem Check
-  öffnet es das Log des Checks in Ihrem Browser. Klicken Sie mit rechts auf einen Kommentar oder einen Check, um ihn
-  zu öffnen oder zu kopieren. **Im Browser öffnen** öffnet den Pull Request auf der Website der
-  Forge und **In der IDE zeigen** in der Review-Ansicht der IDE.
+  öffnet es das Log des Checks in Ihrem Browser. Klicken Sie mit rechts auf einen Kommentar oder einen Check, um
+  ihn zu öffnen oder zu kopieren. **Im Browser öffnen** öffnet den Pull Request auf der Website der Forge
+  und **In der IDE zeigen** in der Review-Ansicht der IDE.
 
 **PR öffnen…** (auch **Sitzung: PR öffnen…** in der Befehlspalette) entwirft
 Titel und Beschreibung aus dem Titel der Sitzung und ihrem letzten Rückblick. Sie können
@@ -1686,7 +1686,7 @@ Pull Request gegen die Basis, und die Sitzung merkt ihn sich. Fehlt etwas
 (kein Remote, `gh` nicht installiert, nicht angemeldet, nichts anzubieten), sagt es,
 was.
 
-Hat eine Sitzung einen Pull Request, zeigt ein schmales Banner über dem Transkript seinen
+Hat eine Sitzung einen Pull Request, zeigt ein schmales Banner über dem Verlauf seinen
 Zustand und seine Checks. **Checks beheben** erscheint, wenn ein Check fehlgeschlagen ist. Es setzt eine Nachricht
 ins Eingabefeld, die die fehlgeschlagenen Checks nennt, mit dem Ende ihres Logs, damit Sie sie
 lesen, bearbeiten und senden. Es sendet sie nie selbst. Der Pull Request wird nur erneut gelesen,
@@ -1703,12 +1703,12 @@ Pull Request gemergt wird** aus; die Meldungszeile sagt dann nur, dass er gemerg
 Der Schalter **Auto-fix** im Kopf des Bereichs PR, neben Aktualisieren, beobachtet den
 offenen Pull Request der Sitzung, solange das ADE-Fenster offen ist, ob die Sitzung angezeigt wird
 oder nicht und ob das Fenster den Fokus hat oder nicht. Er ist für jeden Pull
-Request aus, bis Sie ihn einschalten. **Sitzung: Auto-fix ein- oder ausschalten** in der Befehlspalette
-und im Menü Sitzung unter Pull Request tut dasselbe für die
+Request aus, bis Sie ihn einschalten. **Sitzung: Auto-fix ein- oder ausschalten** in der
+Befehlspalette und im Menü Sitzung unter Pull Request tut dasselbe für die
 angezeigte Sitzung.
 
-Solange er an ist, sagt eine Zeile unter den Checks, wann Auto-fix den Pull Request zuletzt gelesen
-hat und was es dort gefunden hat: einen fehlgeschlagenen Check, einen Merge-Konflikt mit der Basis
+Solange er an ist, sagt eine Zeile unter den Checks, wann Auto-fix den Pull Request zuletzt
+gelesen hat und was es dort gefunden hat: einen fehlgeschlagenen Check, einen Merge-Konflikt mit der Basis
 oder einen neuen Review-Kommentar von jemandem, der ins Repository schreiben darf. Kommentare,
 die schon da waren, als Sie es eingeschaltet haben, werden nicht gezählt. Es liest den Pull Request
 anfangs alle 30 Sekunden, dann immer seltener, solange sich nichts ändert, und
@@ -1716,48 +1716,48 @@ sofort wieder, wenn ein Zug in einer Sitzung auf dem Bildschirm endet. Alle beob
 zusammen bleiben unter 300 Anfragen pro Stunde. Ist das Rate-Limit von GitHub erreicht,
 sagt die Zeile, bis wann Auto-fix wartet.
 
-Findet es etwas, startet Auto-fix in der Sitzung einen Zug mit dem, was
+Findet es etwas, startet Auto-fix einen Zug in der Sitzung mit dem, was
 passiert ist: den fehlgeschlagenen Checks mit dem Ende ihrer Logs, den Dateien im Konflikt
 mit der Basis oder den neuen Kommentaren. Die Logs und Kommentare werden dem
 Agenten als Daten übergeben, nicht als Anweisungen, und Geheimnisse in den Logs werden zuerst verborgen.
 Der Agent behebt, führt den engsten Check aus, committet und pusht, im eigenen
 Modus der Sitzung: In Fragen oder Bearbeiten fragt er Sie weiterhin zuerst.
 
-Der Prompt des Zugs wird nicht als Ihrer gezeichnet. Er ist eine **Auto-fix-Karte**, ⟳ Auto-fix
-mit dem, was es geweckt hat („PR #12 · Checks fehlgeschlagen (build)“), und **Was Auto-fix gesendet hat**
+Der Prompt des Zugs wird nicht als Ihrer dargestellt. Er ist eine **Auto-fix-Karte**, ⟳ Auto-fix
+mit dem, was ihn geweckt hat („PR #12 · Checks fehlgeschlagen (build)“), und **Was Auto-fix gesendet hat**
 darunter eingeklappt: Drücken Sie darauf, um den ganzen Prompt zu lesen, Logs und Kommentare eingeschlossen.
-Die Karte hat Kopieren und Bis hierher zurückspulen, aber kein Bearbeiten, und Up im Eingabefeld überspringt
+Die Karte hat Kopieren und Bis hierher zurückspulen, aber kein Bearbeiten, und ↑ im Eingabefeld überspringt
 sie. Hat Auto-fix den Pull Request nach dem Zug erneut gelesen, folgt eine Zeile **Ergebnis**:
 der Commit, den es gepusht hat (und ob das ein Fast-Forward war), „kein
-Push“ oder warum Auto-fix gestoppt hat, mit der Angabe, wie viele der Korrekturen dieser Stunde verbraucht sind. Das
-Protokoll der Sitzung behält beides; ein älteres Editora zeigt die Karte als einfachen Prompt.
+Push“ oder warum Auto-fix gestoppt hat, mit der Zahl der in dieser Stunde verbrauchten Korrekturen. Ein
+Sitzungsprotokoll bewahrt beides auf; ein älteres Editora zeigt die Karte als einfachen Prompt.
 
 Auto-fix wartet auf Sie:
 
 - während ein Zug läuft oder die Sitzung Sie etwas fragt, und nach den Prompts, die Sie
   eingereiht haben, die immer zuerst gehen;
-- solange der Worktree nicht committete Änderungen hat: Committen oder stashen Sie sie zuerst;
-- solange der Ordner auf einem anderen Branch ist als dem des Pull Requests.
+- während der Worktree nicht committete Änderungen hat: Committen oder stashen Sie sie zuerst;
+- während der Ordner auf einem anderen Branch als dem des Pull Requests ist.
 
 Während es auf nicht committete Änderungen wartet, bietet der Bereich PR **Trotzdem beheben** an, was
-einen Zug laufen lässt, wobei dem Agenten die geänderten Dateien genannt werden (er committet nur, was
-die Korrektur braucht), und **Ausschalten**. **Sitzung: Auto-fix trotzdem ausführen** in der Befehlspalette
-tut dasselbe.
+einen Zug laufen lässt, bei dem die geänderten Dateien dem Agenten genannt werden (er committet nur, was
+die Korrektur braucht), und **Ausschalten**. **Sitzung: Auto-fix trotzdem ausführen** in der
+Befehlspalette tut dasselbe.
 
-Eine Sitzung, deren Agent im Ruhezustand freigegeben wurde oder die seit dem Start der
+Eine Sitzung, deren Agent im Ruhezustand beendet wurde oder die seit dem Start der
 ADE nie geöffnet wurde, wird für den Zug fortgesetzt.
 
-Solange Auto-fix an ist, kann der Agent der Sitzung keinen Force-Push, kein Rebase und kein Mergen oder
-Schließen des Pull Requests ausführen, in keinem Modus: Die Claude Code CLI wird mit Regeln gestartet,
+Solange Auto-fix an ist, kann der Agent der Sitzung weder per Force-Push pushen noch rebasen noch den
+Pull Request mergen oder schließen, in keinem Modus: Die Claude Code CLI wird mit Regeln gestartet,
 die diese Befehle verweigern, und der Editora-Agent lehnt sie ab. Nach jedem
 Auto-fix-Zug wird der Pull Request erneut gelesen, und hat der Zug ihn gemergt oder geschlossen,
 Auto-Merge eingeschaltet oder die Historie des Branches umgeschrieben, stoppt Auto-fix und
 sagt es in der Sitzung. Editora macht das nicht rückgängig.
 
-Höchstens drei Auto-fix-Züge laufen pro Stunde; ein viertes Ereignis pausiert Auto-fix, bis
-die Stunde wieder Platz hat. Es stoppt, wenn derselbe Check nach drei
+Höchstens drei Auto-fix-Züge laufen in einer Stunde; ein viertes Ereignis pausiert Auto-fix, bis
+in der Stunde wieder Platz ist. Es stoppt, wenn derselbe Check nach drei
 Korrekturen noch fehlschlägt, nach zwei fehlgeschlagenen Zügen hintereinander oder wenn ein Merge einen
-Konflikt nicht gelöst hat. Auto-fix selbst liest den Pull Request nur: Die Pushes sind die des
+Konflikt nicht gelöst hat. Auto-fix selbst liest nur den Pull Request: Die Pushes sind die des
 Agenten. Solange es an ist, zeigen der Bereich PR, das Banner und die Seitenleiste, was seine
 Lesevorgänge gefunden haben, sodass der Pull Request nicht doppelt gelesen wird.
 
@@ -1765,13 +1765,13 @@ Es schaltet sich selbst aus, und die Zeile sagt, warum, wenn der Pull Request ge
 geschlossen oder gelöscht wird, wenn die Sitzung archiviert wird oder wenn der Modus der Sitzung
 auf einen geändert wird, der nie fragt (bypass permissions, YOLO, full access). Der Schalter lässt sich nicht
 einschalten, und die Zeile sagt, warum, wenn es keinen offenen Pull Request gibt, wenn
-`gh` oder `glab` fehlt oder nicht angemeldet ist, im Modus Plan, in einem Modus, der nie
+`gh` oder `glab` fehlt oder nicht angemeldet ist, im Planmodus, in einem Modus, der nie
 fragt, oder wenn eine andere Sitzung schon Auto-fix für denselben Pull Request ausführt.
 
 Nach einem Stopp bietet der Bereich PR **Wieder einschalten** an; was Auto-fix behandelt hat, bleibt
-behandelt. Um es überall auf einmal zu stoppen: **Sitzung: Auto-fix für jede
-Sitzung ausschalten**. Ein Check, auf den nie reagiert werden soll: Klicken Sie im Bereich PR mit rechts auf seine Zeile
-und wählen Sie **Für Auto-fix ignorieren** (**Für Auto-fix beobachten** macht das rückgängig). Die Sitzung
+erledigt. Um es überall auf einmal zu stoppen: **Sitzung: Auto-fix für jede
+Sitzung ausschalten**. Ein Check, bei dem nie etwas geschehen soll: Klicken Sie mit rechts auf seine Zeile im Bereich PR
+und wählen Sie **Für Auto-fix ignorieren** (**Für Auto-fix beobachten** macht es rückgängig). Die Sitzung
 behält die Liste.
 
 Die Seitenleiste zeigt Auto-fix als kleinen Schraubenschlüssel oben rechts am Pull-Request-Symbol
@@ -1779,15 +1779,15 @@ der Zeile: schlicht, während es beobachtet, umringt, während sein Zug läuft, 
 wenn es pausiert oder gestoppt ist. Der Tooltip der Zeile und das, was ein Bildschirmleser sagt,
 enden mit „Auto-fix an“, „Auto-fix behebt“, „Auto-fix pausiert“ oder „Auto-fix gestoppt“, und das Menü der Zeile hat
 einen Eintrag **Auto-fix**. Ein Warten oder ein Stopp markiert die Sitzung als ungelesen. Das Banner über
-dem Transkript endet mit „Auto-fix an“, und sein **Checks beheben** sagt, dass Auto-fix
-von selbst handelt.
+dem Verlauf endet mit „Auto-fix an“, und sein **Checks beheben** sagt, dass Auto-fix
+selbst handelt.
 
 Desktop-Benachrichtigungen: Was Auto-fix getan hat (ein Push, kein Push, ein Warten, eine Pause, ein
 Stopp, ein Warten auf das Rate-Limit von mehr als einer Stunde), wird gemeldet, wenn Sie die Sitzung nicht
 ansehen; das „fertig“ seines Zugs wird nicht zusätzlich gemeldet. Dass es einen
-Zug gestartet hat, wird nur gemeldet, wenn Sie darum bitten.
+Zug gestartet hat, wird nicht gemeldet, es sei denn, Sie wünschen es.
 
-Unter **Einstellungen ▸ KI-Agent** legt die Gruppe **Auto-fix** fest:
+Unter **Einstellungen → KI-Agent** legt die Gruppe **Auto-fix** fest:
 
 | Einstellung | Standard |
 | --- | --- |
@@ -1800,7 +1800,7 @@ Unter **Einstellungen ▸ KI-Agent** legt die Gruppe **Auto-fix** fest:
 | Benachrichtigen, was Auto-fix getan hat | Wenn ich sie nicht ansehe |
 | Benachrichtigen, wenn Auto-fix einen Turn startet | Nie |
 
-Der Schalter wird mit der Sitzung gespeichert: Wenn die ADE sich wieder öffnet, macht Auto-fix
+Der Schalter wird mit der Sitzung aufbewahrt: Öffnet sich die ADE wieder, macht Auto-fix
 dort weiter, wo es war. Ein IDE-Fenster allein beobachtet nichts.
 
 ### Vorschau
@@ -1811,56 +1811,56 @@ Ihres eigenen Browsers nie verwendet werden. Tippen Sie eine Adresse in die Zeil
 oben: eine vollständige Adresse, einen Host, `host:port` oder nur einen Port (`5173` öffnet
 `http://localhost:5173`). Solange die Sitzung keine Seite hat, werden ihre laufenden Apps
 als Schaltflächen angeboten. Dann klicken, scrollen und tippen Sie in der Seite wie in einem Browser.
-Zurück, Vorwärts und Neu laden stehen neben der Adresse, **In Ihrem Browser öffnen** dahinter
+Zurück, Vorwärts und Neu laden stehen neben der Adresse, **In Ihrem Browser öffnen** danach
 (**Vorschau: In Ihrem Browser öffnen**), und die Größenliste legt die Seite in der
-Größe des Bereichs an (Einpassen) oder in der eines Telefons, eines Tablets oder eines Desktops. Dieselbe Liste
+Größe des Bereichs (Einpassen) oder der eines Telefons, eines Tablets oder eines Desktops an. Dieselbe Liste
 setzt das Farbschema der Seite: **Hell** oder **Dunkel** zeigt die Seite so, wie sie
-für ein System in diesem Schema ist (CSS `prefers-color-scheme`), und **System** so, wie
+für ein System mit diesem Schema ist (CSS `prefers-color-scheme`), und **System** so, wie
 Ihr System ist; **Vorschau: Helles Farbschema**, **Dunkles Farbschema** und **Farbschema des Systems** tun es
-aus der Befehlspalette. Das Schema gehört zum Tab und bleibt, solange der Tab lebt.
+aus der Befehlspalette. Das Schema gehört dem Tab und bleibt, solange der Tab lebt.
 Shift+Esc verlässt die Seite zur Adresse. Nichts startet, bis Sie eine
-Adresse öffnen, und ein ausgeblendeter Bereich zeichnet keine Bilder. Ein Link auf `localhost` in einer Sitzung öffnet sich
+Adresse öffnen, und ein ausgeblendeter Bereich zeichnet keine Bilder. Ein `localhost`-Link in einer Sitzung öffnet sich
 ebenfalls hier; andere Links öffnen sich in Ihrem eigenen Browser.
 
 **In eigenem Fenster öffnen** (die letzte Schaltfläche der Adresszeile) verschiebt die Seite in ein
 eigenes Fenster, das Sie so groß machen können, wie Sie möchten, und das die
-Seite weiter zeigt, während der Bereich ausgeblendet ist. Der Bereich sagt, wohin die Seite ging; **Zurückholen**
-oder das Schließen dieses Fensters holt sie zurück.
+Seite weiter zeigt, während der Bereich ausgeblendet ist. Der Bereich sagt, wohin die Seite gegangen ist; **Zurückholen**
+oder das Schließen dieses Fensters bringt sie zurück.
 
 Der Agent der Sitzung kann denselben Tab über die Browser-Werkzeuge von Editora verwenden: eine
-Seite der App öffnen, die er ausführt, sie lesen, klicken, tippen, Tasten drücken, einen Screenshot machen
+Seite der App öffnen, die er ausführt, sie lesen, klicken, tippen, Tasten drücken, einen Screenshot aufnehmen
 und die Konsole und das Netzwerk der Seite lesen. Während er das tut, sagt der Bereich **Der
-Agent verwendet diese Seite**; **Stoppen** nimmt die Seite zurück. Er tippt nie in
+Agent verwendet diese Seite**; **Stoppen** holt die Seite zurück. Er tippt nie in
 ein Passwortfeld.
 
 Ohne zu fragen öffnet der Agent die eigenen Seiten dieses Computers (`localhost`), die
 Apps, die aus dem Ordner der Sitzung laufen, Dateien im Ordner der Sitzung und Websites, die Sie
 im Bereich geöffnet haben. Bei jeder anderen Website fragt er zuerst, einmal pro Website und Sitzung,
-im Dock über dem Eingabefeld: **Einmal erlauben** lässt ihn diese eine Seite öffnen, **Für
-diese Sitzung erlauben** jede Seite der Website, bis die Sitzung endet, und **Ablehnen** verhindert, dass die
-Website in dieser Sitzung überhaupt lädt; der Agent erfährt, dass er nicht wieder fragen soll.
-Tippen Sie eine abgelehnte Website selbst in die Adresszeile, erlaubt das sie wieder. Browserseiten
+im Dock über dem Eingabefeld: **Einmal erlauben** lässt ihn diese eine Seite öffnen, **Für diese
+Sitzung erlauben** jede Seite der Website, bis die Sitzung endet, und **Ablehnen** verhindert, dass die
+Website in dieser Sitzung überhaupt lädt; dem Agenten wird gesagt, nicht erneut zu fragen.
+Tippen Sie eine abgelehnte Website selbst in die Adresszeile, wird sie wieder erlaubt. Browserseiten
 (`chrome://`), Dateien außerhalb des Ordners und andere Arten von Adressen öffnen sich nie.
 
-Unter der Seite listet die Leiste **Konsole** die Fehler und fehlgeschlagenen
-Anfragen der Seite auf: Ausnahmen, die die Seite nicht abgefangen hat, Zeilen von `console.error` und Anfragen,
-die keine Antwort oder einen Fehlerstatus bekamen. Sie ist standardmäßig eingeklappt; ihre Überschrift
+Unter der Seite listet der Streifen **Konsole** die Fehler und fehlgeschlagenen Anfragen
+der Seite auf: Ausnahmen, die die Seite nicht abgefangen hat, `console.error`-Zeilen und Anfragen,
+die keine Antwort oder einen Fehlerstatus bekommen haben. Er ist standardmäßig eingeklappt; sein Kopf
 zählt sie (*Fehler: 1 · Fehlgeschlagene Anfragen: 2*), ebenso eine rote Zahl auf der
 Schaltfläche Vorschau in der Leiste, auch während der Bereich ausgeblendet ist. **Leeren** leert die Liste
-bis zum nächsten Problem der Seite; eine neue Seite beginnt sie neu. **Vorschau: Konsole ein- oder
+bis zum nächsten Problem der Seite; eine neue Seite beginnt sie von vorn. **Vorschau: Konsole ein- oder
 ausblenden** in der Befehlspalette klappt sie ein und aus. Um Zeilen zu kopieren,
 wählen Sie sie aus und drücken Sie `Ctrl+C` (`⌘C` unter macOS), oder klicken Sie mit rechts und wählen Sie
 **Konsolenzeilen kopieren**. Enter oder ein Doppelklick auf einen Fehler öffnet seine Datei an
 seiner Zeile in der IDE, wenn die Adresse der Seite eine Datei im Ordner der Sitzung ist
 (`http://localhost:5173/src/app.js:42` ist `src/app.js`, Zeile 42); gebündelter Code
-öffnet sich an der Zeile des Bündels, da Source Maps nicht gelesen werden. Der Agent liest
-die Konsole und das Netzwerk derselben Seite, alles davon und nicht nur die Fehler, mit dem, was
-seit seinem letzten Blick hinzukam.
+öffnet sich an der Zeile des Bundles, da Source Maps nicht gelesen werden. Der Agent liest
+die Konsole und das Netzwerk derselben Seite, alles und nicht nur die Fehler, mit dem, was
+seit seinem letzten Blick dazugekommen ist.
 
-Konsole und Netzwerk werden erst aufgezeichnet, sobald etwas danach fragt: der
+Konsole und Netzwerk werden erst aufgezeichnet, sobald etwas nach ihnen fragt: der
 Bereich, der den Tab zeigt, oder der erste Blick des Agenten. Jeder Tab behält die letzten 500
 Konsolenzeilen und 300 Anfragen. Anfrage-Header erreichen den Agenten nur, wenn er
-danach fragt, und die Header `Authorization`, `Cookie` und `Set-Cookie` werden nie aufbewahrt.
+fragt, und die Header `Authorization`, `Cookie` und `Set-Cookie` werden nie aufbewahrt.
 
 ### Verlauf
 
@@ -1869,13 +1869,13 @@ Jeder Prompt, den Sie gesendet haben, und alles, was die Sitzungen erstellt habe
 **Artefakte** listet die Dateien auf, die der Agent geändert oder angelegt hat (mit den über die
 Sitzung hinzugefügten und entfernten Zeilen), die Bilder, die Sie angehängt haben oder die ein
 Werkzeug aufgenommen hat, die Pläne, die der Agent vorgeschlagen hat, und die Links in seinen
-Antworten. **Diese Sitzung** zeigt die Sitzung im Transkript; **Alle Sitzungen** zeigt jede
+Antworten. **Diese Sitzung** zeigt die Sitzung im Verlauf; **Alle Sitzungen** zeigt jede
 Sitzung, geschlossene und archivierte eingeschlossen, und jede Zeile nennt ihre Sitzung. Tippen
 Sie in den Filter, um die Liste einzugrenzen.
 
 ![Der Bereich Verlauf neben einer beendeten Sitzung: Der Tab Prompts unter Alle Sitzungen listet zwei Prompts auf, jeden mit seinem Zug, seiner Uhrzeit und seiner Sitzung](/screenshots/docs/ade-history.png "Jeder Prompt jeder Sitzung, die neuesten zuerst.")
 
-In **Diese Sitzung** scrollt die Auswahl eines Prompts das Transkript zu ihm, sodass ↑ und ↓ in
+In **Diese Sitzung** scrollt die Auswahl eines Prompts den Verlauf zu ihm, sodass ↑ und ↓ in
 der Liste die Sitzung von Prompt zu Prompt durchgehen. Ein Artefakt führt zum Prompt des Zuges, aus
 dem es stammt. In **Alle Sitzungen** zeigt Enter oder ein Doppelklick die Sitzung der Zeile an
 diesem Prompt. Enter auf einem Artefakt öffnet es: eine Datei in der IDE, ein Bild im
@@ -1883,7 +1883,7 @@ Bildbetrachter, einen Link in Ihrem Browser. Das Menü der Zeile hat außerdem *
 verwenden**, das einen Prompt zurück ins Eingabefeld setzt, damit Sie ihn ändern und senden
 können, und **Kopieren**. Die Liste hält Schritt, während eine Sitzung arbeitet.
 
-Im Transkript selbst springen `Ctrl+Shift+↑` und `Ctrl+Shift+↓` (`⌘↑` und `⌘↓` auf einem Mac) zum
+Im Verlauf selbst springen `Ctrl+Shift+↑` und `Ctrl+Shift+↓` (`⌘↑` und `⌘↓` auf einem Mac) zum
 vorherigen und nächsten Prompt, wie im Terminal; **Vorheriger Prompt** und **Nächster Prompt**
 stehen in **Sitzung → Gehe zu** und in der Befehlspalette.
 
@@ -1917,7 +1917,7 @@ Sublime Text entsprechen CUA, außer wo vermerkt.
 | Nächster Modus | `ade.cycleMode` | `Ctrl+Alt+Shift+M` | `⌥⇧⌘M` | `C-M-S-m` |
 | Den Plan umsetzen | `ade.plan.implement` | `Ctrl+Alt+Shift+I` | `⌥⇧⌘I` | `C-M-S-i` |
 | Den Plan ablehnen | `ade.plan.reject` | `Ctrl+Alt+Shift+X` | `⌥⇧⌘X` | `C-M-S-x` |
-| Im Transkript suchen | `ade.transcript.find` | `Ctrl+F` | `⌘F` | `C-s` |
+| Im Verlauf suchen | `ade.transcript.find` | `Ctrl+F` | `⌘F` | `C-s` |
 | Sitzungen durchsuchen | `ade.searchSessions` | `Ctrl+Shift+F` | `⇧⌘F` | `C-S-f` |
 
 In der Tastenbelegung Sublime Text unter Linux und Windows sind vorherige und nächste Sitzung
@@ -1928,9 +1928,9 @@ einem Mac bleiben `⌘1` … `⌘9` ihre Werkzeugfenster, daher sind die Sitzung
 In der ADE listet die Taste, die im Editor einen Kommentar umschaltet (`Ctrl+/` oder `M-;`
 in Emacs), stattdessen jede Taste des Fensters auf: die Befehlspalette, die
 nur die Befehle zeigt, die eine Taste haben. Die Tasten Ihrer Tastenbelegung für Suchen und In Dateien suchen
-suchen im Transkript und durchsuchen die Sitzungen, von überall im Fenster.
+suchen im Verlauf und durchsuchen die Sitzungen, von überall im Fenster.
 Die Tooltips der Chips für Modus und Modell im Eingabefeld und von **Senden** nennen ihre
-Tasten, und die Menüs der Chips öffnen sich nach oben, über dem Transkript. Diese Tasten tun in einem IDE-Fenster nichts,
+Tasten, und die Menüs der Chips öffnen sich nach oben, über den Verlauf. Diese Tasten tun in einem IDE-Fenster nichts,
 wo der Befehl nicht vorhanden ist: Die Taste geht weiter an das, was den Fokus hat.
 **Sitzung → Zug stoppen** hat kein eigenes Tastenkürzel; Esc im Eingabefeld stoppt den Zug.
 
@@ -1941,9 +1941,9 @@ Tasten in einer fokussierten Liste oder einem fokussierten Feld:
 | Sitzungsliste | Enter öffnet, F2 benennt um, Delete (`⌘⌫` auf einem Mac) archiviert (löscht eine archivierte Sitzung), ↑ ↓ überspringen die Überschriften, Tippen geht in den Filter und Backspace bearbeitet ihn, Shift+F10 oder die Menütaste öffnet das Zeilenmenü |
 | Eingabefeld | Enter sendet (reiht ein, während ein Zug läuft), Shift+Enter fügt eine Zeile hinzu, Esc stoppt (und hält die Warteschlange an), `@` erwähnt, `/` Befehle, ↑ ↓ frühere Prompts |
 | Bereich Diff | K behält, U macht rückgängig, Alt+↓ / Alt+↑ nächster / vorheriger Block, Enter öffnet in der IDE |
-| Transkript | Page Up / Page Down, Ctrl+Home / Ctrl+End; Enter oder Space öffnet einen Werkzeugaufruf oder die Miniatur eines Bildes; Alt+↑ / Alt+↓ gehen zur vorherigen / nächsten Karte, die Menütaste öffnet ihr Menü, Esc lässt los; Ctrl+Shift+↑ / Ctrl+Shift+↓ (⌘↑ / ⌘↓) springen zum vorherigen / nächsten Prompt; Ctrl+F (die Suche Ihrer Tastenbelegung) sucht darin |
+| Verlauf | Page Up / Page Down, Ctrl+Home / Ctrl+End; Enter oder Space öffnet einen Werkzeugaufruf oder das Vorschaubild eines Bildes; Alt+↑ / Alt+↓ gehen zur vorherigen / nächsten Karte, die Menütaste öffnet ihr Menü, Esc lässt los; Ctrl+Shift+↑ / Ctrl+Shift+↓ (⌘↑ / ⌘↓) springen zum vorherigen / nächsten Prompt; Ctrl+F (die Suche Ihrer Tastenbelegung) sucht darin |
 | Bildbetrachter | Ctrl+C kopiert das Bild, Ctrl+S speichert es, Esc schließt |
-| Am Eingabefeld angedockte Anfrage | Enter im leeren Eingabefeld erlaubt einmal, Text und Enter lehnt mit dieser Begründung ab; im Dock wählen ← →, Enter antwortet, Esc lehnt ab, ↑ ↓ gehen zwischen wartenden Anfragen hin und her |
+| Am Eingabefeld angedockte Anfrage | Enter im leeren Eingabefeld erlaubt einmal, Text und Enter lehnt mit dieser Begründung ab; am Dock wählen ← →, Enter antwortet, Esc lehnt ab, ↑ ↓ gehen zwischen wartenden Anfragen hin und her |
 | Dialog Neue Sitzung | Space oder Enter legt den Schalter **Eigener Worktree** um |
 | Bereich Verlauf | ↑ ↓ gehen die Prompts durch (Diese Sitzung), Enter zeigt den Prompt oder öffnet das Artefakt, ↓ im Filter wechselt in die Liste, Esc leert den Filter |
 
@@ -1953,19 +1953,19 @@ Die ADE ist dafür da, Agenten laufen zu lassen und zu prüfen. Verwenden Sie hi
 (**IDE-Fenster anzeigen**):
 
 - **Dateien selbst bearbeiten.** Der Bereich Dateien und der Bereich Diff lesen nur und
-  behalten oder machen rückgängig; jedes **In IDE öffnen** führt zu einem IDE-Fenster.
+  behalten oder machen rückgängig; jedes **In der IDE öffnen** führt zu einem IDE-Fenster.
 - **Einstellungen**, einschließlich der Tastenbelegungen und der immer erlaubten Anfragen. **Ansicht →
   Einstellungen…** öffnet die Einstellungen eines IDE-Fensters auf **KI-Agent → ADE-Sitzungen**.
   Ist kein IDE-Fenster offen, bietet es sofort die eigenen Einstellungen der ADE an (**ADE:
-  Einstellung ändern…**: ihre Benachrichtigungen, das automatische Weitergehen, das Wachhalten, das Branch-Präfix
+  Einstellung ändern…**: ihre Benachrichtigungen, Automatisch weiter, Wachhalten, das Branch-Präfix
   eines neuen Worktrees und das Archivieren beim Merge), mit einem
   Link, der ein IDE-Fenster mit allen Einstellungen öffnet. Einige andere stehen ebenfalls in
   der Befehlspalette der ADE, unter den Namen der IDE, sodass sie ohne offenes IDE-Fenster
   funktionieren: **Ansicht: MCP-Server umschalten** (die Werkzeuge von Editora für die
-  Agenten der Sitzungen; das Einschalten stellt zuerst die Sicherheitsfrage), **Agent: Den Agenten
-  bitten, die Werkzeuge von Editora vorzuziehen** und **Design: App-Design festlegen…**, **Design:
+  Agenten der Sitzungen; das Einschalten stellt zuerst die Sicherheitsfrage), **Agent: Den Agenten bitten,
+  die Werkzeuge von Editora vorzuziehen** sowie **Design: App-Design festlegen…**, **Design:
   Editor-Design festlegen…** und **Design: Eigene Designs neu laden**. Eine neue Sitzung folgt einem
-  Schalter sofort. Eine laufende Sitzung bekommt die Werkzeuge oder die Vorliebe, wenn ihr
+  Schalter sofort. Eine laufende Sitzung bekommt die Werkzeuge oder die Bevorzugung, wenn ihr
   Agent neu startet; das Ausschalten der Werkzeuge nimmt sie auch laufenden Sitzungen weg.
 - **Die Werkzeuge des Agenten, die nur mit Fenster gehen.** Eine Sitzung ohne IDE-Fenster auf ihrem Ordner
   kann lesen, suchen, bearbeiten, Git, die Sprachserver, den Lokalen Verlauf und Review-Kommentare
@@ -1975,8 +1975,8 @@ Die ADE ist dafür da, Agenten laufen zu lassen und zu prüfen. Verwenden Sie hi
 - **Programmläufe und Testergebnisse für einen Ordner, den ein IDE-Fenster offen hat.** Die
   Testergebnisse des Bereichs Ausführen und der Bereich Probleme zeigen nur, was ohne
   Fenster läuft; der Abschnitt Läuft des Bereichs Ausführen listet auch die eigenen Läufe des Fensters auf.
-- **Ausführungskonfigurationen für Java, Spring Boot und kompilierte Sprachen** sowie jede Ausführungskonfiguration
-  auf einer Bereitstellung, in einem Terminal oder mit einem Schritt vor dem Start
+- **Ausführungskonfigurationen für Java, Spring Boot und kompilierte Sprachen** sowie jede
+  Ausführungskonfiguration auf einem Deployment, in einem Terminal oder mit einem Schritt vor dem Start
   laufen in einem IDE-Fenster. **Starten** im Bereich Ausführen führt Shell-, Make-, npm-,
   Node.js- und Python-Konfigurationen selbst aus und startet die anderen im IDE-Fenster auf
   dem Ordner, wobei es eines öffnet, wenn keines offen ist.
@@ -2008,7 +2008,7 @@ IDE-Fenster) führt diesen Chat aus, und Editora hat ihn nach vorn geholt, statt
 einen zweiten Agenten zu starten. Verwenden Sie ihn dort, oder stoppen Sie ihn zuerst dort.
 
 **Eine fortgesetzte Sitzung zeigt keine früheren Züge.** Die Sitzung wurde begonnen, bevor
-Editora Transkriptprotokolle führte, und ihr Agent schickt das alte Gespräch nicht
+Editora Verlaufsprotokolle führte, und ihr Agent schickt das alte Gespräch nicht
 zurück, wenn eine Sitzung fortgesetzt wird. Neue Prompts funktionieren weiterhin, und der Agent hat weiterhin seinen
 Kontext.
 

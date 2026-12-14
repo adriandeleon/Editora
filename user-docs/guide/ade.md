@@ -168,7 +168,7 @@ Emacs) move the focus between the sidebar, the transcript and the side pane.
 
 ### Density, reading width and zoom
 
-**Settings → AI → ADE** has two choices for how the window reads:
+**Settings → AI Agent → ADE sessions** has two choices for how the window reads:
 
 - **Density**: **Comfortable** (the default) or **Compact**, which tightens the
   sidebar's rows, the transcript, the headers, the composer and the side pane's
@@ -1053,7 +1053,7 @@ First Queued Prompt During the Turn** in the command palette does the same for
 the first queued prompt.
 
 To make Enter do this for every prompt you send while a turn runs, set
-**Settings → AI → ADE → While a turn runs, Enter** to **Sends it during the
+**Settings → AI Agent → ADE sessions → While a turn runs, Enter** to **Sends it during the
 turn** (the default is **Queues the prompt**). Other agents have no way to take
 a prompt during a turn: their queued prompts have no **Send during turn**,
 **Send now**'s tooltip says why, and Enter always queues.
@@ -1074,7 +1074,7 @@ Beside the round button, a small ring fills as the session uses the agent's
 context window, amber from 80 % and red from 95 %; its tooltip has the share,
 the tokens and what the session cost, when the agent says.
 
-Click the ring, or run **Session: Show Context Usage** (Session ▸ Agent), to
+Click the ring, or run **Session: Show Context Usage** (Session → Agent), to
 see what fills the window. With Claude Code you get a bar and a row per part,
 as its `/context` command lists them: the system prompt, system tools, MCP
 tools, memory files, skills, the messages, the buffer kept free for compacting
@@ -1731,8 +1731,8 @@ folded under it: press it to read the whole prompt, logs and comments included.
 The card has Copy and Rewind to Here, but no Edit, and Up in the composer skips
 it. When Auto-fix has read the pull request again after the turn, a **Result**
 line follows it: the commit it pushed (and whether that was a fast-forward), "no
-push", or why Auto-fix stopped, with how many of the hour's fixes are used. The
-session's log keeps both; an older Editora shows the card as a plain prompt.
+push", or why Auto-fix stopped, with how many of the hour's fixes are used. A
+session log keeps both; an older Editora shows the card as a plain prompt.
 
 Auto-fix waits for you:
 
@@ -1789,7 +1789,7 @@ stop, a rate-limit wait of more than an hour) is posted when you are not looking
 at the session; the "done" of its turn is not posted as well. That it started a
 turn is not posted unless you ask for it.
 
-In **Settings ▸ AI Agent**, the **Auto-fix** group sets:
+In **Settings → AI Agent**, the **Auto-fix** group sets:
 
 | Setting | Default |
 | --- | --- |
