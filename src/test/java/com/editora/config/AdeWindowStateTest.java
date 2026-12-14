@@ -195,9 +195,19 @@ class AdeWindowStateTest {
         assertEquals("plan", s.pane);
         assertTrue(s.paneVisible);
         assertEquals(
-                java.util.List.of("diff", "plan", "terminal", "files", "runTest", "problems", "pr", "preview"),
+                java.util.List.of(
+                        "diff", "plan", "terminal", "files", "runTest", "problems", "pr", "preview", "history"),
                 AdeWindowState.PANES,
-                "W20: the stripe's order, which the chords Ctrl+Alt+1…8 follow");
+                "W20: the stripe's order, which the chords Ctrl+Alt+1…9 follow (History last, docs/ade-history.md)");
+    }
+
+    /** An older build's file names a pane this one has no more (or a later build's): the first pane shows. */
+    @Test
+    void aPaneThisBuildDoesNotKnowOpensTheFirst() {
+        AdeWindowState s = new AdeWindowState();
+        s.pane = "aPaneFromALaterBuild";
+        s.sanitize();
+        assertEquals(AdeWindowState.PANES.getFirst(), s.pane);
     }
 
     @Test

@@ -1,11 +1,13 @@
 ---
 title: KI-Unterstützung
 description: "Einmalige KI-Aktionen und ein eingebetteter Coding-Agent, über die Anthropic-API, ein lokales OpenAI-kompatibles Modell, den Anbieter des Editora-Agenten, Codex oder die Claude Code CLI. Standardmäßig aus."
-source: 24e52eebf595
+source: 6fe1316984e2
 ---
 
 Editora hat optionale KI, **standardmäßig aus** und von Ihnen zu konfigurieren. Sie
 besteht aus zwei Teilen: schnellen einmaligen Aktionen und einem vollwertigen eingebetteten Agenten.
+Um mehrere Agent-Chats nebeneinander laufen zu lassen, jeden in einem eigenen Worktree, gibt es
+außerdem die [ADE](/docs/ade), ein Fenster, das um Agent-Sitzungen herum gebaut ist (Alpha).
 
 ## Einschalten
 
@@ -172,7 +174,8 @@ Der Adapter von Claude Code wurde umbenannt: Sein alter Befehl, `claude-code-acp
   und den Debug-Zustand. Der Agent startet dafür das `editora mcp` von Editora
   und fragt Sie vor jeder Aktion wie bei seinen anderen Werkzeugen. **Einstellungen → KI-Agent
   → Dem Agenten die Werkzeuge von Editora geben** schaltet das aus; es gilt ab der
-  nächsten Sitzung.
+  nächsten Sitzung. Chats in der [ADE](/docs/ade) bekommen sie ebenfalls, ohne dass ein
+  IDE-Fenster geöffnet ist.
 - Seine Dateilesezugriffe sehen den **ungespeicherten** Text Ihrer geöffneten Puffer.
 - Seine Änderungen an geöffneten Dateien werden als **rückgängig machbare Pufferänderungen** übernommen, die Sie prüfen und
   speichern.
@@ -185,14 +188,30 @@ Der Adapter von Claude Code wurde umbenannt: Sein alter Befehl, `claude-code-acp
   oder der Puffer geändert hat, seit der Agent sie zuletzt gelesen hat, einschließlich Text, den Sie in
   der Zwischenzeit getippt haben; der Agent wird angewiesen, die Datei erneut zu lesen.
 - Eine Aktion, die eine Erlaubnis braucht, wird im Verlauf des Chats erfragt, als bernsteinfarbene
-  Karte: was der Agent tun will und, bei einer Änderung an einer Datei, die Zeilen, die er
-  ändern würde. Antworten Sie mit ihren Schaltflächen oder von überall mit **Agent: Erlauben**
-  (`agent.permission.allow`), **Agent: Immer erlauben**
-  (`agent.permission.allowAlways`) oder **Agent: Ablehnen**
-  (`agent.permission.reject`). Die Karte nimmt nie den Tastaturfokus, sodass
-  das, was Sie im Editor tippen, dort bleibt, und für einen Moment nach ihrem
-  Erscheinen beantworten Klicks und Befehle sie nicht. Eine Anfrage, die noch offen ist, wenn der
-  Zug endet, schließt sich unbeantwortet. Die Statusleiste sagt, wenn eine wartet.
+  Karte: was der Agent tun will und, bei einer Änderung an einer Datei, ihre ersten Zeilen
+  (**Ganze Änderung zeigen** zeigt den Rest). Wählen Sie, wie lange die Antwort gilt:
+  **Einmal erlauben**, **Für diese Sitzung erlauben** (bis die Agent-Sitzung endet;
+  andere Chats fragen weiterhin) oder **In diesem Projekt immer erlauben**. Eine Zeile auf der
+  Karte sagt, was eine gemerkte Antwort abdeckt: bei einem Befehl das Programm und seinen
+  Unterbefehl (*Befehle, die mit „git status“ beginnen*, nie `git push`); bei einer
+  Änderung Änderungen an Dateien in diesem Projekt. Ein Befehl, der eine Shell oder einen
+  Interpreter ausführt oder der verkettet, über eine Pipe leitet, umleitet oder ersetzt, wird
+  für genau diesen Text und nur für die Sitzung gemerkt. Bei einer Änderung außerhalb des Projekts
+  oder an den eigenen Einstellungen von Editora wird jedes Mal gefragt. Ablehnen oder **Esc**
+  verweigert dies einmal; eine Ablehnung wird nie gemerkt, außer Sie wählen die eigene
+  „nie“-Antwort des Agenten.
+- Tab erreicht die Antworten der Karte; **↑** und **↓** wechseln zwischen ihnen, **Enter**
+  antwortet und **Esc** lehnt ab. Von überall beantworten **Agent: Erlauben**
+  (`agent.permission.allow`), **Agent: Für diese Sitzung erlauben**
+  (`agent.permission.allowAlways`) und **Agent: Ablehnen**
+  (`agent.permission.reject`) sie; „Immer“ wird nur auf der Karte gewählt. Die Karte
+  nimmt nie den Tastaturfokus, sodass das, was Sie im Editor tippen, dort bleibt, und für
+  einen Moment nach ihrem Erscheinen beantworten Klicks, Tasten und Befehle sie nicht. Eine
+  Anfrage, die noch offen ist, wenn der Zug endet, schließt sich unbeantwortet. Die
+  Statusleiste sagt, wenn eine wartet.
+- **Einstellungen → KI-Agent → Immer erlaubte Anfragen** listet jede Antwort „In diesem
+  Projekt immer erlauben“ mit ihrem Projekt auf; **Entfernen** (oder das Kontextmenü der Zeile)
+  nimmt eine zurück, und der Agent fragt wieder.
 - In einem Projektordner, dem Sie nicht vertraut haben, bittet der erste Prompt Sie, dem
   Ordner zuerst zu vertrauen, wie es Sprachserver und Builds tun: Ein Agent kann beim Start
   die eigenen Einstellungen des Ordners laden (Claude Code führt die Hooks in seiner
@@ -299,9 +318,16 @@ Der Adapter von Claude Code wurde umbenannt: Sein alter Befehl, `claude-code-acp
   an, das seine Einstellungsseite öffnet.
 - Ein Zug, der fehlschlägt, endet mit dem Fehler und **Erneut versuchen**, das denselben
   Prompt und dieselben Anhänge erneut sendet.
-- Zeigen Sie auf eine Antwort (oder springen Sie mit Tab zu ihr), um ihre Schaltfläche **Kopieren** zu zeigen, oder klicken Sie mit rechts auf eine Antwort oder einen
-  Prompt und wählen Sie **Kopieren**. Eine Antwort wird als Markdown kopiert. **Agent: Letzte
-  Antwort kopieren** (`agent.copyLastAnswer`) kopiert die neueste Antwort per Tastatur.
+- Zeigen Sie auf einen Prompt oder eine Antwort (oder springen Sie mit Tab dorthin), um die
+  Zeile darunter zu zeigen: wann er oder sie gesendet wurde (zeigen Sie auf die Uhrzeit für das
+  volle Datum), **Kopieren** und bei einem Prompt **Im Eingabefeld bearbeiten** (setzt seinen
+  Text in das Eingabefeld, hinter das, was Sie geschrieben haben, um ihn zu ändern und erneut zu
+  senden) oder bei einer Antwort **In neuem Tab öffnen** (ihr Markdown in einem neuen,
+  ungespeicherten Tab). Eine heute gesendete Nachricht zeigt nur die Uhrzeit; eine ältere zeigt
+  auch das Datum, und ein Chat, den sein Agent erneut abgespielt hat, zeigt keine Zeiten. Sie
+  können auch mit rechts auf eine Antwort oder einen Prompt klicken und **Kopieren** wählen. Eine
+  Antwort wird als Markdown kopiert. **Agent: Letzte Antwort kopieren**
+  (`agent.copyLastAnswer`) kopiert die neueste Antwort per Tastatur.
 - Der Verlauf des Chats ist begrenzt: Ein Eintrag fasst bis zu 200.000 Zeichen (ein längeres
   Werkzeugergebnis behält seinen Anfang und sagt, wie viel abgeschnitten wurde), und der ganze
   Verlauf bis zu 1.000.000 Zeichen oder 2.000 Einträge, wobei die ältesten
@@ -331,7 +357,13 @@ in einem Terminal tut.
 - Bilder, die Sie an eine Nachricht anhängen (PNG, JPEG, GIF oder WebP), werden als Bilder an Claude
   Code gesendet; eine andere Art von Bild wird über ihren Pfad genannt.
 - Claude Code führt seine eigenen Werkzeuge aus (Dateien lesen und bearbeiten, Befehle ausführen,
-  suchen) und die Werkzeuge von Editora als MCP-Server, wie oben. Die Liste **Modus**
+  suchen) und die Werkzeuge von Editora als MCP-Server, wie oben. Solange es die Werkzeuge von
+  Editora hat, bitten einige Zeilen, die seinem System-Prompt hinzugefügt werden, es, diese dort
+  zu bevorzugen, wo sie mehr leisten als seine eigenen: Diagnosen nach einer Änderung,
+  Definitionen und Verweise statt einer Textsuche, der letzte Testlauf, der Lokale Verlauf. Es
+  kann trotzdem seine eigenen verwenden. **Einstellungen → KI-Agent → Den Agenten bitten, die
+  Werkzeuge von Editora zu bevorzugen** schaltet das aus; andere Agenten werden nicht
+  gefragt. Die Liste **Modus**
   ist die von Claude Code: **Fragen** fragt vor jeder Änderung und jedem Befehl, **Bearbeiten**
   ändert Dateien ohne Rückfrage, fragt aber vor Befehlen, **Plan** schaut nur;
   das Freigeben eines Plans wechselt zu Fragen. **Auto** ist der Auto-Modus von Claude Code
@@ -340,8 +372,9 @@ in einem Terminal tut.
   Code in einem anderen Modus oder fällt auf einen zurück, und die Liste Modus zeigt den, in dem
   es läuft. Die Liste **Modell** ist die, die Claude Code Ihrem Abo anbietet.
 - Jede Berechtigung, um die Claude Code bittet, ist die übliche Berechtigungskarte, mit dem
-  Diff einer Änderung. **Für diesen Chat erlauben** behält die Regel nur für diesen Chat; sie
-  wird nie in Ihre Claude-Code-Einstellungen geschrieben. Die Schaltfläche nennt die Regeln,
+  Diff einer Änderung und ihrem Menü für die Geltung; nichts wird in Ihre Claude-Code-Einstellungen
+  geschrieben. Wo die Karte kein solches Menü hat, behält **Für diesen Chat erlauben** die
+  eigene Regel von Claude Code nur für diesen Chat, und die Schaltfläche nennt die Regeln,
   die sie behält (zum Beispiel **Für diesen Chat erlauben: Bash(git log:\*)**); nur Regeln,
   die ein Werkzeug erlauben, werden behalten, nie ein hinzugefügter Ordner oder ein Moduswechsel.
 - Claude Code schreibt Dateien selbst statt über die Puffer von Editora. Bevor
@@ -412,13 +445,15 @@ Anbieters an einen anderen sendet:
   oder seinen eigenen. **run_shell** führt eine Befehlszeile (einen Build, ein Skript, `git`) im
   Projektordner aus und bekommt Exit-Code und Ausgabe zurück; lange Ausgabe behält Anfang
   und Ende. Beide fragen zuerst, in jedem Modus, und der Modus Plan bietet sie nicht
-  an. **Für diesen Chat erlauben** gilt bei einem Befehl nur für dasselbe Programm und
-  denselben Unterbefehl (`git status` zu erlauben, erlaubt nicht `git push`). Ein Befehl,
-  dessen zweites Wort kein einfacher Unterbefehl ist (ein Flag, wie in
-  `git --no-pager log`, oder ein Pfad), einer, der eine Shell, einen Interpreter oder
-  einen anderen Befehl ausführt (`bash`, `sh`, `python`, `node`, `ruby`, `perl`, `env`,
-  `xargs`, `sudo` und Ähnliche), und einer, der verkettet, über eine Pipe leitet oder umleitet, werden
-  nur für genau diesen Text erlaubt.
+  an. **Für diese Sitzung erlauben** oder **In diesem Projekt immer erlauben** gilt bei einem
+  Befehl nur für dasselbe Programm und denselben Unterbefehl (`git status` zu erlauben, erlaubt
+  nicht `git push`). Ein Befehl, dessen zweites Wort kein einfacher Unterbefehl ist (ein Flag,
+  wie in `git --no-pager log`, oder ein Pfad), einer, der eine Shell, einen Interpreter, einen
+  anderen Befehl oder einen anderen Rechner ausführt bzw. anspricht (`bash`, `sh`,
+  `python`, `node`, `env`, `xargs`, `sudo`, `ssh` und Ähnliche), einer, dessen
+  Unterbefehl ausführt, was ihm folgt (`npm exec`, `uv run`, `docker run`), oder einrichtet,
+  was später läuft (`git config`), und einer, der verkettet, über eine Pipe leitet oder umleitet,
+  werden nur für genau diesen Text erlaubt, und nur für die Sitzung.
   Bevor einer davon läuft, werden die Dateien, die der Agent bearbeitet hat, gespeichert, sodass der Lauf seine
   Änderungen sieht. **Stopp** beendet einen laufenden Befehl (und was er gestartet hat) oder Testlauf.
   In einem SSH-, WSL- oder Container-Projekt läuft run_shell auf diesem Host,
@@ -527,7 +562,9 @@ fortsetzen**).
 Die Spalte erscheint von selbst, wenn das Panel breit ist, wie im
 [Agent-Layout](#agent-layout); die Uhr-Schaltfläche in der Kopfzeile des Panels (oder
 **Agent: Chatliste ein-/ausblenden**) zeigt oder verbirgt sie, und diese Wahl bleibt dann bestehen.
-Die neuesten 40 Chats werden behalten.
+Die neuesten 40 Chats werden behalten. Die Sitzungs-Seitenleiste des [ADE](/docs/ade)-Fensters
+ist dieselbe Liste: Ein Chat, der in einem der beiden hinzugefügt, umbenannt oder gelöscht wird,
+erscheint so in beiden.
 
 **Agent: Nächster Chat** und **Agent: Vorheriger Chat** (`Ctrl+Shift+]` und
 `Ctrl+Shift+[`, `Cmd` auf einem Mac; `Ctrl+Alt+Shift+]` und `[` in der Tastenbelegung Sublime
@@ -547,7 +584,7 @@ sendet die Aufgabe dort als ersten Prompt. Starten Sie so viele, wie Sie möchte
 für sich, während Sie weiterarbeiten, und keiner berührt die Dateien der anderen oder
 Ihre. Ein Projekt, dem Sie vertrauen, nimmt seine Worktrees in dieses Vertrauen mit.
 
-**Agent: Chat in Worktree verschieben…** tut dasselbe für einen bereits laufenden Chat,
+**Agent: An Worktree übergeben…** tut dasselbe für einen bereits laufenden Chat,
 wenn er sich als größer herausstellt als gedacht. Es legt den Worktree ausgehend von dem
 Branch an, auf dem Sie sind, benannt nach dem Titel des Chats, verschiebt Ihre nicht festgeschriebenen Änderungen
 dorthin (auch neue Dateien; sie verlassen diesen Ordner), und derselbe Chat geht im
@@ -601,8 +638,9 @@ Statusleiste schließt, was neben dem Chat ist, und gibt ihm wieder das Fenster.
 Führen Sie **Ansicht: Agent-Layout** erneut aus, um das Layout zu verlassen. Jedes Fenster merkt es sich
 mit seinem Projekt; Zen-Modus und Expertenmodus beenden es, und es beendet sie.
 
-`Ctrl+Shift+U` beginnt einen neuen Chat, und `Ctrl+Shift+.` zeigt oder verbirgt die Chatliste
-(`Cmd` auf einem Mac). Aus einem Terminal öffnet `editora --agent .` ein Projekt
+`Ctrl+Shift+N` oder `Ctrl+Shift+U` (`Ctrl+Alt+J` in der Tastenbelegung IntelliJ IDEA)
+beginnt einen neuen Chat, und `Ctrl+Shift+.` zeigt oder verbirgt die Chatliste
+(`⇧⌘U` und `⇧⌘.` auf einem Mac). Aus einem Terminal öffnet `editora --agent .` ein Projekt
 auf diese Weise, und `--prompt "…"` und `--resume` senden einen ersten Prompt oder öffnen den
 letzten Chat des Projekts wieder (siehe [Kommandozeile](/docs/cli#flags)).
 
@@ -876,6 +914,9 @@ wird nie gesendet: Die KI-Aktionen lehnen ihn ab, und der Editor-Kontext des Age
 Auswahl weg.
 
 ## Verwandte Themen
+
+Für ein Fenster, das um Agent-Sitzungen statt um Dateien herum gebaut ist, mit einem Worktree,
+einem Diff und einem Terminal pro Chat, siehe die [ADE](/docs/ade).
 
 Wenn ein externer Agent Editora steuern soll (statt dass Editora ein
 Modell aufruft), siehe den [MCP-Server](/docs/mcp).

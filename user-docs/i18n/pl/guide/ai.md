@@ -1,11 +1,13 @@
 ---
 title: Wsparcie AI
 description: "Jednorazowe akcje AI i wbudowany agent kodowania, korzystające z API Anthropic, lokalnego modelu zgodnego z OpenAI, dostawcy Agenta Editora, Codex lub Claude Code CLI. Domyślnie wyłączone."
-source: 24e52eebf595
+source: 6fe1316984e2
 ---
 
 Editora ma opcjonalne AI, **domyślnie wyłączone**, które konfigurujesz sam. Składa
 się z dwóch części: szybkich jednorazowych akcji i pełnego wbudowanego agenta.
+Aby prowadzić kilka czatów z agentami obok siebie, każdy we własnym worktree, jest
+też [ADE](/docs/ade), okno zbudowane wokół sesji agentów (alfa).
 
 ## Włączanie
 
@@ -172,7 +174,7 @@ Adapter Claude Code zmienił nazwę: stare polecenie, `claude-code-acp`, nie dos
   testów i stan debugowania. Agent uruchamia w tym celu `editora mcp` Editory
   i pyta cię przed każdą akcją, tak jak przy swoich innych narzędziach. **Ustawienia → Agent
   AI → Daj agentowi narzędzia Editory** to wyłącza; zmiana obowiązuje od
-  następnej sesji.
+  następnej sesji. Czaty w [ADE](/docs/ade) też je dostają, bez otwartego okna IDE.
 - Jego odczyty plików widzą **niezapisany** tekst twoich otwartych buforów.
 - Jego zmiany w otwartych plikach są stosowane jako **zmiany w buforze, które można cofnąć**, a ty je
   przeglądasz i zapisujesz.
@@ -185,14 +187,30 @@ Adapter Claude Code zmienił nazwę: stare polecenie, `claude-code-acp`, nie dos
   lub bufor zmienił się od czasu, gdy agent ostatnio go odczytał, łącznie z tekstem wpisanym przez ciebie
   w międzyczasie; agent dostaje polecenie ponownego odczytania pliku.
 - O akcję, która wymaga zgody, agent pyta w transkrypcji, bursztynową
-  kartą: co agent chce zrobić, a przy zmianie pliku wiersze, które by
-  zmienił. Odpowiedz jej przyciskami albo z dowolnego miejsca poleceniem **Agent: Zezwól**
-  (`agent.permission.allow`), **Agent: Zawsze zezwalaj**
-  (`agent.permission.allowAlways`) lub **Agent: Odrzuć**
-  (`agent.permission.reject`). Karta nigdy nie przejmuje fokusu klawiatury, więc
-  to, co piszesz w edytorze, zostaje tam, a przez chwilę po jej
-  pojawieniu się kliknięcia i polecenia na nią nie odpowiadają. Prośba wciąż otwarta, gdy
-  tura się kończy, zamyka się bez odpowiedzi. Pasek stanu mówi, gdy jakaś czeka.
+  kartą: co agent chce zrobić, a przy zmianie pliku jej pierwsze wiersze
+  (**Pokaż całą zmianę** pokazuje resztę). Wybierz, jak długo obowiązuje odpowiedź:
+  **Zezwól raz**, **Zezwól w tej sesji** (do końca sesji agenta;
+  inne czaty nadal pytają) albo **Zawsze zezwalaj w tym projekcie**. Wiersz na
+  karcie mówi, co obejmuje zapamiętana odpowiedź: przy poleceniu program i jego
+  podpolecenie (*polecenia zaczynające się od „git status”*, nigdy `git push`); przy
+  zmianie zmiany plików w tym projekcie. Polecenie, które uruchamia powłokę lub
+  interpreter albo łączy, potokuje, przekierowuje lub podstawia, jest zapamiętywane
+  dla dokładnie tego tekstu i tylko na czas sesji. O zmianę poza projektem lub
+  we własnych ustawieniach Editory agent pyta za każdym razem. Przycisk Odrzuć albo **Esc**
+  odmawia tylko tym razem; odmowa nigdy nie jest zapamiętywana, chyba że wybierzesz
+  własną odpowiedź agenta „nigdy”.
+- Tab przechodzi do odpowiedzi na karcie; **↑** i **↓** przechodzą między nimi, **Enter**
+  odpowiada, a **Esc** odmawia. Z dowolnego miejsca odpowiadają na nią polecenia **Agent: Zezwól**
+  (`agent.permission.allow`), **Agent: Zezwól w tej sesji**
+  (`agent.permission.allowAlways`) i **Agent: Odrzuć**
+  (`agent.permission.reject`); „Zawsze” wybiera się wyłącznie na
+  karcie. Karta nigdy nie przejmuje fokusu klawiatury, więc to, co piszesz w
+  edytorze, zostaje tam, a przez chwilę po jej pojawieniu się kliknięcia, klawisze i
+  polecenia na nią nie odpowiadają. Prośba wciąż otwarta, gdy tura się kończy, zamyka się
+  bez odpowiedzi. Pasek stanu mówi, gdy jakaś czeka.
+- **Ustawienia → Agent AI → Prośby zawsze dozwolone** pokazuje każdą odpowiedź „Zawsze zezwalaj
+  w tym projekcie” wraz z jej projektem; **Usuń** (albo menu kontekstowe wiersza) cofa
+  ją, a agent znów pyta.
 - W folderze projektu, któremu nie zaufałeś, pierwszy prompt prosi najpierw o
   zaufanie folderowi, tak jak robią to serwery języka i budowanie: agent może wczytać
   własne ustawienia folderu przy starcie (Claude Code uruchamia hooki z jego
@@ -299,9 +317,15 @@ Adapter Claude Code zmienił nazwę: stare polecenie, `claude-code-acp`, nie dos
   który otwiera jego stronę Ustawień.
 - Tura, która się nie powiedzie, kończy się błędem i przyciskiem **Spróbuj ponownie**, który wysyła ten sam
   prompt i załączniki ponownie.
-- Wskaż odpowiedź (lub przejdź do niej klawiszem Tab), aby pokazać jej przycisk **Kopiuj**, albo kliknij prawym przyciskiem odpowiedź lub
-  prompt i wybierz **Kopiuj**. Odpowiedź jest kopiowana jako Markdown. **Agent: Kopiuj ostatnią
-  odpowiedź** (`agent.copyLastAnswer`) kopiuje najnowszą odpowiedź z klawiatury.
+- Wskaż prompt lub odpowiedź (lub przejdź do nich klawiszem Tab), aby pokazać wiersz pod spodem: kiedy
+  wiadomość wysłano (wskaż godzinę, aby zobaczyć pełną datę), **Kopiuj** oraz **Edytuj w polu
+  polecenia** przy prompcie (wstawia jego tekst do pola promptu, za tym, co już
+  napisałeś, aby go zmienić i wysłać ponownie) albo **Otwórz w nowej karcie** przy odpowiedzi (jej
+  Markdown w nowej, niezapisanej karcie). Wiadomość wysłana dzisiaj pokazuje tylko godzinę;
+  starsza pokazuje też datę, a czat odtworzony ponownie przez agenta nie pokazuje
+  godzin. Możesz też kliknąć prawym przyciskiem odpowiedź lub prompt i wybrać **Kopiuj**.
+  Odpowiedź jest kopiowana jako Markdown. **Agent: Kopiuj ostatnią odpowiedź**
+  (`agent.copyLastAnswer`) kopiuje najnowszą odpowiedź z klawiatury.
 - Transkrypcja jest ograniczona: jeden wpis mieści do 200 000 znaków (dłuższy
   wynik narzędzia zachowuje początek i mówi, ile ucięto), a cała
   transkrypcja do 1 000 000 znaków lub 2000 wpisów, przy czym najstarsze znikają
@@ -331,7 +355,13 @@ w terminalu.
 - Obrazy dołączone do wiadomości (PNG, JPEG, GIF lub WebP) są wysyłane do Claude
   Code jako obrazy; obraz innego rodzaju jest podawany przez ścieżkę.
 - Claude Code uruchamia własne narzędzia (odczyt i edycję plików, uruchamianie poleceń,
-  wyszukiwanie) oraz narzędzia Editory jako serwer MCP, jak wyżej. Lista **Tryb**
+  wyszukiwanie) oraz narzędzia Editory jako serwer MCP, jak wyżej. Gdy ma
+  narzędzia Editory, kilka wierszy dodanych do jego promptu systemowego prosi go, by wolał
+  je tam, gdzie radzą sobie lepiej niż jego własne: diagnostyka po zmianie,
+  definicje i odwołania zamiast przeszukiwania tekstu, ostatnie uruchomienie testów,
+  historia lokalna. Nadal może używać własnych. **Ustawienia → Agent AI → Poproś
+  agenta, by wolał narzędzia Editory** to wyłącza; inni agenci nie dostają tej
+  prośby. Lista **Tryb**
   należy do Claude Code: **Pytaj** pyta przed każdą zmianą i poleceniem, **Edycja**
   zmienia pliki bez pytania, ale pyta przed poleceniami, **Plan** tylko przegląda;
   zatwierdzenie planu przełącza na Pytaj. **Auto** to tryb Auto z Claude Code
@@ -340,9 +370,10 @@ w terminalu.
   Code pozostaje w innym trybie lub do niego wraca, a lista Tryb pokazuje ten, w którym
   działa. Lista **Model** to ta, którą Claude Code oferuje dla twojego planu.
 - Każda prośba Claude Code o zgodę to zwykła karta zgody, z
-  diffem zmiany. **Zezwól w tym czacie** zachowuje regułę tylko dla tego czatu;
-  nigdy nie jest zapisywana w ustawieniach Claude Code. Przycisk podaje reguły,
-  które zachowuje (na przykład **Zezwól w tym czacie: Bash(git log:\*)**); zachowywane są tylko reguły,
+  diffem zmiany i menu zakresu; nic nie jest zapisywane w ustawieniach Claude Code.
+  Tam, gdzie karta nie ma menu zakresu, **Zezwól w tym czacie** zachowuje własną
+  regułę Claude Code tylko dla tego czatu, a przycisk podaje reguły, które
+  zachowuje (na przykład **Zezwól w tym czacie: Bash(git log:\*)**); zachowywane są tylko reguły,
   które zezwalają na narzędzie, nigdy dodany folder ani zmiana trybu.
 - Claude Code zapisuje pliki samodzielnie, a nie przez bufory Editory. Zanim
   zmieni plik, w dowolnym trybie, Editora zachowuje kopię w
@@ -412,13 +443,15 @@ dostawcy do innego:
   lub jego własne. **run_shell** uruchamia wiersz poleceń (budowanie, skrypt, `git`) w
   folderze projektu i dostaje jego kod wyjścia i wyjście; długie wyjście zachowuje
   początek i koniec. Oba najpierw pytają, w każdym trybie, a tryb Plan ich nie
-  oferuje. **Zezwól w tym czacie** przy poleceniu obejmuje tylko ten sam program i
-  podpolecenie (zezwolenie na `git status` nie zezwala na `git push`). Polecenie,
-  którego drugie słowo nie jest zwykłym podpoleceniem (flaga, jak w
-  `git --no-pager log`, albo ścieżka), polecenie uruchamiające powłokę, interpreter lub
-  inne polecenie (`bash`, `sh`, `python`, `node`, `ruby`, `perl`, `env`,
-  `xargs`, `sudo` i podobne) oraz polecenie, które łączy, potokuje lub przekierowuje, są
-  dozwolone tylko dla dokładnie tego tekstu.
+  oferuje. **Zezwól w tej sesji** lub **Zawsze zezwalaj w tym projekcie** przy
+  poleceniu obejmuje tylko ten sam program i podpolecenie (zezwolenie na `git status`
+  nie zezwala na `git push`). Polecenie, którego drugie słowo nie jest zwykłym
+  podpoleceniem (flaga, jak w `git --no-pager log`, albo ścieżka), polecenie uruchamiające
+  powłokę, interpreter, inne polecenie lub inną maszynę (`bash`, `sh`,
+  `python`, `node`, `env`, `xargs`, `sudo`, `ssh` i podobne), polecenie, którego
+  podpolecenie uruchamia to, co po nim następuje (`npm exec`, `uv run`, `docker run`), lub
+  ustawia to, co uruchomi się później (`git config`), oraz polecenie, które łączy, potokuje
+  lub przekierowuje, są dozwolone tylko dla dokładnie tego tekstu i tylko na czas sesji.
   Zanim którekolwiek się uruchomi, pliki edytowane przez agenta są zapisywane, więc uruchomienie widzi jego
   zmiany. **Zatrzymaj** kończy trwające polecenie (i to, co ono uruchomiło) lub uruchomienie testów.
   W projekcie SSH, WSL lub kontenera run_shell działa na tym hoście,
@@ -527,7 +560,9 @@ sesję**).
 Kolumna pokazuje się sama, gdy panel jest szeroki, jak w
 [układzie agenta](#agent-layout); przycisk z zegarem w nagłówku panelu (albo
 **Agent: Pokaż lub ukryj listę czatów**) pokazuje ją lub ukrywa, a ten wybór jest potem zapamiętywany.
-Zachowywanych jest 40 najnowszych czatów.
+Zachowywanych jest 40 najnowszych czatów. Pasek boczny sesji w oknie [ADE](/docs/ade)
+to ta sama lista: czat dodany, przemianowany lub usunięty w jednym z nich pojawia się w
+obu.
 
 **Agent: Następny czat** i **Agent: Poprzedni czat** (`Ctrl+Shift+]` i
 `Ctrl+Shift+[`, `Cmd` na Macu; `Ctrl+Alt+Shift+]` i `[` w mapie klawiszy Sublime
@@ -547,7 +582,7 @@ wysyła tam zadanie jako pierwszy prompt. Uruchom ich tyle, ile chcesz; każdy d
 samodzielnie, a ty pracujesz dalej, i żaden nie dotyka plików pozostałych ani
 twoich. Projekt, któremu ufasz, ma razem z nim zaufane swoje worktree.
 
-**Agent: Przenieś czat do worktree…** robi to samo dla czatu, który już trwa,
+**Agent: Przekaż do worktree…** robi to samo dla czatu, który już trwa,
 gdy okaże się większy, niż myślałeś. Tworzy worktree z
 gałęzi, na której jesteś, nazwany według tytułu czatu, przenosi tam twoje niezatwierdzone zmiany
 (także nowe pliki; opuszczają ten folder), a ten sam czat jest kontynuowany w
@@ -601,8 +636,9 @@ stanu zamyka to, co jest obok czatu, i znów oddaje mu okno.
 Uruchom ponownie **Widok: Układ agenta**, aby opuścić układ. Każde okno zapamiętuje go
 razem ze swoim projektem; tryb Zen i tryb eksperta go kończą, a on kończy je.
 
-`Ctrl+Shift+U` rozpoczyna nowy czat, a `Ctrl+Shift+.` pokazuje lub ukrywa listę
-Czaty (`Cmd` na Macu). Z terminala `editora --agent .` otwiera projekt
+`Ctrl+Shift+N` lub `Ctrl+Shift+U` (`Ctrl+Alt+J` w mapie klawiszy IntelliJ IDEA)
+rozpoczyna nowy czat, a `Ctrl+Shift+.` pokazuje lub ukrywa listę
+Czaty (`⇧⌘U` i `⇧⌘.` na Macu). Z terminala `editora --agent .` otwiera projekt
 w ten sposób, a `--prompt "…"` i `--resume` wysyłają pierwszy prompt lub ponownie otwierają
 ostatni czat projektu (zobacz [Wiersz poleceń](/docs/cli#flags)).
 
@@ -876,6 +912,9 @@ nigdy nie jest wysyłany: akcje AI go odrzucają, a kontekst edytora agenta pomi
 zaznaczenie.
 
 ## Powiązane
+
+Okno zbudowane wokół sesji agentów zamiast plików, z worktree,
+diffem i terminalem dla każdego czatu, opisuje strona [ADE](/docs/ade).
 
 Aby pozwolić zewnętrznemu agentowi sterować Editorą (zamiast tego, by Editora wywoływała
 model), zobacz [Serwer MCP](/docs/mcp).

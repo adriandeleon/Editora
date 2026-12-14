@@ -1,11 +1,13 @@
 ---
 title: Assistance IA
 description: "Des actions IA ponctuelles et un agent de code intégré, avec l’API Anthropic, un modèle local compatible OpenAI, le fournisseur de l’Agent Editora, Codex ou le Claude Code CLI. Désactivé par défaut."
-source: 24e52eebf595
+source: 6fe1316984e2
 ---
 
 Editora propose une IA facultative, **désactivée par défaut** et que vous configurez à votre guise. Elle
 se compose de deux parties : des actions ponctuelles rapides, et un agent intégré complet.
+Pour faire tourner plusieurs discussions d’agent côte à côte, chacune dans son propre worktree, il y
+a aussi l’[ADE](/docs/ade), une fenêtre construite autour des sessions d’agent (alpha).
 
 ## L’activer
 
@@ -172,7 +174,7 @@ L’adaptateur de Claude Code a été renommé : son ancienne commande, `claude-
   de tests et l’état du débogage. L’agent démarre pour cela `editora mcp` d’Editora,
   et vous demande avant chaque action comme pour ses autres outils. **Paramètres → Agent
   IA → Donner à l’agent les outils d’Editora** désactive cela ; le changement s’applique à la
-  session suivante.
+  session suivante. Les discussions de l’[ADE](/docs/ade) les reçoivent aussi, sans fenêtre d’IDE ouverte.
 - Ses lectures de fichiers voient le texte **non enregistré** de vos tampons ouverts.
 - Ses modifications des fichiers ouverts s’appliquent comme des **modifications de tampon annulables** que vous relisez et
   enregistrez.
@@ -185,14 +187,30 @@ L’adaptateur de Claude Code a été renommé : son ancienne commande, `claude-
   ou le tampon a changé depuis la dernière lecture de l’agent, y compris le texte que vous avez tapé
   entre-temps ; l’agent est invité à relire le fichier.
 - Une action qui demande une autorisation fait l’objet d’une question dans la transcription, sous forme de carte
-  orange : ce que l’agent veut faire et, pour une modification de fichier, les lignes qu’il
-  changerait. Répondez avec ses boutons, ou de n’importe où avec **Agent : Autoriser**
-  (`agent.permission.allow`), **Agent : Toujours autoriser**
-  (`agent.permission.allowAlways`) ou **Agent : Refuser**
-  (`agent.permission.reject`). La carte ne prend jamais le focus clavier :
-  ce que vous tapez dans l’éditeur y reste, et pendant un instant après son
-  apparition, les clics et les commandes n’y répondent pas. Une demande encore ouverte à la
-  fin du tour se ferme sans réponse. La barre d’état indique quand une demande attend.
+  orange : ce que l’agent veut faire et, pour une modification de fichier, ses premières lignes
+  (**Afficher toute la modification** montre le reste). Choisissez la durée de la réponse :
+  **Autoriser une fois**, **Autoriser pour cette session** (jusqu’à la fin de la session de l’agent ;
+  les autres discussions demandent toujours) ou **Toujours autoriser dans ce projet**. Une ligne sur la
+  carte indique ce que couvre une réponse retenue : pour une commande, le programme et sa
+  sous-commande (*commandes commençant par « git status »*, jamais `git push`) ; pour une
+  modification, les modifications des fichiers de ce projet. Une commande qui exécute un shell ou un
+  interpréteur, ou qui enchaîne, utilise un tube, redirige ou substitue, est retenue
+  pour ce texte exact et seulement pour la session. Une modification hors du projet ou
+  dans les propres paramètres d’Editora fait l’objet d’une question à chaque fois. Refuser, ou **Esc**,
+  refuse cette fois ; un refus n’est jamais retenu, sauf si vous choisissez la propre réponse
+  « jamais » de l’agent.
+- Tab atteint les réponses de la carte ; **↑** et **↓** passent de l’une à l’autre, **Enter**
+  répond et **Esc** refuse. De n’importe où, **Agent : Autoriser**
+  (`agent.permission.allow`), **Agent : Autoriser pour cette session**
+  (`agent.permission.allowAlways`) et **Agent : Refuser**
+  (`agent.permission.reject`) y répondent ; « Toujours » ne se choisit que sur la
+  carte. La carte ne prend jamais le focus clavier : ce que vous tapez dans
+  l’éditeur y reste, et pendant un instant après son apparition, les clics, les touches et
+  les commandes n’y répondent pas. Une demande encore ouverte à la fin du tour se ferme
+  sans réponse. La barre d’état indique quand une demande attend.
+- **Paramètres → Agent IA → Demandes toujours autorisées** liste chaque réponse « Toujours autoriser
+  dans ce projet » avec son projet ; **Retirer** (ou le menu contextuel de la ligne) en annule une,
+  et l’agent demande à nouveau.
 - Dans un dossier de projet que vous n’avez pas approuvé, le premier prompt vous demande
   d’approuver d’abord le dossier, comme le font les serveurs de langage et les builds : un agent peut charger
   les propres paramètres du dossier à son démarrage (Claude Code exécute les hooks de son
@@ -299,9 +317,15 @@ L’adaptateur de Claude Code a été renommé : son ancienne commande, `claude-
   qui ouvre sa page des paramètres.
 - Un tour qui échoue se termine par l’erreur et **Réessayer**, qui renvoie le même
   prompt et les mêmes pièces jointes.
-- Pointez une réponse (ou atteignez-la avec Tab) pour afficher son bouton **Copier**, ou faites un clic droit sur une réponse ou un
-  prompt et choisissez **Copier**. Une réponse est copiée en Markdown. **Agent : Copier la dernière
-  réponse** (`agent.copyLastAnswer`) copie la dernière réponse depuis le clavier.
+- Pointez un prompt ou une réponse (ou atteignez-le avec Tab) pour afficher la ligne en dessous : quand il
+  a été envoyé (pointez l’heure pour la date complète), **Copier**, et **Modifier dans la
+  zone de saisie** sur un prompt (place son texte dans le prompt, après ce que vous avez
+  écrit, pour le modifier et le renvoyer) ou **Ouvrir dans un nouvel onglet** sur une réponse (son
+  Markdown dans un nouvel onglet non enregistré). Un message envoyé aujourd’hui n’affiche que l’heure ; un
+  plus ancien affiche aussi la date, et une discussion que son agent a rejouée n’affiche aucune
+  heure. Vous pouvez aussi faire un clic droit sur une réponse ou un prompt et choisir **Copier**. Une
+  réponse est copiée en Markdown. **Agent : Copier la dernière réponse**
+  (`agent.copyLastAnswer`) copie la dernière réponse depuis le clavier.
 - La transcription est bornée : une entrée contient jusqu’à 200 000 caractères (un résultat
   d’outil plus long garde son début et indique combien a été coupé), et la transcription entière
   jusqu’à 1 000 000 de caractères ou 2 000 entrées, les plus anciennes partant
@@ -331,7 +355,13 @@ dans un terminal.
 - Les images que vous joignez à un message (PNG, JPEG, GIF ou WebP) sont envoyées à Claude
   Code comme images ; un autre type d’image est désigné par son chemin.
 - Claude Code exécute ses propres outils (lire et modifier des fichiers, exécuter des commandes,
-  chercher) et les outils d’Editora en tant que serveur MCP, comme ci-dessus. La liste **Mode**
+  chercher) et les outils d’Editora en tant que serveur MCP, comme ci-dessus. Tant qu’il a
+  les outils d’Editora, quelques lignes ajoutées à son prompt système lui demandent de les préférer
+  là où ils font mieux que les siens : les diagnostics après une modification, les
+  définitions et références plutôt qu’une recherche dans le texte, la dernière exécution de
+  tests, l’historique local. Il peut encore utiliser les siens. **Paramètres → Agent IA → Demander
+  à l’agent de préférer les outils d’Editora** désactive cela ; les autres agents ne reçoivent pas
+  cette demande. La liste **Mode**
   est celle de Claude Code : **Demander** demande avant chaque modification et commande, **Modifier**
   modifie les fichiers sans demander mais demande avant les commandes, **Plan** ne fait que regarder ;
   approuver un plan passe en Demander. **Auto** est le mode Auto de Claude Code
@@ -340,8 +370,9 @@ dans un terminal.
   Code reste dans un autre mode ou y revient, et la liste Mode affiche celui
   dans lequel il s’exécute. La liste **Modèle** est celle que Claude Code propose à votre abonnement.
 - Chaque autorisation que demande Claude Code est la carte d’autorisation habituelle, avec le
-  diff d’une modification. **Autoriser pour ce chat** garde la règle pour cette discussion seulement ; elle
-  n’est jamais écrite dans vos paramètres de Claude Code. Le bouton nomme les règles
+  diff d’une modification et son menu de portée ; rien n’est écrit dans vos paramètres de Claude
+  Code. Là où la carte n’a pas de menu de portée, **Autoriser pour ce chat** garde la
+  propre règle de Claude Code pour cette discussion seulement, et le bouton nomme les règles
   qu’il garde (par exemple **Autoriser pour ce chat : Bash(git log:\*)**) ; seules les règles
   qui autorisent un outil sont gardées, jamais un dossier ajouté ni un changement de mode.
 - Claude Code écrit les fichiers lui-même plutôt que par les tampons d’Editora. Avant
@@ -412,13 +443,15 @@ fournisseur à un autre :
   ou la sienne. **run_shell** exécute une ligne de commande (un build, un script, `git`) dans
   le dossier du projet et récupère son code de sortie et sa sortie ; une longue sortie garde son
   début et sa fin. Les deux demandent d’abord, dans tous les modes, et le mode Plan ne les propose
-  pas. **Autoriser pour ce chat** sur une commande ne couvre que le même programme et la même
-  sous-commande (autoriser `git status` n’autorise pas `git push`). Une commande
-  dont le deuxième mot n’est pas une simple sous-commande (une option, comme dans
-  `git --no-pager log`, ou un chemin), une commande qui exécute un shell, un interpréteur ou
-  une autre commande (`bash`, `sh`, `python`, `node`, `ruby`, `perl`, `env`,
-  `xargs`, `sudo` et autres), et une commande qui enchaîne, redirige ou utilise un tube ne sont
-  autorisées que pour ce texte exact.
+  pas. **Autoriser pour cette session** ou **Toujours autoriser dans ce projet** sur une
+  commande ne couvre que le même programme et la même sous-commande (autoriser `git status`
+  n’autorise pas `git push`). Une commande dont le deuxième mot n’est pas une simple
+  sous-commande (une option, comme dans `git --no-pager log`, ou un chemin), une commande qui exécute un
+  shell, un interpréteur, une autre commande ou une autre machine (`bash`, `sh`,
+  `python`, `node`, `env`, `xargs`, `sudo`, `ssh` et autres), une commande dont la
+  sous-commande exécute ce qui la suit (`npm exec`, `uv run`, `docker run`) ou prépare
+  ce qui s’exécutera plus tard (`git config`), et une commande qui enchaîne, redirige ou utilise
+  un tube ne sont autorisées que pour ce texte exact, et seulement pour la session.
   Avant l’exécution de l’un ou l’autre, les fichiers que l’agent a modifiés sont enregistrés, pour que l’exécution voie ses
   modifications. **Arrêter** termine une commande en cours (et ce qu’elle a lancé) ou une exécution de tests.
   Dans un projet SSH, WSL ou conteneur, run_shell s’exécute sur cet hôte,
@@ -527,7 +560,9 @@ la session**).
 La colonne s’affiche d’elle-même quand le panneau est large, comme dans la
 [disposition agent](#agent-layout) ; le bouton horloge dans l’en-tête du panneau (ou
 **Agent : Afficher ou masquer la liste des discussions**) l’affiche ou la masque, et ce choix est ensuite retenu.
-Les 40 discussions les plus récentes sont gardées.
+Les 40 discussions les plus récentes sont gardées. La barre latérale des sessions de la fenêtre
+[ADE](/docs/ade) est la même liste : une discussion ajoutée, renommée ou supprimée dans l’une
+apparaît dans les deux.
 
 **Agent : Discussion suivante** et **Agent : Discussion précédente** (`Ctrl+Shift+]` et
 `Ctrl+Shift+[`, `Cmd` sur Mac ; `Ctrl+Alt+Shift+]` et `[` dans le jeu de raccourcis Sublime
@@ -547,7 +582,7 @@ y envoie la tâche comme premier prompt. Démarrez-en autant que vous voulez ; c
 de son côté pendant que vous continuez à travailler, et aucune ne touche aux fichiers des autres ni
 aux vôtres. Un projet que vous approuvez fait approuver ses worktrees avec lui.
 
-**Agent : Déplacer le chat vers un worktree…** fait de même pour une discussion déjà en cours,
+**Agent : Transférer vers un worktree…** fait de même pour une discussion déjà en cours,
 quand elle s’avère plus grosse que prévu. Il crée le worktree à partir de la
 branche sur laquelle vous êtes, nommé d’après le titre de la discussion, y déplace vos modifications non validées
 (les nouveaux fichiers aussi ; ils quittent ce dossier), et la même discussion continue dans la
@@ -601,8 +636,9 @@ d’état ferme ce qui est à côté de la discussion et lui redonne la fenêtre
 Exécutez de nouveau **Affichage : Disposition agent** pour quitter la disposition. Chaque fenêtre la retient
 avec son projet ; les modes Zen et Expert y mettent fin, et elle met fin à ceux-ci.
 
-`Ctrl+Shift+U` démarre une nouvelle discussion et `Ctrl+Shift+.` affiche ou masque la liste
-Discussions (`Cmd` sur Mac). Depuis un terminal, `editora --agent .` ouvre un projet
+`Ctrl+Shift+N` ou `Ctrl+Shift+U` (`Ctrl+Alt+J` dans le jeu de raccourcis IntelliJ IDEA)
+démarre une nouvelle discussion et `Ctrl+Shift+.` affiche ou masque la liste
+Discussions (`⇧⌘U` et `⇧⌘.` sur Mac). Depuis un terminal, `editora --agent .` ouvre un projet
 de cette façon, et `--prompt "…"` et `--resume` envoient un premier prompt ou rouvrent la
 dernière discussion du projet (voir [Ligne de commande](/docs/cli#flags)).
 
@@ -876,6 +912,9 @@ n’est jamais envoyé : les actions IA le refusent, et le contexte d’éditeur
 sélection de côté.
 
 ## Voir aussi
+
+Pour une fenêtre construite autour des sessions d’agent plutôt que des fichiers, avec un worktree,
+un diff et un terminal par discussion, voir l’[ADE](/docs/ade).
 
 Pour laisser un agent externe piloter Editora (plutôt qu’Editora n’appelle un
 modèle), voir le [serveur MCP](/docs/mcp).
