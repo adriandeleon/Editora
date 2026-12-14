@@ -495,6 +495,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
     session at all, the ADE's empty state lists your recent IDE projects with their folder and branch, numbered 1–8,
     and **Other folder…**, to start a session in ([docs/ade-worktrees.md](docs/ade-worktrees.md#the-branch-prefix)).
     The new strings in the ten other languages are machine-made and wait for a native speaker's review.
+- **The ADE asks before outward actions, in every mode.** A command that pushes a branch other than the session's own,
+  opens, comments on or merges a pull request, creates a release or an issue (`gh`, `glab`), publishes a package
+  (`npm publish`, `mvn deploy`, `cargo publish`, …), deploys (`vercel`, `kubectl apply`, `terraform apply`, …) or sends
+  mail now docks as a request marked *↗ Outward action*, in Auto mode too and over any rule kept before. Pushing the
+  session's own branch still runs unasked. **Always allow … in this project** allows one class for the project.
+  Claude Code and the Editora Agent wait at the card; another agent that runs such a command without asking gets a line
+  in its turn that says so. The new strings in the ten other languages are machine-made and wait for a native
+  speaker's review.
 - **The agent panel colours code.** In the IDE's AI Agent panel, the lines a Write, Edit or patch card shows are
   coloured by the file's language, and so is a reply's fenced code block, also while it streams, in the editor
   theme's colours ([docs/ade-transcript.md](docs/ade-transcript.md#syntax-colours)).
