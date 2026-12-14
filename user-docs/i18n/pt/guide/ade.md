@@ -1,7 +1,7 @@
 ---
 title: ADE (sessões de agente)
 description: "Uma segunda janela do Editora construída em torno de sessões de agente: uma lista delas de todos os projetos, cada uma em um worktree do Git próprio, com o plano, o diff, o terminal, os arquivos, os testes e os problemas ao lado da transcrição."
-source: e638712547d3
+source: fc87fde5ab5e
 ---
 
 O **ADE** (ambiente de desenvolvimento agêntico) é um segundo tipo de janela do
@@ -522,13 +522,13 @@ outro.
   lateral segue a sessão do lado focado.
 - Uma sessão aparece em um só lado: escolher a sessão que o outro lado mostra move
   o foco para lá em vez disso.
-- Arraste a linha de um chat da barra lateral para um lado para mostrá-lo ali; o lado
+- Arraste a linha de uma sessão da barra lateral para um lado para mostrá-la ali; o lado
   sob o ponteiro fica contornado enquanto você arrasta. Com a divisão fechada, solte-a
-  na metade esquerda ou direita da coluna do meio: a divisão abre com o
-  chat nessa metade. `Esc` cancela um arrasto. Arrastar nunca reordena a lista nem
-  move um chat para outro projeto.
+  na metade esquerda ou direita da coluna do meio: a divisão abre com a
+  sessão nessa metade. `Esc` cancela um arrasto. Arrastar nunca reordena a lista nem
+  move uma sessão para outro projeto.
 - **Sessão: Abrir ao lado** (também no menu de uma linha) faz o mesmo pelo
-  teclado: mostra o chat selecionado no outro lado, abrindo a divisão
+  teclado: mostra a sessão selecionada no outro lado, abrindo a divisão
   quando ela está fechada.
 - `Alt+PgDn` e `Alt+PgUp` (`C-x o` e `C-x O` no Emacs) visitam os dois lados.
 - **Sessão: Alternar vista dividida** de novo fecha o lado que não está focado.
@@ -1560,7 +1560,7 @@ o seu próximo prompt como um bloco de texto de console, com a aba e a pasta de 
 veio. Sem nada selecionado, ele pega o último comando e a saída dele: com a
 integração do shell ligada, exatamente as linhas desse comando; sem ela, a tela.
 
-O agente do chat também pode ler este terminal, com a ferramenta `terminal_read` do Editora:
+O agente da sessão também pode ler este terminal, com a ferramenta `terminal_read` do Editora:
 os nomes das abas e as últimas linhas (100 por padrão, no máximo 400) da
 aba ativa ou de uma que ele nomeie. Ele só lê enquanto a pasta desta sessão tem o seu
 terminal aberto aqui, e os segredos (tokens, chaves, senhas) são ocultados no que ele
@@ -1617,9 +1617,9 @@ um programa só quando a linha de comando dele nomeia a pasta
 (`java -jar C:\work\app\target\app.jar`); um iniciado com um caminho relativo fica de fora.
 
 **Configurações de execução**, abaixo disso, lista as configurações de execução que o IDE salvou
-para o projeto do chat (elas pertencem a projetos, então uma pasta que não é um projeto do
-IDE não tem nenhuma, e a seção se oculta). **Iniciar** inicia uma na pasta do
-chat, no worktree dele quando tem um, sem janela do IDE: os argumentos,
+para o projeto da sessão (elas pertencem a projetos, então uma pasta que não é um projeto do
+IDE não tem nenhuma, e a seção se oculta). **Iniciar** inicia uma na pasta da
+sessão, no worktree dela quando tem um, sem janela do IDE: os argumentos,
 o ambiente e a pasta de trabalho são os da configuração. Ela então aparece em
 Em execução como *iniciada pelo ADE*; **Registo** abre a saída dela, os dois fluxos, no
 IDE (um arquivo próprio, substituído no próximo início), e **Parar** a encerra junto com
@@ -1729,7 +1729,7 @@ O cartão tem Copiar e Rebobinar até aqui, mas não Editar, e a seta para cima 
 pula. Quando o Auto-fix leu o pull request de novo depois do turno, uma linha **Resultado**
 vem a seguir: o commit que ele enviou (e se foi um fast-forward), "sem
 envio", ou por que o Auto-fix parou, com quantas das correções da hora estão usadas. O
-log do chat guarda os dois; um Editora mais antigo mostra o cartão como um prompt simples.
+log da sessão guarda os dois; um Editora mais antigo mostra o cartão como um prompt simples.
 
 O Auto-fix espera por você:
 
@@ -1778,7 +1778,7 @@ request da linha: simples enquanto ele vigia, com um anel enquanto o turno dele 
 quando está pausado ou parado. A dica da linha e o que um leitor de tela diz
 terminam com "Auto-fix on", "fixing", "paused" ou "stopped", e o menu da linha tem
 um item **Auto-fix**. Uma espera ou uma parada marca a sessão como não lida. O banner acima
-do chat termina com "Auto-fix ligado", e o **Corrigir checks** dele diz que o Auto-fix age
+da transcrição termina com "Auto-fix ligado", e o **Corrigir checks** dele diz que o Auto-fix age
 sozinho.
 
 Notificações na área de trabalho: o que o Auto-fix fez (um push, nenhum push, uma espera, uma pausa, uma
@@ -1799,7 +1799,7 @@ Em **Configurações ▸ Agente de IA**, o grupo **Auto-fix** define:
 | Avisar-me do que o Auto-fix fez | Quando não estou olhando para ela |
 | Avisar-me quando o Auto-fix iniciar um turno | Nunca |
 
-A chave é guardada com o chat: quando o ADE abre de novo, o Auto-fix continua
+A chave é guardada com a sessão: quando o ADE abre de novo, o Auto-fix continua
 de onde estava. Uma janela do IDE sozinha não vigia nada.
 
 ### Pré-visualização
@@ -1874,7 +1874,7 @@ sessão. Digite no filtro para restringir a lista.
 ![O painel Histórico ao lado de uma sessão concluída: a aba Prompts em Todas as sessões lista dois prompts, cada um com o turno, a hora e a sessão dele](/screenshots/docs/ade-history.png "Cada prompt de cada sessão, do mais recente para o mais antigo.")
 
 Em **Esta sessão**, selecionar um prompt rola a transcrição até ele, então ↑ e ↓ na lista percorrem
-o chat de prompt em prompt. Um artefato leva ao prompt do turno de onde veio. Em
+a sessão de prompt em prompt. Um artefato leva ao prompt do turno de onde veio. Em
 **Todas as sessões**, Enter ou um clique duplo mostra a sessão da linha nesse prompt. Enter em um
 artefato o abre: um arquivo no IDE, uma imagem no visualizador de imagens, um link no seu
 navegador. O menu da linha também tem **Usar como rascunho**, que coloca um prompt de volta no

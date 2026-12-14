@@ -1,7 +1,7 @@
 ---
 title: ADE (Agent-Sitzungen)
 description: "Ein zweites Editora-Fenster rund um Agent-Sitzungen: eine Liste davon über Projekte hinweg, jede in einem eigenen Git-Worktree, mit Plan, Diff, Terminal, Dateien, Tests und Problemen neben dem Transkript."
-source: e638712547d3
+source: fc87fde5ab5e
 ---
 
 Die **ADE** (agentische Entwicklungsumgebung) ist eine zweite Art von Editora-Fenster,
@@ -523,13 +523,13 @@ anderen antworten.
   folgt der Sitzung der fokussierten Seite.
 - Eine Sitzung erscheint nur auf einer Seite: Die Wahl der Sitzung, die die andere Seite zeigt, verschiebt
   stattdessen den Fokus dorthin.
-- Ziehen Sie die Zeile eines Chats aus der Seitenleiste auf eine Seite, um ihn dort zu zeigen; die Seite
-  unter dem Zeiger wird beim Ziehen umrandet. Bei geschlossener Teilung legen Sie ihn
-  auf der linken oder rechten Hälfte der mittleren Spalte ab: Die Teilung öffnet sich mit dem
-  Chat auf dieser Hälfte. `Esc` bricht ein Ziehen ab. Ziehen ordnet die Liste nie um und
-  verschiebt nie einen Chat in ein anderes Projekt.
+- Ziehen Sie die Zeile einer Sitzung aus der Seitenleiste auf eine Seite, um sie dort zu zeigen; die Seite
+  unter dem Zeiger wird beim Ziehen umrandet. Bei geschlossener Teilung legen Sie sie
+  auf der linken oder rechten Hälfte der mittleren Spalte ab: Die Teilung öffnet sich mit der
+  Sitzung auf dieser Hälfte. `Esc` bricht ein Ziehen ab. Ziehen ordnet die Liste nie um und
+  verschiebt nie eine Sitzung in ein anderes Projekt.
 - **Sitzung: Daneben öffnen** (auch im Menü einer Zeile) tut dasselbe von der
-  Tastatur aus: Es zeigt den ausgewählten Chat auf der anderen Seite und öffnet die Teilung,
+  Tastatur aus: Es zeigt die ausgewählte Sitzung auf der anderen Seite und öffnet die Teilung,
   wenn sie geschlossen ist.
 - `Alt+PgDn` und `Alt+PgUp` (`C-x o` und `C-x O` in Emacs) besuchen beide Seiten.
 - **Sitzung: Geteilte Ansicht umschalten** schließt erneut die Seite, die nicht den Fokus hat.
@@ -1561,7 +1561,7 @@ Ihrem nächsten Prompt als Block Konsolentext, mit dem Tab und dem Ordner, aus d
 stammt. Ist nichts ausgewählt, nimmt es den letzten Befehl und seine Ausgabe: mit
 eingeschalteter Shell-Integration genau die Zeilen dieses Befehls; ohne sie den Bildschirm.
 
-Der Agent des Chats kann dieses Terminal ebenfalls lesen, mit dem Werkzeug `terminal_read`
+Der Agent der Sitzung kann dieses Terminal ebenfalls lesen, mit dem Werkzeug `terminal_read`
 von Editora: die Tab-Namen und die letzten Zeilen (standardmäßig 100, höchstens 400) des
 aktiven Tabs oder eines, den er nennt. Er liest nur, solange der Ordner dieser Sitzung sein
 Terminal hier offen hat, und Geheimnisse (Tokens, Schlüssel, Passwörter) werden in dem verborgen, was er
@@ -1618,9 +1618,9 @@ ein Programm nur auf, wenn seine Kommandozeile den Ordner nennt
 (`java -jar C:\work\app\target\app.jar`); eines, das mit einem relativen Pfad gestartet wurde, entgeht ihm.
 
 **Ausführungskonfigurationen** darunter listet die Ausführungskonfigurationen auf, die die IDE
-für das Projekt des Chats gespeichert hat (sie gehören zu Projekten, daher hat ein Ordner, der kein IDE-Projekt
-ist, keine, und der Abschnitt wird ausgeblendet). **Starten** startet eine im Ordner des Chats,
-in seinem Worktree, wenn er einen hat, ohne IDE-Fenster: Ihre Argumente,
+für das Projekt der Sitzung gespeichert hat (sie gehören zu Projekten, daher hat ein Ordner, der kein IDE-Projekt
+ist, keine, und der Abschnitt wird ausgeblendet). **Starten** startet eine im Ordner der Sitzung,
+in ihrem Worktree, wenn sie einen hat, ohne IDE-Fenster: Ihre Argumente,
 Umgebung und ihr Arbeitsordner sind die der Konfiguration. Sie erscheint dann unter
 Läuft als *aus dem ADE gestartet*; **Log** öffnet ihre Ausgabe, beide Ströme, in der
 IDE (eine eigene Datei, die beim nächsten Start ersetzt wird), und **Stoppen** beendet sie und
@@ -1729,8 +1729,8 @@ darunter eingeklappt: Drücken Sie darauf, um den ganzen Prompt zu lesen, Logs u
 Die Karte hat Kopieren und Bis hierher zurückspulen, aber kein Bearbeiten, und Up im Eingabefeld überspringt
 sie. Hat Auto-fix den Pull Request nach dem Zug erneut gelesen, folgt eine Zeile **Ergebnis**:
 der Commit, den es gepusht hat (und ob das ein Fast-Forward war), „kein
-Push“ oder warum Auto-fix gestoppt hat, mit der Angabe, wie viele der Korrekturen dieser Stunde verbraucht sind. Ein
-Chatprotokoll behält beides; ein älteres Editora zeigt die Karte als einfachen Prompt.
+Push“ oder warum Auto-fix gestoppt hat, mit der Angabe, wie viele der Korrekturen dieser Stunde verbraucht sind. Das
+Protokoll der Sitzung behält beides; ein älteres Editora zeigt die Karte als einfachen Prompt.
 
 Auto-fix wartet auf Sie:
 
@@ -1779,7 +1779,7 @@ der Zeile: schlicht, während es beobachtet, umringt, während sein Zug läuft, 
 wenn es pausiert oder gestoppt ist. Der Tooltip der Zeile und das, was ein Bildschirmleser sagt,
 enden mit „Auto-fix an“, „Auto-fix behebt“, „Auto-fix pausiert“ oder „Auto-fix gestoppt“, und das Menü der Zeile hat
 einen Eintrag **Auto-fix**. Ein Warten oder ein Stopp markiert die Sitzung als ungelesen. Das Banner über
-dem Chat endet mit „Auto-fix an“, und sein **Checks beheben** sagt, dass Auto-fix
+dem Transkript endet mit „Auto-fix an“, und sein **Checks beheben** sagt, dass Auto-fix
 von selbst handelt.
 
 Desktop-Benachrichtigungen: Was Auto-fix getan hat (ein Push, kein Push, ein Warten, eine Pause, ein
@@ -1800,7 +1800,7 @@ Unter **Einstellungen ▸ KI-Agent** legt die Gruppe **Auto-fix** fest:
 | Benachrichtigen, was Auto-fix getan hat | Wenn ich sie nicht ansehe |
 | Benachrichtigen, wenn Auto-fix einen Turn startet | Nie |
 
-Der Schalter wird mit dem Chat gespeichert: Wenn die ADE sich wieder öffnet, macht Auto-fix
+Der Schalter wird mit der Sitzung gespeichert: Wenn die ADE sich wieder öffnet, macht Auto-fix
 dort weiter, wo es war. Ein IDE-Fenster allein beobachtet nichts.
 
 ### Vorschau
@@ -1876,7 +1876,7 @@ Sie in den Filter, um die Liste einzugrenzen.
 ![Der Bereich Verlauf neben einer beendeten Sitzung: Der Tab Prompts unter Alle Sitzungen listet zwei Prompts auf, jeden mit seinem Zug, seiner Uhrzeit und seiner Sitzung](/screenshots/docs/ade-history.png "Jeder Prompt jeder Sitzung, die neuesten zuerst.")
 
 In **Diese Sitzung** scrollt die Auswahl eines Prompts das Transkript zu ihm, sodass ↑ und ↓ in
-der Liste den Chat von Prompt zu Prompt durchgehen. Ein Artefakt führt zum Prompt des Zuges, aus
+der Liste die Sitzung von Prompt zu Prompt durchgehen. Ein Artefakt führt zum Prompt des Zuges, aus
 dem es stammt. In **Alle Sitzungen** zeigt Enter oder ein Doppelklick die Sitzung der Zeile an
 diesem Prompt. Enter auf einem Artefakt öffnet es: eine Datei in der IDE, ein Bild im
 Bildbetrachter, einen Link in Ihrem Browser. Das Menü der Zeile hat außerdem **Als Entwurf

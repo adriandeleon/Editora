@@ -1,7 +1,7 @@
 ---
 title: ADE (agentsessies)
 description: "Een tweede Editora-venster rond agentsessies: een lijst ervan over projecten heen, elk in een eigen Git-worktree, met het plan, de diff, de terminal, de bestanden, de tests en de problemen naast het transcript."
-source: e638712547d3
+source: fc87fde5ab5e
 ---
 
 De **ADE** (agentic development environment, een agentische ontwikkelomgeving) is een tweede soort
@@ -522,13 +522,13 @@ andere antwoordt.
   zijpaneel volgt de sessie van de kant met de focus.
 - Een sessie staat maar aan één kant: de sessie kiezen die de andere kant toont, verplaatst
   in plaats daarvan de focus daarheen.
-- Sleep de rij van een chat uit de zijbalk naar een kant om hem daar te tonen; de kant
+- Sleep de rij van een sessie uit de zijbalk naar een kant om hem daar te tonen; de kant
   onder de aanwijzer krijgt een omlijning terwijl je sleept. Met de splitsing gesloten zet je hem neer
   op de linker- of rechterhelft van de middelste kolom: de splitsing opent met de
-  chat op die helft. `Esc` annuleert het slepen. Slepen verandert nooit de volgorde van de lijst en
-  verplaatst nooit een chat naar een ander project.
+  sessie op die helft. `Esc` annuleert het slepen. Slepen verandert nooit de volgorde van de lijst en
+  verplaatst nooit een sessie naar een ander project.
 - **Sessie: Ernaast openen** (ook in het menu van een rij) doet hetzelfde vanaf het
-  toetsenbord: het toont de geselecteerde chat aan de andere kant, en opent de splitsing
+  toetsenbord: het toont de geselecteerde sessie aan de andere kant, en opent de splitsing
   als die gesloten is.
 - `Alt+PgDn` en `Alt+PgUp` (`C-x o` en `C-x O` in Emacs) bezoeken beide kanten.
 - **Sessie: Gesplitste weergave in-/uitschakelen** opnieuw sluit de kant zonder focus.
@@ -1560,7 +1560,7 @@ je volgende prompt mee als blok consoletekst, met het tabblad en de map waar hij
 kwam. Als er niets is geselecteerd, neemt het de laatste opdracht en zijn uitvoer: met
 shellintegratie aan precies de rijen van die opdracht; zonder, het scherm.
 
-De agent van de chat kan deze terminal ook lezen, met de tool `terminal_read`
+De agent van de sessie kan deze terminal ook lezen, met de tool `terminal_read`
 van Editora: de namen van de tabbladen, en de laatste regels (standaard 100, hoogstens 400) van het
 actieve tabblad of een tabblad dat hij noemt. Hij leest alleen zolang de map van deze sessie zijn
 terminal hier open heeft, en geheimen (tokens, sleutels, wachtwoorden) worden verborgen in wat hij
@@ -1617,9 +1617,9 @@ een programma alleen als zijn opdrachtregel de map noemt
 (`java -jar C:\work\app\target\app.jar`); een programma dat met een relatief pad is gestart, wordt gemist.
 
 **Uitvoerconfiguraties**, daaronder, toont de uitvoerconfiguraties die de IDE heeft opgeslagen
-voor het project van de chat (ze horen bij projecten, dus een map die geen IDE-project
+voor het project van de sessie (ze horen bij projecten, dus een map die geen IDE-project
 is, heeft er geen, en de sectie verdwijnt). **Starten** start er een in de map van de
-chat, zijn worktree als hij er een heeft, zonder IDE-venster: de argumenten,
+sessie, zijn worktree als hij er een heeft, zonder IDE-venster: de argumenten,
 omgeving en werkmap zijn die van de configuratie. Ze staat dan onder
 Draait als *gestart vanuit de ADE*; **Log** opent haar uitvoer, beide streams, in de
 IDE (een eigen bestand, vervangen bij de volgende start), en **Stoppen** beëindigt haar en
@@ -1728,8 +1728,8 @@ eronder ingeklapt: druk erop om de hele prompt te lezen, logs en opmerkingen inb
 De kaart heeft Kopiëren en Terugspoelen tot hier, maar geen Bewerken, en Omhoog in het invoerveld slaat
 hem over. Als Auto-fix de pull request na de beurt opnieuw heeft gelezen, volgt er een regel
 **Resultaat**: de commit die het pushte (en of dat een fast-forward was), "geen
-push", of waarom Auto-fix stopte, met hoeveel van de fixes van het uur zijn gebruikt. Een
-chatlog bewaart beide; een oudere Editora toont de kaart als gewone prompt.
+push", of waarom Auto-fix stopte, met hoeveel van de fixes van het uur zijn gebruikt. Het
+log van de sessie bewaart beide; een oudere Editora toont de kaart als gewone prompt.
 
 Auto-fix wacht op jou:
 
@@ -1778,7 +1778,7 @@ pull-request-pictogram van de rij: gewoon zolang het volgt, omringd zolang zijn 
 als het gepauzeerd of gestopt is. De tooltip van de rij en wat een schermlezer zegt,
 eindigen met "Auto-fix aan", "Auto-fix herstelt", "Auto-fix gepauzeerd" of "Auto-fix gestopt", en het menu van de rij heeft
 een item **Auto-fix**. Een wachtpauze of een stop markeert de sessie als ongelezen. De banner boven
-de chat eindigt met "Auto-fix aan", en zijn **Checks herstellen** zegt dat Auto-fix
+het transcript eindigt met "Auto-fix aan", en zijn **Checks herstellen** zegt dat Auto-fix
 zelf handelt.
 
 Bureaubladmeldingen: wat Auto-fix deed (een push, geen push, een wachtpauze, een pauze, een
@@ -1799,7 +1799,7 @@ In **Instellingen ▸ AI-agent** stelt de groep **Auto-fix** in:
 | Meld wat Auto-fix heeft gedaan | Als ik er niet naar kijk |
 | Meld het als Auto-fix een beurt begint | Nooit |
 
-De schakelaar wordt bij de chat bewaard: als de ADE weer opent, gaat Auto-fix verder
+De schakelaar wordt bij de sessie bewaard: als de ADE weer opent, gaat Auto-fix verder
 waar het was. Een IDE-venster alleen volgt niets.
 
 ### Voorbeeld
@@ -1874,7 +1874,7 @@ rij noemt zijn sessie. Typ in het filter om de lijst te verkleinen.
 ![Het paneel Geschiedenis naast een afgeronde sessie: het tabblad Prompts in Alle sessies toont twee prompts, elk met zijn beurt, zijn tijd en zijn sessie](/screenshots/docs/ade-history.png "Elke prompt van elke sessie, nieuwste eerst.")
 
 In **Deze sessie** scrolt het selecteren van een prompt het transcript ernaartoe, zodat ↑ en
-↓ in de lijst het gesprek van prompt tot prompt doorlopen. Een artefact gaat naar de
+↓ in de lijst de sessie van prompt tot prompt doorlopen. Een artefact gaat naar de
 prompt van de beurt waar het uit kwam. In **Alle sessies** toont Enter of een dubbelklik
 de sessie van de rij bij die prompt. Enter op een artefact opent het: een bestand
 in de IDE, een afbeelding in de afbeeldingsviewer, een link in je browser. Het menu van de

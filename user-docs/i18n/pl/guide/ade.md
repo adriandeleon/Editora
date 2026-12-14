@@ -1,7 +1,7 @@
 ---
 title: ADE (sesje agentów)
 description: "Drugie okno Editory zbudowane wokół sesji agentów — ich lista ze wszystkich projektów, każda we własnym worktree Git, z planem, diffem, terminalem, plikami, testami i problemami obok transkrypcji."
-source: e638712547d3
+source: fc87fde5ab5e
 ---
 
 **ADE** (agentic development environment, środowisko programistyczne dla agentów) to drugi
@@ -522,13 +522,13 @@ drugiemu.
   boczny podąża za sesją aktywnej strony.
 - Sesja jest pokazywana tylko po jednej stronie: wybranie sesji, którą pokazuje druga strona,
   przenosi tam fokus.
-- Przeciągnij wiersz czatu z paska bocznego na stronę, aby go tam pokazać; strona
+- Przeciągnij wiersz sesji z paska bocznego na stronę, aby ją tam pokazać; strona
   pod wskaźnikiem jest obrysowana podczas przeciągania. Gdy podział jest zamknięty, upuść go
   na lewą lub prawą połowę środkowej kolumny: podział otwiera się z
-  czatem na tej połowie. `Esc` anuluje przeciąganie. Przeciąganie nigdy nie zmienia kolejności listy ani
-  nie przenosi czatu do innego projektu.
+  sesją na tej połowie. `Esc` anuluje przeciąganie. Przeciąganie nigdy nie zmienia kolejności listy ani
+  nie przenosi sesji do innego projektu.
 - **Sesja: Otwórz obok** (także w menu wiersza) robi to samo z
-  klawiatury: pokazuje zaznaczony czat po drugiej stronie, otwierając podział,
+  klawiatury: pokazuje zaznaczoną sesję po drugiej stronie, otwierając podział,
   gdy jest zamknięty.
 - `Alt+PgDn` i `Alt+PgUp` (`C-x o` i `C-x O` w Emacs) odwiedzają obie strony.
 - Ponowne **Sesja: Przełącz widok dzielony** zamyka stronę, która nie jest aktywna.
@@ -1560,7 +1560,7 @@ twoim następnym promptem jako blok tekstu konsoli, z kartą i folderem, z któr
 pochodzi. Gdy nic nie jest zaznaczone, bierze ostatnie polecenie i jego wyjście: przy
 włączonej integracji powłoki dokładnie wiersze tego polecenia; bez niej — ekran.
 
-Agent czatu też może czytać ten terminal, narzędziem Editory `terminal_read`:
+Agent sesji też może czytać ten terminal, narzędziem Editory `terminal_read`:
 nazwy kart i ostatnie wiersze (domyślnie 100, najwyżej 400)
 aktywnej karty albo karty, którą wskaże. Czyta tylko wtedy, gdy folder tej sesji ma tu otwarty
 terminal, a sekrety (tokeny, klucze, hasła) są ukrywane w tym, co
@@ -1617,9 +1617,9 @@ program tylko wtedy, gdy jego wiersz poleceń podaje ten folder
 (`java -jar C:\work\app\target\app.jar`); program uruchomiony ze ścieżką względną zostaje pominięty.
 
 **Konfiguracje uruchamiania**, pod spodem, wyświetla konfiguracje uruchamiania zapisane przez IDE
-dla projektu czatu (należą do projektów, więc folder, który nie jest projektem
+dla projektu sesji (należą do projektów, więc folder, który nie jest projektem
 IDE, nie ma żadnych, a sekcja się ukrywa). **Uruchom** uruchamia jedną w folderze
-czatu, w jego worktree, gdy go ma, bez okna IDE: jej argumenty,
+sesji, w jej worktree, gdy go ma, bez okna IDE: jej argumenty,
 środowisko i katalog roboczy pochodzą z konfiguracji. Potem pokazuje się w sekcji
 Uruchomione jako *uruchomiona z ADE*; **Log** otwiera jej wyjście, oba strumienie, w
 IDE (we własnym pliku, zastępowanym przy następnym uruchomieniu), a **Zatrzymaj** kończy ją i
@@ -1729,7 +1729,7 @@ Karta ma Kopiuj i Przewiń do tego miejsca, ale nie ma Edytuj, a strzałka w gó
 pomija. Gdy Auto-fix ponownie odczyta pull request po turze, pojawia się po niej wiersz **Wynik**:
 commit, który wypchnął (i czy był to fast-forward), „bez
 wypchnięcia” albo dlaczego Auto-fix się zatrzymał, z liczbą wykorzystanych poprawek w tej godzinie.
-Dziennik czatu zachowuje oba; starsza Editora pokazuje kartę jako zwykły prompt.
+Dziennik sesji zachowuje oba; starsza Editora pokazuje kartę jako zwykły prompt.
 
 Auto-fix czeka na ciebie:
 
@@ -1778,7 +1778,7 @@ requesta w wierszu: zwykły, gdy obserwuje, w kółku, gdy trwa jego tura, przek
 gdy jest wstrzymany lub zatrzymany. Podpowiedź wiersza i to, co odczytuje czytnik ekranu,
 kończą się na „Auto-fix włączony”, „naprawia”, „wstrzymany” lub „zatrzymany”, a menu wiersza ma
 pozycję **Auto-fix**. Wstrzymanie lub zatrzymanie oznacza sesję jako nieprzeczytaną. Baner nad
-czatem kończy się na „Auto-fix włączony”, a jego **Napraw kontrole** mówi, że Auto-fix działa
+transkrypcją kończy się na „Auto-fix włączony”, a jego **Napraw kontrole** mówi, że Auto-fix działa
 sam.
 
 Powiadomienia na pulpicie: to, co zrobił Auto-fix (wypchnięcie, brak wypchnięcia, oczekiwanie, wstrzymanie,
@@ -1799,7 +1799,7 @@ W **Ustawienia ▸ Agent AI** grupa **Auto-fix** ustawia:
 | Powiadom mnie o tym, co zrobił Auto-fix | Gdy na nią nie patrzę |
 | Powiadom mnie, gdy Auto-fix zacznie turę | Nigdy |
 
-Przełącznik jest zapisywany razem z czatem: gdy ADE otworzy się ponownie, Auto-fix wznawia działanie
+Przełącznik jest zapisywany razem z sesją: gdy ADE otworzy się ponownie, Auto-fix wznawia działanie
 tam, gdzie był. Samo okno IDE niczego nie obserwuje.
 
 ### Podgląd
@@ -1874,7 +1874,7 @@ wiersz podaje swoją sesję. Pisz w filtrze, aby zawęzić listę.
 ![Panel Historia obok zakończonej sesji: karta Prompty w widoku Wszystkie sesje wymienia dwa prompty, każdy z turą, czasem i sesją](/screenshots/docs/ade-history.png "Każdy prompt każdej sesji, od najnowszego.")
 
 W widoku **Ta sesja** wybranie promptu przewija do niego transkrypcję, więc ↑ i
-↓ na liście prowadzą przez czat od promptu do promptu. Artefakt prowadzi do
+↓ na liście prowadzą przez sesję od promptu do promptu. Artefakt prowadzi do
 promptu tury, z której pochodzi. W widoku **Wszystkie sesje** Enter albo dwukrotne kliknięcie
 pokazuje sesję wiersza przy tym prompcie. Enter na artefakcie go otwiera: plik
 w IDE, obraz w przeglądarce obrazów, link w twojej przeglądarce. Menu

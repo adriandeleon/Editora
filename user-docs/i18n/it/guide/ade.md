@@ -1,7 +1,7 @@
 ---
 title: ADE (sessioni degli agenti)
 description: "Una seconda finestra di Editora costruita intorno alle sessioni degli agenti: un elenco di sessioni di tutti i progetti, ognuna in un proprio worktree Git, con il suo piano, il diff, il terminale, i file, i test e i problemi accanto alla trascrizione."
-source: e638712547d3
+source: fc87fde5ab5e
 ---
 
 L'**ADE** (ambiente di sviluppo agentico, agentic development environment) è un secondo tipo di
@@ -1710,7 +1710,7 @@ pull request della riga: semplice mentre sorveglia, cerchiata mentre il suo turn
 barrata quando è in pausa o fermo. Il tooltip della riga e ciò che dice un lettore di schermo
 terminano con "Auto-fix attivo", "in correzione", "in pausa" o "fermato", e il menu della riga ha
 una voce **Auto-fix**. Un'attesa o un arresto segnano la sessione come non letta. Il banner sopra la
-sessione termina con "Auto-fix attivo", e il suo **Correggi i check** dice che Auto-fix agisce da
+trascrizione termina con "Auto-fix attivo", e il suo **Correggi i check** dice che Auto-fix agisce da
 solo.
 
 Notifiche sul desktop: ciò che Auto-fix ha fatto (un push, nessun push, un'attesa, una pausa, un
@@ -1804,7 +1804,7 @@ la sua sessione. Scrivi nel filtro per restringere l'elenco.
 ![Il pannello Cronologia accanto a una sessione finita: la scheda Prompt in Tutte le sessioni elenca due prompt, ciascuno con il suo turno, la sua ora e la sua sessione](/screenshots/docs/ade-history.png "Ogni prompt di ogni sessione, dal più recente.")
 
 In **Questa sessione**, selezionare un prompt fa scorrere la trascrizione fino a esso, così ↑ e ↓
-nell'elenco percorrono la chat da un prompt all'altro. Un artefatto porta al prompt del turno da cui
+nell'elenco percorrono la sessione da un prompt all'altro. Un artefatto porta al prompt del turno da cui
 proviene. In **Tutte le sessioni**, Enter o un doppio clic mostra la sessione della riga a quel
 prompt. Enter su un artefatto lo apre: un file nell'IDE, un'immagine nel visualizzatore di
 immagini, un link nel tuo browser. Il menu della riga ha anche **Usa come bozza**, che rimette un

@@ -1,7 +1,7 @@
 ---
 title: ADE (sesiones de agente)
 description: "Una segunda ventana de Editora organizada en torno a las sesiones de agente: una lista de ellas de todos los proyectos, cada una en un worktree de Git propio, con su plan, sus diferencias, su terminal, sus archivos, sus pruebas y sus problemas junto a la transcripción."
-source: e638712547d3
+source: fc87fde5ab5e
 ---
 
 El **ADE** (entorno de desarrollo agéntico) es un segundo tipo de ventana de
@@ -1911,7 +1911,7 @@ aquí, pero no Editar, y Arriba en el compositor se la salta. Cuando Auto-fix ha
 vuelto a leer el pull request después del turno, la sigue una línea
 **Resultado**: el commit que envió (y si fue un fast-forward), "sin envío", o
 por qué se detuvo Auto-fix, con cuántas de las correcciones de la hora se han
-usado. El registro de una sesión conserva ambos; un Editora más antiguo muestra
+usado. El registro de la sesión conserva ambos; un Editora más antiguo muestra
 la tarjeta como un prompt normal.
 
 Auto-fix te espera:
@@ -1967,7 +1967,7 @@ con un anillo mientras se ejecuta su turno, tachada cuando está en pausa o
 detenido. La descripción emergente de la fila y lo que dice un lector de
 pantalla terminan con "Auto-fix activo", "arreglando", "en pausa" o
 "detenido", y el menú de la fila tiene un elemento **Auto-fix**. Una espera o
-una detención marca la sesión como no leída. El banner sobre la sesión termina
+una detención marca la sesión como no leída. El banner sobre la transcripción termina
 con "Auto-fix activo", y su **Arreglar checks** dice que Auto-fix actúa por sí
 solo.
 
@@ -2076,7 +2076,7 @@ lista.
 ![El panel Historial junto a una sesión terminada: la pestaña Prompts en Todas las sesiones lista dos prompts, cada uno con su turno, su hora y su sesión](/screenshots/docs/ade-history.png "Cada prompt de cada sesión, el más reciente primero.")
 
 En **Esta sesión**, seleccionar un prompt desplaza la transcripción hasta él, así
-que ↑ y ↓ en la lista recorren el chat de prompt en prompt. Un artefacto lleva al
+que ↑ y ↓ en la lista recorren la sesión de prompt en prompt. Un artefacto lleva al
 prompt del turno del que salió. En **Todas las sesiones**, Enter o un doble clic
 muestra la sesión de la fila en ese prompt. Enter sobre un artefacto lo abre: un
 archivo en el IDE, una imagen en el visor de imágenes, un enlace en tu navegador.

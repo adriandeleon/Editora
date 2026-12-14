@@ -1,7 +1,7 @@
 ---
 title: ADE (sessions d’agent)
 description: "Une seconde fenêtre d’Editora construite autour des sessions d’agent : une liste de ces sessions pour tous vos projets, chacune dans son propre worktree Git, avec son plan, son diff, son terminal, ses fichiers, ses tests et ses problèmes à côté de la transcription."
-source: e638712547d3
+source: fc87fde5ab5e
 ---
 
 L’**ADE** (environnement de développement agentique) est un second type
@@ -1727,7 +1727,7 @@ La carte a Copier et Rembobiner jusqu’ici, mais pas Modifier, et Haut dans la 
 saute. Quand Auto-fix a relu la pull request après le tour, une ligne **Résultat**
 la suit : le commit qu’il a poussé (et s’il s’agissait d’une avance rapide), « aucun
 push », ou pourquoi Auto-fix s’est arrêté, avec combien des corrections de l’heure sont utilisées. Le
-journal d’une session garde les deux ; un Editora plus ancien affiche la carte comme un prompt ordinaire.
+journal de la session garde les deux ; un Editora plus ancien affiche la carte comme un prompt ordinaire.
 
 Auto-fix vous attend :
 
@@ -1776,7 +1776,7 @@ request de la ligne : simple pendant qu’il surveille, entourée pendant que so
 quand il est en pause ou arrêté. L’info-bulle de la ligne et ce que dit un lecteur d’écran
 se terminent par « Auto-fix actif », « Auto-fix corrige », « Auto-fix en pause » ou « Auto-fix arrêté », et le menu de la ligne a
 un élément **Auto-fix**. Une attente ou un arrêt marque la session comme non lue. La bannière au-dessus
-de la session se termine par « Auto-fix actif », et son **Corriger les checks** indique qu’Auto-fix agit
+de la transcription se termine par « Auto-fix actif », et son **Corriger les checks** indique qu’Auto-fix agit
 de lui-même.
 
 Notifications de bureau : ce qu’a fait Auto-fix (un push, aucun push, une attente, une pause, un
@@ -1872,7 +1872,7 @@ comprises, chaque ligne nommant sa session. Tapez dans le filtre pour restreindr
 ![Le panneau Historique à côté d’une session terminée : l’onglet Prompts dans Toutes les sessions liste deux prompts, chacun avec son tour, son heure et sa session](/screenshots/docs/ade-history.png "Chaque prompt de chaque session, du plus récent au plus ancien.")
 
 Dans **Cette session**, sélectionner un prompt fait défiler la transcription jusqu’à lui, si bien
-que ↑ et ↓ dans la liste parcourent la conversation de prompt en prompt. Un artefact mène au prompt
+que ↑ et ↓ dans la liste parcourent la session de prompt en prompt. Un artefact mène au prompt
 du tour dont il vient. Dans **Toutes les sessions**, Enter ou un double-clic affiche la session de
 la ligne à ce prompt. Enter sur un artefact l’ouvre : un fichier dans l’IDE, une image dans la
 visionneuse d’images, un lien dans votre navigateur. Le menu de la ligne propose aussi
