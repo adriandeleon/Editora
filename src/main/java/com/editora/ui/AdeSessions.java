@@ -3972,6 +3972,11 @@ final class AdeSessions implements AdeWindow.Content, AdeChatOwner.Events {
         return sessionTools.forChat(chatId);
     }
 
+    @Override
+    public @Nullable String worktreeFolder(String chatId) {
+        return record(chatId).map(SessionRecord::worktreeFolder).orElse(null);
+    }
+
     /** Chat {@code chatId}'s extra folders, as its record keeps them (G16). */
     @Override
     public List<String> extraFolders(String chatId) {

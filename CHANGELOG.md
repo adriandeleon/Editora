@@ -9,13 +9,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
-- **Files and code in the ADE's Jump To….** `Ctrl+K` in the ADE window now also lists the files of the shown session's
-  folder (its worktree, else its project) whose names match, with gitignored folders left out, and, from three
-  letters on, the lines of its code that hold the words. Enter shows the file in the Files pane, at the line with the
-  words selected; Alt+Enter adds the file or line to the prompt as an `@` mention. Start the query with `/` to list
-  only those files and lines. The code is searched with ripgrep
-  when Find in Files uses it. Both searches run off the UI thread and stop at the next keystroke; nothing is searched
-  until Jump To… is open and something is typed.
+- **Plans the agent writes, shown as plans.** Editora now tells ACP agents it shows plans (`plan_update`), so Codex
+  (through codex-acp) sends the plan it writes in Plan mode as a plan, not as its reply. It shows as one card in the
+  ADE transcript, and as one message in the AI Agent panel, headed "The agent's plan" and rewritten in place while
+  the agent writes it. The Plan pane shows it too, and keeps it until the agent rewrites it or takes it back. The
+  History pane lists it once. A task list sent the same way fills the task list as before. The new strings in the ten
+  other languages are machine-made and wait for a native speaker's review.
 - **A History pane in the ADE.** The ninth side pane (`Ctrl+Alt+9`, `⌥⌘9` on a Mac) lists every prompt you sent and
   everything the sessions made: the files the agent changed or created, pictures, plans and links. **This Session**
   follows the session shown; **All Sessions** covers every session, closed and archived ones included, with a filter.
@@ -29,6 +28,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   configuration starts, the session's agent is told with your next prompt: what runs, where, its process id and where
   its output goes, and later that it stopped, with its exit code. The new strings in the ten other languages are
   machine-made and wait for a native speaker's review.
+- **Files and code in the ADE's Jump To….** `Ctrl+K` in the ADE window now also lists the files of the shown session's
+  folder (its worktree, else its project) whose names match, with gitignored folders left out, and, from three
+  letters on, the lines of its code that hold the words. Enter shows the file in the Files pane, at the line with the
+  words selected; Alt+Enter adds the file or line to the prompt as an `@` mention. Start the query with `/` to list
+  only those files and lines. The code is searched with ripgrep
+  when Find in Files uses it. Both searches run off the UI thread and stop at the next keystroke; nothing is searched
+  until Jump To… is open and something is typed.
 - **What fills the context, in the ADE.** As in Claude Code Desktop, a click on the composer's context ring (or
   **Session: Show Context Usage**) opens a popover with the totals, a bar across the context window and a row per part:
   system prompt, system tools, MCP tools, memory files, skills, messages, the autocompact buffer and free space, each
@@ -470,6 +476,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   theme's colours ([docs/ade-transcript.md](docs/ade-transcript.md#syntax-colours)).
 ### Changed
 
+- **Claude Code's ACP adapter is now `claude-agent-acp`.** Its old name, `claude-code-acp`, is deprecated and gets no
+  updates, so the Claude Code agent's default command is now `claude-agent-acp` (`npm install -g
+  @agentclientprotocol/claude-agent-acp`). Nothing stops working: a command you set yourself is kept, and when only the
+  old adapter is installed it still runs. In that case the status bar and Doctor say so and name the new package, and
+  Settings → AI Agent shows the install command on the Claude Code card.
 - **Icons in the ADE's menus.** Every row of a chat's, a heading's and a proposed session's right-click menu in the
   sidebar now has an icon, as do the pane stripe's Show and Hide, a prompt's Rewind to here, the Running list's Open
   in browser and Show log, the Files pane's Refresh, a check's Ignore and the diff's Comment and Send comments. A row
@@ -504,6 +515,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   ([docs/ade-lsp-memory-2026-12.md](docs/ade-lsp-memory-2026-12.md#g1-for-jdtls-measured-2026-12-09)).
 ### Fixed
 
+- **Undo for agents that write files themselves.** Claude Code over ACP (claude-agent-acp), Codex and OpenCode change
+  files on disk, not through the editor. Their changes were missing from the turn, so Undo, Review and Rewind had
+  nothing to put back. Editora now keeps each file's text before the change, with a Local History copy. It copies the
+  file when the agent asks permission or announces the edit. Failing that, it works the text out backwards from the
+  edit's diff. In an ADE chat with its own worktree, it takes a snapshot of the worktree as the prompt goes, which
+  also covers files a shell command changed. An edit you reject, or one that fails, leaves no trace.
 - **The ADE's Tools popover had no background.** The session's Tools (MCP servers) popover drew its text on nothing,
   hard to read over the transcript and unreadable in a dark theme; it now has the paper, a hairline ring and a shadow,
   as the new context popover does.

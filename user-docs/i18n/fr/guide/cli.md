@@ -1,7 +1,7 @@
 ---
 title: Ligne de commande
 description: "Les options de ligne de commande pour ouvrir des fichiers, des projets, des dossiers de configuration et les modes de concentration, et exécuter des fichiers .http depuis la ligne de commande."
-source: a3e62f68b220
+source: f7ac243d86ef
 ---
 
 Editora accepte quelques arguments en ligne de commande. Avec les installateurs
@@ -58,6 +58,7 @@ terminal ne l’attend pas. À côté se trouve un lanceur console,
 | `--agent` | Ouvre l’Agent IA dans la [disposition agent](/docs/ai#agent-layout) : la conversation occupe la fenêtre, et les fichiers qu’elle montre s’ouvrent à côté. Avec un dossier, comme dans `editora --agent .`, c’est la fenêtre de ce projet |
 | `--prompt <text>`, `--prompt=<text>` | Envoie `<text>` à l’Agent IA une fois la fenêtre ouverte, comme dans `editora --agent . --prompt "Fix the failing tests"` (implique `--agent`) |
 | `--resume` | Rouvre la dernière conversation de l’Agent IA du projet (implique `--agent`) ; avec `--prompt`, l’invite va à cette conversation |
+| `--ade` | Ouvre l’ADE, la fenêtre des sessions d’agent (alpha), au lieu de l’IDE ; avec `--project <dir>`, sur ce dossier. Les fichiers nommés avec elle s’ouvrent quand même dans l’IDE. Paramètres → Espace de travail → **Démarrer avec** choisit la fenêtre qu’ouvre un lancement simple |
 | `--disable-plugins` | Démarre sans charger aucune extension (pour la session seulement) |
 | `--single-window[=project]` | N’ouvre qu’une fenêtre, pas tout l’ensemble enregistré (pour la session seulement) |
 | `--no-session` | N’ouvre que les fichiers donnés ici ; ne restaure pas la session enregistrée |
@@ -155,7 +156,10 @@ commande n’ouvre aucune fenêtre ; Editora doit tourner avec son serveur MCP
 activé pour que les outils fonctionnent. Passez `--config-dir <path>` ou `--dev`
 pour atteindre un Editora démarré avec eux ; sans eux, `EDITORA_DEV=1` fait ce
 que fait `--dev` et `EDITORA_CONFIG_DIR` nomme le dossier de configuration,
-comme pour Editora. Sous Windows, utilisez `editora-cli mcp`.
+comme pour Editora. `--root <folder>` (un chemin absolu) fait porter les
+appels d’outils qui ne nomment aucun fichier, comme une recherche ou le statut
+Git, sur ce dossier plutôt que sur celui de la fenêtre active ; les propres
+agents d’Editora le passent. Sous Windows, utilisez `editora-cli mcp`.
 
 ## Ouvrir des fichiers
 
@@ -191,6 +195,7 @@ demandé :
 | `--project <dir>` | La fenêtre de ce projet s’ouvre, ou passe au premier plan si elle est déjà ouverte ; les fichiers nommés avec elle s’ouvrent comme onglets dans cette fenêtre |
 | `--new-file` | Le nouveau tampon s’ouvre dans une nouvelle fenêtre |
 | `--diff-ui LEFT RIGHT` | La comparaison s’ouvre dans sa propre fenêtre |
+| `--ade` | La fenêtre ADE s’ouvre, ou passe au premier plan si elle est déjà ouverte |
 | Rien à ouvrir (`editora`, ou l’icône de l’application) | La fenêtre actuelle de l’éditeur passe au premier plan |
 
 Les fichiers s’ouvrent dans une **nouvelle fenêtre**, mise au premier plan, avec
@@ -205,9 +210,9 @@ même fichier perdent des modifications : enregistrer l’un laisse l’autre
 périmé.
 
 Les fichiers situés dans le dossier d’un projet **ouvert dans une fenêtre** vont
-dans cette fenêtre, comme avec `code FILE` ou `idea FILE` : lancer `editora
-src/App.java` depuis un terminal dans votre projet l’ouvre à côté des autres
-fichiers du projet, avec son build, ses configurations d’exécution et son
+dans cette fenêtre, comme avec `code FILE` ou `idea FILE` : lancer
+`editora src/App.java` depuis un terminal dans votre projet l’ouvre à côté des
+autres fichiers du projet, avec son build, ses configurations d’exécution et son
 approbation, au lieu d’une fenêtre sans projet.
 
 Ces fenêtres sont exclues de votre disposition enregistrée, donc un fichier

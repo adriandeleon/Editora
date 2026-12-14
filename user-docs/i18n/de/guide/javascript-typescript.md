@@ -1,7 +1,7 @@
 ---
 title: "JavaScript & TypeScript"
 description: "Der TypeScript-Server, ESLint und Formatierung, Node.js- und Deno-Skripte ausführen, Tests mit Jest, Vitest, Deno und node:test sowie Node.js-, Deno- und Browser-Code debuggen."
-source: 952a52043b46
+source: 4a2036cf0015
 ---
 
 JavaScript und TypeScript bekommen ihre Code-Intelligenz von `typescript-language-server`, laufen aus der Randspalte unter Node.js (oder Deno), führen Tests mit Jest, Vitest, Deno oder `node --test` aus und debuggen mit js-debug von VS Code, in Node.js oder in einem Browser. Was alle Sprachen gemeinsam haben, steht auf den Seiten [Sprachserver](/docs/lsp), [Ausführen](/docs/run-debug) und [Debuggen](/docs/debugging); diese Seite beschreibt, was für JavaScript und TypeScript besonders ist.
@@ -98,6 +98,20 @@ Ein `tsserver`, der abstürzt, startet den Server neu, innerhalb der
 [Absturzgrenze](/docs/lsp#while-the-server-works), und die Statusleiste sagt, dass er
 unerwartet gestoppt hat. JavaScript- und TypeScript-Dateien behalten ihren Server bis zu
 **50.000 Zeilen**, auch wenn die Grenze **Language-Server deaktivieren ab** niedriger eingestellt ist.
+
+**Ein Projekt, zu groß für den Speicher des Servers.** `tsserver` läuft in Node.js, das ihm
+standardmäßig einen Heap von 4 GB gibt; ein sehr großes Programm (das Repository von VS Code
+selbst, 12.000 Dateien in einer `tsconfig.json`) braucht mehr. Geht ihm der Speicher aus, wird
+der Server nicht erneut gegen dieselbe Wand gestartet: Die Statusleiste meldet, dass TypeScript
+auf *Projekt* nicht genug Speicher hatte (4 GB Heap), die Tabs des Projekts verlieren ihre
+Diagnosen, und Editora bietet an, den Speicher zu verdoppeln und den Server neu zu starten, bis
+zur Hälfte des Speichers Ihres Rechners. **Einstellungen → LSP → TypeScript → Speicher des
+TypeScript-Servers (MB)** legt ihn selbst fest, für jedes Projekt (0 behält die Vorgabe von
+Node). Bei einem großen Projekt (2.000 TypeScript- und JavaScript-Dateien oder mehr, ohne
+`node_modules`, `dist` und `out`) zählt ein Server mit mehr als dem Standardspeicher zu den
+[großen Servern, die sich abwechseln](/docs/lsp#workspace-roots-and-lifetime), im Verhältnis zu
+seiner Größe: Mit 8 GB wartet er unter Umständen, bis zuerst ein Java-Server stoppt. Ein
+kleineres Projekt füllt diesen Speicher nie, daher startet sein Server sofort.
 
 **Arbeitsbereichswurzeln.** Ohne offenes Projekt ist die Serverwurzel einer Datei der
 nächste Ordner mit einer `tsconfig.json` oder `jsconfig.json`, dann einer mit einem
