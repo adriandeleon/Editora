@@ -1593,23 +1593,36 @@ abstract sealed class AdeTranscriptEntry {
 
     /**
      * A plan the agent wrote in Markdown ({@link TranscriptEvent.PlanText}): its card, where the plan first came,
-     * rewritten in place each time the agent rewrites it; it says so once the agent takes it back.
+     * rewritten in place each time the agent rewrites it; it says so once the agent takes it back. A plan whose
+     * approval the agent asks for ({@link TranscriptEvent.PlanText#asked}) has no card: the approval card shows it.
      */
     static final class PlanText extends AdeTranscriptEntry {
         final String planId;
         String text;
         boolean removed;
+        boolean asked;
 
-        PlanText(String planId, String text) {
+        PlanText(String planId, String text, boolean asked) {
             this.planId = planId;
             this.text = text;
+            this.asked = asked;
         }
 
-        void update(String next) {
+        void update(String next, boolean nowAsked) {
             text = next;
+            asked = nowAsked;
             if (node instanceof AdePlanCard card) {
                 card.showText(next);
             }
+            if (node != null) {
+                shown(node);
+            }
+        }
+
+        /** Hides {@code built} while the approval card shows this plan. */
+        private void shown(Node built) {
+            built.setVisible(!asked);
+            built.setManaged(!asked);
         }
 
         void remove() {
@@ -1627,12 +1640,14 @@ abstract sealed class AdeTranscriptEntry {
         @Override
         @Nullable
         String copyText() {
-            return text.isBlank() ? null : text.strip();
+            return asked || text.isBlank() ? null : text.strip();
         }
 
         @Override
         Node build(AdeTranscript transcript) {
-            return transcript.turnCards().writtenPlanCard(text, removed);
+            Node card = transcript.turnCards().writtenPlanCard(text, removed);
+            shown(card);
+            return card;
         }
     }
 

@@ -37,6 +37,12 @@ final class AdeLooksStuck {
          * Claude Code CLI), else queued as the next prompt. True when it went into the turn.
          */
         boolean nudge(AdeChat chat, String note);
+
+        /**
+         * {@code chat}'s turn began looking stuck by {@code rule}: once per time it does, for its notification and the
+         * Attention counts (H12). Nothing by default.
+         */
+        default void began(AdeChat chat, LoopWatch.Rule rule) {}
     }
 
     /** The most calls kept open (started, not ended) per chat; past it the oldest is forgotten. */
@@ -141,6 +147,7 @@ final class AdeLooksStuck {
         if (rule != null && w.stuck == null) {
             w.stuck = rule;
             host.changed(chat.id);
+            host.began(chat, rule);
         }
     }
 

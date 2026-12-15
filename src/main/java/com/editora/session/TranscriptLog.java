@@ -157,8 +157,12 @@ public final class TranscriptLog {
             case TranscriptEvent.PlanWait w ->
                 n.put("type", "plan").put("id", w.id()).put("text", "").put("wait", true);
             // A plan the agent wrote: its text as last written (an older build drops the line).
-            case TranscriptEvent.PlanText t ->
+            case TranscriptEvent.PlanText t -> {
                 n.put("type", "planText").put("id", t.planId()).put("text", redact.apply(t.markdown()));
+                if (t.asked()) {
+                    n.put("asked", true);
+                }
+            }
             case TranscriptEvent.PlanRemoved r -> n.put("type", "planRemoved").put("id", r.planId());
             case TranscriptEvent.PlanAnswered a ->
                 n.put("type", "planAnswered")
@@ -465,7 +469,8 @@ public final class TranscriptLog {
             }
             case "planText" ->
                 n.hasNonNull("id") && !s.isBlank()
-                        ? new TranscriptEvent.PlanText(n.get("id").asText(), s)
+                        ? new TranscriptEvent.PlanText(
+                                n.get("id").asText(), s, n.path("asked").asBoolean(false))
                         : null;
             case "planRemoved" ->
                 n.hasNonNull("id") ? new TranscriptEvent.PlanRemoved(n.get("id").asText()) : null;
