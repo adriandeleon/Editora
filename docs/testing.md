@@ -273,6 +273,14 @@ In `pom.xml`:
   is still writing (see [gotchas.md](gotchas.md#test-jvms-must-not-share-javafxs-native-library-cache)).
 - `<argLine>@{argLine} …</argLine>` — **the `@{argLine}` token is mandatory** so JaCoCo's injected
   coverage agent (set via the `argLine` property) survives. A plain `<argLine>` would clobber it.
+- `-javaagent:…-test-agent.jar` — `HeadlessBlit` (in `com.editora.testkit`, jarred at `process-test-classes`)
+  replaces the body of the Headless platform's `HeadlessWindow.blit`, which copies each painted frame to the
+  screen one pixel at a time and allocates an `IntBuffer` view per pixel. Whether the JIT removes those
+  allocations depends on what the JVM ran before: after a few hundred FX test classes it stopped doing so, and
+  `CommandSweepFxTest` spent over a third of its FX-thread time in that copy (60 s to 195 s on the same
+  CI shard). The agent copies whole rows into the same screen buffer. `HeadlessBlitFxTest` checks that it is
+  installed under Maven (`editora.testAgent=on`) and that a painted window still lands at its place on the
+  screen. A test run outside Maven (an IDE) runs without it and is only slower.
 
 Because the backend ships inside JavaFX, it can never go stale on a JavaFX bump — unlike the
 previously self-built Monocle backend it replaced (see

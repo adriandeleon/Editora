@@ -2,9 +2,12 @@ package com.editora.ui;
 
 import java.io.BufferedReader;
 import java.io.InputStreamReader;
+import java.lang.ref.ReferenceQueue;
+import java.lang.ref.WeakReference;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.List;
 import java.util.concurrent.ExecutorService;
 
 import javafx.scene.control.TextField;
@@ -12,9 +15,11 @@ import javafx.stage.Stage;
 import javafx.stage.Window;
 
 import com.editora.agent.FakeAcpAgent;
+import com.editora.claudecli.ClaudePlanUsage;
 import com.editora.process.ProcessKind;
 import com.editora.process.ProcessLabel;
 import com.editora.process.ProcessRegistry;
+import com.editora.testkit.Await;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
@@ -125,5 +130,60 @@ class FxWindowFixtureLifecycleFxTest {
                 "git-typed-before-close",
                 fx.shared.getSettings().getGitPath(),
                 "the typed field was committed while the window's services still ran");
+    }
+
+    /**
+     * A test that opened the ADE window and left it to the disposal (CommandSweepFxTest's window.openAde, in each of
+     * its six states) must not leave its windows behind. The ADE's sessions listen to app-wide state ({@link
+     * ClaudePlanUsage#global()}), and an ADE window the disposal did not close kept that listener, and through it
+     * the window manager and every window of the fixture, for the rest of the JVM: some 170 MB a time, about 1 GB
+     * after CommandSweepFxTest alone, carried by every FX test class that ran after it on the same CI shard.
+     */
+    @Test
+    void disposalReleasesTheWindowsOfAFixtureThatOpenedTheAde() throws Exception {
+        int listening = planUsageListeners();
+
+        // Only ever referenced inside the call: a local here would itself keep the window manager reachable.
+        WeakReference<WindowManager> manager = openTheAdeAndDispose();
+
+        assertEquals(listening, planUsageListeners(), "the disposed ADE window still listens to the plan usage");
+        assertTrue(collected(manager), "the disposed fixture's window manager is still reachable");
+    }
+
+    private WeakReference<WindowManager> openTheAdeAndDispose() throws Exception {
+        FxWindowFixture fx = FxWindowFixture.create();
+        try {
+            FxTestSupport.runOnFx(() -> fx.windowManager.openAde(null));
+            Await.until(
+                    () -> {
+                        try {
+                            return FxTestSupport.callOnFx(
+                                    () -> fx.ade() != null && fx.ade().isBuilt());
+                        } catch (Exception e) {
+                            return false;
+                        }
+                    },
+                    "the ADE window built");
+        } finally {
+            fx.dispose();
+        }
+        return new WeakReference<>(fx.windowManager, released);
+    }
+
+    private final ReferenceQueue<Object> released = new ReferenceQueue<>();
+
+    private static int planUsageListeners() {
+        return FxTestSupport.<List<?>>field(ClaudePlanUsage.global(), "listeners")
+                .size();
+    }
+
+    /** Whether {@code ref} is cleared after a few collections, the FX queue drained before each. */
+    private boolean collected(WeakReference<?> ref) throws Exception {
+        for (int attempt = 0; attempt < 40 && ref.get() != null; attempt++) {
+            FxTestSupport.drainFx(); // a pending event can hold the last edge
+            System.gc();
+            released.remove(150);
+        }
+        return ref.get() == null;
     }
 }
