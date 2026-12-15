@@ -1,7 +1,7 @@
 ---
 title: Assistenza IA
 description: "Azioni IA immediate e un agente di programmazione integrato, con l'API Anthropic, un modello locale compatibile con OpenAI, il provider dell'Agente di Editora, Codex o la CLI di Claude Code. Disattivata per impostazione predefinita."
-source: 6c0c1a4e9e92
+source: c9715e9e1163
 ---
 
 Editora ha un'IA facoltativa, **disattivata per impostazione predefinita** e configurata da te. Si
@@ -466,6 +466,10 @@ provider a un altro:
   i breakpoint che ha impostato restano nel margine. Avviare un'esecuzione di debug e
   valutare (che può eseguire codice) chiedono prima; **Consenti per questa chat** su una
   valutazione copre solo quella stessa espressione. La modalità Piano legge solo lo stato.
+  **breakpoints** elenca, imposta e rimuove i tuoi breakpoint, così può lasciarne uno
+  per te o togliere i propri. In una sessione dell'[ADE](/docs/ade#the-agent-debugs-a-test)
+  senza una finestra IDE sulla sua cartella, il test lo esegue invece il debugger
+  della cartella stessa.
 - **Conosce un progetto Spring Boot:** **spring_mappings** trova il gestore di
   un URL, **spring_beans** mostra come sono collegati i bean (e un'iniezione a cui nessun
   bean risponde), e **spring_live** legge le mappature, i bean o

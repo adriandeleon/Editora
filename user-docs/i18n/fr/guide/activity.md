@@ -1,7 +1,7 @@
 ---
 title: Activité
 description: "L’onglet Activité : ce qu’Editora exécute et ce que cela coûte (sa propre mémoire et son CPU, les programmes qu’il a lancés, le travail en arrière-plan et le temps des extensions), et comment les arrêter, les redémarrer ou les annuler."
-source: 79ada2ba0400
+source: f0abc598c7d3
 ---
 
 **`View: Activity`** (**Affichage : Activité**, dans le menu Outils à côté de
@@ -49,6 +49,28 @@ Une carte passe à l’orange quand son chiffre mérite un coup d’œil et au r
 quand il pose problème : un retard du thread de l’interface de 100 ms (rouge à
 une demi-seconde) dans les 10 dernières secondes, un heap plein à 85 % (rouge à
 95 %), ou une seconde de ramasse-miettes dans la dernière minute (rouge à cinq).
+
+## Votre attention cette semaine
+
+Dès que vous avez utilisé l’ADE, une rangée de cartes sous les chiffres compte
+la part de votre attention que ses sessions ont prise cette semaine, avec sous
+chacune le chiffre de la semaine dernière :
+
+- **Vous ont sollicité** : combien de fois une session s’est arrêtée pour vous
+  demander quelque chose : une autorisation, une question ou un plan à approuver.
+- **Vous ont attendu** : combien de temps les sessions ont attendu ces
+  réponses, au total.
+- **Tours arrêtés** et **Rembobinages** : les tours que vous avez arrêtés en
+  cours d’exécution, et les fois où vous avez ramené une session à un prompt
+  antérieur.
+- **Non vérifiés** : les tours qui ont modifié du code sans lancer de
+  vérification ensuite.
+- **Semblaient bloqués** : les tours qui ont tourné en rond.
+
+Moins, c’est mieux : le même travail en vous demandant moins. Les comptes sont
+conservés sur cet ordinateur uniquement, un petit fichier par semaine dans le
+dossier `attention` du dossier des paramètres d’Editora, et rien n’est envoyé.
+Les fichiers de plus de 26 semaines sont supprimés.
 
 ## La liste
 

@@ -1,7 +1,7 @@
 ---
 title: Aktivität
 description: "Der Tab „Aktivität“: was Editora gerade ausführt und was es kostet – der eigene Speicher und die eigene CPU-Last, die gestarteten Programme, Hintergrundarbeit und die Zeit der Plug-ins – und wie Sie diese stoppen, neu starten oder abbrechen."
-source: 79ada2ba0400
+source: f0abc598c7d3
 ---
 
 **`View: Activity`** (**Ansicht: Aktivität**, im Menü **Werkzeuge** neben Doctor und in der
@@ -43,6 +43,25 @@ Eine Karte wird bernsteinfarben, wenn ihr Wert einen Blick wert ist, und rot, we
 eine Verzögerung des UI-Threads von 100 ms (rot ab einer halben Sekunde) in den letzten
 10 Sekunden, ein zu 85 % voller Heap (rot ab 95 %) oder eine Sekunde Garbage Collection in
 der letzten Minute (rot ab fünf).
+
+## Ihre Aufmerksamkeit diese Woche
+
+Sobald Sie die ADE verwendet haben, zählt eine Reihe von Karten unter den Werten, wie viel
+Ihrer Aufmerksamkeit ihre Sitzungen diese Woche beansprucht haben, mit der Zahl der letzten Woche
+unter jeder:
+
+- **Hat Sie gefragt** – wie oft eine Sitzung angehalten hat, um Sie etwas zu fragen: eine
+  Berechtigung, eine Frage oder einen Plan zur Freigabe.
+- **Auf Sie gewartet** – wie lange Sitzungen insgesamt auf diese Antworten gewartet haben.
+- **Gestoppte Züge** und **Zurückspulen** – die Züge, die Sie während ihres Laufs gestoppt haben,
+  und wie oft Sie eine Sitzung auf einen früheren Prompt zurückgespult haben.
+- **Nicht überprüft** – Züge, die Code geändert und danach keine Prüfung ausgeführt haben.
+- **Schien festzustecken** – Züge, die sich im Kreis gedreht haben.
+
+Weniger ist besser: dieselbe Arbeit, die weniger von Ihnen verlangt. Die Zählungen bleiben nur auf
+diesem Computer, eine kleine Datei pro Woche im Ordner `attention` des Einstellungsordners von
+Editora, und nichts wird irgendwohin gesendet. Dateien, die älter als 26 Wochen sind, werden
+entfernt.
 
 ## Die Liste
 

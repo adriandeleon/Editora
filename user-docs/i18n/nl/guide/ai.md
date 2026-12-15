@@ -1,7 +1,7 @@
 ---
 title: AI-ondersteuning
 description: "Eenmalige AI-acties en een ingebouwde codeeragent, met de Anthropic API, een lokaal OpenAI-compatibel model, de provider van de Editora-agent, Codex of de Claude Code CLI. Standaard uit."
-source: 6c0c1a4e9e92
+source: c9715e9e1163
 ---
 
 Editora heeft optionele AI, **standaard uit** en door jou in te stellen. Ze
@@ -465,6 +465,10 @@ aanbieder naar een andere:
   de breakpoints die hij zette, blijven in de marge. Een debugrun starten en
   evalueren (wat code kan uitvoeren) vragen eerst; **Toestaan voor deze chat** op een
   evaluatie dekt alleen diezelfde expressie. De modus Plan leest alleen de toestand.
+  **breakpoints** toont, zet en verwijdert je breakpoints, zodat hij er een
+  voor je kan achterlaten of zijn eigen kan wissen. In een [ADE](/docs/ade#the-agent-debugs-a-test)-sessie
+  zonder IDE-venster op haar map voert de eigen debugger van de map de
+  test in plaats daarvan uit.
 - **Hij kent een Spring Boot-project:** **spring_mappings** vindt de handler van
   een URL, **spring_beans** toont hoe de beans verbonden zijn (en een injectie waarop geen
   bean antwoordt), en **spring_live** leest de mappings, beans of

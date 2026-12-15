@@ -1,7 +1,7 @@
 ---
 title: ADE (Agent-Sitzungen)
 description: "Ein zweites Editora-Fenster rund um Agent-Sitzungen: eine Liste davon über Projekte hinweg, jede in einem eigenen Git-Worktree, mit Plan, Diff, Terminal, Dateien, Tests und Problemen neben dem Verlauf."
-source: 338398fe1070
+source: 6d6743688880
 ---
 
 Die **ADE** (agentische Entwicklungsumgebung) ist eine zweite Art von Editora-Fenster,
@@ -23,7 +23,7 @@ die unter [Noch nicht da](#not-there-yet) stehen, kommen noch.
 | Sie selbst am Code arbeiten und den Agenten nebenbei um Hilfe bitten | der Agent die Arbeit macht und Sie zusehen, antworten und prüfen |
 | eine Sitzung auf einmal genügt | mehrere Sitzungen gleichzeitig laufen, in einem Projekt oder in mehreren |
 | Sie die Änderungen des Agenten sofort in Ihren geöffneten Puffern haben wollen | jede Sitzung auf einem eigenen Branch arbeiten soll, getrennt von Ihren Dateien |
-| Sie in der Sitzung den Debugger, die Spring-Werkzeuge oder Änderungsvorschläge brauchen | Sie vor allem Verläufe lesen, Freigaben beantworten und Blöcke behalten oder rückgängig machen |
+| Sie selbst schrittweise durch einen Debugger gehen wollen oder in der Sitzung die Spring-Werkzeuge oder Änderungsvorschläge brauchen | Sie vor allem Verläufe lesen, Freigaben beantworten und Blöcke behalten oder rückgängig machen |
 
 Sie können beides verwenden. Eine Sitzung, die im einen begonnen wurde, erscheint im anderen, und das Öffnen einer Datei
 aus der ADE bringt Sie in ein IDE-Fenster.
@@ -39,10 +39,11 @@ Die ADE führt den Agenten aus, den Sie für das Panel KI-Agent eingerichtet hab
    [Einschalten](/docs/ai#turning-it-on)). Der Agent ist ein Programm auf Ihrem
    Computer: Er sendet Ihre Prompts und die Dateien, die er liest, an seinen Anbieter
    (Anthropic, bei Claude Code). **Starten** bleibt aus, bis KI eingeschaltet ist. Die
-   Karte des leeren Fensters bietet außerdem **Den Agenten auch die Werkzeuge von Editora geben
-   (den MCP-Server)** an, nicht angehakt. Haken Sie es an, und **KI einschalten** stellt dieselbe
-   Sicherheitsfrage wie der MCP-Schalter der IDE und schaltet den Server dann mit KI ein;
-   **Abbrechen** dort lässt KI eingeschaltet und die Werkzeuge aus.
+   Karte des leeren Fensters hat außerdem **Den Agenten die Werkzeuge von Editora geben**,
+   angehakt: Sitzungen bekommen mit KI die eigenen Werkzeuge von Editora (Diagnosen,
+   Code-Navigation, Testergebnisse, den Browser). Nur die Sitzungen der ADE erreichen sie: Der
+   [MCP-Server](/docs/mcp) für andere Programme bleibt so, wie Sie ihn in den Einstellungen gesetzt haben.
+   Nehmen Sie den Haken weg, um Sitzungen ohne sie zu starten.
 2. Installieren Sie einen ACP-Agenten und prüfen Sie seinen Befehl unter **Einstellungen → KI-Agent**.
    Das leere Fenster der ADE listet die Agenten auf, die es auf diesem Computer gefunden hat. Findet es
    keinen, sagt es, wie Sie Claude Code installieren, mit einem Link auf die Seite dieses Handbuchs
@@ -58,6 +59,18 @@ Agent laufen*, mit **KI einschalten** daneben.
 Ist die ADE das erste Fenster, das Editora überhaupt öffnet, fragt ihr leeres Fenster auch,
 welche Tasten Ihre Finger kennen, wie es die Willkommensseite der IDE tut: Wählen Sie eine Tastenbelegung, oder
 behalten Sie die vorhandene.
+
+### Dauerhafte Anweisungen
+
+Was Sie jedem Agenten jedes Mal sagen würden (*führe die Tests aus, bevor du sagst, dass
+du fertig bist*, *pushe nie, ohne zu fragen*), gehört in Ihre dauerhaften
+Anweisungen. Führen Sie **ADE: Dauerhafte Anweisungen bearbeiten** in der Palette aus: Es öffnet
+`agent.md` in Ihrem Editora-Konfigurationsordner, beim ersten Mal aus einer kurzen Vorlage
+erstellt. Ein Projekt kann eigene in `.editora/agent.md` hinzufügen, mit ihm committet; wo
+sich beide unterscheiden, gelten Ihre. Der Agent jeder neuen Sitzung bekommt beide: Claude Code und
+der Editora-Agent in ihrem Systemprompt, andere Agenten vor dem ersten Prompt der
+Sitzung. Hat ein Projekt eine `AGENTS.md` und keine `CLAUDE.md`, wird Claude Code
+außerdem gesagt, `AGENTS.md` zu lesen, was es von selbst nicht tut.
 
 ## Die ADE öffnen
 
@@ -211,6 +224,16 @@ Die Chips unter dem Feld sagen, wo und womit sie läuft; klicken Sie auf einen, 
   auf diesem Computer nicht gefunden wird, sagt es.
 - **Modell** und **Modus**: Sie erscheinen, sobald der Agent welche angeboten hat.
 
+**Eine Prüfung der Einrichtung.** Wenn Sie einen Ordner wählen, prüft Editora, was eine Sitzung
+dort braucht, wie **Doctor** es täte: das Programm des Agenten, die GitHub CLI (`gh`)
+oder GitLab CLI (`glab`) angemeldet, wenn das Repository des Ordners auf GitHub oder
+GitLab liegt (der Bereich PR und Auto-fix verwenden sie), einen Browser der Chrome-Familie für die Vorschau
+in einem Webprojekt sowie die Sprachserver und das JDK, die die Build-Dateien des Projekts
+verlangen. Fehlt etwas, sagt eine Zeile unter dem Feld, was und wie Sie es beheben,
+mit **Doctor öffnen**, um Doctor in der IDE zu öffnen. Sie hält Sie nie vom
+Starten ab. Jeder Ordner wird einmal geprüft; nachdem Sie etwas behoben haben, drücken Sie
+**Neu prüfen** in Doctor, und die nächste Prüfung sieht erneut nach.
+
 Die Sitzung beginnt so, wie der Dialog unten sie beginnen würde, und die Tasten gehen in ihr
 Feld. **Mit einem Issue beginnen…** listet die offenen Issues Ihres Repositorys auf GitHub oder
 GitLab auf; wählen Sie eines, und sein Titel und Link gehen ins Feld, und der Branch der Sitzung
@@ -233,7 +256,8 @@ nach:
   den nur diese Sitzung verwendet. **Anderer Ordner…** wählt einen anderen. Der Dialog öffnet sich
   auf dem Projekt der Zeile, auf der Sie in der Seitenleiste stehen, oder der Sitzung, die Sie
   offen haben. Ohne beides öffnet er sich auf dem Projekt, das die IDE aktiv hat, sonst auf dem,
-  das Sie zuletzt verwendet haben.
+  das Sie zuletzt verwendet haben. Die Zeile der Einrichtungsprüfung erscheint darunter, wie auf dem
+  Startbildschirm; dort schließt **Doctor öffnen** zuerst den Dialog.
 - **Eigener Worktree**: ob die Sitzung einen eigenen Git-Worktree bekommt (siehe
   [Worktrees](#worktrees)). Er erscheint nur bei einem Ordner in einem Git-Repository.
 - **Agent**: einer der Agenten, die unter **Einstellungen → KI-Agent** eingerichtet sind.
@@ -342,7 +366,7 @@ Der Punkt am rechten Ende sagt, was die Sitzung tut:
 | --- | --- |
 | Gefüllter blauer Punkt | Ungelesen: Ein Zug ist fertig, den Sie noch nicht angesehen haben |
 | Grauer Ring | Arbeitet: Ein Zug läuft |
-| ! in einem bernsteinfarbenen Punkt | Wartet auf Sie: Der Agent hat um Erlaubnis gebeten |
+| ! in einem bernsteinfarbenen Punkt | Wartet auf Sie: Der Agent hat um Erlaubnis gebeten oder scheint festzustecken |
 | × in einem roten Punkt | Fehlgeschlagen: Der letzte Zug endete mit einem Fehler |
 | (keiner) | Untätig, gestoppt oder fertig und gesehen |
 
@@ -364,16 +388,30 @@ ADE-Sitzungen**. `Ctrl+1` bis
 ### Benachrichtigungen
 
 Die ADE zeigt eine Desktop-Benachrichtigung, wenn eine Sitzung, die sie ausführt, auf Sie wartet,
-ihren Zug beendet oder fehlschlägt. Unter **Einstellungen → KI-Agent → ADE-Sitzungen** hat jeder
-der drei Fälle seine eigene Auswahl: **Nie**, **Wenn ich sie nicht ansehe** (der
-Standard: Das ADE-Fenster ist nicht vorn oder zeigt eine andere Sitzung; eine Sitzung auf
-einer der beiden Seiten der geteilten Ansicht zählt als angezeigt) oder **Immer**.
+festzustecken scheint, ihren Zug mit einer Frage an Sie beendet oder fehlschlägt. Unter
+**Einstellungen → KI-Agent → ADE-Sitzungen** hat jede Art ihre eigene Auswahl: **Nie**,
+**Wenn ich sie nicht ansehe** (der Standard: Das ADE-Fenster ist nicht vorn oder zeigt eine andere
+Sitzung; eine Sitzung auf einer der beiden Seiten der geteilten Ansicht zählt als
+angezeigt) oder **Immer**. Eine Sitzung, die festzustecken scheint, folgt der Auswahl für
+Sitzungen, die auf Sie warten. Ein beendeter Zug ist nur dann eine Benachrichtigung wert, wenn die
+Antwort des Agenten damit endet, Sie etwas zu fragen (**Wenn er mich etwas fragt und ich
+nicht hinsehe**); wählen Sie **Immer**, um von jedem beendeten Zug zu erfahren.
 Klicken Sie auf eine Benachrichtigung, und die ADE kommt auf dieser Sitzung nach vorn. Das funktioniert
 unter Linux mit einem `notify-send`, das Aktionen annimmt (libnotify 0.7.10 oder neuer;
 ältere und `gdbus` zeigen die Benachrichtigung ohne den Klick), und unter
 Windows. Auf einem Mac wird der Klick Editora nicht gemeldet, daher tut er nichts.
 Eine Sitzung, die ein IDE-Fenster ausführt, benachrichtigt aus diesem Fenster, wie es das Panel KI-Agent
 schon immer getan hat.
+
+### Seit Sie weg waren
+
+Zeigen Sie eine Sitzung wieder, nachdem sie gearbeitet hat, während eine andere angezeigt wurde, und eine Zeile
+über ihrem Verlauf sagt, was inzwischen geschehen ist: wie viele Züge geendet haben, wie
+viele Dateien sie geändert haben, die Prüfung des neuesten Zuges (**Geprüft**, **Prüfungen
+fehlgeschlagen** oder **Nicht geprüft**), ob noch ein Zug läuft und was auf Sie wartet
+(eine Antwort, ein Plan, ein Zug, der festzustecken scheint, ein fehlgeschlagener Zug). **×** schließt
+die Zeile; sie verschwindet von selbst, sobald Sie den nächsten Zug beginnen oder eine andere
+Sitzung zeigen.
 
 ### Öffnen und fortsetzen
 
@@ -437,16 +475,28 @@ Projekte und die Befehle des Fensters, der beste Treffer zuerst, während Sie ti
 die Sitzung über das Login-Formular, „beenden“ findet Beenden. Archivierte Sitzungen kommen nach
 den anderen und sagen **Archiviert**. Ab drei Buchstaben durchsucht es auch den Verlauf jeder
 Sitzung, und die gefundenen Stellen erscheinen unter dem Rest, sobald sie eintreffen,
-jede mit dem Titel ihrer Sitzung und der Zeile um die Wörter herum. Enter drücken:
+jede mit dem Titel ihrer Sitzung und der Zeile um die Wörter herum.
+
+Springen zu… sieht auch im Ordner der Sitzung nach, die Sie ansehen (ihrem
+Worktree, sonst ihrem Projekt). Unter **Datei** listet es die Dateien, deren Namen zu dem
+passen, was Sie getippt haben, ohne das, was die `.gitignore` des Ordners ignoriert; ab
+drei Buchstaben listet es unter **Code** die Zeilen dieser Dateien, die die Wörter
+enthalten, jede mit ihrem Dateinamen, ihrer Zeilennummer und den markierten Wörtern. Enter drücken:
 
 - auf einer Sitzung zeigt sie;
 - auf einem Projekt beginnt dort eine neue Sitzung;
 - auf einem Befehl führt ihn aus;
+- auf einer Datei zeigt sie im Bereich **Dateien**;
+- auf einer Codezeile zeigt ihre Datei im Bereich **Dateien** an dieser Zeile, mit den
+  Wörtern ausgewählt;
 - auf einer Stelle in einem Verlauf zeigt diese Sitzung, zur Nachricht gescrollt, mit der
   Suchleiste auf den Wörtern dort geöffnet.
 
-Beginnen Sie die Anfrage mit `>` nur für Befehle, `#` für Sitzungen, `@` für Projekte oder
-`"` nur für Verlaufstext. Drücken Sie die Taste erneut oder Esc, um es zu schließen. Die
+`Alt+Enter` (`⌥↩` auf einem Mac) auf einer Datei oder einer Codezeile fügt sie stattdessen
+als `@`-Erwähnung Ihrem Prompt hinzu, sodass Sie den Agenten darauf hinweisen können.
+
+Beginnen Sie die Anfrage mit `>` nur für Befehle, `#` für Sitzungen, `@` für Projekte,
+`"` nur für Verlaufstext oder `/` nur für die Dateien und den Code der Sitzung. Drücken Sie die Taste erneut oder Esc, um es zu schließen. Die
 eigene Taste der Befehlspalette listet weiterhin nur die Befehle.
 
 In den Tastenbelegungen Emacs, IntelliJ, VS Code und Sublime behält `Ctrl+K` seine eigene Aufgabe
@@ -506,6 +556,31 @@ ein weiterer, gibt die am längsten nicht verwendete Sitzung, die untätig und n
 ihren Agenten zuerst ab. Eine Sitzung, die arbeitet oder auf Sie wartet, wird nie
 gestoppt, sodass mehr als sechs laufen können, solange sie beschäftigt sind. Der Editora-Agent läuft
 innerhalb von Editora und zählt nicht.
+
+### Was eine Sitzung kostet
+
+Jede Sitzung führt Programme auf Ihrem Computer aus: ihren Agenten und das Relay, das dem
+Agenten die Werkzeuge von Editora gibt, die Sprachserver auf ihrem Ordner, den Browser, den sie
+verwendet, Apps, die sie gestartet hat, und ihre Terminals. Um zu sehen, was sie verbrauchen, wählen Sie
+**Aktivität…** im Menü **⋯** des Sitzungskopfs. Das Popover listet jedes
+davon mit seiner CPU und seinem Speicher auf, und die Summe der Sitzung. Ein Sprachserver oder
+der Browser, den auch eine andere Sitzung verwendet, ist als **geteilt** markiert; er zählt nicht zur
+eigenen Summe der Sitzung, die außerdem sagt, wie viel sie teilt.
+
+**Freigeben** stoppt den Agenten der Sitzung und schließt ihren Browser-Tab sofort, wie es eine
+[ruhende Sitzung](#idle-sessions) nach zehn Minuten tut. Der Verlauf bleibt,
+und der nächste Prompt setzt sie fort. Die Schaltfläche ist ausgegraut, mit dem Grund in ihrem Tooltip,
+solange ein Zug läuft oder die Sitzung auf Sie wartet.
+
+**Sitzung: Aktivität aller Sitzungen anzeigen** (in **Springen zu…** und unter Sitzung →
+Agent) listet jede Sitzung des Fensters nach dem Speicher, den sie
+verbraucht, die schwerste zuerst, dann die Prozesse, die Sitzungen teilen, jeden einmal gezählt.
+Wählen Sie dort eine Sitzung, um sie zu zeigen. Fahren Sie in der Seitenleiste über eine Sitzung, um
+ihre Summe im Tooltip zu sehen.
+
+Editora misst nur, solange eines davon offen ist, alle zwei Sekunden, wie es die
+Ansicht [Aktivität](/docs/activity) tut. Der Tooltip der Seitenleiste misst einmal,
+wenn er erscheint, und gar nicht, solange sein Wert frisch ist.
 
 ### Zwei Sitzungen nebeneinander
 
@@ -741,6 +816,61 @@ Git-Repository; danach verschiebt [Übergeben](#handing-off) eine Sitzung.
 **Sitzung: Wo die Sitzung läuft…** (im Menü Sitzung unter Branch) öffnet
 das Menü des Chips von der Tastatur aus.
 
+### Einen neuen Worktree einrichten
+
+Ein frischer Worktree hat nur, was Git verfolgt: keine `.env`, kein `node_modules`, keine
+Build-Ausgabe. Ein Projekt kann in einer Datei, die es committet, sagen, was seine Worktrees brauchen:
+`.editora/worktree.json` im Projektordner:
+
+```json
+{
+  "setup": ["npm ci", "cp config.example.json config.json"],
+  "teardown": "docker compose down",
+  "windows": { "setup": "npm ci" },
+  "copy": [".env*", "config/local.yml"],
+  "ports": "3000-3099"
+}
+```
+
+- **`setup`** läuft in jedem neuen Worktree vor dem ersten Zug des Agenten: ein
+  Befehl oder eine Liste, über Ihre Shell (`bash`, oder `cmd` unter Windows). Der erste
+  Befehl, der fehlschlägt, beendet ihn.
+- **`teardown`** läuft im Worktree, kurz bevor Editora ihn entfernt (wenn Sie
+  die Sitzung archivieren oder löschen oder Worktrees aufräumen). Er wird nach zwei
+  Minuten gestoppt, und ein Fehlschlag behält den Worktree nie.
+- **`windows`** enthält ein `setup` oder `teardown`, das unter Windows stattdessen verwendet wird.
+- **`copy`** listet Globs von Dateien, die aus Ihrem Projektordner in den neuen
+  Worktree kopiert werden, wenn er sie nicht hat: die Dateien, die Git ignoriert, wie `.env`.
+  `*` bleibt in einem Ordner, `**` geht über Ordner hinweg; ein Glob, der einen Ordner nennt, kopiert
+  ihn ganz. Eine Datei, die der Worktree hat, wird nie überschrieben, und Links werden nicht
+  kopiert.
+- **`ports`** ist ein Bereich (oder ein Port). Jede Sitzung bekommt daraus einen eigenen Port,
+  einen, den keine andere Sitzung hält und auf dem nichts lauscht, als Umgebungsvariable
+  `EDITORA_PORT`: Der Agent und jeder Befehl, den er ausführt, sehen sie, ebenso
+  die Einrichtung, der Abbau und was Sie aus dem Bereich Ausführen der Sitzung starten. Sagen Sie
+  Ihrem Dev-Server, auf ihm zu lauschen (`npm run dev -- --port $EDITORA_PORT`), und
+  zwei Sitzungen können die App gleichzeitig ausführen.
+
+Während die Einrichtung läuft, zeigt der Verlauf der Sitzung sie als Schritt, ihre Ausgabe steht
+im [Bereich Ausführen](#run) unter **Läuft** (mit **Log** und **Stoppen**), und der
+erste Prompt wartet. Ist sie fertig, geht der Prompt. Schlägt sie fehl, sagt der
+Verlauf es mit dem Exit-Code und wo ihre Ausgabe ist, und die Sitzung
+startet trotzdem. Die Einrichtung wird nach 30 Minuten gestoppt.
+
+Das sind Befehle aus dem Repository, ausgeführt mit Ihren Rechten, daher verwendet Editora
+nichts in der Datei, bis:
+
+- **dem Projekt vertraut wird**; wenn nicht, fragt Editora zuerst, wie es der Agent der
+  Sitzung täte; und
+- **Sie genau diese Datei freigegeben haben.** Beim ersten Mal, wenn ein Worktree des Projekts sie verwendet,
+  und erneut, sobald sich die Datei ändert, zeigt Editora die Befehle, die Globs und
+  die Ports und fragt einmal. **Einrichtung ausführen** gibt sie frei; **Abbrechen** führt nichts aus,
+  und der nächste neue Worktree fragt erneut.
+
+Die Datei wird immer aus Ihrem Projektordner gelesen, nie aus dem Worktree, sodass
+ein Agent nicht ändern kann, was läuft. Wird einem Ordner das Vertrauen entzogen, wird auch seine
+Freigabe vergessen.
+
 ### Einen Worktree entfernen
 
 Wenn Sie eine Sitzung archivieren oder löschen, die einen Worktree hat, prüft Editora, was der
@@ -832,6 +962,42 @@ Klicken Sie auf **Prüfen** oder **Committet**, um den Prüfmodus zu öffnen, au
 **Gemergt**, um den [Bereich PR](#pr) zu öffnen. Ist die Zeile schmal, bleibt nur der
 aktuelle Schritt. Eine Sitzung im Projektordner hat keinen Lieferweg.
 
+Bevor Sie committen, kann zwischen **Prüfen** und **Committet** ein bernsteinfarbener Schritt
+**Außerhalb der Aufgabe** erscheinen, mit einer Zahl. Er listet die Dateien, die die Sitzung
+geändert hat und die nichts mit dem zu tun zu haben scheinen, worum sie gebeten wurde, jede mit dem Grund:
+
+- **Risikoliste**: Der Pfad steht in der `.github/risk-paths.txt` des Projekts, falls es
+  eine hat (ihre `[group]`-Überschriften, Globs und `!`-Zeilen).
+- **CI-, Build- oder Release-Konfiguration**: Workflows, `pom.xml`, `build.gradle`,
+  `package.json`, `Makefile`, ein `Dockerfile` und Ähnliches.
+- **Lockfile**: `package-lock.json`, `yarn.lock`, `Cargo.lock`, `go.sum` und
+  die Locks der anderen Paketmanager.
+- **Generierte Datei**: minifizierte Dateien, Source Maps, generierter Code und
+  alles unter `node_modules/` oder einem obersten `dist/`, `build/` oder
+  `target/`.
+- **Nur Formatierung**: Die Änderung betrifft nur Leerraum, etwa Einrückung,
+  Abstände oder Zeilenumbrüche.
+- **Nicht im Plan**: Der Plan der Sitzung nennt einige der geänderten Dateien,
+  aber nicht diese.
+
+Jede Datei hat **Datei rückgängig machen**, das sie so zurücksetzt, wie der Basis-Branch sie hat (mit
+**Rückgängig** in der Statusleiste), und **Behalten**, das sie für diese Sitzung ausblendet.
+Eine Datei, die die Sitzung angelegt hat, lässt sich hier nicht rückgängig machen; löschen Sie sie, wenn sie nicht
+dazugehört. Der Schritt warnt nur: **Committen** funktioniert immer.
+
+Daneben erscheint ein bernsteinfarbener Schritt **Liegen geblieben**, wenn
+die Änderungen der Sitzung Kommentare TODO, FIXME, XXX, HACK oder NOTE oder
+übersprungene Tests hinzugefügt haben (`@Disabled`, `@Ignore`, `it.skip(`, `pytest.skip(`, `t.Skip(`
+und Ähnliches). Er liest die Änderungen des Branches aus Git, committet oder nicht, sodass
+er nach einem Neustart von Editora dasselbe sagt; Zeilen, die der Basis-Branch schon hatte, zählen
+nicht. Klicken Sie darauf für die Liste: Eine Zeile öffnet die Ansicht **Branch** des Bereichs Diff
+an dieser Änderung, und **Den Agenten bitten, sie fertigzustellen oder zu entfernen** legt einen Prompt
+mit der Liste ins Eingabefeld, damit Sie ihn lesen und senden. Der Prompt bittet
+den Agenten, einen NOTE-Kommentar zu behalten, der nur etwas erklärt. Es ist nur eine
+Warnung: Sie können trotzdem committen, und die Frage **Committen…** nennt dieselbe
+Zahl. Der Schritt verschwindet, wenn nichts liegen geblieben ist. Ein Agent kann dieselbe Liste selbst
+mit der Option `added_by_session` des Werkzeugs `todo_scan` prüfen.
+
 #### Weitere Ordner
 
 Eine Sitzung der Claude Code CLI kann in mehr Ordnern als ihrem eigenen arbeiten: einer Bibliothek
@@ -868,7 +1034,10 @@ als erste Zeile, dann der Anfang der letzten Antwort des Agenten. Ändern Sie si
 nach Belieben; darunter sagt eine Zählung, wie lang die erste Zeile ist, und wird zu einer
 Warnung über 72 Zeichen, wo Git und die Forges sie abschneiden. Hat ein IDE-Fenster
 ungespeicherte Änderungen an Dateien in diesem Ordner, sagt die Frage es: Der Commit
-nimmt, was auf der Festplatte steht.
+nimmt, was auf der Festplatte steht. Haben die Änderungen der Sitzung Kommentare TODO, FIXME, XXX, HACK
+oder NOTE oder übersprungene Tests hinzugefügt, sagt die Frage, wie viele, wie es der Schritt
+**Liegen geblieben** des Lieferwegs tut (im Projektordner: die in dem, was Sie
+committen). Es ist nur eine Warnung: **Committen** funktioniert trotzdem.
 
 Committen führt die Hooks des Repositorys aus, wie es ein Commit in der IDE tut. Schlägt ein
 Pre-Commit-Hook fehl, wird nichts committet, und ein Fenster zeigt, was der Hook
@@ -889,7 +1058,10 @@ zum Verlauf zurückzukehren, mit dem Seitenbereich, wie er war.
 ![Der Prüfmodus: die geänderten Dateien links, der Diff mit einem Kommentar unter seiner Zeile, und rechts die Zusammenfassung, die Commit-Nachricht sowie Committen, Pushen und PR öffnen](/screenshots/docs/ade-review-mode.png "Der Prüfmodus bei einer Worktree-Sitzung.")
 
 - **Oben** steht, was verglichen wird: der Branch, die nicht committeten Änderungen, die
-  noch nicht behaltenen Änderungen des Agenten oder ein Zug, wie im [Bereich Diff](#diff).
+  noch nicht behaltenen Änderungen des Agenten oder ein Zug, wie im [Bereich Diff](#diff). Ein
+  aus dem [Bereich PR](#pr) geöffneter Commit zeigt, was dieser Commit geändert hat, oben
+  benannt. Er ist nur zum Lesen: Behalten, Rückgängig, Als geprüft markieren und Kommentare
+  werden nicht angeboten. Wählen Sie oben einen Umfang, um ihn zu verlassen.
 - **Links** die geänderten Dateien, jede mit `+` (neu), `−` (gelöscht) oder
   `●` (geändert), ihren `+N −M` und einem Häkchen, sobald sie geprüft ist. Tippen Sie in den Filter, um
   eine zu finden; klicken Sie auf eine, um sie im Diff zu zeigen.
@@ -1066,6 +1238,38 @@ Hat der Agent gestoppt, wartet die Warteschlange auf Sie: **Jetzt
 senden** setzt den Prompt zurück ins Feld und startet den Agenten wieder, und Enter
 sendet ihn.
 
+Die Warteschlange wird mit der Sitzung aufbewahrt. Schließen Sie die ADE (oder Editora) mit eingereihten
+Prompts, und sie sind wieder da, wenn Sie die Sitzung erneut öffnen, angehalten unter
+**Warteschlange angehalten**: Nach einem Neustart geht nichts von selbst. Die Prompts, die Sie gesendet haben,
+werden ebenfalls aufbewahrt, sodass **Up** in einem leeren Feld sie weiterhin zurückholt.
+
+### Komprimierung und Entscheidungen
+
+Wenn sich der Kontext des Agenten füllt, *komprimiert* der Agent ihn: Er fasst das
+bisherige Gespräch zusammen und macht mit der Zusammenfassung weiter. Der Verlauf zeigt mit einer
+Trennlinie, wo das geschah: **Kontext komprimiert** (oder **Kontext mit /compact
+komprimiert**, wenn Sie darum gebeten haben), mit der Zahl der Tokens, die der Kontext vorher
+hatte, und dem Zeitpunkt. Claude Code und der Editora-Agent melden es beide.
+
+Eine Zusammenfassung kann verlieren, was Sie entschieden haben. Daher führt die Sitzung eine eigene kurze
+Liste **Entscheidungen**:
+
+- die Antworten, die Sie auf die Fragen des Agenten gegeben haben,
+- die Pläne, die Sie genehmigt oder zurückgeschickt haben,
+- die Werkzeuge, die Sie dauerhaft erlaubt (**Immer erlauben**) oder abgelehnt haben,
+- und jede Ihrer eigenen Nachrichten, die Sie anheften: Zeigen Sie auf einen Ihrer Prompts und drücken
+  Sie die Schaltfläche zum Anheften in der Zeile darunter (oder klicken Sie mit rechts darauf und wählen Sie
+  **An Entscheidungen anheften**).
+
+Nach einer Komprimierung nimmt der nächste Prompt, den Sie senden, die Liste einmal zum Agenten mit,
+vor Ihren Worten, und eine Zeile unter Ihrem Prompt sagt es. Der Prompt
+danach geht allein. Die Liste behält ihre neuesten Entscheidungen innerhalb von 2.000
+Zeichen; eine lange Nachricht wird beim Anheften gekürzt. Sie wird mit der Sitzung aufbewahrt
+und übersteht so auch das Schließen der ADE.
+
+Der Bereich [Plan](#plan) zeigt die Liste unter dem Plan, mit der Art jeder Entscheidung;
+**×** nimmt eine heraus.
+
 ### Kontext und Verbrauch
 
 Neben der runden Schaltfläche füllt sich ein kleiner Ring, während die Sitzung das Kontextfenster des Agenten
@@ -1158,7 +1362,8 @@ Seite:
    darunter zu sehen; tun Sie es erneut, um sie einzuklappen.
 3. **Die Antwort des Agenten.**
 4. **Eine Fußzeile**: ein Chip für jede Datei, die der Zug geändert hat, mit den hinzugefügten
-   und entfernten Zeilen, dann **Prüfen**, **Rückgängig**, wie lange der Zug gedauert hat, und eine
+   und entfernten Zeilen, dann **Prüfen**, **Rückgängig**, ob die Änderung geprüft wurde (siehe
+   [Geprüft oder nicht geprüft](#checked-or-not-verified)), wie lange der Zug gedauert hat, und eine
    Schaltfläche zum Kopieren der Antwort. Klicken Sie auf einen Chip, um die Änderung dieser Datei aus diesem Zug
    im Bereich [Diff](#diff) zu sehen.
 
@@ -1212,6 +1417,30 @@ geschlossene Datei wird auf die Festplatte geschrieben, nachdem zuerst eine Kopi
 **Alle speichern** speichert die Dateien, die ein IDE-Fenster
 mit ungespeicherten Änderungen offen hat.
 
+#### Geprüft oder nicht geprüft
+
+Ein Zug, der Code geändert hat, sagt in seiner Fußzeile, ob der Agent die
+Änderung nach seiner letzten Bearbeitung geprüft hat:
+
+- **✓ Geprüft**: Ein Build, ein Test, Diagnosen oder eine Browserprüfung liefen nach der
+  letzten Bearbeitung und waren erfolgreich.
+- **✗ Prüfungen fehlgeschlagen**: Die letzte solche Prüfung ist fehlgeschlagen.
+- **○ Nicht geprüft**: Der Code hat sich geändert, und danach lief keine Prüfung.
+
+Ein Zug, der nichts oder nur Dokumentation (Markdown, Text, eine README) geändert hat,
+zeigt keinen Chip. Editora liest die eigenen Werkzeugaufrufe des Zugs: Befehle wie
+`mvn test`, `npm test`, `pytest`, `go test`, `cargo test`, `gradle test` oder
+`make test` sowie die Werkzeuge **test_results**, **get_diagnostics** und die Browser-Werkzeuge
+von Editora. Zeigen Sie auf den Chip, um zu sehen, auf welcher Prüfung er beruht.
+
+Sagt die Antwort des Agenten, die Arbeit sei fertig (*Tests bestehen*, *behoben*, *fertig*),
+der Chip aber **Prüfungen fehlgeschlagen** oder **Nicht geprüft**, nimmt der Chip die
+Akzentfarbe an, und der Rückblick bietet **Agenten um Prüfung bitten** an. Das legt eine
+Nachricht ins Eingabefeld, die den Agenten bittet, seine Prüfungen auszuführen oder sich die
+fehlgeschlagene anzusehen. Nichts wird gesendet, bis Sie es senden, und nichts wartet darauf:
+Der Chip informiert Sie nur. Der Befehl **Sitzung: Agenten um Prüfung bitten** in
+der Befehlspalette tut dasselbe.
+
 ### Bis zu einem Prompt zurückspulen
 
 Zeigen Sie auf einen Ihrer Prompts im Verlauf und drücken Sie die Schaltfläche **↶** in
@@ -1231,6 +1460,14 @@ einen wählen.
   ersetzt werden. Eine Datei, die der Agent angelegt hat, bleibt für Sie zum Löschen liegen.
 - Eine offene Datei wird als eine Änderung zurückgesetzt, die Sie rückgängig machen können. Eine geschlossene Datei bekommt
   zuerst eine Kopie im Lokalen Verlauf.
+- In einem Git-Repository legt Editora außerdem zu Beginn jedes Zugs einen Schnappschuss der Dateien der Sitzung
+  an. Eine Datei, die der Agent geändert hat, ohne dass Editora es gesehen hat (mit einem
+  Shell-Befehl wie `sed -i` oder `npm install` oder durch einen Agenten, der Dateien selbst
+  schreibt), kehrt zu diesem Schnappschuss zurück, und eine Datei, die er in diesen Zügen angelegt hat, wird
+  entfernt. Ignorierte Dateien (die in `.gitignore`) sind nicht in den Schnappschüssen und
+  bleiben, wie sie sind. Die Schnappschüsse berühren nie Ihren Branch, Ihre gestageten
+  Änderungen oder Ihren Stash, und sie werden gelöscht, wenn Sie die Sitzung archivieren oder
+  löschen.
 - Die zurückgespulten Prompts werden mit **↶ Zurückgespult** markiert, und der erste kommt zurück
   ins Eingabefeld, sodass Sie ihn bearbeiten und erneut senden können.
 - Konnten einige Dateien nicht zurückgesetzt werden (eine, in die Sie inzwischen getippt haben), sagt der
@@ -1252,6 +1489,41 @@ welche Dateien zurückgesetzt wurden, und dieser Hinweis erscheint unter dem Pro
 zuerst den Zug, oder lassen Sie ihn enden. Ein Prompt, der lief, bevor die Sitzung in
 diesem Fenster geöffnet wurde (einer, den ihr Protokoll oder ihr Agent erneut zeigt), hat kein **↶**: Editora hat
 keine Aufzeichnung darüber, was er geändert hat.
+
+### Einen Prompt bearbeiten und erneut ausführen
+
+**Bearbeiten und erneut ausführen…** in der Zeile eines Prompts (oder in seinem Kontextmenü) erledigt ein Zurückspulen
+und einen neuen Prompt in einem Schritt. Die Karte des Prompts wird zu einem Editor mit
+ihrem Text. Ändern Sie ihn und drücken Sie **Enter** (**Shift+Enter** beginnt eine neue Zeile,
+**Esc** stellt die Karte wieder her). Nichts wird zurückgespult, bevor Sie Enter drücken.
+
+- Die Dateien werden so zurückgesetzt, wie **Bis hierher zurückspulen…** sie zurücksetzt. Würde sich eine
+  Datei ändern, wird zuerst dieselbe Liste von Dateien gezeigt; würde sich keine ändern, wird keine
+  Frage gestellt.
+- In einer Claude-Code-Sitzung geht auch die Unterhaltung des Agenten zurück: Es gibt keine
+  Wahl zu treffen, da das erneute Ausführen eines Prompts bedeutet, dass sein Zug nie stattgefunden hat. Bei
+  anderen Agenten trägt der bearbeitete Prompt den Hinweis, der sagt, was zurückgesetzt
+  wurde, und die Zeile unter dem Editor sagt es.
+- Können die Dateien nicht zurückgesetzt werden oder antworten Sie mit Nein, wartet Ihr bearbeiteter Text im
+  Eingabefeld, ungesendet.
+
+### Eine Sitzung von einem Zug abzweigen
+
+**Von hier abzweigen** in der Zeile eines Prompts (oder **Von hier abzweigen** in seinem
+Kontextmenü) beginnt eine neue Sitzung so, wie diese war, als dieser Zug endete. Es wird
+angeboten, sobald der Zug geendet hat.
+
+- In einem Git-Repository bekommt die neue Sitzung einen eigenen Worktree, abgezweigt vom
+  Branch, auf dem diese Sitzung arbeitet. Ihre Dateien werden so gemacht, wie sie am Ende
+  dieses Zugs waren (aus dem Schnappschuss des Zugs), gezeigt als nicht committete Änderungen. Änderungen,
+  die seitdem gemacht wurden, hier oder von späteren Zügen, sind nicht in der Abzweigung. Ohne einen Schnappschuss
+  dieses Zugs hat der Worktree den letzten Commit seines Branches, und der Verlauf sagt
+  es. Außerhalb eines Git-Repositorys arbeitet die Abzweigung im selben Ordner.
+- In einer Claude-Code-Sitzung beginnt der Agent der neuen Sitzung mit der Unterhaltung dieser Sitzung
+  bis zum Ende dieses Zugs, als seiner eigenen. Andere Agenten können
+  keine Unterhaltung kopieren: Die früheren Prompts und Antworten (ihre letzten 6.000
+  Zeichen) gehen als Hinweis mit Ihrem ersten Prompt, und der Verlauf sagt es.
+- Die Abzweigung wartet auf Ihren ersten Prompt, mit demselben Agenten, Modell und Modus.
 
 ### Die Schaltflächen des Rückblicks
 
@@ -1375,6 +1647,30 @@ die in einem Fenster beantwortet wurde, erscheint im anderen als beantwortet.
 Um eine Antwort „Immer“ zurückzunehmen, öffnen Sie **Einstellungen → KI-Agent → Immer erlaubte
 Anfragen** (aus einem IDE-Fenster) und **Entfernen** Sie sie; der Agent fragt wieder.
 
+### Aktionen nach außen
+
+Manche Befehle reichen über Ihren Rechner hinaus: einen Branch pushen, einen Pull Request öffnen oder
+mergen, ein Release erstellen, ein Paket veröffentlichen, bereitstellen, E-Mails
+senden. In der ADE fragen diese immer zuerst, **in jedem Modus, Auto eingeschlossen**,
+und selbst wenn eine frühere Antwort den Befehl erlaubt hätte. Die Anfrage
+dockt wie gewohnt an, mit einer Zeile darunter, die sagt, welche Art von Aktion es ist:
+*↗ Aktion nach außen: Pushes auf andere Branches*. Ihr Menü **Erlauben…** bietet
+**Pushes auf andere Branches in diesem Projekt immer erlauben** (oder die Klasse, in der der
+Befehl liegt) statt „für diese Sitzung“ an; **Einstellungen → KI-Agent →
+Immer erlaubte Anfragen** listet es, und **Entfernen** nimmt es zurück.
+
+Den eigenen Branch der Sitzung zu pushen (den ihres Worktrees, wie mit
+`git push -u origin HEAD`), fragt nicht. Ein Push auf jeden anderen Branch fragt, ebenso
+`git push origin HEAD:main`, ein erzwungener Push, ein Tag oder jeder Push aus einer Sitzung,
+die im Projektordner statt in ihrem eigenen Worktree arbeitet.
+
+Editora liest jede Befehlszeile, verkettete Befehle eingeschlossen, aber nicht, was ein
+Skript oder Alias ausführt. Claude Code, der Editora-Agent und Agenten, die vor
+ihren Befehlen fragen, werden an der Karte angehalten. Ein Agent, der seine Befehle
+ohne Nachfrage ausführt, wird nicht gestoppt: Der Zug zeigt stattdessen eine Zeile, *↗ Aktion nach außen
+ohne Nachfrage ausgeführt (Pull Requests, Issues und Releases): gh release
+create v1.0.0*.
+
 ### Fragen des Agenten
 
 Claude Code bittet Sie manchmal um eine Wahl, bevor es weitermacht: welcher Ansatz
@@ -1403,11 +1699,38 @@ Dort, wo der Agent gefragt hat, behält der Verlauf eine Zeile mit dem, was Sie 
 *✓ Beantwortet: Color: Blue · Tests: Unit, FX*. Eine geschlossene Sitzung zeigt sie
 genauso.
 
+### Wenn der Agent festzustecken scheint
+
+Ein Agent dreht sich manchmal im Kreis: Er führt denselben Befehl wieder und
+wieder aus oder liest und sucht, ohne voranzukommen. Die ADE beobachtet die Werkzeugaufrufe jedes
+Agenten, während ein Zug läuft, und die Sitzung **scheint festzustecken**, wenn der
+Agent Folgendes macht:
+
+- denselben Aufruf (dasselbe Werkzeug mit denselben Argumenten) dreimal,
+- denselben Aufruf, und er schlägt dreimal fehl, oder
+- zwanzig Aufrufe in Folge, die keine Datei ändern und keine Datei lesen, die er nicht schon
+  gelesen hatte.
+
+Die ADE stoppt den Zug nie für Sie. Die Sitzung zeigt **!** mit *Scheint
+festzustecken* in der Seitenleiste, zählt als auf Sie wartend (**Braucht Sie**, **Zur nächsten
+wartenden Sitzung** und die Zahl der Wartenden), und eine Karte dockt oben am Eingabefeld an:
+
+- **Anstoßen** sagt dem Agenten, was er tut, und bittet ihn, etwas anderes zu
+  versuchen. Claude Code bekommt den Hinweis in dem Zug, der läuft; jeder andere Agent bekommt ihn
+  als Ihren nächsten Prompt, in der Warteschlange, sobald der Zug endet.
+- **Weiterlaufen lassen** blendet die Karte aus und beobachtet den Zug ab jetzt erneut.
+- **Stoppen** stoppt den Zug, wie es die Stopp-Schaltfläche tut.
+
+Die Karte blockiert das Eingabefeld nicht: Was Sie tippen und senden, geht wie gewohnt an den
+Agenten. Der Editora-Agent hat seinen eigenen Schutz und stoppt einen Zug, der denselben
+Aufruf fünfmal wiederholt.
+
 ## Seitenbereiche
 
 Die Leiste am rechten Fensterrand hat eine Schaltfläche pro Bereich, in der Reihenfolge
-ihrer Tasten: Diff, Plan, Terminal, Dateien, Ausführen, Probleme, PR, Vorschau, Verlauf und Git
-(`Ctrl+Alt+1` … `9`, dann `0`). Zeigen Sie auf eine Schaltfläche, um den Namen und die Taste ihres Bereichs zu sehen. Drücken Sie
+ihrer Tasten: Diff, Plan, Terminal, Dateien, Ausführen, Probleme, PR, Vorschau, Verlauf
+und Git (`Ctrl+Alt+1` … `9`, dann `0`), dann Debuggen, das keine eigene Taste
+hat. Zeigen Sie auf eine Schaltfläche, um den Namen und die Taste ihres Bereichs zu sehen. Drücken Sie
 eine, um diesen Bereich zu zeigen und hineinzuwechseln; drücken Sie die
 Schaltfläche des angezeigten Bereichs, um die Spalte auszublenden und zum Verlauf zurückzukehren. Das
 **×** in der Titelzeile des Bereichs blendet ihn ebenfalls aus. Die Taste eines Bereichs wechselt hinein, wenn er
@@ -1424,15 +1747,19 @@ Leiste, solange er geschlossen ist, Abzeichen zu der Sitzung, die Sie ansehen:
 - **Diff**: wie viele Dateien der Agent geändert hat, die Sie noch nicht behalten haben.
 - **Probleme**: wie viele Fehler und Warnungen die Sprachserver in den
   Dateien gefunden haben, die diese Sitzung geändert hat; bernsteinfarben bei Warnungen, rot, sobald es einen Fehler gibt.
-- **Ausführen**: ein grüner Punkt, während der Agent einen Befehl ausführt oder die Tests des Ordners laufen.
+- **Ausführen**: ein grüner Punkt, während der Agent einen Befehl ausführt oder die Tests des Ordners laufen;
+  sonst, bernsteinfarben, wie viele Zeilen die Sitzung geändert hat, von denen der
+  Abdeckungsbericht des Ordners sagt, dass kein Test sie ausgeführt hat ([Ungetestete Änderungen](#untested-changes)).
 - **PR**: ein Punkt für die Checks des Pull Requests: grün, wenn sie bestehen, bernsteinfarben, während
   sie laufen, rot, wenn einer fehlschlägt.
 - **Plan**: wie viele Aufgaben des Plans erledigt sind, als *2/5*.
 - **Git**: worauf der Branch wartet. Eine rote Zahl der Konflikte; sonst ein
-  gelber Punkt, während ein Merge oder Rebase läuft; sonst die Commits zum Pushen,
-  als *↑2* (*↑2↓1* in Gelb, wenn es auch Commits zum Pullen gibt, *↓1*, wenn es
+  bernsteinfarbener Punkt, während ein Merge oder Rebase läuft; sonst die Commits zum Pushen,
+  als *↑2* (*↑2↓1* bernsteinfarben, wenn es auch Commits zum Pullen gibt, *↓1*, wenn es
   nur solche gibt). Nichts, wenn der Branch auf dem Stand des Branches ist, dem er
   folgt.
+- **Debuggen**: ein grüner Punkt, während im Ordner eine Debug-Sitzung läuft, bernsteinfarben,
+  während eine angehalten ist.
 
 Der Tooltip der Schaltfläche sagt dasselbe in Worten. Jede Sitzung merkt sich ihren eigenen
 Seitenbereich: ob er offen war, welcher Bereich und wie breit. Wechseln Sie die Sitzung, und
@@ -1460,8 +1787,8 @@ in den Bereichen, die Sie nicht ansehen. Shift+F10 oder die Menütaste öffnet d
 in jedem Bereich. Ein Bereich, der nichts zu zeigen hat, ist sein einer Satz, ohne
 leere Liste darunter.
 
-**Den Agenten fragen**, bei einem fehlgeschlagenen Test in Ausführen, einem Problem in Probleme und einem fehlgeschlagenen
-Check in PR (eine Schaltfläche und ein Eintrag im Zeilenmenü; **Seitenbereich: Den Agenten fragen** in der
+**Den Agenten fragen**, bei einem fehlgeschlagenen Test in Ausführen, den ungetesteten Änderungen in Ausführen, einem
+Problem in Probleme und einem fehlgeschlagenen Check in PR (eine Schaltfläche und ein Eintrag im Zeilenmenü; **Seitenbereich: Den Agenten fragen** in der
 Befehlspalette), setzt einen Prompt zu dieser Zeile ins Eingabefeld: den Test mit
 seinem Fehler und Stack, das Problem mit seiner Datei und Zeile, den Check mit dem
 Ende seines Logs. Lesen Sie ihn, ändern Sie ihn nach Belieben und senden Sie ihn; Editora
@@ -1489,6 +1816,13 @@ sie kam (☑ **Fertig** oder ◌ **Angehalten** mit verbleibenden Aufgaben), *N 
 ihre ersten Aufgaben. **Plan: Aufgabenliste kopieren** kopiert die ausgewählte. (Das war
 der Bereich Aufgaben; **Seitenbereich: Aufgabenlisten** zeigt jetzt den Bereich Plan.)
 
+Unter dem Plan listet **Entscheidungen** auf, was Sie in dieser Sitzung entschieden haben, wie
+[Komprimierung und Entscheidungen](#compaction-and-decisions) erklärt: die Art
+(*Beantwortet*, *Plan genehmigt*, *Plan abgelehnt*, *Immer erlaubt*, *Abgelehnt*,
+*Angeheftet*) und die
+Worte. **×** auf einer Zeile nimmt sie aus der Liste. Der Abschnitt ist ausgeblendet, solange die Liste
+leer ist.
+
 ### Diff
 
 Was die offene Sitzung geändert hat, Datei für Datei und Block für Block: ein schneller Blick
@@ -1505,6 +1839,8 @@ was verglichen wird:
 Jede Datei zeigt ihren Pfad im Ordner der Sitzung (ein langer gibt zuerst seine Ordner
 auf; fahren Sie darüber für den ganzen Pfad), ihre Zahlen `+N −M` und welche Züge sie geschrieben haben;
 jeder Block zeigt seine Zeilen, in den Syntaxfarben der Datei.
+Eine hinzugefügte Zeile, von der der Abdeckungsbericht des Ordners sagt, dass kein Test sie ausgeführt hat, hat einen roten Balken
+in ihrer Randspalte ([Ungetestete Änderungen](#untested-changes)).
 
 ![Der Bereich Diff neben einer fertigen Sitzung: agent/shelf-trim gegen master, 2 Dateien, 3 Blöcke, 1 behalten; der behaltene Block in Zeile 23 von Shelf.java ist auf seine Überschrift eingeklappt, und die Blöcke in Zeile 64 von Shelf.java und Zeile 43 von ShelfTest.java zeigen ihre entfernten und hinzugefügten Zeilen](/screenshots/docs/ade-diff-pane.png "Der Branch einer Worktree-Sitzung gegen seine Basis, mit einem behaltenen Block.")
 
@@ -1534,10 +1870,18 @@ gruppiert nach Datei und Zeile.
 | K | Den Block behalten (bei einem behaltenen Branch-Block: nicht mehr behalten); bei einer Dateizeile die ganze Datei |
 | U | Den Block rückgängig machen; bei einer Dateizeile die ganze Datei |
 | Alt+↓ / Alt+↑ | Nächster / vorheriger Block, am Ende wieder von vorn |
+| Alt+Shift+↓ / Alt+Shift+↑ | Nächste / vorherige Datei |
+| F | Zu einer Datei springen: Tippen Sie einen Teil ihres Pfads, Enter springt dorthin, Esc kehrt zurück |
 | Enter | Die erste geänderte Zeile des Blocks in der IDE öffnen (in einer Dateizeile: die Datei) |
 
+In einem langen Diff listet die Schaltfläche **Gehe zu Datei** neben **Kommentare senden** (oder `F`)
+die Dateien auf: jede mit ihrem Ordner, ihren Zählern `+N −M` und der Angabe, ob Sie sie
+geprüft haben. Tippen Sie einen Teil eines Pfads, um die Liste einzugrenzen; wenn Sie sich darin bewegen, wird die
+Datei gezeigt, Enter bleibt dort und Esc kehrt dorthin zurück, wo Sie waren.
+
 Dieselben Aktionen sind **Diff: Block behalten**, **Diff: Block zurücksetzen**, **Diff: Nächster
-Block**, **Diff: Vorheriger Block**, **Diff: Auswahl in der IDE öffnen** und **Diff: Aktualisieren**.
+Block**, **Diff: Vorheriger Block**, **Diff: Nächste Datei**, **Diff: Vorherige Datei**,
+**Diff: Gehe zu Datei…**, **Diff: Auswahl in der IDE öffnen** und **Diff: Aktualisieren**.
 
 ### Terminal
 
@@ -1592,6 +1936,46 @@ enthält, was Sie getippt haben, wo auch immer sie liegen (ignorierte Ordner wie
 werden ausgelassen). **Nur geänderte** listet nur die Dateien auf, die der Agent geändert hat. Leeren
 Sie beides, um den Baum wieder zu sehen.
 
+Die Ansicht hat Zeilennummern und, über dem Text, eine Leiste zum Lesen von Code:
+
+- **Gliederung**: Die Schaltfläche ist nach dem Symbol benannt, in dem der Cursor steht
+  (`Main › run`). Klicken Sie darauf, um die Symbole der Datei aufzulisten, und wählen Sie eines, um zu
+  seiner Zeile zu gehen. Die Symbole kommen vom Sprachserver des Ordners oder, ohne
+  einen, aus der Struktur der Datei, wie das Werkzeugfenster Struktur sie findet.
+- **Hover**: Lassen Sie die Maus auf einem Namen ruhen, um seine Dokumentation zu sehen.
+- **Gehe zur Definition**: Ctrl+Klick auf einen Namen (⌘-Klick auf einem Mac). Seine Definition
+  öffnet sich in derselben Ansicht; **Zurück** (der Pfeil links in der Leiste)
+  kehrt dorthin zurück, wo Sie waren.
+- **Referenzen suchen** listet die Stellen, an denen ein Name verwendet wird, unter der Ansicht auf, jede
+  mit ihrer Zeile. Enter oder ein Klick zeigt eine; das × schließt die Liste.
+- **Zitieren** (`Ctrl+L`, `⌘L` auf einem Mac) setzt die Auswahl oder die Zeile des Cursors
+  als umzäunten Codeblock ins Eingabefeld, mit ihrem Pfad und ihren Zeilen als Überschrift, zum
+  Beispiel `src/Main.java, lines 12–18:`. Er wird nicht gesendet.
+
+Bei eingeschaltetem Debuggen (**Einstellungen → Debuggen**) hat eine Datei, die ein Debugger ausführt
+(Java, Python, JavaScript und die anderen, die die IDE debuggt), neben den Zeilennummern eine
+Haltepunktspalte, wie sie die Randspalte eines IDE-Fensters hat:
+
+- **Klicken** Sie neben eine Zeile, um dort einen Haltepunkt zu setzen, und erneut, um ihn zu entfernen.
+  Die Taste Ihrer Tastenbelegung für **Debuggen: Haltepunkt umschalten** (`F9` in der Standard-Tastenbelegung)
+  tut dasselbe in der Zeile des Cursors, solange die Ansicht den Fokus hat.
+- Ein roter Punkt markiert einen Haltepunkt, ein grauer einen ausgeschalteten Haltepunkt.
+- Ein Pfeil markiert die Zeile, an der eine Debug-Sitzung des Ordners angehalten ist.
+
+Es sind dieselben Haltepunkte wie die der IDE: Einer, den Sie hier setzen, erscheint sofort in der
+Randspalte eines IDE-Fensters mit derselben Datei, einer, den Sie dort setzen, erscheint hier, und der
+Bereich Debuggen listet sie alle auf.
+
+Klicken Sie mit rechts in den Text für dieselben Aktionen. Die Tasten Ihrer Tastenbelegung für Gehe zur
+Definition, Referenzen suchen, Dokumentation anzeigen und Zurück funktionieren auch in der
+Ansicht. Die Ansicht bleibt schreibgeschützt: Um die Datei zu ändern, öffnen Sie sie in der IDE.
+
+Hover, Definition und Referenzen brauchen den Sprachserver des Ordners. Editora
+erreicht ihn nur, solange die Ansicht eine Datei zeigt, die der Server bedient, und der
+Server braucht vielleicht einen Moment zum Starten oder wartet, bis er an der Reihe ist, wenn schon mehrere schwere Server
+(wie der für Java) laufen. Bis er bereit ist, oder wenn es keinen gibt, sagt die
+rechte Seite der Leiste, warum diese Aktionen ausgegraut sind.
+
 ### Ausführen
 
 **Läuft** oben listet die Apps auf, die aus dem Ordner der Sitzung laufen: einen
@@ -1606,9 +1990,10 @@ alle paar Sekunden aktualisiert, solange der Bereich angezeigt wird, und hört a
   Ihrem eigenen Browser, wenn Editora keinen Browser für den Bereich hat). Shift+Öffnen oder
   **App im Systembrowser öffnen** im Menü der Zeile öffnet sie stattdessen in Ihrem eigenen
   Browser.
-- **Log** zeigt die Ausgabe der App: das Ausführen-Fenster eines IDE-Laufs oder die Datei, an die der
-  Befehl des Agenten sie geschickt hat (`> app.log`, `| tee app.log`). Ohne beides
-  gibt es keine Schaltfläche Log.
+- **Log** zeigt die Ausgabe der App: das Ausführen-Fenster eines IDE-Laufs oder, bei einer App, die der
+  Agent gestartet hat, die Datei, an die ihr Befehl die Ausgabe geschickt hat (`> app.log`,
+  `| tee app.log`), direkt unter der Zeile der App. Ohne beides gibt es keine Schaltfläche
+  Log.
 - **Stoppen** beendet die App. Ein IDE-Lauf stoppt so, wie es seine eigene Schaltfläche Stoppen täte. Jeder
   andere Prozess wird erst gestoppt, nachdem Sie Ja gesagt haben; er bekommt ein paar Sekunden, um
   sauber herunterzufahren, dann wird er beendet. Editora stoppt nie den Prozess
@@ -1617,6 +2002,18 @@ alle paar Sekunden aktualisiert, solange der Bereich angezeigt wird, und hört a
 Tab geht durch die Schaltflächen einer Zeile, Enter auf einer Zeile öffnet sie, und Shift+F10 oder
 die Menütaste öffnet ihr Menü. Die Befehle sind **Ausführen: App in der Vorschau öffnen**,
 **Ausführen: App im Systembrowser öffnen**, **Ausführen: App-Log zeigen** und **Ausführen: App stoppen**.
+
+Die Ausgabe einer vom Agenten gestarteten App unter ihrer Zeile folgt der Datei, solange der Bereich
+angezeigt wird: Neue Zeilen erscheinen, sobald die App sie schreibt, und ein Log, das rotiert oder
+gekürzt wird, beginnt wieder ab seiner ersten Zeile. Fehler sind rot und Warnungen bernsteinfarben.
+**Fehler**, **Warnungen** und **Alle** filtern die Zeilen; ein Java-Stacktrace oder ein
+Python-Traceback zählt als Fehler. Doppelklicken Sie auf die Zeile eines Stacktraces oder
+drücken Sie Enter darauf, um diese Datei an der Zeile im Bereich [Dateien](#files) zu öffnen
+(eine Datei außerhalb des Ordners der Sitzung öffnet sich in der IDE). Enthält die Ausgabe
+eine Ausnahme, legt **Den Agenten fragen** einen Prompt mit dem Trace und den 20 Zeilen
+davor ins Eingabefeld, damit Sie ihn lesen und senden. **In IDE öffnen** öffnet die
+ganze Datei im IDE-Fenster, und × schließt die Ausgabe. Das Ausblenden des Bereichs beendet
+das Verfolgen der Datei; die Ausgabe ist wieder da, wenn Sie den Bereich erneut zeigen.
 
 Unter Windows kann Editora den Arbeitsordner eines anderen Programms nicht lesen, daher listet es
 ein Programm nur auf, wenn seine Kommandozeile den Ordner nennt
@@ -1643,6 +2040,20 @@ Programm aus, daher sagt ein Starten, während es etwas ausführt, dass Sie das 
 Ihr Menü hat außerdem **In der IDE zeigen**. Eine Konfiguration, die noch nichts zum Ausführen
 nennt, bietet nur **In der IDE zeigen** an, um sie dort zu vervollständigen.
 
+**Debuggen**, neben Starten, führt eine Konfiguration unter dem Debugger aus. Ein Python-Skript
+oder -Modul und ein Node.js-Programm werden im Ordner der Sitzung
+ohne IDE-Fenster debuggt, und der Bereich Debuggen zeigt die Sitzung. Java, Spring Boot,
+die anderen JVM- und kompilierten Sprachen und npm-Skripte werden im IDE-Fenster
+auf dem Ordner debuggt (eines öffnet sich, wenn keines ihn hat), wie es dessen eigenes Debuggen tut. Shell-Skripte
+und Make-Ziele haben kein Debuggen. **Ausführen: Konfiguration debuggen** in der
+Befehlspalette tut dasselbe für die Konfiguration, auf der die Tastatur steht.
+
+Ein fehlgeschlagener Test mit einer Quelldatei hat **Debuggen** unter seinem Fehler, neben Den
+Agenten fragen, und in seinem Zeilenmenü: Es führt diesen Test erneut unter dem Debugger aus,
+hält an Ihren Haltepunkten an und zeigt den Bereich Debuggen. Mit einem IDE-Fenster auf dem
+Ordner wird der Test in diesem Fenster debuggt. **Ausführen: Test debuggen** tut
+dasselbe für den ausgewählten Test, sonst den ersten, der fehlgeschlagen ist.
+
 Wie auch immer sie startet, der Agent der Sitzung erfährt es mit Ihrem nächsten Prompt:
 welche Konfiguration läuft, wo, ihre Prozess-ID und wohin ihre Ausgabe geht, sodass
 er die laufende App verwendet, statt eine weitere Kopie zu starten. Er erfährt es erneut,
@@ -1659,6 +2070,34 @@ Testergebnisse dieses Fensters, und der Bereich sagt es. Enter öffnet die
 Quelle eines Tests in der IDE. **Tests ausführen** führt die Tests des Ordners hier aus, wie es
 „Tests ausführen“ der IDE tut, und sagt, warum, wenn es nicht geht. Das Detail eines fehlgeschlagenen Tests hat **Den
 Agenten fragen**.
+
+#### Ungetestete Änderungen
+
+Hat der Ordner der Sitzung einen Abdeckungsbericht, listet **Ungetestete Änderungen** über
+dem Testlauf die Zeilen auf, die die Änderung der Sitzung hinzugefügt hat und die kein Test ausgeführt hat,
+nach Datei gruppiert, und sagt, wie alt der Bericht ist: *2 geänderte Zeilen in 1 Datei liefen
+in keinem Test. Bericht geschrieben vor 5 Minuten.* Editora liest die Berichte, die die
+Werkzeuge schreiben, dort, wo sie sie schreiben: JaCoCo aus Maven oder Gradle
+(`target/site/jacoco/jacoco.xml`), LCOV aus Jest, Vitest oder c8
+(`coverage/lcov.info`), Cobertura aus coverage.py (`coverage.xml`) und das Cover-Profil
+von Go (`coverage.out`), im Wurzelordner des Ordners und in jedem Ordner direkt
+darunter. Eine Zeile, die nur teilweise lief (ein Zweig eines `if`), zählt als ausgeführt.
+
+Die Änderung ist die, die der [Lieferweg](#the-ship-track) zählt: der Branch einer Worktree-Sitzung
+gegen seine Basis, committet oder nicht, sonst das, was nicht committet ist.
+Eine Datei, die geändert wurde, nachdem ihr Bericht geschrieben wurde, ist als *nach dem Bericht
+geändert* markiert: Ihre Zeilen können sich verschoben haben, also führen Sie die Tests erneut mit Abdeckung aus. Eine
+Quelldatei, die der Bericht nie erwähnt, sagt *nicht im Bericht*. Klicken Sie auf eine Zeile
+(oder drücken Sie Enter darauf), um ihren Block im Bereich [Diff](#diff) zu sehen, wo solche
+Zeilen einen roten Balken in ihrer Randspalte tragen. **Den Agenten fragen** legt einen Prompt ins
+Eingabefeld, der um Tests für diese Zeilen bittet und jede einzeln nennt.
+
+Editora führt die Tests nie selbst mit Abdeckung aus. Hat der Ordner keinen
+Bericht, sagt der Abschnitt, welcher Befehl einen für seinen Build schreiben würde, etwa
+`mvn verify` mit dem JaCoCo-Plugin. Der Abschnitt sieht erneut nach, wenn Sie den
+Bereich zeigen, wenn ein Zug endet und wenn ein Testlauf im Ordner endet; ein Bericht, der sich nicht
+geändert hat, wird nicht erneut gelesen. Hat die Sitzung nichts hinzugefügt, erscheint er
+nicht. Der Agent kann dieselbe Liste mit dem Werkzeug `coverage_of_changes` lesen.
 
 ### Probleme
 
@@ -1683,6 +2122,14 @@ Weise wie die Werkzeugfenster GitHub und GitLab der IDE.
   öffnet es das Log des Checks in Ihrem Browser. Klicken Sie mit rechts auf einen Kommentar oder einen Check, um
   ihn zu öffnen oder zu kopieren. **Im Browser öffnen** öffnet den Pull Request auf der Website der Forge
   und **In der IDE zeigen** in der Review-Ansicht der IDE.
+- **Commits:** die Commits auf dem Branch der Sitzung, die seine Basis nicht hat,
+  die neuesten zuerst, mit oder ohne Pull Request: jeweils Betreff, kurzer Hash
+  und wie lange es her ist, dass er gemacht wurde. Ein Commit, den die Sitzung gemacht hat, weil der Agent
+  `git commit` ausgeführt hat oder über **Committen…** der ADE, zeigt **Runde N**: Klicken Sie darauf (oder
+  klicken Sie mit rechts auf den Commit und wählen Sie **Runde des Commits zeigen**), um den
+  Verlauf zu dieser Runde zu scrollen. Jeder andere Commit sagt *Nicht aus dieser Sitzung*. Enter
+  oder ein Doppelklick öffnet den Commit im [Prüfmodus](#review-mode), schreibgeschützt.
+  Höchstens die neuesten 200 werden aufgelistet.
 
 **PR öffnen…** (auch **Sitzung: PR öffnen…** in der Befehlspalette) entwirft
 Titel und Beschreibung aus dem Titel der Sitzung und ihrem letzten Rückblick. Sie können
@@ -1917,7 +2364,7 @@ Sie ihn verlassen:
 
 Ein leerer Abschnitt wird weggelassen. Enter oder ein Doppelklick öffnet eine Datei
 in der IDE und die Seite eines Remotes (GitHub, GitLab, …) in Ihrem Browser; auf
-einem Commit oder einem Branch zeigt es das Git-Log der IDE. **In der IDE zeigen**
+einem Commit oder einem Branch zeigt es den Git-Verlauf der IDE. **In der IDE zeigen**
 tut das auch. Kopieren (über das Menü der Zeile oder Ihre Tastenkombination zum
 Kopieren) kopiert den Pfad einer Datei, den vollständigen Hash eines Commits, den
 Namen eines Branches oder die URL eines Remotes.
@@ -1927,6 +2374,69 @@ Befehl oder eine Bearbeitung des Agenten endet, wenn Sie nach Git-Arbeit andersw
 ins Fenster zurückkehren, und mit seiner Schaltfläche ↻ (**Git-Bereich: Neu
 einlesen**). Zum Committen, Pushen oder Öffnen eines Pull Requests nutzen Sie den
 Sitzungskopf oder den Bereich PR.
+
+### Debuggen
+
+Die Debug-Sitzungen des Ordners, in dem die Sitzung arbeitet: die, die der Agent
+mit **debug_test** gestartet hat (siehe [Der Agent debuggt einen Test](#the-agent-debugs-a-test)),
+und die, die Sie gestartet haben. Wird nichts debuggt, bietet der Bereich an:
+
+- **Tests debuggen**, das die Tests des Ordners unter dem Debugger ausführt, wie Tests
+  ausführen sie ausführt, mit Halt an Ihren Haltepunkten. Es debuggt Maven- und Gradle-Builds
+  mit Java-Tests; für einen Test in einer anderen Sprache verwenden Sie **Debuggen** in
+  seiner Zeile im Bereich Ausführen.
+- **App debuggen**, wenn das Projekt eine Ausführungskonfiguration hat, die ein Debugger ausführt: die
+  erste für Python oder Node.js, sonst die erste, die ein IDE-Fenster debuggt.
+
+Solange eine Sitzung besteht, zeigt der Bereich:
+
+- **Die Statuszeile** nennt die Sitzung, wer sie gestartet hat (Sie oder der Agent) und
+  ob sie läuft oder angehalten ist. Bei mehr als einer Sitzung wählt eine Schaltfläche pro Sitzung
+  die angezeigte.
+- **Fortsetzen, Überspringen, Hineinspringen, Heraustreten und Stoppen** wirken auf sie. Während eine
+  Sitzung angehalten ist, funktionieren die Debug-Tasten der IDE auch im ADE-Fenster: In der
+  Tastenbelegung CUA setzt `F5` fort, `F10` überspringt, `F11` springt hinein, `Shift+F11`
+  tritt heraus und `Shift+F5` stoppt. Sobald Sie einen Schritt machen oder
+  fortsetzen, gehört die Sitzung Ihnen: Das nächste **debug_step** des Agenten darauf fragt
+  zuerst.
+- **Stack** listet die Frames des Halts auf. Die Auswahl eines Frames zeigt seine Variablen;
+  Enter oder ein Doppelklick öffnet die Zeile des Frames in der IDE.
+- **Variablen** zeigt die Gültigkeitsbereiche des ausgewählten Frames. Eine Variable mit Kindern
+  öffnet sich bei Bedarf.
+- **Konsole** zeigt die Ausgabe des Programms und was Sie im Feld darunter
+  auswerten, im angehaltenen Frame.
+- **Haltepunkte** listet die Haltepunkte des Ordners auf, Ihre und die des Agenten, mit der Angabe,
+  ob der Debugger jeden gesetzt hat. Delete entfernt den ausgewählten auch aus den
+  IDE-Fenstern; Enter öffnet seine Zeile. Um einen zu setzen, klicken Sie neben seine Zeile
+  in der Dateiansicht ([Dateien](#files)).
+- **Den Agenten fragen** entwirft einen Prompt zum Halt, mit seinem Stack und seinen
+  Variablen, im Eingabefeld der Sitzung. Nichts wird gesendet, bis Sie es senden.
+
+Hält eine Sitzung an, bekommt jede Sitzung, die in diesem Ordner arbeitet, eine Karte
+**Angehalten** in ihrem Verlauf, mit dem Grund und der Stelle des Halts. Klicken Sie darauf, um
+den Halt im Bereich Debuggen zu zeigen. Die Zeile der Sitzung in der Seitenleiste zeigt ein
+Pausenzeichen, solange die Sitzung angehalten bleibt. Das Protokoll der Sitzung behält eine schlichte
+Zeile *Angehalten bei …*.
+
+Mit einem IDE-Fenster auf dem Ordner zeigt der Bereich die Sitzung dieses Fensters, und seine
+Schaltflächen wirken auf sie; das Fenster Debuggen des Fensters hat den Rest. Während eine ADE-Sitzung
+den Ordner debuggt, sagt das Fenster Debuggen des IDE-Fensters es, und das
+Fenster startet keine eigene Debug-Sitzung, bis die der ADE endet.
+
+**Die Änderungen des Agenten in einem laufenden Java-Programm.** Ändert der Agent eine Java-Datei,
+während eine Java-Sitzung läuft, übernimmt das Programm die Änderung so, wie es
+**Einstellungen → Debuggen → Codeänderungen in ein laufendes Java-Programm übernehmen** sagt: *Beim Speichern* lädt sie sofort,
+*Nur mit „Debuggen: Codeänderungen übernehmen“* wartet auf **Codeänderungen übernehmen** im Bereich, und *Nie* behält den alten Code.
+Die Konsole sagt, wie es lief, ebenso das nächste Ergebnis eines Debug-Werkzeugs des Agenten,
+sodass der Agent weiß, ob das laufende Programm seine Änderung hat. Eine Methode, die schon
+läuft, behält ihren alten Code, bis sie erneut aufgerufen wird; eine Änderung, die Java nicht laden kann
+(eine neue Methode oder ein neues Feld), braucht eine neue Sitzung.
+
+**Wie lange eine Sitzung lebt.** Eine Sitzung endet, wenn ihr Programm endet, wenn Sie
+oder der Agent sie stoppen oder wenn ihr Chat endet. Eine, die 30 Minuten angehalten bleibt, ohne dass
+jemand einen Schritt macht, sie liest oder sie im Bereich Debuggen zeigt, endet ebenfalls, mit
+einer Zeile in ihrem Chat, die es sagt. Solange die eigene Sitzung des Agenten lebt, zählt sein Chat
+nicht als untätig, sodass der Agent nicht unter ihr freigegeben wird.
 
 ## Tastenreferenz
 
@@ -1974,6 +2484,9 @@ Die Tooltips der Chips für Modus und Modell im Eingabefeld und von **Senden** n
 Tasten, und die Menüs der Chips öffnen sich nach oben, über den Verlauf. Diese Tasten tun in einem IDE-Fenster nichts,
 wo der Befehl nicht vorhanden ist: Die Taste geht weiter an das, was den Fokus hat.
 **Sitzung → Zug stoppen** hat kein eigenes Tastenkürzel; Esc im Eingabefeld stoppt den Zug.
+In der Dateiansicht ist `Ctrl+L` (`⌘L`) immer **Zitieren**, auch in den Tastenbelegungen,
+die es an etwas anderes binden (Zeile auswählen in VS Code und Sublime Text,
+recenter in Emacs); anderswo im Fenster behält es die Bedeutung Ihrer Tastenbelegung.
 
 Tasten in einer fokussierten Liste oder einem fokussierten Feld:
 
@@ -1981,12 +2494,13 @@ Tasten in einer fokussierten Liste oder einem fokussierten Feld:
 | --- | --- |
 | Sitzungsliste | Enter öffnet, F2 benennt um, Delete (`⌘⌫` auf einem Mac) archiviert (löscht eine archivierte Sitzung), ↑ ↓ überspringen die Überschriften, Tippen geht in den Filter und Backspace bearbeitet ihn, Shift+F10 oder die Menütaste öffnet das Zeilenmenü |
 | Eingabefeld | Enter sendet (reiht ein, während ein Zug läuft), Shift+Enter fügt eine Zeile hinzu, Esc stoppt (und hält die Warteschlange an), `@` erwähnt, `/` Befehle, ↑ ↓ frühere Prompts |
-| Bereich Diff | K behält, U macht rückgängig, Alt+↓ / Alt+↑ nächster / vorheriger Block, Enter öffnet in der IDE |
+| Bereich Diff | K behält, U macht rückgängig, Alt+↓ / Alt+↑ nächster / vorheriger Block, Alt+Shift+↓ / Alt+Shift+↑ nächste / vorherige Datei, F springt zu einer Datei, Enter öffnet in der IDE |
 | Verlauf | Page Up / Page Down, Ctrl+Home / Ctrl+End; Enter oder Space öffnet einen Werkzeugaufruf oder das Vorschaubild eines Bildes; Alt+↑ / Alt+↓ gehen zur vorherigen / nächsten Karte, die Menütaste öffnet ihr Menü, Esc lässt los; Ctrl+Shift+↑ / Ctrl+Shift+↓ (⌘↑ / ⌘↓) springen zum vorherigen / nächsten Prompt; Ctrl+F (die Suche Ihrer Tastenbelegung) sucht darin |
 | Bildbetrachter | Ctrl+C kopiert das Bild, Ctrl+S speichert es, Esc schließt |
 | Am Eingabefeld angedockte Anfrage | Enter im leeren Eingabefeld erlaubt einmal, Text und Enter lehnt mit dieser Begründung ab; am Dock wählen ← →, Enter antwortet, Esc lehnt ab, ↑ ↓ gehen zwischen wartenden Anfragen hin und her |
 | Dialog Neue Sitzung | Space oder Enter legt den Schalter **Eigener Worktree** um |
 | Bereich Verlauf | ↑ ↓ gehen die Prompts durch (Diese Sitzung), Enter zeigt den Prompt oder öffnet das Artefakt, ↓ im Filter wechselt in die Liste, Esc leert den Filter |
+| Dateiansicht | `Ctrl+L` (`⌘L`) zitiert die Auswahl ins Eingabefeld, Ctrl+Klick (⌘-Klick) geht zur Definition, die Tasten Ihrer Tastenbelegung für Gehe zur Definition, Referenzen suchen, Dokumentation anzeigen und Zurück wirken auf den Cursor; in der Referenzliste zeigt Enter die Stelle, Esc schließt die Liste |
 
 ## Was ein IDE-Fenster braucht
 
@@ -2002,15 +2516,15 @@ Die ADE ist dafür da, Agenten laufen zu lassen und zu prüfen. Verwenden Sie hi
   eines neuen Worktrees und das Archivieren beim Merge), mit einem
   Link, der ein IDE-Fenster mit allen Einstellungen öffnet. Einige andere stehen ebenfalls in
   der Befehlspalette der ADE, unter den Namen der IDE, sodass sie ohne offenes IDE-Fenster
-  funktionieren: **Ansicht: MCP-Server umschalten** (die Werkzeuge von Editora für die
-  Agenten der Sitzungen; das Einschalten stellt zuerst die Sicherheitsfrage), **Agent: Den Agenten bitten,
+  funktionieren: **Agent: Dem Agenten die Werkzeuge von Editora geben** (die Werkzeuge von Editora für die
+  Agenten der Sitzungen), **Agent: Den Agenten bitten,
   die Werkzeuge von Editora vorzuziehen** sowie **Design: App-Design festlegen…**, **Design:
   Editor-Design festlegen…** und **Design: Eigene Designs neu laden**. Eine neue Sitzung folgt einem
   Schalter sofort. Eine laufende Sitzung bekommt die Werkzeuge oder die Bevorzugung, wenn ihr
-  Agent neu startet; das Ausschalten der Werkzeuge nimmt sie auch laufenden Sitzungen weg.
+  Agent neu startet; ausgeschaltet erreichen die Werkzeuge keine Sitzung, die danach gestartet wird.
 - **Die Werkzeuge des Agenten, die nur mit Fenster gehen.** Eine Sitzung ohne IDE-Fenster auf ihrem Ordner
   kann lesen, suchen, bearbeiten, Git, die Sprachserver, den Lokalen Verlauf und Review-Kommentare
-  verwenden und Tests ausführen, bekommt aber kein Debuggen, keine Spring-Boot-Werkzeuge,
+  verwenden, Tests ausführen und [sie debuggen](#the-agent-debugs-a-test), bekommt aber keine Spring-Boot-Werkzeuge,
   keine Änderungsvorschläge und kein Anzeigen einer Datei angeboten. Öffnen Sie den Ordner in einem IDE-Fenster, um
   dem Agenten diese zu geben.
 - **Programmläufe und Testergebnisse für einen Ordner, den ein IDE-Fenster offen hat.** Die
@@ -2022,10 +2536,43 @@ Die ADE ist dafür da, Agenten laufen zu lassen und zu prüfen. Verwenden Sie hi
   Node.js- und Python-Konfigurationen selbst aus und startet die anderen im IDE-Fenster auf
   dem Ordner, wobei es eines öffnet, wenn keines offen ist.
 
-Die eigenen Werkzeuge von Editora brauchen kein IDE-Fenster: Solange der [MCP-Server](/docs/mcp)
-eingeschaltet ist, bekommt der Agent einer Sitzung sie (Diagnosen, Definitionen und Referenzen,
-Testergebnisse, lokaler Verlauf), und eine Suche oder Frage, die keine Datei nennt, betrifft
-den Ordner der Sitzung.
+Die eigenen Werkzeuge von Editora brauchen weder ein IDE-Fenster noch eine MCP-Einstellung: Der Agent einer Sitzung
+bekommt sie (Diagnosen, Definitionen und Referenzen, Testergebnisse, lokaler
+Verlauf), und eine Suche oder Frage, die keine Datei nennt, betrifft den Ordner der
+Sitzung. Ist der [MCP-Server](/docs/mcp) in den Einstellungen aus, läuft der Server für die
+Sitzungen der ADE trotzdem, aber nur sie können ihn aufrufen: Der Agent jeder Sitzung hat einen
+eigenen Schlüssel, und seine Aufrufe bleiben in seinem eigenen Ordner. Ihre anderen MCP-Clients
+brauchen die Einstellung eingeschaltet, wie bisher.
+
+## Der Agent debuggt einen Test
+
+Der Agent einer Sitzung kann einen fehlschlagenden Test unter dem Debugger ausführen, um zu sehen, warum er
+fehlschlägt, ohne offenes IDE-Fenster: Java-Tests (Maven oder Gradle), Python-Tests
+(pytest oder unittest) und Node-Tests (`node --test`). Er verwendet dieselben Werkzeuge wie
+in einem IDE-Fenster: **debug_test** führt den Test mit den Haltepunkten aus, die er wählt,
+und bekommt zurück, wo er angehalten hat (den Aufrufstapel und die Variablen), dann
+**evaluate**, **debug_step**, **debug_state** und **debug_stop**, und
+**breakpoints** listet, setzt und entfernt Haltepunkte. Der Editora-Agent hat
+sie eingebaut; Claude Code, Codex und andere Agenten bekommen sie vom
+[MCP-Server](/docs/mcp#debugging) von Editora.
+
+- **Sie werden zuerst gefragt.** Das Starten eines Debug-Laufs fragt, ebenso jeder
+  Ausdruck, den der Agent auswertet, da er Code im Programm ausführen kann. Schritte,
+  Stopps und Haltepunkte fragen nicht. Im Modus Plan liest der Agent nur.
+- **Haltepunkte gehören Ihnen.** Die Haltepunkte des Agenten kommen in dieselbe Liste wie
+  die, die Sie in einem IDE-Fenster setzen: Sie erscheinen in dessen Randspalte, und Ihre halten
+  auch den Lauf des Agenten an.
+- **Die Sitzung geht nach dem Zug weiter,** bis der Agent oder Sie sie stoppen, sodass der
+  Agent sie im nächsten Zug erneut lesen kann. Jeder Ordner führt höchstens vier
+  Debug-Sitzungen aus und Editora acht; ein Start darüber hinaus wird abgelehnt, und nichts
+  wird gestoppt, um Platz zu machen.
+- **Mit einem IDE-Fenster auf dem Ordner** debuggt der Agent in diesem Fenster: Der
+  Lauf erscheint in dessen Fenster Debuggen, wo Sie Schritte machen oder ihn übernehmen können. Solange eine
+  Debug-Sitzung, die die ADE gestartet hat, noch auf dem Ordner läuft, bleiben die Aufrufe des Agenten
+  in der ADE, bis sie endet. Ein IDE-Fenster auf dem Haupt-Checkout übernimmt nicht
+  den Worktree einer Sitzung.
+
+Sie verfolgen und steuern die Sitzung des Agenten im [Bereich Debuggen](#debug).
 
 ## Noch nicht da
 

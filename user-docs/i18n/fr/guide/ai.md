@@ -1,7 +1,7 @@
 ---
 title: Assistance IA
 description: "Des actions IA ponctuelles et un agent de code intégré, avec l’API Anthropic, un modèle local compatible OpenAI, le fournisseur de l’Agent Editora, Codex ou le Claude Code CLI. Désactivé par défaut."
-source: 6c0c1a4e9e92
+source: c9715e9e1163
 ---
 
 Editora propose une IA facultative, **désactivée par défaut** et que vous configurez à votre guise. Elle
@@ -466,6 +466,10 @@ fournisseur à un autre :
   les points d’arrêt qu’il a posés restent dans la gouttière. Démarrer une session de débogage et
   évaluer (ce qui peut exécuter du code) demandent d’abord ; **Autoriser pour ce chat** sur une
   évaluation ne couvre que cette même expression. Le mode Plan ne fait que lire l’état.
+  **breakpoints** liste, pose et retire vos points d’arrêt : il peut donc vous en laisser un
+  ou effacer les siens. Dans une session de l’[ADE](/docs/ade#the-agent-debugs-a-test)
+  sans fenêtre IDE sur son dossier, c’est le débogueur propre au dossier qui exécute
+  le test.
 - **Il connaît les projets Spring Boot :** **spring_mappings** trouve le gestionnaire d’une
   URL, **spring_beans** montre comment les beans sont reliés (et une injection à laquelle aucun
   bean ne répond), et **spring_live** lit les correspondances, les beans ou

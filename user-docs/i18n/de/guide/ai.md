@@ -1,7 +1,7 @@
 ---
 title: KI-Unterstützung
 description: "Einmalige KI-Aktionen und ein eingebetteter Coding-Agent, über die Anthropic-API, ein lokales OpenAI-kompatibles Modell, den Anbieter des Editora-Agenten, Codex oder die Claude Code CLI. Standardmäßig aus."
-source: 6c0c1a4e9e92
+source: c9715e9e1163
 ---
 
 Editora hat optionale KI, **standardmäßig aus** und von Ihnen zu konfigurieren. Sie
@@ -468,6 +468,10 @@ Anbieters an einen anderen sendet:
   die Haltepunkte, die er gesetzt hat, bleiben in der Randspalte. Das Starten eines Debug-Laufs und
   das Auswerten (das Code ausführen kann) fragen zuerst; **Für diesen Chat erlauben** bei einer
   Auswertung gilt nur für denselben Ausdruck. Der Modus Plan liest nur den Zustand.
+  **breakpoints** listet, setzt und entfernt Ihre Haltepunkte, sodass er einen für Sie
+  stehen lassen oder seine eigenen entfernen kann. In einer [ADE](/docs/ade#the-agent-debugs-a-test)-Sitzung
+  ohne IDE-Fenster auf ihrem Ordner führt stattdessen der eigene Debugger des Ordners den
+  Test aus.
 - **Er kennt ein Spring-Boot-Projekt:** **spring_mappings** findet den Handler
   einer URL, **spring_beans** zeigt, wie die Beans verdrahtet sind (und eine Injektion, für die kein
   Bean antwortet), und **spring_live** liest die Mappings, Beans oder die
