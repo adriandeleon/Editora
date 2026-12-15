@@ -9,15 +9,6 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
-- **The ADE shows where the agent compacted its context, and your decisions survive it.** A **Context compacted**
-  divider marks the place in the transcript (Claude Code's `compact_boundary`, and the Editora Agent's own
-  compaction), with the tokens before and the time. Each session keeps a **Decisions** list: your answers to the
-  agent's questions, the plans you approved or sent back, the tools you always allowed or refused, and your own
-  messages you pin from their hover row (**Pin to Decisions**). After a compaction the next prompt carries the list
-  to the agent once, within 2,000 characters, and says so under your prompt; the Plan pane lists it, and **×** takes
-  one out. A session's queued prompts and the prompts **Up** recalls are kept with it too, so closing the ADE no
-  longer loses them: a kept queue comes back paused. The new strings in the ten other languages are machine-made and
-  wait for a native speaker's review.
 - **The ADE asks less of your attention, and shows how much it took.** A session that looks stuck now posts a
   desktop notification (under the setting for sessions waiting on you), and a finished turn posts one, when you are
   not looking, only if the agent's reply asks you something; **Always** still posts every finished turn. A session
@@ -168,6 +159,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   answer says the work is done but the chip disagrees, the chip turns to the accent colour and the recap offers **Ask
   the Agent to verify**, which puts a message in the composer for you to send, or not. Nothing is sent and nothing
   blocks. The new strings in the ten other languages are machine-made and wait for a native speaker's review.
+- **The ADE shows where the agent compacted its context, and your decisions survive it.** A **Context compacted**
+  divider marks the place in the transcript (Claude Code's `compact_boundary`, and the Editora Agent's own
+  compaction), with the tokens before and the time. Each session keeps a **Decisions** list: your answers to the
+  agent's questions, the plans you approved or sent back, the tools you always allowed or refused, and your own
+  messages you pin from their hover row (**Pin to Decisions**). After a compaction the next prompt carries the list
+  to the agent once, within 2,000 characters, and says so under your prompt; the Plan pane lists it, and **×** takes
+  one out. A session's queued prompts and the prompts **Up** recalls are kept with it too, so closing the ADE no
+  longer loses them: a kept queue comes back paused. The new strings in the ten other languages are machine-made and
+  wait for a native speaker's review.
 - **ADE window (alpha).** The ADE is a second kind of window, made for running agent sessions as Claude Code Desktop
   does: a sessions sidebar, the open chat's transcript and composer, and one side pane. It runs in the same process
   as the IDE windows, over the same settings, keymap, chats and language servers; the IDE's AI Agent panel stays as it
