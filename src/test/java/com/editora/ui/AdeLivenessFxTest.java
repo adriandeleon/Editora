@@ -314,21 +314,27 @@ class AdeLivenessFxTest {
         SessionRecord a = chat("a", SessionRecord.Status.WORKING, 1);
         SessionRecord b = chat("b", SessionRecord.Status.WORKING, 2);
         AdeSessionList list = FxTestSupport.callOnFx(() -> new AdeSessionList(new Quiet(), null));
+        Region earlier = new Region();
         Region arriving = new Region();
         FxTestSupport.runOnFx(() -> {
             list.setRecords(List.of(a, b));
-            shown(new StackPane(list, arriving), 320, 600);
+            shown(new StackPane(list, earlier, arriving), 320, 600);
             assertTrue(list.motion().running(), "before: it pulses");
+            // Fades are counted across the app, and one from another view (or an earlier test on this FX thread) can
+            // still be running: count this one on top of what was already arriving.
+            AdeMotion.appear(earlier, false);
+            int before = AdeMotion.arriving();
             AdeMotion.appear(arriving, true);
-            assertEquals(1, AdeMotion.arriving(), "and something fades in");
+            assertEquals(before + 1, AdeMotion.arriving(), "and something fades in");
 
             // Turned on while they move: they stop, in their end state.
             AdeMotion.setReduceMotion(true);
             assertFalse(list.motion().running(), "no pulse");
             assertEquals(1, dotOf(list, a).getOpacity(), 1e-9, "the dot at full opacity");
-            assertEquals(0, AdeMotion.arriving(), "the fade ended");
+            assertEquals(0, AdeMotion.arriving(), "every fade ended, the other view's too");
             assertEquals(1, arriving.getOpacity(), 1e-9, "shown");
             assertEquals(0, arriving.getTranslateY(), 1e-9, "in its place");
+            assertEquals(1, earlier.getOpacity(), 1e-9, "the other view's shown too");
 
             // While on: nothing starts.
             list.setRecords(List.of(a.withStatus(SessionRecord.Status.DONE), b));
