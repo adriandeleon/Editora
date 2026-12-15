@@ -110,6 +110,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   config folder; a project can add `.editora/agent.md`. Every session's agent gets both: Claude Code and the Editora
   Agent in their system prompt, other agents ahead of the first prompt. Claude Code is also pointed at a project's
   `AGENTS.md` when it has no `CLAUDE.md`. The new strings in the ten other languages are machine-made.
+- **Edit and rerun, and Fork from here, in the ADE.** A prompt's row has two more buttons. **Edit and rerun…** turns the
+  prompt into an editor; Enter puts the files back as before that prompt (and, in a Claude Code session, the agent's
+  conversation too), then sends your edited text in its place: one step where Rewind and send took two. **Fork from
+  here** starts a new session as this one was when that turn ended: in a worktree of its own holding that turn's files,
+  and, for Claude Code, with the conversation up to there as its own (other agents get it as a note with the first
+  prompt). The new strings in the ten other languages are machine-made and wait for a native speaker's review.
 - **Russian, Simplified Chinese and Hindi.** The interface, the HTTP Client and the command palette now come in
   eleven languages: pick one in Settings → Appearance → Language (it takes effect on the next launch). Russian counts
   use the right form for 1, 2–4 and 5+ (21 файл, 22 файла, 25 файлов), as Polish already did. The Hindi interface uses
