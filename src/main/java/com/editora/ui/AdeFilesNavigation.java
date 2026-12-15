@@ -522,8 +522,8 @@ final class AdeFilesNavigation {
         };
     }
 
-    /** Says {@code message} in the strip for now (an answer, or why there is none). */
-    private void say(String message) {
+    /** Says {@code message} in the strip for now (an answer, or why there is none; why a breakpoint was not set). */
+    void say(String message) {
         status.setText(message);
         status.setAccessibleText(message);
         ControlNames.tip(status, message.isEmpty() ? null : message);

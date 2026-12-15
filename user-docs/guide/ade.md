@@ -1954,6 +1954,20 @@ The viewer has line numbers and, over the text, a strip for reading code:
   in the composer as a fenced code block headed by its path and lines, for
   example `src/Main.java, lines 12–18:`. It is not sent.
 
+With debugging on (**Settings → Debugging**), a file that a debugger runs
+(Java, Python, JavaScript and the others the IDE debugs) has a breakpoint
+column beside the line numbers, as an IDE window's gutter does:
+
+- **Click** beside a line to set a breakpoint there, and again to remove it.
+  Your keymap's **Debug: Toggle Breakpoint** key (`F9` in the default keymap)
+  does the same on the caret's line while the viewer has the focus.
+- A red dot marks a breakpoint, a grey one a breakpoint that is turned off.
+- An arrow marks the line where a debug session of the folder is paused.
+
+These are the same breakpoints as the IDE's: one set here shows at once in an
+IDE window's gutter on the same file, one set there shows here, and the Debug
+pane lists them all.
+
 Right-click the text for the same actions. Your keymap's keys for Go to
 Definition, Find References, Show Documentation and Back work in the viewer
 too. The viewer stays read-only: to change the file, open it in the IDE.
@@ -2389,7 +2403,8 @@ and the ones you started. With nothing debugged, the pane offers:
   under it, in the paused frame.
 - **Breakpoints** lists the folder's breakpoints, yours and the agent's, with
   whether the debugger bound each one. Delete removes the selected one from the
-  IDE windows too; Enter opens its line.
+  IDE windows too; Enter opens its line. To set one, click beside its line in
+  the Files viewer ([Files](#files)).
 - **Ask the Agent** drafts a prompt about the stop, with its stack and
   variables, in the session's composer. Nothing is sent until you send it.
 

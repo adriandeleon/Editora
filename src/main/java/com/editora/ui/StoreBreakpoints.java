@@ -39,7 +39,6 @@ final class StoreBreakpoints implements FolderBreakpoints {
 
     private final Path root;
     private final SharedConfig shared;
-    private final String bucketKey;
     /** Tells every IDE window, and every folder's breakpoints, that a file's set changed (FX thread). */
     private final Consumer<MarkMerge.Change> broadcast;
     /** Adds a listener to the windows' broadcast; the handle removes it. */
@@ -57,7 +56,6 @@ final class StoreBreakpoints implements FolderBreakpoints {
         this.shared = shared;
         this.broadcast = broadcast;
         this.listen = listen;
-        this.bucketKey = bucketKey(root, shared.projects().list());
     }
 
     /** The store bucket of {@code folder}: the id of the project whose root is it or its longest parent, else "". */
@@ -66,9 +64,13 @@ final class StoreBreakpoints implements FolderBreakpoints {
         return p == null ? "" : p.id();
     }
 
-    /** The bucket this folder writes to (tests). */
+    /**
+     * The bucket this folder writes to now: worked out at each use, not once, as the folder may become a project's (an
+     * IDE window opened on it registers one) after its debugger was built, and its breakpoints are then that
+     * project's, as that window reads them.
+     */
     String bucketKey() {
-        return bucketKey;
+        return bucketKey(root, shared.projects().list());
     }
 
     @Override
@@ -233,7 +235,7 @@ final class StoreBreakpoints implements FolderBreakpoints {
 
     /** The live bucket (FX thread). */
     private Map<String, List<Breakpoint>> bucket() {
-        return shared.breakpointsBucket(bucketKey);
+        return shared.breakpointsBucket(bucketKey());
     }
 
     /** Saves the store and tells every window that {@code key}'s set changed (FX thread). */

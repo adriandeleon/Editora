@@ -668,6 +668,11 @@ final class AdePanes implements AdeWindow.Panes {
                 files.navigation().quote();
             }
         }));
+        registry.register(Command.of(TOGGLE_BREAKPOINT, () -> {
+            if (shownPane() instanceof AdeFilesPane files) {
+                files.toggleBreakpointAtCaret(); // the viewer's caret line (docs/ade-debugger.md, phase 5)
+            }
+        }));
         registry.register(Command.of(REFRESH_FILES, () -> {
             if (shownPane() instanceof AdeFilesPane files) {
                 files.refresh();
@@ -679,6 +684,12 @@ final class AdePanes implements AdeWindow.Panes {
             }
         }));
     }
+
+    /**
+     * The IDE's Toggle Breakpoint, which in the ADE window toggles the Files viewer's caret line while the viewer has
+     * the focus; its chord (F9, Ctrl+F8…) is the keyboard's way to a click in the viewer's breakpoint column.
+     */
+    static final String TOGGLE_BREAKPOINT = "debug.toggleBreakpoint";
 
     /** The IDE's debug commands, which the ADE runs while the shown chat's folder has a paused session (§2e). */
     static final List<String> DEBUG_KEYS = List.of(
