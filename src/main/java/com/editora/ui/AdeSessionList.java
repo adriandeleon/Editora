@@ -3558,7 +3558,7 @@ final class AdeSessionList extends VBox {
             if (costTip != null || !(getItem() instanceof Item)) {
                 return;
             }
-            javafx.scene.control.Tooltip made = new javafx.scene.control.Tooltip();
+            javafx.scene.control.Tooltip made = ControlNames.tooltip();
             made.setWrapText(true);
             made.setMaxWidth(UiZoom.px(360));
             made.setOnShowing(e -> {
