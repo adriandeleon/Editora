@@ -609,8 +609,8 @@ final class AdeSessionHeader extends HBox {
 
     /**
      * ⋯, as it opens: Rename Session, Review (a worktree session), the Branch submenu (the chip's rows), the
-     * transcript's Chapters and the side sessions when there are any, then Add Folder… and Tools and MCP Servers… —
-     * every action the header has (P9).
+     * transcript's Chapters and the side sessions when there are any, then Add Folder…, Tools and MCP Servers… and
+     * Activity… (T6) — every action the header has (P9).
      */
     private void fillMore() {
         SessionRecord shown = record;
@@ -664,7 +664,8 @@ final class AdeSessionHeader extends HBox {
                 .addAll(
                         new SeparatorMenuItem(),
                         item(tr("ade.header.addFolder"), AdeSessionFolders.ADD),
-                        item(tr("ade.header.tools"), AdeMcpServers.COMMAND));
+                        item(tr("ade.header.tools"), AdeMcpServers.COMMAND),
+                        item(tr("ade.header.activity"), AdeSessionCosts.SESSION)); // T6
     }
 
     /**

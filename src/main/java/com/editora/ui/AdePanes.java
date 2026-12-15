@@ -841,6 +841,14 @@ final class AdePanes implements AdeWindow.Panes {
         return built.get("terminal") instanceof AdeTerminalPane terminal ? terminal.tabsOf(folder) : null;
     }
 
+    /**
+     * The Terminal pane's local shells by pid, each with its folder (T6 of docs/ade-ide-tools.md); empty while the pane
+     * is not built. FX thread.
+     */
+    Map<Long, Path> terminalPids() {
+        return built.get("terminal") instanceof AdeTerminalPane terminal ? terminal.shellPids() : Map.of();
+    }
+
     /** Drafts {@code prompt} for the shown session's agent (W24): the panes' Ask the Agent. */
     private void ask(String prompt) {
         if (!disposed && chat != null) {

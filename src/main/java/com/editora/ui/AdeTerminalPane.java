@@ -271,6 +271,26 @@ final class AdeTerminalPane extends AdeFolderPane {
         return panel == null ? null : panel.tabViews();
     }
 
+    /**
+     * Each local shell the pane keeps, by pid, with the folder it was opened for: a session's Activity counts the
+     * shells of its folder (T6 of docs/ade-ide-tools.md). A shell on another machine has no local pid and is left out.
+     * FX thread.
+     */
+    Map<Long, Path> shellPids() {
+        Map<Long, Path> out = new HashMap<>();
+        terminals.forEach((dir, panel) -> {
+            for (TerminalPanel.TabView tab : panel.tabViews()) {
+                TerminalView view = tab.view();
+                var session = view == null ? null : view.getSession();
+                long pid = session == null ? -1 : session.pid();
+                if (pid > 0) {
+                    out.put(pid, dir);
+                }
+            }
+        });
+        return out;
+    }
+
     /** How long a question waits for terminals on other machines to say whether they are busy. */
     private static final java.time.Duration BUSY_REMOTE_WAIT = java.time.Duration.ofSeconds(2);
 

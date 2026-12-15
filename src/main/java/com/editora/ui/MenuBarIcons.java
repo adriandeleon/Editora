@@ -232,6 +232,8 @@ final class MenuBarIcons {
         ade(AdeSessions.EXPORT_TRANSCRIPT, Icons::exportDocument);
         ade(AdeSessions.COPY_TRANSCRIPT_MARKDOWN, Icons::copy);
         ade(AdeMcpServers.COMMAND, Icons::tools);
+        ade(AdeSessionCosts.SESSION, Icons::metrics);
+        ade(AdeSessionCosts.ALL, Icons::metrics);
         ade(AdeSessionFolders.ADD, Icons::newFolder);
         ade(AdeSessionFolders.REMOVE, Icons::remove);
     }

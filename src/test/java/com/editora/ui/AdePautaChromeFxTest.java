@@ -423,9 +423,10 @@ class AdePautaChromeFxTest {
             assertEquals(
                     14, subs.get(com.editora.i18n.Messages.tr("ade.menu.cards")).size(), subs.toString());
             // Choose Mode, Next Mode, Choose Model (docs/ade-sessions.md, "Mode and model"), Show Context Usage
-            // ("Context and usage"), then Tools and MCP Servers (G17), Add Folder and Remove Folder (G16).
+            // ("Context and usage"), Show Activity and Show Activity of All Sessions (T6 of docs/ade-ide-tools.md),
+            // then Tools and MCP Servers (G17), Add Folder and Remove Folder (G16).
             assertEquals(
-                    7, subs.get(com.editora.i18n.Messages.tr("ade.menu.agent")).size(), subs.toString());
+                    9, subs.get(com.editora.i18n.Messages.tr("ade.menu.agent")).size(), subs.toString());
             // Clean Up Worktrees… (G15 of docs/ade-ccd-gaps-2026-12-11.md).
             assertEquals(
                     1,
