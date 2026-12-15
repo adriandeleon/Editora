@@ -1,7 +1,7 @@
 ---
 title: Actividad
 description: "La pestaña Actividad: lo que Editora está ejecutando y lo que cuesta (su propia memoria y CPU, los programas que inició, el trabajo en segundo plano y el tiempo de los complementos) y cómo detenerlos, reiniciarlos o cancelarlos."
-source: 79ada2ba0400
+source: f0abc598c7d3
 ---
 
 **`View: Activity`** (en el menú Herramientas, junto a Doctor, y en la paleta de
@@ -48,6 +48,27 @@ un problema: un retraso del hilo de la UI de 100 ms (rojo a partir de medio
 segundo) en los últimos 10 segundos, un heap lleno al 85 % (rojo a partir del
 95 %) o un segundo de recolección de basura en el último minuto (rojo a partir
 de cinco).
+
+## Tu atención esta semana
+
+Cuando ya has usado el ADE, una fila de tarjetas bajo las cifras cuenta cuánta
+de tu atención se llevaron sus sesiones esta semana, con el número de la semana
+pasada bajo cada una:
+
+- **Te preguntaron**: cuántas veces una sesión se detuvo para preguntarte algo:
+  un permiso, una pregunta o un plan que aprobar.
+- **Te esperaron**: cuánto tiempo esperaron las sesiones esas respuestas, en
+  total.
+- **Turnos detenidos** y **Rebobinados**: los turnos que detuviste mientras se
+  ejecutaban y las veces que rebobinaste una sesión hasta un prompt anterior.
+- **Sin verificar**: turnos que cambiaron código y no ejecutaron ninguna
+  comprobación después.
+- **Parecían atascados**: turnos que dieron vueltas en círculo.
+
+Menos es mejor: el mismo trabajo pidiéndote menos. Los recuentos se guardan
+solo en este equipo, un archivo pequeño por semana en la carpeta `attention` de
+la carpeta de configuración de Editora, y no se envía nada a ningún sitio. Los
+archivos de más de 26 semanas se eliminan.
 
 ## La lista
 

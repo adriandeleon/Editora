@@ -1,7 +1,7 @@
 ---
 title: ADE (sesje agentów)
 description: "Drugie okno Editory zbudowane wokół sesji agentów — ich lista ze wszystkich projektów, każda we własnym worktree Git, z planem, diffem, terminalem, plikami, testami i problemami obok transkrypcji."
-source: 338398fe1070
+source: 0925e64fd809
 ---
 
 **ADE** (agentic development environment, środowisko programistyczne dla agentów) to drugi
@@ -23,7 +23,7 @@ wymienione w sekcji [Czego jeszcze nie ma](#not-there-yet) dopiero się pojawią
 | sam pracujesz nad kodem i prosisz agenta o pomoc na boku | agent wykonuje pracę, a ty obserwujesz, odpowiadasz i przeglądasz |
 | wystarczy jedna sesja naraz | kilka sesji działa jednocześnie, w jednym projekcie lub w kilku |
 | chcesz od razu mieć edycje agenta w otwartych buforach | każda sesja ma pracować na własnej gałęzi, z dala od twoich plików |
-| potrzebujesz w sesji debugera, narzędzi Spring lub propozycji edycji | głównie czytasz transkrypcje, odpowiadasz na prośby o zgodę i zachowujesz lub cofasz fragmenty |
+| chcesz sam przechodzić krokami w debugerze albo potrzebujesz w sesji narzędzi Spring lub propozycji edycji | głównie czytasz transkrypcje, odpowiadasz na prośby o zgodę i zachowujesz lub cofasz fragmenty |
 
 Możesz używać obu. Sesja rozpoczęta w jednym pojawia się w drugim, a otwarcie pliku
 z ADE przenosi cię do okna IDE.
@@ -39,10 +39,11 @@ ADE uruchamia agenta skonfigurowanego dla panelu Agent AI:
    [Włączanie](/docs/ai#turning-it-on)). Agent to program na twoim
    komputerze: wysyła twoje prompty i czytane pliki do swojego dostawcy
    (Anthropic w przypadku Claude Code). Przycisk **Zacznij** pozostaje nieaktywny, dopóki AI nie jest włączona.
-   Karta pustego okna oferuje też pole **Pozwól też agentom używać narzędzi Editora
-   (serwera MCP)**, domyślnie niezaznaczone. Zaznacz je, a **Włącz AI** zada to samo
-   pytanie o bezpieczeństwo co przełącznik MCP w IDE, a potem włączy serwer razem z AI;
-   **Anuluj** w tym pytaniu zostawia AI włączoną, a narzędzia wyłączone.
+   Karta pustego okna ma też pole **Pozwól agentom używać narzędzi Editory**,
+   zaznaczone: sesje dostają razem z AI własne narzędzia Editory (diagnostykę, nawigację
+   po kodzie, wyniki testów, przeglądarkę). Mają do nich dostęp tylko sesje ADE:
+   [serwer MCP](/docs/mcp) dla innych programów pozostaje taki, jak ustawiłeś go w Ustawieniach.
+   Odznacz je, aby uruchamiać sesje bez nich.
 2. Zainstaluj agenta ACP i sprawdź jego polecenie w **Ustawienia → Agent AI**.
    Puste okno ADE wyświetla agentów znalezionych na tym komputerze. Gdy nie
    znajdzie żadnego, mówi, jak zainstalować Claude Code, z linkiem do strony tego podręcznika
@@ -58,6 +59,18 @@ wyłączona, więc żaden agent nie może działać*, z przyciskiem **Włącz AI
 Gdy ADE jest pierwszym oknem, jakie Editora kiedykolwiek otwiera, jego puste okno pyta też,
 które skróty znają twoje palce, tak jak ekran powitalny IDE: wybierz mapę klawiszy albo
 zostaw obecną.
+
+### Stałe instrukcje
+
+To, co powiedziałbyś każdemu agentowi, za każdym razem (*uruchom testy, zanim powiesz,
+że skończyłeś*, *nigdy nie wypychaj bez pytania*), trafia do twoich stałych
+instrukcji. Uruchom **ADE: Edytuj stałe instrukcje** z palety: otwiera ono
+`agent.md` w folderze konfiguracji Editory, utworzony za pierwszym razem z krótkiego
+szablonu. Projekt może dodać własne w `.editora/agent.md`, zatwierdzonym razem z nim; tam,
+gdzie oba się różnią, wygrywają twoje. Agent każdej nowej sesji dostaje oba: Claude Code i
+Agent Editora w swoim prompcie systemowym, inni agenci przed pierwszym promptem
+sesji. Gdy projekt ma `AGENTS.md`, a nie ma `CLAUDE.md`, Claude Code dostaje
+też polecenie przeczytania `AGENTS.md`, czego sam nie robi.
 
 ## Otwieranie ADE
 
@@ -210,6 +223,16 @@ zmienić:
   nieznaleziony na tym komputerze o tym informuje.
 - **Model** i **tryb**: pokazują się, gdy agent już jakieś zaoferował.
 
+**Sprawdzenie konfiguracji.** Gdy wybierasz folder, Editora sprawdza, czego potrzebuje
+w nim sesja, tak jak zrobiłby to **Doctor**: programu agenta, zalogowanego GitHub CLI (`gh`)
+lub GitLab CLI (`glab`), gdy repozytorium folderu jest w GitHub lub
+GitLab (używają go panel PR i Auto-fix), przeglądarki z rodziny Chrome do podglądu
+w projekcie webowym oraz serwerów języka i JDK, których wymagają pliki budowania
+projektu. Jeśli czegoś brakuje, jeden wiersz pod polem mówi, czego, i jak
+to naprawić, z przyciskiem **Otwórz Doctor**, który otwiera Doctor w IDE. Nigdy nie blokuje
+rozpoczęcia. Każdy folder jest sprawdzany raz; gdy coś naprawisz, naciśnij
+**Odśwież** w Doctor, a następne sprawdzenie zajrzy jeszcze raz.
+
 Sesja startuje tak, jak uruchomiłoby ją opisane niżej okno dialogowe, a klawiatura trafia do jej
 pola. **Zacznij od zgłoszenia…** wyświetla otwarte zgłoszenia twojego repozytorium w GitHub lub
 GitLab; wybierz jedno, a jego tytuł i link trafią do pola, a gałąź sesji
@@ -232,7 +255,8 @@ ono o:
   którego używa tylko ta sesja. **Inny folder…** wybiera inny. Okno dialogowe otwiera się
   na projekcie wiersza, na którym jesteś na pasku bocznym, albo otwartej
   sesji. Gdy nie ma żadnego z nich, otwiera się na projekcie aktywnym w IDE, a w przeciwnym razie na
-  ostatnio używanym.
+  ostatnio używanym. Pod nim pokazuje się wiersz sprawdzenia konfiguracji, tak jak na ekranie
+  startowym; tutaj **Otwórz Doctor** najpierw zamyka okno dialogowe.
 - **Własny worktree**: czy sesja dostaje własny worktree Git (zobacz
   [Worktree](#worktrees)). Pokazuje się tylko dla folderu w repozytorium Git.
 - **Agent**: jeden z agentów skonfigurowanych w **Ustawienia → Agent AI**.
@@ -341,7 +365,7 @@ Kropka na prawym końcu mówi, co robi sesja:
 | --- | --- |
 | Wypełniona niebieska kropka | Nieprzeczytana: skończyła się tura, której jeszcze nie widziałeś |
 | Szary pierścień | W toku: trwa tura |
-| ! w bursztynowej kropce | Czeka na ciebie: agent poprosił o zgodę |
+| ! w bursztynowej kropce | Czeka na ciebie: agent poprosił o zgodę albo wygląda na zablokowanego |
 | × w czerwonej kropce | Niepowodzenie: ostatnia tura zakończyła się błędem |
 | (brak) | Bezczynna, zatrzymana albo zakończona i obejrzana |
 
@@ -363,16 +387,30 @@ Sesje ADE**. `Ctrl+1` do
 ### Powiadomienia
 
 ADE wyświetla powiadomienie na pulpicie, gdy prowadzona przez nie sesja na ciebie czeka,
-kończy turę albo kończy się niepowodzeniem. W **Ustawienia → Agent AI → Sesje ADE** każde z
-tych trzech ma własny wybór: **Nigdy**, **Gdy na nią nie patrzę** (domyślnie:
-okno ADE nie jest na wierzchu albo pokazuje inną sesję; sesja po
-dowolnej stronie widoku dzielonego liczy się jako pokazana) lub **Zawsze**.
+wygląda na zablokowaną, kończy turę pytaniem do ciebie albo kończy się niepowodzeniem. W
+**Ustawienia → Agent AI → Sesje ADE** każdy rodzaj ma własny wybór: **Nigdy**,
+**Gdy na nią nie patrzę** (domyślnie: okno ADE nie jest na wierzchu
+albo pokazuje inną sesję; sesja po dowolnej stronie widoku dzielonego liczy się jako
+pokazana) lub **Zawsze**. Sesja, która wygląda na zablokowaną, podlega wyborowi dla
+sesji czekających na ciebie. Zakończona tura jest warta powiadomienia tylko wtedy, gdy
+odpowiedź agenta kończy się pytaniem do ciebie (**Gdy o coś pyta, a ja na nią nie
+patrzę**); wybierz **Zawsze**, aby dowiadywać się o każdej zakończonej turze.
 Kliknij powiadomienie, a ADE wysunie się na wierzch na tej sesji. Działa to
 w Linuksie z `notify-send` obsługującym akcje (libnotify 0.7.10 lub nowszy;
 starsze wersje i `gdbus` pokazują powiadomienie bez obsługi kliknięcia) oraz w
 Windows. Na Macu kliknięcie nie jest zgłaszane Editorze, więc nic nie robi.
 Sesja prowadzona przez okno IDE powiadamia z tego okna, tak jak zawsze robił
 panel Agent AI.
+
+### Od twojego wyjścia
+
+Pokaż ponownie sesję, która pracowała, gdy pokazana była inna, a jeden wiersz
+nad jej transkrypcją powie, co się w międzyczasie stało: ile tur się zakończyło, ile
+plików zmieniły, kontrolę najnowszej tury (**Sprawdzone**, **Kontrole
+nieudane** albo **Niesprawdzone**), czy jakaś tura nadal trwa i co na ciebie czeka
+(odpowiedź, plan, tura, która wygląda na zablokowaną, tura, która się nie powiodła). **×** zamyka
+ten wiersz; znika sam, gdy zaczniesz następną turę albo pokażesz inną
+sesję.
 
 ### Otwieranie i wznawianie
 
@@ -436,16 +474,28 @@ projekty i polecenia okna, od najlepszego dopasowania podczas pisania: „login�
 sesję o formularzu logowania, „zakończ” znajduje Zakończ. Zarchiwizowane sesje są za
 pozostałymi i mają oznaczenie **Zarchiwizowane**. Od trzech liter przeszukuje też transkrypcję
 każdej sesji, a znalezione miejsca pojawiają się pod resztą w miarę napływania,
-każde z tytułem swojej sesji i wierszem wokół słów. Naciśnięcie Enter:
+każde z tytułem swojej sesji i wierszem wokół słów.
+
+Przejdź do… szuka też w folderze sesji, na którą patrzysz (w jej
+worktree, a w przeciwnym razie w jej projekcie). Pod **Plik** wyświetla pliki, których nazwy
+pasują do tego, co wpisałeś, z pominięciem tego, co ignoruje `.gitignore` folderu; od
+trzech liter, pod **Kod**, wyświetla wiersze tych plików, które zawierają te
+słowa, każdy z nazwą pliku, numerem wiersza i zaznaczonymi słowami. Naciśnięcie Enter:
 
 - na sesji ją pokazuje;
 - na projekcie rozpoczyna w nim nową sesję;
 - na poleceniu je uruchamia;
+- na pliku pokazuje go w panelu **Pliki**;
+- na wierszu kodu pokazuje jego plik w panelu **Pliki** w tym wierszu, z
+  zaznaczonymi słowami;
 - na miejscu w transkrypcji pokazuje tę sesję, przewiniętą do wiadomości, z
   paskiem wyszukiwania otwartym na tych słowach.
 
-Zacznij zapytanie od `>`, aby szukać tylko poleceń, od `#` — sesji, od `@` — projektów, a od
-`"` — tylko tekstu transkrypcji. Naciśnij klawisz ponownie albo Esc, aby zamknąć listę. Własny
+`Alt+Enter` (`⌥↩` na Macu) na pliku lub wierszu kodu dodaje go zamiast tego do promptu
+jako wzmiankę `@`, dzięki czemu możesz wskazać go agentowi.
+
+Zacznij zapytanie od `>`, aby szukać tylko poleceń, od `#` — sesji, od `@` — projektów,
+od `"` — tylko tekstu transkrypcji, a od `/` — tylko plików i kodu sesji. Naciśnij klawisz ponownie albo Esc, aby zamknąć listę. Własny
 klawisz palety poleceń nadal wyświetla same polecenia.
 
 W mapach klawiszy Emacs, IntelliJ, VS Code i Sublime `Ctrl+K` zachowuje swoje zadanie
@@ -503,8 +553,33 @@ agent wróci.
 Editora utrzymuje też co najwyżej sześciu agentów działających jednocześnie w oknie ADE. Gdy
 uruchamia się kolejny, swojego agenta jako pierwsza oddaje sesja używana najdawniej,
 która jest bezczynna i nie jest na ekranie. Sesja, która pracuje albo czeka na ciebie, nigdy nie jest
-zatrzymywana, więc gdy są zajęte, może działać więcej niż sześć. Agent Editory działa
+zatrzymywana, więc gdy są zajęte, może działać więcej niż sześć. Agent Editora działa
 wewnątrz Editory i nie jest liczony.
+
+### Ile kosztuje sesja
+
+Każda sesja uruchamia programy na twoim komputerze: swojego agenta i przekaźnik, który daje
+agentowi narzędzia Editory, serwery języka na swoim folderze, przeglądarkę, której
+używa, uruchomione przez siebie aplikacje i swoje terminale. Aby zobaczyć, czego używają, wybierz
+**Aktywność…** w menu **⋯** nagłówka sesji. Okienko wyświetla każdy
+z nich z jego CPU i pamięcią oraz sumę dla sesji. Serwer języka albo
+przeglądarka, których używa też inna sesja, są oznaczone jako **współdzielony**; nie wchodzą
+do własnej sumy sesji, która podaje dodatkowo, ile współdzieli.
+
+**Zwolnij** zatrzymuje agenta sesji i od razu zamyka jej kartę przeglądarki, tak jak
+[bezczynna sesja](#idle-sessions) po dziesięciu minutach. Transkrypcja zostaje,
+a następny prompt ją wznawia. Przycisk jest wyszarzony, z powodem w podpowiedzi,
+gdy trwa tura albo sesja czeka na ciebie.
+
+**Sesja: Pokaż aktywność wszystkich sesji** (w **Przejdź do…** oraz w Sesja →
+Agent) wyświetla każdą sesję okna według pamięci,
+której używa, od najcięższej, a potem procesy współdzielone przez sesje, każdy liczony raz.
+Wybierz tam sesję, aby ją pokazać. Najedź na sesję na pasku bocznym, aby zobaczyć
+jej sumę w podpowiedzi.
+
+Editora mierzy tylko wtedy, gdy jedno z nich jest otwarte, co dwie sekundy, tak jak
+widok [Aktywność](/docs/activity). Podpowiedź paska bocznego robi jeden pomiar,
+gdy się pokazuje, i żadnego, dopóki jej liczba jest świeża.
 
 ### Dwie sesje obok siebie
 
@@ -592,7 +667,7 @@ która jest zarchiwizowana albo sama jest sesją poboczną sesji pobocznej,
 nie rozpoczyna żadnej, a pasek stanu mówi dlaczego.
 
 **Rozpoczęte przez agenta.** Agent sesji też może rozpoczynać sesje poboczne,
-narzędziem Editory `start_session`. Agent Editory ma je wbudowane; inni
+narzędziem Editory `start_session`. Agent Editora ma je wbudowane; inni
 agenci dostają je z narzędziami MCP Editory. Najpierw pyta: karta w jego transkrypcji,
 **Uruchom sesję poboczną „…”**, mówi, gdzie sesja poboczna będzie pracować, i
 pokazuje zlecenie, które agent dla niej napisał. **Uruchom** ją rozpoczyna; **Uruchom i
@@ -740,6 +815,61 @@ Git; potem sesję przenosi [przekazanie](#handing-off).
 **Sesja: Gdzie działa sesja…** (w menu Sesja, pod Gałąź) otwiera
 menu chipa z klawiatury.
 
+### Przygotowanie nowego worktree
+
+Świeży worktree ma tylko to, co śledzi Git: bez `.env`, bez `node_modules`, bez
+wyników budowania. Projekt może określić, czego potrzebują jego worktree, w zatwierdzanym pliku
+`.editora/worktree.json` w folderze projektu:
+
+```json
+{
+  "setup": ["npm ci", "cp config.example.json config.json"],
+  "teardown": "docker compose down",
+  "windows": { "setup": "npm ci" },
+  "copy": [".env*", "config/local.yml"],
+  "ports": "3000-3099"
+}
+```
+
+- **`setup`** uruchamia się w każdym nowym worktree przed pierwszą turą agenta: jedno
+  polecenie albo lista, przez twoją powłokę (`bash` albo `cmd` w Windows). Pierwsze
+  polecenie, które się nie powiedzie, kończy przygotowanie.
+- **`teardown`** uruchamia się w worktree tuż przed tym, jak Editora go usunie (gdy
+  archiwizujesz lub usuwasz sesję albo porządkujesz worktree). Jest zatrzymywane po dwóch
+  minutach, a niepowodzenie nigdy nie zatrzymuje worktree.
+- **`windows`** zawiera `setup` lub `teardown` używane zamiast tamtych w Windows.
+- **`copy`** wymienia wzorce plików do skopiowania z folderu projektu do nowego
+  worktree, gdy ich nie ma: pliki, które Git ignoruje, takie jak `.env`.
+  `*` zostaje w jednym folderze, `**` przechodzi przez foldery; wzorzec wskazujący folder kopiuje
+  go w całości. Plik, który worktree już ma, nigdy nie jest nadpisywany, a dowiązania nie są
+  kopiowane.
+- **`ports`** to zakres (albo jeden port). Każda sesja dostaje z niego własny port,
+  którego nie trzyma żadna inna sesja i na którym nic nie nasłuchuje, jako zmienną
+  środowiskową `EDITORA_PORT`: widzi ją agent i każde uruchamiane przez niego polecenie, a także
+  przygotowanie, sprzątanie i to, co uruchamiasz z panelu Uruchom sesji. Każ
+  swojemu serwerowi deweloperskiemu nasłuchiwać na nim (`npm run dev -- --port $EDITORA_PORT`), a
+  dwie sesje mogą uruchamiać aplikację jednocześnie.
+
+Gdy przygotowanie trwa, transkrypcja sesji pokazuje je jako krok, jego wyjście jest
+w [panelu Uruchom](#run) pod **Uruchomione** (z **Log** i **Zatrzymaj**), a
+pierwszy prompt czeka. Gdy się skończy, prompt zostaje wysłany. Jeśli się nie powiedzie,
+transkrypcja mówi o tym, podając kod wyjścia i miejsce wyjścia, a sesja i tak
+startuje. Przygotowanie jest zatrzymywane po 30 minutach.
+
+To polecenia z repozytorium, uruchamiane z twoimi uprawnieniami, więc Editora nie używa
+niczego z tego pliku, dopóki nie są spełnione oba warunki:
+
+- **projekt jest zaufany**; jeśli nie jest, Editora najpierw pyta, tak jak
+  zrobiłby agent sesji; oraz
+- **zatwierdziłeś właśnie ten plik.** Za pierwszym razem, gdy worktree projektu go używa,
+  i ponownie po każdej zmianie pliku, Editora pokazuje polecenia, wzorce i
+  porty i pyta raz. **Uruchom przygotowanie** go zatwierdza; **Anuluj** niczego nie uruchamia,
+  a następny nowy worktree zapyta ponownie.
+
+Plik jest zawsze czytany z folderu projektu, nigdy z worktree, więc
+agent nie może zmienić tego, co się uruchamia. Cofnięcie zaufania do folderu kasuje też
+jego zatwierdzenie.
+
 ### Usuwanie worktree
 
 Gdy archiwizujesz lub usuwasz sesję, która ma worktree, Editora sprawdza, co
@@ -831,6 +961,42 @@ Kliknij **Przegląd** lub **Zatwierdzone**, aby otworzyć tryb przeglądu, a **P
 **Scalone**, aby otworzyć [panel PR](#pr). Gdy wiersz jest wąski, zostaje tylko
 bieżący krok. Sesja w folderze projektu nie ma ścieżki.
 
+Zanim zatwierdzisz, między **Przegląd** a **Zatwierdzone** może pokazać się bursztynowy
+krok **Poza zadaniem** z liczbą. Wymienia pliki, które sesja
+zmieniła, a które wyglądają na niezwiązane z tym, o co ją poproszono, każdy z powodem:
+
+- **Lista ryzyka**: ścieżka jest w pliku `.github/risk-paths.txt` projektu, jeśli
+  projekt go ma (jego nagłówki `[group]`, wzorce i wiersze z `!`).
+- **Konfiguracja CI, budowania lub wydania**: przepływy pracy, `pom.xml`, `build.gradle`,
+  `package.json`, `Makefile`, `Dockerfile` i podobne.
+- **Plik blokady**: `package-lock.json`, `yarn.lock`, `Cargo.lock`, `go.sum` i
+  pliki blokady innych menedżerów pakietów.
+- **Plik wygenerowany**: pliki zminifikowane, mapy źródeł, kod wygenerowany oraz
+  wszystko pod `node_modules/` albo w `dist/`, `build/` lub
+  `target/` najwyższego poziomu.
+- **Tylko formatowanie**: zmiana dotyczy tylko białych znaków, takich jak wcięcia,
+  odstępy czy podziały wierszy.
+- **Nie ma w planie**: plan sesji wymienia niektóre ze zmienionych plików,
+  ale nie ten.
+
+Każdy plik ma **Cofnij plik**, które przywraca go do postaci z gałęzi bazowej (z
+**Cofnij** na pasku stanu), oraz **Zachowaj**, które ukrywa go w tej sesji.
+Pliku utworzonego przez sesję nie da się tu cofnąć; usuń go, jeśli tu nie
+pasuje. Krok tylko ostrzega: **Zatwierdź** zawsze działa.
+
+Obok niego pokazuje się bursztynowy krok **Pozostawione**, gdy
+zmiany sesji dodały komentarze TODO, FIXME, XXX, HACK lub NOTE albo
+pominięte testy (`@Disabled`, `@Ignore`, `it.skip(`, `pytest.skip(`, `t.Skip(`
+i podobne). Czyta zmiany gałęzi z Git, zatwierdzone lub nie, więc
+mówi to samo po ponownym uruchomieniu Editory; wiersze, które gałąź bazowa już miała, nie
+są liczone. Kliknij go, aby zobaczyć listę: wiersz otwiera widok **Gałąź** panelu Diff
+na tej zmianie, a **Poproś agenta o dokończenie lub usunięcie** wstawia do pola wiadomości prompt
+z listą, abyś go przeczytał i wysłał. Prompt prosi
+agenta, by zachował komentarz NOTE, który tylko coś wyjaśnia. To tylko
+ostrzeżenie: nadal możesz zatwierdzić, a pytanie **Zatwierdź…** podaje tę samą
+liczbę. Krok się ukrywa, gdy nic nie zostało pozostawione. Agent może sam sprawdzić tę samą listę
+opcją `added_by_session` narzędzia `todo_scan`.
+
 #### Więcej folderów
 
 Sesja Claude Code CLI może pracować w większej liczbie folderów niż własny: w bibliotece
@@ -867,7 +1033,10 @@ jako pierwszy wiersz, a potem początek ostatniej odpowiedzi agenta. Zmień go
 według uznania; pod nim licznik podaje długość pierwszego wiersza i zmienia się w
 ostrzeżenie powyżej 72 znaków, gdzie Git i forge go ucinają. Jeśli okno IDE
 ma niezapisane zmiany w plikach w tym folderze, pytanie o tym mówi: commit
-bierze to, co jest na dysku.
+bierze to, co jest na dysku. Jeśli zmiany sesji dodały komentarze TODO, FIXME, XXX, HACK
+lub NOTE albo pominięte testy, pytanie podaje ich liczbę, tak jak krok
+**Pozostawione** ścieżki wydania (w folderze projektu: te w tym, co zatwierdzasz).
+To tylko ostrzeżenie: **Zatwierdź** nadal działa.
 
 Zatwierdzanie uruchamia hooki repozytorium, tak jak commit w IDE. Jeśli
 hook pre-commit się nie powiedzie, nic nie zostaje zatwierdzone, a okno pokazuje, co hook
@@ -889,6 +1058,9 @@ do transkrypcji, z panelem bocznym takim, jaki był.
 
 - **Na górze** — co porównać: gałąź, niezatwierdzone zmiany,
   jeszcze niezachowane zmiany agenta albo jedną turę, tak jak w [panelu Diff](#diff).
+  Commit otwarty z [panelu PR](#pr) pokazuje, co ten commit zmienił, z jego nazwą
+  na górze. Jest tylko do odczytu: Zachowaj, Cofnij, Oznacz jako przejrzane i komentarze
+  nie są dostępne. Wybierz zakres na górze, aby z niego wyjść.
 - **Po lewej** — zmienione pliki, każdy z `+` (nowy), `−` (usunięty) albo
   `●` (zmieniony), jego `+N −M` i ptaszkiem po przejrzeniu. Pisz w filtrze, aby
   znaleźć plik; kliknij plik, aby pokazać go w diffie.
@@ -953,7 +1125,7 @@ tam tę samą rozmowę:
   pasek stanu podaje przyczynę. Worktree zostaje, dopóki go nie usuniesz.
 
 Sesja przenosi się tylko między turami i tylko wtedy, gdy żadne okno IDE nie ma niezapisanych plików
-w folderze, który opuszcza. Sesja z agentem innym niż Agent Editory może
+w folderze, który opuszcza. Sesja z agentem innym niż Agent Editora może
 się przenieść tylko przed pierwszym promptem: takie agenty trzymają swoją sesję w folderze,
 w którym zaczęły.
 
@@ -1065,6 +1237,38 @@ gdy kolejka jest wstrzymana.
 Jeśli agent się zatrzymał, kolejka czeka na ciebie: **Wyślij teraz** wkłada prompt
 z powrotem do pola i ponownie uruchamia agenta, a Enter go wysyła.
 
+Kolejka jest przechowywana z sesją. Zamknij ADE (albo Editorę) z promptami
+w kolejce, a wrócą, gdy ponownie otworzysz sesję, wstrzymane pod
+**Kolejka wstrzymana**: po ponownym uruchomieniu nic nie idzie samo. Wysłane prompty
+też są przechowywane, więc **Up** w pustym polu nadal je przywołuje.
+
+### Kompaktowanie i Decyzje
+
+Gdy kontekst agenta się zapełnia, agent go *kompaktuje*: streszcza
+dotychczasową rozmowę i kontynuuje od tego streszczenia. Transkrypcja pokazuje, gdzie
+to się stało, separatorem: **Kontekst skompaktowany** (albo **Kontekst skompaktowany
+poleceniem /compact**, gdy sam o to poprosiłeś), z liczbą tokenów, które kontekst miał
+wcześniej, i godziną. Zgłaszają to zarówno Claude Code, jak i Agent Editora.
+
+Streszczenie może zgubić to, co postanowiłeś. Dlatego sesja prowadzi własną krótką
+listę **Decyzje**:
+
+- odpowiedzi, których udzieliłeś na pytania agenta,
+- plany, które zatwierdziłeś albo odesłałeś,
+- narzędzia, na które zezwoliłeś na stałe (**Zawsze zezwalaj**) albo których odmówiłeś,
+- oraz dowolne twoje wiadomości, które przypniesz: najedź na swój prompt i naciśnij
+  przycisk pinezki w wierszu pod nim (albo kliknij go prawym przyciskiem i wybierz
+  **Przypnij do Decyzji**).
+
+Po kompaktowaniu następny wysłany prompt niesie listę do agenta
+raz, przed twoimi słowami, a wiersz pod promptem o tym mówi. Kolejny prompt
+idzie już sam. Lista zachowuje najnowsze decyzje w granicach 2000
+znaków; długa wiadomość jest przycinana przy przypinaniu. Jest przechowywana z sesją,
+więc przetrwa też zamknięcie ADE.
+
+Panel [Plan](#plan) pokazuje listę pod planem, z rodzajem każdej
+decyzji; **×** usuwa jedną z nich.
+
 ### Kontekst i zużycie
 
 Obok okrągłego przycisku mały pierścień wypełnia się w miarę, jak sesja zużywa okno
@@ -1157,7 +1361,8 @@ strona:
    agenta; zrób to ponownie, aby je zwinąć.
 3. **Odpowiedź agenta.**
 4. **Stopka**: chip dla każdego pliku zmienionego przez turę, z dodanymi
-   i usuniętymi wierszami, potem **Przejrzyj**, **Cofnij**, czas trwania tury i
+   i usuniętymi wierszami, potem **Przejrzyj**, **Cofnij**, czy zmiana została sprawdzona (zobacz
+   [Sprawdzone czy niesprawdzone](#checked-or-not-verified)), czas trwania tury i
    przycisk kopiowania odpowiedzi. Kliknij chip, aby zobaczyć zmianę tego pliku z tej tury
    w panelu [Diff](#diff).
 
@@ -1211,6 +1416,30 @@ zamknięty plik jest zapisywany na dysk, przy czym najpierw zachowywana jest jeg
 **Zapisz wszystko** zapisuje pliki otwarte w oknie IDE
 z niezapisanymi zmianami.
 
+#### Sprawdzone czy niesprawdzone
+
+Tura, która zmieniła kod, mówi w swojej stopce, czy agent sprawdził
+zmianę po swojej ostatniej edycji:
+
+- **✓ Sprawdzone**: po ostatniej edycji uruchomiono kompilację, testy, diagnostykę albo kontrolę
+  w przeglądarce i zakończyły się powodzeniem.
+- **✗ Kontrole nieudane**: ostatnia taka kontrola się nie powiodła.
+- **○ Niesprawdzone**: kod się zmienił, a po tym nie uruchomiono żadnej kontroli.
+
+Tura, która niczego nie zmieniła albo zmieniła tylko dokumentację (Markdown, tekst, README),
+nie pokazuje chipa. Editora czyta własne wywołania narzędzi tury: polecenia takie jak
+`mvn test`, `npm test`, `pytest`, `go test`, `cargo test`, `gradle test` czy
+`make test` oraz narzędzia Editory **test_results**, **get_diagnostics** i narzędzia
+przeglądarki. Wskaż chip, aby zobaczyć, na której kontroli się opiera.
+
+Gdy odpowiedź agenta mówi, że praca jest skończona (*testy przechodzą*, *naprawione*, *gotowe*),
+a chip mówi **Kontrole nieudane** albo **Niesprawdzone**, chip zmienia kolor na
+kolor akcentu, a podsumowanie oferuje **Poproś agenta o sprawdzenie**. Wstawia ono do pola
+wiadomości prośbę do agenta o uruchomienie kontroli albo o przyjrzenie się
+tej, która się nie powiodła. Nic nie zostaje wysłane, dopóki tego nie wyślesz, i nic na to nie czeka:
+chip tylko informuje. Polecenie **Sesja: Poproś agenta o sprawdzenie** w
+palecie poleceń robi to samo.
+
 ### Przewijanie do promptu
 
 Wskaż jeden ze swoich promptów w transkrypcji i naciśnij przycisk **↶** w
@@ -1230,6 +1459,14 @@ wybrał jeden.
   zastąpione. Plik utworzony przez agenta zostaje do usunięcia przez ciebie.
 - Otwarty plik jest przywracany jako jedna edycja, którą możesz cofnąć. Zamknięty plik najpierw dostaje
   kopię w historii lokalnej.
+- W repozytorium Git Editora robi też migawkę plików sesji na
+  początku każdej tury. Plik, który agent zmienił bez wiedzy Editory (poleceniem
+  powłoki takim jak `sed -i` czy `npm install` albo agent, który sam zapisuje
+  pliki), wraca do tej migawki, a plik utworzony w tych turach jest
+  usuwany. Pliki ignorowane (te w `.gitignore`) nie trafiają do migawek i
+  zostają bez zmian. Migawki nigdy nie dotykają twojej gałęzi, zmian w poczekalni
+  ani schowka i są usuwane, gdy archiwizujesz lub usuwasz
+  sesję.
 - Przewinięte prompty są oznaczone **↶ Przewinięto**, a pierwszy z nich wraca
   do pola wiadomości, więc możesz go zmienić i wysłać ponownie.
 - Jeśli niektórych plików nie udało się przywrócić (na przykład pliku, w którym w międzyczasie pisałeś),
@@ -1251,6 +1488,41 @@ które pliki zostały przywrócone, a ta notatka pokazuje się pod promptem. Gdy
 zatrzymaj turę albo pozwól jej się skończyć. Prompt, który został wykonany, zanim sesja została otwarta w
 tym oknie (taki, który ponownie pokazuje jej dziennik albo agent), nie ma **↶**: Editora
 nie ma zapisu tego, co zmienił.
+
+### Edycja promptu i ponowne uruchomienie
+
+**Edytuj i uruchom ponownie…** w wierszu promptu (albo w jego menu kontekstowym) wykonuje przewinięcie
+i nowy prompt w jednym kroku. Karta promptu zmienia się w edytor z
+jego tekstem. Zmień go i naciśnij **Enter** (**Shift+Enter** zaczyna nowy wiersz,
+**Esc** przywraca kartę). Nic nie jest przewijane, dopóki nie naciśniesz Enter.
+
+- Pliki wracają tak, jak przywraca je **Przewiń do tego miejsca…**. Gdy jakiś plik
+  by się zmienił, najpierw pokazuje się ta sama lista plików; gdy żaden, nie pada
+  żadne pytanie.
+- W sesji Claude Code rozmowa agenta też się cofa: nie ma tu
+  wyboru, bo ponowne uruchomienie promptu oznacza, że jego tury nigdy nie było. W przypadku
+  innych agentów zmieniony prompt niesie notatkę mówiącą, co zostało
+  przywrócone, a wiersz pod edytorem o tym mówi.
+- Jeśli pliki nie mogą wrócić albo odpowiesz przecząco, twój zmieniony tekst czeka w
+  polu wiadomości, niewysłany.
+
+### Rozgałęzianie sesji od tury
+
+**Rozgałęź stąd** w wierszu promptu (albo **Rozgałęź stąd** w jego menu
+kontekstowym) rozpoczyna nową sesję taką, jaka była ta sesja na końcu tej tury. Jest dostępne,
+gdy tura się zakończy.
+
+- W repozytorium Git nowa sesja dostaje własny worktree, wycięty z
+  gałęzi, na której pracuje ta sesja. Jej pliki dostają postać z końca
+  tej tury (z migawki tury) i pokazują się jako niezatwierdzone zmiany. Zmian
+  wprowadzonych później, tutaj albo w późniejszych turach, nie ma w rozgałęzieniu. Bez migawki
+  tej tury worktree ma ostatni commit swojej gałęzi, a transkrypcja o tym
+  mówi. Poza repozytorium Git rozgałęzienie pracuje w tym samym folderze.
+- W sesji Claude Code agent nowej sesji zaczyna z rozmową tej sesji
+  do końca tej tury, jako własną. Inni agenci nie potrafią
+  skopiować rozmowy: wcześniejsze prompty i odpowiedzi (ich ostatnie 6000
+  znaków) idą z twoim pierwszym promptem jako notatka, a transkrypcja o tym mówi.
+- Rozgałęzienie czeka na twój pierwszy prompt, z tym samym agentem, modelem i trybem.
 
 ### Przyciski podsumowania
 
@@ -1374,6 +1646,30 @@ na którą odpowiedziano w jednym oknie, pokazuje się jako odpowiedziana w drug
 Aby wycofać odpowiedź „Zawsze”, otwórz **Ustawienia → Agent AI → Prośby zawsze
 dozwolone** (z okna IDE) i naciśnij przy niej **Usuń**; agent znów zapyta.
 
+### Działania na zewnątrz
+
+Niektóre polecenia sięgają poza twój komputer: wypchnięcie gałęzi, otwarcie lub scalenie
+pull requesta, utworzenie wydania, opublikowanie pakietu, wdrożenie, wysłanie
+poczty. W ADE zawsze najpierw pytają, **w każdym trybie, także w Auto**,
+i nawet wtedy, gdy wcześniejsza odpowiedź zezwoliłaby na to polecenie. Prośba
+dokuje jak zwykle, z wierszem pod nią, który mówi, jakiego rodzaju to działanie:
+*↗ Działanie na zewnątrz: wypychanie do innych gałęzi*. Jej menu **Zezwól…** oferuje
+**Zawsze zezwalaj na: wypychanie do innych gałęzi w tym projekcie** (albo na klasę, do której
+należy polecenie) zamiast „w tej sesji”; **Ustawienia → Agent AI →
+Prośby zawsze dozwolone** ją wyświetla, a **Usuń** ją wycofuje.
+
+Wypchnięcie własnej gałęzi sesji (gałęzi jej worktree, jak w
+`git push -u origin HEAD`) nie pyta. Wypchnięcie do każdej innej gałęzi pyta, tak samo jak
+`git push origin HEAD:main`, wypchnięcie wymuszone, tag czy każde wypchnięcie z sesji,
+która pracuje w folderze projektu, a nie we własnym worktree.
+
+Editora czyta każdy wiersz polecenia, łącznie z poleceniami łączonymi, ale nie to, co uruchamia
+skrypt albo alias. Claude Code, Agent Editora i agenci, którzy pytają
+przed swoimi poleceniami, są zatrzymywani przy karcie. Agent, który wykonuje polecenia
+bez pytania, nie jest zatrzymywany: tura pokazuje zamiast tego wiersz, *↗ Działanie na
+zewnątrz wykonane bez pytania (pull requesty, zgłoszenia i wydania): gh release
+create v1.0.0*.
+
 ### Pytania od agenta
 
 Claude Code czasem prosi cię o wybór, zanim pójdzie dalej: które podejście
@@ -1402,11 +1698,38 @@ W miejscu, w którym agent pytał, transkrypcja zachowuje jeden wiersz z twoim w
 *✓ Odpowiedziano: Color: Blue · Tests: Unit, FX*. Zamknięta sesja pokazuje go tak
 samo.
 
+### Gdy agent wygląda na zablokowanego
+
+Agent czasem kręci się w kółko: uruchamia to samo polecenie raz za
+razem albo czyta i szuka, nigdzie nie dochodząc. ADE obserwuje wywołania narzędzi każdego
+agenta w trakcie tury, a sesja **wygląda na zablokowaną**, gdy
+agent wykona:
+
+- to samo wywołanie (to samo narzędzie z tymi samymi argumentami) trzy razy,
+- to samo wywołanie, które trzy razy się nie powiedzie, albo
+- dwadzieścia wywołań z rzędu, które nie zmieniają żadnego pliku i nie czytają żadnego pliku, którego
+  wcześniej nie czytał.
+
+ADE nigdy nie zatrzymuje tury za ciebie. Sesja pokazuje **!** z *Wygląda na
+zablokowany* na pasku bocznym, liczy się jako czekająca na ciebie (**Czeka na ciebie**, **Przejdź
+do następnej, która na ciebie czeka** i liczba czekających), a nad polem wiadomości dokuje karta:
+
+- **Szturchnij** mówi agentowi, co robi, i prosi go, by spróbował czegoś
+  innego. Claude Code dostaje tę notatkę w trwającej turze; każdy inny agent dostaje ją
+  jako twój następny prompt, w kolejce, gdy tura się skończy.
+- **Pozwól działać** ukrywa kartę i od teraz obserwuje turę od nowa.
+- **Zatrzymaj** zatrzymuje turę, tak jak przycisk Zatrzymaj.
+
+Karta nie blokuje pola wiadomości: to, co wpiszesz i wyślesz, trafia do agenta
+jak zwykle. Agent Editora ma własne zabezpieczenie i zatrzymuje turę, która pięć razy powtarza
+to samo wywołanie.
+
 ## Panele boczne
 
 Pasek przy prawej krawędzi okna ma przycisk dla każdego panelu, w kolejności ich
-klawiszy: Diff, Plan, Terminal, Pliki, Uruchom, Problemy, PR, Podgląd, Historia i Git
-(`Ctrl+Alt+1` … `9`, potem `0`). Wskaż przycisk, aby zobaczyć nazwę i klawisz jego panelu. Naciśnij
+klawiszy: Diff, Plan, Terminal, Pliki, Uruchom, Problemy, PR, Podgląd, Historia
+i Git (`Ctrl+Alt+1` … `9`, potem `0`), a potem Debugowanie, które nie ma własnego
+klawisza. Wskaż przycisk, aby zobaczyć nazwę i klawisz jego panelu. Naciśnij
 jeden, aby pokazać ten panel i do niego przejść; naciśnij
 przycisk pokazanego panelu, aby ukryć kolumnę i wrócić do transkrypcji.
 **×** w wierszu tytułu panelu też go ukrywa. Klawisz panelu przenosi do niego, gdy panel
@@ -1423,7 +1746,9 @@ paska noszą plakietki dotyczące sesji, którą oglądasz:
 - **Diff**: ile plików zmienionych przez agenta jeszcze nie zachowałeś.
 - **Problemy**: ile błędów i ostrzeżeń serwery języka znalazły w
   plikach zmienionych przez tę sesję; na bursztynowo przy ostrzeżeniach, na czerwono, gdy jest błąd.
-- **Uruchom**: zielona kropka, gdy agent wykonuje polecenie albo działają testy folderu.
+- **Uruchom**: zielona kropka, gdy agent wykonuje polecenie albo działają testy folderu;
+  w przeciwnym razie, na bursztynowo, ile wierszy zmienionych przez sesję według raportu pokrycia
+  folderu nie uruchomił żaden test ([Nieprzetestowane zmiany](#untested-changes)).
 - **PR**: kropka dla kontroli pull requesta: zielona, gdy przechodzą, bursztynowa, gdy
   trwają, czerwona, gdy któraś się nie powiedzie.
 - **Plan**: ile zadań planu jest gotowych, jako *2/5*.
@@ -1432,6 +1757,8 @@ paska noszą plakietki dotyczące sesji, którą oglądasz:
   wypchnięcia, jako *↑2* (*↑2↓1* na bursztynowo, gdy są też commity do pobrania,
   *↓1*, gdy są tylko takie). Nic, gdy gałąź jest aktualna względem tej, którą
   śledzi.
+- **Debugowanie**: zielona kropka, gdy w folderze trwa sesja debugowania, bursztynowa,
+  gdy jest wstrzymana.
 
 Podpowiedź przycisku mówi to samo słowami. Każda sesja pamięta własny
 panel boczny: czy był otwarty, który panel i jak szeroki. Przełączaj sesje, a
@@ -1459,8 +1786,8 @@ w panelach, na które nie patrzysz. Shift+F10 albo klawisz Menu otwiera menu
 wiersza w każdym panelu. Panel, który nie ma nic do pokazania, to jedno zdanie, bez
 pustej listy pod nim.
 
-**Zapytaj agenta**, przy nieudanym teście w Uruchom, problemie w Problemy i nieudanej
-kontroli w PR (przycisk i pozycja menu wiersza; **Panel boczny: Zapytaj agenta** w
+**Zapytaj agenta**, przy nieudanym teście w Uruchom, nieprzetestowanych zmianach w Uruchom,
+problemie w Problemy i nieudanej kontroli w PR (przycisk i pozycja menu wiersza; **Panel boczny: Zapytaj agenta** w
 palecie poleceń), wstawia do pola wiadomości prompt o tym wierszu: test z
 jego błędem i stosem wywołań, problem z jego plikiem i wierszem, kontrolę z
 końcówką jej logu. Przeczytaj go, zmień, jeśli chcesz, i wyślij; Editora nigdy
@@ -1488,6 +1815,13 @@ doszła (☑ **Ukończona** albo ◌ **Przerwana** z pozostałymi zadaniami), *N
 jej pierwsze zadania. **Plan: Kopiuj listę zadań** kopiuje zaznaczoną. (To był
 panel Zadania; **Panel boczny: Listy zadań** pokazuje teraz panel Plan.)
 
+Pod planem **Decyzje** wyświetla, co postanowiłeś w tej sesji, jak wyjaśnia
+[Kompaktowanie i Decyzje](#compaction-and-decisions): rodzaj
+(*Odpowiedziano*, *Plan zatwierdzony*, *Plan odrzucony*, *Zawsze dozwolone*, *Odmówiono*,
+*Przypięte*) i
+słowa. **×** w wierszu usuwa go z listy. Sekcja ukrywa się, gdy lista jest
+pusta.
+
 ### Diff
 
 To, co zmieniła otwarta sesja, plik po pliku i fragment po fragmencie: szybki podgląd
@@ -1503,6 +1837,8 @@ wybiera, co porównać:
 Każdy plik pokazuje swoją ścieżkę w folderze sesji (z długiej najpierw znikają foldery;
 najedź, aby zobaczyć całą ścieżkę), swoje liczniki `+N −M` i które tury go zapisały;
 każdy fragment pokazuje swoje wiersze w kolorach składni pliku.
+Dodany wiersz, którego według raportu pokrycia folderu nie uruchomił żaden test, ma czerwony pasek
+na marginesie ([Nieprzetestowane zmiany](#untested-changes)).
 
 ![Panel Diff obok zakończonej sesji: agent/shelf-trim względem master, 2 pliki, 3 fragmenty, 1 zachowany; zachowany fragment w wierszu 23 pliku Shelf.java jest zwinięty do nagłówka, a fragmenty w wierszu 64 pliku Shelf.java i w wierszu 43 pliku ShelfTest.java pokazują usunięte i dodane wiersze](/screenshots/docs/ade-diff-pane.png "Gałąź sesji w worktree względem bazy, z jednym zachowanym fragmentem.")
 
@@ -1590,6 +1926,32 @@ zawiera wpisany tekst, gdziekolwiek są (ignorowane foldery, takie jak `build/`,
 są pomijane). **Tylko zmienione** wyświetla tylko pliki zmienione przez agenta. Wyczyść
 oba, aby znów zobaczyć drzewo.
 
+Przeglądarka ma numery wierszy, a nad tekstem pasek do czytania kodu:
+
+- **Konspekt**: przycisk nosi nazwę symbolu, w którym jest kursor
+  (`Main › run`). Kliknij go, aby wyświetlić symbole pliku, i wybierz jeden, aby przejść do
+  jego wiersza. Symbole pochodzą od serwera języka folderu, a gdy go
+  nie ma, ze struktury pliku, tak jak znajduje ją okno narzędzi Struktura.
+- **Podpowiedź**: zatrzymaj wskaźnik myszy na nazwie, aby zobaczyć jej dokumentację.
+- **Przejdź do definicji**: Ctrl+kliknięcie nazwy (⌘-kliknięcie na Macu). Jej definicja
+  otwiera się w tej samej przeglądarce; **Wstecz** (strzałka po lewej stronie paska)
+  wraca tam, gdzie byłeś.
+- **Znajdź odwołania** wyświetla pod przeglądarką miejsca, w których nazwa jest używana, każde
+  z jego wierszem. Enter albo kliknięcie pokazuje jedno z nich; × zamyka listę.
+- **Cytuj** (`Ctrl+L`, `⌘L` na Macu) wstawia zaznaczenie albo wiersz kursora
+  do pola wiadomości jako ogrodzony blok kodu z nagłówkiem zawierającym ścieżkę i wiersze, na
+  przykład `src/Main.java, lines 12–18:`. Nie jest wysyłany.
+
+Kliknij tekst prawym przyciskiem, aby mieć te same akcje. Klawisze twojej mapy klawiszy dla Przejdź do
+definicji, Znajdź odwołania, Pokaż dokumentację i Wstecz też działają w
+przeglądarce. Przeglądarka pozostaje tylko do odczytu: aby zmienić plik, otwórz go w IDE.
+
+Podpowiedź, definicja i odwołania potrzebują serwera języka folderu. Editora
+łączy się z nim tylko wtedy, gdy przeglądarka pokazuje plik obsługiwany przez serwer, a
+serwer może potrzebować chwili na uruchomienie albo czekać na swoją kolej, gdy działa już kilka ciężkich serwerów
+(takich jak serwer Javy). Dopóki nie jest gotowy, albo gdy go nie ma,
+prawa strona paska mówi, dlaczego te akcje są wyszarzone.
+
 ### Uruchom
 
 **Uruchomione**, na górze, wyświetla aplikacje działające z folderu sesji: serwer,
@@ -1604,9 +1966,10 @@ co kilka sekund, gdy panel jest widoczny, i przestaje, gdy go ukryjesz.
   twojej własnej przeglądarce, gdy Editora nie ma przeglądarki dla panelu). Shift+Otwórz albo
   **Otwórz aplikację w przeglądarce systemowej** w menu wiersza otwiera ją zamiast tego w twojej
   własnej przeglądarce.
-- **Log** pokazuje wyjście aplikacji: okno Uruchamianie przebiegu IDE albo plik, do którego
-  wysłało je polecenie agenta (`> app.log`, `| tee app.log`). Gdy nie ma żadnego z nich,
-  nie ma przycisku Log.
+- **Log** pokazuje wyjście aplikacji: okno Uruchamianie przebiegu IDE albo, dla aplikacji
+  uruchomionej przez agenta, plik, do którego wysłało je jej polecenie (`> app.log`,
+  `| tee app.log`), tuż pod wierszem aplikacji. Gdy nie ma żadnego z nich, nie ma przycisku
+  Log.
 - **Zatrzymaj** kończy aplikację. Przebieg IDE zatrzymuje się tak, jak zrobiłby to jego własny przycisk Zatrzymaj.
   Każdy inny proces jest zatrzymywany dopiero po twojej zgodzie; dostaje kilka sekund na
   czyste zamknięcie, a potem jest kończony. Editora nigdy nie zatrzymuje procesu innego
@@ -1615,6 +1978,18 @@ co kilka sekund, gdy panel jest widoczny, i przestaje, gdy go ukryjesz.
 Tab przechodzi przez przyciski wiersza, Enter na wierszu go otwiera, a Shift+F10 albo
 klawisz Menu otwiera jego menu. Polecenia to **Uruchom: Otwórz aplikację w podglądzie**,
 **Uruchom: Otwórz aplikację w przeglądarce systemowej**, **Uruchom: Pokaż log aplikacji** i **Uruchom: Zatrzymaj aplikację**.
+
+Wyjście aplikacji uruchomionej przez agenta pod jej wierszem podąża za plikiem, gdy panel
+jest widoczny: nowe wiersze pojawiają się, gdy aplikacja je zapisuje, a log, który jest rotowany lub
+obcinany, zaczyna się znów od pierwszego wiersza. Błędy są czerwone, a ostrzeżenia bursztynowe.
+**Błędy**, **Ostrzeżenia** i **Wszystko** filtrują wiersze; ślad stosu Javy albo
+traceback Pythona liczy się jako błąd. Kliknij dwukrotnie wiersz śladu stosu albo
+naciśnij na nim Enter, aby otworzyć ten plik w tym wierszu w panelu [Pliki](#files)
+(plik spoza folderu sesji otwiera się w IDE). Gdy wyjście zawiera
+wyjątek, **Zapytaj agenta** wstawia do pola wiadomości prompt ze śladem i 20 wierszami
+przed nim, abyś go przeczytał i wysłał. **Otwórz w IDE** otwiera
+cały plik w oknie IDE, a × zamyka wyjście. Ukrycie panelu przestaje
+śledzić plik; wyjście wraca, gdy znów pokażesz panel.
 
 W Windows Editora nie może odczytać katalogu roboczego innego programu, więc wyświetla
 program tylko wtedy, gdy jego wiersz poleceń podaje ten folder
@@ -1641,6 +2016,20 @@ program naraz, więc Uruchom w czasie, gdy coś działa, mówi, by najpierw to z
 Jej menu ma też **Pokaż w IDE**. Konfiguracja, która jeszcze nie wskazuje, co uruchomić,
 oferuje tylko **Pokaż w IDE**, aby ją tam uzupełnić.
 
+**Debuguj**, obok Uruchom, uruchamia konfigurację w debugerze. Skrypt
+lub moduł Pythona i program Node.js są debugowane w folderze sesji
+bez okna IDE, a panel Debugowanie pokazuje sesję. Java, Spring Boot,
+inne języki JVM i kompilowane oraz skrypty npm są debugowane w oknie IDE
+na folderze (otwiera się jedno, jeśli żadne go nie ma), tak jak jego własne Debuguj. Skrypty
+powłoki i cele Make nie mają Debuguj. **Uruchom: Debuguj konfigurację** w
+palecie poleceń robi to samo dla konfiguracji, na której jest klawiatura.
+
+Nieudany test z plikiem źródłowym ma **Debuguj** pod swoim błędem, obok Zapytaj
+agenta, oraz w menu wiersza: uruchamia ten test ponownie w debugerze,
+zatrzymując się w twoich punktach przerwania, i pokazuje panel Debugowanie. Gdy okno IDE jest otwarte na
+folderze, test jest debugowany w tym oknie. **Uruchom: Debuguj test** robi to
+samo dla zaznaczonego testu, a w przeciwnym razie dla pierwszego nieudanego.
+
 Niezależnie od sposobu uruchomienia agent sesji dowiaduje się o tym z twoim następnym promptem:
 która konfiguracja działa, gdzie, jaki ma identyfikator procesu i dokąd idzie jej wyjście, więc
 używa działającej aplikacji zamiast uruchamiać kolejną kopię. Dowiaduje się ponownie,
@@ -1657,6 +2046,34 @@ Wyników testów tego okna, a panel o tym informuje. Enter otwiera
 źródło testu w IDE. **Uruchom testy** uruchamia tutaj testy folderu, tak jak Uruchom
 testy w IDE, i mówi, dlaczego nie może, gdy nie może. Szczegóły nieudanego testu mają **Zapytaj
 agenta**.
+
+#### Nieprzetestowane zmiany
+
+Gdy folder sesji ma raport pokrycia, **Nieprzetestowane zmiany**, nad
+przebiegiem testów, wyświetla wiersze dodane przez zmianę sesji, których nie uruchomił żaden test,
+pogrupowane według plików, i podaje wiek raportu: *Żaden test nie uruchomił 2 zmienionych
+wierszy w 1 pliku. Raport zapisany 5 minut temu.* Editora czyta raporty tam, gdzie
+zapisują je narzędzia: JaCoCo z Maven lub Gradle
+(`target/site/jacoco/jacoco.xml`), LCOV z Jest, Vitest lub c8
+(`coverage/lcov.info`), Cobertura z coverage.py (`coverage.xml`) i profil pokrycia
+Go (`coverage.out`), w katalogu głównym folderu i w każdym folderze bezpośrednio
+pod nim. Wiersz wykonany tylko częściowo (jedna gałąź `if`) liczy się jako wykonany.
+
+Zmiana to ta, którą liczy [ścieżka wydania](#the-ship-track): gałąź sesji
+w worktree względem jej bazy, zatwierdzona lub nie, a w przeciwnym razie to, co niezatwierdzone.
+Plik zmieniony po zapisaniu raportu jest oznaczony *zmieniony po
+raporcie*: jego wiersze mogły się przesunąć, więc uruchom testy z pokryciem ponownie.
+Plik źródłowy, o którym raport nigdy nie wspomina, mówi *nie ma w raporcie*. Kliknij wiersz
+(albo naciśnij na nim Enter), aby zobaczyć jego fragment w panelu [Diff](#diff), gdzie takie
+wiersze mają czerwony pasek na marginesie. **Zapytaj agenta** wstawia do pola
+wiadomości prompt z prośbą o testy dla tych wierszy, wymieniający każdy z nich.
+
+Editora nigdy sama nie uruchamia testów z pokryciem. Gdy folder nie ma
+raportu, sekcja podaje, które polecenie by go zapisało dla jego systemu budowania, na przykład
+`mvn verify` z wtyczką JaCoCo. Sekcja sprawdza ponownie, gdy pokazujesz
+panel, gdy kończy się tura i gdy kończy się przebieg testów w folderze; raport, który się
+nie zmienił, nie jest czytany ponownie. Gdy sesja niczego nie dodała, sekcja się nie
+pokazuje. Agent może odczytać tę samą listę narzędziem `coverage_of_changes`.
 
 ### Problemy
 
@@ -1681,6 +2098,14 @@ jak w oknach narzędzi GitHub i GitLab w IDE.
   otwiera jej log w twojej przeglądarce. Kliknij prawym przyciskiem komentarz lub kontrolę, aby
   go otworzyć lub skopiować. **Otwórz w przeglądarce** otwiera pull request na stronie
   forge, a **Pokaż w IDE** — w widoku przeglądu IDE.
+- **Commity:** commity na gałęzi sesji, których nie ma jej baza,
+  od najnowszego, z pull requestem lub bez: temat każdego z nich, skrócony hash
+  i jak dawno powstał. Commit zrobiony przez sesję, gdy agent uruchomił
+  `git commit` albo przez **Zatwierdź…** ADE, pokazuje **Tura N**: kliknij go (albo
+  kliknij commit prawym przyciskiem i wybierz **Pokaż turę commita**), aby przewinąć
+  transkrypcję do tej tury. Każdy inny commit mówi *Nie z tej sesji*. Enter
+  albo podwójne kliknięcie otwiera commit w [trybie przeglądu](#review-mode), tylko do odczytu.
+  Wyświetlanych jest najwyżej 200 najnowszych.
 
 **Otwórz PR…** (także **Sesja: Otwórz PR…** w palecie poleceń) przygotowuje
 tytuł i opis z tytułu sesji i jej ostatniego podsumowania. Możesz edytować
@@ -1752,7 +2177,7 @@ uruchomienia ADE, jest wznawiana na potrzeby tury.
 
 Gdy Auto-fix jest włączony, agent sesji nie może robić force-push, rebase ani scalać czy
 zamykać pull requesta, w żadnym trybie: Claude Code CLI jest uruchamiany z regułami,
-które odmawiają tych poleceń, a Agent Editory ich odmawia. Po każdej
+które odmawiają tych poleceń, a Agent Editora ich odmawia. Po każdej
 turze Auto-fix pull request jest odczytywany ponownie, a jeśli tura go scaliła lub zamknęła,
 włączyła auto-merge albo przepisała historię gałęzi, Auto-fix się zatrzymuje i
 mówi o tym w sesji. Editora tego nie cofa.
@@ -1923,6 +2348,68 @@ polecenie lub edycja agenta, gdy wracasz do okna po użyciu Gita gdzie indziej, 
 przyciskiem ↻ (**Panel Git: Wczytaj ponownie**). Aby zatwierdzić, wypchnąć lub
 otworzyć pull request, użyj nagłówka sesji albo panelu PR.
 
+### Debugowanie
+
+Sesje debugowania folderu, w którym pracuje sesja: te, które agent
+uruchomił przez **debug_test** (zobacz [Agent debuguje test](#the-agent-debugs-a-test)),
+i te, które uruchomiłeś ty. Gdy nic nie jest debugowane, panel oferuje:
+
+- **Debuguj testy**, które uruchamia testy folderu w debugerze, tak jak uruchamia je Uruchom
+  testy, zatrzymując się w twoich punktach przerwania. Debuguje projekty Maven i Gradle
+  z testami Javy; aby debugować jeden test w innym języku, użyj **Debuguj** w jego
+  wierszu w panelu Uruchom.
+- **Debuguj aplikację**, gdy projekt ma konfigurację uruchamiania obsługiwaną przez debuger:
+  pierwszą konfigurację Pythona lub Node.js, a w przeciwnym razie pierwszą, którą debuguje okno IDE.
+
+Dopóki istnieje sesja, panel pokazuje:
+
+- **Wiersz stanu** podaje nazwę sesji, kto ją uruchomił (ty czy agent) i
+  czy działa, czy jest wstrzymana. Gdy sesji jest więcej niż jedna, przycisk dla każdej sesji
+  wybiera tę, która jest pokazana.
+- **Kontynuuj, Przejdź nad, Wejdź do, Wyjdź z i Zatrzymaj** działają na nią. Gdy
+  sesja jest wstrzymana, klawisze debugowania IDE działają też w oknie ADE: w
+  mapie klawiszy CUA `F5` kontynuuje, `F10` przechodzi nad, `F11` wchodzi do, `Shift+F11`
+  wychodzi z, a `Shift+F5` zatrzymuje. Gdy wykonasz krok albo
+  kontynuujesz, sesja staje się twoja: następne **debug_step** agenta na niej najpierw
+  pyta.
+- **Stos** wyświetla ramki zatrzymania. Wybranie jednej pokazuje jej zmienne;
+  Enter albo podwójne kliknięcie otwiera wiersz ramki w IDE.
+- **Zmienne** pokazuje zakresy wybranej ramki. Zmienna z elementami podrzędnymi
+  rozwija się na żądanie.
+- **Konsola** pokazuje wyjście programu i to, co obliczasz w polu
+  pod nią, we wstrzymanej ramce.
+- **Punkty przerwania** wyświetla punkty przerwania folderu, twoje i agenta, z
+  informacją, czy debuger ustawił każdy z nich. Delete usuwa zaznaczony również z
+  okien IDE; Enter otwiera jego wiersz.
+- **Zapytaj agenta** przygotowuje w polu wiadomości sesji prompt o zatrzymaniu, z jego stosem i
+  zmiennymi. Nic nie zostaje wysłane, dopóki tego nie wyślesz.
+
+Gdy sesja debugowania się wstrzymuje, każda sesja pracująca w tym folderze dostaje w transkrypcji kartę
+**Wstrzymano** z powodem i miejscem wstrzymania. Kliknij ją, aby
+pokazać zatrzymanie w panelu Debugowanie. Wiersz sesji na pasku bocznym pokazuje znak
+wstrzymania, dopóki sesja debugowania pozostaje wstrzymana. Dziennik sesji zachowuje zwykły
+wiersz *Wstrzymano w …*.
+
+Gdy okno IDE jest otwarte na folderze, panel pokazuje sesję tego okna, a jego
+przyciski na nią działają; resztę ma okno Debugowanie tego okna. Gdy sesja
+ADE debuguje folder, okno Debugowanie okna IDE o tym mówi, a
+okno nie uruchamia własnej sesji debugowania, dopóki ta z ADE się nie skończy.
+
+**Edycje agenta w działającym programie Java.** Gdy agent zmienia plik Javy,
+a działa sesja Javy, program przyjmuje edycję zgodnie z ustawieniem
+**Ustawienia → Debugowanie → Stosuj zmiany kodu w uruchomionym programie Java**: *Przy zapisie* od razu ją wczytuje,
+*Tylko przez Debugowanie: Zastosuj zmiany kodu* czeka na **Zastosuj zmiany kodu** w panelu, *Nigdy* zostawia stary kod.
+Konsola mówi, jak poszło, podobnie jak następny wynik narzędzia debugowania agenta,
+więc agent wie, czy działający program ma jego edycję. Metoda, która już
+działa, zachowuje stary kod, dopóki nie zostanie wywołana ponownie; zmiana, której Java nie potrafi wczytać
+(nowa metoda lub pole), wymaga nowej sesji.
+
+**Jak długo żyje sesja debugowania.** Sesja kończy się, gdy kończy się jej program, gdy ty
+albo agent ją zatrzymacie albo gdy kończy się jej czat. Sesja pozostawiona wstrzymana przez 30 minut,
+gdy nikt nie wykonuje w niej kroków, nie czyta jej ani nie pokazuje jej w panelu Debugowanie, też się kończy,
+a w jej czacie pojawia się wiersz, który o tym mówi. Dopóki żyje własna sesja agenta, jego czat
+nie jest liczony jako bezczynny, więc agent nie zostaje pod nią zwolniony.
+
 ## Lista skrótów klawiszowych
 
 ADE używa twojej [mapy klawiszy](/docs/keymaps). Poniższe skróty pochodzą z mapy klawiszy CUA
@@ -1969,6 +2456,9 @@ Podpowiedzi chipów trybu i modelu w polu wiadomości oraz przycisku **Wyślij**
 klawisze, a menu chipów otwierają się w górę, nad transkrypcją. Te klawisze nic nie robią w oknie IDE,
 gdzie tego polecenia nie ma: klawisz trafia dalej, do tego, co ma fokus.
 **Sesja → Zatrzymaj turę** nie ma własnego skrótu; Esc w polu wiadomości zatrzymuje turę.
+W przeglądarce panelu Pliki `Ctrl+L` (`⌘L`) to zawsze **Cytuj**, także w mapach klawiszy,
+które przypisują go do czegoś innego (zaznaczenie wiersza w VS Code i Sublime Text,
+wyśrodkowanie w Emacs); w pozostałych miejscach okna zachowuje znaczenie z twojej mapy klawiszy.
 
 Klawisze w liście lub polu z fokusem:
 
@@ -1982,6 +2472,7 @@ Klawisze w liście lub polu z fokusem:
 | Prośba zadokowana nad polem wiadomości | Enter w pustym polu wiadomości zezwala raz, tekst i Enter odrzuca z tym powodem; na doku ← → wybierają, Enter odpowiada, Esc odrzuca, ↑ ↓ przechodzą między oczekującymi prośbami |
 | Okno dialogowe Nowa sesja | Space lub Enter przełącza **Własny worktree** |
 | Panel Historia | ↑ ↓ przechodzą przez prompty (Ta sesja), Enter pokazuje prompt albo otwiera artefakt, ↓ w filtrze przechodzi do listy, Esc czyści filtr |
+| Przeglądarka panelu Pliki | `Ctrl+L` (`⌘L`) cytuje zaznaczenie w polu wiadomości, Ctrl+kliknięcie (⌘-kliknięcie) przechodzi do definicji, klawisze twojej mapy klawiszy dla Przejdź do definicji, Znajdź odwołania, Pokaż dokumentację i Wstecz działają przy kursorze; na liście odwołań Enter pokazuje miejsce, Esc zamyka listę |
 
 ## Co wymaga okna IDE
 
@@ -1997,17 +2488,17 @@ ADE służy do uruchamiania i przeglądania agentów. Do tych rzeczy używaj okn
   gałęzi nowego worktree i archiwizację po scaleniu), z
   linkiem, który otwiera okno IDE na pełnych Ustawieniach. Kilka innych jest też w
   palecie poleceń ADE, pod nazwami z IDE, więc działają bez otwartego okna
-  IDE: **Widok: Przełącz serwer MCP** (narzędzia Editory dla
-  agentów sesji; włączenie go najpierw zadaje pytanie o bezpieczeństwo), **Agent: Poproś
+  IDE: **Agent: Daj agentowi narzędzia Editory** (narzędzia Editory dla
+  agentów sesji), **Agent: Poproś
   agenta, by wolał narzędzia Editory** oraz **Motyw: Ustaw motyw aplikacji…**, **Motyw:
   Ustaw motyw edytora…** i **Motyw: Przeładuj motywy użytkownika**. Nowa sesja od razu stosuje
   przełącznik. Działająca sesja dostaje narzędzia albo preferencję, gdy jej
-  agent uruchomi się ponownie; wyłączenie narzędzi odbiera je także działającym sesjom.
+  agent uruchomi się ponownie; po wyłączeniu narzędzia nie trafiają do żadnej sesji uruchomionej później.
 - **Narzędzia agenta dostępne tylko w oknie.** Sesja bez okna IDE na swoim folderze
   może czytać, wyszukiwać, edytować, używać Git, serwerów języka, historii lokalnej i komentarzy
-  z przeglądu oraz uruchamiać testy, ale nie ma dostępu do debugowania, narzędzi Spring Boot,
-  propozycji edycji ani pokazywania pliku. Otwórz folder w oknie IDE, aby dać
-  agentowi te narzędzia.
+  z przeglądu, uruchamiać testy i [je debugować](#the-agent-debugs-a-test), ale nie ma dostępu
+  do narzędzi Spring Boot, propozycji edycji ani pokazywania pliku. Otwórz
+  folder w oknie IDE, aby dać agentowi te narzędzia.
 - **Uruchomienia programów i wyniki testów dla folderu, który ma otwarte okno IDE.** Wyniki
   testów w panelu Uruchom i panel Problemy pokazują tylko to, co działa bez
   okna; sekcja Uruchomione panelu Uruchom wyświetla też uruchomienia samego okna.
@@ -2017,10 +2508,43 @@ ADE służy do uruchamiania i przeglądania agentów. Do tych rzeczy używaj okn
   Node.js i Pythona, a pozostałe uruchamia w oknie IDE na
   folderze, otwierając je, gdy żadnego nie ma.
 
-Własne narzędzia Editory nie potrzebują okna IDE: gdy [serwer MCP](/docs/mcp) jest
-włączony, agent sesji je dostaje (diagnostyka, definicje i odwołania, wyniki
-testów, historia lokalna), a wyszukiwanie lub pytanie, które nie podaje pliku, dotyczy
-folderu sesji.
+Własne narzędzia Editory nie potrzebują okna IDE ani ustawienia MCP: agent sesji
+je dostaje (diagnostyka, definicje i odwołania, wyniki testów, historia
+lokalna), a wyszukiwanie lub pytanie, które nie podaje pliku, dotyczy folderu
+sesji. Gdy [serwer MCP](/docs/mcp) jest wyłączony w Ustawieniach, serwer nadal działa
+dla sesji ADE, ale tylko one mogą go wywoływać: agent każdej sesji ma
+własny klucz, a jego wywołania pozostają w jego własnym folderze. Twoi pozostali klienci MCP
+potrzebują włączonego ustawienia, tak jak wcześniej.
+
+## Agent debuguje test
+
+Agent sesji może uruchomić nieprzechodzący test w debugerze, aby zobaczyć, dlaczego się
+nie udaje, bez otwartego okna IDE: testy Javy (Maven lub Gradle), testy Pythona
+(pytest lub unittest) i testy Node (`node --test`). Używa tych samych narzędzi co
+w oknie IDE: **debug_test** uruchamia test z wybranymi przez siebie punktami przerwania
+i dostaje z powrotem miejsce, w którym się zatrzymał (stos wywołań i zmienne), potem
+**evaluate**, **debug_step**, **debug_state** i **debug_stop**, a
+**breakpoints** wyświetla, ustawia i usuwa punkty przerwania. Agent Editora ma
+je wbudowane; Claude Code, Codex i inni agenci dostają je z
+[serwera MCP](/docs/mcp#debugging) Editory.
+
+- **Najpierw jesteś pytany.** Rozpoczęcie debugowania pyta, tak samo jak każde
+  wyrażenie, które agent oblicza, bo może ono uruchomić kod w programie. Kroki,
+  zatrzymania i punkty przerwania nie pytają. W trybie Plan agent tylko czyta.
+- **Punkty przerwania są twoje.** Punkty przerwania agenta trafiają na tę samą listę co
+  te, które ustawiasz w oknie IDE: pokazują się na jego marginesie, a twoje zatrzymują
+  także przebieg agenta.
+- **Sesja trwa po zakończeniu tury,** dopóki agent albo ty jej nie zatrzymacie, więc
+  agent może ją odczytać ponownie w następnej turze. Każdy folder uruchamia najwyżej cztery
+  sesje debugowania, a Editora osiem; uruchomienie ponad ten limit jest odrzucane i nic
+  nie jest zatrzymywane, aby zrobić miejsce.
+- **Gdy okno IDE jest otwarte na folderze,** agent debuguje w tym oknie:
+  przebieg pokazuje się w jego oknie Debugowanie, gdzie możesz wykonywać kroki albo go przejąć. Dopóki
+  sesja debugowania uruchomiona przez ADE nadal działa na folderze, wywołania agenta pozostają
+  w ADE, aż się skończy. Okno IDE na głównym checkoucie nie przejmuje
+  worktree sesji.
+
+Śledzisz sesję agenta i nią kierujesz w [panelu Debugowanie](#debug).
 
 ## Czego jeszcze nie ma
 

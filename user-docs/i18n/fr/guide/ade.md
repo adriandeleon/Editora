@@ -1,7 +1,7 @@
 ---
 title: ADE (sessions d’agent)
 description: "Une seconde fenêtre d’Editora construite autour des sessions d’agent : une liste de ces sessions dans tous vos projets, chacune dans son propre worktree Git, avec son plan, son diff, son terminal, ses fichiers, ses tests et ses problèmes à côté de la transcription."
-source: 338398fe1070
+source: 0925e64fd809
 ---
 
 L’**ADE** (environnement de développement agentique, agentic development environment) est un second type
@@ -22,7 +22,7 @@ listés dans [Pas encore là](#not-there-yet) restent à venir.
 | vous travaillez vous-même sur le code et demandez de l’aide à l’agent en parallèle | l’agent fait le travail et vous regardez, répondez et relisez |
 | une session à la fois suffit | plusieurs sessions tournent en même temps, dans un projet ou dans plusieurs |
 | vous voulez les modifications de l’agent tout de suite dans vos buffers ouverts | chaque session doit travailler sur sa propre branche, loin de vos fichiers |
-| il vous faut le débogueur, les outils Spring ou les propositions de modification dans la session | vous lisez surtout des transcriptions, répondez aux approbations et gardez ou annulez des blocs |
+| vous voulez parcourir vous-même un programme pas à pas dans un débogueur, ou il vous faut les outils Spring ou les propositions de modification dans la session | vous lisez surtout des transcriptions, répondez aux approbations et gardez ou annulez des blocs |
 
 Vous pouvez utiliser les deux. Une session démarrée dans l’un apparaît dans l’autre, et ouvrir un fichier
 depuis l’ADE vous emmène dans une fenêtre IDE.
@@ -38,10 +38,11 @@ L’ADE exécute l’agent que vous avez configuré pour le panneau Agent IA :
    [L’activer](/docs/ai#turning-it-on)). L’agent est un programme de votre
    ordinateur : il envoie vos prompts, et les fichiers qu’il lit, à son fournisseur
    (Anthropic, pour Claude Code). **Commencer** reste désactivé tant que l’IA ne l’est pas. La
-   carte de la fenêtre vide propose aussi **Laisser aussi les agents utiliser les outils d’Editora
-   (le serveur MCP)**, décoché. Cochez-le et **Activer l’IA** pose la même question de sécurité que
-   l’interrupteur MCP de l’IDE, puis active le serveur en même temps que l’IA ; **Annuler** à cette
-   question laisse l’IA activée et les outils désactivés.
+   carte de la fenêtre vide a aussi **Laisser les agents utiliser les outils d’Editora**,
+   coché : les sessions reçoivent les propres outils d’Editora (diagnostics, navigation dans le code,
+   résultats des tests, le navigateur) en même temps que l’IA. Seules les sessions de l’ADE peuvent les
+   atteindre : le [serveur MCP](/docs/mcp) destiné aux autres programmes reste tel que vous l’avez
+   réglé dans les Paramètres. Décochez-le pour démarrer les sessions sans eux.
 2. Installez un agent ACP et vérifiez sa commande dans **Paramètres → Agent IA**.
    La fenêtre vide de l’ADE liste les agents qu’il a trouvés sur cet ordinateur. S’il n’en
    trouve aucun, elle explique comment installer Claude Code, avec un lien vers la page de ce guide
@@ -57,6 +58,18 @@ aucun agent ne peut s’exécuter*, avec **Activer l’IA** à côté.
 Quand l’ADE est la toute première fenêtre qu’Editora ouvre, sa fenêtre vide demande aussi
 quelles touches vos doigts connaissent, comme le fait la page d’accueil de l’IDE : choisissez des raccourcis clavier, ou
 gardez ceux qui sont en place.
+
+### Instructions permanentes
+
+Ce que vous diriez à chaque agent, à chaque fois (*lance les tests avant de dire que tu as
+fini*, *ne pousse jamais sans demander*), va dans vos instructions permanentes. Lancez
+**ADE : Modifier les instructions permanentes** depuis la palette : la commande ouvre
+`agent.md` dans votre dossier de configuration d’Editora, créé à partir d’un court modèle la première
+fois. Un projet peut ajouter les siennes dans `.editora/agent.md`, versionné avec lui ; là où
+les deux diffèrent, les vôtres l’emportent. L’agent de chaque nouvelle session reçoit les deux : Claude Code et
+l’Agent Editora dans leur prompt système, les autres agents avant le premier prompt de la
+session. Quand un projet a un `AGENTS.md` et pas de `CLAUDE.md`, Claude Code
+reçoit aussi la consigne de lire `AGENTS.md`, ce qu’il ne fait pas de lui-même.
 
 ## Ouvrir l’ADE
 
@@ -209,6 +222,16 @@ changer :
   introuvable sur cet ordinateur le signale.
 - **Modèle** et **mode** : ils s’affichent dès que l’agent en a proposé.
 
+**Une vérification de la configuration.** Quand vous choisissez un dossier, Editora vérifie ce dont une session
+y a besoin, comme le ferait **Doctor** : le programme de l’agent, la CLI GitHub (`gh`)
+ou la CLI GitLab (`glab`) connectée quand le dépôt du dossier est sur GitHub ou
+GitLab (le panneau PR et Auto-fix s’en servent), un navigateur de la famille Chrome pour l’Aperçu
+dans un projet web, et les serveurs de langage et le JDK que demandent les fichiers de build du
+projet. S’il manque quelque chose, une ligne sous la zone dit quoi et comment
+y remédier, avec **Ouvrir Doctor** pour ouvrir Doctor dans l’IDE. Elle ne vous empêche jamais
+de démarrer. Chaque dossier est vérifié une fois ; après avoir corrigé quelque chose, appuyez sur
+**Actualiser** dans Doctor et la vérification suivante regarde de nouveau.
+
 La session démarre comme la boîte de dialogue ci-dessous la démarrerait, et le clavier va dans sa
 zone. **Partir d’un ticket…** liste les tickets ouverts de votre dépôt sur GitHub ou
 GitLab ; choisissez-en un et son titre et son lien vont dans la zone, et la branche de la session
@@ -231,7 +254,8 @@ demande :
   que seule cette session utilise. **Autre dossier…** en choisit un autre. La boîte de dialogue s’ouvre
   sur le projet de la ligne où vous êtes dans la barre latérale, ou de la session ouverte.
   Sans l’un ni l’autre, elle s’ouvre sur le projet que l’IDE a d’actif, sinon sur celui
-  que vous avez utilisé en dernier.
+  que vous avez utilisé en dernier. La ligne de la vérification de la configuration s’affiche dessous, comme sur
+  l’écran de démarrage ; ici, **Ouvrir Doctor** ferme d’abord la boîte de dialogue.
 - **Worktree à part** : si la session a son propre worktree Git (voir
   [Worktrees](#worktrees)). Ce choix n’apparaît que pour un dossier dans un dépôt Git.
 - **Agent** : l’un des agents configurés dans **Paramètres → Agent IA**.
@@ -340,7 +364,7 @@ Le point à l’extrémité droite indique ce que fait la session :
 | --- | --- |
 | Point bleu plein | Non lue : un tour s’est terminé sans que vous l’ayez regardé |
 | Anneau gris | En cours : un tour s’exécute |
-| ! dans un point ambre | Vous attend : l’agent a demandé une autorisation |
+| ! dans un point ambre | Vous attend : l’agent a demandé une autorisation, ou semble bloqué |
 | × dans un point rouge | Échec : le dernier tour s’est terminé par une erreur |
 | (aucun) | Inactive, arrêtée, ou terminée et vue |
 
@@ -362,16 +386,30 @@ Sessions de l’ADE**. `Ctrl+1` à
 ### Notifications
 
 L’ADE publie une notification de bureau quand une session qu’il exécute vous attend,
-termine son tour ou échoue. Dans **Paramètres → Agent IA → Sessions de l’ADE**, chacun des
-trois cas a son propre choix : **Jamais**, **Quand je ne la regarde pas** (par
-défaut : la fenêtre de l’ADE n’est pas au premier plan, ou affiche une autre session ; une session de
-l’un ou l’autre côté de la vue partagée compte comme affichée) ou **Toujours**.
+semble bloquée, termine son tour sur une question pour vous, ou échoue. Dans
+**Paramètres → Agent IA → Sessions de l’ADE**, chaque cas a son propre choix : **Jamais**,
+**Quand je ne la regarde pas** (par défaut : la fenêtre de l’ADE n’est pas au premier plan,
+ou affiche une autre session ; une session de l’un ou l’autre côté de la vue partagée compte comme
+affichée) ou **Toujours**. Une session qui semble bloquée suit le choix fait pour les
+sessions qui vous attendent. Un tour terminé ne mérite une notification que si la réponse de
+l’agent se termine en vous demandant quelque chose (**Quand elle me pose une question et que je
+ne la regarde pas**) ; choisissez **Toujours** pour être prévenu de chaque tour terminé.
 Cliquez sur une notification et l’ADE passe au premier plan sur cette session. Cela fonctionne
 sous Linux avec un `notify-send` qui accepte les actions (libnotify 0.7.10 ou plus récent ;
 les plus anciens et `gdbus` affichent la notification sans le clic) et sous
 Windows. Sur Mac, le clic n’est pas transmis à Editora, il ne fait donc rien.
 Une session qu’exécute une fenêtre IDE notifie depuis cette fenêtre, comme le panneau Agent IA
 l’a toujours fait.
+
+### Depuis votre départ
+
+Affichez de nouveau une session après qu’elle a travaillé pendant qu’une autre était affichée, et une ligne
+au-dessus de sa transcription dit ce qui s’est passé entre-temps : combien de tours se sont terminés, combien
+de fichiers ils ont modifiés, la vérification du tour le plus récent (**Vérifié**, **Vérifications
+échouées** ou **Non vérifié**), si un tour tourne encore, et ce qui vous attend
+(une réponse, un plan, un tour qui semble bloqué, un tour qui a échoué). **×** ferme
+la ligne ; elle part d’elle-même dès que vous lancez le tour suivant ou affichez une autre
+session.
 
 ### Ouvrir et reprendre
 
@@ -435,16 +473,28 @@ projets et les commandes de la fenêtre, la meilleure correspondance d’abord p
 la session sur le formulaire de connexion, « quit » trouve Quitter. Les sessions archivées viennent après
 les autres et indiquent **Archivée**. À partir de trois lettres, il cherche aussi dans la transcription
 de chaque session, et les endroits trouvés apparaissent sous le reste au fur et à mesure,
-chacun avec le titre de sa session et la ligne autour des mots. Appuyer sur Enter :
+chacun avec le titre de sa session et la ligne autour des mots.
+
+Aller à… cherche aussi dans le dossier de la session que vous regardez (son
+worktree, sinon son projet). Sous **Fichier**, il liste les fichiers dont le nom
+correspond à ce que vous avez tapé, sans ce que le `.gitignore` du dossier ignore ; à partir de
+trois lettres, sous **Code**, il liste les lignes de ces fichiers qui contiennent les
+mots, chacune avec son nom de fichier, son numéro de ligne et les mots marqués. Appuyer sur Enter :
 
 - sur une session l’affiche ;
 - sur un projet y démarre une nouvelle session ;
 - sur une commande l’exécute ;
+- sur un fichier l’affiche dans le panneau **Fichiers** ;
+- sur une ligne de code affiche son fichier dans le panneau **Fichiers** à cette ligne, avec les
+  mots sélectionnés ;
 - sur un endroit d’une transcription affiche cette session, défilée jusqu’au message, avec la
   barre de recherche ouverte sur les mots à cet endroit.
 
-Commencez la requête par `>` pour les commandes seulement, `#` pour les sessions, `@` pour les projets ou
-`"` pour le texte des transcriptions seulement. Appuyez de nouveau sur la touche, ou sur Échap, pour fermer. La
+`Alt+Enter` (`⌥↩` sur Mac) sur un fichier ou une ligne de code l’ajoute plutôt à votre prompt
+sous forme de mention `@`, pour que vous puissiez y diriger l’agent.
+
+Commencez la requête par `>` pour les commandes seulement, `#` pour les sessions, `@` pour les projets,
+`"` pour le texte des transcriptions seulement, ou `/` pour les fichiers et le code de la session seulement. Appuyez de nouveau sur la touche, ou sur Échap, pour fermer. La
 touche propre à la palette de commandes liste toujours les commandes seules.
 
 Avec les raccourcis Emacs, IntelliJ, VS Code et Sublime, `Ctrl+K` garde sa propre fonction
@@ -504,6 +554,31 @@ un autre démarre, la session utilisée il y a le plus longtemps qui est inactiv
 cède son agent en premier. Une session qui travaille ou qui vous attend n’est jamais
 arrêtée, si bien que plus de six peuvent tourner tant qu’elles sont occupées. L’Agent Editora tourne
 dans Editora et ne compte pas.
+
+### Ce que coûte une session
+
+Chaque session exécute des programmes sur votre ordinateur : son agent et le relais qui donne
+à l’agent les outils d’Editora, les serveurs de langage de son dossier, le navigateur qu’elle
+utilise, les apps qu’elle a lancées et ses terminaux. Pour voir ce qu’ils consomment, choisissez
+**Activité…** dans le menu **⋯** de l’en-tête de session. La fenêtre contextuelle liste chacun
+d’eux avec son CPU et sa mémoire, ainsi que le total de la session. Un serveur de langage ou
+le navigateur qu’une autre session utilise aussi est marqué **partagé** ; il n’entre pas dans le
+total propre de la session, qui indique en plus combien elle partage.
+
+**Libérer** arrête l’agent de la session et ferme son onglet de navigateur tout de suite, comme le fait
+une [session inactive](#idle-sessions) au bout de dix minutes. La transcription reste,
+et le prompt suivant la reprend. Le bouton est grisé, avec la raison dans son infobulle,
+pendant qu’un tour tourne ou que la session vous attend.
+
+**Session : Afficher l’activité de toutes les sessions** (dans **Aller à…**, et Session →
+Agent) liste chaque session de la fenêtre selon la mémoire
+qu’elle utilise, la plus lourde d’abord, puis les processus que les sessions partagent, chacun compté une fois.
+Choisissez-y une session pour l’afficher. Survolez une session dans la barre latérale pour voir
+son total dans l’infobulle.
+
+Editora ne mesure que tant que l’un de ces éléments est ouvert, toutes les deux secondes, comme le fait la vue
+[Activité](/docs/activity). L’infobulle de la barre latérale prend une mesure
+quand elle s’affiche, et aucune tant que son chiffre est récent.
 
 ### Deux sessions côte à côte
 
@@ -739,6 +814,61 @@ Git ; ensuite, c’est [Transférer](#handing-off) qui déplace une session.
 **Session : Où la session s’exécute…** (dans le menu Session, sous Branche) ouvre
 le menu de la puce au clavier.
 
+### Préparer un nouveau worktree
+
+Un worktree tout neuf n’a que ce que Git suit : pas de `.env`, pas de `node_modules`, pas de
+sortie de build. Un projet peut dire ce dont ses worktrees ont besoin dans un fichier qu’il versionne,
+`.editora/worktree.json` dans le dossier du projet :
+
+```json
+{
+  "setup": ["npm ci", "cp config.example.json config.json"],
+  "teardown": "docker compose down",
+  "windows": { "setup": "npm ci" },
+  "copy": [".env*", "config/local.yml"],
+  "ports": "3000-3099"
+}
+```
+
+- **`setup`** s’exécute dans chaque nouveau worktree avant le premier tour de l’agent : une
+  commande ou une liste, via votre shell (`bash`, ou `cmd` sous Windows). La première
+  commande qui échoue y met fin.
+- **`teardown`** s’exécute dans le worktree juste avant qu’Editora le supprime (quand vous
+  archivez ou supprimez la session, ou nettoyez les worktrees). Il est arrêté au bout de deux
+  minutes, et un échec ne conserve jamais le worktree.
+- **`windows`** contient un `setup` ou un `teardown` utilisé à la place sous Windows.
+- **`copy`** liste des globs de fichiers à copier de votre dossier de projet dans le nouveau
+  worktree quand il ne les a pas : les fichiers que Git ignore, comme `.env`.
+  `*` reste dans un dossier, `**` traverse les dossiers ; un glob qui nomme un dossier le copie
+  en entier. Un fichier que le worktree possède n’est jamais écrasé, et les liens ne sont pas
+  copiés.
+- **`ports`** est une plage (ou un seul port). Chaque session y reçoit un port à elle,
+  qu’aucune autre session ne détient et sur lequel rien n’écoute, sous la forme de la variable
+  d’environnement `EDITORA_PORT` : l’agent et chaque commande qu’il exécute la voient, de même que
+  la préparation, le démontage et ce que vous lancez depuis le panneau Exécuter de la session. Dites
+  à votre serveur de développement d’écouter dessus (`npm run dev -- --port $EDITORA_PORT`) et
+  deux sessions peuvent faire tourner l’app en même temps.
+
+Pendant la préparation, la transcription de la session l’affiche comme une étape, sa sortie est
+dans le [panneau Exécuter](#run) sous **En cours d’exécution** (avec **Journal** et **Arrêter**), et le
+premier prompt attend. Quand elle est terminée, le prompt part. Si elle échoue, la
+transcription le dit avec le code de sortie et l’endroit où se trouve sa sortie, et la session
+démarre quand même. La préparation est arrêtée au bout de 30 minutes.
+
+Ce sont des commandes venues du dépôt, exécutées avec vos droits : Editora n’utilise donc
+rien du fichier tant que :
+
+- **le projet n’est pas approuvé** ; s’il ne l’est pas, Editora demande d’abord, comme le ferait
+  l’agent de la session ; et
+- **vous n’avez pas approuvé ce fichier précis.** La première fois qu’un worktree du projet l’utilise,
+  et de nouveau chaque fois que le fichier change, Editora montre les commandes, les globs et
+  les ports et demande une fois. **Lancer la préparation** l’approuve ; **Annuler** n’exécute rien,
+  et le nouveau worktree suivant demande de nouveau.
+
+Le fichier est toujours lu depuis votre dossier de projet, jamais depuis le worktree, si bien
+qu’un agent ne peut pas changer ce qui s’exécute. Retirer l’approbation d’un dossier oublie aussi son
+approbation du fichier.
+
 ### Supprimer un worktree
 
 Quand vous archivez ou supprimez une session qui a un worktree, Editora vérifie ce que contient le
@@ -830,6 +960,42 @@ Cliquez sur **Revoir** ou **Validé** pour ouvrir le mode revue, sur **PR ouvert
 **Fusionnée** pour ouvrir le [panneau PR](#pr). Quand la ligne est étroite, seule l’étape
 actuelle reste. Une session dans le dossier du projet n’a pas de parcours.
 
+Avant que vous validiez, une étape ambre **Hors de la tâche** peut s’afficher entre
+**Revoir** et **Validé**, avec un nombre. Elle liste les fichiers que la session a
+modifiés et qui semblent sans rapport avec ce qu’on lui a demandé, chacun avec la raison :
+
+- **Liste des risques** : le chemin figure dans le `.github/risk-paths.txt` du projet, s’il
+  en a un (ses en-têtes `[group]`, ses globs et ses lignes `!`).
+- **Configuration CI, de build ou de publication** : les workflows, `pom.xml`, `build.gradle`,
+  `package.json`, `Makefile`, un `Dockerfile` et autres fichiers du même genre.
+- **Fichier de verrouillage** : `package-lock.json`, `yarn.lock`, `Cargo.lock`, `go.sum` et
+  les verrous des autres gestionnaires de paquets.
+- **Fichier généré** : les fichiers minifiés, les source maps, le code généré, et
+  tout ce qui se trouve sous `node_modules/` ou sous un `dist/`, `build/` ou
+  `target/` à la racine.
+- **Mise en forme seulement** : la modification ne porte que sur des espaces, comme l’indentation,
+  l’espacement ou les sauts de ligne.
+- **Absent du plan** : le plan de la session nomme certains des fichiers modifiés,
+  mais pas celui-ci.
+
+Chaque fichier a **Annuler le fichier**, qui le remet tel que l’a la branche de base (avec
+**Annuler** dans la barre d’état), et **Garder**, qui le masque pour cette session.
+Un fichier créé par la session ne peut pas être annulé ici ; supprimez-le s’il n’a pas
+sa place. L’étape ne fait qu’avertir : **Valider** fonctionne toujours.
+
+À côté, une étape ambre **Laissés en plan** s’affiche quand
+les modifications de la session ont ajouté des commentaires TODO, FIXME, XXX, HACK ou NOTE ou
+des tests ignorés (`@Disabled`, `@Ignore`, `it.skip(`, `pytest.skip(`, `t.Skip(`
+et autres). Elle lit les modifications de la branche depuis Git, validées ou non, si bien
+qu’elle dit la même chose après un redémarrage d’Editora ; les lignes que la branche de base avait déjà ne
+comptent pas. Cliquez dessus pour la liste : une ligne ouvre le panneau Diff sur **la branche**,
+à cette modification, et **Demander à l’agent de les terminer ou de les retirer** met un prompt
+avec la liste dans la zone de message, pour que vous le lisiez et l’envoyiez. Le prompt demande
+à l’agent de garder un commentaire NOTE qui ne fait qu’expliquer quelque chose. Ce n’est qu’un
+avertissement : vous pouvez toujours valider, et la question de **Valider…** indique le même
+nombre. L’étape se masque quand il ne reste rien en plan. Un agent peut vérifier lui-même la même liste
+avec l’option `added_by_session` de l’outil `todo_scan`.
+
 #### Dossiers supplémentaires
 
 Une session Claude Code CLI peut travailler dans d’autres dossiers que le sien : une bibliothèque
@@ -866,7 +1032,10 @@ comme première ligne, puis le début de la dernière réponse de l’agent. Mod
 à votre guise ; en dessous, un compteur indique la longueur de la première ligne et passe en
 avertissement au-delà de 72 caractères, là où Git et les forges la coupent. Si une fenêtre IDE
 a des modifications non enregistrées dans des fichiers de ce dossier, la question le signale : le commit
-prend ce qui est sur le disque.
+prend ce qui est sur le disque. Si les modifications de la session ont ajouté des commentaires TODO, FIXME, XXX, HACK
+ou NOTE ou des tests ignorés, la question dit combien, comme l’étape **Laissés en plan** du parcours
+de livraison (dans le dossier du projet : ceux de ce que vous validez). Ce n’est qu’un
+avertissement : **Valider** fonctionne toujours.
 
 Valider exécute les hooks du dépôt, comme le fait un commit dans l’IDE. Si un
 hook pre-commit échoue, rien n’est validé et une fenêtre montre ce qu’a dit
@@ -887,7 +1056,10 @@ liste des sessions reste. Appuyez sur **Échap**, cliquez sur **Retour**, ou rel
 ![Le mode revue : les fichiers modifiés à gauche, le diff avec un commentaire sous sa ligne, et le résumé, le message de commit et Valider, Pousser et Ouvrir la PR à droite](/screenshots/docs/ade-review-mode.png "Le mode revue sur une session en worktree.")
 
 - **En haut**, ce qu’il faut comparer : la branche, les modifications non validées, les
-  modifications de l’agent pas encore gardées, ou un tour, comme dans le [panneau Diff](#diff).
+  modifications de l’agent pas encore gardées, ou un tour, comme dans le [panneau Diff](#diff). Un
+  commit ouvert depuis le [panneau PR](#pr) montre ce que ce commit a modifié, nommé
+  en haut. Il n’est là que pour la lecture : Garder, Annuler, Marquer comme relu et les commentaires
+  ne sont pas proposés. Choisissez une portée en haut pour en sortir.
 - **À gauche**, les fichiers modifiés, chacun avec `+` (nouveau), `−` (supprimé) ou
   `●` (modifié), son `+N −M` et une coche une fois relu. Tapez dans le filtre pour
   en trouver un ; cliquez sur l’un d’eux pour l’afficher dans le diff.
@@ -1064,6 +1236,38 @@ pendant la pause.
 Si l’agent s’est arrêté, la file vous attend : **Envoyer maintenant** remet le prompt
 dans le champ et redémarre l’agent, et Enter l’envoie.
 
+La file est gardée avec la session. Fermez l’ADE (ou Editora) avec des prompts
+en file et ils sont de retour quand vous rouvrez la session, en pause sous
+**File en pause** : rien ne part de lui-même après un redémarrage. Les prompts que vous avez envoyés
+sont gardés aussi, si bien que **Up** dans un champ vide les rappelle toujours.
+
+### Compaction et Décisions
+
+Quand le contexte de l’agent se remplit, l’agent le *compacte* : il résume la
+conversation jusque-là et repart du résumé. La transcription montre où
+cela s’est produit avec un séparateur : **Contexte compacté** (ou **Contexte compacté
+avec /compact** quand vous l’avez demandé), avec le nombre de tokens que le contexte contenait
+avant, et quand. Claude Code et l’Agent Editora le signalent tous les deux.
+
+Un résumé peut perdre ce que vous avez décidé. La session garde donc sa propre courte
+liste de **Décisions** :
+
+- les réponses que vous avez données aux questions de l’agent,
+- les plans que vous avez approuvés ou renvoyés,
+- les outils que vous avez autorisés pour de bon (**Toujours autoriser**) ou refusés,
+- et ceux de vos propres messages que vous épinglez : survolez l’un de vos prompts et appuyez
+  sur le bouton d’épingle dans la rangée en dessous (ou faites un clic droit dessus et choisissez
+  **Épingler dans les Décisions**).
+
+Après une compaction, le prochain prompt que vous envoyez porte la liste à l’agent
+une fois, avant vos mots, et une ligne sous votre prompt le signale. Le prompt
+suivant part seul. La liste garde ses décisions les plus récentes dans la limite de 2 000
+caractères ; un long message est coupé quand il est épinglé. Elle est gardée avec la session,
+si bien qu’elle survit aussi à la fermeture de l’ADE.
+
+Le panneau [Plan](#plan) affiche la liste sous le plan, avec ce qu’était chaque
+décision ; **×** en retire une.
+
 ### Contexte et consommation
 
 À côté du bouton rond, un petit anneau se remplit à mesure que la session utilise la fenêtre de
@@ -1156,7 +1360,8 @@ page :
    de l’agent ; recommencez pour les replier.
 3. **La réponse de l’agent.**
 4. **Un pied** : une puce pour chaque fichier que le tour a modifié, avec les lignes ajoutées
-   et retirées, puis **Examiner**, **Annuler**, la durée du tour, et un bouton
+   et retirées, puis **Examiner**, **Annuler**, si la modification a été vérifiée (voir
+   [Vérifié ou non vérifié](#checked-or-not-verified)), la durée du tour, et un bouton
    de copie pour la réponse. Cliquez sur une puce pour voir la modification de ce fichier pendant ce tour
    dans le panneau [Diff](#diff).
 
@@ -1210,6 +1415,30 @@ fichier fermé est écrit sur le disque après une copie gardée dans l’histor
 **Tout enregistrer** enregistre les fichiers qu’une fenêtre IDE
 a ouverts avec des modifications non enregistrées.
 
+#### Vérifié ou non vérifié
+
+Un tour qui a modifié du code dit dans son pied si l’agent a vérifié la
+modification après sa dernière édition :
+
+- **✓ Vérifié** : un build, des tests, des diagnostics ou une vérification dans le navigateur ont tourné après la
+  dernière édition et ont réussi.
+- **✗ Vérifications échouées** : la dernière de ces vérifications a échoué.
+- **○ Non vérifié** : le code a changé et aucune vérification n’a tourné ensuite.
+
+Un tour qui n’a rien modifié, ou seulement de la documentation (Markdown, texte, un README),
+n’affiche pas de puce. Editora lit les propres appels d’outils du tour : des commandes comme
+`mvn test`, `npm test`, `pytest`, `go test`, `cargo test`, `gradle test` ou
+`make test`, et les outils **test_results**, **get_diagnostics** et de navigateur d’Editora.
+Pointez la puce pour voir sur quelle vérification elle repose.
+
+Quand la réponse de l’agent dit que le travail est fait (*les tests passent*, *corrigé*, *terminé*)
+mais que la puce indique **Vérifications échouées** ou **Non vérifié**, la puce prend la
+couleur d’accent et le bilan propose **Demander à l’agent de vérifier**. Cela met un
+message dans la zone de saisie qui demande à l’agent de lancer ses vérifications, ou de regarder
+celle qui a échoué. Rien n’est envoyé tant que vous ne l’envoyez pas, et rien n’en dépend :
+la puce ne fait que vous informer. La commande **Session : Demander à l’agent de vérifier** de
+la palette de commandes fait de même.
+
 ### Rembobiner jusqu’à un prompt
 
 Pointez l’un de vos prompts dans la transcription et appuyez sur le bouton **↶** de la
@@ -1229,6 +1458,14 @@ choisissiez un.
   remplacées. Un fichier que l’agent a créé vous est laissé à supprimer.
 - Un fichier ouvert est remis en une seule modification que vous pouvez annuler. Un fichier fermé reçoit d’abord une
   copie dans l’historique local.
+- Dans un dépôt Git, Editora prend aussi un instantané des fichiers de la session au
+  début de chaque tour. Un fichier que l’agent a modifié sans qu’Editora le voie (avec une
+  commande shell comme `sed -i` ou `npm install`, ou un agent qui écrit les fichiers
+  lui-même) revient à cet instantané, et un fichier qu’il a créé pendant ces tours est
+  supprimé. Les fichiers ignorés (ceux du `.gitignore`) ne sont pas dans les instantanés et
+  restent tels quels. Les instantanés ne touchent jamais votre branche, vos modifications
+  indexées ni votre remise, et ils sont supprimés quand vous archivez ou supprimez la
+  session.
 - Les prompts rembobinés sont marqués **↶ Rembobiné**, et le premier revient
   dans la zone de saisie, pour que vous puissiez le modifier et le renvoyer.
 - Si certains fichiers n’ont pas pu être remis (un fichier dans lequel vous avez tapé entre-temps), la
@@ -1250,6 +1487,41 @@ quels fichiers ont été remis, et cette note s’affiche sous le prompt. Pendan
 d’abord le tour, ou laissez-le se terminer. Un prompt exécuté avant que la session ne soit ouverte dans
 cette fenêtre (un prompt que son journal ou son agent réaffiche) n’a pas de **↶** : Editora n’a
 aucune trace de ce qu’il a modifié.
+
+### Modifier un prompt et le relancer
+
+**Modifier et relancer…** sur la ligne d’un prompt (ou dans son menu contextuel) fait un rembobinage
+et un nouveau prompt en une seule étape. La carte du prompt devient un éditeur qui contient
+son texte. Modifiez-le et appuyez sur **Enter** (**Shift+Enter** ajoute une ligne,
+**Esc** remet la carte). Rien n’est rembobiné tant que vous n’appuyez pas sur Enter.
+
+- Les fichiers reviennent comme **Rembobiner jusqu’ici…** les remet. Quand un fichier
+  changerait, la même liste de fichiers s’affiche d’abord ; quand aucun ne changerait, aucune
+  question n’est posée.
+- Dans une session Claude Code, la conversation de l’agent revient aussi en arrière : il n’y a pas
+  de choix à faire, puisque relancer un prompt signifie que son tour n’a jamais eu lieu. Avec
+  les autres agents, le prompt modifié porte la note qui dit ce qui a été
+  remis, et la ligne sous l’éditeur le signale.
+- Si les fichiers ne peuvent pas revenir, ou si vous répondez non, votre texte modifié attend dans
+  la zone de saisie, non envoyé.
+
+### Bifurquer une session depuis un tour
+
+**Bifurquer d’ici** sur la ligne d’un prompt (ou **Bifurquer d’ici** dans son menu
+contextuel) démarre une nouvelle session telle qu’était celle-ci à la fin de ce tour. C’est proposé
+une fois le tour terminé.
+
+- Dans un dépôt Git, la nouvelle session reçoit son propre worktree, tiré de la
+  branche sur laquelle travaille cette session. Ses fichiers sont remis tels qu’ils étaient à la fin de
+  ce tour (depuis l’instantané du tour), affichés comme des modifications non validées. Les modifications
+  faites depuis, ici ou par des tours suivants, ne sont pas dans la bifurcation. Sans instantané de
+  ce tour, le worktree a le dernier commit de sa branche, et la transcription le
+  signale. Hors d’un dépôt Git, la bifurcation travaille dans le même dossier.
+- Dans une session Claude Code, l’agent de la nouvelle session démarre avec la
+  conversation de cette session jusqu’à la fin de ce tour, comme la sienne. Les autres agents ne peuvent pas
+  copier une conversation : les prompts et réponses précédents (leurs 6 000 derniers
+  caractères) accompagnent votre premier prompt sous forme de note, et la transcription le signale.
+- La bifurcation attend votre premier prompt, avec le même agent, le même modèle et le même mode.
 
 ### Les boutons du bilan
 
@@ -1373,6 +1645,30 @@ répondue dans une fenêtre s’affiche comme répondue dans l’autre.
 Pour reprendre une réponse « Toujours », ouvrez **Paramètres → Agent IA → Demandes toujours
 autorisées** (depuis une fenêtre IDE) et choisissez **Retirer** ; l’agent demande de nouveau.
 
+### Actions vers l’extérieur
+
+Certaines commandes vont au-delà de votre machine : pousser une branche, ouvrir ou fusionner
+une pull request, créer une release, publier un paquet, déployer, envoyer
+un e-mail. Dans l’ADE, elles demandent toujours d’abord, **dans tous les modes, Auto compris**,
+et même quand une réponse antérieure aurait autorisé la commande. La demande
+s’ancre comme d’habitude, avec une ligne en dessous qui dit de quel genre d’action il s’agit :
+*↗ Action vers l’extérieur : push vers d’autres branches*. Son menu **Autoriser…** propose
+**Toujours autoriser push vers d’autres branches dans ce projet** (ou la catégorie à laquelle
+appartient la commande) au lieu de « pour cette session » ; **Paramètres → Agent IA →
+Demandes toujours autorisées** la liste, et **Retirer** la reprend.
+
+Pousser la branche propre de la session (celle de son worktree, comme dans
+`git push -u origin HEAD`) ne demande pas. Un push vers toute autre branche demande, de même que
+`git push origin HEAD:main`, un push forcé, une étiquette, ou tout push depuis une session
+qui travaille dans le dossier du projet plutôt que dans son propre worktree.
+
+Editora lit chaque ligne de commande, commandes enchaînées comprises, mais pas ce qu’exécute un
+script ou un alias. Claude Code, l’Agent Editora et les agents qui demandent
+avant leurs commandes sont arrêtés à la carte. Un agent qui exécute ses commandes
+sans demander n’est pas arrêté : le tour affiche une ligne à la place, *↗ Action vers l’extérieur
+exécutée sans demander (pull requests, tickets et releases) : gh release
+create v1.0.0*.
+
 ### Questions de l’agent
 
 Claude Code vous demande parfois de choisir avant de continuer : quelle approche
@@ -1401,11 +1697,37 @@ Là où l’agent a demandé, la transcription garde une ligne avec ce que vous 
 *✓ Répondu : Color: Blue · Tests: Unit, FX*. Une session fermée l’affiche de la
 même façon.
 
+### Quand l’agent semble bloqué
+
+Un agent tourne parfois en rond : il relance la même commande encore et
+encore, ou lit et cherche sans avancer. L’ADE surveille les appels d’outils de chaque
+agent pendant un tour, et la session **semble bloquée** quand l’agent
+fait :
+
+- le même appel (le même outil avec les mêmes arguments) trois fois,
+- le même appel et qu’il échoue trois fois, ou
+- vingt appels d’affilée qui ne modifient aucun fichier et ne lisent aucun fichier qu’il n’avait pas déjà
+  lu.
+
+L’ADE n’arrête jamais le tour à votre place. La session affiche **!** avec *Semble
+bloqué* dans la barre latérale, compte comme vous attendant (**Vous attend**, **Aller à la suivante
+qui vous attend** et le nombre de sessions en attente), et une carte s’ancre au-dessus de la zone de saisie :
+
+- **Relancer** dit à l’agent ce qu’il est en train de faire et lui demande d’essayer autre
+  chose. Claude Code reçoit la note dans le tour en cours ; tout autre agent la reçoit
+  comme votre prochain prompt, dans la file, une fois le tour terminé.
+- **Laisser tourner** masque la carte et surveille de nouveau le tour à partir de maintenant.
+- **Arrêter** arrête le tour, comme le fait le bouton Arrêter.
+
+La carte ne bloque pas la zone de saisie : ce que vous tapez et envoyez va à l’agent
+comme d’habitude. L’Agent Editora a sa propre protection et arrête un tour qui répète le
+même appel cinq fois.
+
 ## Panneaux latéraux
 
 La barre du bord droit de la fenêtre a un bouton par panneau, dans l’ordre de
 leurs touches : Diff, Plan, Terminal, Fichiers, Exécuter, Problèmes, PR, Aperçu, Historique et Git
-(`Ctrl+Alt+1` … `9`, puis `0`). Pointez un bouton pour voir le nom et la touche de son panneau. Appuyez sur
+(`Ctrl+Alt+1` … `9`, puis `0`), puis Débogage, qui n’a pas de touche à lui. Pointez un bouton pour voir le nom et la touche de son panneau. Appuyez sur
 l’un d’eux pour afficher ce panneau et y aller ; appuyez sur le
 bouton du panneau affiché pour masquer la colonne et revenir à la transcription. Le
 **×** de la ligne de titre du panneau le masque aussi. La touche d’un panneau y amène le clavier quand il
@@ -1422,7 +1744,9 @@ boutons de la barre portent des badges sur la session que vous regardez :
 - **Diff** : combien de fichiers l’agent a modifiés que vous n’avez pas encore gardés.
 - **Problèmes** : combien d’erreurs et d’avertissements les serveurs de langage ont trouvés dans les
   fichiers que cette session a modifiés ; ambre pour des avertissements, rouge dès qu’il y a une erreur.
-- **Exécuter** : un point vert pendant que l’agent exécute une commande ou que les tests du dossier tournent.
+- **Exécuter** : un point vert pendant que l’agent exécute une commande ou que les tests du dossier tournent ;
+  sinon, en ambre, combien de lignes la session a modifiées qu’aucun test n’a exécutées d’après le
+  rapport de couverture du dossier ([Modifications non testées](#untested-changes)).
 - **PR** : un point pour les checks de la pull request : vert quand ils réussissent, ambre pendant
   qu’ils tournent, rouge quand l’un échoue.
 - **Plan** : combien de tâches du plan sont terminées, sous la forme *2/5*.
@@ -1431,6 +1755,8 @@ boutons de la barre portent des badges sur la session que vous regardez :
   sous la forme *↑2* (*↑2↓1* en ambre quand il y a aussi des commits à tirer, *↓1*
   quand il n’y a que ceux-là). Rien quand la branche est à jour avec celle qu’elle
   suit.
+- **Débogage** : un point vert pendant qu’une session de débogage tourne dans le dossier, ambre
+  pendant qu’une est en pause.
 
 L’info-bulle du bouton dit la même chose en mots. Chaque session retient son propre
 panneau latéral : s’il était ouvert, quel panneau, et sa largeur. Passez d’une session à l’autre et
@@ -1458,8 +1784,8 @@ dans les panneaux que vous ne regardez pas. Shift+F10 ou la touche Menu ouvre le
 menu d’une ligne dans chaque panneau. Un panneau qui n’a rien à montrer se résume à sa phrase, sans
 liste vide en dessous.
 
-**Demander à l’agent**, sur un test échoué dans Exécuter, un problème dans Problèmes et un check
-échoué dans PR (un bouton et une entrée du menu de la ligne ; **Panneau latéral : Demander à l’agent** dans la
+**Demander à l’agent**, sur un test échoué dans Exécuter, les modifications non testées dans Exécuter, un
+problème dans Problèmes et un check échoué dans PR (un bouton et une entrée du menu de la ligne ; **Panneau latéral : Demander à l’agent** dans la
 palette de commandes), place dans la zone de saisie un prompt sur cette ligne : le test avec
 son échec et sa pile d’appels, le problème avec son fichier et sa ligne, le check avec la
 fin de son journal. Lisez-le, modifiez-le si vous le souhaitez, et envoyez-le ; Editora ne
@@ -1487,6 +1813,13 @@ elle est allée (☑ **Terminée**, ou ◌ **Arrêtée** avec des tâches restan
 ses premières tâches. **Plan : Copier la liste de tâches** copie celle qui est sélectionnée. (C’était
 le panneau Tâches ; **Panneau latéral : Listes de tâches** affiche maintenant le panneau Plan.)
 
+Sous le plan, **Décisions** liste ce que vous avez décidé dans cette session, comme
+l’explique [Compaction et Décisions](#compaction-and-decisions) : le genre
+(*Répondu*, *Plan approuvé*, *Plan refusé*, *Toujours autorisé*, *Refusé*,
+*Épinglé*) et les
+mots. **×** sur une ligne la retire de la liste. La section se masque tant que la liste est
+vide.
+
 ### Diff
 
 Ce que la session ouverte a modifié, fichier par fichier et bloc par bloc : un coup d’œil rapide
@@ -1503,6 +1836,8 @@ quoi comparer :
 Chaque fichier montre son chemin dans le dossier de la session (un chemin long abandonne d’abord ses dossiers ;
 survolez-le pour le chemin entier), ses comptes `+N −M` et quels tours l’ont écrit ;
 chaque bloc montre ses lignes, dans les couleurs syntaxiques du fichier.
+Une ligne ajoutée qu’aucun test n’a exécutée d’après le rapport de couverture du dossier a une barre rouge
+dans sa gouttière ([Modifications non testées](#untested-changes)).
 
 ![Le panneau Diff à côté d’une session terminée : agent/shelf-trim face à master, 2 fichiers, 3 blocs, 1 gardé ; le bloc gardé à la ligne 23 de Shelf.java est replié sur son intitulé, et les blocs à la ligne 64 de Shelf.java et à la ligne 43 de ShelfTest.java montrent leurs lignes retirées et ajoutées](/screenshots/docs/ade-diff-pane.png "La branche d’une session en worktree face à sa base, avec un bloc gardé.")
 
@@ -1590,6 +1925,32 @@ contient ce que vous avez tapé, où qu’ils soient (les dossiers ignorés comm
 sont exclus). **Modifiés seulement** ne liste que les fichiers que l’agent a modifiés. Videz
 les deux pour revoir l’arborescence.
 
+La visionneuse a des numéros de ligne et, au-dessus du texte, une bande pour lire le code :
+
+- **Plan** : le bouton porte le nom du symbole où se trouve le curseur
+  (`Main › run`). Cliquez dessus pour lister les symboles du fichier et en choisir un pour aller à
+  sa ligne. Les symboles viennent du serveur de langage du dossier ou, sans
+  serveur, de la structure du fichier telle que la trouve la fenêtre d’outils Structure.
+- **Survol** : laissez la souris sur un nom pour voir sa documentation.
+- **Aller à la définition** : Ctrl+clic sur un nom (⌘-clic sur Mac). Sa définition
+  s’ouvre dans la même visionneuse ; **Retour** (la flèche à gauche de la bande)
+  revient là où vous étiez.
+- **Rechercher les références** liste sous la visionneuse les endroits où un nom est utilisé, chacun
+  avec sa ligne. Enter ou un clic en affiche un ; le × ferme la liste.
+- **Citer** (`Ctrl+L`, `⌘L` sur Mac) met la sélection, ou la ligne du curseur,
+  dans la zone de saisie sous forme de bloc de code délimité, précédé de son chemin et de ses lignes, par
+  exemple `src/Main.java, lines 12–18:`. Rien n’est envoyé.
+
+Faites un clic droit sur le texte pour les mêmes actions. Les touches de vos raccourcis clavier pour Aller à la
+définition, Rechercher les références, Afficher la documentation et Précédent fonctionnent aussi dans la
+visionneuse. La visionneuse reste en lecture seule : pour modifier le fichier, ouvrez-le dans l’IDE.
+
+Le survol, la définition et les références ont besoin du serveur de langage du dossier. Editora
+ne le contacte que tant que la visionneuse montre un fichier que le serveur prend en charge, et le
+serveur peut mettre un moment à démarrer, ou attendre son tour quand plusieurs serveurs lourds
+(comme celui de Java) tournent déjà. Tant qu’il n’est pas prêt, ou quand il n’y en a pas, la
+droite de la bande dit pourquoi ces actions sont grisées.
+
 ### Exécuter
 
 **En cours d’exécution**, en haut, liste les applications qui tournent depuis le dossier de la session : un
@@ -1604,9 +1965,10 @@ toutes les quelques secondes pendant que le panneau est affiché, et s’arrête
   votre propre navigateur quand Editora n’a pas de navigateur pour le panneau). Shift+Ouvrir, ou
   **Ouvrir l’application dans le navigateur du système** dans le menu de la ligne, l’ouvre plutôt dans votre propre
   navigateur.
-- **Journal** montre la sortie de l’application : la fenêtre Exécuter d’une exécution de l’IDE, ou le fichier
-  vers lequel la commande de l’agent l’a envoyée (`> app.log`, `| tee app.log`). Sans l’un ni l’autre,
-  il n’y a pas de bouton Journal.
+- **Journal** montre la sortie de l’application : la fenêtre Exécuter d’une exécution de l’IDE, ou, pour une
+  application que l’agent a lancée, le fichier vers lequel sa commande a envoyé la sortie (`> app.log`,
+  `| tee app.log`), juste sous la ligne de l’application. Sans l’un ni l’autre, il n’y a pas de bouton
+  Journal.
 - **Arrêter** termine l’application. Une exécution de l’IDE s’arrête comme le ferait son propre bouton Arrêter. Tout
   autre processus n’est arrêté qu’après votre accord ; il a quelques secondes pour
   s’arrêter proprement, puis il est terminé. Editora n’arrête jamais le processus d’un autre
@@ -1615,6 +1977,18 @@ toutes les quelques secondes pendant que le panneau est affiché, et s’arrête
 Tab parcourt les boutons d’une ligne, Enter sur une ligne l’ouvre, et Shift+F10 ou
 la touche Menu ouvre son menu. Les commandes sont **Exécuter : Ouvrir l’application dans l’aperçu**,
 **Exécuter : Ouvrir l’application dans le navigateur du système**, **Exécuter : Afficher le journal de l’application** et **Exécuter : Arrêter l’application**.
+
+La sortie d’une application lancée par l’agent, sous sa ligne, suit le fichier tant que le panneau
+est affiché : les nouvelles lignes apparaissent à mesure que l’application les écrit, et un journal qui subit une rotation ou
+est tronqué repart de sa première ligne. Les erreurs sont en rouge et les avertissements en ambre.
+**Erreurs**, **Avertissements** et **Tout** filtrent les lignes ; une trace de pile Java ou une
+traceback Python compte comme une erreur. Double-cliquez sur une ligne d’une trace de pile, ou
+appuyez sur Enter dessus, pour ouvrir ce fichier à cette ligne dans le panneau [Fichiers](#files)
+(un fichier hors du dossier de la session s’ouvre dans l’IDE). Quand la sortie contient
+une exception, **Demander à l’agent** met dans la zone de saisie un prompt avec la trace et les 20 lignes
+qui la précèdent, pour que vous le lisiez et l’envoyiez. **Ouvrir dans l’IDE** ouvre le
+fichier entier dans la fenêtre IDE, et × ferme la sortie. Masquer le panneau arrête de
+suivre le fichier ; la sortie revient quand vous affichez de nouveau le panneau.
 
 Sous Windows, Editora ne peut pas lire le dossier de travail d’un autre programme ; il ne liste donc
 un programme que si sa ligne de commande nomme le dossier
@@ -1641,6 +2015,20 @@ programme à la fois, si bien qu’un Démarrer pendant qu’elle exécute quelq
 Son menu a aussi **Afficher dans l’IDE**. Une configuration qui n’indique encore rien à exécuter
 ne propose qu’**Afficher dans l’IDE**, pour la compléter là-bas.
 
+**Déboguer**, à côté de Démarrer, exécute une configuration sous le débogueur. Un script ou
+module Python et un programme Node.js sont débogués dans le dossier de la session
+sans fenêtre IDE, et le panneau Débogage affiche la session. Java, Spring Boot,
+les autres langages JVM et compilés et les scripts npm sont débogués dans la fenêtre IDE
+sur le dossier (une s’ouvre si aucune ne l’a), comme le fait son propre Déboguer. Les scripts
+shell et les cibles Make n’ont pas Déboguer. **Exécuter : Déboguer la configuration** dans la
+palette de commandes fait de même pour la configuration sur laquelle est le clavier.
+
+Un test échoué qui a un fichier source a **Déboguer** sous son échec, à côté de Demander
+à l’agent, et dans le menu de sa ligne : il relance ce test sous le débogueur,
+en s’arrêtant à vos points d’arrêt, et affiche le panneau Débogage. Avec une fenêtre IDE sur
+le dossier, le test est débogué dans cette fenêtre. **Exécuter : Déboguer le test** fait de
+même pour le test sélectionné, sinon pour le premier qui a échoué.
+
 Quelle que soit la façon dont elle démarre, l’agent de la session en est informé avec votre prochain prompt :
 quelle configuration tourne, où, son identifiant de processus, et où va sa sortie, si bien
 qu’il utilise l’application en cours au lieu d’en lancer une autre copie. Il en est de nouveau informé
@@ -1657,6 +2045,34 @@ les Résultats des tests de cette fenêtre, et le panneau le signale. Enter ouvr
 source d’un test dans l’IDE. **Lancer les tests** exécute ici les tests du dossier, comme le fait
 Lancer les tests dans l’IDE, et explique pourquoi quand ce n’est pas possible. Le détail d’un test échoué a **Demander
 à l’agent**.
+
+#### Modifications non testées
+
+Quand le dossier de la session a un rapport de couverture, **Modifications non testées**, au-dessus de
+l’exécution de tests, liste les lignes ajoutées par la modification de la session qu’aucun test n’a exécutées,
+regroupées par fichier, et indique l’âge du rapport : *2 lignes modifiées dans 1 fichier n’ont
+été exécutées par aucun test. Rapport écrit il y a 5 minutes.* Editora lit les rapports que les
+outils écrivent là où ils les écrivent : JaCoCo depuis Maven ou Gradle
+(`target/site/jacoco/jacoco.xml`), LCOV depuis Jest, Vitest ou c8
+(`coverage/lcov.info`), Cobertura depuis coverage.py (`coverage.xml`) et le profil de couverture
+de Go (`coverage.out`), à la racine du dossier et dans chaque dossier juste en
+dessous. Une ligne exécutée seulement en partie (une branche d’un `if`) compte comme exécutée.
+
+La modification est celle que compte le [parcours de livraison](#the-ship-track) : la branche d’une
+session en worktree par rapport à sa base, validée ou non, sinon ce qui n’est pas validé.
+Un fichier modifié après l’écriture de son rapport est marqué *modifié après le
+rapport* : ses lignes ont pu bouger, relancez donc les tests avec couverture. Un
+fichier source que le rapport ne mentionne jamais indique *absent du rapport*. Cliquez sur une ligne
+(ou appuyez sur Enter dessus) pour voir son bloc dans le panneau [Diff](#diff), où ces
+lignes portent une barre rouge dans leur gouttière. **Demander à l’agent** met dans la
+zone de saisie un prompt qui demande des tests pour ces lignes, en nommant chacune.
+
+Editora ne lance jamais lui-même les tests avec couverture. Quand le dossier n’a pas de
+rapport, la section dit quelle commande en écrirait un pour son build, comme
+`mvn verify` avec le plugin JaCoCo. La section regarde de nouveau quand vous affichez le
+panneau, quand un tour se termine et quand une exécution de tests dans le dossier se termine ; un rapport qui n’a
+pas changé n’est pas relu. Sans rien d’ajouté par la session, elle ne
+s’affiche pas. L’agent peut lire la même liste avec l’outil `coverage_of_changes`.
 
 ### Problèmes
 
@@ -1681,6 +2097,14 @@ façon que les fenêtres d’outils GitHub et GitLab de l’IDE.
   il ouvre le log du check dans votre navigateur. Faites un clic droit sur un commentaire ou un check pour
   l’ouvrir ou le copier. **Ouvrir dans le navigateur** ouvre la pull request sur le site de la
   forge, et **Afficher dans l’IDE** dans la vue de revue de l’IDE.
+- **Commits :** les commits de la branche de la session que sa base n’a pas,
+  du plus récent au plus ancien, avec ou sans pull request : pour chacun, son sujet, son hash court
+  et il y a combien de temps il a été fait. Un commit fait par la session, par l’agent lançant
+  `git commit` ou par **Valider…** de l’ADE, affiche **Tour N** : cliquez dessus (ou
+  faites un clic droit sur le commit et choisissez **Afficher le tour du commit**) pour faire défiler la
+  transcription jusqu’à ce tour. Tout autre commit indique *Pas de cette session*. Enter
+  ou un double-clic ouvre le commit en [mode revue](#review-mode), en lecture seule.
+  Au plus les 200 plus récents sont listés.
 
 **Ouvrir la PR…** (aussi **Session : Ouvrir la PR…** dans la palette de commandes) rédige
 le titre et la description à partir du titre de la session et de son dernier bilan. Vous pouvez modifier
@@ -1926,6 +2350,69 @@ utilisé Git ailleurs, et avec son bouton ↻ (**Panneau Git : Relire**). Pour
 commiter, pousser ou ouvrir une pull request, utilisez l’en-tête de la session ou le
 panneau PR.
 
+### Débogage
+
+Les sessions de débogage du dossier où travaille la session : celles que l’agent
+a démarrées avec **debug_test** (voir [L’agent débogue un test](#the-agent-debugs-a-test)),
+et celles que vous avez démarrées. Quand rien n’est débogué, le panneau propose :
+
+- **Déboguer les tests**, qui exécute les tests du dossier sous le débogueur, comme Lancer
+  les tests les exécute, en s’arrêtant à vos points d’arrêt. Il débogue les builds Maven et Gradle
+  avec des tests Java ; pour un test dans un autre langage, utilisez **Déboguer** sur
+  sa ligne dans le panneau Exécuter.
+- **Déboguer l’app**, quand le projet a une configuration d’exécution qu’un débogueur exécute : la
+  première configuration Python ou Node.js, sinon la première qu’une fenêtre IDE débogue.
+
+Tant qu’une session existe, le panneau affiche :
+
+- **La ligne d’état** nomme la session, qui l’a démarrée (vous ou l’agent) et
+  si elle tourne ou est en pause. Avec plus d’une session, un bouton par session
+  choisit celle qui est affichée.
+- **Continuer, Passer par-dessus, Entrer, Sortir et Arrêter** agissent sur elle. Pendant qu’une
+  session est en pause, les touches de débogage de l’IDE fonctionnent aussi dans la fenêtre de l’ADE : avec les
+  raccourcis CUA, `F5` continue, `F10` passe par-dessus, `F11` entre, `Shift+F11`
+  sort et `Shift+F5` arrête. Dès que vous avancez d’un pas ou
+  continuez, la session est à vous : le prochain **debug_step** de l’agent sur elle demande
+  d’abord.
+- **Pile** liste les cadres de l’arrêt. En sélectionner un affiche ses variables ;
+  Enter ou un double-clic ouvre la ligne du cadre dans l’IDE.
+- **Variables** montre les portées du cadre sélectionné. Une variable qui a des enfants
+  s’ouvre à la demande.
+- **Console** montre la sortie du programme et ce que vous évaluez dans le champ
+  en dessous, dans le cadre en pause.
+- **Points d’arrêt** liste les points d’arrêt du dossier, les vôtres et ceux de l’agent, en indiquant
+  si le débogueur a lié chacun d’eux. Suppr retire celui qui est sélectionné, des
+  fenêtres IDE aussi ; Enter ouvre sa ligne.
+- **Demander à l’agent** rédige un prompt sur l’arrêt, avec sa pile et ses
+  variables, dans la zone de saisie de la session. Rien n’est envoyé tant que vous ne l’envoyez pas.
+
+Quand une session se met en pause, chaque session qui travaille dans ce dossier reçoit une
+carte **En pause** dans sa transcription, avec la raison de la pause et l’endroit. Cliquez dessus pour
+afficher l’arrêt dans le panneau Débogage. La ligne de la session dans la barre latérale montre une marque
+de pause tant que la session reste en pause. Le journal de la session garde une simple
+ligne *En pause à …*.
+
+Avec une fenêtre IDE sur le dossier, le panneau montre la session de cette fenêtre et ses
+boutons agissent sur elle ; la fenêtre Débogage de la fenêtre IDE a le reste. Pendant qu’une session de l’ADE
+débogue le dossier, la fenêtre Débogage de la fenêtre IDE le signale, et la
+fenêtre ne démarre aucune session de débogage à elle tant que celle de l’ADE n’est pas terminée.
+
+**Les modifications de l’agent dans un programme Java en cours.** Quand l’agent modifie un fichier
+Java pendant qu’une session Java tourne, le programme prend la modification selon
+**Paramètres → Débogage → Appliquer les modifications du code à un programme Java en cours** :
+*À l’enregistrement* la charge tout de suite, *Seulement avec « Débogage : Appliquer les modifications du
+code »* attend **Appliquer les modifications du code** dans le panneau, *Jamais* garde l’ancien code.
+La console dit comment cela s’est passé, tout comme le résultat du prochain outil de débogage de l’agent,
+si bien que l’agent sait si le programme en cours a sa modification. Une méthode déjà
+en cours d’exécution garde son ancien code jusqu’à son prochain appel ; une modification que Java ne peut pas charger
+(une nouvelle méthode ou un nouveau champ) demande une nouvelle session.
+
+**Combien de temps vit une session.** Une session se termine quand son programme se termine, quand vous
+ou l’agent l’arrêtez, ou quand son chat se termine. Une session laissée en pause 30 minutes sans
+personne pour l’avancer, la lire ou l’afficher dans le panneau Débogage se termine aussi, avec
+une ligne dans son chat qui le dit. Tant que la session propre de l’agent vit, son chat
+n’est pas compté comme inactif, si bien que l’agent n’est pas libéré sous elle.
+
 ## Référence clavier
 
 L’ADE utilise vos [raccourcis clavier](/docs/keymaps). Les raccourcis ci-dessous sont ceux du jeu CUA
@@ -1972,6 +2459,9 @@ Les info-bulles des puces de mode et de modèle de la zone de saisie et d’**En
 touches, et les menus des puces s’ouvrent vers le haut, par-dessus la transcription. Ces touches ne font rien dans une fenêtre IDE,
 où la commande n’existe pas : la touche passe à ce qui a le focus.
 **Session → Arrêter le tour** n’a pas de raccourci propre ; Esc dans la zone de saisie arrête le tour.
+Dans la visionneuse de Fichiers, `Ctrl+L` (`⌘L`) est toujours **Citer**, même avec les raccourcis
+qui l’associent à autre chose (sélectionner la ligne dans VS Code et Sublime Text,
+recentrer dans Emacs) ; ailleurs dans la fenêtre, il garde le sens que lui donnent vos raccourcis.
 
 Touches dans une liste ou un champ qui a le focus :
 
@@ -1985,6 +2475,7 @@ Touches dans une liste ou un champ qui a le focus :
 | Demande ancrée sur la zone de saisie | Enter dans la zone de saisie vide autorise une fois, un texte puis Enter refuse avec cette raison ; sur la zone ancrée, ← → choisissent, Enter répond, Esc refuse, ↑ ↓ passent d’une demande en attente à l’autre |
 | Boîte de dialogue Nouvelle session | Space ou Enter bascule l’interrupteur **Worktree à part** |
 | Panneau Historique | ↑ ↓ parcourent les prompts (Cette session), Enter affiche le prompt ou ouvre l’artefact, ↓ dans le filtre passe dans la liste, Esc vide le filtre |
+| Visionneuse de Fichiers | `Ctrl+L` (`⌘L`) cite la sélection dans la zone de saisie, Ctrl+clic (⌘-clic) va à la définition, les touches Aller à la définition, Rechercher les références, Afficher la documentation et Précédent de vos raccourcis agissent sur le curseur ; dans la liste des références, Enter affiche l’endroit, Esc ferme la liste |
 
 ## Ce qui demande une fenêtre IDE
 
@@ -2000,16 +2491,16 @@ L’ADE sert à exécuter et à relire des agents. Pour ce qui suit, utilisez un
   de branche d’un nouveau worktree et l’archivage à la fusion), avec un
   lien qui ouvre une fenêtre IDE sur l’ensemble des Paramètres. Quelques autres sont aussi dans
   la palette de commandes de l’ADE, sous les noms de l’IDE, si bien qu’ils fonctionnent sans fenêtre
-  IDE ouverte : **Affichage : Activer/désactiver le serveur MCP** (les outils d’Editora pour les
-  agents des sessions ; l’activer pose d’abord la question de sécurité), **Agent : Demander
+  IDE ouverte : **Agent : Donner à l’agent les outils d’Editora** (les outils d’Editora pour les
+  agents des sessions), **Agent : Demander
   à l’agent de préférer les outils d’Editora**, et **Thème : Définir le thème de l’application…**, **Thème :
   Définir le thème de l’éditeur…** et **Thème : Recharger les thèmes utilisateur**. Une nouvelle session suit
   aussitôt un changement. Une session en cours reçoit les outils, ou la préférence, quand son
-  agent redémarre ; désactiver les outils les retire aussi des sessions en cours.
+  agent redémarre ; une fois désactivés, les outils n’atteignent aucune session démarrée ensuite.
 - **Les outils de l’agent réservés aux fenêtres.** Une session sans fenêtre IDE sur son dossier
   peut lire, rechercher, modifier, utiliser Git, les serveurs de langage, l’historique local, les commentaires de
-  revue et exécuter des tests, mais ne se voit pas proposer le débogage, les outils Spring Boot,
-  les propositions de modification ni l’affichage d’un fichier. Ouvrez le dossier dans une fenêtre IDE pour donner
+  revue, exécuter des tests et [les déboguer](#the-agent-debugs-a-test), mais ne se voit pas proposer
+  les outils Spring Boot, les propositions de modification ni l’affichage d’un fichier. Ouvrez le dossier dans une fenêtre IDE pour donner
   ces outils à l’agent.
 - **Les exécutions de programmes et les résultats de tests pour un dossier qu’une fenêtre IDE a ouvert.** Les
   résultats de tests du panneau Exécuter et le panneau Problèmes ne montrent que ce qui s’exécute sans
@@ -2020,10 +2511,43 @@ L’ADE sert à exécuter et à relire des agents. Pour ce qui suit, utilisez un
   Node.js et Python, et démarre les autres dans la fenêtre IDE sur
   le dossier, en en ouvrant une s’il n’y en a aucune.
 
-Les outils propres à Editora n’ont besoin d’aucune fenêtre IDE : tant que le [serveur MCP](/docs/mcp) est
-activé, l’agent d’une session les reçoit (diagnostics, définitions et références, résultats
-de tests, historique local), et une recherche ou une question qui ne nomme aucun fichier porte sur
-le dossier de la session.
+Les outils propres à Editora n’ont besoin d’aucune fenêtre IDE ni d’aucun paramètre MCP : l’agent d’une session
+les reçoit (diagnostics, définitions et références, résultats de tests, historique
+local), et une recherche ou une question qui ne nomme aucun fichier porte sur le dossier de la
+session. Avec le [serveur MCP](/docs/mcp) désactivé dans les Paramètres, le serveur tourne quand même
+pour les sessions de l’ADE, mais elles seules peuvent l’appeler : l’agent de chaque session a sa propre
+clé, et ses appels restent dans son propre dossier. Vos autres clients MCP
+ont besoin que le paramètre soit activé, comme avant.
+
+## L’agent débogue un test
+
+L’agent d’une session peut exécuter un test en échec sous le débogueur pour voir pourquoi il
+échoue, sans fenêtre IDE ouverte : tests Java (Maven ou Gradle), tests Python
+(pytest ou unittest) et tests Node (`node --test`). Il utilise les mêmes outils que
+dans une fenêtre IDE : **debug_test** exécute le test avec les points d’arrêt qu’il choisit
+et récupère l’endroit où il s’est arrêté (la pile d’appels et les variables), puis
+**evaluate**, **debug_step**, **debug_state** et **debug_stop**, et
+**breakpoints** liste, pose et retire des points d’arrêt. L’Agent Editora les a
+intégrés ; Claude Code, Codex et les autres agents les reçoivent du
+[serveur MCP](/docs/mcp#debugging) d’Editora.
+
+- **On vous demande d’abord.** Démarrer une exécution de débogage demande, de même que chaque
+  expression que l’agent évalue, puisqu’elle peut exécuter du code dans le programme. Les pas,
+  les arrêts et les points d’arrêt ne demandent pas. En mode Plan, l’agent ne fait que lire.
+- **Les points d’arrêt sont les vôtres.** Les points d’arrêt de l’agent vont dans la même liste que
+  ceux que vous posez dans une fenêtre IDE : ils s’affichent dans sa gouttière, et les vôtres arrêtent
+  aussi l’exécution de l’agent.
+- **La session continue après le tour,** jusqu’à ce que l’agent ou vous l’arrêtiez, si bien que
+  l’agent peut la relire au tour suivant. Chaque dossier exécute au plus quatre
+  sessions de débogage et Editora huit ; un démarrage au-delà est refusé, et rien
+  n’est arrêté pour faire de la place.
+- **Avec une fenêtre IDE sur le dossier,** l’agent débogue dans cette fenêtre : l’exécution
+  s’affiche dans sa fenêtre Débogage, où vous pouvez avancer pas à pas ou en prendre le contrôle. Tant qu’une
+  session de débogage démarrée par l’ADE est encore sur le dossier, les appels de l’agent restent
+  dans l’ADE jusqu’à sa fin. Une fenêtre IDE sur le checkout principal ne prend pas
+  le contrôle du worktree d’une session.
+
+Vous suivez et pilotez la session de l’agent dans le [panneau Débogage](#debug).
 
 ## Pas encore là
 

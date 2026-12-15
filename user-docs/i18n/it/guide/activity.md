@@ -1,7 +1,7 @@
 ---
 title: Attività
 description: "La scheda Attività: cosa sta eseguendo Editora e quanto costa — la sua memoria e la sua CPU, i programmi che ha avviato, il lavoro in background e il tempo dei plugin — e come arrestarli, riavviarli o annullarli."
-source: 79ada2ba0400
+source: f0abc598c7d3
 ---
 
 **Vista: Attività** (`View: Activity`, nel menu Strumenti accanto a Doctor, e
@@ -46,6 +46,28 @@ Una scheda diventa ambra quando il suo valore merita un'occhiata e rossa quando 
 un problema: un ritardo del thread UI di 100 ms (rossa a mezzo secondo) negli
 ultimi 10 secondi, uno heap pieno all'85 % (rossa al 95 %), o un secondo di
 garbage collection nell'ultimo minuto (rossa a cinque).
+
+## La tua attenzione questa settimana
+
+Una volta che hai usato l'ADE, una fila di schede sotto i valori conta quanta
+della tua attenzione hanno preso le sue sessioni questa settimana, con il numero
+della settimana scorsa sotto ciascuna:
+
+- **Ti hanno chiesto**: quante volte una sessione si è fermata per chiederti
+  qualcosa: un permesso, una domanda o un piano da approvare.
+- **Ti hanno aspettato**: quanto tempo, in totale, le sessioni hanno aspettato
+  quelle risposte.
+- **Turni fermati** e **Riavvolgimenti**: i turni che hai fermato mentre erano
+  in esecuzione, e le volte che hai riavvolto una sessione a un prompt
+  precedente.
+- **Non verificati**: i turni che hanno modificato il codice senza eseguire poi
+  alcun controllo.
+- **Sembravano bloccati**: i turni che hanno girato in tondo.
+
+Meno è meglio: lo stesso lavoro chiedendoti meno. I conteggi restano solo su
+questo computer, un piccolo file a settimana nella cartella `attention` della
+cartella delle impostazioni di Editora, e non viene inviato nulla. I file più
+vecchi di 26 settimane vengono rimossi.
 
 ## L'elenco
 

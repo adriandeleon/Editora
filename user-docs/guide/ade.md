@@ -581,7 +581,7 @@ Choose a session there to show it. Hover over a session in the sidebar to see
 its total in the tooltip.
 
 Editora measures only while one of these is open, every two seconds, as the
-[Activity](activity.md) view does. The sidebar's tooltip takes one measurement
+[Activity](/docs/activity) view does. The sidebar's tooltip takes one measurement
 when it shows, and none while its figure is fresh.
 
 ### Two sessions side by side
@@ -1062,12 +1062,12 @@ back to the transcript, with the side pane as it was.
 - **At the top**, what to compare: the branch, the uncommitted changes, the
   agent's changes not kept yet, or one turn, as in the [Diff pane](#diff). A
   commit opened from the [PR pane](#pr) shows what that commit changed, named
-  at the top. It is only for reading: Keep, Undo, Mark as reviewed and comments
+  at the top. It is only for reading: Keep, Undo, Mark as Reviewed and comments
   are not offered. Pick a scope at the top to leave it.
 - **At the left**, the changed files, each with `+` (new), `−` (deleted) or
   `●` (changed), its `+N −M` and a tick once reviewed. Type in the filter to
   find one; click one to show it in the diff.
-- **In the middle**, the diff, with line numbers. Keep, Undo, Mark as reviewed
+- **In the middle**, the diff, with line numbers. Keep, Undo, Mark as Reviewed
   and their keys are the Diff pane's. To comment on a line, double-click it,
   or press `C` (or **Comment** on a hunk) for the hunk's first changed line;
   write the comment and press **Comment** (`Ctrl+Enter`, `⌘↩` on macOS). It is
@@ -1661,8 +1661,8 @@ docks as usual, with a line under it that says what kind of action it is:
 command is in) instead of "for this session"; **Settings → AI Agent →
 Always-allowed requests** lists it, and **Remove** takes it back.
 
-Pushing the session's own branch (its worktree's, as in `git push -u origin
-HEAD`) does not ask. A push to any other branch does, and so does
+Pushing the session's own branch (its worktree's, as in
+`git push -u origin HEAD`) does not ask. A push to any other branch does, and so does
 `git push origin HEAD:main`, a forced push, a tag, or any push from a session
 that works in the project folder rather than in its own worktree.
 
@@ -2364,6 +2364,8 @@ and the ones you started. With nothing debugged, the pane offers:
 - **Debug App**, when the project has a run configuration a debugger runs: the
   first Python or Node.js one, else the first one an IDE window debugs.
 
+While a session lives, the pane shows:
+
 - **The status line** names the session, who started it (you or the agent) and
   whether it runs or is paused. With more than one session, a button per session
   picks the one shown.
@@ -2398,8 +2400,9 @@ window starts no debug session of its own until the ADE's ends.
 
 **The agent's edits in a running Java program.** When the agent changes a Java
 file while a Java session runs, the program takes the edit as
-**Settings → Debugging → Hot code replace** says: *automatic* loads it at once,
-*manual* waits for **Apply Code Changes** in the pane, *off* keeps the old code.
+**Settings → Debugging → Apply code changes to a running Java program** says:
+*On save* loads it at once, *Only with Debug: Apply Code Changes* waits for
+**Apply Code Changes** in the pane, and *Never* keeps the old code.
 The console says how it went, and so does the agent's next debug tool result,
 so the agent knows whether the running program has its edit. A method already
 running keeps its old code until it is called again; a change Java cannot load
