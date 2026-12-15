@@ -169,7 +169,9 @@ final class AdeLeftBehind {
                     removed.merge(line.text().strip(), 1, Integer::sum);
                 }
             }
-            Path path = folder.resolve(file.path()).toAbsolutePath().normalize();
+            // Under the folder as given, never against the working directory: a drive-less folder (\w on
+            // Windows) or a relative one would gain a root the folder lacks, and where() would no longer find it there.
+            Path path = folder.resolve(file.path()).normalize();
             for (GitChanges.Line line : file.lines()) {
                 if (line.kind() != GitChanges.Kind.ADDED) {
                     continue;

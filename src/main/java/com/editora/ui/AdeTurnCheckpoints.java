@@ -211,6 +211,21 @@ final class AdeTurnCheckpoints {
         }
     }
 
+    /**
+     * Makes worktree {@code worktree}'s files what checkpoint {@code tree} holds (Fork from here, H10): the files it
+     * holds are written, the checkout's others removed, and the index is left at the worktree's commit, so what the
+     * checkpoint changed shows as uncommitted changes. Ignored files are left alone. Null when done, else git's reason.
+     * Off the FX thread.
+     */
+    static @Nullable String restoreInto(AdeWorktrees.Git git, Path worktree, String tree) {
+        ProcessRunner.Result read = git.run(worktree, true, "read-tree", "-u", "--reset", tree);
+        if (!read.ok()) {
+            return read.err().strip();
+        }
+        ProcessRunner.Result reset = git.run(worktree, false, "reset", "-q");
+        return reset.ok() ? null : reset.err().strip();
+    }
+
     /** The repository's top folder, found once; null when the folder is in no repository. */
     private synchronized @Nullable Path top() {
         if (top != null || noRepo) {

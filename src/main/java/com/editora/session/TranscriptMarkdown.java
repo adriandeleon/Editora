@@ -99,6 +99,7 @@ public final class TranscriptMarkdown {
                 }
                 md.append('\n');
             }
+            case TranscriptEvent.Compacted _ -> line(md, "_The agent compacted its context here._");
             case TranscriptEvent.Proposal p -> {
                 line(md, "⑂ Proposed side session: **" + oneLine(p.title()) + "**");
                 details(md, "Brief", p.brief().strip());

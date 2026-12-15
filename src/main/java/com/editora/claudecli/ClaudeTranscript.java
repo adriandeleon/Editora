@@ -77,7 +77,7 @@ public final class ClaudeTranscript {
 
     /**
      * The updates that are the transcript, the chat's {@link #EFFORT_UPDATE}s, and the conversation's own marks
-     * ({@link #MESSAGE_UPDATE}, {@link #REWIND_UPDATE}, {@link #FORK_UPDATE}); the rest (usage, modes, commands) is
+     * ({@link #MESSAGE_UPDATE}, {@link #REWIND_UPDATE}, {@link #FORK_UPDATE}, and where it was compacted); the rest (usage, modes, commands) is
      * the chat's state now.
      */
     static final Set<String> KEPT = Set.of(
@@ -91,7 +91,8 @@ public final class ClaudeTranscript {
             EFFORT_UPDATE,
             MESSAGE_UPDATE,
             REWIND_UPDATE,
-            FORK_UPDATE);
+            FORK_UPDATE,
+            com.editora.agent.AcpJson.COMPACTED_UPDATE);
 
     /** The kept updates that are the chat's own facts, never shown. */
     private static final Set<String> NOT_SHOWN = Set.of(EFFORT_UPDATE, REWIND_UPDATE, FORK_UPDATE);

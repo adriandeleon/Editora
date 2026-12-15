@@ -909,6 +909,15 @@ final class AgentSession implements AcpClient.Host {
                 : agentRewinds || agent().claudeCli();
     }
 
+    /**
+     * Whether a new session can start as a copy of this one's conversation (Fork from here, H10): its agent copies
+     * conversations (the Claude Code CLI). A released session's is known by its agent.
+     */
+    boolean forksConversation() {
+        AcpClient c = client;
+        return c != null && sessionId != null && c.isAlive() ? c.forks() : agent().claudeCli();
+    }
+
     /** Whether the agent this session last ran said it rewinds its conversation; kept once it is let go. */
     private volatile boolean agentRewinds;
 
@@ -956,8 +965,20 @@ final class AgentSession implements AcpClient.Host {
      * conversation (a side session that forks its parent, G6; the Claude Code CLI only). FX thread.
      */
     void forkFrom(@Nullable String parentSessionId) {
-        forkFrom = parentSessionId;
+        forkFrom(parentSessionId, null);
     }
+
+    /**
+     * {@link #forkFrom(String)}, the copy ending at message {@code at} of the parent's conversation (Fork from here,
+     * H10; null: where the parent's conversation is now). FX thread.
+     */
+    void forkFrom(@Nullable String parentSessionId, @Nullable String at) {
+        forkFrom = parentSessionId;
+        forkAt = parentSessionId == null ? null : at;
+    }
+
+    /** The message of {@link #forkFrom}'s conversation the copy ends at, or null for all of it. */
+    private @Nullable String forkAt;
 
     /** Sends the turn's prompt with {@code prompt}, unless Stop came first: then the turn ends {@code cancelled}. */
     private CompletableFuture<String> prompted(java.util.function.Supplier<CompletableFuture<String>> prompt) {
@@ -1236,6 +1257,7 @@ final class AgentSession implements AcpClient.Host {
         List<String> extra = ops.extraFolders();
         java.util.function.Function<Path, @Nullable String> standing = ops.standingInstructions();
         String fork = forkFrom;
+        String at = forkAt;
         return openSession(cwd, (fresh, folder) -> {
             if (fork != null && !fresh.forks()) {
                 return CompletableFuture.failedFuture(new IOException(tr("ade.sideStart.forkUnsupported")));
@@ -1244,11 +1266,12 @@ final class AgentSession implements AcpClient.Host {
             fresh.instructions(rules);
             // A fork has them in the conversation it copies; an agent that takes them has them in its system prompt.
             instructionsBeforePrompt = fork == null && !fresh.takesInstructions() ? rules : null;
-            return fresh.newSession(folder, tools, extra, fork).thenApply(info -> {
+            return fresh.newSession(folder, tools, extra, fork, at).thenApply(info -> {
                 if (fork != null) {
                     Platform.runLater(() -> {
                         if (forkFrom == fork) {
                             forkFrom = null; // copied: the session is its own from here
+                            forkAt = null;
                         }
                     });
                 }
@@ -1452,7 +1475,7 @@ final class AgentSession implements AcpClient.Host {
                     }
                     AcpClient fresh = inProcess != null
                             ? new AcpClient(inProcess, folder, this)
-                            : new AcpClient(run, folder, this, environment);
+                            : new AcpClient(run, folder, this, withFolderEnv(environment, folder));
                     if (made != null) {
                         privateFolders.put(fresh, made);
                     }
@@ -1466,6 +1489,20 @@ final class AgentSession implements AcpClient.Host {
                     return new Spawned(fresh, folder);
                 },
                 place.lifecycle());
+    }
+
+    /**
+     * {@code environment} with what an agent in {@code folder} gets on top ({@link com.editora.agent.AgentProcessEnv}:
+     * an ADE worktree's {@code EDITORA_PORT}); {@code environment} wins where both set a variable.
+     */
+    static Map<String, String> withFolderEnv(Map<String, String> environment, Path folder) {
+        Map<String, String> extra = com.editora.agent.AgentProcessEnv.forFolder(folder);
+        if (extra.isEmpty()) {
+            return environment;
+        }
+        Map<String, String> out = new java.util.LinkedHashMap<>(extra);
+        out.putAll(environment);
+        return out;
     }
 
     /** The Editora Agent for a new chat, configured from Settings now; its editor state is this window's. */
@@ -2031,6 +2068,14 @@ final class AgentSession implements AcpClient.Host {
                 }
             }
             case MESSAGE_MARK -> transcript.add(new TranscriptEvent.MessageMark(update.text()));
+            case COMPACTED -> {
+                // The divider (H9); a reopened chat's replay shows it where it was, with no time.
+                AcpJson.Compacted c = AcpJson.Compacted.of(update.text());
+                transcript.add(new TranscriptEvent.Compacted(
+                        c.trigger(),
+                        c.preTokens(),
+                        replaying ? TranscriptEvent.UNKNOWN_TIME : System.currentTimeMillis()));
+            }
             case PLAN -> {
                 taskPlanId = update.planId(); // null: a plain plan update, which no plan_removed takes back
                 transcript.add(new TranscriptEvent.Plan(update.planEntries()));
@@ -2114,7 +2159,8 @@ final class AgentSession implements AcpClient.Host {
                     PLAN_TEXT,
                     PLAN_REMOVED,
                     SUBAGENT,
-                    MESSAGE_MARK -> true;
+                    MESSAGE_MARK,
+                    COMPACTED -> true;
             case USER_MESSAGE -> !update.text().isBlank();
             case MODE_CHANGED, OTHER -> false;
         };

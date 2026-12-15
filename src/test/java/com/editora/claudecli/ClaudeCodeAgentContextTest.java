@@ -34,9 +34,11 @@ class ClaudeCodeAgentContextTest {
     /** The ADE's session: keeps the usage updates. */
     static final class Host implements AcpClient.Host {
         final List<AcpJson.Usage> usages = new CopyOnWriteArrayList<>();
+        final List<AcpJson.Update> updates = new CopyOnWriteArrayList<>();
 
         @Override
         public void onUpdate(AcpJson.Update update) {
+            updates.add(update);
             Await.changed();
         }
 
@@ -158,6 +160,41 @@ class ClaudeCodeAgentContextTest {
             Await.until(() -> Files.exists(asked) && lines(asked) == 2, "the ask at the start and after the turn");
             assertTrue(host.broken().isEmpty());
             host.usages.forEach(u -> assertEquals(0, u.size(), "no window said: none sent"));
+        } finally {
+            client.dispose();
+        }
+    }
+
+    @Test
+    void aCompactionIsTheTranscriptsCompactedMarkAndTheContextIsAskedAgainAtOnce() throws Exception {
+        // H9: the CLI's compact_boundary (compact.jsonl: /compact recorded against fakeapi.py) is Editora's
+        // _editora_compacted update, and the CLI is asked how full the context is as it comes, not at the turn's end.
+        AcpClient client = start("compact.jsonl");
+        try {
+            String sid = client.newSession(dir).get(60, TimeUnit.SECONDS).sessionId();
+            assertEquals(
+                    "end_turn",
+                    client.prompt(
+                                    sid,
+                                    "Reply with exactly: hi",
+                                    List.of(),
+                                    UUID.randomUUID().toString())
+                            .get(60, TimeUnit.SECONDS));
+            assertTrue(
+                    host.updates.stream().noneMatch(u -> u.kind() == AcpJson.UpdateKind.COMPACTED),
+                    "no compaction before one");
+            Path asked = dir.resolve(FakeClaudeCli.CONTEXT_ASKED);
+            Await.until(() -> Files.exists(asked) && lines(asked) == 2, "the ask at the start and after the turn");
+            client.prompt(sid, "/compact", List.of(), UUID.randomUUID().toString())
+                    .get(60, TimeUnit.SECONDS);
+            List<AcpJson.Update> compacted = host.updates.stream()
+                    .filter(u -> u.kind() == AcpJson.UpdateKind.COMPACTED)
+                    .toList();
+            assertEquals(1, compacted.size(), "one mark: " + host.updates);
+            assertEquals(
+                    new AcpJson.Compacted("manual", 70),
+                    AcpJson.Compacted.of(compacted.getFirst().text()));
+            Await.until(() -> lines(asked) == 4, "asked as the compaction came, and again as the turn ended");
         } finally {
             client.dispose();
         }

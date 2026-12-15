@@ -272,7 +272,12 @@ abstract sealed class AdeTranscriptEntry {
                 com.editora.editor.ControlNames.tip(during, tr("ade.prompt.duringTurn.tip"));
                 turnCard.getChildren().add(during);
             }
-            // Its hover row (docs/agent-message-hover.md): when it was sent, Copy, Edit and Rewind to here.
+            // The row is under the card, not in it, as Claude Code Desktop's is: the card is no taller for it. The card
+            // is a bubble at the column's end, at most BUBBLE_SHARE of its width (P2).
+            VBox entry = new VBox(new BubbleRow(turnCard));
+            entry.getStyleClass().add("ade-prompt-entry");
+            // Its hover row (docs/agent-message-hover.md): when it was sent, Copy, Edit, Pin (H9), Edit and rerun,
+            // Rewind to here and Fork from here (H10).
             List<Button> actions = new ArrayList<>();
             actions.add(ChatMessageBar.action(Icons.copy(), tr("agent.copyMessage"), () -> RowMenus.copy(text)));
             Consumer<String> edit = transcript.onEditPrompt();
@@ -280,19 +285,37 @@ abstract sealed class AdeTranscriptEntry {
                 actions.add(
                         ChatMessageBar.action(Icons.edit(), tr("ade.message.copyToComposer"), () -> edit.accept(text)));
             }
+            Consumer<String> pin = transcript.onPinPrompt();
+            if (pin != null && autofix == null) { // H9: the user's own message, kept for after a compaction (D6)
+                Button pinButton = ChatMessageBar.action(Icons.pin(), tr("ade.message.pin"), () -> pin.accept(text));
+                pinButton.getStyleClass().add("ade-prompt-pin");
+                actions.add(pinButton);
+            }
             java.util.function.IntConsumer rewind = transcript.onRewind();
+            AdeTranscript.Steering steering = transcript.steering();
             Button rewindButton = null;
             if (rewind != null && turn > 0 && !rewound && !duringTurn) {
+                if (steering != null && autofix == null) {
+                    Button rerun = ChatMessageBar.action(
+                            Icons.redo(), tr("ade.rerun.button"), () -> editAndRerun(entry, transcript, steering));
+                    rerun.getStyleClass().add(RERUN_STYLE);
+                    actions.add(rerun);
+                }
                 rewindButton = rewindButton(() -> rewind.accept(turn));
                 actions.add(rewindButton);
             }
-            // The row is under the card, not in it, as Claude Code Desktop's is: the card is no taller for it. The card
-            // is a bubble at the column's end, at most BUBBLE_SHARE of its width (P2).
-            VBox entry = new VBox(new BubbleRow(turnCard));
-            entry.getStyleClass().add("ade-prompt-entry");
+            Button forkButton = null;
+            if (steering != null && turn > 0 && !rewound && !duringTurn) {
+                forkButton = ChatMessageBar.action(Icons.fork(), tr("ade.fork.button"), () -> steering.fork(turn));
+                forkButton.getStyleClass().add(FORK_STYLE);
+                actions.add(forkButton);
+            }
             entry.getChildren().add(ChatMessageBar.create(entry, at, true, actions));
             if (rewindButton != null) {
                 showRewind(rewindButton, transcript);
+            }
+            if (forkButton != null) {
+                showFork(forkButton, transcript);
             }
             if (rewound) {
                 showRewound(entry);
@@ -400,17 +423,117 @@ abstract sealed class AdeTranscriptEntry {
             if (node != null && rewindButton(node) instanceof Button b) {
                 showRewind(b, transcript);
             }
+            if (node != null && node.lookup("." + FORK_STYLE) instanceof Button f) {
+                showFork(f, transcript);
+            }
         }
 
         private void showRewind(Button b, AdeTranscript transcript) {
             boolean known = transcript.rewindable(turn);
+            boolean busy = transcript.busy();
+            show(b, known, busy, "ade.rewind.button");
+            // Edit and rerun is a rewind too (H10): offered, and greyed, as Rewind to here is.
+            if (b.getParent() != null && b.getParent().lookup("." + RERUN_STYLE) instanceof Button r) {
+                show(r, known, busy, "ade.rerun.button");
+            }
+        }
+
+        /** Fork from here shows while the steering offers it for this turn (H10): not for a turn that still runs. */
+        private void showFork(Button f, AdeTranscript transcript) {
+            AdeTranscript.Steering steering = transcript.steering();
+            boolean offered = steering != null && !rewound && steering.canFork(turn);
+            f.setVisible(offered);
+            f.setManaged(offered);
+        }
+
+        /** Shows {@code b} when {@code known}, greyed with the reason while {@code busy}, else named {@code name}. */
+        private static void show(Button b, boolean known, boolean busy, String name) {
             b.setVisible(known);
             b.setManaged(known);
-            boolean busy = transcript.busy();
             b.pseudoClassStateChanged(UNAVAILABLE, busy);
-            String tip = busy ? tr("ade.rewind.busy") : tr("ade.rewind.button");
+            String tip = busy ? tr("ade.rewind.busy") : tr(name);
             com.editora.editor.ControlNames.tip(b, tip);
             b.setAccessibleHelp(busy ? tip : null);
+        }
+
+        /** Style class of a prompt's Edit and rerun button (H10). */
+        static final String RERUN_STYLE = "ade-prompt-rerun";
+
+        /** Style class of a prompt's Fork from here button (H10). */
+        static final String FORK_STYLE = "ade-prompt-fork";
+
+        /** Style class of the inline editor Edit and rerun opens in place of the card (H10). */
+        static final String EDITOR_STYLE = "ade-rerun-editor";
+
+        /**
+         * Edit and rerun (H10): the card gives way to an editor holding the prompt. Enter rewinds to before this prompt
+         * and sends the text in its place; Shift+Enter is a new line; Esc, or Cancel, puts the card back. Nothing is
+         * rewound until it is sent.
+         */
+        private void editAndRerun(VBox entry, AdeTranscript transcript, AdeTranscript.Steering steering) {
+            if (entry.lookup("." + EDITOR_STYLE) instanceof VBox open) {
+                open.getChildren().getFirst().requestFocus();
+                return;
+            }
+            if (!(entry.getChildren().getFirst() instanceof BubbleRow row)) {
+                return;
+            }
+            javafx.scene.control.TextArea area = new javafx.scene.control.TextArea(text);
+            area.setWrapText(true);
+            area.setPrefRowCount((int) Math.max(2, Math.min(10, text.lines().count())));
+            area.getStyleClass().add("ade-rerun-text");
+            area.setAccessibleText(tr("ade.rerun.button"));
+            Label hint = new Label(steering.rerunHint());
+            hint.getStyleClass().add("agent-user-context");
+            hint.setWrapText(true);
+            Button send = new Button(tr("ade.rerun.send"));
+            send.getStyleClass().add("accent");
+            Button cancel = new Button(tr("dialog.cancel"));
+            HBox buttons = UiZoom.spacing(new HBox(cancel, send), 6);
+            buttons.setAlignment(Pos.CENTER_RIGHT);
+            VBox editor = UiZoom.spacing(new VBox(area, hint, buttons), 4);
+            editor.getStyleClass().add(EDITOR_STYLE);
+            Runnable close = () -> {
+                entry.getChildren().remove(editor);
+                row.setVisible(true);
+                row.setManaged(true);
+            };
+            Runnable go = () -> {
+                String edited = area.getText().strip();
+                if (edited.isEmpty()) {
+                    return;
+                }
+                if (transcript.busy()) { // the text stays: sent once the turn ends
+                    hint.setText(tr("ade.rewind.busy"));
+                    return;
+                }
+                close.run();
+                steering.rerun(turn, edited);
+            };
+            send.setOnAction(e -> go.run());
+            cancel.setOnAction(e -> close.run());
+            area.addEventFilter(javafx.scene.input.KeyEvent.KEY_PRESSED, e -> {
+                if (e.getCode() == javafx.scene.input.KeyCode.ENTER && !e.isShiftDown() && !e.isAltDown()) {
+                    e.consume();
+                    go.run();
+                } else if (e.getCode() == javafx.scene.input.KeyCode.ESCAPE) {
+                    e.consume();
+                    close.run();
+                }
+            });
+            row.setVisible(false);
+            row.setManaged(false);
+            entry.getChildren().add(1, editor);
+            area.requestFocus();
+            area.end();
+        }
+
+        /** The inline editor Edit and rerun opened in {@code entry}, or null when none is open (tests). */
+        static javafx.scene.control.@Nullable TextArea rerunEditor(Node entry) {
+            return entry.lookup("." + EDITOR_STYLE) instanceof VBox editor
+                            && editor.getChildren().getFirst() instanceof javafx.scene.control.TextArea area
+                    ? area
+                    : null;
         }
 
         /** The ↶ button of {@code card}, or null when it has none (tests). */
@@ -423,26 +546,68 @@ abstract sealed class AdeTranscriptEntry {
             return text;
         }
 
-        /** The card's context menu: Rewind to here, disabled with the reason when it cannot, and Copy. */
+        /**
+         * The card's context menu: Rewind to here, disabled with the reason when it cannot, Pin to Decisions (H9), and
+         * Copy.
+         */
         @Override
         ContextMenu menu(AdeTranscript transcript) {
             java.util.function.IntConsumer rewind = transcript.onRewind();
             // Not tagged with the Rewind command (MENU-15): that command opens a picker of prompts, this row rewinds
             // this one, so the command's chord would promise something else.
             MenuItem item = new MenuItem(tr("ade.rewind.menu"), Icons.history()); // as the Session menu's Rewind
+            String why = rewound
+                    ? "ade.rewind.why.rewound"
+                    : duringTurn
+                            ? "ade.rewind.why.duringTurn"
+                            : rewind == null || !transcript.rewindable(turn)
+                                    ? "ade.rewind.why.unknown"
+                                    : transcript.busy() ? "ade.rewind.why.busy" : null;
+            RowReasons.because(item, why);
+            if (rewind != null && !duringTurn) {
+                item.setOnAction(e -> rewind.accept(turn));
+            }
+            // Pin to Decisions (H9): there, greyed with its reason, for Auto-fix's prompt, which is not the user's.
+            Consumer<String> pin = transcript.onPinPrompt();
+            MenuItem pinRow = null;
+            if (pin != null) {
+                pinRow = new MenuItem(tr("ade.message.pin"), Icons.pin());
+                RowReasons.because(pinRow, autofix != null ? "ade.decisions.why.autofix" : null);
+                if (autofix == null) {
+                    pinRow.setOnAction(e -> pin.accept(text));
+                }
+            }
+            AdeTranscript.Steering steering = transcript.steering();
+            if (steering == null || autofix != null) {
+                return new ContextMenu(withPin(pinRow, item));
+            }
+            // Edit and rerun and Fork from here (H10): the hover row's, for the keyboard and the pointer alike.
+            MenuItem rerun = RowReasons.because(new MenuItem(tr("ade.rerun.menu"), Icons.redo()), why);
+            if (why == null && node instanceof VBox entry) {
+                rerun.setOnAction(e -> editAndRerun(entry, transcript, steering));
+            }
+            MenuItem fork = new MenuItem(tr("ade.fork.menu"), Icons.fork());
             RowReasons.because(
-                    item,
+                    fork,
                     rewound
                             ? "ade.rewind.why.rewound"
                             : duringTurn
                                     ? "ade.rewind.why.duringTurn"
-                                    : rewind == null || !transcript.rewindable(turn)
-                                            ? "ade.rewind.why.unknown"
-                                            : transcript.busy() ? "ade.rewind.why.busy" : null);
-            if (rewind != null && !duringTurn) {
-                item.setOnAction(e -> rewind.accept(turn));
+                                    : !steering.canFork(turn) ? "ade.fork.why.notYet" : null);
+            if (!fork.isDisable()) {
+                fork.setOnAction(e -> steering.fork(turn));
             }
-            return new ContextMenu(item, copyRow());
+            return new ContextMenu(withPin(pinRow, item, rerun, fork));
+        }
+
+        /** {@code rows}, then {@code pinRow} when there is one, then Copy: a prompt card's menu. */
+        private MenuItem[] withPin(@Nullable MenuItem pinRow, MenuItem... rows) {
+            List<MenuItem> all = new ArrayList<>(List.of(rows));
+            if (pinRow != null) {
+                all.add(pinRow);
+            }
+            all.add(copyRow());
+            return all.toArray(MenuItem[]::new);
         }
 
         private static void showRewound(VBox entry) {
@@ -452,7 +617,10 @@ abstract sealed class AdeTranscriptEntry {
             }
             card.getStyleClass().add("ade-rewound");
             if (rewindButton(entry) instanceof Button b && b.getParent() instanceof HBox bar) {
-                bar.getChildren().remove(b); // nothing to rewind
+                bar.getChildren().remove(b); // nothing to rewind, rerun or fork from
+                bar.getChildren()
+                        .removeIf(n -> n.getStyleClass().contains(RERUN_STYLE)
+                                || n.getStyleClass().contains(FORK_STYLE));
             }
             Label chip = new Label(tr("ade.rewind.chip"));
             chip.getStyleClass().add("ade-rewound-chip");
@@ -1725,6 +1893,67 @@ abstract sealed class AdeTranscriptEntry {
             row.getStyleClass().add("ade-chapter");
             row.setAccessibleRole(javafx.scene.AccessibleRole.TEXT);
             row.setAccessibleText(tr("ade.chapter.accessible", label()));
+            return row;
+        }
+    }
+
+    /**
+     * Where the agent compacted its context (H9 of docs/ade-harness-wants.md; docs/ade-transcript.md, "Compacted"): a
+     * rule with "Context compacted", how many tokens it held before when known, and when. What comes before it is a
+     * summary to the agent now; the session's Decisions go to it once with the next prompt.
+     */
+    static final class Compacted extends AdeTranscriptEntry {
+        final TranscriptEvent.Compacted event;
+
+        Compacted(TranscriptEvent.Compacted event) {
+            this.event = event;
+        }
+
+        @Override
+        int chars() {
+            return 0;
+        }
+
+        @Override
+        String copyText() {
+            return label(event);
+        }
+
+        /** "Context compacted · 154K tokens before · 14:02": the parts not known are left out. */
+        static String label(TranscriptEvent.Compacted c) {
+            StringBuilder out = new StringBuilder(tr(c.manual() ? "ade.compacted.manual" : "ade.compacted.auto"));
+            if (c.preTokens() > 0) {
+                out.append(" · ").append(tr("ade.compacted.tokens", AgentCoordinator.compactCount(c.preTokens())));
+            }
+            if (c.at() > 0) {
+                String when = ChatMessageBar.timeText(
+                        c.at(),
+                        System.currentTimeMillis(),
+                        java.time.ZoneId.systemDefault(),
+                        java.util.Locale.getDefault(java.util.Locale.Category.FORMAT));
+                if (!when.isEmpty()) {
+                    out.append(" · ").append(when);
+                }
+            }
+            return out.toString();
+        }
+
+        @Override
+        Node build(AdeTranscript transcript) {
+            javafx.scene.control.Separator before = new javafx.scene.control.Separator();
+            javafx.scene.control.Separator after = new javafx.scene.control.Separator();
+            HBox.setHgrow(after, javafx.scene.layout.Priority.ALWAYS);
+            UiZoom.prefWidth(before, 16);
+            before.setMinWidth(javafx.scene.layout.Region.USE_PREF_SIZE);
+            Label name = new Label(label(event));
+            name.getStyleClass().add("ade-compacted-title");
+            name.setMinWidth(javafx.scene.layout.Region.USE_PREF_SIZE);
+            com.editora.editor.ControlNames.tip(name, tr("ade.compacted.tip"));
+            HBox row = UiZoom.spacing(new HBox(before, name, after), 8);
+            row.setAlignment(Pos.CENTER_LEFT);
+            row.getStyleClass().add("ade-compacted");
+            row.setAccessibleRole(javafx.scene.AccessibleRole.TEXT);
+            row.setAccessibleText(label(event));
             return row;
         }
     }

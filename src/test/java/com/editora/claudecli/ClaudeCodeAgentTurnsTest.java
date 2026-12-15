@@ -382,6 +382,36 @@ class ClaudeCodeAgentTurnsTest {
         }
     }
 
+    /** Fork from here (H10): the copy ends at the message the fork names, not where the parent is now. */
+    @Test
+    void aForkAtAMessageCopiesTheParentOnlyUpToIt() throws Exception {
+        kept = new ClaudeTranscript(dir.resolve("transcripts"), m);
+        Path parentFolder = Files.createDirectories(dir.resolve("parent"));
+        Path childFolder = Files.createDirectories(dir.resolve("child"));
+        AcpClient client = start("text.jsonl");
+        try {
+            String parent =
+                    client.newSession(parentFolder).get(60, TimeUnit.SECONDS).sessionId();
+            assertEquals("end_turn", client.prompt(parent, "Say hello").get(60, TimeUnit.SECONDS));
+            String at = "33333333-3333-3333-3333-333333333333";
+            String child = client.newSession(childFolder, List.of(), List.of(), parent, at)
+                    .get(60, TimeUnit.SECONDS)
+                    .sessionId();
+            String argv = starts(childFolder).getLast();
+            assertTrue(argv.contains("--resume\n" + parent + "\n"), argv);
+            assertTrue(argv.contains("--fork-session\n--session-id\n" + child + "\n"), argv);
+            assertTrue(argv.contains("--resume-session-at\n" + at + "\n"), "copied up to the message: " + argv);
+
+            ExecutionException e = assertThrows(
+                    ExecutionException.class,
+                    () -> client.newSession(childFolder, List.of(), List.of(), parent, "not-a-message")
+                            .get(60, TimeUnit.SECONDS));
+            assertTrue(String.valueOf(e.getCause().getMessage()).contains("Not a message id"), e.toString());
+        } finally {
+            client.dispose();
+        }
+    }
+
     @Test
     void aForkOfANotAnIdIsRefused() throws Exception {
         AcpClient client = start("text.jsonl");

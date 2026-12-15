@@ -793,6 +793,61 @@ repository; after that, [Hand off](#handing-off) moves a session.
 **Session: Where the Session Runs…** (in the Session menu under Branch) opens
 the chip's menu from the keyboard.
 
+### Setting up a new worktree
+
+A fresh worktree has only what Git tracks: no `.env`, no `node_modules`, no
+build output. A project can say what its worktrees need in a file it commits,
+`.editora/worktree.json` in the project folder:
+
+```json
+{
+  "setup": ["npm ci", "cp config.example.json config.json"],
+  "teardown": "docker compose down",
+  "windows": { "setup": "npm ci" },
+  "copy": [".env*", "config/local.yml"],
+  "ports": "3000-3099"
+}
+```
+
+- **`setup`** runs in each new worktree before the agent's first turn: one
+  command or a list, through your shell (`bash`, or `cmd` on Windows). The first
+  command that fails ends it.
+- **`teardown`** runs in the worktree just before Editora removes it (when you
+  archive or delete the session, or clean up worktrees). It is stopped after two
+  minutes, and a failure never keeps the worktree.
+- **`windows`** holds a `setup` or `teardown` used instead on Windows.
+- **`copy`** lists globs of files to copy from your project folder into the new
+  worktree when it does not have them: the files Git ignores, such as `.env`.
+  `*` stays in a folder, `**` crosses folders; a glob that names a folder copies
+  all of it. A file the worktree has is never overwritten, and links are not
+  copied.
+- **`ports`** is a range (or one port). Each session gets a port of its own from
+  it, one no other session holds and nothing listens on, as the environment
+  variable `EDITORA_PORT`: the agent and every command it runs see it, and so do
+  the setup, the teardown and what you start from the session's Run pane. Tell
+  your dev server to listen on it (`npm run dev -- --port $EDITORA_PORT`) and
+  two sessions can run the app at once.
+
+While setup runs, the session's transcript shows it as a step, its output is
+in the [Run pane](#run) under **Running** (with **Log** and **Stop**), and the
+first prompt waits. When it is done the prompt goes. If it fails, the
+transcript says so with the exit code and where its output is, and the session
+starts anyway. Setup is stopped after 30 minutes.
+
+These are commands from the repository, run with your rights, so Editora uses
+nothing in the file until:
+
+- **the project is trusted**; if it is not, Editora asks first, as the session's
+  agent would; and
+- **you approved this very file.** The first time a project's worktree uses it,
+  and again whenever the file changes, Editora shows the commands, the globs and
+  the ports and asks once. **Run Setup** approves it; **Cancel** runs nothing,
+  and the next new worktree asks again.
+
+The file is always read from your project folder, never from the worktree, so
+an agent cannot change what runs. Taking back a folder's trust forgets its
+approval too.
+
 ### Removing a worktree
 
 When you archive or delete a session that has a worktree, Editora checks what the
@@ -1160,6 +1215,38 @@ while it is paused.
 If the agent stopped, the queue waits for you: **Send now** puts the prompt
 back in the field and starts the agent again, and Enter sends it.
 
+The queue is kept with the session. Close the ADE (or Editora) with prompts
+queued and they are back when you open the session again, paused under
+**Queue paused**: nothing goes by itself after a restart. The prompts you sent
+are kept too, so **Up** in an empty field still recalls them.
+
+### Compaction and Decisions
+
+When the agent's context fills up, the agent *compacts* it: it sums up the
+conversation so far and goes on from the summary. The transcript shows where
+that happened with a divider: **Context compacted** (or **Context compacted
+with /compact** when you asked for it), with how many tokens the context held
+before and when. Claude Code and the Editora Agent both report it.
+
+A summary can lose what you decided. So the session keeps a short
+**Decisions** list of its own:
+
+- the answers you gave to the agent's questions,
+- the plans you approved or sent back,
+- the tools you allowed for good (**Always allow**) or refused,
+- and any of your own messages you pin: hover over a prompt of yours and press
+  the pin button in the row under it (or right-click it and choose
+  **Pin to Decisions**).
+
+After a compaction, the next prompt you send carries the list to the agent
+once, before your words, and a line under your prompt says so. The prompt
+after that goes alone. The list keeps its newest decisions within 2,000
+characters; a long message is cut when pinned. It is kept with the session,
+so it survives closing the ADE too.
+
+The [Plan](#plan) pane shows the list under the plan, with what each decision
+was; **×** takes one out.
+
 ### Context and usage
 
 Beside the round button, a small ring fills as the session uses the agent's
@@ -1379,6 +1466,41 @@ which files were put back, and that note shows under the prompt. While a turn ru
 the turn first, or let it end. A prompt that ran before the session was opened in
 this window (one its log or its agent shows again) has no **↶**: Editora has
 no record of what it changed.
+
+### Editing a prompt and running it again
+
+**Edit and rerun…** on a prompt's row (or its right-click menu) does a rewind
+and a new prompt in one step. The prompt's card turns into an editor holding
+its text. Change it and press **Enter** (**Shift+Enter** starts a new line,
+**Esc** puts the card back). Nothing is rewound until you press Enter.
+
+- The files go back as **Rewind to Here…** puts them back. When some file
+  would change, the same list of files is shown first; when none would, no
+  question is asked.
+- In a Claude Code session the agent's conversation goes back too: there is no
+  choice to make, since rerunning a prompt means its turn never happened. With
+  other agents, the edited prompt carries the note that says what was put
+  back, and the line under the editor says so.
+- If the files cannot go back, or you answer no, your edited text waits in
+  the composer, unsent.
+
+### Forking a session from a turn
+
+**Fork from here** on a prompt's row (or **Fork from Here** in its right-click
+menu) starts a new session as this one was when that turn ended. It is offered
+once the turn has ended.
+
+- In a Git repository the new session gets a worktree of its own, cut from the
+  branch this session works on. Its files are made what they were at the end of
+  that turn (from the turn's snapshot), shown as uncommitted changes. Changes
+  made since, here or by later turns, are not in the fork. Without a snapshot of
+  that turn, the worktree has its branch's last commit, and the transcript says
+  so. Outside a Git repository the fork works in the same folder.
+- In a Claude Code session the new session's agent starts with this session's
+  conversation up to the end of that turn, as its own. Other agents cannot
+  copy a conversation: the earlier prompts and replies (their last 6,000
+  characters) go with your first prompt as a note, and the transcript says so.
+- The fork waits for your first prompt, with the same agent, model and mode.
 
 ### The recap's buttons
 
@@ -1667,6 +1789,13 @@ sent in this session's earlier turns, newest first: when it arrived, how far
 it got (☑ **Finished**, or ◌ **Stopped** with tasks left), *N of M done*, and
 its first tasks. **Plan: Copy Task List** copies the selected one. (This was
 the Tasks pane; **Side Pane: Task Lists** now shows the Plan pane.)
+
+Under the plan, **Decisions** lists what you decided in this session, as
+[Compaction and Decisions](#compaction-and-decisions) explains: the kind
+(*Answered*, *Plan approved*, *Plan rejected*, *Always allowed*, *Refused*,
+*Pinned*) and the
+words. **×** on a row takes it out of the list. It hides while the list is
+empty.
 
 ### Diff
 

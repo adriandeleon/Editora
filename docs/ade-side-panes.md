@@ -263,6 +263,10 @@ panel's plan box.
   N" while the next turns carry it out, until another plan waits or the chat is cleared (B5, decision 2).
 - **Selection.** A plan update replaces the rows, and the task selected stays selected, found by its text, so a comment
   being written goes to the task it was about (T9).
+- **Decisions** (H9). Under the comment field, `AdeDecisionsView` lists the session's Decisions
+  ([ade-sessions.md](ade-sessions.md), "Decisions"): "Decisions (n)", then a row each with its kind (Answered, Plan
+  approved, Plan rejected, Always allowed, Refused, Pinned), its words and × to remove it. It follows the chat by id
+  (a preview's too: they are read from its file) and listens to `AdeDecisions` for changes; it hides while empty.
 - **Drafts.** A comment being written is kept per chat (weakly, by its `TranscriptModel`) when the pane follows another
   chat, and comes back with it (round 2, K3).
 - **Comments go to the agent.** Under the tasks, a field takes a comment on the plan; **Send to agent** (or

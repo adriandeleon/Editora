@@ -143,6 +143,8 @@ public final class AdeTranscript extends VBox implements TranscriptView {
     /** What Edit on a prompt's hover row does with its text; null: the prompts offer no Edit. */
     private @Nullable Consumer<String> onEditPrompt;
 
+    private @Nullable Consumer<String> onPinPrompt;
+
     /**
      * The ticker under the transcript while a turn works (P2): what the agent does now, how long the turn has run and its
      * steps ("Editing README.md · 0:07 · 3 steps"), or "Waiting on you" while a card waits (C9). It is outside the flow,
@@ -465,11 +467,54 @@ public final class AdeTranscript extends VBox implements TranscriptView {
     }
 
     /**
+     * Sets what Pin to Decisions on a prompt's hover row and menu does (H9, D6 of docs/ade-harness-wants.md): it is
+     * given the prompt's text. Until one is set, the prompts offer no Pin.
+     */
+    void setOnPinPrompt(@Nullable Consumer<String> onPinPrompt) {
+        this.onPinPrompt = onPinPrompt;
+    }
+
+    /** What Pin to Decisions on a prompt does, or null for none. */
+    @Nullable
+    Consumer<String> onPinPrompt() {
+        return onPinPrompt;
+    }
+
+    /**
      * Sets what Edit on a prompt's hover row does: it is given the prompt's text, to put in the composer
      * (docs/agent-message-hover.md). Until one is set, the prompts offer no Edit.
      */
     void setOnEditPrompt(@Nullable Consumer<String> onEditPrompt) {
         this.onEditPrompt = onEditPrompt;
+    }
+
+    /** What Edit and rerun and Fork from here do on a prompt (H10, docs/ade-transcript.md). FX thread. */
+    interface Steering {
+        /** Rewinds to before prompt turn {@code turn}, then sends {@code text} in its place. */
+        void rerun(int turn, String text);
+
+        /** The line under the inline editor: what happens to the agent's conversation when it is sent. */
+        String rerunHint();
+
+        /** Whether Fork from here is offered on prompt turn {@code turn}. */
+        boolean canFork(int turn);
+
+        /** Starts a new session from the end of prompt turn {@code turn}. */
+        void fork(int turn);
+    }
+
+    /** What Edit and rerun and Fork from here do; null: the prompts offer neither. */
+    private @Nullable Steering steering;
+
+    /** Sets what Edit and rerun and Fork from here do on a prompt (H10). Until one is set, the prompts offer neither. */
+    void setSteering(@Nullable Steering steering) {
+        this.steering = steering;
+    }
+
+    /** What Edit and rerun and Fork from here do, or null for neither. */
+    @Nullable
+    Steering steering() {
+        return steering;
     }
 
     /** What Edit on a prompt does, or null for none. */
@@ -824,6 +869,10 @@ public final class AdeTranscript extends VBox implements TranscriptView {
                 if (!replaying) {
                     onChapters.run();
                 }
+            }
+            case TranscriptEvent.Compacted c -> {
+                closeOpen();
+                add(new AdeTranscriptEntry.Compacted(c)); // H9: a divider where the agent compacted its context
             }
             case TranscriptEvent.Proposal p -> {
                 closeOpen();

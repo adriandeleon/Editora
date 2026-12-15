@@ -119,6 +119,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   config folder; a project can add `.editora/agent.md`. Every session's agent gets both: Claude Code and the Editora
   Agent in their system prompt, other agents ahead of the first prompt. Claude Code is also pointed at a project's
   `AGENTS.md` when it has no `CLAUDE.md`. The new strings in the ten other languages are machine-made.
+- **Edit and rerun, and Fork from here, in the ADE.** A prompt's row has two more buttons. **Edit and rerun…** turns the
+  prompt into an editor; Enter puts the files back as before that prompt (and, in a Claude Code session, the agent's
+  conversation too), then sends your edited text in its place: one step where Rewind and send took two. **Fork from
+  here** starts a new session as this one was when that turn ended: in a worktree of its own holding that turn's files,
+  and, for Claude Code, with the conversation up to there as its own (other agents get it as a note with the first
+  prompt). The new strings in the ten other languages are machine-made and wait for a native speaker's review.
 - **Russian, Simplified Chinese and Hindi.** The interface, the HTTP Client and the command palette now come in
   eleven languages: pick one in Settings → Appearance → Language (it takes effect on the next launch). Russian counts
   use the right form for 1, 2–4 and 5+ (21 файл, 22 файла, 25 файлов), as Polish already did. The Hindi interface uses
@@ -141,6 +147,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   generated file, a formatting-only change, or a file the session's plan does not name. Each row has **Undo File**,
   which puts the file back as the base has it, and **Keep**, which hides it for the session. It warns and never stops
   a commit. The new strings in the ten other languages are machine-made and wait for a native speaker's review.
+- **Worktree setup per project in the ADE.** A project can commit `.editora/worktree.json` with `setup` and
+  `teardown` commands, `copy` globs for the ignored files a fresh worktree lacks (`.env*`), and a `ports` range. When a
+  session gets a new worktree, the files are copied in, the session gets a port of its own as `EDITORA_PORT` (the agent
+  and its commands see it), and setup runs before the agent's first turn: a step in the transcript, its output in the
+  Run pane. A failure is shown and the session starts anyway. Teardown runs before the worktree is removed. Nothing in
+  the file runs until the project is trusted and you approved the file; a changed file is shown and asked about again.
+  The new strings in the ten other languages are machine-made and wait for a native speaker's review.
 - **Activity.** **View: Activity** (Tools menu, or a click on the status bar's busy indicator) opens a tab that shows
   what Editora is running and what it costs: its own heap, memory, CPU, garbage collection and UI-thread delay; every
   program it started (language servers, debug adapters, terminals, runs, builds, agents, file watchers) with CPU,
@@ -168,6 +181,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   answer says the work is done but the chip disagrees, the chip turns to the accent colour and the recap offers **Ask
   the Agent to verify**, which puts a message in the composer for you to send, or not. Nothing is sent and nothing
   blocks. The new strings in the ten other languages are machine-made and wait for a native speaker's review.
+- **The ADE shows where the agent compacted its context, and your decisions survive it.** A **Context compacted**
+  divider marks the place in the transcript (Claude Code's `compact_boundary`, and the Editora Agent's own
+  compaction), with the tokens before and the time. Each session keeps a **Decisions** list: your answers to the
+  agent's questions, the plans you approved or sent back, the tools you always allowed or refused, and your own
+  messages you pin from their hover row (**Pin to Decisions**). After a compaction the next prompt carries the list
+  to the agent once, within 2,000 characters, and says so under your prompt; the Plan pane lists it, and **×** takes
+  one out. A session's queued prompts and the prompts **Up** recalls are kept with it too, so closing the ADE no
+  longer loses them: a kept queue comes back paused. The new strings in the ten other languages are machine-made and
+  wait for a native speaker's review.
 - **ADE window (alpha).** The ADE is a second kind of window, made for running agent sessions as Claude Code Desktop
   does: a sessions sidebar, the open chat's transcript and composer, and one side pane. It runs in the same process
   as the IDE windows, over the same settings, keymap, chats and language servers; the IDE's AI Agent panel stays as it

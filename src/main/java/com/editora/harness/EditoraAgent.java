@@ -22,6 +22,7 @@ import java.util.function.Supplier;
 import java.util.logging.Level;
 import java.util.logging.Logger;
 
+import com.editora.agent.AcpJson;
 import com.editora.agent.InProcessAcpTransport;
 import com.editora.ai.AgentProviders;
 import com.editora.mcp.McpBridge;
@@ -607,7 +608,7 @@ public final class EditoraAgent {
         }
         if (text.strip().equals(COMPACT_COMMAND)) {
             try {
-                chunk(s, compact(s, turn, true));
+                chunk(s, compact(s, turn, true, "manual"));
                 save(s, List.of());
                 endTurn(id, "end_turn");
             } catch (ModelClient.Stopped stopped) {
@@ -619,7 +620,7 @@ public final class EditoraAgent {
         }
         try {
             if (Compaction.due(s.lastPromptTokens, contextWindow(s))) {
-                String note = compact(s, turn, false);
+                String note = compact(s, turn, false, "auto");
                 if (!note.isEmpty()) {
                     update(
                             s,
@@ -699,7 +700,7 @@ public final class EditoraAgent {
                     // results, the last few whole the first time and only the last the second, then send the
                     // step again. One long turn can fill the window by itself, with no history to compact.
                     fitAttempts++;
-                    String note = fitAttempts == 1 ? compact(s, turn, true) : "";
+                    String note = fitAttempts == 1 ? compact(s, turn, true, "auto") : "";
                     Compaction.Stubbed inTurn = Compaction.stubTurnResults(
                             turnMessages, fitAttempts == 1 ? Compaction.KEEP_TURN_RESULTS : 1);
                     if (inTurn.droppedChars() > 0) {
@@ -1339,9 +1340,11 @@ public final class EditoraAgent {
 
     /**
      * Shrinks the chat's history ({@link Compaction}): stubs old tool results and, when that is not enough or
-     * {@code force}, has the model summarize the oldest turns. Returns what it did, for the panel ("" for nothing).
+     * {@code force}, has the model summarize the oldest turns. Returns what it did, for the panel ("" for nothing). A
+     * summary also sends the transcript's Compacted divider ({@link AcpJson#COMPACTED_UPDATE}, H9), as {@code trigger}
+     * ({@code manual} for {@code /compact}, else {@code auto}).
      */
-    private String compact(Session s, ModelClient.Turn turn, boolean force)
+    private String compact(Session s, ModelClient.Turn turn, boolean force, String trigger)
             throws ModelClient.Stopped, ModelClient.ModelException {
         List<ChatRequests.Message> history;
         synchronized (s.history) {
@@ -1356,6 +1359,7 @@ public final class EditoraAgent {
                 : "";
         int keep = Compaction.keepFrom(next, Compaction.KEEP_TURNS);
         boolean summarize = keep > 0 && (force || window <= 0 || estimate >= Compaction.TARGET * window);
+        boolean summarized = false;
         if (summarize) {
             List<ChatRequests.Message> request = new ArrayList<>();
             request.add(new ChatRequests.Message("system", s.systemPrompt));
@@ -1380,6 +1384,7 @@ public final class EditoraAgent {
                         .count();
                 next = Compaction.withSummary(result.text(), next.subList(keep, next.size()));
                 did = tr("agent.editora.compactedTurns", turns);
+                summarized = true;
             }
         }
         if (did.isEmpty()) {
@@ -1390,6 +1395,14 @@ public final class EditoraAgent {
                 s.history.clear();
                 s.history.addAll(next);
             }
+        }
+        if (summarized) {
+            // Old turns are a summary to the model now: the transcript's divider, and the Decisions note (H9).
+            AcpJson.Compacted mark = new AcpJson.Compacted(trigger, s.lastPromptTokens);
+            update(
+                    s,
+                    AcpJson.COMPACTED_UPDATE,
+                    u -> u.put("trigger", mark.trigger()).put("preTokens", mark.preTokens()));
         }
         s.lastPromptTokens = 0; // measured again by the next request
         return did;

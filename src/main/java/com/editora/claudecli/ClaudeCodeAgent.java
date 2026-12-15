@@ -76,7 +76,8 @@ import static com.editora.i18n.Messages.tr;
  *   <li>{@value #REWIND} rewinds the conversation: the CLI starts again at a message of its session
  *       ({@code --resume-session-at}), or in a new session when the rewind goes back to before the first prompt.
  *       {@code session/new} with {@code _meta.editora.forkFrom} starts the chat as a copy of another chat's
- *       conversation ({@code --resume <its session> --fork-session}), in its own folder.
+ *       conversation ({@code --resume <its session> --fork-session}), in its own folder; with
+ *       {@code _meta.editora.forkAt} too, a copy that ends at that message (Fork from here).
  *   <li>When the client opts in to ACP's subagent sessions ({@code clientCapabilities.subagents}), each of the CLI's
  *       subagents (its {@code Agent} calls, background ones included) is a child session ({@link ClaudeUpdates}): its
  *       text (asked for with {@code forwardSubagentText}) and tool calls are the child's updates, a permission it asks
@@ -195,6 +196,8 @@ public final class ClaudeCodeAgent {
         ProcessBuilder pb = new ProcessBuilder(argv).directory(folder.toFile());
         com.editora.process.ProcessRunner.applyUserEnv(pb);
         ClaudeCli.scrub(pb.environment());
+        // An ADE worktree's EDITORA_PORT: the CLI's Bash tool passes it on to every command it runs.
+        pb.environment().putAll(com.editora.agent.AgentProcessEnv.forFolder(folder));
         return pb.start();
     }
 
@@ -540,6 +543,10 @@ public final class ClaudeCodeAgent {
         if (forkParent != null && !ClaudeTranscript.validId(forkParent)) {
             throw new IllegalArgumentException("Not a session id: " + forkParent);
         }
+        String forkAt = forkParent == null ? null : textOrNull(editora, "forkAt");
+        if (forkAt != null && !uuid(forkAt)) {
+            throw new IllegalArgumentException("Not a message id: " + forkAt);
+        }
         JsonNode rewind = resumeId != null ? editora.path("rewind") : m.missingNode();
         String instructions = textOrNull(editora, "instructions");
         List<String> addDirs = addDirs(params);
@@ -563,7 +570,7 @@ public final class ClaudeCodeAgent {
                         kept.add(rewound(c, textOrNull(rewind, "resumeAt"), textOrNull(rewind, "prompt")));
                     }
                 } else if (forkParent != null) {
-                    forkOf(c, forkParent);
+                    forkOf(c, forkParent, forkAt);
                 }
                 start(c);
                 chats.put(sid, c);
@@ -599,9 +606,10 @@ public final class ClaudeCodeAgent {
      * New chat {@code c} starts as a copy of chat {@code parent}'s conversation as the CLI has it now: its CLI session,
      * at the message a rewind of it waits to resume at. A parent with no conversation yet (rewound to before its first
      * prompt, nothing sent since) gives none: {@code c} starts fresh. The copy is made as {@code c}'s first prompt is
-     * sent; until then a restart copies again (the {@link ClaudeTranscript#FORK_UPDATE} kept).
+     * sent; until then a restart copies again (the {@link ClaudeTranscript#FORK_UPDATE} kept). With {@code at} (a
+     * message of the parent's conversation: Fork from here), the copy ends at that message instead.
      */
-    private void forkOf(Chat c, String parent) {
+    private void forkOf(Chat c, String parent, @Nullable String at) {
         ClaudeTranscript t = config.transcripts();
         ClaudeTranscript.Resume p = t == null
                 ? new ClaudeTranscript.Resume(parent, true, null, null, null)
@@ -610,15 +618,16 @@ public final class ClaudeCodeAgent {
         if (from == null) {
             return;
         }
+        String resumeAt = at != null ? at : p.resumeAt();
         c.forkFrom = from;
-        c.resumeAt = p.resumeAt();
-        c.origin = new ClaudeTranscript.Fork(from, p.resumeAt());
+        c.resumeAt = resumeAt;
+        c.origin = new ClaudeTranscript.Fork(from, resumeAt);
         c.kept = false;
         ObjectNode u = m.createObjectNode()
                 .put("sessionUpdate", ClaudeTranscript.FORK_UPDATE)
                 .put("from", from);
-        if (p.resumeAt() != null) {
-            u.put("resumeAt", p.resumeAt());
+        if (resumeAt != null) {
+            u.put("resumeAt", resumeAt);
         }
         keep(c, u);
     }
@@ -1521,6 +1530,12 @@ public final class ClaudeCodeAgent {
                 follow(c, i.permissionMode());
             }
             case ClaudeStream.ModeChanged mc -> follow(c, mc.permissionMode());
+            case ClaudeStream.Compacted k -> {
+                // The transcript's Compacted divider (H9); kept, so a reopened chat shows it where it was. The meter
+                // shows the emptied context now rather than at the turn's end.
+                send(c, new com.editora.agent.AcpJson.Compacted(k.trigger(), k.preTokens()).toUpdate(m));
+                askContext(c);
+            }
             case ClaudeStream.UserEcho echo -> {
                 if (echo.parentToolUseId() == null) {
                     // Taken in: the CLI keeps the session with it, past a rewind's resume point and a fork's copy.

@@ -374,6 +374,9 @@ final class AdeSessions implements AdeWindow.Content, AdeChatOwner.Events {
     /** Git and the Forge layer, as the PR pane has them: the start screen lists a project's open issues with it. */
     private final AdePrHost forge;
 
+    /** Each chat's Decisions, kept queue and prompt recall, the app's (H9). */
+    private final AdeDecisions decisions;
+
     AdeSessions(WindowManager windows, SharedConfig shared, KeymapManager keymap, Supplier<@Nullable Path> project) {
         this.windowProject = project;
         this.windows = windows;
@@ -400,6 +403,13 @@ final class AdeSessions implements AdeWindow.Content, AdeChatOwner.Events {
         this.reviews = new AdeReviewThreads(shared);
         this.panes = new AdePanes(keymap, paneServices, diffHost());
         this.worktrees = new AdeWorktreeFlow(shared, () -> echo, () -> window, tree -> windows.broadcastTrustChanged());
+        worktrees.setup = new AdeWorktreeSetupFlow( // .editora/worktree.json (docs/ade-worktrees.md, "Worktree setup")
+                shared,
+                () -> echo,
+                () -> window,
+                paneServices.configRuns()::startCommand,
+                paneServices.runNotes::started,
+                worktrees::trustProject);
         this.waysBack = new AdeWaysBackFlow(owner.waysBackHost());
         AdeComposer otherComposer = new AdeComposer(this::send, this::stop);
         // Before the headers: each header's usage ring is one of its rings (P9).
@@ -486,6 +496,14 @@ final class AdeSessions implements AdeWindow.Content, AdeChatOwner.Events {
         this.sideSessions = new AdeSideSessions(sideSessionsHost());
         lifecycle.sideSessions(sideSessions);
         lifecycle.runNotes(paneServices.runNotes); // the Run pane's starts reach the agents (docs/ade-side-panes.md)
+        // H9: each chat's Decisions, kept queue and recall. Heard from what the chats show as it happens; the note
+        // after
+        // a compaction goes with the next prompt; the Plan pane lists them.
+        this.decisions = AdeDecisions.of(shared);
+        logs.setOnLive(decisions::heard);
+        lifecycle.decisions(decisions);
+        chatActions.continuity(decisions);
+        panes.setDecisions(decisions);
         this.proposals = new AdeProposals(proposalsHost());
         this.sessionTools = new AdeSessionTools(sessionToolsHost());
         this.export = new AdeTranscriptExport(exportHost());
@@ -1925,6 +1943,29 @@ final class AdeSessions implements AdeWindow.Content, AdeChatOwner.Events {
                     composer.draft(text);
                     composer.focusInput();
                 });
+        transcript.setOnPinPrompt(text -> pin(chat, text)); // Pin to Decisions on a prompt's hover row (H9)
+        transcript.setSteering(
+                new AdeTranscript.Steering() { // Edit and rerun, Fork from here (H10)
+                    @Override
+                    public void rerun(int turn, String text) {
+                        chatActions.rerun(chat, turn, text);
+                    }
+
+                    @Override
+                    public String rerunHint() {
+                        return AdeChatActions.rerunHint(chat);
+                    }
+
+                    @Override
+                    public boolean canFork(int turn) {
+                        return lifecycle.canForkAt(chat, turn);
+                    }
+
+                    @Override
+                    public void fork(int turn) {
+                        lifecycle.forkAt(chat, turn);
+                    }
+                });
         transcript.setOnStopSubagent(run -> chat.agentSession().cancelSubagent(run)); // Stop on a subagent's card
         transcript.turnCards().setAsker(new AdeRecapAsker(chatActions.recapHost(chat), text -> {
             composer.draft(text); // a recap reply that is not its label is read before Enter sends it (C22)
@@ -2572,6 +2613,19 @@ final class AdeSessions implements AdeWindow.Content, AdeChatOwner.Events {
         if (text != null) {
             sides.focused.composer.setText(text);
         }
+    }
+
+    /**
+     * Pins {@code text}, one of the user's messages in {@code chat}, into its Decisions (H9, D6): the Plan pane lists it,
+     * and the agent is sent it again after it compacts its context. Says so, or that it was pinned already.
+     */
+    void pin(AdeChat chat, String text) {
+        echo.say(tr(decisions.pin(chat.id, text) ? "ade.decisions.pinned" : "ade.decisions.alreadyPinned"));
+    }
+
+    /** The app's Decisions (tests). */
+    AdeDecisions decisions() {
+        return decisions;
     }
 
     /** Stops the turn of the chat shown; its queue, if it has one, pauses (decision 1 of the UI/UX review, C14). */
