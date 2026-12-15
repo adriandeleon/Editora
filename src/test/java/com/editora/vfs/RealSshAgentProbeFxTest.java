@@ -95,7 +95,8 @@ class RealSshAgentProbeFxTest {
                     result.get().ok(),
                     "the agent's key did not log in: " + result.get().error());
         } finally {
-            engine.shutdown();
+            engine.shutdown().get(30, TimeUnit.SECONDS); // its connections closed before the server stops
+            EmbeddedSftpFixture.awaitConnectionsEnded(server); // the server took the connection's end in
             server.stop(true);
         }
     }

@@ -208,7 +208,9 @@ class AdeWindowToolsFxTest {
         McpChats.Reply<String> proposed = tools.propose(new McpChats.Proposal("Write docs", "Write the docs", false));
         String pid = proposed.value();
         assertNotNull(pid, String.valueOf(proposed.refusal()));
-        assertNotNull(record(sessions, id).extras().proposal(pid), "kept in the record");
+        // The record is written off the FX thread (the session catalog's own): wait for the write, as Dismiss does
+        // below.
+        Await.until(() -> onFx(() -> record(sessions, id).extras().proposal(pid) != null), "kept in the record");
         assertTrue(FxTestSupport.callOnFx(() -> sessions.catalog().children(id).isEmpty()), "nothing started");
         Await.until(
                 () -> onFx(() -> sessions.list().rows().stream()
@@ -231,8 +233,10 @@ class AdeWindowToolsFxTest {
         SessionRecord child =
                 FxTestSupport.callOnFx(() -> sessions.catalog().children(id).getFirst());
         assertEquals(SessionRecord.StartedBy.USER, child.startedBy(), "started by the user's press");
-        assertNull(record(sessions, id).extras().proposal(pid), "a started proposal goes");
-        assertEquals(2, record(sessions, id).extras().proposals().size());
+        Await.until(
+                () -> onFx(() -> record(sessions, id).extras().proposal(pid) == null
+                        && record(sessions, id).extras().proposals().size() == 2),
+                "a started proposal goes from the record; the other two stay");
 
         // The sidebar's row: selecting it shows its session at the card; its menu has Start and Dismiss.
         FxTestSupport.runOnFx(

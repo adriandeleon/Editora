@@ -987,6 +987,54 @@ public final class GitService {
         }
     }
 
+    /**
+     * What commit {@code hash} changed against its first parent (the empty tree for a root commit), as {@link
+     * #workingChanges} lists a working tree's changes, under {@code folder}: the ADE's review mode on one commit of the
+     * branch (T10 of docs/ade-ide-tools.md). Posts on the FX thread.
+     */
+    public void commitChanges(Path folder, String hash, Consumer<GitChanges.Result> onResult) {
+        boolean queued = submit(exec, () -> {
+            GitChanges.Result result = commitChangesNow(folder, hash);
+            Platform.runLater(() -> onResult.accept(result));
+        });
+        if (!queued) {
+            Platform.runLater(() -> onResult.accept(GitChanges.Result.UNAVAILABLE));
+        }
+    }
+
+    /** {@link #commitChanges} on the calling thread (a lane). */
+    GitChanges.Result commitChangesNow(@Nullable Path folder, String hash) {
+        if (folder == null || !mayBeRepository(folder) || !gitAvailable(folder)) {
+            return GitChanges.Result.UNAVAILABLE;
+        }
+        if (!hash.matches("[0-9a-f]{4,64}")) {
+            return new GitChanges.Result(List.of(), false, "not a commit: " + hash);
+        }
+        ProcessRunner.Result parent = git(folder, QUICK, "rev-parse", "--verify", "--quiet", hash + "^1^{commit}");
+        String base = parent.ok() && !parent.out().isBlank() ? parent.out().strip() : EMPTY_TREE;
+        ProcessRunner.Result diff = git(
+                folder,
+                QUICK,
+                GitSafety.LITERAL_PATHSPECS,
+                "-c",
+                "core.quotePath=false",
+                "diff",
+                "--no-color",
+                "--no-ext-diff",
+                "--no-renames",
+                "--relative",
+                "-U3",
+                base,
+                hash,
+                "--",
+                ".");
+        if (!diff.ok()) {
+            return new GitChanges.Result(List.of(), false, diff.message());
+        }
+        return GitChanges.merge(GitChanges.parse(diff.out()), List.of(), diff.outTruncated())
+                .withBase(base);
+    }
+
     /** {@link #workingChanges} on the calling thread (a lane). */
     GitChanges.Result workingChangesNow(@Nullable Path folder) {
         return workingChangesNow(folder, ChangesBase.HEAD);

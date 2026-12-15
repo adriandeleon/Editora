@@ -34,7 +34,6 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
-import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
@@ -185,44 +184,35 @@ class AdeSwitchesFxTest {
     }
 
     @Test
-    void theToolsSwitchAsksTheNoticeOverTheAdeAndNewChatsGetTheTools() throws Exception {
+    void theToolsSwitchFlipsTheChatsToolsWithNoNoticeAndNewChatsFollowIt() throws Exception {
         AdeSessions sessions = adeAlone(false);
         FxTestSupport.runOnFx(() -> assertTrue(
                 fx.ade().registry().get(AdeSwitches.TOGGLE_TOOLS).isPresent(), "the IDE's id, in the ADE's palette"));
+        List<Dialogs.Asked> asked = answerNotice(true);
 
-        // Cancel on the security notice: nothing changes, nothing is said.
-        List<Dialogs.Asked> declined = answerNotice(false);
-        FxTestSupport.runOnFx(() -> {
-            String before = fx.ade().echoText();
-            fx.ade().registry().run(AdeSwitches.TOGGLE_TOOLS);
-            assertEquals(1, declined.size(), "the IDE's security notice was asked");
-            assertEquals(tr("dialog.mcp.enableTitle"), declined.getFirst().title());
-            assertSame(fx.ade().stage(), declined.getFirst().dialog().getOwner(), "over the ADE window");
-            assertFalse(settings().isMcpSupport(), "declined: still off");
-            assertEquals(before, fx.ade().echoText());
-        });
-
-        // Enable: on, saved, said; a new chat's agent is offered the editora server, which starts for it.
-        answerNotice(true);
-        FxTestSupport.runOnFx(() -> {
-            fx.ade().registry().run(AdeSwitches.TOGGLE_TOOLS);
-            assertTrue(settings().isMcpSupport());
-            assertEquals(tr("ade.switch.tools.on"), fx.ade().echoText());
-        });
-        Await.until(() -> savedOn("mcpSupport"), "saved in settings.json");
+        // On by default, MCP off: a new chat's agent is offered the editora server, which starts for the chats alone.
         String id = startChat(sessions, "#mcp");
         assertTrue(offeredServers(sessions, id).contains("\"editora\""), "a new chat gets Editora's tools");
-        Await.until(AdeSwitchesFxTest::serverRunning, "the server runs for the ADE");
+        Await.until(AdeSwitchesFxTest::serverRunning, "the server runs for the ADE, MCP off (H1)");
 
-        // Off: no notice, said, and the server no window owns stops, so running chats lose the tools too.
-        List<Dialogs.Asked> none = answerNotice(true);
+        // Off: no notice, saved, said; with MCP off the server no window owns stops, and a new chat gets none.
         FxTestSupport.runOnFx(() -> {
             fx.ade().registry().run(AdeSwitches.TOGGLE_TOOLS);
-            assertTrue(none.isEmpty(), "turning off asks nothing");
-            assertFalse(settings().isMcpSupport());
+            assertFalse(settings().isAgentEditoraTools());
+            assertFalse(settings().isMcpSupport(), "the MCP setting for other programs is not touched");
             assertEquals(tr("ade.switch.tools.off"), fx.ade().echoText());
             assertNull(MainController.mcpServer, "the server stopped");
         });
+        String off = startChat(sessions, "#mcp");
+        assertFalse(offeredServers(sessions, off).contains("\"editora\""), "off: a new chat gets none");
+
+        // On again: no notice either.
+        FxTestSupport.runOnFx(() -> {
+            fx.ade().registry().run(AdeSwitches.TOGGLE_TOOLS);
+            assertTrue(settings().isAgentEditoraTools());
+            assertEquals(tr("ade.switch.tools.on"), fx.ade().echoText());
+        });
+        assertTrue(asked.isEmpty(), "no security notice either way");
     }
 
     @Test
@@ -301,50 +291,78 @@ class AdeSwitchesFxTest {
     }
 
     @Test
-    void theFirstRunCardOffersEditorasToolsUntickedAndAsksTheNoticeWhenTicked() throws Exception {
+    void theFirstRunCardOffersEditorasToolsTickedAndAsksNoNotice() throws Exception {
         AdeSessions sessions = adeAlone(true);
         List<Dialogs.Asked> asked = answerNotice(true);
         FxTestSupport.runOnFx(() -> {
             CheckBox tools = (CheckBox) find(sessions.center(), "ade-ai-tools");
-            assertNotNull(tools, "the card's line offering Editora's tools");
+            assertNotNull(tools, "the card's line about Editora's tools");
             assertTrue(tools.isVisible());
-            assertFalse(tools.isSelected(), "unticked: the server is off by default, behind its notice");
+            assertTrue(tools.isSelected(), "ticked: the sessions get Editora's tools by default (H1), an opt-out");
             assertEquals(tr("ade.ai.tools"), tools.getText());
             assertEquals(tr("ade.ai.tools.help"), tools.getAccessibleHelp());
-            tools.setSelected(true);
             ((Button) find(sessions.center(), "ade-ai-turn-on")).fire();
             assertTrue(settings().isAiEnabled());
-            assertEquals(1, asked.size(), "ticked: the security notice is asked");
-            assertSame(fx.ade().stage(), asked.getFirst().dialog().getOwner());
-            assertTrue(settings().isMcpSupport());
+            assertTrue(asked.isEmpty(), "no security notice: the server is open to the ADE's sessions alone");
+            assertFalse(settings().isMcpSupport(), "the MCP setting for other programs is left as it was");
+            assertTrue(settings().isAgentEditoraTools());
             assertEquals(tr("ade.ai.turnedOnWithTools"), fx.ade().echoText());
         });
     }
 
     @Test
-    void theFirstRunCardLeftUntickedTurnsOnAiOnlyAndAsksNothing() throws Exception {
+    void theFirstRunCardUntickedTurnsOnAiAndOptsOutOfTheTools() throws Exception {
         AdeSessions sessions = adeAlone(true);
         List<Dialogs.Asked> asked = answerNotice(true);
         FxTestSupport.runOnFx(() -> {
+            ((CheckBox) find(sessions.center(), "ade-ai-tools")).setSelected(false);
             ((Button) find(sessions.center(), "ade-ai-turn-on")).fire();
             assertTrue(settings().isAiEnabled());
             assertTrue(asked.isEmpty());
-            assertFalse(settings().isMcpSupport(), "Editora's tools stay off");
+            assertFalse(settings().isAgentEditoraTools(), "unticked: saved as an opt-out");
+            assertFalse(settings().isMcpSupport());
             assertEquals(tr("ade.ai.turnedOn"), fx.ade().echoText());
         });
     }
 
     @Test
-    void theFirstRunCardDeclinedNoticeLeavesAiOnAndTheToolsOff() throws Exception {
-        AdeSessions sessions = adeAlone(true);
-        List<Dialogs.Asked> asked = answerNotice(false);
+    void theFirstRunCardShowsTheLineTickedAsTheSettingIs() throws Exception {
         FxTestSupport.runOnFx(() -> {
-            ((CheckBox) find(sessions.center(), "ade-ai-tools")).setSelected(true);
-            ((Button) find(sessions.center(), "ade-ai-turn-on")).fire();
-            assertEquals(1, asked.size());
-            assertTrue(settings().isAiEnabled(), "AI on all the same");
-            assertFalse(settings().isMcpSupport(), "No to the notice: the tools stay off");
-            assertEquals(tr("ade.ai.turnedOn"), fx.ade().echoText());
+            Settings s = new Settings();
+            s.setAgentEditoraTools(false); // an earlier opt-out
+            s.setMcpSupport(true); // on for other programs: the line is still about the sessions
+            List<Boolean> saved = new java.util.ArrayList<>();
+            AdeFirstRun ai = new AdeFirstRun(
+                    () -> s,
+                    () -> {
+                        s.setAiEnabled(true);
+                        s.setAgentSupport(true);
+                    },
+                    saved::add);
+            boolean[] told = {true};
+            javafx.scene.layout.Region card = ai.card(true, tools -> told[0] = tools);
+            CheckBox tools = (CheckBox) find(card, "ade-ai-tools");
+            assertTrue(tools.isVisible());
+            assertFalse(tools.isSelected(), "an earlier opt-out shows unticked");
+            ((Button) find(card, "ade-ai-turn-on")).fire();
+            assertTrue(saved.isEmpty(), "left as it was: nothing saved");
+            assertFalse(told[0]);
+            // The New session dialog's card has no line: the setting is told as it is, and never changed.
+            Settings t = new Settings();
+            List<Boolean> savedT = new java.util.ArrayList<>();
+            AdeFirstRun ai2 = new AdeFirstRun(
+                    () -> t,
+                    () -> {
+                        t.setAiEnabled(true);
+                        t.setAgentSupport(true);
+                    },
+                    savedT::add);
+            boolean[] told2 = {false};
+            javafx.scene.layout.Region card2 = ai2.card(false, on -> told2[0] = on);
+            assertFalse(find(card2, "ade-ai-tools").isVisible());
+            ((Button) find(card2, "ade-ai-turn-on")).fire();
+            assertTrue(savedT.isEmpty());
+            assertTrue(told2[0], "on by default");
         });
     }
 }

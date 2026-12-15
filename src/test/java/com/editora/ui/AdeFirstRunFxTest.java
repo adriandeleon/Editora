@@ -183,7 +183,10 @@ class AdeFirstRunFxTest {
             assertTrue(s.isAgentSupport(), "the AI Agent on");
             assertTrue(sessions.firstRun.isOn());
             assertNull(find(sessions.center(), "ade-ai-card"), "the empty state is shown again without the card");
-            assertEquals(tr("ade.ai.turnedOn"), fx.ade().echoText());
+            assertEquals(
+                    tr("ade.ai.turnedOnWithTools"),
+                    fx.ade().echoText(),
+                    "the tools line is ticked by default: the sessions get Editora's tools (H1)");
         });
         // Saved as the IDE's switches save them: a new read of settings.json has both on.
         Await.until(
@@ -246,7 +249,7 @@ class AdeFirstRunFxTest {
                         settings.setAiEnabled(true);
                         settings.setAgentSupport(true);
                     },
-                    () -> false);
+                    v -> {});
             Label fields = new Label("fields");
             Parent content = (Parent) AdeNewSessionDialog.withAiCard(fields, ai);
             Node card = find(content, "ade-ai-card");
@@ -270,7 +273,7 @@ class AdeFirstRunFxTest {
                         settings.setAiEnabled(true);
                         settings.setAgentSupport(true);
                     },
-                    () -> false);
+                    v -> {});
             Label fields = new Label("fields");
             Parent content = (Parent) AdeNewSessionDialog.withAiCard(fields, ai);
             Stage stage = new Stage();

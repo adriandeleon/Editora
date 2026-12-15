@@ -50,7 +50,7 @@ It is one row of about 44 px:
 | Title | the session's title, 15 px bold | A click, Enter, Space or F2 edits it in place: Enter saves (as a title set by hand, so the agent's own title leaves it), Esc cancels, leaving the field saves. Session ▸ Rename Session… still asks in a dialog. A long title ends in "…"; its tooltip keeps it whole. |
 | Breadcrumb | `project · branch ← base` (a project-folder session: `project · branch`) | Opens the Branch actions: Copy Branch Name (the old branch link, also a command, `ade.session.copyBranch`), Commit…, Merge, Cherry-pick, Push, Open PR…, Fix Checks (only while a check fails), the hand-offs, Open in IDE. Its tooltip says where the session works ("Worktree on X, cut from Y."), which the status bar no longer repeats. |
 | State pill (`AdeStatePill`) | Working with the turn's time, Needs you, Done, Failed, Idle | The record's status, in the colours of the table below. The clock ticks once a second only while the session works and the header shows; it changes its own label alone (a `SteadyLabelBox`), so a tick lays out nothing else. |
-| Ship track (`AdeShipTrack`, P8) | Review · Committed · PR open · Merged, after the pill | A worktree session only. See "The ship track" below. |
+| Ship track (`AdeShipTrack`, P8) | Review · Committed · PR open · Merged, after the pill | A worktree session only. See "The ship track" below; Outside the task (H8), then Left behind (T8), warn between Review and Committed while they have rows. |
 | Usage ring (`AdeUsageRing`) | the share of the Claude plan's window nearest its limit | Shown only for a session whose agent bills the plan (C16); its tooltip has every window's figure. The sidebar's foot keeps its full display. |
 | Review | Review with a badge counting the files changed against the base | Opens review mode over the middle column (P8; again goes back). The `+N −M` counts are in its tooltip and in the header's accessible text. |
 | ⋯ | every action the header has | Rename Session, Review, the Branch submenu, the Chapters submenu, the parent and the side sessions, Add Folder…, Tools and MCP Servers…. Each row runs the command the Session menu and the palette run, with its chord. |
@@ -95,7 +95,84 @@ branch of its own to ship.
 Narrow, the title still wins: the track gives way as the header's other parts do, but to the current step's chip
 alone rather than to nothing (nothing while the step is Working, which the pill already says).
 
+#### Left behind
+
+Since 2026-12-13 (T8 of docs/ade-ide-tools.md). Between Review and Committed, an amber chip, **Left behind: N**, shows
+while the session's change added TODO, FIXME, XXX, HACK or NOTE comments or skipped tests, and hides when it added none.
+It is a warning and not a step: the track goes on to Committed, and Commit is never stopped (D6).
+
+What counts (`AdeLeftBehind`, pure):
+
+- **Only lines the change added, read from Git.** The list comes from the branch's diff against where it left its base,
+  committed and uncommitted: the header's own reading for its counts (the Diff pane's Branch scope,
+  `AdeSessionHeader.countedFrom`), so it costs no read of its own and survives a restart (`AdeLeftBehind.fromDiff`).
+  Only the diff's added lines count: a marker the base already had is not listed, and neither is one the change only
+  moved or re-indented within its file (its stripped text is among the lines the file's diff took out). A new or
+  untracked file counts every line; a binary one none.
+- **The comment keywords** TODO, FIXME, XXX, HACK and NOTE, matched as the TODO tool window matches them
+  (`TodoPatterns.defaults`, `TodoScanner`: whole word, case-sensitive). DONE, the window's "marked done" state, is not
+  left behind.
+- **Test skips:** JUnit's `@Disabled…` and `@Ignore`; pytest's `@pytest.mark.skip`/`skipif`/`xfail` and
+  `pytest.skip(`; unittest's `@unittest.skip…` and `.skipTest(`; Jest, Mocha, Vitest and Jasmine's `it.skip(`,
+  `test.skip(`, `describe.skip(` and `xit(`/`xdescribe(`/`xtest(`; Go's `t.Skip(`; Rust's `#[ignore]`.
+
+At most 200 rows, within what the reading holds (`GitChanges.MAX_FILES` files, `MAX_LINES` lines each). The chip's menu
+lists up to 20 rows ("TODO · src/App.java:12 · // TODO handle null", the rest counted); a row opens the Diff pane in
+its Branch scope with the hunk that holds the line selected (`AdeDiffPane.reviewLine`; the file's row when no hunk
+holds it, say after a Keep folded it). **Ask the Agent to Finish or Remove These** drafts the list into the composer
+(`AdeSessions.draftFromPane`), never sending it. The prompt (`ade.leftBehind.prompt`) asks the agent to finish or remove
+each one, but to keep a NOTE comment that only explains something, and never to skip or disable a test to make it
+pass.
+
+The **Commit** question says the same count in a line of its own ("Left behind: 3. …"), read again from Git as it
+opens, off the FX thread with the commit's plan; Commit stays enabled (see [ade-worktrees.md](ade-worktrees.md#commit)).
+A project-folder session, which has no track, reads what is uncommitted there instead: what its commit takes
+(`AdeLeftBehind.baseOf`).
+
+**Cost.** No Git read of its own on the track: the list is worked out off the FX thread (`AdeLeftBehind.SITE`) from the
+reading the header made for its counts, at the moments it reads them (a session shown, a turn's end, a quiet moment
+after files change), and only when that reading found files changed against the base: never on a timer, and never for
+a project-folder session. The Commit question and `todo_scan` make one reading each, off the FX thread, through the
+window's Git (`AdeLeftBehind.await`).
+
+**The agent's side.** `todo_scan` takes `added_by_session: true` from an ADE chat's agent and returns the same list in
+its own shape (file, line, col, keyword, text), so the agent can check before it wraps up
+(`McpChats.Sessions.leftBehind`, `AdeSessionTools.leftBehind`): its worktree's branch against its base, else what is
+uncommitted in its folder. The flag is optional and additive; a client that is no
+ADE chat's agent gets an error saying so, never the project's scan in its place.
+
 ![The ship track collapsed to its current step in a narrow header, light](images/ade-redesign-2026-12-12/p8-track-narrow-light.png)
+
+#### Outside the task
+
+Since 2026-12-13 (H8 of the ADE harness plan, `docs/ade-harness-wants.md`). Before Commit, between Review and
+Committed, an amber **Outside the task: N** chip shows while some of the files the session changed look unrelated to
+its task (`AdeOutsideTask`). A file is listed, with every reason it has:
+
+| Reason | When |
+|---|---|
+| Risk list: *group* | the project has `.github/risk-paths.txt` and the path is in one of its `[group]`s, read as the `Risk review` check reads it (`*` stays in a directory, `**` crosses them, a `!` line takes paths back out) |
+| CI, build or release config | `.github/workflows/**`, `.github/actions/**`, `.gitlab-ci.yml`, `Jenkinsfile`, `pom.xml`, `build.gradle*`, `package.json`, `Cargo.toml`, `pyproject.toml`, `Makefile`, `Dockerfile*`, compose files, release configs and the like, by path |
+| Lockfile | `package-lock.json`, `yarn.lock`, `pnpm-lock.yaml`, `Cargo.lock`, `go.sum`, `poetry.lock`, `Gemfile.lock` and the other package managers' locks |
+| Generated file | `*.min.js`, `*.min.css`, source maps, protobuf and Dart output, `*.generated.*`; anything under `node_modules/`, `generated/`, `__generated__/`, `__pycache__/`, `.next/` …, or under a top-level `target/`, `build/`, `dist/`, `out/` or `coverage/` (only at the top: `src/…/build/` is often source) |
+| Formatting only | a modified file whose every hunk removes and adds the same text once all whitespace is left out: indentation, spacing, re-wrapped lines, blank lines, line ends |
+| Not in the plan | the session has a plan that names any of the changed files, and it does not name this one by path, file name or name without the extension, as a whole word, case left out |
+
+The plan is every plan the chat had since it was last cleared: the task lists (each turn's last) and the plans that
+waited for approval. A plan of tasks that names none of the changed files says nothing about which files are in it,
+and would list them all, so it is left out.
+
+The chip's menu has a submenu per file, "path · reasons", with **Undo File** and **Keep**. Undo File puts the file back
+as the base has it, the Diff pane's way (`AdeDiffPane.undoHunks`: the file's text read off the FX thread, every hunk of
+the branch's diff reverted, one undoable edit in an open buffer or a Local History copy before the write, Undo in the
+echo area). A file new on the branch is not offered (it would only be emptied), nor a binary file or a diff cut short;
+the row says why. **Keep** hides the row for the session for as long as the window is open. The step warns only: the
+track's step stays where it was and Commit is never stopped. Narrow, the chip goes with the other steps.
+
+Cost: none of its own on Git. It reads the header's own reading of the branch against its base (the counts' reading),
+when that reading found files, at the same moments as the counts, never on a timer. The risk list's read and the
+classification run off the FX thread (`OffFx`, site `AdeOutsideTask.read`); the plan text is a replay of the chat's
+transcript on FX.
 
 ### Review mode
 

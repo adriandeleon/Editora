@@ -248,6 +248,58 @@ class AdeCommitFxTest {
         }
     }
 
+    /** Commits {@code tree} with Left behind counted by {@code leftBehind}; answers the question's warning, or null. */
+    private @Nullable String leftBehindSaid(Path tree, java.util.function.IntSupplier leftBehind) throws Exception {
+        AtomicReference<String> warning = new AtomicReference<>();
+        AtomicReference<Boolean> commitOn = new AtomicReference<>();
+        Dialogs.answerWith(asked -> {
+            for (javafx.scene.control.Label l :
+                    find(asked.dialog().getDialogPane().getContent(), javafx.scene.control.Label.class)) {
+                if (l.getStyleClass().contains("ade-commit-warn")) {
+                    warning.set(l.getText());
+                }
+            }
+            javafx.scene.control.ButtonType commit =
+                    asked.dialog().getDialogPane().getButtonTypes().get(0);
+            commitOn.set(!asked.dialog().getDialogPane().lookupButton(commit).isDisable());
+            return asked.answer(tr("ade.commit.action"));
+        });
+        AtomicReference<AdeWaysBackFlow.Committed> done = new AtomicReference<>();
+        AdeWaysBackFlow flow = flow();
+        FxTestSupport.runOnFx(() -> flow.commit(tree, "Task", 0, leftBehind, () -> null, done::set, () -> {}));
+        Await.until(() -> onFx(() -> !flow.busy()), "the commit ended");
+        assertNotNull(done.get(), "Left behind never stops a commit (D6): " + said);
+        assertEquals(Boolean.TRUE, commitOn.get(), "Commit is enabled whatever was left behind");
+        return warning.get();
+    }
+
+    /**
+     * T8 of docs/ade-ide-tools.md: the Commit question says how many lines the session's change left behind, as the
+     * ship track's Left behind does, counted off the FX thread with the plan. A warning only (D6): Commit stays enabled
+     * and commits; none, or a count that fails, says nothing.
+     */
+    @Test
+    void theCommitQuestionSaysWhatTheSessionLeftBehindAndStillCommits() throws Exception {
+        Setup s = setup();
+        AtomicReference<Thread> countedOn = new AtomicReference<>();
+        assertEquals(tr("ade.commit.leftBehind", 3), leftBehindSaid(s.tree(), () -> {
+            countedOn.set(Thread.currentThread());
+            return 3;
+        }));
+        Thread fx = FxTestSupport.callOnFx(Thread::currentThread);
+        assertFalse(fx == countedOn.get(), "counted off the FX thread");
+
+        write(s.tree(), "more.txt", "more\n");
+        assertNull(leftBehindSaid(s.tree(), () -> 0), "nothing left behind: no line");
+
+        write(s.tree(), "again.txt", "again\n");
+        assertNull(
+                leftBehindSaid(s.tree(), () -> {
+                    throw new IllegalStateException("unreadable");
+                }),
+                "a count that fails is none");
+    }
+
     @Test
     void cancelCommitsNothing() throws Exception {
         Setup s = setup();
@@ -492,6 +544,38 @@ class AdeCommitFxTest {
                 () -> onFx(() -> fx().ade().echoText().equals(tr("ade.commit.done", 1, r.branch(), "Fix a"))),
                 "it says so");
         assertEquals("first", git(project, "log", "-1", "--format=%s", "main").strip(), "the base did not move");
+    }
+
+    /**
+     * T8: the window's Commit… says what the branch left behind, read from Git against where the branch left its base
+     * (committed lines too), not from what an agent wrote while Editora ran: a session opened again after a restart
+     * says the same. A TODO the base already had is not counted.
+     */
+    @Test
+    void commitFromTheWindowSaysWhatTheBranchLeftBehindReadFromGit() throws Exception {
+        AdeSessions sessions = openAde();
+        write(project, "old.txt", "// TODO already on main\n");
+        git(project, "add", ".");
+        git(project, "commit", "-q", "-m", "an old TODO");
+        SessionRecord r = start(sessions, "left-behind", true);
+        Path tree = Path.of(java.util.Objects.requireNonNull(r.worktreeFolder()));
+        write(tree, "done.txt", "// FIXME committed on the branch\n");
+        git(tree, "add", ".");
+        git(tree, "commit", "-q", "-m", "on the branch");
+        write(tree, "a.txt", "one\n// TODO uncommitted\n");
+        AtomicReference<String> warning = new AtomicReference<>();
+        Dialogs.answerWith(asked -> {
+            for (javafx.scene.control.Label l :
+                    find(asked.dialog().getDialogPane().getContent(), javafx.scene.control.Label.class)) {
+                if (l.getStyleClass().contains("ade-commit-warn")) {
+                    warning.set(l.getText());
+                }
+            }
+            return null; // Cancel
+        });
+        FxTestSupport.runOnFx(() -> headerRow(sessions, AdeSessions.COMMIT).fire());
+        Await.until(() -> onFx(() -> fx().ade().echoText().equals(tr("ade.commit.cancelled"))), "asked and cancelled");
+        assertEquals(tr("ade.commit.leftBehind", 2), warning.get(), "the branch's FIXME and TODO, not main's");
     }
 
     @Test

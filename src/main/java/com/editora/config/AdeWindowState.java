@@ -47,8 +47,8 @@ public class AdeWindowState {
      * review 2026-12-11, W20; History, docs/ade-history.md); {@link #pane} is one of them. An older build reads a pane
      * it does not know as the first.
      */
-    public static final List<String> PANES =
-            List.of("diff", "plan", "terminal", "files", "runTest", "problems", "pr", "preview", "history", "debug");
+    public static final List<String> PANES = List.of(
+            "diff", "plan", "terminal", "files", "runTest", "problems", "pr", "preview", "history", "git", "debug");
 
     /**
      * The Tasks pane, merged into the Plan pane (ADE UI/UX review 2026-12-11, W19): a saved {@link #pane} naming it

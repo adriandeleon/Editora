@@ -41,10 +41,11 @@ The ADE runs the agent you set up for the AI Agent panel:
    [Turning it on](/docs/ai#turning-it-on)). The agent is a program on your
    computer: it sends your prompts, and the files it reads, to its provider
    (Anthropic, for Claude Code). **Start** stays off until AI is on. The
-   empty window's card also offers **Also let the agents use Editora's tools
-   (the MCP server)**, unticked. Tick it and **Turn on AI** asks the same
-   security question as the IDE's MCP switch, then turns the server on with AI;
-   **Cancel** there leaves AI on and the tools off.
+   empty window's card also has **Let the agents use Editora's tools**,
+   ticked: sessions get Editora's own tools (diagnostics, code navigation, test
+   results, the browser) with AI. Only the ADE's sessions can reach them: the
+   [MCP server](/docs/mcp) for other programs stays as you set it in Settings.
+   Untick it to start sessions without them.
 2. Install an ACP agent and check its command under **Settings → AI Agent**.
    The ADE's empty window lists the agents it found on this computer. When it
    finds none, it says how to install Claude Code, with a link to this guide's
@@ -60,6 +61,18 @@ agent can run*, with **Turn on AI** beside it.
 When the ADE is the first window Editora ever opens, its empty window also asks
 which keys your fingers know, as the IDE's Welcome page does: pick a keymap, or
 keep the one there is.
+
+### Standing instructions
+
+Things you would tell every agent, every time (*run the tests before you say
+you are done*, *never push without asking*), go in your standing
+instructions. Run **ADE: Edit Standing Instructions** from the palette: it opens
+`agent.md` in your Editora config folder, made from a short template the first
+time. A project can add its own in `.editora/agent.md`, committed with it; where
+the two differ, yours win. Every new session's agent gets both: Claude Code and
+the Editora Agent in their system prompt, other agents ahead of the session's
+first prompt. When a project has an `AGENTS.md` and no `CLAUDE.md`, Claude Code
+is also told to read `AGENTS.md`, which it does not do by itself.
 
 ## Opening the ADE
 
@@ -355,7 +368,7 @@ The dot at the right end says what the session is doing:
 | --- | --- |
 | Filled blue dot | Unread: a turn finished that you have not looked at |
 | Grey ring | Working: a turn is running |
-| ! in an amber dot | Waiting on you: the agent asked for permission |
+| ! in an amber dot | Waiting on you: the agent asked for permission, or looks stuck |
 | × in a red dot | Failed: the last turn ended in an error |
 | (none) | Idle, stopped, or done and seen |
 
@@ -450,16 +463,28 @@ projects and the window's commands, best match first as you type: "login" finds
 the session about the login form, "quit" finds Quit. Archived sessions come after
 the others and say **Archived**. From three letters on it also looks through every
 session's transcript, and the places it finds appear under the rest as they come in,
-each with its session's title and the line around the words. Pressing Enter:
+each with its session's title and the line around the words.
+
+Jump To… also looks in the folder of the session you are looking at (its
+worktree, or else its project). Under **File** it lists the files whose names
+match what you typed, leaving out what the folder's `.gitignore` ignores; from
+three letters on, under **Code**, it lists the lines of those files that hold the
+words, each with its file name, line number and the words marked. Pressing Enter:
 
 - on a session shows it;
 - on a project starts a new session there;
 - on a command runs it;
+- on a file shows it in the **Files** pane;
+- on a line of code shows its file in the **Files** pane at that line, with the
+  words selected;
 - on a place in a transcript shows that session, scrolled to the message, with the
   find bar open on the words there.
 
-Start the query with `>` for commands only, `#` for sessions, `@` for projects or
-`"` for transcript text only. Press the key again, or Esc, to close it. The
+`Alt+Enter` (`⌥↩` on a Mac) on a file or a line of code adds it to your prompt
+as an `@` mention instead, so you can point the agent at it.
+
+Start the query with `>` for commands only, `#` for sessions, `@` for projects,
+`"` for transcript text only, or `/` for the session's files and code only. Press the key again, or Esc, to close it. The
 Command Palette's own key still lists the commands alone.
 
 In the Emacs, IntelliJ, VS Code and Sublime keymaps `Ctrl+K` keeps its own job
@@ -845,6 +870,42 @@ Click **Review** or **Committed** to open review mode, **PR open** or
 **Merged** to open the [PR pane](#pr). When the line is narrow, only the
 current step stays. A session in the project folder has no track.
 
+Before you commit, an amber **Outside the task** step can show between
+**Review** and **Committed**, with a number. It lists the files the session
+changed that look unrelated to what it was asked, each with why:
+
+- **Risk list**: the path is in the project's `.github/risk-paths.txt`, if it
+  has one (its `[group]` headers, globs and `!` lines).
+- **CI, build or release config**: workflows, `pom.xml`, `build.gradle`,
+  `package.json`, `Makefile`, a `Dockerfile` and the like.
+- **Lockfile**: `package-lock.json`, `yarn.lock`, `Cargo.lock`, `go.sum` and
+  the other package managers' locks.
+- **Generated file**: minified files, source maps, generated code, and
+  anything under `node_modules/` or a top-level `dist/`, `build/` or
+  `target/`.
+- **Formatting only**: the change is only whitespace, such as indentation,
+  spacing or line breaks.
+- **Not in the plan**: the session's plan names some of the changed files,
+  but not this one.
+
+Each file has **Undo File**, which puts it back as the base branch has it (with
+**Undo** in the status bar), and **Keep**, which hides it for this session.
+A file the session created can't be undone here; delete it if it does not
+belong. The step only warns: **Commit** always works.
+
+Next to it, an amber **Left behind** step shows when
+the session's changes added TODO, FIXME, XXX, HACK or NOTE comments or
+skipped tests (`@Disabled`, `@Ignore`, `it.skip(`, `pytest.skip(`, `t.Skip(`
+and the like). It reads the branch's changes from Git, committed or not, so
+it says the same after Editora restarts; lines the base branch already had do
+not count. Click it for the list: a row opens the Diff pane's **Branch** view
+at that change, and **Ask the Agent to Finish or Remove These** puts a prompt
+with the list in the message box for you to read and send. The prompt asks
+the agent to keep a NOTE comment that only explains something. It is only a
+warning: you can still commit, and the **Commit…** question says the same
+count. The step hides when there is nothing left behind. An agent can check the same list itself
+with the `todo_scan` tool's `added_by_session` option.
+
 #### More folders
 
 A Claude Code CLI session can work in more folders than its own: a library
@@ -881,7 +942,10 @@ title as its first line, then the start of the agent's last reply. Change it
 as you like; under it, a count says how long the first line is and turns to a
 warning past 72 characters, where Git and the forges cut it. If an IDE window
 has unsaved changes to files in that folder, the question says so: the commit
-takes what is on disk.
+takes what is on disk. If the session's changes added TODO, FIXME, XXX, HACK
+or NOTE comments or skipped tests, the question says how many, as the ship track's
+**Left behind** step does (in the project folder: the ones in what you are
+committing). It is only a warning: **Commit** still works.
 
 Commit runs the repository's hooks, as a commit in the IDE does. If a
 pre-commit hook fails, nothing is committed and a window shows what the hook
@@ -902,7 +966,10 @@ back to the transcript, with the side pane as it was.
 ![Review mode: the changed files at the left, the diff with a comment under its line, and the summary, the commit message and Commit, Push and Open PR at the right](/screenshots/docs/ade-review-mode.png "Review mode on a worktree session.")
 
 - **At the top**, what to compare: the branch, the uncommitted changes, the
-  agent's changes not kept yet, or one turn, as in the [Diff pane](#diff).
+  agent's changes not kept yet, or one turn, as in the [Diff pane](#diff). A
+  commit opened from the [PR pane](#pr) shows what that commit changed, named
+  at the top. It is only for reading: Keep, Undo, Mark as reviewed and comments
+  are not offered. Pick a scope at the top to leave it.
 - **At the left**, the changed files, each with `+` (new), `−` (deleted) or
   `●` (changed), its `+N −M` and a tick once reviewed. Type in the filter to
   find one; click one to show it in the diff.
@@ -1171,9 +1238,10 @@ page:
    under it; do it again to fold them.
 3. **The agent's answer.**
 4. **A footer**: a chip for each file the turn changed, with the lines added
-   and removed, then **Review**, **Undo**, how long the turn took, and a copy
-   button for the answer. Click a chip to see that file's change from this turn
-   in the [Diff](#diff) pane.
+   and removed, then **Review**, **Undo**, whether the change was checked (see
+   [Checked or not verified](#checked-or-not-verified)), how long the turn
+   took, and a copy button for the answer. Click a chip to see that file's
+   change from this turn in the [Diff](#diff) pane.
 
 When one of the agent's steps failed, the line shows ✗ and says so, and the
 steps stay open at the one that failed. To see every turn's steps open, while
@@ -1225,6 +1293,30 @@ closed file is written to disk with a Local History copy kept first), and
 **Save All** saves the files an IDE
 window has open with unsaved changes.
 
+#### Checked or not verified
+
+A turn that changed code says on its footer whether the agent checked the
+change after its last edit:
+
+- **✓ Checked**: a build, test, diagnostics or browser check ran after the
+  last edit and passed.
+- **✗ Checks failed**: the last such check failed.
+- **○ Not verified**: the code changed and no check ran after it.
+
+A turn that changed nothing, or only documentation (Markdown, text, a README),
+shows no chip. Editora reads the turn's own tool calls: commands such as
+`mvn test`, `npm test`, `pytest`, `go test`, `cargo test`, `gradle test` or
+`make test`, and Editora's **test_results**, **get_diagnostics** and browser
+tools. Point at the chip to see which check it rests on.
+
+When the agent's answer says the work is done (*tests pass*, *fixed*, *done*)
+but the chip says **Checks failed** or **Not verified**, the chip turns to the
+accent colour and the recap offers **Ask the Agent to verify**. It puts a
+message in the composer asking the agent to run its checks, or to look at the
+one that failed. Nothing is sent until you send it, and nothing waits on it:
+the chip only tells you. The command **Session: Ask the Agent to Verify** in
+the Command Palette does the same.
+
 ### Rewinding to a prompt
 
 Point at one of your prompts in the transcript and press the **↶** button on
@@ -1244,6 +1336,14 @@ pick one.
   replaced. A file the agent created is left for you to delete.
 - An open file is put back as one edit you can undo. A closed file gets a
   Local History copy first.
+- In a Git repository, Editora also takes a snapshot of the session's files as
+  each turn starts. A file the agent changed without Editora seeing it (with a
+  shell command such as `sed -i` or `npm install`, or an agent that writes files
+  itself) goes back to that snapshot, and a file it made in those turns is
+  removed. Ignored files (those in `.gitignore`) are not in the snapshots and
+  are left as they are. The snapshots never touch your branch, your staged
+  changes or your stash, and they are deleted when you archive or delete the
+  session.
 - The rewound prompts are marked **↶ Rewound**, and the first one goes back
   into the composer, so you can edit it and send it again.
 - If some files could not be put back (one you typed into meanwhile), the
@@ -1388,6 +1488,30 @@ answered in one window shows as answered in the other.
 To take an "Always" answer back, open **Settings → AI Agent → Always-allowed
 requests** (from an IDE window) and **Remove** it; the agent asks again.
 
+### Outward actions
+
+Some commands reach beyond your machine: pushing a branch, opening or merging
+a pull request, creating a release, publishing a package, deploying, sending
+mail. In the ADE these always ask first, **in every mode, Auto included**,
+and even when an earlier answer would have allowed the command. The request
+docks as usual, with a line under it that says what kind of action it is:
+*↗ Outward action: pushes to other branches*. Its **Allow…** menu offers
+**Always allow pushes to other branches in this project** (or the class the
+command is in) instead of "for this session"; **Settings → AI Agent →
+Always-allowed requests** lists it, and **Remove** takes it back.
+
+Pushing the session's own branch (its worktree's, as in `git push -u origin
+HEAD`) does not ask. A push to any other branch does, and so does
+`git push origin HEAD:main`, a forced push, a tag, or any push from a session
+that works in the project folder rather than in its own worktree.
+
+Editora reads each command line, chained commands included, but not what a
+script or alias runs. Claude Code, the Editora Agent and agents that ask
+before their commands are held at the card. An agent that runs its commands
+without asking is not stopped: the turn shows a line instead, *↗ Outward
+action ran without asking (pull requests, issues and releases): gh release
+create v1.0.0*.
+
 ### Questions from the agent
 
 Claude Code sometimes asks you to choose before it goes on: which approach to
@@ -1416,12 +1540,38 @@ Where the agent asked, the transcript keeps one line with what you chose,
 *✓ Answered: Color: Blue · Tests: Unit, FX*. A closed session shows it the
 same way.
 
+### When the agent looks stuck
+
+An agent sometimes goes round in circles: it runs the same command again and
+again, or reads and searches without getting anywhere. The ADE watches every
+agent's tool calls while a turn runs, and the session **looks stuck** when the
+agent makes:
+
+- the same call (the same tool with the same arguments) three times,
+- the same call and it fails three times, or
+- twenty calls in a row that change no file and read no file it had not read
+  before.
+
+The ADE never stops the turn for you. The session shows **!** with *Looks
+stuck* in the sidebar, counts as waiting on you (**Needs you**, **Go to Next
+Waiting** and the waiting count), and a card docks on top of the composer:
+
+- **Nudge** tells the agent what it is doing and asks it to try something
+  else. Claude Code gets the note in the turn that runs; any other agent gets it
+  as your next prompt, in the queue, once the turn ends.
+- **Let it run** hides the card and watches the turn again from now.
+- **Stop** stops the turn, as the Stop button does.
+
+The card does not block the composer: what you type and send goes to the agent
+as usual. The Editora Agent has its own guard and stops a turn that repeats the
+same call five times.
+
 ## Side panes
 
 The rail at the window's right edge has a button per pane, in the order of
-their keys: Diff, Plan, Terminal, Files, Run, Problems, PR, Preview and
-History (`Ctrl+Alt+1` … `9`), then Debug, which has no key of its own. Point at
-a button to see its pane's name and key. Press
+their keys: Diff, Plan, Terminal, Files, Run, Problems, PR, Preview, History
+and Git (`Ctrl+Alt+1` … `9`, then `0`), then Debug, which has no key of its
+own. Point at a button to see its pane's name and key. Press
 one to show that pane and move into it; press the
 button of the pane shown to hide the column and go back to the transcript. The
 **×** in the pane's title row hides it too. A pane's key moves into it when it
@@ -1442,6 +1592,11 @@ rail's buttons carry badges about the session you are looking at:
 - **PR**: a dot for the pull request's checks: green when they pass, amber while
   they run, red when one fails.
 - **Plan**: how many tasks of the plan are done, as *2/5*.
+- **Git**: what the branch waits for. A red count of conflicts; else an amber
+  dot while a merge or rebase is in progress; else the commits to push, as
+  *↑2* (*↑2↓1* in amber when there are commits to pull too, *↓1* when there
+  are only those). Nothing when the branch is up to date with the one it
+  tracks.
 - **Debug**: a green dot while a debug session runs in the folder, amber
   while one is paused.
 
@@ -1617,9 +1772,10 @@ every few seconds while the pane shows, and stops when you hide it.
   your own browser when Editora has no browser for the pane). Shift+Open, or
   **Open App in System Browser** in the row's menu, opens it in your own
   browser instead.
-- **Log** shows the app's output: an IDE run's Run window, or the file the
-  agent's command sent it to (`> app.log`, `| tee app.log`). With neither,
-  there is no Log button.
+- **Log** shows the app's output: an IDE run's Run window, or, for an app the
+  agent started, the file its command sent the output to (`> app.log`,
+  `| tee app.log`), right under the app's row. With neither, there is no Log
+  button.
 - **Stop** ends the app. An IDE run stops as its own Stop button would. Any
   other process is stopped only after you say yes; it gets a few seconds to
   shut down cleanly, then it is ended. Editora never stops another user's
@@ -1628,6 +1784,18 @@ every few seconds while the pane shows, and stops when you hide it.
 Tab moves through a row's buttons, Enter on a row opens it, and Shift+F10 or
 the Menu key opens its menu. The commands are **Run: Open App in Preview**,
 **Run: Open App in System Browser**, **Run: Show App Log** and **Run: Stop App**.
+
+An agent-started app's output under its row follows the file while the pane
+shows: new lines appear as the app writes them, and a log that is rotated or
+truncated starts again from its first line. Errors are red and warnings amber.
+**Errors**, **Warnings** and **All** filter the lines; a Java stack trace or a
+Python traceback counts as an error. Double-click a stack trace's line, or
+press Enter on it, to open that file at the line in the [Files](#files) pane
+(a file outside the session's folder opens in the IDE). When the output holds
+an exception, **Ask the Agent** puts a prompt with the trace and the 20 lines
+before it in the composer, for you to read and send. **Open in IDE** opens the
+whole file in the IDE window, and × closes the output. Hiding the pane stops
+following the file; the output is back when you show the pane again.
 
 On Windows, Editora cannot read another program's working folder, so it lists
 a program only when its command line names the folder
@@ -1694,6 +1862,14 @@ way as the IDE's GitHub and GitLab tool windows.
   it opens the check's log in your browser. Right-click a comment or a check to
   open or copy it. **Open in Browser** opens the pull request on the forge's
   site, and **Show in IDE** in the IDE's review view.
+- **Commits:** the commits on the session's branch that its base does not have,
+  newest first, with or without a pull request: each one's subject, short hash
+  and how long ago it was made. A commit the session made, by the agent running
+  `git commit` or by the ADE's **Commit…**, shows **Turn N**: click it (or
+  right-click the commit and choose **Show the Commit's Turn**) to scroll the
+  transcript to that turn. Any other commit says *Not from this session*. Enter
+  or a double-click opens the commit in [Review mode](#review-mode), read-only.
+  At most the newest 200 are listed.
 
 **Open PR…** (also **Session: Open PR…** in the command palette) drafts
 the title and description from the session's title and its last recap. You can edit
@@ -1902,6 +2078,39 @@ In the transcript itself, `Ctrl+Shift+↑` and `Ctrl+Shift+↓` (`⌘↑` and `�
 a Mac) jump to the previous and next prompt, as in the terminal; **Previous
 Prompt** and **Next Prompt** are in **Session → Go To** and the command palette.
 
+### Git
+
+The repository the session works in (its worktree, else its project), read
+only. At the top: the branch (*On branch feature/login*, or *Detached HEAD at
+1a2b3c4*), how far it is from the branch it tracks (*2 commits to push to
+origin/feature/login*, *Up to date with origin/main*, *Tracks no remote branch:
+not pushed yet*), a merge, rebase, cherry-pick, revert or bisect in progress,
+and what is uncommitted (*Staged: 2 · Changed: 3 · Untracked: 1*, conflicts
+first). When the session's folder is deeper inside a repository, it also names
+the repository's top folder.
+
+Under it, a section per part of the repository, each folded or unfolded as you
+leave it:
+
+- **Uncommitted**: each file with its state as a letter (M, A, D, R, ? for
+  untracked, U for a conflict, conflicts first) and in words.
+- **Recent Commits**: the last 20, each with its short hash, author and date.
+- **Branches**: the local branches, the current one first and marked ●, each
+  with how far it is from its remote branch (↑ to push, ↓ to pull), or *gone*.
+- **Remotes**, **Stashes**, **Work Trees** (when the repository has more than
+  one; the session's own is marked ●) and the newest **Tags**.
+
+A section with nothing in it is left out. Enter or a double-click opens a file in
+the IDE, and a remote's page (GitHub, GitLab, …) in your browser; on a commit or
+a branch it shows the IDE's Git Log. **Show in IDE** does that too. Copy (the
+row menu, or your Copy chord) copies a file's path, a commit's full hash, a
+branch's name or a remote's URL.
+
+The pane reads the repository again when the agent's turn ends, when a command
+or edit of the agent ends, when you come back to the window after using Git
+somewhere else, and with its ↻ button (**Git Pane: Refresh**). To commit, push
+or open a pull request, use the session header or the PR pane.
+
 ### Debug
 
 The debug sessions of the folder the session works in: the ones the agent
@@ -1958,7 +2167,7 @@ Sublime Text keymaps match CUA except where noted.
 | Every key, in a list | `help.keyboardShortcuts` | `Ctrl+/` | `⌘/` | `M-;` |
 | Next session waiting on you | `ade.nextWaiting` | `Ctrl+Alt+W` | `⌥⌘W` | `C-M-w` |
 | First to ninth session in the list | `ade.goToSession1` … `9` | `Ctrl+1` … `9` | `⌘1` … `9` | `C-1` … `9` |
-| Diff, Plan, Terminal, Files, Run, Problems, PR, Preview, History pane | `tool.adeDiff` … `tool.adeHistory` | `Ctrl+Alt+1` … `9` | `⌥⌘1` … `9` | `C-M-1` … `9` |
+| Diff, Plan, Terminal, Files, Run, Problems, PR, Preview, History, Git pane | `tool.adeDiff` … `tool.adeGit` | `Ctrl+Alt+1` … `9`, `0` | `⌥⌘1` … `9`, `0` | `C-M-1` … `9`, `0` |
 | Allow once | `agent.permission.allow` | `Ctrl+Alt+Y` | `⌥⌘Y` | `C-M-y` |
 | Allow for this session | `agent.permission.allowAlways` | `Ctrl+Alt+Shift+Y` | `⌥⇧⌘Y` | `C-M-S-y` |
 | Reject | `agent.permission.reject` | `Ctrl+Alt+X` | `⌥⌘X` | `C-M-x` |
@@ -2014,12 +2223,12 @@ The ADE is for running and reviewing agents. For these, use an IDE window
   prefix of a new worktree and archiving on merge), with a
   link that opens an IDE window on the whole of Settings. A few others are in
   the ADE's Command Palette too, under the IDE's names, so they work with no IDE
-  window open: **View: Toggle MCP Server** (Editora's tools for the
-  sessions' agents; turning it on asks the security question first), **Agent: Ask
+  window open: **Agent: Give the Agent Editora's Tools** (Editora's tools for the
+  sessions' agents), **Agent: Ask
   the Agent to Prefer Editora's Tools**, and **Theme: Set App Theme…**, **Theme:
   Set Editor Theme…** and **Theme: Reload User Themes**. A new session follows a
   switch at once. A running session gets the tools, or the preference, when its
-  agent starts again; turning the tools off takes them from running sessions too.
+  agent starts again; turned off, the tools reach no session started after that.
 - **The agent's window-only tools.** A session with no IDE window on its folder
   can read, search, edit, use Git, the language servers, Local History, review
   comments, run tests and [debug them](#the-agent-debugs-a-test), but is not
@@ -2034,10 +2243,13 @@ The ADE is for running and reviewing agents. For these, use an IDE window
   Node.js and Python ones itself, and starts the others in the IDE window on
   the folder, opening one when none is.
 
-Editora's own tools need no IDE window: while the [MCP server](/docs/mcp) is
-on, a session's agent gets them (diagnostics, definitions and references, test
-results, local history), and a search or question that names no file is about
-the session's folder.
+Editora's own tools need no IDE window and no MCP setting: a session's agent
+gets them (diagnostics, definitions and references, test results, local
+history), and a search or question that names no file is about the session's
+folder. With the [MCP server](/docs/mcp) off in Settings, the server still runs
+for the ADE's sessions, but only they can call it: each session's agent has a
+key of its own, and its calls stay in its own folder. Your other MCP clients
+need the setting on, as before.
 
 ## The agent debugs a test
 

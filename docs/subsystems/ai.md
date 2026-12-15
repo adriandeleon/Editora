@@ -9,6 +9,11 @@ and speaks over its stdio; `InProcessAcpTransport` runs an agent inside the edit
 in-memory `BytePipe`s. Everything above the transport (the JSON-RPC loop, `AcpFsGuard`, the panel) is the same
 for both. `FakeAcpAgent` runs either way, so the tests check the two transports against each other.
 
+Beyond `fs/*` and `session/request_permission`, `AcpClient` answers `elicitation/create` in form mode: the form is
+asked as a question request and shown on the question card (`AcpElicitation`, see
+[ade-transcript.md](../ade-transcript.md#questions)). `CodexAiClient`, which has no card, answers every request with
+nothing, so a form there is cancelled.
+
 AI Actions supports Anthropic Messages, OpenAI-compatible chat completions, the dedicated
 LM Studio / Bionic provider, Codex, the Claude Code CLI (`AiProvider.CLAUDE_CLI`), and `AiProvider.AGENT`: the Editora Agent's provider, endpoint, model and
 key (`Settings.get*For(AGENT)` resolve them through `ai.AgentProviders`; the `set*For(AGENT)` calls do nothing,
@@ -244,6 +249,16 @@ A permission request is the model's: `askPermission` shows it in every view, the
 wins (`settlePermission`), and the other views show it answered (`AgentPermissionCard.settledElsewhere`). The end
 of a turn (`setTurnBusy(false)`) and `clear()` end requests still waiting, unanswered. Tests: `TranscriptModelTest`,
 `AgentTwoViewsFxTest`.
+
+An agent can withdraw a request it made with `$/cancel_request` (`params.requestId`; [ade-acp-v2.md
+§4](../ade-acp-v2.md)). Codex's adapter does this for its open permission requests whenever its turn is cancelled, from either side.
+`AcpClient` keeps each of the agent's requests until it is answered (`inbound`, keyed by the id's JSON). Whichever
+comes first, the handler's answer or the withdrawal, removes the request and sends the only answer. A withdrawn
+permission request is answered with the `cancelled` outcome, which every agent knows from `session/cancel`; any other
+withdrawn request gets error `-32800`. The future the answer waited on is cancelled. `AgentSession.requestPermission`
+then settles the card unanswered, or never shows it if it was not built yet. A withdrawal for an unknown or
+already-answered id is ignored. Tests: `AcpClientCancelRequestTest`, and the withdraw cases in
+`AgentCoordinatorSessionFxTest`.
 
 An agent's subagents (ACP child sessions, opted in by `AgentSession`) are the model's `SubagentRun`s:
 `subagent(patch)` makes or patches one, `linkSubagent` ties it to the parent's tool call, and `subagentStep` adds a
@@ -582,12 +597,20 @@ There is no dependency on a Bionic ACP command or its cloud subscription. Refere
 
 ## ACP selectors
 
-Current OpenCode exposes model and mode choices through ACP `configOptions` instead of the
-legacy `models`/`modes` objects. `AcpJson` prefers recognized select categories and flattens
-option groups. `AcpClient` uses the advertised selector id with `session/set_config_option`,
-refreshes the complete state from responses/notifications, and retains legacy set_model/set_mode
-requests for older agents. `AgentCoordinator` applies selector updates on the FX thread and
-ignores updates for a different session. See the
+Most agents (OpenCode, Codex, Qwen Code, the Claude Code adapters) expose mode, model and effort through ACP
+`configOptions`; Gemini CLI still offers only the legacy `models`/`modes` objects. `AcpJson` prefers recognized
+select categories (`mode`, `model`, `thought_level`) and flattens option groups. For each category, the config option
+is the only path where one is offered (G10, [ade-acp-v2.md](../ade-acp-v2.md) §6): `AcpClient` switches it with
+`session/set_config_option` and the advertised selector id, and sends `session/set_model` / `session/set_mode` only
+for a category the agent offers the v1 way.
+
+`AcpClient` keeps the session's whole state (`sessionConfig`): the answer that opened the session, with each config
+answer's `configOptions` put in (`AcpJson.withConfigAnswer`: a `set_config_option` result or a
+`config_option_update` carries the whole options list and nothing else) and each mode or model a v1 request or a
+`current_mode_update` moved put in (`AcpJson.withCurrent`). The chips are parsed from that state whole. An agent that
+mixes the two (Qwen Code: models the v1 way, effort as an option) used to lose its model chip on an effort switch,
+and an answer with no list emptied every chip. A child session's config answer leaves the parent's state alone.
+`AgentCoordinator` applies selector updates on the FX thread and ignores updates for a different session. See the
 [ACP selector specification](https://agentclientprotocol.com/protocol/v1/session-config-options).
 
 ## Editora's tools for external agents

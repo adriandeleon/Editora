@@ -6368,6 +6368,8 @@
     -fx-border-color: -color-border-muted;
     -fx-padding: 6;
 }
+/* A field the agent's form asks for (elicitation): an answer it will not take is outlined in the danger colour. */
+.agent-question-field:error { -fx-border-color: -state-red-emphasis; }
 
 /* AI Agent: the bar that ends a turn that changed files. */
 .agent-panel .agent-turn-summary {

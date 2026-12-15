@@ -42,6 +42,9 @@ final class AdePr {
      * @param unpushed commits the upstream does not have yet (0 with no upstream)
      * @param remote the remote a push goes to ({@code ""}: the repository has none)
      * @param error why git could not tell ({@code ""} when it could)
+     * @param head the commit the branch points at, a full hash ({@code ""}: not read); the PR pane reads the branch's
+     *     commits again when it moves (T10 of docs/ade-ide-tools.md)
+     * @param baseRef the ref {@code base} was compared as ({@code main}, else {@code origin/main}; {@code ""}: none)
      */
     record Branch(
             @Nullable Path top,
@@ -52,7 +55,23 @@ final class AdePr {
             String upstream,
             int unpushed,
             String remote,
-            String error) {
+            String error,
+            String head,
+            String baseRef) {
+
+        /** A branch whose head and base ref were not read. */
+        Branch(
+                @Nullable Path top,
+                String name,
+                String base,
+                int ahead,
+                int behind,
+                String upstream,
+                int unpushed,
+                String remote,
+                String error) {
+            this(top, name, base, ahead, behind, upstream, unpushed, remote, error, "", "");
+        }
 
         static Branch failed(String error) {
             return new Branch(null, "", "", 0, 0, "", 0, "", error == null || error.isBlank() ? "git failed" : error);

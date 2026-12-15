@@ -139,6 +139,16 @@ class McpChatsTest {
         public McpChats.Reply<String> markChapter(String title) {
             return window("chapter " + title);
         }
+
+        @Override
+        public McpChats.Reply<List<McpBridge.TodoItem>> leftBehind() {
+            calls.add("leftBehind");
+            String refused = windowRefused;
+            return refused == null
+                    ? McpChats.Reply.ok(List.of(
+                            new McpBridge.TodoItem("/w/src/App.java", 12, 8, "FIXME", null, null, "// FIXME later")))
+                    : McpChats.Reply.refused(refused);
+        }
     }
 
     /** A chat's tools that implement none of the window tools: an older host (an IDE panel chat). */
@@ -453,6 +463,45 @@ class McpChatsTest {
         assertNull(relay.headers("tools/list", null, null).get(McpChats.TOKEN_HEADER));
         List<String> words = McpConnectCommand.relayCommand(dir, dir);
         assertTrue(words.stream().noneMatch(w -> w.contains(token)), "never on the command line");
+    }
+
+    @Test
+    void todoScanAddedBySessionAnswersFromTheCallingChatOnly() throws Exception {
+        start();
+        FakeSessions chat = new FakeSessions();
+        Map<String, String> headers = Map.of(McpChats.TOKEN_HEADER, register(chat));
+
+        JsonNode items = M.readTree(text(call("todo_scan", "{\"added_by_session\":true}", headers)));
+        assertEquals(1, items.size());
+        JsonNode item = items.path(0);
+        assertEquals("/w/src/App.java", item.path("file").asText());
+        assertEquals(12, item.path("line").asInt());
+        assertEquals(8, item.path("col").asInt());
+        assertEquals("FIXME", item.path("keyword").asText());
+        assertEquals("// FIXME later", item.path("text").asText());
+        assertEquals(List.of("leftBehind"), chat.calls);
+
+        JsonNode plain = call("todo_scan", "{\"added_by_session\":false}", headers);
+        assertEquals(0, M.readTree(text(plain)).size(), "without the flag: the project's scan, as before");
+        assertEquals(List.of("leftBehind"), chat.calls, "the chat is not asked");
+
+        chat.windowRefused = "This session has no ADE window to act on.";
+        JsonNode refused = call("todo_scan", "{\"added_by_session\":true}", headers);
+        assertTrue(refused.path("result").path("isError").asBoolean(), refused.toString());
+        assertTrue(text(refused).contains("no ADE window"), text(refused));
+
+        JsonNode older = call(
+                "todo_scan",
+                "{\"added_by_session\":true}",
+                Map.of(McpChats.TOKEN_HEADER, register(new NoWindowSessions())));
+        assertTrue(older.path("result").path("isError").asBoolean(), "an older host refuses by default");
+
+        JsonNode noChat = call("todo_scan", "{\"added_by_session\":true}", Map.of());
+        assertTrue(noChat.path("result").path("isError").asBoolean(), noChat.toString());
+        assertTrue(text(noChat).contains("no ADE chat's agent"), text(noChat));
+
+        JsonNode typed = call("todo_scan", "{\"added_by_session\":\"yes\"}", headers);
+        assertTrue(typed.toString().contains("added_by_session"), "a flag that is no boolean is refused: " + typed);
     }
 
     @Test

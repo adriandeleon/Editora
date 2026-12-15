@@ -138,9 +138,7 @@ final class AdeSessionFoldersHost implements AdeSessionFolders.Host {
             if (agent.inProcess()) {
                 return tr("ade.tools.editora.builtIn");
             }
-            if (!settings.isMcpSupport()) {
-                return tr("ade.tools.editora.serverOff");
-            }
+            // The MCP setting no longer matters here: with it off, the server runs for the chats alone (H1).
             return settings.isAgentEditoraTools() ? tr("ade.tools.editora.on") : tr("ade.tools.editora.off");
         }
 

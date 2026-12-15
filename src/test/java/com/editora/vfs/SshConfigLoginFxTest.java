@@ -56,9 +56,10 @@ class SshConfigLoginFxTest {
     @AfterEach
     void tearDown() throws Exception {
         if (engine != null) {
-            engine.shutdown();
+            engine.shutdown().get(30, TimeUnit.SECONDS); // its connections closed before the server stops
         }
         for (SshServer s : servers) {
+            EmbeddedSftpFixture.awaitConnectionsEnded(s); // the server took the connection's end in
             s.stop(true);
         }
     }

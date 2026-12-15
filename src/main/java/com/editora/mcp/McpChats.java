@@ -1,5 +1,6 @@
 package com.editora.mcp;
 
+import java.nio.file.Path;
 import java.security.SecureRandom;
 import java.util.Base64;
 import java.util.List;
@@ -43,7 +44,7 @@ public final class McpChats {
 
     /** The panes {@code show_pane} names, in the stripe's order. */
     public static final List<String> PANES =
-            List.of("diff", "plan", "terminal", "files", "run", "problems", "pr", "preview");
+            List.of("diff", "plan", "terminal", "files", "run", "problems", "pr", "preview", "git");
 
     private static final Map<String, Chat> BY_TOKEN = new ConcurrentHashMap<>();
     private static final SecureRandom RANDOM = new SecureRandom();
@@ -116,6 +117,15 @@ public final class McpChats {
                 throws InterruptedException {
             return Reply.refused(NO_WINDOW);
         }
+
+        /**
+         * {@code todo_scan} with {@code added_by_session} (T8 of docs/ade-ide-tools.md): the TODO, FIXME, XXX, HACK and NOTE
+         * comments and skipped tests the caller's changes added, as its ship track's Left behind lists them, in
+         * todo_scan's shape (no tag or priority). Refused by default: a chat with no window.
+         */
+        default Reply<List<McpBridge.TodoItem>> leftBehind() throws InterruptedException {
+            return Reply.refused(NO_WINDOW);
+        }
     }
 
     /** {@link Sessions#reviewEdit}'s answers: Accept, Reject, or none in time (the card is withdrawn). */
@@ -173,10 +183,20 @@ public final class McpChats {
             String lastMessage) {}
 
     /**
-     * The chat a token stands for: its record {@code id}, whose browser tab its agent's browser tools drive, and its
-     * side-session tools ({@code sessions}; null where it has none).
+     * The chat a token stands for: its record {@code id}, whose browser tab its agent's browser tools drive, its
+     * side-session tools ({@code sessions}; null where it has none), and the folder its agent works in ({@code folder},
+     * absolute; null for none known). A request with the chat's token is answered about that folder, whatever folder
+     * the request names (docs/ade-harness-wants.md, H1).
      */
-    public record Chat(String id, @Nullable Sessions sessions) {}
+    public record Chat(
+            String id,
+            @Nullable Sessions sessions,
+            @Nullable Path folder) {
+        /** A chat with no folder known. */
+        public Chat(String id, @Nullable Sessions sessions) {
+            this(id, sessions, null);
+        }
+    }
 
     /** A tool's answer: its value, or why it was refused (in words for the agent). */
     public record Reply<T>(@Nullable T value, @Nullable String refusal) {
@@ -194,11 +214,25 @@ public final class McpChats {
      * {@link #unregister} ends it.
      */
     public static String register(String chatId, @Nullable Sessions sessions) {
+        return register(chatId, sessions, null);
+    }
+
+    /**
+     * A new token for ADE chat {@code chatId} working in {@code folder} (null: none known): its requests are answered
+     * about that folder only ({@link Chat#folder}). {@link #unregister} ends it.
+     */
+    public static String register(String chatId, @Nullable Sessions sessions, @Nullable Path folder) {
         byte[] bytes = new byte[32];
         RANDOM.nextBytes(bytes);
         String token = Base64.getUrlEncoder().withoutPadding().encodeToString(bytes);
-        BY_TOKEN.put(token, new Chat(chatId, sessions));
+        Path f = folder == null || !folder.isAbsolute() ? null : folder.normalize();
+        BY_TOKEN.put(token, new Chat(chatId, sessions, f));
         return token;
+    }
+
+    /** Whether any chat holds a token: the ADE has live chats whose agents may call the server. */
+    public static boolean anyHeld() {
+        return !BY_TOKEN.isEmpty();
     }
 
     /** Ends {@code token} (null: nothing): its calls get no session tools from now on. */

@@ -99,6 +99,7 @@ final class AdePaneServices implements AdePaneHost {
                 case TEST_RESULTS -> c.testResultsToolWindow;
                 case PROBLEMS -> c.problemsToolWindow;
                 case RUN -> c.runToolWindow;
+                case GIT_LOG -> c.gitLogToolWindow;
                 case DEBUG -> c.debugToolWindow;
                 default -> c.projectToolWindow;
             };

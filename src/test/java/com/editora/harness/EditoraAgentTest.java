@@ -156,6 +156,33 @@ class EditoraAgentTest {
         }
     }
 
+    /** Standing instructions sent with a session end its system prompt (docs/ade-harness-wants.md, H2). */
+    @Test
+    void standingInstructionsEndTheSystemPrompt() throws Exception {
+        try (FakeModelServer server = new FakeModelServer()) {
+            server.reply(FakeModelServer.Reply.sse(FakeModelServer.answer("Done.", 10, 5)));
+            AcpClient client = start(config(server, "sk-FAKE", 0, () -> EditorState.NONE));
+            try {
+                assertTrue(client.takesInstructions(), "the Editora Agent says it takes them");
+                client.instructions("Never push without asking.");
+                AcpJson.SessionInfo session = client.newSession(dir).get(30, TimeUnit.SECONDS);
+                client.prompt(session.sessionId(), "Hi").get(30, TimeUnit.SECONDS);
+                JsonNode system = messages(server.requests.get(0)).get(0);
+                assertEquals("system", system.path("role").asText());
+                assertTrue(
+                        system.path("content").asText().strip().endsWith("Never push without asking."),
+                        system.toString());
+                assertEquals(
+                        "Hi",
+                        messages(server.requests.get(0)).get(1).path("content").asText(),
+                        "not in the user's prompt");
+            } finally {
+                client.dispose();
+            }
+        }
+        assertEquals("p", com.editora.harness.SystemPrompt.withStanding("p", null));
+    }
+
     @Test
     void eachPromptCarriesTheEditorStateAheadOfTheUsersText() throws Exception {
         EditorState state =

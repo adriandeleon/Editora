@@ -12,8 +12,12 @@ import java.util.concurrent.atomic.AtomicBoolean;
 import javafx.application.Platform;
 
 import com.editora.agent.AcpJson;
+import com.editora.git.GitOperation;
+import com.editora.git.GitService;
+import com.editora.git.GitStatus;
 import com.editora.project.ProjectDiagnostics;
 import com.editora.project.ProjectServices;
+import com.editora.project.ProjectServicesRegistry;
 import com.editora.project.TestRunTracker;
 import com.editora.session.TranscriptEvent;
 import com.editora.session.TranscriptModel;
@@ -35,11 +39,17 @@ import static com.editora.i18n.Messages.tr;
  *   <li><b>Run</b>: a green dot while the agent runs a command or the folder's tests run;
  *   <li><b>PR</b>: a dot coloured by the pull request's checks (green passing, amber pending, red failing, the accent
  *       with none);
- *   <li><b>Plan</b>: done/total of the current plan.
+ *   <li><b>Plan</b>: done/total of the current plan;
+ *   <li><b>Git</b>: the repository's conflicts, a count in red; else a merge or rebase in progress, an amber dot; else
+ *       the commits to push to the branch it tracks, ↑N in the accent (↑N↓M in amber when it also has commits to
+ *       pull, ↓M muted when it only has those). Nothing when it is up to date or tracks no branch.
  * </ul>
  *
  * <p>Cheap by design: no pane is built to count, nothing is read from the disk but a touched file's diagnostics key
- * (once), no lease is taken and no timer runs. One transcript view (and the touched-files reader) per shown session,
+ * (once) and no timer runs. The one lease is the Git badge's, on the shown session's folder (its services are built
+ * lazily: the lease alone starts nothing, and the session's own agent holds one too while it runs); through it, one
+ * {@code git status} when the session is shown, when its turn or one of its agent's commands ends, and when its files
+ * or branch changed: one at a time, a request during a reading making one more after it. One transcript view (and the touched-files reader) per shown session,
  * whose events cost a type check; the counts are drawn once per pulse however many changes come. FX thread, but
  * {@link #recountSoon} may be called from any thread (an agent's write).
  */
@@ -97,6 +107,23 @@ final class AdePaneBadges implements TranscriptView {
     private final Map<Path, Path> keys = new HashMap<>();
 
     private AdeRowMarks.@Nullable Pr pr;
+
+    /** The Git badge's lease on the shown session's folder; null with none shown or a host without services. */
+    private ProjectServicesRegistry.@Nullable Lease gitLease;
+
+    /** The Git badge from the last {@code git status} of the session's folder; null for none. */
+    private @Nullable Badge git;
+
+    /** The status reading waited for; a result of an older one (another session's folder) is dropped. */
+    private long gitGeneration;
+
+    private boolean gitReading;
+    /** A reading was asked for while one ran: it follows that one. */
+    private boolean gitAgain;
+
+    /** How many {@code git status} readings started (tests). */
+    private int gitReads;
+
     private final AtomicBoolean queued = new AtomicBoolean();
     private boolean replaying;
     /** How many times the badges were counted (tests: one per pulse, not one per event). */
@@ -147,8 +174,21 @@ final class AdePaneBadges implements TranscriptView {
         }
         commands.clear();
         keys.clear();
+        git = null; // the old session's repository says nothing of the new one's
+        gitGeneration++;
+        gitReading = false;
+        gitAgain = false;
+        ProjectServicesRegistry.Lease oldLease = gitLease;
+        gitLease = null;
         model = chat == null ? null : chat.transcript();
         folder = chat == null ? null : chat.folder();
+        Path shownFolder = folder;
+        if (shownFolder != null && model != null) {
+            gitLease = host.lease(shownFolder); // before the old one closes: the same folder's set stays up
+        }
+        if (oldLease != null) {
+            oldLease.close();
+        }
         Path followed = folder;
         if (followed != null) {
             unwatchDebug = com.editora.project.FolderDebugger.watchEvery(d -> {
@@ -177,6 +217,92 @@ final class AdePaneBadges implements TranscriptView {
         }
         watchServices();
         recount();
+        readGit();
+    }
+
+    /**
+     * Reads the Git badge again: the folder's files or branch changed with no transcript event (an agent write, a squash
+     * from the header). FX thread.
+     */
+    void gitChanged() {
+        readGit();
+    }
+
+    /** Starts a {@code git status} of the folder, or has one follow the one under way. FX thread. */
+    private void readGit() {
+        Path f = folder;
+        ProjectServicesRegistry.Lease lease = gitLease;
+        if (f == null || lease == null) {
+            setGit(null); // a host without services: no reading, no badge
+            return;
+        }
+        if (gitReading) {
+            gitAgain = true;
+            return;
+        }
+        GitService service;
+        try {
+            service = lease.services().git();
+        } catch (IllegalStateException closed) {
+            return;
+        }
+        long gen = ++gitGeneration;
+        gitReading = true;
+        gitReads++;
+        service.status(f, state -> {
+            if (gen != gitGeneration) {
+                return;
+            }
+            gitReading = false;
+            setGit(git(state.status(), state.operation()));
+            if (gitAgain) {
+                gitAgain = false;
+                readGit();
+            }
+        });
+    }
+
+    private void setGit(@Nullable Badge next) {
+        if (!Objects.equals(next, git)) {
+            git = next;
+            recountSoon();
+        }
+    }
+
+    /**
+     * The Git badge for {@code status} with {@code operation} in progress: conflicts, a count in red; an operation, an
+     * amber dot; commits to push, ↑N in the accent, or ↑N↓M in amber with commits to pull too; only commits to pull, ↓M
+     * muted; else null (up to date, no branch tracked, a detached HEAD, no repository). Its words are the Git pane's own.
+     * Pure.
+     */
+    static @Nullable Badge git(GitStatus status, GitOperation operation) {
+        AdeGitInfo info = AdeGitInfo.ofStatus(status, operation);
+        if (info.kind() != AdeGitInfo.Kind.REPO) {
+            return null;
+        }
+        int conflicts = info.counts().conflicts();
+        if (conflicts > 0) {
+            return new Badge(count(conflicts), Tone.RED, tr("ade.gitPane.count.conflicts", conflicts));
+        }
+        if (operation.kind() != GitOperation.Kind.NONE) {
+            return new Badge("", Tone.AMBER, info.operationLine());
+        }
+        String upstream = status.upstream();
+        if (info.detached() || upstream == null || upstream.isBlank()) {
+            return null;
+        }
+        int ahead = status.ahead();
+        int behind = status.behind();
+        if (ahead > 0 && behind > 0) {
+            return new Badge("↑" + count(ahead) + "↓" + count(behind), Tone.AMBER, info.upstreamLine());
+        }
+        if (ahead > 0) {
+            return new Badge("↑" + count(ahead), Tone.ACCENT, info.upstreamLine());
+        }
+        if (behind > 0) {
+            return new Badge("↓" + count(behind), Tone.MUTED, info.upstreamLine());
+        }
+        return null;
     }
 
     /** The folder's services, when something holds them already: its diagnostics and test runs are watched. */
@@ -216,11 +342,15 @@ final class AdePaneBadges implements TranscriptView {
             if (changedRun && !replaying) {
                 recountSoon();
             }
+            if (ended && "execute".equals(call.kind()) && !replaying) {
+                readGit(); // a command of the agent's may have committed, switched branch or pulled
+            }
         } else if (event instanceof TranscriptEvent.Busy busy && !busy.busy()) {
             commands.clear(); // the turn ended: none of its commands runs on
             if (!replaying) {
                 watchServices(); // the agent's tools may have started the folder's services in the turn
                 recountSoon();
+                readGit();
             }
         } else if (event instanceof TranscriptEvent.Cleared) {
             commands.clear();
@@ -265,6 +395,7 @@ final class AdePaneBadges implements TranscriptView {
             next.put("runTest", new Badge("", Tone.GREEN, tr(tests ? "ade.rail.testsRun" : "ade.rail.running")));
         }
         put(next, "pr", m == null ? null : pr(pr));
+        put(next, "git", m == null ? null : git);
         put(next, "debug", debug());
         if (!next.equals(badges)) {
             badges.clear();
@@ -363,6 +494,16 @@ final class AdePaneBadges implements TranscriptView {
 
     private static String count(int n) {
         return n > 99 ? "99+" : String.valueOf(n);
+    }
+
+    /** Whether the Git badge holds a lease on the shown session's folder (tests). */
+    boolean gitLeased() {
+        return gitLease != null;
+    }
+
+    /** How many {@code git status} readings the Git badge started (tests). */
+    int gitReads() {
+        return gitReads;
     }
 
     /** How many counts ran (tests). */

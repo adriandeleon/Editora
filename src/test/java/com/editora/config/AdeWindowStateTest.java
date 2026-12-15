@@ -205,10 +205,11 @@ class AdeWindowStateTest {
                         "pr",
                         "preview",
                         "history",
+                        "git",
                         "debug"),
                 AdeWindowState.PANES,
-                "W20: the stripe's order, which the chords Ctrl+Alt+1…9 follow (History ninth, docs/ade-history.md;"
-                        + " Debug tenth with no digit, docs/ade-debugger.md)");
+                "W20: the stripe's order, which the chords Ctrl+Alt+1…9 and 0 follow (History 9, docs/ade-history.md;"
+                        + " Git 0; Debug eleventh with no key, docs/ade-debugger.md)");
     }
 
     /** An older build's file names a pane this one has no more (or a later build's): the first pane shows. */

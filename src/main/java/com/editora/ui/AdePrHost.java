@@ -27,6 +27,15 @@ interface AdePrHost {
      */
     void branch(Path folder, @Nullable String branch, @Nullable String base, Consumer<AdePr.Branch> done);
 
+    /**
+     * The commits {@code branch} (as {@link #branch} read it) has that its base does not, newest first, at most
+     * {@code max} (the PR pane's commits, T10 of docs/ade-ide-tools.md). FX thread answer. A host that reads none
+     * answers at once.
+     */
+    default void commits(Path folder, AdePr.Branch branch, int max, Consumer<AdePrCommits.Read> done) {
+        done.accept(AdePrCommits.Read.NONE);
+    }
+
     /** Which forge {@code folder}'s repository is on, and whether its client is installed and signed in. */
     void where(Path folder, Consumer<AdePr.Where> done);
 

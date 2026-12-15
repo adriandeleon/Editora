@@ -99,8 +99,9 @@ final class AdePrServices implements AdePrHost {
         }
         int ahead = 0;
         int behind = 0;
+        String baseRef = "";
         if (!name.isEmpty() && !baseName.isEmpty() && GitSafety.isSafeRevision(baseName)) {
-            String baseRef = baseName;
+            baseRef = baseName;
             if (!git.run(folder, false, "rev-parse", "--verify", "--quiet", baseName + "^{commit}")
                             .ok()
                     && !remote.isEmpty()) {
@@ -114,7 +115,45 @@ final class AdePrServices implements AdePrHost {
                 ahead = parse(parts[1]);
             }
         }
-        return new AdePr.Branch(repo, name, baseName, ahead, behind, upstream, unpushed, remote, "");
+        String head = "";
+        if (!name.isEmpty()) {
+            ProcessRunner.Result h = git.run(folder, false, "rev-parse", "--verify", "--quiet", name + "^{commit}");
+            head = h.ok() ? h.out().strip() : "";
+        }
+        return new AdePr.Branch(repo, name, baseName, ahead, behind, upstream, unpushed, remote, "", head, baseRef);
+    }
+
+    @Override
+    public void commits(Path folder, AdePr.Branch branch, int max, Consumer<AdePrCommits.Read> done) {
+        off(() -> readCommits(git, folder, branch, max), done);
+    }
+
+    /**
+     * The commits {@code branch} has that its base does not, newest first, at most {@code max} (T10 of
+     * docs/ade-ide-tools.md): one {@code git log <baseRef>..<branch> -n max+1}, blocking. None for a branch with no
+     * base, or none ahead of it.
+     */
+    static AdePrCommits.Read readCommits(AdeWorktrees.Git git, Path folder, AdePr.Branch branch, int max) {
+        String name = branch.name();
+        String baseRef = branch.baseRef();
+        if (name.isEmpty()
+                || baseRef.isEmpty()
+                || branch.ahead() == 0
+                || !GitSafety.isSafeRevision(name)
+                || !GitSafety.isSafeRevision(baseRef)) {
+            return AdePrCommits.Read.NONE;
+        }
+        ProcessRunner.Result r = git.run(
+                folder,
+                false,
+                "log",
+                "--no-color",
+                AdePrCommits.FORMAT,
+                "-n",
+                String.valueOf(max + 1),
+                baseRef + ".." + name,
+                "--");
+        return r.ok() ? AdePrCommits.parse(r.out(), max) : AdePrCommits.Read.failed(r.message());
     }
 
     /** The remote {@code branch} pushes to: its configured one, else {@code origin}, else the first; "" with none. */

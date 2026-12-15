@@ -339,6 +339,31 @@ class McpToolsTest {
         assertEquals("auth", arr.get(0).get("tag").asText());
     }
 
+    /**
+     * T8 of docs/ade-ide-tools.md: todo_scan's added_by_session flag is additive (an optional boolean beside root),
+     * and a client that is no ADE chat's agent gets an error saying so, never the project's scan in its place.
+     */
+    @Test
+    void todoScanAddedBySessionIsAnOptionalFlagThatNeedsAnAdeChat() throws Exception {
+        for (JsonNode t : tools.listToolsResult().get("tools")) {
+            if ("todo_scan".equals(t.get("name").asText())) {
+                JsonNode props = t.get("inputSchema").get("properties");
+                List<String> names = new ArrayList<>();
+                props.fieldNames().forEachRemaining(names::add);
+                assertEquals(List.of("root", "added_by_session"), names);
+                assertEquals(
+                        "boolean", props.get("added_by_session").get("type").asText());
+                assertFalse(t.get("inputSchema").has("required"), "nothing required: old calls still work");
+            }
+        }
+        bridge.todos = List.of(new McpBridge.TodoItem("/p/a.java", 1, 4, "TODO", null, null, "// TODO"));
+        ObjectNode refused = call("todo_scan", "{\"added_by_session\":true}");
+        assertTrue(isError(refused));
+        assertFalse(refused.toString().contains("/p/a.java"), "not the project's scan instead");
+        assertEquals(
+                1, payload(call("todo_scan", "{\"added_by_session\":false}")).size());
+    }
+
     @Test
     void editBufferSchemaRequiresNewText() {
         JsonNode list = tools.listToolsResult().get("tools");

@@ -662,6 +662,99 @@ class ClaudeCodeAgentTest {
         }
     }
 
+    /** The outward hook's answer the fake CLI read (H5): the agent's reply to its {@code editora_outward} callback. */
+    private JsonNode outwardHookAnswer() throws IOException {
+        return received().stream()
+                .filter(n -> n.path("type").asText().equals("control_response")
+                        && n.path("response").path("request_id").asText().equals("outward-hook-1"))
+                .findFirst()
+                .orElseThrow()
+                .path("response")
+                .path("response");
+    }
+
+    /**
+     * H5: in Auto mode, where the CLI asks nothing, a push to another branch than the chat's own is asked about first
+     * through the Bash hook, as the chat's permission card; rejected, the hook denies it.
+     */
+    @Test
+    void anOutwardCommandIsAskedInAutoModeAndARejectDeniesIt() throws Exception {
+        AcpClient client = start("outward-auto.jsonl");
+        String sid = null;
+        try {
+            sid = client.newSession(dir).get(60, TimeUnit.SECONDS).sessionId();
+            com.editora.agent.AgentOutward.watch(sid, new com.editora.agent.AgentOutward.Gate("agent/fix"));
+            client.setMode(sid, "auto").get(30, TimeUnit.SECONDS);
+            host.answer = "reject_once";
+            assertEquals("end_turn", client.prompt(sid, "Push it to main").get(60, TimeUnit.SECONDS));
+            AcpJson.PermissionRequest asked = host.requests.stream()
+                    .filter(r -> r.toolCall() != null
+                            && "git push origin HEAD:main".equals(r.toolCall().command()))
+                    .findFirst()
+                    .orElseThrow(() -> new AssertionError("no card for the push: " + host.requests));
+            assertEquals("execute", asked.toolCall().kind());
+            assertEquals(
+                    List.of("allow_once", "reject_once"),
+                    asked.options().stream().map(AcpJson.PermissionOption::kind).toList(),
+                    "this once, never for the chat");
+            JsonNode hook = outwardHookAnswer();
+            assertEquals(
+                    "deny",
+                    hook.path("hookSpecificOutput").path("permissionDecision").asText());
+            assertTrue(hook.path("hookSpecificOutput")
+                    .path("permissionDecisionReason")
+                    .asText()
+                    .contains("git push origin HEAD:main"));
+        } finally {
+            if (sid != null) {
+                com.editora.agent.AgentOutward.watch(sid, null);
+            }
+            client.dispose();
+        }
+    }
+
+    /** H5: allowed on its card, the outward command runs without the CLI's own check (one card, not two). */
+    @Test
+    void anAllowedOutwardCommandRunsWithoutASecondCard() throws Exception {
+        AcpClient client = start("outward-auto.jsonl");
+        String sid = null;
+        try {
+            sid = client.newSession(dir).get(60, TimeUnit.SECONDS).sessionId();
+            com.editora.agent.AgentOutward.watch(sid, new com.editora.agent.AgentOutward.Gate("agent/fix"));
+            client.setMode(sid, "auto").get(30, TimeUnit.SECONDS);
+            host.answer = "allow_once";
+            assertEquals("end_turn", client.prompt(sid, "Push it to main").get(60, TimeUnit.SECONDS));
+            assertEquals(
+                    "allow",
+                    outwardHookAnswer()
+                            .path("hookSpecificOutput")
+                            .path("permissionDecision")
+                            .asText());
+        } finally {
+            if (sid != null) {
+                com.editora.agent.AgentOutward.watch(sid, null);
+            }
+            client.dispose();
+        }
+    }
+
+    /** H5: a chat nobody watches (the IDE's panel) is not gated: the hook lets the CLI decide, unasked. */
+    @Test
+    void anUnwatchedChatIsNotAskedAboutOutwardCommands() throws Exception {
+        AcpClient client = start("outward-auto.jsonl");
+        try {
+            String sid = client.newSession(dir).get(60, TimeUnit.SECONDS).sessionId();
+            client.setMode(sid, "auto").get(30, TimeUnit.SECONDS);
+            assertEquals("end_turn", client.prompt(sid, "Push it to main").get(60, TimeUnit.SECONDS));
+            assertTrue(host.requests.isEmpty(), "nothing asked: " + host.requests);
+            JsonNode hook = outwardHookAnswer();
+            assertTrue(hook.path("continue").asBoolean());
+            assertTrue(hook.path("hookSpecificOutput").isMissingNode());
+        } finally {
+            client.dispose();
+        }
+    }
+
     @Test
     void stopInterruptsTheCliAndTheTurnEndsCancelled() throws Exception {
         AcpClient client = start("interrupt.jsonl");
@@ -906,6 +999,44 @@ class ClaudeCodeAgentTest {
         } finally {
             off.dispose();
         }
+    }
+
+    /**
+     * Standing instructions (docs/ade-harness-wants.md, H2): the agent says it takes them, and a session sent some has
+     * them in the CLI's system prompt, after the ask to prefer Editora's tools when it is made, on a new session and a
+     * resume alike; a session sent none, offered no Editora tools, has no prompt file.
+     */
+    @Test
+    void standingInstructionsGoInTheSystemPromptOnNewAndResume() throws Exception {
+        List<AcpJson.McpServer> editora = List.of(new AcpJson.McpServer("editora", "editora", List.of("mcp")));
+        String flag = "--append-system-prompt-file";
+        preferTools = true;
+        AcpClient c = start("text.jsonl");
+        try {
+            assertTrue(c.takesInstructions(), "the CLI agent says it takes them");
+            c.instructions("Run the tests before you say you are done.");
+            c.newSession(dir).get(60, TimeUnit.SECONDS);
+            Path prompt = flagValue(flag);
+            assertNotNull(prompt, "no Editora tools, but instructions: " + argv());
+            assertEquals(
+                    "Run the tests before you say you are done.", Files.readString(prompt, StandardCharsets.UTF_8));
+
+            Files.delete(dir.resolve(FakeClaudeCli.ARGV));
+            c.resumeSession("0f6d1c38-7a1e-4d4c-9a55-2f1d2b0c7e11", dir, editora)
+                    .get(60, TimeUnit.SECONDS);
+            String both = Files.readString(flagValue(flag), StandardCharsets.UTF_8);
+            assertTrue(both.startsWith(ClaudeCli.EDITORA_TOOLS_PROMPT.strip()), both);
+            assertTrue(both.endsWith("Run the tests before you say you are done."), both);
+
+            Files.delete(dir.resolve(FakeClaudeCli.ARGV));
+            c.instructions("  ");
+            c.newSession(dir).get(60, TimeUnit.SECONDS);
+            assertNull(flagValue(flag), "blank is none");
+        } finally {
+            c.dispose();
+        }
+        assertNull(ClaudeCodeAgent.appendedPrompt(false, null));
+        assertEquals(ClaudeCli.EDITORA_TOOLS_PROMPT, ClaudeCodeAgent.appendedPrompt(true, " "));
     }
 
     /**

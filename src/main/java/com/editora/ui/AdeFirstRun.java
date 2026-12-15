@@ -4,7 +4,6 @@ import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
-import java.util.function.BooleanSupplier;
 import java.util.function.Consumer;
 import java.util.function.Function;
 import java.util.function.Supplier;
@@ -40,7 +39,7 @@ final class AdeFirstRun {
 
     private final Supplier<Settings> settings;
     private final Runnable turnOn;
-    private final BooleanSupplier turnOnTools;
+    private final Consumer<Boolean> setTools;
     private final ReadOnlyBooleanWrapper on = new ReadOnlyBooleanWrapper(this, "on");
 
     /**
@@ -165,13 +164,13 @@ final class AdeFirstRun {
 
     /**
      * {@code settings} are the shared settings; {@code turnOn} writes AI and the AI Agent on as the IDE's switches do,
-     * saves them and has every window apply them; {@code turnOnTools} turns Editora's tools (the MCP server) on after
-     * the IDE's security notice, and answers whether they are on.
+     * saves them and has every window apply them; {@code setTools} saves whether the chats' agents get Editora's
+     * tools ({@code agentEditoraTools}, docs/ade-harness-wants.md, H1).
      */
-    AdeFirstRun(Supplier<Settings> settings, Runnable turnOn, BooleanSupplier turnOnTools) {
+    AdeFirstRun(Supplier<Settings> settings, Runnable turnOn, Consumer<Boolean> setTools) {
         this.settings = settings;
         this.turnOn = turnOn;
-        this.turnOnTools = turnOnTools;
+        this.setTools = setTools;
         refresh();
     }
 
@@ -205,12 +204,11 @@ final class AdeFirstRun {
 
     /**
      * The "AI is off" card, or null while AI is on: what turning it on sends where (the agent is a program of its own
-     * that sends your prompts and the files it reads to its provider), a line offering Editora's tools (the MCP
-     * server, off by default: unticked, and left out when they are on already), and Turn on AI. With the line ticked,
-     * Turn on AI asks the IDE's security notice before the tools go on; No leaves them off and AI on. {@code then}
-     * runs after the switch, with AI on, told whether the tools went on with it (adl's answer to observation 3 of
-     * the 2026-12-11 re-check). Without {@code offerTools} (the New session dialog's card: a notice asked from there
-     * would open over the ADE window, behind the modal dialog) the line is left out.
+     * that sends your prompts and the files it reads to its provider), a line saying the chats' agents get Editora's
+     * tools, ticked as the setting is (on by default), and Turn on AI, which saves the line as it is. The tools need
+     * no notice: with the MCP server off they are open to the ADE's chats alone (docs/ade-harness-wants.md, H1).
+     * {@code then} runs after the switch, with AI on, told whether the tools are on. Without {@code offerTools} (the
+     * New session dialog's card) the line is left out.
      */
     @Nullable
     Region card(boolean offerTools, Consumer<Boolean> then) {
@@ -227,16 +225,20 @@ final class AdeFirstRun {
         tools.getStyleClass().add("ade-ai-tools");
         tools.setAccessibleHelp(tr("ade.ai.tools.help"));
         tools.setWrapText(true);
-        tools.setSelected(false); // the server is off by default, and goes on only through its security notice
-        boolean offered = offerTools && !settings.get().isMcpSupport();
-        tools.setVisible(offered);
-        tools.setManaged(offered);
+        tools.setSelected(settings.get().isAgentEditoraTools()); // on by default: an opt-out (H1)
+        tools.setVisible(offerTools);
+        tools.setManaged(offerTools);
         Button button = new Button(tr("ade.ai.turnOn"));
         button.getStyleClass().addAll("accent", "ade-ai-turn-on");
         button.setOnAction(e -> {
             turnOn();
             if (isOn()) {
-                then.accept(tools.isSelected() && turnOnTools.getAsBoolean());
+                boolean withTools =
+                        offerTools ? tools.isSelected() : settings.get().isAgentEditoraTools();
+                if (offerTools && withTools != settings.get().isAgentEditoraTools()) {
+                    setTools.accept(withTools);
+                }
+                then.accept(withTools);
             }
         });
         VBox card = UiZoom.spacing(new VBox(heading, body, tools, button), 8);

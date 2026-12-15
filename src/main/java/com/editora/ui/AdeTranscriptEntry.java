@@ -1402,7 +1402,7 @@ abstract sealed class AdeTranscriptEntry {
                 sb.append(q.question());
                 String a = answers == null ? null : answers.get(q.question());
                 if (a != null) {
-                    sb.append(" → ").append(a);
+                    sb.append(" → ").append(com.editora.agent.AcpQuestions.shown(q, a));
                 }
             }
             return sb.toString();
@@ -1487,7 +1487,7 @@ abstract sealed class AdeTranscriptEntry {
                             "✓",
                             AdeDecisionRecord.plain(tr(
                                     "ade.dock.record.answered",
-                                    com.editora.agent.AcpQuestions.summary(request.questions(), answers))),
+                                    com.editora.agent.AcpQuestions.summary(request, answers))),
                             answeredAt,
                             false);
                 } else if (com.editora.agent.AcpQuestions.DECLINE_OPTION.equals(optionId)) {
@@ -2062,8 +2062,9 @@ abstract sealed class AdeTranscriptEntry {
 
     /**
      * The one footer of a turn (P2, docs/ade-transcript.md, "Turns"): the files it changed as chips ("Foo.java +3 −1";
-     * a chip shows that file's change from this turn in the Diff pane), Review and Undo when it changed files, how long
-     * it worked, and Copy, which copies its answer. The latest turn's footer also holds the recap ({@link
+     * a chip shows that file's change from this turn in the Diff pane), Review and Undo when it changed files, its
+     * evidence chip ({@link AdeTurnEvidence}: Checked, Checks failed, Not verified), how long it worked, and Copy, which
+     * copies its answer. The latest turn's footer also holds the recap ({@link
      * AdeTurnCards#recapBox()}): what is left of its plan, how a plan was answered, the agent's question and buttons.
      * It replaced the "N files changed" line and the wrap-up card, which said the same twice.
      */
@@ -2086,6 +2087,12 @@ abstract sealed class AdeTranscriptEntry {
 
         /** "+N more" was pressed: every chip shows. */
         boolean allFiles;
+
+        /**
+         * What the turn shows of its own verification (H6): Checked, Checks failed or Not verified; null for no chip
+         * (no change, or documentation only). Worked out once, as the turn ends.
+         */
+        com.editora.session.TurnEvidence.@Nullable Verdict evidence;
 
         Footer(int turn, List<Reply> replies, long millis) {
             this.turn = turn;
@@ -2187,6 +2194,10 @@ abstract sealed class AdeTranscriptEntry {
                 undo.setOnAction(e -> s.actions.undo().run());
                 com.editora.editor.ControlNames.tip(undo, tr("ade.footer.undo.tip"));
                 items.addAll(review, undo);
+            }
+            com.editora.session.TurnEvidence.Verdict v = evidence;
+            if (v != null) {
+                items.add(AdeTurnEvidence.chip(v));
             }
             if (millis >= 0) {
                 Label took = new Label(AdeWorkSummary.elapsed(millis));

@@ -15,10 +15,12 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.WeakHashMap;
+import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
+import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.function.BiConsumer;
 import java.util.function.Consumer;
@@ -36,11 +38,14 @@ import org.apache.sshd.client.keyverifier.KnownHostsServerKeyVerifier;
 import org.apache.sshd.client.keyverifier.ServerKeyVerifier;
 import org.apache.sshd.client.session.ClientSession;
 import org.apache.sshd.common.AttributeRepository;
+import org.apache.sshd.common.channel.Channel;
 import org.apache.sshd.common.config.keys.KeyUtils;
 import org.apache.sshd.common.keyprovider.FileKeyPairProvider;
 import org.apache.sshd.common.keyprovider.KeyIdentityProvider;
+import org.apache.sshd.common.session.ConnectionService;
 import org.apache.sshd.common.session.Session;
 import org.apache.sshd.common.session.SessionListener;
+import org.apache.sshd.common.session.helpers.AbstractConnectionService;
 import org.apache.sshd.core.CoreModuleProperties;
 import org.apache.sshd.sftp.client.fs.SftpFileSystem;
 import org.jspecify.annotations.Nullable;
@@ -91,6 +96,9 @@ public final class RemoteFileSystems implements Vfs.RemoteProvider, ExecTargets.
     private final KeyIdentityProvider defaultKeys;
 
     private final AtomicBoolean shutDown = new AtomicBoolean();
+    /** Completes once {@link #shutdown} has closed this engine's connections and let go of the client. */
+    private final CompletableFuture<Void> shutDownDone = new CompletableFuture<>();
+
     private final ExecutorService exec = Executors.newSingleThreadExecutor(r -> {
         Thread t = new Thread(r, "sftp-connect");
         t.setDaemon(true);
@@ -802,35 +810,89 @@ public final class RemoteFileSystems implements Vfs.RemoteProvider, ExecTargets.
      * without this a closed window's instance (its SSH client, NIO threads, and every open SFTP session) stays
      * strongly reachable for the life of the process and can never be collected. Only <em>this</em> provider is
      * removed, so every other window's stays live (a closed window no longer strands another's remote paths).
+     *
+     * <p>Does not wait: the client is let go of once the connections have closed (see {@link #close}), which the
+     * returned future tells (the same future on every call). Whoever stops a server this engine was connected to
+     * waits for it first, as the tests do: stopped meanwhile, the server raced the client's last messages.
      */
-    public void shutdown() {
+    public CompletableFuture<Void> shutdown() {
         if (!shutDown.compareAndSet(false, true)) {
-            return; // once: a second release would stop the shared client under another window
+            return shutDownDone; // once: a second release would stop the shared client under another window
         }
         Vfs.unregisterRemoteProvider(this);
         ExecTargets.unregister(this);
         execTargets.clear();
-        byAuthority.values().forEach(RemoteFileSystems::close);
+        CompletableFuture<?>[] closing =
+                byAuthority.values().stream().map(RemoteFileSystems::close).toArray(CompletableFuture[]::new);
         byAuthority.clear();
-        SshClients.release(); // the last window's engine stops the shared client
         exec.shutdownNow();
+        // The last window's engine stops the shared client, which shuts its socket threads down. Stopped while a host
+        // was still sending, a read the JDK had just finished was handed to a pool already shut down, and threw
+        // "Executor has been shut down" on a JDK thread (RemoteDebugFxTest, CI 2026-12-13). Closed connections first,
+        // and off MINA's own threads, where the close futures complete.
+        CompletableFuture.allOf(closing).whenCompleteAsync((v, e) -> {
+            SshClients.release();
+            shutDownDone.complete(null);
+        });
+        return shutDownDone;
     }
 
-    private static void close(@Nullable SftpFileSystem fs) {
-        if (fs != null) {
-            ClientSession session = null;
-            try {
-                session = fs.getSession();
-                fs.close();
-            } catch (IOException | RuntimeException ignore) {
-                // best-effort on disconnect/shutdown
-            }
-            // Closing the filesystem ends only its SFTP channel. The SSH session under it carries the commands
-            // and forwarded ports as well, and is ours to end: left open, it kept the connection (and
-            // anything running over it) alive after "Disconnect".
-            if (session != null) {
-                session.close(true);
-            }
+    /**
+     * How long closing a connection waits for the host to answer, before it drops the connection: a host that
+     * cannot be reached any more never answers.
+     */
+    static final Duration CLOSE_WAIT = Duration.ofSeconds(3);
+
+    /**
+     * Ends {@code fs} and the SSH session under it, the way {@code ssh} does: each channel is closed with the host,
+     * which answers once it has stopped sending on it, and then the session (at most {@link #CLOSE_WAIT}, then the
+     * connection is dropped). Returns what completes once the session has closed. Does not wait.
+     */
+    private static CompletableFuture<Void> close(@Nullable SftpFileSystem fs) {
+        if (fs == null) {
+            return CompletableFuture.completedFuture(null);
+        }
+        ClientSession session = null;
+        try {
+            session = fs.getSession();
+            fs.close();
+        } catch (IOException | RuntimeException ignore) {
+            // best-effort on disconnect/shutdown
+        }
+        // Closing the filesystem ends only its SFTP channel. The SSH session under it carries the commands
+        // and forwarded ports as well, and is ours to end: left open, it kept the connection (and
+        // anything running over it) alive after "Disconnect".
+        if (session == null) {
+            return CompletableFuture.completedFuture(null);
+        }
+        ClientSession ending = session;
+        CompletableFuture<Void> closed = new CompletableFuture<>();
+        // The channels first, while the session is open: a closing session sends nothing more, so closing it with
+        // the channels still open dropped them under a host that may still be sending on them.
+        CompletableFuture.allOf(openChannels(ending).stream()
+                        .map(channel -> {
+                            CompletableFuture<Void> done = new CompletableFuture<>();
+                            channel.close(false).addListener(f -> done.complete(null));
+                            return done;
+                        })
+                        .toArray(CompletableFuture[]::new))
+                .whenComplete((v, e) -> ending.close(false).addListener(f -> closed.complete(null)));
+        CompletableFuture.delayedExecutor(CLOSE_WAIT.toMillis(), TimeUnit.MILLISECONDS)
+                .execute(() -> {
+                    if (!closed.isDone()) {
+                        ending.close(true); // no answer: drop it
+                    }
+                });
+        return closed;
+    }
+
+    private static List<Channel> openChannels(ClientSession session) {
+        try {
+            return session.getService(ConnectionService.class) instanceof AbstractConnectionService service
+                    ? List.copyOf(service.getChannels())
+                    : List.of();
+        } catch (RuntimeException closing) {
+            return List.of(); // the session is already going: it ends its channels itself
         }
     }
 
