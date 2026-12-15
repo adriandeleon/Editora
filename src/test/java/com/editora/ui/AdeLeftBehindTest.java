@@ -53,6 +53,26 @@ class AdeLeftBehindTest {
         assertEquals("// FIXME new one", item.text(), "stripped");
     }
 
+    /**
+     * The paths stay under the folder as given, not against the working directory or drive: a folder with no root (a
+     * relative one, or "/w" on Windows, which has no drive) still reads back as "src/App.java:2" in a row. Failed on
+     * Windows when fromDiff made the path absolute (D:\w\src\App.java under \w).
+     */
+    @Test
+    void thePathsStayUnderTheFolderAsGivenNotTheWorkingDirectory() {
+        Path relative = Path.of("w");
+        List<AdeLeftBehind.Item> items = AdeLeftBehind.fromDiff(relative, diff("""
+                diff --git a/src/App.java b/src/App.java
+                --- a/src/App.java
+                +++ b/src/App.java
+                @@ -1 +1,2 @@
+                 class App {
+                +    // TODO here
+                """));
+        assertEquals(Path.of("w", "src", "App.java"), items.get(0).file());
+        assertEquals("src/App.java:2", AdeLeftBehind.where(items.get(0), relative));
+    }
+
     @Test
     void aRemovedMarkerIsNotLeftBehind() {
         assertEquals(List.of(), markers(AdeLeftBehind.fromDiff(FOLDER, diff("""
