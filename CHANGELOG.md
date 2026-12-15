@@ -18,6 +18,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   stopped and rewound, the turns left "Not verified" and the ones that looked stuck, each over last week's number.
   The counts stay on this computer, one small file a week. The new strings in the ten other languages are
   machine-made and wait for a native speaker's review.
+- **AI review before the pull request.** The ADE's Diff pane has **AI Review** (**Diff: AI Review**): a second agent
+  of the session's own kind and model reviews what the pull request would hold (the worktree's branch against its
+  base, or the uncommitted changes) and its findings land as review comments under their lines, each saying how much it
+  matters, with **Fix**, which sends it alone to the session's agent, and **Dismiss**. The reviewer only reads: it runs
+  in the agent's read-only or plan mode, and Editora refuses every change and permission it asks for. It runs only
+  when asked, shows what it is reading with **Stop** while it runs, and leaves out on a second run what is already
+  raised or was dismissed. The new strings in the ten other languages are machine-made and wait for a native
+  speaker's review.
 - **What each ADE session costs.** The session header's ⋯ menu has **Activity…**: a popover that lists the
   session's processes (its agent and MCP relay, the language servers on its folder, its browser, running apps and
   terminals) with their CPU and memory and a total, and **Release**, which stops its agent and closes its browser tab
