@@ -776,6 +776,22 @@
 .ade-test-skipped .ade-test-glyph { -fx-text-fill: -color-fg-muted; }
 .ade-problem-warning .ade-problem-glyph { -fx-text-fill: -state-amber; }
 .ade-problem-where { -fx-font-weight: bold; }
+/* The Git pane: the branch in bold over muted lines; an operation in progress is amber, a conflict red, and the current
+   branch or work tree is marked by a glyph as well as the accent (ACC-05). */
+.ade-git-head { -fx-font-weight: bold; -fx-text-fill: -color-fg-default; }
+.ade-git-line { -fx-text-fill: -color-fg-muted; -fx-font-size: 12px; }
+.ade-git-line.ade-git-operation-banner { -fx-text-fill: -state-amber; -fx-font-weight: bold; }
+.ade-git-tree { -fx-background-color: transparent; -fx-background-insets: 0; -fx-border-width: 0; }
+.ade-git-tree .tree-cell { -fx-background-color: transparent; -fx-padding: 2 4 2 0; }
+.ade-git-tree .tree-cell:filled:selected { -fx-background-color: -state-sel; }
+.ade-git-tree .ade-git-section .ade-git-title { -fx-font-weight: bold; -fx-text-fill: -color-fg-muted; -fx-font-size: 12px; }
+.ade-git-title { -fx-text-fill: -color-fg-default; }
+.ade-git-detail { -fx-text-fill: -color-fg-muted; -fx-font-size: 12px; }
+.ade-git-glyph { -fx-font-family: "JetBrains Mono", "monospace"; -fx-font-weight: bold; -fx-text-fill: -color-fg-muted; }
+.ade-git-commits .ade-git-glyph { -fx-font-weight: normal; -fx-font-size: 12px; }
+.ade-git-conflict .ade-git-glyph { -fx-text-fill: -state-red; }
+.ade-git-current .ade-git-glyph,
+.ade-git-current .ade-git-title { -fx-text-fill: -state-accent; -fx-font-weight: bold; }
 .ade-file-touched .ade-file-mark,
 .ade-dir-touched .ade-file-mark { -fx-text-fill: -state-accent; }
 .ade-files-viewer-title { -fx-text-fill: -color-fg-muted; -fx-font-size: 12px; }

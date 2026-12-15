@@ -43,7 +43,7 @@ public final class McpChats {
 
     /** The panes {@code show_pane} names, in the stripe's order. */
     public static final List<String> PANES =
-            List.of("diff", "plan", "terminal", "files", "run", "problems", "pr", "preview");
+            List.of("diff", "plan", "terminal", "files", "run", "problems", "pr", "preview", "git");
 
     private static final Map<String, Chat> BY_TOKEN = new ConcurrentHashMap<>();
     private static final SecureRandom RANDOM = new SecureRandom();

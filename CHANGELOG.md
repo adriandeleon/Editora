@@ -29,6 +29,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   artifact opens it, and **Use as Draft** puts an old prompt back in the composer. In the transcript,
   `Ctrl+Shift+↑` / `↓` (`⌘↑` / `↓`) jump to the previous and next prompt. The new strings in the ten other languages
   are machine-made and wait for a native speaker's review.
+- **A Git pane in the ADE.** The ADE's tenth side pane (`Ctrl+Alt+0`, `⌥⌘0` on a Mac) shows the repository the
+  session works in: the branch, how far it is from its remote branch, a merge or rebase in progress and what is
+  uncommitted, then the uncommitted files, recent commits, branches, remotes, stashes, work trees and tags. Enter
+  opens a file in the IDE or a remote's web page; Copy copies a path, hash, name or URL. It reads again when the
+  agent's turn ends, when you come back to the window, and on Refresh. With the pane closed, its rail button carries
+  a badge: the conflicts in red, an amber dot during a merge or rebase, else the commits to push as ↑2. The agent's `show_pane` can show it too. The
+  new strings in the ten other languages are machine-made and wait for a native speaker's review.
 - **An app's output in the ADE's Run pane.** **Log** on an app the agent started now shows its output right under the
   app's row, instead of opening it in the IDE window: the end of the file, followed as the app writes it (a rotated or
   truncated log starts again from its first line), errors in red and warnings in amber, filtered to **Errors**,

@@ -1,7 +1,7 @@
 # ADE side panes
 
 Milestone M4 in [ade-plan.md](ade-plan.md). The ADE window's right-hand column holds one side pane at a time, chosen
-from a stripe of nine pane buttons. All nine work:
+from a stripe of ten pane buttons. All ten work:
 
 - **Plan** (PR #2177, with the Tasks pane's lists folded into it since the UI/UX review, W19), which follows the shown
   chat's transcript;
@@ -14,6 +14,7 @@ from a stripe of nine pane buttons. All nine work:
 - **Preview**, the session's browser tab ([ade-browser.md](ade-browser.md)).
 - **History**, every prompt and artifact of the shown session or of all sessions, which takes the transcript to a
   prompt ([ade-history.md](ade-history.md)).
+- **Git**, the read-only state of the shown session's repository (see [Git](#git)).
 
 The visual design is in [ade-ui-design.md](ade-ui-design.md) (Layout, Keyboard).
 
@@ -61,17 +62,19 @@ S2).
 | Pane | Badge | Source |
 |---|---|---|
 | Diff | Files to review, an accent pill | `AgentChangeSets.toReview()`: the files the kept turns wrote since you last kept them, from two counters per file, no text read; told by `addWatcher`, beside the chat's own `setOnChanged` listener (the header's and the Diff pane's), never in its place |
-| Problems | Errors and warnings in the files this session changed, amber, red with an error | the touched files (`AdeTouchedFiles`) and the folder's diagnostics, only when its services are live already (`AdePaneHost.liveServices`: no lease taken, none started); looked for again when a turn ends |
+| Problems | Errors and warnings in the files this session changed, amber, red with an error | the touched files (`AdeTouchedFiles`) and the folder's diagnostics, through its services (`AdePaneHost.liveServices`, kept up by the Git badge's lease; no language server is started for it); looked for again when a turn ends |
 | Run | A green dot | an `execute` tool call in progress, or the folder's windowless test run running |
 | PR | A dot by the checks: green passing, amber pending, red failing, accent with none | the window's `AdePrWatch`, which follows the shown session already (`AdePaneBadges.pr`) |
 | Plan | done/total, a quiet pill | the transcript's `lastPlan()` |
+| Git | Conflicts, a red count; else a merge or rebase in progress, an amber dot; else commits to push, `↑N` in the accent (`↑N↓M` amber when it also has commits to pull, `↓M` quiet when it only has those); nothing when up to date, tracking no branch or detached | one `git status` through the badges' own lease on the shown session's folder (built lazily, so the lease starts nothing; a host without services has no badge), when the session is shown, when a turn or an `execute` tool call ends, and on `AdePanes.filesChanged` / a squash or merge; one at a time, a request during a reading making one more after it. Its words are the Git pane's own (`AdePaneBadges.git`, pure) |
 
 Preview keeps its own count of errors and failed requests (B4). Each badge's words follow the pane's name and chord in
 the button's tooltip and accessible name (`ade.rail.named`), never colour alone (ACC-05).
 
 **Cost.** No pane is built to count: the badges follow the shown session with one transcript view, which ignores all
-but tool calls, `Busy`, `Plan` and `Cleared`, and the touched-files reader the Problems pane uses. They take no lease,
-start no service and run no timer. Changes from any thread (an agent's write, a diagnostics report) are counted once
+but tool calls, `Busy`, `Plan` and `Cleared`, and the touched-files reader the Problems pane uses. They start no service
+and run no timer. The one lease is the Git badge's, on the shown session's folder, and its `git status` the one
+process they start. Changes from any thread (an agent's write, a diagnostics report) are counted once
 per pulse (`recountSoon`). `AdeSidePaneRailFxTest.theBadgesSayWhatEachClosedPaneHas` asserts one count for four
 events in a pulse and that no pane was built. A running app the agent left in the background is not badged: only the
 Run pane's scan finds it, and it runs only while the pane shows.
@@ -87,7 +90,7 @@ Plan and Tasks were merged in batch F6 (W19, below): one pane, `tool.adeTasks` k
 
 | Test | What it covers |
 | --- | --- |
-| `AdeSidePaneRailFxTest` | A new window and a new session start closed (the first session no longer opens Diff); a file change badges Diff and opens nothing, a keep clears it, a write after brings it back; the Plan, Run and Problems badges, their colours and words, one count per pulse, no pane built; the PR dot's colours; each session's pane and width restored on switch and saved; below 1,100 px the pane lies over, Esc and a click outside close it, it docks at 1,300 px and lies over again at 1,000; every `tool.ade*` command opens its pane; the empty Diff and Run panes |
+| `AdeSidePaneRailFxTest` | A new window and a new session start closed (the first session no longer opens Diff); a file change badges Diff and opens nothing, a keep clears it, a write after brings it back; the Plan, Run and Problems badges, their colours and words, one count per pulse, no pane built; the PR dot's colours; the Git badge (`↑1` after a commit from the agent's shell, gone once pushed, no pane built); each session's pane and width restored on switch and saved; below 1,100 px the pane lies over, Esc and a click outside close it, it docks at 1,300 px and lies over again at 1,000; every `tool.ade*` command opens its pane; the empty Diff and Run panes |
 | `AdeConfigSectionFxTest` | Run App starts the first configuration the ADE starts, in the chat's folder, and hides with none |
 | `AdePrFxTest` | Open PR is offered only when the branch has commits |
 | `AdeSidePanesFxTest` | An older build's `ade-state.json` (schema 5, Tasks pane open) opens the kept chat on the Plan pane |
@@ -100,7 +103,7 @@ on top.
 | Finding | What changed | Where |
 | --- | --- | --- |
 | W19 | Tasks is no pane of its own: its lists are the Plan pane's **Earlier task lists**, folded under the current list (the lists of the turns before the current one). `tool.adeTasks` stays, with no key, and shows the Plan pane; a saved `"pane": "tasks"` opens on Plan (`AdeWindowState.OLD_TASKS_PANE`). The Plan pane forwards its events to `AdeTasksPane`, so one transcript view serves both (viewCount 1). | `AdePlanPane`, `AdeTasksPane`, `AdeWindowState`, `AdeController` |
-| W20 | Stripe and keys in one order: Diff 1, Plan 2, Terminal 3, Files 4, Run 5, Problems 6, PR 7, Preview 8, in all nine keymaps (History 9 came later, [ade-history.md](ade-history.md)). | `AdeWindowState.PANES`, keymaps |
+| W20 | Stripe and keys in one order: Diff 1, Plan 2, Terminal 3, Files 4, Run 5, Problems 6, PR 7, Preview 8, in all nine keymaps (History 9 and Git 0 came later, [ade-history.md](ade-history.md)). | `AdeWindowState.PANES`, keymaps |
 | W21 | A hide button (×) on the column's title row, named with the pane's key. A pane's key focuses the pane when it shows but the focus is elsewhere, and hides it only from inside it. The stripe button of the pane shown hides the column. | `AdePanes`, `AdeController.togglePane`/`hidePane` |
 | W22 | The Diff pane names an agent file by its path in the folder (`AdeReviewed.key`), as the Branch scope does; the label cuts at the front and its tooltip is the whole path. | `AdeDiffPane` |
 | W23 | K and U on a file row act on every hunk of the file (`AdeHunks.applyAll`/`revertAll`, last hunk first); the file row has Keep and Undo; each button's tooltip names its key; **Diff: Keep All** (`ade.diff.keepAll`) in the row menu. | `AdeDiffPane`, `AdeHunks` |
@@ -201,10 +204,11 @@ The stripe sits at the window's right edge, outside the split, so it stays when 
 
 The names, chords and the column heading are built again when the keymap changes (`AdeController.settingsApplied`).
 
-Window ▸ Side Panes lists the same nine commands, each row titled with its pane's name (TBAR-08, MENU-01). The ADE's
+Window ▸ Side Panes lists the same ten commands, each row titled with its pane's name (TBAR-08, MENU-01). The ADE's
 Command Palette lists them too, as **Side Pane: …** rows with their chords.
 
-**Chords.** Every keymap gives the panes Ctrl+Alt+1…9 (`⌘⌥1`…`⌘⌥9` on a Mac, `C-M-1`…`C-M-9` in Emacs), with the
+**Chords.** Every keymap gives the panes Ctrl+Alt+1…9 and 0 for the tenth, Git (`⌘⌥1`…`⌘⌥9`, `⌘⌥0` on a Mac,
+`C-M-1`…`C-M-9`, `C-M-0` in Emacs), with the
 other ADE commands in each keymap file. The panes are also reached through the menu, the stripe and the region cycle.
 
 ## Right-click menus and Copy
@@ -863,6 +867,36 @@ windowless diagnostics (`ProjectDiagnostics`, M2).
 - **An IDE window on the folder.** The agent's tools then go to that window, and its language servers report to its
   own Problems window. The pane says so in its note.
 
+### Git
+
+The repository the shown chat's folder is in, read only (`AdeGitPane`, the reading itself pure in `AdeGitInfo`).
+
+- **Reading.** Through the folder's `GitService`, on a lease held while the pane shows. It uses the calls that answer
+  each caller (`status`, then `log`, `branches`, `remotes`, `stashList`, `worktrees` and `tags` on the root that status
+  found), never the IDE window's "latest call wins" ones, so it supersedes nothing of an IDE window on the folder. The
+  six reads after the status are drawn together once the last comes back: the pane never mixes two readings. A result
+  for a folder the pane has left is dropped (a generation counter).
+- **When it reads.** On showing a folder; on `filesChanged` (an agent write no event tells of, a squash or merge from
+  the header); on the transcript's `Busy(false)`, `TurnFiles`, and the end (completed or failed) of a tool call of kind
+  edit, delete, move or execute (the agent commits and switches branches from its shell); when the window comes back to
+  the front (Git run elsewhere); and on Refresh (`ade.git.refresh`, the ↻ button). Every trigger but Refresh waits
+  400 ms (`SETTLE`), so a burst of tool calls makes one reading, and a reading asked for while one runs follows it
+  rather than superseding it (no starvation). Its stripe spinner shows only until the first reading of a folder is
+  drawn.
+- **Summary.** The branch, or the commit a detached HEAD is at; the upstream line (up to date, *N commits to push*,
+  *to pull*, diverged, gone, or none: not pushed); an operation in progress (`GitOperation`, amber like the IDE's
+  operation banner); the uncommitted files counted by kind ("Conflicts: 1 · Staged: 2 · …", label-and-number so the
+  catalogs need no plural forms); and the repository's top folder when the chat's folder is below it.
+- **Sections.** A `TreeView`, root hidden: Uncommitted (≤ 200, conflicts first), Recent Commits (20), Branches (≤ 50,
+  the current one first), Remotes, Stashes, Work Trees (only when there are two or more) and Tags (newest 10). A cut
+  section says so in its title ("Branches (50 of 55)"); an empty one is left out. A section the user folds stays folded
+  across readings and folders while the window lives. Each row has a glyph (a status letter, ● for the current branch
+  or work tree) and a spoken text in words (ACC-05).
+- **Opening.** Enter or a double-click: a file opens in the IDE window on the folder; a remote opens its web page
+  (`GitWebLinks.repo`); anything else shows that window's Git Log (`AdePaneHost.GIT_LOG`), as Show in IDE does.
+- **Not here.** No staging, committing, pushing or branch switching: the session header and the PR pane do those for
+  the session's own work, and the IDE's Commit and Git Log windows for the rest.
+
 ### Row menus, Copy and commands
 
 Each list and the tree has a right-click menu (MENU-05), opened by Shift+F10 or the Menu key too. Its rows are
@@ -874,6 +908,7 @@ commands that `AdePanes.register` adds to the window's registry. Each acts on th
 | `ade.pane.openSelected` | Opens the selected row in the IDE: a file, a problem at its line, a test's source |
 | `ade.pane.copySelected` | Copies the selected row: a file's path, a problem in words, a test with its failure. The keymap's Copy chord does the same. |
 | `ade.files.refresh` | Reads the Files pane's expanded folders and its viewer again |
+| `ade.git.refresh` | Reads the Git pane's repository again |
 | `terminal.focusEditor` | From a terminal, the focus goes to the transcript (registered by `AdeSessions`) |
 
 ## Performance

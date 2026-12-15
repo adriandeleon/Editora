@@ -267,6 +267,81 @@ class AdeSidePaneRailFxTest {
         return new LspDiagnostic(0, 0, 0, 1, severity, "bad", "", "test");
     }
 
+    /** Runs git in {@code dir}, failing the test on a non-zero exit. */
+    private static void git(Path dir, String... args) throws Exception {
+        List<String> command = new java.util.ArrayList<>(List.of("git", "-c", "commit.gpgsign=false"));
+        command.addAll(List.of(args));
+        Process p = new ProcessBuilder(command)
+                .directory(dir.toFile())
+                .redirectErrorStream(true)
+                .start();
+        p.getOutputStream().close();
+        String out = new String(p.getInputStream().readAllBytes(), java.nio.charset.StandardCharsets.UTF_8);
+        assertEquals(0, p.waitFor(), "git " + String.join(" ", args) + ": " + out);
+    }
+
+    @Test
+    void theGitBadgeSaysWhatTheBranchWaitsForAndOpensNoPane() throws Exception {
+        AdeSessions sessions = openAde();
+        Path origin = Files.createDirectories(dir.resolve("origin.git"));
+        git(origin, "init", "-q", "--bare", "-b", "main");
+        git(project, "init", "-q", "-b", "main");
+        git(project, "config", "user.email", "editora-test@example.invalid");
+        git(project, "config", "user.name", "Editora Test");
+        Files.writeString(project.resolve("a.txt"), "one\n");
+        git(project, "add", "-A");
+        git(project, "commit", "-q", "-m", "first");
+        git(project, "remote", "add", "origin", origin.toString());
+        git(project, "push", "-q", "-u", "origin", "main");
+        String id = startChat(sessions, "work");
+        // No IDE window and no MCP server holds the folder's services: the badge reads through its own lease.
+        AdePaneBadges rail = FxTestSupport.callOnFx(() -> sessions.sidePanes().rail());
+        assertNotNull(rail);
+        FxTestSupport.runOnFx(() -> assertTrue(rail.gitLeased(), "the shown session's folder is leased"));
+        {
+            TranscriptModel model =
+                    FxTestSupport.callOnFx(() -> sessions.chat(id).transcript());
+            // The agent commits from its shell: the command's end reads the status again.
+            Files.writeString(project.resolve("a.txt"), "two\n");
+            git(project, "commit", "-q", "-am", "second");
+            FxTestSupport.runOnFx(() -> model.add(new TranscriptEvent.ToolCall(new AcpJson.ToolCall(
+                    "git-1", "git commit", "execute", "completed", List.of(), "", "git commit -am second"))));
+            FxTestSupport.awaitFxCondition(
+                    () -> badge(sessions, "git") != null
+                            && "↑1".equals(badge(sessions, "git").getText()),
+                    "one commit to push");
+            FxTestSupport.runOnFx(() -> {
+                Label git = badge(sessions, "git");
+                assertTrue(git.getStyleClass().contains("ade-rail-accent"));
+                // A pill wider than one digit stays on the rail: the window's edge cut "3/3" and "↑2" before.
+                git.getScene().getRoot().applyCss();
+                git.getScene().getRoot().layout(); // the pill takes its text's width in the next layout
+                double right = git.localToScene(git.getBoundsInLocal()).getMaxX();
+                assertTrue(
+                        right <= git.getScene().getWidth() - 2,
+                        "the badge ends at " + right + ", short of the window edge at "
+                                + git.getScene().getWidth());
+                assertTrue(
+                        sessions.sidePanes()
+                                .button("git")
+                                .getAccessibleText()
+                                .contains("1 commit to push to origin/main"),
+                        sessions.sidePanes().button("git").getAccessibleText());
+                assertNull(ade().paneShown(), "nothing opened the pane");
+                assertNull(sessions.sidePanes().pane("git"), "no pane was built to count");
+            });
+            // Pushed, and the turn ends: nothing waits on the branch, so no badge.
+            git(project, "push", "-q");
+            FxTestSupport.runOnFx(() -> model.add(new TranscriptEvent.Busy(false)));
+            FxTestSupport.awaitFxCondition(() -> badge(sessions, "git") == null, "up to date: no badge");
+        }
+        // Following no session (the window closing) lets go of the lease.
+        FxTestSupport.runOnFx(() -> {
+            rail.follow(null);
+            assertFalse(rail.gitLeased(), "no session shown, no lease");
+        });
+    }
+
     @Test
     void thePullRequestDotIsColouredByItsChecks() throws Exception {
         FxTestSupport.runOnFx(() -> {

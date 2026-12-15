@@ -43,9 +43,9 @@ import static com.editora.i18n.Messages.tr;
  * {@link TranscriptModel} and folder: every other pane, and every pane while the column is hidden, is attached to no
  * model, watches nothing, and does no work per event.
  *
- * <p>A pane is built the first time it shows (PERF-14/15). All nine are real: Diff, Plan (with the task lists the
+ * <p>A pane is built the first time it shows (PERF-14/15). All ten are real: Diff, Plan (with the task lists the
  * Tasks pane had, W19), Terminal, Files, Run, Problems, PR (built only once {@link #prParts} gave it its parts),
- * Preview and History (built only once {@link #setHistoryHost} gave it its host). A pane that needs more than the transcript and folder (the Diff pane) gets the chat's whole
+ * Preview, History (built only once {@link #setHistoryHost} gave it its host) and Git. A pane that needs more than the transcript and folder (the Diff pane) gets the chat's whole
  * {@link AdePane.Context}.
  *
  * <p>The column's title row has a hide button, and a press of the open pane's stripe button hides the column, as the
@@ -69,6 +69,8 @@ final class AdePanes implements AdeWindow.Panes {
     static final String COPY_SELECTED = "ade.pane.copySelected";
     static final String REFRESH_FILES = "ade.files.refresh";
     static final String OPEN_IN_PREVIEW = "ade.files.openInPreview";
+    /** Reads the Git pane's repository again. */
+    static final String REFRESH_GIT = "ade.git.refresh";
     /**
      * Copies the last reply of the chat shown, as Markdown: the transcript cards' Copy row (MENU-05) from the keyboard
      * and the palette (KBD-01). Registered with the panes' commands, which act on the same chat, until the session
@@ -132,6 +134,9 @@ final class AdePanes implements AdeWindow.Panes {
 
     /** The number badges of the stripe buttons whose pane counts something ({@link AdePane#count}), once built. */
     private final Map<String, Label> counts = new LinkedHashMap<>();
+
+    /** How wide a one-digit rail badge is at 100 %: a wider one moves left by the rest to stay on the rail. */
+    private static final double RAIL_BADGE_ONE_DIGIT = 16;
 
     /** The rail's badges for the session shown (P7); null until the window asks for them ({@link #railBadges}). */
     private @Nullable AdePaneBadges rail;
@@ -275,10 +280,15 @@ final class AdePanes implements AdeWindow.Panes {
         railBadge.setMouseTransparent(true);
         railBadge.setMinSize(Region.USE_PREF_SIZE, Region.USE_PREF_SIZE);
         railBadge.setMaxSize(Region.USE_PREF_SIZE, Region.USE_PREF_SIZE);
+        // Over the icon's top-right corner; a pill wider than one digit's ("3/3", "↑2") moves left by the rest, or the
+        // rail's edge would cut it.
+        Runnable place = () -> railBadge.setTranslateX(
+                UiZoom.px(2) - Math.max(0, railBadge.getWidth() - UiZoom.px(RAIL_BADGE_ONE_DIGIT)));
         UiZoom.follow(railBadge, () -> {
-            railBadge.setTranslateX(UiZoom.px(2));
+            place.run();
             railBadge.setTranslateY(UiZoom.px(-6));
         });
+        railBadge.widthProperty().addListener((o, was, now) -> place.run());
         StackPane.setAlignment(railBadge, Pos.TOP_RIGHT);
         railBadge.setVisible(false);
         box.getChildren().add(railBadge);
@@ -635,6 +645,11 @@ final class AdePanes implements AdeWindow.Panes {
                 files.refresh();
             }
         }));
+        registry.register(Command.of(REFRESH_GIT, () -> {
+            if (shownPane() instanceof AdeGitPane git) {
+                git.refresh();
+            }
+        }));
     }
 
     private @Nullable AdePane shownPane() {
@@ -763,6 +778,10 @@ final class AdePanes implements AdeWindow.Panes {
         if (!disposed && c != null && c.session() == session && reviewing != null) {
             reviewing.filesChanged();
         }
+        AdePaneBadges badges = rail;
+        if (!disposed && c != null && c.session() == session && badges != null) {
+            badges.gitChanged(); // a write no event tells of may be a commit
+        }
     }
 
     /**
@@ -783,6 +802,10 @@ final class AdePanes implements AdeWindow.Panes {
         AdePane reviewing = review;
         if (!disposed && r != null && r.id().equals(id) && reviewing != null) {
             reviewing.filesChanged();
+        }
+        AdePaneBadges badges = rail;
+        if (!disposed && r != null && r.id().equals(id) && badges != null) {
+            badges.gitChanged(); // a squash or merge moved the branch
         }
     }
 
@@ -1016,6 +1039,7 @@ final class AdePanes implements AdeWindow.Panes {
                 yield run;
             }
             case "preview" -> new AdePreviewPane(host);
+            case "git" -> new AdeGitPane(host);
             case "problems" -> {
                 AdeProblemsPane problems = new AdeProblemsPane(host);
                 problems.setAsk(this::ask);
@@ -1037,6 +1061,7 @@ final class AdePanes implements AdeWindow.Panes {
             case "preview" -> Icons.htmlPreview();
             case "problems" -> Icons.problems();
             case "history" -> Icons.history();
+            case "git" -> Icons.git();
             default -> Icons.merge();
         };
     }
