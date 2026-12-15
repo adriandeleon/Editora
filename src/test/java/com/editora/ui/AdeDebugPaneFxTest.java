@@ -6,6 +6,7 @@ import java.nio.file.Path;
 import java.time.Duration;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.Executor;
@@ -495,11 +496,44 @@ class AdeDebugPaneFxTest {
         });
         assertEquals(List.of("test_shelf.py:5", "test_shelf.py:5", "test_shelf.py:5"), host.opened);
         FxTestSupport.runOnFx(() -> {
+            pane.frames().fireEvent(key(KeyCode.A)); // another key, a single click: nothing opens
+            pane.frames()
+                    .fireEvent(new javafx.scene.input.MouseEvent(
+                            javafx.scene.input.MouseEvent.MOUSE_CLICKED,
+                            0,
+                            0,
+                            0,
+                            0,
+                            MouseButton.PRIMARY,
+                            1,
+                            false,
+                            false,
+                            false,
+                            false,
+                            true,
+                            false,
+                            false,
+                            true,
+                            false,
+                            false,
+                            null));
+            pane.breakpoints().fireEvent(key(KeyCode.A));
+            pane.frames().getSelectionModel().clearSelection(); // no frame: the session's stays picked
+            pane.frames().fireEvent(key(KeyCode.ENTER));
+        });
+        assertEquals(3, host.opened.size(), "nothing more opened");
+        assertEquals(8, FxTestSupport.callOnFx(() -> pane.shownSession().selectedFrame()));
+        FxTestSupport.runOnFx(() -> {
             pane.breakpoints().getSelectionModel().select(0);
-            pane.breakpoints().fireEvent(key(KeyCode.DELETE)); // Delete removes it
+            pane.breakpoints().fireEvent(key(KeyCode.BACK_SPACE)); // Backspace removes it
         });
         await("one breakpoint left", () -> pane.breakpoints().getItems().size() == 1);
         assertEquals(1, store.list(null).size(), "removed from the folder's store");
+        FxTestSupport.runOnFx(() -> {
+            pane.breakpoints().getSelectionModel().select(0);
+            pane.breakpoints().fireEvent(key(KeyCode.DELETE)); // so does Delete
+        });
+        await("no breakpoint left", () -> pane.breakpoints().getItems().isEmpty());
     }
 
     @Test
@@ -537,6 +571,41 @@ class AdeDebugPaneFxTest {
                 FxTestSupport.callOnFx(
                         () -> services.debuggerIfBuilt().focused().takenOver()),
                 "a key is the user acting on it");
+
+        // Every key acts on the session with the Debug pane hidden, then through the pane once it shows it.
+        Map<String, String> requests = new java.util.LinkedHashMap<>();
+        requests.put("debug.stepOut", "stepOut");
+        requests.put("debug.continue", "continue");
+        requests.put("debug.start", "continue");
+        requests.put("debug.stepInto", "stepIn");
+        Map<String, Integer> sent = new java.util.HashMap<>(Map.of("stepIn", 1)); // F11 above
+        for (boolean viaPane : List.of(false, true)) {
+            if (viaPane) {
+                FxTestSupport.runOnFx(() -> panes.show("debug"));
+            }
+            for (Map.Entry<String, String> e : requests.entrySet()) {
+                pausedAgain(session, registry, e.getKey());
+                assertTrue(FxTestSupport.callOnFx(() -> registry.run(e.getKey())), e.getKey());
+                session.awaitRequests(e.getValue(), sent.merge(e.getValue(), 1, Integer::sum));
+            }
+        }
+        pausedAgain(session, registry, "debug.stop");
+        assertTrue(FxTestSupport.callOnFx(() -> registry.run("debug.stop")));
+        session.awaitRequest("disconnect"); // stopped through the pane
+    }
+
+    /** Stops the program again and waits until the session took the stop in and the key is the window's. */
+    private void pausedAgain(FakeDebugAdapter.Session session, CommandRegistry registry, String key) throws Exception {
+        long stamp = FxTestSupport.callOnFx(
+                () -> services.debuggerIfBuilt().focused().stopStamp());
+        session.stop(1, "step");
+        await(key + " is the window's at the new stop", () -> {
+            DebugModel m = services.debuggerIfBuilt().focused();
+            return m != null
+                    && m.stopStamp() > stamp
+                    && "SUSPENDED".equals(m.state())
+                    && registry.get(key).isPresent();
+        });
     }
 
     @Test
@@ -565,6 +634,12 @@ class AdeDebugPaneFxTest {
             assertTrue(
                     FxTestSupport.callOnFx(() -> elsewhere.entries().isEmpty()), "a chat in another folder gets none");
             assertEquals(Set.of("a"), FxTestSupport.callOnFx(stops::paused), "the sidebar marks the chat");
+            assertEquals(
+                    root.resolve("shelf.py") + ":2",
+                    FxTestSupport.callOnFx(() -> AdeDebugStops.card(
+                                    services.debuggerIfBuilt().focused(), tmp.resolve("other")))
+                            .where(),
+                    "a file outside the folder: its whole path");
             FxTestSupport.runOnFx(() -> services.debuggerIfBuilt().focused().resume());
             session.awaitRequest("continue");
             await(
@@ -574,6 +649,22 @@ class AdeDebugPaneFxTest {
                                     .count()
                             == 1);
             await("the mark goes once it runs", () -> stops.paused().isEmpty());
+
+            session.frames = List.of(FakeDebugAdapter.Session.frame(9, "<native>", null, 0));
+            session.stop(1, "pause");
+            await(
+                    "a card for the new stop",
+                    () -> here.entries().stream()
+                                    .filter(e -> e instanceof TranscriptEvent.Paused)
+                                    .count()
+                            == 2);
+            TranscriptEvent.Paused noSource =
+                    FxTestSupport.callOnFx(() -> (TranscriptEvent.Paused) here.entries().stream()
+                            .filter(e -> e instanceof TranscriptEvent.Paused)
+                            .reduce((a, b) -> b)
+                            .orElseThrow());
+            assertEquals("<native>", noSource.where(), "no source: the frame's name");
+            assertEquals(tr("ade.debug.logLineNoFile", "<native>"), noSource.logLine());
 
             String logged = String.valueOf(com.editora.session.TranscriptLog.line(card, s -> s));
             assertTrue(logged.contains("\"type\":\"line\"") && logged.contains("Paused at shelf.py:2"), logged);

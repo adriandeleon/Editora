@@ -492,6 +492,8 @@ class AdeSidePanesFxTest {
         Files.writeString(folder.resolve("notes.txt"), "x\n");
         AdePaneHost host = FxTestSupport.callOnFx(() -> sessions.sidePanes().host());
         assertFalse(FxTestSupport.callOnFx(() -> host.ideWindowOn(folder)));
+        assertNull(FxTestSupport.callOnFx(() -> host.windowDebugState(folder)), "no window: nothing to mirror");
+        assertFalse(FxTestSupport.callOnFx(() -> host.windowDebugControl(folder, "continue")), "no window to act on");
         var shell = new com.editora.config.RunConfiguration(
                 "serve", "shell", "serve.sh", "", "", "", "", "", "", "", "", "", "", false, "");
         List<String> heard = new java.util.concurrent.CopyOnWriteArrayList<>();
@@ -504,6 +506,12 @@ class AdeSidePanesFxTest {
         assertEquals("null", heard.get(0), "asked in the window, which says itself what it cannot debug");
         Await.until(() -> onFx(() -> host.ideWindowOn(folder)), "an IDE window opened on the folder");
 
+        com.editora.mcp.McpBridge.DebugState mirrored = FxTestSupport.callOnFx(() -> host.windowDebugState(folder));
+        assertNotNull(mirrored, "the window's debugger is mirrored");
+        assertEquals("INACTIVE", mirrored.state());
+        assertFalse(
+                FxTestSupport.callOnFx(() -> host.windowDebugControl(folder, "continue")),
+                "nothing runs in the window: the action is refused");
         FxTestSupport.runOnFx(() -> host.debugConfiguration(shell, folder, folder, done)); // the window is open now
         Await.until(() -> heard.size() == 2, "asked again, in the open window");
         FxTestSupport.runOnFx(() -> host.debugTests(folder, done));

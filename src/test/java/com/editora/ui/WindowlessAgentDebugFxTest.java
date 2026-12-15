@@ -272,6 +272,16 @@ class WindowlessAgentDebugFxTest {
                 debuggee.disconnected.await(10, TimeUnit.SECONDS);
                 String after = bridge.debugState().state();
                 assertTrue(List.of("TERMINATED", "INACTIVE").contains(after), "the session ended: " + after);
+                for (String action : List.of("continue", "over", "into", "out", "stop")) {
+                    assertEquals("No debug session is running.", bridge.debugControl(action), action);
+                }
+                assertEquals(
+                        "No debug session is running.",
+                        org.junit.jupiter.api.Assertions.assertThrows(
+                                        IllegalStateException.class, () -> bridge.evaluate("count"))
+                                .getMessage());
+                assertNull(bridge.takeCodeReplaceNote(), "nothing was replaced");
+                assertEquals(List.of(), bridge.breakpoints(root.resolve("test_shelf.py")), "one file's: none there");
                 assertEquals(
                         List.of(new McpBridge.BreakpointInfo(shelf.toString(), 2, true, "")),
                         bridge.breakpoints(null),

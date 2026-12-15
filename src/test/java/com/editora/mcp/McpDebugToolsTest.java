@@ -139,6 +139,42 @@ class McpDebugToolsTest {
         assertTrue(bridge.breakpoints.isEmpty());
     }
 
+    /** The breakpoints tool: set, list by file, remove, and each malformed 'at' refused with how to write it. */
+    @Test
+    void theBreakpointsToolSetsListsAndRemovesAndRefusesAMalformedPlace() throws Exception {
+        String at = foo().replace("\\", "\\\\") + ":12";
+        assertFalse(call("breakpoints", "{\"action\":\"set\",\"at\":\"" + at + "\"}")
+                .get("isError")
+                .asBoolean());
+        assertEquals(
+                foo() + ":12",
+                text(call("breakpoints", "{\"action\":\" LIST \",\"at\":\"" + foo().replace("\\", "\\\\") + "\"}")),
+                "one file's, the action in any case");
+        assertTrue(
+                call("breakpoints", "{\"action\":\"list\",\"at\":\"Foo.java\"}")
+                        .get("isError")
+                        .asBoolean(),
+                "a relative file");
+        for (String bad : List.of(
+                "",
+                " , ",
+                at + "," + at,
+                "Foo.java:3",
+                foo().replace("\\", "\\\\") + ":x",
+                foo().replace("\\", "\\\\"),
+                foo().replace("\\", "\\\\") + ":0")) {
+            assertTrue(
+                    call("breakpoints", "{\"action\":\"set\",\"at\":\"" + bad + "\"}")
+                            .get("isError")
+                            .asBoolean(),
+                    "refused: '" + bad + "'");
+        }
+        assertFalse(call("breakpoints", "{\"action\":\"remove\",\"at\":\"" + at + "\"}")
+                .get("isError")
+                .asBoolean());
+        assertEquals("No breakpoints.", text(call("breakpoints", "{\"action\":\"list\"}")));
+    }
+
     @Test
     void aFinishedRunIsToldByItsCountsAndWhatFailed() {
         String text = McpTools.testRunText(new McpBridge.TestSummary(

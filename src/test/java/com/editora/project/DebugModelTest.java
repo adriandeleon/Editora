@@ -271,4 +271,62 @@ class DebugModelTest {
                         two)
                 .contains("Restart the debug session"));
     }
+
+    /**
+     * What a session reports outside a stop: blank and telemetry output is dropped, CRLF lines lose their CR, a blank
+     * error and an unnamed adapter are said in words, and a blank status says nothing. Frames, scopes and children are
+     * not asked for while it is not paused.
+     */
+    @Test
+    void reportsOutsideAStopAreSaidInWordsAndNothingIsAskedUnlessPaused() {
+        model.onState(DapManager.State.RUNNING);
+        int before = model.console().size();
+        model.onOutput("", "stdout");
+        model.onOutput("{\"tick\":1}", "telemetry");
+        model.onStatus("  ");
+        assertEquals(before, model.console().size(), "nothing worth a line");
+        model.onOutput("one\r\n\ntwo", "stdout");
+        model.onStatus(" building ");
+        model.onError(" ");
+        model.onAdapterLost(null, "");
+        model.onAdapterLost("Python", " trace ");
+        List<String> lines = model.console().subList(before, model.console().size());
+        assertEquals("one", lines.get(0), "the CR of a CRLF line is not kept");
+        assertEquals("two", lines.get(1));
+        assertEquals("[status] building", lines.get(2));
+        assertEquals("[error] The debugger reported an error.", lines.get(3));
+        assertEquals("[error] The debug adapter stopped while the program ran.", lines.get(4));
+        assertTrue(lines.get(5).startsWith("[error] Python's debug adapter stopped")
+                && lines.get(5).endsWith("trace"));
+        assertFalse(model.ended(), "an error while it runs does not end it");
+
+        assertFalse(model.selectFrame(1), "not paused: no frame to pick");
+        List<Object> heard = new ArrayList<>();
+        model.scopes(heard::add);
+        model.children(4, heard::add);
+        assertTrue(heard.isEmpty(), "nothing asked while it runs");
+        model.onStopped(7, null, List.of(frame(1, "a", Path.of("/r/A.java"), 2), frame(2, "b", null, -1)));
+        model.onState(DapManager.State.SUSPENDED);
+        assertEquals("", model.stopReason(), "no reason given: none said");
+        assertFalse(model.selectFrame(99), "no such frame");
+        assertTrue(model.selectFrame(1), "the frame already picked");
+        assertTrue(model.selectFrame(2));
+        assertEquals(2, model.selectedFrame());
+        model.children(0, heard::add);
+        assertTrue(heard.isEmpty(), "no reference: nothing to ask");
+        model.scopes(heard::add); // paused: asked of the manager, which has no adapter to answer
+        model.children(5, heard::add);
+        assertTrue(heard.stream().allMatch(h -> h instanceof List<?> l && l.isEmpty()), heard::toString);
+    }
+
+    /** An error before the session went live is its end: it never ran. */
+    @Test
+    void anErrorBeforeItRanEndsIt() {
+        model.onError("No debugpy here");
+        assertTrue(model.ended());
+        assertEquals("No debugpy here", model.endReason());
+        int lines = model.console().size();
+        model.onError("again");
+        assertEquals(lines + 1, model.console().size(), "said, but it ends once");
+    }
 }
