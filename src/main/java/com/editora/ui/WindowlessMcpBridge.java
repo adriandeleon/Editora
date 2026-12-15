@@ -16,6 +16,7 @@ import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ExecutionException;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.TimeoutException;
+import java.util.concurrent.atomic.AtomicLong;
 import java.util.function.Consumer;
 import java.util.function.Supplier;
 
@@ -29,6 +30,7 @@ import com.editora.config.ReviewThread;
 import com.editora.config.Settings;
 import com.editora.config.SharedConfig;
 import com.editora.config.TextAnchor;
+import com.editora.dap.ConsoleEvaluation;
 import com.editora.editops.LineEndings;
 import com.editora.git.GitService;
 import com.editora.git.GitStatus;
@@ -42,6 +44,10 @@ import com.editora.lsp.SpringBootUpgrade;
 import com.editora.lsp.SymbolNode;
 import com.editora.lsp.WorkspaceEditMapper;
 import com.editora.mcp.McpBridge;
+import com.editora.project.DebugLaunch;
+import com.editora.project.DebugModel;
+import com.editora.project.FolderBreakpoints;
+import com.editora.project.FolderDebugger;
 import com.editora.project.ProjectFileWriter;
 import com.editora.project.ProjectServices;
 import com.editora.project.TestRunTracker;
@@ -67,8 +73,9 @@ import org.jspecify.annotations.Nullable;
  * {@link ProjectServices#served}); edits go through the folder's windowless writer, a Local History copy first; the
  * language tools open the file on the folder's headless language-server manager, which starts a server only then,
  * and {@link #releaseLanguageServerFiles} closes those documents at the end of a turn. What only a window can do
- * (tabs, the caret, commands, proposals, the debugger, the Project Map, Spring Boot) answers "nothing" or refuses,
- * and {@link #hasWindow} is false so the harness hides those tools.
+ * (tabs, the caret, commands, proposals, the Project Map, Spring Boot) answers "nothing" or refuses, and {@link
+ * #hasWindow} is false so the harness hides those tools. The debugger is the folder's own ({@link FolderDebugger}):
+ * a test debugged here runs with no window (docs/ade-debugger.md).
  *
  * <p>Thread use: called on MCP and agent workers, never on the FX thread; it hops to the FX thread for the
  * language-server manager and the review store, as a window's bridge does.
@@ -104,9 +111,61 @@ public final class WindowlessMcpBridge implements McpBridge {
      * @param settings the app's settings, read at each call
      */
     public WindowlessMcpBridge(ProjectServices services, SharedConfig shared, Supplier<Settings> settings) {
+        this(services, shared, settings, () -> null);
+    }
+
+    /**
+     * A bridge whose debug calls go to {@code owningWindow}'s bridge while an IDE window is open on the folder and this
+     * bridge has no live session of its own ({@code docs/ade-debugger.md} §2d). {@code owningWindow} is asked off the
+     * FX thread.
+     */
+    public WindowlessMcpBridge(
+            ProjectServices services,
+            SharedConfig shared,
+            Supplier<Settings> settings,
+            Supplier<@Nullable McpBridge> owningWindow) {
         this.services = services;
         this.shared = shared;
         this.settings = settings;
+        this.owningWindow = owningWindow;
+    }
+
+    /** Plans a test's debug launch: {@link WindowlessDebugLaunches#test}, or a test's own. */
+    @FunctionalInterface
+    interface TestLaunches {
+        DebugLaunch plan(ProjectServices services, Settings settings, Path file, int line, boolean wholeClass);
+    }
+
+    private volatile TestLaunches testLaunches = WindowlessDebugLaunches::test;
+
+    /** Plans test launches with {@code launches} instead (tests: a launch that attaches to a fake adapter). */
+    void useTestLaunches(TestLaunches launches) {
+        this.testLaunches = launches;
+    }
+
+    /** The bridge of the IDE window open on the folder, if any. */
+    private final Supplier<@Nullable McpBridge> owningWindow;
+
+    /**
+     * The IDE window that owns the folder's debugging now, or null when the folder's own debugger does: a window owns
+     * every new start, but a session the ADE started there stays with it until it ends (§2d, decision 2), and while
+     * one lives the window starts none of its own there, so the ADE keeps the folder.
+     */
+    private @Nullable McpBridge debugOwner() {
+        McpBridge window;
+        try {
+            window = owningWindow.get();
+        } catch (RuntimeException e) {
+            return null; // the windows could not be asked: the folder's own debugger answers
+        }
+        if (window == null) {
+            return null;
+        }
+        boolean adeLives = onFx(() -> {
+            FolderDebugger debugger = services.debuggerIfBuilt();
+            return debugger != null && debugger.focused() != null;
+        });
+        return adeLives ? null : window;
     }
 
     /** The folder this bridge answers for. */
@@ -353,14 +412,216 @@ public final class WindowlessMcpBridge implements McpBridge {
         return runs == null ? -1 : runs.lastStart();
     }
 
+    // --- the folder's debugger (docs/ade-debugger.md §2g) ------------------------------------------
+
+    /** The most variable rows a debug answer carries, as a window's bridge reads its panel. */
+    static final int DEBUG_ROWS = 200;
+
+    /** How long an evaluation may take before the agent is told it did not answer. */
+    static final long EVALUATE_MILLIS = 10_000;
+
+    private static final AtomicLong BRIDGES = new AtomicLong();
+
+    /** Who this bridge's sessions were started by: each chat's bridge is its own starter. */
+    private final String starter = "bridge:" + BRIDGES.incrementAndGet();
+
+    /** The session this bridge started last, kept after it ended so its stamps still tell it apart. FX thread. */
+    private @Nullable DebugModel lastSession;
+
+    /** The session this bridge acts on: its own live one, else the folder's newest, else its last. FX thread. */
+    private @Nullable DebugModel session() {
+        FolderDebugger debugger = services.debuggerIfBuilt();
+        DebugModel live = debugger == null ? null : debugger.startedBy(starter);
+        if (live == null && debugger != null) {
+            live = debugger.focused();
+        }
+        return live != null ? live : lastSession;
+    }
+
     @Override
     public DebugState debugState() {
-        return new DebugState("INACTIVE", List.of(), -1, List.of());
+        McpBridge window = debugOwner();
+        if (window != null) {
+            return window.debugState();
+        }
+        return onFx(() -> {
+            DebugModel m = session();
+            return m == null ? new DebugState("INACTIVE", List.of(), -1, List.of()) : m.snapshot(DEBUG_ROWS);
+        });
+    }
+
+    @Override
+    public long debugStops() {
+        McpBridge window = debugOwner();
+        if (window != null) {
+            return window.debugStops();
+        }
+        return onFx(() -> {
+            DebugModel m = session();
+            return m == null ? 0L : m.stopStamp();
+        });
+    }
+
+    @Override
+    public long debugStarts() {
+        McpBridge window = debugOwner();
+        if (window != null) {
+            return window.debugStarts();
+        }
+        return onFx(() -> {
+            DebugModel m = session();
+            return m == null ? 0L : m.startStamp();
+        });
+    }
+
+    @Override
+    public @Nullable String startDebugTest(Path file, int line, boolean wholeClass) {
+        McpBridge window = debugOwner();
+        if (window != null) {
+            return window.startDebugTest(file, line, wholeClass); // the window on the folder debugs it (§2d)
+        }
+        Path test;
+        DebugLaunch launch;
+        try {
+            test = inFolder(file.toString());
+            if (!Files.isRegularFile(test)) {
+                return "No such file: " + test;
+            }
+            if (line < 1) {
+                return "Give the line of the test method or class.";
+            }
+            launch = testLaunches.plan(services, settings.get(), test, line, wholeClass);
+        } catch (IllegalStateException e) {
+            return e.getMessage();
+        }
+        try {
+            services.lsp(); // the sessions' manager is built on it: its first use belongs off the FX thread
+        } catch (IllegalStateException noServers) {
+            // a set with no language servers: the start below says why it cannot debug
+        }
+        try {
+            return onFx(() -> {
+                FolderDebugger debugger = services.debugger();
+                DebugModel mine = debugger.startedBy(starter);
+                if (mine != null) {
+                    return "A debug session this chat started is still running (" + mine.label()
+                            + "). Read it with debug_state, or end it with debug_stop first.";
+                }
+                lastSession = debugger.start(launch, starter);
+                return null;
+            });
+        } catch (IllegalStateException e) {
+            return e.getMessage();
+        }
+    }
+
+    @Override
+    public @Nullable String takeCodeReplaceNote() {
+        if (debugOwner() != null) {
+            return null; // the window's own replaces are said in its Debug window
+        }
+        return onFx(() -> {
+            DebugModel m = session();
+            return m == null ? null : m.takeCodeReplaceNote();
+        });
+    }
+
+    /** Who this bridge's debug sessions were started by ({@link FolderDebugger#startedBy}): its chat's id there. */
+    public String debugStarter() {
+        return starter;
+    }
+
+    @Override
+    public @Nullable String debugControl(String action) {
+        McpBridge window = debugOwner();
+        if (window != null) {
+            return window.debugControl(action);
+        }
+        return onFx(() -> {
+            DebugModel m = session();
+            if (m == null || m.ended()) {
+                return "No debug session is running.";
+            }
+            boolean took = switch (action) {
+                case "continue" -> m.resume();
+                case "over" -> m.stepOver();
+                case "into" -> m.stepInto();
+                case "out" -> m.stepOut();
+                case "stop" -> {
+                    m.stop();
+                    yield true;
+                }
+                default -> throw new IllegalStateException("The action is continue, over, into, out or stop.");
+            };
+            return took ? null : "The program is not paused. debug_state says where it is.";
+        });
+    }
+
+    @Override
+    public String evaluate(String expression) {
+        McpBridge window = debugOwner();
+        if (window != null) {
+            return window.evaluate(expression);
+        }
+        CompletableFuture<ConsoleEvaluation> answer = new CompletableFuture<>();
+        String refused = onFx(() -> {
+            DebugModel m = session();
+            if (m == null || m.ended()) {
+                return "No debug session is running.";
+            }
+            String[] why = new String[1];
+            m.evaluate(expression, answer::complete, r -> why[0] = r);
+            return why[0];
+        });
+        if (refused != null) {
+            throw new IllegalStateException(refused);
+        }
+        ConsoleEvaluation e;
+        try {
+            e = answer.get(EVALUATE_MILLIS, TimeUnit.MILLISECONDS);
+        } catch (TimeoutException t) {
+            throw new IllegalStateException("The debugger did not answer within " + EVALUATE_MILLIS / 1000 + " s.");
+        } catch (InterruptedException t) {
+            Thread.currentThread().interrupt();
+            throw new IllegalStateException("Interrupted.");
+        } catch (ExecutionException t) {
+            Throwable cause = t.getCause() == null ? t : t.getCause();
+            throw new IllegalStateException(String.valueOf(cause.getMessage()));
+        }
+        if (e.failed()) {
+            throw new IllegalStateException(e.text().isBlank() ? "The evaluation failed." : e.text());
+        }
+        return e.text();
     }
 
     @Override
     public @Nullable String setBreakpoint(String path, int line) {
-        return "Breakpoints need an IDE window: there is no debug session to stop in.";
+        try {
+            return services.debugger().breakpoints().set(inFolder(path), line);
+        } catch (IllegalStateException e) {
+            return e.getMessage();
+        }
+    }
+
+    @Override
+    public void removeBreakpoint(String path, int line) {
+        services.debugger().breakpoints().remove(inFolder(path), line);
+    }
+
+    @Override
+    public boolean hasBreakpoint(String path, int line) {
+        Path file = inFolder(path);
+        return services.debugger().breakpoints().list(file).stream().anyMatch(l -> l.line() == line);
+    }
+
+    @Override
+    public List<BreakpointInfo> breakpoints(@Nullable Path file) {
+        Path only = file == null ? null : inFolder(file.toString());
+        List<BreakpointInfo> out = new ArrayList<>();
+        for (FolderBreakpoints.Line l : services.debugger().breakpoints().list(only)) {
+            out.add(new BreakpointInfo(l.file().toString(), l.line(), l.enabled(), l.condition()));
+        }
+        return out;
     }
 
     @Override

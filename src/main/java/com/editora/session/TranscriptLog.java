@@ -32,7 +32,7 @@ import org.jspecify.annotations.Nullable;
  * <p>What is kept: prompts (with the uuid each was sent under, and whether it was sent during a turn), the
  * uuids of the agent's own messages ({@code mark}, where a rewind of the conversation resumes), replies, thoughts,
  * tool calls (their state when written; a later state of the same call is another line, and a reader merges them), tool lines, lines, failures, permission requests, plans asked for
- * and how they were answered, the agent's questions and how they were answered, turn summaries, rewinds, chapters and proposed side sessions; a prompt and a reply keep when they were shown ({@code "at"}). Not kept: the state (title, agent, model, mode, usage, plan), which the catalog record or the next turn
+ * and how they were answered, the agent's questions and how they were answered, turn summaries, rewinds, chapters, compactions and proposed side sessions; a prompt and a reply keep when they were shown ({@code "at"}). Not kept: the state (title, agent, model, mode, usage, plan), which the catalog record or the next turn
  * carries. Every text goes through the writer's redaction first ({@code redact}), so a secret an agent printed is not
  * kept on disk. A prompt's or a tool call's pictures are named, never held: each is a file in the session's picture
  * folder, named by its content hash ({@link TranscriptImageStore}; docs/ade-transcript.md, "Images").
@@ -116,6 +116,8 @@ public final class TranscriptLog {
             case TranscriptEvent.ToolCall c -> writeCall(n.put("type", "tool"), c.call(), redact);
             case TranscriptEvent.ToolLine l -> n.put("type", "toolLine").put("text", redact.apply(l.command()));
             case TranscriptEvent.Line l -> n.put("type", "line").put("text", redact.apply(l.text()));
+            case TranscriptEvent.Paused p -> // the card's action means nothing after a restart: a plain line
+                n.put("type", "line").put("text", redact.apply(p.logLine()));
             case TranscriptEvent.AutofixResult r -> // an older build drops it
                 n.put("type", "autofixResult")
                         .put("text", redact.apply(r.text()))
@@ -202,6 +204,13 @@ public final class TranscriptLog {
                 n.put("type", "chapter").put("text", redact.apply(c.title()));
                 putAt(n, c.at());
             }
+            case TranscriptEvent.Compacted c -> {
+                n.put("type", "compacted").put("trigger", c.trigger());
+                if (c.preTokens() > 0) {
+                    n.put("preTokens", c.preTokens());
+                }
+                putAt(n, c.at());
+            }
             case TranscriptEvent.Proposal p -> {
                 n.put("type", "proposal")
                         .put("id", p.id())
@@ -235,6 +244,7 @@ public final class TranscriptLog {
                     TranscriptEvent.ToolCall _,
                     TranscriptEvent.ToolLine _,
                     TranscriptEvent.Line _,
+                    TranscriptEvent.Paused _,
                     TranscriptEvent.Failure _,
                     TranscriptEvent.Permission _,
                     TranscriptEvent.PlanWait _,
@@ -247,6 +257,7 @@ public final class TranscriptLog {
                     TranscriptEvent.SideNote _,
                     TranscriptEvent.SideStarted _,
                     TranscriptEvent.Chapter _,
+                    TranscriptEvent.Compacted _,
                     TranscriptEvent.Proposal _,
                     TranscriptEvent.MessageMark _ -> true;
             // A question's answer, or that it was declined: other settled requests are not kept (as in line).
@@ -476,6 +487,10 @@ public final class TranscriptLog {
                 new TranscriptEvent.Rewound(n.path("from").asInt(), n.path("to").asInt(), s);
             case "sideNote" -> sideNote(n, s);
             case "chapter" -> new TranscriptEvent.Chapter(s, at(n));
+            // An older build skips this line (default), so a log stays readable after a downgrade.
+            case "compacted" ->
+                new TranscriptEvent.Compacted(
+                        n.path("trigger").asText(""), n.path("preTokens").asLong(0), at(n));
             case "proposal" ->
                 n.hasNonNull("id")
                         ? new TranscriptEvent.Proposal(

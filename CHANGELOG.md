@@ -179,6 +179,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   answer says the work is done but the chip disagrees, the chip turns to the accent colour and the recap offers **Ask
   the Agent to verify**, which puts a message in the composer for you to send, or not. Nothing is sent and nothing
   blocks. The new strings in the ten other languages are machine-made and wait for a native speaker's review.
+- **The ADE shows where the agent compacted its context, and your decisions survive it.** A **Context compacted**
+  divider marks the place in the transcript (Claude Code's `compact_boundary`, and the Editora Agent's own
+  compaction), with the tokens before and the time. Each session keeps a **Decisions** list: your answers to the
+  agent's questions, the plans you approved or sent back, the tools you always allowed or refused, and your own
+  messages you pin from their hover row (**Pin to Decisions**). After a compaction the next prompt carries the list
+  to the agent once, within 2,000 characters, and says so under your prompt; the Plan pane lists it, and **×** takes
+  one out. A session's queued prompts and the prompts **Up** recalls are kept with it too, so closing the ADE no
+  longer loses them: a kept queue comes back paused. The new strings in the ten other languages are machine-made and
+  wait for a native speaker's review.
 - **ADE window (alpha).** The ADE is a second kind of window, made for running agent sessions as Claude Code Desktop
   does: a sessions sidebar, the open chat's transcript and composer, and one side pane. It runs in the same process
   as the IDE windows, over the same settings, keymap, chats and language servers; the IDE's AI Agent panel stays as it
@@ -592,6 +601,40 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   The changed strings in the ten other languages are machine-made and wait for a native speaker's review.
 ### Changed
 
+- **Debug from the ADE's Run pane.** A failed test with a source has **Debug**, which runs it again under the
+  debugger and shows the Debug pane; each run configuration a debugger runs has **Debug** too: Python and Node.js
+  programs in the session's folder with no IDE window, Java, Spring Boot, npm and the compiled languages in the IDE
+  window on the folder. The empty Debug pane offers **Debug Tests** (Maven and Gradle, as Run Tests runs them) and
+  **Debug App**. When the agent edits a Java file while a Java session runs, the program takes the edit as the Hot code
+  replace setting says (automatic, manual with **Apply Code Changes**, or off), and the agent's next debug tool result
+  says whether it did. A session left paused 30 minutes with nobody looking ends, with a line in its chat; while the
+  agent's own session lives, its chat is not released as idle ([user guide](user-docs/guide/ade.md#debug)). The new
+  strings in the ten other languages are machine-made and wait for a native speaker's review.
+- **A Debug pane in the ADE.** The ADE window's eleventh side pane shows the debug sessions of the folder the shown
+  session works in, the agent's and yours: the call stack, the selected frame's variables, the console with an
+  evaluate field, and the folder's breakpoints with whether each is bound. Continue, the steps and Stop act on the
+  session, and while one is paused the IDE's debug keys work in the ADE window. Acting on the agent's session makes it
+  yours. A stop puts a **Paused** card in the transcripts of the sessions working in that folder, and their sidebar
+  rows a pause mark; the rail's Debug button carries a green dot while a session runs and an amber one while it is
+  paused. **Ask the Agent** drafts a prompt about the stop. With an IDE window on the folder, the pane shows that
+  window's session and its buttons act on it; while the ADE debugs the folder, the IDE's Debug window says so and
+  starts none of its own ([user guide](user-docs/guide/ade.md#debug), `docs/ade-debugger.md`). The pane has no
+  `Ctrl+Alt` digit of its own. The new strings in the ten other languages are machine-made and wait for a native
+  speaker's review.
+- **The agent debugs tests in the ADE, and any MCP client can too.** An ADE session's agent can now run a failing
+  test under the debugger with no IDE window open: Java (Maven, Gradle), Python (pytest, unittest) and Node
+  (`node --test`) tests run under the folder's own debugger, and `debug_test`, `debug_state`, `evaluate`,
+  `debug_step` and `debug_stop` work as in an IDE window. With an IDE window open on the folder, the agent debugs
+  in that window instead. A new `breakpoints` tool lists, sets and removes your breakpoints, for the Editora Agent
+  everywhere. Editora's MCP server now offers all five tools and `breakpoints` to every client (Claude Code, Codex
+  and others), marked as tools that run code so the client asks you first.
+- **A debugger for a folder with no IDE window (ADE, groundwork).** The first phase of debugging from the ADE
+  (`docs/ade-debugger.md`): each project folder's services can now run their own debug
+  sessions, with no window, for a test at a line of a file in Java (Maven, Gradle), Python (pytest, unittest) or Node
+  (`node --test`). Breakpoints come from the same store as the IDE's: one set from an ADE chat shows in the gutter of
+  an IDE window on the file, and one set in the IDE reaches a running ADE session at once. A folder runs at most four
+  sessions and the app eight, and a start past either is refused rather than ending another. Nothing shows yet: the
+  agent's debug tools and the Debug pane come in the next phases.
 - **Claude Code's ACP adapter is now `claude-agent-acp`.** Its old name, `claude-code-acp`, is deprecated and gets no
   updates, so the Claude Code agent's default command is now `claude-agent-acp` (`npm install -g
   @agentclientprotocol/claude-agent-acp`). Nothing stops working: a command you set yourself is kept, and when only the

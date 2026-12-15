@@ -422,6 +422,28 @@ final class AgentPromptAssist {
         historyDraft = "";
     }
 
+    /**
+     * Puts {@code kept}, the prompts recalled when the chat was last open (oldest first; H9), before those Up walks now:
+     * one already here is not added again. Ends a walk.
+     */
+    void recallKept(List<String> kept) {
+        java.util.Set<String> have = new java.util.HashSet<>(history);
+        List<String> next = new ArrayList<>();
+        for (String text : kept) {
+            if (!text.isEmpty() && have.add(text)) {
+                next.add(text);
+            }
+        }
+        if (!next.isEmpty()) {
+            history.addAll(0, next);
+            while (history.size() > MAX_HISTORY) {
+                history.remove(0);
+            }
+        }
+        historyAt = history.size();
+        historyDraft = "";
+    }
+
     /** The prompts Up walks, oldest first. */
     List<String> history() {
         return List.copyOf(history);

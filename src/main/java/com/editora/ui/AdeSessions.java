@@ -282,6 +282,9 @@ final class AdeSessions implements AdeWindow.Content, AdeChatOwner.Events {
     private @Nullable String selectWhenListed;
 
     private final AdeSessionList list;
+
+    /** The Paused cards and the sidebar's pause marks (docs/ade-debugger.md §2e); null until {@link #register}. */
+    private @Nullable AdeDebugStops debugStops;
     /** The middle column and its two sides, the focused one and the parked one (docs/ade-sessions.md, "Split view"). */
     private final AdeSides sides;
     /** The split view {@code ade-state.json} kept, shown once the catalog lists its chats. */
@@ -380,6 +383,9 @@ final class AdeSessions implements AdeWindow.Content, AdeChatOwner.Events {
     /** Git and the Forge layer, as the PR pane has them: the start screen lists a project's open issues with it. */
     private final AdePrHost forge;
 
+    /** Each chat's Decisions, kept queue and prompt recall, the app's (H9). */
+    private final AdeDecisions decisions;
+
     AdeSessions(WindowManager windows, SharedConfig shared, KeymapManager keymap, Supplier<@Nullable Path> project) {
         this.windowProject = project;
         this.windows = windows;
@@ -455,6 +461,7 @@ final class AdeSessions implements AdeWindow.Content, AdeChatOwner.Events {
         }
         this.idle = new AdeIdleRelease(chats, sides, this::disposed);
         this.costs = new AdeSessionCosts(costsHost());
+        idle.setDebugging(this::debugsItself); // a chat whose agent's debug session lives is not released
         list.setFooter(planUsage.view());
         this.logs = new AdeChatLogs(logsHost(), shared.getSettings());
         this.attention = new AdeAttention(
@@ -500,6 +507,14 @@ final class AdeSessions implements AdeWindow.Content, AdeChatOwner.Events {
         this.sideSessions = new AdeSideSessions(sideSessionsHost());
         lifecycle.sideSessions(sideSessions);
         lifecycle.runNotes(paneServices.runNotes); // the Run pane's starts reach the agents (docs/ade-side-panes.md)
+        // H9: each chat's Decisions, kept queue and recall. Heard from what the chats show as it happens; the note
+        // after
+        // a compaction goes with the next prompt; the Plan pane lists them.
+        this.decisions = AdeDecisions.of(shared);
+        logs.setOnLive(decisions::heard);
+        lifecycle.decisions(decisions);
+        chatActions.continuity(decisions);
+        panes.setDecisions(decisions);
         this.proposals = new AdeProposals(proposalsHost());
         this.sessionTools = new AdeSessionTools(sessionToolsHost());
         this.export = new AdeTranscriptExport(exportHost());
@@ -854,6 +869,9 @@ final class AdeSessions implements AdeWindow.Content, AdeChatOwner.Events {
         registry.register(Command.of(NEXT_CHAT, () -> step(1)));
         registry.register(Command.of(STOP, this::stop));
         panes.register(registry);
+        AdeDebugStops stops = new AdeDebugStops(this::debugChats, list::setDebugPaused);
+        stops.setOnEnded(idle::changed); // a chat kept for its debug session may be released now
+        debugStops = stops;
         registry.register(Command.of(AdePanes.TERMINAL_OUT, attention::focusChat)); // a terminal pane's way out
         registry.register(Command.of(OPEN_SESSION, () -> onSelected(SessionCatalogActions.OPEN)));
         registry.register(Command.of(RENAME_SESSION, () -> onSelected(SessionCatalogActions.RENAME)));
@@ -1575,6 +1593,11 @@ final class AdeSessions implements AdeWindow.Content, AdeChatOwner.Events {
         if (jumped != null) {
             steps.run(jumped::dispose); // the jump's search of the folder's code (T5)
         }
+        AdeDebugStops stops = debugStops;
+        debugStops = null;
+        if (stops != null) {
+            steps.run(stops::dispose);
+        }
         steps.run(paneServices::dispose);
         steps.run(readyToMerge::dispose);
         steps.run(planUsage::dispose);
@@ -1932,6 +1955,7 @@ final class AdeSessions implements AdeWindow.Content, AdeChatOwner.Events {
         transcript.setOnOpenLink(this::openLink);
         transcript.setPlanHost(chatActions.planHost(chat));
         transcript.setSideNoteActions(sideNoteActions());
+        transcript.setOnOpenDebug(this::showDebugPane); // a Paused card: the Debug pane on the stop (§2e)
         transcript.setProposalActions(proposals.actionsFor(chat.id)); // Start and Dismiss on a proposal (G7)
         transcript.setView(record.extras().transcriptView()); // as the session was last shown (G9)
         transcript.setAlwaysExpandWork(shared.getSettings().isAdeAlwaysExpandWork()); // before attach: no refilter
@@ -1954,6 +1978,7 @@ final class AdeSessions implements AdeWindow.Content, AdeChatOwner.Events {
                     composer.draft(text);
                     composer.focusInput();
                 });
+        transcript.setOnPinPrompt(text -> pin(chat, text)); // Pin to Decisions on a prompt's hover row (H9)
         transcript.setSteering(
                 new AdeTranscript.Steering() { // Edit and rerun, Fork from here (H10)
                     @Override
@@ -2623,6 +2648,19 @@ final class AdeSessions implements AdeWindow.Content, AdeChatOwner.Events {
         if (text != null) {
             sides.focused.composer.setText(text);
         }
+    }
+
+    /**
+     * Pins {@code text}, one of the user's messages in {@code chat}, into its Decisions (H9, D6): the Plan pane lists it,
+     * and the agent is sent it again after it compacts its context. Says so, or that it was pinned already.
+     */
+    void pin(AdeChat chat, String text) {
+        echo.say(tr(decisions.pin(chat.id, text) ? "ade.decisions.pinned" : "ade.decisions.alreadyPinned"));
+    }
+
+    /** The app's Decisions (tests). */
+    AdeDecisions decisions() {
+        return decisions;
     }
 
     /** Stops the turn of the chat shown; its queue, if it has one, pauses (decision 1 of the UI/UX review, C14). */
@@ -4422,6 +4460,56 @@ final class AdeSessions implements AdeWindow.Content, AdeChatOwner.Events {
             s.dispose();
             idle.markReleased(id); // resumed from its session file on the next prompt, with --add-dir
         }
+    }
+
+    /** Whether {@code chat}'s agent has a debug session of its own alive on its folder. Builds nothing. FX thread. */
+    private boolean debugsItself(AdeChat chat) {
+        AdeChatPlace place = chat.place;
+        String starter = place == null ? null : place.debugStarter();
+        Path folder = place == null ? null : place.folder();
+        if (starter == null || folder == null) {
+            return false;
+        }
+        com.editora.project.ProjectServices live = windows.projectServices().live(folder);
+        com.editora.project.FolderDebugger d = live == null ? null : live.debuggerIfBuilt();
+        return d != null && d.startedBy(starter) != null;
+    }
+
+    /** The window's live chats with the folder each works in: where a debug stop's Paused card goes. */
+    private List<AdeDebugStops.Chat> debugChats() {
+        List<AdeDebugStops.Chat> out = new ArrayList<>();
+        for (Map.Entry<String, AdeChat> e : chats.entrySet()) {
+            AdeChat chat = e.getValue();
+            SessionRecord r = record(e.getKey()).orElse(null);
+            if (chat.session == null || r == null) {
+                continue;
+            }
+            Path folder = chat.context(r).folder();
+            out.add(new AdeDebugStops.Chat(
+                    e.getKey(),
+                    folder == null ? null : folder.toAbsolutePath().normalize(),
+                    chat.transcript(),
+                    chat.place == null ? null : chat.place.debugStarter()));
+        }
+        return out;
+    }
+
+    /** Shows the Debug pane, or focuses it when it shows already. */
+    private void showDebugPane() {
+        if ("debug".equals(panes.shown())) {
+            panes.focus();
+            return;
+        }
+        CommandRegistry commands = registry;
+        if (commands != null) {
+            commands.run(AdeWindow.paneCommand("debug"));
+        }
+    }
+
+    /** The Paused cards and pause marks (tests). */
+    @Nullable
+    AdeDebugStops debugStops() {
+        return debugStops;
     }
 
     /** The focused side's chat and header, for the folders and Tools commands. */

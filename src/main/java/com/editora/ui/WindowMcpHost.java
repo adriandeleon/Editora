@@ -51,6 +51,23 @@ final class WindowMcpHost implements WindowMcpBridge.Host {
     }
 
     @Override
+    public java.util.List<com.editora.mcp.McpBridge.BreakpointInfo> breakpointList(
+            java.nio.file.@org.jspecify.annotations.Nullable Path file) {
+        java.nio.file.Path root = mc.projectRoot();
+        if (root == null) {
+            return java.util.List.of();
+        }
+        // The window's project's bucket, read as the ADE's folder debugger reads it: the one store both share.
+        StoreBreakpoints store = new StoreBreakpoints(root, mc.config.shared(), change -> {}, listener -> () -> {});
+        java.util.List<com.editora.mcp.McpBridge.BreakpointInfo> out = new java.util.ArrayList<>();
+        for (com.editora.project.FolderBreakpoints.Line l : store.list(file)) {
+            out.add(new com.editora.mcp.McpBridge.BreakpointInfo(
+                    l.file().toString(), l.line(), l.enabled(), l.condition()));
+        }
+        return out;
+    }
+
+    @Override
     public void toggleBreakpoint(java.nio.file.Path file, int line, String text) {
         if (mc.debugCoordinator != null) {
             mc.debugCoordinator.mapFollow.toggleCardBreakpoint(file, line, text);

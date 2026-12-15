@@ -215,6 +215,13 @@ public final class AcpJson {
     /** The {@code sessionUpdate} of Editora's message mark ({@link UpdateKind#MESSAGE_MARK}). */
     public static final String MESSAGE_UPDATE = "_editora_message";
 
+    /**
+     * The {@code sessionUpdate} of Editora's compaction mark ({@link UpdateKind#COMPACTED}): the agent compacted its
+     * context. {@code trigger} is {@code auto} or {@code manual} ({@code /compact}), {@code preTokens} what the context
+     * held before, 0 when not known (docs/ade-transcript.md, "Compacted").
+     */
+    public static final String COMPACTED_UPDATE = "_editora_compacted";
+
     /** Editora's method that writes a message to a running turn (the Claude Code CLI agent's). */
     public static final String STEER = "_editora/session/steer";
 
@@ -385,6 +392,11 @@ public final class AcpJson {
          * just shown, where a rewind of the conversation may resume (docs/ade-sessions.md, "Rewinding the conversation").
          */
         MESSAGE_MARK,
+        /**
+         * Editora's own ({@code _editora_compacted}): the agent compacted its context. {@code text} is
+         * {@link Compacted#text}: how and from how many tokens ({@link Compacted#of} reads it back).
+         */
+        COMPACTED,
         /** Anything unrecognized (forward-compatible: ignored by the UI). */
         OTHER
     }
@@ -438,6 +450,45 @@ public final class AcpJson {
                 amount,
                 cost.path("currency").asText("USD"),
                 parts);
+    }
+
+    /**
+     * A compaction an agent reported ({@link UpdateKind#COMPACTED}): {@code trigger} is {@code auto}, {@code manual} or
+     * "" when not said; {@code preTokens} what the context held before, 0 when not known.
+     */
+    public record Compacted(String trigger, long preTokens) {
+        public Compacted {
+            trigger = trigger == null ? "" : trigger.strip();
+            preTokens = Math.max(0, preTokens);
+        }
+
+        /** How it travels as an update's {@code text}: {@code trigger:preTokens}. */
+        public String text() {
+            return trigger + ":" + preTokens;
+        }
+
+        /** Reads {@link #text} back; anything else is a compaction of no known kind or size. Pure. */
+        public static Compacted of(String text) {
+            int colon = text.lastIndexOf(':');
+            if (colon < 0) {
+                return new Compacted(text, 0);
+            }
+            long tokens;
+            try {
+                tokens = Long.parseLong(text.substring(colon + 1).strip());
+            } catch (NumberFormatException e) {
+                tokens = 0;
+            }
+            return new Compacted(text.substring(0, colon), tokens);
+        }
+
+        /** The {@code _editora_compacted} update for this compaction. */
+        public ObjectNode toUpdate(ObjectMapper m) {
+            return m.createObjectNode()
+                    .put("sessionUpdate", COMPACTED_UPDATE)
+                    .put("trigger", trigger)
+                    .put("preTokens", preTokens);
+        }
     }
 
     /** One parsed {@code session/update} notification. {@code planEntries} is non-empty only for
@@ -796,6 +847,15 @@ public final class AcpJson {
                         ? new Update(sessionId, UpdateKind.OTHER, "", List.of())
                         : new Update(sessionId, UpdateKind.MESSAGE_MARK, id, List.of());
             }
+            case COMPACTED_UPDATE ->
+                new Update(
+                        sessionId,
+                        UpdateKind.COMPACTED,
+                        new Compacted(
+                                        textOrEmpty(update, "trigger"),
+                                        update.path("preTokens").asLong(0))
+                                .text(),
+                        List.of());
             case "tool_call" ->
                 new Update(
                         sessionId,

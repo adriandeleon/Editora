@@ -75,6 +75,19 @@ public final class TestDebug {
         return List.copyOf(args);
     }
 
+    /**
+     * Task args that run every test of the build under a suspended debuggee, as Run Tests runs them (docs/ade-debugger.md
+     * §2f, Debug Tests): Maven's {@code test} forking its JVM on {@code mavenPort}, Gradle's {@code test} with {@code
+     * --debug-jvm}. An empty list for any other tool, which has no suspend-and-wait flag here.
+     */
+    public static List<String> debugSuiteArgs(BuildTool tool, int mavenPort) {
+        return switch (tool) {
+            case MAVEN -> List.of("test", mavenDebugArg(mavenPort));
+            case GRADLE -> List.of(GRADLE_TEST_TASK, GRADLE_DEBUG);
+            default -> List.of();
+        };
+    }
+
     /** The Gradle task whose forked JVMs a test debug run debugs. */
     public static final String GRADLE_TEST_TASK = "test";
 

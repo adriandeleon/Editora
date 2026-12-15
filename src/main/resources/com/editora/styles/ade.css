@@ -172,6 +172,16 @@
 .ade-transcript .ade-chapter { -fx-padding: 8 0 4 0; }
 .ade-transcript .ade-chapter .separator { -fx-opacity: 0.7; }
 .ade-transcript .ade-chapter-title { -fx-text-fill: -color-fg-muted; -fx-font-weight: bold; -fx-font-size: 12px; }
+/* H9: where the agent compacted its context, a dashed rule with a muted label (docs/ade-transcript.md, "Compacted"). */
+.ade-transcript .ade-compacted { -fx-padding: 8 0 4 0; }
+.ade-transcript .ade-compacted .separator .line { -fx-border-style: segments(4, 4); -fx-opacity: 0.8; }
+.ade-transcript .ade-compacted-title { -fx-text-fill: -color-fg-muted; -fx-font-size: 12px; }
+/* H9: the Plan pane's Decisions, under its comment field. */
+.ade-plan-pane .ade-decisions { -fx-padding: 8 0 0 0; }
+.ade-plan-pane .ade-decisions-head { -fx-font-weight: bold; -fx-text-fill: -color-fg-muted; }
+.ade-plan-pane .ade-decision-kind { -fx-text-fill: -color-fg-muted; -fx-font-size: 12px; }
+.ade-plan-pane .ade-decision-remove { -fx-opacity: 0.7; }
+.ade-plan-pane .ade-decision-remove:hover { -fx-opacity: 1; }
 /* Summary's "N steps" line: a run of tool calls folded; it opens on a click (docs/ade-transcript.md). */
 .ade-transcript .button.ade-steps {
     -fx-text-fill: -color-fg-muted;
@@ -398,6 +408,21 @@
 .ade-prompt.ade-autofix-card { -fx-border-color: transparent transparent transparent -ade-autofix; -fx-border-width: 0 0 0 2; }
 .ade-autofix-result { -fx-text-fill: -color-fg-muted; }
 .ade-autofix-result.ade-autofix-stopped { -fx-text-fill: -color-fg-default; -fx-font-weight: bold; }
+/* A paused debug session in the chat's folder (docs/ade-debugger.md §2e): a pause glyph on the row, its shape and its
+   tooltip as well as its colour (ACC-05); the transcript's Paused card. */
+.ade-debug-pause-mark {
+    -fx-font-size: 0.6em;
+    -fx-text-fill: -state-amber;
+    -fx-translate-x: -0.4em;
+    -fx-translate-y: -0.3em;
+}
+.ade-debug-paused {
+    -fx-border-color: transparent transparent transparent -state-amber-emphasis;
+    -fx-border-width: 0 0 0 2;
+    -fx-padding: 0.3em 0.6em;
+}
+.ade-debug-status { -fx-font-weight: bold; }
+.ade-debug-console { -fx-font-family: "JetBrains Mono", "monospace"; }
 .ade-dot {
     -fx-font-size: 0.7em;
     -fx-font-weight: bold;

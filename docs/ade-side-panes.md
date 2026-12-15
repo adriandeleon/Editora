@@ -15,6 +15,11 @@ from a stripe of ten pane buttons. All ten work:
 - **History**, every prompt and artifact of the shown session or of all sessions, which takes the transcript to a
   prompt ([ade-history.md](ade-history.md)).
 - **Git**, the read-only state of the shown session's repository (see [Git](#git)).
+- **Debug**, the debug sessions of the folder the shown chat works in, with their stack, variables, console and
+  breakpoints ([ade-debugger.md](ade-debugger.md) §2e); empty, it offers Debug Tests and Debug App, and Apply Code
+  Changes shows while a Java session has edits it did not take (§2h). It is the eleventh pane and has no chord: the
+  digits end at Git's `Ctrl+Alt+0`. The Run pane's failed tests and run configurations have Debug, which shows it
+  (§2f).
 
 The visual design is in [ade-ui-design.md](ade-ui-design.md) (Layout, Keyboard).
 
@@ -209,7 +214,7 @@ Command Palette lists them too, as **Side Pane: …** rows with their chords.
 
 **Chords.** Every keymap gives the panes Ctrl+Alt+1…9 and 0 for the tenth, Git (`⌘⌥1`…`⌘⌥9`, `⌘⌥0` on a Mac,
 `C-M-1`…`C-M-9`, `C-M-0` in Emacs), with the
-other ADE commands in each keymap file. The panes are also reached through the menu, the stripe and the region cycle.
+other ADE commands in each keymap file; Debug, the eleventh, has none. The panes are also reached through the menu, the stripe and the region cycle.
 
 ## Right-click menus and Copy
 
@@ -263,6 +268,10 @@ panel's plan box.
   N" while the next turns carry it out, until another plan waits or the chat is cleared (B5, decision 2).
 - **Selection.** A plan update replaces the rows, and the task selected stays selected, found by its text, so a comment
   being written goes to the task it was about (T9).
+- **Decisions** (H9). Under the comment field, `AdeDecisionsView` lists the session's Decisions
+  ([ade-sessions.md](ade-sessions.md), "Decisions"): "Decisions (n)", then a row each with its kind (Answered, Plan
+  approved, Plan rejected, Always allowed, Refused, Pinned), its words and × to remove it. It follows the chat by id
+  (a preview's too: they are read from its file) and listens to `AdeDecisions` for changes; it hides while empty.
 - **Drafts.** A comment being written is kept per chat (weakly, by its `TranscriptModel`) when the pane follows another
   chat, and comes back with it (round 2, K3).
 - **Comments go to the agent.** Under the tasks, a field takes a comment on the plan; **Send to agent** (or

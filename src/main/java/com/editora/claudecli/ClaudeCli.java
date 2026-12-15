@@ -314,6 +314,7 @@ public final class ClaudeCli {
             - after editing code, get_diagnostics for errors, rather than running a compiler or linter for them;
             - lsp_definition, lsp_references, lsp_hover and workspace_symbols to navigate code, rather than grep;
             - test_results to read the last test run;
+            - debug_test to see inside a failing test (stack, variables) when reading the code does not tell you why;
             - local_history for earlier versions of a file;
             - open_file to show the user a file.
             """;

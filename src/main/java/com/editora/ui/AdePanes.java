@@ -30,6 +30,9 @@ import com.editora.command.KeymapManager;
 import com.editora.config.AdeWindowState;
 import com.editora.editor.MenuChords;
 import com.editora.editor.UiZoom;
+import com.editora.project.DebugModel;
+import com.editora.project.FolderDebugger;
+import com.editora.project.ProjectServices;
 import com.editora.session.SessionRecord;
 import com.editora.session.TranscriptModel;
 import org.jspecify.annotations.Nullable;
@@ -45,7 +48,8 @@ import static com.editora.i18n.Messages.tr;
  *
  * <p>A pane is built the first time it shows (PERF-14/15). All ten are real: Diff, Plan (with the task lists the
  * Tasks pane had, W19), Terminal, Files, Run, Problems, PR (built only once {@link #prParts} gave it its parts),
- * Preview, History (built only once {@link #setHistoryHost} gave it its host) and Git. A pane that needs more than the transcript and folder (the Diff pane) gets the chat's whole
+ * Preview, History (built only once {@link #setHistoryHost} gave it its host), Git and Debug (docs/ade-debugger.md
+ * §2e). A pane that needs more than the transcript and folder (the Diff pane) gets the chat's whole
  * {@link AdePane.Context}.
  *
  * <p>The column's title row has a hide button, and a press of the open pane's stripe button hides the column, as the
@@ -161,6 +165,9 @@ final class AdePanes implements AdeWindow.Panes {
     private boolean disposed;
     /** Where a comment written on the Plan pane goes: to the chat shown's agent, as a prompt. */
     private Consumer<String> planComments = prompt -> {};
+
+    /** The app's Decisions, which the Plan pane shows (H9); null until the window sets them. */
+    private @Nullable AdeDecisions decisions;
 
     /** Panes with no folder services, IDE or shells (tests of the Plan and Tasks panes). */
     AdePanes(KeymapManager keymap) {
@@ -604,6 +611,12 @@ final class AdePanes implements AdeWindow.Panes {
                 pr.showCommitTurn();
             }
         }));
+        registry.register(Command.of(AdeDebugPane.REMOVE_BREAKPOINT, () -> {
+            if (shownPane() instanceof AdeDebugPane debug) {
+                debug.removeBreakpoint();
+            }
+        }));
+        unwatchDebug = FolderDebugger.watchEvery(d -> debugKeys());
         registry.register(Command.of(ASK_AGENT, () -> {
             AdePane now = shownPane();
             if (now != null) {
@@ -652,9 +665,110 @@ final class AdePanes implements AdeWindow.Panes {
         }));
     }
 
+    /** The IDE's debug commands, which the ADE runs while the shown chat's folder has a paused session (§2e). */
+    static final List<String> DEBUG_KEYS = List.of(
+            "debug.continue",
+            "debug.start", // F5 in CUA: Start, which continues a paused session in an IDE window too
+            "debug.stepOver",
+            "debug.stepInto",
+            "debug.stepIntoOrFullScreen", // F11 in CUA
+            "debug.stepOut",
+            "debug.stop");
+
+    /** Stops hearing the folder debuggers; null before {@link #register} and after {@link #dispose}. */
+    private @Nullable Runnable unwatchDebug;
+
+    /** Whether {@link #DEBUG_KEYS} are in the window's registry now. */
+    private boolean debugKeysOn;
+
+    /**
+     * The session the step keys act on: the Debug pane's when it shows the shown chat's folder, else the folder's
+     * newest; null when the folder has none, or nothing built its debugger.
+     */
+    private @Nullable DebugModel debugTarget() {
+        AdePane.Context c = chat;
+        Path f = c == null ? null : c.folder();
+        ProjectServices live = f == null ? null : host.liveServices(f);
+        FolderDebugger d = live == null ? null : live.debuggerIfBuilt();
+        if (d == null) {
+            return null;
+        }
+        if (shownPane() instanceof AdeDebugPane pane) {
+            DebugModel m = pane.shownSession();
+            if (m != null && d.sessions().contains(m)) {
+                return m;
+            }
+        }
+        return d.focused();
+    }
+
+    /**
+     * Puts the IDE's debug commands in the window's registry while the shown chat's folder has a paused session, and
+     * takes them out otherwise: a chord bound to one (F8, F9, F10) then reaches the composer or the pane focused, as
+     * the dispatcher passes on a command the window does not have. FX thread.
+     */
+    private void debugKeys() {
+        CommandRegistry r = registry;
+        if (r == null || disposed) {
+            return;
+        }
+        DebugModel m = debugTarget();
+        boolean on = m != null && "SUSPENDED".equals(m.state());
+        if (on == debugKeysOn) {
+            return;
+        }
+        debugKeysOn = on;
+        if (!on) {
+            DEBUG_KEYS.forEach(r::remove);
+            return;
+        }
+        for (String id : DEBUG_KEYS) {
+            r.register(Command.of(id, () -> debugKey(id)));
+        }
+    }
+
+    /** Runs debug command {@code id} on the session the keys act on: through the Debug pane when it shows it. */
+    private void debugKey(String id) {
+        DebugModel m = debugTarget();
+        if (m == null) {
+            return;
+        }
+        if (shownPane() instanceof AdeDebugPane pane && pane.shownSession() == m) {
+            switch (id) {
+                case "debug.continue", "debug.start" -> pane.resume();
+                case "debug.stepOver" -> pane.stepOver();
+                case "debug.stepInto", "debug.stepIntoOrFullScreen" -> pane.stepInto();
+                case "debug.stepOut" -> pane.stepOut();
+                default -> pane.stopSession();
+            }
+            return;
+        }
+        m.takeOver(); // the user acted on it: it is theirs now (§3c)
+        switch (id) {
+            case "debug.continue", "debug.start" -> m.resume();
+            case "debug.stepOver" -> m.stepOver();
+            case "debug.stepInto", "debug.stepIntoOrFullScreen" -> m.stepInto();
+            case "debug.stepOut" -> m.stepOut();
+            default -> m.stop();
+        }
+    }
+
+    /** Whether the step keys are in the window's registry now (tests). */
+    boolean debugKeysOn() {
+        return debugKeysOn;
+    }
+
     private @Nullable AdePane shownPane() {
         String pane = shown;
         return pane == null ? null : built.get(pane);
+    }
+
+    /** Gives the Plan pane the session's Decisions (H9): now when it is built, else as it is built. */
+    void setDecisions(AdeDecisions kept) {
+        this.decisions = kept;
+        if (built.get("plan") instanceof AdePlanPane plan) {
+            plan.setDecisions(kept);
+        }
     }
 
     /** Sets where a comment written on the Plan pane goes (the chat shown's agent, as a prompt). */
@@ -763,6 +877,7 @@ final class AdePanes implements AdeWindow.Panes {
         if (badges != null) {
             badges.follow(key);
         }
+        debugKeys();
         chatsChanged();
         SessionRecord record = key == null ? null : key.record();
         String id = record == null ? null : record.id();
@@ -953,6 +1068,11 @@ final class AdePanes implements AdeWindow.Panes {
     void dispose() {
         disposed = true;
         chat = null;
+        Runnable debug = unwatchDebug;
+        unwatchDebug = null;
+        if (debug != null) {
+            debug.run();
+        }
         AdePaneBadges badges = rail;
         if (badges != null) {
             badges.follow(null);
@@ -1038,7 +1158,11 @@ final class AdePanes implements AdeWindow.Panes {
                 yield prPane;
             }
             case "diff" -> diff != null ? new AdeDiffPane(diff) : new Later(pane);
-            case "plan" -> new AdePlanPane(prompt -> planComments.accept(prompt));
+            case "plan" -> {
+                AdePlanPane plan = new AdePlanPane(prompt -> planComments.accept(prompt));
+                plan.setDecisions(decisions); // the session's Decisions under its comment field (H9)
+                yield plan;
+            }
             case "terminal" -> {
                 AdeTerminalPane terminal = new AdeTerminalPane(host);
                 terminal.setAttach(this::attach);
@@ -1053,6 +1177,7 @@ final class AdePanes implements AdeWindow.Panes {
                 AdeRunTestPane run = new AdeRunTestPane(host);
                 run.setAsk(this::ask);
                 run.setPreview(this::preview);
+                run.setShowDebug(() -> show("debug")); // a debug session it started shows there
                 run.setViewFile(this::viewFile);
                 yield run;
             }
@@ -1064,6 +1189,11 @@ final class AdePanes implements AdeWindow.Panes {
                 yield problems;
             }
             case "history" -> history != null ? new AdeHistoryPane(history) : new Later(pane);
+            case "debug" -> {
+                AdeDebugPane debug = new AdeDebugPane(host);
+                debug.setAsk(this::ask);
+                yield debug;
+            }
             default -> new Later(pane);
         };
     }
@@ -1080,6 +1210,7 @@ final class AdePanes implements AdeWindow.Panes {
             case "problems" -> Icons.problems();
             case "history" -> Icons.history();
             case "git" -> Icons.git();
+            case "debug" -> Icons.debug();
             default -> Icons.merge();
         };
     }

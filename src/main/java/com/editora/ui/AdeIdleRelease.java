@@ -31,6 +31,13 @@ final class AdeIdleRelease {
     private final Set<String> released = new HashSet<>();
 
     private final Map<String, AdeChat> chats;
+
+    /**
+     * Whether a chat's agent has a debug session of its own alive (docs/ade-debugger.md, decision 8): such a chat is
+     * not released, as its agent reads that session on its next turn. None by default.
+     */
+    private java.util.function.Predicate<AdeChat> debugging = c -> false;
+
     private final AdeSides sides;
     private final BooleanSupplier disposed;
 
@@ -40,6 +47,11 @@ final class AdeIdleRelease {
         this.sides = sides;
         this.disposed = disposed;
         timer.setOnFinished(e -> release());
+    }
+
+    /** Sets what says whether a chat's agent has a debug session of its own alive. */
+    void setDebugging(java.util.function.Predicate<AdeChat> debugging) {
+        this.debugging = debugging;
     }
 
     /** What the shown chats or a chat's turn changed: the shown ones are used now, and the timer is set again. */
@@ -114,7 +126,8 @@ final class AdeIdleRelease {
                         t.busy(),
                         // A plan waiting for Implement needs this agent too (ADE review 2026-12-10, L3), and so does a
                         // subagent still at work after its turn ended (a background one: docs/ade-side-sessions.md).
-                        t.pendingPermissions() > 0 || t.planWaits() || t.activeRuns() > 0,
+                        // A debug session the chat's agent started lives (decision 8): it reads it next turn.
+                        t.pendingPermissions() > 0 || t.planWaits() || t.activeRuns() > 0 || debugging.test(c),
                         sides.showing(c.id)));
             }
         }
@@ -147,7 +160,8 @@ final class AdeIdleRelease {
      * Release in a session's Activity (T6 of docs/ade-ide-tools.md): what chat {@code id} holds while idle let go of
      * now, as {@link #release} does past the delay. Its agent ends and its browser tab closes; the transcript and the
      * catalog record stay, and a prompt resumes it from the agent's log. A shown chat may be released: the user asked.
-     * Null when it was released, else why not: a turn running, a question or a plan waiting, or nothing held. FX
+     * Null when it was released, else why not: a turn running, a question or a plan waiting, its agent's debug session
+     * live, or nothing held. FX
      * thread.
      */
     @Nullable
@@ -187,6 +201,9 @@ final class AdeIdleRelease {
             }
             if (t.pendingPermissions() > 0 || t.planWaits() || t.activeRuns() > 0) {
                 return tr("ade.activity.release.waiting");
+            }
+            if (chat != null && debugging.test(chat)) {
+                return tr("ade.activity.release.debugging"); // its debug session would end with it
             }
         }
         return null;

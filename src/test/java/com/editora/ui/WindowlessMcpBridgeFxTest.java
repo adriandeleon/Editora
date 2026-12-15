@@ -15,6 +15,7 @@ import com.editora.lsp.FakeLanguageServer;
 import com.editora.lsp.LspManager;
 import com.editora.lsp.LspTestHooks;
 import com.editora.mcp.McpBridge;
+import com.editora.project.FolderBreakpoints;
 import com.editora.project.HeadlessLsp;
 import com.editora.project.ProjectDiagnostics;
 import com.editora.project.ProjectServices;
@@ -31,6 +32,7 @@ import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
+import static com.editora.i18n.Messages.tr;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
@@ -165,6 +167,336 @@ class WindowlessMcpBridgeFxTest {
         assertNotNull(bridge.showOnMap("t", List.of()));
         assertThrows(IllegalStateException.class, () -> bridge.springBeans(null));
         assertThrows(IllegalStateException.class, () -> bridge.springMappings(null));
+    }
+
+    // --- the folder's debugger (docs/ade-debugger.md, phase 1) ---------------------------------------
+
+    /** The changes the debug bridge told the windows about, and what listens to them. */
+    private final List<MarkMerge.Change> broadcasts = new CopyOnWriteArrayList<>();
+
+    private final List<java.util.function.Consumer<MarkMerge.Change>> markListeners = new CopyOnWriteArrayList<>();
+
+    /** A bridge whose folder has a debugger, over the real breakpoint store. */
+    private WindowlessMcpBridge debugBridge(ProjectServices[] set) {
+        WindowlessDebugSetup debuggers = new WindowlessDebugSetup(
+                shared,
+                () -> {
+                    throw new IllegalStateException("no session starts here");
+                },
+                change -> {
+                    broadcasts.add(change);
+                    markListeners.forEach(l -> l.accept(change));
+                },
+                l -> {
+                    markListeners.add(l);
+                    return () -> markListeners.remove(l);
+                });
+        set[0] = new ProjectServices(root, GitService::new, null, null, null, debuggers);
+        return new WindowlessMcpBridge(set[0], shared, shared::getSettings);
+    }
+
+    @Test
+    void readingTheDebugStateBuildsNoDebuggerAndControlsRefuseWithNoSession() {
+        ProjectServices[] set = new ProjectServices[1];
+        WindowlessMcpBridge debug = debugBridge(set);
+        try {
+            assertEquals("INACTIVE", debug.debugState().state());
+            assertEquals(0L, debug.debugStarts());
+            assertEquals(0L, debug.debugStops());
+            assertNull(set[0].debuggerIfBuilt(), "reading the state builds nothing (§3a)");
+            assertEquals("No debug session is running.", debug.debugControl("over"));
+            IllegalStateException e = assertThrows(IllegalStateException.class, () -> debug.evaluate("1 + 1"));
+            assertEquals("No debug session is running.", e.getMessage());
+        } finally {
+            debug.close();
+        }
+    }
+
+    @Test
+    void breakpointsAreWrittenToTheStoreAndEveryWindowIsTold() throws Exception {
+        ProjectServices[] set = new ProjectServices[1];
+        WindowlessMcpBridge debug = debugBridge(set);
+        try {
+            Path f = file("src/shelf.py", "a = 1\nb = 2\nc = 3\n");
+            assertNull(debug.setBreakpoint(f.toString(), 2));
+            assertNull(debug.setBreakpoint(f.toString(), 2), "set again: still one, not toggled off");
+            String key = DebugCoordinator.key(f);
+            List<com.editora.config.Breakpoint> stored = FxTestSupport.callOnFx(
+                    () -> List.copyOf(shared.breakpointsBucket("").get(key)));
+            assertEquals(1, stored.size());
+            assertEquals(1, stored.get(0).line(), "the store keeps 0-based lines");
+            assertEquals("b = 2", stored.get(0).lineText(), "with the line's text, to re-anchor it later");
+            assertEquals(1, broadcasts.size(), "the windows are told once, for the one write");
+            MarkMerge.Change told = broadcasts.get(0);
+            assertEquals(MarkMerge.Kind.BREAKPOINTS, told.kind());
+            assertEquals(key, told.fileKey());
+            assertTrue(
+                    FxTestSupport.callOnFx(() -> told.bucket() == shared.breakpointsBucket("")),
+                    "the live bucket a window on the file compares with, so it shows the breakpoint");
+
+            assertTrue(debug.hasBreakpoint(f.toString(), 2));
+            assertFalse(debug.hasBreakpoint(f.toString(), 3));
+            assertEquals(List.of(new McpBridge.BreakpointInfo(f.toString(), 2, true, "")), debug.breakpoints(null));
+            assertEquals(List.of(), debug.breakpoints(file("other.py", "x\n")));
+
+            debug.removeBreakpoint(f.toString(), 2);
+            assertEquals(List.of(), debug.breakpoints(null));
+            assertEquals(2, broadcasts.size());
+
+            assertTrue(debug.setBreakpoint(f.toString(), 99).contains("outside"));
+            Path outside = Files.writeString(tmp.resolve("outside.py"), "x\n");
+            assertTrue(debug.setBreakpoint(outside.toString(), 1).startsWith("Refused"));
+        } finally {
+            debug.close();
+        }
+    }
+
+    @Test
+    void aChangeMadeInAWindowReachesWhatWatchesTheFoldersBreakpoints() throws Exception {
+        Path f = file("src/shelf.py", "a = 1\nb = 2\n");
+        StoreBreakpoints store = new StoreBreakpoints(root, shared, broadcasts::add, l -> {
+            markListeners.add(l);
+            return () -> markListeners.remove(l);
+        });
+        List<Path> heard = new CopyOnWriteArrayList<>();
+        Runnable stop = store.watch(p -> heard.add(p == null ? Path.of("-") : p));
+        assertEquals(1, markListeners.size(), "it listens to the windows only while watched");
+        String key = DebugCoordinator.key(f);
+        FxTestSupport.runOnFx(() -> {
+            var bucket = shared.breakpointsBucket("");
+            bucket.put(
+                    key,
+                    List.of(new com.editora.config.Breakpoint(0, "", "", true, "a = 1", "", false, List.of(), false)));
+            markListeners.forEach(l -> l.accept(new MarkMerge.Change(MarkMerge.Kind.BREAKPOINTS, bucket, key)));
+            markListeners.forEach(l -> l.accept(new MarkMerge.Change(MarkMerge.Kind.BOOKMARKS, bucket, key)));
+            markListeners.forEach(l ->
+                    l.accept(new MarkMerge.Change(MarkMerge.Kind.BREAKPOINTS, shared.breakpointsBucket("other"), key)));
+        });
+        assertEquals(List.of(f), heard, "only this bucket's breakpoints, not bookmarks or another project's");
+        var sent = store.of(f);
+        assertEquals(
+                List.of(0),
+                sent.breakpoints().stream()
+                        .map(com.editora.dap.DapModels.LineBreakpoint::line)
+                        .toList());
+        stop.run();
+        assertTrue(markListeners.isEmpty());
+    }
+
+    /**
+     * The folder's breakpoints refuse what is not a line of a file in the folder, set a line once, list one file's or
+     * all, and remove only what is there.
+     */
+    @Test
+    void theFoldersBreakpointsKeepToItsFilesAndLines() throws Exception {
+        Path a = file("src/a.py", "a = 1\r\nb = 2\n");
+        Path b = file("src/b.py", "c = 3\n");
+        StoreBreakpoints store = new StoreBreakpoints(root, shared, broadcasts::add, l -> () -> {});
+        assertTrue(store.set(tmp.resolve("outside.py"), 1).startsWith("Refused"));
+        assertTrue(store.set(root.resolve("gone.py"), 1).startsWith("No such file"));
+        assertEquals("Line 4 is outside a.py.", store.set(a, 4));
+        assertEquals("Line 0 is outside a.py.", store.set(a, 0));
+        assertTrue(store.set(Files.createDirectories(root.resolve("dir")), 1).startsWith("No such file"));
+        assertNull(store.set(a, 2));
+        assertNull(store.set(a, 2), "a line set twice is set once");
+        assertNull(store.set(a, 1));
+        assertNull(store.set(b, 1));
+        assertEquals(
+                List.of(1, 2),
+                store.list(a).stream().map(FolderBreakpoints.Line::line).toList());
+        assertEquals(3, store.list(null).size());
+        assertEquals(
+                List.of(a, a, b),
+                store.list(null).stream().map(FolderBreakpoints.Line::file).toList());
+        assertFalse(store.remove(a, 5));
+        assertFalse(store.remove(root.resolve("src/none.py"), 1));
+        assertTrue(store.remove(a, 1));
+        assertTrue(store.remove(b, 1));
+        assertEquals(
+                List.of(2),
+                store.list(null).stream().map(FolderBreakpoints.Line::line).toList());
+        assertEquals(1, store.forAdapter().size(), "only the folder's files reach the adapter");
+    }
+
+    @Test
+    void aFolderUsesTheBucketOfTheProjectThatHoldsIt() {
+        var outer = new com.editora.config.Project("outer", "Outer", tmp.toString());
+        var inner = new com.editora.config.Project("inner", "Inner", root.toString());
+        Path worktree = root.resolve(".claude/worktrees/feature");
+        assertEquals("inner", StoreBreakpoints.bucketKey(root, List.of(outer, inner)));
+        assertEquals("inner", StoreBreakpoints.bucketKey(worktree, List.of(outer, inner)), "decision 4: a worktree");
+        assertEquals("outer", StoreBreakpoints.bucketKey(root, List.of(outer)));
+        assertEquals("", StoreBreakpoints.bucketKey(root, List.of()), "no project: the no-project bucket");
+    }
+
+    @Test
+    void aTestIsDebuggedOnlyInTheLanguagesOfVersionOne() throws Exception {
+        ProjectServices[] set = new ProjectServices[1];
+        WindowlessMcpBridge debug = debugBridge(set);
+        try {
+            Path notes = file("notes.txt", "x\n");
+            assertEquals(WindowlessDebugLaunches.NOT_A_TEST_LANGUAGE, debug.startDebugTest(notes, 1, false));
+            Path outside = Files.writeString(tmp.resolve("test_out.py"), "def test_x():\n    pass\n");
+            assertTrue(debug.startDebugTest(outside, 1, false).startsWith("Refused"));
+            assertTrue(
+                    debug.startDebugTest(root.resolve("gone_test.py"), 1, false).startsWith("No such file"));
+            FxTestSupport.runOnFx(() -> shared.getSettings().setDebugSupport(false));
+            Path test = file("test_shelf.py", "def test_total():\n    assert 1\n");
+            assertEquals("Debugging is off in Settings (Debugging).", debug.startDebugTest(test, 1, false));
+            assertNull(set[0].debuggerIfBuilt(), "a refused start builds no debugger");
+        } finally {
+            debug.close();
+        }
+    }
+
+    /**
+     * The launch is planned before anything starts (docs/ade-debugger.md §2b): each language's test is named by its
+     * file and line, a file it cannot read is refused with why, and planning builds no debug session.
+     */
+    @Test
+    void eachLanguagesTestIsPlannedByItsFileAndLine() throws Exception {
+        Settings s = shared.getSettings();
+        Path py = file("test_shelf.py", "class TestShelf:\n    def test_total(self):\n        assert 1\n");
+        assertEquals(
+                "test_shelf.py:2",
+                WindowlessDebugLaunches.test(services, s, py, 2, false).label());
+        assertEquals(
+                "test_shelf.py:2",
+                WindowlessDebugLaunches.test(services, s, py, 2, true).label());
+        Path loose = file("test_loose.py", "x = 1\n");
+        assertEquals(
+                "test_loose.py:1",
+                WindowlessDebugLaunches.test(services, s, loose, 1, true).label());
+        Path js = file("shelf.test.js", "test('adds', () => {});\n");
+        try {
+            assertEquals(
+                    "shelf.test.js:1",
+                    WindowlessDebugLaunches.test(services, s, js, 1, false).label());
+        } catch (IllegalStateException noNode) { // no Node on this machine: the plan says so before anything starts
+            assertFalse(noNode.getMessage().isBlank());
+        }
+        Path unreadable = Files.createDirectories(root.resolve("test_dir.py"));
+        IllegalStateException e = assertThrows(
+                IllegalStateException.class, () -> WindowlessDebugLaunches.test(services, s, unreadable, 1, false));
+        assertTrue(e.getMessage().startsWith("Could not read test_dir.py"), e.getMessage());
+        assertNull(services.debuggerIfBuilt(), "planning builds no debugger");
+    }
+
+    private static com.editora.config.RunConfiguration cfg(
+            String name, String type, String target, String args, String dir, String env, String options) {
+        return new com.editora.config.RunConfiguration(
+                name, type, target, "", "", args, "", dir, env, "", "", "", options, false, "");
+    }
+
+    /**
+     * Phase 4 (docs/ade-debugger.md §2f): a Python or Node.js configuration is planned as Run plans it, with its name or
+     * its file as the session's label; one that cannot run as it is (no target, a missing script or working folder, an
+     * unclosed quote) is refused with why, as is a kind an IDE window debugs; Debug Tests routes through the build's
+     * first Java test file and is refused where there is none. Planning starts nothing.
+     */
+    @Test
+    void eachConfigurationAndTheSuiteArePlannedOrRefusedWithWhy() throws Exception {
+        Settings s = shared.getSettings();
+        file("app.py", "print('hi')\n");
+        file("index.js", "console.log('hi')\n");
+        assertEquals(
+                "Shelf",
+                WindowlessDebugLaunches.configuration(services, s, cfg("Shelf", "python", "app.py", "--x", "", "", ""))
+                        .label());
+        assertEquals(
+                "app.py",
+                WindowlessDebugLaunches.configuration(services, s, cfg("", "python", "app.py", "", "", "", "-u"))
+                        .label(),
+                "no name: the file's");
+        assertEquals(
+                "Mod",
+                WindowlessDebugLaunches.configuration(services, s, cfg("Mod", "python-module", "app", "", "", "", ""))
+                        .label());
+        try {
+            assertEquals(
+                    "Js",
+                    WindowlessDebugLaunches.configuration(services, s, cfg("Js", "node", "index.js", "", "", "", ""))
+                            .label());
+        } catch (IllegalStateException noNode) { // no Node on this machine: the plan says so before anything starts
+            assertFalse(noNode.getMessage().isBlank());
+        }
+
+        List<String> refusals = new java.util.ArrayList<>();
+        for (com.editora.config.RunConfiguration bad : List.of(
+                cfg("NoTarget", "python", "", "", "", "", ""),
+                cfg("Missing", "python", "gone.py", "", "", "", ""),
+                cfg("NoDir", "python", "app.py", "", "no/such/dir", "", ""),
+                cfg("Quote", "python", "app.py", "\"open", "", "", ""),
+                cfg("Options", "python", "app.py", "", "", "", "'open"),
+                cfg("GoneJs", "node", "gone.js", "", "", "", ""),
+                cfg("NoDirJs", "node", "index.js", "", "no/such/dir", "", ""),
+                cfg("App", "java", "", "", "", "", ""))) {
+            IllegalStateException e = assertThrows(
+                    IllegalStateException.class,
+                    () -> WindowlessDebugLaunches.configuration(services, s, bad),
+                    bad.name());
+            assertFalse(e.getMessage().isBlank(), bad.name());
+            refusals.add(e.getMessage());
+        }
+        assertEquals(tr("ade.debugStart.configInIde", "Java"), refusals.getLast(), "Java debugs in an IDE window");
+        assertTrue(refusals.get(1).contains("gone.py"), refusals.get(1));
+
+        assertNull(WindowlessDebugLaunches.firstJavaTest(root), "no test folder");
+        IllegalStateException none =
+                assertThrows(IllegalStateException.class, () -> WindowlessDebugLaunches.suite(services, s));
+        assertEquals(tr("ade.debugStart.noJavaTests"), none.getMessage());
+        Path loose = file("src/test/LooseTest.java", "class LooseTest {}\n");
+        assertEquals(
+                loose, WindowlessDebugLaunches.firstJavaTest(root), "any src/test, when there is no src/test/java");
+        file("src/test/java/b/BTest.java", "class BTest {}\n");
+        Path first = file("src/test/java/a/ATest.java", "class ATest {}\n");
+        assertEquals(first, WindowlessDebugLaunches.firstJavaTest(root), "sorted: the same file every time");
+        assertTrue(
+                assertThrows(IllegalStateException.class, () -> WindowlessDebugLaunches.suite(services, s))
+                        .getMessage()
+                        .startsWith("No test runs for"),
+                "this set runs no tests: the start says so before anything runs");
+
+        s.setDebugSupport(false);
+        try {
+            assertEquals(
+                    tr("ade.debugStart.off"),
+                    assertThrows(IllegalStateException.class, () -> WindowlessDebugLaunches.suite(services, s))
+                            .getMessage());
+            assertEquals(
+                    tr("ade.debugStart.off"),
+                    assertThrows(
+                                    IllegalStateException.class,
+                                    () -> WindowlessDebugLaunches.configuration(
+                                            services, s, cfg("Shelf", "python", "app.py", "", "", "", "")))
+                            .getMessage());
+        } finally {
+            s.setDebugSupport(true);
+        }
+        assertNull(services.debuggerIfBuilt(), "planning builds no debugger");
+    }
+
+    /**
+     * A start with no line is refused before planning, and a planned start the folder cannot debug is refused with
+     * why: neither leaves a session, so the state reads inactive and controls refuse.
+     */
+    @Test
+    void aStartTheDebuggerCannotMakeLeavesNoSession() throws Exception {
+        ProjectServices[] set = new ProjectServices[1];
+        WindowlessMcpBridge debug = debugBridge(set);
+        try {
+            Path test = file("test_shelf.py", "def test_total():\n    assert 1\n");
+            assertEquals("Give the line of the test method or class.", debug.startDebugTest(test, 0, false));
+            assertNull(set[0].debuggerIfBuilt());
+            String refused = debug.startDebugTest(test, 1, false); // this set has no language servers to build on
+            assertEquals("No language servers for " + root, refused);
+            assertEquals("INACTIVE", debug.debugState().state());
+            assertEquals(0L, debug.debugStarts());
+            assertEquals(0L, debug.debugStops());
+            assertEquals("No debug session is running.", debug.debugControl("stop"));
+        } finally {
+            debug.close();
+        }
     }
 
     @Test

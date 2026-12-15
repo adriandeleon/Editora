@@ -31,6 +31,7 @@ public final class ProjectServices {
     private final @Nullable HeadlessLsp lspFactory;
     private final @Nullable WriterFactory writerFactory;
     private final @Nullable TestsFactory testsFactory;
+    private final @Nullable DebuggerFactory debuggerFactory;
     private final ServedText served = new ServedText();
     private final CommandLogMulticast gitLog = new CommandLogMulticast();
     private final ProjectDiagnostics diagnostics = new ProjectDiagnostics();
@@ -41,6 +42,7 @@ public final class ProjectServices {
     private @Nullable LspManager lsp;
     private @Nullable ProjectFileWriter writer;
     private @Nullable TestRunTracker tests;
+    private @Nullable FolderDebugger debugger;
     private boolean closed;
 
     /** Builds a folder's windowless writer from the app's parts: Local History, the write order, the windows. */
@@ -53,6 +55,12 @@ public final class ProjectServices {
     @FunctionalInterface
     public interface TestsFactory {
         TestRunTracker build(Path root);
+    }
+
+    /** Builds a folder's debugger's parts ({@link FolderDebugger.Setup}): the app's settings, store and lease. */
+    @FunctionalInterface
+    public interface DebuggerFactory {
+        FolderDebugger.Setup build(ProjectServices services);
     }
 
     /** The services of {@code root}, a canonical folder ({@link ProjectServicesRegistry#key}), without language servers. */
@@ -84,11 +92,23 @@ public final class ProjectServices {
             @Nullable HeadlessLsp lsp,
             @Nullable WriterFactory writer,
             @Nullable TestsFactory tests) {
+        this(root, gitFactory, lsp, writer, tests, null);
+    }
+
+    /** As above, with {@code debugger} building the parts of its debugger (null: {@link #debugger} refuses). */
+    public ProjectServices(
+            Path root,
+            Supplier<GitService> gitFactory,
+            @Nullable HeadlessLsp lsp,
+            @Nullable WriterFactory writer,
+            @Nullable TestsFactory tests,
+            @Nullable DebuggerFactory debugger) {
         this.root = root;
         this.gitFactory = gitFactory;
         this.lspFactory = lsp;
         this.writerFactory = writer;
         this.testsFactory = tests;
+        this.debuggerFactory = debugger;
     }
 
     /** The canonical folder these services are for: the registry's key. */
@@ -229,6 +249,33 @@ public final class ProjectServices {
         return tests;
     }
 
+    /**
+     * The folder's debugger, built on first use: no adapter and no program start until a session is asked for
+     * (docs/ade-debugger.md §2a). Use it on the FX thread, as its sessions' managers call back there.
+     *
+     * @throws IllegalStateException once the set is closed, or when this set has no debugger
+     */
+    public synchronized FolderDebugger debugger() {
+        if (closed) {
+            throw new IllegalStateException("Project services closed: " + root);
+        }
+        FolderDebugger built = debugger;
+        if (built == null) {
+            DebuggerFactory factory = debuggerFactory;
+            if (factory == null) {
+                throw new IllegalStateException("No debugger for " + root);
+            }
+            built = new FolderDebugger(root, factory.build(this));
+            debugger = built;
+        }
+        return built;
+    }
+
+    /** The debugger if it was built, without building it: what a badge reads (§3a). */
+    public synchronized @Nullable FolderDebugger debuggerIfBuilt() {
+        return debugger;
+    }
+
     /** What the headless manager's servers last said about each file. */
     public ProjectDiagnostics diagnostics() {
         return diagnostics;
@@ -284,6 +331,11 @@ public final class ProjectServices {
         tests = null;
         if (runs != null) {
             runs.close(); // a run still going is stopped
+        }
+        FolderDebugger sessions = debugger;
+        debugger = null;
+        if (sessions != null) {
+            sessions.close(); // only at app exit can one still live: its own lease kept the set open
         }
     }
 }

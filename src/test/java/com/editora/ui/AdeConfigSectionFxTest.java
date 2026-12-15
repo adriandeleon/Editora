@@ -166,8 +166,8 @@ class AdeConfigSectionFxTest {
                 FxTestSupport.callOnFx(section::noteText));
         FxTestSupport.runOnFx(() -> {
             var items = java.util.Objects.requireNonNull(section.menuOf("App")).getItems();
-            assertEquals(2, items.size(), "Start, and Show in IDE");
-            items.get(1).fire();
+            assertEquals(3, items.size(), "Start, Debug (in the IDE window, as Java debugs), and Show in IDE");
+            items.get(2).fire();
         });
         assertEquals(List.of(AdePaneHost.RUN), host.shown, "the IDE window's Run");
 

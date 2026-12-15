@@ -62,4 +62,14 @@ class TestDebugTest {
         assertEquals(-1, TestDebug.jdwpPort(""));
         assertEquals(-1, TestDebug.jdwpPort(null));
     }
+
+    /** Debug Tests (docs/ade-debugger.md §2f): the whole suite as Run Tests runs it, its test JVM waiting for us. */
+    @Test
+    void theWholeSuiteRunsUnderTheDebuggerForMavenAndGradleOnly() {
+        assertEquals(List.of("test", TestDebug.mavenDebugArg(5005)), TestDebug.debugSuiteArgs(BuildTool.MAVEN, 5005));
+        List<String> gradle = TestDebug.debugSuiteArgs(BuildTool.GRADLE, 0);
+        assertEquals(2, gradle.size());
+        assertTrue(gradle.contains("--debug-jvm"), gradle.toString());
+        assertTrue(TestDebug.debugSuiteArgs(BuildTool.GO, 0).isEmpty(), "Go has no suite debug here");
+    }
 }

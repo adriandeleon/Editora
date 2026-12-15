@@ -93,6 +93,11 @@ final class DebugFileLaunch {
      * {@code b} may be launched now.
      */
     private boolean clearToStart(@Nullable EditorBuffer b, boolean f5) {
+        String ade = d.ops.adeSession();
+        if (ade != null) { // the ADE debugs this folder: its session stays there until it ends (§2d)
+            d.host.setStatus(tr("status.debug.inAde", ade));
+            return false;
+        }
         Path path = b == null ? null : b.getPath();
         if (path != null) {
             for (DebugSession other : d.sessions.all()) {

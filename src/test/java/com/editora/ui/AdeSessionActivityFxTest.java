@@ -171,6 +171,15 @@ class AdeSessionActivityFxTest {
             assertFalse(popover.releaseButton().isDisabled(), "an idle agent can be released");
         });
 
+        // An agent whose debug session lives is kept, as the idle release keeps it: Release says why.
+        AdeIdleRelease idle = FxTestSupport.field(sessions, "idle");
+        FxTestSupport.runOnFx(() -> {
+            idle.setDebugging(c -> c.id.equals(id));
+            assertEquals(tr("ade.activity.release.debugging"), idle.whyNotRelease(id));
+            assertEquals(tr("ade.activity.release.debugging"), idle.releaseNow(id));
+            assertTrue(live(sessions, id), "a refused Release leaves the agent running");
+            idle.setDebugging(c -> false);
+        });
         FxTestSupport.runOnFx(() -> popover.releaseButton().fire());
         FxTestSupport.runOnFx(() -> {
             assertFalse(live(sessions, id), "Release ends the session's agent");

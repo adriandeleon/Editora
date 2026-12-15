@@ -35,8 +35,8 @@ import org.jspecify.annotations.Nullable;
  * Every agent chat, in {@code <configDir>/sessions/index.json}: what the ADE sidebar and the AI Agent panel's Chats
  * list show — grouped by project, archived or not, with each chat's status. It replaces the flat, 40-entry
  * {@code agent-sessions.json}: there is no cap, and an archived chat stays until it is deleted. Each chat also has a
- * transcript file, {@code sessions/<id>.jsonl} ({@link #transcriptFile}); the catalog only names it and deletes it
- * with its chat.
+ * transcript file, {@code sessions/<id>.jsonl} ({@link #transcriptFile}), and may have a continuity file beside it
+ * ({@link #continuityFile}); the catalog only names them and deletes them with their chat.
  *
  * <p>Every change is written at once, whole, with {@link AtomicFileWrite}: a failed write leaves the previous index
  * on disk as it was. The change stays in memory, the failure goes to the {@code saveFailures} consumer, and the next
@@ -77,6 +77,8 @@ public final class SessionCatalog {
     public static final String DIRECTORY_NAME = "sessions";
     public static final String INDEX_FILE_NAME = "index.json";
     public static final String TRANSCRIPT_SUFFIX = ".jsonl";
+    /** The suffix of a chat's {@link SessionContinuity} file, beside its log. */
+    public static final String CONTINUITY_SUFFIX = ".continuity.json";
     /** The old resume history in the config directory, imported by {@link #importLegacy}. */
     public static final String LEGACY_FILE_NAME = "agent-sessions.json";
 
@@ -276,6 +278,19 @@ public final class SessionCatalog {
             throw new IllegalArgumentException("Not a session id: " + id);
         }
         return directory.resolve(id + TRANSCRIPT_SUFFIX);
+    }
+
+    /**
+     * Where chat {@code id}'s Decisions, queued prompts and prompt recall live: {@code sessions/<id>.continuity.json},
+     * beside its log ({@link SessionContinuity}, H9), and removed with the chat.
+     *
+     * @throws IllegalArgumentException when {@code id} is not a valid session id
+     */
+    public Path continuityFile(String id) {
+        if (!SessionRecord.isValidId(id)) {
+            throw new IllegalArgumentException("Not a session id: " + id);
+        }
+        return directory.resolve(id + CONTINUITY_SUFFIX);
     }
 
     /**
@@ -491,6 +506,7 @@ public final class SessionCatalog {
                 for (String id : removed) {
                     try {
                         files.deleteIfExists(transcriptFile(id));
+                        files.deleteIfExists(continuityFile(id)); // its Decisions, queue and recall (H9)
                         TranscriptImageStore.deleteFolder(imagesFolder(id)); // its pictures go with it
                     } catch (IOException e) {
                         saveFailures.accept(e);

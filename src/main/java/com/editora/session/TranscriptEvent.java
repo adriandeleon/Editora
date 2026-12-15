@@ -270,6 +270,19 @@ public sealed interface TranscriptEvent {
     }
 
     /**
+     * A debug session in the chat's folder paused (docs/ade-debugger.md §2e, "The Paused card"): why ({@code reason}:
+     * breakpoint, step, exception…), where ({@code where}, "src/Shelf.java:42") and in which method. The card opens the
+     * Debug pane on the stop; the transcript log keeps {@code logLine} alone ("Paused at Shelf.java:42", decision 12),
+     * as the card's action means nothing after a restart.
+     */
+    record Paused(String reason, String where, String method, String logLine) implements TranscriptEvent {
+        @Override
+        public int chars() {
+            return logLine.length();
+        }
+    }
+
+    /**
      * A side session's turn ended, or it waits on you (docs/ade-side-sessions.md, "The note back to the parent"): one
      * note card in its parent's transcript, made once per child turn. {@code childId} is the side session's catalog id
      * and {@code title} its title then; {@code status} its status then, as {@link SessionRecord.Status} names it;
@@ -306,6 +319,19 @@ public sealed interface TranscriptEvent {
         @Override
         public int chars() {
             return title.length();
+        }
+    }
+
+    /**
+     * The agent compacted its context here (docs/ade-transcript.md, "Compacted"; H9 of docs/ade-harness-wants.md): what
+     * came before is a summary to it now. {@code trigger} is {@code auto}, {@code manual} ({@code /compact}) or "" when
+     * not said; {@code preTokens} what the context held before, 0 when not known; {@code at} when, in epoch
+     * milliseconds ({@link #UNKNOWN_TIME}: not known). The transcript shows a divider.
+     */
+    record Compacted(String trigger, long preTokens, long at) implements TranscriptEvent {
+        /** Whether the user asked for it ({@code /compact}) rather than the agent doing it as its context filled. */
+        public boolean manual() {
+            return "manual".equals(trigger);
         }
     }
 

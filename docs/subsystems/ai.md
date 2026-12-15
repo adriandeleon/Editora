@@ -88,6 +88,13 @@ panel, `AcpFsGuard`, permissions and change sets are the ones every agent uses.
   stop's call stack arrived), so a run that starts and ends between two looks is still told, and a step's new stop
   is told from the old one. `evaluate` (asks, key `evaluate`) calls `DapManager.evaluate` in the selected frame
   (`repl` context, 10 s). `debug_state` is read-only and stays in Plan mode.
+  The calls themselves are `mcp.DebugCalls`, shared with the MCP catalog's `debug_test`, `debug_step`, `evaluate`,
+  `debug_stop` and `breakpoints` (`McpTools`), so both answer alike. A bridge with no window (an ADE chat's folder,
+  `docs/ade-debugger.md` §2g) debugs through `McpBridge.startDebugTest` / `debugControl` and the folder's
+  `FolderDebugger` instead of the window's commands; the debug tools are not in `Tool.NEEDS_WINDOW`. The
+  windowless bridge hands its debug calls to an IDE window open on its folder (`WindowManager.windowBridgeOn`),
+  unless the chat's own ADE session still lives. `breakpoints` (kind `edit`, so Plan mode leaves it out, no
+  question) lists, sets and removes line breakpoints in the shared store.
 - Spring Boot (Spring Boot plan, M6): `SpringTools` (`spring_beans`, `spring_mappings`, `spring_live`), kinds
   `search`/`read`, so Plan mode keeps them. They render `McpBridge.springBeans` / `springMappings` / `springLive` as
   text (the MCP tools of the same names answer JSON); a bridge refusal (no Spring Boot project, server off or
