@@ -1,7 +1,7 @@
 ---
 title: ADE (Agent-Sitzungen)
 description: "Ein zweites Editora-Fenster rund um Agent-Sitzungen: eine Liste davon über Projekte hinweg, jede in einem eigenen Git-Worktree, mit Plan, Diff, Terminal, Dateien, Tests und Problemen neben dem Verlauf."
-source: 0925e64fd809
+source: 6d6743688880
 ---
 
 Die **ADE** (agentische Entwicklungsumgebung) ist eine zweite Art von Editora-Fenster,
@@ -1870,10 +1870,18 @@ gruppiert nach Datei und Zeile.
 | K | Den Block behalten (bei einem behaltenen Branch-Block: nicht mehr behalten); bei einer Dateizeile die ganze Datei |
 | U | Den Block rückgängig machen; bei einer Dateizeile die ganze Datei |
 | Alt+↓ / Alt+↑ | Nächster / vorheriger Block, am Ende wieder von vorn |
+| Alt+Shift+↓ / Alt+Shift+↑ | Nächste / vorherige Datei |
+| F | Zu einer Datei springen: Tippen Sie einen Teil ihres Pfads, Enter springt dorthin, Esc kehrt zurück |
 | Enter | Die erste geänderte Zeile des Blocks in der IDE öffnen (in einer Dateizeile: die Datei) |
 
+In einem langen Diff listet die Schaltfläche **Gehe zu Datei** neben **Kommentare senden** (oder `F`)
+die Dateien auf: jede mit ihrem Ordner, ihren Zählern `+N −M` und der Angabe, ob Sie sie
+geprüft haben. Tippen Sie einen Teil eines Pfads, um die Liste einzugrenzen; wenn Sie sich darin bewegen, wird die
+Datei gezeigt, Enter bleibt dort und Esc kehrt dorthin zurück, wo Sie waren.
+
 Dieselben Aktionen sind **Diff: Block behalten**, **Diff: Block zurücksetzen**, **Diff: Nächster
-Block**, **Diff: Vorheriger Block**, **Diff: Auswahl in der IDE öffnen** und **Diff: Aktualisieren**.
+Block**, **Diff: Vorheriger Block**, **Diff: Nächste Datei**, **Diff: Vorherige Datei**,
+**Diff: Gehe zu Datei…**, **Diff: Auswahl in der IDE öffnen** und **Diff: Aktualisieren**.
 
 ### Terminal
 
@@ -1943,6 +1951,20 @@ Die Ansicht hat Zeilennummern und, über dem Text, eine Leiste zum Lesen von Cod
 - **Zitieren** (`Ctrl+L`, `⌘L` auf einem Mac) setzt die Auswahl oder die Zeile des Cursors
   als umzäunten Codeblock ins Eingabefeld, mit ihrem Pfad und ihren Zeilen als Überschrift, zum
   Beispiel `src/Main.java, lines 12–18:`. Er wird nicht gesendet.
+
+Bei eingeschaltetem Debuggen (**Einstellungen → Debuggen**) hat eine Datei, die ein Debugger ausführt
+(Java, Python, JavaScript und die anderen, die die IDE debuggt), neben den Zeilennummern eine
+Haltepunktspalte, wie sie die Randspalte eines IDE-Fensters hat:
+
+- **Klicken** Sie neben eine Zeile, um dort einen Haltepunkt zu setzen, und erneut, um ihn zu entfernen.
+  Die Taste Ihrer Tastenbelegung für **Debuggen: Haltepunkt umschalten** (`F9` in der Standard-Tastenbelegung)
+  tut dasselbe in der Zeile des Cursors, solange die Ansicht den Fokus hat.
+- Ein roter Punkt markiert einen Haltepunkt, ein grauer einen ausgeschalteten Haltepunkt.
+- Ein Pfeil markiert die Zeile, an der eine Debug-Sitzung des Ordners angehalten ist.
+
+Es sind dieselben Haltepunkte wie die der IDE: Einer, den Sie hier setzen, erscheint sofort in der
+Randspalte eines IDE-Fensters mit derselben Datei, einer, den Sie dort setzen, erscheint hier, und der
+Bereich Debuggen listet sie alle auf.
 
 Klicken Sie mit rechts in den Text für dieselben Aktionen. Die Tasten Ihrer Tastenbelegung für Gehe zur
 Definition, Referenzen suchen, Dokumentation anzeigen und Zurück funktionieren auch in der
@@ -2385,7 +2407,8 @@ Solange eine Sitzung besteht, zeigt der Bereich:
   auswerten, im angehaltenen Frame.
 - **Haltepunkte** listet die Haltepunkte des Ordners auf, Ihre und die des Agenten, mit der Angabe,
   ob der Debugger jeden gesetzt hat. Delete entfernt den ausgewählten auch aus den
-  IDE-Fenstern; Enter öffnet seine Zeile.
+  IDE-Fenstern; Enter öffnet seine Zeile. Um einen zu setzen, klicken Sie neben seine Zeile
+  in der Dateiansicht ([Dateien](#files)).
 - **Den Agenten fragen** entwirft einen Prompt zum Halt, mit seinem Stack und seinen
   Variablen, im Eingabefeld der Sitzung. Nichts wird gesendet, bis Sie es senden.
 
@@ -2471,7 +2494,7 @@ Tasten in einer fokussierten Liste oder einem fokussierten Feld:
 | --- | --- |
 | Sitzungsliste | Enter öffnet, F2 benennt um, Delete (`⌘⌫` auf einem Mac) archiviert (löscht eine archivierte Sitzung), ↑ ↓ überspringen die Überschriften, Tippen geht in den Filter und Backspace bearbeitet ihn, Shift+F10 oder die Menütaste öffnet das Zeilenmenü |
 | Eingabefeld | Enter sendet (reiht ein, während ein Zug läuft), Shift+Enter fügt eine Zeile hinzu, Esc stoppt (und hält die Warteschlange an), `@` erwähnt, `/` Befehle, ↑ ↓ frühere Prompts |
-| Bereich Diff | K behält, U macht rückgängig, Alt+↓ / Alt+↑ nächster / vorheriger Block, Enter öffnet in der IDE |
+| Bereich Diff | K behält, U macht rückgängig, Alt+↓ / Alt+↑ nächster / vorheriger Block, Alt+Shift+↓ / Alt+Shift+↑ nächste / vorherige Datei, F springt zu einer Datei, Enter öffnet in der IDE |
 | Verlauf | Page Up / Page Down, Ctrl+Home / Ctrl+End; Enter oder Space öffnet einen Werkzeugaufruf oder das Vorschaubild eines Bildes; Alt+↑ / Alt+↓ gehen zur vorherigen / nächsten Karte, die Menütaste öffnet ihr Menü, Esc lässt los; Ctrl+Shift+↑ / Ctrl+Shift+↓ (⌘↑ / ⌘↓) springen zum vorherigen / nächsten Prompt; Ctrl+F (die Suche Ihrer Tastenbelegung) sucht darin |
 | Bildbetrachter | Ctrl+C kopiert das Bild, Ctrl+S speichert es, Esc schließt |
 | Am Eingabefeld angedockte Anfrage | Enter im leeren Eingabefeld erlaubt einmal, Text und Enter lehnt mit dieser Begründung ab; am Dock wählen ← →, Enter antwortet, Esc lehnt ab, ↑ ↓ gehen zwischen wartenden Anfragen hin und her |

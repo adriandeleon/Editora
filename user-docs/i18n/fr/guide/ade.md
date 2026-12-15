@@ -1,7 +1,7 @@
 ---
 title: ADE (sessions d’agent)
 description: "Une seconde fenêtre d’Editora construite autour des sessions d’agent : une liste de ces sessions dans tous vos projets, chacune dans son propre worktree Git, avec son plan, son diff, son terminal, ses fichiers, ses tests et ses problèmes à côté de la transcription."
-source: 0925e64fd809
+source: 6d6743688880
 ---
 
 L’**ADE** (environnement de développement agentique, agentic development environment) est un second type
@@ -1867,10 +1867,18 @@ regroupés par fichier et par ligne.
 | K | Garder le bloc (un bloc de branche gardé : ne plus le garder) ; sur une ligne de fichier, tout le fichier |
 | U | Annuler le bloc ; sur une ligne de fichier, tout le fichier |
 | Alt+↓ / Alt+↑ | Bloc suivant / précédent, en reprenant au début aux extrémités |
+| Alt+Shift+↓ / Alt+Shift+↑ | Fichier suivant / précédent |
+| F | Aller à un fichier : tapez une partie de son chemin, Enter y va, Esc revient |
 | Enter | Ouvrir la première ligne modifiée du bloc dans l’IDE (sur une ligne de fichier : le fichier) |
 
+Dans un long diff, le bouton **Aller au fichier** à côté de **Envoyer les commentaires** (ou `F`)
+liste les fichiers : chacun avec son dossier, ses compteurs `+N −M` et si vous l’avez
+relu. Tapez une partie d’un chemin pour restreindre la liste ; vous déplacer dedans affiche le
+fichier, Enter y reste et Esc revient là où vous étiez.
+
 Les mêmes actions sont **Diff : Garder le bloc**, **Diff : Annuler le bloc**, **Diff : Bloc
-suivant**, **Diff : Bloc précédent**, **Diff : Ouvrir la sélection dans l’IDE** et **Diff : Actualiser**.
+suivant**, **Diff : Bloc précédent**, **Diff : Fichier suivant**, **Diff : Fichier précédent**,
+**Diff : Aller au fichier…**, **Diff : Ouvrir la sélection dans l’IDE** et **Diff : Actualiser**.
 
 ### Terminal
 
@@ -1940,6 +1948,20 @@ La visionneuse a des numéros de ligne et, au-dessus du texte, une bande pour li
 - **Citer** (`Ctrl+L`, `⌘L` sur Mac) met la sélection, ou la ligne du curseur,
   dans la zone de saisie sous forme de bloc de code délimité, précédé de son chemin et de ses lignes, par
   exemple `src/Main.java, lines 12–18:`. Rien n’est envoyé.
+
+Avec le débogage activé (**Paramètres → Débogage**), un fichier qu’un débogueur exécute
+(Java, Python, JavaScript et les autres que l’IDE débogue) a une colonne de points d’arrêt
+à côté des numéros de ligne, comme la gouttière d’une fenêtre IDE :
+
+- **Cliquez** à côté d’une ligne pour y poser un point d’arrêt, et de nouveau pour le retirer.
+  La touche **Débogage : Activer/désactiver le point d’arrêt** de vos raccourcis clavier (`F9` avec
+  les raccourcis par défaut) fait de même sur la ligne du curseur tant que la visionneuse a le focus.
+- Un point rouge marque un point d’arrêt, un gris un point d’arrêt désactivé.
+- Une flèche marque la ligne où une session de débogage du dossier est en pause.
+
+Ce sont les mêmes points d’arrêt que ceux de l’IDE : un point posé ici s’affiche aussitôt dans la
+gouttière d’une fenêtre IDE sur le même fichier, un point posé là-bas s’affiche ici, et le panneau
+Débogage les liste tous.
 
 Faites un clic droit sur le texte pour les mêmes actions. Les touches de vos raccourcis clavier pour Aller à la
 définition, Rechercher les références, Afficher la documentation et Précédent fonctionnent aussi dans la
@@ -2382,7 +2404,8 @@ Tant qu’une session existe, le panneau affiche :
   en dessous, dans le cadre en pause.
 - **Points d’arrêt** liste les points d’arrêt du dossier, les vôtres et ceux de l’agent, en indiquant
   si le débogueur a lié chacun d’eux. Suppr retire celui qui est sélectionné, des
-  fenêtres IDE aussi ; Enter ouvre sa ligne.
+  fenêtres IDE aussi ; Enter ouvre sa ligne. Pour en poser un, cliquez à côté de sa ligne
+  dans la visionneuse de Fichiers ([Fichiers](#files)).
 - **Demander à l’agent** rédige un prompt sur l’arrêt, avec sa pile et ses
   variables, dans la zone de saisie de la session. Rien n’est envoyé tant que vous ne l’envoyez pas.
 
@@ -2469,7 +2492,7 @@ Touches dans une liste ou un champ qui a le focus :
 | --- | --- |
 | Liste des sessions | Enter ouvre, F2 renomme, Delete (`⌘⌫` sur Mac) archive (supprime une session archivée), ↑ ↓ sautent les intitulés, la saisie va au filtre et Backspace la corrige, Shift+F10 ou la touche Menu ouvre le menu de la ligne |
 | Zone de saisie | Enter envoie (met en file pendant un tour), Shift+Enter ajoute une ligne, Esc arrête (et met la file en pause), `@` mentionne, `/` commandes, ↑ ↓ prompts précédents |
-| Panneau Diff | K garde, U annule, Alt+↓ / Alt+↑ bloc suivant / précédent, Enter ouvre dans l’IDE |
+| Panneau Diff | K garde, U annule, Alt+↓ / Alt+↑ bloc suivant / précédent, Alt+Shift+↓ / Alt+Shift+↑ fichier suivant / précédent, F va à un fichier, Enter ouvre dans l’IDE |
 | Transcription | Page Up / Page Down, Ctrl+Home / Ctrl+End ; Enter ou Space ouvre un appel d’outil ou la vignette d’une image ; Alt+↑ / Alt+↓ passent à la carte précédente / suivante, la touche Menu ouvre son menu, Esc la relâche ; Ctrl+Shift+↑ / Ctrl+Shift+↓ (⌘↑ / ⌘↓) sautent au prompt précédent / suivant ; Ctrl+F (la recherche de vos raccourcis clavier) y recherche |
 | Visionneuse d’images | Ctrl+C copie l’image, Ctrl+S l’enregistre, Esc ferme |
 | Demande ancrée sur la zone de saisie | Enter dans la zone de saisie vide autorise une fois, un texte puis Enter refuse avec cette raison ; sur la zone ancrée, ← → choisissent, Enter répond, Esc refuse, ↑ ↓ passent d’une demande en attente à l’autre |

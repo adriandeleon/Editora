@@ -1,7 +1,7 @@
 ---
 title: ADE (agentsessies)
 description: "Een tweede Editora-venster rond agentsessies: een lijst ervan over projecten heen, elk in een eigen Git-worktree, met het plan, de diff, de terminal, de bestanden, de tests en de problemen naast het transcript."
-source: 0925e64fd809
+source: 6d6743688880
 ---
 
 De **ADE** (agentic development environment, een agentische ontwikkelomgeving) is een tweede soort
@@ -1867,10 +1867,18 @@ gegroepeerd per bestand en regel.
 | K | Het blok behouden (een behouden branchblok: niet meer behouden); op een bestandsrij het hele bestand |
 | U | Het blok ongedaan maken; op een bestandsrij het hele bestand |
 | Alt+↓ / Alt+↑ | Volgend / vorig blok, met doorlopen aan de uiteinden |
+| Alt+Shift+↓ / Alt+Shift+↑ | Volgend / vorig bestand |
+| F | Naar een bestand gaan: typ een deel van zijn pad, Enter gaat erheen, Esc gaat terug |
 | Enter | De eerste gewijzigde regel van het blok openen in de IDE (op een bestandsrij: het bestand) |
 
+In een lange diff toont de knop **Ga naar bestand** naast **Opmerkingen sturen** (of `F`)
+de bestanden: elk met zijn map, zijn aantallen `+N −M` en of je het hebt nagekeken.
+Typ een deel van een pad om de lijst te verkleinen; bewegen erin toont het bestand,
+Enter blijft daar en Esc gaat terug naar waar je was.
+
 Dezelfde acties zijn **Diff: Blok behouden**, **Diff: Blok ongedaan maken**, **Diff: Volgend
-blok**, **Diff: Vorig blok**, **Diff: Selectie in de IDE openen** en **Diff: Vernieuwen**.
+blok**, **Diff: Vorig blok**, **Diff: Volgend bestand**, **Diff: Vorig bestand**,
+**Diff: Ga naar bestand…**, **Diff: Selectie in de IDE openen** en **Diff: Vernieuwen**.
 
 ### Terminal
 
@@ -1940,6 +1948,20 @@ De viewer heeft regelnummers en, boven de tekst, een strook om code te lezen:
 - **Citeren** (`Ctrl+L`, `⌘L` op een Mac) zet de selectie, of de regel van de cursor,
   in het invoerveld als een omheind codeblok met zijn pad en regels als kop, bijvoorbeeld
   `src/Main.java, lines 12–18:`. Het wordt niet verstuurd.
+
+Met debuggen aan (**Instellingen → Debugging**) heeft een bestand dat een debugger uitvoert
+(Java, Python, JavaScript en de andere talen die de IDE debugt) een kolom voor breakpoints
+naast de regelnummers, zoals de marge van een IDE-venster:
+
+- **Klik** naast een regel om daar een breakpoint te zetten, en nog eens om het te verwijderen.
+  De toets van je sneltoetsenschema voor **Debuggen: Breakpoint in-/uitschakelen** (`F9` in het
+  standaardsneltoetsenschema) doet hetzelfde op de regel van de cursor zolang de viewer de focus heeft.
+- Een rode stip markeert een breakpoint, een grijze een breakpoint dat is uitgeschakeld.
+- Een pijl markeert de regel waar een debugsessie van de map gepauzeerd is.
+
+Dit zijn dezelfde breakpoints als die van de IDE: een breakpoint dat je hier zet, verschijnt
+meteen in de marge van een IDE-venster op hetzelfde bestand, een breakpoint dat je daar zet,
+verschijnt hier, en het paneel Debuggen toont ze allemaal.
 
 Klik met rechts op de tekst voor dezelfde acties. De toetsen van je sneltoetsenschema voor Ga naar
 definitie, Verwijzingen zoeken, Documentatie tonen en Terug werken ook in de
@@ -2380,7 +2402,8 @@ Zolang er een sessie is, toont het paneel:
   eronder, in het gepauzeerde frame.
 - **Breakpoints** toont de breakpoints van de map, die van jou en die van de agent, met
   of de debugger elk ervan heeft ingesteld. Delete verwijdert het geselecteerde ook uit de
-  IDE-vensters; Enter opent zijn regel.
+  IDE-vensters; Enter opent zijn regel. Om er een te zetten, klik je naast zijn regel in de
+  viewer van Bestanden ([Bestanden](#files)).
 - **De agent vragen** stelt een prompt op over de stop, met zijn stack en
   variabelen, in het invoerveld van de sessie. Er wordt niets verstuurd tot jij het verstuurt.
 
@@ -2467,7 +2490,7 @@ Toetsen in een lijst of veld met de focus:
 | --- | --- |
 | Sessielijst | Enter opent, F2 hernoemt, Delete (`⌘⌫` op een Mac) archiveert (verwijdert een gearchiveerde sessie), ↑ ↓ slaan de koppen over, typen gaat naar het filter en Backspace bewerkt het, Shift+F10 of de Menu-toets opent het rijmenu |
 | Invoerveld | Enter verstuurt (zet in de wachtrij terwijl een beurt loopt), Shift+Enter voegt een regel toe, Esc stopt (en pauzeert de wachtrij), `@` vermeldingen, `/` opdrachten, ↑ ↓ eerdere prompts |
-| Paneel Diff | K behoudt, U maakt ongedaan, Alt+↓ / Alt+↑ volgend / vorig blok, Enter opent in de IDE |
+| Paneel Diff | K behoudt, U maakt ongedaan, Alt+↓ / Alt+↑ volgend / vorig blok, Alt+Shift+↓ / Alt+Shift+↑ volgend / vorig bestand, F gaat naar een bestand, Enter opent in de IDE |
 | Transcript | Page Up / Page Down, Ctrl+Home / Ctrl+End; Enter of Space opent een toolaanroep of de miniatuur van een afbeelding; Alt+↑ / Alt+↓ gaan naar de vorige / volgende kaart, de Menu-toets opent zijn menu, Esc laat los; Ctrl+Shift+↑ / Ctrl+Shift+↓ (⌘↑ / ⌘↓) springen naar de vorige / volgende prompt; Ctrl+F (de zoektoets van je schema) zoekt erin |
 | Afbeeldingsviewer | Ctrl+C kopieert de afbeelding, Ctrl+S slaat haar op, Esc sluit |
 | Verzoek boven het invoerveld | Enter in het lege invoerveld staat eenmaal toe, tekst en Enter weigert met die reden; op het vak kiezen ← →, Enter antwoordt, Esc weigert, ↑ ↓ lopen door de wachtende verzoeken |

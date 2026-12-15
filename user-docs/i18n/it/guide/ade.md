@@ -1,7 +1,7 @@
 ---
 title: ADE (sessioni degli agenti)
 description: "Una seconda finestra di Editora costruita intorno alle sessioni degli agenti: un elenco di sessioni di tutti i progetti, ognuna in un proprio worktree Git, con il suo piano, il diff, il terminale, i file, i test e i problemi accanto alla trascrizione."
-source: 0925e64fd809
+source: 6d6743688880
 ---
 
 L'**ADE** (ambiente di sviluppo agentico, agentic development environment) è un secondo tipo di
@@ -1781,10 +1781,18 @@ prompt, ogni commento di revisione aperto sui file della sessione, raggruppati p
 | K | Tiene il blocco (su un blocco del ramo tenuto: smette di tenerlo); su una riga di file, l'intero file |
 | U | Annulla il blocco; su una riga di file, l'intero file |
 | Alt+↓ / Alt+↑ | Blocco successivo / precedente, ricominciando dall'altro capo agli estremi |
+| Alt+Shift+↓ / Alt+Shift+↑ | File successivo / precedente |
+| F | Va a un file: digita parte del suo percorso, Enter ci va, Esc torna indietro |
 | Enter | Apre nell'IDE la prima riga modificata del blocco (su una riga di file: il file) |
 
+In un diff lungo, il pulsante **Vai al file** accanto a **Invia commenti** (o `F`)
+elenca i file: ognuno con la sua cartella, i suoi conteggi `+N −M` e se l'hai
+rivisto. Digita parte di un percorso per restringere l'elenco; muovendoti al suo interno vedi il
+file, Enter resta lì ed Esc torna dove eri.
+
 Le stesse azioni sono **Diff: Tieni blocco**, **Diff: Annulla blocco**, **Diff: Blocco
-successivo**, **Diff: Blocco precedente**, **Diff: Apri la selezione nell’IDE** e **Diff: Aggiorna**.
+successivo**, **Diff: Blocco precedente**, **Diff: File successivo**, **Diff: File precedente**,
+**Diff: Vai al file…**, **Diff: Apri la selezione nell’IDE** e **Diff: Aggiorna**.
 
 ### Terminale
 
@@ -1851,6 +1859,19 @@ Il visualizzatore ha i numeri di riga e, sopra il testo, una striscia per legger
 - **Cita** (`Ctrl+L`, `⌘L` su Mac) mette la selezione, o la riga del cursore, nel campo del messaggio
   come blocco di codice delimitato, preceduto dal suo percorso e dalle sue righe, per esempio
   `src/Main.java, lines 12–18:`. Non viene inviato.
+
+Con il debug attivo (**Impostazioni → Debug**), un file che un debugger esegue (Java, Python,
+JavaScript e gli altri di cui l'IDE fa il debug) ha una colonna dei breakpoint accanto ai numeri di
+riga, come il margine di una finestra IDE:
+
+- **Fai clic** accanto a una riga per impostarvi un breakpoint, e di nuovo per rimuoverlo.
+  Il tasto **Debug: Attiva/disattiva breakpoint** della tua mappatura (`F9` nella mappatura
+  predefinita) fa lo stesso sulla riga del cursore mentre il visualizzatore ha il focus.
+- Un punto rosso indica un breakpoint, uno grigio un breakpoint disattivato.
+- Una freccia indica la riga dove una sessione di debug della cartella è in pausa.
+
+Sono gli stessi breakpoint dell'IDE: uno impostato qui compare subito nel margine di una finestra
+IDE sullo stesso file, uno impostato lì compare qui, e il pannello Debug li elenca tutti.
 
 Fai clic destro sul testo per le stesse azioni. Anche i tasti della tua mappatura per Vai alla
 definizione, Trova riferimenti, Mostra documentazione e Indietro funzionano nel visualizzatore. Il
@@ -2268,7 +2289,8 @@ Finché una sessione è attiva, il pannello mostra:
   pausa.
 - **Breakpoint** elenca i breakpoint della cartella, i tuoi e quelli dell'agente, e se il debugger
   ha impostato ciascuno. Delete rimuove quello selezionato anche dalle finestre IDE; Enter apre la
-  sua riga.
+  sua riga. Per impostarne uno, fai clic accanto alla sua riga nel visualizzatore di File
+  ([File](#files)).
 - **Chiedi all’agente** prepara nel campo del messaggio della sessione un prompt sulla sosta, con il
   suo stack e le sue variabili. Non viene inviato nulla finché non lo invii tu.
 
@@ -2356,7 +2378,7 @@ Tasti dentro un elenco o un campo con il focus:
 | --- | --- |
 | Elenco delle sessioni | Enter apre, F2 rinomina, Delete (`⌘⌫` su Mac) archivia (elimina una sessione archiviata), ↑ ↓ saltano le intestazioni, scrivere va al filtro e Backspace lo modifica, Shift+F10 o il tasto Menu apre il menu della riga |
 | Campo del messaggio | Enter invia (mette in coda mentre un turno è in corso), Shift+Enter aggiunge una riga, Esc ferma (e mette in pausa la coda), `@` menzioni, `/` comandi, ↑ ↓ prompt precedenti |
-| Pannello Diff | K tiene, U annulla, Alt+↓ / Alt+↑ blocco successivo / precedente, Enter apre nell'IDE |
+| Pannello Diff | K tiene, U annulla, Alt+↓ / Alt+↑ blocco successivo / precedente, Alt+Shift+↓ / Alt+Shift+↑ file successivo / precedente, F va a un file, Enter apre nell'IDE |
 | Trascrizione | Page Up / Page Down, Ctrl+Home / Ctrl+End; Enter o Space apre una chiamata a uno strumento o la miniatura di un'immagine; Alt+↑ / Alt+↓ passano alla scheda precedente / successiva, il tasto Menu apre il suo menu, Esc la lascia; Ctrl+Shift+↑ / Ctrl+Shift+↓ (⌘↑ / ⌘↓) saltano al prompt precedente / successivo; Ctrl+F (la ricerca della tua mappatura) cerca al suo interno |
 | Visualizzatore di immagini | Ctrl+C copia l'immagine, Ctrl+S la salva, Esc chiude |
 | Richiesta agganciata al campo del messaggio | Enter nel campo del messaggio vuoto consente una volta, testo ed Enter rifiuta con quel motivo; sul riquadro ← → scelgono, Enter risponde, Esc rifiuta, ↑ ↓ passano tra le richieste in attesa |

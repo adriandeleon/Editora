@@ -1,7 +1,7 @@
 ---
 title: ADE (sessões de agente)
 description: "Uma segunda janela do Editora construída em torno de sessões de agente: uma lista delas de todos os projetos, cada uma em um worktree do Git próprio, com o plano, o diff, o terminal, os arquivos, os testes e os problemas ao lado da transcrição."
-source: 0925e64fd809
+source: 6d6743688880
 ---
 
 O **ADE** (ambiente de desenvolvimento agêntico) é um segundo tipo de janela do
@@ -1868,10 +1868,18 @@ agrupados por arquivo e linha.
 | K | Mantém o bloco (em um bloco do ramo já mantido: deixa de mantê-lo); em uma linha de arquivo, o arquivo inteiro |
 | U | Desfaz o bloco; em uma linha de arquivo, o arquivo inteiro |
 | Alt+↓ / Alt+↑ | Bloco seguinte / anterior, voltando ao início nas pontas |
+| Alt+Shift+↓ / Alt+Shift+↑ | Arquivo seguinte / anterior |
+| F | Vai para um arquivo: digite parte do caminho dele, Enter vai até ele, Esc volta |
 | Enter | Abre a primeira linha alterada do bloco no IDE (em uma linha de arquivo: o arquivo) |
 
+Em um diff longo, o botão **Ir para arquivo** ao lado de **Enviar comentários** (ou `F`)
+lista os arquivos: cada um com a pasta dele, as contagens `+N −M` e se você já o revisou.
+Digite parte de um caminho para filtrar a lista; mover-se nela mostra o arquivo, Enter fica
+nele e Esc volta para onde você estava.
+
 As mesmas ações são **Diff: Manter bloco**, **Diff: Desfazer bloco**, **Diff: Próximo
-bloco**, **Diff: Bloco anterior**, **Diff: Abrir o selecionado no IDE** e **Diff: Atualizar**.
+bloco**, **Diff: Bloco anterior**, **Diff: Próximo arquivo**, **Diff: Arquivo anterior**,
+**Diff: Ir para arquivo…**, **Diff: Abrir o selecionado no IDE** e **Diff: Atualizar**.
 
 ### Terminal
 
@@ -1941,6 +1949,20 @@ O visualizador tem números de linha e, sobre o texto, uma faixa para ler códig
 - **Citar** (`Ctrl+L`, `⌘L` em um Mac) coloca a seleção, ou a linha do cursor,
   no compositor como um bloco de código cercado, encabeçado pelo caminho e pelas linhas, por
   exemplo `src/Main.java, lines 12–18:`. Ele não é enviado.
+
+Com a depuração ativada (**Configurações → Depuração**), um arquivo que um depurador executa
+(Java, Python, JavaScript e as outras linguagens que o IDE depura) tem uma coluna de pontos de
+interrupção ao lado dos números de linha, como a margem de uma janela do IDE:
+
+- **Clique** ao lado de uma linha para definir um ponto de interrupção nela, e de novo para removê-lo.
+  A tecla de **Depurar: Alternar ponto de interrupção** do seu mapa de teclas (`F9` no mapa de
+  teclas padrão) faz o mesmo na linha do cursor enquanto o visualizador está com o foco.
+- Uma bolinha vermelha marca um ponto de interrupção; uma cinza, um ponto de interrupção desativado.
+- Uma seta marca a linha em que uma sessão de depuração da pasta está em pausa.
+
+São os mesmos pontos de interrupção do IDE: um definido aqui aparece na hora na margem de uma
+janela do IDE com o mesmo arquivo, um definido lá aparece aqui, e o painel Depurar lista
+todos eles.
 
 Clique com o botão direito no texto para as mesmas ações. As teclas do seu mapa de teclas para Ir para a
 definição, Localizar referências, Mostrar documentação e Voltar também funcionam no
@@ -2381,7 +2403,8 @@ Enquanto houver uma sessão, o painel mostra:
   abaixo dele, no frame em pausa.
 - **Pontos de interrupção** lista os pontos de interrupção da pasta, os seus e os do agente, com
   a indicação de se o depurador vinculou cada um. Delete remove o selecionado também das
-  janelas do IDE; Enter abre a linha dele.
+  janelas do IDE; Enter abre a linha dele. Para definir um, clique ao lado da linha dele no
+  visualizador de Arquivos ([Arquivos](#files)).
 - **Perguntar ao agente** redige um prompt sobre a parada, com a pilha e as
   variáveis dela, no compositor da sessão. Nada é enviado até você enviar.
 
@@ -2468,7 +2491,7 @@ Teclas dentro de uma lista ou de um campo focado:
 | --- | --- |
 | Lista de sessões | Enter abre, F2 renomeia, Delete (`⌘⌫` em um Mac) arquiva (exclui uma sessão arquivada), ↑ ↓ pulam os títulos, digitar vai para o filtro e Backspace o edita, Shift+F10 ou a tecla Menu abre o menu da linha |
 | Compositor | Enter envia (põe na fila enquanto um turno roda), Shift+Enter adiciona uma linha, Esc para (e pausa a fila), `@` menciona, `/` comandos, ↑ ↓ prompts anteriores |
-| Painel Diff | K mantém, U desfaz, Alt+↓ / Alt+↑ bloco seguinte / anterior, Enter abre no IDE |
+| Painel Diff | K mantém, U desfaz, Alt+↓ / Alt+↑ bloco seguinte / anterior, Alt+Shift+↓ / Alt+Shift+↑ arquivo seguinte / anterior, F vai para um arquivo, Enter abre no IDE |
 | Transcrição | Page Up / Page Down, Ctrl+Home / Ctrl+End; Enter ou Espaço abre uma chamada de ferramenta ou a miniatura de uma imagem; Alt+↑ / Alt+↓ vão para o cartão anterior / seguinte, a tecla Menu abre o menu dele, Esc o solta; Ctrl+Shift+↑ / Ctrl+Shift+↓ (⌘↑ / ⌘↓) pulam para o prompt anterior / próximo; Ctrl+F (o localizar do seu mapa de teclas) localiza nela |
 | Visualizador de imagens | Ctrl+C copia a imagem, Ctrl+S a salva, Esc fecha |
 | Pedido acoplado ao compositor | Enter no compositor vazio permite uma vez, texto e Enter rejeita com esse motivo; na área acoplada ← → escolhem, Enter responde, Esc rejeita, ↑ ↓ passam entre os pedidos em espera |

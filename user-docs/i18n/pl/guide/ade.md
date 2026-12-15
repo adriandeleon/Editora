@@ -1,7 +1,7 @@
 ---
 title: ADE (sesje agentów)
 description: "Drugie okno Editory zbudowane wokół sesji agentów — ich lista ze wszystkich projektów, każda we własnym worktree Git, z planem, diffem, terminalem, plikami, testami i problemami obok transkrypcji."
-source: 0925e64fd809
+source: 6d6743688880
 ---
 
 **ADE** (agentic development environment, środowisko programistyczne dla agentów) to drugi
@@ -1868,10 +1868,18 @@ pogrupowany według pliku i wiersza.
 | K | Zachowuje fragment (zachowany fragment gałęzi: cofa zachowanie); na wierszu pliku — cały plik |
 | U | Cofa fragment; na wierszu pliku — cały plik |
 | Alt+↓ / Alt+↑ | Następny / poprzedni fragment, z zawijaniem na końcach |
+| Alt+Shift+↓ / Alt+Shift+↑ | Następny / poprzedni plik |
+| F | Przechodzi do pliku: wpisz część jego ścieżki, Enter tam przechodzi, Esc wraca |
 | Enter | Otwiera pierwszy zmieniony wiersz fragmentu w IDE (na wierszu pliku: plik) |
 
+W długim diffie przycisk **Przejdź do pliku** obok przycisku **Wyślij komentarze** (albo `F`)
+wyświetla pliki: każdy z jego folderem, liczbami `+N −M` i informacją, czy go przejrzałeś.
+Wpisz część ścieżki, aby zawęzić listę; poruszanie się po niej pokazuje plik, Enter zostaje
+przy nim, a Esc wraca tam, gdzie byłeś.
+
 Te same akcje to **Diff: Zachowaj fragment**, **Diff: Cofnij fragment**, **Diff: Następny
-fragment**, **Diff: Poprzedni fragment**, **Diff: Otwórz zaznaczenie w IDE** i **Diff: Odśwież**.
+fragment**, **Diff: Poprzedni fragment**, **Diff: Następny plik**, **Diff: Poprzedni plik**,
+**Diff: Przejdź do pliku…**, **Diff: Otwórz zaznaczenie w IDE** i **Diff: Odśwież**.
 
 ### Terminal
 
@@ -1941,6 +1949,20 @@ Przeglądarka ma numery wierszy, a nad tekstem pasek do czytania kodu:
 - **Cytuj** (`Ctrl+L`, `⌘L` na Macu) wstawia zaznaczenie albo wiersz kursora
   do pola wiadomości jako ogrodzony blok kodu z nagłówkiem zawierającym ścieżkę i wiersze, na
   przykład `src/Main.java, lines 12–18:`. Nie jest wysyłany.
+
+Gdy debugowanie jest włączone (**Ustawienia → Debugowanie**), plik uruchamiany przez debuger
+(Java, Python, JavaScript i inne języki, które debuguje IDE) ma kolumnę punktów przerwania
+obok numerów wierszy, tak jak margines okna IDE:
+
+- **Kliknij** obok wiersza, aby ustawić w nim punkt przerwania, i jeszcze raz, aby go usunąć.
+  Klawisz polecenia **Debugowanie: Przełącz punkt przerwania** twojej mapy klawiszy (`F9`
+  w domyślnej mapie klawiszy) robi to samo w wierszu kursora, gdy przeglądarka ma fokus.
+- Czerwona kropka oznacza punkt przerwania, a szara — punkt przerwania, który jest wyłączony.
+- Strzałka oznacza wiersz, w którym wstrzymana jest sesja debugowania folderu.
+
+To te same punkty przerwania co w IDE: ustawiony tutaj od razu pokazuje się na marginesie
+okna IDE z tym samym plikiem, ustawiony tam pokazuje się tutaj, a panel Debugowanie
+wyświetla je wszystkie.
 
 Kliknij tekst prawym przyciskiem, aby mieć te same akcje. Klawisze twojej mapy klawiszy dla Przejdź do
 definicji, Znajdź odwołania, Pokaż dokumentację i Wstecz też działają w
@@ -2380,7 +2402,8 @@ Dopóki istnieje sesja, panel pokazuje:
   pod nią, we wstrzymanej ramce.
 - **Punkty przerwania** wyświetla punkty przerwania folderu, twoje i agenta, z
   informacją, czy debuger ustawił każdy z nich. Delete usuwa zaznaczony również z
-  okien IDE; Enter otwiera jego wiersz.
+  okien IDE; Enter otwiera jego wiersz. Aby ustawić punkt przerwania, kliknij obok jego
+  wiersza w przeglądarce panelu Pliki ([Pliki](#files)).
 - **Zapytaj agenta** przygotowuje w polu wiadomości sesji prompt o zatrzymaniu, z jego stosem i
   zmiennymi. Nic nie zostaje wysłane, dopóki tego nie wyślesz.
 
@@ -2466,7 +2489,7 @@ Klawisze w liście lub polu z fokusem:
 | --- | --- |
 | Lista sesji | Enter otwiera, F2 zmienia nazwę, Delete (`⌘⌫` na Macu) archiwizuje (usuwa zarchiwizowaną sesję), ↑ ↓ pomijają nagłówki, pisanie trafia do filtra, a Backspace go edytuje, Shift+F10 albo klawisz Menu otwiera menu wiersza |
 | Pole wiadomości | Enter wysyła (dodaje do kolejki, gdy trwa tura), Shift+Enter dodaje wiersz, Esc zatrzymuje (i wstrzymuje kolejkę), `@` wzmianki, `/` polecenia, ↑ ↓ wcześniejsze prompty |
-| Panel Diff | K zachowuje, U cofa, Alt+↓ / Alt+↑ następny / poprzedni fragment, Enter otwiera w IDE |
+| Panel Diff | K zachowuje, U cofa, Alt+↓ / Alt+↑ następny / poprzedni fragment, Alt+Shift+↓ / Alt+Shift+↑ następny / poprzedni plik, F przechodzi do pliku, Enter otwiera w IDE |
 | Transkrypcja | Page Up / Page Down, Ctrl+Home / Ctrl+End; Enter lub Space otwiera wywołanie narzędzia albo miniaturę obrazu; Alt+↑ / Alt+↓ przechodzą do poprzedniej / następnej karty, klawisz Menu otwiera jej menu, Esc ją puszcza; Ctrl+Shift+↑ / Ctrl+Shift+↓ (⌘↑ / ⌘↓) przeskakują do poprzedniego / następnego promptu; Ctrl+F (wyszukiwanie twojej mapy klawiszy) szuka w niej |
 | Przeglądarka obrazów | Ctrl+C kopiuje obraz, Ctrl+S go zapisuje, Esc zamyka |
 | Prośba zadokowana nad polem wiadomości | Enter w pustym polu wiadomości zezwala raz, tekst i Enter odrzuca z tym powodem; na doku ← → wybierają, Enter odpowiada, Esc odrzuca, ↑ ↓ przechodzą między oczekującymi prośbami |
