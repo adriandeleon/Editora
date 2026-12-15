@@ -14,7 +14,8 @@ import com.fasterxml.jackson.databind.JsonNode;
 /**
  * The Editora Agent's side-session tools (docs/ade-side-sessions.md, milestone S4): {@code start_session},
  * {@code send_to_session} and {@code list_sessions}, and its window tools ({@code show_pane}, {@code set_title},
- * {@code propose_session}, {@code mark_chapter}; G7), offered only to an ADE chat ({@link AgentConfig#sideSessions}).
+ * {@code propose_session}, {@code mark_chapter}; G7; {@code coverage_of_changes}, T2 of docs/ade-ide-tools.md),
+ * offered only to an ADE chat ({@link AgentConfig#sideSessions}).
  * They are the tools the Claude Code CLI agent reaches over MCP (S3), called in-process: the same arguments, answered by
  * the same {@link McpSessionTools} from the same {@link McpChats.Sessions}, so the start card, the mode clamp, the
  * family's limits and the note back to the parent are the same code. No subagent tool of the agent's own (D10).
@@ -42,7 +43,20 @@ final class SessionTools {
                 showPane(sessions),
                 setTitle(sessions),
                 propose(sessions),
-                markChapter(sessions));
+                markChapter(sessions),
+                coverageOfChanges(sessions));
+    }
+
+    /** {@code coverage_of_changes} (T2 of docs/ade-ide-tools.md): read-only, as the MCP tool. */
+    static Tool coverageOfChanges(McpChats.Sessions sessions) {
+        return ReadTools.tool(
+                "coverage_of_changes",
+                "read",
+                "The lines this session's change added that the folder's coverage report has no hits for, by file,"
+                        + " with the report's age; stale files changed after it. Only reads reports.",
+                List.of(),
+                a -> "Coverage of this session's changes",
+                (a, ctx) -> call(sessions, "coverage_of_changes", a, ctx));
     }
 
     static Tool showPane(McpChats.Sessions sessions) {

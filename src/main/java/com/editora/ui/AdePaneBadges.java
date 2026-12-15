@@ -36,7 +36,9 @@ import static com.editora.i18n.Messages.tr;
  *       the accent;
  *   <li><b>Problems</b>: the errors and warnings in the files this session changed, from the folder's diagnostics when
  *       its services are live already, a count in red with an error, else amber;
- *   <li><b>Run</b>: a green dot while the agent runs a command or the folder's tests run;
+ *   <li><b>Run</b>: a green dot while the agent runs a command or the folder's tests run; else, in amber, how many
+ *       lines the session changed that its folder's coverage report says no test ran (T2 of docs/ade-ide-tools.md,
+ *       {@link AdeUntestedWatch}, which the panes keep listening for it);
  *   <li><b>PR</b>: a dot coloured by the pull request's checks (green passing, amber pending, red failing, the accent
  *       with none);
  *   <li><b>Plan</b>: done/total of the current plan;
@@ -107,6 +109,9 @@ final class AdePaneBadges implements TranscriptView {
     private final Map<Path, Path> keys = new HashMap<>();
 
     private AdeRowMarks.@Nullable Pr pr;
+
+    /** How many changed lines no test ran, as the panes' {@link AdeUntestedWatch} last read the session shown (T2). */
+    private int untested;
 
     /** The Git badge's lease on the shown session's folder; null with none shown or a host without services. */
     private ProjectServicesRegistry.@Nullable Lease gitLease;
@@ -362,6 +367,15 @@ final class AdePaneBadges implements TranscriptView {
         }
     }
 
+    /** The session shown's untested changes were read again (T2; null: none, or not read yet). FX thread. */
+    void untested(AdeUntestedChanges.@Nullable Result result) {
+        int n = result == null ? 0 : result.untested();
+        if (n != untested) {
+            untested = n;
+            recountSoon();
+        }
+    }
+
     /** Counts once, on the FX thread, for every change heard until then. Any thread. */
     void recountSoon() {
         if (queued.compareAndSet(false, true)) {
@@ -393,6 +407,8 @@ final class AdePaneBadges implements TranscriptView {
         }
         if (m != null && (!commands.isEmpty() || tests)) {
             next.put("runTest", new Badge("", Tone.GREEN, tr(tests ? "ade.rail.testsRun" : "ade.rail.running")));
+        } else if (m != null && untested > 0) {
+            next.put("runTest", new Badge(count(untested), Tone.AMBER, tr("ade.rail.untested", untested)));
         }
         put(next, "pr", m == null ? null : pr(pr));
         put(next, "git", m == null ? null : git);

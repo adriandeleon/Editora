@@ -73,6 +73,8 @@ final class AdePanes implements AdeWindow.Panes {
     static final String COPY_SELECTED = "ade.pane.copySelected";
     static final String REFRESH_FILES = "ade.files.refresh";
     static final String OPEN_IN_PREVIEW = "ade.files.openInPreview";
+    /** Puts the Files viewer's selection in the composer, with its path and lines (T4 of docs/ade-ide-tools.md). */
+    static final String QUOTE_IN_COMPOSER = "ade.files.quote";
     /** Reads the Git pane's repository again. */
     static final String REFRESH_GIT = "ade.git.refresh";
     /**
@@ -148,6 +150,12 @@ final class AdePanes implements AdeWindow.Panes {
     /** Each stripe button's rail badge (P7): a count, a short text or a dot, hidden while its pane has none. */
     private final Map<String, Label> railBadges = new LinkedHashMap<>();
 
+    /**
+     * Untested changes of the session shown (T2 of docs/ade-ide-tools.md): read once for the Run pane's section, the
+     * Diff pane's gutter and the Run rail badge, only while one of them listens.
+     */
+    private final AdeUntestedWatch untested;
+
     /** Who hears that the panes follow another session (the window, P7). */
     private Consumer<String> onSession = id -> {};
 
@@ -188,6 +196,7 @@ final class AdePanes implements AdeWindow.Panes {
         this.keymap = keymap;
         this.host = host;
         this.diffHost = diffHost;
+        this.untested = new AdeUntestedWatch(diffHost == null ? null : diffHost::changes, host);
         heading.getStyleClass().add("ade-column-title");
         heading.setMaxWidth(Double.MAX_VALUE);
         heading.setMinWidth(0);
@@ -236,6 +245,7 @@ final class AdePanes implements AdeWindow.Panes {
         }
         AdePaneBadges badges = new AdePaneBadges(host, this::drawRail);
         rail = badges;
+        untested.listen(badges::untested); // the badge lives as long as the window
         AdePrWatch watch = prWatch;
         if (watch != null) {
             badges.watch(watch);
@@ -653,6 +663,11 @@ final class AdePanes implements AdeWindow.Panes {
                 files.openInPreview();
             }
         }));
+        registry.register(Command.of(QUOTE_IN_COMPOSER, () -> {
+            if (shownPane() instanceof AdeFilesPane files) {
+                files.navigation().quote();
+            }
+        }));
         registry.register(Command.of(REFRESH_FILES, () -> {
             if (shownPane() instanceof AdeFilesPane files) {
                 files.refresh();
@@ -851,6 +866,7 @@ final class AdePanes implements AdeWindow.Panes {
             return;
         }
         chat = key;
+        untested.follow(key); // before the panes: a pane that listens hears the new session's reading
         String pane = shown;
         AdePane now = pane == null ? null : built.get(pane);
         if (now != null) {
@@ -922,6 +938,9 @@ final class AdePanes implements AdeWindow.Panes {
         if (!disposed && r != null && r.id().equals(id) && badges != null) {
             badges.gitChanged(); // a squash or merge moved the branch
         }
+        if (!disposed && r != null && r.id().equals(id)) {
+            untested.branchChanged(); // T2: the change it reads is the branch's
+        }
     }
 
     /**
@@ -940,6 +959,11 @@ final class AdePanes implements AdeWindow.Panes {
         if (mode != null && !disposed) {
             mode.followChat(chat);
         }
+    }
+
+    /** Untested changes of the session shown (T2; tests). */
+    AdeUntestedWatch untested() {
+        return untested;
     }
 
     /** Review mode's pane while it shows (P8), or null. */
@@ -1060,6 +1084,7 @@ final class AdePanes implements AdeWindow.Panes {
     void dispose() {
         disposed = true;
         chat = null;
+        untested.follow(null);
         Runnable debug = unwatchDebug;
         unwatchDebug = null;
         if (debug != null) {
@@ -1149,7 +1174,14 @@ final class AdePanes implements AdeWindow.Panes {
                 prPane.setCommitActions(commitActions);
                 yield prPane;
             }
-            case "diff" -> diff != null ? new AdeDiffPane(diff) : new Later(pane);
+            case "diff" -> {
+                if (diff == null) {
+                    yield new Later(pane);
+                }
+                AdeDiffPane diffPane = new AdeDiffPane(diff);
+                diffPane.setUntested(untested); // T2: the lines no test ran, marked in the gutter
+                yield diffPane;
+            }
             case "plan" -> {
                 AdePlanPane plan = new AdePlanPane(prompt -> planComments.accept(prompt));
                 plan.setDecisions(decisions); // the session's Decisions under its comment field (H9)
@@ -1163,6 +1195,7 @@ final class AdePanes implements AdeWindow.Panes {
             case "files" -> {
                 AdeFilesPane files = new AdeFilesPane(host);
                 files.setPreview(this::previewHtml);
+                files.setAsk(this::ask); // Quote in Composer (T4)
                 yield files;
             }
             case "runTest" -> {
@@ -1171,6 +1204,7 @@ final class AdePanes implements AdeWindow.Panes {
                 run.setPreview(this::preview);
                 run.setShowDebug(() -> show("debug")); // a debug session it started shows there
                 run.setViewFile(this::viewFile);
+                run.setUntested(untested, this::reviewLine); // T2
                 yield run;
             }
             case "preview" -> new AdePreviewPane(host);

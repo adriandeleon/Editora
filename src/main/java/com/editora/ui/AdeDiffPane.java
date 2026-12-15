@@ -569,6 +569,7 @@ final class AdeDiffPane implements AdePane, TranscriptView {
 
     @Override
     public void followChat(@Nullable Context next) {
+        listenUntested(next != null);
         if (Objects.equals(next, chat)) {
             return;
         }
@@ -683,6 +684,71 @@ final class AdeDiffPane implements AdePane, TranscriptView {
         boolean branch = offered().stream().anyMatch(s -> s.kind() == Kind.BRANCH);
         scopes(branch ? Kind.BRANCH : Kind.AGENT, 0);
         list.requestFocus();
+    }
+
+    // --- Untested changes (T2 of docs/ade-ide-tools.md) ------------------------------------------------------------
+
+    /** The lines no test ran by the session's coverage report, by file (normalized absolute): marked in the gutter. */
+    private Map<Path, Set<Integer>> untested = Map.of();
+
+    /** Where the untested lines come from (the panes' watch); null: none are marked. */
+    private @Nullable AdeUntestedWatch untestedWatch;
+
+    private @Nullable Runnable unlistenUntested;
+
+    /** The tooltip of a line no test ran, shared by every such line. */
+    private javafx.scene.control.@Nullable Tooltip untestedTip;
+
+    /** Sets where the lines no test ran come from (T2): heard only while the pane follows a chat. Before it shows. */
+    void setUntested(@Nullable AdeUntestedWatch watch) {
+        listenUntested(false);
+        untestedWatch = watch;
+    }
+
+    private void listenUntested(boolean on) {
+        AdeUntestedWatch watch = untestedWatch;
+        if (on && watch != null && unlistenUntested == null) {
+            unlistenUntested = watch.listen(this::untested);
+        } else if (!on && unlistenUntested != null) {
+            Runnable stop = unlistenUntested;
+            unlistenUntested = null;
+            stop.run();
+            untested(null);
+        }
+    }
+
+    /** Marks the lines no test ran of {@code result} (null: none), redrawing the rows shown when they changed. */
+    void untested(AdeUntestedChanges.@Nullable Result result) {
+        Map<Path, Set<Integer>> next = result == null ? Map.of() : result.byFile();
+        if (!next.equals(untested)) {
+            untested = next;
+            list.refresh();
+        }
+    }
+
+    /** The lines of {@code file} no test ran, none in the One commit scope (its line numbers are the commit's). */
+    private Set<Integer> untestedOf(Path file) {
+        Scope s = current;
+        if (untested.isEmpty() || (s != null && s.kind() == Kind.COMMIT)) {
+            return Set.of();
+        }
+        return untested.getOrDefault(file.toAbsolutePath().normalize(), Set.of());
+    }
+
+    /** Marks {@code line} as one no test ran: a red bar in its gutter and a tooltip that says so. */
+    private void markUntested(Node line) {
+        line.getStyleClass().add("coverage-missed");
+        javafx.scene.control.Tooltip tip = untestedTip;
+        if (tip == null) {
+            tip = ControlNames.tooltip(tr("ade.untested.lineTip"));
+            untestedTip = tip;
+        }
+        javafx.scene.control.Tooltip.install(line, tip);
+    }
+
+    /** The lines no test ran that the pane marks, by file (tests). */
+    Map<Path, Set<Integer>> untestedMarks() {
+        return untested;
     }
 
     /** The line of {@link #wantedFile} whose hunk the next reading selects; 0 for the file's row. */
@@ -2330,9 +2396,14 @@ final class AdeDiffPane implements AdePane, TranscriptView {
                 numbers.add(new int[] {0, Math.max(1, at + head + 1)});
                 lines.add(line('-', old.get(i), 0));
             }
+            Set<Integer> missed = untestedOf(file);
             for (int i = head; i < next.size() - tail; i++) {
                 numbers.add(new int[] {at + i + 1, at + i + 1});
-                lines.add(line('+', next.get(i), at + i + 1));
+                CodeSnippets.Row added = line('+', next.get(i), at + i + 1);
+                if (missed.contains(at + i + 1)) {
+                    markUntested(added.node());
+                }
+                lines.add(added);
             }
             for (int i = next.size() - tail; i < next.size(); i++) {
                 numbers.add(new int[] {at + i + 1, at + i + 1});

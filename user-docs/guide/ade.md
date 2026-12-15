@@ -1724,7 +1724,9 @@ rail's buttons carry badges about the session you are looking at:
 - **Diff**: how many files the agent changed that you have not kept yet.
 - **Problems**: how many errors and warnings the language servers found in the
   files this session changed; amber for warnings, red once there is an error.
-- **Run**: a green dot while the agent runs a command or the folder's tests run.
+- **Run**: a green dot while the agent runs a command or the folder's tests run;
+  otherwise, in amber, how many lines the session changed that the folder's
+  coverage report says no test ran ([Untested changes](#untested-changes)).
 - **PR**: a dot for the pull request's checks: green when they pass, amber while
   they run, red when one fails.
 - **Plan**: how many tasks of the plan are done, as *2/5*.
@@ -1762,8 +1764,8 @@ in the panes you are not looking at. Shift+F10 or the Menu key opens a row's
 menu in every pane. A pane with nothing to show is its one sentence, with no
 empty list under it.
 
-**Ask the Agent**, on a failed test in Run, a problem in Problems and a failed
-check in PR (a button and a row-menu entry; **Side Pane: Ask the Agent** in the
+**Ask the Agent**, on a failed test in Run, the untested changes in Run, a
+problem in Problems and a failed check in PR (a button and a row-menu entry; **Side Pane: Ask the Agent** in the
 command palette), puts a prompt about that row in the composer: the test with
 its failure and stack, the problem with its file and line, the check with the
 end of its log. Read it, change it if you like, and send it; Editora never
@@ -1814,6 +1816,8 @@ what to compare:
 Each file shows its path in the session's folder (a long one gives up its folders
 first; hover for the whole path), its `+N −M` counts and which turns wrote it;
 each hunk shows its lines, in the file's syntax colours.
+An added line that the folder's coverage report says no test ran has a red bar
+in its gutter ([Untested changes](#untested-changes)).
 
 ![The Diff pane beside a finished session: agent/shelf-trim against master, 2 files, 3 hunks, 1 kept; the kept hunk at line 23 of Shelf.java is folded to its heading, and the hunks at line 64 of Shelf.java and line 43 of ShelfTest.java show their removed and added lines](/screenshots/docs/ade-diff-pane.png "A worktree session's branch against its base, with one hunk kept.")
 
@@ -1900,6 +1904,32 @@ Type in the filter field over the tree to list the folder's files whose path
 contains what you typed, wherever they are (ignored folders such as `build/`
 are left out). **Changed only** lists just the files the agent changed. Clear
 both to see the tree again.
+
+The viewer has line numbers and, over the text, a strip for reading code:
+
+- **Outline**: the button is named by the symbol the caret is in
+  (`Main › run`). Click it to list the file's symbols and choose one to go to
+  its line. The symbols come from the folder's language server, or, without
+  one, from the file's structure as the Structure tool window finds it.
+- **Hover**: rest the mouse on a name to see its documentation.
+- **Go to definition**: Ctrl+click a name (⌘-click on a Mac). Its definition
+  opens in the same viewer; **Back** (the arrow at the left of the strip)
+  returns to where you were.
+- **Find References** lists the places a name is used under the viewer, each
+  with its line. Enter or a click shows one; the × closes the list.
+- **Quote** (`Ctrl+L`, `⌘L` on a Mac) puts the selection, or the caret's line,
+  in the composer as a fenced code block headed by its path and lines, for
+  example `src/Main.java, lines 12–18:`. It is not sent.
+
+Right-click the text for the same actions. Your keymap's keys for Go to
+Definition, Find References, Show Documentation and Back work in the viewer
+too. The viewer stays read-only: to change the file, open it in the IDE.
+
+Hover, definition and references need the folder's language server. Editora
+reaches it only while the viewer shows a file the server handles, and the
+server may take a moment to start, or wait its turn when several heavy servers
+(such as Java's) already run. Until it is ready, or when there is none, the
+right of the strip says why those actions are greyed.
 
 ### Run
 
@@ -1995,6 +2025,34 @@ that window's Test Results instead, and the pane says so. Enter opens a test's
 source in the IDE. **Run Tests** runs the folder's tests here, as the IDE's Run
 Tests does, and says why when it cannot. A failed test's detail has **Ask the
 Agent**.
+
+#### Untested changes
+
+When the session's folder has a coverage report, **Untested changes**, above
+the test run, lists the lines the session's change added that no test ran,
+grouped by file, and says how old the report is: *2 changed lines in 1 file ran
+under no test. Report written 5 minutes ago.* Editora reads the reports the
+tools write where they write them: JaCoCo from Maven or Gradle
+(`target/site/jacoco/jacoco.xml`), LCOV from Jest, Vitest or c8
+(`coverage/lcov.info`), Cobertura from coverage.py (`coverage.xml`) and Go's
+cover profile (`coverage.out`), at the folder's root and in each folder right
+under it. A line that ran only in part (one branch of an `if`) counts as run.
+
+The change is the one the [ship track](#the-ship-track) counts: a worktree
+session's branch against its base, committed or not, else what is uncommitted.
+A file changed after its report was written is marked *changed after the
+report*: its lines may have moved, so run the tests with coverage again. A
+source file the report never mentions says *not in the report*. Click a line
+(or press Enter on it) to see its hunk in the [Diff](#diff) pane, where such
+lines carry a red bar in their gutter. **Ask the Agent** puts a prompt in the
+composer asking for tests for those lines, naming each one.
+
+Editora never runs the tests with coverage itself. When the folder has no
+report, the section says which command would write one for its build, such as
+`mvn verify` with the JaCoCo plugin. The section looks again when you show the
+pane, when a turn ends and when a test run in the folder ends; a report that has
+not changed is not read again. With nothing added by the session, it does not
+show. The agent can read the same list with the `coverage_of_changes` tool.
 
 ### Problems
 
@@ -2374,6 +2432,9 @@ The tooltips of the composer's mode and model chips and of **Send** name their
 keys, and the chips' menus open upward, over the transcript. These keys do nothing in an IDE window,
 where the command is not there: the key goes on to what has the focus.
 **Session → Stop the Turn** has no chord of its own; Esc in the composer stops the turn.
+In the Files viewer `Ctrl+L` (`⌘L`) is always **Quote**, also in the keymaps
+that bind it to something else (Select Line in VS Code and Sublime Text,
+recenter in Emacs); elsewhere in the window it keeps your keymap's meaning.
 
 Keys inside a focused list or field:
 
@@ -2387,6 +2448,7 @@ Keys inside a focused list or field:
 | Request docked on the composer | Enter in the empty composer allows once, text and Enter rejects with that reason; on the dock ← → choose, Enter answers, Esc rejects, ↑ ↓ step between waiting requests |
 | New session dialog | Space or Enter flips the **Own worktree** switch |
 | History pane | ↑ ↓ walk the prompts (This Session), Enter shows the prompt or opens the artifact, Down in the filter moves into the list, Esc clears the filter |
+| Files viewer | `Ctrl+L` (`⌘L`) quotes the selection in the composer, Ctrl+click (⌘-click) goes to the definition, your keymap's Go to Definition, Find References, Show Documentation and Back keys work on the caret; in the references list Enter shows the place, Esc closes the list |
 
 ## What needs an IDE window
 

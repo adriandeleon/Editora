@@ -253,6 +253,11 @@ final class AdeSessionTools {
             public McpChats.Reply<List<McpBridge.TodoItem>> leftBehind() throws InterruptedException {
                 return AdeSessionTools.this.leftBehind(chatId);
             }
+
+            @Override
+            public McpChats.Reply<McpChats.Coverage> coverageOfChanges() throws InterruptedException {
+                return AdeSessionTools.this.coverageOfChanges(chatId);
+            }
         };
     }
 
@@ -286,6 +291,49 @@ final class AdeSessionTools {
                     item.file().toString(), item.line(), item.col(), item.marker(), null, null, item.text()));
         }
         return McpChats.Reply.ok(out);
+    }
+
+    /**
+     * {@code coverage_of_changes} (T2 of docs/ade-ide-tools.md): what chat {@code chatId}'s change added that its
+     * folder's coverage report has no hits for, as its Run pane's Untested changes lists it, read against what Left
+     * behind reads ({@link AdeLeftBehind#baseOf}). Found on the FX thread; Git and the reports are waited for here, on
+     * the server's worker thread.
+     */
+    McpChats.Reply<McpChats.Coverage> coverageOfChanges(String chatId) throws InterruptedException {
+        record Where(Path folder, com.editora.git.GitService.ChangesBase base) {}
+        McpChats.Reply<Where> found = onFx(() -> {
+            Why refusal = callerRefusal(chatId);
+            if (refusal != null) {
+                return refused(refusal);
+            }
+            SessionRecord r = host.record(chatId).orElse(null);
+            Path folder = host.folderOf(chatId);
+            if (r == null || folder == null) {
+                return McpChats.Reply.refused("This session has no folder to read.");
+            }
+            return McpChats.Reply.ok(new Where(folder, AdeLeftBehind.baseOf(r)));
+        });
+        Where where = found.value();
+        if (where == null) {
+            return McpChats.Reply.refused(String.valueOf(found.refusal()));
+        }
+        return McpChats.Reply.ok(coverage(AdeUntestedChanges.await(host::changes, where.folder(), where.base())));
+    }
+
+    /** {@code r} as {@code coverage_of_changes} answers it: paths relative to the session's folder. Pure. */
+    static McpChats.Coverage coverage(AdeUntestedChanges.Result r) {
+        List<McpChats.CoverageFile> files = new ArrayList<>();
+        for (AdeUntestedChanges.FileLines f : r.files()) {
+            files.add(new McpChats.CoverageFile(
+                    AdeUntestedChanges.where(f.file(), r.folder()), f.lines(), f.stale(), f.inReport()));
+        }
+        AdeUntestedChanges.Hint hint = r.hint();
+        java.time.Instant written = r.written();
+        return new McpChats.Coverage(
+                r.reports().stream().map(Path::toString).toList(),
+                written == null ? 0 : written.toEpochMilli(),
+                files,
+                hint == null ? null : AdeUntestedChanges.hintForAgent(hint));
     }
 
     // --- the caller ---------------------------------------------------------------------------------------------

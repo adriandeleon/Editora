@@ -330,7 +330,8 @@ class EditoraAgentSessionToolsTest {
                         "show_pane", List.of("pane"),
                         "set_title", List.of("title"),
                         "propose_session", List.of("title", "brief"),
-                        "mark_chapter", List.of("title")),
+                        "mark_chapter", List.of("title"),
+                        "coverage_of_changes", List.of()),
                 required);
 
         List<String> calls = new java.util.ArrayList<>();
@@ -371,6 +372,35 @@ class EditoraAgentSessionToolsTest {
         WINDOW_PARAMS.put("set_title", List.of("title"));
         WINDOW_PARAMS.put("propose_session", List.of("title", "brief", "worktree"));
         WINDOW_PARAMS.put("mark_chapter", List.of("title"));
+        WINDOW_PARAMS.put("coverage_of_changes", List.of());
+    }
+
+    /** T2 of docs/ade-ide-tools.md: the Editora Agent's coverage_of_changes reads, from the same service. */
+    @Test
+    void coverageOfChangesOnlyReadsAndAnswersFromTheSameService() throws Exception {
+        Tool tool = SessionTools.all(new FakeSessions()).stream()
+                .filter(t -> t.name().equals("coverage_of_changes"))
+                .findFirst()
+                .orElseThrow();
+        assertEquals("read", tool.kind(), "kept in Plan mode");
+        McpChats.Sessions window = new FakeSessions() {
+            @Override
+            public McpChats.Reply<McpChats.Coverage> coverageOfChanges() {
+                return McpChats.Reply.ok(new McpChats.Coverage(
+                        List.of("/w/coverage/lcov.info"),
+                        0,
+                        List.of(new McpChats.CoverageFile("a.ts", List.of(4), false, true)),
+                        null));
+            }
+        };
+        com.fasterxml.jackson.databind.JsonNode answer =
+                M.readTree(SessionTools.call(window, "coverage_of_changes", M.readTree("{}"), context()));
+        assertEquals(1, answer.path("untested").asInt(), answer.toString());
+        assertEquals("[4]", answer.path("files").path(0).path("untested_lines").toString());
+        Tool.Failure noWindow = org.junit.jupiter.api.Assertions.assertThrows(
+                Tool.Failure.class,
+                () -> SessionTools.call(new FakeSessions(), "coverage_of_changes", M.readTree("{}"), context()));
+        assertTrue(noWindow.getMessage().contains("no ADE window"), noWindow.getMessage());
     }
 
     /** A context with nothing but a folder and a Stop that is never pressed. */

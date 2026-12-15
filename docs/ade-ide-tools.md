@@ -150,6 +150,19 @@ Sizes as in the earlier plans: S up to 2 days, M up to a week, L more.
 - **Tests:** `AdeUntestedChangesTest` (pure: change sets × report, stale marking, LCOV/Cobertura/JaCoCo fixtures)
   and `AdeRunPaneCoverageFxTest`.
 - **D2:** read existing reports only (recommended), or also offer **Run Tests with coverage**?
+- **As built** (2026-12-14). `AdeUntestedChanges` is the pure core: the change is read from Git as Left behind reads
+  it (T8, `AdeLeftBehind.baseOf`: a worktree session's branch against where it left its base, committed and not, else
+  what is uncommitted), not from `AgentChangeSets`, so it survives a restart and covers every turn, as T8 found. Each
+  added line the report counts as missed is untested; a partly covered line ran. Stale is per file: the file's time
+  on disk against the report written for the module that holds it (`CoverageFiles.folderOf`), else the newest. A
+  source file of the report's languages that the report never mentions (not a test) is listed as "not in the report",
+  not counted. Reports are kept read per folder (the two last) and parsed again only when `CoverageFiles.find` sees
+  a new or changed one. With none, `hint` names the build's command (D2). One `AdeUntestedWatch` per window reads for
+  the session shown, only while the Run pane's section, the Diff pane or the rail badge listens: when it starts
+  listening, on the end of a turn, of a test run in the folder and on a branch move. The Diff pane's change is one
+  style class on the added lines (`coverage-missed`), none in the One commit scope. `coverage_of_changes` is a window
+  tool (`McpChats.TOOLS`), so the Editora Agent has it too. Tests: `AdeUntestedChangesTest`,
+  `AdeRunPaneCoverageFxTest`, `AdeDiffPaneFxTest`, `McpChatsTest`, `EditoraAgentSessionToolsTest`.
 
 #### T3. A file's history by turn · M
 
@@ -181,6 +194,23 @@ Sizes as in the earlier plans: S up to 2 days, M up to a week, L more.
   structure provider and the rest is greyed, with a reason.
 - **Tests:** `AdeFilesNavigationFxTest` with the fake LSP server the Problems tests use.
 - **D4:** confirm the viewer stays read-only.
+- **As built (2026-12-14):** `ui/AdeFilesNavigation` holds it all, beside the viewer in `AdeFilesPane`. The strip
+  over the text has Back, the outline (a menu button named by the symbols the caret is in, "Main › run") and **Quote**,
+  and says on its right why hover, definition and references are greyed: no server for this kind of file, servers off
+  in Settings, none for this folder, did not start (not installed, or the folder not trusted), or starting (a heavy
+  slot or the cold-index queue may hold it). The file is opened on the folder's headless manager as
+  `WindowlessMcpBridge.serve` opens it, and closed when another file shows; a file the agent changed is sent its new
+  text. A file no server serves takes no lease. While a server starts, readiness is checked once a second, only while
+  its file shows. Hover is the IDE's hover card (`HoverCard`) under the resting mouse, or at the caret from the keymap's
+  key. Ctrl+click (⌘-click) and the keymap's Go to Definition go to one definition, or list several; a library's class
+  file says to open the IDE. References list under the viewer with their lines (at most 500), read off the FX thread;
+  Enter or a click opens one. Back keeps 50 places and forgets them when the pane hides. The viewer runs the keymap's
+  `lsp.gotoDefinition`, `lsp.findReferences`, `lsp.hover` and `nav.back` itself (`KeyDispatcher.HANDLED_COMMANDS`),
+  and claims Ctrl+L / ⌘L (`CLAIMED_KEYS`), so Emacs's `C-l` recenter and VS Code's select-line do not reach it there.
+  Quote in Composer is also the command `ade.files.quote` (palette and the viewer's menu); the quote goes through Ask
+  the Agent's path (`AdePanes.ask`), after what is written, unsent. The gutter is `ui/AdeViewerGutter`, a list of
+  columns with the line numbers first; the debugger's breakpoint column is meant to be added there with
+  `AdeViewerGutter.add`. Tests: `AdeFilesNavigationTest` (pure) and `AdeFilesNavigationFxTest` (the fake server).
 
 #### T6. What each session costs · M
 

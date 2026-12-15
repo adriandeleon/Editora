@@ -64,6 +64,7 @@ public final class McpSessionTools {
                 case "set_title" -> setTitle(args);
                 case "propose_session" -> propose(args);
                 case "mark_chapter" -> markChapter(args);
+                case "coverage_of_changes" -> coverageOfChanges();
                 default -> list();
             };
         } catch (InterruptedException e) {
@@ -188,6 +189,51 @@ public final class McpSessionTools {
             return error("mark_chapter requires a 'title'.");
         }
         return done(sessions.markChapter(title));
+    }
+
+    /**
+     * {@code coverage_of_changes} (T2 of docs/ade-ide-tools.md): the session's changed lines its coverage report has no
+     * hits for, by file, with the report's paths and age; with no report, where one would come from.
+     */
+    private ObjectNode coverageOfChanges() throws InterruptedException {
+        McpChats.Reply<McpChats.Coverage> reply = sessions.coverageOfChanges();
+        McpChats.Coverage c = reply.value();
+        if (c == null) {
+            return error(refusal(reply));
+        }
+        ObjectNode r = m.createObjectNode();
+        ArrayNode reports = r.putArray("reports");
+        c.reports().forEach(reports::add);
+        if (c.writtenMillis() > 0) {
+            r.put(
+                    "report_written",
+                    java.time.Instant.ofEpochMilli(c.writtenMillis()).toString());
+        }
+        putNullable(r, "hint", c.hint());
+        int untested = 0;
+        ArrayNode files = r.putArray("files");
+        for (McpChats.CoverageFile f : c.files()) {
+            ObjectNode o = files.addObject();
+            o.put("path", f.path());
+            if (f.inReport()) {
+                ArrayNode lines = o.putArray("untested_lines");
+                f.untested().forEach(lines::add);
+                untested += f.untested().size();
+            } else {
+                o.put("in_report", false);
+            }
+            if (f.stale()) {
+                o.put("stale", true);
+            }
+        }
+        r.put("untested", untested);
+        if (c.files().stream().anyMatch(McpChats.CoverageFile::stale)) {
+            r.put(
+                    "note",
+                    "A stale file changed after the report was written: run the tests with coverage again"
+                            + " before trusting its lines.");
+        }
+        return text(r);
     }
 
     /** A window tool's answer: what was done, or its refusal as a tool error. */
