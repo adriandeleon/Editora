@@ -167,6 +167,28 @@ class TestRunTrackerTest {
         assertNotNull(again.refusal(), "a second run while the first goes on is refused");
     }
 
+    /** Debug Tests (docs/ade-debugger.md §2f): the whole suite, as Run Tests runs it, its test JVM suspended. */
+    @Test
+    void aDebugRunOfTheWholeSuiteRunsEveryTestWithTheJvmWaitingAndGoIsRefused() throws Exception {
+        mavenProject();
+        TestRunTracker tracker = tracker();
+        TestRunTracker.DebugRun run = tracker.runDebugSuite(41_236, line -> {});
+        assertNull(run.refusal());
+        assertEquals(com.editora.build.BuildTool.MAVEN, run.tool());
+        List<String> argv = builds.runs.get(0);
+        assertEquals("test", argv.get(1), argv::toString);
+        assertTrue(argv.stream().noneMatch(a -> a.startsWith("-Dtest=")), "every test: " + argv);
+        assertTrue(argv.stream().anyMatch(a -> a.endsWith("127.0.0.1:41236")), argv::toString);
+        builds.listener().onExit(0);
+        Await.until(() -> !Objects.requireNonNull(tracker.last()).isRunning(), "the run finishes");
+
+        Files.delete(root.resolve("pom.xml"));
+        Files.writeString(root.resolve("go.mod"), "module ex\n");
+        TestRunTracker.DebugRun go = tracker().runDebugSuite(41_237, line -> {});
+        assertNull(go.tool());
+        assertTrue(Objects.requireNonNull(go.refusal()).contains("Maven and Gradle"), go.refusal());
+    }
+
     @Test
     void theWholeClassAndEveryTestRunWithoutAMethodFilter() throws Exception {
         Path test = mavenProject();

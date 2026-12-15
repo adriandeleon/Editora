@@ -19,6 +19,7 @@ import com.editora.command.CommandRegistry;
 import com.editora.command.KeymapManager;
 import com.editora.config.SharedConfig;
 import com.editora.dap.DapManager;
+import com.editora.dap.DapModels;
 import com.editora.dap.FakeDebugAdapter;
 import com.editora.git.GitService;
 import com.editora.i18n.Messages;
@@ -43,6 +44,7 @@ import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
+import static com.editora.i18n.Messages.tr;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNull;
@@ -80,6 +82,32 @@ class AdeDebugPaneFxTest {
         final List<String> windowActions = new CopyOnWriteArrayList<>();
         boolean ideWindow;
         McpBridge.@Nullable DebugState windowState;
+        List<com.editora.config.RunConfiguration> configs = List.of();
+        final List<String> debugStarts = new CopyOnWriteArrayList<>();
+
+        @Nullable
+        String refusal;
+
+        @Override
+        public List<com.editora.config.RunConfiguration> runConfigurations(Path project) {
+            return configs;
+        }
+
+        @Override
+        public void debugTests(Path folder, Consumer<@Nullable String> done) {
+            debugStarts.add("tests in " + folder.getFileName());
+            done.accept(refusal);
+        }
+
+        @Override
+        public void debugConfiguration(
+                com.editora.config.RunConfiguration config,
+                Path project,
+                Path folder,
+                Consumer<@Nullable String> done) {
+            debugStarts.add(config.name() + " in " + folder.getFileName());
+            done.accept(refusal);
+        }
 
         @Override
         public ProjectServicesRegistry.@Nullable Lease lease(Path folder) {
@@ -304,6 +332,133 @@ class AdeDebugPaneFxTest {
         session.awaitRequest("continue");
         DebugModel model = FxTestSupport.callOnFx(pane::shownSession);
         assertTrue(FxTestSupport.callOnFx(model::takenOver), "acting in the pane makes the session the user's (§3c)");
+    }
+
+    /**
+     * Phase 4 (§2e): with nothing debugged the pane offers Debug Tests, and Debug App when the project has a
+     * configuration a debugger runs; a refusal is said under them; a session the pane shows is looked at, so the
+     * forgotten-session rule leaves it be, until the pane follows another folder.
+     */
+    @Test
+    void theEmptyPaneDebugsTheTestsOrTheAppAndASessionOnScreenIsLookedAt() throws Exception {
+        host.configs = List.of(
+                new com.editora.config.RunConfiguration(
+                        "Serve", "shell", "serve.sh", "", "", "", "", "", "", "", "", "", "", false, ""),
+                new com.editora.config.RunConfiguration(
+                        "Shelf", "python", "shelf.py", "", "", "", "", "", "", "", "", "", "", false, ""));
+        AdePanes panes = panes();
+        TranscriptModel chat = new TranscriptModel();
+        FxTestSupport.runOnFx(() -> {
+            panes.follow(chat, root);
+            panes.show("debug");
+        });
+        AdeDebugPane pane = (AdeDebugPane) FxTestSupport.callOnFx(() -> panes.pane("debug"));
+        await(
+                "Debug App, once the configurations are read",
+                () -> pane.debugAppButton().isVisible());
+        FxTestSupport.runOnFx(() -> {
+            assertTrue(pane.nextActionsShown(), "nothing debugged: the next actions");
+            assertTrue(pane.debugTests());
+            assertTrue(pane.debugApp());
+        });
+        assertEquals(List.of("tests in work", "Shelf in work"), host.debugStarts, "the shell script is not the app");
+
+        host.refusal = "Debug Tests needs a Maven or Gradle build with Java tests.";
+        FxTestSupport.runOnFx(pane::debugTests);
+        assertEquals(host.refusal, FxTestSupport.callOnFx(pane::startNoteText), "why it did not start");
+
+        FakeDebugAdapter.Session session = start("bridge:7");
+        session.stop(1, "breakpoint");
+        await("the stop in the pane", () -> pane.frames().getItems().size() == 2);
+        DebugModel model = FxTestSupport.callOnFx(pane::shownSession);
+        FxTestSupport.runOnFx(() -> {
+            assertFalse(pane.nextActionsShown(), "a session: its controls in their place");
+            assertEquals("", pane.startNoteText(), "and no old refusal");
+            assertTrue(model.viewed(), "shown: looked at");
+            assertFalse(pane.applyCodeButton().isVisible(), "a Python session has no code changes to apply");
+            panes.follow(chat, tmp);
+            assertFalse(model.viewed(), "another folder: no longer looked at");
+        });
+    }
+
+    /** The pane's words: each state and stop reason, a variable row of each shape, a frame with no file or line. */
+    @Test
+    void statesReasonsRowsAndFramesAreSaidInWords() throws Exception {
+        assertEquals(tr("ade.debugPane.state.paused"), AdeDebugPane.stateWord("SUSPENDED"));
+        assertEquals(tr("ade.debugPane.state.running"), AdeDebugPane.stateWord("RUNNING"));
+        assertEquals(tr("ade.debugPane.state.starting"), AdeDebugPane.stateWord(DebugModel.STARTING));
+        assertEquals(tr("ade.debugPane.state.ended"), AdeDebugPane.stateWord("TERMINATED"));
+        for (String bp : List.of("breakpoint", "function breakpoint", "data breakpoint", "instruction breakpoint")) {
+            assertEquals(tr("ade.debugPane.reason.breakpoint"), AdeDebugPane.reasonWord(bp), bp);
+        }
+        assertEquals(tr("ade.debugPane.reason.step"), AdeDebugPane.reasonWord("step"));
+        assertEquals(tr("ade.debugPane.reason.exception"), AdeDebugPane.reasonWord("exception"));
+        assertEquals(tr("ade.debugPane.reason.pause"), AdeDebugPane.reasonWord("pause"));
+        assertEquals(tr("ade.debugPane.reason.entry"), AdeDebugPane.reasonWord("entry"));
+        assertEquals(tr("ade.debugPane.reason.pause"), AdeDebugPane.reasonWord(""), "no reason: paused");
+        assertEquals("goto", AdeDebugPane.reasonWord("goto"), "the adapter's own word");
+
+        assertEquals("Locals", AdeDebugPane.rowText(new AdeDebugPane.VariableRow("Locals", "", "", 0)));
+        assertEquals("n = 3", AdeDebugPane.rowText(new AdeDebugPane.VariableRow("n", "3", "", 0)));
+        assertEquals("n: int = 3", AdeDebugPane.rowText(new AdeDebugPane.VariableRow("n", "3", "int", 0)));
+
+        AdePanes panes = panes();
+        FxTestSupport.runOnFx(() -> {
+            panes.follow(new TranscriptModel(), root);
+            panes.show("debug");
+        });
+        AdeDebugPane pane = (AdeDebugPane) FxTestSupport.callOnFx(() -> panes.pane("debug"));
+        FxTestSupport.runOnFx(() -> {
+            assertEquals("main", pane.frameText(new DapModels.StackFrameInfo(1, "main", null, 3, 0, null, "", null)));
+            assertEquals(
+                    tr("ade.debugPane.frame", "main", "a.py"),
+                    pane.frameText(
+                            new DapModels.StackFrameInfo(1, "main", root.resolve("a.py"), -1, 0, null, "", null)),
+                    "no line: the file alone");
+            assertFalse(pane.askAgent(), "no stop: nothing to ask about");
+            assertFalse(pane.copySelected(), "no frame selected");
+            String off = pane.breakpointText(new FolderBreakpoints.Line(root.resolve("a.py"), 4, false, "n > 2"));
+            assertTrue(off.startsWith("a.py:4 " + tr("ade.debugPane.bpDisabled")), off);
+            assertTrue(off.endsWith(tr("ade.debugPane.bpWhen", "n > 2")), "no session: no state: " + off);
+        });
+    }
+
+    /** The breakpoints list, the evaluate field and Remove Breakpoint, on a paused session. */
+    @Test
+    void aPausedSessionEvaluatesAndItsBreakpointsAreListedBoundAndRemoved() throws Exception {
+        Path shelf = Files.writeString(root.resolve("shelf.py"), "def total():\n    return 3\n");
+        Path test = Files.writeString(root.resolve("test_shelf.py"), "x\nx\nx\nx\ndef test_total():\n");
+        FolderBreakpoints store =
+                FxTestSupport.callOnFx(() -> services.debugger().breakpoints());
+        assertNull(store.set(shelf, 2)); // off the FX thread, as the store wants
+        assertNull(store.set(test, 5));
+        AdePanes panes = panes();
+        FxTestSupport.runOnFx(() -> {
+            panes.follow(new TranscriptModel(), root);
+            panes.show("debug");
+        });
+        AdeDebugPane pane = (AdeDebugPane) FxTestSupport.callOnFx(() -> panes.pane("debug"));
+        FakeDebugAdapter.Session session = start("bridge:7");
+        session.stop(1, "breakpoint");
+        await("the stop in the pane", () -> pane.frames().getItems().size() == 2);
+        await("both breakpoints listed", () -> pane.breakpoints().getItems().size() == 2);
+        FxTestSupport.runOnFx(() -> {
+            String first = pane.breakpointText(pane.breakpoints().getItems().get(0));
+            assertTrue(first.startsWith("shelf.py:2"), first);
+            pane.frames().getSelectionModel().select(0);
+            assertTrue(pane.copySelected(), "a frame copies as words");
+            pane.evaluateField().setText("count * 2");
+            pane.evaluateField().fireEvent(new javafx.event.ActionEvent());
+        });
+        await("the evaluation in the console", () -> pane.consoleText().contains("> count * 2"));
+        FxTestSupport.runOnFx(() -> {
+            pane.evaluateField().setText("   ");
+            pane.evaluateField().fireEvent(new javafx.event.ActionEvent()); // nothing typed: nothing asked
+            pane.breakpoints().getSelectionModel().select(0);
+            pane.removeBreakpoint();
+        });
+        await("one breakpoint left", () -> pane.breakpoints().getItems().size() == 1);
+        assertEquals(1, store.list(null).size(), "removed from the folder's store");
     }
 
     @Test

@@ -77,7 +77,7 @@ class DebugModelTest {
         McpBridge.DebugState state = model.snapshot(10);
         assertEquals(1, state.selectedFrame());
         assertEquals(12, state.frames().get(0).line(), "the bridge's lines are 1-based");
-        assertEquals("/r/Foo.java", state.frames().get(0).path());
+        assertEquals(Path.of("/r/Foo.java").toString(), state.frames().get(0).path(), "the platform's own form");
         assertEquals(0, state.frames().get(1).line(), "no line is 0");
         assertEquals("", state.frames().get(1).path());
 
@@ -206,5 +206,69 @@ class DebugModelTest {
         model.takeOver();
         assertTrue(model.takenOver());
         assertEquals(after, told.size(), "a second take-over changes nothing");
+    }
+
+    /**
+     * Decision 8 and §2h on a session with no adapter: a session a pane shows is viewed (a count, never below none);
+     * one that cannot take changed code leaves a written Java file alone and has nothing to apply; a forgotten session
+     * ends once, saying why; a paused-only read asks the manager nothing.
+     */
+    @Test
+    void viewersForgettingAndCodeChangesOnASessionWithNoAdapter() {
+        long[] now = {100};
+        model.useClock(() -> now[0]);
+        now[0] += 50;
+        assertEquals(50, model.idleNanos());
+        model.view(false);
+        assertFalse(model.viewed(), "never fewer than none");
+        model.view(true);
+        assertTrue(model.viewed());
+        assertEquals(0, model.idleNanos(), "shown: looked at now");
+        model.view(false);
+        assertFalse(model.viewed());
+
+        model.sourceWritten(Path.of("/r/Foo.java"), DapManager.CodeReplaceMode.AUTO);
+        model.sourceWritten(Path.of("/r/notes.md"), DapManager.CodeReplaceMode.MANUAL);
+        assertFalse(model.codeChangesWaiting(), "no Java session: nothing to take");
+        assertFalse(model.applyCodeChanges());
+        assertNull(model.takeCodeReplaceNote());
+        assertFalse(model.selectFrame(1), "not paused");
+        List<Object> heard = new ArrayList<>();
+        model.scopes(heard::add);
+        model.children(3, heard::add);
+        model.children(0, heard::add);
+        assertTrue(heard.isEmpty(), "not paused: nothing asked, nothing heard");
+
+        model.forget("Ended: paused 30 minutes with nobody looking.");
+        assertTrue(model.ended());
+        assertTrue(model.forgotten());
+        assertEquals("Ended: paused 30 minutes with nobody looking.", model.endReason());
+        assertTrue(model.console().contains("Ended: paused 30 minutes with nobody looking."));
+        model.forget("again");
+        assertFalse(model.console().contains("again"), "an ended session is not forgotten twice");
+        model.sourceWritten(Path.of("/r/Foo.java"), DapManager.CodeReplaceMode.MANUAL);
+        assertFalse(model.codeChangesWaiting(), "ended: nothing waits");
+    }
+
+    /** Each replace outcome in a line the agent can act on. */
+    @Test
+    void eachReplaceOutcomeIsALine() {
+        List<Path> two = List.of(Path.of("A.java"), Path.of("B.java"));
+        String applied = DebugModel.codeReplaceLine(
+                new DapManager.CodeReplaceOutcome(DapManager.CodeReplaceResult.APPLIED, List.of("A"), "2 classes"),
+                two);
+        assertTrue(applied.contains("A.java, B.java (2 classes)"), applied);
+        assertTrue(DebugModel.codeReplaceLine(
+                        new DapManager.CodeReplaceOutcome(DapManager.CodeReplaceResult.NOTHING_CHANGED, List.of(), ""),
+                        two)
+                .contains("nothing the running program runs changed"));
+        assertTrue(DebugModel.codeReplaceLine(
+                        new DapManager.CodeReplaceOutcome(DapManager.CodeReplaceResult.JAVAC_CLASSES, List.of(), null),
+                        two)
+                .contains("cannot build this folder"));
+        assertTrue(DebugModel.codeReplaceLine(
+                        new DapManager.CodeReplaceOutcome(DapManager.CodeReplaceResult.BUILD_FAILED, List.of(), "x"),
+                        two)
+                .contains("Restart the debug session"));
     }
 }

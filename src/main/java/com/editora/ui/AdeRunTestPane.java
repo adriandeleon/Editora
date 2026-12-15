@@ -30,6 +30,7 @@ import javafx.scene.layout.VBox;
 
 import com.editora.command.Command;
 import com.editora.command.CommandRegistry;
+import com.editora.config.RunConfiguration;
 import com.editora.editor.ControlNames;
 import com.editora.editor.UiZoom;
 import com.editora.project.ProjectServices;
@@ -113,6 +114,15 @@ final class AdeRunTestPane extends AdeFolderPane {
     /** Ask the Agent about the selected failure (W24), under its detail. */
     private final Button askButton = new Button();
 
+    /** Debug the selected failure (docs/ade-debugger.md §2f), beside Ask the Agent. */
+    private final Button debugButton = new Button();
+
+    /** The Run pane's Debug on a test; its title is {@code command.<id>}. */
+    static final String DEBUG_TEST = "ade.run.debugTest";
+
+    /** What shows the Debug pane once a session is starting; nothing until the panes set it. */
+    private Runnable showDebug = () -> {};
+
     private final Label summary = new Label();
     private final Label task = new Label();
     private final ListView<Row> list = new ListView<>();
@@ -185,6 +195,12 @@ final class AdeRunTestPane extends AdeFolderPane {
         ControlNames.tip(askButton, tr("ade.ask.test.tip"));
         askButton.setOnAction(e -> askAgent());
         shown(askButton, false);
+        debugButton.setText(tr("ade.runTestPane.debug"));
+        debugButton.getStyleClass().add("small");
+        debugButton.setMinWidth(Region.USE_PREF_SIZE);
+        CommandTips.name(debugButton, DEBUG_TEST, () -> tr("ade.runTestPane.debug.tip"));
+        debugButton.setOnAction(e -> debugSelected());
+        shown(debugButton, false);
         summary.getStyleClass().add("ade-run-summary");
         summary.setWrapText(true);
         summary.setFocusTraversable(true); // reachable, so a screen reader reads how the run went
@@ -214,6 +230,7 @@ final class AdeRunTestPane extends AdeFolderPane {
                 () -> list.getSelectionModel().getSelectedItem() != null,
                 RowMenus.row(AdePanes.OPEN_SELECTED, Icons.run(), this::openSelected),
                 RowMenus.row(AdePanes.COPY_SELECTED, "edit.copy", Icons.copy(), this::copySelected),
+                RowMenus.row(DEBUG_TEST, Icons.debug(), this::debugSelected),
                 RowMenus.row(AdePanes.ASK_AGENT, Icons.agent(), this::askAgent));
         RowMenus.onCopyKey(list, this::copySelected);
         detail.setEditable(false);
@@ -232,7 +249,7 @@ final class AdeRunTestPane extends AdeFolderPane {
                         task,
                         list,
                         detail,
-                        askButton);
+                        UiZoom.spacing(new HBox(askButton, debugButton), 6));
         throttle.setOnFinished(e -> drawNow());
         enter();
     }
@@ -446,7 +463,54 @@ final class AdeRunTestPane extends AdeFolderPane {
         detail.setVisible(!text.isEmpty());
         detail.setManaged(!text.isEmpty());
         detail.setAccessibleText(row == null ? "" : tr("ade.runTestPane.detail", row.name()));
-        shown(askButton, row != null && failed(row.status()));
+        boolean failure = row != null && failed(row.status());
+        shown(askButton, failure);
+        Path f = folder;
+        shown(debugButton, row != null && failure && f != null && sourceOf(row, f) != null);
+    }
+
+    /**
+     * Debug on a test (docs/ade-debugger.md §2f): the selected test, else the first that failed, at its source's line,
+     * in the IDE window that owns the folder's debugging or on the folder's own debugger; the Debug pane shows it. False
+     * when there is no test with a source to debug. A start that is refused says why under the heading.
+     */
+    boolean debugSelected() {
+        Path f = folder;
+        if (f == null) {
+            return false;
+        }
+        Row row = list.getSelectionModel().getSelectedItem();
+        if (row == null) {
+            row = list.getItems().stream()
+                    .filter(r -> failed(r.status()))
+                    .findFirst()
+                    .orElse(null);
+        }
+        Path source = row == null ? null : sourceOf(row, f);
+        if (row == null || source == null) {
+            runNote.setText(tr("ade.runTestPane.debugNoSource"));
+            shown(runNote, true);
+            return false;
+        }
+        shown(runNote, false);
+        host.debugTest(f, source, Math.max(1, row.line()), why -> {
+            if (!f.equals(folder)) {
+                return;
+            }
+            if (why != null) {
+                runNote.setText(why);
+                shown(runNote, true);
+                return;
+            }
+            showDebug.run();
+        });
+        return true;
+    }
+
+    /** Sets what shows the Debug pane once a session is starting (the panes' own show). */
+    void setShowDebug(Runnable show) {
+        this.showDebug = show;
+        configs.setOnDebugging(show);
     }
 
     private static boolean failed(TestStatus status) {
@@ -650,6 +714,20 @@ final class AdeRunTestPane extends AdeFolderPane {
                 pane.configs.startConfig(pane.configs.target());
             }
         }));
+        registry.register(Command.of(AdeConfigSection.DEBUG, () -> {
+            AdeRunTestPane pane = shown.get();
+            if (pane != null) {
+                RunConfiguration target = pane.configs.target();
+                pane.configs.debugConfig(
+                        target != null && AdeConfigRuns.debuggable(target) ? target : pane.configs.firstDebuggable());
+            }
+        }));
+        registry.register(Command.of(DEBUG_TEST, () -> {
+            AdeRunTestPane pane = shown.get();
+            if (pane != null) {
+                pane.debugSelected();
+            }
+        }));
         registry.register(Command.of(AdeRunningSection.OPEN, () -> on(shown, s -> s.open(s.target()))));
         registry.register(Command.of(
                 AdeRunningSection.OPEN_IN_BROWSER, () -> on(shown, s -> s.openInBrowser(s.target()))));
@@ -717,6 +795,16 @@ final class AdeRunTestPane extends AdeFolderPane {
 
     Button askButton() {
         return askButton;
+    }
+
+    /** Debug, under a failed test's detail (tests). */
+    Button debugButton() {
+        return debugButton;
+    }
+
+    /** Draws {@code run} as if the folder's runs had it (tests). */
+    void drawForTest(Snapshot run) {
+        draw(run);
     }
 
     /** What the empty list says (tests). */

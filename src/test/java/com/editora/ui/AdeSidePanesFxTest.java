@@ -436,6 +436,48 @@ class AdeSidePanesFxTest {
         assertFalse(after.contains(Long.toString(pid)), "no longer said to run: " + after);
     }
 
+    /**
+     * Phase 4 (docs/ade-debugger.md §2f): with no IDE window on the folder, the app's host plans a Run pane Debug on the
+     * folder's own debugger, off the FX thread, and a start it cannot make is answered with why, on the FX thread, with
+     * no session and no lease left behind.
+     */
+    @Test
+    void theAppsHostRefusesADebugStartItCannotMakeWithWhyAndLeavesNothing() throws Exception {
+        AdeSessions sessions = openAde(s -> s.setDebugSupport(true));
+        startChat(sessions, "look");
+        Path folder = project.toAbsolutePath().normalize();
+        Files.writeString(folder.resolve("notes.txt"), "x\n");
+        AdePaneHost host = FxTestSupport.callOnFx(() -> sessions.sidePanes().host());
+        List<String> heard = new java.util.concurrent.CopyOnWriteArrayList<>();
+        List<Boolean> onFx = new java.util.concurrent.CopyOnWriteArrayList<>();
+        java.util.function.Consumer<@Nullable String> done = why -> {
+            onFx.add(javafx.application.Platform.isFxApplicationThread());
+            heard.add(String.valueOf(why));
+        };
+        FxTestSupport.runOnFx(() -> {
+            host.debugTest(folder, folder.resolve("notes.txt"), 1, done);
+            host.debugTests(folder, done);
+            host.debugConfiguration(
+                    new com.editora.config.RunConfiguration(
+                            "Gone", "python", "gone.py", "", "", "", "", "", "", "", "", "", "", false, ""),
+                    folder,
+                    folder,
+                    done);
+        });
+        Await.until(() -> heard.size() == 3, "each start is answered");
+        assertEquals(List.of(true, true, true), onFx, "on the FX thread");
+        assertEquals(WindowlessDebugLaunches.NOT_A_TEST_LANGUAGE, heard.get(0));
+        assertEquals(tr("ade.debugStart.noJavaTests"), heard.get(1), "Debug Tests: no Maven or Gradle Java tests");
+        assertTrue(heard.get(2).contains("gone.py"), heard.get(2));
+        com.editora.project.ProjectServices live =
+                fx.windowManager.projectServices().live(folder);
+        assertTrue(
+                live == null
+                        || live.debuggerIfBuilt() == null
+                        || live.debuggerIfBuilt().sessions().isEmpty(),
+                "no session");
+    }
+
     @Test
     void theAppsPaneHostStartsATerminalInTheChatsFolderAndShowsTheIdesToolWindows() throws Exception {
         AdeSessions sessions = openAde();

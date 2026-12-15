@@ -109,6 +109,11 @@ class FolderDebuggerTest {
     }
 
     @AfterEach
+    void forgetAsTheAppDoes() {
+        FolderDebugger.useForgetting(Duration.ofMinutes(30), (delay, check) -> {});
+    }
+
+    @AfterEach
     void tearDown() throws Exception {
         onFx(() -> {
             debugger.stopAll();
@@ -475,6 +480,111 @@ class FolderDebuggerTest {
         assertEquals(List.of(with), built);
         with.close();
         assertNull(with.debuggerIfBuilt());
+    }
+
+    // --- the forgotten-session rule (decision 8) ---------------------------------------------------------
+
+    /**
+     * A session paused 30 minutes with nobody acting on it, reading it or showing it ends, and says why; one a pane
+     * shows, or one read since, is left to run; each new stop arms one check, however many changes follow it.
+     */
+    @Test
+    void aSessionPausedHalfAnHourWithNobodyLookingEndsAndSaysWhy() throws Exception {
+        List<Runnable> checks = new CopyOnWriteArrayList<>();
+        List<Duration> delays = new CopyOnWriteArrayList<>();
+        FolderDebugger.useForgetting(Duration.ofMinutes(30), (delay, check) -> {
+            delays.add(delay);
+            checks.add(check);
+        });
+        long[] now = {0};
+        List<@Nullable DebugModel> ended = new CopyOnWriteArrayList<>();
+        Runnable unwatch = onFx(() -> debugger.watch(() -> {
+            DebugModel gone = debugger.lastEnded();
+            if (gone != null) {
+                ended.add(gone);
+            }
+        }));
+        DebugModel model = onFx(() -> {
+            DebugModel m = debugger.start(attach("ShelfTest.py:12"), "bridge:1");
+            m.useClock(() -> now[0]);
+            return m;
+        });
+        FakeDebugAdapter.Session session = adapter.awaitSession();
+        session.awaitRequest("attach");
+        session.frames = List.of(FakeDebugAdapter.Session.frame(
+                7, "total", dir.resolve("shelf.py").toString(), 4));
+        session.stop(1, "breakpoint");
+        await(
+                "the stop",
+                () -> "SUSPENDED".equals(model.state()) && !model.frames().isEmpty());
+        await("its check is armed", () -> checks.size() == 1);
+        assertEquals(Duration.ofMinutes(30), delays.get(0));
+        session.output("progress\n", "stdout"); // a change after the stop arms nothing more
+        await("the output", () -> model.console().contains("progress"));
+        assertEquals(1, checks.size(), "one check per stop");
+
+        // Shown in a pane the whole time: it is looked at, and waits again.
+        now[0] = Duration.ofMinutes(31).toNanos();
+        onFx(() -> {
+            model.view(true);
+            checks.get(0).run();
+            return null;
+        });
+        assertFalse(onFx(model::ended), "a pane shows it");
+        assertEquals(2, checks.size(), "it waits again");
+
+        // The pane let it go and the agent read it 10 minutes ago: 20 more minutes.
+        onFx(() -> {
+            model.view(false);
+            return null;
+        });
+        now[0] += Duration.ofMinutes(20).toNanos();
+        onFx(() -> {
+            model.snapshot(5); // a debug tool's read 10 minutes before the check
+            return null;
+        });
+        now[0] += Duration.ofMinutes(10).toNanos();
+        onFx(() -> {
+            checks.get(1).run();
+            return null;
+        });
+        assertFalse(onFx(model::ended), "read 10 minutes ago");
+        assertEquals(Duration.ofMinutes(20), delays.get(2), "the rest of the half hour");
+
+        now[0] += Duration.ofMinutes(20).toNanos();
+        onFx(() -> {
+            checks.get(2).run();
+            return null;
+        });
+        await("the forgotten session ends", model::ended);
+        assertTrue(onFx(model::forgotten));
+        assertTrue(
+                onFx(model::console).stream().anyMatch(l -> l.contains("30 minutes with nobody looking")),
+                onFx(model::console).toString());
+        assertTrue(onFx(debugger::sessions).isEmpty());
+        await("the watcher heard which one ended", () -> ended.contains(model));
+        assertNull(onFx(debugger::lastEnded), "only while the end is told");
+        onFx(() -> {
+            unwatch.run();
+            return null;
+        });
+    }
+
+    /** A Python session takes no hot code replace: an agent's write of a Java file leaves it as it runs. */
+    @Test
+    void aWrittenJavaFileLeavesASessionThatCannotReplaceCodeAlone() throws Exception {
+        DebugModel model = onFx(() -> debugger.start(attach("ShelfTest.py:12"), "bridge:1"));
+        FakeDebugAdapter.Session session = adapter.awaitSession();
+        session.awaitRequest("attach");
+        await("running", () -> "RUNNING".equals(model.state()));
+        onFx(() -> {
+            debugger.sourceWritten(dir.resolve("Shelf.java"), DapManager.CodeReplaceMode.MANUAL);
+            debugger.sourceWritten(dir.resolve("Shelf.java"), DapManager.CodeReplaceMode.AUTO);
+            return null;
+        });
+        assertFalse(onFx(model::codeChangesWaiting));
+        assertNull(onFx(model::takeCodeReplaceNote));
+        assertFalse(session.requests.contains("redefineClasses"));
     }
 
     // --- harness --------------------------------------------------------------------------------------

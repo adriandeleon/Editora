@@ -97,6 +97,20 @@ class McpDebugToolsTest {
         assertTrue(bridge.ran.isEmpty(), "no window command");
     }
 
+    /** Decision 10: the agent hears, once, whether the running program took its edit. */
+    @Test
+    void aHotCodeReplaceOfTheAgentsEditIsToldOnceInTheNextDebugResult() throws Exception {
+        bridge.windowless = true;
+        call(
+                "debug_test",
+                "{\"path\":\"" + fooTest() + "\",\"line\":5,\"breakpoints\":\"" + foo().replace("\\", "\\\\")
+                        + ":12\"}");
+        bridge.codeReplaceNote = "Hot code replace: the running program now has the edits to Foo.java.";
+        String stepped = text(call("debug_step", "{\"action\":\"over\"}"));
+        assertTrue(stepped.endsWith("the running program now has the edits to Foo.java."), stepped);
+        assertFalse(text(call("debug_step", "{\"action\":\"over\"}")).contains("Hot code replace"), "once");
+    }
+
     @Test
     void inAWindowTheWindowsCommandsRunIt() throws Exception {
         ObjectNode stopped = call(

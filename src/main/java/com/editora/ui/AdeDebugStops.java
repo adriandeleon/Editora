@@ -26,11 +26,25 @@ import static com.editora.i18n.Messages.tr;
  */
 final class AdeDebugStops {
 
-    /** A live chat: its id, the folder it works in (null: none) and its transcript. */
-    record Chat(String id, @Nullable Path folder, TranscriptModel transcript) {}
+    /**
+     * A live chat: its id, the folder it works in (null: none), its transcript, and who its agent's debug sessions are
+     * started by (null: its agent has not asked for the folder yet).
+     */
+    record Chat(
+            String id,
+            @Nullable Path folder,
+            TranscriptModel transcript,
+            @Nullable String debugStarter) {
+        Chat(String id, @Nullable Path folder, TranscriptModel transcript) {
+            this(id, folder, transcript, null);
+        }
+    }
 
     private final Supplier<List<Chat>> chats;
     private final Consumer<Set<String>> paused;
+
+    /** What runs when a session ended: the idle release looks again, as a chat may be released now. */
+    private Runnable ended = () -> {};
 
     /** The last stop each session was told at, so a stop makes one card however many changes follow it. */
     private final Map<DebugModel, Long> told = new WeakHashMap<>();
@@ -48,10 +62,22 @@ final class AdeDebugStops {
         this.unwatch = FolderDebugger.watchEvery(this::changed);
     }
 
+    /** Sets what runs when a session ended. */
+    void setOnEnded(Runnable ended) {
+        this.ended = ended;
+    }
+
     /** A folder's debugger changed: a new stop gets its cards, and the sidebar's paused chats are counted again. */
     void changed(FolderDebugger debugger) {
         Path root = debugger.root().toAbsolutePath().normalize();
         List<Chat> live = chats.get();
+        DebugModel gone = debugger.lastEnded();
+        if (gone != null) {
+            if (gone.forgotten()) {
+                tellForgotten(gone, root, live);
+            }
+            ended.run();
+        }
         for (DebugModel m : debugger.sessions()) {
             long stop = m.stopStamp();
             if (!"SUSPENDED".equals(m.state()) || m.frames().isEmpty() || told.getOrDefault(m, 0L) >= stop) {
@@ -79,6 +105,22 @@ final class AdeDebugStops {
         if (!next.equals(pausedNow)) {
             pausedNow = Set.copyOf(next);
             paused.accept(pausedNow);
+        }
+    }
+
+    /**
+     * {@code m} ended paused with nobody looking (decision 8): a line in the chat whose agent started it, else in each
+     * chat working in the folder.
+     */
+    private static void tellForgotten(DebugModel m, Path root, List<Chat> live) {
+        TranscriptEvent.Line line =
+                new TranscriptEvent.Line(tr("ade.debug.forgotten", m.label(), FolderDebugger.forgetMinutes()));
+        List<Chat> its =
+                live.stream().filter(c -> m.starter().equals(c.debugStarter())).toList();
+        for (Chat c : its.isEmpty()
+                ? live.stream().filter(c -> root.equals(c.folder())).toList()
+                : its) {
+            c.transcript().add(line);
         }
     }
 

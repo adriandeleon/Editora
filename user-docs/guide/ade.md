@@ -1822,6 +1822,20 @@ program at a time, so a Start while it runs something says to stop that first.
 Its menu also has **Show in IDE**. A configuration that names nothing to run
 yet offers only **Show in IDE**, to complete it there.
 
+**Debug**, beside Start, runs a configuration under the debugger. A Python
+script or module and a Node.js program are debugged in the session's folder
+with no IDE window, and the Debug pane shows the session. Java, Spring Boot,
+the other JVM and compiled languages and npm scripts are debugged in the IDE
+window on the folder (one opens if none has it), as its own Debug does. Shell
+scripts and Make targets have no Debug. **Run: Debug Configuration** in the
+command palette does the same for the configuration the keyboard is on.
+
+A failed test with a source file has **Debug** under its failure, beside Ask
+the Agent, and in its row menu: it runs that test again under the debugger,
+stopping at your breakpoints, and shows the Debug pane. With an IDE window on
+the folder, the test is debugged in that window. **Run: Debug Test** does the
+same for the selected test, else the first that failed.
+
 Whichever way it starts, the session's agent is told with your next prompt:
 which configuration runs, where, its process id, and where its output goes, so
 it uses the running app instead of starting another copy. It is told again
@@ -2115,7 +2129,14 @@ or open a pull request, use the session header or the PR pane.
 
 The debug sessions of the folder the session works in: the ones the agent
 started with **debug_test** (see [The agent debugs a test](#the-agent-debugs-a-test)),
-and the ones you started. The pane starts no debugger: it shows what runs.
+and the ones you started. With nothing debugged, the pane offers:
+
+- **Debug Tests**, which runs the folder's tests under the debugger, as Run
+  Tests runs them, stopping at your breakpoints. It debugs Maven and Gradle
+  builds with Java tests; for one test in another language, use **Debug** on
+  its row in the Run pane.
+- **Debug App**, when the project has a run configuration a debugger runs: the
+  first Python or Node.js one, else the first one an IDE window debugs.
 
 - **The status line** names the session, who started it (you or the agent) and
   whether it runs or is paused. With more than one session, a button per session
@@ -2148,6 +2169,21 @@ With an IDE window on the folder, the pane shows that window's session and its
 buttons act on it; the window's Debug window has the rest. While an ADE
 session debugs the folder, the IDE window's Debug window says so, and the
 window starts no debug session of its own until the ADE's ends.
+
+**The agent's edits in a running Java program.** When the agent changes a Java
+file while a Java session runs, the program takes the edit as
+**Settings → Debugging → Hot code replace** says: *automatic* loads it at once,
+*manual* waits for **Apply Code Changes** in the pane, *off* keeps the old code.
+The console says how it went, and so does the agent's next debug tool result,
+so the agent knows whether the running program has its edit. A method already
+running keeps its old code until it is called again; a change Java cannot load
+(a new method or field) needs a new session.
+
+**How long a session lives.** A session ends when its program ends, when you
+or the agent stop it, or when its chat ends. One left paused 30 minutes with
+nobody stepping it, reading it or showing it in the Debug pane ends too, with
+a line in its chat that says so. While the agent's own session lives, its chat
+is not counted as idle, so the agent is not released under it.
 
 ## Keyboard reference
 

@@ -134,7 +134,16 @@ public final class DebugCalls {
                 throw new Refused(refused);
             }
         }
-        return waitForStop(b, stopsBefore, startsBefore, Math.max(1, timeoutSeconds), testsBefore, caller);
+        return withNote(b, waitForStop(b, stopsBefore, startsBefore, Math.max(1, timeoutSeconds), testsBefore, caller));
+    }
+
+    /**
+     * {@code result}, then what the last hot code replace of the agent's edits did when there is news of it (§2h,
+     * decision 10), so the agent knows whether the running program has its edit.
+     */
+    static String withNote(McpBridge b, String result) {
+        String note = b.takeCodeReplaceNote();
+        return note == null || note.isBlank() ? result : result + "\n" + note;
     }
 
     // --- debug_step, debug_stop, evaluate -------------------------------------------------------------------------
@@ -163,7 +172,8 @@ public final class DebugCalls {
                 throw new Refused(refused);
             }
         }
-        return waitForStop(b, stopsBefore, startsBefore - 1, STEP_TIMEOUT_SECONDS, b.lastTestRunStart(), caller);
+        return withNote(
+                b, waitForStop(b, stopsBefore, startsBefore - 1, STEP_TIMEOUT_SECONDS, b.lastTestRunStart(), caller));
     }
 
     /** Ends the debug session. */
@@ -186,7 +196,7 @@ public final class DebugCalls {
 
     /** The debugger's state, as {@link #describe} writes it. */
     public static String state(McpBridge b, Caller caller) {
-        return describe(b.debugState(), caller);
+        return withNote(b, describe(b.debugState(), caller));
     }
 
     // --- breakpoints ----------------------------------------------------------------------------------------------

@@ -610,6 +610,11 @@ final class McpWindowRouter implements McpBridge {
     }
 
     @Override
+    public @Nullable String takeCodeReplaceNote() {
+        return windows.home().takeCodeReplaceNote();
+    }
+
+    @Override
     public List<BreakpointInfo> breakpoints(@Nullable Path file) {
         return windows.home().breakpoints(file);
     }

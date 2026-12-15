@@ -560,7 +560,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   The changed strings in the ten other languages are machine-made and wait for a native speaker's review.
 ### Changed
 
-- **A Debug pane in the ADE.** The ADE window's tenth side pane shows the debug sessions of the folder the shown
+- **Debug from the ADE's Run pane.** A failed test with a source has **Debug**, which runs it again under the
+  debugger and shows the Debug pane; each run configuration a debugger runs has **Debug** too: Python and Node.js
+  programs in the session's folder with no IDE window, Java, Spring Boot, npm and the compiled languages in the IDE
+  window on the folder. The empty Debug pane offers **Debug Tests** (Maven and Gradle, as Run Tests runs them) and
+  **Debug App**. When the agent edits a Java file while a Java session runs, the program takes the edit as the Hot code
+  replace setting says (automatic, manual with **Apply Code Changes**, or off), and the agent's next debug tool result
+  says whether it did. A session left paused 30 minutes with nobody looking ends, with a line in its chat; while the
+  agent's own session lives, its chat is not released as idle ([user guide](user-docs/guide/ade.md#debug)). The new
+  strings in the ten other languages are machine-made and wait for a native speaker's review.
+- **A Debug pane in the ADE.** The ADE window's eleventh side pane shows the debug sessions of the folder the shown
   session works in, the agent's and yours: the call stack, the selected frame's variables, the console with an
   evaluate field, and the folder's breakpoints with whether each is bound. Continue, the steps and Stop act on the
   session, and while one is paused the IDE's debug keys work in the ADE window. Acting on the agent's session makes it

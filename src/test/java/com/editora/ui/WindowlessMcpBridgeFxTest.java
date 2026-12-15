@@ -32,6 +32,7 @@ import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
+import static com.editora.i18n.Messages.tr;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
@@ -378,6 +379,100 @@ class WindowlessMcpBridgeFxTest {
         IllegalStateException e = assertThrows(
                 IllegalStateException.class, () -> WindowlessDebugLaunches.test(services, s, unreadable, 1, false));
         assertTrue(e.getMessage().startsWith("Could not read test_dir.py"), e.getMessage());
+        assertNull(services.debuggerIfBuilt(), "planning builds no debugger");
+    }
+
+    private static com.editora.config.RunConfiguration cfg(
+            String name, String type, String target, String args, String dir, String env, String options) {
+        return new com.editora.config.RunConfiguration(
+                name, type, target, "", "", args, "", dir, env, "", "", "", options, false, "");
+    }
+
+    /**
+     * Phase 4 (docs/ade-debugger.md §2f): a Python or Node.js configuration is planned as Run plans it, with its name or
+     * its file as the session's label; one that cannot run as it is (no target, a missing script or working folder, an
+     * unclosed quote) is refused with why, as is a kind an IDE window debugs; Debug Tests routes through the build's
+     * first Java test file and is refused where there is none. Planning starts nothing.
+     */
+    @Test
+    void eachConfigurationAndTheSuiteArePlannedOrRefusedWithWhy() throws Exception {
+        Settings s = shared.getSettings();
+        file("app.py", "print('hi')\n");
+        file("index.js", "console.log('hi')\n");
+        assertEquals(
+                "Shelf",
+                WindowlessDebugLaunches.configuration(services, s, cfg("Shelf", "python", "app.py", "--x", "", "", ""))
+                        .label());
+        assertEquals(
+                "app.py",
+                WindowlessDebugLaunches.configuration(services, s, cfg("", "python", "app.py", "", "", "", "-u"))
+                        .label(),
+                "no name: the file's");
+        assertEquals(
+                "Mod",
+                WindowlessDebugLaunches.configuration(services, s, cfg("Mod", "python-module", "app", "", "", "", ""))
+                        .label());
+        try {
+            assertEquals(
+                    "Js",
+                    WindowlessDebugLaunches.configuration(services, s, cfg("Js", "node", "index.js", "", "", "", ""))
+                            .label());
+        } catch (IllegalStateException noNode) { // no Node on this machine: the plan says so before anything starts
+            assertFalse(noNode.getMessage().isBlank());
+        }
+
+        List<String> refusals = new java.util.ArrayList<>();
+        for (com.editora.config.RunConfiguration bad : List.of(
+                cfg("NoTarget", "python", "", "", "", "", ""),
+                cfg("Missing", "python", "gone.py", "", "", "", ""),
+                cfg("NoDir", "python", "app.py", "", "no/such/dir", "", ""),
+                cfg("Quote", "python", "app.py", "\"open", "", "", ""),
+                cfg("Options", "python", "app.py", "", "", "", "'open"),
+                cfg("GoneJs", "node", "gone.js", "", "", "", ""),
+                cfg("NoDirJs", "node", "index.js", "", "no/such/dir", "", ""),
+                cfg("App", "java", "", "", "", "", ""))) {
+            IllegalStateException e = assertThrows(
+                    IllegalStateException.class,
+                    () -> WindowlessDebugLaunches.configuration(services, s, bad),
+                    bad.name());
+            assertFalse(e.getMessage().isBlank(), bad.name());
+            refusals.add(e.getMessage());
+        }
+        assertEquals(tr("ade.debugStart.configInIde", "Java"), refusals.getLast(), "Java debugs in an IDE window");
+        assertTrue(refusals.get(1).contains("gone.py"), refusals.get(1));
+
+        assertNull(WindowlessDebugLaunches.firstJavaTest(root), "no test folder");
+        IllegalStateException none =
+                assertThrows(IllegalStateException.class, () -> WindowlessDebugLaunches.suite(services, s));
+        assertEquals(tr("ade.debugStart.noJavaTests"), none.getMessage());
+        Path loose = file("src/test/LooseTest.java", "class LooseTest {}\n");
+        assertEquals(
+                loose, WindowlessDebugLaunches.firstJavaTest(root), "any src/test, when there is no src/test/java");
+        file("src/test/java/b/BTest.java", "class BTest {}\n");
+        Path first = file("src/test/java/a/ATest.java", "class ATest {}\n");
+        assertEquals(first, WindowlessDebugLaunches.firstJavaTest(root), "sorted: the same file every time");
+        assertTrue(
+                assertThrows(IllegalStateException.class, () -> WindowlessDebugLaunches.suite(services, s))
+                        .getMessage()
+                        .startsWith("No test runs for"),
+                "this set runs no tests: the start says so before anything runs");
+
+        s.setDebugSupport(false);
+        try {
+            assertEquals(
+                    tr("ade.debugStart.off"),
+                    assertThrows(IllegalStateException.class, () -> WindowlessDebugLaunches.suite(services, s))
+                            .getMessage());
+            assertEquals(
+                    tr("ade.debugStart.off"),
+                    assertThrows(
+                                    IllegalStateException.class,
+                                    () -> WindowlessDebugLaunches.configuration(
+                                            services, s, cfg("Shelf", "python", "app.py", "", "", "", "")))
+                            .getMessage());
+        } finally {
+            s.setDebugSupport(true);
+        }
         assertNull(services.debuggerIfBuilt(), "planning builds no debugger");
     }
 

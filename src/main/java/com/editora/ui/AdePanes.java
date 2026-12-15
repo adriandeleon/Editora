@@ -1154,6 +1154,7 @@ final class AdePanes implements AdeWindow.Panes {
                 AdeRunTestPane run = new AdeRunTestPane(host);
                 run.setAsk(this::ask);
                 run.setPreview(this::preview);
+                run.setShowDebug(() -> show("debug")); // a debug session it started shows there
                 run.setViewFile(this::viewFile);
                 yield run;
             }

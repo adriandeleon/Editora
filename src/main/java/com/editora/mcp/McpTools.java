@@ -1402,6 +1402,10 @@ final class McpTools {
     private ObjectNode debugStateResult() {
         McpBridge.DebugState d = bridge.debugState();
         ObjectNode o = m.createObjectNode().put("state", d.state()).put("selectedFrame", d.selectedFrame());
+        String replaced = bridge.takeCodeReplaceNote(); // whether the running program took the agent's edit (§2h)
+        if (replaced != null && !replaced.isBlank()) {
+            o.put("codeReplace", replaced);
+        }
         ArrayNode frames = o.putArray("frames");
         for (McpBridge.Frame f : d.frames()) {
             ObjectNode n = frames.addObject().put("id", f.id()).put("name", f.name());

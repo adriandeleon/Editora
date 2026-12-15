@@ -202,6 +202,16 @@ public class FakeBridge implements McpBridge {
     /** A bridge with no window (an ADE chat's folder): debugs through startDebugTest and debugControl. */
     public volatile boolean windowless;
 
+    /** What the next debug tool result says of a hot code replace, once (null: nothing). */
+    public volatile @org.jspecify.annotations.Nullable String codeReplaceNote;
+
+    @Override
+    public @org.jspecify.annotations.Nullable String takeCodeReplaceNote() {
+        String note = codeReplaceNote;
+        codeReplaceNote = null;
+        return note;
+    }
+
     /** The calls the folder's own debugger got: "start path:line", then each action. */
     public final List<String> folderDebugger = new CopyOnWriteArrayList<>();
 

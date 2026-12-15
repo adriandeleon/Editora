@@ -7,6 +7,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 
+import javafx.application.Platform;
 import javafx.geometry.Pos;
 import javafx.scene.AccessibleRole;
 import javafx.scene.control.Button;
@@ -28,6 +29,7 @@ import javafx.scene.layout.Priority;
 import javafx.scene.layout.Region;
 import javafx.scene.layout.VBox;
 
+import com.editora.config.RunConfiguration;
 import com.editora.dap.ConsoleEvaluation;
 import com.editora.dap.DapModels;
 import com.editora.editor.ControlNames;
@@ -38,6 +40,7 @@ import com.editora.project.DebugModel;
 import com.editora.project.FolderBreakpoints;
 import com.editora.project.FolderDebugger;
 import com.editora.project.ProjectServices;
+import com.editora.session.TranscriptModel;
 import org.jspecify.annotations.Nullable;
 
 import static com.editora.i18n.Messages.tr;
@@ -94,6 +97,27 @@ final class AdeDebugPane extends AdeFolderPane {
 
     private int treeFrame = -1;
     private @Nullable Runnable unwatch;
+
+    /** The empty pane's next actions (§2e): Debug Tests, and Debug App when a configuration can be debugged. */
+    private final HBox nextActions;
+
+    private final Button debugTests = new Button();
+    private final Button debugApp = new Button();
+
+    /** Apply Code Changes, while the shown Java session has edits it did not take ({@code MANUAL}, §2h). */
+    private final Button applyCode = new Button();
+
+    /** Why the last Debug Tests or Debug App did not start, until the next draw that has a session. */
+    private final Label startNote = new Label();
+
+    /** The project the shown chat belongs to (its folder may be a worktree of it); null: the folder itself. */
+    private @Nullable Path project;
+
+    /** The configuration Debug App debugs, read off the FX thread on entering a folder; null: none. */
+    private @Nullable RunConfiguration appConfig;
+
+    /** Bumped on each enter and leave: a read of configurations for an older folder is dropped. */
+    private long generation;
 
     /** What the window's session looks like when the IDE window on the folder owns debugging (§2d), else null. */
     private McpBridge.@Nullable DebugState mirrored;
@@ -195,6 +219,31 @@ final class AdeDebugPane extends AdeFolderPane {
         ControlNames.tip(askButton, tr("ade.ask.stop.tip"));
         askButton.setOnAction(e -> askAgent());
 
+        debugTests.setText(tr("ade.debugPane.debugTests"));
+        debugTests.getStyleClass().add("accent");
+        debugTests.setMinWidth(Region.USE_PREF_SIZE);
+        ControlNames.tip(debugTests, tr("ade.debugPane.debugTests.tip"));
+        debugTests.setOnAction(e -> debugTests());
+        debugApp.setText(tr("ade.debugPane.debugApp"));
+        debugApp.setMinWidth(Region.USE_PREF_SIZE);
+        debugApp.setOnAction(e -> debugApp());
+        shown(debugApp, false);
+        nextActions = UiZoom.spacing(new HBox(debugTests, debugApp), 6);
+        nextActions.setAlignment(Pos.CENTER_LEFT);
+        nextActions.getStyleClass().add("ade-next-actions");
+        startNote.getStyleClass().add("ade-placeholder");
+        startNote.setWrapText(true);
+        startNote.setFocusTraversable(true);
+        startNote.setAccessibleRole(AccessibleRole.TEXT);
+        shown(startNote, false);
+        applyCode.setText(tr("ade.debugPane.applyCode"));
+        applyCode.getStyleClass().add("small");
+        applyCode.setMinWidth(Region.USE_PREF_SIZE);
+        ControlNames.tip(applyCode, tr("ade.debugPane.applyCode.tip"));
+        applyCode.setOnAction(e -> applyCodeChanges());
+        shown(applyCode, false);
+        controls.getChildren().add(applyCode);
+
         VBox stackBox = UiZoom.spacing(new VBox(frames, askButton), 4);
         body = UiZoom.spacing(
                 new VBox(
@@ -203,7 +252,15 @@ final class AdeDebugPane extends AdeFolderPane {
                         section("ade.debugPane.console", UiZoom.spacing(new VBox(console, evaluate), 4))),
                 6);
         VBox.setVgrow(body, Priority.ALWAYS);
-        root.getChildren().addAll(chips, status, controls, body, section("ade.debugPane.breakpoints", breakpoints));
+        root.getChildren()
+                .addAll(
+                        chips,
+                        status,
+                        nextActions,
+                        startNote,
+                        controls,
+                        body,
+                        section("ade.debugPane.breakpoints", breakpoints));
         enter();
     }
 
@@ -231,10 +288,116 @@ final class AdeDebugPane extends AdeFolderPane {
         if (stopWatching != null) {
             stopWatching.run();
         }
-        shown = null;
+        generation++;
+        view(null);
         mirrored = null;
+        appConfig = null;
         treeStop = -1;
         treeFrame = -1;
+    }
+
+    /**
+     * Shows {@code next} (null: none): a paused session the pane shows is looked at, so the forgotten-session rule
+     * leaves it be (§2b of decision 8, {@link DebugModel#view}).
+     */
+    private void view(@Nullable DebugModel next) {
+        DebugModel was = shown;
+        if (was == next) {
+            return;
+        }
+        if (was != null) {
+            was.view(false);
+        }
+        if (next != null) {
+            next.view(true);
+        }
+        shown = next;
+    }
+
+    /**
+     * Follows {@code chat}, knowing its project too: Debug App debugs the project's configurations in the chat's folder
+     * (its worktree, or the project), as the Run pane starts them.
+     */
+    @Override
+    public void followChat(@Nullable Context chat) {
+        com.editora.session.SessionRecord r = chat == null ? null : chat.record();
+        Path next =
+                r == null ? null : Path.of(r.projectFolder()).toAbsolutePath().normalize();
+        boolean moved = !java.util.Objects.equals(next, project);
+        project = next;
+        Path f = chat == null ? null : chat.folder();
+        TranscriptModel m = chat == null ? null : chat.transcript();
+        if (moved && m == model && java.util.Objects.equals(f, folder) && f != null) {
+            readConfigs(); // the same folder of another project: its configurations
+        }
+        follow(m, f);
+    }
+
+    /** Reads which configuration Debug App debugs, off the FX thread. */
+    private void readConfigs() {
+        Path f = folder;
+        if (f == null) {
+            return;
+        }
+        Path p = project == null ? f : project;
+        long gen = generation;
+        try {
+            host.io().execute(() -> {
+                RunConfiguration found;
+                try {
+                    found = AdeConfigSection.firstDebuggable(host.runConfigurations(p));
+                } catch (RuntimeException e) {
+                    found = null;
+                }
+                RunConfiguration result = found;
+                Platform.runLater(() -> {
+                    if (gen == generation) {
+                        appConfig = result;
+                        drawStatus();
+                    }
+                });
+            });
+        } catch (java.util.concurrent.RejectedExecutionException closing) {
+            // the window is closing
+        }
+    }
+
+    /** Debug Tests (§2e): the folder's tests under the debugger, as Run Tests runs them. False with no folder. */
+    boolean debugTests() {
+        Path f = folder;
+        if (f == null) {
+            return false;
+        }
+        shown(startNote, false);
+        host.debugTests(f, this::started);
+        return true;
+    }
+
+    /** Debug App (§2e): the first configuration that can be debugged. False when there is none. */
+    boolean debugApp() {
+        Path f = folder;
+        RunConfiguration cfg = appConfig;
+        if (f == null || cfg == null) {
+            return false;
+        }
+        shown(startNote, false);
+        host.debugConfiguration(cfg, project == null ? f : project, f, this::started);
+        return true;
+    }
+
+    /** A start the pane asked for answered: why it did not start, or nothing (the session shows once it does). */
+    private void started(@Nullable String why) {
+        if (why != null) {
+            startNote.setText(why);
+            shown(startNote, true);
+        }
+        refresh();
+    }
+
+    /** Apply Code Changes (§2h, {@code MANUAL}): the shown session takes the agent's and your saved Java edits. */
+    boolean applyCodeChanges() {
+        DebugModel m = shown;
+        return m != null && m.applyCodeChanges();
     }
 
     @Override
@@ -248,6 +411,7 @@ final class AdeDebugPane extends AdeFolderPane {
             });
         }
         refresh();
+        readConfigs();
     }
 
     /** The folder's debugger, if something built it: the pane never builds one (§3a). */
@@ -272,7 +436,7 @@ final class AdeDebugPane extends AdeFolderPane {
     void refresh() {
         List<DebugModel> live = sessions();
         DebugModel pick = shown != null && live.contains(shown) ? shown : live.isEmpty() ? null : live.get(0);
-        shown = pick;
+        view(pick);
         Path f = folder;
         mirrored = pick == null && f != null && host.ideWindowOn(f) ? host.windowDebugState(f) : null;
         drawChips(live);
@@ -284,7 +448,7 @@ final class AdeDebugPane extends AdeFolderPane {
 
     /** Called by the rail and tests: the pane shows {@code model}, one of the folder's sessions. */
     void show(DebugModel model) {
-        shown = model;
+        view(model);
         refresh();
     }
 
@@ -332,6 +496,16 @@ final class AdeDebugPane extends AdeFolderPane {
         boolean any = m != null || (window != null && !"INACTIVE".equals(window.state()));
         boolean paused = "SUSPENDED".equals(state);
         shown(controls, any);
+        shown(nextActions, folder != null && !any);
+        if (any) {
+            shown(startNote, false);
+        }
+        RunConfiguration app = appConfig;
+        shown(debugApp, app != null);
+        if (app != null) {
+            ControlNames.tip(debugApp, tr("ade.debugPane.debugApp.tip", app.name()));
+        }
+        shown(applyCode, m != null && m.codeChangesWaiting());
         resume.setDisable(!paused);
         stepOver.setDisable(!paused);
         stepInto.setDisable(!paused);
@@ -618,6 +792,32 @@ final class AdeDebugPane extends AdeFolderPane {
         }
     }
 
+    /** A variable row in words: "name", "name = value" or "name: type = value". Pure. */
+    static String rowText(VariableRow row) {
+        return row.value().isEmpty() && row.type().isEmpty()
+                ? row.name()
+                : row.type().isEmpty()
+                        ? row.name() + " = " + row.value()
+                        : row.name() + ": " + row.type() + " = " + row.value();
+    }
+
+    /** A breakpoint row in words: "src/A.java:12", whether it is off, its condition, and what the shown session said. */
+    String breakpointText(FolderBreakpoints.Line line) {
+        DapModels.BreakpointStatus s = statusOf(line);
+        String where = relative(line.file()) + ":" + line.line();
+        String state = s == null
+                ? ""
+                : s.verified()
+                        ? tr("ade.debugPane.bpVerified")
+                        : s.failed() && !s.message().isBlank()
+                                ? tr("ade.debugPane.bpFailed", s.message())
+                                : tr("ade.debugPane.bpPending");
+        return where
+                + (line.enabled() ? "" : " " + tr("ade.debugPane.bpDisabled"))
+                + (line.condition().isBlank() ? "" : " " + tr("ade.debugPane.bpWhen", line.condition()))
+                + (state.isEmpty() ? "" : " — " + state);
+    }
+
     /** "name, src/A.java:12", a frame in words. */
     String frameText(DapModels.StackFrameInfo frame) {
         Path file = frame.file();
@@ -721,6 +921,26 @@ final class AdeDebugPane extends AdeFolderPane {
         return controls.isVisible();
     }
 
+    /** Debug Tests and Debug App, while nothing is debugged (tests). */
+    boolean nextActionsShown() {
+        return nextActions.isVisible();
+    }
+
+    /** Debug App (tests). */
+    Button debugAppButton() {
+        return debugApp;
+    }
+
+    /** Apply Code Changes (tests). */
+    Button applyCodeButton() {
+        return applyCode;
+    }
+
+    /** Why the last Debug Tests or Debug App did not start, or "" (tests). */
+    String startNoteText() {
+        return startNote.isVisible() ? startNote.getText() : "";
+    }
+
     List<String> chipLabels() {
         return chips.getChildren().stream()
                 .map(n -> ((ToggleButton) n).getText())
@@ -741,11 +961,7 @@ final class AdeDebugPane extends AdeFolderPane {
                 setAccessibleText(null);
                 return;
             }
-            String text = row.value().isEmpty() && row.type().isEmpty()
-                    ? row.name()
-                    : row.type().isEmpty()
-                            ? row.name() + " = " + row.value()
-                            : row.name() + ": " + row.type() + " = " + row.value();
+            String text = rowText(row);
             setText(text);
             setAccessibleText(text);
         }
@@ -787,19 +1003,7 @@ final class AdeDebugPane extends AdeFolderPane {
                 setAccessibleText(null);
                 return;
             }
-            DapModels.BreakpointStatus s = pane.statusOf(line);
-            String where = pane.relative(line.file()) + ":" + line.line();
-            String state = s == null
-                    ? ""
-                    : s.verified()
-                            ? tr("ade.debugPane.bpVerified")
-                            : s.failed() && !s.message().isBlank()
-                                    ? tr("ade.debugPane.bpFailed", s.message())
-                                    : tr("ade.debugPane.bpPending");
-            String text = where
-                    + (line.enabled() ? "" : " " + tr("ade.debugPane.bpDisabled"))
-                    + (line.condition().isBlank() ? "" : " " + tr("ade.debugPane.bpWhen", line.condition()))
-                    + (state.isEmpty() ? "" : " — " + state);
+            String text = pane.breakpointText(line);
             setText(text);
             setAccessibleText(text);
         }

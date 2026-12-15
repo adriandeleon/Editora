@@ -399,6 +399,15 @@ public interface McpBridge {
         return "This editor steps through its Debug window's commands.";
     }
 
+    /**
+     * What the last hot code replace of the agent's edits did, once (docs/ade-debugger.md §2h, decision 10): the next
+     * debug tool result carries it, so the agent knows whether the running program has its edit. Null when nothing new,
+     * the default.
+     */
+    default @Nullable String takeCodeReplaceNote() {
+        return null;
+    }
+
     /** The line breakpoints of {@code file}, or of the whole folder with null, by file then line. */
     default List<BreakpointInfo> breakpoints(@Nullable Path file) {
         return List.of();

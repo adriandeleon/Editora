@@ -304,7 +304,85 @@ public final class FolderDebugger {
 
     // --- parts ----------------------------------------------------------------------------------------
 
+    // --- the forgotten-session rule (decision 8) -----------------------------------------------------
+
+    /** How long a paused session may go with nobody acting on it, reading it or showing it before it ends. */
+    private static volatile java.time.Duration forgetAfter = java.time.Duration.ofMinutes(30);
+
+    /** What waits {@code delay} and then runs a check on the FX thread; tests run it by hand. */
+    private static volatile java.util.function.BiConsumer<java.time.Duration, Runnable> later =
+            (delay, check) -> java.util.concurrent.CompletableFuture.delayedExecutor(
+                            delay.toMillis(), java.util.concurrent.TimeUnit.MILLISECONDS)
+                    .execute(() -> Platform.runLater(check));
+
+    /** How many minutes a paused session may go with nobody looking before it ends. */
+    public static long forgetMinutes() {
+        return forgetAfter.toMinutes();
+    }
+
+    /** Sets how long a paused session may go unlooked at, and what waits (tests). */
+    static void useForgetting(
+            java.time.Duration after, java.util.function.BiConsumer<java.time.Duration, Runnable> wait) {
+        forgetAfter = after;
+        later = wait;
+    }
+
+    /** The paused stop each session's check waits on, so a stop arms one check however many changes follow it. */
+    private final Map<DebugModel, Long> armed = new java.util.WeakHashMap<>();
+
+    /** The session that ended last, until the next change: what a watcher reads to tell of an end. */
+    private @Nullable DebugModel lastEnded;
+
+    /** The session that ended with the change being told, else null. FX thread. */
+    public @Nullable DebugModel lastEnded() {
+        return lastEnded;
+    }
+
+    /** A new stop arms its check: once {@link #forgetAfter} passes, a session still paused there may end. */
+    private void armForgetting(DebugModel model) {
+        long stop = model.stopStamp();
+        if (!"SUSPENDED".equals(model.state()) || armed.getOrDefault(model, 0L) == stop) {
+            return;
+        }
+        armed.put(model, stop);
+        later.accept(forgetAfter, () -> checkForgotten(model, stop));
+    }
+
+    /**
+     * A paused session nobody acted on, read or showed for {@link #forgetAfter} ends, with a line that says why; one
+     * looked at since waits the rest of the time again. A new stop, or its end, drops the check. FX thread.
+     */
+    private void checkForgotten(DebugModel model, long stop) {
+        if (model.ended() || model.stopStamp() != stop || !"SUSPENDED".equals(model.state())) {
+            return;
+        }
+        long idle = model.idleNanos();
+        long limit = forgetAfter.toNanos();
+        if (model.viewed() || idle < limit) {
+            java.time.Duration rest = java.time.Duration.ofNanos(model.viewed() ? limit : limit - idle);
+            later.accept(rest, () -> checkForgotten(model, stop));
+            return;
+        }
+        model.forget("Ended: paused " + forgetAfter.toMinutes() + " minutes with nobody looking.");
+    }
+
+    // --- hot code replace (§2h) -----------------------------------------------------------------------
+
+    /**
+     * {@code file} was written through the folder's writer (the agent's edit): each live session takes it as {@code
+     * mode} says ({@link DebugModel#sourceWritten}). FX thread.
+     */
+    public void sourceWritten(Path file, DapManager.CodeReplaceMode mode) {
+        for (DebugModel model : List.copyOf(sessions)) {
+            model.sourceWritten(file, mode);
+        }
+    }
+
     private void changed(DebugModel model) {
+        lastEnded = model.ended() && sessions.contains(model) ? model : null;
+        if (!model.ended()) {
+            armForgetting(model);
+        }
         if (model.ended() && sessions.remove(model)) {
             setup.cap().give();
             DapManager dap = model.manager();
@@ -315,6 +393,7 @@ public final class FolderDebugger {
             }
         }
         notifyWatchers();
+        lastEnded = null;
     }
 
     private void notifyWatchers() {

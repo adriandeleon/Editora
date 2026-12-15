@@ -38,6 +38,25 @@ class AdeConfigRunsTest {
         return new RunConfiguration(name, type, target, "", "", "", "", "", "", "", "", "", "", false, "");
     }
 
+    /**
+     * Debug in the Run pane (docs/ade-debugger.md §2f): a Python or Node.js program the ADE starts debugs on the
+     * folder's own debugger; Java, the JVM languages, npm and the compiled languages debug in an IDE window; a shell
+     * script or a Make target has no debugger.
+     */
+    @Test
+    void whichConfigurationsDebugAndWhere() {
+        assertTrue(AdeConfigRuns.debugsHere(config("Py", "python", "app.py")));
+        assertTrue(AdeConfigRuns.debugsHere(config("Mod", "python-module", "app")));
+        assertTrue(AdeConfigRuns.debugsHere(config("Js", "node", "index.js")));
+        assertFalse(AdeConfigRuns.debugsHere(config("App", "java", "")), "Java debugs in an IDE window");
+        assertFalse(AdeConfigRuns.debugsHere(config("Npm", "npm", "start")), "an npm script too");
+        for (String type : List.of("python", "node", "java", "npm")) {
+            assertTrue(AdeConfigRuns.debuggable(config("X", type, "x")), type);
+        }
+        assertFalse(AdeConfigRuns.debuggable(config("Serve", "shell", "serve.sh")));
+        assertFalse(AdeConfigRuns.debuggable(config("Build", "make", "all")));
+    }
+
     private static RunConfiguration with(RunConfiguration c, String args, String env, String dir) {
         return new RunConfiguration(
                 c.name(),

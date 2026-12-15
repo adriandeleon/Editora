@@ -177,6 +177,7 @@ public final class DebugModel implements DapManager.Listener {
      * of it (scopes at depth 0).
      */
     public McpBridge.DebugState snapshot(int maxRows) {
+        touch(); // a debug tool read it: someone looks at the stop
         List<McpBridge.Frame> out = new ArrayList<>();
         for (DapModels.StackFrameInfo f : frames) {
             out.add(new McpBridge.Frame( // the model's lines are 0-based, the bridge's 1-based (DAP's columns are)
@@ -198,6 +199,7 @@ public final class DebugModel implements DapManager.Listener {
         if (!suspended()) {
             return false;
         }
+        touch();
         dap.resume();
         return true;
     }
@@ -207,6 +209,7 @@ public final class DebugModel implements DapManager.Listener {
         if (!suspended()) {
             return false;
         }
+        touch();
         dap.stepOver();
         return true;
     }
@@ -216,6 +219,7 @@ public final class DebugModel implements DapManager.Listener {
         if (!suspended()) {
             return false;
         }
+        touch();
         dap.stepInto();
         return true;
     }
@@ -225,6 +229,7 @@ public final class DebugModel implements DapManager.Listener {
         if (!suspended()) {
             return false;
         }
+        touch();
         dap.stepOut();
         return true;
     }
@@ -238,6 +243,7 @@ public final class DebugModel implements DapManager.Listener {
             refused.accept("The program is not paused: evaluate needs a paused frame.");
             return;
         }
+        touch();
         dap.evaluate(expression, selectedFrame, "repl", answer);
     }
 
@@ -518,6 +524,161 @@ public final class DebugModel implements DapManager.Listener {
         }
         clearStop();
         changed.accept(this);
+    }
+
+    // --- who looks at it: the forgotten-session rule (docs/ade-debugger.md, decision 8) -----------------
+
+    /** The time, in nanoseconds, the model reads (tests set their own). */
+    private java.util.function.LongSupplier clock = System::nanoTime;
+
+    /** When someone last acted on the session or read it ({@link #clock}). */
+    private long lastActive = System.nanoTime();
+
+    /** How many panes show the session now. */
+    private int viewers;
+
+    /** Whether it ended because it stayed paused with nobody looking ({@link #forget}). */
+    private boolean forgotten;
+
+    /** Sets the clock (tests). */
+    void useClock(java.util.function.LongSupplier clock) {
+        this.clock = clock;
+        this.lastActive = clock.getAsLong();
+    }
+
+    /** Someone acted on the session or read it now: a step, an evaluation, a debug tool's read. */
+    public void touch() {
+        lastActive = clock.getAsLong();
+    }
+
+    /** How long ago, in nanoseconds, someone last acted on the session or read it. */
+    long idleNanos() {
+        return clock.getAsLong() - lastActive;
+    }
+
+    /** A pane shows the session ({@code on}) or stopped showing it: a session on screen is looked at. FX thread. */
+    public void view(boolean on) {
+        viewers = Math.max(0, viewers + (on ? 1 : -1));
+        touch();
+    }
+
+    /** Whether a pane shows the session now. */
+    public boolean viewed() {
+        return viewers > 0;
+    }
+
+    /** Whether the session ended because it stayed paused with nobody looking. */
+    public boolean forgotten() {
+        return forgotten;
+    }
+
+    /** Ends the session that stayed paused with nobody looking (decision 8): its program and adapter end. FX thread. */
+    void forget(String why) {
+        if (ended) {
+            return;
+        }
+        forgotten = true;
+        line(why);
+        endReason = why;
+        stop();
+    }
+
+    // --- hot code replace of the agent's writes (§2h, decision 10) -----------------------------------
+
+    /** Java files written since the last replace, which the running program does not have yet. */
+    private final java.util.Set<Path> unreplaced = new java.util.LinkedHashSet<>();
+
+    /** A replace is under way. */
+    private boolean replacing;
+
+    /** What the last replace did, in a line, until a debug tool reads it ({@link #takeCodeReplaceNote}). */
+    private @Nullable String codeReplaceNote;
+
+    /**
+     * {@code file} was written through the folder's writer (the agent's edit): a Java session that can take changed
+     * code takes it at once in {@code AUTO}, waits for Apply Code Changes in {@code MANUAL}, and keeps the old code in
+     * {@code OFF}. Any other session, or file, is left as it runs. FX thread.
+     */
+    public void sourceWritten(Path file, DapManager.CodeReplaceMode mode) {
+        if (ended || !file.toString().endsWith(".java") || !dap.canReplaceCode()) {
+            return;
+        }
+        switch (mode) {
+            case OFF -> {
+                // the user keeps the running code as it is
+            }
+            case MANUAL -> {
+                unreplaced.add(file);
+                codeReplaceNote = "Your edit to " + file.getFileName() + " is not in the running program yet: the user"
+                        + " applies code changes by hand (Settings → Debugging → Hot code replace: manual).";
+                changed.accept(this);
+            }
+            case AUTO -> {
+                unreplaced.add(file);
+                applyCodeChanges();
+            }
+        }
+    }
+
+    /** Whether written Java edits wait for Apply Code Changes ({@code MANUAL}). */
+    public boolean codeChangesWaiting() {
+        return !unreplaced.isEmpty() && !replacing && !ended;
+    }
+
+    /**
+     * Apply Code Changes: has the program load the Java files written since the last replace. The outcome is a console
+     * line, and the next debug tool result says it ({@link #takeCodeReplaceNote}). False when there is nothing to
+     * apply. FX thread.
+     */
+    public boolean applyCodeChanges() {
+        if (ended || unreplaced.isEmpty() || replacing || !dap.canReplaceCode()) {
+            return false;
+        }
+        java.util.List<Path> files = java.util.List.copyOf(unreplaced);
+        unreplaced.clear();
+        replacing = true;
+        changed.accept(this);
+        dap.applyCodeChanges(files.get(files.size() - 1), outcome -> {
+            replacing = false;
+            if (ended) {
+                return;
+            }
+            String said = codeReplaceLine(outcome, files);
+            line(said);
+            codeReplaceNote = said;
+            changed.accept(this);
+        });
+        return true;
+    }
+
+    /** What a replace of {@code files} did, in a line for the console and the agent. Pure. */
+    static String codeReplaceLine(DapManager.CodeReplaceOutcome outcome, java.util.List<Path> files) {
+        String names = String.join(
+                ", ", files.stream().map(f -> String.valueOf(f.getFileName())).toList());
+        String more = outcome.message() == null || outcome.message().isBlank() ? "" : " (" + outcome.message() + ")";
+        return switch (outcome.result()) {
+            case APPLIED ->
+                "Hot code replace: the running program now has the edits to " + names + more
+                        + ". Methods already running keep their old code until they are called again.";
+            case NOTHING_CHANGED ->
+                "Hot code replace: nothing the running program runs changed with the edits to " + names + ".";
+            case COMPILE_ERRORS ->
+                "Hot code replace: " + names + " does not compile, so the running program keeps its old code.";
+            case JAVAC_CLASSES ->
+                "Hot code replace: the language server cannot build this folder, so the running"
+                        + " program keeps its old code. Restart the debug session to run the edits.";
+            case NO_SESSION -> "Hot code replace: the session ended before the edits to " + names + " were loaded.";
+            default ->
+                "Hot code replace: the running program could not take the edits to " + names + more
+                        + ". Restart the debug session to run the new code.";
+        };
+    }
+
+    /** What the last replace did, once: the next debug tool result carries it to the agent. Null when nothing new. */
+    public @Nullable String takeCodeReplaceNote() {
+        String note = codeReplaceNote;
+        codeReplaceNote = null;
+        return note;
     }
 
     /** Why the last stop happened ({@code breakpoint}, {@code step}, {@code exception}…); "" while it runs. */

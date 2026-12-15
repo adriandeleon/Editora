@@ -16,8 +16,10 @@ from a stripe of ten pane buttons. All ten work:
   prompt ([ade-history.md](ade-history.md)).
 - **Git**, the read-only state of the shown session's repository (see [Git](#git)).
 - **Debug**, the debug sessions of the folder the shown chat works in, with their stack, variables, console and
-  breakpoints ([ade-debugger.md](ade-debugger.md) §2e). It is the eleventh pane and has no chord: the digits
-  end at Git's `Ctrl+Alt+0`.
+  breakpoints ([ade-debugger.md](ade-debugger.md) §2e); empty, it offers Debug Tests and Debug App, and Apply Code
+  Changes shows while a Java session has edits it did not take (§2h). It is the eleventh pane and has no chord: the
+  digits end at Git's `Ctrl+Alt+0`. The Run pane's failed tests and run configurations have Debug, which shows it
+  (§2f).
 
 The visual design is in [ade-ui-design.md](ade-ui-design.md) (Layout, Keyboard).
 

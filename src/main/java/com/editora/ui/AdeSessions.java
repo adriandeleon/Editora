@@ -443,6 +443,7 @@ final class AdeSessions implements AdeWindow.Content, AdeChatOwner.Events {
             });
         }
         this.idle = new AdeIdleRelease(chats, sides, this::disposed);
+        idle.setDebugging(this::debugsItself); // a chat whose agent's debug session lives is not released
         list.setFooter(planUsage.view());
         this.logs = new AdeChatLogs(logsHost(), shared.getSettings());
         this.attention = new AdeAttention(
@@ -842,7 +843,9 @@ final class AdeSessions implements AdeWindow.Content, AdeChatOwner.Events {
         registry.register(Command.of(NEXT_CHAT, () -> step(1)));
         registry.register(Command.of(STOP, this::stop));
         panes.register(registry);
-        debugStops = new AdeDebugStops(this::debugChats, list::setDebugPaused);
+        AdeDebugStops stops = new AdeDebugStops(this::debugChats, list::setDebugPaused);
+        stops.setOnEnded(idle::changed); // a chat kept for its debug session may be released now
+        debugStops = stops;
         registry.register(Command.of(AdePanes.TERMINAL_OUT, attention::focusChat)); // a terminal pane's way out
         registry.register(Command.of(OPEN_SESSION, () -> onSelected(SessionCatalogActions.OPEN)));
         registry.register(Command.of(RENAME_SESSION, () -> onSelected(SessionCatalogActions.RENAME)));
@@ -4191,6 +4194,19 @@ final class AdeSessions implements AdeWindow.Content, AdeChatOwner.Events {
         }
     }
 
+    /** Whether {@code chat}'s agent has a debug session of its own alive on its folder. Builds nothing. FX thread. */
+    private boolean debugsItself(AdeChat chat) {
+        AdeChatPlace place = chat.place;
+        String starter = place == null ? null : place.debugStarter();
+        Path folder = place == null ? null : place.folder();
+        if (starter == null || folder == null) {
+            return false;
+        }
+        com.editora.project.ProjectServices live = windows.projectServices().live(folder);
+        com.editora.project.FolderDebugger d = live == null ? null : live.debuggerIfBuilt();
+        return d != null && d.startedBy(starter) != null;
+    }
+
     /** The window's live chats with the folder each works in: where a debug stop's Paused card goes. */
     private List<AdeDebugStops.Chat> debugChats() {
         List<AdeDebugStops.Chat> out = new ArrayList<>();
@@ -4202,7 +4218,10 @@ final class AdeSessions implements AdeWindow.Content, AdeChatOwner.Events {
             }
             Path folder = chat.context(r).folder();
             out.add(new AdeDebugStops.Chat(
-                    e.getKey(), folder == null ? null : folder.toAbsolutePath().normalize(), chat.transcript()));
+                    e.getKey(),
+                    folder == null ? null : folder.toAbsolutePath().normalize(),
+                    chat.transcript(),
+                    chat.place == null ? null : chat.place.debugStarter()));
         }
         return out;
     }

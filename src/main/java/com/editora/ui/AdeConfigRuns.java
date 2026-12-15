@@ -85,6 +85,34 @@ final class AdeConfigRuns {
         return null;
     }
 
+    /**
+     * Whether the folder's own debugger launches {@code cfg} with no IDE window (docs/ade-debugger.md §2f, decision
+     * 5): a Python script or module, or a Node.js program, that the ADE also starts. Pure.
+     */
+    static boolean debugsHere(RunConfiguration cfg) {
+        return ideOnly(cfg) == null
+                && (ScriptRunCommand.isPython(cfg.type()) || ScriptRunCommand.NODE.equals(cfg.type()));
+    }
+
+    /**
+     * Whether {@code cfg} has a Debug in the Run pane: the folder's debugger launches it ({@link #debugsHere}), or the
+     * IDE window's Debug does (Java and the JVM languages, npm scripts, the compiled languages). A shell script or a
+     * Make target has none: no debugger runs it. Pure.
+     */
+    static boolean debuggable(RunConfiguration cfg) {
+        if (debugsHere(cfg)) {
+            return true;
+        }
+        String type = cfg.type();
+        return cfg.isJava()
+                || ScriptRunCommand.SPRING_BOOT.equals(type)
+                || ScriptRunCommand.isJvmScript(type)
+                || ScriptRunCommand.NODE.equals(type)
+                || ScriptRunCommand.NPM.equals(type)
+                || ScriptRunCommand.isCompiled(type)
+                || ScriptRunCommand.isPython(type);
+    }
+
     /** Whether the ADE starts configurations of {@code type}. Pure. */
     static boolean startsHere(String type) {
         return ScriptRunCommand.SHELL.equals(type)

@@ -188,6 +188,33 @@ interface AdePaneHost {
         done.accept(com.editora.i18n.Messages.tr("ade.configs.cannotStart"));
     }
 
+    /**
+     * Debugs the test at {@code line} (1-based) of {@code file} in {@code folder} (docs/ade-debugger.md §2f): in the
+     * IDE window that owns the folder's debugging (§2d), else on the folder's own debugger, as the user's session.
+     * {@code done} hears null once it is starting, else why not, on the FX thread. Refuses by default.
+     */
+    default void debugTest(Path folder, Path file, int line, java.util.function.Consumer<@Nullable String> done) {
+        done.accept(com.editora.i18n.Messages.tr("ade.debugStart.cannot"));
+    }
+
+    /** Debug Tests (§2f): every test of {@code folder}, as Run Tests runs them, under the debugger; as {@link #debugTest}. */
+    default void debugTests(Path folder, java.util.function.Consumer<@Nullable String> done) {
+        done.accept(com.editora.i18n.Messages.tr("ade.debugStart.cannot"));
+    }
+
+    /**
+     * Debugs {@code config} of the project at {@code project} in {@code folder} (§2f): a kind the folder's debugger
+     * launches ({@link AdeConfigRuns#debugsHere}) there, the rest in the IDE window on the folder (one opens when none
+     * is), as the window's own Debug does; as {@link #debugTest}.
+     */
+    default void debugConfiguration(
+            com.editora.config.RunConfiguration config,
+            Path project,
+            Path folder,
+            java.util.function.Consumer<@Nullable String> done) {
+        done.accept(com.editora.i18n.Messages.tr("ade.debugStart.cannot"));
+    }
+
     /** Where the Running section scans: never the FX thread in the app. {@link #io} by default. */
     default Executor scans() {
         return io();

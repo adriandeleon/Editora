@@ -516,6 +516,22 @@ public final class WindowlessMcpBridge implements McpBridge {
     }
 
     @Override
+    public @Nullable String takeCodeReplaceNote() {
+        if (debugOwner() != null) {
+            return null; // the window's own replaces are said in its Debug window
+        }
+        return onFx(() -> {
+            DebugModel m = session();
+            return m == null ? null : m.takeCodeReplaceNote();
+        });
+    }
+
+    /** Who this bridge's debug sessions were started by ({@link FolderDebugger#startedBy}): its chat's id there. */
+    public String debugStarter() {
+        return starter;
+    }
+
+    @Override
     public @Nullable String debugControl(String action) {
         McpBridge window = debugOwner();
         if (window != null) {

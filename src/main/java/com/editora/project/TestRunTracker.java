@@ -166,6 +166,16 @@ public final class TestRunTracker implements AutoCloseable {
         return refused != null || run == null ? new DebugRun(null, refused) : new DebugRun(run.tool(), null);
     }
 
+    /**
+     * Runs every test of the folder with the test JVM waiting for a debugger (Debug Tests, docs/ade-debugger.md §2f):
+     * Maven's on {@code mavenPort}, Gradle's on the port its banner names in {@code output}. Maven and Gradle only.
+     */
+    public synchronized DebugRun runDebugSuite(int mavenPort, Consumer<String> output) {
+        String refused = start(null, 0, false, mavenPort, output);
+        TestRun run = last;
+        return refused != null || run == null ? new DebugRun(null, refused) : new DebugRun(run.tool(), null);
+    }
+
     /** What {@link #runDebug} started: the build tool, or why nothing started. */
     public record DebugRun(
             @Nullable BuildTool tool, @Nullable String refusal) {}
@@ -192,7 +202,13 @@ public final class TestRunTracker implements AutoCloseable {
                     + ". Run the project's test command with run_shell.";
         }
         List<String> task;
-        if (file == null) {
+        if (file == null && output != null) {
+            task = TestDebug.debugSuiteArgs(tool, mavenPort); // Debug Tests: the whole suite, suspended
+            if (task.isEmpty()) {
+                return "Only Maven and Gradle tests are debugged here: debug " + tool.displayName()
+                        + " tests in an IDE window.";
+            }
+        } else if (file == null) {
             task = TestRunRecognizer.defaultTestTask(tool);
         } else {
             if (tool != BuildTool.MAVEN && tool != BuildTool.GRADLE) {
@@ -212,9 +228,6 @@ public final class TestRunTracker implements AutoCloseable {
             task = output == null
                     ? TestRunRecognizer.singleTestTask(tool, target.className(), target.methodName())
                     : TestDebug.debugTaskArgs(tool, target.className(), target.methodName(), null, mavenPort);
-        }
-        if (output != null && file == null) {
-            return "Name the test file to debug.";
         }
         List<String> argv = new ArrayList<>(tool.executable(root, root, windows, tool.commandIn(s)));
         argv.addAll(task);

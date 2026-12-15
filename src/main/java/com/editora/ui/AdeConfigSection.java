@@ -42,6 +42,9 @@ final class AdeConfigSection {
     /** The section's commands; titles are {@code command.<id>}. */
     static final String START = "ade.run.startConfig";
 
+    /** Debug on a configuration (docs/ade-debugger.md §2f). */
+    static final String DEBUG = "ade.run.debugConfig";
+
     private final AdePaneHost host;
     final VBox view;
     private final Label heading = new Label();
@@ -81,6 +84,72 @@ final class AdeConfigSection {
         view.getStyleClass().add("ade-configs");
         showNote("");
         AdeFolderPane.shown(view, false);
+    }
+
+    /** What shows the Debug pane once a configuration's debug session is starting. */
+    private Runnable debugging = () -> {};
+
+    /** Sets what shows the Debug pane once a configuration's debug session is starting. */
+    void setOnDebugging(Runnable debugging) {
+        this.debugging = debugging;
+    }
+
+    /**
+     * Debug on {@code config} (§2f): on the folder's own debugger for a kind it launches, else in the IDE window on the
+     * folder ({@link AdePaneHost#debugConfiguration}). False when nothing was asked.
+     */
+    boolean debugConfig(@Nullable RunConfiguration config) {
+        Path p = project;
+        Path f = folder;
+        if (config == null || p == null || f == null || !AdeConfigRuns.debuggable(config)) {
+            return false;
+        }
+        if (!hasStart(config)) {
+            showNote(tr("ade.configs.ideOnly.incomplete"));
+            return false;
+        }
+        long gen = generation;
+        showNote(tr("ade.configs.debugging", config.name()));
+        host.debugConfiguration(config, p, f, failed -> {
+            if (gen != generation) {
+                return;
+            }
+            if (failed != null) {
+                showNote(failed);
+                return;
+            }
+            showNote(tr(
+                    AdeConfigRuns.debugsHere(config) && !ideOpen
+                            ? "ade.configs.debugStarted"
+                            : "ade.configs.debugInIde",
+                    config.name()));
+            debugging.run();
+        });
+        return true;
+    }
+
+    /**
+     * Debug App (§2e): the first configuration the folder's debugger launches, else the first the IDE window on the
+     * folder debugs; null when none can be debugged.
+     */
+    @Nullable
+    RunConfiguration firstDebuggable() {
+        return firstDebuggable(shown.stream().map(r -> r.config).toList());
+    }
+
+    /** The first of {@code configs} the folder's debugger launches, else the first an IDE window debugs. Pure. */
+    static @Nullable RunConfiguration firstDebuggable(List<RunConfiguration> configs) {
+        for (RunConfiguration c : configs) {
+            if (AdeConfigRuns.debugsHere(c) && hasStart(c)) {
+                return c;
+            }
+        }
+        for (RunConfiguration c : configs) {
+            if (AdeConfigRuns.debuggable(c) && hasStart(c)) {
+                return c;
+            }
+        }
+        return null;
     }
 
     /** Sets what runs once a configuration started (the Running section's next scan). */
@@ -263,6 +332,8 @@ final class AdeConfigSection {
         final Label name = new Label();
         final Label detail = new Label();
         final Button action = new Button();
+        /** Debug, for a configuration a debugger runs ({@link AdeConfigRuns#debuggable}). */
+        final Button debug = new Button();
 
         Row(RunConfiguration config) {
             this.config = config;
@@ -309,7 +380,13 @@ final class AdeConfigSection {
                     e.consume();
                 }
             });
-            box = UiZoom.spacing(new HBox(text, action), 6);
+            debug.setText(tr("ade.configs.debug"));
+            debug.getStyleClass().addAll("flat", "small");
+            debug.setMinWidth(Region.USE_PREF_SIZE);
+            CommandTips.name(debug, DEBUG, () -> tr("ade.configs.debugTip", name.getText()));
+            debug.setOnAction(e -> debugConfig(config));
+            AdeFolderPane.shown(debug, start && AdeConfigRuns.debuggable(config));
+            box = UiZoom.spacing(new HBox(text, debug, action), 6);
             box.setAlignment(Pos.CENTER_LEFT);
             box.getStyleClass().add("ade-running-row");
             box.setOnContextMenuRequested(e -> {
@@ -322,6 +399,9 @@ final class AdeConfigSection {
             List<MenuItem> items = new ArrayList<>();
             if (hasStart(config)) {
                 items.add(RowMenus.row(START, Icons.run(), () -> startConfig(config)));
+                if (AdeConfigRuns.debuggable(config)) {
+                    items.add(RowMenus.row(DEBUG, Icons.debug(), () -> debugConfig(config)));
+                }
             }
             if (AdeConfigRuns.ideOnly(config) != null) {
                 items.add(RowMenus.row(AdePanes.OPEN_IN_IDE, Icons.open(), AdeConfigSection.this::openInIde));
@@ -339,6 +419,17 @@ final class AdeConfigSection {
             out.add(row.name.getText() + " | " + row.detail.getText() + " | " + row.action.getText());
         }
         return out;
+    }
+
+    /** The Debug button of configuration {@code name}, null when it has no row. */
+    @Nullable
+    Button debugButton(String name) {
+        for (Row row : shown) {
+            if (row.config.name().equals(name)) {
+                return row.debug;
+            }
+        }
+        return null;
     }
 
     /** The row button of configuration {@code name}, null when it has no row. */

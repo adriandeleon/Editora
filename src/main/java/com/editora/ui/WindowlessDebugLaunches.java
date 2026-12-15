@@ -16,6 +16,7 @@ import java.util.function.Consumer;
 import javafx.application.Platform;
 
 import com.editora.build.BuildTool;
+import com.editora.config.RunConfiguration;
 import com.editora.config.Settings;
 import com.editora.dap.DapManager;
 import com.editora.dap.JsLaunch;
@@ -23,10 +24,13 @@ import com.editora.editops.LineEndings;
 import com.editora.lsp.LspManager;
 import com.editora.lsp.LspServerRegistry;
 import com.editora.process.ExecTargets;
+import com.editora.process.ProgramArgs;
 import com.editora.project.DebugLaunch;
 import com.editora.project.ProjectServices;
 import com.editora.project.TestRunTracker;
 import com.editora.run.PythonRunPlan;
+import com.editora.run.RunConfigWorkingDirectory;
+import com.editora.run.ScriptRunCommand;
 import com.editora.test.JdwpAttachRetry;
 import com.editora.test.PytestScanner;
 import com.editora.test.TestDebug;
@@ -114,7 +118,14 @@ final class WindowlessDebugLaunches {
                 }
                 Thread.ofVirtual()
                         .name("debug-test-attach")
-                        .start(() -> attachJava(tests, lsp, dap, file, line, wholeClass, stopped, failed));
+                        .start(() -> attachJava(
+                                tests,
+                                lsp,
+                                dap,
+                                file,
+                                (port, out) -> tests.runDebug(file, line, wholeClass, port, out),
+                                stopped,
+                                failed));
                 return () -> {
                     stopped.set(true);
                     TestRun run = tests.last();
@@ -138,8 +149,7 @@ final class WindowlessDebugLaunches {
             LspManager lsp,
             DapManager dap,
             Path file,
-            int line,
-            boolean wholeClass,
+            java.util.function.BiFunction<Integer, Consumer<String>, TestRunTracker.DebugRun> startRun,
             AtomicBoolean stopped,
             Consumer<String> failed) {
         int mavenPort;
@@ -151,7 +161,7 @@ final class WindowlessDebugLaunches {
         }
         AtomicLong deadline = new AtomicLong(System.currentTimeMillis() + JdwpAttachRetry.DEADLINE_MS);
         AtomicInteger bannerPort = new AtomicInteger(-1);
-        TestRunTracker.DebugRun run = tests.runDebug(file, line, wholeClass, mavenPort, out -> {
+        TestRunTracker.DebugRun run = startRun.apply(mavenPort, out -> {
             if (TestDebug.isSurefireTestsBanner(out)) {
                 deadline.set(System.currentTimeMillis() + JdwpAttachRetry.DEADLINE_MS); // the wait starts again here
             }
@@ -202,6 +212,259 @@ final class WindowlessDebugLaunches {
         } catch (RuntimeException e) {
             return false;
         }
+    }
+
+    /**
+     * Debug Tests (§2f): every test of the folder, as Run Tests runs them, with the test JVM waiting for the debugger.
+     * Maven and Gradle; the attach goes through the folder's jdtls, opened on one of the build's Java test files. Reads
+     * the disk: off the FX thread.
+     *
+     * @throws IllegalStateException with why, when the folder has no such build or no Java test file
+     */
+    static DebugLaunch suite(ProjectServices services, Settings s) {
+        if (!s.isDebugSupport()) {
+            throw new IllegalStateException(tr("ade.debugStart.off"));
+        }
+        Path root = services.root();
+        if (!ExecTargets.runsHere(root)) {
+            throw new IllegalStateException(tr("ade.debugStart.remote"));
+        }
+        Path file = firstJavaTest(root);
+        if (file == null) {
+            throw new IllegalStateException(tr("ade.debugStart.noJavaTests"));
+        }
+        TestRunTracker tests = services.tests();
+        LspManager lsp = services.lsp();
+        String text = readLf(file);
+        Path serverRoot = Objects.requireNonNullElse(
+                LspCoordinator.diskRoot(
+                        new LspRootMemo.Key(root, file, LspServerRegistry.JAVA_SERVER_ID, lsp.looseRoot()), text),
+                root);
+        String label = tr("ade.debugStart.suiteLabel", String.valueOf(root.getFileName()));
+        return new DebugLaunch() {
+            @Override
+            public String label() {
+                return label;
+            }
+
+            @Override
+            public @Nullable Runnable start(DapManager dap, Consumer<String> failed) {
+                AtomicBoolean stopped = new AtomicBoolean();
+                AtomicBoolean opened = new AtomicBoolean();
+                if (!lsp.isManaged(file)) {
+                    lsp.openDocument(file, serverRoot, "java", text);
+                    opened.set(true);
+                }
+                Thread.ofVirtual()
+                        .name("debug-suite-attach")
+                        .start(() -> attachJava(tests, lsp, dap, file, tests::runDebugSuite, stopped, failed));
+                return () -> {
+                    stopped.set(true);
+                    TestRun run = tests.last();
+                    if (run != null && run.isRunning()) {
+                        tests.stop();
+                    }
+                    if (opened.get()) {
+                        Platform.runLater(() -> lsp.closeDocument(file));
+                    }
+                };
+            }
+        };
+    }
+
+    /** How deep {@link #firstJavaTest} looks under a test source folder. */
+    private static final int TEST_DEPTH = 12;
+
+    /**
+     * The first Java test file of the build under {@code root} (Maven's and Gradle's {@code src/test/java}, then any
+     * {@code src/test}), sorted by path so the same file routes every time; null when there is none.
+     */
+    static @Nullable Path firstJavaTest(Path root) {
+        for (Path dir : List.of(root.resolve("src/test/java"), root.resolve("src/test"))) {
+            if (!Files.isDirectory(dir)) {
+                continue;
+            }
+            try (java.util.stream.Stream<Path> walk = Files.walk(dir, TEST_DEPTH)) {
+                Path found = walk.filter(p -> p.toString().endsWith(".java") && Files.isRegularFile(p))
+                        .sorted()
+                        .findFirst()
+                        .orElse(null);
+                if (found != null) {
+                    return found;
+                }
+            } catch (IOException | UncheckedIOException e) {
+                // unreadable: look in the next folder
+            }
+        }
+        return null;
+    }
+
+    // --- run configurations ---------------------------------------------------------------------------
+
+    /**
+     * The launch that debugs {@code cfg} (already rebased onto the folder, {@link AdeConfigRuns#rebased}) with no
+     * window (§2f, decision 5): a Python script or module under debugpy, or a Node.js program under js-debug, planned
+     * as Run plans it, with the configuration's arguments, environment and working folder. Reads the disk: off the FX
+     * thread.
+     *
+     * @throws IllegalStateException with why, when the configuration cannot be debugged here as it is
+     */
+    static DebugLaunch configuration(ProjectServices services, Settings s, RunConfiguration cfg) {
+        if (!s.isDebugSupport()) {
+            throw new IllegalStateException(tr("ade.debugStart.off"));
+        }
+        Path root = services.root();
+        List<String> args;
+        List<String> options;
+        try {
+            args = ProgramArgs.parse(cfg.args());
+        } catch (ProgramArgs.UnclosedQuoteException e) {
+            throw new IllegalStateException(tr("status.run.argsUnclosedQuote", String.valueOf(e.quote())));
+        }
+        try {
+            options = ProgramArgs.parse(cfg.interpreterOptions());
+        } catch (ProgramArgs.UnclosedQuoteException e) {
+            throw new IllegalStateException(
+                    tr("status.run.optionsUnclosedQuote", cfg.name(), String.valueOf(e.quote())));
+        }
+        if (ScriptRunCommand.isPython(cfg.type())) {
+            return pythonConfig(root, s, cfg, args, options);
+        }
+        if (ScriptRunCommand.NODE.equals(cfg.type())) {
+            return nodeConfig(root, s, cfg, args, options);
+        }
+        throw new IllegalStateException(tr("ade.debugStart.configInIde", AdeConfigRuns.kindName(cfg.type())));
+    }
+
+    private static DebugLaunch pythonConfig(
+            Path root, Settings s, RunConfiguration cfg, List<String> args, List<String> options) {
+        boolean module = ScriptRunCommand.PYTHON_MODULE.equals(cfg.type());
+        if (cfg.target().isBlank()) {
+            throw new IllegalStateException(tr("status.run.configNeedsTarget", cfg.name()));
+        }
+        Path cwd = RunConfigWorkingDirectory.resolve(cfg, root);
+        if (cwd == null) {
+            throw new IllegalStateException(tr("status.run.configNeedsWorkingDir", cfg.name()));
+        }
+        ScriptConfigPlan plan = ScriptConfigPlan.of(cfg, root, root, cwd, false, false);
+        if (plan.dirMissing()) {
+            throw new IllegalStateException(tr("status.run.workingDirMissing", cfg.name(), cwd.toString()));
+        }
+        Path script = plan.script();
+        if (!module && (script == null || plan.scriptMissing())) {
+            throw new IllegalStateException(
+                    script == null
+                            ? tr("status.run.configNeedsTarget", cfg.name())
+                            : tr("status.run.scriptMissing", cfg.name(), script.toString()));
+        }
+        RuntimeException envError = plan.envError();
+        if (envError != null) {
+            throw new IllegalStateException(String.valueOf(envError.getMessage()));
+        }
+        Path anchor = module || script == null ? cwd.resolve("__main__.py") : script;
+        String target =
+                module ? cfg.target().strip() : ExecTargets.forPath(anchor).toTargetPath(anchor);
+        PythonRunPlan.Request request = new PythonRunPlan.Request(
+                anchor,
+                root,
+                target,
+                false,
+                List.of(),
+                module ? null : plan.firstLine(),
+                cfg.interpreter(),
+                options,
+                "",
+                PythonRunLauncher.setting(cwd, s),
+                plan.env());
+        PythonRunPlan.Host host = PythonRunLauncher.hostFor(cwd);
+        String label = cfg.name().isBlank() ? String.valueOf(anchor.getFileName()) : cfg.name();
+        return new DebugLaunch() {
+            @Override
+            public String label() {
+                return label;
+            }
+
+            @Override
+            public @Nullable Runnable start(DapManager dap, Consumer<String> failed) {
+                dap.detectPython(found -> {
+                    if (!found) {
+                        failed.accept(tr("ade.debugStart.noDebugpy"));
+                        return;
+                    }
+                    dap.setProgramArgs(List.of());
+                    dap.setPythonPlan(request, host);
+                    if (module) {
+                        dap.startPythonModule(anchor, target, args, cwd);
+                    } else {
+                        dap.startPythonScript(anchor, args, cwd);
+                    }
+                });
+                return null;
+            }
+        };
+    }
+
+    private static DebugLaunch nodeConfig(
+            Path root, Settings s, RunConfiguration cfg, List<String> args, List<String> options) {
+        DebugPlanning.NodeRead read = DebugPlanning.readNode(cfg, root);
+        Path cwd = read.cwd();
+        if (cwd == null) {
+            throw new IllegalStateException(tr("status.run.configNeedsWorkingDir", cfg.name()));
+        }
+        if (!Files.isDirectory(cwd)) { // said now, as Python's plan says it, not by the adapter once it starts
+            throw new IllegalStateException(tr("status.run.workingDirMissing", cfg.name(), cwd.toString()));
+        }
+        RuntimeException envError = read.envError();
+        if (envError != null) {
+            throw new IllegalStateException(String.valueOf(envError.getMessage()));
+        }
+        Path script = read.script();
+        if (script == null || read.scriptMissing()) {
+            throw new IllegalStateException(tr("status.run.scriptMissing", cfg.name(), String.valueOf(script)));
+        }
+        NodeRunLauncher.Ready ready = NodeRunLauncher.planNow(new NodeRunLauncher.Spec(
+                script,
+                root,
+                cfg.interpreter(),
+                s.getNodePath(),
+                args,
+                options,
+                false,
+                read.env(),
+                cfg.workingDir().isBlank() ? null : cwd));
+        String error = ready.plan().error();
+        if (error != null) {
+            throw new IllegalStateException(tr(error));
+        }
+        DapManager.JsProgram program = NodeDebugConfigs.fromRunPlan(
+                ready.plan().argv(), ready.target(), ready.plan().env(), ready.dir());
+        if (program == null || !NodeDebugConfigs.debuggableRuntime(program.runtime())) {
+            throw new IllegalStateException(
+                    tr("status.debug.configTypeUnsupported", tr("settings.runConfig.type." + cfg.type())));
+        }
+        String label = cfg.name().isBlank() ? String.valueOf(script.getFileName()) : cfg.name();
+        return new DebugLaunch() {
+            @Override
+            public String label() {
+                return label;
+            }
+
+            @Override
+            public @Nullable Runnable start(DapManager dap, Consumer<String> failed) {
+                dap.detectJs(found -> {
+                    if (!found) {
+                        failed.accept(tr("ade.debugStart.noJsDebug"));
+                        return;
+                    }
+                    dap.setProgramArgs(List.of());
+                    dap.setJsProjectRoot(root);
+                    dap.setJsNodeArgs(List.of());
+                    dap.setJsProgram(program);
+                    dap.startLaunch(script, "javascript", (choices, chosen) -> chosen.accept(null), "", null);
+                });
+                return null;
+            }
+        };
     }
 
     // --- Python -------------------------------------------------------------------------------------
