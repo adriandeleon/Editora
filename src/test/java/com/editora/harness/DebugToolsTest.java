@@ -185,6 +185,75 @@ class DebugToolsTest {
         assertEquals("No debug session is running.", call("debug_stop", "{}").text());
     }
 
+    // --- with no window: the folder's own debugger (docs/ade-debugger.md §2g) ------------------------------
+
+    @Test
+    void withNoWindowTheFoldersDebuggerRunsTheTestAndStepsWithNoCommand() {
+        bridge.windowless = true;
+        ToolRegistry.Outcome out =
+                call("debug_test", "{\"path\":\"FooTest.java\",\"line\":5,\"breakpoints\":\"Foo.java:12\"}");
+        assertTrue(out.ok(), out.text());
+        assertTrue(out.text().contains("Paused in addsUp at Foo.java:12"), out.text());
+        assertTrue(asked.get(0).startsWith("debug | Debug the test at FooTest.java:5"), "still asked first");
+        String over = call("debug_step", "{\"action\":\"over\"}").text();
+        assertTrue(over.contains("at Foo.java:13"), over);
+        assertEquals("Stopped the debug session.", call("debug_stop", "{}").text());
+        assertEquals(
+                List.of("start " + root.resolve("FooTest.java") + ":5", "over", "stop"),
+                bridge.folderDebugger,
+                "through the folder's debugger");
+        assertTrue(bridge.ran.isEmpty(), "no window command ran");
+        assertTrue(bridge.shown.isEmpty(), "no file was shown");
+    }
+
+    @Test
+    void withNoWindowASessionOfThisChatIsRefusedByTheFoldersDebuggerAndStopEndsIt() {
+        bridge.windowless = true;
+        call("debug_test", "{\"path\":\"FooTest.java\",\"line\":5,\"breakpoints\":\"Foo.java:12\"}");
+        ToolRegistry.Outcome again = call("debug_test", "{\"path\":\"FooTest.java\",\"line\":5}");
+        assertFalse(again.ok());
+        assertTrue(again.text().contains("still running"), again.text());
+
+        bridge.debug = new McpBridge.DebugState("INACTIVE", List.of(), -1, List.of());
+        bridge.debugStarts = false;
+        stop.set(true);
+        ToolRegistry.Outcome stopped = call("debug_test", "{\"path\":\"FooTest.java\",\"line\":5}");
+        assertTrue(stopped.text().contains("Stopped by the user"), stopped.text());
+        assertEquals("stop", bridge.folderDebugger.get(bridge.folderDebugger.size() - 1), "ended with no command");
+    }
+
+    @Test
+    void theBreakpointsToolListsSetsAndRemovesWithNoQuestion() {
+        assertEquals(
+                "No breakpoints.", call("breakpoints", "{\"action\":\"list\"}").text());
+        assertEquals(
+                "Breakpoint set at Foo.java:12.",
+                call("breakpoints", "{\"action\":\"set\",\"at\":\"Foo.java:12\"}")
+                        .text());
+        call("breakpoints", "{\"action\":\"set\",\"at\":\"FooTest.java:3\"}");
+        assertEquals(
+                "Foo.java:12\nFooTest.java:3",
+                call("breakpoints", "{\"action\":\"list\"}").text());
+        assertEquals(
+                "Foo.java:12",
+                call("breakpoints", "{\"action\":\"list\",\"at\":\"Foo.java\"}").text());
+        assertEquals(
+                "Breakpoint removed at Foo.java:12.",
+                call("breakpoints", "{\"action\":\"remove\",\"at\":\"Foo.java:12\"}")
+                        .text());
+        assertEquals(
+                "No breakpoint at Foo.java:12.",
+                call("breakpoints", "{\"action\":\"remove\",\"at\":\"Foo.java:12\"}")
+                        .text());
+        ToolRegistry.Outcome bad = call("breakpoints", "{\"action\":\"set\",\"at\":\"notes.txt:1\"}");
+        assertFalse(bad.ok());
+        assertTrue(bad.text().contains("cannot be set"), bad.text());
+        assertFalse(
+                call("breakpoints", "{\"action\":\"set\",\"at\":\"Foo.java\"}").ok(), "no line");
+        assertFalse(call("breakpoints", "{\"action\":\"toggle\"}").ok());
+        assertTrue(asked.isEmpty(), "breakpoints asks nothing: it only marks lines");
+    }
+
     @Test
     void theStateListsTheStackWithTheCurrentFrameMarked() {
         McpBridge.DebugState s = new McpBridge.DebugState(

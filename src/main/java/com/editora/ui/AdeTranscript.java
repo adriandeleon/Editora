@@ -426,6 +426,19 @@ public final class AdeTranscript extends VBox implements TranscriptView {
         setAlignment(Pos.TOP_CENTER); // the ticker in the column, under the entries
     }
 
+    /** What a Paused card's click does: the Debug pane on the stop (§2e); nothing in a transcript with no window. */
+    private Runnable openDebug = () -> {};
+
+    /** Gives the Paused cards their click (docs/ade-debugger.md §2e); before they are built. */
+    void setOnOpenDebug(Runnable open) {
+        this.openDebug = open;
+    }
+
+    /** Shows the Debug pane on the stop a Paused card tells of. */
+    void openDebug() {
+        openDebug.run();
+    }
+
     /** What a side session's note card's buttons do (null: no buttons, as in a transcript with no window). */
     private AdeSideNoteCard.@Nullable Actions sideNotes;
 
@@ -847,6 +860,10 @@ public final class AdeTranscript extends VBox implements TranscriptView {
             case TranscriptEvent.AutofixResult r -> {
                 closeOpen();
                 add(new AdeTranscriptEntry.AutofixResult(r.text(), r.stopped()));
+            }
+            case TranscriptEvent.Paused p -> {
+                closeOpen();
+                add(new AdeTranscriptEntry.Paused(p));
             }
             case TranscriptEvent.SideNote n -> {
                 closeOpen();

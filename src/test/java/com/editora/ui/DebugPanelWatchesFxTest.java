@@ -1003,6 +1003,26 @@ class DebugPanelWatchesFxTest {
         });
     }
 
+    /**
+     * ADE debugger phase 3: while an ADE session debugs the folder, the window's empty call stack says so in place of
+     * how to start (the window starts none there), and says how to start again once it ends.
+     */
+    @Test
+    void theEmptyStackSaysWhileTheAdeDebugsTheFolder() throws Exception {
+        java.util.concurrent.atomic.AtomicReference<@org.jspecify.annotations.Nullable String> ade =
+                new java.util.concurrent.atomic.AtomicReference<>("test_shelf.py:2");
+        FxTestSupport.runOnFx(() -> {
+            panel.setChordLookup(id -> "debug.start".equals(id) ? "F5" : null);
+            panel.setState(DapManager.State.INACTIVE);
+            panel.setAdeSession(ade::get);
+            ListView<?> stack = FxTestSupport.field(panel, "stack");
+            assertEquals(tr("debugpanel.adeHint", "test_shelf.py:2"), ((Label) stack.getPlaceholder()).getText());
+            ade.set(null);
+            panel.refreshEmptyHint();
+            assertEquals(tr("debugpanel.emptyHintChord", "F5"), ((Label) stack.getPlaceholder()).getText());
+        });
+    }
+
     /** Review C18 / C22: tooltips name the keymap chord; the empty stack says how to start. */
     @Test
     void tooltipsNameTheChordAndTheEmptyStackSaysHowToStart() throws Exception {

@@ -270,6 +270,19 @@ public sealed interface TranscriptEvent {
     }
 
     /**
+     * A debug session in the chat's folder paused (docs/ade-debugger.md §2e, "The Paused card"): why ({@code reason}:
+     * breakpoint, step, exception…), where ({@code where}, "src/Shelf.java:42") and in which method. The card opens the
+     * Debug pane on the stop; the transcript log keeps {@code logLine} alone ("Paused at Shelf.java:42", decision 12),
+     * as the card's action means nothing after a restart.
+     */
+    record Paused(String reason, String where, String method, String logLine) implements TranscriptEvent {
+        @Override
+        public int chars() {
+            return logLine.length();
+        }
+    }
+
+    /**
      * A side session's turn ended, or it waits on you (docs/ade-side-sessions.md, "The note back to the parent"): one
      * note card in its parent's transcript, made once per child turn. {@code childId} is the side session's catalog id
      * and {@code title} its title then; {@code status} its status then, as {@link SessionRecord.Status} names it;

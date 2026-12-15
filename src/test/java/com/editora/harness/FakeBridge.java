@@ -199,6 +199,72 @@ public class FakeBridge implements McpBridge {
         return debug;
     }
 
+    /** A bridge with no window (an ADE chat's folder): debugs through startDebugTest and debugControl. */
+    public volatile boolean windowless;
+
+    /** What the next debug tool result says of a hot code replace, once (null: nothing). */
+    public volatile @org.jspecify.annotations.Nullable String codeReplaceNote;
+
+    @Override
+    public @org.jspecify.annotations.Nullable String takeCodeReplaceNote() {
+        String note = codeReplaceNote;
+        codeReplaceNote = null;
+        return note;
+    }
+
+    /** The calls the folder's own debugger got: "start path:line", then each action. */
+    public final List<String> folderDebugger = new CopyOnWriteArrayList<>();
+
+    @Override
+    public boolean hasWindow() {
+        return !windowless;
+    }
+
+    @Override
+    public String startDebugTest(java.nio.file.Path file, int line, boolean wholeClass) {
+        if (!windowless) {
+            return "This editor debugs tests through its Debug window.";
+        }
+        if (LIVE.contains(debug.state())) {
+            return "A debug session this chat started is still running.";
+        }
+        folderDebugger.add("start " + file + ":" + line + (wholeClass ? " class" : ""));
+        debugCommand("test.debugAtCaret");
+        return null;
+    }
+
+    @Override
+    public String debugControl(String action) {
+        if (!windowless) {
+            return "This editor steps through its Debug window's commands.";
+        }
+        folderDebugger.add(action);
+        switch (action) {
+            case "continue" -> debugCommand("debug.continue");
+            case "over" -> debugCommand("debug.stepOver");
+            case "stop" -> debugCommand("debug.stop");
+            default -> {
+                return "not here: " + action;
+            }
+        }
+        return null;
+    }
+
+    @Override
+    public List<BreakpointInfo> breakpoints(java.nio.file.Path file) {
+        List<BreakpointInfo> out = new ArrayList<>();
+        for (String bp : breakpoints.stream().sorted().toList()) {
+            int colon = bp.lastIndexOf(':');
+            String path = bp.substring(0, colon);
+            if (file == null || file.toString().equals(path)) {
+                out.add(new BreakpointInfo(path, Integer.parseInt(bp.substring(colon + 1)), true, ""));
+            }
+        }
+        return out;
+    }
+
+    private static final java.util.Set<String> LIVE = java.util.Set.of("STARTING", "RUNNING", "SUSPENDED");
+
     @Override
     public long debugStops() {
         return stops;

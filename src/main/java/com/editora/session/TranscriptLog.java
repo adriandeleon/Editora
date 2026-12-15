@@ -116,6 +116,8 @@ public final class TranscriptLog {
             case TranscriptEvent.ToolCall c -> writeCall(n.put("type", "tool"), c.call(), redact);
             case TranscriptEvent.ToolLine l -> n.put("type", "toolLine").put("text", redact.apply(l.command()));
             case TranscriptEvent.Line l -> n.put("type", "line").put("text", redact.apply(l.text()));
+            case TranscriptEvent.Paused p -> // the card's action means nothing after a restart: a plain line
+                n.put("type", "line").put("text", redact.apply(p.logLine()));
             case TranscriptEvent.AutofixResult r -> // an older build drops it
                 n.put("type", "autofixResult")
                         .put("text", redact.apply(r.text()))
@@ -242,6 +244,7 @@ public final class TranscriptLog {
                     TranscriptEvent.ToolCall _,
                     TranscriptEvent.ToolLine _,
                     TranscriptEvent.Line _,
+                    TranscriptEvent.Paused _,
                     TranscriptEvent.Failure _,
                     TranscriptEvent.Permission _,
                     TranscriptEvent.PlanWait _,

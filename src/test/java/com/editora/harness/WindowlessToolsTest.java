@@ -31,6 +31,12 @@ class WindowlessToolsTest {
             assertFalse(windowless.contains(hidden), hidden);
         }
         for (String kept : List.of(
+                "debug_test",
+                "debug_state",
+                "evaluate",
+                "debug_step",
+                "debug_stop",
+                "breakpoints",
                 "read_file",
                 "edit_file",
                 "write_file",
@@ -60,6 +66,9 @@ class WindowlessToolsTest {
         assertFalse(windowless.contains("<editor_state>"), "no editor, no editor state");
         assertTrue(windowless.contains("written to disk at once"));
         assertTrue(windowless.contains("open_project"));
+        for (String named : List.of("debug_test", "evaluate", "debug_step", "debug_stop", "breakpoints")) {
+            assertTrue(windowless.contains(named), "the folder's own debugger: " + named);
+        }
 
         String window = SystemPrompt.build(dir, "Linux", true);
         assertEquals(SystemPrompt.build(dir, "Linux"), window, "a window's prompt is as it was");
