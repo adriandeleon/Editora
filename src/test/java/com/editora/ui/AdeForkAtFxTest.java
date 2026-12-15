@@ -7,6 +7,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
 import java.util.concurrent.Callable;
+import java.util.concurrent.TimeUnit;
 
 import com.editora.ade.AdeController;
 import com.editora.agent.AcpAgentRegistry;
@@ -130,6 +131,15 @@ class AdeForkAtFxTest {
         Await.until(() -> holds(file, "written by the agent\n"), "turn 1 wrote the file");
         String id = FxTestSupport.callOnFx(sessions::shownId);
         awaitDone(sessions, id, 1);
+        // The turn's end checkpoint is a git snapshot on the chat's own thread, queued as the turn ends: written only
+        // now, a file edited "after the turn" was in it on a slow runner (CI, shard 3, three runs out of three), and
+        // the fork restored the edit instead of what the turn wrote.
+        AdeTurnCheckpoints checkpoints = FxTestSupport.callOnFx(() -> {
+            AdeChat chat = sessions.chat(id);
+            return chat == null || chat.place == null ? null : chat.place.turnCheckpoints();
+        });
+        assertNotNull(checkpoints, "the chat keeps turn checkpoints");
+        checkpoints.settled().get(30, TimeUnit.SECONDS);
         return id;
     }
 
