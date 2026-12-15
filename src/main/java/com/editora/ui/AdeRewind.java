@@ -156,6 +156,9 @@ final class AdeRewind {
         /** Tells the user (the echo area). */
         void say(String text);
 
+        /** Every file of the rewind went back, and its turns are marked rewound: the Attention counts hear it (H12). */
+        default void applied() {}
+
         /**
          * The rewind was done: {@code prompt} goes back to the composer (null when the transcript no longer holds
          * it), and {@code agentNote} goes with the chat's next prompt (null: none, the agent was rewound too).
@@ -473,6 +476,7 @@ final class AdeRewind {
             return;
         }
         AgentRewindBook.markRewound(marks);
+        host.applied();
         String line = plan.fromTurn() == plan.toTurn()
                 ? tr("ade.rewind.line.one", plan.fromTurn(), put.size())
                 : tr("ade.rewind.line.many", plan.fromTurn(), plan.toTurn(), put.size());

@@ -44,6 +44,25 @@ problem: a UI thread delay of 100 ms (red at half a second) in the last 10
 seconds, a heap 85 % full (red at 95 %), or a second of garbage collection in
 the last minute (red at five).
 
+## Your attention this week
+
+Once you have used the ADE, a row of cards under the figures counts how much
+of your attention its sessions took this week, with last week's number under
+each:
+
+- **Asked you** — how many times a session stopped to ask you something: a
+  permission, a question or a plan to approve.
+- **Waited on you** — how long sessions waited for those answers, added up.
+- **Turns stopped** and **Rewinds** — the turns you stopped while they ran,
+  and the times you rewound a session to an earlier prompt.
+- **Not verified** — turns that changed code and ran no check after it.
+- **Looked stuck** — turns that went round in circles.
+
+Fewer is better: the same work asking less of you. The counts are kept on this
+computer only, one small file a week in the `attention` folder of Editora's
+settings folder, and nothing is sent anywhere. Files older than 26 weeks are
+removed.
+
 ## The list
 
 **Programs Editora started** lists Editora itself and each program it runs: language
