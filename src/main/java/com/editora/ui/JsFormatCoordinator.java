@@ -18,7 +18,7 @@ import com.editora.jstools.JsToolRun;
 import com.editora.jstools.JsTools;
 import com.editora.lsp.LspManager;
 import com.editora.process.BlockingTasks;
-import com.editora.run.NodeRuntimes;
+import com.editora.toolchain.NodeRuntimes;
 import org.jspecify.annotations.Nullable;
 
 import static com.editora.i18n.Messages.tr;

@@ -11,7 +11,7 @@ import java.util.function.Predicate;
 
 import com.editora.command.CommandRegistry;
 import com.editora.io.PathKeys;
-import com.editora.run.PythonInterpreters;
+import com.editora.process.ProcessRunner;
 import com.editora.text.LspDiagnostic;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
@@ -71,7 +71,7 @@ class EslintPrettierFxTest {
             """;
 
     private static boolean nodeOnPath() {
-        return PythonInterpreters.onAugmentedPath("node").isPresent();
+        return ProcessRunner.onAugmentedPath("node").isPresent();
     }
 
     private static Path project(Path root) throws Exception {

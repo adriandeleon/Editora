@@ -29,6 +29,7 @@ import com.editora.editor.UiZoom;
 import com.editora.install.InstallCatalog;
 import com.editora.install.MavenServerInstall;
 import com.editora.install.PinnedVersions;
+import com.editora.install.ServerDefaults;
 import com.editora.install.XmlServerInstall;
 import com.editora.lsp.BashIdeConfig;
 import com.editora.lsp.CustomServers;
@@ -512,7 +513,7 @@ final class SettingsLspPage {
         return List.of(
                 new LspServerUi(
                         "java",
-                        LspServerRegistry.DEFAULT_JAVA_COMMAND,
+                        ServerDefaults.DEFAULT_JAVA_COMMAND,
                         "settings.lsp.enableJava",
                         "settings.lsp.javaCommand",
                         "lsp java jdtls language server found installed not found command path executable",
@@ -522,7 +523,7 @@ final class SettingsLspPage {
                         () -> config.getSettings().getJavaLspCommand()),
                 new LspServerUi(
                         "typescript",
-                        LspServerRegistry.DEFAULT_TYPESCRIPT_COMMAND,
+                        ServerDefaults.DEFAULT_TYPESCRIPT_COMMAND,
                         "settings.lsp.enableTypescript",
                         "settings.lsp.typescriptCommand",
                         "lsp typescript javascript language server found installed not found command path",
@@ -532,7 +533,7 @@ final class SettingsLspPage {
                         () -> config.getSettings().getTypescriptLspCommand()),
                 new LspServerUi(
                         "python",
-                        LspServerRegistry.DEFAULT_PYTHON_COMMAND,
+                        ServerDefaults.DEFAULT_PYTHON_COMMAND,
                         "settings.lsp.enablePython",
                         "settings.lsp.pythonCommand",
                         "lsp python pyright language server found installed not found command path executable",
@@ -542,7 +543,7 @@ final class SettingsLspPage {
                         () -> config.getSettings().getPythonLspCommand()),
                 new LspServerUi(
                         "xml",
-                        LspServerRegistry.DEFAULT_XML_COMMAND,
+                        ServerDefaults.DEFAULT_XML_COMMAND,
                         "settings.lsp.enableXml",
                         "settings.lsp.xmlCommand",
                         "lsp xml lemminx language server found installed not found command path executable",
@@ -553,7 +554,7 @@ final class SettingsLspPage {
                 // Right after XML: the pom.xml server replaces it for poms.
                 new LspServerUi(
                         LspServerRegistry.MAVEN_POM_SERVER_ID,
-                        LspServerRegistry.DEFAULT_MAVEN_POM_COMMAND,
+                        ServerDefaults.DEFAULT_MAVEN_POM_COMMAND,
                         "settings.lsp.enableMavenPom",
                         "settings.lsp.mavenPomCommand",
                         "lsp maven pom.xml lemminx dependency completion language server found command path",
@@ -563,7 +564,7 @@ final class SettingsLspPage {
                         () -> config.getSettings().getMavenPomLspCommand()),
                 new LspServerUi(
                         "json",
-                        LspServerRegistry.DEFAULT_JSON_COMMAND,
+                        ServerDefaults.DEFAULT_JSON_COMMAND,
                         "settings.lsp.enableJson",
                         "settings.lsp.jsonCommand",
                         "lsp json language server found installed not found command path executable",
@@ -573,7 +574,7 @@ final class SettingsLspPage {
                         () -> config.getSettings().getJsonLspCommand()),
                 new LspServerUi(
                         "bash",
-                        LspServerRegistry.DEFAULT_BASH_COMMAND,
+                        ServerDefaults.DEFAULT_BASH_COMMAND,
                         "settings.lsp.enableBash",
                         "settings.lsp.bashCommand",
                         "lsp bash shell shellcheck language server found installed not found command path",
@@ -583,7 +584,7 @@ final class SettingsLspPage {
                         () -> config.getSettings().getBashLspCommand()),
                 new LspServerUi(
                         "yaml",
-                        LspServerRegistry.DEFAULT_YAML_COMMAND,
+                        ServerDefaults.DEFAULT_YAML_COMMAND,
                         "settings.lsp.enableYaml",
                         "settings.lsp.yamlCommand",
                         "lsp yaml yml language server found installed not found command path executable",
@@ -593,7 +594,7 @@ final class SettingsLspPage {
                         () -> config.getSettings().getYamlLspCommand()),
                 new LspServerUi(
                         "go",
-                        LspServerRegistry.DEFAULT_GO_COMMAND,
+                        ServerDefaults.DEFAULT_GO_COMMAND,
                         "settings.lsp.enableGo",
                         "settings.lsp.goCommand",
                         "lsp go golang gopls language server found installed not found command path",
@@ -603,7 +604,7 @@ final class SettingsLspPage {
                         () -> config.getSettings().getGoLspCommand()),
                 new LspServerUi(
                         "rust",
-                        LspServerRegistry.DEFAULT_RUST_COMMAND,
+                        ServerDefaults.DEFAULT_RUST_COMMAND,
                         "settings.lsp.enableRust",
                         "settings.lsp.rustCommand",
                         "lsp rust rust-analyzer cargo language server found installed not found command path",
@@ -613,7 +614,7 @@ final class SettingsLspPage {
                         () -> config.getSettings().getRustLspCommand()),
                 new LspServerUi(
                         "php",
-                        LspServerRegistry.DEFAULT_PHP_COMMAND,
+                        ServerDefaults.DEFAULT_PHP_COMMAND,
                         "settings.lsp.enablePhp",
                         "settings.lsp.phpCommand",
                         "lsp php phpactor intelephense language server found installed not found command path",
@@ -623,7 +624,7 @@ final class SettingsLspPage {
                         () -> config.getSettings().getPhpLspCommand()),
                 new LspServerUi(
                         "ruby",
-                        LspServerRegistry.DEFAULT_RUBY_COMMAND,
+                        ServerDefaults.DEFAULT_RUBY_COMMAND,
                         "settings.lsp.enableRuby",
                         "settings.lsp.rubyCommand",
                         "lsp ruby ruby-lsp solargraph language server found installed not found command path",
@@ -633,7 +634,7 @@ final class SettingsLspPage {
                         () -> config.getSettings().getRubyLspCommand()),
                 new LspServerUi(
                         "clangd",
-                        LspServerRegistry.DEFAULT_CLANGD_COMMAND,
+                        ServerDefaults.DEFAULT_CLANGD_COMMAND,
                         "settings.lsp.enableClangd",
                         "settings.lsp.clangdCommand",
                         "lsp c cpp c++ clangd language server found installed not found command path",
@@ -643,7 +644,7 @@ final class SettingsLspPage {
                         () -> config.getSettings().getClangdLspCommand()),
                 new LspServerUi(
                         "html",
-                        LspServerRegistry.DEFAULT_HTML_COMMAND,
+                        ServerDefaults.DEFAULT_HTML_COMMAND,
                         "settings.lsp.enableHtml",
                         "settings.lsp.htmlCommand",
                         "lsp html language server found installed not found command path executable",
@@ -653,7 +654,7 @@ final class SettingsLspPage {
                         () -> config.getSettings().getHtmlLspCommand()),
                 new LspServerUi(
                         "css",
-                        LspServerRegistry.DEFAULT_CSS_COMMAND,
+                        ServerDefaults.DEFAULT_CSS_COMMAND,
                         "settings.lsp.enableCss",
                         "settings.lsp.cssCommand",
                         "lsp css scss less language server found installed not found command path",
@@ -663,7 +664,7 @@ final class SettingsLspPage {
                         () -> config.getSettings().getCssLspCommand()),
                 new LspServerUi(
                         "kotlin",
-                        LspServerRegistry.DEFAULT_KOTLIN_COMMAND,
+                        ServerDefaults.DEFAULT_KOTLIN_COMMAND,
                         "settings.lsp.enableKotlin",
                         "settings.lsp.kotlinCommand",
                         "lsp kotlin language server jetbrains kotlin-lsp intellij-server gradle found installed not found"
@@ -674,7 +675,7 @@ final class SettingsLspPage {
                         () -> config.getSettings().getKotlinLspCommand()),
                 new LspServerUi(
                         "groovy",
-                        LspServerRegistry.DEFAULT_GROOVY_COMMAND,
+                        ServerDefaults.DEFAULT_GROOVY_COMMAND,
                         "settings.lsp.enableGroovy",
                         "settings.lsp.groovyCommand",
                         "lsp groovy gvy gls gradle jenkinsfile language server found installed not found command path"
@@ -685,7 +686,7 @@ final class SettingsLspPage {
                         () -> config.getSettings().getGroovyLspCommand()),
                 new LspServerUi(
                         "spring-boot",
-                        LspServerRegistry.DEFAULT_SPRING_BOOT_COMMAND,
+                        ServerDefaults.DEFAULT_SPRING_BOOT_COMMAND,
                         "settings.lsp.enableSpringBoot",
                         "settings.lsp.springBootCommand",
                         "lsp spring boot spring-tools application properties yml yaml configuration language server found"
@@ -696,7 +697,7 @@ final class SettingsLspPage {
                         () -> config.getSettings().getSpringBootLspCommand()),
                 new LspServerUi(
                         "scala",
-                        LspServerRegistry.DEFAULT_SCALA_COMMAND,
+                        ServerDefaults.DEFAULT_SCALA_COMMAND,
                         "settings.lsp.enableScala",
                         "settings.lsp.scalaCommand",
                         "lsp scala metals sbt mill scala-cli bloop bsp language server found installed not found"
@@ -707,7 +708,7 @@ final class SettingsLspPage {
                         () -> config.getSettings().getScalaLspCommand()),
                 new LspServerUi(
                         "clojure",
-                        LspServerRegistry.DEFAULT_CLOJURE_COMMAND,
+                        ServerDefaults.DEFAULT_CLOJURE_COMMAND,
                         "settings.lsp.enableClojure",
                         "settings.lsp.clojureCommand",
                         "lsp clojure clojure-lsp clojurescript edn deps lein babashka language server found installed"
@@ -718,7 +719,7 @@ final class SettingsLspPage {
                         () -> config.getSettings().getClojureLspCommand()),
                 new LspServerUi(
                         "lua",
-                        LspServerRegistry.DEFAULT_LUA_COMMAND,
+                        ServerDefaults.DEFAULT_LUA_COMMAND,
                         "settings.lsp.enableLua",
                         "settings.lsp.luaCommand",
                         "lsp lua language server found installed not found command path executable",
@@ -728,7 +729,7 @@ final class SettingsLspPage {
                         () -> config.getSettings().getLuaLspCommand()),
                 new LspServerUi(
                         "dart",
-                        LspServerRegistry.DEFAULT_DART_COMMAND,
+                        ServerDefaults.DEFAULT_DART_COMMAND,
                         "settings.lsp.enableDart",
                         "settings.lsp.dartCommand",
                         "lsp dart flutter analysis server language server sdk found installed not found command path"
@@ -739,7 +740,7 @@ final class SettingsLspPage {
                         () -> config.getSettings().getDartLspCommand()),
                 new LspServerUi(
                         "elixir",
-                        LspServerRegistry.DEFAULT_ELIXIR_COMMAND,
+                        ServerDefaults.DEFAULT_ELIXIR_COMMAND,
                         "settings.lsp.enableElixir",
                         "settings.lsp.elixirCommand",
                         "lsp elixir elixirls elixir-ls mix phoenix erlang language server found installed not found"
@@ -750,7 +751,7 @@ final class SettingsLspPage {
                         () -> config.getSettings().getElixirLspCommand()),
                 new LspServerUi(
                         "powershell",
-                        LspServerRegistry.DEFAULT_POWERSHELL_COMMAND,
+                        ServerDefaults.DEFAULT_POWERSHELL_COMMAND,
                         "settings.lsp.enablePowershell",
                         "settings.lsp.powershellCommand",
                         "lsp powershell pwsh ps1 pses editor services psscriptanalyzer language server found installed"
@@ -761,7 +762,7 @@ final class SettingsLspPage {
                         () -> config.getSettings().getPowershellLspCommand()),
                 new LspServerUi(
                         "dockerfile",
-                        LspServerRegistry.DEFAULT_DOCKERFILE_COMMAND,
+                        ServerDefaults.DEFAULT_DOCKERFILE_COMMAND,
                         "settings.lsp.enableDockerfile",
                         "settings.lsp.dockerfileCommand",
                         "lsp dockerfile docker language server found installed not found command path",
@@ -771,7 +772,7 @@ final class SettingsLspPage {
                         () -> config.getSettings().getDockerfileLspCommand()),
                 new LspServerUi(
                         "sql",
-                        LspServerRegistry.DEFAULT_SQL_COMMAND,
+                        ServerDefaults.DEFAULT_SQL_COMMAND,
                         "settings.lsp.enableSql",
                         "settings.lsp.sqlCommand",
                         "lsp sql language server found installed not found command path executable",
@@ -781,7 +782,7 @@ final class SettingsLspPage {
                         () -> config.getSettings().getSqlLspCommand()),
                 new LspServerUi(
                         "terraform",
-                        LspServerRegistry.DEFAULT_TERRAFORM_COMMAND,
+                        ServerDefaults.DEFAULT_TERRAFORM_COMMAND,
                         "settings.lsp.enableTerraform",
                         "settings.lsp.terraformCommand",
                         "lsp terraform hcl terraform-ls language server found installed not found command path",
@@ -791,7 +792,7 @@ final class SettingsLspPage {
                         () -> config.getSettings().getTerraformLspCommand()),
                 new LspServerUi(
                         "toml",
-                        LspServerRegistry.DEFAULT_TOML_COMMAND,
+                        ServerDefaults.DEFAULT_TOML_COMMAND,
                         "settings.lsp.enableToml",
                         "settings.lsp.tomlCommand",
                         "lsp toml taplo language server found installed not found command path executable",
@@ -801,7 +802,7 @@ final class SettingsLspPage {
                         () -> config.getSettings().getTomlLspCommand()),
                 new LspServerUi(
                         "csharp",
-                        LspServerRegistry.DEFAULT_CSHARP_COMMAND,
+                        ServerDefaults.DEFAULT_CSHARP_COMMAND,
                         "settings.lsp.enableCsharp",
                         "settings.lsp.csharpCommand",
                         "lsp c# csharp csharp-ls dotnet language server found installed not found command path",
@@ -811,7 +812,7 @@ final class SettingsLspPage {
                         () -> config.getSettings().getCsharpLspCommand()),
                 new LspServerUi(
                         "typst",
-                        LspServerRegistry.DEFAULT_TYPST_COMMAND,
+                        ServerDefaults.DEFAULT_TYPST_COMMAND,
                         "settings.lsp.enableTypst",
                         "settings.lsp.typstCommand",
                         "lsp typst tinymist language server found installed not found command path executable",
@@ -821,7 +822,7 @@ final class SettingsLspPage {
                         () -> config.getSettings().getTypstLspCommand()),
                 new LspServerUi(
                         "astro",
-                        LspServerRegistry.DEFAULT_ASTRO_COMMAND,
+                        ServerDefaults.DEFAULT_ASTRO_COMMAND,
                         "settings.lsp.enableAstro",
                         "settings.lsp.astroCommand",
                         "lsp astro astro-ls web components language server found installed command path",

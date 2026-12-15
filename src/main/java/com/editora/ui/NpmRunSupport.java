@@ -17,8 +17,8 @@ import com.editora.build.NpmProject;
 import com.editora.process.ExecTargets;
 import com.editora.process.ProcessRunner;
 import com.editora.run.MissingProgram;
-import com.editora.run.NodeRuntimes;
 import com.editora.run.NpmLaunch;
+import com.editora.toolchain.NodeRuntimes;
 import org.jspecify.annotations.Nullable;
 
 import static com.editora.i18n.Messages.tr;
@@ -41,7 +41,7 @@ final class NpmRunSupport {
 
     /**
      * Plans an npm / pnpm / yarn / bun run of {@code managerArgv} in {@code root} on the Node.js Run File would
-     * pick there ({@link com.editora.run.NodeRuntimes}: a project's {@code .nvmrc}, the Node.js setting, PATH) and
+     * pick there ({@link com.editora.toolchain.NodeRuntimes}: a project's {@code .nvmrc}, the Node.js setting, PATH) and
      * hands it to {@code onReady} on the FX thread. Which Node is a disk and PATH question, so a local run is
      * planned off the FX thread; on a remote host, WSL or a container the host's own PATH decides (no Node here).
      */

@@ -10,6 +10,7 @@ import java.time.Duration;
 import java.time.Instant;
 import java.util.concurrent.CountDownLatch;
 
+import com.editora.download.Downloads;
 import com.editora.io.TestArchives;
 import org.junit.jupiter.api.Assertions;
 import org.junit.jupiter.api.Assumptions;
@@ -83,10 +84,9 @@ class PluginInstallerHardeningTest {
         IOException e = Assertions.assertTimeoutPreemptively(
                 Duration.ofSeconds(10),
                 () -> assertThrows(
-                        IOException.class,
-                        () -> PluginRegistry.readCapped(stalled, Long.MAX_VALUE, Duration.ofMillis(200))),
+                        IOException.class, () -> Downloads.readCapped(stalled, Long.MAX_VALUE, Duration.ofMillis(200))),
                 "a blocked read must not outlive its deadline");
-        assertTrue(e.getMessage().startsWith(PluginProblem.DEADLINE), e.getMessage());
+        assertTrue(e.getMessage().startsWith(Downloads.DEADLINE), e.getMessage());
         assertEquals(
                 PluginProblem.Kind.TIMED_OUT,
                 PluginProblem.network("https://h/x", e).kind(),
@@ -129,14 +129,14 @@ class PluginInstallerHardeningTest {
                 Duration.ofSeconds(10),
                 () -> assertThrows(
                         IOException.class,
-                        () -> PluginRegistry.readCapped(endsOnClose, Long.MAX_VALUE, Duration.ofMillis(200))));
-        assertTrue(e.getMessage().startsWith(PluginProblem.DEADLINE), e.getMessage());
+                        () -> Downloads.readCapped(endsOnClose, Long.MAX_VALUE, Duration.ofMillis(200))));
+        assertTrue(e.getMessage().startsWith(Downloads.DEADLINE), e.getMessage());
     }
 
     @Test
     void aBodyThatEndsInTimeIsReadWhole() throws IOException {
-        byte[] body = PluginRegistry.readCapped(
-                new java.io.ByteArrayInputStream("hello".getBytes()), 100, Duration.ofSeconds(30));
+        byte[] body =
+                Downloads.readCapped(new java.io.ByteArrayInputStream("hello".getBytes()), 100, Duration.ofSeconds(30));
         assertEquals("hello", new String(body));
     }
 

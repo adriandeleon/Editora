@@ -56,7 +56,7 @@ final class DapSettings {
      */
     final Map<String, List<String>> externalPathDirs = new ConcurrentHashMap<>();
 
-    /** The Debugging setting's Node.js ("" = automatic), see {@link com.editora.run.NodeRuntimes}. */
+    /** The Debugging setting's Node.js ("" = automatic), see {@link com.editora.toolchain.NodeRuntimes}. */
     volatile String nodePath = "";
 
     /** Whether a Java launch asks the adapter to let Editora start the program (see {@link DapManager#setProgramConsole}). */

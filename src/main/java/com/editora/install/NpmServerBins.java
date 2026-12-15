@@ -5,9 +5,8 @@ import java.nio.file.Path;
 import java.util.List;
 
 import com.editora.base.Os;
-import com.editora.lsp.LspServerRegistry;
 import com.editora.process.ProcessRunner;
-import com.editora.run.NodeRuntimes;
+import com.editora.toolchain.NodeRuntimes;
 import org.jspecify.annotations.Nullable;
 
 /**
@@ -58,7 +57,7 @@ public final class NpmServerBins {
 
     /** The program of {@code serverId}'s default command ({@code yaml-language-server}); blank when unknown. Pure. */
     static String defaultProgram(String serverId) {
-        String command = LspServerRegistry.defaultCommandFor(serverId).strip();
+        String command = ServerDefaults.forId(serverId).strip();
         int space = command.indexOf(' ');
         return space < 0 ? command : command.substring(0, space);
     }

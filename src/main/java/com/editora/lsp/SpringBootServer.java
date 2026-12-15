@@ -46,19 +46,6 @@ public final class SpringBootServer {
     public static final String YAML_LANGUAGE_ID = "spring-boot-properties-yaml";
 
     /**
-     * The JVM options the server is started with, as Spring's own VS Code launcher passes them in standalone mode:
-     * a 1 GB heap; its own {@code application.properties} only (a project's must not configure the server); the
-     * zip check its nested jars need on recent JDKs; and no web application, which keeps the bundled Tomcat and
-     * MCP server from opening a port.
-     */
-    public static final List<String> JVM_OPTIONS = List.of(
-            "-Xmx1024m",
-            "-Dspring.config.location=classpath:/application.properties",
-            "-Djdk.util.zip.disableZip64ExtraFieldValidation=true",
-            "-Dspring.main.web-application-type=NONE",
-            "-Xlog:jni+resolve=off");
-
-    /**
      * The settings the server is sent ({@code workspace/didChangeConfiguration}, section {@code boot-java}): its
      * live data looks among all of this user's local JVMs (through the attach API, which reaches only the user's own
      * processes), not only those it recognises as Spring Boot apps by itself, so it finds the app Editora started at

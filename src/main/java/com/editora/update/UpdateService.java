@@ -15,6 +15,7 @@ import java.util.logging.Logger;
 import javafx.application.Platform;
 
 import com.editora.base.AppInfo;
+import com.editora.download.Downloads;
 import com.editora.plugin.PluginRegistry;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import org.jspecify.annotations.Nullable;
@@ -91,7 +92,7 @@ public final class UpdateService {
 
     private Outcome fetchSync(String current) {
         String url = AppInfo.LATEST_RELEASE_API;
-        if (!PluginRegistry.isHttps(url)) {
+        if (!Downloads.isHttps(url)) {
             return new Outcome(false, null, "update url must be https");
         }
         try {
@@ -109,7 +110,7 @@ public final class UpdateService {
             }
             byte[] body;
             try (InputStream in = resp.body()) {
-                body = PluginRegistry.readCapped(in, MAX_RELEASE_BYTES);
+                body = Downloads.readCapped(in, MAX_RELEASE_BYTES);
             }
             ReleaseInfo latest = UpdateCheck.parseLatest(mapper(), body);
             if (latest == null) {

@@ -1,10 +1,10 @@
-package com.editora.lsp;
+package com.editora.install;
 
 import java.nio.file.Path;
 import java.util.List;
 
 import com.editora.process.ProgramArgs;
-import com.editora.run.JdkToolchain;
+import com.editora.toolchain.JdkToolchain;
 import org.junit.jupiter.api.Test;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;

@@ -15,11 +15,12 @@ import javafx.application.Platform;
 
 import com.editora.base.Os;
 import com.editora.base.PathDisplay;
+import com.editora.install.JavaDebugJar;
 import com.editora.perf.ProbeCache;
 import org.jspecify.annotations.Nullable;
 
 /**
- * Locates the Microsoft <b>java-debug</b> plugin jar ({@code com.microsoft.java.debug.plugin-*.jar}) that
+ * Locates the Microsoft <b>java-debug</b> plugin jar ({@code com.microsoft.java.debug.plugin-*.jar}, {@link JavaDebugJar}) that
  * teaches a running jdtls how to debug. It is <em>not</em> part of jdtls and can't be auto-installed, so
  * we either use a path the user configured (a jar, or a directory to scan) or auto-detect common install
  * locations — VS Code's Java extension, nvim <b>mason</b>, etc. When several versions are found the newest
@@ -30,28 +31,7 @@ import org.jspecify.annotations.Nullable;
  */
 public final class DebugAdapterLocator {
 
-    /** A java-debug plugin jar is named {@code com.microsoft.java.debug.plugin-<version>.jar}. */
-    private static final String PREFIX = "com.microsoft.java.debug.plugin-";
-
-    private static final String SUFFIX = ".jar";
-
     private DebugAdapterLocator() {}
-
-    /** True if {@code fileName} looks like a java-debug plugin jar. Pure. */
-    public static boolean matches(String fileName) {
-        return fileName != null
-                && fileName.startsWith(PREFIX)
-                && fileName.endsWith(SUFFIX)
-                && fileName.length() > PREFIX.length() + SUFFIX.length();
-    }
-
-    /** The {@code <version>} part of a plugin jar file name (e.g. {@code 0.53.1}), or {@code ""}. Pure. */
-    static String versionOf(String fileName) {
-        if (!matches(fileName)) {
-            return "";
-        }
-        return fileName.substring(PREFIX.length(), fileName.length() - SUFFIX.length());
-    }
 
     /**
      * Picks the newest plugin jar from {@code candidates} (file names or paths), comparing the embedded
@@ -66,10 +46,10 @@ public final class DebugAdapterLocator {
                 continue;
             }
             String name = PathDisplay.fileName(Path.of(c));
-            if (!matches(name)) {
+            if (!JavaDebugJar.matches(name)) {
                 continue;
             }
-            String ver = versionOf(name);
+            String ver = JavaDebugJar.versionOf(name);
             if (bestVer == null || compareVersions(ver, bestVer) > 0) {
                 best = c;
                 bestVer = ver;
@@ -243,7 +223,7 @@ public final class DebugAdapterLocator {
             }
             try (Stream<Path> s = Files.list(dir)) {
                 s.filter(Files::isRegularFile)
-                        .filter(f -> matches(f.getFileName().toString()))
+                        .filter(f -> JavaDebugJar.matches(f.getFileName().toString()))
                         .forEach(f -> jars.add(f.toString()));
             } catch (IOException | RuntimeException ignored) {
                 // unreadable dir — skip

@@ -63,6 +63,7 @@ import com.editora.command.CommandRegistry;
 import com.editora.command.KeymapManager;
 import com.editora.command.TextInputKeymap;
 import com.editora.doctor.DoctorProbes;
+import com.editora.download.Downloads;
 import com.editora.editor.EditorBuffer;
 import com.editora.editor.MenuChords;
 import com.editora.editor.UiZoom;
@@ -83,9 +84,8 @@ import com.editora.maven.PomEdits;
 import com.editora.maven.PomUpgrades;
 import com.editora.perf.BlockingSites;
 import com.editora.perf.OffFx;
-import com.editora.plugin.PluginRegistry;
 import com.editora.process.ProcessRunner;
-import com.editora.run.JdkToolchain;
+import com.editora.toolchain.JdkToolchain;
 import org.jspecify.annotations.Nullable;
 
 import static com.editora.i18n.Messages.tr;
@@ -955,7 +955,7 @@ final class MavenProjectCoordinator {
      */
     private void loadCatalog(Path parentDir) {
         String url = host.settings().getMavenArchetypeCatalogUrl();
-        if (!PluginRegistry.isHttps(url)) {
+        if (!Downloads.isHttps(url)) {
             host.setError(tr("status.mavenProject.catalogNotHttps"));
             return;
         }
@@ -1803,7 +1803,7 @@ final class MavenProjectCoordinator {
      */
     private @Nullable String fetchMetadataOrThrow(String repoPath, AtomicBoolean unreachable) {
         String url = CentralVersions.CENTRAL + repoPath;
-        if (!PluginRegistry.isHttps(url)) {
+        if (!Downloads.isHttps(url)) {
             return null;
         }
         try {
@@ -1817,7 +1817,7 @@ final class MavenProjectCoordinator {
                 return null;
             }
             try (InputStream in = response.body()) {
-                return new String(PluginRegistry.readCapped(in, MAX_METADATA_BYTES), StandardCharsets.UTF_8);
+                return new String(Downloads.readCapped(in, MAX_METADATA_BYTES), StandardCharsets.UTF_8);
             }
         } catch (InterruptedException e) {
             Thread.currentThread().interrupt();

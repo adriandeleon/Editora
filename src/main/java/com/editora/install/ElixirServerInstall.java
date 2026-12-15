@@ -8,8 +8,8 @@ import java.util.List;
 import java.util.function.Predicate;
 
 import com.editora.base.Os;
-import com.editora.lsp.LspServerRegistry;
 import com.editora.process.ProcessRunner;
+import com.editora.process.ProgramArgs;
 import org.jspecify.annotations.Nullable;
 
 /**
@@ -52,8 +52,8 @@ public final class ElixirServerInstall {
             boolean windows,
             Predicate<String> onPath) {
         String raw = configured == null ? "" : configured;
-        String normalized = String.join(" ", LspServerRegistry.tokenize(raw));
-        String fallback = LspServerRegistry.defaultCommandFor(SERVER_ID);
+        String normalized = String.join(" ", ProgramArgs.tokenize(raw));
+        String fallback = ServerDefaults.forId(SERVER_ID);
         if (!raw.isBlank() && !normalized.equals(fallback)) {
             return raw;
         }

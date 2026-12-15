@@ -15,6 +15,7 @@ import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Optional;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicReference;
@@ -941,6 +942,16 @@ public final class ProcessRunner {
         }
         String inner = s.substring(from, j);
         return inner.isBlank() ? null : inner;
+    }
+
+    /**
+     * The absolute path of {@code name} on Editora's augmented PATH (login shell PATH, inherited PATH, the
+     * usual install folders), or empty.
+     */
+    public static Optional<String> onAugmentedPath(String name) {
+        List<String> resolved = resolveExecutable(List.of(name));
+        String exe = resolved.isEmpty() ? name : resolved.get(0);
+        return exe.equals(name) ? Optional.empty() : Optional.of(exe);
     }
 
     /** Rewrites a bare command name (e.g. {@code mmdc}) to its absolute path on the augmented PATH, so it

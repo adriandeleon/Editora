@@ -29,6 +29,7 @@ import com.editora.install.InstallCatalog.Step;
 import com.editora.install.InstallService;
 import com.editora.install.MavenServerInstall;
 import com.editora.install.PinnedVersions;
+import com.editora.install.ServerDefaults;
 import com.editora.install.TypeScriptServerInstall;
 import com.editora.install.VersionFloor;
 import com.editora.install.WebServerInstall;
@@ -853,7 +854,7 @@ final class InstallCoordinator {
     static boolean typeScriptSuitable(String command, Path config) {
         List<String> argv = LspServerRegistry.tokenize(TypeScriptServerInstall.effectiveCommand(command, config));
         if (argv.isEmpty()) {
-            argv = LspServerRegistry.tokenize(LspServerRegistry.DEFAULT_TYPESCRIPT_COMMAND);
+            argv = LspServerRegistry.tokenize(ServerDefaults.DEFAULT_TYPESCRIPT_COMMAND);
         }
         return TypeScriptServer.sdk(
                         LspManager.typeScriptServerExecutable(argv), TypeScriptServerInstall.ownTsserver(config))

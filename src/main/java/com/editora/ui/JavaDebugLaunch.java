@@ -24,12 +24,12 @@ import com.editora.process.ProcessRunner;
 import com.editora.process.ProgramArgs;
 import com.editora.run.BuildBeforeLaunch;
 import com.editora.run.JavaLaunchPlan;
-import com.editora.run.JdkToolchain;
 import com.editora.run.JvmScriptRun;
 import com.editora.run.KotlinBuild;
 import com.editora.run.KotlinRun;
 import com.editora.run.ScriptRunCommand;
 import com.editora.text.LspDiagnostic;
+import com.editora.toolchain.JdkToolchain;
 import org.jspecify.annotations.Nullable;
 
 import static com.editora.i18n.Messages.tr;

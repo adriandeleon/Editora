@@ -18,7 +18,7 @@ import com.editora.run.DenoRun;
 import com.editora.run.DenoTests;
 import com.editora.run.JsTestNames;
 import com.editora.run.JsTestRunner;
-import com.editora.run.NodeRuntimes;
+import com.editora.toolchain.NodeRuntimes;
 import org.jspecify.annotations.Nullable;
 
 /**

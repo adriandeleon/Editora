@@ -22,7 +22,6 @@ import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
 import com.editora.base.Os;
-import com.editora.lsp.SpringBootServer;
 import com.editora.perf.Looked;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
@@ -36,7 +35,7 @@ import org.jspecify.annotations.Nullable;
  *
  * <p>Most tools have a clean cross-platform installer: npm globals (Pyright, typescript-language-server,
  * astro-ls, mermaid-cli), a pip {@code --target} (debugpy), and an Open VSX {@code .vsix} — a ZIP, extracted by the
- * existing {@code plugin/Unzip} — for java-debug. Eclipse JDT-LS and vscode-js-debug ship only a
+ * existing {@code download/Unzip} — for java-debug. Eclipse JDT-LS and vscode-js-debug ship only a
  * {@code .tar.gz}, extracted via the system {@code tar} (present on macOS/Linux + Windows 10+).
  */
 public final class InstallCatalog {
@@ -805,14 +804,14 @@ public final class InstallCatalog {
     /**
      * Spring Tools' standalone Spring Boot language server, {@code spring-boot-language-server-standalone-exec.jar}
      * (EPL, github.com/spring-projects/spring-tools), from Spring's own CDN, about 98 MB. The hash is the SHA-256 of
-     * the published jar, checked against a downloaded copy. Its options are {@link SpringBootServer#JVM_OPTIONS}.
+     * the published jar, checked against a downloaded copy. Its options are {@link ServerDefaults#SPRING_BOOT_JVM_OPTIONS}.
      */
     public static final JvmLspJar SPRING_BOOT_LS_JAR = new JvmLspJar(
             "https://cdn.spring.io/spring-tools/release/language-server/spring-boot/" + SPRING_BOOT_LS_VERSION
                     + "/spring-boot-language-server-standalone-exec.jar",
             "ea07bb198907039be8dfc14ad36d69dad1ced4341ef97481cb0001a306056b48",
             "spring-boot-language-server-" + SPRING_BOOT_LS_VERSION + ".jar",
-            SpringBootServer.JVM_OPTIONS);
+            ServerDefaults.SPRING_BOOT_JVM_OPTIONS);
 
     /**
      * A language server resolved by coursier: the artifact {@code cs fetch} is given, the class that starts it,

@@ -10,6 +10,7 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
 
+import com.editora.install.ServerDefaults;
 import com.editora.process.ProgramArgs;
 import com.editora.text.HtmlElements;
 import org.jspecify.annotations.Nullable;
@@ -202,84 +203,6 @@ public final class LspServerRegistry {
     public static final List<String> ASTRO_ROOT_MARKERS =
             List.of("astro.config.mjs", "astro.config.ts", "astro.config.js", "package.json", ".git");
 
-    /** Default server commands when the user leaves the Settings field blank. */
-    public static final String DEFAULT_JAVA_COMMAND = "jdtls";
-
-    public static final String DEFAULT_TYPESCRIPT_COMMAND = "typescript-language-server --stdio";
-    public static final String DEFAULT_PYTHON_COMMAND = "pyright-langserver --stdio";
-    public static final String DEFAULT_XML_COMMAND = "lemminx";
-    public static final String DEFAULT_JSON_COMMAND = "vscode-json-language-server --stdio";
-    public static final String DEFAULT_BASH_COMMAND = "bash-language-server start";
-    public static final String DEFAULT_YAML_COMMAND = "yaml-language-server --stdio";
-    public static final String DEFAULT_GO_COMMAND = "gopls";
-    public static final String DEFAULT_RUST_COMMAND = "rust-analyzer";
-    public static final String DEFAULT_PHP_COMMAND = "phpactor language-server";
-    public static final String DEFAULT_RUBY_COMMAND = "ruby-lsp";
-    public static final String DEFAULT_CLANGD_COMMAND = "clangd";
-    public static final String DEFAULT_HTML_COMMAND = "vscode-html-language-server --stdio";
-    public static final String DEFAULT_CSS_COMMAND = "vscode-css-language-server --stdio";
-    /**
-     * JetBrains' Kotlin LSP as its Homebrew formula names it; Editora's own install writes its launcher's path
-     * into Settings instead. fwcd's {@code kotlin-language-server} still works as a configured command.
-     */
-    public static final String DEFAULT_KOTLIN_COMMAND = "kotlin-lsp --stdio";
-
-    public static final String DEFAULT_LUA_COMMAND = "lua-language-server";
-
-    /** The Dart analysis server, which the Dart SDK (and so Flutter's) ships: {@code dart} is all it needs. */
-    public static final String DEFAULT_DART_COMMAND = "dart language-server --protocol=lsp";
-
-    /**
-     * ElixirLS (its {@code language_server.sh}) as Homebrew and most packages name it. A blank command finds Editora's
-     * own install first, the one Settings → Debugging puts its debug adapter in ({@code install.ElixirServerInstall}).
-     */
-    public static final String DEFAULT_ELIXIR_COMMAND = "elixir-ls";
-    /**
-     * PowerShell Editor Services, started by {@code pwsh} from its {@code Start-EditorServices.ps1}: the bare default
-     * finds it as the debugger does ({@code install.PowerShellServerInstall}) and adds its arguments.
-     */
-    public static final String DEFAULT_POWERSHELL_COMMAND = "pwsh";
-
-    /**
-     * The Groovy server (gvy's {@code gls}, a fat jar) has no default command, like the pom.xml server: it is
-     * {@code java -jar <jar>} with the jar under the config dir, which the installer writes into Settings. Blank
-     * means "not installed".
-     */
-    public static final String DEFAULT_GROOVY_COMMAND = "";
-
-    /**
-     * Metals has no default command either: it is {@code java … -cp "<lib>/*" scala.meta.metals.Main} over the
-     * classpath coursier resolved under the config dir, which the installer writes into Settings.
-     */
-    public static final String DEFAULT_SCALA_COMMAND = "";
-
-    /** clojure-lsp, a native binary, from PATH unless the installer wrote its own copy's path into Settings. */
-    public static final String DEFAULT_CLOJURE_COMMAND = "clojure-lsp";
-
-    public static final String DEFAULT_DOCKERFILE_COMMAND = "docker-langserver --stdio";
-    public static final String DEFAULT_SQL_COMMAND = "sqls";
-    public static final String DEFAULT_TERRAFORM_COMMAND = "terraform-ls serve";
-    public static final String DEFAULT_TOML_COMMAND = "taplo lsp stdio";
-    public static final String DEFAULT_CSHARP_COMMAND = "csharp-ls";
-    public static final String DEFAULT_TYPST_COMMAND = "tinymist lsp";
-    public static final String DEFAULT_ASTRO_COMMAND = "astro-ls --stdio";
-
-    /**
-     * The Maven-aware {@code pom.xml} server (JVM lemminx + the lemminx-maven extension). It has <b>no</b>
-     * built-in default command: unlike the other servers it is a Java launcher whose classpath points at the
-     * install directory (under the config dir), which is only known at runtime — the install recipe writes the
-     * concrete {@code java -cp "<dir>/*" org.eclipse.lemminx.XMLServerLauncher} command into Settings. Blank
-     * means "not installed", so it stays unavailable and {@code pom.xml} falls back to the native XML server.
-     */
-    public static final String DEFAULT_MAVEN_POM_COMMAND = "";
-
-    /**
-     * The Spring Boot server (Spring Tools' standalone jar) has no default command either: it is
-     * {@code java <options> -jar <jar>} with the jar under the config dir, which the installer writes into Settings.
-     * Blank means "not installed", and a Spring Boot configuration file then stays on its plain language's server.
-     */
-    public static final String DEFAULT_SPRING_BOOT_COMMAND = "";
-
     /** Markers for a Spring Boot project root: its Maven or Gradle build, else the repository. */
     public static final List<String> SPRING_BOOT_ROOT_MARKERS = JAVA_ROOT_MARKERS;
 
@@ -296,55 +219,48 @@ public final class LspServerRegistry {
 
     /** A known language server: its id, default command, root markers, and the language ids it serves. */
     private enum ServerDef {
-        JAVA("java", DEFAULT_JAVA_COMMAND, JAVA_ROOT_MARKERS, Set.of("java")),
+        JAVA("java", JAVA_ROOT_MARKERS, Set.of("java")),
         TYPESCRIPT(
                 "typescript",
-                DEFAULT_TYPESCRIPT_COMMAND,
                 TS_ROOT_MARKERS,
                 Set.of("javascript", "javascriptreact", "typescript", "typescriptreact")),
-        PYTHON("python", DEFAULT_PYTHON_COMMAND, PYTHON_ROOT_MARKERS, Set.of("python")),
-        XML("xml", DEFAULT_XML_COMMAND, XML_ROOT_MARKERS, Set.of("xml")),
-        JSON("json", DEFAULT_JSON_COMMAND, JSON_ROOT_MARKERS, Set.of("json")),
-        BASH("bash", DEFAULT_BASH_COMMAND, SHELL_ROOT_MARKERS, Set.of("shell")),
-        YAML("yaml", DEFAULT_YAML_COMMAND, YAML_ROOT_MARKERS, Set.of("yaml")),
-        GO("go", DEFAULT_GO_COMMAND, GO_ROOT_MARKERS, Set.of("go")),
-        RUST("rust", DEFAULT_RUST_COMMAND, RUST_ROOT_MARKERS, Set.of("rust")),
-        PHP("php", DEFAULT_PHP_COMMAND, PHP_ROOT_MARKERS, Set.of("php")),
-        RUBY("ruby", DEFAULT_RUBY_COMMAND, RUBY_ROOT_MARKERS, Set.of("ruby")),
+        PYTHON("python", PYTHON_ROOT_MARKERS, Set.of("python")),
+        XML("xml", XML_ROOT_MARKERS, Set.of("xml")),
+        JSON("json", JSON_ROOT_MARKERS, Set.of("json")),
+        BASH("bash", SHELL_ROOT_MARKERS, Set.of("shell")),
+        YAML("yaml", YAML_ROOT_MARKERS, Set.of("yaml")),
+        GO("go", GO_ROOT_MARKERS, Set.of("go")),
+        RUST("rust", RUST_ROOT_MARKERS, Set.of("rust")),
+        PHP("php", PHP_ROOT_MARKERS, Set.of("php")),
+        RUBY("ruby", RUBY_ROOT_MARKERS, Set.of("ruby")),
         // clangd serves both C and C++ (one server, two language ids — like the TypeScript server).
-        CLANGD("clangd", DEFAULT_CLANGD_COMMAND, C_ROOT_MARKERS, Set.of("c", "cpp")),
+        CLANGD("clangd", C_ROOT_MARKERS, Set.of("c", "cpp")),
         // Handlebars too, as VS Code does: the server completes, hovers and formats it (no diagnostics). An HTML
         // Template goes to it as HTML with its template tags blanked out (TemplateMask), and is never formatted.
-        HTML(
-                "html",
-                DEFAULT_HTML_COMMAND,
-                WEB_ROOT_MARKERS,
-                Set.of("html", "handlebars", HtmlElements.TEMPLATE_LANGUAGE)),
-        CSS("css", DEFAULT_CSS_COMMAND, WEB_ROOT_MARKERS, Set.of("css")),
-        KOTLIN("kotlin", DEFAULT_KOTLIN_COMMAND, KOTLIN_ROOT_MARKERS, Set.of("kotlin")),
-        GROOVY("groovy", DEFAULT_GROOVY_COMMAND, GROOVY_ROOT_MARKERS, Set.of("groovy")),
-        SCALA("scala", DEFAULT_SCALA_COMMAND, SCALA_ROOT_MARKERS, Set.of("scala")),
-        CLOJURE("clojure", DEFAULT_CLOJURE_COMMAND, CLOJURE_ROOT_MARKERS, Set.of("clojure")),
-        LUA("lua", DEFAULT_LUA_COMMAND, LUA_ROOT_MARKERS, Set.of("lua")),
-        DOCKERFILE("dockerfile", DEFAULT_DOCKERFILE_COMMAND, SHELL_ROOT_MARKERS, Set.of("dockerfile")),
-        SQL("sql", DEFAULT_SQL_COMMAND, SHELL_ROOT_MARKERS, Set.of("sql")),
-        TERRAFORM("terraform", DEFAULT_TERRAFORM_COMMAND, TERRAFORM_ROOT_MARKERS, Set.of("terraform")),
-        TOML("toml", DEFAULT_TOML_COMMAND, SHELL_ROOT_MARKERS, Set.of("toml")),
-        CSHARP("csharp", DEFAULT_CSHARP_COMMAND, CSHARP_ROOT_MARKERS, Set.of("csharp")),
-        TYPST("typst", DEFAULT_TYPST_COMMAND, TYPST_ROOT_MARKERS, Set.of("typst")),
-        ASTRO("astro", DEFAULT_ASTRO_COMMAND, ASTRO_ROOT_MARKERS, Set.of("astro")),
-        DART("dart", DEFAULT_DART_COMMAND, DART_ROOT_MARKERS, Set.of("dart")),
-        ELIXIR("elixir", DEFAULT_ELIXIR_COMMAND, ELIXIR_ROOT_MARKERS, Set.of("elixir")),
-        POWERSHELL("powershell", DEFAULT_POWERSHELL_COMMAND, POWERSHELL_ROOT_MARKERS, Set.of("powershell")),
+        HTML("html", WEB_ROOT_MARKERS, Set.of("html", "handlebars", HtmlElements.TEMPLATE_LANGUAGE)),
+        CSS("css", WEB_ROOT_MARKERS, Set.of("css")),
+        KOTLIN("kotlin", KOTLIN_ROOT_MARKERS, Set.of("kotlin")),
+        GROOVY("groovy", GROOVY_ROOT_MARKERS, Set.of("groovy")),
+        SCALA("scala", SCALA_ROOT_MARKERS, Set.of("scala")),
+        CLOJURE("clojure", CLOJURE_ROOT_MARKERS, Set.of("clojure")),
+        LUA("lua", LUA_ROOT_MARKERS, Set.of("lua")),
+        DOCKERFILE("dockerfile", SHELL_ROOT_MARKERS, Set.of("dockerfile")),
+        SQL("sql", SHELL_ROOT_MARKERS, Set.of("sql")),
+        TERRAFORM("terraform", TERRAFORM_ROOT_MARKERS, Set.of("terraform")),
+        TOML("toml", SHELL_ROOT_MARKERS, Set.of("toml")),
+        CSHARP("csharp", CSHARP_ROOT_MARKERS, Set.of("csharp")),
+        TYPST("typst", TYPST_ROOT_MARKERS, Set.of("typst")),
+        ASTRO("astro", ASTRO_ROOT_MARKERS, Set.of("astro")),
+        DART("dart", DART_ROOT_MARKERS, Set.of("dart")),
+        ELIXIR("elixir", ELIXIR_ROOT_MARKERS, Set.of("elixir")),
+        POWERSHELL("powershell", POWERSHELL_ROOT_MARKERS, Set.of("powershell")),
         // Maven-aware pom.xml server: JVM lemminx + lemminx-maven. Served language id is the routing-only
         // pseudo id MAVEN_POM_LANGUAGE_ID; the didOpen id is translated back to "xml" (see protocolLanguageId).
-        MAVEN_POM(
-                MAVEN_POM_SERVER_ID, DEFAULT_MAVEN_POM_COMMAND, MAVEN_POM_ROOT_MARKERS, Set.of(MAVEN_POM_LANGUAGE_ID)),
+        MAVEN_POM(MAVEN_POM_SERVER_ID, MAVEN_POM_ROOT_MARKERS, Set.of(MAVEN_POM_LANGUAGE_ID)),
         // Spring Boot configuration files (application*.properties / *.yml): routed by file name in a Spring Boot
         // project, under the route ids VS Code's Spring Boot extension sends (and the server keys its handling on).
         SPRING_BOOT(
                 SpringBootServer.SERVER_ID,
-                DEFAULT_SPRING_BOOT_COMMAND,
                 SPRING_BOOT_ROOT_MARKERS,
                 Set.of(
                         SpringBootServer.PROPERTIES_LANGUAGE_ID,
@@ -357,9 +273,9 @@ public final class LspServerRegistry {
         final List<String> rootMarkers;
         final Set<String> languageIds;
 
-        ServerDef(String id, String defaultCommand, List<String> rootMarkers, Set<String> languageIds) {
+        ServerDef(String id, List<String> rootMarkers, Set<String> languageIds) {
             this.id = id;
-            this.defaultCommand = defaultCommand;
+            this.defaultCommand = ServerDefaults.forId(id);
             this.rootMarkers = rootMarkers;
             this.languageIds = languageIds;
         }
@@ -700,38 +616,6 @@ public final class LspServerRegistry {
      * with spaces stays one token. Pure; mirrors the tokenizing done for the mmdc/maid commands.
      */
     public static List<String> tokenize(String command) {
-        List<String> out = new ArrayList<>();
-        if (command == null) {
-            return out;
-        }
-        StringBuilder cur = new StringBuilder();
-        char quote = 0;
-        boolean has = false;
-        for (int i = 0; i < command.length(); i++) {
-            char c = command.charAt(i);
-            if (quote != 0) {
-                if (c == quote) {
-                    quote = 0;
-                } else {
-                    cur.append(c);
-                }
-            } else if (c == '"' || c == '\'') {
-                quote = c;
-                has = true;
-            } else if (Character.isWhitespace(c)) {
-                if (has) {
-                    out.add(cur.toString());
-                    cur.setLength(0);
-                    has = false;
-                }
-            } else {
-                cur.append(c);
-                has = true;
-            }
-        }
-        if (has) {
-            out.add(cur.toString());
-        }
-        return out;
+        return ProgramArgs.tokenize(command);
     }
 }

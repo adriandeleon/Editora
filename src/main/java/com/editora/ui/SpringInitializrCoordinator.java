@@ -46,10 +46,10 @@ import com.editora.command.Command;
 import com.editora.command.CommandRegistry;
 import com.editora.command.KeymapManager;
 import com.editora.command.TextInputKeymap;
+import com.editora.download.Unzip;
 import com.editora.editor.UiZoom;
 import com.editora.maven.GeneratedProject;
 import com.editora.maven.MavenCoordinates;
-import com.editora.plugin.Unzip;
 import org.jspecify.annotations.Nullable;
 
 import static com.editora.i18n.Messages.tr;

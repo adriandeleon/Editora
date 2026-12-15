@@ -754,7 +754,7 @@ public class Settings {
     /**
      * The Node.js Run, run configurations, Debug, npm scripts and the TypeScript server use (and HTTP response
      * handlers when {@link #httpNodePath} is blank): blank = automatic — a {@code .nvmrc}/{@code .node-version}
-     * version nvm has, else {@code node} on the PATH (see {@code run/NodeRuntimes}).
+     * version nvm has, else {@code node} on the PATH (see {@code toolchain/NodeRuntimes}).
      */
     private String nodePath = "";
     /**

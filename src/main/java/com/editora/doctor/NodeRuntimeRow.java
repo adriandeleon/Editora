@@ -2,7 +2,7 @@ package com.editora.doctor;
 
 import java.util.regex.Pattern;
 
-import com.editora.run.NodeRuntimes;
+import com.editora.toolchain.NodeRuntimes;
 
 import static com.editora.i18n.Messages.tr;
 

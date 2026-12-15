@@ -15,7 +15,6 @@ config -> ai
 config -> dap
 config -> plugin
 dap -> config
-dap -> install
 dap -> lsp
 dap -> run
 dap -> terminal
@@ -25,13 +24,8 @@ editor -> maven
 editor -> run
 editor -> snippet
 editor -> test
-install -> dap
-install -> lsp
-install -> plugin
-install -> run
 lsp -> completion
 lsp -> config
-lsp -> install
 lsp -> maven
 lsp -> run
 lsp -> snippet

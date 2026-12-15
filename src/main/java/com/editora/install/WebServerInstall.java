@@ -12,9 +12,9 @@ import java.util.regex.Pattern;
 import java.util.stream.Stream;
 
 import com.editora.base.Os;
-import com.editora.lsp.LspServerRegistry;
 import com.editora.perf.BlockingSites;
 import com.editora.process.ProcessRunner;
+import com.editora.process.ProgramArgs;
 import org.jspecify.annotations.Nullable;
 
 /**
@@ -93,8 +93,8 @@ public final class WebServerInstall {
         if (!serves(serverId)) {
             return raw;
         }
-        String normalized = String.join(" ", LspServerRegistry.tokenize(raw));
-        String fallback = LspServerRegistry.defaultCommandFor(serverId);
+        String normalized = String.join(" ", ProgramArgs.tokenize(raw));
+        String fallback = ServerDefaults.forId(serverId);
         if (!raw.isBlank() && !normalized.equals(fallback)) {
             return raw;
         }

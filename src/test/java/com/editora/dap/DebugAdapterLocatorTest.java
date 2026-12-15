@@ -22,22 +22,6 @@ class DebugAdapterLocatorTest {
     private static final String J2 = "com.microsoft.java.debug.plugin-0.100.0.jar";
 
     @Test
-    void matchesOnlyPluginJars() {
-        assertTrue(DebugAdapterLocator.matches(J0));
-        assertTrue(DebugAdapterLocator.matches(J2));
-        assertFalse(DebugAdapterLocator.matches("org.eclipse.jdt.ls.core-1.0.jar"));
-        assertFalse(DebugAdapterLocator.matches("com.microsoft.java.debug.plugin-.jar")); // no version
-        assertFalse(DebugAdapterLocator.matches("com.microsoft.java.debug.plugin-0.53.0.zip"));
-        assertFalse(DebugAdapterLocator.matches(null));
-    }
-
-    @Test
-    void versionOfExtractsVersion() {
-        assertEquals("0.53.1", DebugAdapterLocator.versionOf(J1));
-        assertEquals("", DebugAdapterLocator.versionOf("not-a-plugin.jar"));
-    }
-
-    @Test
     void compareVersionsIsNumericNotLexical() {
         assertTrue(DebugAdapterLocator.compareVersions("0.100.0", "0.53.1") > 0); // 100 > 53 numerically
         assertTrue(DebugAdapterLocator.compareVersions("0.53.1", "0.53.0") > 0);

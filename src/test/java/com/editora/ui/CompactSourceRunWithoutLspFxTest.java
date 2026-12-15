@@ -11,7 +11,7 @@ import javafx.scene.control.Label;
 import com.editora.command.CommandRegistry;
 import com.editora.editor.EditorBuffer;
 import com.editora.i18n.Messages;
-import com.editora.run.JdkToolchain;
+import com.editora.toolchain.JdkToolchain;
 import org.fxmisc.richtext.CodeArea;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Tag;

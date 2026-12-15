@@ -12,6 +12,7 @@ import com.editora.command.CommandRegistry;
 import com.editora.editor.EditorBuffer;
 import com.editora.i18n.Messages;
 import com.editora.lsp.LspManager;
+import com.editora.process.ProcessRunner;
 import com.editora.run.PythonInterpreters;
 import com.editora.text.LspDiagnostic;
 import org.junit.jupiter.api.Tag;
@@ -80,7 +81,7 @@ class PyrightProbeFxTest {
     void pyrightUsesTheProjectVenvTagsHintsAndOrganizesImportsOnce() throws Exception {
         assumeTrue(Boolean.getBoolean("lsp.probe"), "opt-in: -Dlsp.probe=true");
         assumeTrue(!PythonInterpreters.isWindows(), "POSIX venv layout (bin/python)");
-        assumeTrue(PythonInterpreters.onAugmentedPath("pyright-langserver").isPresent(), "needs pyright-langserver");
+        assumeTrue(ProcessRunner.onAugmentedPath("pyright-langserver").isPresent(), "needs pyright-langserver");
         assumeTrue(System.getenv("VIRTUAL_ENV") == null && System.getenv("CONDA_PREFIX") == null, "no activated env");
         FxTestSupport.bootToolkit();
         Path project = Files.createDirectories(work.resolve("proj"));

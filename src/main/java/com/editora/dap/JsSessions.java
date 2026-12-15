@@ -21,7 +21,7 @@ import com.editora.process.ProcessRegistry;
 import com.editora.process.ProcessRunner;
 import com.editora.run.DenoRun;
 import com.editora.run.NodeRunPlan;
-import com.editora.run.NodeRuntimes;
+import com.editora.toolchain.NodeRuntimes;
 import org.jspecify.annotations.Nullable;
 
 import static com.editora.i18n.Messages.tr;
@@ -41,7 +41,7 @@ final class JsSessions {
     }
 
     /**
-     * vscode-js-debug for a file on this machine: the Node.js {@link com.editora.run.NodeRuntimes} resolves for it
+     * vscode-js-debug for a file on this machine: the Node.js {@link com.editora.toolchain.NodeRuntimes} resolves for it
      * runs the program (and js-debug, when it is new enough), from the file's package root; then connect, launch.
      */
     void startSocket(

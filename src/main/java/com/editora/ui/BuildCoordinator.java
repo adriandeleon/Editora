@@ -37,10 +37,10 @@ import com.editora.process.BlockingTasks;
 import com.editora.process.ExecTargets;
 import com.editora.process.ProcessRunner;
 import com.editora.process.ProgramArgs;
-import com.editora.run.JdkToolchain;
-import com.editora.run.NodeRuntimes;
 import com.editora.run.RuntimeProbe;
 import com.editora.test.TestRunRecognizer;
+import com.editora.toolchain.JdkToolchain;
+import com.editora.toolchain.NodeRuntimes;
 import org.jspecify.annotations.Nullable;
 
 import static com.editora.i18n.Messages.tr;

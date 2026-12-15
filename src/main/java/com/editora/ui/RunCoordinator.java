@@ -69,7 +69,6 @@ import com.editora.run.JavaLaunchInfo;
 import com.editora.run.JavaLaunchPlan;
 import com.editora.run.JavaMainClass;
 import com.editora.run.JavaRunCommand;
-import com.editora.run.JdkToolchain;
 import com.editora.run.JsTestRunner;
 import com.editora.run.JvmScriptRun;
 import com.editora.run.JvmTools;
@@ -100,6 +99,7 @@ import com.editora.test.CppTests;
 import com.editora.test.JavaTestScanner;
 import com.editora.test.TestDebug;
 import com.editora.test.ToolTestKind;
+import com.editora.toolchain.JdkToolchain;
 import com.editora.toolchain.JkitInstalls;
 import com.editora.vfs.Vfs;
 import org.jspecify.annotations.Nullable;
@@ -3818,7 +3818,7 @@ final class RunCoordinator {
 
     /**
      * Run File on a Node.js script: a test file's ▶ runs its tests into Test Results ({@code node --test}), any
-     * other file runs under the Node {@link com.editora.run.NodeRuntimes} picks, from its package root.
+     * other file runs under the Node {@link com.editora.toolchain.NodeRuntimes} picks, from its package root.
      */
     private void launchNode(Path path, List<String> args) {
         Path root = ops.projectRoot();
