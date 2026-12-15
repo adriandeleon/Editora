@@ -202,7 +202,7 @@ class ShardTestsTest implements AutoCloseable {
         assertTrue(seconds.size() > 100, "scripts/ci/test-timings-macos-fx.txt lists " + seconds.size() + " classes");
         double head = ShardTests.aloneLoad(seconds, 2);
         assertTrue(head > 100, "the classes that run alone are listed: " + head);
-        int count = 5;
+        int count = 6;
         var loads = new ArrayList<Double>();
         for (int index = 1; index <= count; index++) {
             loads.add(ShardTests.load(ShardTests.shard(classes, index, count, seconds, head), seconds)

@@ -531,7 +531,7 @@ Linux (six shards, coverage floors) and the scripts' own tests. It runs on every
 push to `master`, and two of the three checks `master` requires come from it (the third, `Risk review`, is
 `risk-review.yml`'s; see [risk review](#risk-review)). **`full-tests.yml`** holds the rest:
 the pure suite (`-DexcludedGroups=fx`) on `windows-latest` and `macos-15`, the FX suite (`-Dgroups=fx`) on
-`macos-15` in five shards, the FX classes tagged `windows-fx` (`-Dgroups=windows-fx`) on `windows-latest`,
+`macos-15` in six shards, the FX classes tagged `windows-fx` (`-Dgroups=windows-fx`) on `windows-latest`,
 the probes against real tools (JDT LS and java-debug, the TypeScript
 server and js-debug, a terminal on an SSH host and in a container), and the
 [packaged-app smoke test](#packaged-app-smoke-test). It runs once a day on `master`, on a
@@ -633,7 +633,7 @@ another class having run before it in the same JVM (which classes share a JVM ch
 class is added), and a new test class needs a name Surefire's defaults match (`*Test`, `Test*`, `*Tests`,
 `*TestCase`) or it runs nowhere.
 
-The macOS FX job is split the same way, into five shards (`list n 5`, with `-Dgroups=fx` picking the FX
+The macOS FX job is split the same way, into six shards (`list n 6`, with `-Dgroups=fx` picking the FX
 tests out of each list), and each of those runs two test JVMs on its runner (`-DforkCount=2`). It deals by
 macOS durations (`--timings scripts/ci/test-timings-macos-fx.txt --forks 2`, refreshed from the shards'
 uploaded reports; the commands are in `ShardTests.java`): by the Linux ones, one of three shards ran five

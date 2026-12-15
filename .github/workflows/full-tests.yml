@@ -150,26 +150,26 @@ jobs:
   # system. No coverage agent, and two test JVMs (each with its own JavaFX toolkit): in one JVM it was 24
   # minutes, and still 16 to 19 with two.
   #
-  # Five shards, dealt out like ci.yml's Linux ones (scripts/ci/ShardTests.java) but by how long each class
+  # Six shards, dealt out like ci.yml's Linux ones (scripts/ci/ShardTests.java) but by how long each class
   # takes here (scripts/ci/test-timings-macos-fx.txt, with two test JVMs per runner and shard 1's run-alone
   # step counted against it). A shard's list holds every kind of test class; `-Dgroups=fx` then keeps the FX
   # tests among them, so the lists together cover the FX suite whatever a class is called.
   #
-  # Five, not three: in December 2026 three shards dealt by the Linux durations took 17 to 27 minutes each
+  # Six, not three: in December 2026 three shards dealt by the Linux durations took 17 to 27 minutes each
   # (shard 1 with its run-alone step, shard 2 five minutes heavier than shard 3), and shard 2 hit the step's
-  # 26 minutes on a slow runner. A shard is about 3.5 minutes of compiling plus its share of about 50 minutes
-  # of tests, so five take about 15 each. The account runs five macOS jobs at a time and the pure lane is a
-  # sixth, so one of the six waits for the first to finish: the run takes about as long as before, and no
-  # shard comes near its timeout.
+  # 26 minutes on a slow runner. A shard is about 4.5 minutes of setting up and compiling plus its share of
+  # about 55 minutes of tests: five shards took 14 to 16.5 minutes each, six take about 14. The account runs
+  # five macOS jobs at a time and the pure lane is a seventh, so two of the seven wait for the first to
+  # finish: the run takes about as long as before, and no shard comes near its timeout.
   fx-tests:
-    name: FX tests (macos-15, shard ${{ matrix.shard }} of 5)
+    name: FX tests (macos-15, shard ${{ matrix.shard }} of 6)
     if: ${{ github.event_name != 'pull_request' || (contains(github.event.pull_request.labels.*.name, 'full-ci') && (github.event.action != 'labeled' || github.event.label.name == 'full-ci')) }}
     runs-on: macos-15
     timeout-minutes: 30
     strategy:
       fail-fast: false
       matrix:
-        shard: [1, 2, 3, 4, 5]
+        shard: [1, 2, 3, 4, 5, 6]
 
     steps:
       - name: Check out repository
@@ -191,9 +191,9 @@ jobs:
       - name: List this shard's test classes
         run: |
           mkdir -p target
-          java scripts/ci/ShardTests.java list ${{ matrix.shard }} 5 --timings scripts/ci/test-timings-macos-fx.txt --forks 2 > target/shard-includes.txt
+          java scripts/ci/ShardTests.java list ${{ matrix.shard }} 6 --timings scripts/ci/test-timings-macos-fx.txt --forks 2 > target/shard-includes.txt
           echo "$(wc -l < target/shard-includes.txt) test classes in this shard, FX and other"
-          java scripts/ci/ShardTests.java loads 5 --timings scripts/ci/test-timings-macos-fx.txt --forks 2
+          java scripts/ci/ShardTests.java loads 6 --timings scripts/ci/test-timings-macos-fx.txt --forks 2
 
       # As in the pure lane: dump at 23 minutes, stop the step at 26, keep the dump as an artifact.
       - name: Test (FX suite)

@@ -47,7 +47,7 @@ import lib.Repo;
  * </pre>
  *
  * <p>A lane whose runners take very different times names its own file: the macOS FX lane reads
- * {@code scripts/ci/test-timings-macos-fx.txt} ({@code list 2 5 --timings <file> --forks 2}), because the
+ * {@code scripts/ci/test-timings-macos-fx.txt} ({@code list 2 6 --timings <file> --forks 2}), because the
  * Linux durations left one of its shards five minutes behind the others. Its shards upload their reports, so:
  *
  * <pre>
