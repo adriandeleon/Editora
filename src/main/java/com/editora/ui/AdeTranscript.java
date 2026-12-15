@@ -1007,13 +1007,13 @@ public final class AdeTranscript extends VBox implements TranscriptView {
         AdeTranscriptEntry.PlanText entry = planTexts.get(t.planId());
         if (entry == null) {
             closeOpen();
-            entry = new AdeTranscriptEntry.PlanText(t.planId(), t.markdown());
+            entry = new AdeTranscriptEntry.PlanText(t.planId(), t.markdown(), t.asked());
             planTexts.put(t.planId(), entry);
             add(entry);
             return;
         }
         int before = entry.chars();
-        entry.update(t.markdown());
+        entry.update(t.markdown(), t.asked());
         chars += entry.chars() - before;
         textChanged();
     }

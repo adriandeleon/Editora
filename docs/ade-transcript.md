@@ -443,6 +443,18 @@ update replaces the whole plan with that id.
   says "Plan taken back by the agent" and the text stays to be read.
 - **The Plan pane** shows the latest Markdown plan over the tasks while no plan waits for approval or was approved. It
   keeps it across prompts until the agent rewrites it, takes it back or the chat is cleared.
+- **Approving it.** After a plan, Codex asks "Implement this plan?" with a `switch_mode` permission request, the
+  plan approval of "Plan actions". The request carries the plan only in `rawInput.plan`, with no content, so
+  `AcpJson.toolCall` takes that as the call's text. That is the text the approval card and the Plan pane show, as
+  they show Claude Code's plan, rather than just the request's title.
+- **One plan, one card.** A plan the agent asks to have approved is shown once, on the approval card. Codex writes
+  the plan, then asks with the same text; Claude Code (claude-agent-acp) asks "Approve Plan" with the plan, then
+  sends the plan approved as `plan_update` `plan-mode`. `AgentSession` tells the model the text of each plan request
+  before it is asked (`TranscriptModel.planAsked`), and the model marks a written plan with the same text, kept or
+  written later, `PlanText.asked` (`samePlan`: line ends and outer blank space aside; the last
+  `ASKED_PLANS_KEPT` texts). The ADE hides its card, the IDE panel its message, the log writes `"asked": true`, and
+  the History pane lists the plan as the request's only. A plan with other text, under the same id or not, shows as
+  before.
 - **Log and History.** The log writes one `planText` line per plan per hand-over, not one per snapshot
   (`AdeTranscriptLog`), and a `planRemoved` line. The History pane lists each plan once, as last written.
 - **Tests.** `AcpPlanUpdateTest`, `TranscriptPlanTextTest`, `AgentPlanTextFxTest` (FakeAcpAgent `#planwrite` and
