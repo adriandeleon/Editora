@@ -381,11 +381,28 @@ public final class AcpClient {
      */
     public CompletableFuture<AcpJson.SessionInfo> newSession(
             Path sessionCwd, List<AcpJson.McpServer> servers, List<String> extraFolders, @Nullable String forkFrom) {
+        return newSession(sessionCwd, servers, extraFolders, forkFrom, null);
+    }
+
+    /**
+     * As {@link #newSession(Path, List, List, String)}; with {@code forkAt} as well, the copy ends at that message of
+     * {@code forkFrom}'s conversation ({@code _meta.editora.forkAt}: Fork from here, docs/ade-transcript.md), not where
+     * it is now.
+     */
+    public CompletableFuture<AcpJson.SessionInfo> newSession(
+            Path sessionCwd,
+            List<AcpJson.McpServer> servers,
+            List<String> extraFolders,
+            @Nullable String forkFrom,
+            @Nullable String forkAt) {
         fsRoot = sessionCwd;
         ObjectNode params = AcpJson.withAdditionalDirectories(
                 AcpJson.newSessionParams(mapper, sessionCwd.toString(), servers), extraFolders);
         if (forkFrom != null) {
             AcpJson.withEditora(params, "forkFrom", mapper.getNodeFactory().textNode(forkFrom));
+            if (forkAt != null) {
+                AcpJson.withEditora(params, "forkAt", mapper.getNodeFactory().textNode(forkAt));
+            }
         }
         withInstructions(params);
         return request("session/new", params)

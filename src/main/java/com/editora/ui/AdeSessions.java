@@ -406,6 +406,13 @@ final class AdeSessions implements AdeWindow.Content, AdeChatOwner.Events {
         this.reviews = new AdeReviewThreads(shared);
         this.panes = new AdePanes(keymap, paneServices, diffHost());
         this.worktrees = new AdeWorktreeFlow(shared, () -> echo, () -> window, tree -> windows.broadcastTrustChanged());
+        worktrees.setup = new AdeWorktreeSetupFlow( // .editora/worktree.json (docs/ade-worktrees.md, "Worktree setup")
+                shared,
+                () -> echo,
+                () -> window,
+                paneServices.configRuns()::startCommand,
+                paneServices.runNotes::started,
+                worktrees::trustProject);
         this.waysBack = new AdeWaysBackFlow(owner.waysBackHost());
         AdeComposer otherComposer = new AdeComposer(this::send, this::stop);
         // Before the headers: each header's usage ring is one of its rings (P9).
@@ -1946,6 +1953,28 @@ final class AdeSessions implements AdeWindow.Content, AdeChatOwner.Events {
                 text -> { // Edit on a prompt's hover row (docs/agent-message-hover.md)
                     composer.draft(text);
                     composer.focusInput();
+                });
+        transcript.setSteering(
+                new AdeTranscript.Steering() { // Edit and rerun, Fork from here (H10)
+                    @Override
+                    public void rerun(int turn, String text) {
+                        chatActions.rerun(chat, turn, text);
+                    }
+
+                    @Override
+                    public String rerunHint() {
+                        return AdeChatActions.rerunHint(chat);
+                    }
+
+                    @Override
+                    public boolean canFork(int turn) {
+                        return lifecycle.canForkAt(chat, turn);
+                    }
+
+                    @Override
+                    public void fork(int turn) {
+                        lifecycle.forkAt(chat, turn);
+                    }
                 });
         transcript.setOnStopSubagent(run -> chat.agentSession().cancelSubagent(run)); // Stop on a subagent's card
         transcript.turnCards().setAsker(new AdeRecapAsker(chatActions.recapHost(chat), text -> {

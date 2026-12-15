@@ -50,8 +50,23 @@ final class AdeWorktreeFlow {
         void run(SessionRecord record, AdeWorktrees.State state) throws Exception;
     }
 
-    /** The hook {@link #offerRemoval} runs before {@code git worktree remove}. */
-    BeforeRemoval beforeRemoval = (record, state) -> {};
+    /**
+     * The hook {@link #offerRemoval} runs before {@code git worktree remove}: the project's teardown, when it has an
+     * approved one ({@link AdeWorktreeSetupFlow#tearDown}, which never throws).
+     */
+    BeforeRemoval beforeRemoval = (record, state) -> {
+        AdeWorktreeSetupFlow s = this.setup;
+        if (s != null) {
+            s.tearDown(record);
+        }
+    };
+
+    /**
+     * The projects' worktree setup ({@code .editora/worktree.json}): run as a worktree is made, torn down before one is
+     * removed. Null: none (tests).
+     */
+    @Nullable
+    AdeWorktreeSetupFlow setup;
 
     /** What the window knows about a worktree that git does not (round-2 review W2, W4). FX thread. */
     interface Uses {
@@ -128,6 +143,14 @@ final class AdeWorktreeFlow {
         if (project == null) {
             return askFolder.test(folder);
         }
+        return trustProject(project, folder);
+    }
+
+    /**
+     * Asks once whether to trust {@code project} and its agent worktrees (U6); yes trusts it and its worktree {@code
+     * folder}. True when it is trusted now. FX thread.
+     */
+    boolean trustProject(Path project, Path folder) {
         TrustPrompts.Prompt prompt = TrustPrompts.agentProject(window.get(), project);
         if (Dialogs.showAndWait(prompt.alert()).orElse(javafx.scene.control.ButtonType.CANCEL) != prompt.trust()) {
             return false;
@@ -203,7 +226,13 @@ final class AdeWorktreeFlow {
             // does not repeat it, the Message Log keeps it (P9).
             echo.get().unsay(tr("ade.worktree.making"));
             echo.get().note(tr("ade.worktree.made", done.branch(), done.base()));
-            made.accept(done);
+            AdeWorktreeSetupFlow s = setup;
+            if (s == null) {
+                made.accept(done);
+            } else {
+                // The project's worktree setup first: files copied, a port, then the session starts and setup runs.
+                s.prepare(folder, done, () -> made.accept(done));
+            }
         });
     }
 

@@ -647,6 +647,149 @@ final class AdeChatLifecycle {
     }
 
     /**
+     * Whether Fork from here is offered on prompt turn {@code turn} of {@code chat} (H10): a turn of an ADE session that
+     * has ended, or one before the latest.
+     */
+    boolean canForkAt(AdeChat chat, int turn) {
+        AgentSession session = chat.session;
+        if (session == null || chat.ide != null || disposed) {
+            return false;
+        }
+        TranscriptModel t = session.transcript();
+        return turn >= 1 && turn <= t.turn() && !(turn == t.turn() && t.busy());
+    }
+
+    /** Starts a fork in the worktree made for it (null: in the parent's folder); its chat, or null when none started. */
+    @FunctionalInterface
+    private interface ForkStart {
+        @Nullable
+        AdeChat in(AdeWorktrees.@Nullable Made made);
+    }
+
+    /** Where Fork from here's git work runs (tests replace it). */
+    static final String FORK_SITE = "AdeChatLifecycle.fork";
+
+    /**
+     * Fork from here (H10, docs/ade-transcript.md): a new session as {@code parent} was at the end of prompt turn
+     * {@code turn}. It works in a worktree of its own, cut from where the parent's is (its branch, or the checked-out
+     * one), whose files are then made what the parent's turn checkpoint holds (H4), and its agent starts with the
+     * parent's conversation up to that turn: copied, for an agent that copies one (the Claude Code CLI), else sent as a
+     * note with the first prompt. It waits for that prompt, as a new session does. FX thread.
+     */
+    void forkAt(AdeChat parent, int turn) {
+        AgentSession session = parent.session;
+        SessionRecord known = records.record(parent.id).orElse(null);
+        if (session == null || known == null || !canForkAt(parent, turn)) {
+            echo.get().say(tr("ade.fork.why.notYet"));
+            return;
+        }
+        firstRun.refresh();
+        if (!firstRun.isOn()) {
+            aiOff();
+            return;
+        }
+        AdeSideSessions.Offer offer = AdeSideSessions.Offer.of(known);
+        String parentTitle = AdeSessionList.titleOf(known);
+        // A copy needs the message it ends at: without one it would copy the turns after this one too.
+        String point = session.transcript().endPoint(turn);
+        boolean copies = session.forksConversation() && known.acpSessionId() != null && point != null;
+        String sid = copies ? known.acpSessionId() : null;
+        String at = copies ? point : null;
+        String note = copies ? "" : AdeForkAt.note(session.transcript().entries(), turn, parentTitle);
+        AdeTurnCheckpoints checkpoints = parent.place == null ? null : parent.place.turnCheckpoints();
+        Path folder = offer.folder();
+        AdeNewSessionDialog.Request request = new AdeNewSessionDialog.Request(
+                folder,
+                offer.agent(),
+                "",
+                folder != null && AdeWorktrees.inGitRepo(folder),
+                "",
+                offer.base(),
+                session.modelId() != null ? session.modelId() : known.model(),
+                session.modeId() != null ? session.modeId() : known.mode(),
+                (String) null);
+        String title = tr("ade.fork.title", parentTitle, turn);
+        ForkStart start = made -> {
+            SessionRecord record = startIn(request, made, null, title, SessionRecord.StartedBy.USER, false);
+            AdeChat chat = record == null ? null : chats.get(record.id());
+            if (chat == null || chat.session == null) {
+                return null;
+            }
+            chat.session.forkFrom(sid, at);
+            TranscriptModel t = chat.session.transcript();
+            t.add(new TranscriptEvent.Line(tr("ade.fork.line", parentTitle, turn)));
+            if (copies) {
+                t.add(new TranscriptEvent.Line(tr("ade.fork.copied")));
+            } else if (!note.isEmpty()) {
+                chat.forkNote = note; // sent with the first prompt, as a rewind's note is
+                t.add(new TranscriptEvent.Line(tr("ade.fork.noteLine")));
+            }
+            if (made == null) {
+                t.add(new TranscriptEvent.Line(tr("ade.fork.noWorktree")));
+            }
+            return chat;
+        };
+        if (!request.worktree() || folder == null) {
+            start.in(null); // no Git repository: it works in the same folder, its files as they are
+            return;
+        }
+        Runnable create = () -> {
+            if (disposed) {
+                return;
+            }
+            worktrees.create(
+                    folder,
+                    title,
+                    null,
+                    offer.base(),
+                    made -> restoreCheckpoint(made, checkpoints, turn, start),
+                    () -> start.in(null));
+        };
+        AdeWorktreeCap.Over over = AdeWorktreeCap.over(records.all(), folder, liveIds(), AdeWorktreeCap.CAP);
+        if (over == null) {
+            create.run();
+        } else {
+            worktrees.makeRoom(over, this::worktreeChanged, create);
+        }
+    }
+
+    /**
+     * Makes the files of fork worktree {@code made} what the end of prompt turn {@code turn} left (its checkpoint,
+     * else the next turn's start), then starts the fork with {@code start}. With no checkpoint, or when git refuses,
+     * the worktree keeps its commit's files and the fork's transcript says so.
+     */
+    private void restoreCheckpoint(
+            AdeWorktrees.Made made, @Nullable AdeTurnCheckpoints checkpoints, int turn, ForkStart start) {
+        AdeWorktrees.Git git = worktrees.git;
+        com.editora.perf.OffFx.then(
+                FORK_SITE,
+                () -> {
+                    if (checkpoints == null) {
+                        return tr("ade.fork.noCheckpoint");
+                    }
+                    String tree = checkpoints.tree(turn, true);
+                    if (tree == null) {
+                        tree = checkpoints.tree(turn + 1, false);
+                    }
+                    if (tree == null) {
+                        return tr("ade.fork.noCheckpoint");
+                    }
+                    String failed = AdeTurnCheckpoints.restoreInto(git, made.folder(), tree);
+                    return failed == null ? tr("ade.fork.files") : tr("ade.fork.restoreFailed", failed);
+                },
+                answer -> {
+                    AdeChat chat = start.in(made);
+                    String said = answer.value();
+                    if (said == null) {
+                        said = tr("ade.fork.restoreFailed", String.valueOf(answer.failure()));
+                    }
+                    if (!said.isEmpty() && chat != null && chat.session != null) {
+                        chat.session.transcript().add(new TranscriptEvent.Line(said));
+                    }
+                });
+    }
+
+    /**
      * Starts the side session chat {@code parentId}'s agent asked for with {@code start_session}, once the user said
      * Start (docs/ade-side-sessions.md, S3): titled {@code title}, started by the agent, in a new worktree when
      * {@code request} asks for one, sent its brief, and not shown (the user stays on what they look at; the sidebar
@@ -804,6 +947,9 @@ final class AdeChatLifecycle {
                     .add(new TranscriptEvent.Line(
                             tr("ade.worktree.baseChanges", tree.baseChanges(), tree.base(), tree.branch())));
         }
+        if (tree != null) {
+            followSetup(chat, tree.folder()); // the worktree's setup, as a step; its first prompt waits for it
+        }
         // The first prompt carries what the start screen attached (a pasted screenshot), as a composer's prompt does.
         AgentPanel.Outgoing first = new AgentPanel.Outgoing(prompt, request.attachments(), false);
         if (quiet) {
@@ -952,8 +1098,50 @@ final class AdeChatLifecycle {
                 line);
         AdeChat moved = chats.get(chat.id);
         if (moved != null) {
+            followSetup(moved, made.folder());
             sendTo(moved, prompt);
         }
+    }
+
+    /**
+     * {@code chat}'s transcript shows the setup of its fresh worktree at {@code folder} as a step (docs/ade-worktrees.md,
+     * "Worktree setup"): what it did so far, then each line as it comes. FX thread.
+     */
+    private void followSetup(AdeChat chat, Path folder) {
+        AdeWorktreeSetupFlow setup = worktrees.setup;
+        AgentSession session = chat.session;
+        if (setup != null && session != null) {
+            setup.follow(folder, session.transcript()::add);
+        }
+    }
+
+    /**
+     * Whether {@code prompt} to {@code chat} waits for its worktree's setup, which runs now: the first waits and goes
+     * when the setup ends (failed or not), a later one goes back to the composer, a note waits for the next prompt.
+     * FX thread.
+     */
+    private boolean heldForSetup(AdeChat chat, AgentPanel.Outgoing prompt, boolean woken) {
+        AdeWorktreeSetupFlow setup = worktrees.setup;
+        Path folder = chat.place == null ? null : chat.place.folder();
+        if (setup == null || !setup.running(folder)) {
+            return false;
+        }
+        if (woken) {
+            return true; // a side session's note or Auto-fix: the next prompt carries it
+        }
+        String id = chat.id;
+        if (setup.hold(folder, () -> {
+            AdeChat now = chats.get(id);
+            if (!disposed && now != null) {
+                sendTo(now, prompt);
+            }
+        })) {
+            echo.get().say(tr("ade.setup.promptWaits"));
+            return true;
+        }
+        echo.get().say(tr("ade.setup.promptBack"));
+        giveBack(chat, prompt);
+        return true;
     }
 
     /**
@@ -1080,6 +1268,9 @@ final class AdeChatLifecycle {
         if (held == null && !woken && firstPromptPlaced(chat, prompt)) {
             return; // its worktree is made first, then the prompt goes (G18)
         }
+        if (held == null && heldForSetup(chat, prompt, woken)) {
+            return; // the worktree's setup runs: its agent's first turn comes after it
+        }
         if (held != null) {
             // Every prompt comes here, a recap reply and a plan card action too: none reaches the agent a hand off
             // is about to end (merge rehearsal 2026-12-09), nor one whose worktree a way back is committing (W1);
@@ -1158,7 +1349,9 @@ final class AdeChatLifecycle {
         // What a rewind put back, then what the Run pane started: shown under the prompt, sent before it.
         String rewound = joined(chat.rewindNote, runNoteFor(chat, known));
         chat.rewindNote = null;
-        String note = withSideNotes(rewound, notes);
+        String forked = chat.forkNote; // Fork from here, for an agent that copies no conversation: sent, not shown
+        chat.forkNote = null;
+        String note = joined(forked, withSideNotes(rewound, notes));
         String attachedNote = AgentCoordinator.attachedLine(prompt.mentions()).strip(); // "Attached: Foo.java"
         if (notes != null) { // the reports are the note cards above: under the prompt, only how many went with it
             String sent = tr("ade.sideNotes.sent", notes.count());
