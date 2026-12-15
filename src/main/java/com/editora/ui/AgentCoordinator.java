@@ -2198,7 +2198,9 @@ final class AgentCoordinator implements AcpClient.Host {
             String name = path == null ? m.label() : relativeName(path, folder);
             switch (m.kind()) {
                 case FILE -> {
-                    if (path != null) {
+                    if (path != null && m.line() > 0) { // a line of a file: the ADE's Jump To… (T5)
+                        out.add(new AcpJson.Attachment(path.toUri() + "#L" + m.line(), name + ":" + m.line(), null));
+                    } else if (path != null) {
                         out.add(new AcpJson.Attachment(path.toUri().toString(), name, null));
                     }
                 }

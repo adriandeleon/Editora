@@ -896,6 +896,16 @@ final class AdePanes implements AdeWindow.Panes {
     }
 
     /**
+     * Shows {@code file} at {@code line} in the Files pane with {@code length} characters from {@code column} (1-based)
+     * marked, when it is the pane on screen: a file or a line of code chosen in Jump To… (T5 of docs/ade-ide-tools.md).
+     */
+    void revealFile(Path file, int line, int column, int length) {
+        if (shownPane() instanceof AdeFilesPane files) {
+            files.reveal(file, line, column, length);
+        }
+    }
+
+    /**
      * As {@link #reviewFile}, with the hunk that holds {@code line} (1-based, of the file now) selected: a Left behind
      * row of the ship track (T8 of docs/ade-ide-tools.md).
      */

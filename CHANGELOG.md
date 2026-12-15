@@ -49,6 +49,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   configuration starts, the session's agent is told with your next prompt: what runs, where, its process id and where
   its output goes, and later that it stopped, with its exit code. The new strings in the ten other languages are
   machine-made and wait for a native speaker's review.
+- **Files and code in the ADE's Jump To….** `Ctrl+K` in the ADE window now also lists the files of the shown session's
+  folder (its worktree, else its project) whose names match, with gitignored folders left out, and, from three
+  letters on, the lines of its code that hold the words. Enter shows the file in the Files pane, at the line with the
+  words selected; Alt+Enter adds the file or line to the prompt as an `@` mention. Start the query with `/` to list
+  only those files and lines. The code is searched with ripgrep
+  when Find in Files uses it. Both searches run off the UI thread and stop at the next keystroke; nothing is searched
+  until Jump To… is open and something is typed.
 - **A setup check before an ADE session starts.** The ADE's start screen and New session dialog check what a session in
   the chosen folder needs, with Doctor's own probes: the agent's program and its version, `gh` (or `glab` for a GitLab
   remote) signed in with a token that works, a Chrome-family browser for Preview in a web project, and the language

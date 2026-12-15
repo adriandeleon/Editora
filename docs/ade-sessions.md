@@ -892,12 +892,41 @@ so its palette is unchanged, and `palette.show` still opens the palette on the c
   transcripts…" while it is empty and the search runs. What is searched is what the transcript's find bar reads:
   prompts, replies, thoughts, tool calls' titles, lines and failures, never a tool's output. At most 3 places per
   session and 60 in all.
-- **Choosing.** A session is shown and its row selected; a project starts the New session flow in it
+- **The shown session's folder** (T5 of docs/ade-ide-tools.md; D7: its worktree, else its project, never every
+  project). Two sections, under the ranked rows and above the transcripts' places, each searched on a thread of its
+  own and cancelled by the next character, as the transcripts are:
+  - **Files** (tag "File", threads `jump-files`), from the first character: the walk the Files pane's filter uses
+    (`ProjectWalk`, gitignored folders and dot-folders left out), `AdeJumpFolder.files`. It takes at most 2,000
+    matching files, more than the Files pane's 500, because Jump lists only the best and a short query must not stop
+    the walk before it reaches them. A file is taken when its name matches the query fuzzily or its path holds the
+    query as typed (a fuzzy match through the folders alone would fill the cap with noise). The 50 best are listed,
+    by the IDE's Go to File score (`FuzzyMatch.scoreOfPath`) and then the shorter name, each name with its matched
+    letters marked and its folder muted after it.
+  - **In the code** (tag "Code", threads `jump-code`), from three characters: the folder's files searched for the
+    words, case ignored, by a `SearchService` the jump makes the first time and ends with the window, on Find in
+    Files' backend: ripgrep while Settings → Search's "Use ripgrep when available" is on and its command launches
+    (`Ripgrep.detect`, once per command, off the FX thread; `AdeJump.useRipgrep`), else the Java walker; gitignore
+    applied either way. It runs on a channel of its own: the next query supersedes the
+    last search there, and a query cut below three characters or the card closed cancels it
+    (`SearchService.cancel`). At most 3 lines per file and 60 in all; a row reads "Shelf.java:42" and the line, its
+    indent dropped and the words marked. `searchDetached` was not used: nothing can cancel a detached search.
+  - The list says "Searching the session's files…" while it is empty and either runs. Nothing is walked or searched
+    until Jump is open and a query typed; with no session shown, neither section is listed.
+- **Choosing.** A file or a line of code opens in the Files pane's viewer (the pane is shown first through its own
+  command when it is not on screen), at the line with the words selected (`AdeFilesPane.reveal(file, line, column,
+  length)`); a file opens at its top. **Alt+Enter** (`CommandPalette.MENTION_CHORD`, named in the legend) adds the file
+  or line to the shown session's composer as an `@` mention instead: a line is sent as the file at that line
+  (`file:…#L42`, "src/Shelf.java:42"), a file as the file. Other rows ignore Alt+Enter. While the palette jumps, its
+  query field claims `M-enter` (`KeyDispatcher.CLAIMED_KEYS`): else the window's dispatcher swallows an unbound plain-Alt
+  chord (so it cannot open the native menu), and the IntelliJ keymaps would run Code Actions.
+  A session is shown and its row selected; a project starts the New session flow in it
   (`newSessionIn`, the heading's +); a place shows its session with the find bar open on the piece of that message's
   line around the words (`AdeTranscriptSearch.phrase`), so the find lands on, scrolls to and marks that message rather
   than the first that holds the words. A closed session's log is read first, as Search Sessions does.
 - **Sigils**, as Search Everywhere has them: `>` commands only, `#` sessions only, `@` projects only, `"` transcript
-  text only (a closing quote is dropped). The legend names them.
+  text only (a closing quote is dropped), and `/` the shown session's folder: its Files and In the code sections alone
+  (T5; `PaletteJump.FOLDER`, the one sigil that keeps two kinds, so `Scope` holds a set). `/src/main` searches for
+  `src/main`, which a file's path in the folder matches. The legend names them.
 - **Keys.** Ctrl+K (⌘K) in the CUA keymaps, where nothing else takes it; pressed again, it closes the card. Emacs
   keeps `C-k` for kill-line (the composer is a text field), IntelliJ keeps Ctrl+K for Commit, and VS Code and Sublime
   use Ctrl+K as a chord prefix; in those keymaps, and in all of them, the keymap's Search Everywhere key opens Jump
@@ -1497,6 +1526,16 @@ row of the list's right-click menu is tagged with the command that does the same
 - `AdeChatResumedFromIdeFxTest`: a chat the ADE runs, resumed from the IDE's Chats list and `--resume`, comes
   forward in the ADE and starts no second agent; a chat another IDE window runs is found there, but not by the
   window that runs it.
+- Jump To… files and code (T5): `AdeJumpFilesFxTest`, in a real ADE window on a project with a `.gitignore`: the
+  Files and In the code sections between the ranked rows and the transcripts, the ignored folder left out; nothing
+  walked before a query nor searched before three characters; the next character interrupts the walk and the search
+  for the last query; a line chosen opens the Files pane on its file at the line with the words selected, a file at
+  its top; Alt+Enter mentions the line or the file; `/` lists the folder's two sections alone and searches no
+  transcript; a cancelled `SearchService` search never answers; with "Use
+  ripgrep" on, a stand-in `rg` is probed once and asked to search (and the walker answers when it fails), with it off
+  it is never run.
+  `AdeJumpFolderTest` (the name/path match, the order, the exact name leading among 1,500 matches, the walk's pruning and interrupt, a line's snippet and mark, the
+  caps, the `#L` link a mentioned line sends) and `PaletteJumpTest` (which queries search the folder).
 - Jump To… (P10): `AdeJumpFxTest`, in a real ADE window with three sessions and their logs: Ctrl+K opens and closes
   it; sessions (archived last, marked), projects and commands are ranked together; the sigils narrow the list; the
   words of another session are found and choosing the place shows that session with its very message found.

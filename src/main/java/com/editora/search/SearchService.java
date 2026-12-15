@@ -151,6 +151,21 @@ public final class SearchService {
         search(main, query, scopeRoot, openContents, include, exclude, onResult, onSuperseded);
     }
 
+    /**
+     * Drops the search on {@code channel}, if one runs: it stops at its next check, nothing more of it arrives, and its
+     * owner hears {@code onSuperseded}. For a consumer whose user moved on with no newer search to send (the ADE's
+     * Jump To… closed, or its query cut below three characters).
+     */
+    public void cancel(Channel channel) {
+        channel.gen.incrementAndGet();
+        Future<?> active = channel.current;
+        channel.current = null;
+        if (active != null) {
+            active.cancel(true);
+        }
+        drop(channel.inFlight.getAndSet(null));
+    }
+
     /** A new, independent line of searches for one more consumer (see {@link Channel}). */
     public Channel newChannel() {
         Channel channel = new Channel();

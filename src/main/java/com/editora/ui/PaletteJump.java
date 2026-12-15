@@ -4,6 +4,7 @@ import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
 import java.util.Locale;
+import java.util.Set;
 import java.util.concurrent.FutureTask;
 import java.util.function.Consumer;
 import java.util.logging.Level;
@@ -18,8 +19,10 @@ import org.jspecify.annotations.Nullable;
  * What a {@link CommandPalette} lists besides its commands when it opens to jump: the ADE window's Ctrl+K (P10 of
  * docs/ade-redesign-proposals-2026-12-12.md). Sessions, projects and commands are ranked together as the user types;
  * the words of every session's transcript are searched off the FX thread once the query has {@link #MIN_TEXT} characters,
- * and their places stream in under them. A leading sigil narrows the list to one kind ({@link #scopeOf}), as Search
- * Everywhere's do.
+ * and their places stream in under them. The ADE also lists the shown session's files and the lines of its code that hold
+ * the words (T5 of docs/ade-ide-tools.md), searched off the FX thread in the same way, each in its own section. A
+ * leading sigil narrows the list to one kind, or {@code /} to the shown session's files and code ({@link #scopeOf}), as
+ * Search Everywhere's do.
  *
  * <p>A window that never calls {@link CommandPalette#setJumpSource} lists commands only, as before.
  */
@@ -37,6 +40,10 @@ public final class PaletteJump {
         PROJECT,
         /** One of the window's commands. */
         COMMAND,
+        /** A file in the shown session's folder: choosing it shows it in the Files pane's viewer. */
+        FILE,
+        /** A line of code in the shown session's folder holding the words: choosing it shows the file at the line. */
+        CODE,
         /** A place in a session's transcript: choosing it shows the session there. */
         TEXT
     }
@@ -53,6 +60,8 @@ public final class PaletteJump {
      * @param markFrom where in {@code detail} the words found start, or -1 (a place's snippet)
      * @param markTo where they end
      * @param match what a query is matched against besides the title (a session's project and branch)
+     * @param mention what Alt+Enter does with it: adds it to the composer as an {@code @} mention (a file, a line of
+     *     code); null for a row that cannot be mentioned
      */
     public record Row(
             Kind kind,
@@ -63,8 +72,23 @@ public final class PaletteJump {
             int markFrom,
             int markTo,
             String match,
-            Runnable open)
+            Runnable open,
+            @Nullable Runnable mention)
             implements Command {
+
+        /** A row Alt+Enter does nothing to. */
+        public Row(
+                Kind kind,
+                String id,
+                String title,
+                String detail,
+                boolean archived,
+                int markFrom,
+                int markTo,
+                String match,
+                Runnable open) {
+            this(kind, id, title, detail, archived, markFrom, markTo, match, open, null);
+        }
 
         /** A session, project or command row: no snippet to mark. */
         public static Row of(Kind kind, String id, String title, String detail, boolean archived, Runnable open) {
@@ -101,6 +125,22 @@ public final class PaletteJump {
          */
         @Nullable
         TextSearch text(String query);
+
+        /**
+         * A search of the file names in the shown session's folder for {@code query} (not empty), run off the FX
+         * thread. Null when there is no folder to search (and for a source that lists no files).
+         */
+        default @Nullable TextSearch files(String query) {
+            return null;
+        }
+
+        /**
+         * A search of the text of the files in the shown session's folder for {@code query} (at least {@link #MIN_TEXT}
+         * characters), run off the FX thread. Null when there is no folder to search.
+         */
+        default @Nullable TextSearch code(String query) {
+            return null;
+        }
     }
 
     /** A search of the transcripts, safe to run on another thread. */
@@ -116,44 +156,75 @@ public final class PaletteJump {
     /** Characters a query needs before the transcripts are searched: fewer would match nearly every line. */
     public static final int MIN_TEXT = 3;
 
-    /** A query's scope: the one kind it is narrowed to ({@code null}: all) and the query without its sigil. */
-    public record Scope(@Nullable Kind only, String query) {
+    /**
+     * A query's scope: the kinds it is narrowed to (empty: all) and the query without its sigil. Every sigil narrows to
+     * one kind but {@code /}, which keeps the shown session's folder: its files and its code (T5).
+     */
+    public record Scope(Set<Kind> kinds, String query) {
+        public Scope {
+            kinds = Set.copyOf(kinds);
+        }
+
+        /** The scope narrowed to {@code only} ({@code null}: all). */
+        public Scope(@Nullable Kind only, String query) {
+            this(only == null ? Set.of() : Set.of(only), query);
+        }
+
+        /** The one kind this scope is narrowed to, or {@code null}: all of them, or the folder's two. */
+        public @Nullable Kind only() {
+            return kinds.size() == 1 ? kinds.iterator().next() : null;
+        }
+
         /** Whether rows of {@code kind} are listed. */
         public boolean lists(Kind kind) {
-            return only == null || only == kind;
+            return kinds.isEmpty() || kinds.contains(kind);
         }
 
         /** Whether the transcripts are searched for this query. */
         public boolean searchesText() {
             return lists(Kind.TEXT) && query.length() >= MIN_TEXT;
         }
+
+        /** Whether the file names of the shown session's folder are searched for this query: any query typed. */
+        public boolean searchesFiles() {
+            return lists(Kind.FILE) && !query.isEmpty();
+        }
+
+        /** Whether the text of the shown session's files is searched for this query: as the transcripts are. */
+        public boolean searchesCode() {
+            return lists(Kind.CODE) && query.length() >= MIN_TEXT;
+        }
     }
+
+    /** What {@code /} narrows the list to: the shown session's folder, its file names and its code. */
+    static final Set<Kind> FOLDER = Set.of(Kind.FILE, Kind.CODE);
 
     /**
      * Reads a leading sigil off {@code raw}: {@code >} commands (as in Search Everywhere and VS Code), {@code #}
-     * sessions, {@code @} projects, {@code "} transcript text (a closing quote is dropped too). No sigil: everything.
-     * Pure.
+     * sessions, {@code @} projects, {@code "} transcript text (a closing quote is dropped too), {@code /} the shown
+     * session's files and code. No sigil: everything. Pure.
      */
     public static Scope scopeOf(String raw) {
         String q = raw == null ? "" : raw.strip();
         if (q.isEmpty()) {
-            return new Scope(null, "");
+            return new Scope(Set.of(), "");
         }
-        Kind kind = switch (q.charAt(0)) {
-            case '>' -> Kind.COMMAND;
-            case '#' -> Kind.SESSION;
-            case '@' -> Kind.PROJECT;
-            case '"' -> Kind.TEXT;
-            default -> null;
+        Set<Kind> kinds = switch (q.charAt(0)) {
+            case '>' -> Set.of(Kind.COMMAND);
+            case '#' -> Set.of(Kind.SESSION);
+            case '@' -> Set.of(Kind.PROJECT);
+            case '"' -> Set.of(Kind.TEXT);
+            case '/' -> FOLDER;
+            default -> Set.of();
         };
-        if (kind == null) {
-            return new Scope(null, q);
+        if (kinds.isEmpty()) {
+            return new Scope(kinds, q);
         }
         String rest = q.substring(1).strip();
-        if (kind == Kind.TEXT && rest.endsWith("\"")) {
+        if (kinds.contains(Kind.TEXT) && rest.endsWith("\"")) {
             rest = rest.substring(0, rest.length() - 1).strip();
         }
-        return new Scope(kind, rest);
+        return new Scope(kinds, rest);
     }
 
     /** What a session or project whose title holds the query gains: it leads like a command whose title is the query. */
@@ -274,13 +345,30 @@ public final class PaletteJump {
     /** The name of the threads the transcripts are searched on. */
     static final String TEXT_THREAD = "jump-text";
 
+    /** The name of the threads the shown session's file names are searched on. */
+    static final String FILES_THREAD = "jump-files";
+
+    /** The name of the threads the shown session's code is searched on. */
+    static final String CODE_THREAD = "jump-code";
+
     /**
      * Runs one {@link TextSearch} at a time off the FX thread and hands its batches back on it: a newer search, or
      * {@link #cancel}, interrupts the one running, and none of its batches arrives after that. FX thread.
      */
     static final class Streamer {
+        private final String thread;
         private long generation;
         private @Nullable FutureTask<Void> running;
+
+        /** A streamer of the transcripts' places. */
+        Streamer() {
+            this(TEXT_THREAD);
+        }
+
+        /** A streamer whose searches run on threads named {@code thread}. */
+        Streamer(String thread) {
+            this.thread = thread;
+        }
 
         /** Starts {@code search}; {@code onBatch} gets each batch on the FX thread, {@code onDone} once at its end. */
         void start(TextSearch search, Consumer<List<Row>> onBatch, Runnable onDone) {
@@ -301,7 +389,7 @@ public final class PaletteJump {
                             });
                         } catch (RuntimeException e) {
                             // A log that cannot be searched must not end the palette's work silently.
-                            LOG.log(Level.WARNING, "The search of the transcripts failed", e);
+                            LOG.log(Level.WARNING, "The jump's search failed (" + thread + ")", e);
                         } finally {
                             OffFx.onFx(() -> {
                                 if (mine == generation) {
@@ -313,7 +401,7 @@ public final class PaletteJump {
                     },
                     null);
             running = task;
-            OffFx.start(TEXT_THREAD, task);
+            OffFx.start(thread, task);
         }
 
         /** Stops the search running, if any: it is interrupted and nothing more of it arrives. */
