@@ -415,6 +415,40 @@ final class AdeChatOwner implements AdeChatPlace.Owner {
         };
     }
 
+    /**
+     * Local History for a file's History in the Diff pane (T3 of docs/ade-ide-tools.md): the copies of one file in
+     * {@code folder}'s project bucket, read only when asked, and the copy filed before a restore. FX thread.
+     */
+    AdeFileHistory.Store fileHistory() {
+        return new AdeFileHistory.Store() {
+            @Override
+            public List<HistoryRevision> revisions(@Nullable Path folder, Path file) {
+                return List.copyOf(shared.historyBucket(history.bucketKey(folder))
+                        .getOrDefault(PathKeys.normalizedKey(file), List.of()));
+            }
+
+            @Override
+            public java.util.concurrent.CompletableFuture<@Nullable String> text(HistoryRevision revision) {
+                java.util.concurrent.CompletableFuture<@Nullable String> text =
+                        new java.util.concurrent.CompletableFuture<>();
+                shared.historyService().content(revision, text::complete);
+                return text;
+            }
+
+            @Override
+            public void copy(@Nullable Path folder, Path file, String text, java.util.function.Consumer<Boolean> done) {
+                // A copy written answers on the config writer's thread: the restore that waits on it is FX work.
+                history.recordDurably(file, text, folder, HistoryRevision.REASON_RESTORE, kept -> {
+                    if (Platform.isFxApplicationThread()) {
+                        done.accept(kept);
+                    } else {
+                        Platform.runLater(() -> done.accept(kept));
+                    }
+                });
+            }
+        };
+    }
+
     /** How many files IDE windows hold unsaved under {@code folder}. */
     int unsavedUnder(Path folder) {
         Path root = folder.toAbsolutePath().normalize();

@@ -49,9 +49,20 @@ final class AdeHistoryRecorder {
     /**
      * Files {@code content}, what {@code file} holds before an agent write, under {@code folder}'s project, and calls
      * {@code done} with whether the copy is durable (or was rightly skipped). The write must not go ahead on
-     * {@code false}. FX thread; {@code done} runs on the FX thread.
+     * {@code false}. FX thread; {@code done} runs on the FX thread when nothing was written (a copy of the same text is
+     * the newest already, or the copy is skipped), else on the config writer's thread once the index is saved.
      */
     void recordDurably(Path file, @Nullable String content, @Nullable Path folder, Consumer<Boolean> done) {
+        recordDurably(file, content, folder, HistoryRevision.REASON_AGENT, done);
+    }
+
+    /**
+     * As {@link #recordDurably(Path, String, Path, Consumer)}, filed under {@code reason}: {@link
+     * HistoryRevision#REASON_RESTORE} for the copy a file's History takes before it restores the file (T3 of
+     * docs/ade-ide-tools.md). FX thread.
+     */
+    void recordDurably(
+            Path file, @Nullable String content, @Nullable Path folder, String reason, Consumer<Boolean> done) {
         var settings = shared.getSettings();
         if (content == null || !Vfs.isLocal(file) || !settings.isLocalHistory() || encrypted(file, content)) {
             done.accept(true);
@@ -63,40 +74,37 @@ final class AdeHistoryRecorder {
         HistoryRetention.RetentionPolicy policy = policy();
         long now = System.currentTimeMillis();
         shared.historyService()
-                .snapshotWithOutcome(
-                        file, content, HistoryRevision.REASON_AGENT, "", false, existing, policy, now, outcome -> {
-                            HistoryRevision rev = outcome.revision();
-                            if (rev == null) {
-                                // Unchanged since the newest copy (it holds this text already), or the store failed.
-                                if (!outcome.successful()) {
-                                    LOG.log(Level.WARNING, "Local History could not keep a copy of {0}", file);
-                                }
-                                done.accept(outcome.successful());
-                                return;
-                            }
-                            HistoryRevision moved = HistoryMoves.at(key, rev);
-                            List<HistoryRevision> current = bucket.getOrDefault(key, List.of());
-                            List<HistoryRevision> updated =
-                                    HistoryRetention.fold(current, moved, HistoryRetention.AUTOSAVE_COALESCE_MILLIS);
-                            if (updated == current) {
-                                done.accept(true);
-                                return;
-                            }
-                            bucket.put(
-                                    key,
-                                    HistoryRetention.prune(updated, policy.maxPerFile(), policy.maxAgeMillis(), now));
-                            long budget = policy.maxTotalBytesPerProject();
-                            if (HistoryRetention.exceedsBudget(bucket, budget)) {
-                                Map<String, List<HistoryRevision>> wanted =
-                                        HistoryRetention.enforceProjectBudget(bucket, budget);
-                                bucket.keySet().removeIf(f -> !wanted.containsKey(f));
-                                bucket.putAll(wanted);
-                            }
-                            shared.saveHistory(saved -> {
-                                changed.run(); // first: whoever done wakes finds the IDE windows told
-                                done.accept(Boolean.TRUE.equals(saved));
-                            });
-                        });
+                .snapshotWithOutcome(file, content, reason, "", false, existing, policy, now, outcome -> {
+                    HistoryRevision rev = outcome.revision();
+                    if (rev == null) {
+                        // Unchanged since the newest copy (it holds this text already), or the store failed.
+                        if (!outcome.successful()) {
+                            LOG.log(Level.WARNING, "Local History could not keep a copy of {0}", file);
+                        }
+                        done.accept(outcome.successful());
+                        return;
+                    }
+                    HistoryRevision moved = HistoryMoves.at(key, rev);
+                    List<HistoryRevision> current = bucket.getOrDefault(key, List.of());
+                    List<HistoryRevision> updated =
+                            HistoryRetention.fold(current, moved, HistoryRetention.AUTOSAVE_COALESCE_MILLIS);
+                    if (updated == current) {
+                        done.accept(true);
+                        return;
+                    }
+                    bucket.put(key, HistoryRetention.prune(updated, policy.maxPerFile(), policy.maxAgeMillis(), now));
+                    long budget = policy.maxTotalBytesPerProject();
+                    if (HistoryRetention.exceedsBudget(bucket, budget)) {
+                        Map<String, List<HistoryRevision>> wanted =
+                                HistoryRetention.enforceProjectBudget(bucket, budget);
+                        bucket.keySet().removeIf(f -> !wanted.containsKey(f));
+                        bucket.putAll(wanted);
+                    }
+                    shared.saveHistory(saved -> {
+                        changed.run(); // first: whoever done wakes finds the IDE windows told
+                        done.accept(Boolean.TRUE.equals(saved));
+                    });
+                });
     }
 
     /** The history bucket of {@code folder}: its project's bookmark key, or the global one (""). */

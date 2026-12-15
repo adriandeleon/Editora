@@ -177,6 +177,19 @@ Sizes as in the earlier plans: S up to 2 days, M up to a week, L more.
   recorded now. `AdeRewind` already finds the version from before a turn.
 - **Tests:** `AdeFileHistoryFxTest`: the strip, a restore with its history copy, the note in the next prompt, a file
   changed outside.
+- **As built (2026-12-15):** D3 as taken. `AdeFileHistory` is the pure core and `AdeFileHistoryPanel` the panel, shown
+  in the Diff pane list's place by **History** on a file row a turn changed (`H`, `ade.diff.fileHistory`, the row
+  menu). A turn's text before it is the change sets', else its start checkpoint's (H4), else Local History's version
+  from before it (`AdeRewind.pick`, as Rewind finds it). The change sets keep no text after a turn, so the text a turn
+  left is its end checkpoint's, else the first later version with the hash the agent left (`AgentRewindBook.Mark.after`):
+  without a repository, a turn whose text was changed before anything copied it shows as not kept. "Changed outside"
+  is every later version that differs from the point before it: Local History copies saved while no turn ran (at most
+  50, the newest) and the next turn's text before it; a restore back to a turn keeps the versions it replaced on the
+  strip. Restore files a `REASON_RESTORE` copy through `AdeHistoryRecorder` (its answer is moved to the FX thread: it
+  comes on the config writer's once a copy is written), then `AgentSession.putBack`, and joins one line to the chat's
+  `rewindNote`. History reads only when it opens, after a restore and when a turn ends while it shows; it waits for a
+  turn's end checkpoint still being written (`AdeTurnCheckpoints.settled`). A hidden pane closes it. No MCP tool: the
+  agent has `local_history` already. Tests: `AdeFileHistoryTest` (pure) and `AdeFileHistoryFxTest`.
 
 #### T4. Code navigation in the Files viewer · M
 
