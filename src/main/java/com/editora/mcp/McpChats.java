@@ -4,6 +4,7 @@ import java.nio.file.Path;
 import java.security.SecureRandom;
 import java.util.Base64;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.function.BooleanSupplier;
@@ -120,6 +121,17 @@ public final class McpChats {
         }
 
         /**
+         * The caller's permission mode now (its agent's mode id), or null when unknown. While every agent edit needs
+         * approval, a chat in a mode that edits without asking ({@link McpChats#editsUnasked}) has its {@code
+         * edit_buffer} applied at once: the chat's mode decides for its agent's Editora edits as for its own file
+         * tools (2026-12-14: a Claude Code chat on Auto got a card for each edit_buffer). Null by default: the setting
+         * decides. Never blocks for long; called on the server's worker threads.
+         */
+        default @Nullable String mode() {
+            return null;
+        }
+
+        /**
          * {@code todo_scan} with {@code added_by_session} (T8 of docs/ade-ide-tools.md): the TODO, FIXME, XXX, HACK and NOTE
          * comments and skipped tests the caller's changes added, as its ship track's Left behind lists them, in
          * todo_scan's shape (no tag or priority). Refused by default: a chat with no window.
@@ -170,6 +182,27 @@ public final class McpChats {
 
     public static final String EDIT_REJECTED = "rejected";
     public static final String EDIT_UNANSWERED = "unanswered";
+
+    /**
+     * Whether permission mode {@code id} lets the agent edit files without asking: accept edits (the Claude Code CLI's
+     * Edit, Claude Code's {@code acceptEdits}, Gemini's {@code autoEdit}), Auto (Claude Code's, Codex's) and the modes
+     * that ask about nothing (bypass, YOLO, full access). Ask, Plan, read-only, Claude Code's {@code dontAsk} (it
+     * refuses what was not allowed beforehand) and an unknown or missing mode are not. Pure.
+     */
+    public static boolean editsUnasked(@Nullable String id) {
+        if (id == null) {
+            return false;
+        }
+        String s = id.toLowerCase(Locale.ROOT).replace("_", "").replace("-", "");
+        return s.equals("edit")
+                || s.equals("acceptedits")
+                || s.equals("autoedit")
+                || s.equals("auto")
+                || s.contains("bypass")
+                || s.contains("yolo")
+                || s.contains("fullaccess")
+                || s.contains("danger");
+    }
 
     /** The window tools' refusal for a chat with no ADE window to act on. */
     static final String NO_WINDOW = "This session has no ADE window to act on.";
