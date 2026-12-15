@@ -1,13 +1,19 @@
 ---
 title: Serwer MCP
 description: "Pozwól agentowi LLM obserwować stan edytora i uruchamiać polecenia przez wbudowany serwer Model Context Protocol."
-source: 08caf951a690
+source: e6aa0442acfb
 ---
 
 Editora może uruchomić w edytorze mały serwer [Model Context Protocol](https://modelcontextprotocol.io),
 dzięki któremu agent LLM (na przykład Claude Code) widzi, nad czym
 pracujesz, i działa przez własne polecenia Editory. Jest **domyślnie wyłączony**
 i chroniony oknem z uwagą dotyczącą bezpieczeństwa; włącz go w **Ustawienia → Serwer MCP**.
+
+Sesje w [ADE](/docs/ade) dostają narzędzia Editory bez tego ustawienia. Gdy jest
+wyłączone, serwer nadal dla nich działa, ale tylko one mogą go wywoływać: agent każdej sesji
+ma własny klucz, a jego wywołania pozostają w jego własnym folderze. Klienci MCP,
+których podłączasz samodzielnie, są odrzucani, dopóki nie włączysz tego ustawienia.
+**Ustawienia → Agent AI → Daj agentowi narzędzia Editory** wyłącza narzędzia sesji.
 
 ## Co udostępnia
 
@@ -18,7 +24,7 @@ te narzędzia, w czterech grupach:
 | --- | --- |
 | **Odczyt** | `list_open_files`, `list_tabs`, `read_buffer`, `get_selection`, `get_diagnostics`, `document_symbols`, `lsp_definition`, `lsp_references`, `lsp_hover`, `workspace_symbols`, `local_history`, `test_results`, `debug_state`, `spring_beans`, `spring_mappings`, `spring_live`, `git_status`, `todo_scan`, `find_in_files`, `list_commands` |
 | **Zapis** | `edit_buffer` (zamiany tekstu w stylu str-replace, które można cofnąć), `propose_edit` (ta sama zmiana, najpierw pokazana tobie do zaakceptowania lub odrzucenia), `save_buffer` |
-| **Akcje** | `open_file`, `execute_command` |
+| **Akcje** | `open_file`, `execute_command`, [`debug_test`, `debug_step`, `evaluate`, `debug_stop`, `breakpoints`](#debugging) |
 | **Przegląd** | `list_review_comments`, `add_review_comment`, `reply_to_review_comment`, `resolve_review_comment` |
 
 Czat uruchomiony przez ADE dostaje też `start_session`, `send_to_session` i
@@ -180,6 +186,30 @@ Dwa kolejne odczytują to, co pokazuje okno, niczego nie uruchamiając:
   rozwinąłeś je w oknie Debugowanie. Aby agent zobaczył zawartość
   zmiennej, rozwiń ją tam.
 
+### Debugowanie
+
+Agent może też sam uruchomić test w debugerze, z tymi samymi narzędziami
+i odpowiedziami co [Agent Editora](/docs/ai):
+
+- `debug_test` uruchamia test w wierszu `line` pliku `path` (albo całą jego
+  klasę, z `whole_class`) z podanymi punktami przerwania `breakpoints` (bezwzględne
+  pary `path:line` rozdzielone przecinkami) i odpowiada, gdzie się zatrzymał:
+  stosem wywołań i zmiennymi wstrzymanej ramki. Czeka do `timeout`
+  sekund (domyślnie 180) na zatrzymanie lub zakończenie.
+- `debug_step` przesuwa wstrzymany program dalej (`continue`, `over`, `into`, `out`)
+  i odpowiada, gdzie zatrzymał się następnym razem; `evaluate` oblicza wyrażenie we
+  wstrzymanej ramce; `debug_stop` kończy sesję.
+- `breakpoints` wyświetla (`action: list`), ustawia lub usuwa (`set`, `remove`,
+  z `at` jako bezwzględnym `path:line`) wierszowe punkty przerwania. To twoje własne
+  punkty przerwania: edytor je pokazuje.
+
+W folderze, który ma otwarte okno IDE, przebieg należy do tego okna: pokazuje się w jego
+oknie Debugowanie. W folderze, w którym pracuje tylko sesja [ADE](/docs/ade#the-agent-debugs-a-test),
+uruchamia go własny debuger folderu, dla testów Javy (Maven, Gradle),
+Pythona i Node. `debug_test`, `debug_step`, `evaluate` i `debug_stop`
+są oznaczone jako narzędzia uruchamiające kod, więc agent pyta cię przed ich użyciem, tak
+jak przed każdym takim narzędziem.
+
 ### Komentarze przeglądu
 
 Agent może brać udział w [przeglądzie kodu](/docs/code-review) dowolnego pliku repozytorium
@@ -225,7 +255,14 @@ plików każdego okna, niezależnie od tego, które okno uruchomiło serwer lub 
 pliku, działa w oknie, do którego należy serwer MCP (pierwszym, które go
 włączyło): `find_in_files` i `todo_scan` przeszukują projekt tego okna, razem
 z niezapisanym tekstem jego otwartych buforów, a `todo_scan` podaje dla każdego znacznika
-plik, wiersz i kolumnę. Wyjątkiem jest `get_selection`: odczytuje okno, w którym
+plik, wiersz i kolumnę. Agent sesji ADE może przekazać `added_by_session` do
+`todo_scan`, aby dostać tylko komentarze TODO, FIXME, XXX, HACK i NOTE oraz pominięte
+testy dodane przez własne zmiany, tak jak wymienia je krok **Pozostawione** sesji.
+Może też wywołać `coverage_of_changes`, aby dostać wiersze dodane przez jego zmianę, których według
+raportu pokrycia folderu nie uruchomił żaden test, tak jak wymienia je sekcja
+[Nieprzetestowane zmiany](/docs/ade#untested-changes) panelu Uruchom, z wiekiem raportu
+i każdym plikiem zmienionym od tego czasu oznaczonym jako nieaktualny; gdy raportu nie ma, podaje, które polecenie
+by go zapisało. Wyjątkiem jest `get_selection`: odczytuje okno, w którym
 byłeś ostatnio, gdzie zaznaczyłeś tekst.
 
 Agent pracujący w innym checkoucie lub worktree wskazuje go przez **`root`**,

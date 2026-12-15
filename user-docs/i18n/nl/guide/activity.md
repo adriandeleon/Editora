@@ -1,7 +1,7 @@
 ---
 title: Activiteit
 description: "Het tabblad Activiteit: wat Editora draait en wat het kost — het eigen geheugen en de eigen CPU, de programma's die het heeft gestart, achtergrondwerk en de tijd van plug-ins — en hoe je ze stopt, opnieuw start of annuleert."
-source: 79ada2ba0400
+source: f0abc598c7d3
 ---
 
 **`View: Activity`** (**Beeld: Activiteit**, in het menu Tools, naast Doctor, en in het
@@ -42,6 +42,25 @@ Een kaart wordt oranje wanneer het cijfer een blik waard is en rood wanneer het 
 probleem is: een vertraging van de UI-thread van 100 ms (rood bij een halve seconde) in de laatste 10
 seconden, een heap die voor 85 % vol is (rood bij 95 %), of een seconde garbagecollection in
 de laatste minuut (rood bij vijf).
+
+## Uw aandacht deze week
+
+Zodra je de ADE hebt gebruikt, telt een rij kaarten onder de cijfers hoeveel
+van je aandacht de sessies ervan deze week vroegen, met het getal van vorige week onder
+elk:
+
+- **Vroegen u iets**: hoe vaak een sessie stopte om je iets te vragen: een
+  toestemming, een vraag of een plan om goed te keuren.
+- **Op u gewacht**: hoe lang sessies op die antwoorden wachtten, bij elkaar opgeteld.
+- **Gestopte beurten** en **Terugspoelingen**: de beurten die je stopte terwijl ze liepen,
+  en de keren dat je een sessie terugspoelde naar een eerdere prompt.
+- **Niet gecontroleerd**: beurten die code wijzigden en daarna geen controle uitvoerden.
+- **Leken vast te zitten**: beurten die in rondjes liepen.
+
+Minder is beter: hetzelfde werk dat minder van je vraagt. De tellingen worden alleen op deze
+computer bewaard, één klein bestand per week in de map `attention` van de
+instellingenmap van Editora, en er wordt niets verzonden. Bestanden ouder dan 26 weken worden
+verwijderd.
 
 ## De lijst
 

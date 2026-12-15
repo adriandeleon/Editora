@@ -1,7 +1,7 @@
 ---
 title: Aktywność
 description: "Karta Aktywność: co uruchamia Editora i ile to kosztuje — jej własna pamięć i CPU, uruchomione przez nią programy, praca w tle i czas wtyczek — oraz jak je zatrzymać, uruchomić ponownie lub anulować."
-source: 79ada2ba0400
+source: f0abc598c7d3
 ---
 
 **`View: Activity`** (**Widok: Aktywność**, w menu Narzędzia, obok Doctor, oraz w
@@ -45,6 +45,26 @@ Karta robi się bursztynowa, gdy jej wartość warto sprawdzić, i czerwona, gdy
 oznacza problem: opóźnienie wątku UI wynoszące 100 ms (czerwona przy pół
 sekundy) w ostatnich 10 sekundach, sterta zapełniona w 85 % (czerwona przy
 95 %) albo sekunda odśmiecania pamięci w ostatniej minucie (czerwona przy pięciu).
+
+## Twoja uwaga w tym tygodniu
+
+Gdy już korzystasz z ADE, rząd kart pod wartościami liczy, ile twojej uwagi
+zajęły w tym tygodniu jego sesje, a pod każdą liczbą widać wynik z zeszłego
+tygodnia:
+
+- **Pytały Cię** — ile razy sesja zatrzymała się, aby o coś cię zapytać:
+  o uprawnienie, z pytaniem albo z planem do zatwierdzenia.
+- **Czekały na Ciebie** — łączny czas, przez jaki sesje czekały na te odpowiedzi.
+- **Zatrzymane tury** i **Przewinięcia** — tury zatrzymane przez ciebie w trakcie
+  działania oraz przypadki, gdy przewinąłeś sesję do wcześniejszego polecenia.
+- **Niezweryfikowane** — tury, które zmieniły kod i nie uruchomiły po tym żadnego
+  sprawdzenia.
+- **Wyglądały na zablokowane** — tury, które kręciły się w kółko.
+
+Im mniej, tym lepiej: ta sama praca wymaga od ciebie mniej. Liczby są
+przechowywane tylko na tym komputerze, w jednym małym pliku na tydzień w folderze
+`attention` w folderze ustawień Editory, i nic nie jest nigdzie wysyłane. Pliki
+starsze niż 26 tygodni są usuwane.
 
 ## Lista
 

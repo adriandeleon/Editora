@@ -1,11 +1,13 @@
 ---
 title: MCP 服务器
 description: "通过内嵌的 Model Context Protocol 服务器，让 LLM 智能体观察编辑器状态并运行命令。"
-source: 08caf951a690
+source: e6aa0442acfb
 ---
 
 Editora 可以在编辑器内部运行一个小型 [Model Context Protocol](https://modelcontextprotocol.io)
 服务器，让 LLM 智能体（例如 Claude Code）看到你正在处理的内容，并通过 Editora 自己的命令进行操作。它**默认关闭**，并由一个安全提示对话框把关；在**设置 → MCP 服务器**中启用它。
+
+[ADE](/docs/ade) 中的会话无需这项设置即可获得 Editora 的工具。设置关闭时，服务器仍会为它们运行，但只有它们能调用它：每个会话的智能体都持有一个自己的密钥，它的调用只限于它自己的文件夹。在你打开这项设置之前，你自己连接的 MCP 客户端会被拒绝。**设置 → AI 智能体 → 向智能体提供 Editora 的工具** 可关闭会话的这些工具。
 
 ## 它公开的内容
 
@@ -15,7 +17,7 @@ Editora 可以在编辑器内部运行一个小型 [Model Context Protocol](http
 | --- | --- |
 | **读取** | `list_open_files`、`list_tabs`、`read_buffer`、`get_selection`、`get_diagnostics`、`document_symbols`、`lsp_definition`、`lsp_references`、`lsp_hover`、`workspace_symbols`、`local_history`、`test_results`、`debug_state`、`spring_beans`、`spring_mappings`、`spring_live`、`git_status`、`todo_scan`、`find_in_files`、`list_commands` |
 | **写入** | `edit_buffer`（可撤销的字符串替换编辑）、`propose_edit`（同样的编辑，先展示给你接受或拒绝）、`save_buffer` |
-| **操作** | `open_file`、`execute_command` |
+| **操作** | `open_file`、`execute_command`、[`debug_test`、`debug_step`、`evaluate`、`debug_stop`、`breakpoints`](#debugging) |
 | **审查** | `list_review_comments`、`add_review_comment`、`reply_to_review_comment`、`resolve_review_comment` |
 
 ADE 运行的对话还会获得 `start_session`、`send_to_session` 和 `list_sessions`，用来启动并联系它的[旁支会话](/docs/ade#side-sessions)；以及 `terminal_read`，它读取其文件夹的[终端窗格](/docs/ade#terminal)：标签页名称，以及活动标签页或指定标签页的最后几行（最多 400 行），并隐藏其中的机密。它只读取；没有任何工具会向你的终端输入内容。它们通过该对话的 MCP 中继环境中的一个令牌与该对话绑定，因此你自己连接的 MCP 客户端永远看不到它们。
@@ -113,6 +115,16 @@ HTTP 服务器上，因此没有新的依赖。
   `include_passed` 也会列出通过的测试。
 - `debug_state` 给出获得焦点的调试会话：它的状态（暂停时为 `SUSPENDED`）、调用栈、所选的帧，以及你在调试窗口中已展开到的变量。要让智能体看到某个变量的内部，请在那里展开它。
 
+### 调试
+
+智能体也可以自己在调试器下运行测试，使用与 [Editora 智能体](/docs/ai)相同的工具，得到相同的回答：
+
+- `debug_test` 运行 `path` 所指文件中第 `line` 行的测试（或用 `whole_class` 运行整个类），使用它指定的 `breakpoints`（绝对路径的 `path:line` 对，以逗号分隔），并回答它停在了哪里：调用栈和暂停帧的变量。它最多等待 `timeout` 秒（默认 180 秒），直到停下或结束。
+- `debug_step` 让暂停的程序继续前进（`continue`、`over`、`into`、`out`），并回答它下一次停在哪里；`evaluate` 在暂停的帧中对表达式求值；`debug_stop` 结束会话。
+- `breakpoints` 列出（`action: list`）、设置或移除（`set`、`remove`，用 `at` 给出绝对路径的 `path:line`）行断点。它们就是你自己的断点：编辑器会显示它们。
+
+在 IDE 窗口打开的文件夹中，运行属于该窗口：它显示在该窗口的调试窗口中。在只有 [ADE](/docs/ade#the-agent-debugs-a-test) 会话工作的文件夹中，由该文件夹自己的调试器运行它，支持 Java（Maven、Gradle）、Python 和 Node 测试。`debug_test`、`debug_step`、`evaluate` 和 `debug_stop` 被标记为会运行代码的工具，因此你的智能体会在调用它们之前询问你，就像对任何此类工具一样。
+
 ### 审查评论
 
 智能体可以参与 Git
@@ -144,7 +156,7 @@ HTTP 服务器上，因此没有新的依赖。
 ### 智能体能访问哪些文件
 
 指明文件的工具作用于与该文件相关的窗口：显示该文件的窗口，否则是项目文件夹包含该文件的窗口。因此智能体可以访问每个窗口的文件，无论是哪个窗口启动了服务器或拥有焦点，
-`list_open_files` 也会列出每个窗口中打开的文件。没有指明文件的工具作用于 MCP 服务器所属的窗口（第一个打开它的窗口）：`find_in_files` 和 `todo_scan` 搜索该窗口的项目，连同其已打开缓冲区中未保存的文本，`todo_scan` 会给出每个标记的文件、行和列。`get_selection` 是例外：它读取你上次所在的窗口，也就是你选择文本的地方。
+`list_open_files` 也会列出每个窗口中打开的文件。没有指明文件的工具作用于 MCP 服务器所属的窗口（第一个打开它的窗口）：`find_in_files` 和 `todo_scan` 搜索该窗口的项目，连同其已打开缓冲区中未保存的文本，`todo_scan` 会给出每个标记的文件、行和列。ADE 会话的智能体可以向 `todo_scan` 传入 `added_by_session`，只获取它自己的更改新增的 TODO、FIXME、XXX、HACK 和 NOTE 注释以及被跳过的测试，与会话的**遗留**步骤所列的相同。它还可以调用 `coverage_of_changes`，获取它的更改新增的、文件夹的覆盖率报告显示没有任何测试运行过的行，与运行窗格的[未测试的更改](/docs/ade#untested-changes)所列的相同，并附上报告的时间，以及自报告写出后更改过的每个文件（标为过时）；没有报告时，它会说明哪条命令可以生成一份报告。`get_selection` 是例外：它读取你上次所在的窗口，也就是你选择文本的地方。
 
 在另一个检出或工作树中工作的智能体用 **`root`** 指明它，即仓库（或其中某个文件夹）的绝对路径：之后 `git_status`、
 `find_in_files`、`todo_scan`、`list_review_comments` 以及 `review_changes` 和

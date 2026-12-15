@@ -624,11 +624,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   debugger and shows the Debug pane; each run configuration a debugger runs has **Debug** too: Python and Node.js
   programs in the session's folder with no IDE window, Java, Spring Boot, npm and the compiled languages in the IDE
   window on the folder. The empty Debug pane offers **Debug Tests** (Maven and Gradle, as Run Tests runs them) and
-  **Debug App**. When the agent edits a Java file while a Java session runs, the program takes the edit as the Hot code
-  replace setting says (automatic, manual with **Apply Code Changes**, or off), and the agent's next debug tool result
-  says whether it did. A session left paused 30 minutes with nobody looking ends, with a line in its chat; while the
-  agent's own session lives, its chat is not released as idle ([user guide](user-docs/guide/ade.md#debug)). The new
-  strings in the ten other languages are machine-made and wait for a native speaker's review.
+  **Debug App**. When the agent edits a Java file while a Java session runs, the program takes the edit as
+  **Settings → Debugging → Apply code changes to a running Java program** says (On save, only with **Apply Code
+  Changes**, or never), and the agent's next debug tool result says whether it did. A session left paused 30 minutes
+  with nobody looking ends, with a line in its chat; while the agent's own session lives, its chat is not released as
+  idle ([user guide](user-docs/guide/ade.md#debug)). The new strings in the ten other languages are machine-made and
+  wait for a native speaker's review.
 - **Breakpoints in the ADE's Files viewer.** With debugging on, a file a debugger runs has a breakpoint column beside
   its line numbers: click beside a line, or press your Toggle Breakpoint key, to set or remove one there. A grey dot
   is a breakpoint turned off, and an arrow marks the line a debug session of the folder is paused at. They are the

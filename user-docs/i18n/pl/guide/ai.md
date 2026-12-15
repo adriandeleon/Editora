@@ -1,7 +1,7 @@
 ---
 title: Wsparcie AI
 description: "Jednorazowe akcje AI i wbudowany agent kodowania, korzystające z API Anthropic, lokalnego modelu zgodnego z OpenAI, dostawcy Agenta Editora, Codex lub Claude Code CLI. Domyślnie wyłączone."
-source: 6c0c1a4e9e92
+source: c9715e9e1163
 ---
 
 Editora ma opcjonalne AI, **domyślnie wyłączone**, które konfigurujesz sam. Składa
@@ -466,6 +466,10 @@ dostawcy do innego:
   ustawione przez nią punkty przerwania pozostają na marginesie. Rozpoczęcie debugowania i
   obliczanie wyrażeń (co może uruchamiać kod) najpierw pytają; **Zezwól w tym czacie** przy
   obliczaniu obejmuje tylko to samo wyrażenie. Tryb Plan tylko odczytuje stan.
+  **breakpoints** wyświetla, ustawia i usuwa twoje punkty przerwania, więc agent może
+  zostawić jeden dla ciebie albo usunąć własne. W sesji [ADE](/docs/ade#the-agent-debugs-a-test)
+  bez okna IDE otwartego na jej folderze test uruchamia zamiast tego własny debuger
+  folderu.
 - **Zna projekt Spring Boot:** **spring_mappings** znajduje obsługę
   adresu URL, **spring_beans** pokazuje, jak powiązane są ziarna (i wstrzyknięcie, któremu nie
   odpowiada żadne ziarno), a **spring_live** odczytuje mapowania, ziarna lub

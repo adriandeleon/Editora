@@ -1,7 +1,7 @@
 ---
 title: Asistencia de IA
 description: "Acciones de IA puntuales y un agente de programación integrado, con la API de Anthropic, un modelo local compatible con OpenAI, el proveedor del Agente de Editora, Codex o la CLI de Claude Code. Desactivada de forma predeterminada."
-source: 6c0c1a4e9e92
+source: c9715e9e1163
 ---
 
 Editora tiene IA opcional, **desactivada de forma predeterminada** y configurada por ti. Se
@@ -467,6 +467,10 @@ proveedor a otro:
   los puntos de interrupción que puso se quedan en el margen. Iniciar una depuración y
   evaluar (que puede ejecutar código) preguntan antes; **Permitir en este chat** en una
   evaluación cubre solo esa misma expresión. El modo Plan solo lee el estado.
+  **breakpoints** lista, pone y quita tus puntos de interrupción, así que puede dejarte
+  uno o quitar los suyos. En una sesión del [ADE](/docs/ade#the-agent-debugs-a-test)
+  sin ninguna ventana del IDE en su carpeta, es el propio depurador de la carpeta el que
+  ejecuta la prueba.
 - **Conoce los proyectos Spring Boot:** **spring_mappings** encuentra el manejador de
   una URL, **spring_beans** muestra cómo se conectan los beans (y una inyección a la que ningún
   bean responde), y **spring_live** lee los mappings, los beans o el

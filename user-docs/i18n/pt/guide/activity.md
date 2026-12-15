@@ -1,7 +1,7 @@
 ---
 title: Atividade
 description: "A aba Atividade: o que o Editora está executando e quanto custa — a própria memória e CPU, os programas que ele iniciou, o trabalho em segundo plano e o tempo dos plugins — e como pará-los, reiniciá-los ou cancelá-los."
-source: 79ada2ba0400
+source: f0abc598c7d3
 ---
 
 **`View: Activity`** (**Exibir: Atividade**, no menu **Ferramentas**, ao lado de
@@ -46,6 +46,28 @@ Um cartão fica âmbar quando vale a pena olhar o seu número e vermelho quando 
 é um problema: um atraso da thread da UI de 100 ms (vermelho em meio segundo)
 nos últimos 10 segundos, um heap 85 % cheio (vermelho em 95 %) ou um segundo de
 coleta de lixo no último minuto (vermelho em cinco).
+
+## Sua atenção nesta semana
+
+Depois que você usa o ADE, uma fileira de cartões sob os números conta quanto
+da sua atenção as sessões dele tomaram nesta semana, com o número da semana
+passada sob cada um:
+
+- **Perguntaram a você** — quantas vezes uma sessão parou para perguntar algo a
+  você: uma permissão, uma pergunta ou um plano para aprovar.
+- **Esperaram por você** — quanto tempo as sessões esperaram por essas
+  respostas, somado.
+- **Turnos interrompidos** e **Rebobinagens** — os turnos que você interrompeu
+  enquanto rodavam e as vezes que você rebobinou uma sessão até um prompt
+  anterior.
+- **Não verificados** — turnos que alteraram código e não executaram nenhuma
+  verificação depois.
+- **Pareciam travados** — turnos que ficaram andando em círculos.
+
+Menos é melhor: o mesmo trabalho pedindo menos de você. As contagens ficam
+apenas neste computador, um pequeno arquivo por semana na pasta `attention` da
+pasta de configurações do Editora, e nada é enviado a lugar nenhum. Arquivos com
+mais de 26 semanas são removidos.
 
 ## A lista
 

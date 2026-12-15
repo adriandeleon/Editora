@@ -1,7 +1,7 @@
 ---
 title: ADE (agentsessies)
 description: "Een tweede Editora-venster rond agentsessies: een lijst ervan over projecten heen, elk in een eigen Git-worktree, met het plan, de diff, de terminal, de bestanden, de tests en de problemen naast het transcript."
-source: 338398fe1070
+source: 6d6743688880
 ---
 
 De **ADE** (agentic development environment, een agentische ontwikkelomgeving) is een tweede soort
@@ -22,7 +22,7 @@ Editora, met dezelfde sessies. Hij is **alfa**: de koptekst zegt het, en wat ond
 | je zelf aan de code werkt en de agent ernaast om hulp vraagt | de agent het werk doet en jij kijkt, antwoordt en nakijkt |
 | één sessie tegelijk genoeg is | meerdere sessies tegelijk lopen, in één project of in meerdere |
 | je de bewerkingen van de agent meteen in je geopende buffers wilt | elke sessie op een eigen branch moet werken, weg van je bestanden |
-| je de debugger, de Spring-tools of bewerkingsvoorstellen in de sessie nodig hebt | je vooral transcripts leest, goedkeuringen beantwoordt en blokken behoudt of ongedaan maakt |
+| je zelf stap voor stap door een debugger wilt gaan, of de Spring-tools of bewerkingsvoorstellen in de sessie nodig hebt | je vooral transcripts leest, goedkeuringen beantwoordt en blokken behoudt of ongedaan maakt |
 
 Je kunt beide gebruiken. Een sessie die in het ene is gestart, verschijnt in het andere, en een
 bestand openen vanuit de ADE brengt je naar een IDE-venster.
@@ -38,10 +38,11 @@ De ADE draait de agent die je voor het paneel AI-agent hebt ingesteld:
    [Aanzetten](/docs/ai#turning-it-on)). De agent is een programma op je
    computer: hij stuurt je prompts, en de bestanden die hij leest, naar zijn provider
    (Anthropic, voor Claude Code). **Starten** blijft uitgeschakeld tot AI aan staat. De
-   kaart van het lege venster biedt ook **De agents ook de tools van Editora laten gebruiken
-   (de MCP-server)** aan, niet aangevinkt. Vink het aan en **AI inschakelen** stelt dezelfde
-   beveiligingsvraag als de MCP-schakelaar van de IDE, en zet daarna de server samen met AI aan;
-   **Annuleren** daar laat AI aan en de tools uit.
+   kaart van het lege venster heeft ook **De agents de tools van Editora laten gebruiken**,
+   aangevinkt: sessies krijgen samen met AI de eigen tools van Editora (diagnostiek, codenavigatie,
+   testresultaten, de browser). Alleen de sessies van de ADE kunnen ze bereiken: de
+   [MCP-server](/docs/mcp) voor andere programma's blijft zoals je hem in Instellingen hebt ingesteld.
+   Vink het uit om sessies zonder die tools te starten.
 2. Installeer een ACP-agent en controleer de opdracht ervan onder **Instellingen → AI-agent**.
    Het lege venster van de ADE toont de agents die hij op deze computer heeft gevonden. Als hij
    er geen vindt, zegt hij hoe je Claude Code installeert, met een link naar de pagina van deze
@@ -57,6 +58,18 @@ agent draaien*, met **AI inschakelen** ernaast.
 Als de ADE het eerste venster is dat Editora ooit opent, vraagt zijn lege venster ook
 welke toetsen je vingers kennen, zoals de Welkomstpagina van de IDE doet: kies een sneltoetsenschema, of
 houd het schema dat er al is.
+
+### Vaste instructies
+
+Wat je elke agent elke keer zou zeggen (*voer de tests uit voordat je zegt dat je
+klaar bent*, *push nooit zonder te vragen*), zet je in je vaste
+instructies. Voer **ADE: Vaste instructies bewerken** uit vanuit het palet: het opent
+`agent.md` in je configuratiemap van Editora, de eerste keer gemaakt uit een kort sjabloon.
+Een project kan er eigen instructies aan toevoegen in `.editora/agent.md`, samen ermee gecommit; waar
+de twee verschillen, winnen die van jou. De agent van elke nieuwe sessie krijgt ze allebei: Claude Code en
+de Editora-agent in hun systeemprompt, andere agents vóór de eerste prompt van de
+sessie. Als een project een `AGENTS.md` heeft en geen `CLAUDE.md`, krijgt Claude Code
+ook te horen dat hij `AGENTS.md` moet lezen, wat hij uit zichzelf niet doet.
 
 ## De ADE openen
 
@@ -210,6 +223,16 @@ hem te wijzigen:
   niet op deze computer is gevonden, zegt dat.
 - **Model** en **modus**: ze verschijnen zodra de agent er een paar heeft aangeboden.
 
+**Een controle van de installatie.** Als je een map kiest, controleert Editora wat een sessie
+daar nodig heeft, zoals **Doctor** dat zou doen: het programma van de agent, de GitHub CLI (`gh`)
+of GitLab CLI (`glab`) aangemeld als de repository van de map op GitHub of
+GitLab staat (het paneel PR en Auto-fix gebruiken die), een browser uit de Chrome-familie voor Voorbeeld
+in een webproject, en de taalservers en JDK waar de buildbestanden van het project
+om vragen. Ontbreekt er iets, dan zegt één regel onder het vak wat en hoe je het
+oplost, met **Doctor openen** om Doctor in de IDE te openen. Het houdt je nooit tegen
+bij het starten. Elke map wordt één keer gecontroleerd; nadat je iets hebt opgelost, druk je op
+**Vernieuwen** in Doctor en kijkt de volgende controle opnieuw.
+
 De sessie start zoals de dialoog hieronder haar zou starten, en de toetsen gaan naar haar
 vak. **Beginnen vanuit een issue…** toont de open issues van je repository op GitHub of
 GitLab; kies er een en de titel en link ervan gaan in het vak, en de branch van de sessie
@@ -232,7 +255,8 @@ om:
   die alleen deze sessie gebruikt. **Andere map…** kiest een andere. De dialoog opent
   op het project van de rij waarop je in de zijbalk staat, of van de sessie die je open
   hebt. Zonder beide opent hij op het project dat de IDE actief heeft, anders op het
-  project dat je het laatst gebruikte.
+  project dat je het laatst gebruikte. De regel van de installatiecontrole staat eronder, zoals op het
+  startscherm; daar sluit **Doctor openen** eerst de dialoog.
 - **Eigen worktree**: of de sessie een eigen Git-worktree krijgt (zie
   [Worktrees](#worktrees)). Alleen zichtbaar voor een map in een Git-repository.
 - **Agent**: een van de agents die zijn ingesteld in **Instellingen → AI-agent**.
@@ -341,7 +365,7 @@ De stip aan het rechtereinde zegt wat de sessie doet:
 | --- | --- |
 | Gevulde blauwe stip | Ongelezen: er is een beurt klaar die je nog niet hebt bekeken |
 | Grijze ring | Bezig: er loopt een beurt |
-| ! in een oranje stip | Wacht op jou: de agent vroeg om toestemming |
+| ! in een oranje stip | Wacht op jou: de agent vroeg om toestemming, of lijkt vast te zitten |
 | × in een rode stip | Mislukt: de laatste beurt eindigde in een fout |
 | (geen) | Inactief, gestopt, of klaar en gezien |
 
@@ -363,16 +387,30 @@ ADE-sessies**. `Ctrl+1` tot
 ### Meldingen
 
 De ADE plaatst een bureaubladmelding als een sessie die hij draait op je wacht,
-haar beurt afrondt, of mislukt. In **Instellingen → AI-agent → ADE-sessies** heeft elk van
-de drie een eigen keuze: **Nooit**, **Als ik er niet naar kijk** (de
-standaard: het ADE-venster staat niet vooraan, of toont een andere sessie; een sessie aan
-een van beide kanten van de gesplitste weergave telt als getoond) of **Altijd**.
+vast lijkt te zitten, haar beurt afrondt met een vraag voor je, of mislukt. In
+**Instellingen → AI-agent → ADE-sessies** heeft elk soort een eigen keuze: **Nooit**,
+**Als ik er niet naar kijk** (de standaard: het ADE-venster staat niet vooraan,
+of toont een andere sessie; een sessie aan een van beide kanten van de gesplitste weergave telt als
+getoond) of **Altijd**. Een sessie die vast lijkt te zitten, volgt de keuze voor
+sessies die op je wachten. Een afgeronde beurt is alleen een melding waard als het
+antwoord van de agent eindigt met een vraag aan jou (**Wanneer hij mij iets vraagt en ik
+er niet naar kijk**); kies **Altijd** om van elke afgeronde beurt te horen.
 Klik op een melding en de ADE komt naar voren op die sessie. Dat werkt
 op Linux met een `notify-send` die acties aankan (libnotify 0.7.10 of later;
 oudere versies en `gdbus` tonen de melding zonder de klik) en op
 Windows. Op een Mac wordt de klik niet aan Editora gemeld, dus doet hij niets.
 Een sessie die een IDE-venster draait, meldt vanuit dat venster, zoals het paneel AI-agent
 altijd al deed.
+
+### Sinds je weg was
+
+Toon een sessie opnieuw nadat ze werkte terwijl een andere werd getoond, en één regel
+boven haar transcript zegt wat er intussen gebeurde: hoeveel beurten er eindigden, hoeveel
+bestanden ze wijzigden, de controle van de nieuwste beurt (**Gecontroleerd**, **Controles
+mislukt** of **Niet geverifieerd**), of er nog een beurt loopt, en wat er op je wacht
+(een antwoord, een plan, een beurt die vast lijkt te zitten, een beurt die mislukte). **×** sluit
+de regel; hij verdwijnt vanzelf zodra je de volgende beurt start of een andere
+sessie toont.
 
 ### Openen en hervatten
 
@@ -436,16 +474,28 @@ projecten en de opdrachten van het venster, de beste treffer eerst terwijl je ty
 de sessie over het inlogformulier, "afsluiten" vindt Afsluiten. Gearchiveerde sessies komen na
 de andere en zeggen **Gearchiveerd**. Vanaf drie letters zoekt de lijst ook in het transcript van elke
 sessie, en de plaatsen die ze vindt, verschijnen onder de rest zodra ze binnenkomen,
-elk met de titel van haar sessie en de regel rond de woorden. Op Enter drukken:
+elk met de titel van haar sessie en de regel rond de woorden.
+
+Springen naar… zoekt ook in de map van de sessie waar je naar kijkt (haar
+worktree, anders haar project). Onder **Bestand** toont het de bestanden waarvan de naam
+overeenkomt met wat je typte, zonder wat de `.gitignore` van de map negeert; vanaf
+drie letters toont het onder **Code** de regels van die bestanden die de
+woorden bevatten, elk met de bestandsnaam, het regelnummer en de woorden gemarkeerd. Op Enter drukken:
 
 - op een sessie toont haar;
 - op een project start daar een nieuwe sessie;
 - op een opdracht voert die uit;
+- op een bestand toont het in het paneel **Bestanden**;
+- op een coderegel toont het bestand ervan in het paneel **Bestanden** op die regel, met de
+  woorden geselecteerd;
 - op een plaats in een transcript toont die sessie, gescrold naar het bericht, met de
   zoekbalk daar open op de woorden.
 
-Begin de zoekopdracht met `>` voor alleen opdrachten, `#` voor sessies, `@` voor projecten of
-`"` voor alleen transcripttekst. Druk nog eens op de toets, of op Esc, om de lijst te sluiten. De
+`Alt+Enter` (`⌥↩` op een Mac) op een bestand of een coderegel voegt het in plaats daarvan
+als vermelding met `@` toe aan je prompt, zodat je de agent erop kunt wijzen.
+
+Begin de zoekopdracht met `>` voor alleen opdrachten, `#` voor sessies, `@` voor projecten,
+`"` voor alleen transcripttekst, of `/` voor alleen de bestanden en code van de sessie. Druk nog eens op de toets, of op Esc, om de lijst te sluiten. De
 eigen toets van het opdrachtpalet toont nog steeds alleen de opdrachten.
 
 In de sneltoetsenschema's Emacs, IntelliJ, VS Code en Sublime houdt `Ctrl+K` zijn eigen taak
@@ -505,6 +555,31 @@ er nog een start, geeft de sessie die het langst geleden is gebruikt en die inac
 als eerste haar agent op. Een sessie die bezig is of op je wacht, wordt nooit
 gestopt, dus er kunnen er meer dan zes draaien zolang ze bezig zijn. De Editora-agent draait
 binnen Editora en telt niet mee.
+
+### Wat een sessie kost
+
+Elke sessie draait programma's op je computer: haar agent en de relay die de
+agent de tools van Editora geeft, de taalservers op haar map, de browser die ze
+gebruikt, apps die ze startte en haar terminals. Om te zien wat ze gebruiken, kies je
+**Activiteit…** in het menu **⋯** van de sessiekop. De popover toont elk
+ervan met zijn CPU en geheugen, en het totaal van de sessie. Een taalserver of
+de browser die een andere sessie ook gebruikt, is gemarkeerd als **gedeeld**; die zit niet in
+het eigen totaal van de sessie, dat daarnaast zegt hoeveel ze deelt.
+
+**Vrijgeven** stopt de agent van de sessie en sluit nu haar browsertabblad, zoals een
+[inactieve sessie](#idle-sessions) dat na tien minuten doet. Het transcript blijft,
+en de volgende prompt hervat haar. De knop is grijs, met de reden in zijn tooltip,
+zolang er een beurt loopt of de sessie op je wacht.
+
+**Sessie: Activiteit van alle sessies tonen** (in **Springen naar…**, en Sessie →
+Agent) toont elke sessie van het venster op het geheugen
+dat ze gebruikt, de zwaarste eerst, daarna de processen die sessies delen, elk één keer geteld.
+Kies daar een sessie om haar te tonen. Houd de aanwijzer boven een sessie in de zijbalk om
+haar totaal in de tooltip te zien.
+
+Editora meet alleen zolang een van deze open is, elke twee seconden, zoals de weergave
+[Activiteit](/docs/activity) dat doet. De tooltip van de zijbalk doet één meting
+wanneer hij verschijnt, en geen zolang zijn cijfer vers is.
 
 ### Twee sessies naast elkaar
 
@@ -740,6 +815,61 @@ daarna verplaatst [Overdragen](#handing-off) een sessie.
 **Sessie: Waar de sessie draait…** (in het menu Sessie onder Branch) opent
 het menu van de chip vanaf het toetsenbord.
 
+### Een nieuwe worktree inrichten
+
+Een verse worktree heeft alleen wat Git volgt: geen `.env`, geen `node_modules`, geen
+builduitvoer. Een project kan zeggen wat zijn worktrees nodig hebben in een bestand dat het commit,
+`.editora/worktree.json` in de projectmap:
+
+```json
+{
+  "setup": ["npm ci", "cp config.example.json config.json"],
+  "teardown": "docker compose down",
+  "windows": { "setup": "npm ci" },
+  "copy": [".env*", "config/local.yml"],
+  "ports": "3000-3099"
+}
+```
+
+- **`setup`** draait in elke nieuwe worktree vóór de eerste beurt van de agent: één
+  opdracht of een lijst, via je shell (`bash`, of `cmd` op Windows). De eerste
+  opdracht die mislukt, beëindigt het.
+- **`teardown`** draait in de worktree vlak voordat Editora hem verwijdert (als je
+  de sessie archiveert of verwijdert, of worktrees opruimt). Het wordt na twee
+  minuten gestopt, en een fout houdt de worktree nooit tegen.
+- **`windows`** bevat een `setup` of `teardown` die op Windows in plaats daarvan wordt gebruikt.
+- **`copy`** somt globpatronen op van bestanden die uit je projectmap naar de nieuwe
+  worktree worden gekopieerd als die ze niet heeft: de bestanden die Git negeert, zoals `.env`.
+  `*` blijft in een map, `**` gaat over mappen heen; een patroon dat een map noemt, kopieert
+  die helemaal. Een bestand dat de worktree heeft, wordt nooit overschreven, en links worden niet
+  gekopieerd.
+- **`ports`** is een bereik (of één poort). Elke sessie krijgt er een eigen poort uit,
+  een die geen andere sessie heeft en waarop niets luistert, als de omgevingsvariabele
+  `EDITORA_PORT`: de agent en elke opdracht die hij uitvoert, zien hem, en dat geldt ook voor
+  de installatie, de afbraak en wat je vanuit het paneel Uitvoeren van de sessie start. Laat
+  je dev-server erop luisteren (`npm run dev -- --port $EDITORA_PORT`) en
+  twee sessies kunnen de app tegelijk draaien.
+
+Zolang de installatie draait, toont het transcript van de sessie haar als een stap, staat haar uitvoer
+in het paneel [Uitvoeren](#run) onder **Draait** (met **Log** en **Stoppen**), en wacht de
+eerste prompt. Als ze klaar is, gaat de prompt. Als ze mislukt, zegt het
+transcript dat, met de afsluitcode en waar haar uitvoer staat, en de sessie
+start toch. De installatie wordt na 30 minuten gestopt.
+
+Dit zijn opdrachten uit de repository, uitgevoerd met jouw rechten, dus Editora gebruikt
+niets uit het bestand tot:
+
+- **het project vertrouwd wordt**; als dat niet zo is, vraagt Editora het eerst, zoals de agent
+  van de sessie zou doen; en
+- **je precies dit bestand hebt goedgekeurd.** De eerste keer dat een worktree van een project het gebruikt,
+  en opnieuw telkens als het bestand wijzigt, toont Editora de opdrachten, de patronen en
+  de poorten en vraagt het één keer. **Installatie uitvoeren** keurt het goed; **Annuleren** voert niets uit,
+  en de volgende nieuwe worktree vraagt het opnieuw.
+
+Het bestand wordt altijd uit je projectmap gelezen, nooit uit de worktree, zodat
+een agent niet kan veranderen wat er draait. Het vertrouwen van een map intrekken vergeet ook
+haar goedkeuring.
+
 ### Een worktree verwijderen
 
 Als je een sessie met een worktree archiveert of verwijdert, controleert Editora wat de
@@ -831,6 +961,42 @@ Klik op **Reviewen** of **Gecommit** om de reviewmodus te openen, op **PR open**
 **Gemerged** om het [paneel PR](#pr) te openen. Als de regel smal is, blijft alleen de
 huidige stap staan. Een sessie in de projectmap heeft geen spoor.
 
+Voordat je commit, kan er tussen **Reviewen** en **Gecommit** een oranje stap **Buiten de taak**
+verschijnen, met een getal. Die toont de bestanden die de sessie
+wijzigde en die niets te maken lijken te hebben met wat haar gevraagd werd, elk met de reden:
+
+- **Risicolijst**: het pad staat in de `.github/risk-paths.txt` van het project, als
+  het die heeft (met de kopjes `[group]`, globpatronen en regels met `!`).
+- **CI-, build- of releaseconfiguratie**: workflows, `pom.xml`, `build.gradle`,
+  `package.json`, `Makefile`, een `Dockerfile` en dergelijke.
+- **Lockbestand**: `package-lock.json`, `yarn.lock`, `Cargo.lock`, `go.sum` en
+  de locks van de andere pakketbeheerders.
+- **Gegenereerd bestand**: geminificeerde bestanden, source maps, gegenereerde code, en
+  alles onder `node_modules/` of een `dist/`, `build/` of
+  `target/` op het hoogste niveau.
+- **Alleen opmaak**: de wijziging is alleen witruimte, zoals inspringing,
+  spaties of regeleinden.
+- **Niet in het plan**: het plan van de sessie noemt een deel van de gewijzigde bestanden,
+  maar dit niet.
+
+Elk bestand heeft **Bestand ongedaan maken**, dat het terugzet zoals de basisbranch het heeft (met
+**Ongedaan maken** in de statusbalk), en **Behouden**, dat het voor deze sessie verbergt.
+Een bestand dat de sessie aanmaakte, kan hier niet ongedaan worden gemaakt; verwijder het als het er niet
+bij hoort. De stap waarschuwt alleen: **Committen** werkt altijd.
+
+Ernaast verschijnt een oranje stap **Achtergelaten** als
+de wijzigingen van de sessie TODO-, FIXME-, XXX-, HACK- of NOTE-opmerkingen of
+overgeslagen tests (`@Disabled`, `@Ignore`, `it.skip(`, `pytest.skip(`, `t.Skip(`
+en dergelijke) toevoegden. Hij leest de wijzigingen van de branch uit Git, gecommit of niet, dus
+hij zegt hetzelfde nadat Editora opnieuw is gestart; regels die de basisbranch al had, tellen
+niet mee. Klik erop voor de lijst: een rij opent de weergave **Branch** van het paneel Diff
+op die wijziging, en **De agent vragen ze af te maken of te verwijderen** zet een prompt
+met de lijst in het berichtvak, zodat je hem kunt lezen en versturen. De prompt vraagt
+de agent een NOTE-opmerking te laten staan die alleen iets uitlegt. Het is alleen een
+waarschuwing: je kunt toch committen, en de vraag van **Committen…** noemt hetzelfde
+aantal. De stap verdwijnt als er niets is achtergelaten. Een agent kan dezelfde lijst zelf
+controleren met de optie `added_by_session` van de tool `todo_scan`.
+
 #### Meer mappen
 
 Een sessie met de Claude Code CLI kan in meer mappen werken dan haar eigen: een bibliotheek
@@ -867,7 +1033,10 @@ sessie als eerste regel, daarna het begin van het laatste antwoord van de agent.
 naar wens; eronder zegt een teller hoe lang de eerste regel is, en die wordt een
 waarschuwing boven 72 tekens, waar Git en de forges hem afknippen. Als een IDE-venster
 niet-opgeslagen wijzigingen heeft in bestanden in die map, zegt de vraag dat: de commit
-neemt wat er op schijf staat.
+neemt wat er op schijf staat. Als de wijzigingen van de sessie TODO-, FIXME-, XXX-, HACK-
+of NOTE-opmerkingen of overgeslagen tests toevoegden, zegt de vraag hoeveel, zoals de stap
+**Achtergelaten** van het opleverspoor doet (in de projectmap: die in wat je commit).
+Het is alleen een waarschuwing: **Committen** werkt nog steeds.
 
 Committen voert de hooks van de repository uit, zoals een commit in de IDE doet. Als een
 pre-commit-hook mislukt, wordt er niets gecommit en toont een venster wat de hook
@@ -888,7 +1057,10 @@ terug te gaan naar het transcript, met het zijpaneel zoals het was.
 ![Reviewmodus: de gewijzigde bestanden links, de diff met een opmerking onder haar regel, en de samenvatting, het commitbericht en Committen, Pushen en PR openen rechts](/screenshots/docs/ade-review-mode.png "Reviewmodus op een worktreesessie.")
 
 - **Bovenaan**, wat er vergeleken wordt: de branch, de niet-gecommitte wijzigingen, de
-  nog niet behouden wijzigingen van de agent, of één beurt, zoals in het [paneel Diff](#diff).
+  nog niet behouden wijzigingen van de agent, of één beurt, zoals in het [paneel Diff](#diff). Een
+  commit die vanuit het [paneel PR](#pr) is geopend, toont wat die commit wijzigde, bovenaan
+  bij naam genoemd. Hij is alleen om te lezen: Behouden, Ongedaan maken, Markeren als nagekeken en opmerkingen
+  worden niet aangeboden. Kies bovenaan een bereik om hem te verlaten.
 - **Links**, de gewijzigde bestanden, elk met `+` (nieuw), `−` (verwijderd) of
   `●` (gewijzigd), zijn `+N −M` en een vinkje zodra het is nagekeken. Typ in het filter om
   er een te vinden; klik op een bestand om het in de diff te tonen.
@@ -1065,6 +1237,38 @@ terwijl de wachtrij gepauzeerd is.
 Als de agent gestopt is, wacht de wachtrij op jou: **Nu verzenden** zet de prompt
 terug in het veld en start de agent opnieuw, en Enter verstuurt hem.
 
+De wachtrij wordt bij de sessie bewaard. Sluit de ADE (of Editora) met prompts
+in de wachtrij en ze zijn terug als je de sessie weer opent, gepauzeerd onder
+**Wachtrij gepauzeerd**: na een herstart gaat er niets vanzelf. De prompts die je verstuurde,
+worden ook bewaard, dus **Omhoog** in een leeg veld haalt ze nog steeds terug.
+
+### Comprimeren en Beslissingen
+
+Als de context van de agent volloopt, *comprimeert* de agent hem: hij vat het
+gesprek tot nu toe samen en gaat verder vanuit de samenvatting. Het transcript toont waar
+dat gebeurde met een scheidingslijn: **Context gecomprimeerd** (of **Context gecomprimeerd
+met /compact** als je erom vroeg), met hoeveel tokens de context ervoor bevatte
+en wanneer. Claude Code en de Editora-agent melden het allebei.
+
+Een samenvatting kan verliezen wat je hebt besloten. Daarom houdt de sessie een eigen korte
+lijst **Beslissingen** bij:
+
+- de antwoorden die je op de vragen van de agent gaf,
+- de plannen die je goedkeurde of terugstuurde,
+- de tools die je voorgoed toestond (**Altijd toestaan**) of weigerde,
+- en elk van je eigen berichten dat je vastzet: houd de aanwijzer boven een prompt van jou en druk op
+  de vastzetknop in de rij eronder (of klik er met rechts op en kies
+  **Vastzetten in Beslissingen**).
+
+Na een compressie neemt de volgende prompt die je verstuurt de lijst één keer mee naar de agent,
+vóór je woorden, en een regel onder je prompt zegt dat. De prompt
+daarna gaat alleen. De lijst houdt haar nieuwste beslissingen binnen 2.000
+tekens; een lang bericht wordt bij het vastzetten ingekort. Ze wordt bij de sessie bewaard,
+dus ze overleeft ook het sluiten van de ADE.
+
+Het paneel [Plan](#plan) toont de lijst onder het plan, met wat elke beslissing
+was; **×** haalt er een uit.
+
 ### Context en gebruik
 
 Naast de ronde knop vult een kleine ring zich naarmate de sessie het contextvenster van de agent
@@ -1157,9 +1361,10 @@ pagina:
    eronder te zien; doe het nog eens om ze in te klappen.
 3. **Het antwoord van de agent.**
 4. **Een voettekst**: een chip voor elk bestand dat de beurt wijzigde, met de regels toegevoegd
-   en verwijderd, daarna **Bekijken**, **Ongedaan maken**, hoe lang de beurt duurde, en een kopieerknop
-   voor het antwoord. Klik op een chip om de wijziging van dat bestand in deze beurt
-   te zien in het paneel [Diff](#diff).
+   en verwijderd, daarna **Bekijken**, **Ongedaan maken**, of de wijziging werd gecontroleerd (zie
+   [Gecontroleerd of niet geverifieerd](#checked-or-not-verified)), hoe lang de beurt
+   duurde, en een kopieerknop voor het antwoord. Klik op een chip om de wijziging van dat bestand
+   in deze beurt te zien in het paneel [Diff](#diff).
 
 Als een van de stappen van de agent mislukte, toont de regel ✗ en zegt hij dat, en de
 stappen blijven open bij de mislukte. Om de stappen van elke beurt open te zien, terwijl
@@ -1211,6 +1416,30 @@ gesloten bestand wordt naar schijf geschreven nadat eerst een kopie in de lokale
 **Alles opslaan** slaat de bestanden op die een IDE-venster
 open heeft met niet-opgeslagen wijzigingen.
 
+#### Gecontroleerd of niet geverifieerd
+
+Een beurt die code wijzigde, zegt in haar voettekst of de agent de
+wijziging na zijn laatste bewerking heeft gecontroleerd:
+
+- **✓ Gecontroleerd**: een build, test, diagnostiek of browsercontrole liep na de
+  laatste bewerking en slaagde.
+- **✗ Controles mislukt**: de laatste zulke controle is mislukt.
+- **○ Niet geverifieerd**: de code is gewijzigd en er liep daarna geen controle.
+
+Een beurt die niets wijzigde, of alleen documentatie (Markdown, tekst, een README),
+toont geen chip. Editora leest de eigen toolaanroepen van de beurt: opdrachten zoals
+`mvn test`, `npm test`, `pytest`, `go test`, `cargo test`, `gradle test` of
+`make test`, en de tools **test_results**, **get_diagnostics** en de browsertools van
+Editora. Wijs de chip aan om te zien op welke controle hij steunt.
+
+Als het antwoord van de agent zegt dat het werk klaar is (*tests slagen*, *opgelost*, *klaar*)
+maar de chip **Controles mislukt** of **Niet geverifieerd** zegt, krijgt de chip de
+accentkleur en biedt de terugblik **De agent vragen te verifiëren** aan. Dat zet een
+bericht in het invoerveld dat de agent vraagt zijn controles uit te voeren, of te kijken naar de
+controle die mislukte. Er wordt niets verstuurd tot jij het verstuurt, en er wacht niets op:
+de chip vertelt het je alleen. De opdracht **Sessie: De agent vragen te verifiëren** in
+het opdrachtpalet doet hetzelfde.
+
 ### Terugspoelen naar een prompt
 
 Wijs een van je prompts in het transcript aan en druk op de knop **↶** in
@@ -1230,6 +1459,14 @@ er een kiest.
   vervangen. Een bestand dat de agent maakte, blijft staan zodat jij het kunt verwijderen.
 - Een geopend bestand wordt teruggezet als één bewerking die je ongedaan kunt maken. Een gesloten bestand krijgt
   eerst een kopie in de lokale geschiedenis.
+- In een Git-repository maakt Editora ook een snapshot van de bestanden van de sessie als
+  elke beurt begint. Een bestand dat de agent wijzigde zonder dat Editora het zag (met een
+  shellopdracht zoals `sed -i` of `npm install`, of een agent die zelf bestanden
+  schrijft), gaat terug naar die snapshot, en een bestand dat hij in die beurten maakte, wordt
+  verwijderd. Genegeerde bestanden (die in `.gitignore`) zitten niet in de snapshots en
+  blijven zoals ze zijn. De snapshots raken nooit je branch, je gestagede
+  wijzigingen of je stash aan, en ze worden verwijderd als je de sessie archiveert of
+  verwijdert.
 - De teruggespoelde prompts worden gemarkeerd met **↶ Teruggespoeld**, en de eerste gaat terug
   in het invoerveld, zodat je hem kunt bewerken en opnieuw versturen.
 - Als sommige bestanden niet konden worden teruggezet (een waarin je intussen typte), zegt het
@@ -1251,6 +1488,41 @@ welke bestanden zijn teruggezet, en die notitie verschijnt onder de prompt. Terw
 eerst de beurt, of laat hem eindigen. Een prompt die liep voordat de sessie in
 dit venster werd geopend (een prompt die haar log of haar agent opnieuw toont), heeft geen **↶**: Editora weet
 niet wat hij wijzigde.
+
+### Een prompt bewerken en opnieuw uitvoeren
+
+**Bewerken en opnieuw uitvoeren…** in de rij van een prompt (of in zijn rechtsklikmenu) doet een terugspoeling
+en een nieuwe prompt in één stap. De kaart van de prompt wordt een editor met
+zijn tekst. Wijzig die en druk op **Enter** (**Shift+Enter** begint een nieuwe regel,
+**Esc** zet de kaart terug). Er wordt niets teruggespoeld tot je op Enter drukt.
+
+- De bestanden gaan terug zoals **Terugspoelen tot hier…** ze terugzet. Als er een bestand
+  zou veranderen, wordt eerst dezelfde lijst met bestanden getoond; als er geen zou veranderen, wordt er
+  niets gevraagd.
+- In een Claude Code-sessie gaat het gesprek van de agent ook terug: er valt niets
+  te kiezen, want een prompt opnieuw uitvoeren betekent dat zijn beurt nooit heeft plaatsgevonden. Bij
+  andere agents neemt de bewerkte prompt de notitie mee die zegt wat er is
+  teruggezet, en de regel onder de editor zegt dat.
+- Als de bestanden niet terug kunnen, of je nee antwoordt, wacht je bewerkte tekst in
+  het invoerveld, onverstuurd.
+
+### Een sessie afsplitsen vanaf een beurt
+
+**Vanaf hier afsplitsen** in de rij van een prompt (of **Vanaf hier afsplitsen** in zijn rechtsklikmenu)
+start een nieuwe sessie zoals deze was toen die beurt eindigde. Het wordt aangeboden
+zodra de beurt is geëindigd.
+
+- In een Git-repository krijgt de nieuwe sessie een eigen worktree, afgesplitst van de
+  branch waarop deze sessie werkt. Haar bestanden worden gemaakt zoals ze waren aan het einde van
+  die beurt (uit de snapshot van de beurt), getoond als niet-gecommitte wijzigingen. Wijzigingen
+  die sindsdien zijn gemaakt, hier of door latere beurten, zitten niet in de afsplitsing. Zonder snapshot van
+  die beurt heeft de worktree de laatste commit van zijn branch, en het transcript zegt
+  dat. Buiten een Git-repository werkt de afsplitsing in dezelfde map.
+- In een Claude Code-sessie begint de agent van de nieuwe sessie met het gesprek van deze sessie
+  tot het einde van die beurt, als zijn eigen. Andere agents kunnen geen
+  gesprek kopiëren: de eerdere prompts en antwoorden (hun laatste 6.000
+  tekens) gaan als notitie mee met je eerste prompt, en het transcript zegt dat.
+- De afsplitsing wacht op je eerste prompt, met dezelfde agent, hetzelfde model en dezelfde modus.
 
 ### De knoppen van de terugblik
 
@@ -1374,6 +1646,30 @@ dat in het ene venster is beantwoord, verschijnt als beantwoord in het andere.
 Om een antwoord „Altijd” terug te nemen, open je **Instellingen → AI-agent → Altijd toegestane
 verzoeken** (vanuit een IDE-venster) en kies je **Verwijderen**; de agent vraagt het dan opnieuw.
 
+### Acties naar buiten
+
+Sommige opdrachten reiken verder dan je computer: een branch pushen, een pull request openen of
+mergen, een release maken, een pakket publiceren, deployen, e-mail
+versturen. In de ADE vragen die altijd eerst, **in elke modus, ook Auto**,
+en zelfs als een eerder antwoord de opdracht zou hebben toegestaan. Het verzoek
+staat zoals gewoonlijk boven het invoerveld, met een regel eronder die zegt wat voor actie het is:
+*↗ Actie naar buiten: pushes naar andere branches*. Het menu **Toestaan…** biedt
+**Pushes naar andere branches in dit project altijd toestaan** (of de klasse waarin de
+opdracht valt) aan in plaats van „voor deze sessie”; **Instellingen → AI-agent →
+Altijd toegestane verzoeken** toont het, en **Verwijderen** neemt het terug.
+
+De eigen branch van de sessie pushen (die van haar worktree, zoals bij
+`git push -u origin HEAD`) vraagt niets. Een push naar een andere branch wel, en ook
+`git push origin HEAD:main`, een geforceerde push, een tag, of elke push vanuit een sessie
+die in de projectmap werkt in plaats van in haar eigen worktree.
+
+Editora leest elke opdrachtregel, aaneengeschakelde opdrachten inbegrepen, maar niet wat een
+script of alias uitvoert. Claude Code, de Editora-agent en agents die vragen
+voordat ze hun opdrachten uitvoeren, worden bij de kaart tegengehouden. Een agent die zijn opdrachten
+uitvoert zonder te vragen, wordt niet gestopt: de beurt toont in plaats daarvan een regel, *↗ Actie
+naar buiten uitgevoerd zonder te vragen (pull requests, issues en releases): gh release
+create v1.0.0*.
+
 ### Vragen van de agent
 
 Claude Code vraagt je soms te kiezen voordat hij verdergaat: welke aanpak hij
@@ -1402,11 +1698,37 @@ Waar de agent het vroeg, houdt het transcript één regel met wat je koos,
 *✓ Beantwoord: Color: Blue · Tests: Unit, FX*. Een gesloten sessie toont die op
 dezelfde manier.
 
+### Als de agent vast lijkt te zitten
+
+Een agent draait soms in kringetjes: hij voert steeds opnieuw dezelfde opdracht
+uit, of leest en zoekt zonder ergens te komen. De ADE volgt de toolaanroepen van elke
+agent terwijl een beurt loopt, en de sessie **lijkt vast te zitten** als de
+agent:
+
+- drie keer dezelfde aanroep doet (dezelfde tool met dezelfde argumenten),
+- dezelfde aanroep doet en die drie keer mislukt, of
+- twintig aanroepen op rij doet die geen bestand wijzigen en geen bestand lezen dat hij nog niet
+  eerder had gelezen.
+
+De ADE stopt de beurt nooit voor je. De sessie toont **!** met *Lijkt vast
+te zitten* in de zijbalk, telt als wachtend op je (**Wacht op je**, **Naar de volgende
+die op je wacht** en het aantal wachtende), en er komt een kaart boven het invoerveld te staan:
+
+- **Aansporen** vertelt de agent wat hij aan het doen is en vraagt hem iets anders
+  te proberen. Claude Code krijgt de notitie in de beurt die loopt; elke andere agent krijgt haar
+  als je volgende prompt, in de wachtrij, zodra de beurt eindigt.
+- **Laten doorgaan** verbergt de kaart en volgt de beurt vanaf nu opnieuw.
+- **Stoppen** stopt de beurt, zoals de knop Stoppen doet.
+
+De kaart blokkeert het invoerveld niet: wat je typt en verstuurt, gaat zoals gewoonlijk naar de agent.
+De Editora-agent heeft een eigen beveiliging en stopt een beurt die vijf keer
+dezelfde aanroep herhaalt.
+
 ## Zijpanelen
 
 De rail aan de rechterrand van het venster heeft een knop per paneel, in de volgorde van
-hun toetsen: Diff, Plan, Terminal, Bestanden, Uitvoeren, Problemen, PR, Voorbeeld, Geschiedenis en Git
-(`Ctrl+Alt+1` … `9`, dan `0`). Wijs een knop aan om de naam en toets van zijn paneel te zien. Druk
+hun toetsen: Diff, Plan, Terminal, Bestanden, Uitvoeren, Problemen, PR, Voorbeeld, Geschiedenis
+en Git (`Ctrl+Alt+1` … `9`, dan `0`), daarna Debuggen, dat geen eigen toets heeft. Wijs een knop aan om de naam en toets van zijn paneel te zien. Druk
 op een knop om dat paneel te tonen en erin te gaan; druk op de
 knop van het getoonde paneel om de kolom te verbergen en terug te gaan naar het transcript. De
 **×** in de titelrij van het paneel verbergt het ook. De toets van een paneel gaat erin als het
@@ -1423,7 +1745,9 @@ knoppen van de rail badges over de sessie waar je naar kijkt:
 - **Diff**: hoeveel bestanden de agent wijzigde die je nog niet hebt behouden.
 - **Problemen**: hoeveel fouten en waarschuwingen de taalservers vonden in de
   bestanden die deze sessie wijzigde; oranje voor waarschuwingen, rood zodra er een fout is.
-- **Uitvoeren**: een groene stip terwijl de agent een opdracht uitvoert of de tests van de map lopen.
+- **Uitvoeren**: een groene stip terwijl de agent een opdracht uitvoert of de tests van de map lopen;
+  anders, in oranje, hoeveel regels de sessie wijzigde waarvan het dekkingsrapport van de map
+  zegt dat geen test ze uitvoerde ([Niet-geteste wijzigingen](#untested-changes)).
 - **PR**: een stip voor de checks van de pull request: groen als ze slagen, oranje terwijl
   ze lopen, rood als er een mislukt.
 - **Plan**: hoeveel taken van het plan klaar zijn, als *2/5*.
@@ -1431,6 +1755,8 @@ knoppen van de rail badges over de sessie waar je naar kijkt:
   oranje stip terwijl een merge of rebase bezig is; anders de commits om te
   pushen, als *↑2* (*↑2↓1* in oranje als er ook commits te pullen zijn, *↓1* als
   er alleen die zijn). Niets als de branch bij is met de branch die hij volgt.
+- **Debuggen**: een groene stip terwijl er een debugsessie in de map loopt, oranje
+  terwijl er een gepauzeerd is.
 
 De tooltip van de knop zegt hetzelfde in woorden. Elke sessie onthoudt haar eigen
 zijpaneel: of het open was, welk paneel, en hoe breed. Wissel van sessie en
@@ -1458,8 +1784,8 @@ in de panelen waar je niet naar kijkt. Shift+F10 of de Menu-toets opent het
 menu van een rij in elk paneel. Een paneel zonder iets om te tonen is zijn ene zin, zonder
 lege lijst eronder.
 
-**De agent vragen**, bij een mislukte test in Uitvoeren, een probleem in Problemen en een mislukte
-check in PR (een knop en een item in het rijmenu; **Zijpaneel: De agent vragen** in het
+**De agent vragen**, bij een mislukte test in Uitvoeren, de niet-geteste wijzigingen in Uitvoeren, een
+probleem in Problemen en een mislukte check in PR (een knop en een item in het rijmenu; **Zijpaneel: De agent vragen** in het
 opdrachtpalet), zet een prompt over die rij in het invoerveld: de test met
 zijn fout en stack, het probleem met zijn bestand en regel, de check met het
 einde van zijn log. Lees hem, wijzig hem als je wilt, en verstuur hem; Editora
@@ -1487,6 +1813,13 @@ hij kwam (☑ **Klaar**, of ◌ **Gestopt** met resterende taken), *N van M klaa
 zijn eerste taken. **Plan: Takenlijst kopiëren** kopieert de geselecteerde. (Dit was
 het paneel Taken; **Zijpaneel: Takenlijsten** toont nu het paneel Plan.)
 
+Onder het plan toont **Beslissingen** wat je in deze sessie hebt besloten, zoals
+[Comprimeren en Beslissingen](#compaction-and-decisions) uitlegt: het soort
+(*Beantwoord*, *Plan goedgekeurd*, *Plan afgewezen*, *Altijd toegestaan*, *Geweigerd*,
+*Vastgezet*) en de
+woorden. **×** op een rij haalt die uit de lijst. Het onderdeel verdwijnt zolang de lijst
+leeg is.
+
 ### Diff
 
 Wat de geopende sessie wijzigde, bestand voor bestand en blok voor blok: een snelle blik
@@ -1503,6 +1836,8 @@ wat er wordt vergeleken:
 Elk bestand toont zijn pad in de map van de sessie (een lang pad laat eerst zijn mappen
 vallen; wijs het aan voor het hele pad), zijn aantallen `+N −M` en welke beurten het schreven;
 elk blok toont zijn regels, in de syntaxkleuren van het bestand.
+Een toegevoegde regel waarvan het dekkingsrapport van de map zegt dat geen test hem uitvoerde, heeft een rode balk
+in zijn marge ([Niet-geteste wijzigingen](#untested-changes)).
 
 ![Het paneel Diff naast een afgeronde sessie: agent/shelf-trim tegen master, 2 bestanden, 3 blokken, 1 behouden; het behouden blok op regel 23 van Shelf.java is ingeklapt tot zijn kop, en de blokken op regel 64 van Shelf.java en regel 43 van ShelfTest.java tonen hun verwijderde en toegevoegde regels](/screenshots/docs/ade-diff-pane.png "De branch van een worktreesessie tegenover haar basis, met één blok behouden.")
 
@@ -1532,10 +1867,18 @@ gegroepeerd per bestand en regel.
 | K | Het blok behouden (een behouden branchblok: niet meer behouden); op een bestandsrij het hele bestand |
 | U | Het blok ongedaan maken; op een bestandsrij het hele bestand |
 | Alt+↓ / Alt+↑ | Volgend / vorig blok, met doorlopen aan de uiteinden |
+| Alt+Shift+↓ / Alt+Shift+↑ | Volgend / vorig bestand |
+| F | Naar een bestand gaan: typ een deel van zijn pad, Enter gaat erheen, Esc gaat terug |
 | Enter | De eerste gewijzigde regel van het blok openen in de IDE (op een bestandsrij: het bestand) |
 
+In een lange diff toont de knop **Ga naar bestand** naast **Opmerkingen sturen** (of `F`)
+de bestanden: elk met zijn map, zijn aantallen `+N −M` en of je het hebt nagekeken.
+Typ een deel van een pad om de lijst te verkleinen; bewegen erin toont het bestand,
+Enter blijft daar en Esc gaat terug naar waar je was.
+
 Dezelfde acties zijn **Diff: Blok behouden**, **Diff: Blok ongedaan maken**, **Diff: Volgend
-blok**, **Diff: Vorig blok**, **Diff: Selectie in de IDE openen** en **Diff: Vernieuwen**.
+blok**, **Diff: Vorig blok**, **Diff: Volgend bestand**, **Diff: Vorig bestand**,
+**Diff: Ga naar bestand…**, **Diff: Selectie in de IDE openen** en **Diff: Vernieuwen**.
 
 ### Terminal
 
@@ -1590,6 +1933,46 @@ bevat wat je typte, waar ze ook staan (genegeerde mappen zoals `build/`
 worden weggelaten). **Alleen gewijzigd** toont alleen de bestanden die de agent wijzigde. Wis
 beide om de boom weer te zien.
 
+De viewer heeft regelnummers en, boven de tekst, een strook om code te lezen:
+
+- **Overzicht**: de knop draagt de naam van het symbool waarin de cursor staat
+  (`Main › run`). Klik erop om de symbolen van het bestand te tonen en kies er een om naar
+  zijn regel te gaan. De symbolen komen van de taalserver van de map, of, zonder
+  taalserver, uit de structuur van het bestand zoals het toolvenster Structuur die vindt.
+- **Hover**: laat de muis op een naam rusten om zijn documentatie te zien.
+- **Ga naar definitie**: Ctrl+klik op een naam (⌘-klik op een Mac). Zijn definitie
+  opent in dezelfde viewer; **Terug** (de pijl links in de strook)
+  brengt je terug naar waar je was.
+- **Verwijzingen zoeken** toont onder de viewer de plaatsen waar een naam wordt gebruikt, elk
+  met zijn regel. Enter of een klik toont er een; de × sluit de lijst.
+- **Citeren** (`Ctrl+L`, `⌘L` op een Mac) zet de selectie, of de regel van de cursor,
+  in het invoerveld als een omheind codeblok met zijn pad en regels als kop, bijvoorbeeld
+  `src/Main.java, lines 12–18:`. Het wordt niet verstuurd.
+
+Met debuggen aan (**Instellingen → Debugging**) heeft een bestand dat een debugger uitvoert
+(Java, Python, JavaScript en de andere talen die de IDE debugt) een kolom voor breakpoints
+naast de regelnummers, zoals de marge van een IDE-venster:
+
+- **Klik** naast een regel om daar een breakpoint te zetten, en nog eens om het te verwijderen.
+  De toets van je sneltoetsenschema voor **Debuggen: Breakpoint in-/uitschakelen** (`F9` in het
+  standaardsneltoetsenschema) doet hetzelfde op de regel van de cursor zolang de viewer de focus heeft.
+- Een rode stip markeert een breakpoint, een grijze een breakpoint dat is uitgeschakeld.
+- Een pijl markeert de regel waar een debugsessie van de map gepauzeerd is.
+
+Dit zijn dezelfde breakpoints als die van de IDE: een breakpoint dat je hier zet, verschijnt
+meteen in de marge van een IDE-venster op hetzelfde bestand, een breakpoint dat je daar zet,
+verschijnt hier, en het paneel Debuggen toont ze allemaal.
+
+Klik met rechts op de tekst voor dezelfde acties. De toetsen van je sneltoetsenschema voor Ga naar
+definitie, Verwijzingen zoeken, Documentatie tonen en Terug werken ook in de
+viewer. De viewer blijft alleen-lezen: om het bestand te wijzigen, open je het in de IDE.
+
+Hover, definitie en verwijzingen hebben de taalserver van de map nodig. Editora
+bereikt hem alleen zolang de viewer een bestand toont dat de server behandelt, en de
+server kan even nodig hebben om te starten, of op zijn beurt wachten als er al een paar zware servers
+(zoals die van Java) draaien. Tot hij klaar is, of als er geen is, zegt de
+rechterkant van de strook waarom die acties grijs zijn.
+
 ### Uitvoeren
 
 **Draait**, bovenaan, toont de apps die vanuit de map van de sessie draaien: een
@@ -1604,9 +1987,10 @@ om de paar seconden bijgewerkt zolang het paneel zichtbaar is, en stopt als je h
   je eigen browser als Editora geen browser voor het paneel heeft). Shift+Openen, of
   **App openen in systeembrowser** in het menu van de rij, opent het in plaats daarvan in je eigen
   browser.
-- **Log** toont de uitvoer van de app: het venster Uitvoeren van een IDE-run, of het bestand waar de
-  opdracht van de agent hem naartoe stuurde (`> app.log`, `| tee app.log`). Zonder een van beide is
-  er geen knop Log.
+- **Log** toont de uitvoer van de app: het venster Uitvoeren van een IDE-run, of, voor een app die de
+  agent startte, het bestand waar zijn opdracht de uitvoer naartoe stuurde (`> app.log`,
+  `| tee app.log`), direct onder de rij van de app. Zonder een van beide is er geen knop
+  Log.
 - **Stoppen** beëindigt de app. Een IDE-run stopt zoals zijn eigen knop Stoppen zou doen. Elk
   ander proces wordt pas gestopt nadat je ja hebt gezegd; het krijgt een paar seconden om
   netjes af te sluiten, daarna wordt het beëindigd. Editora stopt nooit het proces van een
@@ -1615,6 +1999,18 @@ om de paar seconden bijgewerkt zolang het paneel zichtbaar is, en stopt als je h
 Tab gaat door de knoppen van een rij, Enter op een rij opent hem, en Shift+F10 of
 de Menu-toets opent zijn menu. De opdrachten zijn **Uitvoeren: App openen in voorbeeld**,
 **Uitvoeren: App openen in systeembrowser**, **Uitvoeren: App-log tonen** en **Uitvoeren: App stoppen**.
+
+De uitvoer van een app die de agent startte, volgt onder zijn rij het bestand zolang het paneel
+zichtbaar is: nieuwe regels verschijnen terwijl de app ze schrijft, en een log dat wordt geroteerd of
+ingekort, begint weer bij zijn eerste regel. Fouten zijn rood en waarschuwingen oranje.
+**Fouten**, **Waarschuwingen** en **Alles** filteren de regels; een Java-stacktrace of een
+Python-traceback telt als fout. Dubbelklik op een regel van een stacktrace, of
+druk er op Enter, om dat bestand op die regel te openen in het paneel [Bestanden](#files)
+(een bestand buiten de map van de sessie opent in de IDE). Als de uitvoer
+een exceptie bevat, zet **De agent vragen** een prompt met de trace en de 20 regels
+ervoor in het invoerveld, zodat je hem kunt lezen en versturen. **Openen in IDE** opent het
+hele bestand in het IDE-venster, en × sluit de uitvoer. Het paneel verbergen stopt
+het volgen van het bestand; de uitvoer is terug als je het paneel weer toont.
 
 Op Windows kan Editora de werkmap van een ander programma niet lezen, dus toont het
 een programma alleen als zijn opdrachtregel de map noemt (`java -jar C:\work\app\target\app.jar`); een programma dat met een relatief pad is gestart, wordt gemist.
@@ -1640,6 +2036,20 @@ programma tegelijk, dus Starten terwijl het iets draait, zegt dat je dat eerst m
 Haar menu heeft ook **Tonen in IDE**. Een configuratie die nog niets noemt om uit te voeren,
 biedt alleen **Tonen in IDE** aan, om haar daar aan te vullen.
 
+**Debuggen**, naast Starten, voert een configuratie uit in de debugger. Een Python-script
+of -module en een Node.js-programma worden gedebugd in de map van de sessie
+zonder IDE-venster, en het paneel Debuggen toont de sessie. Java, Spring Boot,
+de andere JVM-talen en gecompileerde talen en npm-scripts worden gedebugd in het IDE-venster
+op de map (er opent er een als geen venster de map heeft), zoals zijn eigen Debuggen doet. Shellscripts
+en Make-targets hebben geen Debuggen. **Uitvoeren: Configuratie debuggen** in het
+opdrachtpalet doet hetzelfde voor de configuratie waarop het toetsenbord staat.
+
+Een mislukte test met een bronbestand heeft **Debuggen** onder zijn fout, naast De agent
+vragen, en in zijn rijmenu: het voert die test opnieuw uit in de debugger,
+met een stop bij je breakpoints, en toont het paneel Debuggen. Met een IDE-venster op
+de map wordt de test in dat venster gedebugd. **Uitvoeren: Test debuggen** doet
+hetzelfde voor de geselecteerde test, anders de eerste die mislukte.
+
 Op welke manier ze ook start, de agent van de sessie hoort het bij je volgende prompt:
 welke configuratie draait, waar, haar proces-id, en waar haar uitvoer heen gaat, zodat
 hij de draaiende app gebruikt in plaats van nog een kopie te starten. Hij hoort het opnieuw
@@ -1656,6 +2066,34 @@ de Testresultaten van dat venster, en zegt het paneel dat. Enter opent de bronco
 in de IDE. **Tests uitvoeren** voert de tests van de map hier uit, zoals Tests uitvoeren
 van de IDE doet, en zegt waarom als dat niet kan. Het detail van een mislukte test heeft **De
 agent vragen**.
+
+#### Niet-geteste wijzigingen
+
+Als de map van de sessie een dekkingsrapport heeft, toont **Niet-geteste wijzigingen**, boven
+de testrun, de regels die de wijziging van de sessie toevoegde en die geen test uitvoerde,
+gegroepeerd per bestand, en zegt het hoe oud het rapport is: *2 gewijzigde regels in 1 bestand liepen
+in geen enkele test. Rapport geschreven 5 minuten geleden.* Editora leest de rapporten die de
+tools schrijven waar ze ze schrijven: JaCoCo van Maven of Gradle
+(`target/site/jacoco/jacoco.xml`), LCOV van Jest, Vitest of c8
+(`coverage/lcov.info`), Cobertura van coverage.py (`coverage.xml`) en het coverprofiel
+van Go (`coverage.out`), in de hoofdmap van de map en in elke map direct
+daaronder. Een regel die maar gedeeltelijk liep (één tak van een `if`), telt als uitgevoerd.
+
+De wijziging is die welke het [opleverspoor](#the-ship-track) telt: de branch van een worktreesessie
+tegenover haar basis, gecommit of niet, anders wat niet gecommit is.
+Een bestand dat is gewijzigd nadat zijn rapport werd geschreven, is gemarkeerd met *gewijzigd na het
+rapport*: zijn regels kunnen verschoven zijn, dus voer de tests opnieuw uit met dekking. Een
+bronbestand dat het rapport nooit noemt, zegt *niet in het rapport*. Klik op een regel
+(of druk er op Enter) om zijn blok te zien in het paneel [Diff](#diff), waar zulke
+regels een rode balk in hun marge hebben. **De agent vragen** zet een prompt in het
+invoerveld die om tests voor die regels vraagt, en noemt ze elk.
+
+Editora voert de tests nooit zelf met dekking uit. Als de map geen
+rapport heeft, zegt het onderdeel welke opdracht er een zou schrijven voor zijn build, zoals
+`mvn verify` met de JaCoCo-plugin. Het onderdeel kijkt opnieuw als je het
+paneel toont, als een beurt eindigt en als een testrun in de map eindigt; een rapport dat
+niet is veranderd, wordt niet opnieuw gelezen. Zonder iets dat de sessie heeft toegevoegd, verschijnt
+het niet. De agent kan dezelfde lijst lezen met de tool `coverage_of_changes`.
 
 ### Problemen
 
@@ -1680,6 +2118,14 @@ manier als de toolvensters GitHub en GitLab van de IDE.
   opent het het log van de check in je browser. Klik met rechts op een opmerking of een check om hem te
   openen of te kopiëren. **Openen in browser** opent de pull request op de site van de forge,
   en **Tonen in IDE** in de reviewweergave van de IDE.
+- **Commits:** de commits op de branch van de sessie die haar basis niet heeft,
+  nieuwste eerst, met of zonder pull request: van elke het onderwerp, de korte hash
+  en hoe lang geleden hij is gemaakt. Een commit die de sessie maakte, doordat de agent
+  `git commit` uitvoerde of via **Committen…** van de ADE, toont **Beurt N**: klik erop (of
+  klik met rechts op de commit en kies **De beurt van de commit tonen**) om het
+  transcript naar die beurt te scrollen. Elke andere commit zegt *Niet uit deze sessie*. Enter
+  of een dubbelklik opent de commit in de [reviewmodus](#review-mode), alleen om te lezen.
+  Hoogstens de nieuwste 200 worden getoond.
 
 **PR openen…** (ook **Sessie: PR openen…** in het opdrachtpalet) stelt
 de titel en beschrijving op uit de titel van de sessie en haar laatste terugblik. Je kunt
@@ -1924,6 +2370,70 @@ Git ergens anders gebruikte, en met zijn knop ↻ (**Git-paneel: Opnieuw lezen**
 te committen, te pushen of een pull request te openen, gebruik je de sessiekop of
 het paneel PR.
 
+### Debuggen
+
+De debugsessies van de map waarin de sessie werkt: die welke de agent
+startte met **debug_test** (zie [De agent debugt een test](#the-agent-debugs-a-test)),
+en die welke jij startte. Zolang er niets wordt gedebugd, biedt het paneel:
+
+- **Tests debuggen**, dat de tests van de map in de debugger uitvoert, zoals Tests
+  uitvoeren ze uitvoert, met een stop bij je breakpoints. Het debugt Maven- en Gradle-builds
+  met Java-tests; voor één test in een andere taal gebruik je **Debuggen** op
+  zijn rij in het paneel Uitvoeren.
+- **App debuggen**, als het project een uitvoerconfiguratie heeft die een debugger uitvoert: de
+  eerste voor Python of Node.js, anders de eerste die een IDE-venster debugt.
+
+Zolang er een sessie is, toont het paneel:
+
+- **De statusregel** noemt de sessie, wie haar startte (jij of de agent) en
+  of ze loopt of gepauzeerd is. Met meer dan één sessie kiest een knop per sessie
+  welke wordt getoond.
+- **Hervatten, Stap over, Stap in, Stap uit en Stoppen** werken op haar. Zolang een
+  sessie gepauzeerd is, werken de debugtoetsen van de IDE ook in het ADE-venster: in het
+  CUA-sneltoetsenschema hervat `F5`, stapt `F10` over, stapt `F11` in, stapt `Shift+F11`
+  uit en stopt `Shift+F5`. Zodra je een stap zet of
+  hervat, is de sessie van jou: de volgende **debug_step** van de agent erop vraagt
+  eerst.
+- **Stack** toont de frames van de stop. Een frame selecteren toont zijn variabelen;
+  Enter of een dubbelklik opent de regel van het frame in de IDE.
+- **Variabelen** toont de scopes van het geselecteerde frame. Een variabele met kinderen
+  opent op verzoek.
+- **Console** toont de uitvoer van het programma en wat je evalueert in het veld
+  eronder, in het gepauzeerde frame.
+- **Breakpoints** toont de breakpoints van de map, die van jou en die van de agent, met
+  of de debugger elk ervan heeft ingesteld. Delete verwijdert het geselecteerde ook uit de
+  IDE-vensters; Enter opent zijn regel. Om er een te zetten, klik je naast zijn regel in de
+  viewer van Bestanden ([Bestanden](#files)).
+- **De agent vragen** stelt een prompt op over de stop, met zijn stack en
+  variabelen, in het invoerveld van de sessie. Er wordt niets verstuurd tot jij het verstuurt.
+
+Als een sessie pauzeert, krijgt elke sessie die in die map werkt een kaart
+**Gepauzeerd** in haar transcript, met waarom ze pauzeerde en waar. Klik erop om
+de stop in het paneel Debuggen te tonen. De rij van de sessie in de zijbalk toont een
+pauzeteken zolang de sessie gepauzeerd blijft. Het log van de sessie houdt een eenvoudige
+regel *Gepauzeerd bij …* bij.
+
+Met een IDE-venster op de map toont het paneel de sessie van dat venster en werken zijn
+knoppen erop; het venster Debuggen van dat venster heeft de rest. Zolang een ADE-sessie
+de map debugt, zegt het venster Debuggen van het IDE-venster dat, en start het
+venster geen eigen debugsessie tot die van de ADE eindigt.
+
+**De bewerkingen van de agent in een draaiend Java-programma.** Als de agent een Java-bestand
+wijzigt terwijl er een Java-sessie loopt, neemt het programma de bewerking over zoals
+**Instellingen → Debugging → Codewijzigingen toepassen op een draaiend Java-programma** zegt:
+*Bij opslaan* laadt haar meteen, *Alleen met Debuggen: Codewijzigingen toepassen* wacht op
+**Codewijzigingen toepassen** in het paneel, en *Nooit* houdt de oude code.
+De console zegt hoe het ging, en het volgende resultaat van een debugtool van de agent ook,
+zodat de agent weet of het draaiende programma zijn bewerking heeft. Een methode die al
+loopt, houdt haar oude code tot ze opnieuw wordt aangeroepen; een wijziging die Java niet kan laden
+(een nieuwe methode of een nieuw veld) heeft een nieuwe sessie nodig.
+
+**Hoe lang een sessie leeft.** Een sessie eindigt als haar programma eindigt, als jij
+of de agent haar stopt, of als haar chat eindigt. Een sessie die 30 minuten gepauzeerd blijft zonder
+dat iemand een stap zet, haar leest of haar in het paneel Debuggen toont, eindigt ook, met
+een regel in haar chat die dat zegt. Zolang de eigen sessie van de agent leeft, telt zijn chat
+niet als inactief, dus wordt de agent er niet onder vandaan losgelaten.
+
 ## Toetsenbordoverzicht
 
 De ADE gebruikt je [sneltoetsenschema](/docs/keymaps). De sneltoetsen hieronder zijn die van het CUA-schema
@@ -1970,6 +2480,9 @@ De tooltips van de chips voor modus en model van het invoerveld en van **Verstur
 toetsen, en de menu's van de chips openen naar boven, over het transcript. Deze toetsen doen niets in een IDE-venster,
 waar de opdracht er niet is: de toets gaat door naar wat de focus heeft.
 **Sessie → Beurt stoppen** heeft geen eigen sneltoets; Esc in het invoerveld stopt de beurt.
+In de viewer van Bestanden is `Ctrl+L` (`⌘L`) altijd **Citeren**, ook in de sneltoetsenschema's
+die er iets anders aan koppelen (Regel selecteren in VS Code en Sublime Text,
+recenter in Emacs); elders in het venster houdt hij de betekenis uit je sneltoetsenschema.
 
 Toetsen in een lijst of veld met de focus:
 
@@ -1977,12 +2490,13 @@ Toetsen in een lijst of veld met de focus:
 | --- | --- |
 | Sessielijst | Enter opent, F2 hernoemt, Delete (`⌘⌫` op een Mac) archiveert (verwijdert een gearchiveerde sessie), ↑ ↓ slaan de koppen over, typen gaat naar het filter en Backspace bewerkt het, Shift+F10 of de Menu-toets opent het rijmenu |
 | Invoerveld | Enter verstuurt (zet in de wachtrij terwijl een beurt loopt), Shift+Enter voegt een regel toe, Esc stopt (en pauzeert de wachtrij), `@` vermeldingen, `/` opdrachten, ↑ ↓ eerdere prompts |
-| Paneel Diff | K behoudt, U maakt ongedaan, Alt+↓ / Alt+↑ volgend / vorig blok, Enter opent in de IDE |
+| Paneel Diff | K behoudt, U maakt ongedaan, Alt+↓ / Alt+↑ volgend / vorig blok, Alt+Shift+↓ / Alt+Shift+↑ volgend / vorig bestand, F gaat naar een bestand, Enter opent in de IDE |
 | Transcript | Page Up / Page Down, Ctrl+Home / Ctrl+End; Enter of Space opent een toolaanroep of de miniatuur van een afbeelding; Alt+↑ / Alt+↓ gaan naar de vorige / volgende kaart, de Menu-toets opent zijn menu, Esc laat los; Ctrl+Shift+↑ / Ctrl+Shift+↓ (⌘↑ / ⌘↓) springen naar de vorige / volgende prompt; Ctrl+F (de zoektoets van je schema) zoekt erin |
 | Afbeeldingsviewer | Ctrl+C kopieert de afbeelding, Ctrl+S slaat haar op, Esc sluit |
 | Verzoek boven het invoerveld | Enter in het lege invoerveld staat eenmaal toe, tekst en Enter weigert met die reden; op het vak kiezen ← →, Enter antwoordt, Esc weigert, ↑ ↓ lopen door de wachtende verzoeken |
 | Dialoog Nieuwe sessie | Space of Enter zet de schakelaar **Eigen worktree** om |
 | Paneel Geschiedenis | ↑ ↓ lopen door de prompts (Deze sessie), Enter toont de prompt of opent het artefact, ↓ in het filter gaat naar de lijst, Esc wist het filter |
+| Viewer van Bestanden | `Ctrl+L` (`⌘L`) citeert de selectie in het invoerveld, Ctrl+klik (⌘-klik) gaat naar de definitie, de toetsen van je sneltoetsenschema voor Ga naar definitie, Verwijzingen zoeken, Documentatie tonen en Terug werken op de cursor; in de lijst met verwijzingen toont Enter de plaats, Esc sluit de lijst |
 
 ## Wat een IDE-venster nodig heeft
 
@@ -1998,16 +2512,16 @@ De ADE is voor het draaien en nakijken van agents. Gebruik hiervoor een IDE-vens
   branchvoorvoegsel van een nieuwe worktree en archiveren bij een merge), met een
   link die een IDE-venster op alle Instellingen opent. Een paar andere staan ook in
   het opdrachtpalet van de ADE, onder de namen van de IDE, zodat ze werken zonder geopend
-  IDE-venster: **Beeld: MCP-server in-/uitschakelen** (de tools van Editora voor de
-  agents van de sessies; aanzetten stelt eerst de beveiligingsvraag), **Agent: De agent vragen
+  IDE-venster: **Agent: De agent de tools van Editora geven** (de tools van Editora voor de
+  agents van de sessies), **Agent: De agent vragen
   de tools van Editora te verkiezen**, en **Thema: App-thema instellen…**, **Thema:
   Editorthema instellen…** en **Thema: Gebruikersthema's opnieuw laden**. Een nieuwe sessie volgt een
   schakelaar meteen. Een draaiende sessie krijgt de tools, of de voorkeur, als haar
-  agent opnieuw start; de tools uitzetten neemt ze ook weg bij draaiende sessies.
+  agent opnieuw start; uitgezet bereiken de tools geen sessie meer die daarna start.
 - **De tools van de agent die alleen met een venster bestaan.** Een sessie zonder IDE-venster op haar map
   kan lezen, zoeken, bewerken, Git, de taalservers, de lokale geschiedenis en reviewopmerkingen
-  gebruiken en tests uitvoeren, maar krijgt geen debuggen, de Spring Boot-tools,
-  bewerkingsvoorstellen of het tonen van een bestand aangeboden. Open de map in een IDE-venster om
+  gebruiken, tests uitvoeren en [ze debuggen](#the-agent-debugs-a-test), maar krijgt de Spring Boot-tools,
+  bewerkingsvoorstellen of het tonen van een bestand niet aangeboden. Open de map in een IDE-venster om
   de agent die te geven.
 - **Programmaruns en testresultaten voor een map die een IDE-venster open heeft.** De
   testresultaten van het paneel Uitvoeren en het paneel Problemen tonen alleen wat zonder
@@ -2018,10 +2532,43 @@ De ADE is voor het draaien en nakijken van agents. Gebruik hiervoor een IDE-vens
   Node.js en Python zelf, en start de andere in het IDE-venster op
   de map, en opent er een als er geen is.
 
-De eigen tools van Editora hebben geen IDE-venster nodig: zolang de [MCP-server](/docs/mcp)
-aan staat, krijgt de agent van een sessie ze (diagnostiek, definities en verwijzingen, testresultaten,
-lokale geschiedenis), en een zoekopdracht of vraag die geen bestand noemt, gaat over
-de map van de sessie.
+De eigen tools van Editora hebben geen IDE-venster en geen MCP-instelling nodig: de agent van een sessie
+krijgt ze (diagnostiek, definities en verwijzingen, testresultaten, lokale
+geschiedenis), en een zoekopdracht of vraag die geen bestand noemt, gaat over de map van de
+sessie. Met de [MCP-server](/docs/mcp) uit in Instellingen draait de server nog steeds
+voor de sessies van de ADE, maar alleen zij kunnen hem aanroepen: de agent van elke sessie heeft een
+eigen sleutel, en zijn aanroepen blijven in zijn eigen map. Je andere MCP-clients
+hebben de instelling aan nodig, zoals voorheen.
+
+## De agent debugt een test
+
+De agent van een sessie kan een mislukte test in de debugger uitvoeren om te zien waarom hij
+mislukt, zonder geopend IDE-venster: Java-tests (Maven of Gradle), Python-tests
+(pytest of unittest) en Node-tests (`node --test`). Hij gebruikt dezelfde tools als
+in een IDE-venster: **debug_test** voert de test uit met de breakpoints die hij kiest
+en krijgt terug waar hij stopte (de call stack en de variabelen), daarna
+**evaluate**, **debug_step**, **debug_state** en **debug_stop**, en
+**breakpoints** toont, zet en verwijdert breakpoints. De Editora-agent heeft
+ze ingebouwd; Claude Code, Codex en andere agents krijgen ze van de
+[MCP-server](/docs/mcp#debugging) van Editora.
+
+- **Je wordt eerst gevraagd.** Een debugrun starten vraagt het, en dat geldt ook voor elke
+  expressie die de agent evalueert, omdat die code in het programma kan uitvoeren. Stappen,
+  stoppen en breakpoints vragen niets. In de modus Plan leest de agent alleen.
+- **Breakpoints zijn van jou.** De breakpoints van de agent komen in dezelfde lijst als
+  die je in een IDE-venster zet: ze verschijnen in de marge ervan, en die van jou stoppen
+  ook de run van de agent.
+- **De sessie gaat door na de beurt,** tot de agent of jij haar stopt, zodat de
+  agent haar in de volgende beurt opnieuw kan lezen. Elke map draait hoogstens vier
+  debugsessies en Editora acht; een start daarboven wordt geweigerd, en er wordt niets
+  gestopt om ruimte te maken.
+- **Met een IDE-venster op de map** debugt de agent in dat venster: de
+  run verschijnt in zijn venster Debuggen, waar je kunt stappen of haar kunt overnemen. Zolang een
+  debugsessie die de ADE startte nog op de map loopt, blijven de aanroepen van de agent
+  in de ADE tot ze eindigt. Een IDE-venster op de hoofdcheckout neemt de
+  worktree van een sessie niet over.
+
+Je volgt en stuurt de sessie van de agent in het [paneel Debuggen](#debug).
 
 ## Nog niet beschikbaar
 
