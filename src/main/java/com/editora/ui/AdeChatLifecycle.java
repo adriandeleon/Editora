@@ -804,6 +804,9 @@ final class AdeChatLifecycle {
                     .add(new TranscriptEvent.Line(
                             tr("ade.worktree.baseChanges", tree.baseChanges(), tree.base(), tree.branch())));
         }
+        if (tree != null) {
+            followSetup(chat, tree.folder()); // the worktree's setup, as a step; its first prompt waits for it
+        }
         // The first prompt carries what the start screen attached (a pasted screenshot), as a composer's prompt does.
         AgentPanel.Outgoing first = new AgentPanel.Outgoing(prompt, request.attachments(), false);
         if (quiet) {
@@ -952,8 +955,50 @@ final class AdeChatLifecycle {
                 line);
         AdeChat moved = chats.get(chat.id);
         if (moved != null) {
+            followSetup(moved, made.folder());
             sendTo(moved, prompt);
         }
+    }
+
+    /**
+     * {@code chat}'s transcript shows the setup of its fresh worktree at {@code folder} as a step (docs/ade-worktrees.md,
+     * "Worktree setup"): what it did so far, then each line as it comes. FX thread.
+     */
+    private void followSetup(AdeChat chat, Path folder) {
+        AdeWorktreeSetupFlow setup = worktrees.setup;
+        AgentSession session = chat.session;
+        if (setup != null && session != null) {
+            setup.follow(folder, session.transcript()::add);
+        }
+    }
+
+    /**
+     * Whether {@code prompt} to {@code chat} waits for its worktree's setup, which runs now: the first waits and goes
+     * when the setup ends (failed or not), a later one goes back to the composer, a note waits for the next prompt.
+     * FX thread.
+     */
+    private boolean heldForSetup(AdeChat chat, AgentPanel.Outgoing prompt, boolean woken) {
+        AdeWorktreeSetupFlow setup = worktrees.setup;
+        Path folder = chat.place == null ? null : chat.place.folder();
+        if (setup == null || !setup.running(folder)) {
+            return false;
+        }
+        if (woken) {
+            return true; // a side session's note or Auto-fix: the next prompt carries it
+        }
+        String id = chat.id;
+        if (setup.hold(folder, () -> {
+            AdeChat now = chats.get(id);
+            if (!disposed && now != null) {
+                sendTo(now, prompt);
+            }
+        })) {
+            echo.get().say(tr("ade.setup.promptWaits"));
+            return true;
+        }
+        echo.get().say(tr("ade.setup.promptBack"));
+        giveBack(chat, prompt);
+        return true;
     }
 
     /**
@@ -1079,6 +1124,9 @@ final class AdeChatLifecycle {
         }
         if (held == null && !woken && firstPromptPlaced(chat, prompt)) {
             return; // its worktree is made first, then the prompt goes (G18)
+        }
+        if (held == null && heldForSetup(chat, prompt, woken)) {
+            return; // the worktree's setup runs: its agent's first turn comes after it
         }
         if (held != null) {
             // Every prompt comes here, a recap reply and a plan card action too: none reaches the agent a hand off

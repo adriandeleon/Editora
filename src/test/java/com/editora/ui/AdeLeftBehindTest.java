@@ -20,8 +20,10 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
  */
 class AdeLeftBehindTest {
 
-    private static final Path FOLDER = Path.of("/w");
-    private static final Path FILE = Path.of("/w/src/App.java");
+    /** Absolute, as the folder a session works in is: on Windows {@code /w} alone has no drive (D:\w). */
+    private static final Path FOLDER = Path.of("/w").toAbsolutePath();
+
+    private static final Path FILE = FOLDER.resolve("src/App.java");
 
     private static List<String> markers(List<AdeLeftBehind.Item> items) {
         return items.stream().map(i -> i.marker() + "@" + i.line()).toList();
@@ -102,7 +104,7 @@ class AdeLeftBehindTest {
                 false);
         assertEquals(List.of("xit(@1", "XXX@2"), markers(AdeLeftBehind.fromDiff(FOLDER, result)));
         assertEquals(
-                Path.of("/w/test/app.test.js"),
+                FOLDER.resolve("test/app.test.js"),
                 AdeLeftBehind.fromDiff(FOLDER, result).get(0).file());
     }
 
@@ -250,7 +252,7 @@ class AdeLeftBehindTest {
 
     @Test
     void rowsAndThePromptSayWhereEachIsFromTheSessionsFolder() {
-        Path root = Path.of("/w");
+        Path root = FOLDER;
         AdeLeftBehind.Item item = new AdeLeftBehind.Item(FILE, 12, 8, "TODO", "// TODO handle null");
         assertEquals("src/App.java:12", AdeLeftBehind.where(item, root));
         assertEquals(FILE + ":12", AdeLeftBehind.where(item, Path.of("/elsewhere")));
