@@ -526,7 +526,7 @@ public class QuickOpen<T> {
 
     /** Shows the picker as a centered in-scene overlay. {@code owner} is unused (kept for call-site
      *  compatibility); the shared {@link OverlayHost} positions it within the main scene. */
-    public void show(Window owner) {
+    public void show(@Nullable Window owner) {
         if (overlayHost == null) {
             return;
         }
