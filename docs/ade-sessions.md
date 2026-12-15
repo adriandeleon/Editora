@@ -1277,7 +1277,10 @@ so it would have them twice.
   - The text is read where the chat's edits go: the IDE window that shows the file, else the session's folder on
     disk. An accepted change is applied there as one edit (`replaceBuffer`), unless the text changed while the card
     was up. The agent then reads `CHANGED_MEANWHILE` and nothing is written.
-  - `edit_buffer` asks on the same card while every agent edit needs approval.
+  - `edit_buffer` asks on the same card while every agent edit needs approval, unless the chat's mode edits without
+    asking (Edit, Auto, bypass and the like: `McpChats.editsUnasked`, from `McpChats.Sessions.mode`). The chat's mode
+    decides for its Editora edits as for its agent's own file tools (2026-12-14: a Claude Code chat on Auto got a card
+    for each `edit_buffer`). Clients outside the ADE keep the setting.
   - The card waits up to 30 minutes, as a start card does, and so does the chat's relay for these calls
     (`McpStdio.timeout(…, chat)`). A cancel withdraws it.
   - A chat with no ADE window to ask in is not offered `propose_edit`, and a call is refused at once

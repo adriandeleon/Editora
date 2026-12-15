@@ -258,7 +258,17 @@ class AdeFilesNavigationFxTest {
             assertEquals("main", nav.outline().getFirst().label());
             assertEquals("main", nav.outlineButton().getText(), "the caret (line 4) is in main()");
             assertEquals("", nav.status().getText(), "nothing greyed");
-            assertEquals(1, nav.gutter().columns(), "the line numbers; the debugger adds its column later");
+            assertEquals(
+                    2,
+                    nav.gutter().columns(),
+                    "the line numbers and the debugger's breakpoint column (empty: debugging is off for this host)");
+            assertEquals(
+                    1,
+                    ((javafx.scene.layout.HBox)
+                                    pane.viewer().getParagraphGraphicFactory().apply(0))
+                            .getChildren()
+                            .size(),
+                    "a column that does not show draws nothing");
             Object commands = pane.viewer().getProperties().get(KeyDispatcher.HANDLED_COMMANDS);
             assertTrue(commands instanceof Predicate<?>, "the keymap's Go to Definition and others reach the viewer");
         });
@@ -577,14 +587,14 @@ class AdeFilesNavigationFxTest {
         });
         assertEquals("main.go, line 3:\n\n```go\nfunc main() {\n```", asked.getLast());
 
-        // The gutter takes a column (the debugger's breakpoints, later) and gives it back.
+        // The gutter takes a column (as the debugger's breakpoints are one) and gives it back.
         FxTestSupport.runOnFx(() -> {
             AdeViewerGutter.Column dot = paragraph -> paragraph == 0 ? new javafx.scene.control.Label("•") : null;
             nav.gutter().add(dot);
+            assertEquals(3, nav.gutter().columns());
+            nav.gutter().remove(dot);
+            nav.gutter().remove(dot);
             assertEquals(2, nav.gutter().columns());
-            nav.gutter().remove(dot);
-            nav.gutter().remove(dot);
-            assertEquals(1, nav.gutter().columns());
         });
     }
 

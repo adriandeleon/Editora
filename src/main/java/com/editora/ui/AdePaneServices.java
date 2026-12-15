@@ -126,6 +126,11 @@ final class AdePaneServices implements AdePaneHost {
     }
 
     @Override
+    public boolean debugSupport() {
+        return shared.getSettings().isDebugSupport();
+    }
+
+    @Override
     public boolean windowDebugControl(Path folder, String action) {
         com.editora.mcp.McpBridge window = windows.windowBridgeOn(folder);
         return window != null && window.debugControl(action) == null;

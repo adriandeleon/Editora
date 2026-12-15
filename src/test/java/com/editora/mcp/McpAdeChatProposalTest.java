@@ -1,6 +1,7 @@
 package com.editora.mcp;
 
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.List;
 import java.util.Map;
 
@@ -38,6 +39,15 @@ class McpAdeChatProposalTest {
         Runnable meanwhile;
 
         final List<String> asked = new ArrayList<>();
+
+        /** The chat's permission mode ({@link McpChats.Sessions#mode}); null: unknown. */
+        @Nullable
+        String mode;
+
+        @Override
+        public @Nullable String mode() {
+            return mode;
+        }
 
         @Override
         public McpChats.Reply<McpChats.Started> start(McpChats.Start request, java.util.function.BooleanSupplier c) {
@@ -167,6 +177,62 @@ class McpAdeChatProposalTest {
         assertEquals(1, bridge.replacements);
         assertEquals(0, bridge.edits, "never applied unasked");
         assertNull(bridge.lastProposal);
+    }
+
+    /**
+     * 2026-12-14: a Claude Code chat on Auto got an "Allow" card for each of its edit_buffer calls, five in a row,
+     * because every agent edit needing approval ignored the chat's mode. A mode that edits without asking applies them
+     * at once now, as the agent's own Write does.
+     */
+    @Test
+    void editBufferOfAChatWhoseModeEditsWithoutAskingAppliesAtOnce() throws Exception {
+        bridge.needApproval = true;
+        bridge.bufferText = "x a y";
+        ObjectNode params = call("edit_buffer", EDIT);
+        for (String mode : List.of("auto", "edit", "acceptEdits", "bypassPermissions", "autoEdit", "yolo")) {
+            card.mode = mode;
+            assertFalse(ade.waitsForUser(params), mode + ": nothing waits for the user");
+            assertTrue(body(ade.callTool(params)).get("applied").asBoolean(), mode);
+        }
+        assertEquals(List.of(), card.asked, "no card for any of them");
+        assertEquals(6, bridge.edits, "each applied where the edits go");
+        assertNull(bridge.lastProposal);
+    }
+
+    @Test
+    void editBufferOfAChatThatAsksOrPlansStillAsksOnTheCard() throws Exception {
+        bridge.needApproval = true;
+        bridge.bufferText = "x a y";
+        ObjectNode params = call("edit_buffer", EDIT);
+        for (String mode : Arrays.asList("ask", "default", "plan", "dontAsk", "read-only", null)) {
+            card.mode = mode;
+            assertTrue(ade.waitsForUser(params), String.valueOf(mode));
+            ade.callTool(params);
+        }
+        assertEquals(6, card.asked.size(), "a card each time");
+        assertEquals(0, bridge.edits, "never applied unasked");
+    }
+
+    @Test
+    void withoutTheSettingEveryModeAppliesAtOnceAsBefore() throws Exception {
+        bridge.bufferText = "x a y";
+        card.mode = "ask";
+        ObjectNode params = call("edit_buffer", EDIT);
+        assertFalse(ade.waitsForUser(params));
+        assertTrue(body(ade.callTool(params)).get("applied").asBoolean());
+        assertEquals(List.of(), card.asked);
+    }
+
+    @Test
+    void theModesThatEditWithoutAsking() {
+        for (String yes : List.of(
+                "edit", "auto", "acceptEdits", "autoEdit", "bypassPermissions", "yolo", "full-access", "AUTO")) {
+            assertTrue(McpChats.editsUnasked(yes), yes);
+        }
+        for (String no : List.of("ask", "default", "manual", "plan", "dontAsk", "read-only", "", "editor")) {
+            assertFalse(McpChats.editsUnasked(no), no);
+        }
+        assertFalse(McpChats.editsUnasked(null));
     }
 
     @Test

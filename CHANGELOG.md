@@ -630,6 +630,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   with nobody looking ends, with a line in its chat; while the agent's own session lives, its chat is not released as
   idle ([user guide](user-docs/guide/ade.md#debug)). The new strings in the ten other languages are machine-made and
   wait for a native speaker's review.
+- **Breakpoints in the ADE's Files viewer.** With debugging on, a file a debugger runs has a breakpoint column beside
+  its line numbers: click beside a line, or press your Toggle Breakpoint key, to set or remove one there. A grey dot
+  is a breakpoint turned off, and an arrow marks the line a debug session of the folder is paused at. They are the
+  IDE's breakpoints: one set in the viewer shows at once in an IDE window's gutter on the same file, and the reverse
+  ([user guide](user-docs/guide/ade.md#files)). The new strings in the ten other languages are machine-made and wait
+  for a native speaker's review.
 - **A Debug pane in the ADE.** The ADE window's eleventh side pane shows the debug sessions of the folder the shown
   session works in, the agent's and yours: the call stack, the selected frame's variables, the console with an
   evaluate field, and the folder's breakpoints with whether each is bound. Continue, the steps and Stop act on the

@@ -1872,10 +1872,18 @@ grouped by file and line.
 | K | Keep the hunk (a kept branch hunk: unkeep it); on a file row, the whole file |
 | U | Undo the hunk; on a file row, the whole file |
 | Alt+↓ / Alt+↑ | Next / previous hunk, wrapping at the ends |
+| Alt+Shift+↓ / Alt+Shift+↑ | Next / previous file |
+| F | Go to a file: type part of its path, Enter goes there, Esc goes back |
 | Enter | Open the hunk's first changed line in the IDE (on a file row: the file) |
 
+In a long diff, the **Go to File** button beside **Send comments** (or `F`)
+lists the files: each with its folder, its `+N −M` counts and whether you have
+reviewed it. Type part of a path to narrow the list; moving in it shows the
+file, Enter stays there and Esc goes back to where you were.
+
 The same actions are **Diff: Keep Hunk**, **Diff: Undo Hunk**, **Diff: Next
-Hunk**, **Diff: Previous Hunk**, **Diff: Open Selected in IDE** and **Diff: Refresh**.
+Hunk**, **Diff: Previous Hunk**, **Diff: Next File**, **Diff: Previous File**,
+**Diff: Go to File…**, **Diff: Open Selected in IDE** and **Diff: Refresh**.
 
 ### Terminal
 
@@ -1945,6 +1953,20 @@ The viewer has line numbers and, over the text, a strip for reading code:
 - **Quote** (`Ctrl+L`, `⌘L` on a Mac) puts the selection, or the caret's line,
   in the composer as a fenced code block headed by its path and lines, for
   example `src/Main.java, lines 12–18:`. It is not sent.
+
+With debugging on (**Settings → Debugging**), a file that a debugger runs
+(Java, Python, JavaScript and the others the IDE debugs) has a breakpoint
+column beside the line numbers, as an IDE window's gutter does:
+
+- **Click** beside a line to set a breakpoint there, and again to remove it.
+  Your keymap's **Debug: Toggle Breakpoint** key (`F9` in the default keymap)
+  does the same on the caret's line while the viewer has the focus.
+- A red dot marks a breakpoint, a grey one a breakpoint that is turned off.
+- An arrow marks the line where a debug session of the folder is paused.
+
+These are the same breakpoints as the IDE's: one set here shows at once in an
+IDE window's gutter on the same file, one set there shows here, and the Debug
+pane lists them all.
 
 Right-click the text for the same actions. Your keymap's keys for Go to
 Definition, Find References, Show Documentation and Back work in the viewer
@@ -2383,7 +2405,8 @@ While a session lives, the pane shows:
   under it, in the paused frame.
 - **Breakpoints** lists the folder's breakpoints, yours and the agent's, with
   whether the debugger bound each one. Delete removes the selected one from the
-  IDE windows too; Enter opens its line.
+  IDE windows too; Enter opens its line. To set one, click beside its line in
+  the Files viewer ([Files](#files)).
 - **Ask the Agent** drafts a prompt about the stop, with its stack and
   variables, in the session's composer. Nothing is sent until you send it.
 
@@ -2470,7 +2493,7 @@ Keys inside a focused list or field:
 | --- | --- |
 | Sessions list | Enter opens, F2 renames, Delete (`⌘⌫` on a Mac) archives (deletes an archived session), ↑ ↓ skip the headings, typing goes to the filter and Backspace edits it, Shift+F10 or the Menu key opens the row menu |
 | Composer | Enter sends (queues while a turn runs), Shift+Enter adds a line, Esc stops (and pauses the queue), `@` mentions, `/` commands, ↑ ↓ earlier prompts |
-| Diff pane | K keeps, U undoes, Alt+↓ / Alt+↑ next / previous hunk, Enter opens in the IDE |
+| Diff pane | K keeps, U undoes, Alt+↓ / Alt+↑ next / previous hunk, Alt+Shift+↓ / Alt+Shift+↑ next / previous file, F goes to a file, Enter opens in the IDE |
 | Transcript | Page Up / Page Down, Ctrl+Home / Ctrl+End; Enter or Space opens a tool call or a picture's thumbnail; Alt+↑ / Alt+↓ move to the previous / next card, the Menu key opens its menu, Esc lets go; Ctrl+Shift+↑ / Ctrl+Shift+↓ (⌘↑ / ⌘↓) jump to the previous / next prompt; Ctrl+F (your keymap's find) finds in it |
 | Picture viewer | Ctrl+C copies the picture, Ctrl+S saves it, Esc closes |
 | Request docked on the composer | Enter in the empty composer allows once, text and Enter rejects with that reason; on the dock ← → choose, Enter answers, Esc rejects, ↑ ↓ step between waiting requests |

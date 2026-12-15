@@ -14,6 +14,7 @@ import javafx.scene.Scene;
 import javafx.scene.control.Labeled;
 import javafx.scene.input.KeyCode;
 import javafx.scene.input.KeyEvent;
+import javafx.scene.layout.StackPane;
 
 import com.editora.agent.FakeAcpAgent;
 import com.editora.command.Command;
@@ -156,6 +157,160 @@ class AdeDiffPaneFxTest {
                             && !pane.scopeBar().segment(ReviewScope.UNCOMMITTED).isVisible(),
                     "no Git: no Git scopes");
             assertTrue(!pane.turnBox().isVisible(), "one turn: nothing to pick");
+        });
+    }
+
+    /** A second file, b.txt, written by a second turn of the chat: the pane then lists two files. */
+    private Path secondFile() throws Exception {
+        Path b = Files.writeString(dir.resolve("b.txt"), BEFORE);
+        FxTestSupport.runOnFx(session::beginTurn);
+        session.readTextFile(b.toString(), null, null);
+        session.writeTextFile(b.toString(), NOW);
+        assertNotNull(FxTestSupport.callOnFx(session::endTurn));
+        return b;
+    }
+
+    private static int fileCount(AdeDiffPane pane) {
+        return (int) pane.rows().stream()
+                .filter(r -> r instanceof AdeDiffPane.FileRow)
+                .count();
+    }
+
+    private static int fileRowOf(AdeDiffPane pane, Path file) {
+        List<AdeDiffPane.Row> rows = pane.rows();
+        for (int i = 0; i < rows.size(); i++) {
+            if (rows.get(i) instanceof AdeDiffPane.FileRow f && f.file().equals(file)) {
+                return i;
+            }
+        }
+        throw new AssertionError(file + " is not listed: " + rows);
+    }
+
+    /** From a hunk, next goes to the next file's head and previous to the hunk's own; both wrap at the ends. */
+    @Test
+    void fileIndexStepsBetweenFileHeadsAndWraps() {
+        AdeDiffPane.FileRow a = new AdeDiffPane.FileRow(dir.resolve("a"), "a", 1, 0, "", "a", "", false);
+        AdeDiffPane.FileRow b = new AdeDiffPane.FileRow(dir.resolve("b"), "b", 1, 0, "", "b", "", false);
+        AdeDiffPane.NoteRow note = new AdeDiffPane.NoteRow("x");
+        List<AdeDiffPane.Row> rows = List.of(a, note, note, b, note);
+        assertEquals(0, AdeDiffPane.fileIndex(rows, -1, 1), "none selected: next is the first file");
+        assertEquals(3, AdeDiffPane.fileIndex(rows, -1, -1), "none selected: previous is the last file");
+        assertEquals(3, AdeDiffPane.fileIndex(rows, 1, 1), "from a's hunk: b");
+        assertEquals(0, AdeDiffPane.fileIndex(rows, 2, -1), "from a's hunk, back: a's own head");
+        assertEquals(0, AdeDiffPane.fileIndex(rows, 4, 1), "past the last file: wraps to the first");
+        assertEquals(3, AdeDiffPane.fileIndex(rows, 0, -1), "before the first file: wraps to the last");
+        assertEquals(-1, AdeDiffPane.fileIndex(List.of(note), 0, 1), "no file: none");
+    }
+
+    @Test
+    void goToFileSaysTheFileNameFirstAndItsFolderAndCountsSecond() {
+        AdeDiffPane.FileRow f =
+                new AdeDiffPane.FileRow(dir.resolve("x"), "src/main/Place.java", 63, 2, "new", "k", "", true);
+        assertEquals("Place.java", AdeDiffPane.fileName(f));
+        assertEquals("src/main · +63 \u2212" + "2 · new · " + tr("ade.diff.fileReviewed"), AdeDiffPane.fileDetail(f));
+        AdeDiffPane.FileRow top = new AdeDiffPane.FileRow(dir.resolve("y"), "pom.xml", 1, 0, "", "k", "", false);
+        assertEquals("pom.xml", AdeDiffPane.fileName(top));
+        assertEquals("+1 \u2212" + "0", AdeDiffPane.fileDetail(top), "no folder, no detail");
+    }
+
+    /**
+     * adl, 2026-12-14: in a long diff the only way to another file was to scroll. Alt+Shift+↓ / Alt+Shift+↑ go from
+     * file to file, through the window's key dispatcher under keymaps that bind them (IntelliJ's Move Line, VS Code's
+     * Duplicate Line), which would otherwise take them first.
+     */
+    @Test
+    void altShiftDownMovesBetweenFilesUnderKeymapsThatBindIt() throws Exception {
+        Path b = secondFile();
+        for (String name : List.of("intellij", "vscode")) {
+            AdeDiffPane pane = FxTestSupport.callOnFx(() -> shownPane(null));
+            FxTestSupport.awaitFxCondition(() -> fileCount(pane) == 2, "both files listed");
+            FxTestSupport.runOnFx(() -> {
+                List<String> ran = new ArrayList<>();
+                KeymapManager keymap = new KeymapManager();
+                keymap.loadNamed(name);
+                CommandRegistry registry = new CommandRegistry();
+                for (String chord : List.of("M-S-down", "M-S-up")) {
+                    String id = keymap.commandFor(chord);
+                    if (id != null) {
+                        registry.register(Command.of(id, id, () -> ran.add(id)));
+                    }
+                }
+                new KeyDispatcher(registry, keymap, text -> {})
+                        .install(pane.list().getScene());
+                int first = fileRowOf(pane, file);
+                int second = fileRowOf(pane, b);
+                int top = Math.min(first, second);
+                int bottom = Math.max(first, second);
+                pane.list().getSelectionModel().clearSelection();
+
+                javafx.event.Event.fireEvent(
+                        pane.list(),
+                        new KeyEvent(KeyEvent.KEY_PRESSED, "", "", KeyCode.DOWN, true, false, true, false));
+                assertEquals(top, pane.list().getSelectionModel().getSelectedIndex(), name + ": the first file");
+                javafx.event.Event.fireEvent(
+                        pane.list(),
+                        new KeyEvent(KeyEvent.KEY_PRESSED, "", "", KeyCode.DOWN, true, false, true, false));
+                assertEquals(bottom, pane.list().getSelectionModel().getSelectedIndex(), name + ": then the next");
+                pane.list().getSelectionModel().select(bottom + 1); // a hunk of the second file
+                javafx.event.Event.fireEvent(
+                        pane.list(), new KeyEvent(KeyEvent.KEY_PRESSED, "", "", KeyCode.UP, true, false, true, false));
+                assertEquals(
+                        bottom, pane.list().getSelectionModel().getSelectedIndex(), name + ": up, its own file's head");
+                assertEquals(List.of(), ran, name + ": the keymap's own command never ran");
+            });
+        }
+    }
+
+    /**
+     * Go to File (F): the files listed in a picker; moving in it shows the file, Esc goes back to where the selection
+     * was, Enter stays on the file picked. Its button shows only while there are two files or more.
+     */
+    @Test
+    void goToFileListsTheFilesAndGoesToTheOnePicked() throws Exception {
+        AdeDiffPane one = FxTestSupport.callOnFx(() -> shownPane(null));
+        FxTestSupport.awaitFxCondition(() -> fileCount(one) == 1, "one file listed");
+        FxTestSupport.runOnFx(() -> assertFalse(one.filesButton().isVisible(), "one file: nothing to go to"));
+        Path b = secondFile();
+        OverlayHost overlay = FxTestSupport.callOnFx(OverlayHost::new);
+        host.overlay = overlay;
+        AdeDiffPane pane = FxTestSupport.callOnFx(() -> {
+            AdeDiffPane p = new AdeDiffPane(host);
+            StackPane top = new StackPane(p.view());
+            new Scene(top, 640, 640);
+            overlay.install(top);
+            p.followChat(context(null));
+            return p;
+        });
+        FxTestSupport.awaitFxCondition(() -> fileCount(pane) == 2, "both files listed");
+        FxTestSupport.runOnFx(() -> {
+            assertTrue(pane.filesButton().isVisible(), "two files: the button shows");
+            int start = fileRowOf(pane, file) + 1; // a hunk of a.txt
+            pane.list().getSelectionModel().select(start);
+
+            press(pane, KeyCode.F, false);
+            Node card = OverlayDriver.card(overlay);
+            @SuppressWarnings("unchecked")
+            javafx.scene.control.ListView<AdeDiffPane.FileRow> offered =
+                    (javafx.scene.control.ListView<AdeDiffPane.FileRow>) card.lookup(".list-view");
+            assertEquals(2, offered.getItems().size(), "both files offered: " + offered.getItems());
+            assertEquals(file, offered.getSelectionModel().getSelectedItem().file(), "opens on the file shown");
+            AdeDiffPane.FileRow bRow = offered.getItems().stream()
+                    .filter(f -> f.file().equals(b))
+                    .findFirst()
+                    .orElseThrow();
+
+            offered.getSelectionModel().select(bRow);
+            assertEquals(fileRowOf(pane, b), pane.list().getSelectionModel().getSelectedIndex(), "moving shows b");
+            javafx.event.Event.fireEvent(
+                    card.lookup(".text-field"),
+                    new KeyEvent(KeyEvent.KEY_PRESSED, "", "", KeyCode.ESCAPE, false, false, false, false));
+            assertFalse(overlay.isShowing(), "Esc closes the list");
+            assertEquals(start, pane.list().getSelectionModel().getSelectedIndex(), "Esc goes back");
+
+            pane.filesButton().fire();
+            OverlayDriver.pick(OverlayDriver.card(overlay), bRow);
+            assertFalse(overlay.isShowing(), "Enter closes the list");
+            assertEquals(fileRowOf(pane, b), pane.list().getSelectionModel().getSelectedIndex(), "Enter stays on b");
         });
     }
 
@@ -1077,6 +1232,14 @@ class AdeDiffPaneFxTest {
 
     /** The window's side, as the pane sees it. FX thread. */
     private static final class FakeHost implements AdeDiffPane.Host, AdeWindow.Echo {
+        @Nullable
+        OverlayHost overlay;
+
+        @Override
+        public @Nullable OverlayHost overlayHost() {
+            return overlay;
+        }
+
         @Nullable
         SessionRecord record;
 

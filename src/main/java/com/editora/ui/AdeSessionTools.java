@@ -258,7 +258,32 @@ final class AdeSessionTools {
             public McpChats.Reply<McpChats.Coverage> coverageOfChanges() throws InterruptedException {
                 return AdeSessionTools.this.coverageOfChanges(chatId);
             }
+
+            @Override
+            public @Nullable String mode() {
+                return AdeSessionTools.this.mode(chatId);
+            }
         };
+    }
+
+    /**
+     * Chat {@code chatId}'s permission mode now ({@link McpChats.Sessions#mode}): its live agent's, read on the FX thread
+     * and waited for here, on the server's worker thread. Null when the chat does not run here, its agent named no
+     * mode, or the FX thread did not answer in time: the setting decides then.
+     */
+    @Nullable
+    String mode(String chatId) {
+        try {
+            return onFx(() -> {
+                        AgentSession live = host.live(chatId);
+                        String id = live == null ? null : live.modeId();
+                        return id == null ? McpChats.Reply.<String>refused("no mode") : McpChats.Reply.ok(id);
+                    })
+                    .value();
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+            return null;
+        }
     }
 
     /**
