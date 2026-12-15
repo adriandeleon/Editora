@@ -163,6 +163,19 @@ final class AdeSessionTools {
 
         /** The proposals of this window's chats. */
         AdeProposals proposals();
+
+        /** The folder chat {@code id} works in (its worktree, else its project folder), or null. FX thread. */
+        default @Nullable Path folderOf(String id) {
+            return null;
+        }
+
+        /** {@code folder}'s Git changes against {@code base} ({@code AdeChatOwner.folderChanges}); FX thread. */
+        default void changes(
+                Path folder,
+                com.editora.git.GitService.ChangesBase base,
+                Consumer<com.editora.git.GitChanges.Result> done) {
+            done.accept(com.editora.git.GitChanges.Result.UNAVAILABLE);
+        }
     }
 
     /** A start's outcome: the side session's record, or why none started ({@code failure}). */
@@ -235,7 +248,44 @@ final class AdeSessionTools {
                     throws InterruptedException {
                 return AdeSessionTools.this.reviewEdit(chatId, path, before, after, why);
             }
+
+            @Override
+            public McpChats.Reply<List<McpBridge.TodoItem>> leftBehind() throws InterruptedException {
+                return AdeSessionTools.this.leftBehind(chatId);
+            }
         };
+    }
+
+    /**
+     * {@code todo_scan} with {@code added_by_session} (T8 of docs/ade-ide-tools.md): what chat {@code chatId}'s
+     * change left behind, as its ship track lists it: its folder's Git changes against its base (a worktree session's
+     * branch), else what is uncommitted ({@link AdeLeftBehind#baseOf}). Found on the FX thread, waited for here, on the
+     * server's worker thread.
+     */
+    McpChats.Reply<List<McpBridge.TodoItem>> leftBehind(String chatId) throws InterruptedException {
+        record Where(Path folder, com.editora.git.GitService.ChangesBase base) {}
+        McpChats.Reply<Where> found = onFx(() -> {
+            Why refusal = callerRefusal(chatId);
+            if (refusal != null) {
+                return refused(refusal);
+            }
+            SessionRecord r = host.record(chatId).orElse(null);
+            Path folder = host.folderOf(chatId);
+            if (r == null || folder == null) {
+                return McpChats.Reply.refused("This session has no folder to read.");
+            }
+            return McpChats.Reply.ok(new Where(folder, AdeLeftBehind.baseOf(r)));
+        });
+        Where where = found.value();
+        if (where == null) {
+            return McpChats.Reply.refused(String.valueOf(found.refusal()));
+        }
+        List<McpBridge.TodoItem> out = new ArrayList<>();
+        for (AdeLeftBehind.Item item : AdeLeftBehind.await(host::changes, where.folder(), where.base())) {
+            out.add(new McpBridge.TodoItem(
+                    item.file().toString(), item.line(), item.col(), item.marker(), null, null, item.text()));
+        }
+        return McpChats.Reply.ok(out);
     }
 
     // --- the caller ---------------------------------------------------------------------------------------------

@@ -2507,6 +2507,34 @@ public class WindowManager {
     }
 
     /**
+     * The ADE's Edit Standing Instructions (docs/ade-harness-wants.md, H2): {@value
+     * com.editora.agent.StandingInstructions#FILE} in Editora's config folder, made from a short template when it is
+     * not there yet (off the FX thread), then opened in the IDE window used last, or the no-project window. Every
+     * session's agent gets it as its session opens or resumes. FX thread.
+     */
+    void editInstructionsFromAde() {
+        Path file = shared.getConfigDir().resolve(com.editora.agent.StandingInstructions.FILE);
+        String template = com.editora.i18n.Messages.tr("ade.instructions.template");
+        Thread.ofVirtual().name("ade-instructions").start(() -> {
+            createIfMissing(file, template);
+            Platform.runLater(() -> inIdeOn(null, mc -> mc.openAndNavigate(file, 1)));
+        });
+    }
+
+    /** Writes {@code text} to {@code file} when there is no such file yet; a failure leaves it to the open to say. */
+    static void createIfMissing(Path file, String text) {
+        try {
+            Files.createDirectories(file.getParent());
+            Files.writeString(
+                    file, text, java.nio.charset.StandardCharsets.UTF_8, java.nio.file.StandardOpenOption.CREATE_NEW);
+        } catch (java.nio.file.FileAlreadyExistsException e) {
+            // kept as it is
+        } catch (java.io.IOException | RuntimeException e) {
+            Logger.getLogger(WindowManager.class.getName()).log(Level.FINE, "Could not make " + file, e);
+        }
+    }
+
+    /**
      * The ADE's View ▸ Settings… (ADE UI/UX review 2026-12-11, W4): the Settings window of the IDE window used last, on
      * AI Agent ▸ ADE sessions. False, opening nothing, when no IDE window is open: the ADE then offers its own settings.
      * The Settings window is the IDE window's, so it is placed over that window. FX thread.

@@ -107,6 +107,23 @@ public final class AcpClient {
     private final ObjectMapper mapper = new ObjectMapper();
     private final AtomicLong nextId = new AtomicLong(1);
     private final Map<Long, CompletableFuture<JsonNode>> pending = new ConcurrentHashMap<>();
+
+    /**
+     * The agent's requests not answered yet, by their id as JSON text. Whoever removes one answers it, once: the
+     * handler with its answer, or a {@code $/cancel_request} from the agent with a cancelled one (docs/ade-acp-v2.md
+     * §4). {@link Inbound#waiting} is what the answer waits on (a permission card), cancelled with the request.
+     */
+    private final Map<String, Inbound> inbound = new ConcurrentHashMap<>();
+
+    /** One of the agent's requests not answered yet. */
+    private static final class Inbound {
+        final String method;
+        volatile @Nullable CompletableFuture<?> waiting;
+
+        Inbound(String method) {
+            this.method = method;
+        }
+    }
     /**
      * Set by the reader once the agent's output has ended, before it fails what is pending: a request made after that
      * failure would wait for an answer that cannot come. The connection may still say it is alive for a moment (an
@@ -241,6 +258,7 @@ public final class AcpClient {
                     steers = editora.path("steer").asBoolean(false);
                     rewindsConversation = editora.path("rewind").asBoolean(false);
                     forks = editora.path("fork").asBoolean(false);
+                    takesInstructions = editora.path("instructions").asBoolean(false);
                     return result;
                 });
     }
@@ -253,6 +271,15 @@ public final class AcpClient {
 
     /** Whether the agent can start a session as a copy of another's conversation ({@code _meta.editora.forkFrom}). */
     private volatile boolean forks;
+
+    /**
+     * Whether the agent puts standing instructions sent with a session ({@code _meta.editora.instructions}) in its
+     * system prompt: the Claude Code CLI agent and the Editora Agent say so at {@code initialize}.
+     */
+    private volatile boolean takesInstructions;
+
+    /** The standing instructions sent with the next {@code session/new} and resume; null for none. */
+    private volatile @Nullable String instructions;
 
     /**
      * Whether the agent takes a message while a turn runs, folded into the turn ({@link #steer}): the Claude Code CLI
@@ -270,6 +297,31 @@ public final class AcpClient {
     /** Whether a new session can start as a copy of another session's conversation ({@link #newSession} forkFrom). */
     public boolean forks() {
         return forks;
+    }
+
+    /**
+     * Whether the agent takes standing instructions with a session, for its system prompt ({@link #instructions}); an
+     * agent that does not is given them before its first prompt instead (docs/ade-harness-wants.md, H2).
+     */
+    public boolean takesInstructions() {
+        return takesInstructions;
+    }
+
+    /**
+     * The standing instructions to send with the sessions this client opens or resumes from now on, to an agent that
+     * {@link #takesInstructions} ({@code _meta.editora.instructions}); null or blank for none.
+     */
+    public void instructions(@Nullable String text) {
+        this.instructions = text == null || text.isBlank() ? null : text;
+    }
+
+    /** {@code params} with the standing instructions, for an agent that takes them. */
+    private ObjectNode withInstructions(ObjectNode params) {
+        String text = instructions;
+        if (text != null && takesInstructions) {
+            AcpJson.withEditora(params, "instructions", mapper.getNodeFactory().textNode(text));
+        }
+        return params;
     }
 
     /** Whether the agent takes embedded {@code resource} blocks in a prompt (it said so at {@code initialize}). */
@@ -326,6 +378,7 @@ public final class AcpClient {
         if (forkFrom != null) {
             AcpJson.withEditora(params, "forkFrom", mapper.getNodeFactory().textNode(forkFrom));
         }
+        withInstructions(params);
         return request("session/new", params)
                 .thenApply(result -> rememberSessionConfig(textOf(result, "sessionId"), result));
     }
@@ -368,6 +421,7 @@ public final class AcpClient {
         if (rewind != null) {
             AcpJson.withEditora(params, "rewind", rewind.toJson(mapper));
         }
+        withInstructions(params);
         return request(method, params).thenApply(result -> {
             AcpJson.SessionInfo parsed = rememberSessionConfig(sessionId, result);
             return new AcpJson.SessionInfo(
@@ -641,6 +695,7 @@ public final class AcpClient {
                 JsonNode id = msg.get("id");
                 String method = msg.get("method").asText();
                 JsonNode params = msg.get("params");
+                track(id, method); // here, on the reader, so a cancel read next finds it
                 requestExec.submit(() -> handleAgentRequest(id, method, params));
             } else {
                 handleNotification(msg.get("method").asText(), msg.get("params"));
@@ -667,6 +722,10 @@ public final class AcpClient {
     }
 
     private void handleNotification(String method, JsonNode params) {
+        if (AcpJson.CANCEL_REQUEST.equals(method)) {
+            cancelInbound(params == null ? null : params.get("requestId"));
+            return;
+        }
         if ("session/update".equals(method)) {
             try {
                 String kind = params == null
@@ -700,6 +759,45 @@ public final class AcpClient {
         // other notifications are ignored (forward-compatible)
     }
 
+    /**
+     * The agent withdrew request {@code requestId} ({@code $/cancel_request}): it is answered now, a permission
+     * request with the {@code cancelled} outcome every agent knows from {@code session/cancel}, any other with
+     * {@link AcpJson#REQUEST_CANCELLED}; what its answer waited on is cancelled (its card closes). A request already
+     * answered, or one never asked, is let be. The reader thread.
+     */
+    private void cancelInbound(@Nullable JsonNode requestId) {
+        if (requestId == null || !(requestId.isIntegralNumber() || requestId.isTextual())) {
+            return;
+        }
+        Inbound withdrawn = inbound.remove(requestId.toString());
+        if (withdrawn == null) {
+            return;
+        }
+        if ("session/request_permission".equals(withdrawn.method)) {
+            send(AcpJson.response(mapper, requestId, AcpJson.permissionOutcome(mapper, null)));
+        } else if (AcpElicitation.METHOD.equals(withdrawn.method)) {
+            send(AcpJson.response(mapper, requestId, AcpElicitation.result(mapper, emptyForm(), null, false)));
+        } else {
+            send(AcpJson.errorResponse(mapper, requestId, AcpJson.REQUEST_CANCELLED, "Request cancelled"));
+        }
+        CompletableFuture<?> waiting = withdrawn.waiting;
+        if (waiting != null) {
+            waiting.cancel(false);
+        }
+    }
+
+    /** Keeps the agent's request {@code id} as not answered yet, so {@link #answer} sends its answer once. */
+    private void track(JsonNode id, String method) {
+        inbound.put(id.toString(), new Inbound(method));
+    }
+
+    /** Sends {@code message}, the answer to request {@code id}, unless the agent withdrew it meanwhile. */
+    private void answer(JsonNode id, ObjectNode message) {
+        if (inbound.remove(id.toString()) != null) {
+            send(message);
+        }
+    }
+
     private void handleAgentRequest(JsonNode id, String method, JsonNode params) {
         try {
             switch (method) {
@@ -714,28 +812,88 @@ public final class AcpClient {
                     String content = host.readTextFile(path, line, limit);
                     ObjectNode result = mapper.createObjectNode();
                     result.put("content", content == null ? "" : content);
-                    send(AcpJson.response(mapper, id, result));
+                    answer(id, AcpJson.response(mapper, id, result));
                 }
                 case "fs/write_text_file" -> {
                     String path = AcpFsGuard.checkWrite(fsRoot, host.writeProtectedDirectory(), textOf(params, "path"))
                             .toString();
                     host.writeTextFile(path, textOf(params, "content"));
-                    send(AcpJson.response(mapper, id, null));
+                    answer(id, AcpJson.response(mapper, id, null));
                 }
                 case "session/request_permission" -> {
                     tellEdits(params, params == null ? null : params.get("toolCall"));
-                    host.requestPermission(AcpJson.parsePermissionRequest(params))
-                            .whenComplete((optionId, error) -> send(AcpJson.response(
+                    Inbound asked = inbound.get(id.toString());
+                    if (asked == null) {
+                        return; // withdrawn before it was asked: no card
+                    }
+                    CompletableFuture<String> answered = host.requestPermission(AcpJson.parsePermissionRequest(params));
+                    asked.waiting = answered;
+                    if (!inbound.containsKey(id.toString())) {
+                        answered.cancel(false); // withdrawn while it was being asked
+                    }
+                    answered.whenComplete((optionId, error) -> answer(
+                            id,
+                            AcpJson.response(
                                     mapper, id, AcpJson.permissionOutcome(mapper, error == null ? optionId : null))));
                 }
+                case AcpElicitation.METHOD -> askForm(id, params);
                 default ->
-                    send(AcpJson.errorResponse(
-                            mapper, id, AcpJson.METHOD_NOT_FOUND, "Method not supported: " + method));
+                    answer(
+                            id,
+                            AcpJson.errorResponse(
+                                    mapper, id, AcpJson.METHOD_NOT_FOUND, "Method not supported: " + method));
             }
         } catch (Exception e) {
             LOG.log(Level.FINE, "ACP client-side handler failed: " + method, e);
-            send(AcpJson.errorResponse(mapper, id, AcpJson.INTERNAL_ERROR, String.valueOf(e.getMessage())));
+            answer(id, AcpJson.errorResponse(mapper, id, AcpJson.INTERNAL_ERROR, String.valueOf(e.getMessage())));
         }
+    }
+
+    /**
+     * A form the agent asks the user to fill in ({@code elicitation/create}): asked as a question request, its fields
+     * the questions ({@link AcpElicitation}), and answered with the content, a decline, or a cancel when the card ended
+     * unanswered. One this client cannot show (a URL, an unknown required type) is declined at once.
+     */
+    private void askForm(JsonNode id, JsonNode params) {
+        AcpElicitation.Form form = AcpElicitation.parse(params);
+        if (form == null) {
+            answer(id, AcpJson.response(mapper, id, AcpElicitation.result(mapper, emptyForm(), null, true)));
+            return;
+        }
+        Inbound asked = inbound.get(id.toString());
+        if (asked == null) {
+            return; // withdrawn before it was asked: no card
+        }
+        AcpJson.PermissionRequest request = new AcpJson.PermissionRequest(
+                form.message(),
+                List.of(
+                        new AcpJson.PermissionOption(AcpQuestions.ANSWER_OPTION, "Answer", "allow_once"),
+                        new AcpJson.PermissionOption(AcpQuestions.DECLINE_OPTION, "Decline", "reject_once")),
+                null,
+                textOf(params, "sessionId"),
+                form.questions());
+        CompletableFuture<String> answered = host.requestPermission(request);
+        asked.waiting = answered;
+        if (!inbound.containsKey(id.toString())) {
+            answered.cancel(false); // withdrawn while it was being asked
+        }
+        answered.whenComplete((optionId, error) -> {
+            String chosen = error == null ? optionId : null;
+            answer(
+                    id,
+                    AcpJson.response(
+                            mapper,
+                            id,
+                            AcpElicitation.result(
+                                    mapper,
+                                    form,
+                                    AcpQuestions.answersOf(chosen),
+                                    AcpQuestions.DECLINE_OPTION.equals(chosen) || "reject_once".equals(chosen))));
+        });
+    }
+
+    private static AcpElicitation.Form emptyForm() {
+        return new AcpElicitation.Form("", List.of());
     }
 
     /**
@@ -788,6 +946,7 @@ public final class AcpClient {
             out.close();
         }
         failPending(new IOException("Agent disposed"));
+        inbound.clear(); // nobody to answer any more
         requestExec.shutdownNow();
     }
 

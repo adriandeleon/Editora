@@ -111,6 +111,16 @@ final class AgentRewindBook {
         return null;
     }
 
+    /** The prompt turn that began change-set turn {@code changeTurn}, or 0 when this book kept none. */
+    synchronized int promptTurnOf(int changeTurn) {
+        for (Mark m : marks) {
+            if (m.changeTurn == changeTurn) {
+                return m.promptTurn;
+            }
+        }
+        return 0;
+    }
+
     /** The marks of prompt {@code promptTurn} and every later one not rewound yet, newest first. */
     synchronized List<Mark> from(int promptTurn) {
         List<Mark> out = new ArrayList<>();

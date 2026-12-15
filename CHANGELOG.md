@@ -15,6 +15,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   the agent writes it. The Plan pane shows it too, and keeps it until the agent rewrites it or takes it back. The
   History pane lists it once. A task list sent the same way fills the task list as before. The new strings in the ten
   other languages are machine-made and wait for a native speaker's review.
+- **Forms an agent asks you to fill in.** When Codex (through codex-acp) or an MCP server it uses asks for input, the
+  question card now shows it in the ADE and the AI Agent panel: what the agent says it needs, then a pick, a text or
+  number field, Yes or No, or check boxes for each thing it asks, with optional ones marked. **Answer** waits until
+  each answer is one the form takes (a number within its bounds, say). A secret, such as a token, is typed as dots and
+  never shown in the chat or kept in its log. A form the agent takes back closes. Before, Codex's questions got empty
+  answers without asking you. The new
+  strings in the ten other languages are machine-made and wait for a native speaker's review.
 - **A History pane in the ADE.** The ninth side pane (`Ctrl+Alt+9`, `⌥⌘9` on a Mac) lists every prompt you sent and
   everything the sessions made: the files the agent changed or created, pictures, plans and links. **This Session**
   follows the session shown; **All Sessions** covers every session, closed and archived ones included, with a filter.
@@ -56,28 +63,56 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   session starts and after each turn. A Claude Code session's context ring, empty until now because the CLI's usage
   said no window size, now fills, in the ADE and in the IDE's AI Agent panel. The new strings in the ten other
   languages are machine-made and wait for a native speaker's review.
+- **Left behind, in the ADE's ship track.** Before Commit, a worktree session's ship track shows an amber **Left
+  behind** step when the session's changes added TODO, FIXME, XXX, HACK or NOTE comments or skipped tests (`@Disabled`,
+  `@Ignore`, `it.skip(`, `xit(`, `pytest.skip(`, `t.Skip(`, `#[ignore]` and the like). It reads the branch's
+  changes from Git, committed or not, so it survives a restart, and only lines the branch added count, not the ones
+  the base already had. Each row opens the Diff pane at its change, and **Ask the Agent to Finish
+  or Remove These** drafts a prompt with the list for you to send. The **Commit…** question says the same count. It
+  only warns: Commit is never stopped. The agent can ask for the same list with `todo_scan`'s new `added_by_session`
+  option. The new strings in the ten other languages are machine-made and wait for a native speaker's review.
 - **Pictures in the prompt show as thumbnails.** As in Claude Code, a screenshot you paste, drop or attach in the
   AI Agent panel or the ADE now shows as a thumbnail over the prompt instead of a "🖼 name.png" chip: click it to see
   the picture whole, × (or Backspace in an empty prompt) takes it off. The ADE's start screen (**What should the agent
   do?**) takes pictures and files too, and a new session's first prompt sends them; it can start with only a
   picture. **More options…** takes them into the New session dialog, under First prompt. A picture dragged straight out of a web browser is attached too: Chrome on Linux gives only the picture's bytes
   (no file, no image type), which are now saved as a file of their own; its web address is never fetched.
+- **The branch's commits in the ADE's PR pane.** The PR pane lists the commits the session's branch has that its base
+  does not, newest first (up to 200), each with its subject, short hash and time. A commit the session made, by the
+  agent running `git commit` or by the ADE's **Commit…**, links to the turn that made it; click **Turn N** to scroll
+  the transcript there. Any other commit says *Not from this session*. Enter opens the commit's diff in Review mode,
+  read-only. The commits are read once when the pane shows and again only when the branch's head moves.
 - **A row under each chat message.** As in Claude Code Desktop, pointing at a prompt or a reply in the AI Agent panel
   or the ADE shows a row under it: when it was sent (the full date on the time's tooltip), **Copy**, and **Edit in the
   prompt box** on a prompt or **Open in a new tab** on a reply. In the ADE the prompt's **↶ Rewind to here** moved onto
   the row. The ADE's chat log keeps the times, so a chat opened again still says when each message was sent. The two
   new strings in the ten other languages are machine-made and wait for a native speaker's review.
+- **Standing instructions for every ADE session.** **ADE: Edit Standing Instructions** opens `agent.md` in your
+  config folder; a project can add `.editora/agent.md`. Every session's agent gets both: Claude Code and the Editora
+  Agent in their system prompt, other agents ahead of the first prompt. Claude Code is also pointed at a project's
+  `AGENTS.md` when it has no `CLAUDE.md`. The new strings in the ten other languages are machine-made.
 - **Russian, Simplified Chinese and Hindi.** The interface, the HTTP Client and the command palette now come in
   eleven languages: pick one in Settings → Appearance → Language (it takes effect on the next launch). Russian counts
   use the right form for 1, 2–4 and 5+ (21 файл, 22 файла, 25 файлов), as Polish already did. The Hindi interface uses
   the bundled IBM Plex Sans Devanagari, because Inter has no Devanagari; Chinese uses the system's CJK font. The
   translations are machine-made and wait for a native speaker's review.
+- **Rewind now covers every change, however it was made.** In a Git repository the ADE snapshots a session's files as
+  each turn starts and ends, under `refs/editora/turns/`, without touching your branch, index or stash. **Rewind to
+  Here…** puts back files the agent changed with shell commands (`sed -i`, `npm install`) or by writing them itself,
+  and removes files it made; the Diff pane's turn view lists them too. Ignored files are not covered. The snapshots go
+  when the session is archived or deleted. The new strings in the ten other languages are machine-made.
 - **The user guide in ten more languages.** The guide's Getting started, Customization, Navigation, Help, Editing,
   Workspace, Version control, Code intelligence, Run & debug, Integrations, Tools and Languages pages, the whole
   guide, are translated into German, Spanish, French, Italian, Portuguese, Dutch, Polish, Russian, Simplified Chinese
   and Hindi, using the interface's own words for menus, commands and settings. Once the website publishes them,
   Help ▸ Documentation and every Help link open the page in the interface language. The translations are
   machine-made and wait for a native speaker's review.
+- **Outside the task, before Commit in the ADE.** A worktree session's ship track gets an amber **Outside the task**
+  step between Review and Committed. It lists the files the session changed that look unrelated to its task, each
+  with why: in the project's risk list (`.github/risk-paths.txt`), CI, build or release config, a lockfile or a
+  generated file, a formatting-only change, or a file the session's plan does not name. Each row has **Undo File**,
+  which puts the file back as the base has it, and **Keep**, which hides it for the session. It warns and never stops
+  a commit. The new strings in the ten other languages are machine-made and wait for a native speaker's review.
 - **Activity.** **View: Activity** (Tools menu, or a click on the status bar's busy indicator) opens a tab that shows
   what Editora is running and what it costs: its own heap, memory, CPU, garbage collection and UI-thread delay; every
   program it started (language servers, debug adapters, terminals, runs, builds, agents, file watchers) with CPU,
@@ -85,6 +120,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   takes. A selected program can be stopped (terminals, runs, builds and agents ask first), a language server
   restarted, background work cancelled, and **Copy Report** puts it all on the clipboard for a bug report. It measures
   only while the tab is shown, so a closed tab costs nothing.
+- **Looks stuck, for every agent in the ADE.** When an agent makes the same call three times, fails the same call
+  three times, or makes twenty calls that change no file and read no new one, its session shows **Looks stuck** in
+  the sidebar and counts as waiting on you. A card over the composer offers **Nudge** (a note telling the agent what
+  it is doing: into the running turn for Claude Code, as the next prompt for other agents), **Let it run** and
+  **Stop**. The ADE never stops a turn by itself. The Editora Agent's own loop guard now shares the same rule and
+  words. The new strings in the ten other languages are machine-made and wait for a native speaker's review.
 - **Approval card scopes.** An agent's permission card offers **Allow once**, **Allow for this session** and
   **Always allow in this project**, and says what a remembered answer covers: a command's program and subcommand
   (*commands starting with “git status”*; never a shell, `sh -c`, or a command that chains, pipes or substitutes),
@@ -93,6 +134,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   Agent → Always-allowed requests** lists the kept rules and removes them. **Agent: Allow Always** is now **Agent:
   Allow for This Session**, and Reject no longer sends an agent's standing "never" answer
   ([docs/subsystems/ai.md](docs/subsystems/ai.md)).
+- **Checked or not verified, on each ADE turn.** A turn that changed code now says on its footer whether the agent
+  checked it after its last edit: **Checked** when a build, test, diagnostics or browser check passed, **Checks
+  failed** when the last one failed, **Not verified** when none ran. A docs-only turn shows nothing. When the agent's
+  answer says the work is done but the chip disagrees, the chip turns to the accent colour and the recap offers **Ask
+  the Agent to verify**, which puts a message in the composer for you to send, or not. Nothing is sent and nothing
+  blocks. The new strings in the ten other languages are machine-made and wait for a native speaker's review.
 - **ADE window (alpha).** The ADE is a second kind of window, made for running agent sessions as Claude Code Desktop
   does: a sessions sidebar, the open chat's transcript and composer, and one side pane. It runs in the same process
   as the IDE windows, over the same settings, keymap, chats and language servers; the IDE's AI Agent panel stays as it
@@ -485,6 +532,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
     session at all, the ADE's empty state lists your recent IDE projects with their folder and branch, numbered 1–8,
     and **Other folder…**, to start a session in ([docs/ade-worktrees.md](docs/ade-worktrees.md#the-branch-prefix)).
     The new strings in the ten other languages are machine-made and wait for a native speaker's review.
+- **The ADE asks before outward actions, in every mode.** A command that pushes a branch other than the session's own,
+  opens, comments on or merges a pull request, creates a release or an issue (`gh`, `glab`), publishes a package
+  (`npm publish`, `mvn deploy`, `cargo publish`, …), deploys (`vercel`, `kubectl apply`, `terraform apply`, …) or sends
+  mail now docks as a request marked *↗ Outward action*, in Auto mode too and over any rule kept before. Pushing the
+  session's own branch still runs unasked. **Always allow … in this project** allows one class for the project.
+  Claude Code and the Editora Agent wait at the card; another agent that runs such a command without asking gets a line
+  in its turn that says so. The new strings in the ten other languages are machine-made and wait for a native
+  speaker's review.
 - **The agent panel colours code.** In the IDE's AI Agent panel, the lines a Write, Edit or patch card shows are
   coloured by the file's language, and so is a reply's fenced code block, also while it streams, in the editor
   theme's colours ([docs/ade-transcript.md](docs/ade-transcript.md#syntax-colours)).
@@ -545,6 +600,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **JavaScript debugging leaves no js-debug server behind.** When Editora or a test run was killed, its js-debug
   servers kept running and listening on a port, for days. js-debug now ends when Editora's end of its input closes,
   however Editora ended.
+- **An agent can take back a question it asked.** An agent can withdraw a permission request on its own, with ACP's
+  `$/cancel_request`. Codex sends one for each open question whenever its turn is cancelled. The approval card now
+  closes unanswered, and the agent hears the request was cancelled. Before, the card stayed up until the turn ended,
+  and nothing answered the withdrawn request until then.
 - **Stop while the agent starts stops the turn.** In the IDE's AI Agent panel, **Stop** pressed while the agent was
   still starting did nothing, and the prompt then ran once the session was up. It now ends the turn and the prompt is
   not sent.
@@ -574,6 +633,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   everything instead of only files.
 - **Menus drop the command family in Hindi and Chinese.** "File: New File" reads "New File" inside the File menu;
   the family prefix was left in place for scripts with vowel signs and for languages without spaces.
+- **The ADE session row's Auto-fix wrench and menu tick follow the switch at once.** Right after **Turn Off Auto-fix
+  for Every Session**, or after turning a switch on or off in the PR pane, the session row could still show the old
+  wrench, and its menu the old tick, for a moment, so a click did the opposite of what the tick promised. Both now
+  read the switch itself, as the PR pane does, instead of the record the sidebar last heard.
 - **A TypeScript server out of memory says so instead of crash-looping.** On a project too big for Node's 4 GB
   default heap (VS Code's own repository, for one) tsserver aborted within a minute, and Editora restarted it twice,
   each time filling 4.6 GB, before saying it "keeps crashing" with no reason. It now stays stopped, the status says

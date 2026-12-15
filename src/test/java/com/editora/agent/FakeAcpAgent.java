@@ -54,7 +54,8 @@ import org.jspecify.annotations.Nullable;
  * <p>Words of a prompt for the ADE composer's tests: {@code #attached} answers {@code ATTACHED[[name, …]]} with the
  * names of the resources the prompt carried, {@code #usage} reports {@code usage_update} (90k of 100k tokens, $0.42),
  * {@code #commands} offers the slash commands {@code /compact} and {@code /review}, {@code #gated} says
- * {@code working} and ends the turn once {@link #GATE} exists ({@code #gatedfail}: the turn fails then).
+ * {@code working} and ends the turn once {@link #GATE} exists ({@code #gatedfail}: the turn fails then), {@code #loop}
+ * makes the same tool call three times and keeps the turn open (the ADE's Looks stuck, H7).
  *
  * <p>Subagents (ACP child sessions, docs/ade-side-sessions.md part A): {@code #subagents}, to a client that opted in
  * ({@code clientCapabilities.subagents}), starts two, {@code <session>/a} ("Explore the code", from call
@@ -128,6 +129,9 @@ public final class FakeAcpAgent {
 
     /** The MCP servers the last {@code session/new}, {@code session/resume} or {@code session/load} offered. */
     private JsonNode mcpServers = M.createArrayNode();
+
+    /** The standing instructions the last session/new or resume carried ({@code _meta.editora.instructions}). */
+    private String instructions = "";
 
     private FakeAcpAgent(PrintStream out, Path workDir) {
         this.out = out;
@@ -344,6 +348,12 @@ public final class FakeAcpAgent {
                     ObjectNode init = M.createObjectNode().put("protocolVersion", 1);
                     if (scenario.equals("load")) {
                         init.putObject("agentCapabilities").put("loadSession", true);
+                    } else if (scenario.equals("rules")) {
+                        // Takes standing instructions with a session, as the Claude Code CLI agent does (H2).
+                        init.putObject("agentCapabilities")
+                                .putObject("_meta")
+                                .putObject("editora")
+                                .put("instructions", true);
                     } else if (scenario.equals("steer")) {
                         // Editora's own, as the Claude Code CLI agent says them (G4, G6).
                         init.putObject("agentCapabilities")
@@ -364,6 +374,10 @@ public final class FakeAcpAgent {
                 }
                 case "session/new" -> {
                     mcpServers = params.path("mcpServers");
+                    instructions = params.path("_meta")
+                            .path("editora")
+                            .path("instructions")
+                            .asText("");
                     String fork = params.path("_meta")
                             .path("editora")
                             .path("forkFrom")
@@ -387,6 +401,10 @@ public final class FakeAcpAgent {
                 }
                 case "session/resume" -> {
                     mcpServers = params.path("mcpServers");
+                    instructions = params.path("_meta")
+                            .path("editora")
+                            .path("instructions")
+                            .asText("");
                     JsonNode rewind = params.path("_meta").path("editora").path("rewind");
                     if (rewind.isObject()) {
                         note(
@@ -718,6 +736,57 @@ public final class FakeAcpAgent {
                     .put("kind", "reject_once");
             request(PLAN_REQUEST, "session/request_permission", p);
             return false;
+        } else if (text.contains("#formwithdraw")) {
+            // Asks for a form, then withdraws it at once ($/cancel_request): the editor's one answer ends the turn.
+            ObjectNode p = M.createObjectNode()
+                    .put("sessionId", session)
+                    .put("mode", "form")
+                    .put("message", "Codex needs your input to continue.");
+            ObjectNode schema = p.putObject("requestedSchema").put("type", "object");
+            schema.putObject("properties")
+                    .putObject("note")
+                    .put("type", "string")
+                    .put("title", "Note");
+            request(709, "elicitation/create", p);
+            ObjectNode cancel = M.createObjectNode().put("jsonrpc", "2.0").put("method", "$/cancel_request");
+            cancel.putObject("params").put("requestId", 709);
+            out.println(cancel);
+            return false;
+        } else if (text.contains("#form")) {
+            // A form to fill in (elicitation/create), as Codex asks its questions: the answer ends the turn.
+            ObjectNode p = M.createObjectNode()
+                    .put("sessionId", session)
+                    .put("mode", "form")
+                    .put("message", "Codex needs your input to continue.");
+            ObjectNode schema = p.putObject("requestedSchema").put("type", "object");
+            schema.putArray("required").add("db").add("port");
+            ObjectNode props = schema.putObject("properties");
+            ObjectNode db = props.putObject("db").put("type", "string").put("title", "Which database?");
+            db.putArray("oneOf")
+                    .add(M.createObjectNode().put("const", "pg").put("title", "PostgreSQL"))
+                    .add(M.createObjectNode().put("const", "sqlite").put("title", "SQLite"));
+            props.putObject("port").put("type", "integer").put("title", "Port").put("minimum", 1);
+            props.putObject("note").put("type", "string").put("title", "Note");
+            request(708, "elicitation/create", p);
+            return false;
+        } else if (text.contains("#withdraw")) {
+            // Asks, then withdraws the question at once ($/cancel_request), as an agent does whose turn was stopped:
+            // the editor's answer, whichever it is, ends the turn.
+            ObjectNode p = M.createObjectNode().put("sessionId", session);
+            p.putObject("toolCall")
+                    .put("toolCallId", "gone")
+                    .put("title", "rm -rf build")
+                    .put("kind", "execute");
+            p.putArray("options")
+                    .addObject()
+                    .put("optionId", "once")
+                    .put("name", "Allow")
+                    .put("kind", "allow_once");
+            request(705, "session/request_permission", p);
+            ObjectNode cancel = M.createObjectNode().put("jsonrpc", "2.0").put("method", "$/cancel_request");
+            cancel.putObject("params").put("requestId", 705);
+            out.println(cancel);
+            return false;
         } else if (text.contains("#runask")) {
             // A command to run, asked mid-turn: its card offers "Always allow in this project" (git status).
             ObjectNode p = M.createObjectNode().put("sessionId", session);
@@ -732,6 +801,40 @@ public final class FakeAcpAgent {
             options.addObject().put("optionId", "no").put("name", "Reject").put("kind", "reject_once");
             request(704, "session/request_permission", p);
             return false;
+        } else if (text.contains("#outwardask")) {
+            // An outward command, asked (H5): a push to another branch than the session's own.
+            ObjectNode p = M.createObjectNode().put("sessionId", session);
+            p.putObject("toolCall")
+                    .put("toolCallId", "push")
+                    .put("title", "git push origin HEAD:main")
+                    .put("kind", "execute")
+                    .putObject("rawInput")
+                    .put("command", "git push origin HEAD:main");
+            ArrayNode options = p.putArray("options");
+            options.addObject().put("optionId", "once").put("name", "Allow").put("kind", "allow_once");
+            options.addObject()
+                    .put("optionId", "always")
+                    .put("name", "Always allow")
+                    .put("kind", "allow_always");
+            options.addObject().put("optionId", "no").put("name", "Reject").put("kind", "reject_once");
+            request(705, "session/request_permission", p);
+            return false;
+        } else if (text.contains("#outwardran")) {
+            // An outward command run without asking, as an agent in a mode that asks nothing runs it (H5).
+            update(
+                    session,
+                    "tool_call",
+                    u -> u.put("toolCallId", "release")
+                            .put("title", "gh release create v1.0.0")
+                            .put("kind", "execute")
+                            .put("status", "in_progress")
+                            .putObject("rawInput")
+                            .put("command", "gh release create v1.0.0"));
+            update(
+                    session,
+                    "tool_call_update",
+                    u -> u.put("toolCallId", "release").put("status", "completed"));
+            chunk(session, "released");
         } else if (text.contains("#plan")) {
             update(session, "plan", u -> {
                 ArrayNode entries = u.putArray("entries");
@@ -781,6 +884,10 @@ public final class FakeAcpAgent {
             chunk(session, "MCPPID[[" + startMcpServer() + "]] MCP[[" + mcpServers + "]]");
         } else if (text.contains("#mcp")) {
             chunk(session, "MCP[[" + mcpServers + "]]");
+        } else if (text.contains("#rules")) {
+            chunk(
+                    session,
+                    "RULES[[" + instructions.replace("\n", "⏎") + "]] PROMPT[[" + text.replace("\n", "⏎") + "]]");
         } else if (text.contains("#echo")) {
             chunk(session, "PROMPT[[" + text.replace("\n", "⏎") + "]]");
         } else if (text.contains("#gated")) {
@@ -795,6 +902,9 @@ public final class FakeAcpAgent {
                 return true;
             }
             chunk(session, "released");
+        } else if (text.contains("#loop")) {
+            loop(session);
+            return false;
         } else if (text.contains("#hang")) {
             chunk(session, "working");
             return false;
@@ -1310,6 +1420,29 @@ public final class FakeAcpAgent {
         update(session, "tool_call_update", u -> u.put("toolCallId", "task-a").put("status", "completed"));
         update(session, "tool_call_update", u -> u.put("toolCallId", "task-b").put("status", "completed"));
         chunk(session, "SUBAGENTS-DONE:" + optionId);
+    }
+
+    /**
+     * {@code #loop}: the same call three times ({@code ls -la}, each completed), as an agent going round in circles,
+     * then the turn stays open, as {@code #hang}'s, until a cancel (or, in {@code steer}, a message). The first call
+     * names its title and arguments only in an update after it opened, as the Claude Code ACP adapter does.
+     */
+    private void loop(String session) {
+        chunk(session, "looping");
+        for (int i = 1; i <= 3; i++) {
+            String call = "loop-" + i;
+            if (i == 1) {
+                update(session, "tool_call", u -> {
+                    u.put("toolCallId", call).put("title", "Terminal").put("kind", "execute");
+                    u.putObject("rawInput");
+                });
+            }
+            update(session, i == 1 ? "tool_call_update" : "tool_call", u -> {
+                u.put("toolCallId", call).put("title", "ls -la").put("kind", "execute");
+                u.putObject("rawInput").put("command", "ls -la");
+            });
+            update(session, "tool_call_update", u -> u.put("toolCallId", call).put("status", "completed"));
+        }
     }
 
     private void chunk(String session, String text) {

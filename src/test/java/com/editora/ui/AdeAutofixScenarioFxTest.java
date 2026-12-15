@@ -603,6 +603,60 @@ class AdeAutofixScenarioFxTest {
         Await.until(() -> recordOf(sessions, id).autofixOn(), "the row menu turned it on again");
     }
 
+    /**
+     * The row menu's Auto-fix tick and the row's wrench are the switch as it is now, which the tick's click flips, not
+     * the record the list last heard: that comes back only after the catalog's write, off the FX thread (the flake of
+     * 2026-12-14, where Turn Off Auto-fix for Every Session left the tick on). Each check runs in the FX runnable that
+     * flipped the switch, so the list cannot have heard the change yet.
+     */
+    @Test
+    void theRowShowsTheSwitchAsItIsNotAsTheListLastHeardIt() throws Exception {
+        host.status = FakePrHost.open(12, FakePrHost.check("build", "pass"));
+        host.watchAnswer = passing("h1");
+        AdeSessions sessions = openAde();
+        String id = startChat(sessions, "fix the parser");
+        awaitIdle(sessions, id);
+        autofixOn(sessions, id);
+        awaitFirstRead(sessions, id);
+        Await.until(
+                () -> onFx(() ->
+                        sessions.list().select(id) && sessions.list().selected().autofixOn()),
+                "the list heard the switch on");
+        Await.until(() -> onFx(() -> wrench(sessions, id) == AdeRowMarks.Autofix.ON), "the row's wrench shows");
+
+        FxTestSupport.runOnFx(() -> {
+            fx.ade().registry().run(AdeSessions.AUTOFIX_TURN_OFF_ALL);
+            assertTrue(sessions.list().selected().autofixOn(), "the list has not heard it go off yet");
+            assertFalse(rowAutofix(sessions).isSelected(), "turned off: the row menu does not tick it");
+            assertEquals(AdeRowMarks.Autofix.NONE, wrench(sessions, id), "turned off: the row shows no wrench");
+        });
+
+        Await.until(() -> onFx(() -> !sessions.list().selected().autofixOn()), "the list heard the switch off");
+        FxTestSupport.runOnFx(() -> {
+            SessionRecord r = sessions.list().selected();
+            sessions.autofix().turnOn(r, project, Forge.GITHUB, "https://github.com/o/r/pull/12", 12);
+            assertFalse(sessions.list().selected().autofixOn(), "the list has not heard it come on yet");
+            assertTrue(rowAutofix(sessions).isSelected(), "turned on: the row menu ticks it");
+            assertEquals(AdeRowMarks.Autofix.ON, wrench(sessions, id), "turned on: the row shows the wrench");
+        });
+    }
+
+    /** The selected row's menu's Auto-fix item, as a right-click makes it. FX thread. */
+    private static javafx.scene.control.CheckMenuItem rowAutofix(AdeSessions sessions) {
+        return sessions.list().menuRowsForTest().stream()
+                .filter(i -> i instanceof javafx.scene.control.CheckMenuItem)
+                .map(i -> (javafx.scene.control.CheckMenuItem) i)
+                .findFirst()
+                .orElseThrow();
+    }
+
+    /** The wrench chat {@code id}'s row shows. FX thread. */
+    private static AdeRowMarks.Autofix wrench(AdeSessions sessions, String id) {
+        AdeRowIndicators marks = sessions.list().marksOf(id);
+        assertNotNull(marks, "a row shows chat " + id);
+        return marks.shownAutofix();
+    }
+
     /** How many times the echo area said {@code text}. */
     private long said(String text) {
         try {

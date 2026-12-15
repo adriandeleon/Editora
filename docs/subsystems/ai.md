@@ -9,6 +9,11 @@ and speaks over its stdio; `InProcessAcpTransport` runs an agent inside the edit
 in-memory `BytePipe`s. Everything above the transport (the JSON-RPC loop, `AcpFsGuard`, the panel) is the same
 for both. `FakeAcpAgent` runs either way, so the tests check the two transports against each other.
 
+Beyond `fs/*` and `session/request_permission`, `AcpClient` answers `elicitation/create` in form mode: the form is
+asked as a question request and shown on the question card (`AcpElicitation`, see
+[ade-transcript.md](../ade-transcript.md#questions)). `CodexAiClient`, which has no card, answers every request with
+nothing, so a form there is cancelled.
+
 AI Actions supports Anthropic Messages, OpenAI-compatible chat completions, the dedicated
 LM Studio / Bionic provider, Codex, the Claude Code CLI (`AiProvider.CLAUDE_CLI`), and `AiProvider.AGENT`: the Editora Agent's provider, endpoint, model and
 key (`Settings.get*For(AGENT)` resolve them through `ai.AgentProviders`; the `set*For(AGENT)` calls do nothing,
@@ -237,6 +242,16 @@ A permission request is the model's: `askPermission` shows it in every view, the
 wins (`settlePermission`), and the other views show it answered (`AgentPermissionCard.settledElsewhere`). The end
 of a turn (`setTurnBusy(false)`) and `clear()` end requests still waiting, unanswered. Tests: `TranscriptModelTest`,
 `AgentTwoViewsFxTest`.
+
+An agent can withdraw a request it made with `$/cancel_request` (`params.requestId`; [ade-acp-v2.md
+§4](../ade-acp-v2.md)). Codex's adapter does this for its open permission requests whenever its turn is cancelled, from either side.
+`AcpClient` keeps each of the agent's requests until it is answered (`inbound`, keyed by the id's JSON). Whichever
+comes first, the handler's answer or the withdrawal, removes the request and sends the only answer. A withdrawn
+permission request is answered with the `cancelled` outcome, which every agent knows from `session/cancel`; any other
+withdrawn request gets error `-32800`. The future the answer waited on is cancelled. `AgentSession.requestPermission`
+then settles the card unanswered, or never shows it if it was not built yet. A withdrawal for an unknown or
+already-answered id is ignored. Tests: `AcpClientCancelRequestTest`, and the withdraw cases in
+`AgentCoordinatorSessionFxTest`.
 
 An agent's subagents (ACP child sessions, opted in by `AgentSession`) are the model's `SubagentRun`s:
 `subagent(patch)` makes or patches one, `linkSubagent` ties it to the parent's tool call, and `subagentStep` adds a
