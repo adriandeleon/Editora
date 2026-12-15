@@ -1124,6 +1124,31 @@ final class AdeSessionList extends VBox {
     /** The chats whose switch was on at the last {@link #autofixSwitched}. */
     private Set<String> autofixOn = Set.of();
 
+    /**
+     * The chats whose folder has a paused debug session (docs/ade-debugger.md §2e, "The sidebar"): their rows show a
+     * pause mark, so a stop in a chat not shown is seen. Only the rows that changed are drawn again.
+     */
+    void setDebugPaused(Set<String> ids) {
+        Set<String> changed = new HashSet<>(debugPaused);
+        changed.addAll(ids);
+        Set<String> same = new HashSet<>(debugPaused);
+        same.retainAll(ids);
+        changed.removeAll(same);
+        debugPaused.clear();
+        debugPaused.addAll(ids);
+        if (!changed.isEmpty()) {
+            redraw(changed);
+        }
+    }
+
+    /** Whether chat {@code id}'s row shows the pause mark (tests). */
+    boolean debugPaused(String id) {
+        return debugPaused.contains(id);
+    }
+
+    /** The chats whose folder has a paused debug session now. */
+    private final Set<String> debugPaused = new HashSet<>();
+
     /** Whether chat {@code id}'s row shows an Auto-fix turn running (tests). */
     boolean autofixFixing(String id) {
         return autofixFixing.contains(id);
@@ -3504,6 +3529,7 @@ final class AdeSessionList extends VBox {
             }
             AdeRowMarks.Autofix fix = AdeRowMarks.Autofix.of(r, actions.autofixOn(r), autofixFixing.contains(r.id()));
             marks.show(pull, ready, fix, dot);
+            marks.showPaused(debugPaused.contains(r.id()));
             setGraphic(chat);
             // P11: a working dot pulses with the others on the window's clock; a row that flashes shows how far.
             dotPulses = dot == AdeRowMarks.Dot.WORKING;

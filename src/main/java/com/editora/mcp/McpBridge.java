@@ -377,6 +377,42 @@ public interface McpBridge {
         return false;
     }
 
+    /** A line breakpoint as {@link #breakpoints} lists it: its file, 1-based line, whether it is on, its condition. */
+    record BreakpointInfo(String path, int line, boolean enabled, String condition) {}
+
+    /**
+     * Debugs a test with no window (docs/ade-debugger.md §2g): the test at {@code line} (1-based) of {@code file}, or
+     * its whole class with {@code wholeClass}, in Java (Maven, Gradle), Python or Node. Returns null once the session
+     * is starting (it then shows in {@link #debugStarts} and {@link #debugState}), else why not. A window debugs its
+     * tests through its commands ({@code test.debugAtCaret}) instead, so it refuses here.
+     */
+    default @Nullable String startDebugTest(Path file, int line, boolean wholeClass) {
+        return "This editor debugs tests through its Debug window.";
+    }
+
+    /**
+     * Acts on the debug session with no window: {@code continue}, {@code over}, {@code into}, {@code out} or {@code
+     * stop}. Null once the session took it, else why not. A window steps through its commands ({@code debug.stepOver}),
+     * so it refuses here.
+     */
+    default @Nullable String debugControl(String action) {
+        return "This editor steps through its Debug window's commands.";
+    }
+
+    /**
+     * What the last hot code replace of the agent's edits did, once (docs/ade-debugger.md §2h, decision 10): the next
+     * debug tool result carries it, so the agent knows whether the running program has its edit. Null when nothing new,
+     * the default.
+     */
+    default @Nullable String takeCodeReplaceNote() {
+        return null;
+    }
+
+    /** The line breakpoints of {@code file}, or of the whole folder with null, by file then line. */
+    default List<BreakpointInfo> breakpoints(@Nullable Path file) {
+        return List.of();
+    }
+
     /**
      * Evaluates {@code expression} in the paused frame shown, as the Debug window's evaluate field does. The value as
      * text; throws {@link IllegalStateException} with why when it cannot (not paused, the adapter's error).

@@ -105,6 +105,7 @@ final class AdePaneServices implements AdePaneHost {
                 case PROBLEMS -> c.problemsToolWindow;
                 case RUN -> c.runToolWindow;
                 case GIT_LOG -> c.gitLogToolWindow;
+                case DEBUG -> c.debugToolWindow;
                 default -> c.projectToolWindow;
             };
             if (tw != null) {
@@ -116,6 +117,18 @@ final class AdePaneServices implements AdePaneHost {
     @Override
     public boolean ideWindowOn(Path folder) {
         return windows.ideWindowOn(folder);
+    }
+
+    @Override
+    public com.editora.mcp.McpBridge.@Nullable DebugState windowDebugState(Path folder) {
+        com.editora.mcp.McpBridge window = windows.windowBridgeOn(folder);
+        return window == null ? null : window.debugState();
+    }
+
+    @Override
+    public boolean windowDebugControl(Path folder, String action) {
+        com.editora.mcp.McpBridge window = windows.windowBridgeOn(folder);
+        return window != null && window.debugControl(action) == null;
     }
 
     @Override
@@ -334,6 +347,141 @@ final class AdePaneServices implements AdePaneHost {
             run.accept(open);
         } else {
             windows.inIdeOn(where, run);
+        }
+    }
+
+    /**
+     * The bridge of the IDE window that owns {@code folder}'s debugging (docs/ade-debugger.md §2d): the window on the
+     * folder, unless an ADE session lives there (the window starts none of its own then). Null when the folder's own
+     * debugger starts it. FX thread.
+     */
+    private com.editora.mcp.@Nullable McpBridge debugWindow(Path folder) {
+        com.editora.mcp.McpBridge window = windows.windowBridgeOn(folder);
+        return window == null || adeDebugs(folder) ? null : window;
+    }
+
+    /** Whether a debug session of the ADE lives on {@code folder}. Builds nothing. FX thread. */
+    private boolean adeDebugs(Path folder) {
+        com.editora.project.ProjectServices live = windows.projectServices().live(folder);
+        com.editora.project.FolderDebugger d = live == null ? null : live.debuggerIfBuilt();
+        return d != null && d.focused() != null;
+    }
+
+    @Override
+    public void debugTest(Path folder, Path file, int line, java.util.function.Consumer<@Nullable String> done) {
+        Path where = folder.toAbsolutePath().normalize();
+        com.editora.mcp.McpBridge window = debugWindow(where);
+        if (window != null) {
+            inWindow(() -> window.startDebugTest(file, line, false), done); // its test.debugAtCaret, its Debug window
+            return;
+        }
+        startHere(where, set -> WindowlessDebugLaunches.test(set, shared.getSettings(), file, line, false), done);
+    }
+
+    @Override
+    public void debugTests(Path folder, java.util.function.Consumer<@Nullable String> done) {
+        Path where = folder.toAbsolutePath().normalize();
+        if (debugWindow(where) != null) {
+            showInIde(where, TEST_RESULTS); // the window's Tests window debugs a suite with its own Debug
+            done.accept(tr("ade.debugStart.testsInIde"));
+            return;
+        }
+        startHere(where, set -> WindowlessDebugLaunches.suite(set, shared.getSettings()), done);
+    }
+
+    @Override
+    public void debugConfiguration(
+            com.editora.config.RunConfiguration config,
+            Path project,
+            Path folder,
+            java.util.function.Consumer<@Nullable String> done) {
+        Path where = folder.toAbsolutePath().normalize();
+        com.editora.config.RunConfiguration cfg =
+                AdeConfigRuns.rebased(config, project.toAbsolutePath().normalize(), where);
+        boolean windowOpen = windows.windowBridgeOn(where) != null;
+        if (AdeConfigRuns.debugsHere(config) && (!windowOpen || adeDebugs(where))) {
+            startHere(where, set -> WindowlessDebugLaunches.configuration(set, shared.getSettings(), cfg), done);
+            return;
+        }
+        if (adeDebugs(where)) {
+            done.accept(tr("ade.debugStart.adeDebugs", AdeConfigRuns.kindName(config.type())));
+            return; // the window starts none while the ADE debugs the folder (§2d)
+        }
+        java.util.function.Consumer<MainController> debug = c -> {
+            DebugCoordinator d = c.debugCoordinator;
+            if (d == null) {
+                done.accept(tr("ade.debugStart.cannot"));
+                return;
+            }
+            d.debugConfig(cfg); // what it could not start it says in the window's status line
+            done.accept(null);
+        };
+        MainController open = windows.ideControllerOn(where);
+        if (open != null) {
+            debug.accept(open);
+        } else {
+            windows.inIdeOn(where, debug);
+        }
+    }
+
+    /** Runs {@code start}, a call on an IDE window's bridge, off the FX thread; {@code done} hears it on the FX thread. */
+    private void inWindow(
+            java.util.function.Supplier<@Nullable String> start, java.util.function.Consumer<@Nullable String> done) {
+        io().execute(() -> {
+            String why;
+            try {
+                why = start.get();
+            } catch (RuntimeException e) {
+                why = String.valueOf(e.getMessage());
+            }
+            String said = why;
+            javafx.application.Platform.runLater(() -> done.accept(said));
+        });
+    }
+
+    /**
+     * Plans a launch with {@code plan} off the FX thread (it reads the disk and may build the folder's language
+     * servers), then starts it on {@code folder}'s own debugger as the user's session. The folder's services are held
+     * until it started; the session then holds them itself.
+     */
+    private void startHere(
+            Path folder,
+            java.util.function.Function<com.editora.project.ProjectServices, com.editora.project.DebugLaunch> plan,
+            java.util.function.Consumer<@Nullable String> done) {
+        ProjectServicesRegistry.Lease lease = windows.projectServices().acquire(folder, "ade-debug-start:" + folder);
+        com.editora.project.ProjectServices set = lease.services();
+        try {
+            io().execute(() -> {
+                com.editora.project.DebugLaunch launch = null;
+                String why = null;
+                try {
+                    launch = plan.apply(set);
+                    try {
+                        set.lsp(); // the sessions' manager is built on it: its first use belongs off the FX thread
+                    } catch (IllegalStateException noServers) {
+                        // the start says why it cannot debug
+                    }
+                } catch (IllegalStateException e) {
+                    why = String.valueOf(e.getMessage());
+                }
+                com.editora.project.DebugLaunch planned = launch;
+                String refused = why;
+                javafx.application.Platform.runLater(() -> {
+                    String said = refused;
+                    try {
+                        if (planned != null) {
+                            set.debugger().start(planned, com.editora.project.FolderDebugger.USER);
+                        }
+                    } catch (IllegalStateException e) {
+                        said = String.valueOf(e.getMessage());
+                    } finally {
+                        lease.close();
+                    }
+                    done.accept(said);
+                });
+            });
+        } catch (java.util.concurrent.RejectedExecutionException closing) {
+            lease.close();
         }
     }
 

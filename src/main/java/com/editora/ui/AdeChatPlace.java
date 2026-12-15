@@ -171,10 +171,25 @@ final class AdeChatPlace implements AgentSession.Place {
     }
 
     /** A folder's bridge and what releases the folder's services when the chat's agent ends. */
-    record FolderBridge(McpBridge bridge, Runnable release) {
+    record FolderBridge(
+            McpBridge bridge, Runnable release, @Nullable String debugStarter) {
+        FolderBridge(McpBridge bridge, Runnable release) {
+            this(bridge, release, null);
+        }
+
         void close() {
             release.run();
         }
+    }
+
+    /**
+     * Who the chat's agent's debug sessions are started by on the folder's debugger ({@code FolderDebugger#startedBy}):
+     * its folder bridge's; null before its agent asked for the folder, or with no folder. FX thread.
+     */
+    @Nullable
+    String debugStarter() {
+        FolderBridge held = bridge;
+        return held == null ? null : held.debugStarter();
     }
 
     private final Owner owner;

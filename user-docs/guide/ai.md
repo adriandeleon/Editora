@@ -471,6 +471,10 @@ provider's key to another:
   the breakpoints it set stay in the gutter. Starting a debug run and
   evaluating (which can run code) ask first; **Allow for this chat** on an
   evaluation covers that same expression only. Plan mode only reads the state.
+  **breakpoints** lists, sets and removes your breakpoints, so it can leave one
+  for you or clear its own. In an [ADE](/docs/ade#the-agent-debugs-a-test)
+  session with no IDE window on its folder, the folder's own debugger runs the
+  test instead.
 - **It knows a Spring Boot project:** **spring_mappings** finds the handler of
   a URL, **spring_beans** shows how the beans are wired (and an injection no
   bean answers), and **spring_live** reads the running app's mappings, beans or

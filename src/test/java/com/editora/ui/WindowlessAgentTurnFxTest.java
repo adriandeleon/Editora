@@ -56,7 +56,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
  * The ADE M2 exit test (docs/ade-m2-project-services.md, step 6): an Editora Agent turn on a folder no window has.
  * It reads a file without starting any language server, edits it — the edit lands on disk with a Local History
  * copy first, and the folder's server reports on it — and runs the tests through the folder's own test runs. The
- * model is offered none of the window-only tools.
+ * model is offered none of the window-only tools (the debug tools are not: {@link WindowlessAgentDebugFxTest}).
  *
  * <p>Fakes stand in for the model (a {@link FakeModelServer}), gopls ({@link LspTestHooks}) and {@code go test}
  * (a {@link TestRunTracker.Builds} that plays its {@code -json} output). The ACP host reads and writes as an ADE
@@ -243,7 +243,7 @@ class WindowlessAgentTurnFxTest {
 
                 List<String> offered = toolNames(model.requests.get(0));
                 assertTrue(offered.contains("read_file") && offered.contains("run_tests"), offered::toString);
-                for (String windowOnly : List.of("propose_edit", "show_file", "debug_test", "spring_beans")) {
+                for (String windowOnly : List.of("propose_edit", "show_file", "spring_beans")) {
                     assertFalse(offered.contains(windowOnly), windowOnly + " needs a window: " + offered);
                 }
                 String system = model.requests

@@ -88,8 +88,29 @@ final class AdeRowIndicators extends StackPane {
         dot.getStyleClass().add("ade-dot");
         dot.setMinSize(Region.USE_PREF_SIZE, Region.USE_PREF_SIZE);
         dot.managedProperty().bind(dot.visibleProperty());
-        getChildren().addAll(pr, dot);
+        pause.getStyleClass().add("ade-debug-pause-mark");
+        pause.setMinSize(Region.USE_PREF_SIZE, Region.USE_PREF_SIZE);
+        pause.setMouseTransparent(true);
+        pause.setVisible(false);
+        StackPane.setAlignment(pause, Pos.TOP_LEFT);
+        getChildren().addAll(pr, dot, pause);
         show(null, false, AdeRowMarks.Autofix.NONE, AdeRowMarks.Dot.NONE);
+    }
+
+    /** A debug session in the chat's folder is paused (docs/ade-debugger.md §2e): a small pause mark at the top left. */
+    private final Label pause = new Label("⏸");
+
+    /** Shows the pause mark while the chat's folder has a paused debug session. */
+    void showPaused(boolean paused) {
+        if (pause.isVisible() != paused) {
+            pause.setVisible(paused);
+            com.editora.editor.ControlNames.tip(pause, paused ? tr("ade.sessions.debugPaused") : null);
+        }
+    }
+
+    /** Whether the pause mark shows (tests). */
+    boolean pausedShown() {
+        return pause.isVisible();
     }
 
     /** A 16-unit wrench, drawn at half size on the pull request's icon. */

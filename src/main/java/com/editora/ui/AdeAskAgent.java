@@ -52,6 +52,16 @@ final class AdeAskAgent {
     }
 
     /**
+     * The prompt for a debug stop (docs/ade-debugger.md §2e): {@code described} is the stop as the agent's debug tools
+     * describe it (the stack with paths relative to the folder, the selected frame's variables, the exception).
+     */
+    static String stop(String described) {
+        StringBuilder out = new StringBuilder(tr("ade.ask.stopPrompt"));
+        fenced(out, described);
+        return out.toString();
+    }
+
+    /**
      * The prompt for an exception in the output of app {@code app}, which writes to {@code log}: what threw ({@code
      * exception}, its own line; blank when unknown), then {@code excerpt}, the trace with the lines before it (docs/
      * ade-ide-tools.md, T9).

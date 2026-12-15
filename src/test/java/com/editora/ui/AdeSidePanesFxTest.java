@@ -436,6 +436,91 @@ class AdeSidePanesFxTest {
         assertFalse(after.contains(Long.toString(pid)), "no longer said to run: " + after);
     }
 
+    /**
+     * Phase 4 (docs/ade-debugger.md §2f): with no IDE window on the folder, the app's host plans a Run pane Debug on the
+     * folder's own debugger, off the FX thread, and a start it cannot make is answered with why, on the FX thread, with
+     * no session and no lease left behind.
+     */
+    @Test
+    void theAppsHostRefusesADebugStartItCannotMakeWithWhyAndLeavesNothing() throws Exception {
+        AdeSessions sessions = openAde(s -> s.setDebugSupport(true));
+        startChat(sessions, "look");
+        Path folder = project.toAbsolutePath().normalize();
+        Files.writeString(folder.resolve("notes.txt"), "x\n");
+        AdePaneHost host = FxTestSupport.callOnFx(() -> sessions.sidePanes().host());
+        List<String> heard = new java.util.concurrent.CopyOnWriteArrayList<>();
+        List<Boolean> onFx = new java.util.concurrent.CopyOnWriteArrayList<>();
+        java.util.function.Consumer<@Nullable String> done = why -> {
+            onFx.add(javafx.application.Platform.isFxApplicationThread());
+            heard.add(String.valueOf(why));
+        };
+        FxTestSupport.runOnFx(() -> {
+            host.debugTest(folder, folder.resolve("notes.txt"), 1, done);
+            host.debugTests(folder, done);
+            host.debugConfiguration(
+                    new com.editora.config.RunConfiguration(
+                            "Gone", "python", "gone.py", "", "", "", "", "", "", "", "", "", "", false, ""),
+                    folder,
+                    folder,
+                    done);
+        });
+        Await.until(() -> heard.size() == 3, "each start is answered");
+        assertEquals(List.of(true, true, true), onFx, "on the FX thread");
+        assertEquals(WindowlessDebugLaunches.NOT_A_TEST_LANGUAGE, heard.get(0));
+        assertEquals(tr("ade.debugStart.noJavaTests"), heard.get(1), "Debug Tests: no Maven or Gradle Java tests");
+        assertTrue(heard.get(2).contains("gone.py"), heard.get(2));
+        com.editora.project.ProjectServices live =
+                fx.windowManager.projectServices().live(folder);
+        assertTrue(
+                live == null
+                        || live.debuggerIfBuilt() == null
+                        || live.debuggerIfBuilt().sessions().isEmpty(),
+                "no session");
+    }
+
+    /**
+     * Phase 4 (§2d, §2f): a configuration the folder's debugger does not launch is debugged in the IDE window on the
+     * folder, which opens for it; with that window open, Debug Tests sends the user to its Tests window and a test's
+     * Debug goes to the window's own bridge (whose status line says what it could not start), each answered on the FX
+     * thread.
+     */
+    @Test
+    void withAnIdeWindowOnTheFolderTheAppsHostDebugsThere() throws Exception {
+        AdeSessions sessions = openAde(s -> s.setDebugSupport(true));
+        startChat(sessions, "look");
+        Path folder = project.toAbsolutePath().normalize();
+        Files.writeString(folder.resolve("notes.txt"), "x\n");
+        AdePaneHost host = FxTestSupport.callOnFx(() -> sessions.sidePanes().host());
+        assertFalse(FxTestSupport.callOnFx(() -> host.ideWindowOn(folder)));
+        assertNull(FxTestSupport.callOnFx(() -> host.windowDebugState(folder)), "no window: nothing to mirror");
+        assertFalse(FxTestSupport.callOnFx(() -> host.windowDebugControl(folder, "continue")), "no window to act on");
+        var shell = new com.editora.config.RunConfiguration(
+                "serve", "shell", "serve.sh", "", "", "", "", "", "", "", "", "", "", false, "");
+        List<String> heard = new java.util.concurrent.CopyOnWriteArrayList<>();
+        java.util.function.Consumer<@Nullable String> done = why -> {
+            assertTrue(javafx.application.Platform.isFxApplicationThread(), "answered on the FX thread");
+            heard.add(String.valueOf(why));
+        };
+        FxTestSupport.runOnFx(() -> host.debugConfiguration(shell, folder, folder, done));
+        Await.until(() -> heard.size() == 1, "the IDE window's Debug was asked");
+        assertEquals("null", heard.get(0), "asked in the window, which says itself what it cannot debug");
+        Await.until(() -> onFx(() -> host.ideWindowOn(folder)), "an IDE window opened on the folder");
+
+        com.editora.mcp.McpBridge.DebugState mirrored = FxTestSupport.callOnFx(() -> host.windowDebugState(folder));
+        assertNotNull(mirrored, "the window's debugger is mirrored");
+        assertEquals("INACTIVE", mirrored.state());
+        assertFalse(
+                FxTestSupport.callOnFx(() -> host.windowDebugControl(folder, "continue")),
+                "nothing runs in the window: the action is refused");
+        FxTestSupport.runOnFx(() -> host.debugConfiguration(shell, folder, folder, done)); // the window is open now
+        Await.until(() -> heard.size() == 2, "asked again, in the open window");
+        FxTestSupport.runOnFx(() -> host.debugTests(folder, done));
+        Await.until(() -> heard.size() == 3, "Debug Tests answered");
+        assertEquals(tr("ade.debugStart.testsInIde"), heard.get(2), "the window's Tests window debugs a suite");
+        FxTestSupport.runOnFx(() -> host.debugTest(folder, folder.resolve("notes.txt"), 1, done));
+        Await.until(() -> heard.size() == 4, "a test's Debug answered once the window took it");
+    }
+
     @Test
     void theAppsPaneHostStartsATerminalInTheChatsFolderAndShowsTheIdesToolWindows() throws Exception {
         AdeSessions sessions = openAde();

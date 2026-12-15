@@ -152,7 +152,7 @@ class AdeCssTest {
 
     /**
      * Four type sizes, in pixels the UI zoom scales: 12 meta, 13.5 UI, 14.5 transcript body, 15 title. An em size is
-     * left only to a glyph mark sized by its row's text (the row's dot, the ready badge).
+     * left only to a glyph mark sized by its row's text (the row's dot, the ready badge, the debug pause mark).
      */
     @Test
     void fontSizesAreOnTheTypeScale() throws IOException {
@@ -160,8 +160,9 @@ class AdeCssTest {
         List<String> off = new ArrayList<>();
         for (Rule r : rules(read("ade.css"))) {
             for (String value : values(r.body(), "-fx-font-size")) {
-                boolean glyph =
-                        r.selector().contains(".ade-dot") || r.selector().contains("ready-badge");
+                boolean glyph = r.selector().contains(".ade-dot")
+                        || r.selector().contains("ready-badge")
+                        || r.selector().contains("pause-mark");
                 if (!scale.contains(value) && !(glyph && value.endsWith("em"))) {
                     off.add(r.selector() + ": " + value);
                 }

@@ -1292,6 +1292,45 @@ abstract sealed class AdeTranscriptEntry {
         }
     }
 
+    /**
+     * A debug session in the chat's folder paused (docs/ade-debugger.md §2e): the reason, the top frame as file:line
+     * and its method. A click, or Enter, shows the Debug pane on the stop.
+     */
+    static final class Paused extends AdeTranscriptEntry {
+        final TranscriptEvent.Paused paused;
+
+        Paused(TranscriptEvent.Paused paused) {
+            this.paused = paused;
+        }
+
+        @Override
+        int chars() {
+            return paused.chars();
+        }
+
+        @Override
+        String copyText() {
+            return paused.logLine();
+        }
+
+        @Override
+        Node build(AdeTranscript transcript) {
+            String said = paused.method().isBlank()
+                    ? tr("ade.debug.card", AdeDebugPane.reasonWord(paused.reason()), paused.where())
+                    : tr("ade.debug.cardIn", AdeDebugPane.reasonWord(paused.reason()), paused.where(), paused.method());
+            javafx.scene.control.Button card = new javafx.scene.control.Button(said);
+            card.setWrapText(true);
+            card.setMaxWidth(Double.MAX_VALUE);
+            card.setAlignment(javafx.geometry.Pos.CENTER_LEFT);
+            card.getStyleClass().addAll("flat", "ade-line", "ade-debug-paused");
+            card.setGraphic(Icons.debug());
+            com.editora.editor.ControlNames.tip(card, tr("ade.debug.cardTip"));
+            card.setAccessibleText(said + ". " + tr("ade.debug.cardTip"));
+            card.setOnAction(e -> transcript.openDebug());
+            return card;
+        }
+    }
+
     /** A side session's note ({@link AdeSideNoteCard}): its turn ended, or it waits on you. */
     static final class SideNote extends AdeTranscriptEntry {
         final TranscriptEvent.SideNote note;

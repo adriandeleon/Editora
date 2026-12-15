@@ -408,6 +408,21 @@
 .ade-prompt.ade-autofix-card { -fx-border-color: transparent transparent transparent -ade-autofix; -fx-border-width: 0 0 0 2; }
 .ade-autofix-result { -fx-text-fill: -color-fg-muted; }
 .ade-autofix-result.ade-autofix-stopped { -fx-text-fill: -color-fg-default; -fx-font-weight: bold; }
+/* A paused debug session in the chat's folder (docs/ade-debugger.md §2e): a pause glyph on the row, its shape and its
+   tooltip as well as its colour (ACC-05); the transcript's Paused card. */
+.ade-debug-pause-mark {
+    -fx-font-size: 0.6em;
+    -fx-text-fill: -state-amber;
+    -fx-translate-x: -0.4em;
+    -fx-translate-y: -0.3em;
+}
+.ade-debug-paused {
+    -fx-border-color: transparent transparent transparent -state-amber-emphasis;
+    -fx-border-width: 0 0 0 2;
+    -fx-padding: 0.3em 0.6em;
+}
+.ade-debug-status { -fx-font-weight: bold; }
+.ade-debug-console { -fx-font-family: "JetBrains Mono", "monospace"; }
 .ade-dot {
     -fx-font-size: 0.7em;
     -fx-font-weight: bold;

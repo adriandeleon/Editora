@@ -13,6 +13,7 @@ import java.util.Map;
 import java.util.Set;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
+import java.util.function.Consumer;
 import java.util.function.Function;
 import java.util.function.Supplier;
 import java.util.stream.Stream;
@@ -29,6 +30,7 @@ import com.editora.search.ProjectWalk;
 import com.editora.test.JavaTestScanner;
 import com.editora.test.JvmReportDirs;
 import com.editora.test.ParsedSuite;
+import com.editora.test.TestDebug;
 import com.editora.test.TestResultParser;
 import com.editora.test.TestResultParsers;
 import com.editora.test.TestRun;
@@ -146,6 +148,41 @@ public final class TestRunTracker implements AutoCloseable {
      * why it did not (the agent reads it). Any thread; the run itself starts on the build's own threads.
      */
     public synchronized @Nullable String run(@Nullable Path file, int line, boolean wholeClass) {
+        return start(file, line, wholeClass, -1, null);
+    }
+
+    /**
+     * A run of the test at {@code line} (1-based) of {@code file} (its class with {@code wholeClass}) whose test JVM
+     * waits for a debugger (docs/ade-debugger.md §2f): Maven forks it suspended on {@code mavenPort}, Gradle on the
+     * port its {@code Listening for transport} line names. {@code output} hears each line of the build (any thread),
+     * which is how the debugger knows when to attach. The run shows in {@link #last} as any run does.
+     *
+     * @return the build tool once the run started, else why not
+     */
+    public synchronized DebugRun runDebug(
+            Path file, int line, boolean wholeClass, int mavenPort, Consumer<String> output) {
+        String refused = start(file, line, wholeClass, mavenPort, output);
+        TestRun run = last;
+        return refused != null || run == null ? new DebugRun(null, refused) : new DebugRun(run.tool(), null);
+    }
+
+    /**
+     * Runs every test of the folder with the test JVM waiting for a debugger (Debug Tests, docs/ade-debugger.md §2f):
+     * Maven's on {@code mavenPort}, Gradle's on the port its banner names in {@code output}. Maven and Gradle only.
+     */
+    public synchronized DebugRun runDebugSuite(int mavenPort, Consumer<String> output) {
+        String refused = start(null, 0, false, mavenPort, output);
+        TestRun run = last;
+        return refused != null || run == null ? new DebugRun(null, refused) : new DebugRun(run.tool(), null);
+    }
+
+    /** What {@link #runDebug} started: the build tool, or why nothing started. */
+    public record DebugRun(
+            @Nullable BuildTool tool, @Nullable String refusal) {}
+
+    /** {@link #run}, or with {@code output} a debug run whose Maven test JVM waits on {@code mavenPort}. */
+    private @Nullable String start(
+            @Nullable Path file, int line, boolean wholeClass, int mavenPort, @Nullable Consumer<String> output) {
         if (closed) {
             return "The folder's services have closed.";
         }
@@ -165,7 +202,13 @@ public final class TestRunTracker implements AutoCloseable {
                     + ". Run the project's test command with run_shell.";
         }
         List<String> task;
-        if (file == null) {
+        if (file == null && output != null) {
+            task = TestDebug.debugSuiteArgs(tool, mavenPort); // Debug Tests: the whole suite, suspended
+            if (task.isEmpty()) {
+                return "Only Maven and Gradle tests are debugged here: debug " + tool.displayName()
+                        + " tests in an IDE window.";
+            }
+        } else if (file == null) {
             task = TestRunRecognizer.defaultTestTask(tool);
         } else {
             if (tool != BuildTool.MAVEN && tool != BuildTool.GRADLE) {
@@ -182,7 +225,9 @@ public final class TestRunTracker implements AutoCloseable {
                 return "No JUnit test at line " + line + " of " + file.getFileName()
                         + " (outline gives the lines of its tests).";
             }
-            task = TestRunRecognizer.singleTestTask(tool, target.className(), target.methodName());
+            task = output == null
+                    ? TestRunRecognizer.singleTestTask(tool, target.className(), target.methodName())
+                    : TestDebug.debugTaskArgs(tool, target.className(), target.methodName(), null, mavenPort);
         }
         List<String> argv = new ArrayList<>(tool.executable(root, root, windows, tool.commandIn(s)));
         argv.addAll(task);
@@ -204,7 +249,7 @@ public final class TestRunTracker implements AutoCloseable {
         last = run;
         parser = p;
         onChange.run();
-        builds.run(root, List.copyOf(argv), new Listener(run, tool, p, fileBased));
+        builds.run(root, List.copyOf(argv), new Listener(run, tool, p, fileBased, output));
         return null;
     }
 
@@ -291,12 +336,19 @@ public final class TestRunTracker implements AutoCloseable {
         private final BuildTool tool;
         private final TestResultParser parser;
         private final boolean fileBased;
+        private final @Nullable Consumer<String> output;
 
-        Listener(TestRun run, BuildTool tool, TestResultParser parser, boolean fileBased) {
+        Listener(
+                TestRun run,
+                BuildTool tool,
+                TestResultParser parser,
+                boolean fileBased,
+                @Nullable Consumer<String> output) {
             this.run = run;
             this.tool = tool;
             this.parser = parser;
             this.fileBased = fileBased;
+            this.output = output;
         }
 
         @Override
@@ -304,6 +356,10 @@ public final class TestRunTracker implements AutoCloseable {
 
         @Override
         public void onOutput(String line, boolean stderr) {
+            Consumer<String> tap = output;
+            if (tap != null) {
+                tap.accept(line);
+            }
             if (!fileBased) {
                 merge(parser.onLine(line, stderr));
             }

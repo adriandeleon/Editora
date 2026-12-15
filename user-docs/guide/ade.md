@@ -25,7 +25,7 @@ listed under [Not there yet](#not-there-yet) are still to come.
 | you work on the code yourself and ask the agent for help on the side | the agent does the work and you watch, answer and review |
 | one session at a time is enough | several sessions run at once, in one project or several |
 | you want the agent's edits in your open buffers right away | each session should work on a branch of its own, away from your files |
-| you need the debugger, Spring tools or edit proposals in the session | you mostly read transcripts, answer approvals and keep or undo hunks |
+| you want to step through a debugger yourself, or need Spring tools or edit proposals in the session | you mostly read transcripts, answer approvals and keep or undo hunks |
 
 You can use both. A session started in one shows in the other, and opening a file
 from the ADE takes you to an IDE window.
@@ -1706,7 +1706,8 @@ same call five times.
 
 The rail at the window's right edge has a button per pane, in the order of
 their keys: Diff, Plan, Terminal, Files, Run, Problems, PR, Preview, History
-and Git (`Ctrl+Alt+1` … `9`, then `0`). Point at a button to see its pane's name and key. Press
+and Git (`Ctrl+Alt+1` … `9`, then `0`), then Debug, which has no key of its
+own. Point at a button to see its pane's name and key. Press
 one to show that pane and move into it; press the
 button of the pane shown to hide the column and go back to the transcript. The
 **×** in the pane's title row hides it too. A pane's key moves into it when it
@@ -1734,6 +1735,8 @@ rail's buttons carry badges about the session you are looking at:
   *↑2* (*↑2↓1* in amber when there are commits to pull too, *↓1* when there
   are only those). Nothing when the branch is up to date with the one it
   tracks.
+- **Debug**: a green dot while a debug session runs in the folder, amber
+  while one is paused.
 
 The button's tooltip says the same in words. Each session remembers its own
 side pane: whether it was open, which pane, and how wide. Switch sessions and
@@ -1965,6 +1968,20 @@ program runs it shows under Running *from the IDE*. The IDE window runs one
 program at a time, so a Start while it runs something says to stop that first.
 Its menu also has **Show in IDE**. A configuration that names nothing to run
 yet offers only **Show in IDE**, to complete it there.
+
+**Debug**, beside Start, runs a configuration under the debugger. A Python
+script or module and a Node.js program are debugged in the session's folder
+with no IDE window, and the Debug pane shows the session. Java, Spring Boot,
+the other JVM and compiled languages and npm scripts are debugged in the IDE
+window on the folder (one opens if none has it), as its own Debug does. Shell
+scripts and Make targets have no Debug. **Run: Debug Configuration** in the
+command palette does the same for the configuration the keyboard is on.
+
+A failed test with a source file has **Debug** under its failure, beside Ask
+the Agent, and in its row menu: it runs that test again under the debugger,
+stopping at your breakpoints, and shows the Debug pane. With an IDE window on
+the folder, the test is debugged in that window. **Run: Debug Test** does the
+same for the selected test, else the first that failed.
 
 Whichever way it starts, the session's agent is told with your next prompt:
 which configuration runs, where, its process id, and where its output goes, so
@@ -2283,6 +2300,66 @@ or edit of the agent ends, when you come back to the window after using Git
 somewhere else, and with its ↻ button (**Git Pane: Refresh**). To commit, push
 or open a pull request, use the session header or the PR pane.
 
+### Debug
+
+The debug sessions of the folder the session works in: the ones the agent
+started with **debug_test** (see [The agent debugs a test](#the-agent-debugs-a-test)),
+and the ones you started. With nothing debugged, the pane offers:
+
+- **Debug Tests**, which runs the folder's tests under the debugger, as Run
+  Tests runs them, stopping at your breakpoints. It debugs Maven and Gradle
+  builds with Java tests; for one test in another language, use **Debug** on
+  its row in the Run pane.
+- **Debug App**, when the project has a run configuration a debugger runs: the
+  first Python or Node.js one, else the first one an IDE window debugs.
+
+- **The status line** names the session, who started it (you or the agent) and
+  whether it runs or is paused. With more than one session, a button per session
+  picks the one shown.
+- **Continue, Step Over, Step Into, Step Out and Stop** act on it. While a
+  session is paused, the IDE's debug keys work in the ADE window too: in the
+  CUA keymap `F5` continues, `F10` steps over, `F11` steps into, `Shift+F11`
+  steps out and `Shift+F5` stops. Once you step or
+  continue, the session is yours: the agent's next **debug_step** on it asks
+  first.
+- **Stack** lists the frames of the stop. Selecting one shows its variables;
+  Enter or a double-click opens the frame's line in the IDE.
+- **Variables** shows the selected frame's scopes. A variable with children
+  opens on demand.
+- **Console** shows the program's output and what you evaluate in the field
+  under it, in the paused frame.
+- **Breakpoints** lists the folder's breakpoints, yours and the agent's, with
+  whether the debugger bound each one. Delete removes the selected one from the
+  IDE windows too; Enter opens its line.
+- **Ask the Agent** drafts a prompt about the stop, with its stack and
+  variables, in the session's composer. Nothing is sent until you send it.
+
+When a session pauses, every session working in that folder gets a
+**Paused** card in its transcript, with why it paused and where. Click it to
+show the stop in the Debug pane. The session's row in the sidebar shows a pause
+mark while the session stays paused. The session's log keeps a plain
+*Paused at …* line.
+
+With an IDE window on the folder, the pane shows that window's session and its
+buttons act on it; the window's Debug window has the rest. While an ADE
+session debugs the folder, the IDE window's Debug window says so, and the
+window starts no debug session of its own until the ADE's ends.
+
+**The agent's edits in a running Java program.** When the agent changes a Java
+file while a Java session runs, the program takes the edit as
+**Settings → Debugging → Hot code replace** says: *automatic* loads it at once,
+*manual* waits for **Apply Code Changes** in the pane, *off* keeps the old code.
+The console says how it went, and so does the agent's next debug tool result,
+so the agent knows whether the running program has its edit. A method already
+running keeps its old code until it is called again; a change Java cannot load
+(a new method or field) needs a new session.
+
+**How long a session lives.** A session ends when its program ends, when you
+or the agent stop it, or when its chat ends. One left paused 30 minutes with
+nobody stepping it, reading it or showing it in the Debug pane ends too, with
+a line in its chat that says so. While the agent's own session lives, its chat
+is not counted as idle, so the agent is not released under it.
+
 ## Keyboard reference
 
 The ADE uses your [keymap](/docs/keymaps). The chords below are the CUA keymap's
@@ -2365,9 +2442,9 @@ The ADE is for running and reviewing agents. For these, use an IDE window
   agent starts again; turned off, the tools reach no session started after that.
 - **The agent's window-only tools.** A session with no IDE window on its folder
   can read, search, edit, use Git, the language servers, Local History, review
-  comments and run tests, but is not offered debugging, the Spring Boot tools,
-  edit proposals or showing a file. Open the folder in an IDE window to give
-  the agent those.
+  comments, run tests and [debug them](#the-agent-debugs-a-test), but is not
+  offered the Spring Boot tools, edit proposals or showing a file. Open the
+  folder in an IDE window to give the agent those.
 - **Program runs and test results for a folder an IDE window has open.** The
   Run pane's test results and the Problems pane show only what runs without
   a window; the Run pane's Running section lists the window's own runs too.
@@ -2384,6 +2461,36 @@ folder. With the [MCP server](/docs/mcp) off in Settings, the server still runs
 for the ADE's sessions, but only they can call it: each session's agent has a
 key of its own, and its calls stay in its own folder. Your other MCP clients
 need the setting on, as before.
+
+## The agent debugs a test
+
+A session's agent can run a failing test under the debugger to see why it
+fails, with no IDE window open: Java tests (Maven or Gradle), Python tests
+(pytest or unittest) and Node tests (`node --test`). It uses the same tools as
+in an IDE window: **debug_test** runs the test with the breakpoints it picks
+and gets back where it stopped (the call stack and the variables), then
+**evaluate**, **debug_step**, **debug_state** and **debug_stop**, and
+**breakpoints** lists, sets and removes breakpoints. The Editora Agent has
+them built in; Claude Code, Codex and other agents get them from Editora's
+[MCP server](/docs/mcp#debugging).
+
+- **You are asked first.** Starting a debug run asks, and so does each
+  expression the agent evaluates, since it can run code in the program. Steps,
+  stops and breakpoints do not ask. In Plan mode the agent only reads.
+- **Breakpoints are yours.** The agent's breakpoints go into the same list as
+  the ones you set in an IDE window: they show in its gutter, and yours stop
+  the agent's run too.
+- **The session goes on after the turn,** until the agent or you stop it, so the
+  agent can read it again in the next turn. Each folder runs at most four
+  debug sessions and Editora eight; a start past that is refused, and nothing
+  is stopped to make room.
+- **With an IDE window on the folder,** the agent debugs in that window: the
+  run shows in its Debug window, where you can step or take it over. While a
+  debug session the ADE started is still on the folder, the agent's calls stay
+  in the ADE until it ends. An IDE window on the main checkout does not take
+  over a session's worktree.
+
+You follow and steer the agent's session in the [Debug pane](#debug).
 
 ## Not there yet
 
