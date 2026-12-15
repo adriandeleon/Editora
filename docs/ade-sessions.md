@@ -460,9 +460,14 @@ UX items 2, 13, 14 and 16 of [ade-ux-comparison-2026-12.md](ade-ux-comparison-20
   - A failed call never reaches the window: it is logged once at INFO, and the icon shows nothing. The tests run with
     `editora.appBadge=off` (pom.xml), so no test badges the developer's dock; `AppBadgeTest` drives a fake OS.
 - **Notifications**: for the chats the ADE runs, a desktop notification when one starts waiting on you (once per
-  wait), ends its turn, or fails. Each kind has its own setting (`adeNotifyNeedsYou`, `adeNotifyDone`,
-  `adeNotifyFailed`): `off`, `notViewing` (the default: unless the ADE window has the focus and shows that chat, on
-  either side of the split) or `always` (`AgentAttention.Mode`, `AgentAttention.posts`). They go through
+  wait), looks stuck (H7, `AgentAttention.Notice.LOOKS_STUCK`, under `adeNotifyNeedsYou`), ends its turn, or fails.
+  Each kind has its own setting (`adeNotifyNeedsYou`, `adeNotifyDone`, `adeNotifyFailed`): `off`, `notViewing` (the
+  default: unless the ADE window has the focus and shows that chat, on either side of the split) or `always`
+  (`AgentAttention.Mode`, `AgentAttention.posts`). H12 narrows Done: under `notViewing` a finished turn posts only
+  when its last reply ends by asking something (`AgentAttention.asksSomething`: the last character, markdown
+  emphasis, quotes and brackets taken off, is `?`, `？` or `؟`), and says so ("asks you something"); `always` still
+  posts every finished turn. No new setting value, so no config migration: the Done row's `notViewing` label says
+  the new rule. They go through
   `AdeAttention.poster`, `DesktopNotifier.post(title, body, action, clicked)`, which reports a click where the
   platform can: Linux's `notify-send --action=default=… --wait` (libnotify 0.7.10 and later, found from its `--help`
   once), which prints `default` when clicked; Windows's toast, whose PowerShell waits for its `Activated` event. Both
@@ -492,7 +497,26 @@ UX items 2, 13, 14 and 16 of [ade-ux-comparison-2026-12.md](ade-ux-comparison-20
   agent; **Let it run** hides the card and starts the watch again; **Stop** stops the turn, as Stop does. The card
   blocks nothing: text written in the composer goes to the agent as usual (`AdeDecisionDock.blocks`). A turn's start
   or end drops the watch. Cost: a ring of 20 calls and the calls not ended yet (at most 64) per running chat, work
-  per tool call update only, never per streamed chunk. No desktop notification yet (H12).
+  per tool call update only, never per streamed chunk. Turning stuck posts a notification and is counted (H12,
+  `AdeLooksStuck.Host.began`).
+- **Since you left** (H12): a chat that stops being shown on a side (`AdeSessions.leave`, from `showChat` and
+  `detachView`) keeps the prompt turn it was at and whether it ran (`AdeChat.awayTurn`, `awayBusy`). Shown again,
+  `AdeSinceYouLeft.since` reads its transcript once: the turns that ended since (the one running when it was left
+  counts once it ends), the distinct files of their `TurnFiles`, the newest finished turn's chip (H6,
+  `AdeTurnEvidence.latest`), a turn still running, and what waits (a permission or question, a plan, Looks stuck, a
+  failed last turn). When any of that is there, one line (`ade-since-you-left`) goes in the side's `top` box under
+  its header; × drops it, and so do the next turn's start (`followBusy`) and leaving the chat. The baseline is
+  forgotten once shown, so the line says only what is new.
+- **Attention counts** (H12, D7): `session.AttentionStats`, one per config folder, counts per ISO week how many
+  times a session began waiting on you (`ASKED`, from `AgentSession.Place.activity`) and for how long
+  (`WAITED_MILLIS`), the turns stopped while running (`AdeChatLifecycle.stop`), the rewinds that put everything back
+  (`AdeRewind.Host.applied`), the turns that ended "Not verified" (worked out once at the turn's end from the
+  transcript, `AdeChatLifecycle.countEvidence`) and the turns that began looking stuck. One file per week,
+  `<config>/attention/2026-W51.json`, read and written on a virtual thread of its own (a write queued at most once
+  per week at a time; a count that arrives before the read is added to what it finds); weeks older than 26 are
+  pruned. The Activity tab shows this week's six counts over last week's in a row of cards
+  (`ActivityPane.showAttention`, read from memory on each sample), hidden until anything was counted. Nothing
+  leaves the machine, and the counts are not in Copy Report.
 - **Settings** (W4): View ▸ Settings… (`view.settings`) opens the Settings window of the IDE window used last on AI
   Agent, scrolled to the ADE sessions card (`SettingsWindow.showAdeSessions`). With no IDE window open it runs
   `ade.changeSetting` at once and the echo area links to an IDE window's Settings (`AdeWindow.Host.showAdeSettingsInIde`,

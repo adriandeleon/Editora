@@ -51,6 +51,18 @@ final class AdeChat {
     /** Whether the worktree its first prompt asked for is being made: another prompt waits in the composer. */
     boolean placing;
 
+    /**
+     * The prompt turn the chat was at when it stopped being shown (Since you left, H12), or -1 while it is shown or
+     * was never left.
+     */
+    int awayTurn = -1;
+
+    /** Whether {@link #awayTurn} still ran when the chat stopped being shown. */
+    boolean awayBusy;
+
+    /** When it began waiting on you ({@link #waiting}), by the wall clock in milliseconds; for the Attention counts. */
+    long waitingSince;
+
     AdeChat(String id, AgentSession session, AdeChatPlace place) {
         this.id = id;
         this.session = session;

@@ -57,6 +57,9 @@ final class AdeChatSide {
     /** What sits over the side's transcript: its session header, and the pull request's banner while focused. */
     final VBox top;
 
+    /** The Since you left line in {@link #top} (H12), while it shows one. */
+    javafx.scene.@Nullable Node since;
+
     AdeChatSide(BorderPane center, AdeComposer composer, AdeSessionHeader header, VBox top) {
         this.center = center;
         this.composer = composer;

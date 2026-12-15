@@ -36,6 +36,27 @@ final class AdeTurnEvidence {
         return TurnEvidence.of(calls, reply);
     }
 
+    /**
+     * The evidence of the newest turn of {@code entries} (a transcript's, oldest first; {@link
+     * com.editora.session.TranscriptModel#entries}): its calls after its prompt, against {@code reply}, its last reply.
+     * Null when it shows no chip, or has no prompt kept. Walks back from the end, once per finished turn (H12).
+     */
+    static TurnEvidence.@Nullable Verdict latest(
+            List<com.editora.session.TranscriptEvent> entries, @Nullable String reply) {
+        List<AcpJson.ToolCall> calls = new java.util.ArrayList<>();
+        for (int i = entries.size() - 1; i >= 0; i--) {
+            com.editora.session.TranscriptEvent e = entries.get(i);
+            if (e instanceof com.editora.session.TranscriptEvent.UserPrompt p && !p.duringTurn()) {
+                java.util.Collections.reverse(calls);
+                return calls.isEmpty() ? null : TurnEvidence.of(calls, reply == null ? "" : reply);
+            }
+            if (e instanceof com.editora.session.TranscriptEvent.ToolCall t) {
+                calls.add(t.call());
+            }
+        }
+        return null;
+    }
+
     /** The chip's words: "Checked", "Checks failed" or "Not verified". */
     static String text(TurnEvidence.Verdict v) {
         return switch (v.chip()) {

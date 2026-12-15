@@ -9,6 +9,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- **The ADE asks less of your attention, and shows how much it took.** A session that looks stuck now posts a
+  desktop notification (under the setting for sessions waiting on you), and a finished turn posts one, when you are
+  not looking, only if the agent's reply asks you something; **Always** still posts every finished turn. A session
+  shown again after it worked unseen says in one line over its transcript what happened meanwhile: the turns that
+  ended, the files they changed, the newest turn's check, and what waits on you. The Activity tab gains a row of
+  **Your attention this week** cards: how often sessions asked you something and how long they waited, the turns you
+  stopped and rewound, the turns left "Not verified" and the ones that looked stuck, each over last week's number.
+  The counts stay on this computer, one small file a week. The new strings in the ten other languages are
+  machine-made and wait for a native speaker's review.
 - **Plans the agent writes, shown as plans.** Editora now tells ACP agents it shows plans (`plan_update`), so Codex
   (through codex-acp) sends the plan it writes in Plan mode as a plan, not as its reply. It shows as one card in the
   ADE transcript, and as one message in the AI Agent panel, headed "The agent's plan" and rewritten in place while

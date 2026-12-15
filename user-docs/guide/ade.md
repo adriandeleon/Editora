@@ -389,16 +389,30 @@ ADE sessions**. `Ctrl+1` to
 ### Notifications
 
 The ADE posts a desktop notification when a session it runs waits on you,
-finishes its turn, or fails. In **Settings → AI Agent → ADE sessions** each of
-the three has its own choice: **Never**, **When I am not looking at it** (the
-default: the ADE window is not in front, or shows another session; a session on
-either side of the split view counts as shown) or **Always**.
+looks stuck, finishes its turn with a question for you, or fails. In
+**Settings → AI Agent → ADE sessions** each kind has its own choice: **Never**,
+**When I am not looking at it** (the default: the ADE window is not in front,
+or shows another session; a session on either side of the split view counts as
+shown) or **Always**. A session that looks stuck follows the choice for
+sessions waiting on you. A finished turn is worth a notification only when the
+agent's reply ends by asking you something (**When it asks me something and I
+am not looking at it**); choose **Always** to hear about every finished turn.
 Click a notification and the ADE comes to the front on that session. That works
 on Linux with a `notify-send` that takes actions (libnotify 0.7.10 or later;
 older ones and `gdbus` show the notification without the click) and on
 Windows. On a Mac the click is not reported to Editora, so it does nothing.
 A session an IDE window runs notifies from that window, as the AI Agent panel
 always has.
+
+### Since you left
+
+Show a session again after it worked while another was shown, and one line
+over its transcript says what happened meanwhile: how many turns ended, how
+many files they changed, the newest turn's check (**Checked**, **Checks
+failed** or **Not verified**), whether a turn still runs, and what waits on you
+(an answer, a plan, a turn that looks stuck, a turn that failed). **×** closes
+the line; it goes by itself once you start the next turn or show another
+session.
 
 ### Opening and resuming
 
