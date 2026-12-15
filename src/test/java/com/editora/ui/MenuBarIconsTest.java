@@ -62,6 +62,7 @@ class MenuBarIconsTest {
                 "com.editora.ui.AdeSessions",
                 "com.editora.ui.AdeMcpServers",
                 "com.editora.ui.AdeSessionFolders",
+                "com.editora.ui.AdeSessionCosts",
                 "com.editora.ade.AdeController")) {
             for (java.lang.reflect.Field f : Class.forName(type).getDeclaredFields()) {
                 if (java.lang.reflect.Modifier.isStatic(f.getModifiers()) && f.getType() == String.class) {

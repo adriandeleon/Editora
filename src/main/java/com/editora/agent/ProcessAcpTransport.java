@@ -17,6 +17,7 @@ import com.editora.process.ProcessKind;
 import com.editora.process.ProcessLabel;
 import com.editora.process.ProcessRegistry;
 import com.editora.process.ProcessRunner;
+import org.jspecify.annotations.Nullable;
 
 /**
  * An external ACP agent: a child process spoken to over its stdio. Spawned against the augmented PATH so a
@@ -31,10 +32,17 @@ final class ProcessAcpTransport implements AcpTransport {
 
     private final List<String> command;
     private final Map<String, String> environment;
+    /** The ADE session the agent runs for, on its process's label (T6 of docs/ade-ide-tools.md); null: none. */
+    private final @Nullable String sessionId;
 
     ProcessAcpTransport(List<String> command, Map<String, String> environment) {
+        this(command, environment, null);
+    }
+
+    ProcessAcpTransport(List<String> command, Map<String, String> environment, @Nullable String sessionId) {
         this.command = List.copyOf(command);
         this.environment = Map.copyOf(environment);
+        this.sessionId = sessionId;
     }
 
     @Override
@@ -60,7 +68,10 @@ final class ProcessAcpTransport implements AcpTransport {
     public Connection open(Path cwd) throws IOException {
         Process started = BusyExecutable.start(processBuilder(command, cwd, environment));
         // reaped on JVM exit / next-run startup if we die without a kill
-        ProcessRegistry.track(started, ProcessLabel.of(ProcessKind.AGENT, ProcessLabel.commandName(command), cwd));
+        ProcessRegistry.track(
+                started,
+                ProcessLabel.of(ProcessKind.AGENT, ProcessLabel.commandName(command), cwd)
+                        .withSession(sessionId));
         drainStderr(started);
         CompletableFuture<Void> ended = new CompletableFuture<>();
         started.onExit().whenComplete((p, error) -> ended.complete(null));

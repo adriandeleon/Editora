@@ -18,6 +18,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   stopped and rewound, the turns left "Not verified" and the ones that looked stuck, each over last week's number.
   The counts stay on this computer, one small file a week. The new strings in the ten other languages are
   machine-made and wait for a native speaker's review.
+- **What each ADE session costs.** The session header's ⋯ menu has **Activity…**: a popover that lists the
+  session's processes (its agent and MCP relay, the language servers on its folder, its browser, running apps and
+  terminals) with their CPU and memory and a total, and **Release**, which stops its agent and closes its browser tab
+  now, as the idle release does after ten minutes. **Session: Show Activity of All Sessions** lists every session of
+  the window by memory, heaviest first, and a sidebar row's tooltip says the session's total. A language server two
+  sessions share is marked shared and counted once. Editora measures only while one of these shows. The new strings
+  in the ten other languages are machine-made and wait for a native speaker's review.
 - **Plans the agent writes, shown as plans.** Editora now tells ACP agents it shows plans (`plan_update`), so Codex
   (through codex-acp) sends the plan it writes in Plan mode as a plan, not as its reply. It shows as one card in the
   ADE transcript, and as one message in the AI Agent panel, headed "The agent's plan" and rewritten in place while

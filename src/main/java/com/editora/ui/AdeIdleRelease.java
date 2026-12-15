@@ -13,6 +13,7 @@ import javafx.util.Duration;
 
 import com.editora.session.TranscriptEvent;
 import com.editora.session.TranscriptModel;
+import org.jspecify.annotations.Nullable;
 
 import static com.editora.i18n.Messages.tr;
 
@@ -153,6 +154,59 @@ final class AdeIdleRelease {
             }
         }
         arm();
+    }
+
+    /**
+     * Release in a session's Activity (T6 of docs/ade-ide-tools.md): what chat {@code id} holds while idle let go of
+     * now, as {@link #release} does past the delay. Its agent ends and its browser tab closes; the transcript and the
+     * catalog record stay, and a prompt resumes it from the agent's log. A shown chat may be released: the user asked.
+     * Null when it was released, else why not: a turn running, a question or a plan waiting, its agent's debug session
+     * live, or nothing held. FX
+     * thread.
+     */
+    @Nullable
+    String releaseNow(String id) {
+        if (disposed.getAsBoolean()) {
+            return tr("ade.activity.release.nothing");
+        }
+        String why = whyNotRelease(id);
+        if (why != null) {
+            return why;
+        }
+        AdeChat chat = chats.get(id);
+        AgentSession s = chat == null ? null : chat.session;
+        if (s != null && s.hasClient()) {
+            released.add(id);
+            s.dispose();
+            s.transcript().add(new TranscriptEvent.Line(tr("ade.session.released")));
+        }
+        com.editora.browser.ChatBrowsers.chatEnded(id);
+        arm();
+        return null;
+    }
+
+    /** Why chat {@code id} cannot be released now ({@link #releaseNow}), or null when it can. FX thread. */
+    @Nullable
+    String whyNotRelease(String id) {
+        AdeChat chat = chats.get(id);
+        AgentSession s = chat == null ? null : chat.session;
+        boolean agent = s != null && s.hasClient();
+        if (!agent && !com.editora.browser.ChatBrowsers.chatsWithTabs().contains(id)) {
+            return tr("ade.activity.release.nothing");
+        }
+        if (s != null && agent) {
+            TranscriptModel t = s.transcript();
+            if (t.busy()) {
+                return tr("ade.activity.release.working");
+            }
+            if (t.pendingPermissions() > 0 || t.planWaits() || t.activeRuns() > 0) {
+                return tr("ade.activity.release.waiting");
+            }
+            if (chat != null && debugging.test(chat)) {
+                return tr("ade.activity.release.debugging"); // its debug session would end with it
+            }
+        }
+        return null;
     }
 
     /** Puts {@code clock} (nanoseconds), {@code delay} and {@code cap} into the idle release (tests). */

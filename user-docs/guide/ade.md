@@ -559,6 +559,31 @@ gives up its agent first. A session that is working or waiting on you is never
 stopped, so more than six can run while they are busy. The Editora Agent runs
 inside Editora and does not count.
 
+### What a session costs
+
+Each session runs programs on your computer: its agent and the relay that gives
+the agent Editora's tools, the language servers on its folder, the browser it
+uses, apps it started and its terminals. To see what they use, choose
+**Activity…** in the session header's **⋯** menu. The popover lists each of
+them with its CPU and memory, and the session's total. A language server or
+the browser that another session uses too is marked **shared**; it is not in
+the session's own total, which says how much it shares besides.
+
+**Release** stops the session's agent and closes its browser tab now, as an
+[idle session](#idle-sessions) does after ten minutes. The transcript stays,
+and the next prompt resumes it. It is grayed, with the reason in its tooltip,
+while a turn runs or the session waits on you.
+
+**Session: Show Activity of All Sessions** (in **Jump To…**, and Session →
+Agent) lists every session of the window by the memory
+it uses, heaviest first, then the processes sessions share, each counted once.
+Choose a session there to show it. Hover over a session in the sidebar to see
+its total in the tooltip.
+
+Editora measures only while one of these is open, every two seconds, as the
+[Activity](activity.md) view does. The sidebar's tooltip takes one measurement
+when it shows, and none while its figure is fresh.
+
 ### Two sessions side by side
 
 **Session: Toggle Split View** opens a second side in the middle column,

@@ -425,7 +425,8 @@ final class ChromiumProcess {
     }
 
     private static void track(Process process) {
-        ProcessRegistry.track(process, ProcessLabel.of(ProcessKind.OTHER, "Browser (ADE preview)", null));
+        ProcessRegistry.track(
+                process, new ProcessLabel(ProcessKind.OTHER, "Browser (ADE preview)", null, ChatBrowsers.PROCESS_ID));
     }
 
     /** {@link Transport#PORT}: started, then its port file read. */

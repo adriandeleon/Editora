@@ -12,18 +12,31 @@ import org.jspecify.annotations.Nullable;
  *
  * @param root the project or working folder, or null when there is none
  * @param featureId what the owning feature calls it (a language-server id), or null
+ * @param sessionId the ADE session the process was started for (its agent CLI), or null: what tells two sessions on
+ *     one folder apart in the session's Activity (T6 of docs/ade-ide-tools.md)
  */
 public record ProcessLabel(
         ProcessKind kind,
         String name,
         @Nullable Path root,
-        @Nullable String featureId) {
+        @Nullable String featureId,
+        @Nullable String sessionId) {
 
     /** The label of a process tracked without one. */
     public static final ProcessLabel UNLABELLED = new ProcessLabel(ProcessKind.OTHER, "", null, null);
 
     public ProcessLabel {
         name = name == null ? "" : name;
+    }
+
+    /** A label started for no ADE session. */
+    public ProcessLabel(ProcessKind kind, String name, @Nullable Path root, @Nullable String featureId) {
+        this(kind, name, root, featureId, null);
+    }
+
+    /** The same label, for ADE session {@code id} (null: none). */
+    public ProcessLabel withSession(@Nullable String id) {
+        return new ProcessLabel(kind, name, root, featureId, id);
     }
 
     public static ProcessLabel of(ProcessKind kind, String name, @Nullable Path root) {

@@ -176,6 +176,15 @@ public final class AcpClient {
         this(new ProcessAcpTransport(command, environment), cwd, host);
     }
 
+    /**
+     * As {@link #AcpClient(List, Path, Host, Map)}, for ADE session {@code sessionId}: its process's label names the
+     * session, so the session's Activity finds it (T6 of docs/ade-ide-tools.md).
+     */
+    public AcpClient(
+            List<String> command, Path cwd, Host host, Map<String, String> environment, @Nullable String sessionId) {
+        this(new ProcessAcpTransport(command, environment, sessionId), cwd, host);
+    }
+
     /** A client for the agent {@code transport} reaches (an in-process agent, or a process). */
     public AcpClient(AcpTransport transport, Path cwd, Host host) {
         this.transport = transport;

@@ -273,6 +273,11 @@ final class AdeChatPlace implements AgentSession.Place {
     }
 
     @Override
+    public @Nullable String chatId() {
+        return chatId;
+    }
+
+    @Override
     public ExecutorService lifecycle() {
         return owner.lifecycle();
     }
