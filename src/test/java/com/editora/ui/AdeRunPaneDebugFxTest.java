@@ -97,6 +97,17 @@ class AdeRunPaneDebugFxTest {
             assertFalse(pane.debugButton().isVisible(), "a test that passed has no Debug");
         });
 
+        com.editora.command.CommandRegistry registry = new com.editora.command.CommandRegistry();
+        AdeRunTestPane.register(registry, () -> pane);
+        FxTestSupport.runOnFx(() -> {
+            pane.list().getSelectionModel().select(0);
+            assertTrue(registry.run(AdeRunTestPane.DEBUG_TEST), "Run: Debug Test");
+        });
+        assertEquals(2, host.debugged.size(), "the selected test, from the palette");
+        assertEquals(2, shown[0], "which shows the Debug pane too");
+        host.debugged.remove(1);
+        shown[0] = 1;
+
         host.refusal = "Debugging is off in Settings (Debugging).";
         FxTestSupport.runOnFx(() -> {
             pane.list().getSelectionModel().clearSelection();
@@ -151,6 +162,18 @@ class AdeRunPaneDebugFxTest {
 
         FxTestSupport.runOnFx(() -> assertEquals(
                 "Py", Objects.requireNonNull(section.firstDebuggable()).name(), "Debug App: the one debugged here"));
+
+        host.refusal = null;
+        com.editora.command.CommandRegistry registry = new com.editora.command.CommandRegistry();
+        AdeRunTestPane.register(registry, () -> pane);
+        FxTestSupport.runOnFx(() -> assertTrue(registry.run(AdeConfigSection.DEBUG), "Run: Debug Configuration"));
+        assertEquals("Py in app", host.debuggedConfigs.getLast(), "none chosen: the first debugged here");
+        FxTestSupport.runOnFx(() -> {
+            assertFalse(section.debugConfig(null));
+            assertFalse(section.debugConfig(config("Serve", "shell", "serve.sh")), "no debugger runs it");
+            assertFalse(section.debugConfig(config("Half", "python", "")), "nothing to run yet");
+            assertEquals(tr("ade.configs.ideOnly.incomplete"), section.noteText());
+        });
     }
 
     /** A command's title as a row menu shows it: without its "Prefix: " (RowMenus). */

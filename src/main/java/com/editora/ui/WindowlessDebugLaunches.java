@@ -144,7 +144,7 @@ final class WindowlessDebugLaunches {
      * Starts the debug run and attaches once its test JVM listens. Off the FX thread: it polls a port and waits for the
      * file to be served.
      */
-    private static void attachJava(
+    static void attachJava(
             TestRunTracker tests,
             LspManager lsp,
             DapManager dap,

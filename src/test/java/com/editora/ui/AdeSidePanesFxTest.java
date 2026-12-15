@@ -478,6 +478,41 @@ class AdeSidePanesFxTest {
                 "no session");
     }
 
+    /**
+     * Phase 4 (§2d, §2f): a configuration the folder's debugger does not launch is debugged in the IDE window on the
+     * folder, which opens for it; with that window open, Debug Tests sends the user to its Tests window and a test's
+     * Debug goes to the window's own bridge (whose status line says what it could not start), each answered on the FX
+     * thread.
+     */
+    @Test
+    void withAnIdeWindowOnTheFolderTheAppsHostDebugsThere() throws Exception {
+        AdeSessions sessions = openAde(s -> s.setDebugSupport(true));
+        startChat(sessions, "look");
+        Path folder = project.toAbsolutePath().normalize();
+        Files.writeString(folder.resolve("notes.txt"), "x\n");
+        AdePaneHost host = FxTestSupport.callOnFx(() -> sessions.sidePanes().host());
+        assertFalse(FxTestSupport.callOnFx(() -> host.ideWindowOn(folder)));
+        var shell = new com.editora.config.RunConfiguration(
+                "serve", "shell", "serve.sh", "", "", "", "", "", "", "", "", "", "", false, "");
+        List<String> heard = new java.util.concurrent.CopyOnWriteArrayList<>();
+        java.util.function.Consumer<@Nullable String> done = why -> {
+            assertTrue(javafx.application.Platform.isFxApplicationThread(), "answered on the FX thread");
+            heard.add(String.valueOf(why));
+        };
+        FxTestSupport.runOnFx(() -> host.debugConfiguration(shell, folder, folder, done));
+        Await.until(() -> heard.size() == 1, "the IDE window's Debug was asked");
+        assertEquals("null", heard.get(0), "asked in the window, which says itself what it cannot debug");
+        Await.until(() -> onFx(() -> host.ideWindowOn(folder)), "an IDE window opened on the folder");
+
+        FxTestSupport.runOnFx(() -> host.debugConfiguration(shell, folder, folder, done)); // the window is open now
+        Await.until(() -> heard.size() == 2, "asked again, in the open window");
+        FxTestSupport.runOnFx(() -> host.debugTests(folder, done));
+        Await.until(() -> heard.size() == 3, "Debug Tests answered");
+        assertEquals(tr("ade.debugStart.testsInIde"), heard.get(2), "the window's Tests window debugs a suite");
+        FxTestSupport.runOnFx(() -> host.debugTest(folder, folder.resolve("notes.txt"), 1, done));
+        Await.until(() -> heard.size() == 4, "a test's Debug answered once the window took it");
+    }
+
     @Test
     void theAppsPaneHostStartsATerminalInTheChatsFolderAndShowsTheIdesToolWindows() throws Exception {
         AdeSessions sessions = openAde();

@@ -13,6 +13,8 @@ import java.util.function.Consumer;
 
 import javafx.scene.Scene;
 import javafx.scene.control.TreeItem;
+import javafx.scene.input.KeyCode;
+import javafx.scene.input.MouseButton;
 import javafx.stage.Stage;
 
 import com.editora.command.CommandRegistry;
@@ -268,6 +270,11 @@ class AdeDebugPaneFxTest {
         return session;
     }
 
+    private static javafx.scene.input.KeyEvent key(KeyCode code) {
+        return new javafx.scene.input.KeyEvent(
+                javafx.scene.input.KeyEvent.KEY_PRESSED, "", "", code, false, false, false, false);
+    }
+
     private static void await(String what, java.util.function.BooleanSupplier until) throws InterruptedException {
         Await.until(
                 () -> {
@@ -454,8 +461,42 @@ class AdeDebugPaneFxTest {
         FxTestSupport.runOnFx(() -> {
             pane.evaluateField().setText("   ");
             pane.evaluateField().fireEvent(new javafx.event.ActionEvent()); // nothing typed: nothing asked
+            pane.frames().getSelectionModel().select(1); // the caller's frame: its variables are read
+        });
+        await("the caller's frame selected", () -> {
+            DebugModel shown = pane.shownSession();
+            return shown != null && shown.selectedFrame() == 8;
+        });
+        host.opened.clear();
+        FxTestSupport.runOnFx(() -> {
+            pane.frames().fireEvent(key(KeyCode.ENTER)); // Enter opens the frame's line
+            pane.frames()
+                    .fireEvent(new javafx.scene.input.MouseEvent(
+                            javafx.scene.input.MouseEvent.MOUSE_CLICKED,
+                            0,
+                            0,
+                            0,
+                            0,
+                            MouseButton.PRIMARY,
+                            2,
+                            false,
+                            false,
+                            false,
+                            false,
+                            true,
+                            false,
+                            false,
+                            true,
+                            false,
+                            false,
+                            null));
+            pane.breakpoints().getSelectionModel().select(1);
+            pane.breakpoints().fireEvent(key(KeyCode.ENTER)); // Enter opens the breakpoint's line
+        });
+        assertEquals(List.of("test_shelf.py:5", "test_shelf.py:5", "test_shelf.py:5"), host.opened);
+        FxTestSupport.runOnFx(() -> {
             pane.breakpoints().getSelectionModel().select(0);
-            pane.removeBreakpoint();
+            pane.breakpoints().fireEvent(key(KeyCode.DELETE)); // Delete removes it
         });
         await("one breakpoint left", () -> pane.breakpoints().getItems().size() == 1);
         assertEquals(1, store.list(null).size(), "removed from the folder's store");
