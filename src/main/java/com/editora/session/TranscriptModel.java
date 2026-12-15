@@ -130,6 +130,14 @@ public final class TranscriptModel {
      */
     private final Map<String, PlanDoc> planTexts = new java.util.HashMap<>();
 
+    /**
+     * The plans whose approval the agent asked for in this chat, as {@link #samePlan} compares them, newest last (at
+     * most {@link #ASKED_PLANS_KEPT}): a written plan with one of these texts is that request's ({@link #planAsked}).
+     */
+    private final Deque<String> askedPlans = new ArrayDeque<>();
+
+    static final int ASKED_PLANS_KEPT = 8;
+
     /** A kept Markdown plan: the event that holds its place in the entries, and its text now. */
     private static final class PlanDoc {
         final TranscriptEvent.PlanText first;
@@ -264,6 +272,10 @@ public final class TranscriptModel {
             return;
         }
         TranscriptEvent shown = stamped(event);
+        if (shown instanceof TranscriptEvent.PlanText t && !t.asked() && askedPlans.contains(samePlan(t.markdown()))) {
+            // The plan of a request asked already (Claude Code sends the plan it got approved after the request).
+            shown = new TranscriptEvent.PlanText(t.planId(), t.markdown(), true);
+        }
         if (shown instanceof TranscriptEvent.UserPrompt prompt && prompt.duringTurn() && turn > 0) {
             shown = prompt.numbered(turn); // sent into the turn that runs (G4): that turn's, starting none
         } else if (shown instanceof TranscriptEvent.UserPrompt prompt) {
@@ -305,6 +317,34 @@ public final class TranscriptModel {
             case TranscriptEvent.AgentText t when t.at() == TranscriptEvent.NOW -> t.stamped(clock.millis());
             default -> event;
         };
+    }
+
+    /**
+     * The agent asks for the approval of plan {@code plan} (a plan permission request's text, before it is asked): a
+     * written plan ({@link TranscriptEvent.PlanText}) with the same text, kept now or written later, is that request's
+     * plan, marked {@code asked}, so the plan shows once, on the approval card. Codex writes its plan, then asks
+     * "Implement this plan?"; Claude Code asks first, then sends the plan it got approved.
+     */
+    public void planAsked(String plan) {
+        String same = samePlan(plan);
+        if (same.isEmpty()) {
+            return;
+        }
+        askedPlans.remove(same);
+        askedPlans.addLast(same);
+        while (askedPlans.size() > ASKED_PLANS_KEPT) {
+            askedPlans.removeFirst();
+        }
+        for (PlanDoc d : List.copyOf(planTexts.values())) {
+            if (!d.now.asked() && samePlan(d.now.markdown()).equals(same)) {
+                add(new TranscriptEvent.PlanText(d.now.planId(), d.now.markdown(), true));
+            }
+        }
+    }
+
+    /** {@code plan} as two plans are compared: line ends made {@code \n}, outer blank space gone. */
+    static String samePlan(String plan) {
+        return plan.replace("\r\n", "\n").strip();
     }
 
     /**
@@ -491,6 +531,7 @@ public final class TranscriptModel {
         dropped = false;
         calls.clear();
         planTexts.clear();
+        askedPlans.clear();
         runs.clear();
         pendingLinks.clear();
         droppedRuns.clear();

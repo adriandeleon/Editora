@@ -39,6 +39,7 @@ import com.editora.editor.RowReasons;
 import com.editora.editor.TabContent;
 import com.editora.editor.UiZoom;
 import com.editora.process.ProcessKind;
+import com.editora.session.AttentionStats;
 import org.jspecify.annotations.Nullable;
 
 import static com.editora.i18n.Messages.tr;
@@ -95,6 +96,13 @@ final class ActivityPane extends BorderPane implements TabContent {
     private final ActivityGraphics.Card gc = new ActivityGraphics.Card(tr("activity.card.gc"), null);
     private final ActivityGraphics.Card threads = new ActivityGraphics.Card(tr("activity.card.threads"), null);
     private final ActivityGraphics.Card buffers = new ActivityGraphics.Card(tr("activity.card.buffers"), null);
+    /** The Attention row (H12): this week's counts against last week's, local only; hidden while both are empty. */
+    private final VBox attention = new VBox();
+
+    private final TilePane attentionCards = new TilePane();
+    private final Map<AttentionStats.Kind, ActivityGraphics.Card> attentionCard =
+            new java.util.EnumMap<>(AttentionStats.Kind.class);
+    private @Nullable AttentionStats attentionStats;
     private final ActivityHistory cpuHistory = new ActivityHistory();
     private final ActivityHistory memoryHistory = new ActivityHistory();
     private final ActivityHistory uiHistory = new ActivityHistory();
@@ -195,7 +203,8 @@ final class ActivityPane extends BorderPane implements TabContent {
         bar.getStyleClass().add("activity-bar");
         UiZoom.follow(bar, () -> bar.setSpacing(UiZoom.px(8)));
 
-        VBox header = new VBox(title, caption, figures, bar);
+        attentionRow();
+        VBox header = new VBox(title, caption, figures, attention, bar);
         header.getStyleClass().add("activity-header");
         VBox.setMargin(figures, UiZoom.insets(8, 0, 6, 0));
         UiZoom.follow(header, () -> {
@@ -204,6 +213,86 @@ final class ActivityPane extends BorderPane implements TabContent {
             VBox.setMargin(figures, UiZoom.insets(8, 0, 6, 0));
         });
         return header;
+    }
+
+    /** Builds the Attention row: its heading, what it is, and one card per count. */
+    private void attentionRow() {
+        Label heading = new Label(tr("activity.attention.title"));
+        heading.getStyleClass().add("activity-attention-title");
+        Label about = new Label(tr("activity.attention.caption"));
+        about.getStyleClass().add("activity-caption");
+        about.setWrapText(true);
+        attentionCards.getStyleClass().add("activity-figures");
+        for (AttentionStats.Kind kind : AttentionStats.Kind.values()) {
+            ActivityGraphics.Card card = new ActivityGraphics.Card(tr(attentionKey(kind)), null);
+            card.getStyleClass().add("activity-attention-card");
+            attentionCard.put(kind, card);
+            attentionCards.getChildren().add(card);
+        }
+        attentionCards.setPrefColumns(attentionCards.getChildren().size());
+        attentionCards.setTileAlignment(Pos.TOP_LEFT);
+        UiZoom.follow(attentionCards, () -> {
+            attentionCards.setHgap(UiZoom.px(10));
+            attentionCards.setVgap(UiZoom.px(10));
+        });
+        attention.getChildren().addAll(heading, about, attentionCards);
+        attention.getStyleClass().add("activity-attention");
+        UiZoom.follow(attention, () -> attention.setSpacing(UiZoom.px(4)));
+        attention.setVisible(false);
+        attention.setManaged(false);
+    }
+
+    /** The message key of {@code kind}'s card title. */
+    static String attentionKey(AttentionStats.Kind kind) {
+        return switch (kind) {
+            case ASKED -> "activity.attention.asked";
+            case WAITED_MILLIS -> "activity.attention.waited";
+            case STOPPED -> "activity.attention.stopped";
+            case REWOUND -> "activity.attention.rewound";
+            case NOT_VERIFIED -> "activity.attention.notVerified";
+            case LOOKS_STUCK -> "activity.attention.looksStuck";
+        };
+    }
+
+    /** Pure: {@code kind}'s count as its card shows it: a time for {@link AttentionStats.Kind#WAITED_MILLIS}. */
+    static String attentionValue(AttentionStats.Kind kind, long n) {
+        return kind == AttentionStats.Kind.WAITED_MILLIS ? ActivityText.elapsed(n) : Long.toString(n);
+    }
+
+    /** The Attention counts to show (H12), read on each sample; null hides the row. */
+    void setAttention(@Nullable AttentionStats stats) {
+        attentionStats = stats;
+        showAttention();
+    }
+
+    /** Shows this week's counts over last week's, or hides the row while neither week counted anything. */
+    private void showAttention() {
+        AttentionStats stats = attentionStats;
+        AttentionStats.Week now = stats == null ? AttentionStats.Week.NONE : stats.thisWeek();
+        AttentionStats.Week before = stats == null ? AttentionStats.Week.NONE : stats.lastWeek();
+        boolean any = !(now.isEmpty() && before.isEmpty());
+        attention.setVisible(any);
+        attention.setManaged(any);
+        if (!any) {
+            return;
+        }
+        for (AttentionStats.Kind kind : AttentionStats.Kind.values()) {
+            String value = attentionValue(kind, now.get(kind));
+            String last = attentionValue(kind, before.get(kind));
+            ActivityGraphics.Card card = attentionCard.get(kind);
+            if (card != null) {
+                card.show(
+                        value,
+                        tr("activity.attention.lastWeek", last),
+                        tr("activity.attention.spoken", tr(attentionKey(kind)), value, last),
+                        ActivityGraphics.Level.OK);
+            }
+        }
+    }
+
+    /** The Attention row, for tests. */
+    VBox attentionForTest() {
+        return attention;
     }
 
     private Node table() {
@@ -388,6 +477,7 @@ final class ActivityPane extends BorderPane implements TabContent {
         last = snapshot;
         lastGroups = groups;
         showFigures(snapshot, lag);
+        showAttention();
         boolean rescaled = rescale(groups);
         ActivityRows.Row selected = selectedRow();
         List<TreeItem<ActivityRows.Row>> top = itemsFor(groups, new HashSet<>());

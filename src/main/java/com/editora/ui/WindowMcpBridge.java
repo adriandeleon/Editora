@@ -1232,8 +1232,10 @@ final class WindowMcpBridge implements McpBridge {
             DebugPanel.Snapshot s = panel.snapshot(READ_ROWS);
             List<Frame> frames = new ArrayList<>();
             for (DapModels.StackFrameInfo f : s.frames()) {
+                // A frame keeps its line 0-based (DapClient); a Frame's is 1-based, as the Debug window shows it.
+                int line = f.line() < 0 ? 0 : f.line() + 1;
                 frames.add(new Frame(
-                        f.id(), f.name(), f.file() == null ? "" : f.file().toString(), f.line(), f.column()));
+                        f.id(), f.name(), f.file() == null ? "" : f.file().toString(), line, f.column()));
             }
             List<Variable> vars = new ArrayList<>();
             for (DebugPanel.VarLine v : s.variables()) {

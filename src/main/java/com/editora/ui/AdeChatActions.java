@@ -39,6 +39,9 @@ final class AdeChatActions {
     interface Host {
         AdeWindow.Echo echo();
 
+        /** Counts one {@code kind} in the Attention stats (H12): a rewind done. None by default (tests). */
+        default void count(com.editora.session.AttentionStats.Kind kind) {}
+
         /** The dialogs' and the picker's owner; null before the window is built. */
         @Nullable
         Window window();
@@ -294,6 +297,11 @@ final class AdeChatActions {
             @Override
             public java.util.concurrent.CompletableFuture<Boolean> rewindConversation(int fromTurn) {
                 return session.rewindConversation(fromTurn);
+            }
+
+            @Override
+            public void applied() {
+                host.count(com.editora.session.AttentionStats.Kind.REWOUND);
             }
 
             @Override

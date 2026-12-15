@@ -216,6 +216,130 @@ class AgentPlanTextFxTest {
         });
     }
 
+    /** The written-plan cards {@code view} shows, leaving out any hidden. FX thread. */
+    private static List<AdePlanCard> shownWrittenCards(AdeTranscript view) {
+        return writtenCards(view).stream().filter(c -> c.isVisible()).toList();
+    }
+
+    /** The plan approval cards {@code view} shows: amber, the plan on them. FX thread. */
+    private static List<AdePlanCard> approvalCards(AdeTranscript view) {
+        return view.lookupAll(".ade-plan-card").stream()
+                .map(n -> (AdePlanCard) n)
+                .filter(c -> !c.getStyleClass().contains("ade-plan-written") && c.isVisible())
+                .toList();
+    }
+
+    @Test
+    void aWrittenPlanWhoseApprovalIsAskedShowsOnceInEachViewOnItsApprovalCard() throws Exception {
+        String plan = FakeAcpAgent.ASKED_PLAN;
+        TranscriptModel model = new TranscriptModel();
+        AgentPanel panel = FxTestSupport.callOnFx(() -> {
+            AgentPanel p = new AgentPanel(() -> {}, () -> {}, () -> {}, () -> {}, () -> {}, () -> {}, path -> {});
+            model.attach(new AgentPanelView(p, model));
+            return p;
+        });
+        AdeTranscript ade = FxTestSupport.callOnFx(() -> {
+            AdeTranscript t = new AdeTranscript(model, location -> {});
+            Stage stage = new Stage();
+            stage.setScene(new Scene(new StackPane(t), 900, 700));
+            stage.show();
+            stages.add(stage);
+            t.attach();
+            model.add(new TranscriptEvent.UserPrompt("Plan it", null, false));
+            model.add(new TranscriptEvent.PlanText("p1", plan)); // Codex: written first
+            return t;
+        });
+        FxTestSupport.awaitFxCondition(() -> shownWrittenCards(ade).size() == 1, "the plan as written");
+        FxTestSupport.runOnFx(() -> {
+            assertEquals(plan.strip(), panel.planTextShown("p1"));
+            model.planAsked(plan.strip()); // then asked: "Implement this plan?"
+            assertEquals(List.of(), shownWrittenCards(ade), "the approval card shows it: no second card");
+            assertEquals(null, panel.planTextShown("p1"), "nor a second message in the panel");
+
+            // Claude Code: asked first, then the plan approved comes as a plan_update.
+            model.add(new TranscriptEvent.UserPrompt("Next", null, false));
+            model.planAsked("# Second\n\n1. Ship");
+            model.add(new TranscriptEvent.PlanText("plan-mode", "# Second\n\n1. Ship"));
+            assertEquals(List.of(), shownWrittenCards(ade));
+            assertEquals(null, panel.planTextShown("plan-mode"));
+
+            // A plan nobody asks about shows as before.
+            model.add(new TranscriptEvent.PlanText("plan-mode", "# Third"));
+            assertEquals("# Third", panel.planTextShown("plan-mode"));
+        });
+        FxTestSupport.awaitFxCondition(
+                () -> shownWrittenCards(ade).size() == 1
+                        && "# Third".equals(shownWrittenCards(ade).getFirst().planText()),
+                "a plan nobody asks about, as a card of its own");
+    }
+
+    @Test
+    void anAgentThatWritesItsPlanThenAsksShowsItOnce() throws Exception {
+        agentAsksForItsPlan("#planthenask");
+    }
+
+    @Test
+    void anAgentThatAsksThenSendsThePlanApprovedShowsItOnce() throws Exception {
+        agentAsksForItsPlan("#askthenplan");
+    }
+
+    /** A real ACP agent writes {@link FakeAcpAgent#ASKED_PLAN} and asks for its approval, in {@code prompt}'s order. */
+    private void agentAsksForItsPlan(String prompt) throws Exception {
+        Path project = Files.createDirectories(dir.resolve("project"));
+        FxWindowFixture f = FxWindowFixture.create(dir.resolve("config"), shared -> {
+            var s = shared.getSettings();
+            s.setKeymap("cua");
+            s.setAiEnabled(true);
+            s.setAgentSupport(true);
+            s.setAgentCommand(FakeAcpAgent.commandLine("ok"));
+            shared.getTrustStore().trust(project);
+        });
+        fx = f;
+        FxTestSupport.runOnFx(() -> f.windowManager.openAde(project));
+        Await.until(
+                () -> onFx(() -> f.ade() != null
+                        && f.ade().isBuilt()
+                        && f.ade().content() instanceof AdeSessions s
+                        && s.catalog() != null),
+                "the ADE window built and its session list read");
+        AdeSessions sessions =
+                FxTestSupport.callOnFx(() -> (AdeSessions) f.ade().content());
+        FxTestSupport.runOnFx(() -> {
+            sessions.askNewSession = folders ->
+                    Optional.of(new AdeNewSessionDialog.Request(project, AcpAgentRegistry.AgentDef.CLAUDE, prompt));
+            f.ade().registry().run(AdeSessions.NEW_SESSION);
+        });
+        String id = FxTestSupport.callOnFx(sessions::shownId);
+        assertNotNull(id);
+        Await.until(
+                () -> onFx(() -> sessions.chat(id).transcript().pendingPermissions() == 1),
+                "the agent asks for its plan's approval");
+        long asked = FxTestSupport.callOnFx(() -> sessions.chat(id).transcript().entries().stream()
+                .filter(e -> e instanceof TranscriptEvent.Permission)
+                .mapToLong(e -> ((TranscriptEvent.Permission) e).id())
+                .max()
+                .orElseThrow());
+        FxTestSupport.runOnFx(() -> sessions.chat(id).transcript().settlePermission(asked, "implement"));
+        Await.until(
+                () -> onFx(() -> replies(sessions.chat(id).transcript()).contains("ANSWER:")
+                        && !sessions.view().busy()),
+                "the plan approved");
+        FxTestSupport.runOnFx(() -> {
+            TranscriptModel transcript = sessions.chat(id).transcript();
+            List<TranscriptEvent> plans = transcript.entries().stream()
+                    .filter(e -> e instanceof TranscriptEvent.PlanText)
+                    .toList();
+            assertEquals(1, plans.size(), plans.toString());
+            assertTrue(((TranscriptEvent.PlanText) plans.getFirst()).asked(), "before: shown as a card of its own");
+            AdeTranscript view = sessions.view();
+            assertEquals(List.of(), shownWrittenCards(view), "the plan once: on its approval card");
+            assertEquals(1, approvalCards(view).size());
+            assertEquals(
+                    FakeAcpAgent.ASKED_PLAN.strip(),
+                    approvalCards(view).getFirst().planText());
+        });
+    }
+
     private static String replies(TranscriptModel transcript) {
         StringBuilder out = new StringBuilder();
         for (TranscriptEvent e : transcript.entries()) {

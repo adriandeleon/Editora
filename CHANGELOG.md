@@ -9,18 +9,24 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
-- **Edit and rerun, and Fork from here, in the ADE.** A prompt's row has two more buttons. **Edit and rerun…** turns the
-  prompt into an editor; Enter puts the files back as before that prompt (and, in a Claude Code session, the agent's
-  conversation too), then sends your edited text in its place: one step where Rewind and send took two. **Fork from
-  here** starts a new session as this one was when that turn ended: in a worktree of its own holding that turn's files,
-  and, for Claude Code, with the conversation up to there as its own (other agents get it as a note with the first
-  prompt). The new strings in the ten other languages are machine-made and wait for a native speaker's review.
+- **The ADE asks less of your attention, and shows how much it took.** A session that looks stuck now posts a
+  desktop notification (under the setting for sessions waiting on you), and a finished turn posts one, when you are
+  not looking, only if the agent's reply asks you something; **Always** still posts every finished turn. A session
+  shown again after it worked unseen says in one line over its transcript what happened meanwhile: the turns that
+  ended, the files they changed, the newest turn's check, and what waits on you. The Activity tab gains a row of
+  **Your attention this week** cards: how often sessions asked you something and how long they waited, the turns you
+  stopped and rewound, the turns left "Not verified" and the ones that looked stuck, each over last week's number.
+  The counts stay on this computer, one small file a week. The new strings in the ten other languages are
+  machine-made and wait for a native speaker's review.
 - **Plans the agent writes, shown as plans.** Editora now tells ACP agents it shows plans (`plan_update`), so Codex
   (through codex-acp) sends the plan it writes in Plan mode as a plan, not as its reply. It shows as one card in the
   ADE transcript, and as one message in the AI Agent panel, headed "The agent's plan" and rewritten in place while
   the agent writes it. The Plan pane shows it too, and keeps it until the agent rewrites it or takes it back. The
-  History pane lists it once. A task list sent the same way fills the task list as before. The new strings in the ten
-  other languages are machine-made and wait for a native speaker's review.
+  History pane lists it once. A task list sent the same way fills the task list as before. A plan the agent asks you
+  to approve shows once, on its approval card: Codex writes its plan and then asks "Implement this plan?" with it,
+  and Claude Code (through claude-agent-acp) sends the plan you approved after its "Approve Plan" card. Codex's card
+  shows the plan itself, not only that question. The new strings in the ten other languages are machine-made and wait
+  for a native speaker's review.
 - **Forms an agent asks you to fill in.** When Codex (through codex-acp) or an MCP server it uses asks for input, the
   question card now shows it in the ADE and the AI Agent panel: what the agent says it needs, then a pick, a text or
   number field, Yes or No, or check boxes for each thing it asks, with optional ones marked. **Answer** waits until
@@ -104,6 +110,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   config folder; a project can add `.editora/agent.md`. Every session's agent gets both: Claude Code and the Editora
   Agent in their system prompt, other agents ahead of the first prompt. Claude Code is also pointed at a project's
   `AGENTS.md` when it has no `CLAUDE.md`. The new strings in the ten other languages are machine-made.
+- **Edit and rerun, and Fork from here, in the ADE.** A prompt's row has two more buttons. **Edit and rerun…** turns the
+  prompt into an editor; Enter puts the files back as before that prompt (and, in a Claude Code session, the agent's
+  conversation too), then sends your edited text in its place: one step where Rewind and send took two. **Fork from
+  here** starts a new session as this one was when that turn ended: in a worktree of its own holding that turn's files,
+  and, for Claude Code, with the conversation up to there as its own (other agents get it as a note with the first
+  prompt). The new strings in the ten other languages are machine-made and wait for a native speaker's review.
 - **Russian, Simplified Chinese and Hindi.** The interface, the HTTP Client and the command palette now come in
   eleven languages: pick one in Settings → Appearance → Language (it takes effect on the next launch). Russian counts
   use the right form for 1, 2–4 and 5+ (21 файл, 22 файла, 25 файлов), as Polish already did. The Hindi interface uses
@@ -605,6 +617,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   ([docs/ade-lsp-memory-2026-12.md](docs/ade-lsp-memory-2026-12.md#g1-for-jdtls-measured-2026-12-09)).
 ### Fixed
 
+- **The agent is told the line the debugger stopped on.** When an agent read a paused IDE window's debugger
+  (`debug_state`, and what `debug_test` answers once a test stops), each frame named the line above the real one,
+  and a stop on a file's first line named no line at all. Frames now name the line the Debug window shows.
 - **Undo for agents that write files themselves.** Claude Code over ACP (claude-agent-acp), Codex and OpenCode change
   files on disk, not through the editor. Their changes were missing from the turn, so Undo, Review and Rewind had
   nothing to put back. Editora now keeps each file's text before the change, with a Local History copy. It copies the

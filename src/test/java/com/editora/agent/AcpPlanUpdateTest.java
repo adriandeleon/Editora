@@ -108,4 +108,24 @@ class AcpPlanUpdateTest {
         assertTrue(u.text().length() < big.length());
         assertTrue(u.text().endsWith("…"));
     }
+
+    @Test
+    void aPlanRequestThatCarriesItsPlanAsInputShowsThatPlan() throws Exception {
+        // Codex asks to implement the plan it wrote with a switch_mode request whose plan is only in rawInput.
+        JsonNode params = M.readTree("{\"sessionId\":\"s\",\"toolCall\":{\"toolCallId\":\"plan-review:p1\","
+                + "\"title\":\"Implement this plan?\",\"kind\":\"switch_mode\",\"status\":\"pending\","
+                + "\"rawInput\":{\"plan\":\"1. Read\\n2. Fix\\n\"}},\"options\":["
+                + "{\"optionId\":\"implement_plan\",\"name\":\"Yes, implement this plan\",\"kind\":\"allow_once\"},"
+                + "{\"optionId\":\"revise_plan\",\"name\":\"No\",\"kind\":\"reject_once\"}]}");
+        AcpJson.PermissionRequest request = AcpJson.parsePermissionRequest(params);
+        AcpJson.ToolCall call = request.toolCall();
+        assertTrue(call != null);
+        assertEquals("1. Read\n2. Fix\n", call.output(), "before: empty, so its card showed only the title");
+
+        // Any other call's input stays out of its output.
+        JsonNode edit = M.readTree("{\"toolCallId\":\"e\",\"kind\":\"edit\",\"rawInput\":{\"plan\":\"x\"}}");
+        AcpJson.ToolCall other = AcpJson.toolCall(edit);
+        assertTrue(other != null);
+        assertEquals("", other.output());
+    }
 }
