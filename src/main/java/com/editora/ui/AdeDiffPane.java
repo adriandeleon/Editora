@@ -162,6 +162,22 @@ final class AdeDiffPane implements AdePane, TranscriptView {
         default @Nullable OverlayHost overlayHost() {
             return null;
         }
+
+        /** Local History for a file's History (T3 of docs/ade-ide-tools.md); none by default. */
+        default AdeFileHistory.Store fileHistory() {
+            return AdeFileHistory.Store.NONE;
+        }
+
+        /**
+         * {@code note} goes with the next prompt of the chat {@code session} runs, after a file's History restored a
+         * file (decision D3 of docs/ade-ide-tools.md). Nothing by default.
+         */
+        default void tellAgent(AgentSession session, String note) {}
+
+        /** The turn checkpoints of the chat {@code session} runs (H4), for a file's History; null when none. */
+        default @Nullable AdeTurnCheckpoints checkpoints(AgentSession session) {
+            return null;
+        }
     }
 
     /**
@@ -196,6 +212,9 @@ final class AdeDiffPane implements AdePane, TranscriptView {
     static final String COMMENT = "ade.diff.comment";
     /** Lists the files of the diff to go to one (F in the list): a long diff was only scrolled through. */
     static final String GO_TO_FILE = "ade.diff.goToFile";
+
+    /** Opens the selected file's History (H in the list, T3 of docs/ade-ide-tools.md): its versions by turn. */
+    static final String FILE_HISTORY = "ade.diff.fileHistory";
 
     static final String NEXT_FILE = "ade.diff.nextFile";
     static final String PREVIOUS_FILE = "ade.diff.previousFile";
@@ -417,6 +436,12 @@ final class AdeDiffPane implements AdePane, TranscriptView {
     /** The Diff pane's Open review (P8): review mode on the chat shown. Not in review mode's own pane (tests). */
     private final Button openReview = new Button();
 
+    /** A file's History (T3), shown in the list's place while open. */
+    private final AdeFileHistoryPanel history;
+
+    /** The files the shown chat's turns changed, as its rewind book knows them: their rows get History. */
+    private Set<Path> historied = Set.of();
+
     AdeDiffPane(Host host) {
         this(host, false);
     }
@@ -517,6 +542,7 @@ final class AdeDiffPane implements AdePane, TranscriptView {
         }
         rows.add(RowMenus.row(SEND_COMMENTS, Icons.send(), this::sendComments));
         rows.add(RowMenus.row(GO_TO_FILE, Icons.outline(), this::goToFile));
+        rows.add(RowMenus.row(FILE_HISTORY, Icons.history(), this::historyOfSelected));
         rows.add(RowMenus.row(OPEN_IN_IDE, Icons.openInTab(), this::openSelected));
         RowMenus.install(
                 list,
@@ -524,7 +550,41 @@ final class AdeDiffPane implements AdePane, TranscriptView {
                         || list.getSelectionModel().getSelectedItem() instanceof FileRow,
                 rows.toArray(javafx.scene.control.MenuItem[]::new));
         VBox.setVgrow(list, Priority.ALWAYS);
-        root = UiZoom.spacing(UiZoom.padding(new VBox(bar, tools, list), 0, 12, 12, 12), 8);
+        history = new AdeFileHistoryPanel(new AdeFileHistoryPanel.Host() {
+            @Override
+            public AdeFileHistory.Store store() {
+                return host.fileHistory();
+            }
+
+            @Override
+            public void say(String text) {
+                host.echo().say(text);
+            }
+
+            @Override
+            public void tellAgent(AgentSession session, String note) {
+                host.tellAgent(session, note);
+            }
+
+            @Override
+            public void closed() {
+                showHistory(false);
+            }
+
+            @Override
+            public void restored() {
+                load();
+            }
+
+            @Override
+            public @Nullable AdeTurnCheckpoints checkpoints(AgentSession session) {
+                return host.checkpoints(session);
+            }
+        });
+        Region historyView = history.view();
+        VBox.setVgrow(historyView, Priority.ALWAYS);
+        AdeFolderPane.shown(historyView, false);
+        root = UiZoom.spacing(UiZoom.padding(new VBox(bar, tools, list, historyView), 0, 12, 12, 12), 8);
         root.getStyleClass().add("ade-diff-pane");
         if (wide) {
             root.getStyleClass().add("ade-diff-wide");
@@ -555,6 +615,7 @@ final class AdeDiffPane implements AdePane, TranscriptView {
         registry.register(Command.of(NEXT_FILE, () -> on(shown, p -> p.moveFile(1))));
         registry.register(Command.of(PREVIOUS_FILE, () -> on(shown, p -> p.moveFile(-1))));
         registry.register(Command.of(GO_TO_FILE, () -> on(shown, AdeDiffPane::goToFile)));
+        registry.register(Command.of(FILE_HISTORY, () -> on(shown, AdeDiffPane::historyOfSelected)));
         registry.register(Command.of(OPEN_IN_IDE, () -> on(shown, AdeDiffPane::openSelected)));
         registry.register(Command.of(REFRESH, () -> on(shown, AdeDiffPane::load)));
         registry.register(Command.of(MARK_REVIEWED, () -> on(shown, AdeDiffPane::toggleReviewed)));
@@ -602,6 +663,10 @@ final class AdeDiffPane implements AdePane, TranscriptView {
         listenUntested(next != null);
         if (Objects.equals(next, chat)) {
             return;
+        }
+        Context left = chat;
+        if (next == null || left == null || next.transcript() != left.transcript()) {
+            history.close(); // a file's History is of the chat left behind, or the pane hides: it reads nothing more
         }
         TranscriptModel old = model;
         if (old != null) {
@@ -657,6 +722,9 @@ final class AdeDiffPane implements AdePane, TranscriptView {
                 if (!b.busy()) {
                     settle.playFromStart();
                     startReading(); // the turn's files are read next
+                    if (history.isOpen()) {
+                        history.reload(); // the turn may have changed the file whose History shows
+                    }
                 }
                 onTurn.run();
             }
@@ -714,6 +782,54 @@ final class AdeDiffPane implements AdePane, TranscriptView {
         boolean branch = offered().stream().anyMatch(s -> s.kind() == Kind.BRANCH);
         scopes(branch ? Kind.BRANCH : Kind.AGENT, 0);
         list.requestFocus();
+    }
+
+    // --- A file's history by turn (T3 of docs/ade-ide-tools.md) ----------------------------------------------------
+
+    /**
+     * H: opens the selected file's History in the list's place: the session's turns that changed it, the versions
+     * changed outside between them, their diff, and Restore This File to Here. Says why when there is none to show.
+     */
+    void historyOfSelected() {
+        if (commitShown()) {
+            return;
+        }
+        FileRow f = selectedFile();
+        Context c = chat;
+        AgentSession s = c == null ? null : c.session();
+        if (f == null) {
+            host.echo().say(tr("ade.fileHistory.pickFile"));
+            return;
+        }
+        if (c == null || s == null) {
+            host.echo().say(tr("ade.fileHistory.noSession"));
+            return;
+        }
+        if (s.rewinds().touching(f.file()).isEmpty()) {
+            host.echo().say(tr("ade.fileHistory.untouched", fileName(f)));
+            return;
+        }
+        showHistory(true);
+        history.open(f.file(), c.folder(), s, c.transcript());
+    }
+
+    /** Shows the History panel in the list's place, or the list again (focused, on the file's row). */
+    private void showHistory(boolean shown) {
+        AdeFolderPane.shown(history.view(), shown);
+        AdeFolderPane.shown(list, !shown);
+        if (!shown) {
+            list.requestFocus();
+        }
+    }
+
+    /** The History panel (tests). */
+    AdeFileHistoryPanel history() {
+        return history;
+    }
+
+    /** Whether {@code file}'s row offers History: a turn of the chat shown changed it (tests). */
+    boolean historyOffered(Path file) {
+        return historied.contains(file.toAbsolutePath().normalize());
     }
 
     // --- Untested changes (T2 of docs/ade-ide-tools.md) ------------------------------------------------------------
@@ -1613,6 +1729,9 @@ final class AdeDiffPane implements AdePane, TranscriptView {
 
     private void show(List<Row> rows, String empty, String head) {
         reading.set(false);
+        Context c = chat;
+        AgentSession s = c == null ? null : c.session();
+        historied = s == null ? Set.of() : s.rewinds().files();
         Row selected = list.getSelectionModel().getSelectedItem();
         int at = list.getSelectionModel().getSelectedIndex();
         list.getItems().setAll(rows);
@@ -1719,6 +1838,8 @@ final class AdeDiffPane implements AdePane, TranscriptView {
             sendComments();
         } else if (plain && e.getCode() == KeyCode.F) {
             goToFile();
+        } else if (plain && e.getCode() == KeyCode.H) {
+            historyOfSelected();
         } else if (e.isAltDown() && e.isShiftDown() && e.getCode() == KeyCode.DOWN) {
             moveFile(1);
         } else if (e.isAltDown() && e.isShiftDown() && e.getCode() == KeyCode.UP) {
@@ -2468,6 +2589,16 @@ final class AdeDiffPane implements AdePane, TranscriptView {
                     undoSelected();
                 });
                 head.getChildren().addAll(keep, undo);
+            }
+            if (historied.contains(f.file().toAbsolutePath().normalize())) {
+                // A file's History (T3): its versions by turn, and Restore This File to Here.
+                Button past = keyButton("ade.diff.history", "ade.diff.history.tip");
+                past.getStyleClass().add("ade-diff-history");
+                past.setOnAction(e -> {
+                    list.getSelectionModel().select(f);
+                    historyOfSelected();
+                });
+                head.getChildren().add(past);
             }
             Button mark = keyButton(
                     f.reviewed() ? "ade.diff.unmarkReviewed" : "ade.diff.markReviewed", "ade.diff.markReviewed.tip");

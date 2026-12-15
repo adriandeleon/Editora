@@ -133,6 +133,49 @@ final class AgentRewindBook {
         return out;
     }
 
+    /**
+     * The marks of the turns that changed {@code file}, the oldest first, rewound or not: a file's history by turn
+     * (T3 of docs/ade-ide-tools.md). Paths are compared absolute and normalized.
+     */
+    synchronized List<Mark> touching(Path file) {
+        Path wanted = file.toAbsolutePath().normalize();
+        List<Mark> out = new ArrayList<>();
+        for (Mark m : marks) {
+            for (Path p : m.files().keySet()) {
+                if (p.toAbsolutePath().normalize().equals(wanted)) {
+                    out.add(m);
+                    break;
+                }
+            }
+        }
+        return out;
+    }
+
+    /** Every file the kept turns changed, absolute and normalized: the Diff pane's rows that get History (T3). */
+    synchronized java.util.Set<Path> files() {
+        java.util.Set<Path> out = new java.util.HashSet<>();
+        for (Mark m : marks) {
+            for (Path p : m.files().keySet()) {
+                out.add(p.toAbsolutePath().normalize());
+            }
+        }
+        return out;
+    }
+
+    /**
+     * Whether {@code m} created {@code file} (compared as {@link #touching} compares), false when it only changed it or
+     * never touched it.
+     */
+    static boolean created(Mark m, Path file) {
+        Path wanted = file.toAbsolutePath().normalize();
+        for (Map.Entry<Path, Boolean> e : m.files().entrySet()) {
+            if (e.getKey().toAbsolutePath().normalize().equals(wanted)) {
+                return e.getValue();
+            }
+        }
+        return false;
+    }
+
     /** The prompt turns that can be rewound to now (kept, not rewound), newest first. */
     synchronized List<Integer> rewindable() {
         List<Integer> out = new ArrayList<>();

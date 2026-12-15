@@ -4159,7 +4159,40 @@ final class AdeSessions implements AdeWindow.Content, AdeChatOwner.Events {
                     Path folder, Path file, int line, String body, java.util.function.Consumer<@Nullable String> done) {
                 reviews.add(folder, file, line, body, null, done);
             }
+
+            @Override
+            public AdeFileHistory.Store fileHistory() {
+                return owner.fileHistory();
+            }
+
+            @Override
+            public void tellAgent(AgentSession session, String note) {
+                AdeSessions.this.tellAgent(session, note);
+            }
+
+            @Override
+            public @Nullable AdeTurnCheckpoints checkpoints(AgentSession session) {
+                for (AdeChat chat : chats.values()) {
+                    if (chat.agentSession() == session) {
+                        return chat.place == null ? null : chat.place.turnCheckpoints();
+                    }
+                }
+                return null;
+            }
         };
+    }
+
+    /**
+     * {@code note} goes with the next prompt of the chat {@code session} runs, after what a rewind put back (a file's
+     * History restored one file, decision D3 of docs/ade-ide-tools.md). Nothing when no chat here runs it.
+     */
+    void tellAgent(AgentSession session, String note) {
+        for (AdeChat chat : chats.values()) {
+            if (chat.agentSession() == session) {
+                chat.rewindNote = AdeChatLifecycle.joined(chat.rewindNote, note);
+                return;
+            }
+        }
     }
 
     /** The review threads as the IDE keeps them, for the Diff pane's Send comments. */

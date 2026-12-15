@@ -1874,6 +1874,7 @@ grouped by file and line.
 | Alt+↓ / Alt+↑ | Next / previous hunk, wrapping at the ends |
 | Alt+Shift+↓ / Alt+Shift+↑ | Next / previous file |
 | F | Go to a file: type part of its path, Enter goes there, Esc goes back |
+| H | The selected file's [history by turn](#a-files-history-by-turn) |
 | Enter | Open the hunk's first changed line in the IDE (on a file row: the file) |
 
 In a long diff, the **Go to File** button beside **Send comments** (or `F`)
@@ -1883,7 +1884,36 @@ file, Enter stays there and Esc goes back to where you were.
 
 The same actions are **Diff: Keep Hunk**, **Diff: Undo Hunk**, **Diff: Next
 Hunk**, **Diff: Previous Hunk**, **Diff: Next File**, **Diff: Previous File**,
-**Diff: Go to File…**, **Diff: Open Selected in IDE** and **Diff: Refresh**.
+**Diff: Go to File…**, **Diff: History by Turn**, **Diff: Open Selected in IDE**
+and **Diff: Refresh**.
+
+#### A file's history by turn
+
+**History** on a file's row (or `H`) shows that file's versions on a strip, oldest
+first, in the list's place:
+
+- **Before the session**: the file before the first turn that changed it;
+- **Turn N**: the file as each turn that changed it left it;
+- **Changed outside**: a version written between two turns, or after the last,
+  by you or another tool: one Local History kept, or the one the next turn found;
+- **Now**: the file now.
+
+Click two points to see their diff, older above newer: at first, **Before the
+session** against **Now**, all the session did to the file and what came
+after. Hover a point for its time. A point in italics is a version nothing kept
+any more.
+
+**Restore This File to Here** puts this one file back to the point you chose
+last. Local History keeps a copy of the file as it was first, so the restore can
+be undone from Local History, and a file open in the IDE changes as one
+undoable edit. Nothing else goes back: the session is not rewound and its other
+files stay as they are. The agent's next prompt carries one line saying you
+restored the file and to which turn, so it reads the file again rather than put
+its own version back from memory. While a turn runs, restore is refused: stop
+the turn or let it end first.
+
+`Esc` or the close button goes back to the list. History reads the file's
+versions only when you open it, and again when a turn ends while it is open.
 
 ### Terminal
 
@@ -2490,7 +2520,7 @@ Keys inside a focused list or field:
 | --- | --- |
 | Sessions list | Enter opens, F2 renames, Delete (`⌘⌫` on a Mac) archives (deletes an archived session), ↑ ↓ skip the headings, typing goes to the filter and Backspace edits it, Shift+F10 or the Menu key opens the row menu |
 | Composer | Enter sends (queues while a turn runs), Shift+Enter adds a line, Esc stops (and pauses the queue), `@` mentions, `/` commands, ↑ ↓ earlier prompts |
-| Diff pane | K keeps, U undoes, Alt+↓ / Alt+↑ next / previous hunk, Alt+Shift+↓ / Alt+Shift+↑ next / previous file, F goes to a file, Enter opens in the IDE |
+| Diff pane | K keeps, U undoes, Alt+↓ / Alt+↑ next / previous hunk, Alt+Shift+↓ / Alt+Shift+↑ next / previous file, F goes to a file, H shows the file's history by turn, Enter opens in the IDE |
 | Transcript | Page Up / Page Down, Ctrl+Home / Ctrl+End; Enter or Space opens a tool call or a picture's thumbnail; Alt+↑ / Alt+↓ move to the previous / next card, the Menu key opens its menu, Esc lets go; Ctrl+Shift+↑ / Ctrl+Shift+↓ (⌘↑ / ⌘↓) jump to the previous / next prompt; Ctrl+F (your keymap's find) finds in it |
 | Picture viewer | Ctrl+C copies the picture, Ctrl+S saves it, Esc closes |
 | Request docked on the composer | Enter in the empty composer allows once, text and Enter rejects with that reason; on the dock ← → choose, Enter answers, Esc rejects, ↑ ↓ step between waiting requests |

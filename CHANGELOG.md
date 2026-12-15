@@ -107,6 +107,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   or Remove These** drafts a prompt with the list for you to send. The **Commit…** question says the same count. It
   only warns: Commit is never stopped. The agent can ask for the same list with `todo_scan`'s new `added_by_session`
   option. The new strings in the ten other languages are machine-made and wait for a native speaker's review.
+- **A file's history by turn, in the ADE's Diff pane.** **History** on a file's row (or `H`, **Diff: History by
+  Turn**) shows a strip of that file's versions: before the session, as each turn that changed it left it, the
+  versions changed outside the session in between (from Local History), and now. Two points chosen show their diff.
+  **Restore This File to Here** puts that one file back, with a Local History copy first, without rewinding the
+  session; the agent's next prompt carries one line saying so, so it does not put its own version back. The strip
+  is read only while it is open. The new strings in the ten other languages are machine-made and wait for a native
+  speaker's review.
 - **Untested changes, in the ADE's Run pane.** When the session's folder has a coverage report (JaCoCo, LCOV,
   Cobertura or a Go profile, where the tools write them), the Run pane lists the lines the session's change added
   that no test ran, grouped by file, with how old the report is. A file changed after the report is marked stale, not

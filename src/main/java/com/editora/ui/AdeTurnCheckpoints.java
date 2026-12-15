@@ -105,6 +105,20 @@ final class AdeTurnCheckpoints {
         return done;
     }
 
+    /**
+     * Completes once every snapshot asked before it is kept: a file's History (T3 of docs/ade-ide-tools.md) opened as a
+     * turn ends reads that turn's end. At once when the chat is closed.
+     */
+    CompletableFuture<@Nullable Void> settled() {
+        CompletableFuture<@Nullable Void> done = new CompletableFuture<>();
+        try {
+            thread.execute(() -> done.complete(null));
+        } catch (java.util.concurrent.RejectedExecutionException e) {
+            done.complete(null);
+        }
+        return done;
+    }
+
     /** Snapshots the repository now and keeps it as turn {@code turn}'s start or end: the tree, or null. Blocking. */
     synchronized @Nullable String snapshot(int turn, boolean end) {
         String tree = writeTree();

@@ -362,6 +362,26 @@ previous file's head, wrapping; from a hunk, previous goes to its own file's hea
 from the keymap (`KeyDispatcher.CLAIMED_KEYS`), as it does Alt+↓ / Alt+↑: IntelliJ binds them to Move Line and VS
 Code to Duplicate Line. Review mode has its files column, so its pane shows no Go to File button; `F` works there too.
 
+### A file's history by turn
+
+T3 of [ade-ide-tools.md](ade-ide-tools.md). **History** on a file's head row (`H` in the list, **Diff: History by
+Turn**, the row menu) shows `AdeFileHistoryPanel` in the list's place: a strip of points, the diff of the two chosen
+last, and **Restore This File to Here**. Only a file a turn of the chat changed gets the button (the rewind book's
+`AgentRewindBook.files()`); One commit gets none. The points come from `AdeFileHistory.points` (pure): **Before the
+session** (the text before the first turn that changed the file: the change sets', else the turn's start checkpoint,
+else Local History's version from before it, `AdeRewind.pick`), **Turn N** for each turn that changed it (its end
+checkpoint, H4, else the first later version with the hash the agent left, `AgentRewindBook.Mark.after`), **Changed
+outside** for each version after a turn that differs from the point before it (a Local History copy saved while no
+turn ran, at most 50, or the next turn's text before it), and **Now**. Clicking a point makes it the one chosen last
+and the one chosen before the other; the diff runs older to newer.
+
+Restore puts the file back to the point chosen last while it still holds the text read as now: a Local History copy
+of that text first (`REASON_RESTORE`, `AdeHistoryRecorder`), then `AgentSession.putBack` (an open buffer as one
+undoable edit). The chat is not rewound; its `rewindNote` gets one line for the next prompt (decision D3). It is
+refused while a turn runs, for **Now**, for a version not kept, for a point before the file existed and for a file
+gone. History reads only when it opens, after a restore and when a turn ends while it is open, off the FX thread
+(`AdeFileHistory.read`); a hidden pane closes it.
+
 ### Keep and Undo
 
 - **Keep** on an agent hunk takes it into what you reviewed: the file's review baseline gets that hunk

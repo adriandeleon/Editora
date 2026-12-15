@@ -738,6 +738,12 @@
     -fx-border-width: 0 0 0 4;
     -fx-padding: 0 8 0 4;
 }
+/* A file's History (T3): a strip of points over the diff of the two chosen; the one chosen last is ringed. */
+.ade-history-strip-scroll, .ade-history-diff { -fx-background-color: transparent; -fx-padding: 0; }
+.ade-history-strip-scroll > .viewport, .ade-history-diff > .viewport { -fx-background-color: transparent; }
+.ade-history-strip { -fx-padding: 2 0 4 0; }
+.ade-history-point.ade-history-here { -fx-border-color: -color-accent-emphasis; -fx-border-width: 2; -fx-border-radius: 8; -fx-background-radius: 8; }
+.ade-history-point.ade-history-missing { -fx-font-style: italic; -fx-opacity: 0.75; }
 .ade-plan-list,
 .ade-tasks-list { -fx-background-color: transparent; -fx-background-insets: 0; -fx-padding: 0; }
 .ade-plan-list .list-cell,
