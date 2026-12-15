@@ -360,6 +360,14 @@ previous file's head, wrapping; from a hunk, previous goes to its own file's hea
 from the keymap (`KeyDispatcher.CLAIMED_KEYS`), as it does Alt+↓ / Alt+↑: IntelliJ binds them to Move Line and VS
 Code to Duplicate Line. Review mode has its files column, so its pane shows no Go to File button; `F` works there too.
 
+Each file head that has hunks starts with a chevron that folds them under it (`←` on the head or on one of its hunks,
+**Diff: Collapse or Expand File**) and shows them again (`→`). The fold is the view's only: the pane keeps every row
+(`all`) and lists a `FilteredList` of it less the folded files' hunks and their own notes (`NoteRow.file`), so Keep,
+Undo, Mark as Reviewed and the summary still act on and count every hunk, and Keep on a folded head keeps the whole
+file. Folds are kept across readings for the chat shown and dropped for another chat. **Collapse All** / **Expand
+All** (a toolbar button beside Go to File, shown with it, and the row menu) fold or show every file: folded, the list
+is one row a file. Going to a file (Go to File's Enter, or a transcript link to a line) unfolds it.
+
 ### Keep and Undo
 
 - **Keep** on an agent hunk takes it into what you reviewed: the file's review baseline gets that hunk

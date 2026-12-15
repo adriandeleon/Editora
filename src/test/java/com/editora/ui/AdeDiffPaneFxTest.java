@@ -5,6 +5,7 @@ import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.function.BiConsumer;
 import java.util.function.Consumer;
 import java.util.function.UnaryOperator;
@@ -311,6 +312,123 @@ class AdeDiffPaneFxTest {
             OverlayDriver.pick(OverlayDriver.card(overlay), bRow);
             assertFalse(overlay.isShowing(), "Enter closes the list");
             assertEquals(fileRowOf(pane, b), pane.list().getSelectionModel().getSelectedIndex(), "Enter stays on b");
+        });
+    }
+
+    private static int shownHunks(AdeDiffPane pane, Path file) {
+        return (int) pane.list().getItems().stream()
+                .filter(r -> r instanceof AdeDiffPane.HunkRow h && h.file().equals(file))
+                .count();
+    }
+
+    @Test
+    void aFoldedFileHidesItsHunksAndItsOwnNotesButNotTheListsNote() {
+        Path a = dir.resolve("a");
+        Set<Path> folded = Set.of(a);
+        assertFalse(
+                AdeDiffPane.hidden(new AdeDiffPane.FileRow(a, "a", 1, 0, "", "a", "", false), folded),
+                "the head stays");
+        assertTrue(AdeDiffPane.hidden(new AdeDiffPane.NoteRow("binary", a), folded), "its note folds");
+        assertFalse(AdeDiffPane.hidden(new AdeDiffPane.NoteRow("more hunks"), folded), "the list's note stays");
+        assertFalse(AdeDiffPane.hidden(new AdeDiffPane.NoteRow("binary", dir.resolve("b")), folded), "another's stays");
+    }
+
+    /**
+     * adl, 2026-12-14: collapsible file heads. ← on a hunk folds its file under its head (the head then selected), →
+     * shows it again; the fold outlasts a reading, the summary still counts every hunk, and Keep on a folded file's
+     * head keeps all its hunks.
+     */
+    @Test
+    void leftFoldsAFilesHunksUnderItsHeadAndRightShowsThemAgain() throws Exception {
+        Path b = secondFile();
+        AdeDiffPane pane = FxTestSupport.callOnFx(() -> shownPane(null));
+        FxTestSupport.awaitFxCondition(() -> fileCount(pane) == 2 && hunks(pane) == 4, "both files' hunks listed");
+        String summary = FxTestSupport.callOnFx(() -> AdeDiffPane.summaryOf(pane.rows()));
+        FxTestSupport.runOnFx(() -> {
+            pane.list().getSelectionModel().select(fileRowOf(pane, file) + 1); // a hunk of a.txt
+            press(pane, KeyCode.LEFT, false);
+            assertTrue(pane.isCollapsed(file), "a.txt folded");
+            assertEquals(0, shownHunks(pane, file), "its hunks are not shown");
+            assertEquals(2, shownHunks(pane, b), "b.txt's are");
+            assertEquals(4, hunks(pane), "every hunk is still there to keep");
+            AdeDiffPane.FileRow head = assertInstanceOf(
+                    AdeDiffPane.FileRow.class, pane.list().getSelectionModel().getSelectedItem());
+            assertEquals(file, head.file(), "its head is selected");
+            pane.load(); // a reading: the fold stays
+        });
+        FxTestSupport.awaitFxCondition(() -> !pane.busy().get(), "read again");
+        FxTestSupport.runOnFx(() -> {
+            assertTrue(pane.isCollapsed(file), "still folded after a reading");
+            assertEquals(0, shownHunks(pane, file), "its hunks still hidden");
+            assertEquals(summary, AdeDiffPane.summaryOf(pane.rows()), "the summary counts them all");
+            pane.list().getSelectionModel().select(fileRowOf(pane, file));
+            press(pane, KeyCode.RIGHT, false);
+            assertFalse(pane.isCollapsed(file), "→ unfolds it");
+            assertEquals(2, shownHunks(pane, file), "its hunks show again");
+
+            press(pane, KeyCode.LEFT, false);
+            press(pane, KeyCode.K, false); // Keep on the folded head
+        });
+        FxTestSupport.awaitFxCondition(
+                () -> hunks(pane) == 2
+                        && pane.rows().stream()
+                                .noneMatch(r -> r instanceof AdeDiffPane.HunkRow h
+                                        && h.file().equals(file)),
+                "Keep on a folded file keeps all its hunks");
+    }
+
+    @Test
+    void collapseAllLeavesOneRowAFileAndExpandAllBringsTheHunksBack() throws Exception {
+        Path b = secondFile();
+        AdeDiffPane pane = FxTestSupport.callOnFx(() -> shownPane(null));
+        FxTestSupport.awaitFxCondition(() -> fileCount(pane) == 2 && hunks(pane) == 4, "both files' hunks listed");
+        FxTestSupport.runOnFx(() -> {
+            assertTrue(pane.foldAllButton().isVisible(), "two files: Collapse All shows");
+            assertEquals(
+                    tr("command." + AdeDiffPane.COLLAPSE_ALL),
+                    pane.foldAllButton().getAccessibleText());
+            pane.foldAllButton().fire();
+            assertTrue(
+                    pane.list().getItems().stream().allMatch(r -> r instanceof AdeDiffPane.FileRow),
+                    "only the heads: " + pane.list().getItems());
+            assertEquals(
+                    tr("command." + AdeDiffPane.EXPAND_ALL),
+                    pane.foldAllButton().getAccessibleText());
+            pane.foldAllButton().fire();
+            assertEquals(2, shownHunks(pane, file));
+            assertEquals(2, shownHunks(pane, b));
+        });
+    }
+
+    @Test
+    void goingToAFoldedFileUnfoldsIt() throws Exception {
+        Path b = secondFile();
+        OverlayHost overlay = FxTestSupport.callOnFx(OverlayHost::new);
+        host.overlay = overlay;
+        AdeDiffPane pane = FxTestSupport.callOnFx(() -> {
+            AdeDiffPane p = new AdeDiffPane(host);
+            StackPane top = new StackPane(p.view());
+            new Scene(top, 640, 640);
+            overlay.install(top);
+            p.followChat(context(null));
+            return p;
+        });
+        FxTestSupport.awaitFxCondition(() -> fileCount(pane) == 2 && hunks(pane) == 4, "both files' hunks listed");
+        FxTestSupport.runOnFx(() -> {
+            pane.collapseAll();
+            pane.goToFile();
+            Node card = OverlayDriver.card(overlay);
+            @SuppressWarnings("unchecked")
+            javafx.scene.control.ListView<AdeDiffPane.FileRow> offered =
+                    (javafx.scene.control.ListView<AdeDiffPane.FileRow>) card.lookup(".list-view");
+            AdeDiffPane.FileRow bRow = offered.getItems().stream()
+                    .filter(f -> f.file().equals(b))
+                    .findFirst()
+                    .orElseThrow();
+            OverlayDriver.pick(card, bRow);
+            assertFalse(pane.isCollapsed(b), "b.txt, gone to, is shown whole");
+            assertTrue(pane.isCollapsed(file), "a.txt stays folded");
+            assertEquals(2, shownHunks(pane, b));
         });
     }
 
