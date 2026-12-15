@@ -13,6 +13,7 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
 import java.util.concurrent.atomic.AtomicLong;
+import java.util.function.BooleanSupplier;
 import java.util.function.Consumer;
 import java.util.function.IntConsumer;
 import java.util.function.IntPredicate;
@@ -21,9 +22,11 @@ import java.util.regex.Pattern;
 import javafx.application.Platform;
 import javafx.beans.property.ReadOnlyIntegerProperty;
 import javafx.beans.property.ReadOnlyIntegerWrapper;
+import javafx.css.PseudoClass;
 import javafx.geometry.Bounds;
 import javafx.geometry.Insets;
 import javafx.geometry.Pos;
+import javafx.scene.Cursor;
 import javafx.scene.Node;
 import javafx.scene.Parent;
 import javafx.scene.control.Button;
@@ -43,6 +46,7 @@ import javafx.scene.layout.Region;
 import javafx.scene.layout.StackPane;
 
 import com.editora.editor.MenuChords;
+import com.editora.editor.PressableLabel;
 import com.editora.i18n.Messages;
 import com.editora.perf.OffFx;
 import org.commonmark.ext.footnotes.FootnoteDefinition;
@@ -93,7 +97,10 @@ public final class MarkdownPreview {
      */
     private final String diagramSurface = "md-preview-" + SURFACES.incrementAndGet() + ":";
 
-    /** One top-level unit of a parsed document: a block, or a {@code <details>} with the blocks it folds. */
+    /**
+     * One top-level unit of a parsed document: a block, or a {@code <details>} with the blocks it folds. {@code
+     * level} is a Markdown heading's level (1–6), 0 for any other block: what a folded section ends at.
+     */
     record Unit(
             org.commonmark.node.Node first,
             org.commonmark.node.Node last,
@@ -101,7 +108,8 @@ public final class MarkdownPreview {
             int startLine,
             int endLine,
             @Nullable String slug,
-            List<String> refs) {}
+            List<String> refs,
+            int level) {}
 
     /** A document cut into units, ready to {@link #show}. Built off the FX thread. {@code footnotes} is the
      *  number of each footnote label ({@link MarkdownRenderer#footnoteNumbers}). */
@@ -122,6 +130,9 @@ public final class MarkdownPreview {
         final int endLine;
         final @Nullable String slug;
         final List<String> refs;
+        /** A heading's level, 0 for any other block. */
+        final int level;
+
         private final Unit unit;
         private final MarkdownRenderer.RenderContext ctx;
         /** Find's reading of a block that is not built (it depends only on the key). */
@@ -136,6 +147,7 @@ public final class MarkdownPreview {
             this.endLine = unit.endLine();
             this.slug = unit.slug();
             this.refs = unit.refs();
+            this.level = unit.level();
         }
 
         @Nullable
@@ -379,6 +391,7 @@ public final class MarkdownPreview {
 
     /** Scrolls block {@code i} a third of the way down the pane and builds what is then on screen. */
     void revealBlock(int i) {
+        unfoldAround(i); // a match Find goes to in a folded section shows it, as the editor's Find does
         if (pane != null && i >= 0 && i < entries.size()) {
             releaseAnchor();
             setScrollY(Math.max(0, top(i) - pane.getViewportBounds().getHeight() / 3));
@@ -415,6 +428,7 @@ public final class MarkdownPreview {
         column.onReflow(this::reflow);
         column.afterLayout(() -> {
             placeMarker();
+            placeToggles();
             if (selection.isActive()) {
                 selection.invalidate(); // the highlight follows the text it is on
             }
@@ -443,6 +457,7 @@ public final class MarkdownPreview {
                 e.consume();
             }
         });
+        root.hoverProperty().addListener((o, was, now) -> placeToggles()); // the open sections' chevrons show
         root.heightProperty().addListener((o, was, now) -> {
             // The height changes in the middle of a layout pass: re-anchor once that pass is over.
             if (holdsAnchor() && !reanchorQueued) {
@@ -905,6 +920,7 @@ public final class MarkdownPreview {
         find.clear();
         entries = List.of();
         lined = new int[0];
+        levels = new int[0];
         column.setSlots(entries);
         contextSignature = "";
         releaseAnchor();
@@ -982,7 +998,8 @@ public final class MarkdownPreview {
             if (n instanceof FootnoteDefinition def) {
                 slug = MarkdownRenderer.footnoteAnchor(def.getLabel()); // where a reference to it scrolls to
             }
-            units.add(new Unit(n, last, key, start, end, slug, firstReferences(n, last, referred)));
+            int level = n instanceof Heading h ? h.getLevel() : 0;
+            units.add(new Unit(n, last, key, start, end, slug, firstReferences(n, last, referred), level));
             n = last.getNext();
         }
         return new Plan(units, baseDir, footnotes, md, namesRemoteImage(ast));
@@ -1237,6 +1254,7 @@ public final class MarkdownPreview {
                 lines[k++] = i;
             }
         }
+        markHidden(now); // before the column sums the heights: a folded section takes none
         entries = now;
         lined = lines;
         lastBuilt = 0;
@@ -1380,6 +1398,7 @@ public final class MarkdownPreview {
                 .toLowerCase(Locale.ROOT);
         for (Entry e : entries) {
             if (!(e.built && e.node == null) && (want.equals(e.slug) || e.refs.contains(want))) {
+                unfoldAround(e.index); // a link to a heading in a folded section opens it
                 // Held there for a moment, as a render's line is: a pane still taking its size (a file just opened
                 // at the heading, a bar coming up) would otherwise keep its fraction and move the heading off.
                 anchorLine = e.startLine;
@@ -1401,6 +1420,261 @@ public final class MarkdownPreview {
         for (Entry e : entries) {
             if (e.slug != null) {
                 out.add(e.slug);
+            }
+        }
+        return out;
+    }
+
+    // --- folded sections --------------------------------------------------------------------------
+
+    private final PreviewFolds folds = new PreviewFolds();
+
+    /** Each block's heading level (0: not a heading), in document order: what {@link PreviewFolds} reads. */
+    private int[] levels = new int[0];
+
+    /** The chevrons beside the foldable headings in the scene: unmanaged, over the column, reused pass to pass. */
+    private final List<Label> toggles = new ArrayList<>();
+
+    /** A chevron's property: the {@link Entry} of the heading it folds. */
+    private static final String TOGGLE_ENTRY = "editora.md.foldEntry";
+
+    /** A chevron's property: whether it was last drawn folded (its text and accessible text are set on a change). */
+    private static final String TOGGLE_STATE = "editora.md.foldState";
+
+    private static final PseudoClass FOLDED = PseudoClass.getPseudoClass("folded");
+
+    /** A chevron's box (px), and how far left of the column's text it sits: in its padding, clear of the caret
+     *  marker (12 px left of the text). */
+    private static final double TOGGLE_SIZE = 18;
+
+    private static final double TOGGLE_GAP = 40;
+
+    /** The chevron is centred on at most this much of the heading's top (its first line, not a wrapped whole). */
+    private static final double TOGGLE_LINE = 40;
+
+    /** Sets each entry's {@link Entry#hidden} from the folds, and remembers the blocks' levels. O(n). */
+    private void markHidden(List<Entry> list) {
+        int n = list.size();
+        int[] lv = new int[n];
+        @Nullable String[] slugs = new String[n];
+        for (int i = 0; i < n; i++) {
+            lv[i] = list.get(i).level;
+            slugs[i] = list.get(i).slug;
+        }
+        boolean[] hidden = folds.hidden(lv, slugs);
+        for (int i = 0; i < n; i++) {
+            list.get(i).hidden = hidden[i];
+        }
+        levels = lv;
+    }
+
+    /** The heading whose section {@code target} is in (or is), or -1: none, or not a block of this render. */
+    int sectionAt(@Nullable Node target) {
+        return PreviewFolds.sectionOf(levels, blockIndexOf(target));
+    }
+
+    /** Whether block {@code i} is in a folded section (it takes no space and is not in the scene). */
+    boolean isHidden(int i) {
+        return i >= 0 && i < entries.size() && entries.get(i).hidden;
+    }
+
+    /** Whether block {@code i} is a folded heading. */
+    boolean isFolded(int i) {
+        return i >= 0 && i < entries.size() && entries.get(i).level > 0 && folds.isFolded(entries.get(i).slug);
+    }
+
+    /** Whether block {@code i} is a heading with a section to fold. */
+    boolean isFoldable(int i) {
+        return PreviewFolds.foldable(levels, i) && entries.get(i).slug != null;
+    }
+
+    /** Whether the document has a heading with a section to fold. O(n), for a menu's showing. */
+    boolean hasFoldable() {
+        for (int i = 0; i < entries.size(); i++) {
+            if (isFoldable(i)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    /** Folds ({@code fold}) or unfolds the section of heading block {@code i}; true when that changed anything. */
+    boolean setFolded(int i, boolean fold) {
+        if (i < 0 || i >= entries.size() || (fold && !isFoldable(i))) {
+            return false;
+        }
+        String slug = entries.get(i).slug;
+        return changeFolds(() -> folds.set(slug, fold));
+    }
+
+    /** Folds every heading that has a section to fold; true when one was open. */
+    public boolean foldAll() {
+        List<String> all = new ArrayList<>();
+        for (int i = 0; i < entries.size(); i++) {
+            String slug = entries.get(i).slug;
+            if (slug != null && isFoldable(i)) {
+                all.add(slug);
+            }
+        }
+        return changeFolds(() -> folds.foldAll(all));
+    }
+
+    /** Unfolds every section; true when one was folded. */
+    public boolean unfoldAll() {
+        return changeFolds(folds::unfoldAll);
+    }
+
+    /**
+     * Folds ({@code fold} true), unfolds (false) or toggles (null) the section the reader is in: the one the block
+     * at the top of the view belongs to. Folding a section already folded folds the one around it, as the
+     * editor's Fold does. True when something changed.
+     */
+    public boolean foldHere(@Nullable Boolean fold) {
+        int at = entries.isEmpty()
+                ? -1
+                : column.indexAt(
+                        Math.max(0, scrollY() - column.getBoundsInParent().getMinY()));
+        int heading = PreviewFolds.sectionOf(levels, at);
+        if (heading < 0) {
+            return false;
+        }
+        if (!Boolean.TRUE.equals(fold) && isFolded(heading)) {
+            return setFolded(heading, false);
+        }
+        if (Boolean.FALSE.equals(fold)) {
+            return false;
+        }
+        if (isFoldable(heading) && !isFolded(heading)) {
+            return setFolded(heading, true);
+        }
+        for (int outer : PreviewFolds.enclosing(levels, heading)) {
+            if (isFoldable(outer) && !isFolded(outer)) {
+                return setFolded(outer, true);
+            }
+        }
+        return false;
+    }
+
+    /** Unfolds the sections that hide block {@code i}; true when one did. */
+    private boolean unfoldAround(int i) {
+        if (!isHidden(i)) {
+            return false;
+        }
+        int[] around = PreviewFolds.enclosing(levels, i);
+        return changeFolds(() -> {
+            boolean any = false;
+            for (int j : around) {
+                any |= folds.set(entries.get(j).slug, false);
+            }
+            return any;
+        });
+    }
+
+    /**
+     * Applies a change of the folds: the hidden blocks are marked again, and the block at the top of the view stays
+     * there (a scroll pane keeps its fraction, which would move it by a share of the change in height) — or, when
+     * it is now hidden, the heading that folded it comes to the top.
+     */
+    private boolean changeFolds(BooleanSupplier change) {
+        boolean showing = isShowing();
+        double y = scrollY();
+        int at = showing
+                ? column.indexAt(Math.max(0, y - column.getBoundsInParent().getMinY()))
+                : -1;
+        double offset = at >= 0 ? y - top(at) : 0;
+        if (!change.getAsBoolean()) {
+            return false;
+        }
+        markHidden(entries);
+        column.hiddenChanged();
+        if (showing && pane != null) {
+            releaseAnchor(); // the reader moves the document now: a render's held line no longer pulls back
+            int keep = at;
+            while (keep > 0 && entries.get(keep).hidden) {
+                keep--;
+            }
+            double to = keep < 0 ? y : keep == at ? top(keep) + offset : top(keep);
+            // First the pane learns the new height with nothing built, then what is at the place is built.
+            column.holdBuild(true);
+            layoutNow();
+            column.holdBuild(false);
+            setScrollY(to);
+            layoutNow();
+        }
+        return true;
+    }
+
+    /** Puts a chevron beside each foldable heading in the scene; open ones show while the pointer is over the
+     *  document, folded ones always. Runs after every layout pass: a walk of the blocks in the scene, no more. */
+    private void placeToggles() {
+        int k = 0;
+        boolean hover = root.isHover();
+        Bounds c = column.getBoundsInParent();
+        double x = c.getMinX() + column.getInsets().getLeft() - TOGGLE_GAP;
+        for (Node child : column.getChildren()) {
+            if (!(BlockColumn.slotOf(child) instanceof Entry e)
+                    || e.index < 0
+                    || e.index >= entries.size()
+                    || entries.get(e.index) != e
+                    || !isFoldable(e.index)) {
+                continue;
+            }
+            boolean folded = folds.isFolded(e.slug);
+            Label t = k < toggles.size() ? toggles.get(k) : newToggle();
+            k++;
+            t.getProperties().put(TOGGLE_ENTRY, e);
+            if (!(t.getProperties().get(TOGGLE_STATE) instanceof Boolean was) || was != folded) {
+                t.getProperties().put(TOGGLE_STATE, folded);
+                t.setText(folded ? "\u25B8" : "\u25BE"); // ▸ / ▾, as the editor's fold gutter
+                t.setAccessibleText(
+                        Messages.tr(folded ? "markdown.preview.unfoldSection" : "markdown.preview.foldSection"));
+                t.pseudoClassStateChanged(FOLDED, folded);
+            }
+            Bounds b = child.getBoundsInParent();
+            double padTop = 0;
+            double text = b.getHeight();
+            if (child instanceof Region r) { // the heading's text, not the rule below it
+                Insets in = r.getInsets();
+                padTop = in.getTop();
+                text = Math.max(0, text - in.getTop() - in.getBottom());
+            }
+            double line = Math.min(text, TOGGLE_LINE);
+            t.resizeRelocate(
+                    x, c.getMinY() + b.getMinY() + padTop + (line - TOGGLE_SIZE) / 2, TOGGLE_SIZE, TOGGLE_SIZE);
+            t.setVisible(folded || hover);
+        }
+        for (int i = k; i < toggles.size(); i++) {
+            Label t = toggles.get(i);
+            t.setVisible(false);
+            t.getProperties().remove(TOGGLE_ENTRY); // no render's entries kept alive by a chevron not in use
+        }
+    }
+
+    private Label newToggle() {
+        PressableLabel t = new PressableLabel(() -> {}, false); // the keyboard has the fold commands
+        t.setAction(() -> {
+            if (t.getProperties().get(TOGGLE_ENTRY) instanceof Entry e
+                    && e.index >= 0
+                    && e.index < entries.size()
+                    && entries.get(e.index) == e) {
+                setFolded(e.index, !folds.isFolded(e.slug));
+            }
+        });
+        t.getStyleClass().add("md-fold-toggle");
+        t.setManaged(false);
+        t.setAlignment(Pos.CENTER);
+        t.setCursor(Cursor.HAND);
+        toggles.add(t);
+        root.getChildren().add(t);
+        return t;
+    }
+
+    /** The chevrons in use (tests). */
+    List<Label> toggles() {
+        List<Label> out = new ArrayList<>();
+        for (Label t : toggles) {
+            if (t.getProperties().containsKey(TOGGLE_ENTRY)) {
+                out.add(t);
             }
         }
         return out;

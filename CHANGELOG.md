@@ -9,6 +9,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- **Fold the Markdown preview's sections.** A ▾ beside each heading of the rendered preview folds its section, up
+  to the next heading of its level or a higher one, as the editor folds it; a folded heading keeps a ▸ that unfolds
+  it. The preview's right-click menu has **Fold Section**, **Unfold Section**, **Fold All Sections** and **Unfold All
+  Sections**, and while the preview is where you are (Preview mode, or Split with the preview focused) the editor's
+  Fold All, Unfold All, Fold, Unfold and Toggle Fold act on it. A fold survives typing; a link or a Find match in a
+  folded section opens it. The new strings in the ten other languages are machine-made and wait for a native
+  speaker's review.
 - **The ADE asks less of your attention, and shows how much it took.** A session that looks stuck now posts a
   desktop notification (under the setting for sessions waiting on you), and a finished turn posts one, when you are
   not looking, only if the agent's reply asks you something; **Always** still posts every finished turn. A session

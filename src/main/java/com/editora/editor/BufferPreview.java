@@ -306,6 +306,12 @@ final class BufferPreview {
         return b.previewMenu.editCommand(previewPane, selectAll);
     }
 
+    /** A fold command aimed at the rendered preview when that is where the user is
+     *  ({@link PreviewMenu#foldCommand}); false: the editor's own command applies. */
+    boolean previewFoldCommand(PreviewMenu.Fold what) {
+        return b.previewMenu.foldCommand(previewPane, what);
+    }
+
     /** Scrolls the preview by {@code pages} viewport heights (negative: up; infinite: to that end); no-op if
      *  there's nothing to scroll. A "page" of 0.9 leaves a little overlap. */
     private void scrollPreviewPage(double pages) {
