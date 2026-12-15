@@ -836,6 +836,16 @@ runs (and not to start a second copy or stop it unasked), where its output is, a
 on its own; at most 32 entries are kept per window, the oldest ended ones dropped first. The Run pane's note after a
 Start says the agent hears it with the next prompt.
 
+#### Untested changes
+
+Between the configurations and the last test run (T2 of [ade-ide-tools.md](ade-ide-tools.md#t2-untested-changes),
+`AdeUntestedSection`): the lines the session's change added that the folder's coverage report has no hits for, by
+file, with the report's age; a file changed after its report is marked stale. A line button shows its hunk in the Diff
+pane (`AdePanes.reviewLine`), whose gutter marks those lines (`coverage-missed`). **Ask the Agent** drafts "add tests
+for these lines". It draws what the window's one `AdeUntestedWatch` read, and listens to it only while the pane
+shows; the Run rail badge keeps the watch live for the session shown, so a hidden pane costs nothing more. With no
+report it says which command would write one; with no added line it hides.
+
 #### Last test run
 
 The last test run in the folder, from the folder's windowless runs (`TestRunTracker`, M2 step 3). These are the runs

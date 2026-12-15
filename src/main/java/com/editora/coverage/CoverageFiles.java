@@ -154,7 +154,7 @@ public final class CoverageFiles {
      * The project or module folder a report at one of the {@linkplain #CONVENTIONAL conventional places} was written
      * for ({@code frontend} for {@code frontend/coverage/lcov.info}); the report's own folder for another place.
      */
-    static Path folderOf(Path report) {
+    public static Path folderOf(Path report) {
         Path best = null;
         for (String rel : CONVENTIONAL) {
             Path r = Path.of(rel);
