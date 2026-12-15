@@ -3,7 +3,9 @@ package com.editora.editor;
 import java.nio.file.FileSystems;
 import java.nio.file.Path;
 import java.time.LocalDateTime;
+import java.util.HashSet;
 import java.util.List;
+import java.util.Set;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.function.BiConsumer;
@@ -34,6 +36,7 @@ import com.editora.cron.Crontab;
 import com.editora.diagram.DiagramKind;
 import com.editora.dockerfile.Dockerfile;
 import com.editora.editor.EditorBuffer.MarkdownViewMode;
+import com.editora.editor.fold.FoldManager;
 import com.editora.editor.highlight.GrammarRegistry;
 import com.editora.editor.markdown.DiagramImages;
 import com.editora.editor.markdown.MarkdownPreview;
@@ -63,6 +66,7 @@ import com.editora.editor.structured.SshConfigPreview;
 import com.editora.editor.structured.StructuredTree;
 import com.editora.editor.structured.SystemdPreview;
 import com.editora.editor.structured.XmlTree;
+import com.editora.fold.FoldRegions;
 import com.editora.fstab.Fstab;
 import com.editora.fstab.FstabEntry;
 import com.editora.ghactions.Workflow;
@@ -220,6 +224,114 @@ final class BufferPreview {
         b.viewLayout.rebuildViewHost();
     }
 
+    // --- folds mirrored between the editor and the preview in Split ------------------------------------
+
+    /** Applying one view's folds to the other: the echo of that is not the reader's change. */
+    private boolean foldMirroring;
+
+    /** The preview's folds changed while its lines were not the text's: given to the editor after the render. */
+    private boolean foldPushPending;
+
+    /** Split was just entered: the first render there folds what either view had folded, in both. */
+    private boolean foldUnionPending;
+
+    /**
+     * Whether the folds of the two views mirror each other now: in Split, for a Markdown file (not a notebook,
+     * whose preview lines are not its JSON's), with the preview's last render of the text as it is — so a heading
+     * of the preview is on the editor line it names.
+     */
+    private boolean mirrorsFolds() {
+        return b.markdownViewMode == EditorBuffer.MarkdownViewMode.SPLIT
+                && markdownPreview != null
+                && !b.hasNotebookPreview()
+                && markdownPreview.shows(b.area.getText());
+    }
+
+    /** The reader folded or unfolded a section of the preview: in Split, the editor does the same. */
+    private void previewFoldsChanged() {
+        if (foldMirroring || b.markdownViewMode != EditorBuffer.MarkdownViewMode.SPLIT) {
+            return;
+        }
+        if (mirrorsFolds()) {
+            pushFolds();
+        } else {
+            foldPushPending = true; // text typed since the render: once the next one shows its lines
+        }
+    }
+
+    /** A region of the editor was folded or unfolded: in Split, the preview's headings follow. */
+    private void editorFoldsChanged() {
+        if (!foldMirroring && mirrorsFolds()) {
+            pullFolds(); // with text typed since the render, the next render does it
+        }
+    }
+
+    /** After a render in Split: the folds owed to the editor, or the editor's folds, are mirrored. */
+    private void foldsAfterRender() {
+        if (!mirrorsFolds()) {
+            return;
+        }
+        MarkdownPreview p = markdownPreview;
+        if (foldUnionPending && p != null) {
+            Set<Integer> previewFolded = new HashSet<>();
+            p.headingFolds((line, folded, end) -> {
+                if (folded) {
+                    previewFolded.add(line);
+                }
+            });
+            foldMirroring = true;
+            try {
+                p.mirrorFolds(line -> previewFolded.contains(line) || b.folds.isCollapsed(line));
+            } finally {
+                foldMirroring = false;
+            }
+            pushFolds();
+        } else if (foldPushPending) {
+            pushFolds();
+        } else {
+            pullFolds();
+        }
+        foldUnionPending = false;
+        foldPushPending = false;
+    }
+
+    /** The editor folds each heading the preview has folded and unfolds the others. */
+    private void pushFolds() {
+        MarkdownPreview p = markdownPreview;
+        if (p == null) {
+            return;
+        }
+        FoldManager fm = b.folds;
+        foldMirroring = true;
+        try {
+            p.headingFolds((line, folded, end) -> {
+                boolean collapsed = fm.isCollapsed(line);
+                if (folded && !collapsed) {
+                    // The editor's region when it has found it, else the preview's section: the same lines.
+                    fm.fold(fm.regionStartingAt(line).orElseGet(() -> new FoldRegions.Region(line, end.getAsInt())));
+                } else if (!folded && collapsed) {
+                    fm.unfold(line);
+                }
+            });
+        } finally {
+            foldMirroring = false;
+        }
+    }
+
+    /** The preview folds each heading the editor has folded and unfolds the others. */
+    private void pullFolds() {
+        MarkdownPreview p = markdownPreview;
+        if (p == null) {
+            return;
+        }
+        foldMirroring = true;
+        try {
+            p.mirrorFolds(b.folds::isCollapsed);
+        } finally {
+            foldMirroring = false;
+        }
+    }
+
     /** Switches the Markdown view mode and rebuilds the view host. */
     void setMarkdownViewMode(EditorBuffer.MarkdownViewMode mode) {
         EditorBuffer.MarkdownViewMode target = mode == null ? EditorBuffer.MarkdownViewMode.EDITOR : mode;
@@ -229,6 +341,9 @@ final class BufferPreview {
             b.scrollSync.leaving(from); // the view that comes on screen takes over this one's place
         }
         b.markdownViewMode = target;
+        if (changed && target == EditorBuffer.MarkdownViewMode.SPLIT) {
+            foldUnionPending = true; // both views' folds are kept, then each follows the other
+        }
         b.selectionBars.scheduleFormatBar(); // hide the format bar when entering pure PREVIEW, re-evaluate otherwise
         b.selectionBars.scheduleAiActionsBar(); // same, for the AI selection-actions bar
         if (target != EditorBuffer.MarkdownViewMode.EDITOR) {
@@ -706,12 +821,15 @@ final class BufferPreview {
                                 b.isEditable() && !b.hasNotebookPreview() && MarkdownPreview.toggleTask(b.area, l));
                         markdownPreview.onJumpToSource(l -> b.scrollSync.jumpToSource(
                                 l, () -> setMarkdownViewMode(EditorBuffer.MarkdownViewMode.SPLIT)));
+                        markdownPreview.onFoldsChanged(this::previewFoldsChanged);
+                        b.folds.addFoldStateListener(this::editorFoldsChanged);
                     }
                     // Only the blocks that changed are rebuilt; the reader's source line stays at the top.
                     Boolean dark = previewThemeMode.isEmpty() ? null : Boolean.valueOf("dark".equals(previewThemeMode));
                     markdownPreview.setDiagrams(!b.encryption.isEncrypted()); // mmdc reads its source from a file
                     markdownPreview.show(plan, b.openUrlHandler, dark, b.scrollSync.anchorLine());
                     applyPreviewScale(); // keep the current zoom on the freshly rendered content
+                    foldsAfterRender();
                 });
             } catch (Throwable t) {
                 surfaceMarkdownPreviewError(gen, t);

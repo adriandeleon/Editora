@@ -242,4 +242,60 @@ class PreviewFoldFxTest {
             buffer.dispose();
         });
     }
+
+    private static int lineOf(EditorBuffer buffer, String text) {
+        String[] lines = buffer.getArea().getText().split("\n", -1);
+        for (int i = 0; i < lines.length; i++) {
+            if (lines[i].equals(text)) {
+                return i;
+            }
+        }
+        throw new AssertionError("no line: " + text);
+    }
+
+    @Test
+    void inSplitTheEditorsAndThePreviewsFoldsMirrorEachOther() throws Exception {
+        EditorBuffer[] ref = new EditorBuffer[1];
+        Stage[] stage = new Stage[1];
+        EditorFx.onFx(() -> {
+            ref[0] = markdown(DOC);
+            stage[0] = EditorFx.show(ref[0], 900, 500);
+        });
+        EditorBuffer buffer = ref[0];
+        // Folded in Preview mode: only the preview folds (the source is out of sight).
+        open(buffer, MarkdownViewMode.PREVIEW);
+        EditorFx.onFx(() -> {
+            MarkdownPreview p = preview(buffer);
+            assertTrue(p.setFolded(heading(p, "beta"), true));
+            assertTrue(buffer.getFoldManager().collapsedStartLines().isEmpty());
+        });
+        // Entering Split keeps it, in both views.
+        rerender(buffer, () -> buffer.setMarkdownViewMode(MarkdownViewMode.SPLIT));
+        int alpha = lineOf(buffer, "## Alpha");
+        int beta = lineOf(buffer, "## Beta");
+        EditorFx.onFx(() -> {
+            assertTrue(buffer.getFoldManager().isCollapsed(beta), "the editor folded what the preview had folded");
+            assertTrue(preview(buffer).isFolded(heading(preview(buffer), "beta")));
+
+            // Preview → editor.
+            MarkdownPreview p = preview(buffer);
+            assertTrue(p.setFolded(heading(p, "alpha"), true));
+            assertTrue(buffer.getFoldManager().isCollapsed(alpha), "a fold in the preview folds the editor");
+            assertTrue(p.setFolded(heading(p, "alpha"), false));
+            assertFalse(buffer.getFoldManager().isCollapsed(alpha), "and an unfold unfolds it");
+
+            // Editor → preview.
+            buffer.getFoldManager().unfold(beta);
+            assertFalse(p.isFolded(heading(p, "beta")), "an unfold in the editor unfolds the preview");
+            buffer.getFoldManager()
+                    .fold(new com.editora.fold.FoldRegions.Region(alpha, lineOf(buffer, "Alpha inner body.")));
+            assertTrue(p.isFolded(heading(p, "alpha")), "a fold in the editor folds the preview");
+        });
+        layout(buffer);
+        EditorFx.onFx(() -> {
+            assertFalse(shown(buffer).contains("Alpha body one."));
+            stage[0].close();
+            buffer.dispose();
+        });
+    }
 }

@@ -17,6 +17,7 @@ import java.util.function.BooleanSupplier;
 import java.util.function.Consumer;
 import java.util.function.IntConsumer;
 import java.util.function.IntPredicate;
+import java.util.function.IntSupplier;
 import java.util.regex.Pattern;
 
 import javafx.application.Platform;
@@ -1452,6 +1453,71 @@ public final class MarkdownPreview {
     /** The chevron is centred on at most this much of the heading's top (its first line, not a wrapped whole). */
     private static final double TOGGLE_LINE = 40;
 
+    /** Told after the reader folds or unfolds a section here (not after {@link #mirrorFolds}). */
+    private Runnable foldsChanged = () -> {};
+
+    /** While true, a change of the folds is the other view's, mirrored: {@link #foldsChanged} is not told. */
+    private boolean quietFolds;
+
+    /** Who is told when the reader folds or unfolds a section here: the editor mirrors it in Split. */
+    public void onFoldsChanged(Runnable listener) {
+        this.foldsChanged = listener == null ? () -> {} : listener;
+    }
+
+    /** What {@link #headingFolds} says of each heading: its source line, whether it is folded, and (asked only
+     *  when needed: it walks the section) the last source line of its section. */
+    public interface HeadingFold {
+        void accept(int line, boolean folded, IntSupplier sectionEnd);
+    }
+
+    /**
+     * Tells {@code each} about every heading that has a section to fold and is not itself inside a folded one (its
+     * fold is not the reader's to see), in document order.
+     */
+    public void headingFolds(HeadingFold each) {
+        for (Entry e : entries) {
+            if (e.level > 0 && e.startLine >= 0 && !e.hidden && isFoldable(e.index)) {
+                int i = e.index;
+                each.accept(e.startLine, isFolded(i), () -> sectionEnd(i));
+            }
+        }
+    }
+
+    /** The last source line of heading block {@code i}'s section. */
+    private int sectionEnd(int i) {
+        int end = entries.get(i).endLine;
+        for (int j = i + 1; j < entries.size() && !(levels[j] > 0 && levels[j] <= levels[i]); j++) {
+            end = Math.max(end, entries.get(j).endLine);
+        }
+        return end;
+    }
+
+    /**
+     * Folds exactly the headings whose source line {@code collapsedAt} says is folded (the editor's folds, in
+     * Split), and unfolds the others; {@link #onFoldsChanged} is not told. True when anything changed.
+     */
+    public boolean mirrorFolds(IntPredicate collapsedAt) {
+        quietFolds = true;
+        try {
+            return changeFolds(() -> {
+                boolean any = false;
+                for (Entry e : entries) {
+                    if (e.level > 0 && e.startLine >= 0 && e.slug != null && isFoldable(e.index)) {
+                        any |= folds.set(e.slug, collapsedAt.test(e.startLine));
+                    }
+                }
+                return any;
+            });
+        } finally {
+            quietFolds = false;
+        }
+    }
+
+    /** Whether the last render shown is of exactly {@code source}: its blocks' lines are that text's lines. */
+    public boolean shows(String source) {
+        return source.equals(shownSource);
+    }
+
     /** Sets each entry's {@link Entry#hidden} from the folds, and remembers the blocks' levels. O(n). */
     private void markHidden(List<Entry> list) {
         int n = list.size();
@@ -1587,6 +1653,9 @@ public final class MarkdownPreview {
         }
         markHidden(entries);
         column.hiddenChanged();
+        if (!quietFolds) {
+            foldsChanged.run();
+        }
         if (showing && pane != null) {
             releaseAnchor(); // the reader moves the document now: a render's held line no longer pulls back
             int keep = at;

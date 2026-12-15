@@ -150,8 +150,10 @@ editor's fold commands act on the preview instead of the source: Fold All and
 Unfold All (`view.foldAll` / `view.unfoldAll`), and Fold, Unfold and Toggle Fold
 (`view.fold`, `view.unfold`, `view.toggleFold`) on the section at the top of the
 view. A link to a heading in a folded section, and a Find match in one, unfold it.
-Folds in the preview and in the editor are separate, and Print and Export always
-include every section.
+In Split, the editor and the preview fold together: fold or unfold a heading in
+either and the other follows, and switching to Split keeps what either had
+folded. In Preview mode only the preview folds. Print and Export always include
+every section.
 
 ### Preview to the side or in a tab
 
