@@ -245,7 +245,8 @@ Termina's, where this stack came from.
 - **`editora --check-terminal`** (not in `--help`) starts a shell on an 80×24 pseudo-terminal, reads
   `stty size` (PowerShell's console size on Windows) back through JediTerm and exits 0 when it saw `24 80`. The
   **Terminal image** workflow (`.github/workflows/terminal-image.yml`) runs it inside the `-Pdist` app image on
-  Linux, macOS and Windows for pull requests that touch these dependencies; `TerminalImageCheckTest` runs it from
+  Linux, macOS and Windows for pull requests that touch these dependencies, and every day on master;
+  `TerminalImageCheckTest` runs it from
   the class path in CI.
 - **Size:** the five modules add 7.5 MB to the linked image (20.5 MB before jimage compression), measured on
   Linux x64: pty4j 2.8 MB (natives for every OS), JNA 1.9, Kotlin 1.5, jna-platform 1.1, JediTerm 0.2.

@@ -54,4 +54,9 @@ Rejected:
   merges.
 - `ReleaseSupplyChainTest` holds every JDK job to the action, the no-Maven jobs to `save: 'false'`, and the action
   to its fallback and its master-only save.
+- A kind exists on a system only if a job on master builds it there. Windows and macOS `dist` had none until
+  December 2026: Terminal image ran only on pull requests and probe branches, and the release builds run on tags,
+  so both restored `suite` and fetched the -Pdist plugins from Central, which answered 429 on 2026-12-14 (PR
+  #2443). Terminal image now also runs every day on master, and `ReleaseSupplyChainTest` checks that every
+  system and kind a job restores is saved by a scheduled or master-push job.
 - If Pauta's REL-25 comes to accept a cache with a fallback key, the deviation entry in `pauta.json` goes.

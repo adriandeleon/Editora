@@ -20,6 +20,9 @@
 #   suite     compiling and the test suite, on each OS
 #   dist      the -Pdist image, jpackage and the native bundlers
 #   mutation  PIT
+# Every kind a job restores on a system needs a job that saves it there on master (ReleaseSupplyChainTest checks
+# this): `dist` is saved on Linux by the nightly full tests' packaged-app smoke test, and on Windows and macOS by
+# the nightly Terminal image run. Without one, every run of that kind falls back to `suite` and fetches the rest.
 # Each saved cache keeps what the one it came from held, so it grows a little with every dependency bump;
 # to start afresh, change the `v1` below in all four places.
 name: Maven repository cache

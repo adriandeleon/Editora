@@ -434,6 +434,87 @@ class ReleaseSupplyChainTest {
         assertTrue(props.contains("-bin.zip\n") && props.contains("distributionSha256Sum="), "the sum is the .zip's");
     }
 
+    /**
+     * A cache only master saves exists only for the kinds and systems a master run builds. Terminal image builds
+     * {@code dist} on Windows and macOS but never ran on master, so none was saved: every run there restored the
+     * {@code suite} fallback, fetched the -Pdist plugins from Maven Central, and on PR #2443 (2026-12-14) Central
+     * answered 429 through all six retries. Every {@code (system, kind)} a job restores must be saved by a job that
+     * runs on master: a scheduled workflow, or one pushed to master.
+     */
+    @Test
+    void everyMavenCacheAJobRestoresIsSavedByAJobOnMaster() throws IOException {
+        Set<String> restored = new java.util.TreeSet<>();
+        Set<String> saved = new HashSet<>();
+        Pattern use = Pattern.compile(
+                "/\\.github/actions/maven-cache\\n {8}with:\\n {10}kind: ([a-z]+)\\n(?: {10}save: '(\\w+)'\\n)?");
+        for (Path workflow : workflows()) {
+            String text = read(workflow);
+            String on = text.substring(text.indexOf("\non:\n"), text.indexOf("\njobs:\n"));
+            boolean onMaster = on.contains("\n  schedule:\n")
+                    || Pattern.compile("\\n  push:\\n    branches: \\[[^]]*\\bmaster\\b")
+                            .matcher(on)
+                            .find();
+            for (var job : jobs(text).entrySet()) {
+                String body = job.getValue();
+                Matcher cache = use.matcher(body);
+                if (!cache.find() || body.contains("\n    if: false\n")) {
+                    continue;
+                }
+                String kind = cache.group(1);
+                boolean saves = onMaster
+                        && !"false".equals(cache.group(2))
+                        && !body.contains("\n    if: github.event_name == 'pull_request'\n");
+                for (String os : runnerSystems(workflow.getFileName() + ":" + job.getKey(), body)) {
+                    restored.add(os + "-" + kind);
+                    if (saves) {
+                        saved.add(os + "-" + kind);
+                    }
+                }
+            }
+        }
+        assertTrue(restored.contains("Windows-dist"), "found no Windows dist job — the scan is broken: " + restored);
+        restored.removeAll(saved);
+        assertTrue(
+                restored.isEmpty(),
+                "restored but never saved on master, so every run falls back to the suite cache and fetches the"
+                        + " rest from Maven Central: " + restored);
+    }
+
+    /** The {@code runner.os} values a job runs on: its {@code runs-on:}, or each {@code os:} of its matrix. */
+    private static List<String> runnerSystems(String where, String job) {
+        Matcher runsOn = Pattern.compile("(?m)^    runs-on: (.+)$").matcher(job);
+        assertTrue(runsOn.find(), where + " has no runs-on");
+        List<String> labels = new ArrayList<>();
+        if (runsOn.group(1).equals("${{ matrix.os }}")) {
+            Matcher list = Pattern.compile("(?m)^ +os: \\[(.+)]$").matcher(job);
+            if (list.find()) {
+                for (String label : list.group(1).split(",")) {
+                    labels.add(label.trim());
+                }
+            }
+            Matcher entry = Pattern.compile("\\bos: ([a-z0-9.-]+)").matcher(job);
+            while (entry.find()) {
+                labels.add(entry.group(1));
+            }
+        } else {
+            labels.add(runsOn.group(1).trim());
+        }
+        assertFalse(labels.isEmpty(), where + ": found no runner label");
+        List<String> systems = new ArrayList<>();
+        for (String label : labels) {
+            if (label.startsWith("ubuntu-")) {
+                systems.add("Linux");
+            } else if (label.startsWith("macos-")) {
+                systems.add("macOS");
+            } else if (label.startsWith("windows-")) {
+                systems.add("Windows");
+            } else {
+                throw new AssertionError(where + ": unknown runner " + label);
+            }
+        }
+        return systems;
+    }
+
     @Test
     void theMavenCacheFallsBackToTheNewestOfItsKindAndOnlyMasterSavesIt() throws IOException {
         String action = read(REPO.resolve(Path.of(".github", "actions", "maven-cache", "action.yml")));
