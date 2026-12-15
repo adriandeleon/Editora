@@ -1905,6 +1905,32 @@ contains what you typed, wherever they are (ignored folders such as `build/`
 are left out). **Changed only** lists just the files the agent changed. Clear
 both to see the tree again.
 
+The viewer has line numbers and, over the text, a strip for reading code:
+
+- **Outline**: the button is named by the symbol the caret is in
+  (`Main › run`). Click it to list the file's symbols and choose one to go to
+  its line. The symbols come from the folder's language server, or, without
+  one, from the file's structure as the Structure tool window finds it.
+- **Hover**: rest the mouse on a name to see its documentation.
+- **Go to definition**: Ctrl+click a name (⌘-click on a Mac). Its definition
+  opens in the same viewer; **Back** (the arrow at the left of the strip)
+  returns to where you were.
+- **Find References** lists the places a name is used under the viewer, each
+  with its line. Enter or a click shows one; the × closes the list.
+- **Quote** (`Ctrl+L`, `⌘L` on a Mac) puts the selection, or the caret's line,
+  in the composer as a fenced code block headed by its path and lines, for
+  example `src/Main.java, lines 12–18:`. It is not sent.
+
+Right-click the text for the same actions. Your keymap's keys for Go to
+Definition, Find References, Show Documentation and Back work in the viewer
+too. The viewer stays read-only: to change the file, open it in the IDE.
+
+Hover, definition and references need the folder's language server. Editora
+reaches it only while the viewer shows a file the server handles, and the
+server may take a moment to start, or wait its turn when several heavy servers
+(such as Java's) already run. Until it is ready, or when there is none, the
+right of the strip says why those actions are greyed.
+
 ### Run
 
 **Running**, at the top, lists the apps that run from the session's folder: a
@@ -2406,6 +2432,9 @@ The tooltips of the composer's mode and model chips and of **Send** name their
 keys, and the chips' menus open upward, over the transcript. These keys do nothing in an IDE window,
 where the command is not there: the key goes on to what has the focus.
 **Session → Stop the Turn** has no chord of its own; Esc in the composer stops the turn.
+In the Files viewer `Ctrl+L` (`⌘L`) is always **Quote**, also in the keymaps
+that bind it to something else (Select Line in VS Code and Sublime Text,
+recenter in Emacs); elsewhere in the window it keeps your keymap's meaning.
 
 Keys inside a focused list or field:
 
@@ -2419,6 +2448,7 @@ Keys inside a focused list or field:
 | Request docked on the composer | Enter in the empty composer allows once, text and Enter rejects with that reason; on the dock ← → choose, Enter answers, Esc rejects, ↑ ↓ step between waiting requests |
 | New session dialog | Space or Enter flips the **Own worktree** switch |
 | History pane | ↑ ↓ walk the prompts (This Session), Enter shows the prompt or opens the artifact, Down in the filter moves into the list, Esc clears the filter |
+| Files viewer | `Ctrl+L` (`⌘L`) quotes the selection in the composer, Ctrl+click (⌘-click) goes to the definition, your keymap's Go to Definition, Find References, Show Documentation and Back keys work on the caret; in the references list Enter shows the place, Esc closes the list |
 
 ## What needs an IDE window
 

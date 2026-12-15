@@ -59,7 +59,11 @@ import static com.editora.i18n.Messages.tr;
  * <p>Over the tree, a filter field and a <b>Changed only</b> switch (ADE UI/UX review 2026-12-11, W26): either turns
  * the tree into a flat list of matching files, by their path in the folder. Changed only lists the files the agent
  * changed; a filter walks the whole folder off the FX thread, as the IDE's walks do (ignored folders left out), so a
- * file in a folder past {@link #MAX_ENTRIES} entries can be found. FX thread.
+ * file in a folder past {@link #MAX_ENTRIES} entries can be found.
+ *
+ * <p>The viewer stays read-only, with code navigation ({@link AdeFilesNavigation}, T4 of docs/ade-ide-tools.md): line
+ * numbers, an outline strip, hover, Ctrl+click to the definition with Back, references under it, and Quote in Composer
+ * (Ctrl+L). Its language server is reached only while it shows a file one serves. FX thread.
  */
 final class AdeFilesPane extends AdeFolderPane {
 
@@ -82,6 +86,8 @@ final class AdeFilesPane extends AdeFolderPane {
     private final CodeArea viewer = AreaUndo.none(new CodeArea());
     /** The tree over the viewer: shown only while the pane has a folder. */
     private final SplitPane split;
+    /** The viewer's outline, hover, definition, references and Quote in Composer (T4 of docs/ade-ide-tools.md). */
+    private final AdeFilesNavigation nav;
 
     private final AdeTouchedFiles touched = new AdeTouchedFiles(this::touched);
     /** Every folder of the touched files, up to the root, for the • mark. */
@@ -209,7 +215,28 @@ final class AdeFilesPane extends AdeFolderPane {
                 new javafx.scene.layout.StackPane(new VirtualizedScrollPane<>(viewer));
         viewerFrame.getStyleClass().add("ade-file-viewer-frame");
         VBox.setVgrow(viewerFrame, Priority.ALWAYS);
-        VBox viewerBox = UiZoom.spacing(new VBox(viewerTitle, viewerFrame), 4);
+        nav = new AdeFilesNavigation(host, viewer, new AdeFilesNavigation.Pane() {
+            @Override
+            public @Nullable Path folder() {
+                return folder;
+            }
+
+            @Override
+            public String relative(Path file) {
+                return AdeFilesPane.this.relative(file);
+            }
+
+            @Override
+            public void show(Path file, int line, int column) {
+                reveal(file, line, column, 0);
+            }
+
+            @Override
+            public void ask(String prompt) {
+                ask.accept(prompt);
+            }
+        });
+        VBox viewerBox = UiZoom.spacing(new VBox(viewerTitle, nav.strip(), viewerFrame, nav.references()), 4);
         filter.setPromptText(tr("ade.filesPane.filter.prompt"));
         filter.setAccessibleText(tr("ade.filesPane.filter"));
         filter.getStyleClass().add("ade-files-filter");
@@ -342,6 +369,7 @@ final class AdeFilesPane extends AdeFolderPane {
     @Override
     void leave() {
         touched.follow(null, null);
+        nav.leave(); // its lease, its document on the server, its Back
     }
 
     @Override
@@ -625,6 +653,7 @@ final class AdeFilesPane extends AdeFolderPane {
             shownFile = null;
             viewer.replaceText("");
             viewer.setAccessibleText(tr("ade.filesPane.viewerEmpty"));
+            nav.cleared();
             return;
         }
         String name = relative(file);
@@ -633,12 +662,12 @@ final class AdeFilesPane extends AdeFolderPane {
         host.io().execute(() -> {
             String text = readText(file);
             if (text == null) {
-                Platform.runLater(() -> show(request, file, new Shown(readProblem(file), null)));
+                Platform.runLater(() -> show(request, file, new Shown(readProblem(file), null), false));
             } else if (text.length() <= COLOUR_BEFORE_SHOWN) {
-                Platform.runLater(() -> show(request, file, new Shown(text, colours(file, text))));
+                Platform.runLater(() -> show(request, file, new Shown(text, colours(file, text)), true));
             } else {
                 // A big file is shown plain at once and coloured after: its tokens take a few hundred ms.
-                Platform.runLater(() -> show(request, file, new Shown(text, null)));
+                Platform.runLater(() -> show(request, file, new Shown(text, null), true));
                 host.io().execute(() -> {
                     if (request != viewRequest.get()) {
                         return; // another file asked for: these colours would be thrown away
@@ -659,8 +688,11 @@ final class AdeFilesPane extends AdeFolderPane {
     /** Most characters a file has for its colours to be worked out before it is shown, so it never flashes plain. */
     static final int COLOUR_BEFORE_SHOWN = 32_000;
 
-    /** Puts {@code shown} in the viewer when {@code request} is still the last file asked for. FX thread. */
-    private void show(int request, Path file, Shown shown) {
+    /**
+     * Puts {@code shown} in the viewer when {@code request} is still the last file asked for; {@code read} says it is
+     * the file's text, not a sentence saying why it is not shown. FX thread.
+     */
+    private void show(int request, Path file, Shown shown, boolean read) {
         if (request != viewRequest.get()) {
             return;
         }
@@ -683,6 +715,7 @@ final class AdeFilesPane extends AdeFolderPane {
             viewer.moveTo(0); // another file starts at its top
             viewer.requestFollowCaret();
         }
+        nav.shown(file, read ? text : null);
     }
 
     /** Puts the viewer's caret on the line {@link #reveal} asked for, its words selected when it named them. */
@@ -696,7 +729,7 @@ final class AdeFilesPane extends AdeFolderPane {
         if (to > from) {
             viewer.selectRange(paragraph, from, paragraph, to); // the words found, marked as a find marks them
         } else {
-            viewer.moveTo(paragraph, 0);
+            viewer.moveTo(paragraph, from); // a definition or reference: the caret on its name (T4)
         }
         viewer.requestFollowCaret();
     }
@@ -848,6 +881,10 @@ final class AdeFilesPane extends AdeFolderPane {
     /** The selected file in the IDE window on the folder, at the viewer's caret line when the viewer shows it. */
     @Override
     void openSelected() {
+        if (nav.refsFocused()) {
+            nav.openRefInIde(); // a reference listed under the viewer, at its line
+            return;
+        }
         Path f = folder;
         Path file = selectedFile();
         if (f == null || file == null) {
@@ -881,6 +918,9 @@ final class AdeFilesPane extends AdeFolderPane {
 
     @Override
     boolean copySelected() {
+        if (nav.refsFocused()) {
+            return nav.copyRef();
+        }
         if (filtering()) {
             Path file = matches.getSelectionModel().getSelectedItem();
             return file != null && RowMenus.copy(file.toString());
@@ -930,6 +970,10 @@ final class AdeFilesPane extends AdeFolderPane {
 
     CodeArea viewer() {
         return viewer;
+    }
+
+    AdeFilesNavigation navigation() {
+        return nav;
     }
 
     @Nullable

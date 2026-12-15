@@ -675,6 +675,13 @@ A read-only tree of the folder over a read-only viewer of the file selected in i
   (`AdeFilesPane.MAX_HIGHLIGHT_CHARS`, the Project Map card's cap), or of no bundled grammar, is shown plain, and a
   sentence of why a file is not shown is never coloured (`AdeFilesPane.Shown`). A refresh of the file shown keeps
   the caret and the scroll; another file starts at its top (adl 2026-12-11).
+- **Navigation (T4 of [ade-ide-tools.md](ade-ide-tools.md)).** The viewer has line numbers (`AdeViewerGutter`, a
+  list of columns the debugger's breakpoints will join) and a strip over the text: Back, the outline named by the
+  symbols the caret is in, Quote, and why hover, definition and references are greyed when they are. Hover, Ctrl+click
+  to the definition (in the same viewer) and references (listed under it) go to the folder's language server through a
+  lease the pane takes only while it shows a file a server serves (`AdeFilesNavigation`); the file is opened on the
+  folder's headless manager and closed when another shows or the pane hides. Quote (`Ctrl+L`, `ade.files.quote`) puts
+  the selection in the composer as a fenced block with its path and lines, unsent.
 
   ![The Files pane with file icons and a coloured pom.xml, Editora Light](images/ade-files-pane/light.png)
   ![The same in Editora Dark](images/ade-files-pane/dark.png)
@@ -927,6 +934,7 @@ commands that `AdePanes.register` adds to the window's registry. Each acts on th
 | `ade.pane.openSelected` | Opens the selected row in the IDE: a file, a problem at its line, a test's source |
 | `ade.pane.copySelected` | Copies the selected row: a file's path, a problem in words, a test with its failure. The keymap's Copy chord does the same. |
 | `ade.files.refresh` | Reads the Files pane's expanded folders and its viewer again |
+| `ade.files.quote` | Puts the Files viewer's selection (or its caret's line) in the composer, fenced, with its path and lines (`Ctrl+L` in the viewer) |
 | `ade.git.refresh` | Reads the Git pane's repository again |
 | `terminal.focusEditor` | From a terminal, the focus goes to the transcript (registered by `AdeSessions`) |
 

@@ -837,6 +837,12 @@
    the frame's padding keeps the code's ground inside its border (a VirtualizedScrollPane lays out past its insets). */
 .ade-file-viewer-frame { -fx-border-width: 0; -fx-padding: 0; }
 .ade-file-viewer { -fx-padding: 4 8 4 8; }
+/* The viewer's navigation (T4): its strip over the text, its gutter, and the references under it. */
+.ade-files-nav .ade-files-outline { -fx-font-size: 12px; }
+.ade-files-nav-status { -fx-font-size: 12px; }
+.ade-file-gutter { -fx-padding: 0 8 0 0; }
+.ade-files-refs-title { -fx-text-fill: -color-fg-muted; -fx-font-size: 12px; }
+.ade-files-refs .list-cell { -fx-font-family: "JetBrains Mono", "monospace"; -fx-font-size: 12px; }
 .ade-empty .ade-empty-title { -fx-font-size: 15px; -fx-font-weight: bold; -fx-text-fill: -color-fg-default; }
 .ade-empty .ade-placeholder { -fx-text-alignment: center; }
 /* AI is off: the first run's Turn on AI card (ADE review 2026-12-10, U1). */
