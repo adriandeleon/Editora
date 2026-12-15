@@ -289,6 +289,12 @@ final class AdeSessions implements AdeWindow.Content, AdeChatOwner.Events {
 
     /** Which chats let go of their agent while idle, and over the cap (docs/ade-sessions.md, "Idle release"). */
     private final AdeIdleRelease idle;
+
+    /** What each session costs (T6 of docs/ade-ide-tools.md): the sampler, run only while its popover shows. */
+    final AdeSessionCosts costs;
+
+    /** The Activity popover (a session's, or the window's list); made the first time it opens. */
+    private @Nullable AdeActivityPopover activity;
     /** The plan usage limits at the sidebar's foot, and the composers' warning (docs/ade-plan-usage.md). */
     private final AdePlanUsage planUsage;
     /** The side panes: the one on screen follows the chat shown. */
@@ -441,6 +447,7 @@ final class AdeSessions implements AdeWindow.Content, AdeChatOwner.Events {
             });
         }
         this.idle = new AdeIdleRelease(chats, sides, this::disposed);
+        this.costs = new AdeSessionCosts(costsHost());
         list.setFooter(planUsage.view());
         this.logs = new AdeChatLogs(logsHost(), shared.getSettings());
         this.attention = new AdeAttention(
@@ -921,6 +928,8 @@ final class AdeSessions implements AdeWindow.Content, AdeChatOwner.Events {
         registry.register(Command.of(AdeSessionFolders.ADD, folders::add));
         registry.register(Command.of(AdeSessionFolders.REMOVE, folders::remove));
         registry.register(Command.of(AdeMcpServers.COMMAND, mcpServers::open));
+        registry.register(Command.of(AdeSessionCosts.SESSION, this::toggleActivity));
+        registry.register(Command.of(AdeSessionCosts.ALL, this::toggleAllActivity));
         cardCommand(registry, IMPLEMENT_PLAN, t -> t.turnCards().implement());
         cardCommand(registry, APPROVE_PLAN, t -> t.turnCards().approveOnly());
         cardCommand(registry, REJECT_PLAN, t -> t.turnCards().rejectFromCommand());
@@ -1109,6 +1118,7 @@ final class AdeSessions implements AdeWindow.Content, AdeChatOwner.Events {
             case RETRY_TURN -> shown != null && shown.canRetry() ? null : "ade.cards.why.noRetry";
             case ASK_TO_VERIFY -> cards != null && cards.verifyOffered() ? null : "ade.cards.why.noVerify";
             case OPEN_LATEST_IMAGE -> shown != null && shown.model().lastImage() != null ? null : "ade.image.why.none";
+            case AdeSessionCosts.SESSION -> sides.focused.shownId != null ? null : "ade.session.noneOpen";
             default -> null;
         };
         if (key != null) {
@@ -1476,6 +1486,8 @@ final class AdeSessions implements AdeWindow.Content, AdeChatOwner.Events {
         rows.add(null);
         rows.add(SELECT_MODEL);
         rows.add(CONTEXT_USAGE);
+        rows.add(AdeSessionCosts.SESSION); // what the session's processes use (T6)
+        rows.add(AdeSessionCosts.ALL);
         rows.add(null);
         rows.addAll(List.of(AdeMcpServers.COMMAND, AdeSessionFolders.ADD, AdeSessionFolders.REMOVE)); // G17, G16
         return rows;
@@ -1546,6 +1558,11 @@ final class AdeSessions implements AdeWindow.Content, AdeChatOwner.Events {
         }
         steps.run(sides::clearParked);
         steps.run(idle::stop);
+        steps.run(costs::dispose); // the Activity sampler, if a popover was open (T6)
+        AdeActivityPopover shownActivity = activity;
+        if (shownActivity != null) {
+            steps.run(shownActivity::hide);
+        }
         steps.run(panes::dispose);
         AdeJump jumped = jump;
         if (jumped != null) {
@@ -1681,6 +1698,11 @@ final class AdeSessions implements AdeWindow.Content, AdeChatOwner.Events {
             @Override
             public boolean autofixOn(SessionRecord record) {
                 return pr.autofix.on(record.id());
+            }
+
+            @Override
+            public void costTip(SessionRecord record, Consumer<String> show) {
+                costs.rowTip(record.id(), show); // never starts the sampler: one sample at most (T6, D5)
             }
 
             @Override
@@ -3403,6 +3425,108 @@ final class AdeSessions implements AdeWindow.Content, AdeChatOwner.Events {
     }
 
     // --- the transcript's view and export (docs/ade-transcript.md; G9) ---------------------------------------
+
+    // --- what each session costs (T6 of docs/ade-ide-tools.md) ---------------------------------------------------
+
+    /** {@code ade.session.activity}: the shown session's Activity popover under the header's ⋯, or closes it. */
+    private void toggleActivity() {
+        String id = sides.focused.shownId;
+        AdeActivityPopover popover = activityPopover();
+        if (popover.isShowing()) {
+            popover.hide();
+            return;
+        }
+        if (id == null) {
+            echo.say(tr("ade.session.noneOpen"));
+            return;
+        }
+        popover.showSession(id, sides.focused.header.menu());
+    }
+
+    /** {@code ade.activity.all}: every session of the window by memory, heaviest first; or closes the list. */
+    private void toggleAllActivity() {
+        AdeActivityPopover popover = activityPopover();
+        if (popover.isShowing()) {
+            popover.hide();
+            return;
+        }
+        popover.showAll(column);
+    }
+
+    private AdeActivityPopover activityPopover() {
+        AdeActivityPopover made = activity;
+        if (made == null) {
+            made = new AdeActivityPopover(costs);
+            activity = made;
+        }
+        return made;
+    }
+
+    /** The Activity popover, once made (tests). */
+    @Nullable
+    AdeActivityPopover activityForTest() {
+        return activity;
+    }
+
+    private AdeSessionCosts.Host costsHost() {
+        return new AdeSessionCosts.Host() {
+            @Override
+            public List<AdeSessionActivity.Session> sessions() {
+                Set<String> ids = new java.util.LinkedHashSet<>(chats.keySet());
+                String focusedId = sides.focused.shownId;
+                String parkedId = sides.parked.shownId;
+                if (focusedId != null) {
+                    ids.add(focusedId);
+                }
+                if (parkedId != null) {
+                    ids.add(parkedId);
+                }
+                List<AdeSessionActivity.Session> out = new ArrayList<>();
+                for (String id : ids) {
+                    SessionRecord r = record(id).orElse(null);
+                    if (r != null && r.archived()) {
+                        continue;
+                    }
+                    Path folder = r == null ? null : AdeChat.folderOf(r);
+                    AdeChat chat = chats.get(id);
+                    AdeChatPlace place = chat == null ? null : chat.place;
+                    if (folder == null && place != null) {
+                        folder = place.folder();
+                    }
+                    out.add(new AdeSessionActivity.Session(id, folder));
+                }
+                return out;
+            }
+
+            @Override
+            public Map<Long, Path> shellPids() {
+                return panes.terminalPids();
+            }
+
+            @Override
+            public String titleOf(String id) {
+                return record(id).map(AdeSessions::titleOf).orElse(id);
+            }
+
+            @Override
+            public @Nullable String whyNotRelease(String id) {
+                return idle.whyNotRelease(id);
+            }
+
+            @Override
+            public @Nullable String release(String id) {
+                return idle.releaseNow(id);
+            }
+
+            @Override
+            public void show(String id) {
+                record(id).ifPresent(r -> {
+                    AdeSessions.this.show(r);
+                    list.select(id);
+                });
+            }
+        };
+    }
 
     /** The shown session's record (the focused side's), or null for none. */
     private @Nullable SessionRecord shownRecord() {

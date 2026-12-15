@@ -160,7 +160,9 @@ public final class ClaudeCodeAgent {
      * What the agent needs from the editor. {@code binary} finds {@code claude} (called off the FX thread, at each
      * start); {@code extraArgs} are the rest of the user's command setting; {@code model} the model a new chat starts
      * with (blank: the CLI's own default). With {@code preferEditoraTools}, a chat offered Editora's MCP server
-     * ({@value #EDITORA_SERVER}) is asked to prefer its tools ({@link ClaudeCli#EDITORA_TOOLS_PROMPT}).
+     * ({@value #EDITORA_SERVER}) is asked to prefer its tools ({@link ClaudeCli#EDITORA_TOOLS_PROMPT}). {@code
+     * sessionId} is the ADE session the chat runs for, put on the process's label for the session's Activity (null:
+     * none).
      */
     public record Config(
             Supplier<@Nullable Path> binary,
@@ -171,7 +173,32 @@ public final class ClaudeCodeAgent {
             Starter starter,
             boolean windows,
             @Nullable ClaudeTranscript transcripts,
-            boolean preferEditoraTools) {
+            boolean preferEditoraTools,
+            @Nullable String sessionId) {
+
+        /** A config for no ADE session. */
+        public Config(
+                Supplier<@Nullable Path> binary,
+                List<String> extraArgs,
+                String model,
+                BeforeWrite beforeWrite,
+                AfterWrite afterWrite,
+                Starter starter,
+                boolean windows,
+                @Nullable ClaudeTranscript transcripts,
+                boolean preferEditoraTools) {
+            this(
+                    binary,
+                    extraArgs,
+                    model,
+                    beforeWrite,
+                    afterWrite,
+                    starter,
+                    windows,
+                    transcripts,
+                    preferEditoraTools,
+                    null);
+        }
 
         /** A config that asks nothing of the CLI about Editora's tools. */
         public Config(
@@ -703,7 +730,9 @@ public final class ClaudeCodeAgent {
         // Tracked as every other agent process is: reaped after a crash, listed in the Activity view, and killed by
         // the shutdown hook rather than left racing the JVM's exit at quit (ADE review 2026-12-10, L5).
         com.editora.process.ProcessRegistry.track(
-                p, com.editora.process.ProcessLabel.of(com.editora.process.ProcessKind.AGENT, "claude", c.folder));
+                p,
+                com.editora.process.ProcessLabel.of(com.editora.process.ProcessKind.AGENT, "claude", c.folder)
+                        .withSession(config.sessionId()));
         c.cancelRequested = false;
         synchronized (c.stderrTail) {
             c.stderrTail.setLength(0);

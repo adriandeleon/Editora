@@ -80,6 +80,14 @@ final class AgentSession implements AcpClient.Host {
         /** The agent services of the window. */
         AgentCoordinator.Ops ops();
 
+        /**
+         * The ADE session this chat is, put on its agent process's label for the session's Activity (T6 of
+         * docs/ade-ide-tools.md); null for an IDE window's agent.
+         */
+        default @Nullable String chatId() {
+            return null;
+        }
+
         /** Where agent processes are started, off the FX thread (one thread per window). */
         ExecutorService lifecycle();
 
@@ -1452,7 +1460,7 @@ final class AgentSession implements AcpClient.Host {
                     }
                     AcpClient fresh = inProcess != null
                             ? new AcpClient(inProcess, folder, this)
-                            : new AcpClient(run, folder, this, environment);
+                            : new AcpClient(run, folder, this, environment, place.chatId());
                     if (made != null) {
                         privateFolders.put(fresh, made);
                     }
@@ -1528,7 +1536,8 @@ final class AgentSession implements AcpClient.Host {
                 com.editora.claudecli.ClaudeCodeAgent::startScrubbed,
                 com.editora.base.Os.isWindows(),
                 claudeTranscripts(),
-                host.settings().isAgentPreferEditoraTools());
+                host.settings().isAgentPreferEditoraTools(),
+                place.chatId());
         return new com.editora.agent.InProcessAcpTransport(
                 "claude-cli", com.editora.claudecli.ClaudeCodeAgent.server(config));
     }

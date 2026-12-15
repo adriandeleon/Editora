@@ -42,6 +42,9 @@ public final class ChatBrowsers {
     /** How long the browser stays with no use before it ends. */
     public static final Duration IDLE = Duration.ofMinutes(10);
 
+    /** What the browser's process label says it is ({@code ProcessLabel.featureId}): a session's Activity finds it. */
+    public static final String PROCESS_ID = "ade-browser";
+
     /** The app's one, made by the first use; null until then. */
     private static volatile @Nullable ChatBrowsers app;
 
@@ -85,6 +88,15 @@ public final class ChatBrowsers {
         }
     }
 
+    /**
+     * The chats that have a tab in the app's browser now; none when no chat ever used it. Does not block: a session's
+     * Activity shares the browser among them (T6 of docs/ade-ide-tools.md).
+     */
+    public static Set<String> chatsWithTabs() {
+        ChatBrowsers made = app;
+        return made == null ? Set.of() : made.tabChats;
+    }
+
     /** The last ADE window closed: the browser ends. The next use starts it again. Does not block. */
     public static void endAll() {
         ChatBrowsers made = app;
@@ -109,6 +121,9 @@ public final class ChatBrowsers {
     private final List<Consumer<BrowserException>> exitListeners = new CopyOnWriteArrayList<>();
 
     private final Map<String, BrowserTab> tabs = new HashMap<>(); // guarded by this
+
+    /** The chats with a tab, as of the last change to {@link #tabs}: read without the lock, which a start holds. */
+    private volatile Set<String> tabChats = Set.of();
 
     /** The agent's tool calls under way on each chat's tab, by what stops each ({@link #drive}). */
     private final Map<String, List<Runnable>> driving = new HashMap<>(); // guarded by this
@@ -181,6 +196,7 @@ public final class ChatBrowsers {
                 // It went between the check and the call (a kill not yet noticed): once more, on a new browser.
                 engine.close();
                 tabs.clear();
+                mirror();
                 tab = tabOf(chatId);
             }
             used(); // the idle wait counts from a ready tab, not from before a slow start
@@ -389,6 +405,7 @@ public final class ChatBrowsers {
             BrowserTab t;
             synchronized (this) {
                 t = tabs.remove(chatId);
+                mirror();
                 sites.remove(chatId);
             }
             if (t != null) {
@@ -405,6 +422,7 @@ public final class ChatBrowsers {
     public void shutdown() {
         synchronized (this) {
             tabs.clear();
+            mirror();
             cancelIdle();
             engine.close();
         }
@@ -412,15 +430,22 @@ public final class ChatBrowsers {
 
     // --- inside ------------------------------------------------------------------------------------------------------
 
+    /** {@link #tabChats} follows {@link #tabs}; called under the lock after each change. */
+    private void mirror() {
+        tabChats = Set.copyOf(tabs.keySet());
+    }
+
     private BrowserTab tabOf(String chatId) throws BrowserException {
         if (!engine.running()) {
             tabs.clear();
+            mirror();
             engine.start();
         }
         BrowserTab t = tabs.get(chatId);
         if (t == null || t.closed()) {
             t = engine.openTab();
             tabs.put(chatId, t);
+            mirror();
         }
         return t;
     }
@@ -445,6 +470,7 @@ public final class ChatBrowsers {
                 return;
             }
             tabs.clear();
+            mirror();
             LOG.log(Level.FINE, "ADE browser: idle for {0}, ending it", idle);
             engine.close();
         }
@@ -487,6 +513,7 @@ public final class ChatBrowsers {
             }
             lastExit = why;
             tabs.clear();
+            mirror();
             cancelIdle();
         }
         for (Consumer<BrowserException> l : exitListeners) {

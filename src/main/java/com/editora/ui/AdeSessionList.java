@@ -156,6 +156,12 @@ final class AdeSessionList extends VBox {
         default boolean autofixOn(SessionRecord record) {
             return record.autofixOn();
         }
+
+        /**
+         * The row tooltip's cost line (T6 of docs/ade-ide-tools.md, D5): what {@code record}'s processes use, given to
+         * {@code show}, now and again when a sample lands. Asked as the tooltip shows, never per row drawn.
+         */
+        default void costTip(SessionRecord record, java.util.function.Consumer<String> show) {}
     }
 
     /** What a heading heads (docs/ade-projects.md, section 1). */
@@ -3084,6 +3090,7 @@ final class AdeSessionList extends VBox {
 
         Cell() {
             cells.add(this);
+            text.addEventHandler(javafx.scene.input.MouseEvent.MOUSE_ENTERED, e -> installCostTip());
             title.getStyleClass().add("ade-session-title");
             // Two lines and its own insets: the skin wraps within the height less the insets; a box a pixel short of
             // two lines drew one line and "…".
@@ -3539,6 +3546,36 @@ final class AdeSessionList extends VBox {
                 said = joined(said, tr("ade.sessions.markedDone"));
             }
             setAccessibleText(said);
+        }
+
+        /**
+         * The row's tooltip (T6, D5): the whole title and what the session's processes use. Made the first time the
+         * pointer enters a chat row's text, so a cell never hovered builds none; its words are asked for as it shows.
+         */
+        private javafx.scene.control.@Nullable Tooltip costTip;
+
+        private void installCostTip() {
+            if (costTip != null || !(getItem() instanceof Item)) {
+                return;
+            }
+            javafx.scene.control.Tooltip made = new javafx.scene.control.Tooltip();
+            made.setWrapText(true);
+            made.setMaxWidth(UiZoom.px(360));
+            made.setOnShowing(e -> {
+                if (!(getItem() instanceof Item it)) {
+                    return;
+                }
+                SessionRecord r = it.record();
+                String head = titleOf(r);
+                made.setText(head);
+                actions.costTip(r, words -> {
+                    if (getItem() instanceof Item now && now.record().id().equals(r.id())) {
+                        made.setText(head + "\n" + words);
+                    }
+                });
+            });
+            javafx.scene.control.Tooltip.install(text, made);
+            costTip = made;
         }
 
         /**

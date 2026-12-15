@@ -197,6 +197,22 @@ Sizes as in the earlier plans: S up to 2 days, M up to a week, L more.
 - **Tests:** `AdeSessionActivityTest` (pure: grouping by root and session id, a shared language server counted once
   and marked shared) and `AdeSessionActivityFxTest`.
 - **D5:** where it lives.
+- **As built (2026-12-14):** D5 as taken. ⋯ → **Activity…** (`ade.session.activity`) opens `AdeActivityPopover`
+  under the header; **Session: Show Activity of All Sessions** (`ade.activity.all`, in Jump To…'s commands and Session ▸
+  Agent, with Show Activity) opens the same popover as the window's list; the sidebar row's tooltip says
+  the total. `AdeSessionCosts` owns the window's sampler (`ActivitySampler`, one virtual thread
+  `ade-activity-sample` at `ActivityCoordinator.SAMPLE_MILLIS`) and runs it only while a popover shows. The row's
+  tooltip never starts it: it says the last figure while it is fresh, else asks for one sample off the FX thread (at
+  most one at a time). `AdeSessionActivity` groups a sample: by `ProcessLabel.sessionId` (new, additive; set by
+  `ProcessAcpTransport` and `ClaudeCodeAgent.Config` from `AgentSession.Place.chatId()`), else by the root under the
+  deepest session folder that holds it (a worktree's language server is its session's, not the project session's),
+  the Terminal pane's shells (untracked) by the folder the pane opened them for, and the app's browser
+  (`ChatBrowsers.PROCESS_ID`) to every session with a tab. The agent's children are listed under it (the relay is
+  the child running `editora mcp`). A process two sessions match is listed in both, marked shared, kept out of each
+  session's own figure, and counted once in the window's total. Release is `AdeIdleRelease.releaseNow`: the idle
+  release's path on demand, refused with a reason while a turn runs or something waits. Not done: the browser's
+  renderers are not told apart per tab (it is one browser shared by the sessions with a tab), and a language
+  server's own lease is not released (it belongs to the folder, not the session).
 
 ### Phase 3: large
 
