@@ -14,10 +14,21 @@
 # editora-cli from there and checks that uninstalling takes the entry off again.
 #
 # Runs on pull requests that touch the dependencies, the descriptors, the Windows packaging or the check itself,
-# by hand (Actions → Terminal image → Run workflow), and on `probe/**` branches.
+# by hand (Actions → Terminal image → Run workflow), on `probe/**` branches, and every day on master.
+#
+# The daily run is what saves the Windows and macOS `dist` Maven caches (.github/actions/maven-cache saves on
+# master only, and no other master job builds -Pdist there). Without them every run of this workflow, and every
+# release build on those systems, restored the `suite` cache and fetched the -Pdist plugins from Maven Central:
+# on 2026-12-14 Central answered 429 through all six retries and the Windows image failed (PR #2443). Each run
+# also keeps the caches in use, so GitHub's seven-day eviction does not take them between pom changes.
 name: Terminal image
 
 on:
+  # 03:47 UTC: off the hour, and clear of the other nightly runs (mutation 01:17, perf 02:41, full tests 05:23),
+  # so its macOS job does not queue behind theirs. GitHub mails a failed scheduled run to whoever last changed
+  # this cron line.
+  schedule:
+    - cron: '47 3 * * *'
   workflow_dispatch:
   push:
     branches: ['probe/**']
@@ -34,8 +45,8 @@ on:
 permissions:
   contents: read
 
-# A newer push to a pull request replaces its run. A run started by hand or on a probe branch is never
-# cancelled: it can be started on master, where a second run must not stop the first.
+# A newer push to a pull request replaces its run. A run started by hand, on a probe branch or by the schedule is
+# never cancelled: it can run on master, where a second run must not stop the first.
 concurrency:
   group: terminal-image-${{ github.ref }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
