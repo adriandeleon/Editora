@@ -1281,6 +1281,9 @@ so it would have them twice.
     asking (Edit, Auto, bypass and the like: `McpChats.editsUnasked`, from `McpChats.Sessions.mode`). The chat's mode
     decides for its Editora edits as for its agent's own file tools (2026-12-14: a Claude Code chat on Auto got a card
     for each `edit_buffer`). Clients outside the ADE keep the setting.
+  - The agent's own permission card is skipped for a call Editora asks about itself (`McpChats.asksItself`:
+    `propose_edit`, and `edit_buffer` while the card above asks), so the user is asked once, on the diff card
+    (`ClaudeCodeAgent.Config.editoraAsks`; 2026-12-15: an Ask chat got the CLI's card, then the diff card).
   - The card waits up to 30 minutes, as a start card does, and so does the chat's relay for these calls
     (`McpStdio.timeout(…, chat)`). A cancel withdraws it.
   - A chat with no ADE window to ask in is not offered `propose_edit`, and a call is refused at once

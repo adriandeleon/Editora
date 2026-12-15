@@ -204,6 +204,21 @@ public final class McpChats {
                 || s.contains("danger");
     }
 
+    /**
+     * Whether Editora shows its own card for an agent's call of its tool {@code tool} ({@code edit_buffer}, without the
+     * {@code mcp__editora__} prefix), so the agent's permission card for the same call would ask twice: {@code
+     * propose_edit} always, {@code edit_buffer} while every agent edit needs approval ({@code editsNeedApproval})
+     * unless the caller is an ADE chat ({@code adeChat}) whose {@code mode} edits without asking, as {@link McpTools}
+     * decides. Pure.
+     */
+    public static boolean asksItself(String tool, boolean editsNeedApproval, boolean adeChat, @Nullable String mode) {
+        return switch (tool) {
+            case "propose_edit" -> true;
+            case "edit_buffer" -> editsNeedApproval && !(adeChat && editsUnasked(mode));
+            default -> false;
+        };
+    }
+
     /** The window tools' refusal for a chat with no ADE window to act on. */
     static final String NO_WINDOW = "This session has no ADE window to act on.";
 

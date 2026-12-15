@@ -111,6 +111,9 @@ class ClaudeCodeAgentTest {
     /** Where the agents this test starts send the CLI's plan limits: this test's own, never the process's. */
     private final ClaudePlanUsage planUsage = new ClaudePlanUsage(java.time.Clock.systemUTC());
 
+    /** Which of Editora's tools Editora asks about itself, for the agents this test starts ({@code editoraAsks}). */
+    private java.util.function.Predicate<String> editoraAsks = tool -> false;
+
     /** The {@code agentPreferEditoraTools} setting the agents this test starts are made with. */
     private boolean preferTools;
 
@@ -147,7 +150,9 @@ class ClaudeCodeAgentTest {
                 starter,
                 false,
                 transcripts,
-                preferTools);
+                preferTools,
+                null,
+                editoraAsks);
         AcpClient client = new AcpClient(
                 new InProcessAcpTransport("claude-cli", ClaudeCodeAgent.server(config, planUsage)), dir, host);
         assertTrue(client.start());
@@ -617,6 +622,56 @@ class ClaudeCodeAgentTest {
         } finally {
             client.dispose();
         }
+    }
+
+    /**
+     * 2026-12-15: in an Ask chat, an edit_buffer while every agent edit needs approval was asked about twice: the CLI's
+     * permission card, then Editora's diff card. The CLI's request is allowed without a card when Editora asks itself.
+     */
+    @Test
+    void anEditoraToolEditoraAsksAboutItselfGetsNoSecondCard() throws Exception {
+        Files.writeString(dir.resolve("note.txt"), "hello world\n");
+        List<String> consulted = new CopyOnWriteArrayList<>();
+        editoraAsks = tool -> consulted.add(tool) && tool.equals("edit_buffer");
+        AcpClient client = start("editora-edit-ask.jsonl");
+        try {
+            String sid = client.newSession(dir).get(60, TimeUnit.SECONDS).sessionId();
+            assertEquals("end_turn", client.prompt(sid, "Edit it").get(60, TimeUnit.SECONDS));
+
+            assertEquals(List.of("edit_buffer"), consulted);
+            assertEquals(List.of(), host.requests, "no permission card: Editora's own card asks");
+            JsonNode answer = received().stream()
+                    .filter(n -> n.path("type").asText().equals("control_response"))
+                    .reduce((a, b) -> b)
+                    .orElseThrow();
+            assertEquals(
+                    "allow",
+                    answer.path("response").path("response").path("behavior").asText());
+        } finally {
+            client.dispose();
+        }
+    }
+
+    @Test
+    void anEditoraToolEditoraDoesNotAskAboutStillGetsTheCard() throws Exception {
+        Files.writeString(dir.resolve("note.txt"), "hello world\n");
+        AcpClient client = start("editora-edit-ask.jsonl");
+        try {
+            String sid = client.newSession(dir).get(60, TimeUnit.SECONDS).sessionId();
+            assertEquals("end_turn", client.prompt(sid, "Edit it").get(60, TimeUnit.SECONDS));
+            assertEquals(1, host.requests.size(), "the setting is off: the CLI's card is the only one");
+            assertEquals("editora: edit_buffer", host.requests.get(0).title());
+        } finally {
+            client.dispose();
+        }
+    }
+
+    @Test
+    void editoraToolNamesItsOwnToolsOnly() {
+        assertEquals("edit_buffer", ClaudeCodeAgent.editoraTool("mcp__editora__edit_buffer"));
+        assertNull(ClaudeCodeAgent.editoraTool("mcp__other__edit_buffer"));
+        assertNull(ClaudeCodeAgent.editoraTool("mcp__editora__"));
+        assertNull(ClaudeCodeAgent.editoraTool("Edit"));
     }
 
     @Test

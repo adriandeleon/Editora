@@ -1574,9 +1574,20 @@ final class AgentSession implements AcpClient.Host {
                 com.editora.base.Os.isWindows(),
                 claudeTranscripts(),
                 host.settings().isAgentPreferEditoraTools(),
-                place.chatId());
+                place.chatId(),
+                this::editoraAsks);
         return new com.editora.agent.InProcessAcpTransport(
                 "claude-cli", com.editora.claudecli.ClaudeCodeAgent.server(config));
+    }
+
+    /**
+     * Whether Editora shows its own card for this chat's agent calling Editora's tool {@code tool} ({@link
+     * com.editora.mcp.McpChats#asksItself}), so the Claude Code CLI's permission card for it is skipped. Reads the
+     * setting and the chat's mode as they are now. A wait thread.
+     */
+    private boolean editoraAsks(String tool) {
+        return com.editora.mcp.McpChats.asksItself(
+                tool, host.settings().isMcpEditsNeedApproval(), place.chatId() != null, currentModeId);
     }
 
     /** Where the Claude Code CLI's chats are kept to be shown again ({@code claude-cli-chats}); null with no config. */
