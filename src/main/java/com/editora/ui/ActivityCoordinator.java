@@ -76,6 +76,7 @@ final class ActivityCoordinator {
         ActivityPane built = pane;
         if (built == null) {
             built = new ActivityPane(new PaneActions());
+            built.setAttention(com.editora.session.AttentionStats.in(mc.config.getConfigDir())); // H12
             pane = built;
         }
         return built;

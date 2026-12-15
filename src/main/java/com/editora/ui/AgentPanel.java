@@ -1317,12 +1317,21 @@ public final class AgentPanel extends VBox implements ToolWindowContent {
     /**
      * Shows plan {@code planId} as the agent wrote it, in Markdown ({@code plan_update}): a message of its own, headed
      * as the agent's plan, made where the plan first comes and rendered anew, in place, each time the agent rewrites
-     * it. The Markdown is parsed off the FX thread; a render that lands after a newer text is dropped.
+     * it. The Markdown is parsed off the FX thread; a render that lands after a newer text is dropped. A plan whose
+     * approval the agent asks for ({@code asked}) shows no message of its own: the approval card shows it.
      */
-    public void planText(String planId, String markdown) {
+    public void planText(String planId, String markdown, boolean asked) {
         String md = capEntry(markdown.strip());
         PlanBlock block = planBlocks.get(planId);
-        if (block == null || !transcriptBox.getChildren().contains(block.entry)) {
+        boolean shownAlready = block != null && transcriptBox.getChildren().contains(block.entry);
+        if (block != null && shownAlready) {
+            block.entry.setVisible(!asked); // asked: the approval card shows it
+            block.entry.setManaged(!asked);
+        }
+        if (asked) {
+            return;
+        }
+        if (block == null || !shownAlready) {
             finalizeCurrentMessage();
             endThought();
             Label head = new Label(tr("ade.planCard.written"));
@@ -1380,7 +1389,9 @@ public final class AgentPanel extends VBox implements ToolWindowContent {
     @Nullable
     String planTextShown(String planId) {
         PlanBlock block = planBlocks.get(planId);
-        return block == null || !transcriptBox.getChildren().contains(block.entry) ? null : block.markdown;
+        return block == null || !transcriptBox.getChildren().contains(block.entry) || !block.entry.isVisible()
+                ? null
+                : block.markdown;
     }
 
     /** Appends {@code line} as its own plain-text entry (tool activity, prompts, status notes) — finalizes

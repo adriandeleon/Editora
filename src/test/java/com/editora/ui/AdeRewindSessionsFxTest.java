@@ -182,6 +182,12 @@ class AdeRewindSessionsFxTest {
         });
         Await.until(() -> holds(a, "a before\n") && holds(b, "b before\n"), "both files put back");
         Await.until(() -> onFx(() -> sessions.view().rewoundTurns().equals(List.of(1, 2))), "both prompts marked");
+        assertEquals(
+                1,
+                com.editora.session.AttentionStats.in(dir.resolve("config"))
+                        .thisWeek()
+                        .get(com.editora.session.AttentionStats.Kind.REWOUND),
+                "the rewind is counted once in the Attention stats (H12)");
 
         assertEquals(1, asked.size());
         assertEquals(List.of("unchanged"), whenAsked, "nothing changed before the answer");

@@ -232,12 +232,24 @@ class DebugSmallWinsProbeFxTest {
     }
 
     private static void awaitStop(DapManager dap, DebugCoordinator debug, int line) throws InterruptedException {
-        await(
-                "a stop on line " + (line + 1),
-                120,
-                () -> call(() -> dap.state() == DapManager.State.SUSPENDED
-                        && !debug.panel().callStack().isEmpty()
-                        && debug.panel().callStack().getFirst().line() == line));
+        try {
+            await(
+                    "a stop on line " + (line + 1),
+                    120,
+                    () -> call(() -> dap.state() == DapManager.State.SUSPENDED
+                            && !debug.panel().callStack().isEmpty()
+                            && debug.panel().callStack().getFirst().line() == line));
+        } catch (AssertionError e) {
+            throw new AssertionError(
+                    e.getMessage() + ": "
+                            + call(() -> "state " + dap.state() + ", stack "
+                                    + debug.panel().callStack().stream()
+                                            .map(f -> f.line() + 1)
+                                            .toList()
+                                    + ", temp " + FxTestSupport.field(dap, "tempBreakpointFile") + ":"
+                                    + FxTestSupport.<Integer>field(dap, "tempBreakpointLine")),
+                    e);
+        }
     }
 
     /** The first row called {@code name} in any scope of the tree shown. */

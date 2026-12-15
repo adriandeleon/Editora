@@ -5248,6 +5248,12 @@
     -fx-text-fill: -color-fg-muted;
     -fx-font-size: 0.85em;
 }
+/* The Attention row (H12): this week's counts of what the ADE's sessions asked of you, local only. */
+.activity-attention-title {
+    -fx-text-fill: -color-fg-default;
+    -fx-font-size: 1.1em;
+    -fx-font-weight: bold;
+}
 .activity-spark {
     -fx-min-width: 3em;
     -fx-min-height: 1.9em;

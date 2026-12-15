@@ -38,6 +38,7 @@ import com.editora.command.CommandRegistry;
 import com.editora.command.KeymapManager;
 import com.editora.config.Settings;
 import com.editora.config.SharedConfig;
+import com.editora.session.AttentionStats;
 import com.editora.session.ChatHistory;
 import com.editora.session.SessionCatalog;
 import com.editora.session.SessionCatalogs;
@@ -1898,6 +1899,7 @@ final class AdeSessions implements AdeWindow.Content, AdeChatOwner.Events {
         if (old != null && sides.focused.shownChat == chat && sides.focused.center.getCenter() == old) {
             return; // already shown (not while the start screen covers it: P5)
         }
+        leave(sides.focused, chat);
         if (old != null) {
             old.detach();
         }
@@ -1959,6 +1961,7 @@ final class AdeSessions implements AdeWindow.Content, AdeChatOwner.Events {
         availabilityChanged.run();
         sides.focused.shows(chat.id);
         sides.focused.shownChat = chat;
+        sinceYouLeft(sides.focused, chat, record);
         restoreDraft(chat.id);
         chatActions.follow(chat, sides.focused.composer); // its @ and / lists, prompts, queue, context and usage
         sides.focused.composer.setBusy(chat.transcript().busy());
@@ -2328,6 +2331,7 @@ final class AdeSessions implements AdeWindow.Content, AdeChatOwner.Events {
     }
 
     private void detachView() {
+        leave(sides.focused, null);
         sides.focused.shownChat = null;
         sides.focused.composer.unfollow(); // what is attached waits for the chat it was attached for
         unfollowBusy();
@@ -2345,6 +2349,61 @@ final class AdeSessions implements AdeWindow.Content, AdeChatOwner.Events {
     }
 
     /**
+     * {@code side} stops showing its chat ({@code next} is shown in its place, null for none): the chat keeps where it
+     * was, for its Since you left line when it is shown again (H12), and the side's line goes.
+     */
+    private void leave(AdeChatSide side, @Nullable AdeChat next) {
+        dropSince(side);
+        AdeChat was = side.shownChat;
+        if (was != null && was != next) {
+            was.awayTurn = was.transcript().turn();
+            was.awayBusy = was.transcript().busy();
+        }
+    }
+
+    /**
+     * {@code chat} is shown on {@code side} again: when it changed while it was not, one line over its transcript says
+     * what (H12: turns ended, files changed, the newest chip, what waits on you); where it was is then forgotten.
+     */
+    private void sinceYouLeft(AdeChatSide side, AdeChat chat, SessionRecord record) {
+        int away = chat.awayTurn;
+        chat.awayTurn = -1;
+        if (away < 0) {
+            return;
+        }
+        TranscriptModel model = chat.transcript();
+        AdeSinceYouLeft.Waiting waiting;
+        if (model.pendingPermissions() > 0) {
+            waiting = AdeSinceYouLeft.Waiting.ANSWER;
+        } else if (model.planWaits()) {
+            waiting = AdeSinceYouLeft.Waiting.PLAN;
+        } else if (looksStuck.stuck(chat.id) != null) {
+            waiting = AdeSinceYouLeft.Waiting.STUCK;
+        } else if (record.status() == SessionRecord.Status.FAILED && !model.busy()) {
+            waiting = AdeSinceYouLeft.Waiting.FAILED;
+        } else {
+            waiting = AdeSinceYouLeft.Waiting.NONE;
+        }
+        AdeSinceYouLeft.Summary s = AdeSinceYouLeft.since(
+                model.entries(), away, chat.awayBusy, model.turn(), model.busy(), model.lastReply(), waiting);
+        if (s == null) {
+            return;
+        }
+        javafx.scene.Node strip = AdeSinceYouLeft.strip(s, () -> dropSince(side));
+        side.since = strip;
+        side.top.getChildren().add(strip);
+    }
+
+    /** Takes {@code side}'s Since you left line away, if it shows one. */
+    private static void dropSince(AdeChatSide side) {
+        javafx.scene.Node strip = side.since;
+        if (strip != null) {
+            side.top.getChildren().remove(strip);
+            side.since = null;
+        }
+    }
+
+    /**
      * The composer's Send/Stop follows the shown chat's turns from its transcript: a chat an IDE window runs tells
      * the ADE nothing else, so its turns would leave the composer as it was when shown (ADE review 2026-12, M2).
      */
@@ -2354,6 +2413,7 @@ final class AdeSessions implements AdeWindow.Content, AdeChatOwner.Events {
         // This side's, which stays with it when the focus moves to the other side.
         AdeComposer side = sides.focused.composer;
         AdeSessionHeader sideHeader = sides.focused.header; // and its header
+        AdeChatSide shownOn = sides.focused; // its Since you left line goes once a turn starts (H12)
         // attach replays what the chat kept (answered requests, the last Busy): showChat sets the composer and the
         // choices itself, so only live events act (ADE full review 2026-12-10, T1: a replayed settle moved on to
         // another waiting chat; T2: a replayed Busy(false) read git and the PR for the chat being left).
@@ -2364,6 +2424,9 @@ final class AdeSessions implements AdeWindow.Content, AdeChatOwner.Events {
             }
             if (event instanceof TranscriptEvent.Busy busy) {
                 side.setBusy(busy.busy());
+                if (busy.busy()) {
+                    dropSince(shownOn);
+                }
                 if (!busy.busy()) {
                     sideHeader.refresh(); // the turn ended: its branch may have moved
                     pr.turnEnded(chat); // either side's: a merge seen during its turn archives it now
@@ -2557,6 +2620,11 @@ final class AdeSessions implements AdeWindow.Content, AdeChatOwner.Events {
     /** What Rewind, the recap and the plan actions ask of the window. */
     private AdeChatActions.Host chatActionsHost() {
         return new AdeChatActions.Host() {
+            @Override
+            public void count(AttentionStats.Kind kind) {
+                attentionStats().add(kind);
+            }
+
             @Override
             public AdeWindow.Echo echo() {
                 return echo;
@@ -4070,7 +4138,23 @@ final class AdeSessions implements AdeWindow.Content, AdeChatOwner.Events {
             public boolean nudge(AdeChat chat, String note) {
                 return chatActions.nudge(chat, note);
             }
+
+            @Override
+            public void began(AdeChat chat, com.editora.agent.LoopWatch.Rule rule) {
+                attentionStats().add(AttentionStats.Kind.LOOKS_STUCK); // H12
+                attention.notice(chat, AgentAttention.Notice.LOOKS_STUCK);
+            }
         };
+    }
+
+    /** The window's chat lifecycle: starting, sending to and stopping its chats (tests). */
+    AdeChatLifecycle lifecycle() {
+        return lifecycle;
+    }
+
+    /** The Attention counts of this window's config folder (H12). */
+    private AttentionStats attentionStats() {
+        return AttentionStats.in(shared.getConfigDir());
     }
 
     /** Chat {@code id} began or stopped looking stuck: its row, the waiting count and its dock's card follow. */
@@ -4121,10 +4205,16 @@ final class AdeSessions implements AdeWindow.Content, AdeChatOwner.Events {
         }
         if (needsYou && !chat.waiting) {
             chat.waiting = true;
+            chat.waitingSince = System.currentTimeMillis();
+            attentionStats().add(AttentionStats.Kind.ASKED); // H12
             attention.notice(chat, AgentAttention.Notice.NEEDS_YOU);
             sideSessions.needsYou(chat.id); // its parent's note: only you answer it (D8)
         } else if (!needsYou) {
+            if (chat.waiting && chat.waitingSince > 0) {
+                attentionStats().add(AttentionStats.Kind.WAITED_MILLIS, System.currentTimeMillis() - chat.waitingSince);
+            }
             chat.waiting = false;
+            chat.waitingSince = 0;
         }
         if (needsYou) {
             idle.touch(chat.id);
