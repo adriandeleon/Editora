@@ -601,6 +601,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **The ADE's Tools popover had no background.** The session's Tools (MCP servers) popover drew its text on nothing,
   hard to read over the transcript and unreadable in a dark theme; it now has the paper, a hairline ring and a shadow,
   as the new context popover does.
+- **Closing a remote window ends its connections cleanly.** Disconnecting, or closing the last window on a remote
+  host, dropped the SSH connection under every command, debug session and forwarded port at once. Each channel is now
+  closed with the host first, as `ssh` does, and the connection after it (a host that does not answer within three
+  seconds is dropped). Stopping the connection while a host was still sending threw an error on a background thread
+  into the log.
 - **A long streaming reply no longer slows the ADE down.** A reply written as one long paragraph is drawn whole at
   each update while it streams. Once one update took longer than the pause between updates, the next started at once,
   back to back, inside the agent's own messages. Each update now waits the full pause after the one before ends, and
