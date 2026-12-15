@@ -592,8 +592,10 @@ and gives each shard the same share of the time, not of the classes: the longest
 the shard with the least so far, the `*FxTest` classes dealt separately from the rest. A run waits for its
 slowest shard, and dealt by name one shard of four carried 95 seconds of tests more than the average. The
 first run with six shards took 10.5 minutes where the median had been 14. The seventh came in December
-2026, when six evenly dealt shards had grown to about 520 seconds of tests each: with about 170 seconds of
-compiling and start-up, a runner half again as slow as usual needed 1,035 seconds, over the Test step's 1,020. A
+2026, after a shard ran into the Test step's 17 minutes: evenly dealt, six shards had grown to about 520 seconds of
+tests each, and with about 175 seconds of compiling and start-up, one class swinging between runs as
+`CommandSweepFxTest` does (60 to 195 seconds) brought a shard to the 14-minute thread dump. Seven carried 401 to
+506 seconds on their first run. A
 shard runs `test` with its list as Surefire's `includesFile`; the `build` job (the check `master`
 requires, "Build & Test (JDK 25)") then fails if any shard failed, checks that every test class has a
 report (`ShardTests.java check`), checks the skips, joins the seven JaCoCo data files and applies the
@@ -619,14 +621,14 @@ gh run download <run-id> --pattern 'test-shard-*' --dir target/ci-reports
 java scripts/ci/ShardTests.java timings target/ci-reports/test-shard-*/surefire-reports > scripts/ci/test-timings.txt
 ```
 
-After its tests each shard checks its time (`ShardTests.java budget 500 target/surefire-reports`, the "Check this
+After its tests each shard checks its time (`ShardTests.java budget 600 target/surefire-reports`, the "Check this
 shard's test time" step): its total and its ten slowest classes go to the run's summary, and the run gets a
-warning when the shard's tests took over 500 seconds, the most that leaves a runner half again as slow inside the
-Test step, or when a class took over twice its line in the timings file and 30 seconds more. Either warning means
+warning when the shard's tests took over 600 seconds, which puts the Test step a minute short of its thread dump,
+or when a class took over twice its line in the timings file and 30 seconds more. Either warning means
 something to do: refresh the timings when the shards are uneven; otherwise find out why the class got slower
 (a test class that leaves a window showing slows every class after it in the JVM, which is why
 `WindowsLeftShowing` fails such a class), make the slowest classes faster, or add a shard. It never fails the
-run, since one runner takes up to three times as long as another on the same commit.
+run, since one class takes up to three times as long on one run as on another.
 
 Dependencies come from the Maven cache that `.github/actions/maven-cache` restores, so a run should fetch little
 from Maven Central. Its key is a kind and the hash of `pom.xml` and `.mvn/`; a miss falls back to the newest

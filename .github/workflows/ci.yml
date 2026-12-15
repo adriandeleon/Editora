@@ -76,12 +76,12 @@ jobs:
   # average and the slowest of a run 12.5 (40 runs, November 2026): about 2.5 minutes a job are fixed (set-up,
   # compiling), and one shard carried 95 seconds of tests more than the average.
   #
-  # Seven shards since December 2026. Six had grown to about 520 s of tests each when evenly dealt (3,100 s in
-  # all, shard 1's run-alone classes included), plus about 170 s of compiling and start-up: a runner half again as
-  # slow as usual then needed (520 + 170) × 1.5 = 1,035 s, over the Test step's 1,020. With timings a month stale,
-  # one shard of such a run carried 818 s and timed out (run 49407602532, 2026-12-14). Seven carry about 445 s
-  # each, so the same runner needs about 920 s. Each shard warns when its tests take over 500 s (the `budget`
-  # step below), which is when that room is gone again.
+  # Seven shards since December 2026. A shard's Test step is its tests and about 175 s of compiling and start-up.
+  # Shard 4 of run 49407602532 hit the step's 17 minutes with 818 s of tests while shard 5 of the same run had 386:
+  # the timings were a month stale and NamedControlsSweepFxTest took 202 s. Evenly dealt, six shards would carry
+  # about 520 s each, a 695 s step; one class swinging between runs as CommandSweepFxTest does (60 to 195 s) then
+  # brings a shard to the 14-minute thread dump. Seven carried 401 to 506 s on their first run (steps of 480 to
+  # 687 s, run 49443234076). Each shard warns when its tests take over 600 s (the `budget` step below).
   #
   # A JDK 27 compatibility lane was a second leg of this job's matrix and is disabled for now. To bring
   # it back add a `java` dimension here (Temurin 27 binaries were not yet published on GA day; Oracle
@@ -147,8 +147,8 @@ jobs:
       # `test`, not `verify`: the coverage floors are for the whole suite, and one shard is a seventh of it.
       #
       # A hang names itself, as on the other lanes (scripts/dump-stuck-jvms.sh): the JVMs' threads are dumped at
-      # 14 minutes (a shard's step takes about 10: 445 s of tests and 170 of compiling and start-up, December
-      # 2026) and the step stops at 17, before the job's 20, so the steps below
+      # 14 minutes (a shard's step takes 8 to 12: 400 to 510 s of tests and about 175 of compiling and start-up,
+      # December 2026) and the step stops at 17, before the job's 20, so the steps below
       # still print the dump and upload it. The file stays under target/ with the shard's number: the artifact's
       # layout is what the `build` job merges.
       - name: Test
@@ -161,15 +161,15 @@ jobs:
           ./mvnw -B --no-transfer-progress -Dspotless.check.skip=true -Dsurefire.rerunFailingTestsCount=2 -Dsurefire.includesFile=target/shard-includes.txt test
 
       # The shard's test time against its budget: a table in the run's summary, and a warning on the run when the
-      # tests took over 500 s or a class took far longer than its line in scripts/ci/test-timings.txt
-      # (scripts/ci/ShardTests.java, `budget`). 500 s of tests and about 170 of compiling and start-up leave a
-      # runner half again as slow, (500 + 170) × 1.5 = 1,005 s, inside the Test step's 1,020. It warns and never
-      # fails: the same commit takes up to three times as long on one runner as on another. Before the classes
+      # tests took over 600 s or a class took far longer than its line in scripts/ci/test-timings.txt
+      # (scripts/ci/ShardTests.java, `budget`). With about 175 s of compiling and start-up, 600 s of tests put the
+      # step at 13 of its 17 minutes, a minute short of the thread dump: the shards are running out of room. It
+      # warns and never fails: one class takes three times as long on one run as on another. Before the classes
       # that run alone, whose minutes are not the shard's; also after a failed or timed-out Test step, when the
       # slowest classes are the first thing to look at.
       - name: Check this shard's test time
         if: success() || failure()
-        run: java scripts/ci/ShardTests.java budget 500 target/surefire-reports >> "$GITHUB_STEP_SUMMARY"
+        run: java scripts/ci/ShardTests.java budget 600 target/surefire-reports >> "$GITHUB_STEP_SUMMARY"
 
       # The classes whose numbers depend on what their JVM ran before (ShardTests.ALONE: the perf budget gate), in
       # a JVM of their own. Also when the shard failed, so that one failure does not hide the other.

@@ -72,13 +72,13 @@ import lib.Repo;
  * <p>{@code budget} is run by each shard on its own reports, after its tests:
  *
  * <pre>
- *   java scripts/ci/ShardTests.java budget 500 target/surefire-reports &gt;&gt; "$GITHUB_STEP_SUMMARY"
+ *   java scripts/ci/ShardTests.java budget 600 target/surefire-reports &gt;&gt; "$GITHUB_STEP_SUMMARY"
  * </pre>
  *
  * It writes the shard's test time and its slowest classes as Markdown, and warns, as an annotation on the run,
  * when the shard's tests took longer than the budget or a class took far longer than its line in the timings
- * file. It does not fail: one runner is up to three times as fast as another on the same commit, so a gate on
- * time would fail on the slow ones. The warning is what says that the shards are running out of room, or that a
+ * file. It does not fail: one class takes up to three times as long on one run as on another, so a gate on time
+ * would fail on the slow runs. The warning is what says that the shards are running out of room, or that a
  * class got slower, before a shard runs into its step's limit.
  */
 public final class ShardTests {
@@ -317,7 +317,7 @@ public final class ShardTests {
         if (total > budget) {
             err.println(String.format(Locale.ROOT,
                     "::warning title=Test shard over its time budget::This shard's tests took %.0f s, over the %.0f s"
-                            + " that leave room for a runner half again as slow before the step's limit. Refresh"
+                            + " that leave the Test step room before its thread dump and its limit. Refresh"
                             + " scripts/ci/test-timings.txt if the shards are uneven, else make the slowest classes"
                             + " faster or add a shard (see scripts/ci/ShardTests.java).",
                     total, budget));
