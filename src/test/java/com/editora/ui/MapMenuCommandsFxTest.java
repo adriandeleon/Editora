@@ -65,6 +65,8 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 @Tag("fx")
 @TestInstance(TestInstance.Lifecycle.PER_CLASS)
 @org.junit.jupiter.api.extension.ExtendWith(OffFxInPlace.class)
+@org.junit.jupiter.api.extension.ExtendWith(
+        DisposedPanels.class) // the panel DisposedPanels.track names, and its watcher
 class MapMenuCommandsFxTest {
 
     private static final String APP =
