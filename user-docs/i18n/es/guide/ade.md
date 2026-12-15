@@ -1539,8 +1539,7 @@ cerrada lo muestra igual.
 ## Paneles laterales
 
 La franja del borde derecho de la ventana tiene un botón por panel, en el orden
-de sus teclas: Diff, Plan, Terminal, Archivos, Ejecutar, Problemas, PR, Vista
-previa e Historial (`Ctrl+Alt+1` … `9`). Señala un botón para ver el nombre y la tecla de su
+de sus teclas: Diff, Plan, Terminal, Archivos, Ejecutar, Problemas, PR, Vista previa, Historial y Git (`Ctrl+Alt+1` … `9`, luego `0`). Señala un botón para ver el nombre y la tecla de su
 panel. Pulsa uno para mostrar ese panel y entrar en él; pulsa el
 botón del panel mostrado para ocultar la columna y volver a la transcripción. La
 **×** de la fila de título del panel también lo oculta. La tecla de un panel te
@@ -1564,6 +1563,10 @@ botones de la franja llevan insignias sobre la sesión que estás mirando:
 - **PR**: un punto para las comprobaciones del pull request: verde cuando pasan,
   ámbar mientras se ejecutan, rojo cuando falla una.
 - **Plan**: cuántas tareas del plan están hechas, como *2/5*.
+- **Git**: lo que espera la rama. Un número rojo de conflictos; si no, un punto
+  ámbar mientras hay un merge o un rebase en curso; si no, los commits por subir,
+  como *↑2* (*↑2↓1* en ámbar cuando también hay commits por traer, *↓1* cuando
+  solo hay de esos). Nada cuando la rama está al día con la que sigue.
 
 La descripción emergente del botón dice lo mismo con palabras. Cada sesión
 recuerda su propio panel lateral: si estaba abierto, qué panel y qué ancho
@@ -2082,6 +2085,39 @@ Mac) saltan al prompt anterior y al siguiente, como en el terminal;
 **Prompt anterior** y **Prompt siguiente** están en **Sesión → Ir a** y en la
 paleta de comandos.
 
+### Git
+
+El repositorio en el que trabaja la sesión (su worktree, si no su proyecto), solo
+para leer. Arriba: la rama (*En la rama feature/login* o *HEAD separado en
+1a2b3c4*), cuánto se aleja de la rama que sigue (*2 commits por subir a
+origin/feature/login*, *Al día con origin/main*, *No sigue ninguna rama remota: aún
+no se ha subido*), un merge, rebase, cherry-pick, revert o bisect en curso, y lo que
+está sin confirmar (*Preparados: 2 · Modificados: 3 · Sin seguimiento: 1*, primero
+los conflictos). Cuando la carpeta de la sesión está más adentro de un repositorio,
+también nombra la carpeta superior del repositorio.
+
+Debajo, una sección por cada parte del repositorio, cada una plegada o desplegada
+como la dejes:
+
+- **Sin confirmar**: cada archivo con su estado como letra (M, A, D, R, ? si no tiene
+  seguimiento, U si tiene un conflicto, primero los conflictos) y en palabras.
+- **Commits recientes**: los últimos 20, cada uno con su hash corto, autor y fecha.
+- **Ramas**: las ramas locales, la actual primero y marcada con ●, cada una con
+  cuánto se aleja de su rama remota (↑ por subir, ↓ por traer), o *ya no existe*.
+- **Remotos**, **Stashes**, **Árboles de trabajo** (cuando el repositorio tiene más
+  de uno; el de la sesión va marcado con ●) y las **Etiquetas** más recientes.
+
+Una sección vacía no se muestra. Enter o un doble clic abre un archivo en el IDE, y
+la página de un remoto (GitHub, GitLab, …) en tu navegador; en un commit o una rama
+muestra el Git Log del IDE. **Mostrar en el IDE** hace lo mismo. Copiar (el menú de
+la fila o tu atajo de copiar) copia la ruta de un archivo, el hash completo de un
+commit, el nombre de una rama o la URL de un remoto.
+
+El panel vuelve a leer el repositorio cuando termina el turno del agente, cuando
+termina un comando o una edición del agente, cuando vuelves a la ventana después de
+usar Git en otro sitio, y con su botón ↻ (**Panel Git: Volver a leer**). Para
+confirmar, subir o abrir un pull request, usa la cabecera de la sesión o el panel PR.
+
 ## Referencia de teclado
 
 El ADE usa tu [mapa de teclado](/docs/keymaps). Los atajos de abajo son los del
@@ -2101,7 +2137,7 @@ CUA salvo donde se indica.
 | Todas las teclas, en una lista | `help.keyboardShortcuts` | `Ctrl+/` | `⌘/` | `M-;` |
 | Siguiente sesión que te espera | `ade.nextWaiting` | `Ctrl+Alt+W` | `⌥⌘W` | `C-M-w` |
 | De la primera a la novena sesión de la lista | `ade.goToSession1` … `9` | `Ctrl+1` … `9` | `⌘1` … `9` | `C-1` … `9` |
-| Paneles Diff, Plan, Terminal, Archivos, Ejecutar, Problemas, PR, Vista previa, Historial | `tool.adeDiff` … `tool.adeHistory` | `Ctrl+Alt+1` … `9` | `⌥⌘1` … `9` | `C-M-1` … `9` |
+| Paneles Diff, Plan, Terminal, Archivos, Ejecutar, Problemas, PR, Vista previa, Historial, Git | `tool.adeDiff` … `tool.adeGit` | `Ctrl+Alt+1` … `9`, `0` | `⌥⌘1` … `9`, `0` | `C-M-1` … `9`, `0` |
 | Permitir una vez | `agent.permission.allow` | `Ctrl+Alt+Y` | `⌥⌘Y` | `C-M-y` |
 | Permitir en esta sesión | `agent.permission.allowAlways` | `Ctrl+Alt+Shift+Y` | `⌥⇧⌘Y` | `C-M-S-y` |
 | Rechazar | `agent.permission.reject` | `Ctrl+Alt+X` | `⌥⌘X` | `C-M-x` |

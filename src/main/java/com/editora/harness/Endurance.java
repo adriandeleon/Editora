@@ -1,8 +1,8 @@
 package com.editora.harness;
 
-import java.util.Locale;
 import java.util.regex.Pattern;
 
+import com.editora.agent.LoopWatch;
 import org.jspecify.annotations.Nullable;
 
 /**
@@ -34,8 +34,11 @@ final class Endurance {
     /** How many times a reply cut at the length limit is continued, per turn. */
     static final int MAX_CONTINUATIONS = 2;
 
-    /** The same call (tool and arguments) this many times in a turn gets a note that it already ran. */
-    static final int LOOP_WARN = 3;
+    /**
+     * The same call (tool and arguments) this many times in a turn gets a note that it already ran: the rule every
+     * agent's {@link LoopWatch} keeps in the ADE (H7).
+     */
+    static final int LOOP_WARN = LoopWatch.SAME_CALLS;
 
     /** The same call this many times in a turn stops the turn. */
     static final int LOOP_STOP = 5;
@@ -98,13 +101,11 @@ final class Endurance {
 
     /** The key two calls share when they are the same call: the tool and its arguments, spacing aside. Pure. */
     static String callKey(String name, String arguments) {
-        return name + " "
-                + (arguments == null ? "" : arguments.strip().replaceAll("\\s+", " ")).toLowerCase(Locale.ROOT);
+        return LoopWatch.callKey(name, arguments);
     }
 
     /** The note put in front of a result the model asked for {@code count} times already this turn. Pure. */
     static String loopNote(int count) {
-        return "[You have made this same call " + count + " times this turn and the answer is the one you had."
-                + " Use it, or try something else; " + LOOP_STOP + " identical calls stop the turn.]\n";
+        return "[" + LoopWatch.repeatNote(count) + "; " + LOOP_STOP + " identical calls stop the turn.]\n";
     }
 }

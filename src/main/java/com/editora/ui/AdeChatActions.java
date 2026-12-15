@@ -241,6 +241,16 @@ final class AdeChatActions {
                     }
 
                     @Override
+                    public @Nullable AdeTurnCheckpoints checkpoints() {
+                        return chat.place == null ? null : chat.place.turnCheckpoints();
+                    }
+
+                    @Override
+                    public java.util.concurrent.CompletableFuture<@Nullable String> remove(Path file, String expected) {
+                        return session.remove(file, expected);
+                    }
+
+                    @Override
                     public boolean confirm(Confirm.Question question) {
                         return Confirm.ask(host.window(), question, 560);
                     }
@@ -684,6 +694,20 @@ final class AdeChatActions {
         refreshQueue(chat);
         host.echo().say(tr("ade.queue.queued"));
         drainLater(chat);
+    }
+
+    /**
+     * Nudge on a Looks stuck card (H7): {@code note} goes into {@code chat}'s running turn where its agent takes a
+     * message during one (the Claude Code CLI), else it waits in the queue as the next prompt. True when it went into
+     * the turn. FX thread.
+     */
+    boolean nudge(AdeChat chat, String note) {
+        AgentPanel.Outgoing prompt = new AgentPanel.Outgoing(note, List.of(), false);
+        if (steer(chat, prompt)) {
+            return true;
+        }
+        queue(chat, prompt);
+        return false;
     }
 
     /**

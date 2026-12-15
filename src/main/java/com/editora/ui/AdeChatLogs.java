@@ -406,7 +406,7 @@ final class AdeChatLogs {
     private static void question(TranscriptModel model, String json, @Nullable String option) {
         List<com.editora.agent.AcpQuestions.Question> questions;
         try {
-            questions = com.editora.agent.AcpQuestions.parse(
+            questions = com.editora.agent.AcpQuestions.parseKept(
                     new com.fasterxml.jackson.databind.ObjectMapper().readTree(json));
         } catch (com.fasterxml.jackson.core.JacksonException e) {
             return;

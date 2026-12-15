@@ -126,14 +126,17 @@ final class AdeRowMarks {
         PAUSED,
         STOPPED;
 
-        /** Chat {@code r}'s mark; {@code fixing}: an Auto-fix turn of it runs now. */
-        static Autofix of(SessionRecord r, boolean fixing) {
+        /**
+         * Chat {@code r}'s mark with its switch {@code on} or off as the window has it now, which the record catches up
+         * with only after the catalog's write; the record says the rest (paused, or why it stopped). {@code fixing}:
+         * an Auto-fix turn of it runs now.
+         */
+        static Autofix of(SessionRecord r, boolean on, boolean fixing) {
             com.editora.session.AutofixRecord a = r.autofix();
-            if (a == null) {
-                return NONE;
-            }
-            if (!a.on()) {
-                return a.state() == com.editora.session.AutofixRecord.State.STOPPED
+            if (!on) {
+                return a != null
+                                && !a.on()
+                                && a.state() == com.editora.session.AutofixRecord.State.STOPPED
                                 && !a.reason().isEmpty()
                         ? STOPPED
                         : NONE; // turned off by the user: nothing to say
@@ -141,7 +144,7 @@ final class AdeRowMarks {
             if (fixing) {
                 return FIXING;
             }
-            return a.state() == com.editora.session.AutofixRecord.State.PAUSED ? PAUSED : ON;
+            return a != null && a.state() == com.editora.session.AutofixRecord.State.PAUSED ? PAUSED : ON;
         }
 
         /** The style class that draws it. */

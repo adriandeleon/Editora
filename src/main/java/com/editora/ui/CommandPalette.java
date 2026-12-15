@@ -155,14 +155,37 @@ public class CommandPalette {
 
     private List<PaletteJump.Row> jumpProjects = List.of();
 
-    /** The places in transcripts found for the query shown, in the order they came. */
-    private final List<PaletteJump.Row> textRows = new ArrayList<>();
+    /**
+     * One section of rows searched for off the FX thread as the query changes: its search, and its rows for the query
+     * shown in the order they came. The sections are listed under the ranked rows in this order: the shown session's
+     * files, the lines of its code that hold the words, the places in the transcripts (T5 of docs/ade-ide-tools.md).
+     */
+    private static final class Section {
+        final PaletteJump.Streamer streamer;
+        final List<PaletteJump.Row> rows = new ArrayList<>();
 
-    /** Whether the ranked rows for the latest query have landed: the places found wait for them. */
+        Section(String thread) {
+            streamer = new PaletteJump.Streamer(thread);
+        }
+    }
+
+    /** The shown session's files whose names match the query. */
+    private final Section files = new Section(PaletteJump.FILES_THREAD);
+
+    /** The lines of the shown session's code that hold the query. */
+    private final Section code = new Section(PaletteJump.CODE_THREAD);
+
+    /** The places in transcripts found for the query shown. */
+    private final Section text = new Section(PaletteJump.TEXT_THREAD);
+
+    /** The streamed sections, in the order they are listed. */
+    private final List<Section> sections = List.of(files, code, text);
+
+    /** Whether the ranked rows for the latest query have landed: the rows streamed in wait for them. */
     private boolean rankedLanded;
 
-    /** The search of the transcripts for the latest query, off the FX thread. */
-    private final PaletteJump.Streamer text = new PaletteJump.Streamer();
+    /** How many ranked rows lead the list: the streamed sections come after them. */
+    private int rankedCount;
 
     /** What the list shows while it has no row: nothing matches, or the transcripts are still searched. */
     private Label placeholder;
@@ -291,6 +314,7 @@ public class CommandPalette {
         String legend = PickerKeys.legend(
                 keymap,
                 PickerKeys.hint("run", "↵"),
+                jumping ? PickerKeys.hint("mention", keymap.display(MENTION_CHORD)) : null,
                 PickerKeys.hint("docs", docsChord == null ? null : keymap.display(docsChord)));
         // Open to jump, the legend also names the sigils that narrow the list to one kind (P10).
         hint.setText(jumping ? legend + "   " + tr("palette.jump.sigils") : legend);
@@ -401,6 +425,16 @@ public class CommandPalette {
     }
 
     private void onKey(KeyEvent e) {
+        if (jumping
+                && e.getCode() == javafx.scene.input.KeyCode.ENTER
+                && e.isAltDown()
+                && !e.isControlDown()
+                && !e.isMetaDown()
+                && !e.isShiftDown()) {
+            mentionSelected(); // Alt+Enter: the file or line as an @ mention in the composer (T5)
+            e.consume();
+            return;
+        }
         PickerKeys.Action action = PickerKeys.action(e, keymap, true);
         switch (action) {
             case CANCEL -> hide();
@@ -417,6 +451,17 @@ public class CommandPalette {
             }
         }
         e.consume();
+    }
+
+    /** Alt+Enter while jumping: the highlighted file or line goes into the composer as an {@code @} mention. */
+    private void mentionSelected() {
+        if (list != null && list.getSelectionModel().getSelectedItem() instanceof PaletteJump.Row row) {
+            Runnable mention = row.mention();
+            if (mention != null) {
+                hide(); // the card first: the mention moves the focus to the composer
+                mention.run();
+            }
+        }
     }
 
     /** The docs key: open the highlighted command's online documentation in the system default browser. */
@@ -518,6 +563,9 @@ public class CommandPalette {
         return search.pending();
     }
 
+    /** The chord the legend names for Alt+Enter, a jump row's {@code @} mention: the palette's own key, as Enter is. */
+    static final String MENTION_CHORD = "M-enter";
+
     /** Where a jump query is ranked against the sessions, projects and commands: a picker thread, never the FX thread. */
     static final String JUMP_SITE = "CommandPalette.jump";
 
@@ -531,13 +579,14 @@ public class CommandPalette {
         PaletteJump.Scope scope = PaletteJump.scopeOf(raw);
         List<PaletteJump.Row> sessions = jumpSessions;
         List<PaletteJump.Row> projects = jumpProjects;
-        text.cancel();
-        textRows.clear();
+        cancelSections(); // the next character cancels the searches for the last query (T5: the walk included)
         rankedLanded = false;
         PaletteJump.Source source = jumpSource;
-        PaletteJump.TextSearch words = source != null && scope.searchesText() ? source.text(scope.query()) : null;
-        if (words != null) {
-            text.start(words, this::textLanded, this::showPlaceholder);
+        if (source != null) {
+            String q = scope.query();
+            stream(files, scope.searchesFiles() ? source.files(q) : null);
+            stream(code, scope.searchesCode() ? source.code(q) : null);
+            stream(text, scope.searchesText() ? source.text(q) : null);
         }
         if (scope.query().isEmpty()) {
             // Nothing to match: the sessions, the projects and the commands as they are, at once.
@@ -559,41 +608,79 @@ public class CommandPalette {
                 });
     }
 
-    /** The ranked rows for {@code query} landed: they are listed, the places already found under them. */
+    /** Stops every section's search and forgets its rows. */
+    private void cancelSections() {
+        for (Section s : sections) {
+            s.streamer.cancel();
+            s.rows.clear();
+        }
+    }
+
+    /** Starts {@code search} for {@code section}, if there is one: its rows come in under the ranked rows. */
+    private void stream(Section section, PaletteJump.@Nullable TextSearch search) {
+        if (search != null) {
+            section.streamer.start(search, batch -> sectionLanded(section, batch), this::showPlaceholder);
+        }
+    }
+
+    /** The ranked rows for {@code query} landed: they are listed, the rows already streamed in under them. */
     private void rankedLanded(String query, List<Command> ranked) {
         currentQuery = query;
         rankedLanded = true;
-        List<Command> rows = new ArrayList<>(ranked.size() + textRows.size());
-        rows.addAll(ranked);
-        rows.addAll(textRows);
+        rankedCount = ranked.size();
+        List<Command> rows = new ArrayList<>(ranked);
+        for (Section s : sections) {
+            rows.addAll(s.rows);
+        }
         items.setAll(rows);
         selectFirstEnabled();
         showPlaceholder();
     }
 
-    /** Places found in the transcripts for the latest query: listed under the ranked rows once those are. */
-    private void textLanded(List<PaletteJump.Row> batch) {
-        textRows.addAll(batch);
+    /**
+     * Rows found for the latest query in {@code section}: listed under the ranked rows once those are, after the
+     * sections before it, so each section's rows stay together whichever search ends first.
+     */
+    private void sectionLanded(Section section, List<PaletteJump.Row> batch) {
+        int at = rankedCount;
+        for (Section s : sections) {
+            at += s.rows.size();
+            if (s == section) {
+                break;
+            }
+        }
+        section.rows.addAll(batch);
         if (rankedLanded) {
             boolean none = items.isEmpty();
-            items.addAll(batch);
+            Command selected = list == null ? null : list.getSelectionModel().getSelectedItem();
+            items.addAll(Math.min(at, items.size()), batch);
             if (none) {
                 selectFirstEnabled();
+            } else if (selected != null && list.getSelectionModel().getSelectedItem() != selected) {
+                list.getSelectionModel().select(selected); // rows put in above it never move the row in front
             }
         }
         showPlaceholder();
     }
 
-    /** What the empty list says: the transcripts are still searched, or nothing matches. */
+    /** What the empty list says: the folder or the transcripts are still searched, or nothing matches. */
     private void showPlaceholder() {
         if (placeholder != null) {
-            placeholder.setText(tr(text.pending() ? "palette.jump.searching" : "palette.jump.none"));
+            String key = files.streamer.pending() || code.streamer.pending()
+                    ? "palette.jump.searchingFolder"
+                    : text.streamer.pending() ? "palette.jump.searching" : "palette.jump.none";
+            placeholder.setText(tr(key));
         }
     }
 
-    /** Whether the transcripts are still searched for the query typed (a test waits on it). */
+    /** Whether a section is still searched for the query typed: files, code or transcripts (a test waits on it). */
     boolean searchingText() {
-        return text.pending();
+        for (Section s : sections) {
+            if (s.streamer.pending()) {
+                return true;
+            }
+        }
+        return false;
     }
 
     /** The rows listed now, in order (tests). */
@@ -615,6 +702,12 @@ public class CommandPalette {
     /** Presses Enter in the open card (tests). */
     void acceptForTest() {
         runSelected();
+    }
+
+    /** Presses Alt+Enter in the open card (tests). */
+    void mentionForTest() {
+        input.fireEvent(new KeyEvent(
+                KeyEvent.KEY_PRESSED, "", "", javafx.scene.input.KeyCode.ENTER, false, false, true, false));
     }
 
     /**
@@ -805,13 +898,20 @@ public class CommandPalette {
             hintsForJump = jumping;
             refreshKeyHints();
         }
+        // Alt+Enter (a jump row's @ mention) is the query field's own while it jumps: else the window's key dispatcher
+        // takes an unbound plain-Alt chord from it (so it cannot open the native menu), or runs what the keymap binds.
+        if (jumping) {
+            input.getProperties().put(KeyDispatcher.CLAIMED_KEYS, java.util.Set.of(MENTION_CHORD));
+        } else {
+            input.getProperties().remove(KeyDispatcher.CLAIMED_KEYS);
+        }
         input.clear();
         filter("");
         showing.set(true);
         overlayHost.show(content, input::requestFocus, () -> {
             showing.set(false);
             search.cancel(); // a filter landing after the card closed shows nothing and runs nothing
-            text.cancel(); // and a search of the transcripts stops
+            cancelSections(); // and the searches of the folder and the transcripts stop
             runWhenLanded = false;
         });
     }
@@ -937,7 +1037,7 @@ public class CommandPalette {
     static final int JUMP_PLACE_TITLE_CHARS = 28;
 
     /**
-     * A jump row (P10): the kind's tag ("Session", "Project", "Transcript"), the title with the query's characters
+     * A jump row (P10): the kind's tag ("Session", "Project", "File", "Code", "Transcript"), the title with the query's characters
      * marked, the detail muted after it (a session's project and branch, a project's folder, or the snippet of a
      * transcript with the words found marked), and "Archived" on an archived session.
      */
@@ -980,12 +1080,13 @@ public class CommandPalette {
             tag.getStyleClass().removeIf(c -> c.startsWith("ade-jump-tag-"));
             tag.getStyleClass().add("ade-jump-tag-" + row.kind().name().toLowerCase(java.util.Locale.ROOT));
             // A place found leaves most of the line to its snippet: its session's title is cut shorter.
-            int most = row.kind() == PaletteJump.Kind.TEXT ? JUMP_PLACE_TITLE_CHARS : JUMP_TITLE_CHARS;
+            boolean place = row.kind() == PaletteJump.Kind.TEXT || row.kind() == PaletteJump.Kind.CODE;
+            int most = place ? JUMP_PLACE_TITLE_CHARS : JUMP_TITLE_CHARS;
             String shown = row.title().length() > most
                     ? row.title().substring(0, most - 1).stripTrailing() + "…"
                     : row.title();
-            // A place found marks its words in the snippet, not the session's title.
-            title.getChildren().setAll(MatchText.runs(shown, row.kind() == PaletteJump.Kind.TEXT ? "" : currentQuery));
+            // A place found (or a line of code) marks its words in the snippet, not the title.
+            title.getChildren().setAll(MatchText.runs(shown, place ? "" : currentQuery));
             String d = row.detail();
             int from = row.markFrom();
             int to = row.markTo();

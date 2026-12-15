@@ -300,13 +300,19 @@ public final class EditoraAgent {
     private ObjectNode initializeResult() {
         ObjectNode r = m.createObjectNode();
         r.put("protocolVersion", 1);
-        r.putObject("agentCapabilities")
-                .put("loadSession", store != null)
-                .putObject("promptCapabilities")
-                .put("embeddedContext", true);
+        ObjectNode capabilities = r.putObject("agentCapabilities").put("loadSession", store != null);
+        capabilities.putObject("promptCapabilities").put("embeddedContext", true);
+        // Standing instructions sent with a session go in the system prompt (docs/ade-harness-wants.md, H2).
+        capabilities.putObject("_meta").putObject("editora").put("instructions", true);
         r.putObject("agentInfo").put("name", "editora-agent").put("title", "Editora Agent");
         r.putArray("authMethods");
         return r;
+    }
+
+    /** The standing instructions a session was sent with ({@code _meta.editora.instructions}), or null. */
+    private static @Nullable String standing(JsonNode params) {
+        JsonNode t = params.path("_meta").path("editora").path("instructions");
+        return t.isTextual() && !t.asText().isBlank() ? t.asText() : null;
     }
 
     private ObjectNode newSession(JsonNode params) {
@@ -314,7 +320,10 @@ public final class EditoraAgent {
         Path folder =
                 cwd.isBlank() ? connectionFolder : Path.of(cwd).toAbsolutePath().normalize();
         Session s = new Session(
-                UUID.randomUUID().toString(), folder, SystemPrompt.build(folder, os.get(), hasWindow), config.model());
+                UUID.randomUUID().toString(),
+                folder,
+                SystemPrompt.withStanding(SystemPrompt.build(folder, os.get(), hasWindow), standing(params)),
+                config.model());
         sessions.put(s.id, s);
         ObjectNode r = m.createObjectNode().put("sessionId", s.id);
         addConfigOptions(r, s);
@@ -343,7 +352,7 @@ public final class EditoraAgent {
         Session s = new Session(
                 saved.id(),
                 folder,
-                SystemPrompt.build(folder, os.get(), hasWindow),
+                SystemPrompt.withStanding(SystemPrompt.build(folder, os.get(), hasWindow), standing(params)),
                 saved.model().isBlank() ? config.model() : saved.model());
         Mode mode = Mode.from(saved.mode());
         if (mode != null) {
@@ -926,8 +935,8 @@ public final class EditoraAgent {
         return readOnly;
     }
 
-    /** The same failing call this many times in one turn stops it. */
-    static final int REPEAT_LIMIT = 3;
+    /** The same failing call this many times in one turn stops it: the ADE's Looks stuck rule (H7) for every agent. */
+    static final int REPEAT_LIMIT = com.editora.agent.LoopWatch.SAME_FAILURES;
 
     /** The file a tool call names, absolute, and its 1-based line when it names one. */
     record Location(String path, @Nullable Integer line) {}
@@ -1134,6 +1143,19 @@ public final class EditoraAgent {
             }
 
             @Override
+            public void allowOutward(String title, String command) throws Tool.Failure {
+                if (s.mode == Mode.PLAN) {
+                    throw new Tool.Failure("Plan mode: acting on the editor is off. Say what you would do instead;"
+                            + " the user can switch to Edit mode.");
+                }
+                // Never covered by "Allow for this chat": the card offers only this once (H5, D4).
+                if (!askPermission(s, turn, title, "execute", null, command, null)) {
+                    throw new Tool.Failure("The user did not allow this outward action: " + title
+                            + ". Do not try it another way; ask what they want instead.");
+                }
+            }
+
+            @Override
             public void allowAction(String title, String key, String kind, @Nullable String command)
                     throws Tool.Failure {
                 if (s.mode == Mode.PLAN) {
@@ -1170,7 +1192,8 @@ public final class EditoraAgent {
 
     /**
      * Asks the user (an ACP permission request) whether {@code title} may go ahead; {@code always} runs when they
-     * allow it for the chat. {@code command}, a shell command, is named in the request. True when allowed.
+     * allow it for the chat (null: "Allow for this chat" is not offered). {@code command}, a shell command, is named in
+     * the request. True when allowed.
      */
     private boolean askPermission(
             Session s,
@@ -1179,7 +1202,7 @@ public final class EditoraAgent {
             String kind,
             Tool.@Nullable Change change,
             @Nullable String command,
-            Runnable always)
+            @Nullable Runnable always)
             throws Tool.Failure {
         ObjectNode params = m.createObjectNode().put("sessionId", s.id);
         ObjectNode call = params.putObject("toolCall")
@@ -1198,10 +1221,12 @@ public final class EditoraAgent {
                 .put("optionId", "allow_once")
                 .put("name", tr("agent.option.allow"))
                 .put("kind", "allow_once");
-        options.addObject()
-                .put("optionId", "allow_always")
-                .put("name", tr("agent.option.allowChat"))
-                .put("kind", "allow_always");
+        if (always != null) {
+            options.addObject()
+                    .put("optionId", "allow_always")
+                    .put("name", tr("agent.option.allowChat"))
+                    .put("kind", "allow_always");
+        }
         options.addObject()
                 .put("optionId", "reject_once")
                 .put("name", tr("agent.option.reject"))
@@ -1231,7 +1256,7 @@ public final class EditoraAgent {
         String chosen = "selected".equals(outcome.path("outcome").asText())
                 ? outcome.path("optionId").asText()
                 : "";
-        if (chosen.equals("allow_always")) {
+        if (chosen.equals("allow_always") && always != null) {
             always.run();
         }
         return chosen.startsWith("allow");

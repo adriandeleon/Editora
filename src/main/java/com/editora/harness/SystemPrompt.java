@@ -114,6 +114,17 @@ final class SystemPrompt {
         return sb.toString();
     }
 
+    /**
+     * {@code prompt} with the user's standing instructions after it ({@code standing}, null for none:
+     * docs/ade-harness-wants.md, H2). Pure.
+     */
+    static String withStanding(String prompt, @Nullable String standing) {
+        if (standing == null || standing.isBlank()) {
+            return prompt;
+        }
+        return prompt.stripTrailing() + "\n\n" + standing.strip() + "\n";
+    }
+
     /** The instruction files found in {@code folder}, each under its name, cut at {@link #MAX_INSTRUCTIONS_CHARS}. */
     static String instructions(Path folder) {
         StringBuilder sb = new StringBuilder();

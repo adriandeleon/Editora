@@ -17,8 +17,9 @@ import static com.editora.i18n.Messages.tr;
 /**
  * The IDE switches the ADE's palette offers, so a launch with only the ADE open can reach them (adl's answer to
  * observation 3 of the 2026-12-11 re-check; docs/ade-sessions.md, "Editora's tools"). Each is the IDE's own command
- * id, never a second one beside it: Editora's tools in chats ({@code view.toggleMcp}, the MCP server, which asks the
- * IDE's security notice before it goes on), Prefer Editora's tools ({@code agent.togglePreferEditoraTools}), and the
+ * id, never a second one beside it: Editora's tools in chats ({@code agent.toggleEditoraTools}; with the MCP server
+ * off they are open to the ADE's chats alone, so no notice is asked: docs/ade-harness-wants.md, H1), Prefer Editora's
+ * tools ({@code agent.togglePreferEditoraTools}), and the
  * theme commands ({@code theme.*}). A switch is saved and applied in every window at once: a new chat follows it, and
  * the status line says what a running chat does. The ADE's own settings are here too, under the IDE palette's id
  * ({@code ade.changeSetting}): the notifications, auto-advance and keep-awake (ADE UI/UX review 2026-12-11, W4), the
@@ -26,8 +27,8 @@ import static com.editora.i18n.Messages.tr;
  */
 final class AdeSwitches {
 
-    /** The IDE's MCP server switch: Editora's tools for the chats' agents. */
-    static final String TOGGLE_TOOLS = "view.toggleMcp";
+    /** The IDE's Give the agent Editora's tools switch: Editora's tools for the chats' agents (H1). */
+    static final String TOGGLE_TOOLS = "agent.toggleEditoraTools";
 
     /** The IDE's switch asking the Claude Code CLI to prefer Editora's tools. */
     static final String TOGGLE_PREFER_TOOLS = "agent.togglePreferEditoraTools";
@@ -39,9 +40,18 @@ final class AdeSwitches {
     /** The ADE's own settings, a picker of them as the IDE's palette has it (W4). */
     static final String CHANGE_SETTING = "ade.changeSetting";
 
+    /** The user's standing instructions for every session's agent, opened to edit (docs/ade-harness-wants.md, H2). */
+    static final String EDIT_INSTRUCTIONS = "ade.editInstructions";
+
     /** Every id this class registers, in the palette's order. */
     static final List<String> IDS = List.of(
-            TOGGLE_TOOLS, TOGGLE_PREFER_TOOLS, SET_APP_THEME, SET_EDITOR_THEME, RELOAD_USER_THEMES, CHANGE_SETTING);
+            TOGGLE_TOOLS,
+            TOGGLE_PREFER_TOOLS,
+            SET_APP_THEME,
+            SET_EDITOR_THEME,
+            RELOAD_USER_THEMES,
+            CHANGE_SETTING,
+            EDIT_INSTRUCTIONS);
 
     private final WindowManager windows;
     private final Supplier<@Nullable Window> window;
@@ -84,6 +94,7 @@ final class AdeSwitches {
                 RELOAD_USER_THEMES,
                 () -> windows.reloadUserThemesFromAde(() -> say.accept(tr("status.userThemesReloaded")))));
         registry.register(Command.of(CHANGE_SETTING, this::changeSetting));
+        registry.register(Command.of(EDIT_INSTRUCTIONS, windows::editInstructionsFromAde));
     }
 
     /**
@@ -200,15 +211,13 @@ final class AdeSwitches {
     }
 
     /**
-     * Editora's tools on or off. On asks the security notice first (No changes nothing) and reaches new chats at once,
-     * a running chat when its agent starts again (the tools are offered as a session starts); off stops the server, so
-     * running chats lose them too.
+     * Editora's tools for the chats on or off ({@code agentEditoraTools}). They reach new chats at once, a running chat
+     * when its agent starts again (the tools are offered as a session starts). No notice: with the MCP server off they
+     * are open to the ADE's chats alone (H1).
      */
     void toggleTools() {
-        Boolean on = windows.toggleMcpFromAde(window.get());
-        if (on != null) {
-            say.accept(tr(on ? "ade.switch.tools.on" : "ade.switch.tools.off"));
-        }
+        boolean on = windows.toggleAgentEditoraToolsFromAde();
+        say.accept(tr(on ? "ade.switch.tools.on" : "ade.switch.tools.off"));
     }
 
     /** Prefer Editora's tools on or off: a Claude Code CLI chat reads it as its agent starts. */

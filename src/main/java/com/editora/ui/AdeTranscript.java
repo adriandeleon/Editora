@@ -1645,6 +1645,17 @@ public final class AdeTranscript extends VBox implements TranscriptView {
         lastActivity = null;
     }
 
+    /** The turn's last reply that says anything, as Markdown; "" for none. */
+    private String lastReply() {
+        for (int i = turnReplies.size() - 1; i >= 0; i--) {
+            String md = turnReplies.get(i).markdown().strip();
+            if (!md.isEmpty()) {
+                return md;
+            }
+        }
+        return "";
+    }
+
     /** Whether the turn that is open holds anything a footer would end: a prompt, a step, a reply or its files. */
     private boolean turnHasContent() {
         return turnPrompt != null || work != null || !turnReplies.isEmpty() || pendingSummary != null;
@@ -1662,10 +1673,14 @@ public final class AdeTranscript extends VBox implements TranscriptView {
         turnOpen = false;
         lastActivity = null;
         if (!turnHasContent()) {
+            cards.evidence(null);
             return; // the agent was busy, and nothing came: no footer for nothing
         }
         long millis = model.turnMillis(turnNumber);
         AdeTranscriptEntry.Work w = work;
+        // H6: once per finished turn, over its calls and its last reply; nothing of it runs per streamed chunk.
+        com.editora.session.TurnEvidence.Verdict evidence =
+                w == null ? null : AdeTurnEvidence.of(w.members, lastReply());
         if (w != null) {
             w.running = false;
             w.millis = millis;
@@ -1685,7 +1700,9 @@ public final class AdeTranscript extends VBox implements TranscriptView {
         AdeTranscriptEntry.Footer was = footer;
         AdeTranscriptEntry.Footer made = new AdeTranscriptEntry.Footer(turnNumber, turnReplies, millis);
         made.summary = pendingSummary;
+        made.evidence = evidence;
         pendingSummary = null;
+        cards.evidence(evidence);
         if (was != null) {
             was.latest = false;
             was.refresh(this); // the recap moves to the new footer
@@ -2062,6 +2079,24 @@ public final class AdeTranscript extends VBox implements TranscriptView {
         setFollowing(at == flowItems.size() - 1);
         flow.showAsFirst(at);
         flow.layout();
+    }
+
+    /**
+     * Scrolls turn {@code turn}'s prompt card to the top and marks it as the keyboard's place: the PR pane's link to the
+     * turn that made a commit (T10 of docs/ade-ide-tools.md). False when the transcript shows no such prompt (dropped
+     * from a long chat's start, or rewound away).
+     */
+    boolean jumpToTurn(int turn) {
+        for (int i = 0; i < flowItems.size(); i++) {
+            if (flowItems.get(i) instanceof AdeTranscriptEntry.Prompt p && p.turn == turn && !p.duringTurn) {
+                setFollowing(i == flowItems.size() - 1);
+                flow.showAsFirst(i);
+                flow.layout();
+                markCursor(p);
+                return true;
+            }
+        }
+        return false;
     }
 
     // --- prompts (docs/ade-history.md, "Going to a prompt") ----------------------------------------------------

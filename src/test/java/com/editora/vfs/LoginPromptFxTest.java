@@ -65,9 +65,10 @@ class LoginPromptFxTest {
     void tearDown() throws Exception {
         RemoteFileSystems.beforeRefusalReadForTest = null;
         if (engine != null) {
-            engine.shutdown();
+            engine.shutdown().get(30, TimeUnit.SECONDS); // its connections closed before the server stops
         }
         if (server != null) {
+            EmbeddedSftpFixture.awaitConnectionsEnded(server); // the server took the connection's end in
             server.stop(true);
         }
     }

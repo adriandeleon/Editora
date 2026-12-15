@@ -543,6 +543,7 @@ opens ("Opens Commit…: you see the files and the message, and nothing is commi
   | `ade.turn.review`, `ade.turn.undo` | The last turn's Review and Undo (its footer's), from the turn's `TurnActions`, whatever the `Asker` drew | yes |
   | `ade.turn.retry` | The last turn's failure's Retry, once; the next turn drops it | yes |
   | `ade.recap.first`, `ade.recap.second` | The recap's first and second button, the agent's own included (Review and Undo, drawn on the footer, count) | palette only |
+  | `ade.turn.askToVerify` | The recap's Ask the Agent to verify (H6, [ade-sessions.md](ade-sessions.md#turn-evidence)): drafts the message, never sends | palette only |
 
   Each acts only while its card shows. Otherwise its menu row and its palette line are grayed and say why
   (`AdeWindow.Content.unavailable`, KBD-04), and running it says the same in the echo area. The transcript tells
@@ -656,6 +657,29 @@ turn the change sets dropped; busy before and during the question; declined; unk
 typed into while asked; `pick`), `AdeRewindSessionsFxTest` (the ADE window: two turns rewound from the first
 prompt's menu, the composer refilled, the note sent with the next prompt, the command's list, a working chat
 refused), `TranscriptModelTest` (prompt numbering, `lastReply`, the `Rewound` entry).
+
+
+### Turn checkpoints
+
+Docs/ade-harness-wants.md, H4 (`AdeTurnCheckpoints`). In a Git repository each ADE chat snapshots the repository's
+working tree as each turn starts (before the prompt goes: `AgentSession.beginTurn` starts it on the chat's own thread,
+and `send` waits for it, at most `CHECKPOINT_WAIT_MILLIS`, 3 s) and as it ends. Each snapshot is a tree written through
+an index of the chat's own (`GIT_INDEX_FILE` = `<git dir>/editora-turns/<chat>.index`, first copied from the
+repository's index so `git add -A` rereads only files whose size or time moved: about 20 ms on Editora's 9,283 files,
+300 ms for a chat's first). The trees are kept as `refs/editora/turns/<chat>/<n>` and `<n>-end`. The user's index,
+stash, branch and working tree are never touched; ignored files are not covered.
+
+- **Rewind** adds every file that differs between the oldest rewound turn's start tree and the files now, and that no
+  rewound turn's change set names: back to the tree's text (`Source.CHECKPOINT`), or, not in the tree,
+  removed (`Source.CHECKPOINT_NEW`, through `AgentSession.remove`, which refuses a file open in a window or changed
+  since). A file that is not text is listed and left.
+- **The Diff pane's turn scope** adds the files that differ between the turn's start and end trees and that its change
+  set does not know (`AdeDiffPane.checkpointed`), compared with the start tree's text.
+- The refs and the index are deleted when the chat is archived or deleted (`AdeChatLifecycle.dropCheckpoints`, off
+  the FX thread). A chat's checkpoints are only used while its rewind book is (this run of the app): refs left by a
+  crash stay until the chat is archived or deleted.
+- Later: turn Undo for a turn whose only changes came through a shell (it has no summary bar yet), and a turn scope
+  for such a turn in the Diff pane.
 
 ## A long chat stays fast
 
@@ -794,6 +818,26 @@ counts it: the sidebar's ! dot, Needs you, notifications, Go to Next Waiting, th
 answers it. `agent.permission.allow` and `.allowAlways` pass a question by; `agent.permission.reject` declines it.
 Alt+↑ / Alt+↓ reach the card (its copy text is the questions and answers) and put the focus on a waiting card's first
 option.
+
+**Forms an agent asks for (elicitation).** ACP's `elicitation/create` (stable schema, form mode) is the same card.
+`AcpJson.initializeParams` offers `clientCapabilities.elicitation.form`, not `url`: an agent that would open a page
+still asks with a permission request (codex-acp: "MCP server requests to open a URL"). `AcpElicitation.parse` turns
+`requestedSchema` into questions: a string with `enum` or `oneOf` is a pick among them, with no **Other** (only the
+listed answers will do; Codex lists its own Other and an optional note field); a plain string, a number or an integer
+is a field of its own (`AcpQuestions.Kind` TEXT, NUMBER, INTEGER, with `minLength`/`maxLength`/`pattern` or
+`minimum`/`maximum`); a boolean is Yes or No; an array of `enum` or `anyOf` items is check boxes (`minItems`,
+`maxItems`). A field the schema does not require may stay empty ("Optional."). Defaults are filled in. A short
+`description` is the chip, a longer one follows the title. A field marked secret (`_meta.codex.isSecret`,
+`writeOnly`) takes its answer in a password field, and the folded line, the dock's record, the copy text and the
+chat log show `••••••` in its place (`AcpQuestions.withoutSecrets`, in `AdeTranscriptLog`). The form's `message`
+is the dock row's text (the IDE panel's card shows it above the fields). `AcpClient` asks with a question request
+(`isQuestion()` holds for one of a message alone too), and answers `{action: accept, content}` with each value in
+its field's type (`AcpElicitation.result`), `decline` for **Decline**, or `cancel` when the turn ended first. A form
+the agent withdraws (`$/cancel_request`: codex-acp does when a question times out) is answered `cancel` at once, and
+its card closes; the card's own answer is then not sent. A form
+it cannot show (a required field of an unknown type, more than 32 fields) is declined at once. Before, the client
+refused the method, and codex-acp, seeing no `elicitation` capability, silently gave Codex's `request_user_input`
+empty answers and cancelled MCP servers' forms.
 
 **Log.** `TranscriptLog` writes a `question` line (its id, title and questions, redacted) and, when it is answered or
 declined, an `answered` line (the answers, redacted, or `declined`). `AdeChatLogs.feed` pairs each question with the

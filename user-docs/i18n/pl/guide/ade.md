@@ -1405,8 +1405,8 @@ samo.
 ## Panele boczne
 
 Pasek przy prawej krawędzi okna ma przycisk dla każdego panelu, w kolejności ich
-klawiszy: Diff, Plan, Terminal, Pliki, Uruchom, Problemy, PR, Podgląd i
-Historia (`Ctrl+Alt+1` … `9`). Wskaż przycisk, aby zobaczyć nazwę i klawisz jego panelu. Naciśnij
+klawiszy: Diff, Plan, Terminal, Pliki, Uruchom, Problemy, PR, Podgląd, Historia i Git
+(`Ctrl+Alt+1` … `9`, potem `0`). Wskaż przycisk, aby zobaczyć nazwę i klawisz jego panelu. Naciśnij
 jeden, aby pokazać ten panel i do niego przejść; naciśnij
 przycisk pokazanego panelu, aby ukryć kolumnę i wrócić do transkrypcji.
 **×** w wierszu tytułu panelu też go ukrywa. Klawisz panelu przenosi do niego, gdy panel
@@ -1427,6 +1427,11 @@ paska noszą plakietki dotyczące sesji, którą oglądasz:
 - **PR**: kropka dla kontroli pull requesta: zielona, gdy przechodzą, bursztynowa, gdy
   trwają, czerwona, gdy któraś się nie powiedzie.
 - **Plan**: ile zadań planu jest gotowych, jako *2/5*.
+- **Git**: na co czeka gałąź. Czerwona liczba konfliktów; w przeciwnym razie
+  bursztynowa kropka, gdy trwa merge lub rebase; w przeciwnym razie commity do
+  wypchnięcia, jako *↑2* (*↑2↓1* na bursztynowo, gdy są też commity do pobrania,
+  *↓1*, gdy są tylko takie). Nic, gdy gałąź jest aktualna względem tej, którą
+  śledzi.
 
 Podpowiedź przycisku mówi to samo słowami. Każda sesja pamięta własny
 panel boczny: czy był otwarty, który panel i jak szeroki. Przełączaj sesje, a
@@ -1884,6 +1889,40 @@ W samej transkrypcji `Ctrl+Shift+↑` i `Ctrl+Shift+↓` (`⌘↑` i `⌘↓` na
 Macu) przeskakują do poprzedniego i następnego promptu, jak w terminalu; **Poprzedni
 prompt** i **Następny prompt** są w **Sesja → Przejdź do** i w palecie poleceń.
 
+### Git
+
+Repozytorium, w którym pracuje sesja (jej worktree, a w przeciwnym razie jej
+projekt), tylko do odczytu. Na górze: gałąź (*Na gałęzi feature/login* albo
+*Odłączony HEAD na 1a2b3c4*), jak daleko jest od gałęzi, którą śledzi (*Do
+wypchnięcia do origin/feature/login: 2 commity*, *Aktualna względem origin/main*,
+*Nie śledzi gałęzi zdalnej: jeszcze nie wypchnięta*), trwający merge, rebase,
+cherry-pick, revert lub bisect oraz to, co nie jest zatwierdzone (*W indeksie: 2 ·
+Zmienione: 3 · Nieśledzone: 1*, najpierw konflikty). Gdy folder sesji leży głębiej
+w repozytorium, panel podaje też główny folder repozytorium.
+
+Pod spodem sekcja dla każdej części repozytorium, każda zwinięta lub rozwinięta tak,
+jak ją zostawisz:
+
+- **Niezatwierdzone**: każdy plik z jego stanem jako literą (M, A, D, R, ? dla
+  nieśledzonego, U dla konfliktu, najpierw konflikty) i słowami.
+- **Ostatnie commity**: ostatnie 20, każdy z krótkim hashem, autorem i datą.
+- **Gałęzie**: gałęzie lokalne, bieżąca pierwsza i oznaczona ●, każda z tym, jak
+  daleko jest od swojej gałęzi zdalnej (↑ do wypchnięcia, ↓ do pobrania), albo *już
+  nie istnieje*.
+- **Repozytoria zdalne**, **Schowki**, **Drzewa robocze** (gdy repozytorium ma ich
+  więcej niż jedno; to sesji jest oznaczone ●) i najnowsze **Tagi**.
+
+Pusta sekcja jest pomijana. Enter lub dwukrotne kliknięcie otwiera plik w IDE,
+a stronę repozytorium zdalnego (GitHub, GitLab, …) w przeglądarce; na commicie lub
+gałęzi pokazuje Git Log w IDE. **Pokaż w IDE** robi to samo. Kopiuj (menu wiersza
+albo Twój skrót kopiowania) kopiuje ścieżkę pliku, pełny hash commita, nazwę gałęzi
+lub URL repozytorium zdalnego.
+
+Panel czyta repozytorium ponownie, gdy kończy się tura agenta, gdy kończy się
+polecenie lub edycja agenta, gdy wracasz do okna po użyciu Gita gdzie indziej, oraz
+przyciskiem ↻ (**Panel Git: Wczytaj ponownie**). Aby zatwierdzić, wypchnąć lub
+otworzyć pull request, użyj nagłówka sesji albo panelu PR.
+
 ## Lista skrótów klawiszowych
 
 ADE używa twojej [mapy klawiszy](/docs/keymaps). Poniższe skróty pochodzą z mapy klawiszy CUA
@@ -1902,7 +1941,7 @@ Sublime Text są zgodne z CUA, chyba że zaznaczono inaczej.
 | Wszystkie klawisze na liście | `help.keyboardShortcuts` | `Ctrl+/` | `⌘/` | `M-;` |
 | Następna sesja czekająca na ciebie | `ade.nextWaiting` | `Ctrl+Alt+W` | `⌥⌘W` | `C-M-w` |
 | Od pierwszej do dziewiątej sesji na liście | `ade.goToSession1` … `9` | `Ctrl+1` … `9` | `⌘1` … `9` | `C-1` … `9` |
-| Panel Diff, Plan, Terminal, Pliki, Uruchom, Problemy, PR, Podgląd, Historia | `tool.adeDiff` … `tool.adeHistory` | `Ctrl+Alt+1` … `9` | `⌥⌘1` … `9` | `C-M-1` … `9` |
+| Panel Diff, Plan, Terminal, Pliki, Uruchom, Problemy, PR, Podgląd, Historia, Git | `tool.adeDiff` … `tool.adeGit` | `Ctrl+Alt+1` … `9`, `0` | `⌥⌘1` … `9`, `0` | `C-M-1` … `9`, `0` |
 | Zezwól raz | `agent.permission.allow` | `Ctrl+Alt+Y` | `⌥⌘Y` | `C-M-y` |
 | Zezwól w tej sesji | `agent.permission.allowAlways` | `Ctrl+Alt+Shift+Y` | `⌥⇧⌘Y` | `C-M-S-y` |
 | Odrzuć | `agent.permission.reject` | `Ctrl+Alt+X` | `⌥⌘X` | `C-M-x` |

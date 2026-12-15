@@ -225,10 +225,15 @@ class AcpFsGuardTest {
 
     private JsonNode request(AcpClient client, CapturingProcess process, String method, JsonNode params)
             throws Exception {
+        JsonNode id = mapper.getNodeFactory().numberNode(7);
+        // As the reader does: the request is kept as unanswered, then handled (answered once).
+        Method track = AcpClient.class.getDeclaredMethod("track", JsonNode.class, String.class);
+        track.setAccessible(true);
+        track.invoke(client, id, method);
         Method handler =
                 AcpClient.class.getDeclaredMethod("handleAgentRequest", JsonNode.class, String.class, JsonNode.class);
         handler.setAccessible(true);
-        handler.invoke(client, mapper.getNodeFactory().numberNode(7), method, params);
+        handler.invoke(client, id, method, params);
         return process.take();
     }
 

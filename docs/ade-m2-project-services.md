@@ -32,7 +32,8 @@ Paths below are relative to `src/main/java/com/editora/`.
    package are UI-free. `TestRunCoordinator` mixes the run tracking with the panel. The tracking part gets
    extracted.
 5. **DAP stays per window.** Breakpoints come from open buffers, and every callback is UI. The debug tools are
-   hidden when there is no window.
+   hidden when there is no window. Reopened by [ade-debugger.md](ade-debugger.md), which designs a per-folder
+   debugger for the ADE.
 
 ## 1. Services today: construction and window state
 
@@ -394,7 +395,8 @@ adl accepted every recommendation below on 2026-12-08.
 3. **Proposals with no window are refused until M3.** External MCP `propose_edit` is refused when no window is
    open, until the ADE's transcript review exists. The in-process agent's approvals go through ACP permission
    requests, which M1 owns.
-4. **Windowless debugging is deferred until after M3.** The debug tools are hidden when no window is open.
+4. **Windowless debugging is deferred until after M3.** The debug tools are hidden when no window is open. Reopened
+   after M3 by [ade-debugger.md](ade-debugger.md) (T1 of the IDE tools plan).
 5. **`workspace_symbols` with no server running is refused** ("read a file first"). This keeps "LSP starts only when
    a tool asks" literal.
 6. **Spring tools are hidden with no window in M2.** `spring_beans` and `spring_mappings` get a windowless index in

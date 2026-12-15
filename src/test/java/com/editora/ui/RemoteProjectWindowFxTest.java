@@ -136,7 +136,7 @@ class RemoteProjectWindowFxTest {
                     Files.readString(otherOps.roots.getFirst().resolve("hello.txt")),
                     "closing the first window leaves the project's window connected");
         } finally {
-            other.shutdown();
+            other.shutdown().get(30, TimeUnit.SECONDS); // its connections closed before the server stops
         }
     }
 
