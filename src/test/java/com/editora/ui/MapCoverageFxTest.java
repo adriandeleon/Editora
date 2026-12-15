@@ -6,6 +6,7 @@ import java.time.Duration;
 import java.util.List;
 import java.util.Map;
 import java.util.TreeMap;
+import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.function.BooleanSupplier;
 
 import javafx.scene.Node;
@@ -19,6 +20,7 @@ import javafx.stage.Stage;
 import com.editora.coverage.CoverageReport;
 import com.editora.coverage.FileCoverage;
 import com.editora.coverage.LineHit;
+import com.editora.perf.OffFx;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
@@ -94,9 +96,34 @@ class MapCoverageFxTest {
             });
             waitFor(() -> view.coverage().of(a).any());
             // A new root finds the report's files below it again.
-            FxTestSupport.runOnFx(() -> view.setRoot(project.resolve("src")));
-            waitFor(() -> view.coverage().of(project.resolve("src/com")).any());
-            FxTestSupport.runOnFx(() -> assertFalse(view.coverage().of(project).any(), "above the new root"));
+            // The old report, resolved for the old root, already counts src/com (and the project above it), so
+            // what the new root's resolve brings is told apart by the coverage being another one, not by a path both
+            // count. Its resolve is held until the new root is set, so every run takes the order CI hit by chance:
+            // the old report still shown when the wait starts.
+            List<Runnable> held = new CopyOnWriteArrayList<>();
+            ProjectMapCoverage[] before = new ProjectMapCoverage[1];
+            OffFx.runnerForTest((name, task) -> {
+                if ("map-coverage".equals(name)) {
+                    held.add(task);
+                } else {
+                    Thread.ofVirtual().name(name).start(task);
+                }
+            });
+            try {
+                FxTestSupport.runOnFx(() -> {
+                    before[0] = view.coverage();
+                    view.setRoot(project.resolve("src"));
+                });
+            } finally {
+                OffFx.runnerForTest(null);
+            }
+            assertEquals(1, held.size(), "the new root resolves the report again");
+            held.forEach(task -> Thread.ofVirtual().name("map-coverage").start(task));
+            waitFor(() -> view.coverage() != before[0]);
+            FxTestSupport.runOnFx(() -> {
+                assertTrue(view.coverage().of(project.resolve("src/com")).any(), "below the new root");
+                assertFalse(view.coverage().of(project).any(), "above the new root");
+            });
         } finally {
             FxTestSupport.runOnFx(() -> {
                 view.dispose();
