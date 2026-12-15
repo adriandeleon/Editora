@@ -69,6 +69,8 @@ final class AdePanes implements AdeWindow.Panes {
     static final String COPY_SELECTED = "ade.pane.copySelected";
     static final String REFRESH_FILES = "ade.files.refresh";
     static final String OPEN_IN_PREVIEW = "ade.files.openInPreview";
+    /** Puts the Files viewer's selection in the composer, with its path and lines (T4 of docs/ade-ide-tools.md). */
+    static final String QUOTE_IN_COMPOSER = "ade.files.quote";
     /** Reads the Git pane's repository again. */
     static final String REFRESH_GIT = "ade.git.refresh";
     /**
@@ -640,6 +642,11 @@ final class AdePanes implements AdeWindow.Panes {
                 files.openInPreview();
             }
         }));
+        registry.register(Command.of(QUOTE_IN_COMPOSER, () -> {
+            if (shownPane() instanceof AdeFilesPane files) {
+                files.navigation().quote();
+            }
+        }));
         registry.register(Command.of(REFRESH_FILES, () -> {
             if (shownPane() instanceof AdeFilesPane files) {
                 files.refresh();
@@ -1039,6 +1046,7 @@ final class AdePanes implements AdeWindow.Panes {
             case "files" -> {
                 AdeFilesPane files = new AdeFilesPane(host);
                 files.setPreview(this::previewHtml);
+                files.setAsk(this::ask); // Quote in Composer (T4)
                 yield files;
             }
             case "runTest" -> {

@@ -181,6 +181,23 @@ Sizes as in the earlier plans: S up to 2 days, M up to a week, L more.
   structure provider and the rest is greyed, with a reason.
 - **Tests:** `AdeFilesNavigationFxTest` with the fake LSP server the Problems tests use.
 - **D4:** confirm the viewer stays read-only.
+- **As built (2026-12-14):** `ui/AdeFilesNavigation` holds it all, beside the viewer in `AdeFilesPane`. The strip
+  over the text has Back, the outline (a menu button named by the symbols the caret is in, "Main › run") and **Quote**,
+  and says on its right why hover, definition and references are greyed: no server for this kind of file, servers off
+  in Settings, none for this folder, did not start (not installed, or the folder not trusted), or starting (a heavy
+  slot or the cold-index queue may hold it). The file is opened on the folder's headless manager as
+  `WindowlessMcpBridge.serve` opens it, and closed when another file shows; a file the agent changed is sent its new
+  text. A file no server serves takes no lease. While a server starts, readiness is checked once a second, only while
+  its file shows. Hover is the IDE's hover card (`HoverCard`) under the resting mouse, or at the caret from the keymap's
+  key. Ctrl+click (⌘-click) and the keymap's Go to Definition go to one definition, or list several; a library's class
+  file says to open the IDE. References list under the viewer with their lines (at most 500), read off the FX thread;
+  Enter or a click opens one. Back keeps 50 places and forgets them when the pane hides. The viewer runs the keymap's
+  `lsp.gotoDefinition`, `lsp.findReferences`, `lsp.hover` and `nav.back` itself (`KeyDispatcher.HANDLED_COMMANDS`),
+  and claims Ctrl+L / ⌘L (`CLAIMED_KEYS`), so Emacs's `C-l` recenter and VS Code's select-line do not reach it there.
+  Quote in Composer is also the command `ade.files.quote` (palette and the viewer's menu); the quote goes through Ask
+  the Agent's path (`AdePanes.ask`), after what is written, unsent. The gutter is `ui/AdeViewerGutter`, a list of
+  columns with the line numbers first; the debugger's breakpoint column is meant to be added there with
+  `AdeViewerGutter.add`. Tests: `AdeFilesNavigationTest` (pure) and `AdeFilesNavigationFxTest` (the fake server).
 
 #### T6. What each session costs · M
 

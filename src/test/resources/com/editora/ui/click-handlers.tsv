@@ -43,6 +43,8 @@ com/editora/editor/structured/PomPreview.java	node	setOnMouseClicked	a pom previ
 com/editora/editor/todo/TodoStripe.java	this	addEventHandler	a canvas stripe: a click jumps to a TODO; todo.next does it from the keyboard
 com/editora/terminal/TerminalView.java	this	addEventFilter	the terminal grid: mouse reporting and selection for the program inside; the keyboard is the terminal's own input
 com/editora/ui/AdeComposer.java	ring	setOnMouseClicked	the composer's context ring (a Label that takes no focus, its figures in its accessible text): a click opens the context popover, which Session ▸ Agent ▸ Show Context Usage (ade.contextUsage) opens from the keyboard and the palette
+com/editora/ui/AdeFilesNavigation.java	refs	setOnMouseClicked	a Control: its own role and keys (Enter on a reference shows it in the viewer, as the click does)
+com/editora/ui/AdeFilesNavigation.java	viewer	addEventFilter	the Files viewer (a CodeArea): Ctrl+click goes to the definition of the name clicked, which the keymap's Go to Definition (lsp.gotoDefinition) and the viewer's right-click menu do at the caret
 com/editora/ui/AdeFilesPane.java	tree	setOnMouseClicked	a Control: its own role and keys (Enter on a file, or ade.pane.openSelected, does what the double-click does)
 com/editora/ui/AdeFilesPane.java	matches	setOnMouseClicked	a Control: its own role and keys (Enter on a matching file, or ade.pane.openSelected, does what the double-click does)
 com/editora/ui/AdeGitPane.java	tree	setOnMouseClicked	a Control: its own role and keys (Enter on a row, or ade.pane.openSelected, does what the double-click does)

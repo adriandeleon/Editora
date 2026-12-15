@@ -54,6 +54,11 @@ class MenuRowCommandCoverageTest {
                             + " the Agent drafts a prompt about that list: a line is no command either (T8 of"
                             + " docs/ade-ide-tools.md)"),
             allow(
+                    "AdeFilesNavigation",
+                    1,
+                    "the Files viewer's outline rows each name a symbol of the file shown and go to its line, as the"
+                            + " Structure tool window's rows do: a symbol is no command (T4 of docs/ade-ide-tools.md)"),
+            allow(
                     "AdeChaptersButton",
                     1,
                     "a row per chapter names that chapter, as the session rows name a chat: a chapter is no command (G9)"),

@@ -68,6 +68,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   only those files and lines. The code is searched with ripgrep
   when Find in Files uses it. Both searches run off the UI thread and stop at the next keystroke; nothing is searched
   until Jump To… is open and something is typed.
+- **Code navigation in the ADE's Files viewer.** The viewer stays read-only, and now has line numbers and an outline
+  strip over the text, named by the symbol the caret is in: the language server's symbols, else the structure the
+  Structure tool window builds without one. Rest the mouse on a name for its documentation; Ctrl+click (⌘-click on a
+  Mac) goes to its definition in the same viewer, and **Back** returns. Find References lists the places under the
+  viewer, each with its line. **Quote** (`Ctrl+L`, `⌘L` on a Mac) puts the selection in the composer as a fenced
+  block with its path and lines, unsent. Your keymap's Go to Definition, Find References, Show Documentation and Back
+  keys work in the viewer too. The language server is reached only while the viewer shows a file it serves, through
+  the folder's services, so the limits on heavy servers apply; without one, the strip says why hover, definition and
+  references are greyed. The new strings in the ten other languages are machine-made and wait for a native speaker's
+  review.
 - **A setup check before an ADE session starts.** The ADE's start screen and New session dialog check what a session in
   the chosen folder needs, with Doctor's own probes: the agent's program and its version, `gh` (or `glab` for a GitLab
   remote) signed in with a token that works, a Chrome-family browser for Preview in a web project, and the language
