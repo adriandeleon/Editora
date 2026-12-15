@@ -225,9 +225,11 @@ final class AdeAttention {
     }
 
     /**
-     * A desktop notification that {@code chat} waits on you, ended its turn or failed, as Settings say for that kind:
-     * off, unless you look at it (the ADE window has the focus and shows it, on either side of the split), or
-     * always. Only for chats the ADE runs: an IDE window notifies about its own.
+     * A desktop notification that {@code chat} waits on you, ended its turn, failed or looks stuck, as Settings say for
+     * that kind: off, unless you look at it (the ADE window has the focus and shows it, on either side of the split),
+     * or always. Looks stuck follows the Needs you setting. A finished turn, when you are not looking, is worth one
+     * only when its reply asks you something (H12); "always" still posts every one. Only for chats the ADE runs: an
+     * IDE window notifies about its own.
      */
     void notice(AdeChat chat, AgentAttention.Notice notice) {
         if (chat.session == null || disposed.getAsBoolean()) {
@@ -235,13 +237,19 @@ final class AdeAttention {
         }
         Settings settings = this.settings.get();
         String mode = switch (notice) {
-            case NEEDS_YOU -> settings.getAdeNotifyNeedsYou();
+            case NEEDS_YOU, LOOKS_STUCK -> settings.getAdeNotifyNeedsYou();
             case DONE -> settings.getAdeNotifyDone();
             case FAILED -> settings.getAdeNotifyFailed();
         };
         boolean viewing = sides.showing(chat.id) && windowFocused.getAsBoolean(); // either side of the split
-        if (!AgentAttention.posts(AgentAttention.Mode.of(mode), viewing)) {
+        AgentAttention.Mode m = AgentAttention.Mode.of(mode);
+        if (!AgentAttention.posts(m, viewing)) {
             return;
+        }
+        boolean asks = notice == AgentAttention.Notice.DONE
+                && AgentAttention.asksSomething(chat.transcript().lastReply());
+        if (notice == AgentAttention.Notice.DONE && m != AgentAttention.Mode.ALWAYS && !asks) {
+            return; // a turn that ended without a question waits in the list, not on the desktop
         }
         // The record may not have heard the chat's first title yet (catalog writes land a moment later).
         String title = record.apply(chat.id)
@@ -253,8 +261,9 @@ final class AdeAttention {
         }
         String body = switch (notice) {
             case NEEDS_YOU -> tr("agent.notify.needsYou");
-            case DONE -> tr("agent.notify.done");
+            case DONE -> tr(asks ? "ade.notify.question" : "agent.notify.done");
             case FAILED -> tr("ade.notify.failed");
+            case LOOKS_STUCK -> tr("ade.notify.stuck");
         };
         String id = chat.id;
         poster.post(

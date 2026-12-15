@@ -8,11 +8,12 @@ measured.
 
 | Message | Panel | ADE |
 | --- | --- | --- |
-| Prompt | time, Copy, Edit in the prompt box | time, Copy, Edit in the prompt box, ↶ Rewind to here |
+| Prompt | time, Copy, Edit in the prompt box | time, Copy, Edit in the prompt box, Edit and rerun, ↶ Rewind to here, Fork from here |
 | Reply | time, Copy, Open in a new tab | time, Copy |
 
 - **Edit in the prompt box** adds the prompt's text after what is written, never in its place, as the ADE's Fix checks
-  draft does. It does not rewind or fork the chat; Rewind to here (the ADE) is its own button.
+  draft does. It does not rewind or fork the chat; Rewind to here, Edit and rerun and Fork from here (the ADE,
+  [ade-transcript.md](ade-transcript.md#edit-and-rerun-fork-from-here)) are their own buttons.
 - **Open in a new tab** gives the reply's Markdown to the panel's `onCodeToTab` (the code blocks' New Tab), as `md`.
   The ADE has no editor of its own, so its replies have none.
 - The row is `ChatMessageBar`; the ↶ that floated in the ADE prompt card's corner (U10) moved onto it.

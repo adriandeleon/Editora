@@ -71,7 +71,10 @@ import org.jspecify.annotations.Nullable;
  * {@code clientCapabilities.plan}, writes plan {@code p1} in Markdown twice, as codex-acp streams one ("# Fix\n\n1.
  * Read", then the whole "# Fix\n\n1. Read\n2. Fix the bug"), sends task list {@code t1} as an {@code items} plan,
  * and says {@code Planned.}; to one that does not, it says the plan as its reply ({@code PLAN-AS-REPLY}).
- * {@code #planremove} takes both back ({@code plan_removed}).
+ * {@code #planremove} takes both back ({@code plan_removed}). Plans whose approval is asked too, the same plan
+ * twice: {@code #planthenask}, as Codex does, writes {@link #ASKED_PLAN} as plan {@code p1}, then asks "Implement this
+ * plan?" with it as the request's {@code rawInput.plan}; {@code #askthenplan}, as Claude Code does, asks with it as the
+ * request's text and, once answered, sends it as plan {@code plan-mode}. Either answer ends the turn.
  */
 public final class FakeAcpAgent {
 
@@ -105,6 +108,15 @@ public final class FakeAcpAgent {
 
     /** The session's effort level, in the {@code effort} scenario. */
     private String effort = "medium";
+
+    /** The plan {@code #planthenask} and {@code #askthenplan} write and ask approval for. */
+    public static final String ASKED_PLAN = "# Plan\n\n1. Read the code\n2. Fix the bug\n";
+
+    /** The request id of {@code #planthenask}'s and {@code #askthenplan}'s plan approval. */
+    private static final long PLAN_ASKED_REQUEST = 719;
+
+    /** Whether {@code #askthenplan}'s answer is to be followed by its plan, as Claude Code sends the plan approved. */
+    private boolean planAfterAnswer;
 
     /** The request id of the plan approval {@code #planask} asks for. */
     private static final long PLAN_REQUEST = 702;
@@ -313,6 +325,16 @@ public final class FakeAcpAgent {
                             session,
                             msg.path("result").path("outcome").path("optionId").asText(""));
                 } else {
+                    if (msg.path("id").asLong() == PLAN_ASKED_REQUEST && planAfterAnswer) {
+                        planAfterAnswer = false;
+                        update(
+                                session,
+                                "plan_update",
+                                u -> u.putObject("plan")
+                                        .put("type", "markdown")
+                                        .put("planId", "plan-mode")
+                                        .put("content", ASKED_PLAN.strip()));
+                    }
                     chunk(session, "ANSWER:" + msg.path("result"));
                     String chosen =
                             msg.path("result").path("outcome").path("optionId").asText("");
@@ -708,6 +730,38 @@ public final class FakeAcpAgent {
                 update(session, "plan_removed", u -> u.put("planId", planId));
             }
             chunk(session, "Removed.");
+        } else if (text.contains("#planthenask") || text.contains("#askthenplan")) {
+            boolean codex = text.contains("#planthenask");
+            if (codex) {
+                update(
+                        session,
+                        "plan_update",
+                        u -> u.putObject("plan")
+                                .put("type", "markdown")
+                                .put("planId", "p1")
+                                .put("content", ASKED_PLAN));
+            }
+            ObjectNode p = M.createObjectNode().put("sessionId", session);
+            ObjectNode call = p.putObject("toolCall")
+                    .put("toolCallId", codex ? "plan-review:p1" : "exit-plan")
+                    .put("title", codex ? "Implement this plan?" : "Approve Plan")
+                    .put("kind", "switch_mode");
+            if (codex) {
+                call.putObject("rawInput").put("plan", ASKED_PLAN);
+            } else {
+                call.putArray("content")
+                        .addObject()
+                        .put("type", "content")
+                        .putObject("content")
+                        .put("type", "text")
+                        .put("text", ASKED_PLAN);
+            }
+            ArrayNode options = p.putArray("options");
+            options.addObject().put("optionId", "implement").put("name", "Yes").put("kind", "allow_once");
+            options.addObject().put("optionId", "revise").put("name", "No").put("kind", "reject_once");
+            planAfterAnswer = !codex;
+            request(PLAN_ASKED_REQUEST, "session/request_permission", p);
+            return false;
         } else if (text.contains("#planask")) {
             // Claude Code's ExitPlanMode: a switch_mode call with the plan as its text, asked mid-turn.
             ObjectNode p = M.createObjectNode().put("sessionId", session);
@@ -884,6 +938,9 @@ public final class FakeAcpAgent {
             chunk(session, "MCPPID[[" + startMcpServer() + "]] MCP[[" + mcpServers + "]]");
         } else if (text.contains("#mcp")) {
             chunk(session, "MCP[[" + mcpServers + "]]");
+        } else if (text.contains("#env ")) {
+            // A variable of the agent's own environment, as the commands it runs would see it (EDITORA_PORT).
+            chunk(session, "ENV[[" + System.getenv(argument(text, "#env ")) + "]]");
         } else if (text.contains("#rules")) {
             chunk(
                     session,

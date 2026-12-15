@@ -24,6 +24,13 @@ final class AdeChat {
     String rewindNote;
 
     /**
+     * Fork from here for an agent that cannot copy a conversation (H10): the parent's conversation up to the fork, sent
+     * once, with the first prompt. Not shown under the prompt: a line in the transcript says it went. Null when none.
+     */
+    @Nullable
+    String forkNote;
+
+    /**
      * The prompt a side session's note started on this chat as its parent (docs/ade-side-sessions.md, D7), until it is
      * sent: it carries the notes alone, and is never given back to the composer. Null when none waits.
      */
@@ -50,6 +57,18 @@ final class AdeChat {
 
     /** Whether the worktree its first prompt asked for is being made: another prompt waits in the composer. */
     boolean placing;
+
+    /**
+     * The prompt turn the chat was at when it stopped being shown (Since you left, H12), or -1 while it is shown or
+     * was never left.
+     */
+    int awayTurn = -1;
+
+    /** Whether {@link #awayTurn} still ran when the chat stopped being shown. */
+    boolean awayBusy;
+
+    /** When it began waiting on you ({@link #waiting}), by the wall clock in milliseconds; for the Attention counts. */
+    long waitingSince;
 
     AdeChat(String id, AgentSession session, AdeChatPlace place) {
         this.id = id;

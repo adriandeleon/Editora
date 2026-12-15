@@ -33,7 +33,8 @@ from the state tokens, no fixed colour in a component rule and no contrast ratio
 (`ConfigHistoryFixtureGuardTest`, see [config history](#config-history-every-releases-settings-still-load)), no class but
 `Os` reading `os.name` or guessing the system from a path separator (`OsTest`), no new dependency
 cycle between packages and no Gson outside LSP and DAP (`ArchitectureTest`, see
-[architecture](architecture.md)). A change anywhere can
+[architecture](architecture.md)), no moditect module whose dependency tree needs Maven Central during `-Pdist`
+(`ModitectResolutionTest`). A change anywhere can
 break one, and the narrow tests for the change never run them, so they failed first in CI: in the week to
 12 November 2026 they were the only failure in 17 of the 35 pull-request runs that failed, each a
 fifteen-minute run spent on something that takes seconds to check.
@@ -531,7 +532,7 @@ Linux (six shards, coverage floors) and the scripts' own tests. It runs on every
 push to `master`, and two of the three checks `master` requires come from it (the third, `Risk review`, is
 `risk-review.yml`'s; see [risk review](#risk-review)). **`full-tests.yml`** holds the rest:
 the pure suite (`-DexcludedGroups=fx`) on `windows-latest` and `macos-15`, the FX suite (`-Dgroups=fx`) on
-`macos-15` in three shards, the FX classes tagged `windows-fx` (`-Dgroups=windows-fx`) on `windows-latest`,
+`macos-15` in six shards, the FX classes tagged `windows-fx` (`-Dgroups=windows-fx`) on `windows-latest`,
 the probes against real tools (JDT LS and java-debug, the TypeScript
 server and js-debug, a terminal on an SSH host and in a container), and the
 [packaged-app smoke test](#packaged-app-smoke-test). It runs once a day on `master`, on a
@@ -633,8 +634,12 @@ another class having run before it in the same JVM (which classes share a JVM ch
 class is added), and a new test class needs a name Surefire's defaults match (`*Test`, `Test*`, `*Tests`,
 `*TestCase`) or it runs nowhere.
 
-The macOS FX job is split the same way, into three shards (`list n 3`, with `-Dgroups=fx` picking the FX
-tests out of each list, which the Linux durations balance well enough), and each of those runs two test JVMs on its runner (`-DforkCount=2`). On the Linux runner
+The macOS FX job is split the same way, into six shards (`list n 6`, with `-Dgroups=fx` picking the FX
+tests out of each list), and each of those runs two test JVMs on its runner (`-DforkCount=2`). It deals by
+macOS durations (`--timings scripts/ci/test-timings-macos-fx.txt --forks 2`, refreshed from the shards'
+uploaded reports; the commands are in `ShardTests.java`): by the Linux ones, one of three shards ran five
+minutes longer than another and hit its 26-minute timeout on a slow runner in December 2026. Shard 1's
+run-alone step counts against its share. On the Linux runner
 two JVMs gained little (16:34 to 13:25), which is why it is sharded across runners instead.
 
 Sharing the cores is also what shows a test that reads the result of background work without waiting

@@ -138,6 +138,36 @@ class McpTestDebugStateFxTest {
                 1, FxTestSupport.callOnFx(() -> panel.snapshot(1)).variables().size(), "at most maxRows");
     }
 
+    /**
+     * The agent is told the line the Debug window shows: {@link McpBridge.Frame} lines are 1-based, a frame's stored
+     * line 0-based. Before, a stop on line 11 was reported as line 10 and one on the first line with no line at all.
+     */
+    @Test
+    void theAgentIsToldTheLineTheDebugWindowShows() throws Exception {
+        DebugPanel panel = FxTestSupport.callOnFx(() -> new DebugPanel(noopActions()));
+        FxTestSupport.runOnFx(() -> {
+            panel.setState(DapManager.State.SUSPENDED);
+            panel.setCallStack(List.of(
+                    new DapModels.StackFrameInfo(3, "main", Path.of("/r/Main.java"), 10, 5, null, "", null),
+                    new DapModels.StackFrameInfo(4, "first", Path.of("/r/First.java"), 0, 1, null, "", null),
+                    new DapModels.StackFrameInfo(5, "native", null, -1, 0, null, "", null)));
+        });
+        WindowMcpBridge.Host host = (WindowMcpBridge.Host) Proxy.newProxyInstance(
+                WindowMcpBridge.Host.class.getClassLoader(), new Class<?>[] {WindowMcpBridge.Host.class}, (p, m, a) -> {
+                    if (m.getName().equals("debugPanel")) {
+                        return panel;
+                    }
+                    throw new UnsupportedOperationException(m.getName());
+                });
+        McpBridge.DebugState d = new WindowMcpBridge(host).debugState();
+        assertEquals("SUSPENDED", d.state());
+        List<McpBridge.Frame> frames = d.frames();
+        assertEquals(11, frames.get(0).line(), "the panel's 0-based line 10 is line 11, as the window shows it");
+        assertEquals(5, frames.get(0).column(), "columns are already 1-based");
+        assertEquals(1, frames.get(1).line(), "the first line is line 1, not 0 (\"no line\")");
+        assertEquals(0, frames.get(2).line(), "a frame with no line stays 0");
+    }
+
     private static DebugPanel.Actions noopActions() {
         return (DebugPanel.Actions) Proxy.newProxyInstance(
                 DebugPanel.Actions.class.getClassLoader(), new Class<?>[] {DebugPanel.Actions.class}, (p, m, a) -> {

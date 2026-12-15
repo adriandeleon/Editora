@@ -774,7 +774,9 @@ public enum ConfigSchema {
     MACROS(MacroStore.SCHEMA_VERSION, 1, Map.of(1, ConfigMigrations::macrosGainIds)),
     ABBREVIATIONS(AbbrevStore.SCHEMA_VERSION, 1, Map.of()),
     /** Trusted workspace roots. Failing open to defaults (= nothing trusted) is the safe direction here. */
-    TRUST(TrustStore.SCHEMA_VERSION, 1, Map.of()),
+    // v1 → v2: + worktreeSetups, the worktree setup files approved per project (additive; absent ⇒ none approved, so
+    // each is asked about before it runs).
+    TRUST(TrustStore.SCHEMA_VERSION, 1, Map.of(1, ConfigMigrations::identity)),
     /** Live collaboration: guest SSH keys let in. Failing open to defaults (= none known, none remembered) is safe. */
     COLLAB_KEYS(CollabKeyStore.SCHEMA_VERSION, 1, Map.of()),
     /** The ADE window's size, place and layout ({@code ade-state.json}, docs/ade-launch.md). Defaults are safe. */

@@ -485,6 +485,35 @@ public final class AdeTranscript extends VBox implements TranscriptView {
         this.onEditPrompt = onEditPrompt;
     }
 
+    /** What Edit and rerun and Fork from here do on a prompt (H10, docs/ade-transcript.md). FX thread. */
+    interface Steering {
+        /** Rewinds to before prompt turn {@code turn}, then sends {@code text} in its place. */
+        void rerun(int turn, String text);
+
+        /** The line under the inline editor: what happens to the agent's conversation when it is sent. */
+        String rerunHint();
+
+        /** Whether Fork from here is offered on prompt turn {@code turn}. */
+        boolean canFork(int turn);
+
+        /** Starts a new session from the end of prompt turn {@code turn}. */
+        void fork(int turn);
+    }
+
+    /** What Edit and rerun and Fork from here do; null: the prompts offer neither. */
+    private @Nullable Steering steering;
+
+    /** Sets what Edit and rerun and Fork from here do on a prompt (H10). Until one is set, the prompts offer neither. */
+    void setSteering(@Nullable Steering steering) {
+        this.steering = steering;
+    }
+
+    /** What Edit and rerun and Fork from here do, or null for neither. */
+    @Nullable
+    Steering steering() {
+        return steering;
+    }
+
     /** What Edit on a prompt does, or null for none. */
     @Nullable
     Consumer<String> onEditPrompt() {
@@ -1024,13 +1053,13 @@ public final class AdeTranscript extends VBox implements TranscriptView {
         AdeTranscriptEntry.PlanText entry = planTexts.get(t.planId());
         if (entry == null) {
             closeOpen();
-            entry = new AdeTranscriptEntry.PlanText(t.planId(), t.markdown());
+            entry = new AdeTranscriptEntry.PlanText(t.planId(), t.markdown(), t.asked());
             planTexts.put(t.planId(), entry);
             add(entry);
             return;
         }
         int before = entry.chars();
-        entry.update(t.markdown());
+        entry.update(t.markdown(), t.asked());
         chars += entry.chars() - before;
         textChanged();
     }

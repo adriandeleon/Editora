@@ -443,6 +443,18 @@ update replaces the whole plan with that id.
   says "Plan taken back by the agent" and the text stays to be read.
 - **The Plan pane** shows the latest Markdown plan over the tasks while no plan waits for approval or was approved. It
   keeps it across prompts until the agent rewrites it, takes it back or the chat is cleared.
+- **Approving it.** After a plan, Codex asks "Implement this plan?" with a `switch_mode` permission request, the
+  plan approval of "Plan actions". The request carries the plan only in `rawInput.plan`, with no content, so
+  `AcpJson.toolCall` takes that as the call's text. That is the text the approval card and the Plan pane show, as
+  they show Claude Code's plan, rather than just the request's title.
+- **One plan, one card.** A plan the agent asks to have approved is shown once, on the approval card. Codex writes
+  the plan, then asks with the same text; Claude Code (claude-agent-acp) asks "Approve Plan" with the plan, then
+  sends the plan approved as `plan_update` `plan-mode`. `AgentSession` tells the model the text of each plan request
+  before it is asked (`TranscriptModel.planAsked`), and the model marks a written plan with the same text, kept or
+  written later, `PlanText.asked` (`samePlan`: line ends and outer blank space aside; the last
+  `ASKED_PLANS_KEPT` texts). The ADE hides its card, the IDE panel its message, the log writes `"asked": true`, and
+  the History pane lists the plan as the request's only. A plan with other text, under the same id or not, shows as
+  before.
 - **Log and History.** The log writes one `planText` line per plan per hand-over, not one per snapshot
   (`AdeTranscriptLog`), and a `planRemoved` line. The History pane lists each plan once, as last written.
 - **Tests.** `AcpPlanUpdateTest`, `TranscriptPlanTextTest`, `AgentPlanTextFxTest` (FakeAcpAgent `#planwrite` and
@@ -680,6 +692,53 @@ stash, branch and working tree are never touched; ignored files are not covered.
   crash stay until the chat is archived or deleted.
 - Later: turn Undo for a turn whose only changes came through a shell (it has no summary bar yet), and a turn scope
   for such a turn in the Diff pane.
+
+### Edit and rerun, Fork from here
+
+Docs/ade-harness-wants.md, H10. Two more buttons on a prompt's hover row and rows in its context menu, set by
+`AdeTranscript.setSteering` (`AdeSessions` gives each ADE transcript one; the IDE panel has none).
+
+**Edit and rerun** (`.ade-prompt-rerun`, offered and greyed exactly as ↶ is) puts an inline editor in place of the
+prompt's card (`AdeTranscriptEntry.Prompt.editAndRerun`; Enter sends, Shift+Enter is a new line, Esc or Cancel puts
+the card back; while a turn runs, Enter keeps the text and says why). Nothing changes until it is sent. Then
+`AdeChatActions.rerun` runs `AdeRewind.rerun`: the rewind above, with three differences.
+
+- The scope is not asked: the conversation goes back too wherever the agent can (`Host.rewindsConversation`), since
+  a rerun means the turn never happened. The plan is shown (`AdeRewind.rerunQuestion`, button **Rewind and Rerun**)
+  only when some file would change.
+- Once done, `Host.rerun` sends the edited text as the chat's next prompt, with the files note before it when the
+  agent keeps its conversation (or when its rewind failed). For the CLI it is sent after the conversation rewind
+  answers, so it runs on the shorter conversation.
+- When the rewind does not go (refused, answered no, no file went back), the edited text goes to the composer unsent
+  (`AdeRewind.keep`).
+
+The plan said the action rewinds first and then opens the editor; it opens the editor first, so Esc costs nothing.
+
+**Fork from here** (`.ade-prompt-fork`; shown while `Steering.canFork`: a turn that ended, or one before the latest)
+calls `AdeChatLifecycle.forkAt`. It starts a new top-level session titled "<parent> (fork at turn N)", with the
+parent's agent, model and mode and no first prompt:
+
+1. **Where.** In a Git repository, a new worktree (the cap and its question as for New session), cut from the
+   parent's branch when it has a worktree, else from the branch checked out (`AdeSideSessions.Offer`). Off the FX
+   thread, `AdeTurnCheckpoints.restoreInto` makes its files the turn's end checkpoint (`<n>-end`, else the next
+   turn's start): `git read-tree -u --reset <tree>`, then `git reset -q`, so the index stays at the commit and the
+   turn's work shows as uncommitted changes. Ignored files are left. No checkpoint, or git refusing, is a line in the
+   fork's transcript. Outside a repository the fork works in the parent's folder.
+2. **The conversation.** For an agent that copies one (`AgentSession.forksConversation`: the Claude Code CLI) with a
+   known end (`TranscriptModel.endPoint`: the last message named before the next turn's prompt, or the last one so
+   far for the latest turn once it ended), the session starts as a copy ending there:
+   `AgentSession.forkFrom(parent, at)` → `session/new` with `_meta.editora.forkFrom` and `_meta.editora.forkAt` →
+   `--resume <parent's CLI session> --resume-session-at <at> --fork-session`. Otherwise `AdeForkAt.note` (the
+   prompts and replies up to the turn as `<user>`/`<agent>` text, rewound turns left out, its last 6,000 characters)
+   goes with the first prompt (`AdeChat.forkNote`, sent before it and not shown under it); a line in the transcript
+   says so. That stays the ACP agents' way until ACP v2's fork ([ade-acp-v2.md](ade-acp-v2.md)).
+
+Tests: `AdeEditRerunFxTest` (the rewind a rerun runs: no scope question, no question without files, the note for an
+agent that keeps its conversation, no, a failed conversation rewind, a file that would not go back; the editor:
+Enter, Shift+Enter, Esc, a running turn; Fork from here's visibility), `AdeForkAtTest` (`endPoint`, the note, rewound
+turns, the cap), `AdeTurnCheckpointTest` (`restoreInto` into a second worktree), `ClaudeCodeAgentTurnsTest` (the
+CLI's argv for `forkAt`, a bad id refused), `AdeForkAtFxTest` (the ADE window with the fake agent: a fork's worktree
+holds the turn's files and its first prompt carries the note; Edit and rerun puts a file back and sends the edit).
 
 ## A long chat stays fast
 
