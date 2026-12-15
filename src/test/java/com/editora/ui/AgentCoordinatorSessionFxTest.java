@@ -44,6 +44,7 @@ import com.editora.agent.FakeAcpAgent;
 import com.editora.config.AgentSessionHistory;
 import com.editora.config.Settings;
 import com.editora.editor.EditorBuffer;
+import com.editora.session.TranscriptEvent;
 import com.editora.testkit.Await;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Tag;
@@ -1195,6 +1196,58 @@ class AgentCoordinatorSessionFxTest {
         }
     }
 
+    // ---- a request the agent withdraws ($/cancel_request, docs/ade-acp-v2.md §4) -------------------------------
+
+    @Test
+    void aPermissionCardClosesUnansweredWhenTheAgentWithdrawsItsRequest(@TempDir Path root) throws Exception {
+        try (Rig rig = new Rig(root.toRealPath(), "ok")) {
+            com.editora.session.TranscriptModel transcript =
+                    rig.coordinator.session().transcript();
+            AcpJson.PermissionRequest request = new AcpJson.PermissionRequest(
+                    "rm -rf build", List.of(new AcpJson.PermissionOption("once", "Allow", "allow_once")), null);
+            java.util.concurrent.CompletableFuture<String> answer =
+                    rig.coordinator.session().requestPermission(request);
+            SettingsRig.awaitFx("the card is shown", () -> transcript.pendingPermissions() == 1);
+
+            answer.cancel(false); // what AcpClient does on $/cancel_request
+            SettingsRig.awaitFx("the card closed", () -> transcript.pendingPermissions() == 0);
+            assertTrue(
+                    FxTestSupport.callOnFx(() -> transcript.entries().stream()
+                            .anyMatch(e -> e instanceof TranscriptEvent.PermissionSettled settled
+                                    && settled.optionId() == null)),
+                    "settled unanswered, so every view closes it");
+        }
+    }
+
+    @Test
+    void aRequestWithdrawnBeforeItsCardShowedShowsNone(@TempDir Path root) throws Exception {
+        try (Rig rig = new Rig(root.toRealPath(), "ok")) {
+            com.editora.session.TranscriptModel transcript =
+                    rig.coordinator.session().transcript();
+            AcpJson.PermissionRequest request = new AcpJson.PermissionRequest(
+                    "rm -rf build", List.of(new AcpJson.PermissionOption("once", "Allow", "allow_once")), null);
+            FxTestSupport.runOnFx(() -> {
+                // Asked and withdrawn in one FX turn: the card would be built on the next.
+                rig.coordinator.session().requestPermission(request).cancel(false);
+            });
+            FxTestSupport.drainFx();
+            assertEquals(0, transcript.pendingPermissions());
+            assertTrue(FxTestSupport.callOnFx(
+                    () -> transcript.entries().stream().noneMatch(e -> e instanceof TranscriptEvent.Permission)));
+        }
+    }
+
+    @Test
+    void anAgentThatWithdrawsItsQuestionGetsItAnsweredCancelledAndTheTurnEnds(@TempDir Path root) throws Exception {
+        try (Rig rig = new Rig(root.toRealPath(), "ok")) {
+            rig.prompt("#withdraw"); // before: no answer ever came, and the turn never ended
+            assertEquals(
+                    "ANSWER:{\"outcome\":{\"outcome\":\"cancelled\"}}",
+                    rig.lastLine().strip());
+            assertEquals(0, rig.coordinator.session().transcript().pendingPermissions(), "no card left open");
+        }
+    }
+
     // ---- agents that write the disk themselves (docs/ade-acp-v2.md §2) ------------------------------------------
 
     /** The files the chat's newest turn changed, each with its text before the turn (null: it did not exist). */
@@ -1398,7 +1451,9 @@ class AgentCoordinatorSessionFxTest {
         @Override
         public void setStatus(String message) {
             last = message;
-            statuses.add(message);
+            if (message != null) { // null clears the status line
+                statuses.add(message);
+            }
         }
 
         @Override

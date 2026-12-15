@@ -63,6 +63,9 @@ import static com.editora.i18n.Messages.tr;
  *       mode the CLI fell back to.
  *   <li>Before the CLI changes a file (the PreToolUse hook, which runs even where no permission is asked), the host's
  *       {@link Config#beforeWrite} keeps a Local History copy of it, or refuses the change.
+ *   <li>Before a Bash command of a chat the ADE watches (the same hook), an outward one (a push of another branch, a
+ *       pull request, a publish, a deploy, a mail: {@link com.editora.agent.AgentOutward}) becomes a
+ *       {@code session/request_permission} in every mode, and runs only once allowed.
  *   <li>{@code session/cancel} sends {@code interrupt}; a CLI that does not stop in time is killed, and the next prompt
  *       starts it again with {@code --resume}.
  *   <li>A message sent while a turn runs ({@value #STEER}, Editora's own method) is written to the CLI at once: the CLI
@@ -484,13 +487,15 @@ public final class ClaudeCodeAgent {
                 .putObject("promptCapabilities")
                 .put("embeddedContext", true)
                 .put("image", true);
-        // Editora's own: a message written during a turn, a rewind of the conversation, a fork (docs/ade-sessions.md).
+        // Editora's own: a message written during a turn, a rewind of the conversation, a fork (docs/ade-sessions.md),
+        // and standing instructions for the system prompt (docs/ade-harness-wants.md, H2).
         capabilities
                 .putObject(ClaudeTranscript.META)
                 .putObject(ClaudeTranscript.EDITORA)
                 .put("steer", true)
                 .put("rewind", true)
-                .put("fork", true);
+                .put("fork", true)
+                .put("instructions", true);
         r.putObject("agentInfo").put("name", "claude-code-cli").put("title", "Claude Code");
         r.putArray("authMethods");
         return r;
@@ -541,6 +546,7 @@ public final class ClaudeCodeAgent {
             throw new IllegalArgumentException("Not a message id: " + forkAt);
         }
         JsonNode rewind = resumeId != null ? editora.path("rewind") : m.missingNode();
+        String instructions = textOrNull(editora, "instructions");
         List<String> addDirs = addDirs(params);
         work.submit(() -> {
             String sid = resumeId != null ? resumeId : UUID.randomUUID().toString();
@@ -548,9 +554,8 @@ public final class ClaudeCodeAgent {
             Path prompt = null;
             try {
                 mcp = writeMcpConfig(servers);
-                prompt = config.preferEditoraTools() && offersEditora(servers)
-                        ? ownerOnlyTempFile("editora-claude-prompt-", ".txt", ClaudeCli.EDITORA_TOOLS_PROMPT)
-                        : null;
+                String appended = appendedPrompt(config.preferEditoraTools() && offersEditora(servers), instructions);
+                prompt = appended == null ? null : ownerOnlyTempFile("editora-claude-prompt-", ".txt", appended);
                 Chat c = new Chat(sid, folder, mcp, prompt, config.model(), resumeId != null);
                 ClaudeTranscript t = config.transcripts();
                 List<ObjectNode> kept = new ArrayList<>(resumeId != null && t != null ? t.read(sid) : List.of());
@@ -855,6 +860,19 @@ public final class ClaudeCodeAgent {
             return null;
         }
         return ownerOnlyTempFile("editora-claude-mcp-", ".json", root.toString());
+    }
+
+    /**
+     * What is added to the CLI's system prompt ({@code --append-system-prompt-file}): the ask to prefer Editora's tools
+     * when {@code preferTools}, then the standing instructions ({@code instructions}, null for none,
+     * docs/ade-harness-wants.md, H2); null when neither. Pure.
+     */
+    static @Nullable String appendedPrompt(boolean preferTools, @Nullable String instructions) {
+        String rules = instructions == null || instructions.isBlank() ? null : instructions.strip();
+        if (!preferTools) {
+            return rules;
+        }
+        return rules == null ? ClaudeCli.EDITORA_TOOLS_PROMPT : ClaudeCli.EDITORA_TOOLS_PROMPT.strip() + "\n\n" + rules;
     }
 
     /** Whether the panel offers Editora's own MCP server ({@value #EDITORA_SERVER}) among {@code servers}. Pure. */
@@ -1701,10 +1719,13 @@ public final class ClaudeCodeAgent {
             reply = switch (r.subtype()) {
                 case "can_use_tool" -> ClaudeStream.controlSuccess(m, r.requestId(), permission(c, r.request()));
                 case "hook_callback" ->
-                    ClaudeStream.BEFORE_WRITE_HOOK.equals(
-                                    r.request().path("callback_id").asText())
-                            ? ClaudeStream.controlSuccess(m, r.requestId(), beforeWrite(c, r.request()))
-                            : ClaudeStream.controlSuccess(m, r.requestId(), ClaudeStream.hookAnswer(m, null));
+                    switch (r.request().path("callback_id").asText()) {
+                        case ClaudeStream.BEFORE_WRITE_HOOK ->
+                            ClaudeStream.controlSuccess(m, r.requestId(), beforeWrite(c, r.request()));
+                        case ClaudeStream.OUTWARD_HOOK ->
+                            ClaudeStream.controlSuccess(m, r.requestId(), outward(c, r.request()));
+                        default -> ClaudeStream.controlSuccess(m, r.requestId(), ClaudeStream.hookAnswer(m, null));
+                    };
                 default -> ClaudeStream.controlError(m, r.requestId(), "Not supported by Editora: " + r.subtype());
             };
         } catch (InterruptedException e) {
@@ -1748,6 +1769,63 @@ public final class ClaudeCodeAgent {
             refusal = tr("agent.claudeCli.noHistoryCopy", file.toString());
         }
         return ClaudeStream.hookAnswer(m, refusal);
+    }
+
+    /**
+     * The outward gate's hook, before every Bash call (H5 of docs/ade-harness-wants.md, D4): in a chat the ADE watches
+     * ({@link com.editora.agent.AgentOutward#watch}), a command that pushes another branch, opens a pull request,
+     * publishes, deploys or sends mail is asked about on the chat's card first, in every permission mode, bypass
+     * included. Allowed, it runs without the CLI's own check (one card, not two); rejected, the model is told so. Any
+     * other command goes on to the CLI's own permission check. A wait thread.
+     */
+    private ObjectNode outward(Chat c, JsonNode request) throws InterruptedException {
+        JsonNode input = request.path("input");
+        JsonNode toolInput = input.path("tool_input");
+        String command = toolInput.path("command").asText("");
+        com.editora.agent.AgentOutward.Hit hit = com.editora.agent.AgentOutward.asks(c.id, command);
+        if (hit == null) {
+            return ClaudeStream.hookAnswer(m, null);
+        }
+        if (com.editora.agent.AgentGuards.guarded(c.id) && com.editora.agent.AgentGuards.refusal(command) != null) {
+            return ClaudeStream.hookAnswer(m, null); // Auto-fix's deny rules refuse it without a card (D5)
+        }
+        String toolUseId =
+                request.path("tool_use_id").asText(input.path("tool_use_id").asText("outward-" + nextRequestId.get()));
+        String child = childOf(c, request.has("agent_id") ? request : input);
+        ObjectNode params = m.createObjectNode().put("sessionId", child == null ? c.id : child);
+        ObjectNode call = params.putObject("toolCall")
+                .put("toolCallId", toolUseId)
+                .put("title", ClaudeUpdates.describe("Bash", toolInput).title())
+                .put("kind", "execute");
+        call.putObject("rawInput").put("command", command);
+        call.putArray("content");
+        ArrayNode options = params.putArray("options");
+        options.addObject()
+                .put("optionId", "allow_once")
+                .put("name", tr("agent.option.allow"))
+                .put("kind", "allow_once");
+        options.addObject()
+                .put("optionId", "reject_once")
+                .put("name", tr("agent.option.reject"))
+                .put("kind", "reject_once");
+        JsonNode result = ask(c, child, params);
+        if (result == null) {
+            return ClaudeStream.hookDecision(m, false, "Stopped by the user.");
+        }
+        if (result.isMissingNode()) {
+            return ClaudeStream.hookDecision(m, false, "The permission request failed, so the command did not run.");
+        }
+        JsonNode outcome = result.path("outcome");
+        String chosen = "selected".equals(outcome.path("outcome").asText())
+                ? outcome.path("optionId").asText()
+                : "";
+        return chosen.startsWith("allow")
+                ? ClaudeStream.hookDecision(m, true, "The user allowed this outward action.")
+                : ClaudeStream.hookDecision(
+                        m,
+                        false,
+                        "The user did not allow this outward action (`" + hit.part()
+                                + "`). Do not try it another way; ask them what to do instead.");
     }
 
     private void afterWrite(Path file) {

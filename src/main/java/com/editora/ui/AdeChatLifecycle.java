@@ -1550,9 +1550,13 @@ final class AdeChatLifecycle {
     void stop() {
         String id = sides.focused.shownId;
         AdeChat chat = id == null ? null : chats.get(id);
-        if (chat == null) {
-            return;
+        if (chat != null) {
+            stop(chat);
         }
+    }
+
+    /** Stops the turn of {@code chat}, shown or not (a Looks stuck card's Stop, H7). */
+    void stop(AdeChat chat) {
         if (chat.ide != null) {
             chat.ide.stopTurn();
         } else if (chat.session != null && chat.session.cancel()) {

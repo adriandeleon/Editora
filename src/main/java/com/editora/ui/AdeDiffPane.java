@@ -72,6 +72,9 @@ import static com.editora.i18n.Messages.tr;
  *   <li><b>Branch</b>: for a chat in a worktree of its own, the worktree against where its branch left its base
  *       ({@code git merge-base}), committed and uncommitted. In these two, Keep folds the hunk as kept (for this
  *       window); Undo puts the old lines back in the file.
+ *   <li><b>One commit</b> ({@link #reviewCommit}, the PR pane's Enter on a commit, T10 of docs/ade-ide-tools.md): what
+ *       that commit changed against its first parent. Read-only: no segment of the switch is lit, and Keep, Undo, Mark
+ *       as reviewed and comments say they do not apply to a commit.
  * </ul>
  *
  * <p><b>Mark as reviewed</b> (R) marks a file with the fingerprint of its text as shown ({@link AdeReviewed}), kept in
@@ -100,6 +103,14 @@ final class AdeDiffPane implements AdePane, TranscriptView {
 
         /** The changes of the working tree at {@code folder} against {@code base}, on the FX thread. */
         void changes(Path folder, GitService.ChangesBase base, Consumer<GitChanges.Result> done);
+
+        /**
+         * What commit {@code hash} of the repository at {@code folder} changed against its first parent (review mode's
+         * One commit scope, T10 of docs/ade-ide-tools.md), on the FX thread. None by default.
+         */
+        default void commitChanges(Path folder, String hash, Consumer<GitChanges.Result> done) {
+            done.accept(GitChanges.Result.UNAVAILABLE);
+        }
 
         /** The window's echo area. */
         AdeWindow.Echo echo();
@@ -202,7 +213,9 @@ final class AdeDiffPane implements AdePane, TranscriptView {
         /** The folder against its last commit. */
         UNCOMMITTED,
         /** A worktree against where its branch left its base. */
-        BRANCH;
+        BRANCH,
+        /** One commit against its first parent (T10): read-only, and on no segment of the switch. */
+        COMMIT;
 
         /** The segment of the switch that shows it. */
         ReviewScope segment() {
@@ -210,7 +223,7 @@ final class AdeDiffPane implements AdePane, TranscriptView {
                 case AGENT -> ReviewScope.SINCE_REVIEW;
                 case TURN -> ReviewScope.LAST_TURN;
                 case UNCOMMITTED -> ReviewScope.UNCOMMITTED;
-                case BRANCH -> ReviewScope.BRANCH;
+                case BRANCH, COMMIT -> ReviewScope.BRANCH; // choose() lights no segment for a commit
             };
         }
 
@@ -220,8 +233,20 @@ final class AdeDiffPane implements AdePane, TranscriptView {
         }
     }
 
-    /** One scope: all agent changes, one turn's ({@code turn}), the uncommitted changes or the branch. */
-    record Scope(Kind kind, int turn, String label) {}
+    /**
+     * One scope: all agent changes, one turn's ({@code turn}), the uncommitted changes, the branch, or one commit
+     * ({@code commit}, a full hash, in the repository at {@code folder}).
+     */
+    record Scope(
+            Kind kind,
+            int turn,
+            String label,
+            String commit,
+            @Nullable Path folder) {
+        Scope(Kind kind, int turn, String label) {
+            this(kind, turn, label, "", null);
+        }
+    }
 
     /** A row of the list. */
     sealed interface Row permits FileRow, HunkRow, NoteRow {}
@@ -298,6 +323,8 @@ final class AdeDiffPane implements AdePane, TranscriptView {
     private final ReviewScopeBar bar;
     /** Which turn the Last turn scope shows; there only when the chat has more than one. */
     private final ComboBox<Scope> turnBox = new ComboBox<>();
+    /** Which commit the One commit scope shows (T10): its short hash and subject; hidden in the other scopes. */
+    private final Label commitLine = new Label();
 
     private final Button send = new Button();
     /** The turn box, the summary, Send and Refresh: shown with the scope switch only while a chat is followed. */
@@ -415,7 +442,11 @@ final class AdeDiffPane implements AdePane, TranscriptView {
         HBox.setHgrow(gap, Priority.ALWAYS);
         HBox.setHgrow(summary, Priority.ALWAYS);
         // The switch has the top row to itself: at the default pane width it and Send did not fit on one (M6 S4)
-        tools = UiZoom.spacing(new HBox(turnBox, summary, gap, send, refresh), 6);
+        tools = UiZoom.spacing(new HBox(commitLine, turnBox, summary, gap, send, refresh), 6);
+        commitLine.getStyleClass().add("ade-diff-commit");
+        commitLine.setMinWidth(0);
+        commitLine.setVisible(false);
+        commitLine.setManaged(false);
         tools.setAlignment(Pos.CENTER_LEFT);
         if (!wide) {
             // The quick glance's way to the whole review (P8, decision D4): review mode on the chat shown.
@@ -552,6 +583,8 @@ final class AdeDiffPane implements AdePane, TranscriptView {
         boolean sameChat = was != null && next != null && was.transcript() == next.transcript();
         chat = next;
         controls(next != null);
+        Scope was0 = current;
+        boolean keepCommit = sameChat && was0 != null && was0.kind() == Kind.COMMIT;
         if (!sameChat) {
             reads = new Reads();
             closeComment(); // a comment half written was on the chat left behind's file
@@ -580,7 +613,7 @@ final class AdeDiffPane implements AdePane, TranscriptView {
                 replaying = false;
             }
         }
-        scopes(null);
+        scopes(keepCommit ? was0 : null); // a commit shown stays while its chat does (its record changed, say)
     }
 
     @Override
@@ -609,6 +642,28 @@ final class AdeDiffPane implements AdePane, TranscriptView {
     }
 
     /**
+     * Shows what commit {@code hash} (short {@code shortHash}, subject {@code subject}) of the repository at
+     * {@code folder} changed, read-only: the PR pane's Enter on a commit (T10 of docs/ade-ide-tools.md).
+     */
+    void reviewCommit(Path folder, String hash, String shortHash, String subject) {
+        choose(new Scope(Kind.COMMIT, 0, tr("ade.diff.scope.commit", shortHash, subject), hash, folder));
+        list.requestFocus();
+    }
+
+    /**
+     * Whether the pane shows one commit (T10), where Keep, Undo, Mark as reviewed and comments do not apply; it says
+     * so in the echo area when it does.
+     */
+    private boolean commitShown() {
+        Scope s = current;
+        if (s != null && s.kind() == Kind.COMMIT) {
+            host.echo().say(tr("ade.diff.commitReadOnly"));
+            return true;
+        }
+        return false;
+    }
+
+    /**
      * Shows the chat's agent changes with {@code file}'s row selected once they are read: a file link in the transcript
      * (ADE UI/UX review 2026-12-11, C4).
      */
@@ -616,6 +671,22 @@ final class AdeDiffPane implements AdePane, TranscriptView {
         wantedFile = file;
         review(null);
     }
+
+    /**
+     * Shows the hunk of {@code file} that holds {@code line} (1-based, of its text now) once the changes are read, else
+     * the file's row: a Left behind row of the ship track (T8 of docs/ade-ide-tools.md). In the Branch scope when the
+     * chat has one, where Left behind reads its lines (committed ones too); else in the agent's changes.
+     */
+    void reviewLine(Path file, int line) {
+        wantedFile = file.toAbsolutePath().normalize();
+        wantedLine = line;
+        boolean branch = offered().stream().anyMatch(s -> s.kind() == Kind.BRANCH);
+        scopes(branch ? Kind.BRANCH : Kind.AGENT, 0);
+        list.requestFocus();
+    }
+
+    /** The line of {@link #wantedFile} whose hunk the next reading selects; 0 for the file's row. */
+    private int wantedLine;
 
     /**
      * Selects {@code file}'s row: now, when the list shows it and is not being read; else when the next reading shows
@@ -678,6 +749,9 @@ final class AdeDiffPane implements AdePane, TranscriptView {
      * away, and the marks go to the chat's record in one write. Nothing to mark says so.
      */
     void markAllReviewed() {
+        if (commitShown()) {
+            return;
+        }
         Context c = chat;
         if (c == null) {
             host.echo().say(tr("ade.diff.noFile"));
@@ -720,7 +794,7 @@ final class AdeDiffPane implements AdePane, TranscriptView {
 
     /** C, or a hunk's Comment: a comment on the selected hunk's first changed line (review mode only). */
     void commentOnSelected() {
-        if (!wide) {
+        if (!wide || commitShown()) {
             return;
         }
         HunkRow h = selectedHunk();
@@ -736,7 +810,7 @@ final class AdeDiffPane implements AdePane, TranscriptView {
      * field already open on another line moves, keeping what was typed.
      */
     void openComment(Path file, int line) {
-        if (!wide || chat == null) {
+        if (!wide || chat == null || commitShown()) {
             return;
         }
         commentEditor();
@@ -891,7 +965,8 @@ final class AdeDiffPane implements AdePane, TranscriptView {
     private void scopes(@Nullable Scope keep) {
         List<Scope> offered = offered();
         offer(offered);
-        Scope pick = keep != null && offered.contains(keep) ? keep : offered.isEmpty() ? null : offered.get(0);
+        boolean kept = keep != null && (offered.contains(keep) || keep.kind() == Kind.COMMIT);
+        Scope pick = kept ? keep : offered.isEmpty() ? null : offered.get(0);
         choose(pick);
     }
 
@@ -919,7 +994,11 @@ final class AdeDiffPane implements AdePane, TranscriptView {
     /** Shows {@code s}: the switch's segment, the turn box in the Last turn scope, then reads it. */
     private void choose(@Nullable Scope s) {
         current = s;
-        bar.select(s == null ? null : s.kind().segment());
+        boolean commit = s != null && s.kind() == Kind.COMMIT;
+        bar.select(s == null || commit ? null : s.kind().segment());
+        commitLine.setText(s != null && commit ? s.label() : "");
+        commitLine.setVisible(commit);
+        commitLine.setManaged(commit);
         List<Scope> turns = new ArrayList<>();
         for (Scope o : s == null ? List.<Scope>of() : offered()) {
             if (o.kind() == Kind.TURN) {
@@ -1002,6 +1081,26 @@ final class AdeDiffPane implements AdePane, TranscriptView {
         readings++;
         countComments(c);
         Map<String, String> marks = Map.copyOf(marks(c));
+        if (s.kind() == Kind.COMMIT) {
+            Path folder = s.folder();
+            if (folder == null) {
+                show(List.of(), tr("ade.diff.none"), "");
+                return;
+            }
+            startReading();
+            host.commitChanges(folder, s.commit(), result -> {
+                if (asked != generation) {
+                    return;
+                }
+                if (!result.ok()) {
+                    show(List.of(), tr("ade.diff.gitFailed", result.error()), "");
+                    return;
+                }
+                List<Row> rows = commitRows(folder, result);
+                show(rows, tr("ade.diff.commitEmpty"), summaryOf(rows));
+            });
+            return;
+        }
         if (s.kind().git()) {
             SessionRecord r = c.record();
             Path folder = s.kind() == Kind.BRANCH && r != null ? worktree(r) : c.folder();
@@ -1266,6 +1365,36 @@ final class AdeDiffPane implements AdePane, TranscriptView {
         return out;
     }
 
+    /**
+     * The rows of one commit's diff (T10): each file's head and its hunks, nothing kept or marked, no text read from the
+     * disk. Pure.
+     */
+    static List<Row> commitRows(Path tree, GitChanges.Result result) {
+        List<Row> rows = new ArrayList<>();
+        int hunks = 0;
+        int left = 0;
+        for (GitChanges.FileDiff f : result.files()) {
+            Path file = tree.resolve(f.path());
+            rows.add(new FileRow(file, f.path(), f.added(), f.removed(), statusWord(f), "", "", false));
+            if (f.binary() || f.truncated()) {
+                rows.add(new NoteRow(tr(f.binary() ? "ade.diff.binary" : "ade.diff.tooLong")));
+                continue;
+            }
+            for (AdeHunks.Hunk h : AdeHunks.hunks(f)) {
+                if (hunks == MAX_HUNKS) {
+                    left++;
+                    continue;
+                }
+                rows.add(new HunkRow(file, h, true, false));
+                hunks++;
+            }
+        }
+        if (result.truncated() || left > 0) {
+            rows.add(new NoteRow(tr("ade.diff.moreHunks", left)));
+        }
+        return rows;
+    }
+
     /** As {@link #gitRows(Path, Path, GitChanges.Result, Set, Map, AgentSession, Set, Reads)}, keeping nothing. */
     static List<Row> gitRows(
             Path tree,
@@ -1399,8 +1528,16 @@ final class AdeDiffPane implements AdePane, TranscriptView {
             return;
         }
         Path wanted = wantedFile;
+        int line = wantedLine;
+        wantedLine = 0;
         if (wanted != null) {
             wantedFile = null;
+            int hunk = line > 0 ? hunkAt(rows, wanted, line) : -1;
+            if (hunk >= 0) {
+                list.getSelectionModel().select(hunk);
+                list.scrollTo(hunk);
+                return;
+            }
             for (int i = 0; i < rows.size(); i++) {
                 if (rows.get(i) instanceof FileRow f && f.file().equals(wanted)) {
                     list.getSelectionModel().select(i);
@@ -1417,6 +1554,23 @@ final class AdeDiffPane implements AdePane, TranscriptView {
         if (again >= 0) {
             list.getSelectionModel().select(again);
         }
+    }
+
+    /**
+     * The index of {@code file}'s hunk row in {@code rows} whose lines of the new text hold {@code line} (1-based), or
+     * -1. Pure.
+     */
+    static int hunkAt(List<Row> rows, Path file, int line) {
+        for (int i = 0; i < rows.size(); i++) {
+            if (rows.get(i) instanceof HunkRow h && h.file().equals(file)) {
+                int first = h.hunk().newStart() + 1;
+                if (line >= first
+                        && line < first + Math.max(1, h.hunk().newLines().size())) {
+                    return i;
+                }
+            }
+        }
+        return -1;
     }
 
     /** "3 files, 5 hunks" over the list; "" when it has no hunk. Pure. */
@@ -1498,6 +1652,9 @@ final class AdeDiffPane implements AdePane, TranscriptView {
 
     /** K: keeps the selected hunk (a kept branch hunk is unfolded again), or, on a file row, the file's hunks (W23). */
     void keepSelected() {
+        if (commitShown()) {
+            return;
+        }
         if (list.getSelectionModel().getSelectedItem() instanceof FileRow f) {
             keepFile(f);
             return;
@@ -1548,6 +1705,9 @@ final class AdeDiffPane implements AdePane, TranscriptView {
      * in the echo area (CONF-01).
      */
     void undoSelected() {
+        if (commitShown()) {
+            return;
+        }
         if (list.getSelectionModel().getSelectedItem() instanceof FileRow f) {
             undoFile(f);
             return;
@@ -1608,6 +1768,9 @@ final class AdeDiffPane implements AdePane, TranscriptView {
 
     /** K on a file row: its hunks kept (a branch file's folded; all folded already, unfolded). */
     void keepFile(FileRow f) {
+        if (commitShown()) {
+            return;
+        }
         if (keepFileQuietly(f, true)) {
             host.echo().say(tr("ade.diff.keptFile", f.name()));
         }
@@ -1616,6 +1779,9 @@ final class AdeDiffPane implements AdePane, TranscriptView {
 
     /** Keep all: every file's hunks listed, kept as K on each file row keeps them; one reading after. */
     void keepAll() {
+        if (commitShown()) {
+            return;
+        }
         int files = 0;
         for (Row r : List.copyOf(list.getItems())) {
             if (r instanceof FileRow f && !f.reviewed() && keepFileQuietly(f, false)) {
@@ -1678,6 +1844,9 @@ final class AdeDiffPane implements AdePane, TranscriptView {
 
     /** U on a file row: every hunk of the file listed put back, read off the FX thread first, with Undo (CONF-01). */
     void undoFile(FileRow f) {
+        if (commitShown()) {
+            return;
+        }
         List<HunkRow> hunks = hunksOf(f.file());
         Context c = chat;
         AgentSession session = c == null ? null : c.session();
@@ -1685,33 +1854,53 @@ final class AdeDiffPane implements AdePane, TranscriptView {
             host.echo().say(tr("ade.diff.noHunk"));
             return;
         }
-        Path file = f.file();
-        List<AdeHunks.Hunk> listed = hunks.stream().map(HunkRow::hunk).toList();
+        undoHunks(
+                host.echo(),
+                session,
+                f.file(),
+                f.name(),
+                hunks.stream().map(HunkRow::hunk).toList(),
+                this::load);
+    }
+
+    /**
+     * Puts {@code listed}, hunks of {@code file} (called {@code name}), back: the file's text read off the FX thread,
+     * every hunk reverted, then written through {@code session}'s put-back (one undoable edit in an open buffer, else
+     * on disk with a Local History copy first), with Undo offered in the echo area (CONF-01). {@code after} runs once
+     * it is done or refused, and again after that Undo. The Diff pane's U on a file row and Outside the task's Undo
+     * file (H8) both use it. FX thread.
+     */
+    static void undoHunks(
+            AdeWindow.Echo echo,
+            AgentSession session,
+            Path file,
+            String name,
+            List<AdeHunks.Hunk> listed,
+            Runnable after) {
         OffFx.then(READ_SITE, () -> session.textNow(file), answer -> {
             String now = answer.failure() == null ? answer.value() : null;
             String text = now == null ? "" : now;
             String reverted = AdeHunks.revertAll(text, listed);
             if (reverted == null || answer.failure() != null) {
-                host.echo().say(tr("ade.diff.changedSince", f.name()));
-                load();
+                echo.say(tr("ade.diff.changedSince", name));
+                after.run();
                 return;
             }
             session.putBack(file, text, reverted).thenAccept(failure -> {
                 if (failure != null) {
-                    host.echo().error(failure);
+                    echo.error(failure);
                 } else {
-                    host.echo()
-                            .sayWithAction(
-                                    tr("ade.diff.undoneFile", f.name()),
-                                    tr("ade.undo"),
-                                    () -> session.putBack(file, reverted, text).thenAccept(again -> {
-                                        if (again != null) {
-                                            host.echo().error(again);
-                                        }
-                                        load();
-                                    }));
+                    echo.sayWithAction(
+                            tr("ade.diff.undoneFile", name),
+                            tr("ade.undo"),
+                            () -> session.putBack(file, reverted, text).thenAccept(again -> {
+                                if (again != null) {
+                                    echo.error(again);
+                                }
+                                after.run();
+                            }));
                 }
-                load();
+                after.run();
             });
         });
     }
@@ -1750,6 +1939,9 @@ final class AdeDiffPane implements AdePane, TranscriptView {
      * reviewed. The mark is written to the chat's record, so it is there when the session is opened again.
      */
     void toggleReviewed() {
+        if (commitShown()) {
+            return;
+        }
         FileRow f = selectedFile();
         Context c = chat;
         if (f == null || c == null) {
@@ -2020,6 +2212,11 @@ final class AdeDiffPane implements AdePane, TranscriptView {
                 done.getStyleClass().add("ade-diff-reviewed");
                 head.getChildren().add(done);
             }
+            boolean readOnly = current != null && current.kind() == Kind.COMMIT; // a commit (T10): nothing to act on
+            if (readOnly) {
+                head.setAlignment(Pos.CENTER_LEFT);
+                return head;
+            }
             if (!f.reviewed()) {
                 // The file's own Keep and Undo (W23): K and U on the file row, said in their tooltips.
                 Button keep = keyButton("ade.diff.keep", "ade.diff.keepFile.tip");
@@ -2069,7 +2266,12 @@ final class AdeDiffPane implements AdePane, TranscriptView {
                 kept.getStyleClass().add("ade-diff-kept");
                 head.getChildren().add(kept);
             }
-            if (wide && !h.kept()) {
+            if (current != null && current.kind() == Kind.COMMIT) {
+                keep.setVisible(false); // a commit (T10) is read, not kept or undone
+                keep.setManaged(false);
+                undo.setVisible(false);
+                undo.setManaged(false);
+            } else if (wide && !h.kept()) {
                 // A comment on the hunk's first changed line (C); a double-click on a line comments on that line.
                 Button comment = keyButton("ade.review.comment.button", "ade.review.comment.tip");
                 comment.setOnAction(e -> {

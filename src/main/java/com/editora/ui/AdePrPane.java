@@ -9,6 +9,7 @@ import java.util.function.Consumer;
 import javafx.geometry.Pos;
 import javafx.scene.AccessibleRole;
 import javafx.scene.control.Button;
+import javafx.scene.control.Hyperlink;
 import javafx.scene.control.Label;
 import javafx.scene.control.ListCell;
 import javafx.scene.control.ListView;
@@ -46,10 +47,47 @@ import static com.editora.i18n.Messages.tr;
  * what Auto-fix found, why it waits, or why it stopped (docs/ade-autofix.md, "The UI"). When the switch cannot be
  * turned on, that line says why.
  *
+ * <p>Under them, the branch's commits ahead of its base, newest first, at most {@link AdePrCommits#MAX} (T10 of
+ * docs/ade-ide-tools.md): each with its subject, short hash and time, and the turn of the shown session that made it,
+ * a link that scrolls the transcript there, or "not from this session". Enter (or a double-click) opens the commit's
+ * diff in Review mode. They are read with one {@code git log} when the pane shows and when the watch reads a new head.
+ *
  * <p>It listens to the watch only while it is on screen. The watch follows the shown chat whether or not the pane
  * shows, for the banner over the transcript. FX thread.
  */
 final class AdePrPane implements AdePane {
+
+    /** What a commit row does in the window: its turn in the transcript, its diff in Review mode (T10). */
+    interface CommitActions {
+        /** Scrolls the shown session's transcript to turn {@code turn}; false when the transcript no longer has it. */
+        boolean showTurn(int turn);
+
+        /** Opens commit {@code commit} of the repository at {@code folder} in Review mode. */
+        void openCommit(Path folder, AdePrCommits.Commit commit);
+
+        /** Says {@code text} in the echo area. */
+        void say(String text);
+
+        CommitActions NONE = new CommitActions() {
+            @Override
+            public boolean showTurn(int turn) {
+                return false;
+            }
+
+            @Override
+            public void openCommit(Path folder, AdePrCommits.Commit commit) {}
+
+            @Override
+            public void say(String text) {}
+        };
+    }
+
+    /** A commit row: the commit, and the turn of the shown session that made it ({@link AdePrCommits#NONE}: none). */
+    record CommitRow(AdePrCommits.Commit commit, int turn) {
+        boolean fromSession() {
+            return turn != AdePrCommits.NONE;
+        }
+    }
 
     private final AdePrWatch watch;
     private final AdePrHost host;
@@ -88,6 +126,25 @@ final class AdePrPane implements AdePane {
     private final ListView<ChecksParser.CheckRun> checks = new ListView<>();
     private final Label commentsHeading = new Label(tr("ade.pr.comments"));
     private final ListView<PrThreads.Thread> comments = new ListView<>();
+    private final Label commitsHeading = new Label(tr("ade.pr.commits"));
+    private final ListView<CommitRow> commits = new ListView<>();
+    private final Label commitsPlaceholder = new Label();
+    /** "Showing the newest 200 commits": the branch has more than the pane lists. */
+    private final Label commitsMore = new Label();
+
+    private CommitActions commitActions = CommitActions.NONE;
+    /** The chat followed: its transcript tells which turn made a commit. */
+    private @Nullable TranscriptModel model;
+    /** The folder, branch, base and head the commits were read for; null: read on the next snapshot. */
+    private @Nullable String commitsKey;
+    /** Bumped on every read and on follow: an answer for an earlier read is dropped. */
+    private int commitsAsked;
+    /** Commit reads asked for (tests). */
+    private int commitReads;
+    /** Whether the pane follows a chat, on screen: set before the watch's first snapshot arrives. */
+    private boolean following;
+    /** The clock the commits' times are said against, in epoch seconds (tests set it). */
+    private java.util.function.LongSupplier nowSeconds = () -> System.currentTimeMillis() / 1000;
 
     private @Nullable Runnable unlisten;
     private @Nullable Runnable unlistenFix;
@@ -188,6 +245,34 @@ final class AdePrPane implements AdePane {
             }
         });
         comments.setPrefHeight(160);
+        commitsHeading.getStyleClass().add("ade-pr-heading");
+        commits.setAccessibleText(tr("ade.pr.commits"));
+        commits.getStyleClass().add("ade-pr-commits");
+        commits.setCellFactory(v -> new CommitCell());
+        commitsPlaceholder.getStyleClass().add("ade-placeholder");
+        commitsPlaceholder.setWrapText(true);
+        commits.setPlaceholder(commitsPlaceholder);
+        commits.setPrefHeight(160);
+        commits.setMinHeight(72);
+        commitsMore.getStyleClass().add("ade-placeholder");
+        commits.setOnKeyPressed(e -> {
+            if (e.getCode() == KeyCode.ENTER && commits.getSelectionModel().getSelectedItem() != null) {
+                openCommit();
+                e.consume();
+            }
+        });
+        commits.setOnMouseClicked(e -> {
+            if (e.getButton() == MouseButton.PRIMARY && e.getClickCount() == 2) {
+                openCommit();
+            }
+        });
+        RowMenus.install(
+                commits,
+                () -> commits.getSelectionModel().getSelectedItem() != null,
+                RowMenus.row(AdePanes.OPEN_SELECTED, Icons.problems(), this::openCommit),
+                RowMenus.row(AdePanes.SHOW_COMMIT_TURN, null, this::showCommitTurn),
+                RowMenus.row(AdePanes.COPY_SELECTED, "edit.copy", Icons.copy(), this::copyCommit));
+        RowMenus.onCopyKey(commits, this::copyCommit);
         RowMenus.install(
                 comments,
                 () -> comments.getSelectionModel().getSelectedItem() != null,
@@ -215,6 +300,7 @@ final class AdePrPane implements AdePane {
             }
         });
         VBox.setVgrow(comments, Priority.ALWAYS);
+        VBox.setVgrow(commits, Priority.ALWAYS);
         root = UiZoom.spacing(
                 UiZoom.padding(
                         new VBox(
@@ -229,7 +315,10 @@ final class AdePrPane implements AdePane {
                                 checksHeading,
                                 checks,
                                 commentsHeading,
-                                comments),
+                                comments,
+                                commitsHeading,
+                                commits,
+                                commitsMore),
                         0,
                         12,
                         12,
@@ -264,6 +353,11 @@ final class AdePrPane implements AdePane {
         if (stopFix != null) {
             stopFix.run();
         }
+        this.model = model;
+        following = model != null;
+        commitsKey = null; // shown again, or another chat: its commits are read again
+        commitsAsked++;
+        commits.getItems().clear();
         if (model == null) {
             draw(AdePrWatch.Snapshot.NONE);
             return;
@@ -286,6 +380,11 @@ final class AdePrPane implements AdePane {
             open.requestFocus();
         } else if (!checks.getItems().isEmpty()) {
             checks.requestFocus();
+        } else if (!commits.getItems().isEmpty()) {
+            commits.requestFocus();
+            if (commits.getSelectionModel().isEmpty()) {
+                commits.getSelectionModel().selectFirst();
+            }
         } else {
             note.requestFocus();
         }
@@ -370,10 +469,12 @@ final class AdePrPane implements AdePane {
         host.openInIde(folder, top.resolve(t.path()).normalize(), line);
     }
 
-    /** Opens the selected row of the list that has the focus: a check's log, else a comment's line. */
+    /** Opens the selected row of the list that has the focus: a check's log, a commit's diff, else a comment's line. */
     void openFocused() {
         if (checks.isFocused()) {
             openCheck();
+        } else if (commits.isFocused()) {
+            openCommit();
         } else {
             openSelected();
         }
@@ -381,7 +482,175 @@ final class AdePrPane implements AdePane {
 
     /** Copies the selected row of the list that has the focus, else the selected comment (Copy). */
     boolean copySelected() {
+        if (commits.isFocused()) {
+            return copyCommit();
+        }
         return checks.isFocused() ? copyCheck() : copyComment();
+    }
+
+    /** Sets what a commit row does in the window: its turn, its diff in Review mode (T10). */
+    void setCommitActions(CommitActions actions) {
+        this.commitActions = actions;
+    }
+
+    /** Opens the selected commit's diff in Review mode (Enter, a double-click). False with none selected. */
+    boolean openCommit() {
+        CommitRow row = commits.getSelectionModel().getSelectedItem();
+        Path folder = shown.folder();
+        if (row == null || folder == null) {
+            return false;
+        }
+        commitActions.openCommit(folder, row.commit());
+        return true;
+    }
+
+    /**
+     * Scrolls the transcript to the turn that made the selected commit (its link, Show the Commit's Turn), or says
+     * why it cannot: the commit is not from this session, or its turn is no longer in the transcript.
+     */
+    boolean showCommitTurn() {
+        CommitRow row = commits.getSelectionModel().getSelectedItem();
+        return row != null && showTurn(row);
+    }
+
+    private boolean showTurn(CommitRow row) {
+        if (!row.fromSession()) {
+            commitActions.say(
+                    tr("ade.pr.commit.notFromSession.said", row.commit().shortHash()));
+            return false;
+        }
+        if (row.turn() <= 0) {
+            commitActions.say(tr("ade.pr.commit.noTurn", row.commit().shortHash()));
+            return false;
+        }
+        if (!commitActions.showTurn(row.turn())) {
+            commitActions.say(tr("ade.pr.commit.turnGone", row.turn()));
+            return false;
+        }
+        return true;
+    }
+
+    /** Copies the selected commit's full hash (Copy). */
+    private boolean copyCommit() {
+        CommitRow row = commits.getSelectionModel().getSelectedItem();
+        return row != null && RowMenus.copy(row.commit().hash());
+    }
+
+    /** The commit rows as listed (tests). */
+    List<CommitRow> commitRows() {
+        return List.copyOf(commits.getItems());
+    }
+
+    /** The commits list (tests). */
+    ListView<CommitRow> commitsList() {
+        return commits;
+    }
+
+    /** The line under the commits saying the branch has more than the pane lists; "" when hidden (tests). */
+    String commitsMoreText() {
+        return commitsMore.isVisible() ? commitsMore.getText() : "";
+    }
+
+    /** How many commit reads the pane asked for (tests). */
+    int commitReads() {
+        return commitReads;
+    }
+
+    /** Sets the clock the commits' times are said against, in epoch seconds (tests). */
+    void setNowSeconds(java.util.function.LongSupplier now) {
+        this.nowSeconds = now;
+    }
+
+    /** The branch moved with no turn ending (the ADE's own Commit…, a merge): the watch reads it again. */
+    void branchMoved() {
+        if (following) {
+            watch.refresh();
+        }
+    }
+
+    /**
+     * The commits ahead of the base for snapshot {@code s}: read when the pane shows and when the branch's head, base
+     * or count moved since the last read; hidden for a branch with none, or none known. Only while the pane listens.
+     */
+    private void drawCommits(AdePrWatch.Snapshot s) {
+        AdePr.Branch b = s.branch();
+        Path folder = s.folder();
+        boolean any = following
+                && s.record() != null
+                && folder != null
+                && b != null
+                && b.error().isEmpty()
+                && b.named()
+                && !b.baseRef().isEmpty()
+                && b.ahead() > 0;
+        visible(commitsHeading, any);
+        visible(commits, any);
+        if (!any || b == null || folder == null) {
+            // No branch read yet, none ahead, or no chat: nothing to list. A refresh keeps the branch it showed until
+            // the new one is read, so the list does not blink away while the watch reads.
+            commits.getItems().clear();
+            commitsKey = null;
+            commitsAsked++;
+            show(commitsMore, "");
+            return;
+        }
+        commitsHeading.setText(tr("ade.pr.commits.count", b.ahead()));
+        String key = folder + "\n" + b.name() + "\n" + b.baseRef() + "\n" + b.head() + "\n" + b.ahead();
+        if (key.equals(commitsKey)) {
+            return;
+        }
+        commitsKey = key;
+        int asked = ++commitsAsked;
+        commitReads++;
+        if (commits.getItems().isEmpty()) {
+            commitsPlaceholder.setText(tr("ade.pr.commits.reading"));
+        }
+        host.commits(folder, b, AdePrCommits.MAX, read -> {
+            if (asked == commitsAsked) {
+                showCommits(read);
+            }
+        });
+    }
+
+    /** Lists what a read found, each commit with the turn of the shown chat that made it. */
+    private void showCommits(AdePrCommits.Read read) {
+        TranscriptModel m = model;
+        java.util.Map<String, Integer> turns =
+                m == null ? java.util.Map.of() : AdePrCommits.turns(m.entries(), m::runCalls, read.commits());
+        String selected = commits.getSelectionModel().getSelectedItem() == null
+                ? null
+                : commits.getSelectionModel().getSelectedItem().commit().hash();
+        List<CommitRow> rows = new ArrayList<>();
+        for (AdePrCommits.Commit c : read.commits()) {
+            rows.add(new CommitRow(c, turns.getOrDefault(c.hash(), AdePrCommits.NONE)));
+        }
+        commits.getItems().setAll(rows);
+        for (CommitRow r : rows) {
+            if (r.commit().hash().equals(selected)) {
+                commits.getSelectionModel().select(r);
+            }
+        }
+        commitsPlaceholder.setText(
+                read.error().isEmpty()
+                        ? tr("ade.pr.commits.none")
+                        : tr(
+                                "ade.pr.commits.failed",
+                                read.error().lines().findFirst().orElse("")));
+        show(commitsMore, read.more() ? tr("ade.pr.commits.more", AdePrCommits.MAX) : "");
+    }
+
+    /** A commit row's second line: its short hash and when it was made. */
+    String commitMeta(AdePrCommits.Commit c) {
+        String when = GitLogPanel.relativeDate(c.time(), "", nowSeconds.getAsLong());
+        return when.isEmpty() ? c.shortHash() : tr("ade.pr.commit.meta", c.shortHash(), when);
+    }
+
+    /** What a screen reader says for a commit row: its subject, hash, time and where it came from. */
+    String commitSpoken(CommitRow row) {
+        String from = row.fromSession() && row.turn() > 0
+                ? tr("ade.pr.commit.turn", row.turn())
+                : row.fromSession() ? tr("ade.pr.commit.session") : tr("ade.pr.commit.notFromSession");
+        return tr("ade.pr.commit.spoken", row.commit().subject(), commitMeta(row.commit()), from);
     }
 
     private boolean copyComment() {
@@ -445,6 +714,7 @@ final class AdePrPane implements AdePane {
         visible(commentsHeading, has);
         visible(comments, has);
         drawAutofix(s, "");
+        drawCommits(s);
     }
 
     /**
@@ -719,6 +989,52 @@ final class AdePrPane implements AdePane {
             setPrefWidth(0);
             setText(commentText(t));
             setAccessibleText(commentText(t));
+        }
+    }
+
+    /**
+     * A commit: its subject over its short hash and time, and the turn that made it as a link (or "not from this
+     * session"). The link scrolls the transcript to that turn; the row menu's Show the Commit's Turn does the same from
+     * the keyboard.
+     */
+    private final class CommitCell extends ListCell<CommitRow> {
+        @Override
+        protected void updateItem(@Nullable CommitRow row, boolean empty) {
+            super.updateItem(row, empty);
+            setText(null);
+            if (empty || row == null) {
+                setGraphic(null);
+                setAccessibleText(null);
+                return;
+            }
+            Label subject = new Label(row.commit().subject());
+            subject.getStyleClass().add("ade-pr-commit-subject");
+            subject.setMinWidth(0);
+            Label meta = new Label(commitMeta(row.commit()));
+            meta.getStyleClass().add("ade-pr-commit-meta");
+            meta.setMinWidth(Region.USE_PREF_SIZE);
+            HBox line = UiZoom.spacing(new HBox(meta), 8);
+            line.setAlignment(Pos.CENTER_LEFT);
+            if (row.fromSession() && row.turn() > 0) {
+                Hyperlink turn = new Hyperlink(tr("ade.pr.commit.turn", row.turn()));
+                turn.getStyleClass().add("ade-pr-commit-turn");
+                turn.setFocusTraversable(false); // the row menu's Show the Commit's Turn reaches it from the keyboard
+                ControlNames.tip(turn, tr("ade.pr.commit.turn.tip"));
+                turn.setOnAction(e -> {
+                    getListView().getSelectionModel().select(row);
+                    showTurn(row);
+                });
+                line.getChildren().add(turn);
+            } else {
+                Label from =
+                        new Label(row.fromSession() ? tr("ade.pr.commit.session") : tr("ade.pr.commit.notFromSession"));
+                from.getStyleClass().add(row.fromSession() ? "ade-pr-commit-session" : "ade-pr-commit-outside");
+                line.getChildren().add(from);
+            }
+            VBox box = new VBox(subject, line);
+            box.setMinWidth(0);
+            setGraphic(box);
+            setAccessibleText(commitSpoken(row));
         }
     }
 }

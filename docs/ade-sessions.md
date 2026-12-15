@@ -37,6 +37,7 @@ and `AgentCoordinator` are package-private there.
 | `AdeIdleAgents` | Which chats let go of their agent: the idle delay and the cap on live external agents (pure, own clock) |
 | `AdeIdleRelease` | The idle release itself: the timer, the chats it released, and releasing them per `AdeIdleAgents` |
 | `AdeAttention` | Getting you to the chat that needs you: next waiting, auto-advance, Ctrl+1…9, notifications |
+| `AdeLooksStuck` | Looks stuck (H7): a `LoopWatch` per running chat, its row's state and its dock's Nudge, Let it run, Stop |
 | `AdeChatActions` | What a chat's transcript asks: Rewind to here, the recap's buttons, the plan actions |
 | `AdeSessionPr` | The shown chat's pull request: the watch, banner, Open PR, Fix checks, archive on merge |
 | `AdeHeaderActions` | The session header's commands: Review, Open in IDE, Commit, the ways back, Hand off, and why not |
@@ -395,6 +396,29 @@ popover (gap G17; `AdeMcpServers`) under the session header:
   folder's later sessions too; the popover says so. After a switch the list is read again; a refusal puts the switch
   back and says why.
 
+## Standing instructions
+
+Every session's agent gets the user's standing instructions (docs/ade-harness-wants.md, H2;
+`com.editora.agent.StandingInstructions`): `agent.md` in Editora's config folder (every project), then the session
+folder's `.editora/agent.md` (the project's, committed with it), each with HTML comments removed and cut at 10,000
+characters, each under a line saying whose it is (where they differ, the user's win). For the Claude Code CLI, which
+reads `CLAUDE.md` but not `AGENTS.md`, a line pointing at `AGENTS.md` follows when the folder has one and no `CLAUDE.md`.
+
+They are read off the FX thread as a session opens or resumes (`AgentCoordinator.Ops.standingInstructions`, which the
+ADE's `AdeChatPlace` answers; the IDE window's panel sends none) and delivered by what the agent says at `initialize`:
+
+- **`_meta.editora.instructions: true`** (the Claude Code CLI adapter, the Editora Agent): `AcpClient.instructions`
+  sends the text as `_meta.editora.instructions` on `session/new` and on every resume or load. The CLI adapter adds it
+  to the `--append-system-prompt-file` text, after the ask to prefer Editora's tools; the Editora Agent puts it at the
+  end of its system prompt (`SystemPrompt.withStanding`). An edit reaches the next session or resume.
+- **Any other agent**: ahead of the session's first prompt alone, inside `<standing_instructions>` tags
+  (`AgentSession.withInstructions`). A resumed chat has them in its conversation already, and a fork has them in the
+  conversation it copies, so neither is sent them again.
+
+The palette's **ADE: Edit Standing Instructions** (`ade.editInstructions`, `AdeSwitches`) makes `agent.md` from a
+template that is all one HTML comment (so it says nothing until written in) when there is none, then opens it in the
+IDE window used last, or the no-project window.
+
 ## Attention
 
 UX items 2, 13, 14 and 16 of [ade-ux-comparison-2026-12.md](ade-ux-comparison-2026-12.md).
@@ -451,6 +475,24 @@ UX items 2, 13, 14 and 16 of [ade-ux-comparison-2026-12.md](ade-ux-comparison-20
   `ade.changeSetting`: the ADE's through `AdeSwitches`, a picker of `SettingCommands.ade()`. The branch prefix is a
   typed value: the ADE's palette asks for it in a card, the value in force filled in, and refuses one that cannot
   start a Git branch name (`GitRefNames.prefixProblem`, the Settings row's red field too).
+- **Looks stuck** (H7 of the ADE harness plan, `docs/ade-harness-wants.md`, #2416): an agent going round in circles waits on you
+  too. `agent.LoopWatch` is the rule, pure: the same call (the same tool and arguments, `LoopWatch.callKey`) three
+  times among the last 20, the same call failing three times, or 20 calls in a row that changed no file and read no
+  file not read before. A call that changed a file is never a repeat. The ADE feeds one per running chat
+  (`AdeLooksStuck`) from its agent's live `tool_call` and `tool_call_update` updates (`AgentSession.Place.toolCall`,
+  not a replay, not a subagent's; the Editora Agent keeps its own guard in `harness/Endurance`, which shares the key,
+  the thresholds and the note's words). A call is judged when it ends (`completed` or `failed`); its title, kind,
+  command, paths and arguments are merged from all its updates first, since some agents send the arguments after
+  they open the call. The arguments are a fingerprint (`AcpJson.Update.input`: `rawInput`'s hash), not the text. The
+  ADE stops nothing by itself. The chat's row shows as waiting on you with "Looks stuck" leading its meta line
+  (`AdeSessionList.setStuck`, a set beside the trust question's `asking`: nothing is written to the record), counts in
+  the waiting count and Next waiting, and its decision dock shows a card while no request waits there
+  (`AdeDecisionDock.Stuck`): **Nudge** sends `LoopWatch.note(rule)` into the turn where the agent takes a message
+  during one (the Claude Code CLI's steer, `AdeChatActions.nudge`) and queues it as the next prompt for any other ACP
+  agent; **Let it run** hides the card and starts the watch again; **Stop** stops the turn, as Stop does. The card
+  blocks nothing: text written in the composer goes to the agent as usual (`AdeDecisionDock.blocks`). A turn's start
+  or end drops the watch. Cost: a ring of 20 calls and the calls not ended yet (at most 64) per running chat, work
+  per tool call update only, never per streamed chunk. No desktop notification yet (H12).
 - **Settings** (W4): View ▸ Settings… (`view.settings`) opens the Settings window of the IDE window used last on AI
   Agent, scrolled to the ADE sessions card (`SettingsWindow.showAdeSessions`). With no IDE window open it runs
   `ade.changeSetting` at once and the echo area links to an IDE window's Settings (`AdeWindow.Host.showAdeSettingsInIde`,
@@ -517,6 +559,41 @@ with the composer under it.
   prefix; a compact preview of a change; ↑ ↓ Enter Esc): see "Permissions" in
   [subsystems/ai.md](subsystems/ai.md). A session's "this session" answers are its own; an ADE chat and an IDE chat
   in the same project share the project's "Always" rules.
+
+### Turn evidence
+
+H6 of the harness plan (docs/ade-harness-wants.md; decision D5: mark the turn, draft a message, never send or block).
+When a turn ends, `AdeTranscript.closeTurn` hands its work's tool calls (their final, merged state) and its last
+reply to `TurnEvidence.of` (`com.editora.session`, pure), once per finished turn; nothing of it runs per streamed
+chunk or per tool update. A replayed log does the same at each turn's end.
+
+- **Code changed**: a call of kind `edit`, `delete` or `move` that did not fail, or one of Editora's MCP editing
+  tools (`edit_buffer`, `propose_edit`, and the Editora Agent's `write_file`, `edit_file`, `rename_symbol`), on a file
+  that is not documentation (`.md`, `.txt`, `.rst`, `.adoc`, README, CHANGELOG, LICENSE …). An edit naming no file
+  counts as code. A Bash edit (`sed -i`) is not seen.
+- **A check**: a finished `execute` call whose command, part by part (`cd app && npm test | tail`), runs a build,
+  test or type check (`mvn test|verify|install|package|compile`, `gradle test|build|check`, `npm|pnpm|yarn|bun
+  test|build|lint|typecheck`, `npx tsc|jest|vitest`, `pytest`, `python -m pytest`, `go test|build|vet`, `cargo
+  test|build|check|clippy`, `make [test|check|build]`, `dotnet test|build`, `tsc`, `mypy`, …); Editora's
+  `test_results` and `get_diagnostics` (or the Editora Agent's `run_tests`, `test_results`, `diagnostics`); and the
+  browser tools that look at the page (`browser_screenshot`, `browser_read`, `browser_console`, `browser_find`). A
+  check fails when its call failed (the CLI marks a non-zero exit so), or its output says so: an exit code, `BUILD
+  FAILURE`, `Tests run: …, Failures: 1`, `--- FAIL`, `N failed`, a test result's failed or errored count, an error
+  diagnostic. A test result with no finished run is no check.
+- **The chip** (`AdeTurnEvidence.chip`, on the turn's `AdeTranscriptEntry.Footer`): **Checked** when the last check
+  after the last code edit passed, **Checks failed** when it failed, **Not verified** when there was none. No chip
+  for no change or documentation only. Its tooltip names the check. Each state has a glyph (✓ ✗ ○) as well as its
+  colour (ACC-05); green and red are the success and danger tokens.
+- **A claim**: a sentence near the end of the last reply that says tests pass, the build is green, or the work is
+  fixed, done, resolved, verified or works, with no "not", "never", "cannot" or "n't" in it. English only, the
+  language agents answer in by default. A claim under Checks failed or Not verified (`Verdict.attention`) draws the
+  chip in the accent (`:claimed`) and the recap shows **Ask the Agent to verify** (`AdeTurnCards.verifyOffered`). It
+  drafts `ade.evidence.verifyPrompt` (or `verifyFailedPrompt`, naming the failed check) into the composer through
+  `AdeTurnCards.setOnDraft`, which the ADE wires to the composer as the recap's own drafts are; it never sends. The
+  command `ade.turn.askToVerify` (palette only) presses it, grayed with a reason while it is not offered. The next
+  prompt takes the offer away; the chip stays on its turn.
+- **Not done yet**: the standing instructions (H2) are to tell agents that the chip exists; a subagent's own calls
+  are not read (its card stands for them); coverage (T2 of docs/ade-ide-tools.md) is the other half of "verified".
 
 ### What the composer shares with the IDE panel
 
@@ -815,12 +892,41 @@ so its palette is unchanged, and `palette.show` still opens the palette on the c
   transcripts…" while it is empty and the search runs. What is searched is what the transcript's find bar reads:
   prompts, replies, thoughts, tool calls' titles, lines and failures, never a tool's output. At most 3 places per
   session and 60 in all.
-- **Choosing.** A session is shown and its row selected; a project starts the New session flow in it
+- **The shown session's folder** (T5 of docs/ade-ide-tools.md; D7: its worktree, else its project, never every
+  project). Two sections, under the ranked rows and above the transcripts' places, each searched on a thread of its
+  own and cancelled by the next character, as the transcripts are:
+  - **Files** (tag "File", threads `jump-files`), from the first character: the walk the Files pane's filter uses
+    (`ProjectWalk`, gitignored folders and dot-folders left out), `AdeJumpFolder.files`. It takes at most 2,000
+    matching files, more than the Files pane's 500, because Jump lists only the best and a short query must not stop
+    the walk before it reaches them. A file is taken when its name matches the query fuzzily or its path holds the
+    query as typed (a fuzzy match through the folders alone would fill the cap with noise). The 50 best are listed,
+    by the IDE's Go to File score (`FuzzyMatch.scoreOfPath`) and then the shorter name, each name with its matched
+    letters marked and its folder muted after it.
+  - **In the code** (tag "Code", threads `jump-code`), from three characters: the folder's files searched for the
+    words, case ignored, by a `SearchService` the jump makes the first time and ends with the window, on Find in
+    Files' backend: ripgrep while Settings → Search's "Use ripgrep when available" is on and its command launches
+    (`Ripgrep.detect`, once per command, off the FX thread; `AdeJump.useRipgrep`), else the Java walker; gitignore
+    applied either way. It runs on a channel of its own: the next query supersedes the
+    last search there, and a query cut below three characters or the card closed cancels it
+    (`SearchService.cancel`). At most 3 lines per file and 60 in all; a row reads "Shelf.java:42" and the line, its
+    indent dropped and the words marked. `searchDetached` was not used: nothing can cancel a detached search.
+  - The list says "Searching the session's files…" while it is empty and either runs. Nothing is walked or searched
+    until Jump is open and a query typed; with no session shown, neither section is listed.
+- **Choosing.** A file or a line of code opens in the Files pane's viewer (the pane is shown first through its own
+  command when it is not on screen), at the line with the words selected (`AdeFilesPane.reveal(file, line, column,
+  length)`); a file opens at its top. **Alt+Enter** (`CommandPalette.MENTION_CHORD`, named in the legend) adds the file
+  or line to the shown session's composer as an `@` mention instead: a line is sent as the file at that line
+  (`file:…#L42`, "src/Shelf.java:42"), a file as the file. Other rows ignore Alt+Enter. While the palette jumps, its
+  query field claims `M-enter` (`KeyDispatcher.CLAIMED_KEYS`): else the window's dispatcher swallows an unbound plain-Alt
+  chord (so it cannot open the native menu), and the IntelliJ keymaps would run Code Actions.
+  A session is shown and its row selected; a project starts the New session flow in it
   (`newSessionIn`, the heading's +); a place shows its session with the find bar open on the piece of that message's
   line around the words (`AdeTranscriptSearch.phrase`), so the find lands on, scrolls to and marks that message rather
   than the first that holds the words. A closed session's log is read first, as Search Sessions does.
 - **Sigils**, as Search Everywhere has them: `>` commands only, `#` sessions only, `@` projects only, `"` transcript
-  text only (a closing quote is dropped). The legend names them.
+  text only (a closing quote is dropped), and `/` the shown session's folder: its Files and In the code sections alone
+  (T5; `PaletteJump.FOLDER`, the one sigil that keeps two kinds, so `Scope` holds a set). `/src/main` searches for
+  `src/main`, which a file's path in the folder matches. The legend names them.
 - **Keys.** Ctrl+K (⌘K) in the CUA keymaps, where nothing else takes it; pressed again, it closes the card. Emacs
   keeps `C-k` for kill-line (the composer is a text field), IntelliJ keeps Ctrl+K for Commit, and VS Code and Sublime
   use Ctrl+K as a chord prefix; in those keymaps, and in all of them, the keymap's Search Everywhere key opens Jump
@@ -984,6 +1090,57 @@ Shift+Tab does in Claude Code; Shift+Tab itself stays focus traversal (ACC-06). 
 and Next Mode `Ctrl+Alt+Shift+M` (`⌘⌥⇧M`), the same in every keymap and free in all nine; Choose Model has no chord.
 The three are the Session menu's **Agent** submenu, and the two with chords are in the Ctrl+/ list.
 
+## Outward actions
+
+H5 of the ADE harness plan (`docs/ade-harness-wants.md`, PR #2416), decision D4. A command whose effect leaves the machine and others
+see asks first, in every mode, Auto and bypass included. `AgentOutward` (`com.editora.agent`, pure) sorts a shell
+command line into classes: **pushes** (`OWN_PUSH`, the session's own branch; `PUSH`, anything else: another branch,
+a tag, a forced or deleting push, `--all`, a URL or path, a push after `cd` or through `xargs`), **forge** changes
+(`gh` and `glab` pull or merge requests, issues, releases, repositories, gists, workflow runs, secrets, `api` calls
+that write), **publish** (`npm`/`pnpm`/`yarn`/`bun publish`, `mvn deploy`, Gradle `publish*` but `publishToMavenLocal`,
+`cargo publish`, `twine upload`, `poetry`/`uv`/`hatch publish`, `gem push`, `docker push`, `goreleaser`, …),
+**deploy** (`vercel`, `netlify deploy`, `fly deploy`, `kubectl apply` and other writes, `helm upgrade`, `terraform
+apply`, `pulumi up`, `firebase deploy`, `wrangler deploy`, `aws s3 sync`, `gcloud … deploy`, …) and **mail** (`git
+send-email`, `sendmail`, `mail -s`, `curl --mail-rcpt`). It splits the line where the shell would (`&&`, `||`, `;`,
+pipes, `&`, subshells, `$(…)` and back-ticks, also inside double quotes, `sh -c '…'`, `eval`) and skips `VAR=x`,
+`env`, `sudo`, `nice`, `timeout`, `npx` and the like. A `--dry-run`, `--help` or `--version` is not outward. It reads
+the line, not what it runs: a script, an alias or a program it does not know goes unseen. It is a gate on the common
+case, not a sandbox (D8 plans that).
+
+**Allowed by default:** the session's own push: a push to a remote named by name (or none) of `HEAD` or the
+session's branch, to a branch of the same name. The branch is the worktree's (`SessionRecord.branch` when the chat has
+a `worktreeFolder`; `AdeChatOwner.ownBranch`); a chat in the project folder has none, so every push of it asks.
+**Every other class asks**, unless the project allows it: the outward card's **Allow… → Always allow ‹class› in this
+project** keeps the rule `outward:<class>` among the project's "Always allow" rules (`Settings.agentAllowRules`, no
+schema change), which **Settings → AI Agent → Always-allowed requests** lists ("outward actions: pushes to other
+branches") and removes.
+
+**Where it hooks in.** `AdeChatPlace.outwardGate()` gives each ADE chat an `AgentOutward.Gate` (its own branch); the
+IDE's panel gives none and is not gated. `AgentSession` reads it on the FX thread as the agent starts and, once the
+session is adopted (before the first prompt), registers it by agent session id (`AgentOutward.watch`), and drops it
+when the session ends. Then:
+
+- **Claude Code CLI.** `ClaudeStream.initialize` registers a second PreToolUse hook, `editora_outward`, on `Bash`
+  (with `timeout` a day and `onFailure: block`, so a card left open or a failed callback never lets the command
+  through). PreToolUse hooks run in every permission mode. `ClaudeCodeAgent.outward` answers it: for a watched chat
+  and an outward command outside the default, it asks `session/request_permission` (this once, or reject) and answers
+  the hook `allow` (the CLI's own check is skipped: one card, not two) or `deny` with what the model is told. Anything
+  else continues to the CLI's own check. Auto-fix's deny rules (`AgentGuards`) still refuse first.
+- **Editora Agent.** `run_shell` asks through `Tool.Context.allowOutward`: every time, in every mode but Plan, with no
+  "Allow for this chat".
+- **Other ACP agents.** They run their own commands. Where they ask (`session/request_permission` with an `execute`
+  tool call and its command), `AgentOutwardCards.check` turns the request into the outward card: no kept rule answers
+  it, the agent's own standing allow (`allow_always`) is left off, and its title starts with ↗ ("↗ Outward action:
+  pushes to other branches"), which the decision dock shows on its muted line. Where they do not ask (a mode that
+  asks nothing), `AgentOutwardCards.observe` flags the turn once the call has ended: a line "↗ Outward action ran
+  without asking (‹class›): ‹command›". A request whose every outward part is of a class the project allows is
+  answered unasked.
+
+Cost: one pass over the command's words per shell command or permission request; no hot path is touched.
+`AgentOutwardTest` (pure: each class, chained commands, `git push origin HEAD:main`, the own push),
+`ClaudeCodeAgentTest` (the CLI's hook in Auto mode: card, deny, allow, unwatched), `RunToolsTest` and
+`AdeOutwardCardFxTest` (the card over a kept rule, Reject, Always allow, answered unasked after, the unasked flag).
+
 ## First launch
 
 A launch that opens only the ADE never shows the IDE's Welcome page, which asks once which keymap to use. Until a
@@ -1031,8 +1188,21 @@ Still missing: attachments and the chat's prompt history. Worktree and model cho
 
 Every other agent (Claude Code, the Claude Code CLI, Gemini, Codex, …) is offered Editora's MCP server, `editora`, as
 an IDE window's agent is: `AdeChatPlace`'s `Ops.editoraTools()` answers it at `session/new` and at every
-`session/resume`, under the IDE's conditions (`Settings.agentEditoraTools` and MCP on). The Editora Agent is offered
-none: its tools are in-process, so it would have them twice.
+`session/resume`, while `Settings.agentEditoraTools` is on, whatever the MCP setting (docs/ade-harness-wants.md, H1,
+2026-12-13; before that the MCP setting had to be on too). The Editora Agent is offered none: its tools are in-process,
+so it would have them twice.
+
+- **For the chats alone.** With the MCP setting off, the server still runs for the ADE's chats, but
+  `McpServer.chatsOnly` (read on every request: `!mcpSupport`) refuses any request that carries no live chat token
+  (`McpChats`, in the relay's environment), `/hook` included. The endpoint file's bearer token alone, which any of the
+  user's own clients would send, gets 401. Turning MCP on opens it to every client with no restart.
+- **Pinned to the chat's folder.** A chat's token is registered with its folder (`McpChats.register(id, sessions,
+  folder)`), and `McpServer.rootFor` answers its requests about that folder whatever `Editora-Root` they send, so an
+  agent that calls the server directly with its token cannot reach another folder. Chats run only in trusted folders
+  or private ones Editora made (`AdeChatLifecycle`'s trust checks).
+- MCP turned off in an IDE window while a chat holds a token keeps the window's server for the chats
+  (`WindowMcpSupport.keepForAde` → `rebind(appRouter)`, `mcpOwner` null); it stops only once
+  `agentEditoraTools` is off too (`stopUnowned`).
 
 - The server is the app's one `McpServer` (`MainController.mcpServer`). With only the ADE open it still runs:
   - the last IDE window to close hands it, port, token and endpoint file unchanged, to the ADE
@@ -1040,7 +1210,8 @@ none: its tools are in-process, so it would have them twice.
   - a launch that opened only the ADE starts it for the first chat that needs it (`AdeChatOwner.editoraMcp` →
     `WindowMcpSupport.ensureForAde`), and loads no ADE class on an IDE-only start;
   - an IDE window that opens later takes it over (`applyMcpSupport` adopts an unowned server);
-  - MCP turned off, the ADE closing or the app quitting stops an unowned server (`WindowMcpSupport.stopUnowned`).
+  - the chats' tools turned off with MCP off, the ADE closing or the app quitting stops an unowned server
+    (`WindowMcpSupport.stopUnowned`).
 - Its tools go through `McpWindowRouter.AppWindows`: a file an IDE window shows goes to that window, any other file to
   the deepest live folder's windowless bridge (an ADE chat holds its folder's lease while it is offered the tools).
 - Proposals show in the session (2026-12-13). A proposal used to be a tab in an IDE window. An ADE chat's
@@ -1076,15 +1247,16 @@ none: its tools are in-process, so it would have them twice.
   is a JVM of its own: about 120 MB resident on Linux with the app's heap options (2026-12-10), as the IDE panel's
   relay already was. The ADE adds one per live chat, at most `LIVE_EXTERNAL_CAP` (6) per window.
 - With only the ADE open, its palette has the switches (`AdeSwitches`, adl's answer to observation 3 of the
-  2026-12-11 re-check), under the IDE's own ids: `view.toggleMcp` (MCP on asks the IDE's security notice,
-  `WindowMcpSupport.confirmEnableMcp(owner)`, over the ADE window), `agent.togglePreferEditoraTools`, and
+  2026-12-11 re-check), under the IDE's own ids: `agent.toggleEditoraTools` (the chats' tools, with no notice since
+  H1: with MCP off they are open to the chats alone), `agent.togglePreferEditoraTools`, and
   `theme.setAppTheme`, `theme.setEditorTheme` and `theme.reloadUserThemes`. Each is saved and applied in every window
-  (`WindowManager.toggleMcpFromAde` and its neighbours). The tools and the preference are read as a chat's agent
+  (`WindowManager.toggleAgentEditoraToolsFromAde` and its neighbours). The tools and the preference are read as a chat's agent
   starts (`session/new`, `session/resume`, the CLI's spawn), so the status line says a running chat follows when its
-  agent starts again; MCP turned off stops a server no window owns at once. The empty state's "AI is off" card has a
-  line offering the tools (`AdeFirstRun.card(offerTools, …)`, unticked, left out when MCP is on already); ticked,
-  Turn on AI asks the same notice (`WindowManager.turnOnMcpFromAde`). The New session dialog's copy of the card has
-  no such line: the notice would open over the ADE window, behind the modal dialog.
+  agent starts again; the chats' tools turned off with MCP off stop a server no window owns at once. The empty
+  state's "AI is off" card has a line about the tools (`AdeFirstRun.card(offerTools, …)`), ticked as
+  `agentEditoraTools` is (on by default, H1): an opt-out, saved as Turn on AI runs
+  (`WindowManager.setAgentEditoraToolsFromAde`), with no notice. The New session dialog's copy of the card has no such
+  line and leaves the setting as it is.
 - The Claude Code CLI is asked to prefer them (`agentPreferEditoraTools`, on): while the `editora` server is offered,
   `ClaudeCodeAgent` writes `ClaudeCli.EDITORA_TOOLS_PROMPT` to an owner-only temp file and passes it with
   `--append-system-prompt-file`. It is a preference, not a ban: diagnostics after an edit, language-server navigation
@@ -1227,6 +1399,11 @@ row of the list's right-click menu is tagged with the command that does the same
 
 ## Tests
 
+- `TurnEvidenceTest` (pure, H6): a table of transcripts (an edit with no test is Not verified; an edit then a
+  passing test Checked; a test then an edit Not verified; a failing test under a "fixed" claim Checks failed in the
+  accent; a docs-only change no chip), the build and test commands it knows and those it does not, claims and
+  hedges. `AdeTurnEvidenceFxTest`: the chip on a finished turn's footer, the accent, Ask the Agent to verify drafting
+  without sending, the next turn taking the offer away, and no chip for a docs-only turn.
 - `AdeStartScreenFxTest`, with the fake ACP agent: the start screen in the middle column with no session; Enter starts
   a session with the chosen project, base, worktree and agent, the keyboard then in its composer; the start screen and
   the dialog make the same request; a gone folder is said and starts nothing; New Session's chord over an open session
@@ -1315,6 +1492,10 @@ row of the list's right-click menu is tagged with the command that does the same
   opening New session on the folder, and the list gone once a session exists, archived or not.
 - `AdeAlwaysAllowFxTest`, with the fake agent's `#runask` command request: an "Always allow in this project" answered in
   the ADE reaches `settings.json` (`AdeChatPlace.Owner.saveSettings`; ADE review round 2, P7).
+- `LoopWatchTest`: each of the three rules, edits never a repeat, the ring's window, a changed file starting the
+  20-call count again, reset on Let it run, the notes and the arguments' fingerprint. `AdeLooksStuckFxTest`, with the
+  fake agent's `#loop` (the same call three times, the turn left open): the row, the waiting count and the dock's
+  card; Nudge steering the note into a `steer` agent's turn and queueing it for a plain ACP agent; Let it run; Stop.
 - `AdeAttentionPolicyTest`: the notification modes, the settings' defaults and leniency, keep-awake's hold and release.
 - `power/SleepInhibitorTest`: the call chosen for each OS, the `off` switch, and the fall-backs over a fake native
   layer (a missing library logs once and holds nothing, a refused hold is asked again, a failed release still lets
@@ -1345,6 +1526,16 @@ row of the list's right-click menu is tagged with the command that does the same
 - `AdeChatResumedFromIdeFxTest`: a chat the ADE runs, resumed from the IDE's Chats list and `--resume`, comes
   forward in the ADE and starts no second agent; a chat another IDE window runs is found there, but not by the
   window that runs it.
+- Jump To… files and code (T5): `AdeJumpFilesFxTest`, in a real ADE window on a project with a `.gitignore`: the
+  Files and In the code sections between the ranked rows and the transcripts, the ignored folder left out; nothing
+  walked before a query nor searched before three characters; the next character interrupts the walk and the search
+  for the last query; a line chosen opens the Files pane on its file at the line with the words selected, a file at
+  its top; Alt+Enter mentions the line or the file; `/` lists the folder's two sections alone and searches no
+  transcript; a cancelled `SearchService` search never answers; with "Use
+  ripgrep" on, a stand-in `rg` is probed once and asked to search (and the walker answers when it fails), with it off
+  it is never run.
+  `AdeJumpFolderTest` (the name/path match, the order, the exact name leading among 1,500 matches, the walk's pruning and interrupt, a line's snippet and mark, the
+  caps, the `#L` link a mentioned line sends) and `PaletteJumpTest` (which queries search the folder).
 - Jump To… (P10): `AdeJumpFxTest`, in a real ADE window with three sessions and their logs: Ctrl+K opens and closes
   it; sessions (archived last, marked), projects and commands are ranked together; the sigils narrow the list; the
   words of another session are found and choosing the place shows that session with its very message found.

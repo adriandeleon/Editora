@@ -656,7 +656,10 @@ final class McpTools {
             case "spring_live" -> reviewTool(() -> springLiveResult(req(args, "endpoint"), text(args, "query")));
             case "git_status" -> reviewTool(() -> gitStatusResult(text(args, "root")));
             case "list_tabs" -> tabsResult();
-            case "todo_scan" -> reviewTool(() -> todoScanResult(text(args, "root")));
+            case "todo_scan" ->
+                bool(args, "added_by_session")
+                        ? leftBehindResult(sessions)
+                        : reviewTool(() -> todoScanResult(text(args, "root")));
             case "list_review_comments" -> reviewTool(() -> reviewsResult(args));
             case "add_review_comment" -> reviewTool(() -> addReviewResult(args, agentName(params)));
             case "reply_to_review_comment" ->
@@ -746,9 +749,37 @@ final class McpTools {
         return textResult(arr);
     }
 
+    /**
+     * {@code todo_scan} with {@code added_by_session} (T8 of docs/ade-ide-tools.md): what the calling ADE chat's
+     * changes left behind, as its ship track lists it, in todo_scan's shape. An error for a client that is no ADE
+     * chat's agent, which has no session to ask about.
+     */
+    private ObjectNode leftBehindResult(McpChats.@Nullable Sessions asker) {
+        if (asker == null) {
+            return errorResult("added_by_session needs an ADE session: this client is no ADE chat's agent. Call"
+                    + " todo_scan without it.");
+        }
+        McpChats.Reply<List<McpBridge.TodoItem>> reply;
+        try {
+            reply = asker.leftBehind();
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+            return errorResult("Cancelled.");
+        }
+        List<McpBridge.TodoItem> items = reply.value();
+        if (reply.refusal() != null || items == null) {
+            return errorResult(String.valueOf(reply.refusal()));
+        }
+        return todoItems(items);
+    }
+
     private ObjectNode todoScanResult(@Nullable String root) {
+        return todoItems(bridge.todoScan(root));
+    }
+
+    private ObjectNode todoItems(List<McpBridge.TodoItem> items) {
         ArrayNode arr = m.createArrayNode();
-        for (McpBridge.TodoItem t : bridge.todoScan(root)) {
+        for (McpBridge.TodoItem t : items) {
             ObjectNode o = m.createObjectNode();
             o.put("file", t.file());
             o.put("line", t.line());

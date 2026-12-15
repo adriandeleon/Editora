@@ -832,7 +832,7 @@ final class AdeComposer extends VBox {
             return;
         }
         AdeDecisionDock d = dock;
-        if (d != null && d.waits() && !text.isEmpty() && attached.isEmpty()) {
+        if (d != null && d.blocks() && !text.isEmpty() && attached.isEmpty()) {
             // Reject with a reason (P3): the text is the reason; kept in the field when the answer did not count.
             if (d.rejectWithReason(text)) {
                 input.clear();

@@ -238,34 +238,70 @@ class AdeEditoraToolsFxTest {
     }
 
     /**
-     * A launch that opened only the ADE (no IDE window ever ran the server): the first chat with Editora's tools
-     * starts it, owned by no window, and its calls work; MCP turned off in Settings stops it.
+     * A launch that opened only the ADE, with the MCP setting off (the default): the first chat starts the server for
+     * the ADE's chats alone (docs/ade-harness-wants.md, H1), owned by no window, and its calls work through its relay;
+     * a client with only the endpoint file's token is refused. The chats' own setting turned off stops it; with MCP on
+     * as well it would stay, open to every client, as before.
      */
     @Test
-    void anAdeOnlyLaunchStartsTheServerForItsChatsAndTheSettingStopsIt() throws Exception {
+    void anAdeOnlyLaunchStartsTheServerForItsChatsAloneWithMcpOff() throws Exception {
         AdeSessions sessions = openAde(false);
         FxTestSupport.runOnFx(() -> {
             assertTrue(fx.windowManager.requestClose(fx.controller), "only the ADE now");
-            assertNull(MainController.mcpServer, "MCP is off: nothing runs");
+            assertNull(MainController.mcpServer, "nothing runs until a chat needs it");
+            assertFalse(fx.shared.getSettings().isMcpSupport());
+            assertTrue(fx.shared.getSettings().isAgentEditoraTools(), "the chats' tools: on by default");
         });
-        String none = startChat(sessions, "#mcp");
-        assertEquals(0, servers(awaitAnswer(sessions, none, "MCP", 1)).size(), "MCP off: no tools");
-        assertNull(MainController.mcpServer, "and no server started for them");
-
-        FxTestSupport.runOnFx(() -> fx.shared.getSettings().setMcpSupport(true));
         String id = startChat(sessions, "#mcp");
         assertEditoraWithRoot(servers(awaitAnswer(sessions, id, "MCP", 1)));
-        Await.until(AdeEditoraToolsFxTest::serverRunning, "the ADE started the server");
+        Await.until(AdeEditoraToolsFxTest::serverRunning, "the ADE started the server, MCP off");
         FxTestSupport.runOnFx(() -> assertNull(MainController.mcpOwner, "no window owns it"));
         Path file = Files.writeString(project.resolve("a.txt"), "only the ADE\n");
         FxTestSupport.runOnFx(() -> sessions.send("#mcpcall read_buffer {\"path\":\"" + jsonPath(file) + "\"}"));
-        assertTrue(awaitAnswer(sessions, id, "MCPCALL", 1).contains("only the ADE"));
+        assertTrue(awaitAnswer(sessions, id, "MCPCALL", 1).contains("only the ADE"), "the chat's calls work");
+
+        McpServer server = MainController.mcpServer;
+        java.net.http.HttpResponse<String> outside = java.net.http.HttpClient.newHttpClient()
+                .send(
+                        java.net.http.HttpRequest.newBuilder(java.net.URI.create(server.url()))
+                                .header("Authorization", "Bearer " + server.token())
+                                .header("Content-Type", "application/json")
+                                .POST(java.net.http.HttpRequest.BodyPublishers.ofString(
+                                        "{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"tools/list\"}"))
+                                .build(),
+                        java.net.http.HttpResponse.BodyHandlers.ofString());
+        assertEquals(401, outside.statusCode(), "the endpoint file's token alone: refused while MCP is off");
 
         FxTestSupport.runOnFx(() -> {
-            fx.shared.getSettings().setMcpSupport(false);
+            fx.shared.getSettings().setAgentEditoraTools(false);
             fx.windowManager.broadcastSettingsApplied();
-            assertNull(MainController.mcpServer, "turned off: the server the ADE started stops");
+            assertNull(MainController.mcpServer, "the chats opted out, MCP off: the server stops");
         });
+        String none = startChat(sessions, "#mcp");
+        assertEquals(0, servers(awaitAnswer(sessions, none, "MCP", 1)).size(), "and a new chat gets no tools");
+    }
+
+    /**
+     * MCP turned off in an IDE window while an ADE chat is connected: the window's server is kept for the ADE's chats
+     * alone, owned by no window (docs/ade-harness-wants.md, H1), and the chat's calls go on working.
+     */
+    @Test
+    void turningMcpOffKeepsTheServerForConnectedChats() throws Exception {
+        AdeSessions sessions = openAde(true);
+        Await.until(AdeEditoraToolsFxTest::serverRunning, "the IDE window's MCP server runs");
+        McpServer started = MainController.mcpServer;
+        String id = startChat(sessions, "#mcp");
+        assertEditoraWithRoot(servers(awaitAnswer(sessions, id, "MCP", 1)));
+        FxTestSupport.runOnFx(() -> {
+            fx.shared.getSettings().setMcpSupport(false);
+            fx.controller.applyMcpSupport();
+            fx.windowManager.broadcastSettingsApplied();
+            assertSame(started, MainController.mcpServer, "kept: the same server, port and token");
+            assertNull(MainController.mcpOwner, "owned by no window, open to the chats alone");
+        });
+        Path file = Files.writeString(project.resolve("kept.txt"), "kept for the chat\n");
+        FxTestSupport.runOnFx(() -> sessions.send("#mcpcall read_buffer {\"path\":\"" + jsonPath(file) + "\"}"));
+        assertTrue(awaitAnswer(sessions, id, "MCPCALL", 1).contains("kept for the chat"));
     }
 
     /**

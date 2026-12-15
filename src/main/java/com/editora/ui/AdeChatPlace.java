@@ -97,6 +97,9 @@ final class AdeChatPlace implements AgentSession.Place {
 
         void activity(AgentSession session, @Nullable String text, boolean needsYou);
 
+        /** A live tool call update of {@code session}'s turn ({@link AgentSession.Place#toolCall}): the loop watch. */
+        default void toolCall(AgentSession session, AcpJson.Update update) {}
+
         /** {@code session}'s mode or model changed ({@link AgentSession.Place#choicesChanged}). */
         default void choicesChanged(AgentSession session) {}
 
@@ -131,8 +134,8 @@ final class AdeChatPlace implements AgentSession.Place {
 
         /**
          * Makes sure the app's MCP server runs for a chat's agent, started for the ADE when no IDE window runs it;
-         * false when the MCP setting is off, so the agent gets no Editora tools (docs/ade-sessions.md, "Editora's
-         * tools").
+         * false when neither the MCP setting nor Give the agent Editora's tools is on, so the agent gets no Editora
+         * tools (docs/ade-sessions.md, "Editora's tools"; docs/ade-harness-wants.md, H1).
          */
         default boolean editoraMcp() {
             return false;
@@ -151,6 +154,14 @@ final class AdeChatPlace implements AgentSession.Place {
 
         /** The chat's agent session {@code acpSessionId} exists: the catalog records it. */
         void remember(AgentSession session, String acpSessionId, String cwd, String label, String agentId);
+
+        /**
+         * Chat {@code chatId}'s own branch, which its agent may push without asking (H5, D4): its worktree's branch;
+         * null for a chat with no worktree of its own. FX thread.
+         */
+        default @Nullable String ownBranch(String chatId) {
+            return null;
+        }
 
         /**
          * Saves the shared settings: an "Always allow in this project" answer changed them. With only the ADE open
@@ -257,6 +268,16 @@ final class AdeChatPlace implements AgentSession.Place {
     }
 
     /**
+     * Every ADE chat is gated on outward actions (H5 of docs/ade-harness-wants.md, D4), in every mode: its own branch
+     * (its worktree's) may be pushed, anything else outward asks unless the project allows that class.
+     */
+    @Override
+    public com.editora.agent.AgentOutward.Gate outwardGate() {
+        String id = chatId;
+        return new com.editora.agent.AgentOutward.Gate(id == null ? null : owner.ownBranch(id));
+    }
+
+    /**
      * What the composer attached, read as the IDE panel reads it ({@link AgentCoordinator#readAttachments}): a file
      * or a symbol as a link, a file the user picked, pasted or dropped as its text or image, the Git changes of the
      * chat's folder. Off the FX thread, one prompt at a time for every chat of the app (ADE review 2026-12-10, U4).
@@ -301,6 +322,11 @@ final class AdeChatPlace implements AgentSession.Place {
     @Override
     public void activity(AgentSession s, @Nullable String text, boolean needsYou) {
         owner.activity(s, text, needsYou);
+    }
+
+    @Override
+    public void toolCall(AgentSession s, AcpJson.Update update) {
+        owner.toolCall(s, update);
     }
 
     @Override
@@ -528,9 +554,10 @@ final class AdeChatPlace implements AgentSession.Place {
         }
 
         /**
-         * Editora's MCP server for the chat's agent, on the IDE's terms ({@link AgentOpsHost#editoraTools}): while the
-         * {@code agentEditoraTools} setting and the MCP server are on, started here if no IDE window runs it. Its
-         * {@code --root} is the chat's folder, so the calls that name no file answer about it; the chat holds the
+         * Editora's MCP server for the chat's agent: while the {@code agentEditoraTools} setting is on, started here
+         * if no IDE window runs it. With the MCP setting off it is open to the ADE's chats alone, each through its own
+         * token (docs/ade-harness-wants.md, H1); the chats run only in trusted folders or private ones Editora made. Its
+         * {@code --root} is the chat's folder, and its token pins its calls to that folder; the chat holds the
          * folder's services while its agent runs, so the server finds the folder with no window. None for the Editora
          * Agent, whose tools are in-process (it ignores the server), and none for a private folder's chat beyond the
          * server itself. FX thread, as the session starts.
@@ -553,7 +580,7 @@ final class AdeChatPlace implements AgentSession.Place {
                 // (docs/ade-side-sessions.md, S3), through a token in the relay's environment: never its command line,
                 // which any local user can read, and no other program can name the chat.
                 McpChats.unregister(chatToken); // a new agent session: the old relay's token ends
-                String token = McpChats.register(id, owner.sessionTools(id));
+                String token = McpChats.register(id, owner.sessionTools(id), folder); // its calls stay in it (H1)
                 chatToken = token;
                 server = server.withEnv(McpChats.TOKEN_ENV, token);
             }
@@ -563,6 +590,21 @@ final class AdeChatPlace implements AgentSession.Place {
         @Override
         public @Nullable AdeTurnCheckpoints turnCheckpoints() {
             return AdeChatPlace.this.turnCheckpoints();
+        }
+
+        /**
+         * The user's and the project's standing instructions for the chat's agent (docs/ade-harness-wants.md, H2):
+         * {@value com.editora.agent.StandingInstructions#FILE} in Editora's config folder and
+         * {@value com.editora.agent.StandingInstructions#PROJECT_FILE} in the session's folder, and, for the Claude Code
+         * CLI, which reads {@code CLAUDE.md} but not {@code AGENTS.md}, a pointer to the latter. Read off the FX thread
+         * as the session opens. FX thread.
+         */
+        @Override
+        public java.util.function.Function<Path, @Nullable String> standingInstructions() {
+            Path configDir = owner.configDir();
+            AgentSession s = session;
+            boolean cli = s != null && s.agent().claudeCli();
+            return f -> com.editora.agent.StandingInstructions.read(configDir, f, cli);
         }
 
         /**

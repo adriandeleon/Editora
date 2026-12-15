@@ -314,7 +314,13 @@ class AdeRunningSectionFxTest {
             agent.get(0).fire();
             assertEquals(List.of("preview http://localhost:8081"), host.urls, "Open: the port in the Preview pane");
             agent.get(1).fire();
-            assertEquals(List.of(log + ":0"), host.opened, "Show Log: the file the agent's command wrote");
+            AdeRunLog shown = section.log();
+            assertNotNull(shown, "Show Log: the file the agent's command wrote, under its row (T9, D9)");
+            assertEquals(log, shown.file());
+            assertEquals(List.of(), host.opened, "not in the IDE window");
+            shown.openInIdeButton().fire();
+            assertEquals(List.of(log + ":0"), host.opened, "Open in IDE: the IDE window, as before");
+            shown.closeButton().fire();
         });
     }
 

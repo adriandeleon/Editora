@@ -1,5 +1,6 @@
 package com.editora.ui;
 
+import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.EnumMap;
 import java.util.List;
@@ -8,12 +9,18 @@ import java.util.Map;
 import java.util.function.Consumer;
 
 import javafx.geometry.Pos;
+import javafx.geometry.Side;
 import javafx.scene.AccessibleRole;
 import javafx.scene.Node;
 import javafx.scene.control.Button;
+import javafx.scene.control.ContextMenu;
+import javafx.scene.control.Menu;
+import javafx.scene.control.MenuItem;
+import javafx.scene.control.SeparatorMenuItem;
 import javafx.scene.layout.HBox;
 
 import com.editora.editor.ControlNames;
+import com.editora.editor.RowReasons;
 import com.editora.editor.UiZoom;
 import com.editora.session.SessionRecord;
 import org.jspecify.annotations.Nullable;
@@ -31,8 +38,18 @@ import static com.editora.i18n.Messages.tr;
  * <p>The step is derived ({@link #current}), never stored: the turn running, the files changed against the base and
  * how many of them are uncommitted (the header's own reads), the pull request the window's watch read, and whether the
  * branch went back into its base. Narrow, the track gives way as the header's other parts do, to the current step's
- * chip alone ({@link #setCompact}); the header counts both widths ({@link #fullWidth}, {@link #compactWidth}). FX
+ * chip alone ({@link #setCompact}); the header counts both widths ({@link #fullWidth}, {@link #compactWidth}).
+ *
+ * <p>Between Review and Committed, before Commit, <b>Outside the task</b> (H8 of docs/ade-harness-wants.md) shows only
+ * while some of the files the session changed look unrelated to its task ({@link AdeOutsideTask}), with their number.
+ * Its menu has a row per file saying why, each with Undo File and Keep; Keep hides the row for this session. It warns
+ * only: the step stays where it was and Commit is never stopped. The header gives it the list ({@link #outside}). FX
  * thread.
+ *
+ * <p>Between Review and Committed, <b>Left behind</b> (T8 of docs/ade-ide-tools.md) shows only while the session's
+ * change added TODO, FIXME, XXX, HACK or NOTE comments or skipped tests ({@link AdeLeftBehind}), with their number. Its menu lists
+ * them, each opening the Diff pane at its hunk, and Ask the Agent drafts "finish or remove these" into the composer.
+ * It warns only: Commit is never stopped (D6). The header gives it the list it read ({@link #leftBehind}). FX thread.
  */
 final class AdeShipTrack extends HBox {
 
@@ -102,14 +119,96 @@ final class AdeShipTrack extends HBox {
         return Step.WORKING;
     }
 
+    /** What Outside the task's rows do (H8): put a file back as the base has it, or keep it and hide its row. */
+    interface OutsideActions {
+        /** Undo File: {@code item}'s change put back. */
+        void undo(AdeOutsideTask.Item item);
+
+        /** Keep: {@code item} is meant, its row hidden for this session. */
+        void keep(AdeOutsideTask.Item item);
+
+        /** Rows that do nothing (a track with no window). */
+        OutsideActions NONE = new OutsideActions() {
+            @Override
+            public void undo(AdeOutsideTask.Item item) {}
+
+            @Override
+            public void keep(AdeOutsideTask.Item item) {}
+        };
+    }
+
+    /** The most files Outside the task's menu lists; the rest are counted. */
+    static final int OUTSIDE_ROWS = 20;
+
+    /** What Left behind's rows do: open one in the Diff pane at its hunk, or draft a prompt about them all. */
+    interface LeftBehindActions {
+        /** Shows {@code item}'s hunk in the Diff pane. */
+        void open(AdeLeftBehind.Item item);
+
+        /** Drafts Ask the Agent's prompt about {@code items} into the composer; sends nothing. */
+        void ask(List<AdeLeftBehind.Item> items);
+
+        /** Rows that do nothing (a track with no window). */
+        LeftBehindActions NONE = new LeftBehindActions() {
+            @Override
+            public void open(AdeLeftBehind.Item item) {}
+
+            @Override
+            public void ask(List<AdeLeftBehind.Item> items) {}
+        };
+    }
+
+    /** The most rows Left behind's menu lists; the rest are counted. */
+    static final int MENU_ROWS = 20;
+
     /** The chips, one per step after the state pill's. */
     private final Map<Step, Button> chips = new EnumMap<>(Step.class);
+
+    /** Outside the task: shown before Committed while files the session changed look unrelated to its task (H8). */
+    private final Button outsideChip = new Button();
+
+    private final OutsideActions outsideActions;
+    private List<AdeOutsideTask.Item> outside = List.of();
+
+    /** Left behind: shown between Review and Committed while the session's change left markers behind (T8). */
+    private final Button leftChip = new Button();
+
+    private final LeftBehindActions leftActions;
+    private List<AdeLeftBehind.Item> left = List.of();
+    private @Nullable Path leftRoot;
 
     private @Nullable Step current;
     private boolean compact;
 
     /** @param open runs a step's action: the window's command it names ({@link #command}) */
     AdeShipTrack(Consumer<String> open) {
+        this(open, OutsideActions.NONE, LeftBehindActions.NONE);
+    }
+
+    /**
+     * @param open runs a step's action: the window's command it names ({@link #command})
+     * @param outsideActions what Outside the task's rows do
+     */
+    AdeShipTrack(Consumer<String> open, OutsideActions outsideActions) {
+        this(open, outsideActions, LeftBehindActions.NONE);
+    }
+
+    /**
+     * @param open runs a step's action: the window's command it names ({@link #command})
+     * @param leftActions what Left behind's rows do
+     */
+    AdeShipTrack(Consumer<String> open, LeftBehindActions leftActions) {
+        this(open, OutsideActions.NONE, leftActions);
+    }
+
+    /**
+     * @param open runs a step's action: the window's command it names ({@link #command})
+     * @param outsideActions what Outside the task's rows do
+     * @param leftActions what Left behind's rows do
+     */
+    AdeShipTrack(Consumer<String> open, OutsideActions outsideActions, LeftBehindActions leftActions) {
+        this.outsideActions = outsideActions;
+        this.leftActions = leftActions;
         getStyleClass().add("ade-ship-track");
         setAlignment(Pos.CENTER_LEFT);
         UiZoom.spacing(this, 4);
@@ -127,7 +226,23 @@ final class AdeShipTrack extends HBox {
             ControlNames.tip(chip, tr("ade.track.tip." + step.key()));
             chips.put(step, chip);
             getChildren().add(chip);
+            if (step == Step.REVIEW) {
+                // before Committed: what to look at before a commit
+                getChildren().addAll(outsideChip, leftChip);
+            }
         }
+        outsideChip.getStyleClass().addAll("ade-track-step", "ade-track-outside", "ade-track-warn");
+        outsideChip.setMnemonicParsing(false);
+        outsideChip.setFocusTraversable(false); // as the chips: review mode and the Diff pane reach the same files
+        outsideChip.setMinWidth(Button.USE_PREF_SIZE);
+        outsideChip.setOnAction(e -> outsideMenu().show(outsideChip, Side.BOTTOM, 0, 0));
+        ControlNames.tip(outsideChip, tr("ade.track.tip.outside"));
+        leftChip.getStyleClass().addAll("ade-track-step", "ade-track-left-behind", "ade-track-warn");
+        leftChip.setMnemonicParsing(false);
+        leftChip.setFocusTraversable(false); // as the chips: the Diff pane and review mode reach the same lines
+        leftChip.setMinWidth(Button.USE_PREF_SIZE);
+        leftChip.setOnAction(e -> showLeftMenu());
+        ControlNames.tip(leftChip, tr("ade.track.tip.leftBehind"));
         setMinWidth(USE_PREF_SIZE);
         show(null);
     }
@@ -166,6 +281,84 @@ final class AdeShipTrack extends HBox {
         apply();
     }
 
+    /** Outside the task's list for the session shown: {@code items}, the rows not kept (none hides the chip). */
+    void outside(List<AdeOutsideTask.Item> items) {
+        outside = List.copyOf(items);
+        outsideChip.setText(tr("ade.track.outside", outside.size()));
+        outsideChip.setAccessibleText(tr("ade.track.outside.accessible", outside.size()));
+        apply();
+    }
+
+    /**
+     * Outside the task's menu, under its chip: a submenu per file (at most {@link #OUTSIDE_ROWS}), "path · why", whose
+     * rows are Undo File and Keep. Undo File says why when it cannot put the file back ({@link
+     * AdeOutsideTask#undoRefusal}). Tests read its rows.
+     */
+    ContextMenu outsideMenu() {
+        ContextMenu menu = new ContextMenu();
+        List<AdeOutsideTask.Item> items = outside;
+        for (int i = 0; i < Math.min(items.size(), OUTSIDE_ROWS); i++) {
+            AdeOutsideTask.Item item = items.get(i);
+            Menu row = new Menu(tr("ade.outside.row", item.path(), item.why()));
+            row.setMnemonicParsing(false);
+            MenuItem undo = new MenuItem(tr("ade.outside.undo"));
+            undo.setMnemonicParsing(false);
+            undo.setOnAction(e -> outsideActions.undo(item));
+            RowReasons.because(undo, AdeOutsideTask.undoRefusal(item));
+            MenuItem keep = new MenuItem(tr("ade.outside.keep"));
+            keep.setMnemonicParsing(false);
+            keep.setOnAction(e -> outsideActions.keep(item));
+            row.getItems().addAll(undo, keep);
+            menu.getItems().add(row);
+        }
+        if (items.size() > OUTSIDE_ROWS) {
+            menu.getItems()
+                    .add(RowReasons.placeholder(new MenuItem(tr("ade.outside.more", items.size() - OUTSIDE_ROWS))));
+        }
+        return menu;
+    }
+
+    /**
+     * Left behind's list for the session shown: {@code items} (none hides the chip), their paths said from
+     * {@code root}, the session's folder. The header reads it when the track shows, never on a timer.
+     */
+    void leftBehind(List<AdeLeftBehind.Item> items, @Nullable Path root) {
+        left = List.copyOf(items);
+        leftRoot = root;
+        leftChip.setText(tr("ade.track.leftBehind", left.size()));
+        leftChip.setAccessibleText(tr("ade.track.leftBehind.accessible", left.size()));
+        apply();
+    }
+
+    /** Left behind's menu, under its chip: a row per line (at most {@link #MENU_ROWS}), then Ask the Agent. */
+    private void showLeftMenu() {
+        ContextMenu menu = leftMenu();
+        menu.show(leftChip, Side.BOTTOM, 0, 0);
+    }
+
+    /** The menu {@link #showLeftMenu} shows (tests read its rows). */
+    ContextMenu leftMenu() {
+        ContextMenu menu = new ContextMenu();
+        List<AdeLeftBehind.Item> items = left;
+        for (int i = 0; i < Math.min(items.size(), MENU_ROWS); i++) {
+            AdeLeftBehind.Item item = items.get(i);
+            MenuItem row = new MenuItem(AdeLeftBehind.row(item, leftRoot));
+            row.setMnemonicParsing(false);
+            row.setOnAction(e -> leftActions.open(item));
+            menu.getItems().add(row);
+        }
+        if (items.size() > MENU_ROWS) {
+            menu.getItems()
+                    .add(RowReasons.placeholder(
+                            new MenuItem(tr("ade.track.leftBehind.more", items.size() - MENU_ROWS))));
+        }
+        MenuItem ask = new MenuItem(tr("ade.track.leftBehind.ask"), Icons.agent());
+        ask.setMnemonicParsing(false);
+        ask.setOnAction(e -> leftActions.ask(items));
+        menu.getItems().addAll(new SeparatorMenuItem(), ask);
+        return menu;
+    }
+
     /**
      * Narrow ({@code true}): only the current step's chip shows (none while it is Working, which the state pill shows);
      * else every chip.
@@ -187,6 +380,11 @@ final class AdeShipTrack extends HBox {
             e.getValue().setVisible(on);
             e.getValue().setManaged(on);
         }
+        boolean warn = any && !compact;
+        outsideChip.setVisible(warn && !outside.isEmpty());
+        outsideChip.setManaged(outsideChip.isVisible());
+        leftChip.setVisible(warn && !left.isEmpty());
+        leftChip.setManaged(leftChip.isVisible());
     }
 
     /** Whether the header shows a track at all (a worktree session). */
@@ -199,7 +397,14 @@ final class AdeShipTrack extends HBox {
         if (current == null) {
             return 0;
         }
-        return widthOf(new ArrayList<>(chips.values()));
+        List<Node> all = new ArrayList<>(chips.values());
+        if (!outside.isEmpty()) {
+            all.add(outsideChip);
+        }
+        if (!left.isEmpty()) {
+            all.add(leftChip);
+        }
+        return widthOf(all);
     }
 
     /** The track's width when compact: the current step's chip, or 0 while it is Working (the pill shows that). */
@@ -249,6 +454,26 @@ final class AdeShipTrack extends HBox {
             throw new IllegalArgumentException("no chip for " + step);
         }
         return chip;
+    }
+
+    /** Outside the task's chip. */
+    Button outsideChip() {
+        return outsideChip;
+    }
+
+    /** Outside the task's rows as last given. */
+    List<AdeOutsideTask.Item> outside() {
+        return outside;
+    }
+
+    /** Left behind's chip. */
+    Button leftChip() {
+        return leftChip;
+    }
+
+    /** Left behind's list as last given. */
+    List<AdeLeftBehind.Item> left() {
+        return left;
     }
 
     /** Where {@code step}'s chip is on the track: done, on or todo. */

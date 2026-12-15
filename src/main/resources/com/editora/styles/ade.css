@@ -112,6 +112,8 @@
 .ade-commit-count { -fx-text-fill: -color-fg-muted; }
 .ade-commit-count:warn { -fx-text-fill: -state-amber; }
 .ade-commit-note { -fx-text-fill: -color-fg-muted; }
+/* T8: Left behind in the Commit question, a warning in the amber ink. */
+.ade-commit-warn { -fx-text-fill: -state-amber; }
 /* The plan card (AdePlanCard): one card in the transcript for a plan that waits for approval, in the app's "needs
    you" amber while it waits; once answered it stays, quiet, so the approved plan can be read again (U2). */
 .ade-transcript .ade-plan-card.ade-plan-needs-you {
@@ -746,6 +748,18 @@
 .ade-running-scroll { -fx-padding: 0; -fx-background-insets: 0; -fx-border-width: 0; }
 .ade-running-glyph { -fx-text-fill: -state-accent; }
 .ade-running-name { -fx-font-weight: bold; -fx-text-fill: -color-fg-default; }
+/* An agent-started app's output under its row (docs/ade-ide-tools.md, T9): monospaced lines coloured by level, as the log
+   viewer colours them; a line that names a source location is underlined, as a link. Every level is a word in the line
+   too, so colour is never the only sign (ACC-05). */
+.ade-run-log { -fx-padding: 4 0 8 16; }
+.ade-run-log-title { -fx-text-fill: -color-fg-muted; -fx-font-size: 12px; }
+.ade-run-log-list { -fx-border-color: -color-border-muted; -fx-border-width: 1; }
+.ade-run-log-list .list-cell { -fx-padding: 0 4 0 4; -fx-font-family: "JetBrains Mono", "monospace"; -fx-font-size: 12px; }
+.ade-run-log-list .list-cell.ade-log-error { -fx-text-fill: -state-red; }
+.ade-run-log-list .list-cell.ade-log-warn { -fx-text-fill: -state-amber; }
+.ade-run-log-list .list-cell.ade-log-debug { -fx-text-fill: -color-fg-muted; }
+.ade-run-log-list .list-cell.ade-log-link { -fx-underline: true; }
+.ade-run-log-list .list-cell:filled:selected { -fx-text-fill: -color-fg-default; }
 .ade-run-summary { -fx-font-weight: bold; -fx-text-fill: -color-fg-default; }
 .ade-run-summary.ade-run-running { -fx-text-fill: -state-accent; }
 .ade-run-summary.ade-run-failed { -fx-text-fill: -state-red; }
@@ -762,6 +776,22 @@
 .ade-test-skipped .ade-test-glyph { -fx-text-fill: -color-fg-muted; }
 .ade-problem-warning .ade-problem-glyph { -fx-text-fill: -state-amber; }
 .ade-problem-where { -fx-font-weight: bold; }
+/* The Git pane: the branch in bold over muted lines; an operation in progress is amber, a conflict red, and the current
+   branch or work tree is marked by a glyph as well as the accent (ACC-05). */
+.ade-git-head { -fx-font-weight: bold; -fx-text-fill: -color-fg-default; }
+.ade-git-line { -fx-text-fill: -color-fg-muted; -fx-font-size: 12px; }
+.ade-git-line.ade-git-operation-banner { -fx-text-fill: -state-amber; -fx-font-weight: bold; }
+.ade-git-tree { -fx-background-color: transparent; -fx-background-insets: 0; -fx-border-width: 0; }
+.ade-git-tree .tree-cell { -fx-background-color: transparent; -fx-padding: 2 4 2 0; }
+.ade-git-tree .tree-cell:filled:selected { -fx-background-color: -state-sel; }
+.ade-git-tree .ade-git-section .ade-git-title { -fx-font-weight: bold; -fx-text-fill: -color-fg-muted; -fx-font-size: 12px; }
+.ade-git-title { -fx-text-fill: -color-fg-default; }
+.ade-git-detail { -fx-text-fill: -color-fg-muted; -fx-font-size: 12px; }
+.ade-git-glyph { -fx-font-family: "JetBrains Mono", "monospace"; -fx-font-weight: bold; -fx-text-fill: -color-fg-muted; }
+.ade-git-commits .ade-git-glyph { -fx-font-weight: normal; -fx-font-size: 12px; }
+.ade-git-conflict .ade-git-glyph { -fx-text-fill: -state-red; }
+.ade-git-current .ade-git-glyph,
+.ade-git-current .ade-git-title { -fx-text-fill: -state-accent; -fx-font-weight: bold; }
 .ade-file-touched .ade-file-mark,
 .ade-dir-touched .ade-file-mark { -fx-text-fill: -state-accent; }
 .ade-files-viewer-title { -fx-text-fill: -color-fg-muted; -fx-font-size: 12px; }
@@ -865,6 +895,12 @@
 .ade-pr-title { -fx-font-weight: bold; -fx-text-fill: -color-fg-default; }
 .ade-pr-state { -fx-text-fill: -color-fg-muted; }
 .ade-pr-heading { -fx-font-weight: bold; -fx-text-fill: -color-fg-muted; -fx-font-size: 12px; }
+/* The branch's commits (T10 of docs/ade-ide-tools.md): subject over hash, time and the turn that made it. */
+.ade-pr-commit-subject { -fx-text-fill: -color-fg-default; }
+.ade-pr-commit-meta, .ade-pr-commit-session { -fx-text-fill: -color-fg-muted; -fx-font-size: 12px; }
+.ade-pr-commit-outside { -fx-text-fill: -color-fg-muted; -fx-font-size: 12px; -fx-font-style: italic; }
+.ade-pr-commit-turn { -fx-font-size: 12px; -fx-padding: 0; -fx-border-width: 0; }
+.ade-diff-commit { -fx-text-fill: -color-fg-default; -fx-font-weight: bold; }
 .ade-pr-pane .list-cell { -fx-background-color: transparent; -fx-padding: 4 4 4 4; }
 .ade-pr-pane .list-cell:filled:selected { -fx-background-color: -state-sel; }
 .ade-check-fail { -fx-text-fill: -state-red; }
@@ -911,8 +947,8 @@
 }
 /* The side pane's column: its title row and the pane under it on the one paper. */
 .ade-side-pane .ade-panes { -fx-background-color: -ade-paper; }
-/* ---- P10 Jump To… (Ctrl+K): the palette's rows for a session, a project and a place found in a transcript
-   (docs/ade-ui-design.md, "Jump"). One line each, the palette's 36 px row: the kind as a quiet tag, the title, the
+/* ---- P10 Jump To… (Ctrl+K): the palette's rows for a session, a project, a file, a line of code and a place found in
+   a transcript (docs/ade-ui-design.md, "Jump"). One line each, the palette's 36 px row: the kind as a quiet tag, the title, the
    detail muted after it, the words found in the accent, and "Archived" as a pill. Theme tokens only. ---- */
 .command-palette .ade-jump-tag {
     -fx-font-size: 12px;
@@ -922,6 +958,10 @@
     -fx-padding: 0 8 0 8;
 }
 .command-palette .ade-jump-tag-text { -fx-text-fill: -color-accent-fg; }
+/* T5 (docs/ade-ide-tools.md): a file and a line of code in the shown session's folder; the code line marks its words
+   as a transcript place does. */
+.command-palette .ade-jump-tag-file,
+.command-palette .ade-jump-tag-code { -fx-text-fill: -color-fg-default; }
 .command-palette .ade-jump-detail { -fx-text-fill: -color-fg-muted; -fx-font-size: 12px; }
 .command-palette .ade-jump-found { -fx-text-fill: -color-accent-fg; -fx-font-weight: bold; }
 .command-palette .ade-jump-archived {
@@ -980,6 +1020,23 @@
 .ade-transcript .ade-recap .ade-box-ask { -fx-padding: 0; }
 .ade-transcript .ade-recap-line { -fx-text-fill: -color-fg-muted; -fx-font-size: 12px; }
 .ade-transcript .ade-recap-line:failed { -fx-text-fill: -state-red; }
+/* H6 (docs/ade-sessions.md, "Turn evidence"): a finished turn's evidence chip on its footer. Checked green, Checks
+   failed red, Not verified quiet on the frame's tone; the accent, bold, when the agent's reply claims a success the
+   evidence does not show (:claimed, last so it wins). Each also says its state in words and a glyph (ACC-05). */
+.ade-transcript .ade-evidence-chip {
+    -fx-background-color: -ade-frame;
+    -fx-background-radius: 1em;
+    -fx-padding: 2 8 2 8;
+    -fx-font-size: 12px;
+    -fx-text-fill: -color-fg-muted;
+}
+.ade-transcript .ade-evidence-chip.ade-evidence-passed { -fx-background-color: -state-green-bg; -fx-text-fill: -state-green; }
+.ade-transcript .ade-evidence-chip.ade-evidence-failed { -fx-background-color: -state-red-bg; -fx-text-fill: -state-red; }
+.ade-transcript .ade-evidence-chip:claimed {
+    -fx-background-color: -state-accent-bg;
+    -fx-text-fill: -state-accent;
+    -fx-font-weight: bold;
+}
 /* P7 side pane (docs/ade-redesign-proposals-2026-12-12.md; docs/ade-side-panes.md, "The rail"). The rail's badges say
    what a closed pane has for the session shown: a count in a pill (Diff in the accent, Problems amber or red with an
    error), done/total for the plan in a quiet pill, and a dot for a run (green) or the pull request's checks (green,
@@ -1171,6 +1228,9 @@
 .button.ade-track-step.ade-track-done { -fx-background-color: -state-accent-bg; -fx-text-fill: -state-accent; }
 .button.ade-track-step.ade-track-on { -fx-background-color: -state-accent; -fx-text-fill: -color-fg-emphasis; }
 .button.ade-track-step.ade-track-on:hover { -fx-background-color: -color-accent-emphasis; }
+/* H8 Outside the task and T8 Left behind: warnings before Committed, the amber tint with the amber ink (their names say it in words). */
+.button.ade-track-step.ade-track-warn { -fx-background-color: -state-amber-bg; -fx-text-fill: -state-amber; }
+.button.ade-track-step.ade-track-warn:hover { -fx-background-color: -color-neutral-muted; }
 .ade-review-mode { -fx-background-color: -ade-paper; }
 .ade-review-top {
     -fx-background-color: -ade-frame;

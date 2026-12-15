@@ -543,6 +543,7 @@ opens ("Opens Commit…: you see the files and the message, and nothing is commi
   | `ade.turn.review`, `ade.turn.undo` | The last turn's Review and Undo (its footer's), from the turn's `TurnActions`, whatever the `Asker` drew | yes |
   | `ade.turn.retry` | The last turn's failure's Retry, once; the next turn drops it | yes |
   | `ade.recap.first`, `ade.recap.second` | The recap's first and second button, the agent's own included (Review and Undo, drawn on the footer, count) | palette only |
+  | `ade.turn.askToVerify` | The recap's Ask the Agent to verify (H6, [ade-sessions.md](ade-sessions.md#turn-evidence)): drafts the message, never sends | palette only |
 
   Each acts only while its card shows. Otherwise its menu row and its palette line are grayed and say why
   (`AdeWindow.Content.unavailable`, KBD-04), and running it says the same in the echo area. The transcript tells
@@ -864,6 +865,26 @@ counts it: the sidebar's ! dot, Needs you, notifications, Go to Next Waiting, th
 answers it. `agent.permission.allow` and `.allowAlways` pass a question by; `agent.permission.reject` declines it.
 Alt+↑ / Alt+↓ reach the card (its copy text is the questions and answers) and put the focus on a waiting card's first
 option.
+
+**Forms an agent asks for (elicitation).** ACP's `elicitation/create` (stable schema, form mode) is the same card.
+`AcpJson.initializeParams` offers `clientCapabilities.elicitation.form`, not `url`: an agent that would open a page
+still asks with a permission request (codex-acp: "MCP server requests to open a URL"). `AcpElicitation.parse` turns
+`requestedSchema` into questions: a string with `enum` or `oneOf` is a pick among them, with no **Other** (only the
+listed answers will do; Codex lists its own Other and an optional note field); a plain string, a number or an integer
+is a field of its own (`AcpQuestions.Kind` TEXT, NUMBER, INTEGER, with `minLength`/`maxLength`/`pattern` or
+`minimum`/`maximum`); a boolean is Yes or No; an array of `enum` or `anyOf` items is check boxes (`minItems`,
+`maxItems`). A field the schema does not require may stay empty ("Optional."). Defaults are filled in. A short
+`description` is the chip, a longer one follows the title. A field marked secret (`_meta.codex.isSecret`,
+`writeOnly`) takes its answer in a password field, and the folded line, the dock's record, the copy text and the
+chat log show `••••••` in its place (`AcpQuestions.withoutSecrets`, in `AdeTranscriptLog`). The form's `message`
+is the dock row's text (the IDE panel's card shows it above the fields). `AcpClient` asks with a question request
+(`isQuestion()` holds for one of a message alone too), and answers `{action: accept, content}` with each value in
+its field's type (`AcpElicitation.result`), `decline` for **Decline**, or `cancel` when the turn ended first. A form
+the agent withdraws (`$/cancel_request`: codex-acp does when a question times out) is answered `cancel` at once, and
+its card closes; the card's own answer is then not sent. A form
+it cannot show (a required field of an unknown type, more than 32 fields) is declined at once. Before, the client
+refused the method, and codex-acp, seeing no `elicitation` capability, silently gave Codex's `request_user_input`
+empty answers and cancelled MCP servers' forms.
 
 **Log.** `TranscriptLog` writes a `question` line (its id, title and questions, redacted) and, when it is answered or
 declined, an `answered` line (the answers, redacted, or `declined`). `AdeChatLogs.feed` pairs each question with the

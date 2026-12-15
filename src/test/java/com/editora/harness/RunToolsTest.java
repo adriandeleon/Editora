@@ -220,6 +220,74 @@ class RunToolsTest {
         assertTrue(off.ok(), off.text());
     }
 
+    /**
+     * H5: in a chat the ADE watches, an outward command is asked on its own (never covered by "Allow for this chat"),
+     * and refused, it does not run; the session's own push and anything else are asked as before.
+     */
+    @Test
+    void inAWatchedChatAnOutwardCommandIsAskedOnItsOwn() throws Exception {
+        String sid = "outward-gate-test";
+        Tool.Context plain = ctx;
+        List<String> outward = new ArrayList<>();
+        ctx = new Tool.Context() {
+            @Override
+            public Path root() {
+                return plain.root();
+            }
+
+            @Override
+            public String sessionId() {
+                return sid;
+            }
+
+            @Override
+            public McpBridge bridge() {
+                return plain.bridge();
+            }
+
+            @Override
+            public String readFile(Path file) throws Tool.Failure {
+                return plain.readFile(file);
+            }
+
+            @Override
+            public void allowAction(String title, String key, String kind) throws Tool.Failure {
+                plain.allowAction(title, key, kind);
+            }
+
+            @Override
+            public void allowOutward(String title, String command) throws Tool.Failure {
+                outward.add(command);
+                throw new Tool.Failure("The user did not allow this outward action.");
+            }
+
+            @Override
+            public String saveEdits() {
+                return plain.saveEdits();
+            }
+
+            @Override
+            public boolean stopped() {
+                return plain.stopped();
+            }
+        };
+        com.editora.agent.AgentOutward.watch(sid, new com.editora.agent.AgentOutward.Gate("agent/fix"));
+        try {
+            ToolRegistry.Outcome out =
+                    call("run_shell", "{\"command\":\"echo hi > pushed.txt && git push origin HEAD:main\"}");
+            assertFalse(out.ok());
+            assertEquals(List.of("echo hi > pushed.txt && git push origin HEAD:main"), outward);
+            assertTrue(asked.isEmpty(), "not the ordinary question: " + asked);
+            assertFalse(Files.exists(root.resolve("pushed.txt")), "refused: nothing ran");
+            ToolRegistry.Outcome fine = call("run_shell", "{\"command\":\"echo ok\"}");
+            assertTrue(fine.ok(), fine.text());
+            assertEquals(1, asked.size(), "an ordinary command is asked as before");
+            assertEquals(1, outward.size());
+        } finally {
+            com.editora.agent.AgentOutward.watch(sid, null);
+        }
+    }
+
     @Test
     void aDeclinedCommandDoesNotRun() throws Exception {
         refuse = "The user declined.";

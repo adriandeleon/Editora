@@ -1404,8 +1404,8 @@ même façon.
 ## Panneaux latéraux
 
 La barre du bord droit de la fenêtre a un bouton par panneau, dans l’ordre de
-leurs touches : Diff, Plan, Terminal, Fichiers, Exécuter, Problèmes, PR, Aperçu et
-Historique (`Ctrl+Alt+1` … `9`). Pointez un bouton pour voir le nom et la touche de son panneau. Appuyez sur
+leurs touches : Diff, Plan, Terminal, Fichiers, Exécuter, Problèmes, PR, Aperçu, Historique et Git
+(`Ctrl+Alt+1` … `9`, puis `0`). Pointez un bouton pour voir le nom et la touche de son panneau. Appuyez sur
 l’un d’eux pour afficher ce panneau et y aller ; appuyez sur le
 bouton du panneau affiché pour masquer la colonne et revenir à la transcription. Le
 **×** de la ligne de titre du panneau le masque aussi. La touche d’un panneau y amène le clavier quand il
@@ -1426,6 +1426,11 @@ boutons de la barre portent des badges sur la session que vous regardez :
 - **PR** : un point pour les checks de la pull request : vert quand ils réussissent, ambre pendant
   qu’ils tournent, rouge quand l’un échoue.
 - **Plan** : combien de tâches du plan sont terminées, sous la forme *2/5*.
+- **Git** : ce qu’attend la branche. Un nombre rouge de conflits ; sinon un
+  point ambre pendant un merge ou un rebase en cours ; sinon les commits à pousser,
+  sous la forme *↑2* (*↑2↓1* en ambre quand il y a aussi des commits à tirer, *↓1*
+  quand il n’y a que ceux-là). Rien quand la branche est à jour avec celle qu’elle
+  suit.
 
 L’info-bulle du bouton dit la même chose en mots. Chaque session retient son propre
 panneau latéral : s’il était ouvert, quel panneau, et sa largeur. Passez d’une session à l’autre et
@@ -1884,6 +1889,43 @@ Dans la transcription elle-même, `Ctrl+Shift+↑` et `Ctrl+Shift+↓` (`⌘↑`
 au prompt précédent et au suivant, comme dans le terminal ; **Prompt précédent** et
 **Prompt suivant** sont dans **Session → Aller à** et dans la palette de commandes.
 
+### Git
+
+Le dépôt dans lequel travaille la session (son worktree, sinon son projet), en
+lecture seule. En haut : la branche (*Sur la branche feature/login* ou *HEAD
+détachée sur 1a2b3c4*), son écart avec la branche qu’elle suit (*2 commits à pousser
+vers origin/feature/login*, *À jour avec origin/main*, *Ne suit aucune branche
+distante : pas encore poussée*), un merge, rebase, cherry-pick, revert ou bisect en
+cours, et ce qui n’est pas commité (*Indexés : 2 · Modifiés : 3 · Non suivis : 1*,
+les conflits d’abord). Quand le dossier de la session est plus profond dans un
+dépôt, le panneau nomme aussi le dossier racine du dépôt.
+
+En dessous, une section par partie du dépôt, chacune pliée ou dépliée comme vous la
+laissez :
+
+- **Non commité** : chaque fichier avec son état en une lettre (M, A, D, R, ? pour
+  non suivi, U pour un conflit, les conflits d’abord) et en mots.
+- **Commits récents** : les 20 derniers, chacun avec son hash court, son auteur et
+  sa date.
+- **Branches** : les branches locales, la branche courante d’abord et marquée ●,
+  chacune avec son écart avec sa branche distante (↑ à pousser, ↓ à tirer), ou
+  *n’existe plus*.
+- **Dépôts distants**, **Remises**, **Arbres de travail** (quand le dépôt en a plus
+  d’un ; celui de la session est marqué ●) et les **Étiquettes** les plus récentes.
+
+Une section vide n’est pas affichée. Entrée ou un double-clic ouvre un fichier dans
+l’IDE, et la page d’un dépôt distant (GitHub, GitLab, …) dans votre navigateur ; sur
+un commit ou une branche, il affiche le Git Log de l’IDE. **Afficher dans l’IDE**
+fait de même. Copier (le menu de la ligne, ou votre raccourci de copie) copie le
+chemin d’un fichier, le hash complet d’un commit, le nom d’une branche ou l’URL d’un
+dépôt distant.
+
+Le panneau relit le dépôt quand le tour de l’agent se termine, quand une commande ou
+une modification de l’agent se termine, quand vous revenez à la fenêtre après avoir
+utilisé Git ailleurs, et avec son bouton ↻ (**Panneau Git : Relire**). Pour
+commiter, pousser ou ouvrir une pull request, utilisez l’en-tête de la session ou le
+panneau PR.
+
 ## Référence clavier
 
 L’ADE utilise vos [raccourcis clavier](/docs/keymaps). Les raccourcis ci-dessous sont ceux du jeu CUA
@@ -1902,7 +1944,7 @@ Sublime Text correspondent à CUA sauf indication contraire.
 | Toutes les touches, dans une liste | `help.keyboardShortcuts` | `Ctrl+/` | `⌘/` | `M-;` |
 | Session suivante qui vous attend | `ade.nextWaiting` | `Ctrl+Alt+W` | `⌥⌘W` | `C-M-w` |
 | Première à neuvième session de la liste | `ade.goToSession1` … `9` | `Ctrl+1` … `9` | `⌘1` … `9` | `C-1` … `9` |
-| Panneau Diff, Plan, Terminal, Fichiers, Exécuter, Problèmes, PR, Aperçu, Historique | `tool.adeDiff` … `tool.adeHistory` | `Ctrl+Alt+1` … `9` | `⌥⌘1` … `9` | `C-M-1` … `9` |
+| Panneau Diff, Plan, Terminal, Fichiers, Exécuter, Problèmes, PR, Aperçu, Historique, Git | `tool.adeDiff` … `tool.adeGit` | `Ctrl+Alt+1` … `9`, `0` | `⌥⌘1` … `9`, `0` | `C-M-1` … `9`, `0` |
 | Autoriser une fois | `agent.permission.allow` | `Ctrl+Alt+Y` | `⌥⌘Y` | `C-M-y` |
 | Autoriser pour cette session | `agent.permission.allowAlways` | `Ctrl+Alt+Shift+Y` | `⌥⇧⌘Y` | `C-M-S-y` |
 | Refuser | `agent.permission.reject` | `Ctrl+Alt+X` | `⌥⌘X` | `C-M-x` |

@@ -2378,35 +2378,29 @@ public class WindowManager {
     }
 
     /**
-     * The ADE's switch for Editora's tools in chats ({@code view.toggleMcp}, the IDE's MCP server switch; adl's answer
-     * to observation 3 of the 2026-12-11 re-check): turning it on asks the IDE's security notice first, over
-     * {@code owner}. Saved and applied in every window; with no IDE window, the next chat starts the server
-     * ({@link WindowMcpSupport#ensureForAde}), and turned off, the server stops. Returns the switch as it is now, or
-     * null when the notice was declined (nothing changed). FX thread.
+     * The ADE's switch for Editora's tools in chats ({@code agent.toggleEditoraTools}, the IDE's id): {@code
+     * agentEditoraTools} flipped, saved and applied in every window. No notice: with the MCP server off the tools are
+     * open to the ADE's chats alone (docs/ade-harness-wants.md, H1). Returns the switch as it is now. FX thread.
      */
-    @Nullable
-    Boolean toggleMcpFromAde(javafx.stage.@Nullable Window owner) {
-        Settings settings = shared.getSettings();
-        boolean on = !settings.isMcpSupport();
-        if (on && !WindowMcpSupport.confirmEnableMcp(owner)) {
-            return null;
-        }
-        settings.setMcpSupport(on);
-        shared.saveSettings();
-        for (Holder h : new ArrayList<>(windows)) {
-            h.controller.applyMcpSupport(); // the IDE's own switch re-applies its window; here, every window's
-            h.controller.settingsWindow().syncMcpCheck();
-        }
-        broadcastSettingsApplied(); // the ADE follows; turned off, a server no window owns stops
+    boolean toggleAgentEditoraToolsFromAde() {
+        boolean on = !shared.getSettings().isAgentEditoraTools();
+        setAgentEditoraToolsFromAde(on);
         return on;
     }
 
     /**
-     * The ADE first-run card's "Editora's tools" line, ticked as AI goes on: the MCP server on, after the IDE's security
-     * notice, asked over {@code owner}. Returns whether it is on now (true at once when it was already). FX thread.
+     * The ADE first-run card's "Editora's tools" line, as AI goes on: {@code agentEditoraTools} saved as {@code on} and
+     * applied in every window. With the MCP server off the tools are open to the ADE's chats alone, so no notice is
+     * asked (docs/ade-harness-wants.md, H1). A chat reads it as its agent starts. FX thread.
      */
-    boolean turnOnMcpFromAde(javafx.stage.@Nullable Window owner) {
-        return shared.getSettings().isMcpSupport() || Boolean.TRUE.equals(toggleMcpFromAde(owner));
+    void setAgentEditoraToolsFromAde(boolean on) {
+        Settings settings = shared.getSettings();
+        if (settings.isAgentEditoraTools() == on) {
+            return;
+        }
+        settings.setAgentEditoraTools(on);
+        shared.saveSettings();
+        broadcastSettingsApplied(); // every window's switch follows; off, a server kept for the chats alone stops
     }
 
     /**
@@ -2504,6 +2498,34 @@ public class WindowManager {
             adeReportProblem = window;
         }
         window.show(owner);
+    }
+
+    /**
+     * The ADE's Edit Standing Instructions (docs/ade-harness-wants.md, H2): {@value
+     * com.editora.agent.StandingInstructions#FILE} in Editora's config folder, made from a short template when it is
+     * not there yet (off the FX thread), then opened in the IDE window used last, or the no-project window. Every
+     * session's agent gets it as its session opens or resumes. FX thread.
+     */
+    void editInstructionsFromAde() {
+        Path file = shared.getConfigDir().resolve(com.editora.agent.StandingInstructions.FILE);
+        String template = com.editora.i18n.Messages.tr("ade.instructions.template");
+        Thread.ofVirtual().name("ade-instructions").start(() -> {
+            createIfMissing(file, template);
+            Platform.runLater(() -> inIdeOn(null, mc -> mc.openAndNavigate(file, 1)));
+        });
+    }
+
+    /** Writes {@code text} to {@code file} when there is no such file yet; a failure leaves it to the open to say. */
+    static void createIfMissing(Path file, String text) {
+        try {
+            Files.createDirectories(file.getParent());
+            Files.writeString(
+                    file, text, java.nio.charset.StandardCharsets.UTF_8, java.nio.file.StandardOpenOption.CREATE_NEW);
+        } catch (java.nio.file.FileAlreadyExistsException e) {
+            // kept as it is
+        } catch (java.io.IOException | RuntimeException e) {
+            Logger.getLogger(WindowManager.class.getName()).log(Level.FINE, "Could not make " + file, e);
+        }
     }
 
     /**

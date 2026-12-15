@@ -116,6 +116,13 @@ final class AgentSession implements AcpClient.Host {
         default void ended(AgentSession session) {}
 
         /**
+         * {@code session}'s own agent (not a subagent) opened or updated a tool call during a turn, live (not a
+         * replay): the ADE's loop watch reads it (H7, {@link AdeLooksStuck}). Once per tool call update, never per
+         * streamed chunk. FX thread.
+         */
+        default void toolCall(AgentSession session, AcpJson.Update update) {}
+
+        /**
          * {@code session}'s mode or model changed: a pick, the agent's own switch (a plan approved, the Claude Code
          * CLI falling back), or the start choices put in place ({@link #startWith}). Not the agent's defaults as a
          * session opens. FX thread.
@@ -135,6 +142,15 @@ final class AgentSession implements AcpClient.Host {
         default String permissionWaiting() {
             return tr("status.agent.permissionWaiting");
         }
+
+        /**
+         * The outward gate of the chat's next agent session (H5 of docs/ade-harness-wants.md; {@link AgentOutwardCards}):
+         * the ADE's chats have one, with their worktree's branch as their own; null (the IDE's panel) for none. FX
+         * thread.
+         */
+        default com.editora.agent.AgentOutward.@Nullable Gate outwardGate() {
+            return null;
+        }
     }
 
     private final Place place;
@@ -147,6 +163,9 @@ final class AgentSession implements AcpClient.Host {
 
     /** The answers to permission requests kept for this agent session ("Allow for this session"). FX thread. */
     private final AgentPermissionGrants grants = new AgentPermissionGrants();
+
+    /** The outward gate's cards and flags for this chat (H5); off unless its place gives a gate. */
+    private final AgentOutwardCards outward = new AgentOutwardCards();
 
     /** What this chat's agent changed, turn by turn; null only for a panel's chat in a host with none. */
     private final @Nullable AgentChangeSets changes;
@@ -811,12 +830,24 @@ final class AgentSession implements AcpClient.Host {
         if (c == null) {
             return CompletableFuture.<String>failedFuture(new IOException(tr("status.agent.noSession")));
         }
+        String text = withInstructions(instructionsBeforePrompt, composed);
+        instructionsBeforePrompt = null; // sent once, with the session's first prompt
         if (attached.isEmpty()) {
-            return prompted(() -> c.prompt(sid, composed, List.of(), messageId));
+            return prompted(() -> c.prompt(sid, text, List.of(), messageId));
         }
         // Problems, a diff and the like are read from the window and git off the FX thread.
         return attachments(c, attached, folder)
-                .thenCompose(blocks -> prompted(() -> c.prompt(sid, composed, blocks, messageId)));
+                .thenCompose(blocks -> prompted(() -> c.prompt(sid, text, blocks, messageId)));
+    }
+
+    /**
+     * {@code composed} with standing instructions before it ({@code instructions}, null for none), for an agent that
+     * takes none with its session (H2). Pure.
+     */
+    static String withInstructions(@Nullable String instructions, String composed) {
+        return instructions == null || instructions.isBlank()
+                ? composed
+                : "<standing_instructions>\n" + instructions.strip() + "\n</standing_instructions>\n\n" + composed;
     }
 
     /** What {@code attached} sends to {@code c}'s agent, read by the place off the FX thread; a skip says why. */
@@ -922,6 +953,12 @@ final class AgentSession implements AcpClient.Host {
 
     /** The chat whose conversation a new session starts as a copy of (its agent session id), or null. */
     private @Nullable String forkFrom;
+
+    /**
+     * Standing instructions still to go before the next prompt, for an agent that takes none with its session
+     * ({@link AcpClient#takesInstructions}): set as a new session opens, taken by the first prompt (H2). Any thread.
+     */
+    private volatile @Nullable String instructionsBeforePrompt;
 
     /**
      * Starts this session, when its agent first starts, as a copy of agent session {@code parentSessionId}'s
@@ -1110,6 +1147,7 @@ final class AgentSession implements AcpClient.Host {
         keptUntilReplay = keepShown ? entry.label() : null;
         List<AcpJson.McpServer> tools = ops.editoraTools();
         List<String> extra = ops.extraFolders();
+        java.util.function.Function<Path, @Nullable String> standing = ops.standingInstructions();
         // A session that ran in a private folder resumes in a new one: that folder went with it. The catalog keeps
         // such a chat with no folder (""), which is not the current directory.
         boolean privateFolder = cwd == null || isPrivateFolder(cwd);
@@ -1120,6 +1158,9 @@ final class AgentSession implements AcpClient.Host {
                         post((Runnable) () -> replaceKeptTranscript(entry.label()));
                     }
                     AcpClient.ConversationRewind rewind = fresh.rewindsConversation() ? pendingRewind : null;
+                    // An agent that keeps them in its system prompt gets them again; another has them in its
+                    // conversation already, sent before its first prompt.
+                    fresh.instructions(standing.apply(folder));
                     return fresh.resumeSession(entry.sessionId(), folder, tools, extra, rewind)
                             .thenApply(info -> {
                                 if (rewind != null) {
@@ -1214,12 +1255,17 @@ final class AgentSession implements AcpClient.Host {
         Path cwd = startFolder(); // null: a private folder, made as the agent starts
         List<AcpJson.McpServer> tools = ops.editoraTools(); // on the FX thread: it reads settings
         List<String> extra = ops.extraFolders();
+        java.util.function.Function<Path, @Nullable String> standing = ops.standingInstructions();
         String fork = forkFrom;
         String at = forkAt;
         return openSession(cwd, (fresh, folder) -> {
             if (fork != null && !fresh.forks()) {
                 return CompletableFuture.failedFuture(new IOException(tr("ade.sideStart.forkUnsupported")));
             }
+            String rules = standing.apply(folder); // off the FX thread: it reads the instruction files
+            fresh.instructions(rules);
+            // A fork has them in the conversation it copies; an agent that takes them has them in its system prompt.
+            instructionsBeforePrompt = fork == null && !fresh.takesInstructions() ? rules : null;
             return fresh.newSession(folder, tools, extra, fork, at).thenApply(info -> {
                 if (fork != null) {
                     Platform.runLater(() -> {
@@ -1244,11 +1290,12 @@ final class AgentSession implements AcpClient.Host {
             @Nullable Path cwd, BiFunction<AcpClient, Path, CompletableFuture<AcpJson.SessionInfo>> open) {
         long asked = generation.get(); // FX thread: a session that is still starting when this changes is not adopted
         Path project = ops.projectRoot(); // what the session is for: another project later ends it (finding 26)
+        com.editora.agent.AgentOutward.Gate gate = place.outwardGate(); // read here, on the FX thread
         return spawnClient(cwd).thenCompose(spawned -> {
             AcpClient fresh = spawned.client();
             return fresh.initialize(true) // subagents: a child's updates are routed to its run (applyUpdate)
                     .thenCompose(init -> open.apply(fresh, spawned.folder()))
-                    .thenApply(info -> adoptSession(fresh, info, asked, spawned.folder(), project))
+                    .thenApply(info -> adoptSession(fresh, info, asked, spawned.folder(), project, gate))
                     .thenCompose(sid -> applyStartChoices(fresh, sid))
                     .whenComplete((sid, error) -> {
                         if (error != null && client != fresh) {
@@ -1754,7 +1801,12 @@ final class AgentSession implements AcpClient.Host {
      *  and throws {@code status.agent.noSession} if the info carries no session id. Returns the session id.
      *  Shared by {@link #ensureSession} and {@link #resume}. */
     private String adoptSession(
-            AcpClient fresh, AcpJson.SessionInfo info, long asked, Path folder, @Nullable Path project) {
+            AcpClient fresh,
+            AcpJson.SessionInfo info,
+            long asked,
+            Path folder,
+            @Nullable Path project,
+            com.editora.agent.AgentOutward.@Nullable Gate gate) {
         if (asked != generation.get()) {
             // Asked for before the window closed, AI was turned off, or New Session / another agent was picked:
             // its prompt must not run in a session nobody sees (MCP review 2026-11-29, finding 2).
@@ -1770,6 +1822,7 @@ final class AgentSession implements AcpClient.Host {
         client = fresh;
         agentRewinds = fresh.rewindsConversation(); // known still once its agent is let go (G6)
         sessionId = info.sessionId();
+        outward.start(info.sessionId(), gate); // before the first prompt: the agent's own gate reads it (H5)
         models = info.models();
         modes = info.modes();
         currentModelId = info.currentModelId();
@@ -1958,6 +2011,8 @@ final class AgentSession implements AcpClient.Host {
             case TOOL_CALL -> {
                 if (update.toolCall() != null) {
                     transcript.add(new TranscriptEvent.ToolCall(update.toolCall()));
+                    watchCall(update);
+                    observeOutward(update.toolCall());
                     String step = update.toolCall().title();
                     if (step != null && !step.isBlank() && transcript.busy()) {
                         place.activity(
@@ -1975,6 +2030,8 @@ final class AgentSession implements AcpClient.Host {
             case TOOL_CALL_UPDATE -> {
                 if (update.toolCall() != null) {
                     transcript.add(new TranscriptEvent.ToolCall(update.toolCall()));
+                    watchCall(update);
+                    observeOutward(update.toolCall());
                 } else if ("failed".equals(update.text())) {
                     transcript.add(new TranscriptEvent.Line("⚙ ✗ " + tr("agent.toolFailed")));
                 }
@@ -2029,6 +2086,13 @@ final class AgentSession implements AcpClient.Host {
         }
     }
 
+    /** A live tool call update of a running turn goes to the place's loop watch (H7); a replayed one does not. */
+    private void watchCall(AcpJson.Update update) {
+        if (!replaying && transcript.busy()) {
+            place.toolCall(this, update);
+        }
+    }
+
     /**
      * An update of subagent run {@code run}: its replies, thoughts and tool calls are the run's steps; a subagent of
      * the subagent is announced as a run of its own. Anything else a child sends (its plan, its mode) is not shown.
@@ -2040,6 +2104,7 @@ final class AgentSession implements AcpClient.Host {
             case TOOL_CALL, TOOL_CALL_UPDATE -> {
                 if (update.toolCall() != null) {
                     transcript.subagentStep(run, new TranscriptEvent.ToolCall(update.toolCall()));
+                    observeOutward(update.toolCall());
                 }
             }
             case SUBAGENT -> {
@@ -2051,6 +2116,11 @@ final class AgentSession implements AcpClient.Host {
                 // a child's plan, mode or replayed prompt: the run's card does not show them
             }
         }
+    }
+
+    /** A tool call that ran an outward command nobody was asked about is flagged in the turn (H5). FX thread. */
+    private void observeOutward(AcpJson.ToolCall call) {
+        outward.observe(call, replaying, host.settings(), sessionProject, transcript::add);
     }
 
     /**
@@ -2079,6 +2149,7 @@ final class AgentSession implements AcpClient.Host {
             drainInbox(); // the last of what it wrote, before the line that says it stopped
             AcpClient ended = client;
             client = null;
+            outward.end(sessionId);
             sessionId = null;
             sessionFolder = null;
             sessionProject = null;
@@ -2418,16 +2489,35 @@ final class AgentSession implements AcpClient.Host {
     @Override
     public CompletableFuture<String> requestPermission(AcpJson.PermissionRequest request) {
         CompletableFuture<String> f = new CompletableFuture<>();
+        long[] card = {-1}; // the card's id once shown; FX thread
+        // The agent withdrew the request ($/cancel_request, docs/ade-acp-v2.md §4): its card closes unanswered.
+        f.whenComplete((answer, error) -> {
+            if (f.isCancelled()) {
+                Platform.runLater(() -> {
+                    if (card[0] >= 0) {
+                        transcript.settlePermission(card[0], null);
+                    }
+                });
+            }
+        });
         Platform.runLater(() -> {
+            if (f.isDone()) {
+                return; // withdrawn before it was shown
+            }
             drainInbox(); // the request is asked after the text that led up to it
             if (request.isQuestion()) {
                 // The agent's questions (docs/ade-transcript.md, "Questions"): only the user answers them, whatever
                 // rule or mode is kept, so no grant applies. The chat waits on you meanwhile, as for a permission.
-                askOnCard(request, f::complete);
+                card[0] = askOnCard(request, f::complete);
                 return;
             }
             Path folder = sessionFolder;
             Path project = sessionProject;
+            AgentOutwardCards.Outcome gated = outward.check(request, host.settings(), project);
+            if (gated != null) {
+                askOutward(gated, f);
+                return;
+            }
             AgentPermissionGrants.Asked asked = AgentPermissionGrants.ask(
                     request, folder == null ? project : folder, project, place.writeProtectedDir());
             String kept = grants.allowedByRule(asked, host.settings());
@@ -2435,9 +2525,9 @@ final class AgentSession implements AcpClient.Host {
                 f.complete(kept);
                 return;
             }
-            AcpJson.PermissionRequest card = namedForRun(asked).shown();
+            AcpJson.PermissionRequest shown = namedForRun(asked).shown();
             place.show(this, true); // asked where the chat shows, built if it was not yet, and seen
-            transcript.askPermission(card, chosen -> {
+            card[0] = transcript.askPermission(shown, chosen -> {
                 String answer = grants.answered(asked, chosen, host.settings(), host::save);
                 f.complete(answer);
                 if (transcript.busy()) {
@@ -2451,6 +2541,19 @@ final class AgentSession implements AcpClient.Host {
             place.activity(this, tr("statusbar.agent.waiting"), true);
         });
         return f;
+    }
+
+    /**
+     * An outward command's request (H5): answered unasked when the project allows its class, else asked on its outward
+     * card, which no kept rule answers. FX thread.
+     */
+    private void askOutward(AgentOutwardCards.Outcome gated, CompletableFuture<String> f) {
+        AcpJson.PermissionRequest card = gated.card();
+        if (card == null) {
+            f.complete(gated.allowWith());
+            return;
+        }
+        askOnCard(card, chosen -> f.complete(AgentOutwardCards.answered(gated, chosen, host.settings(), host::save)));
     }
 
     /**
@@ -2574,6 +2677,7 @@ final class AgentSession implements AcpClient.Host {
         inbox.removeIf(e -> e instanceof AcpJson.Update);
         AcpClient c = client;
         client = null;
+        outward.end(sessionId);
         sessionId = null;
         sessionFolder = null;
         sessionProject = null;
