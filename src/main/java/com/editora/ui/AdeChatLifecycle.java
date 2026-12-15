@@ -149,6 +149,23 @@ final class AdeChatLifecycle {
         this.side = sideSessions;
     }
 
+    /** Each chat's Decisions (H9): the note a prompt carries after a compaction; null until the window sets it. */
+    private @Nullable AdeDecisions decisions;
+
+    /** Gives the lifecycle the app's Decisions (docs/ade-sessions.md, "Decisions"). */
+    void decisions(AdeDecisions kept) {
+        this.decisions = kept;
+    }
+
+    /**
+     * The Decisions note chat {@code id}'s next prompt carries after a compaction (H9), taken so it goes once; null when
+     * none is due.
+     */
+    private @Nullable String decisionsNoteFor(String id) {
+        AdeDecisions kept = decisions;
+        return kept == null ? null : kept.takeNote(id);
+    }
+
     /** What the agents are told of the run configurations the Run pane started; null until the window sets it. */
     private @Nullable AdeRunNotes runNotes;
 
@@ -1291,7 +1308,8 @@ final class AdeChatLifecycle {
                 }
                 return;
             }
-            String note = joined(notedForIde(chat.id, chat.rewindNote), runNoteFor(chat, known));
+            String note = joined(
+                    joined(notedForIde(chat.id, chat.rewindNote), runNoteFor(chat, known)), decisionsNoteFor(chat.id));
             chat.rewindNote = null;
             // The IDE window's agent runs it; both windows show the turn. A rewind's note goes first, as written.
             ide.sendPrompt(note == null ? text : note + "\n\n" + text, prompt.mentions());
@@ -1351,8 +1369,14 @@ final class AdeChatLifecycle {
         chat.rewindNote = null;
         String forked = chat.forkNote; // Fork from here, for an agent that copies no conversation: sent, not shown
         chat.forkNote = null;
-        String note = joined(forked, withSideNotes(rewound, notes));
+        // After a compaction, the session's Decisions go once, before the prompt; only a line says so under it (H9).
+        String decided = decisionsNoteFor(chat.id);
+        String note = joined(joined(forked, withSideNotes(rewound, notes)), decided);
         String attachedNote = AgentCoordinator.attachedLine(prompt.mentions()).strip(); // "Attached: Foo.java"
+        if (decided != null) {
+            String sent = tr("ade.decisions.sent");
+            attachedNote = attachedNote.isEmpty() ? sent : attachedNote + "\n" + sent;
+        }
         if (notes != null) { // the reports are the note cards above: under the prompt, only how many went with it
             String sent = tr("ade.sideNotes.sent", notes.count());
             attachedNote = attachedNote.isEmpty() ? sent : attachedNote + "\n" + sent;

@@ -34,6 +34,13 @@ public final class ClaudeStream {
     public record ModeChanged(String permissionMode) implements Event {}
 
     /**
+     * The CLI compacted the conversation ({@code system}/{@code compact_boundary}, H9 of docs/ade-harness-wants.md):
+     * {@code trigger} is {@code auto} or {@code manual} ({@code /compact}), {@code preTokens} what the context held
+     * before ({@code compact_metadata.pre_tokens}, 0 when not said).
+     */
+    public record Compacted(String trigger, long preTokens) implements Event {}
+
+    /**
      * A piece of streamed text ({@code thinking} false) or thinking, of the API message {@code messageId}.
      * {@code parentToolUseId} is set for a subagent's message: the id of the {@code Agent} call that started it;
      * {@code agentId} is the subagent's own id (the CLI's {@code agent_id}), null when the line has none.
@@ -465,6 +472,11 @@ public final class ClaudeStream {
         String mode = n.path("permissionMode").asText("");
         if (subtype.equals("init")) {
             return new Init(n.path("session_id").asText(""), n.path("model").asText(""), mode);
+        }
+        if (subtype.equals("compact_boundary")) {
+            JsonNode meta = n.path("compact_metadata");
+            return new Compacted(
+                    meta.path("trigger").asText(""), meta.path("pre_tokens").asLong(0));
         }
         String task = n.path("task_id").asText("");
         String toolUse = n.path("tool_use_id").asText("");
