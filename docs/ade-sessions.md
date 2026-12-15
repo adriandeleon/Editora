@@ -1159,8 +1159,21 @@ Still missing: attachments and the chat's prompt history. Worktree and model cho
 
 Every other agent (Claude Code, the Claude Code CLI, Gemini, Codex, …) is offered Editora's MCP server, `editora`, as
 an IDE window's agent is: `AdeChatPlace`'s `Ops.editoraTools()` answers it at `session/new` and at every
-`session/resume`, under the IDE's conditions (`Settings.agentEditoraTools` and MCP on). The Editora Agent is offered
-none: its tools are in-process, so it would have them twice.
+`session/resume`, while `Settings.agentEditoraTools` is on, whatever the MCP setting (docs/ade-harness-wants.md, H1,
+2026-12-13; before that the MCP setting had to be on too). The Editora Agent is offered none: its tools are in-process,
+so it would have them twice.
+
+- **For the chats alone.** With the MCP setting off, the server still runs for the ADE's chats, but
+  `McpServer.chatsOnly` (read on every request: `!mcpSupport`) refuses any request that carries no live chat token
+  (`McpChats`, in the relay's environment), `/hook` included. The endpoint file's bearer token alone, which any of the
+  user's own clients would send, gets 401. Turning MCP on opens it to every client with no restart.
+- **Pinned to the chat's folder.** A chat's token is registered with its folder (`McpChats.register(id, sessions,
+  folder)`), and `McpServer.rootFor` answers its requests about that folder whatever `Editora-Root` they send, so an
+  agent that calls the server directly with its token cannot reach another folder. Chats run only in trusted folders
+  or private ones Editora made (`AdeChatLifecycle`'s trust checks).
+- MCP turned off in an IDE window while a chat holds a token keeps the window's server for the chats
+  (`WindowMcpSupport.keepForAde` → `rebind(appRouter)`, `mcpOwner` null); it stops only once
+  `agentEditoraTools` is off too (`stopUnowned`).
 
 - The server is the app's one `McpServer` (`MainController.mcpServer`). With only the ADE open it still runs:
   - the last IDE window to close hands it, port, token and endpoint file unchanged, to the ADE
@@ -1168,7 +1181,8 @@ none: its tools are in-process, so it would have them twice.
   - a launch that opened only the ADE starts it for the first chat that needs it (`AdeChatOwner.editoraMcp` →
     `WindowMcpSupport.ensureForAde`), and loads no ADE class on an IDE-only start;
   - an IDE window that opens later takes it over (`applyMcpSupport` adopts an unowned server);
-  - MCP turned off, the ADE closing or the app quitting stops an unowned server (`WindowMcpSupport.stopUnowned`).
+  - the chats' tools turned off with MCP off, the ADE closing or the app quitting stops an unowned server
+    (`WindowMcpSupport.stopUnowned`).
 - Its tools go through `McpWindowRouter.AppWindows`: a file an IDE window shows goes to that window, any other file to
   the deepest live folder's windowless bridge (an ADE chat holds its folder's lease while it is offered the tools).
 - Proposals show in the session (2026-12-13). A proposal used to be a tab in an IDE window. An ADE chat's
@@ -1204,15 +1218,16 @@ none: its tools are in-process, so it would have them twice.
   is a JVM of its own: about 120 MB resident on Linux with the app's heap options (2026-12-10), as the IDE panel's
   relay already was. The ADE adds one per live chat, at most `LIVE_EXTERNAL_CAP` (6) per window.
 - With only the ADE open, its palette has the switches (`AdeSwitches`, adl's answer to observation 3 of the
-  2026-12-11 re-check), under the IDE's own ids: `view.toggleMcp` (MCP on asks the IDE's security notice,
-  `WindowMcpSupport.confirmEnableMcp(owner)`, over the ADE window), `agent.togglePreferEditoraTools`, and
+  2026-12-11 re-check), under the IDE's own ids: `agent.toggleEditoraTools` (the chats' tools, with no notice since
+  H1: with MCP off they are open to the chats alone), `agent.togglePreferEditoraTools`, and
   `theme.setAppTheme`, `theme.setEditorTheme` and `theme.reloadUserThemes`. Each is saved and applied in every window
-  (`WindowManager.toggleMcpFromAde` and its neighbours). The tools and the preference are read as a chat's agent
+  (`WindowManager.toggleAgentEditoraToolsFromAde` and its neighbours). The tools and the preference are read as a chat's agent
   starts (`session/new`, `session/resume`, the CLI's spawn), so the status line says a running chat follows when its
-  agent starts again; MCP turned off stops a server no window owns at once. The empty state's "AI is off" card has a
-  line offering the tools (`AdeFirstRun.card(offerTools, …)`, unticked, left out when MCP is on already); ticked,
-  Turn on AI asks the same notice (`WindowManager.turnOnMcpFromAde`). The New session dialog's copy of the card has
-  no such line: the notice would open over the ADE window, behind the modal dialog.
+  agent starts again; the chats' tools turned off with MCP off stop a server no window owns at once. The empty
+  state's "AI is off" card has a line about the tools (`AdeFirstRun.card(offerTools, …)`), ticked as
+  `agentEditoraTools` is (on by default, H1): an opt-out, saved as Turn on AI runs
+  (`WindowManager.setAgentEditoraToolsFromAde`), with no notice. The New session dialog's copy of the card has no such
+  line and leaves the setting as it is.
 - The Claude Code CLI is asked to prefer them (`agentPreferEditoraTools`, on): while the `editora` server is offered,
   `ClaudeCodeAgent` writes `ClaudeCli.EDITORA_TOOLS_PROMPT` to an owner-only temp file and passes it with
   `--append-system-prompt-file`. It is a preference, not a ban: diagnostics after an edit, language-server navigation

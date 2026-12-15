@@ -543,6 +543,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **The agent panel colours code.** In the IDE's AI Agent panel, the lines a Write, Edit or patch card shows are
   coloured by the file's language, and so is a reply's fenced code block, also while it streams, in the editor
   theme's colours ([docs/ade-transcript.md](docs/ade-transcript.md#syntax-colours)).
+- **ADE sessions get Editora's tools by default.** Diagnostics, definitions and references, test results, the
+  terminal, the browser and the window tools now reach every ADE session's agent without turning on the MCP server.
+  With the server off in Settings it still runs for the ADE's sessions, but only they can call it: each session's
+  agent has a token of its own, and its calls stay in its own folder, so MCP clients you connect yourself are refused
+  until you turn the setting on. Turning MCP off while a session is connected keeps the server for the sessions. The
+  first-run card's line is now ticked, an opt-out, and asks no security question; the ADE palette's switch is
+  **Agent: Give the Agent Editora's Tools**. **Settings → AI Agent → Give the agent Editora's tools** turns them off.
+  The changed strings in the ten other languages are machine-made and wait for a native speaker's review.
 ### Changed
 
 - **Claude Code's ACP adapter is now `claude-agent-acp`.** Its old name, `claude-code-acp`, is deprecated and gets no

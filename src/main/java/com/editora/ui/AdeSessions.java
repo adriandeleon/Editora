@@ -382,7 +382,7 @@ final class AdeSessions implements AdeWindow.Content, AdeChatOwner.Events {
         this.records = new AdeSessionRecords(
                 shared, SessionCatalogs.of(shared)::open, () -> echo, this::disposed, this::listed);
         this.firstRun =
-                new AdeFirstRun(shared::getSettings, windows::turnOnAiFromAde, () -> windows.turnOnMcpFromAde(window));
+                new AdeFirstRun(shared::getSettings, windows::turnOnAiFromAde, windows::setAgentEditoraToolsFromAde);
         this.firstRun.setOpenUrl(windows::openUrlFromAde); // the install hint's guide link (ADE UI/UX review, C30)
         // The setup line's Open Doctor: Doctor in an IDE window on the folder (T7 of docs/ade-ide-tools.md).
         this.firstRun.setDoctor(folder -> windows.inIdeOn(folder, MainController::showDoctor), shared.getConfigDir());

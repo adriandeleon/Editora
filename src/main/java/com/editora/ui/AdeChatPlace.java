@@ -134,8 +134,8 @@ final class AdeChatPlace implements AgentSession.Place {
 
         /**
          * Makes sure the app's MCP server runs for a chat's agent, started for the ADE when no IDE window runs it;
-         * false when the MCP setting is off, so the agent gets no Editora tools (docs/ade-sessions.md, "Editora's
-         * tools").
+         * false when neither the MCP setting nor Give the agent Editora's tools is on, so the agent gets no Editora
+         * tools (docs/ade-sessions.md, "Editora's tools"; docs/ade-harness-wants.md, H1).
          */
         default boolean editoraMcp() {
             return false;
@@ -554,9 +554,10 @@ final class AdeChatPlace implements AgentSession.Place {
         }
 
         /**
-         * Editora's MCP server for the chat's agent, on the IDE's terms ({@link AgentOpsHost#editoraTools}): while the
-         * {@code agentEditoraTools} setting and the MCP server are on, started here if no IDE window runs it. Its
-         * {@code --root} is the chat's folder, so the calls that name no file answer about it; the chat holds the
+         * Editora's MCP server for the chat's agent: while the {@code agentEditoraTools} setting is on, started here
+         * if no IDE window runs it. With the MCP setting off it is open to the ADE's chats alone, each through its own
+         * token (docs/ade-harness-wants.md, H1); the chats run only in trusted folders or private ones Editora made. Its
+         * {@code --root} is the chat's folder, and its token pins its calls to that folder; the chat holds the
          * folder's services while its agent runs, so the server finds the folder with no window. None for the Editora
          * Agent, whose tools are in-process (it ignores the server), and none for a private folder's chat beyond the
          * server itself. FX thread, as the session starts.
@@ -579,7 +580,7 @@ final class AdeChatPlace implements AgentSession.Place {
                 // (docs/ade-side-sessions.md, S3), through a token in the relay's environment: never its command line,
                 // which any local user can read, and no other program can name the chat.
                 McpChats.unregister(chatToken); // a new agent session: the old relay's token ends
-                String token = McpChats.register(id, owner.sessionTools(id));
+                String token = McpChats.register(id, owner.sessionTools(id), folder); // its calls stay in it (H1)
                 chatToken = token;
                 server = server.withEnv(McpChats.TOKEN_ENV, token);
             }
