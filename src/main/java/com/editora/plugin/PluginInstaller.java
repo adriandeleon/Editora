@@ -30,6 +30,8 @@ import java.util.stream.Stream;
 
 import javafx.application.Platform;
 
+import com.editora.download.Downloads;
+import com.editora.download.Unzip;
 import com.editora.io.LazyHttpClient;
 import com.editora.perf.BlockingSites;
 import com.editora.perf.OffFx;
@@ -193,7 +195,7 @@ public final class PluginInstaller {
 
     /** {@link #stageFromUrl} without the worker and the FX hand-off. Never throws an exception. */
     Staging stageFromUrlSync(RegistryEntry e) {
-        if (e == null || !PluginRegistry.isHttps(e.download)) {
+        if (e == null || !Downloads.isHttps(e.download)) {
             return failure(PluginProblem.of(PluginProblem.Kind.NOT_HTTPS));
         }
         if (e.sha256 == null || e.sha256.isBlank()) {
@@ -212,8 +214,8 @@ public final class PluginInstaller {
             }
             try (InputStream in = resp.body()) {
                 // bounded in size and in time; aborts an oversized or dripping stream
-                body = PluginRegistry.readCapped(in, maxArchiveBytes, BODY_DEADLINE);
-            } catch (PluginRegistry.TooLargeException tooLarge) {
+                body = Downloads.readCapped(in, maxArchiveBytes, BODY_DEADLINE);
+            } catch (Downloads.TooLargeException tooLarge) {
                 return failure(PluginProblem.of(PluginProblem.Kind.TOO_LARGE, megabytes(maxArchiveBytes)));
             }
         } catch (Exception ex) {

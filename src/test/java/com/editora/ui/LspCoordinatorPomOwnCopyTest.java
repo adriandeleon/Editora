@@ -7,8 +7,8 @@ import java.util.List;
 
 import com.editora.config.Settings;
 import com.editora.install.InstallCatalog;
+import com.editora.install.JvmServerCommand;
 import com.editora.install.MavenServerInstall;
-import com.editora.lsp.JvmServerCommand;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 

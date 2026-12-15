@@ -51,7 +51,7 @@ as `bin/intellij-server --stdio`; `kotlin-lsp --stdio` on PATH by default, fwcd'
 configured command; a Gradle settings file is the root before any build file, and there is no `.git` fallback),
 Groovy (gvy's `gls` jar, pinned, run with `java -jar` on the Settings JDK; CodeNarc style rules off), Spring Boot
 (Spring Tools' standalone `spring-boot-language-server` jar, pinned, streamed to disk on install, run with
-`SpringBootServer.JVM_OPTIONS` before `-jar` and `-Dspring.boot.ls.project.dir=<root>` added per session; it serves
+`ServerDefaults.SPRING_BOOT_JVM_OPTIONS` before `-jar` and `-Dspring.boot.ls.project.dir=<root>` added per session; it serves
 only a Spring Boot project's `application*.properties`/`*.yml`, routed by file name like `pom.xml` under the route
 ids `spring-boot-properties` and `spring-boot-properties-yaml`, once `build.SpringBoot.inSpringBootProject` has said
 so off the FX thread and the folder is trusted; see `LspCoordinator.serverIdForBuffer`; it is told the client runs
@@ -1744,7 +1744,7 @@ its one start again both died on CI, the race being likelier while the machine i
 7.5.13): its `Start-EditorServices.ps1` ([`InstalledAdapter.POWERSHELL`](../../src/main/java/com/editora/dap/InstalledAdapter.java):
 the release zip's `PowerShellEditorServices/`, or VS Code's `ms-vscode.powershell-*/modules/`), run by `DapManager`
 on `pwsh` with `-DebugServiceOnly -Stdio` ([`dap/PowerShellLaunch`](../../src/main/java/com/editora/dap/PowerShellLaunch.java)).
-The same script with `-LanguageServiceOnly -Stdio` is the language server; `install/PowerShellServerInstall` turns
+The same script with `-LanguageServiceOnly -Stdio` is the language server; `dap/PowerShellServerInstall` turns
 the blank or `pwsh` command into that. In this mode PSES has no console: its console REPL needs a real terminal
 (PSReadLine's and the legacy read loop's `ReadKey` fail on a pipe), and without one `Write-Output` and `Write-Host` go
 nowhere. So the launch's `script` is the script wrapped: `& { & 'x.ps1' args } *>&1`, each record formatted as the
@@ -2071,7 +2071,7 @@ is dropped. The tail is kept per session (`SessionStderr`), so a session with no
 jdtls, a remote js-debug) never shows the last one's.
 
 **The JavaScript launch.** [`dap/JsLaunch`](../../src/main/java/com/editora/dap/JsLaunch.java) builds the
-`launch` body: the program runs on the Node.js `run/NodeRuntimes` resolves for the file (`runtimeExecutable`
+`launch` body: the program runs on the Node.js `toolchain/NodeRuntimes` resolves for the file (`runtimeExecutable`
 / `runtimeArgs`; js-debug itself runs on it too when it is 18+, else on the Settings/PATH one), from
 `NodeRuntimes.workingDirectory` (`cwd`, and `__workspaceFolder` = the project when the file is in it — js-debug
 resolves `${workspaceFolder}`, i.e. its default `outFiles`/`resolveSourceMapLocations`, from it, so a compiled

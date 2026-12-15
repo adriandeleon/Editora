@@ -22,6 +22,7 @@ import com.editora.config.TrustStore;
 import com.editora.doctor.DoctorProbes;
 import com.editora.editor.EditorBuffer;
 import com.editora.process.ExecTargets;
+import com.editora.process.ProcessRunner;
 import com.editora.run.PythonInterpreters;
 import com.editora.run.PythonInterpreters.PythonInterpreter;
 import com.editora.run.PythonRunPlan;
@@ -237,7 +238,7 @@ final class PythonInterpreterCoordinator {
         // refresh, which a dropped connection held up until the server's start timed out.
         return PythonInterpreterView.pythonPathForServer(
                 resolve(serverFile(root)), // never an untrusted folder's own environment: Pyright runs it
-                elsewhere(root) ? name -> Optional.empty() : PythonInterpreters::onAugmentedPath);
+                elsewhere(root) ? name -> Optional.empty() : ProcessRunner::onAugmentedPath);
     }
 
     /** The made-up file a server root's interpreter is resolved for: one directly in the root. */

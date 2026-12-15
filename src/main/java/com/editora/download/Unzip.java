@@ -1,4 +1,4 @@
-package com.editora.plugin;
+package com.editora.download;
 
 import java.io.IOException;
 import java.io.InputStream;

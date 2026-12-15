@@ -46,24 +46,23 @@ import java.util.zip.GZIPInputStream;
 import javafx.application.Platform;
 
 import com.editora.base.Os;
-import com.editora.dap.DebugAdapterLocator;
+import com.editora.download.Downloads;
+import com.editora.download.Unzip;
 import com.editora.i18n.Messages;
 import com.editora.install.InstallCatalog.Prereq;
 import com.editora.install.InstallCatalog.Step;
 import com.editora.io.LazyHttpClient;
-import com.editora.plugin.PluginRegistry;
-import com.editora.plugin.Unzip;
 import com.editora.process.ProcessRunner;
 import com.editora.process.ProgramArgs;
-import com.editora.run.JdkToolchain;
-import com.editora.run.NodeRuntimes;
+import com.editora.toolchain.JdkToolchain;
+import com.editora.toolchain.NodeRuntimes;
 import org.jspecify.annotations.Nullable;
 
 /**
  * Runs {@link InstallCatalog} steps off the FX thread (the {@code GitService}/{@code MermaidService} idiom:
  * one daemon executor + {@link Platform#runLater} results), reusing the shared subprocess + download/unzip
  * infrastructure: {@link ProcessRunner} (npm/pip/tar, with the augmented-PATH executable resolution that
- * lets a GUI-launched app find them), {@link PluginRegistry#readCapped} for bounded HTTPS downloads, and the
+ * lets a GUI-launched app find them), {@link Downloads#readCapped} for bounded HTTPS downloads, and the
  * hardened {@link Unzip} for the {@code .vsix} (ZIP) extracts. Tarballs go through the system {@code tar}.
  */
 public final class InstallService {
@@ -998,7 +997,7 @@ public final class InstallService {
      * arrives. The same URL rules as {@link #download}.
      */
     private String downloadTo(String url, Path file, long maxBytes) throws Exception {
-        if (!PluginRegistry.isHttps(url)) {
+        if (!Downloads.isHttps(url)) {
             throw new InstallException("download url must be https: " + url);
         }
         if (!InstallCatalog.isTrustedDownloadUrl(url)) {
@@ -1472,8 +1471,7 @@ public final class InstallService {
                 }
                 // Replace any previous copy so the newest version wins on auto-detect.
                 try (Stream<Path> existing = Files.list(dest)) {
-                    existing.filter(p ->
-                                    DebugAdapterLocator.matches(p.getFileName().toString()))
+                    existing.filter(p -> JavaDebugJar.matches(p.getFileName().toString()))
                             .forEach(InstallService::deleteQuietly);
                 }
                 Files.copy(jar, dest.resolve(jar.getFileName().toString()));
@@ -1607,7 +1605,7 @@ public final class InstallService {
     }
 
     private byte[] download(@Nullable String url) throws Exception {
-        if (!PluginRegistry.isHttps(url)) {
+        if (!Downloads.isHttps(url)) {
             throw new InstallException("download url must be https: " + url);
         }
         if (!InstallCatalog.isTrustedDownloadUrl(url)) {
@@ -1625,7 +1623,7 @@ public final class InstallService {
         }
         GuardedDownload d = guarded(resp);
         try (InputStream in = d) {
-            return PluginRegistry.readCapped(in, maxDownloadBytes);
+            return Downloads.readCapped(in, maxDownloadBytes);
         } catch (IOException e) {
             throw readFailure(d, url, e);
         } finally {
@@ -1643,7 +1641,7 @@ public final class InstallService {
     private static @Nullable Path findJavaDebugJar(Path root) throws IOException {
         try (Stream<Path> s = Files.walk(root)) {
             return s.filter(Files::isRegularFile)
-                    .filter(p -> DebugAdapterLocator.matches(p.getFileName().toString()))
+                    .filter(p -> JavaDebugJar.matches(p.getFileName().toString()))
                     .max(Comparator.comparing(p -> p.getFileName().toString()))
                     .orElse(null);
         }

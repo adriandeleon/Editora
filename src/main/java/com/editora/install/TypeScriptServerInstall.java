@@ -9,8 +9,8 @@ import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
 import com.editora.base.Os;
-import com.editora.lsp.LspServerRegistry;
 import com.editora.perf.BlockingSites;
+import com.editora.process.ProgramArgs;
 import org.jspecify.annotations.Nullable;
 
 /**
@@ -99,7 +99,7 @@ public final class TypeScriptServerInstall {
     /** {@link #effectiveCommand(String, Path)} with the own launcher already looked up (null: none). Pure. */
     static String commandWith(@Nullable String configured, @Nullable Path ownLauncher) {
         String raw = configured == null ? "" : configured;
-        String normalized = String.join(" ", LspServerRegistry.tokenize(raw));
+        String normalized = String.join(" ", ProgramArgs.tokenize(raw));
         if (!raw.isBlank() && !normalized.equals(DEFAULT_COMMAND)) {
             return raw;
         }

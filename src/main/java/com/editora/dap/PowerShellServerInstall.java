@@ -1,4 +1,4 @@
-package com.editora.install;
+package com.editora.dap;
 
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -7,10 +7,10 @@ import java.util.List;
 import java.util.function.Predicate;
 
 import com.editora.base.Os;
-import com.editora.dap.InstalledAdapter;
-import com.editora.dap.PowerShellLaunch;
-import com.editora.lsp.LspServerRegistry;
+import com.editora.install.InstallCatalog;
+import com.editora.install.ServerDefaults;
 import com.editora.process.ProcessRunner;
+import com.editora.process.ProgramArgs;
 import org.jspecify.annotations.Nullable;
 
 /**
@@ -52,8 +52,8 @@ public final class PowerShellServerInstall {
             Predicate<String> onPath,
             boolean windows) {
         String raw = configured == null ? "" : configured;
-        String normalized = String.join(" ", LspServerRegistry.tokenize(raw));
-        if (!raw.isBlank() && !normalized.equals(LspServerRegistry.defaultCommandFor(SERVER_ID))) {
+        String normalized = String.join(" ", ProgramArgs.tokenize(raw));
+        if (!raw.isBlank() && !normalized.equals(ServerDefaults.forId(SERVER_ID))) {
             return raw;
         }
         Path start = startScript(configDir, home);

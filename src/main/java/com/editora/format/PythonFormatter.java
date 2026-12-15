@@ -94,10 +94,7 @@ public final class PythonFormatter {
     public static Optional<Found> findLocal(@Nullable Path venv) {
         boolean windows = PythonInterpreters.isWindows();
         return find(
-                venv,
-                windows,
-                p -> Files.isRegularFile(p) && Files.isExecutable(p),
-                PythonInterpreters::onAugmentedPath);
+                venv, windows, p -> Files.isRegularFile(p) && Files.isExecutable(p), ProcessRunner::onAugmentedPath);
     }
 
     /** Formats {@code text} (the buffer's, unsaved edits included) as {@code file}. Forks: off the FX thread. */

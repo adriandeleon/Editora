@@ -84,13 +84,13 @@ import com.editora.process.ExecTarget;
 import com.editora.process.ExecTargets;
 import com.editora.process.ProcessRunner;
 import com.editora.run.ClojureLauncher;
-import com.editora.run.JdkToolchain;
-import com.editora.run.NodeRuntimes;
 import com.editora.run.PythonInterpreters;
 import com.editora.run.PythonLaunch;
 import com.editora.run.RunService;
 import com.editora.search.Ripgrep;
+import com.editora.toolchain.JdkToolchain;
 import com.editora.toolchain.JkitCli;
+import com.editora.toolchain.NodeRuntimes;
 import com.editora.typst.TypstService;
 import com.editora.vfs.Vfs;
 import com.editora.web.Browsers;
@@ -1932,7 +1932,7 @@ final class DoctorCoordinator {
     }
 
     /**
-     * The one Node.js row: the Node.js {@link com.editora.run.NodeRuntimes} picks for this project —
+     * The one Node.js row: the Node.js {@link com.editora.toolchain.NodeRuntimes} picks for this project —
      * what Run, Debug, npm scripts, the TypeScript server and the HTTP Client share — with its version and why.
      * Red only when the project needs Node (a {@code package.json}, or a JavaScript/TypeScript file open).
      */

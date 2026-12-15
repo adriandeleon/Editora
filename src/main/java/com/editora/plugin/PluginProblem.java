@@ -11,6 +11,7 @@ import java.net.http.HttpTimeoutException;
 import java.nio.channels.UnresolvedAddressException;
 import java.util.List;
 
+import com.editora.download.Downloads;
 import org.jspecify.annotations.Nullable;
 
 /**
@@ -115,7 +116,7 @@ public record PluginProblem(Kind kind, List<String> args, String detail) {
                 return new PluginProblem(Kind.UNREACHABLE, List.of(host), redactIn(String.valueOf(e), url));
             }
         }
-        if (e instanceof IOException && e.getMessage() != null && e.getMessage().startsWith(DEADLINE)) {
+        if (e instanceof IOException && e.getMessage() != null && e.getMessage().startsWith(Downloads.DEADLINE)) {
             return new PluginProblem(Kind.TIMED_OUT, List.of(host), e.getMessage());
         }
         return new PluginProblem(
@@ -123,9 +124,6 @@ public record PluginProblem(Kind kind, List<String> args, String detail) {
                 List.of(),
                 redactIn(e.getClass().getSimpleName() + (e.getMessage() == null ? "" : ": " + e.getMessage()), url));
     }
-
-    /** The message of the IOException a capped read throws at its deadline. */
-    static final String DEADLINE = "response not complete within ";
 
     public static String hostOf(@Nullable String url) {
         try {

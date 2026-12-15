@@ -481,7 +481,7 @@ class InstallCatalogTest {
         assertTrue(InstallCatalog.isTrustedDownloadUrl(jar.url()), jar.url());
         assertTrue(jar.url().startsWith("https://cdn.spring.io/spring-tools/release/language-server/spring-boot/"));
         assertTrue(jar.sha256().matches("[0-9a-f]{64}"), "pinned by its SHA-256");
-        assertEquals(com.editora.lsp.SpringBootServer.JVM_OPTIONS, jar.jvmOptions());
+        assertEquals(ServerDefaults.SPRING_BOOT_JVM_OPTIONS, jar.jvmOptions());
         assertTrue(InstallCatalog.jvmLspJar("no-such-step").isEmpty());
 
         Path installed = Path.of("/opt/spring/server.jar");

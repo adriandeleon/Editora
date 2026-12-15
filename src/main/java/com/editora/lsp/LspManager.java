@@ -45,6 +45,7 @@ import com.editora.editops.HtmlLinks;
 import com.editora.fold.FoldRegions;
 import com.editora.i18n.Messages;
 import com.editora.install.JarSignatures;
+import com.editora.install.JvmServerCommand;
 import com.editora.install.MavenServerInstall;
 import com.editora.install.NpmServerBins;
 import com.editora.install.TypeScriptServerInstall;

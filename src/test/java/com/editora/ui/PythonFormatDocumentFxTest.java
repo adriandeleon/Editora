@@ -12,6 +12,7 @@ import com.editora.command.CommandRegistry;
 import com.editora.config.Settings;
 import com.editora.editor.EditorBuffer;
 import com.editora.i18n.Messages;
+import com.editora.process.ProcessRunner;
 import com.editora.run.PythonInterpreters;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
@@ -230,8 +231,8 @@ class PythonFormatDocumentFxTest {
                 System.getenv("VIRTUAL_ENV") == null && System.getenv("CONDA_PREFIX") == null,
                 "an activated environment would win, by design");
         assumeTrue(
-                PythonInterpreters.onAugmentedPath("ruff").isEmpty()
-                        && PythonInterpreters.onAugmentedPath("black").isEmpty(),
+                ProcessRunner.onAugmentedPath("ruff").isEmpty()
+                        && ProcessRunner.onAugmentedPath("black").isEmpty(),
                 "a formatter on PATH would be the user's own, and used");
         FxTestSupport.bootToolkit();
         Path marker = work.resolve("ran.txt");

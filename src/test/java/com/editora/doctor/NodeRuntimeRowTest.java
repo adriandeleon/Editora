@@ -3,7 +3,7 @@ package com.editora.doctor;
 import java.util.List;
 
 import com.editora.i18n.Messages;
-import com.editora.run.NodeRuntimes;
+import com.editora.toolchain.NodeRuntimes;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
 

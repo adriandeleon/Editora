@@ -23,12 +23,12 @@ import atlantafx.base.theme.Styles;
 import com.editora.config.ConfigManager;
 import com.editora.config.PluginStore;
 import com.editora.config.Settings;
+import com.editora.download.Downloads;
 import com.editora.editor.ControlNames;
 import com.editora.editor.UiZoom;
 import com.editora.perf.OffFx;
 import com.editora.plugin.PluginDescriptor;
 import com.editora.plugin.PluginManager;
-import com.editora.plugin.PluginRegistry;
 import com.editora.ui.SettingsWindow.Card;
 import com.editora.ui.SettingsWindow.Category;
 import org.jspecify.annotations.Nullable;
@@ -237,7 +237,7 @@ final class SettingsPluginsPage {
                     updateRegistryWarn();
                 });
         pluginRegistryField.textProperty().addListener((o, was, now) -> {
-            boolean bad = !now.isBlank() && !PluginRegistry.isHttps(now);
+            boolean bad = !now.isBlank() && !Downloads.isHttps(now);
             registryField.pseudoClassStateChanged(Styles.STATE_DANGER, bad);
             ControlNames.tip(registryField, bad ? tr("settings.plugins.registryNotHttps") : null);
         });

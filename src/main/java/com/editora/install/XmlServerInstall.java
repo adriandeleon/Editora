@@ -10,7 +10,6 @@ import java.util.List;
 import java.util.regex.Pattern;
 import java.util.stream.Stream;
 
-import com.editora.lsp.JvmServerCommand;
 import com.editora.perf.BlockingSites;
 import com.editora.process.ProgramArgs;
 import org.jspecify.annotations.Nullable;

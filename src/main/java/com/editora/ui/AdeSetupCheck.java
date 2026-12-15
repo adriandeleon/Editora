@@ -43,8 +43,8 @@ import com.editora.lsp.LspServerRegistry;
 import com.editora.perf.OffFx;
 import com.editora.process.ConfiguredCommand;
 import com.editora.process.ProcessRunner;
-import com.editora.run.JdkToolchain;
 import com.editora.run.RunService;
+import com.editora.toolchain.JdkToolchain;
 import com.editora.web.Browsers;
 import org.jspecify.annotations.Nullable;
 

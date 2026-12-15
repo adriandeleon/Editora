@@ -28,6 +28,7 @@ import com.editora.config.Project;
 import com.editora.config.ProjectManager;
 import com.editora.config.Settings;
 import com.editora.dap.DapManager;
+import com.editora.download.Downloads;
 import com.editora.editops.EmacsEdits;
 import com.editora.editops.KillRing;
 import com.editora.editops.LineOps;
@@ -45,7 +46,6 @@ import com.editora.install.InstallCatalog;
 import com.editora.lsp.CustomServers;
 import com.editora.lsp.LspServerRegistry;
 import com.editora.markdown.MarkdownTable;
-import com.editora.plugin.PluginRegistry;
 import com.editora.process.Relaunch;
 import com.editora.snippet.SnippetManager;
 import com.editora.text.HtmlElements;
@@ -1098,7 +1098,7 @@ final class WindowCommandRegistrar {
                                         () -> host.config().getSettings().getPluginRegistryUrl(),
                                         v -> host.config().getSettings().setPluginRegistryUrl(v),
                                         null,
-                                        v -> v.isEmpty() || PluginRegistry.isHttps(v)
+                                        v -> v.isEmpty() || Downloads.isHttps(v)
                                                 ? null // blank goes back to the built-in registry
                                                 : tr("settings.plugins.registryNotHttps"))));
         host.registry().register(Command.of("lsp.toggleServer", host.lspCoordinator()::chooseServerToggle));

@@ -1,4 +1,4 @@
-package com.editora.run;
+package com.editora.toolchain;
 
 import java.io.IOException;
 import java.nio.file.Files;
@@ -16,6 +16,7 @@ import java.util.function.Supplier;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
+import com.editora.process.ProcessRunner;
 import com.editora.process.ProgramArgs;
 import org.jspecify.annotations.Nullable;
 
@@ -187,7 +188,7 @@ public final class NodeRuntimes {
                     Files::isRegularFile,
                     NodeRuntimes::readSmall,
                     NodeRuntimes::list,
-                    PythonInterpreters::onAugmentedPath,
+                    ProcessRunner::onAugmentedPath,
                     NodeRuntimes.nvmDir(
                             System.getenv("NVM_DIR"), System.getenv("XDG_CONFIG_HOME"), Files::isDirectory));
         }

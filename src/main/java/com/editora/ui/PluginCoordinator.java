@@ -33,6 +33,7 @@ import com.editora.command.CommandRegistry;
 import com.editora.command.KeymapManager;
 import com.editora.config.ConfigManager;
 import com.editora.config.Settings;
+import com.editora.download.Downloads;
 import com.editora.editor.EditorBuffer;
 import com.editora.editor.MenuChords;
 import com.editora.perf.BlockingSites;
@@ -742,7 +743,7 @@ final class PluginCoordinator {
             return;
         }
         String url = config.getSettings().getPluginRegistryUrl();
-        if (!PluginRegistry.isHttps(url)) { // a hand-edited settings.json can still hold one
+        if (!Downloads.isHttps(url)) { // a hand-edited settings.json can still hold one
             report(tr("settings.plugins.registryNotHttps"));
             return;
         }

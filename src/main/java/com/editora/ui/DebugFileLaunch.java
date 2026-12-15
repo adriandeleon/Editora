@@ -23,9 +23,9 @@ import com.editora.editor.EditorBuffer;
 import com.editora.process.ExecTargets;
 import com.editora.process.ProcessRunner;
 import com.editora.run.JavaLaunchPlan;
-import com.editora.run.JdkToolchain;
 import com.editora.run.JvmScriptRun;
 import com.editora.run.KotlinRun;
+import com.editora.toolchain.JdkToolchain;
 import org.jspecify.annotations.Nullable;
 
 import static com.editora.i18n.Messages.tr;

@@ -9,7 +9,7 @@ import java.util.List;
 import java.util.concurrent.TimeUnit;
 
 import com.editora.base.Os;
-import com.editora.run.PythonInterpreters;
+import com.editora.process.ProcessRunner;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
@@ -38,7 +38,7 @@ class JsAdapterWatchdogProcessTest {
             """;
 
     private static String node() {
-        String node = PythonInterpreters.onAugmentedPath("node").orElse(null);
+        String node = ProcessRunner.onAugmentedPath("node").orElse(null);
         assumeTrue(node != null, "needs node on the PATH");
         return node;
     }

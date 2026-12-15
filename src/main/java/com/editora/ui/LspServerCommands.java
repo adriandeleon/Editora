@@ -7,14 +7,14 @@ import java.util.List;
 import java.util.Map;
 
 import com.editora.config.Settings;
+import com.editora.dap.PowerShellServerInstall;
 import com.editora.install.ElixirServerInstall;
+import com.editora.install.JvmServerCommand;
 import com.editora.install.MavenServerInstall;
-import com.editora.install.PowerShellServerInstall;
 import com.editora.install.TypeScriptServerInstall;
 import com.editora.install.WebServerInstall;
 import com.editora.install.XmlServerInstall;
 import com.editora.lsp.CustomServers;
-import com.editora.lsp.JvmServerCommand;
 import com.editora.lsp.LspServerRegistry;
 import com.editora.lsp.SpringBootServer;
 import com.editora.perf.ProbeCache;

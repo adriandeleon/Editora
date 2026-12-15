@@ -10,6 +10,7 @@ import java.util.List;
 import java.util.Locale;
 import java.util.stream.Stream;
 
+import com.editora.download.Unzip;
 import com.editora.io.LoopbackDownloads;
 import com.editora.io.TestArchives;
 import org.junit.jupiter.api.AfterEach;

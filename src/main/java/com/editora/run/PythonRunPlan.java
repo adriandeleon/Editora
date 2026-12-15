@@ -12,6 +12,7 @@ import java.util.Optional;
 import java.util.function.Function;
 import java.util.function.Predicate;
 
+import com.editora.process.ProcessRunner;
 import org.jspecify.annotations.Nullable;
 
 /**
@@ -110,7 +111,7 @@ public record PythonRunPlan(
                     System.getenv(),
                     Files::isRegularFile,
                     Files::isDirectory,
-                    PythonInterpreters::onAugmentedPath,
+                    ProcessRunner::onAugmentedPath,
                     Path::toString);
         }
 

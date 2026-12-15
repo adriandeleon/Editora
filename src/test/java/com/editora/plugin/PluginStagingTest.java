@@ -15,6 +15,7 @@ import java.time.Duration;
 import java.time.Instant;
 import java.util.List;
 
+import com.editora.download.Downloads;
 import com.editora.io.LazyHttpClient;
 import com.editora.io.TestArchives;
 import org.junit.jupiter.api.Assertions;
@@ -219,8 +220,8 @@ class PluginStagingTest {
         };
         // No cap to hit first: only the deadline can end it.
         IOException e = Assertions.assertThrows(
-                IOException.class, () -> PluginRegistry.readCapped(drip, Long.MAX_VALUE, Duration.ofMillis(60)));
-        assertTrue(e.getMessage().startsWith(PluginProblem.DEADLINE), e.getMessage());
+                IOException.class, () -> Downloads.readCapped(drip, Long.MAX_VALUE, Duration.ofMillis(60)));
+        assertTrue(e.getMessage().startsWith(Downloads.DEADLINE), e.getMessage());
         assertEquals(
                 PluginProblem.Kind.TIMED_OUT,
                 PluginProblem.network("https://h/x", e).kind());

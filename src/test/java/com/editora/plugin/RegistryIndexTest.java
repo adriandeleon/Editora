@@ -3,6 +3,7 @@ package com.editora.plugin;
 import java.io.ByteArrayInputStream;
 import java.nio.charset.StandardCharsets;
 
+import com.editora.download.Downloads;
 import com.fasterxml.jackson.databind.DeserializationFeature;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import org.junit.jupiter.api.Test;
@@ -71,14 +72,14 @@ class RegistryIndexTest {
 
     @Test
     void httpsGuardAcceptsOnlyHttps() {
-        assertTrue(PluginRegistry.isHttps("https://example.com/index.json"));
-        assertTrue(PluginRegistry.isHttps("  HTTPS://Example.com/i.json  "));
-        assertFalse(PluginRegistry.isHttps("http://example.com/index.json"));
-        assertFalse(PluginRegistry.isHttps("file:///tmp/index.json"));
-        assertFalse(PluginRegistry.isHttps("ftp://example.com"));
-        assertFalse(PluginRegistry.isHttps(""));
-        assertFalse(PluginRegistry.isHttps(null));
-        assertFalse(PluginRegistry.isHttps("https://not a url at all"), "an address, not just the scheme");
-        assertFalse(PluginRegistry.isHttps("https:///index.json"));
+        assertTrue(Downloads.isHttps("https://example.com/index.json"));
+        assertTrue(Downloads.isHttps("  HTTPS://Example.com/i.json  "));
+        assertFalse(Downloads.isHttps("http://example.com/index.json"));
+        assertFalse(Downloads.isHttps("file:///tmp/index.json"));
+        assertFalse(Downloads.isHttps("ftp://example.com"));
+        assertFalse(Downloads.isHttps(""));
+        assertFalse(Downloads.isHttps(null));
+        assertFalse(Downloads.isHttps("https://not a url at all"), "an address, not just the scheme");
+        assertFalse(Downloads.isHttps("https:///index.json"));
     }
 }

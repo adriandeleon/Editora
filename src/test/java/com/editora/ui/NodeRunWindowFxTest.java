@@ -14,7 +14,7 @@ import javafx.scene.control.TreeView;
 import com.editora.build.BuildTool;
 import com.editora.command.CommandRegistry;
 import com.editora.editor.EditorBuffer;
-import com.editora.run.PythonInterpreters;
+import com.editora.process.ProcessRunner;
 import com.editora.test.TestNode;
 import com.editora.test.TestNodeKind;
 import com.editora.test.TestStatus;
@@ -49,7 +49,7 @@ class NodeRunWindowFxTest {
     }
 
     private static String realNode() {
-        String node = PythonInterpreters.onAugmentedPath("node").orElse(null);
+        String node = ProcessRunner.onAugmentedPath("node").orElse(null);
         assumeTrue(node != null, "node is not installed");
         return node;
     }
@@ -111,7 +111,7 @@ class NodeRunWindowFxTest {
     @Test
     void aPackageScriptRunsOnTheChosenNode() throws Exception {
         String real = realNode();
-        assumeTrue(PythonInterpreters.onAugmentedPath("npm").isPresent(), "npm is not installed");
+        assumeTrue(ProcessRunner.onAugmentedPath("npm").isPresent(), "npm is not installed");
         Path cfg = Files.createTempDirectory("node-run-fx");
         Path node = shim(cfg, real);
         try (FxWindowFixture fx =
