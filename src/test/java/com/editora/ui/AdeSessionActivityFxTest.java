@@ -367,4 +367,167 @@ class AdeSessionActivityFxTest {
             assertFalse(costs.samplingForTest());
         });
     }
+
+    // --- every row the popover draws -------------------------------------------------------------------------------
+
+    private static ProcessNode labelled(long pid, ProcessLabel label, String command, long rssMb, ProcessNode... kids) {
+        long total = rssMb * MB;
+        for (ProcessNode k : kids) {
+            total += k.totalRssBytes();
+        }
+        return new ProcessNode(
+                new ProcSample(pid, 1, command, 0, 0, rssMb * MB), label, 1, List.of(kids), 1 + kids.length, total);
+    }
+
+    private static ProcessNode bare(long pid, String command, long rssMb) {
+        return new ProcessNode(new ProcSample(pid, 1, command, 0, 0, rssMb * MB), null, 0, List.of(), 0, rssMb * MB);
+    }
+
+    /** Sessions a and b on /w: a's agent with its relay and a tool, an app, a terminal, the browser and a shared server. */
+    private static ProcessTree everyKind() {
+        Path w = Path.of("/w");
+        return new ProcessTree(
+                List.of(
+                        labelled(
+                                10,
+                                ProcessLabel.of(ProcessKind.AGENT, "claude", w).withSession("a"),
+                                "claude",
+                                300,
+                                bare(11, "/opt/editora/bin/editora mcp", 40),
+                                bare(12, "", 1)),
+                        labelled(20, new ProcessLabel(ProcessKind.LANGUAGE_SERVER, "jdtls", w, "jdtls"), "java", 700),
+                        labelled(30, ProcessLabel.of(ProcessKind.RUN, "spring-boot:run", w), "mvn", 200),
+                        labelled(40, ProcessLabel.of(ProcessKind.TERMINAL, "htop", w), "htop", 5),
+                        labelled(50, ProcessLabel.of(ProcessKind.WATCHER, "watch", w), "inotifywait", 3),
+                        labelled(
+                                60,
+                                new ProcessLabel(
+                                        ProcessKind.OTHER,
+                                        "Browser (ADE preview)",
+                                        null,
+                                        com.editora.browser.ChatBrowsers.PROCESS_ID),
+                                "chromium",
+                                100)),
+                List.of(bare(70, "/bin/zsh -i", 4)));
+    }
+
+    @Test
+    void aSessionsPopoverNamesEveryKindOfProcessAndTheWindowListsTheSharedOnce() throws Exception {
+        FakeHost host = new FakeHost("a", "b");
+        ProcessTree tree = everyKind();
+        AdeSessionCosts costs = FxTestSupport.callOnFx(() -> new AdeSessionCosts(host, () -> tree, () -> 0, 60_000));
+        AdeActivityPopover popover = FxTestSupport.callOnFx(() -> new AdeActivityPopover(costs));
+        Button anchor = anchor();
+        FxTestSupport.runOnFx(() -> {
+            popover.showSession("a", anchor);
+            costs.landed(tree);
+            List<String> rows = popover.rowsText();
+            String all = String.join("\n", rows);
+            for (String name : List.of(
+                    tr("ade.activity.role.agent", "claude"),
+                    tr("ade.activity.role.relay"),
+                    tr("ade.activity.role.languageServer", "jdtls"),
+                    tr("ade.activity.role.app", "spring-boot:run"),
+                    tr("ade.activity.role.terminal", "htop"),
+                    "watch")) {
+                assertTrue(all.contains(name), name + " in " + all);
+            }
+            assertTrue(
+                    all.contains(tr("ade.activity.sharedName", tr("ade.activity.role.languageServer", "jdtls"))),
+                    "the server b uses too is marked shared: " + all);
+            assertTrue(
+                    popover.summaryText().contains("908 MB"),
+                    "everything on /w is b's too, so shared: " + popover.summaryText());
+            assertEquals("", popover.noteText());
+
+            popover.hide();
+            popover.showAll(anchor);
+            costs.landed(tree);
+            List<String> listed = popover.rowsText();
+            assertTrue(listed.get(0).startsWith("Session a"), "a holds the most: " + listed);
+            assertTrue(
+                    listed.stream()
+                            .anyMatch(r -> r.contains(tr("ade.activity.usedBy", 2))
+                                    && r.contains(tr("ade.activity.role.languageServer", "jdtls"))),
+                    "the shared server is listed once, with how many use it: " + listed);
+            popover.hide();
+        });
+
+        // A session that holds nothing says so, and so does a window whose sessions hold nothing.
+        FakeHost lonely = new FakeHost("c");
+        AdeSessionCosts empty =
+                FxTestSupport.callOnFx(() -> new AdeSessionCosts(lonely, () -> ProcessTree.EMPTY, () -> 0, 60_000));
+        AdeActivityPopover nothing = FxTestSupport.callOnFx(() -> new AdeActivityPopover(empty));
+        FxTestSupport.runOnFx(() -> {
+            nothing.showSession("c", anchor);
+            assertEquals(tr("ade.activity.tip.measuring"), nothing.summaryText(), "before the first sample");
+            empty.landed(ProcessTree.EMPTY);
+            assertEquals(tr("ade.activity.tip.none"), nothing.summaryText());
+            assertEquals(tr("ade.activity.empty"), nothing.noteText());
+            nothing.hide();
+            nothing.showAll(anchor);
+            assertEquals(tr("ade.activity.all.empty"), nothing.summaryText());
+            nothing.hide();
+        });
+    }
+
+    @Test
+    void aSessionsCostLineSaysWhatItOwnsAndWhatItShares() {
+        long mb = MB;
+        assertEquals(tr("ade.activity.tip.none"), AdeSessionCosts.tipWords(AdeSessionActivity.Usage.none("a")));
+        AdeSessionActivity.Row row = new AdeSessionActivity.Row(
+                AdeSessionActivity.Role.BROWSER, "b", 1, 1, 100 * mb, List.of("a", "b"), List.of());
+        assertEquals(
+                tr("ade.activity.tip.sharedOnly", "100 MB"),
+                AdeSessionCosts.tipWords(new AdeSessionActivity.Usage("a", List.of(row), -1, -1, 1, 100 * mb)));
+        assertEquals(
+                tr("ade.activity.tip.andShared", tr("ade.activity.tip.uses", "300 MB", "2.0 %"), "100 MB"),
+                AdeSessionCosts.tipWords(new AdeSessionActivity.Usage("a", List.of(row), 2, 300 * mb, 1, 100 * mb)));
+        assertEquals(tr("ade.activity.role.browser"), AdeActivityPopover.nameOf(row));
+        assertEquals(
+                2,
+                new AdeSessionActivity.Row(
+                                AdeSessionActivity.Role.AGENT, "claude", 1, 1, mb, List.of("a"), List.of(row))
+                        .processes());
+    }
+
+    @Test
+    void theSamplerStopsForGoodWithTheWindowAndSurvivesASampleThatFails() throws Exception {
+        AtomicInteger asked = new AtomicInteger();
+        FakeHost host = new FakeHost("a");
+        AdeSessionCosts costs = FxTestSupport.callOnFx(() -> new AdeSessionCosts(
+                host,
+                () -> {
+                    asked.incrementAndGet();
+                    throw new IllegalStateException("no process table");
+                },
+                () -> 0,
+                60_000));
+        List<String> said = new CopyOnWriteArrayList<>();
+        FxTestSupport.runOnFx(() -> {
+            costs.rowTip("a", said::add);
+            costs.rowTip("a", said::add); // one sample on its way already: none more
+        });
+        Await.until(() -> asked.get() == 1, "the one sample was asked for");
+        FxTestSupport.drainFx();
+        assertEquals(1, asked.get());
+        assertEquals(0, FxTestSupport.callOnFx(costs::samplesForTest), "a failed sample lands nothing");
+
+        Object viewer = new Object();
+        List<AdeSessionActivity.Result> seen = new CopyOnWriteArrayList<>();
+        FxTestSupport.runOnFx(() -> {
+            costs.watch(viewer, seen::add);
+            costs.watch(viewer, seen::add); // the same twice: one listener, one thread
+            assertTrue(costs.samplingForTest());
+            // While it runs, a tooltip waits for its next sample instead of asking for one.
+            costs.rowTip("a", said::add);
+            costs.dispose();
+            assertFalse(costs.samplingForTest(), "the window closed: it stops");
+            costs.landed(new ProcessTree(List.of(agentNode(1, "a", 10)), List.of()));
+            assertEquals(0, costs.samplesForTest(), "a sample after the window closed is dropped");
+            costs.watch(viewer, seen::add);
+            assertFalse(costs.samplingForTest(), "and it never starts again");
+        });
+        assertTrue(seen.isEmpty());
+    }
 }
