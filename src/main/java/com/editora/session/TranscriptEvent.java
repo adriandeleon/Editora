@@ -323,6 +323,19 @@ public sealed interface TranscriptEvent {
     }
 
     /**
+     * The agent compacted its context here (docs/ade-transcript.md, "Compacted"; H9 of docs/ade-harness-wants.md): what
+     * came before is a summary to it now. {@code trigger} is {@code auto}, {@code manual} ({@code /compact}) or "" when
+     * not said; {@code preTokens} what the context held before, 0 when not known; {@code at} when, in epoch
+     * milliseconds ({@link #UNKNOWN_TIME}: not known). The transcript shows a divider.
+     */
+    record Compacted(String trigger, long preTokens, long at) implements TranscriptEvent {
+        /** Whether the user asked for it ({@code /compact}) rather than the agent doing it as its context filled. */
+        public boolean manual() {
+            return "manual".equals(trigger);
+        }
+    }
+
+    /**
      * A side session started from this chat (docs/ade-side-sessions.md, "Linked side sessions"): one card in its
      * parent's transcript, where it started, that shows the side session's state as it changes, as Claude Code Desktop
      * shows a session it started. {@code childId} is its catalog id, {@code title} its title then, {@code at} when it

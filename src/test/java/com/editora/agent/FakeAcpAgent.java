@@ -53,7 +53,8 @@ import org.jspecify.annotations.Nullable;
  *
  * <p>Words of a prompt for the ADE composer's tests: {@code #attached} answers {@code ATTACHED[[name, …]]} with the
  * names of the resources the prompt carried, {@code #usage} reports {@code usage_update} (90k of 100k tokens, $0.42),
- * {@code #commands} offers the slash commands {@code /compact} and {@code /review}, {@code #gated} says
+ * {@code #commands} offers the slash commands {@code /compact} and {@code /review}, {@code #compact} reports that the
+ * context was compacted ({@code _editora_compacted}, 120k tokens before), {@code #gated} says
  * {@code working} and ends the turn once {@link #GATE} exists ({@code #gatedfail}: the turn fails then), {@code #loop}
  * makes the same tool call three times and keeps the turn open (the ADE's Looks stuck, H7).
  *
@@ -914,6 +915,13 @@ public final class FakeAcpAgent {
                 names.add(name.substring(name.lastIndexOf('/') + 1));
             }
             chunk(session, "ATTACHED[[" + String.join(", ", names) + "]]");
+        } else if (text.contains("#compact")) {
+            // The agent compacted its context (H9): Editora's own update, as the Claude Code CLI agent sends it.
+            update(
+                    session,
+                    AcpJson.COMPACTED_UPDATE,
+                    u -> u.put("trigger", "auto").put("preTokens", 120_000));
+            chunk(session, "compacted");
         } else if (text.contains("#usage")) {
             update(session, "usage_update", u -> {
                 u.put("used", 90_000).put("size", 100_000);

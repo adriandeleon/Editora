@@ -143,6 +143,8 @@ public final class AdeTranscript extends VBox implements TranscriptView {
     /** What Edit on a prompt's hover row does with its text; null: the prompts offer no Edit. */
     private @Nullable Consumer<String> onEditPrompt;
 
+    private @Nullable Consumer<String> onPinPrompt;
+
     /**
      * The ticker under the transcript while a turn works (P2): what the agent does now, how long the turn has run and its
      * steps ("Editing README.md · 0:07 · 3 steps"), or "Waiting on you" while a card waits (C9). It is outside the flow,
@@ -475,6 +477,20 @@ public final class AdeTranscript extends VBox implements TranscriptView {
      */
     void setOnRewind(@Nullable IntConsumer onRewind) {
         this.onRewind = onRewind;
+    }
+
+    /**
+     * Sets what Pin to Decisions on a prompt's hover row and menu does (H9, D6 of docs/ade-harness-wants.md): it is
+     * given the prompt's text. Until one is set, the prompts offer no Pin.
+     */
+    void setOnPinPrompt(@Nullable Consumer<String> onPinPrompt) {
+        this.onPinPrompt = onPinPrompt;
+    }
+
+    /** What Pin to Decisions on a prompt does, or null for none. */
+    @Nullable
+    Consumer<String> onPinPrompt() {
+        return onPinPrompt;
     }
 
     /**
@@ -870,6 +886,10 @@ public final class AdeTranscript extends VBox implements TranscriptView {
                 if (!replaying) {
                     onChapters.run();
                 }
+            }
+            case TranscriptEvent.Compacted c -> {
+                closeOpen();
+                add(new AdeTranscriptEntry.Compacted(c)); // H9: a divider where the agent compacted its context
             }
             case TranscriptEvent.Proposal p -> {
                 closeOpen();

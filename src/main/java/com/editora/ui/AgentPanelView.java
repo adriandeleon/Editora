@@ -83,6 +83,7 @@ final class AgentPanelView implements TranscriptView {
             // Chapters and proposals are the ADE's cards (docs/ade-transcript.md); the panel shows a line of each.
             case TranscriptEvent.Chapter c -> panel.appendLine(tr("ade.chapter.line", c.title()));
             case TranscriptEvent.Proposal p -> panel.appendLine(tr("ade.proposal.line", p.title()));
+            case TranscriptEvent.Compacted c -> panel.appendLine(AdeTranscriptEntry.Compacted.label(c)); // H9
             // The plan card is the ADE's (docs/ade-transcript.md, "Plan actions"); the panel shows the plan as text.
             case TranscriptEvent.PlanWait _ -> {}
             case TranscriptEvent.PlanAnswered _ -> {}

@@ -166,6 +166,9 @@ final class AdePanes implements AdeWindow.Panes {
     /** Where a comment written on the Plan pane goes: to the chat shown's agent, as a prompt. */
     private Consumer<String> planComments = prompt -> {};
 
+    /** The app's Decisions, which the Plan pane shows (H9); null until the window sets them. */
+    private @Nullable AdeDecisions decisions;
+
     /** Panes with no folder services, IDE or shells (tests of the Plan and Tasks panes). */
     AdePanes(KeymapManager keymap) {
         this(keymap, AdePaneHost.NONE, null);
@@ -760,6 +763,14 @@ final class AdePanes implements AdeWindow.Panes {
         return pane == null ? null : built.get(pane);
     }
 
+    /** Gives the Plan pane the session's Decisions (H9): now when it is built, else as it is built. */
+    void setDecisions(AdeDecisions kept) {
+        this.decisions = kept;
+        if (built.get("plan") instanceof AdePlanPane plan) {
+            plan.setDecisions(kept);
+        }
+    }
+
     /** Sets where a comment written on the Plan pane goes (the chat shown's agent, as a prompt). */
     void setPlanComments(Consumer<String> comments) {
         this.planComments = comments;
@@ -1139,7 +1150,11 @@ final class AdePanes implements AdeWindow.Panes {
                 yield prPane;
             }
             case "diff" -> diff != null ? new AdeDiffPane(diff) : new Later(pane);
-            case "plan" -> new AdePlanPane(prompt -> planComments.accept(prompt));
+            case "plan" -> {
+                AdePlanPane plan = new AdePlanPane(prompt -> planComments.accept(prompt));
+                plan.setDecisions(decisions); // the session's Decisions under its comment field (H9)
+                yield plan;
+            }
             case "terminal" -> {
                 AdeTerminalPane terminal = new AdeTerminalPane(host);
                 terminal.setAttach(this::attach);

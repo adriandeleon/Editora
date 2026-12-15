@@ -1215,6 +1215,38 @@ while it is paused.
 If the agent stopped, the queue waits for you: **Send now** puts the prompt
 back in the field and starts the agent again, and Enter sends it.
 
+The queue is kept with the session. Close the ADE (or Editora) with prompts
+queued and they are back when you open the session again, paused under
+**Queue paused**: nothing goes by itself after a restart. The prompts you sent
+are kept too, so **Up** in an empty field still recalls them.
+
+### Compaction and Decisions
+
+When the agent's context fills up, the agent *compacts* it: it sums up the
+conversation so far and goes on from the summary. The transcript shows where
+that happened with a divider: **Context compacted** (or **Context compacted
+with /compact** when you asked for it), with how many tokens the context held
+before and when. Claude Code and the Editora Agent both report it.
+
+A summary can lose what you decided. So the session keeps a short
+**Decisions** list of its own:
+
+- the answers you gave to the agent's questions,
+- the plans you approved or sent back,
+- the tools you allowed for good (**Always allow**) or refused,
+- and any of your own messages you pin: hover over a prompt of yours and press
+  the pin button in the row under it (or right-click it and choose
+  **Pin to Decisions**).
+
+After a compaction, the next prompt you send carries the list to the agent
+once, before your words, and a line under your prompt says so. The prompt
+after that goes alone. The list keeps its newest decisions within 2,000
+characters; a long message is cut when pinned. It is kept with the session,
+so it survives closing the ADE too.
+
+The [Plan](#plan) pane shows the list under the plan, with what each decision
+was; **×** takes one out.
+
 ### Context and usage
 
 Beside the round button, a small ring fills as the session uses the agent's
@@ -1758,6 +1790,13 @@ sent in this session's earlier turns, newest first: when it arrived, how far
 it got (☑ **Finished**, or ◌ **Stopped** with tasks left), *N of M done*, and
 its first tasks. **Plan: Copy Task List** copies the selected one. (This was
 the Tasks pane; **Side Pane: Task Lists** now shows the Plan pane.)
+
+Under the plan, **Decisions** lists what you decided in this session, as
+[Compaction and Decisions](#compaction-and-decisions) explains: the kind
+(*Answered*, *Plan approved*, *Plan rejected*, *Always allowed*, *Refused*,
+*Pinned*) and the
+words. **×** on a row takes it out of the list. It hides while the list is
+empty.
 
 ### Diff
 
