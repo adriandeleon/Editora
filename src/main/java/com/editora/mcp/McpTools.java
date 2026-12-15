@@ -578,7 +578,7 @@ final class McpTools {
         String name = params == null ? "" : params.path("name").asText("");
         return switch (name) {
             case "propose_edit" -> reviewsHere();
-            case "edit_buffer" -> reviewsHere() && bridge.editsNeedApproval();
+            case "edit_buffer" -> reviewsHere() && editsNeedApproval();
             case "start_session" -> sessions() != null; // its start card waits for the user
             default -> false;
         };
@@ -893,6 +893,19 @@ final class McpTools {
     }
 
     /**
+     * Whether this client's {@code edit_buffer} waits for the user's Accept: while every agent edit needs approval,
+     * unless the client is an ADE chat's agent whose mode edits without asking ({@link McpChats#editsUnasked}), which
+     * decides for it as for the agent's own file tools. Every other client keeps the setting.
+     */
+    private boolean editsNeedApproval() {
+        if (!bridge.editsNeedApproval()) {
+            return false;
+        }
+        McpChats.Sessions caller = sessions();
+        return caller == null || !McpChats.editsUnasked(caller.mode());
+    }
+
+    /**
      * Whether a proposal of this client can be shown to the user: any client but an ADE chat's agent shows it as a tab
      * in an IDE window, and an ADE chat's agent on a card in its own transcript ({@link #chatProposal}), when the chat
      * has an ADE window to ask in. A chat with none is refused ({@link #NO_PROPOSALS_IN_ADE}) and is not offered
@@ -1092,7 +1105,7 @@ final class McpTools {
                         + " cannot be combined with 'old_text' or 'replace_all'. Pass either old_text (a targeted"
                         + " edit) or replace_whole_buffer: true, not both.");
             }
-            if (bridge.editsNeedApproval()) {
+            if (editsNeedApproval()) {
                 return approvedEdit(path, null, newText, false, true, params);
             }
             error = bridge.replaceBuffer(path, newText, agentName(params));
@@ -1100,7 +1113,7 @@ final class McpTools {
             // An absent, misspelled or empty old_text used to mean "replace the whole buffer".
             return errorResult("edit_buffer requires a non-empty 'old_text': the exact text to replace. To replace"
                     + " the buffer's entire text instead, pass \"replace_whole_buffer\": true (and no old_text).");
-        } else if (bridge.editsNeedApproval()) {
+        } else if (editsNeedApproval()) {
             return approvedEdit(path, oldText, newText, replaceAll, false, params);
         } else {
             error = bridge.editBuffer(path, oldText, newText, replaceAll, agentName(params));
