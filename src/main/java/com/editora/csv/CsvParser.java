@@ -82,56 +82,70 @@ public final class CsvParser {
 
     /**
      * The char offset within {@code line} where field {@code fieldIndex} (0-based) starts, honoring
-     * RFC-4180 quotes — i.e. the position just after the {@code fieldIndex}-th unquoted delimiter (0 for the
-     * first field). If the line has fewer fields, returns {@code line.length()}. Used to place the caret at a
-     * clicked grid cell's field.
+     * RFC-4180 quotes the way {@link #parse(String, char)} reads them (a quote opens a quoted field only at the
+     * field's start; anywhere else it is text) — i.e. the position just after the {@code fieldIndex}-th unquoted
+     * delimiter (0 for the first field). If the line has fewer fields, returns {@code line.length()}. Used to
+     * place the caret at a clicked grid cell's field.
      */
     public static int fieldStartOffset(String line, char delim, int fieldIndex) {
         if (line == null || fieldIndex <= 0) {
             return 0;
         }
         int seps = 0;
+        int taken = 0; // characters parse() has put into the current field (decides whether a quote opens)
         boolean inQuotes = false;
         for (int i = 0; i < line.length(); i++) {
             char c = line.charAt(i);
             if (inQuotes) {
-                if (c == '"') {
-                    if (i + 1 < line.length() && line.charAt(i + 1) == '"') {
-                        i++;
-                    } else {
-                        inQuotes = false;
-                    }
+                if (c != '"') {
+                    taken++;
+                } else if (i + 1 < line.length() && line.charAt(i + 1) == '"') {
+                    taken++;
+                    i++;
+                } else {
+                    inQuotes = false;
                 }
-            } else if (c == '"') {
+            } else if (c == '"' && taken == 0) {
                 inQuotes = true;
             } else if (c == delim) {
                 seps++;
                 if (seps == fieldIndex) {
                     return i + 1;
                 }
+                taken = 0;
+            } else {
+                taken++;
             }
         }
         return line.length();
     }
 
-    /** Counts unquoted {@code delim} characters in {@code line[0, end)} (an RFC-4180 field-boundary scan). */
+    /**
+     * Counts unquoted {@code delim} characters in {@code line[0, end)} (an RFC-4180 field-boundary scan that
+     * agrees with {@link #parse(String, char)}: only a quote at a field's start opens a quoted field).
+     */
     private static int separatorsBefore(String line, char delim, int end) {
         int seps = 0;
+        int taken = 0; // characters parse() has put into the current field (decides whether a quote opens)
         boolean inQuotes = false;
         for (int i = 0; i < end; i++) {
             char c = line.charAt(i);
             if (inQuotes) {
-                if (c == '"') {
-                    if (i + 1 < line.length() && line.charAt(i + 1) == '"') {
-                        i++; // an escaped "" — stay in the quoted field
-                    } else {
-                        inQuotes = false;
-                    }
+                if (c != '"') {
+                    taken++;
+                } else if (i + 1 < line.length() && line.charAt(i + 1) == '"') {
+                    taken++;
+                    i++; // an escaped "" — stay in the quoted field
+                } else {
+                    inQuotes = false;
                 }
-            } else if (c == '"') {
+            } else if (c == '"' && taken == 0) {
                 inQuotes = true;
             } else if (c == delim) {
                 seps++;
+                taken = 0;
+            } else {
+                taken++;
             }
         }
         return seps;

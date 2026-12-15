@@ -699,6 +699,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   ([docs/ade-lsp-memory-2026-12.md](docs/ade-lsp-memory-2026-12.md#g1-for-jdtls-measured-2026-12-09)).
 ### Fixed
 
+- **The CSV field readout and the grid's jump to a cell agree with the grid.** A row with a quote inside a field,
+  such as `12" pizza,9.99`, shows as two cells in the grid, but the status bar's "Field N of M" counted it as one
+  field and clicking its second cell put the caret at the end of the line. Both now treat a quote that does not
+  start a field as text, as the grid does.
 - **The agent is told the line the debugger stopped on.** When an agent read a paused IDE window's debugger
   (`debug_state`, and what `debug_test` answers once a test stops), each frame named the line above the real one,
   and a stop on a file's first line named no line at all. Frames now name the line the Debug window shows.
