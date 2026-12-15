@@ -263,6 +263,28 @@ class AdeRunPaneCoverageFxTest {
         assertNull(FxTestSupport.callOnFx(watch::result));
     }
 
+    /**
+     * Regression (AdeRunningSectionFxTest): a window with no Git to read with followed the transcript anyway, an extra
+     * listener on every chat while the Run pane showed. With nothing it could ever read, it now follows nothing.
+     */
+    @Test
+    void withNoGitTheWatchFollowsNoTranscript() throws Exception {
+        TranscriptModel model = new TranscriptModel();
+        List<AdeUntestedChanges.@Nullable Result> heard = new ArrayList<>();
+        FxTestSupport.runOnFx(() -> {
+            AdeUntestedWatch watch = new AdeUntestedWatch(null, new Host());
+            watch.follow(new AdePane.Context(model, dir, null, null));
+            Runnable stop = watch.listen(heard::add);
+            assertTrue(watch.live(), "it has a listener");
+            assertEquals(0, model.viewCount(), "but follows no transcript");
+            assertEquals(0, watch.reads());
+            stop.run();
+            assertFalse(watch.live());
+        });
+        assertEquals(1, heard.size(), "the listener heard the (empty) reading once");
+        assertNull(heard.getFirst());
+    }
+
     /** The window's panes on a session in {@code folder}, with the rail's badges unless {@code rail} is false. */
     private static final class Window {
         final TranscriptModel model = new TranscriptModel();

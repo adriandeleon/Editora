@@ -60,7 +60,8 @@ final class AdeUntestedWatch implements TranscriptView {
 
     /**
      * A watch reading the folders' changes through {@code reader} (the window's Git; null: never reads, a host with
-     * none) and their reports on {@code host}'s {@link AdePaneHost#io}.
+     * none, so it follows no transcript and no test run either) and their reports on {@code host}'s
+     * {@link AdePaneHost#io}.
      */
     AdeUntestedWatch(AdeLeftBehind.@Nullable Reader reader, AdePaneHost host) {
         this.reader = reader;
@@ -145,7 +146,8 @@ final class AdeUntestedWatch implements TranscriptView {
 
     private void attach() {
         AdePane.Context c = chat;
-        TranscriptModel model = c == null ? null : c.transcript();
+        // No Git to read with: nothing would ever be read, so nothing needs following.
+        TranscriptModel model = c == null || reader == null ? null : c.transcript();
         attached = model;
         if (model != null) {
             replaying = true;
@@ -170,7 +172,7 @@ final class AdeUntestedWatch implements TranscriptView {
     /** Watches the folder's test runs when its services are live already (an agent's run_tests, the Run pane). */
     private void watchTests() {
         AdePane.Context c = chat;
-        Path folder = c == null ? null : c.folder();
+        Path folder = c == null || reader == null ? null : c.folder();
         ProjectServices live = folder == null || listeners.isEmpty() ? null : host.liveServices(folder);
         if (live == null || live == services) {
             return;
