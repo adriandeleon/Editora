@@ -84,8 +84,9 @@ import static com.editora.i18n.Messages.tr;
  *
  * <p>Undo goes through the chat's put-back ({@link AgentSession#putBack}): an open IDE buffer as one undoable edit, a
  * closed file with a Local History copy first, and only while the file is still as shown. It is offered back in the
- * echo area (CONF-01). Keys in the list: K keeps, U undoes, Alt+↓ / Alt+↑ go to the next / previous hunk, Enter opens
- * the line in the IDE.
+ * echo area (CONF-01). Keys in the list: K keeps, U undoes, Alt+↓ / Alt+↑ go to the next / previous hunk, Alt+Shift+↓ /
+ * Alt+Shift+↑ to the next / previous file, F lists the files to go to one ({@link #goToFile}), Enter opens the line in
+ * the IDE.
  *
  * <p>The pane works only while it shows ({@link AdePanes}): hidden, it is attached to no transcript and reads nothing.
  * Shown, it reads again a moment after the chat's turn or tool calls change something, off the FX thread, and drops a
@@ -93,8 +94,11 @@ import static com.editora.i18n.Messages.tr;
  */
 final class AdeDiffPane implements AdePane, TranscriptView {
 
-    /** The chords the hunk list keeps from the keymap ({@link KeyDispatcher#CLAIMED_KEYS}): next and previous hunk. */
-    static final Set<String> CLAIMED_KEYS = Set.of("M-down", "M-up");
+    /**
+     * The chords the hunk list keeps from the keymap ({@link KeyDispatcher#CLAIMED_KEYS}): next and previous hunk, next
+     * and previous file.
+     */
+    static final Set<String> CLAIMED_KEYS = Set.of("M-down", "M-up", "M-S-down", "M-S-up");
 
     /** What the pane needs from the window. */
     interface Host {
@@ -153,6 +157,11 @@ final class AdeDiffPane implements AdePane, TranscriptView {
         default void addComment(Path folder, Path file, int line, String body, Consumer<@Nullable String> done) {
             done.accept(tr("ade.review.comment.noStore"));
         }
+
+        /** The window's overlay layer, where Go to File's list shows ({@link #goToFile}); null: no list. */
+        default @Nullable OverlayHost overlayHost() {
+            return null;
+        }
     }
 
     /**
@@ -185,6 +194,11 @@ final class AdeDiffPane implements AdePane, TranscriptView {
     static final String MARK_ALL_REVIEWED = "ade.diff.markAllReviewed";
     /** Comments on the selected hunk's first changed line (P8: review mode's line comments; C in its list). */
     static final String COMMENT = "ade.diff.comment";
+    /** Lists the files of the diff to go to one (F in the list): a long diff was only scrolled through. */
+    static final String GO_TO_FILE = "ade.diff.goToFile";
+
+    static final String NEXT_FILE = "ade.diff.nextFile";
+    static final String PREVIOUS_FILE = "ade.diff.previousFile";
 
     /** The row buttons' tooltips, by their text key, shared by every row (FX thread). */
     private final Map<String, javafx.scene.control.Tooltip> keyTips = new HashMap<>();
@@ -327,6 +341,11 @@ final class AdeDiffPane implements AdePane, TranscriptView {
     private final Label commitLine = new Label();
 
     private final Button send = new Button();
+    /** Go to File: the files of the diff, to go to one ({@link #goToFile}); shown while the diff lists two or more. */
+    private final Button filesButton = new Button();
+    /** Go to File's list while it shows (tests read it); null before. */
+    @Nullable
+    QuickOpen<FileRow> filePicker;
     /** The turn box, the summary, Send and Refresh: shown with the scope switch only while a chat is followed. */
     private final HBox tools;
 
@@ -438,11 +457,18 @@ final class AdeDiffPane implements AdePane, TranscriptView {
         refresh.setFocusTraversable(false);
         Icons.name(refresh, tr("command." + REFRESH));
         refresh.setOnAction(e -> load());
+        filesButton.setGraphic(Icons.outline());
+        filesButton.getStyleClass().addAll("flat", "ade-diff-go-to-file");
+        filesButton.setMinWidth(Button.USE_PREF_SIZE);
+        filesButton.setFocusTraversable(false); // F in the list does it
+        Icons.name(filesButton, tr("command." + GO_TO_FILE));
+        ControlNames.tip(filesButton, tr("ade.diff.goToFile.tip"));
+        filesButton.setOnAction(e -> goToFile());
         Region gap = new Region();
         HBox.setHgrow(gap, Priority.ALWAYS);
         HBox.setHgrow(summary, Priority.ALWAYS);
         // The switch has the top row to itself: at the default pane width it and Send did not fit on one (M6 S4)
-        tools = UiZoom.spacing(new HBox(commitLine, turnBox, summary, gap, send, refresh), 6);
+        tools = UiZoom.spacing(new HBox(commitLine, turnBox, summary, gap, filesButton, send, refresh), 6);
         commitLine.getStyleClass().add("ade-diff-commit");
         commitLine.setMinWidth(0);
         commitLine.setVisible(false);
@@ -490,6 +516,7 @@ final class AdeDiffPane implements AdePane, TranscriptView {
             rows.add(RowMenus.row(MARK_ALL_REVIEWED, Icons.check(), this::markAllReviewed));
         }
         rows.add(RowMenus.row(SEND_COMMENTS, Icons.send(), this::sendComments));
+        rows.add(RowMenus.row(GO_TO_FILE, Icons.outline(), this::goToFile));
         rows.add(RowMenus.row(OPEN_IN_IDE, Icons.openInTab(), this::openSelected));
         RowMenus.install(
                 list,
@@ -525,6 +552,9 @@ final class AdeDiffPane implements AdePane, TranscriptView {
         registry.register(Command.of(UNDO_HUNK, () -> on(shown, AdeDiffPane::undoSelected)));
         registry.register(Command.of(NEXT_HUNK, () -> on(shown, p -> p.moveHunk(1))));
         registry.register(Command.of(PREVIOUS_HUNK, () -> on(shown, p -> p.moveHunk(-1))));
+        registry.register(Command.of(NEXT_FILE, () -> on(shown, p -> p.moveFile(1))));
+        registry.register(Command.of(PREVIOUS_FILE, () -> on(shown, p -> p.moveFile(-1))));
+        registry.register(Command.of(GO_TO_FILE, () -> on(shown, AdeDiffPane::goToFile)));
         registry.register(Command.of(OPEN_IN_IDE, () -> on(shown, AdeDiffPane::openSelected)));
         registry.register(Command.of(REFRESH, () -> on(shown, AdeDiffPane::load)));
         registry.register(Command.of(MARK_REVIEWED, () -> on(shown, AdeDiffPane::toggleReviewed)));
@@ -1590,6 +1620,7 @@ final class AdeDiffPane implements AdePane, TranscriptView {
         summary.setText(head);
         summary.setVisible(!head.isEmpty());
         summary.setManaged(!head.isEmpty());
+        showFilesButton();
         if (rows.isEmpty()) {
             return;
         }
@@ -1686,6 +1717,12 @@ final class AdeDiffPane implements AdePane, TranscriptView {
             toggleReviewed();
         } else if (plain && e.getCode() == KeyCode.S) {
             sendComments();
+        } else if (plain && e.getCode() == KeyCode.F) {
+            goToFile();
+        } else if (e.isAltDown() && e.isShiftDown() && e.getCode() == KeyCode.DOWN) {
+            moveFile(1);
+        } else if (e.isAltDown() && e.isShiftDown() && e.getCode() == KeyCode.UP) {
+            moveFile(-1);
         } else if (e.isAltDown() && e.getCode() == KeyCode.DOWN) {
             moveHunk(1);
         } else if (e.isAltDown() && e.getCode() == KeyCode.UP) {
@@ -1714,6 +1751,141 @@ final class AdeDiffPane implements AdePane, TranscriptView {
                 return;
             }
         }
+    }
+
+    /**
+     * Moves the selection to the next ({@code 1}) or previous ({@code -1}) file's row, wrapping at the ends, with the
+     * row at the top of the list. From a hunk, previous goes to the head of the hunk's own file first.
+     */
+    void moveFile(int direction) {
+        int i = fileIndex(list.getItems(), list.getSelectionModel().getSelectedIndex(), direction);
+        if (i >= 0) {
+            list.getSelectionModel().select(i);
+            list.scrollTo(i);
+        }
+    }
+
+    /**
+     * The index of the file row {@code direction} (1 or -1) from row {@code from} (-1: none selected) in {@code rows},
+     * wrapping at the ends; -1 when there is none. Pure.
+     */
+    static int fileIndex(List<Row> rows, int from, int direction) {
+        int n = rows.size();
+        for (int step = 1; step <= n; step++) {
+            int i = Math.floorMod((from < 0 ? (direction > 0 ? -1 : 0) : from) + direction * step, n);
+            if (rows.get(i) instanceof FileRow) {
+                return i;
+            }
+        }
+        return -1;
+    }
+
+    /** The file rows listed, in order. */
+    private List<FileRow> fileRows() {
+        List<FileRow> files = new ArrayList<>();
+        for (Row r : list.getItems()) {
+            if (r instanceof FileRow f) {
+                files.add(f);
+            }
+        }
+        return files;
+    }
+
+    /**
+     * Go to File (F): the files listed, in a list you type into to narrow it (a part of the path); moving in it shows
+     * the file in the diff, Enter stays there and Esc goes back to where the selection was. A long diff was only
+     * scrolled through (adl, 2026-12-14). In the side pane only: review mode has its files column.
+     */
+    void goToFile() {
+        List<FileRow> files = fileRows();
+        OverlayHost layer = host.overlayHost();
+        if (files.isEmpty() || layer == null) {
+            host.echo().say(tr("ade.diff.noFiles"));
+            return;
+        }
+        int was = list.getSelectionModel().getSelectedIndex();
+        @Nullable Path current = was < 0 ? null : fileOf(list.getItems(), was);
+        QuickOpen<FileRow> picker = new QuickOpen<>(
+                tr("command." + GO_TO_FILE),
+                tr("ade.diff.goToFile.prompt", files.size()),
+                () -> files,
+                AdeDiffPane::fileName,
+                AdeDiffPane::fileDetail,
+                FileRow::name,
+                f -> {
+                    if (f != null) {
+                        selectFile(f.file());
+                        list.requestFocus();
+                    }
+                });
+        picker.setItemIcon(f -> {
+            String state = AdeReviewMode.stateOf(f);
+            Label glyph = new Label(AdeReviewMode.glyph(state));
+            glyph.getStyleClass().addAll("ade-review-file-state", "ade-review-file-" + state);
+            return glyph;
+        });
+        if (current != null) {
+            for (FileRow f : files) {
+                if (f.file().equals(current)) {
+                    picker.setCurrentItem(() -> f);
+                    break;
+                }
+            }
+        }
+        picker.setPreview(f -> selectFile(f.file()), () -> {
+            if (was >= 0 && was < list.getItems().size()) {
+                list.getSelectionModel().select(was);
+                list.scrollTo(was);
+            }
+            list.requestFocus();
+        });
+        picker.setPlaceholder(tr("ade.diff.noFiles"));
+        picker.setOverlayHost(layer);
+        filePicker = picker;
+        picker.show(root.getScene() == null ? null : root.getScene().getWindow());
+    }
+
+    /** The file of row {@code at}: a file row's own, or a hunk's; null for a note. Pure. */
+    static @Nullable Path fileOf(List<Row> rows, int at) {
+        return switch (rows.get(at)) {
+            case FileRow f -> f.file();
+            case HunkRow h -> h.file();
+            case NoteRow n -> null;
+        };
+    }
+
+    /** Go to File's first line for {@code f}: the file's name, without its folders. Pure. */
+    static String fileName(FileRow f) {
+        String name = f.name();
+        int slash = Math.max(name.lastIndexOf('/'), name.lastIndexOf('\\'));
+        return slash < 0 ? name : name.substring(slash + 1);
+    }
+
+    /** Go to File's second line for {@code f}: its folder, its +N −M, what the head row says, and whether reviewed. */
+    static String fileDetail(FileRow f) {
+        List<String> parts = new ArrayList<>();
+        String name = f.name();
+        int slash = Math.max(name.lastIndexOf('/'), name.lastIndexOf('\\'));
+        if (slash > 0) {
+            parts.add(name.substring(0, slash));
+        }
+        parts.add("+" + f.added() + " \u2212" + f.removed());
+        if (!f.detail().isBlank()) {
+            parts.add(f.detail());
+        }
+        if (f.reviewed()) {
+            parts.add(tr("ade.diff.fileReviewed"));
+        }
+        return String.join(" · ", parts);
+    }
+
+    /** Go to File's button shows while the side pane lists two or more files: one needs no going to. */
+    private void showFilesButton() {
+        int files = 0;
+        for (Row r : list.getItems()) {
+            files += r instanceof FileRow ? 1 : 0;
+        }
+        AdeFolderPane.shown(filesButton, !wide && files > 1);
     }
 
     /** K: keeps the selected hunk (a kept branch hunk is unfolded again), or, on a file row, the file's hunks (W23). */
@@ -2548,6 +2720,11 @@ final class AdeDiffPane implements AdePane, TranscriptView {
 
     ReviewScopeBar scopeBar() {
         return bar;
+    }
+
+    /** Go to File's button. */
+    Button filesButton() {
+        return filesButton;
     }
 
     /** The Diff pane's Open review button (P8). */

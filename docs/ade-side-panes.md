@@ -321,8 +321,8 @@ The Diff pane shows what the shown chat changed. The IDE's scope switch (`Review
 Agent panel's review) has the pane's top row to itself, so all four segments are drawn whole at the default pane
 width (M6 smoke S4). Where the segments do not fit (the split view holds the pane at its 280 px minimum), the switch
 is one menu button instead, which says the scope shown and lists the scopes offered (Linux re-check 2026-12-10, N3);
-it goes back to the segments once they fit. The row under it holds the turn box, the summary, **Send Comments**,
-**Open review** (review mode, below) and Refresh. Branch and
+it goes back to the segments once they fit. The row under it holds the turn box, the summary, **Go to File**
+(while two files or more are listed), **Send Comments**, **Open review** (review mode, below) and Refresh. Branch and
 Uncommitted show only when the chat has them; Since review and Last turn are always there, grayed until the chat has
 a turn:
 
@@ -348,6 +348,17 @@ session keeps no agent changes." only for a session that has none.
 Each file gets a head row (its name, `+N −M`, which turns wrote it, "new" or "deleted") and one row per hunk. A hunk
 row reuses the AI Agent panel's diff lines (`AgentDiffView.text`, the `agent-diff-line` styles): context, removed and
 added lines, at most 120 a hunk, then a count. The pane lists at most 500 hunks and says how many more there are.
+
+### Going from file to file
+
+A long diff was only scrolled through (adl, 2026-12-14). **Go to File** (`F` in the list, its button, **Diff: Go to
+File…**) lists the files in a picker (`QuickOpen`): the file's name, then its folder, `+N −M`, what its head row says
+and whether it is reviewed, with the state glyph of review mode's files column. Typing narrows it by a part of the
+path. It opens on the selected row's file; moving in it shows that file in the diff, Enter stays there and Esc puts
+the selection back. **Alt+Shift+↓ / Alt+Shift+↑** (**Diff: Next File**, **Diff: Previous File**) go to the next /
+previous file's head, wrapping; from a hunk, previous goes to its own file's head first. The list claims both chords
+from the keymap (`KeyDispatcher.CLAIMED_KEYS`), as it does Alt+↓ / Alt+↑: IntelliJ binds them to Move Line and VS
+Code to Duplicate Line. Review mode has its files column, so its pane shows no Go to File button; `F` works there too.
 
 ### Keep and Undo
 

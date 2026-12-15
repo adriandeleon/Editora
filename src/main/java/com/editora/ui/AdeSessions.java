@@ -4099,6 +4099,11 @@ final class AdeSessions implements AdeWindow.Content, AdeChatOwner.Events {
     private AdeDiffPane.Host diffHost() {
         return new AdeDiffPane.Host() {
             @Override
+            public @Nullable OverlayHost overlayHost() {
+                return AdeSessions.this.overlayHost();
+            }
+
+            @Override
             public void openInIde(Path file, int line) {
                 windows.openInIde(file, line);
             }
