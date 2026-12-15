@@ -1416,7 +1416,6 @@ final class DebugCoordinator {
         return closing;
     }
 
-    /** Window close: the before-launch build must not outlive the window that started it. */
     /** Stops hearing the ADE's folder debuggers; null until the Debug window is first built. */
     private @Nullable Runnable unwatchAde;
 
@@ -1431,6 +1430,7 @@ final class DebugCoordinator {
         }
     }
 
+    /** Window close: the before-launch build must not outlive the window that started it. */
     void shutdown() {
         closing = true;
         Runnable ade = unwatchAde;

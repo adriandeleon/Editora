@@ -150,6 +150,11 @@ final class AdeDebugPane extends AdeFolderPane {
         variables.setAccessibleText(tr("ade.debugPane.variables"));
         variables.setCellFactory(v -> new VariableCell());
         variables.setPrefHeight(180);
+        RowMenus.install(
+                variables,
+                () -> variableText() != null,
+                RowMenus.row(AdePanes.COPY_SELECTED, "edit.copy", Icons.copy(), this::copyVariable));
+        RowMenus.onCopyKey(variables, this::copyVariable);
 
         console.setEditable(false);
         console.setWrapText(true);
@@ -578,6 +583,22 @@ final class AdeDebugPane extends AdeFolderPane {
     boolean copySelected() {
         DapModels.StackFrameInfo frame = frames.getSelectionModel().getSelectedItem();
         return frame != null && RowMenus.copy(frameText(frame));
+    }
+
+    /** The selected variable as "name = value", or null with none (or the loading row) selected. */
+    @Nullable
+    String variableText() {
+        TreeItem<VariableRow> item = variables.getSelectionModel().getSelectedItem();
+        VariableRow row = item == null ? null : item.getValue();
+        if (row == null || row == VariableRow.LOADING || row.name().isEmpty()) {
+            return null;
+        }
+        return row.value().isEmpty() ? row.name() : row.name() + " = " + row.value();
+    }
+
+    private boolean copyVariable() {
+        String text = variableText();
+        return text != null && RowMenus.copy(text);
     }
 
     private void openBreakpoint() {

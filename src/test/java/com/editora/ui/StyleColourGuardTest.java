@@ -79,6 +79,9 @@ class StyleColourGuardTest {
                         + "|literal|unused|mutual|preview-missing|needs-push|bell|lost|restart|untrusted|about-update"
                         + "|version-major|encoding-assumed|pr-review-notice|body-note|forced|encryption-pill-amber"
                         + "|doctor-remote-note|ink-probe-amber"
+                        // a debug session waits on the user, paused at a stop (the ADE's Debug pane, its Paused card
+                        // and the sidebar's pause mark, docs/ade-debugger.md §2e), as the rail's amber badge says
+                        + "|debug-paused|debug-pause-mark"
                         // a feature still in Alpha (Settings → GitLab, Vim mode): early, not stable yet
                         + "|alpha-pill"
                         // the AI Agent waits on the user (a permission request, a key to set up), or a prompt

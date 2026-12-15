@@ -284,6 +284,18 @@ class AdeDebugPaneFxTest {
                     && scopes.get(0).getChildren().stream()
                             .anyMatch(v -> v.getValue().name().equals("count"));
         });
+        assertEquals(
+                "count = 3",
+                FxTestSupport.callOnFx(() -> {
+                    TreeItem<AdeDebugPane.VariableRow> count =
+                            pane.variables().getRoot().getChildren().get(0).getChildren().stream()
+                                    .filter(v -> v.getValue().name().equals("count"))
+                                    .findFirst()
+                                    .orElseThrow();
+                    pane.variables().getSelectionModel().select(count);
+                    return pane.variableText();
+                }),
+                "a variable's row menu copies name = value");
         FxTestSupport.runOnFx(() -> pane.frames().getSelectionModel().select(0));
         FxTestSupport.runOnFx(pane::openSelected);
         assertEquals(List.of("shelf.py:2"), host.opened, "a frame opens at its 1-based line");
