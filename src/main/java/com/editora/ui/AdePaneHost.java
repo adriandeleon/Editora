@@ -70,6 +70,14 @@ interface AdePaneHost {
         return false;
     }
 
+    /**
+     * Whether debugging is on in Settings (Debugging): the Files viewer's breakpoint column shows only then, as an IDE
+     * window's gutter does. False by default.
+     */
+    default boolean debugSupport() {
+        return false;
+    }
+
     /** Opens a link clicked in a terminal. */
     void openUrl(String url);
 

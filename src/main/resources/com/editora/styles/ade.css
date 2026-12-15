@@ -422,6 +422,15 @@
     -fx-padding: 0.3em 0.6em;
 }
 .ade-debug-status { -fx-font-weight: bold; }
+/* The Files viewer's breakpoint column (docs/ade-debugger.md, phase 5): one slot per line, as wide on every line so the
+   text does not shift; its dot and paused arrow are the IDE gutter's (.breakpoint-marker, .exec-arrow in app.css). */
+.ade-breakpoint-slot {
+    -fx-min-width: 12px;
+    -fx-pref-width: 12px;
+    -fx-padding: 0 2px;
+    -fx-cursor: hand;
+}
+.ade-breakpoint-slot:hover { -fx-background-color: -state-red-bg; }
 .ade-debug-console { -fx-font-family: "JetBrains Mono", "monospace"; }
 .ade-dot {
     -fx-font-size: 0.7em;

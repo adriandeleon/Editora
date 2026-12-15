@@ -137,6 +137,13 @@ class AdeDebugPaneFxTest {
             return ideWindow;
         }
 
+        boolean debugSupport = true;
+
+        @Override
+        public boolean debugSupport() {
+            return debugSupport;
+        }
+
         @Override
         public McpBridge.@Nullable DebugState windowDebugState(Path folder) {
             return windowState;
@@ -429,6 +436,122 @@ class AdeDebugPaneFxTest {
             assertTrue(off.startsWith("a.py:4 " + tr("ade.debugPane.bpDisabled")), off);
             assertTrue(off.endsWith(tr("ade.debugPane.bpWhen", "n > 2")), "no session: no state: " + off);
         });
+    }
+
+    /**
+     * Phase 5 (§2c): the Files viewer's breakpoint column shows only for a file a debugger runs, with debugging on; a
+     * click on a line sets a breakpoint in the folder's store and a second removes it; a change made elsewhere (an IDE
+     * window, the agent) is drawn at once; the arrow marks the line a session is paused at; leaving stops watching.
+     */
+    @Test
+    void theFilesViewersColumnTogglesTheFoldersBreakpointsAndMarksThePausedLine() throws Exception {
+        Path shelf = Files.writeString(root.resolve("shelf.py"), "def total():\n    return 3\n");
+        Path notes = Files.writeString(root.resolve("notes.txt"), "x\n");
+        List<String> refusals = new CopyOnWriteArrayList<>();
+        int[] redraws = new int[1];
+        AdeViewerBreakpoints column =
+                FxTestSupport.callOnFx(() -> new AdeViewerBreakpoints(host, () -> redraws[0]++, refusals::add));
+        FxTestSupport.runOnFx(() -> column.show(root, notes));
+        assertFalse(FxTestSupport.callOnFx(column::active), "a text file: no debugger, no column");
+        assertNull(FxTestSupport.callOnFx(() -> column.cell(0)));
+        assertNull(services.debuggerIfBuilt(), "nothing built for a file with no debugger");
+        host.debugSupport = false;
+        FxTestSupport.runOnFx(() -> column.show(root, shelf));
+        assertFalse(FxTestSupport.callOnFx(column::active), "debugging off in Settings");
+        assertFalse(FxTestSupport.callOnFx(() -> column.toggle(1)));
+        host.debugSupport = true;
+        FxTestSupport.runOnFx(() -> {
+            column.leave();
+            column.show(root, shelf);
+        });
+        assertTrue(FxTestSupport.callOnFx(column::active));
+        javafx.scene.layout.StackPane empty =
+                (javafx.scene.layout.StackPane) FxTestSupport.callOnFx(() -> column.cell(1));
+        assertTrue(empty.getChildren().isEmpty(), "a slot with no breakpoint, as wide as the rest");
+        assertEquals(tr("ade.viewerBreakpoints.none", 2), empty.getAccessibleText());
+
+        FxTestSupport.runOnFx(() -> empty.fireEvent(new javafx.scene.input.MouseEvent(
+                javafx.scene.input.MouseEvent.MOUSE_CLICKED,
+                0,
+                0,
+                0,
+                0,
+                MouseButton.PRIMARY,
+                1,
+                false,
+                false,
+                false,
+                false,
+                true,
+                false,
+                false,
+                true,
+                false,
+                false,
+                null)));
+        await("the click set a breakpoint on line 2", () -> column.lines().equals(java.util.Map.of(2, true)));
+        FolderBreakpoints store =
+                FxTestSupport.callOnFx(() -> services.debugger().breakpoints());
+        assertEquals(1, FxTestSupport.callOnFx(() -> store.list(shelf)).size(), "in the folder's store");
+        javafx.scene.layout.StackPane dot =
+                (javafx.scene.layout.StackPane) FxTestSupport.callOnFx(() -> column.cell(1));
+        assertTrue(dot.getChildren().getFirst().getStyleClass().contains("breakpoint-marker"));
+        assertEquals(tr("ade.viewerBreakpoints.on", 2), dot.getAccessibleText());
+
+        assertNull(store.set(shelf, 1)); // set elsewhere: the column hears the store
+        await("drawn at once", () -> column.lines().containsKey(1));
+        assertTrue(
+                FxTestSupport.callOnFx(() -> {
+                    org.fxmisc.richtext.CodeArea viewer = new org.fxmisc.richtext.CodeArea("a\nb\n");
+                    viewer.moveTo(0, 0);
+                    return column.toggleAtCaret(viewer);
+                }),
+                "the keyboard's way: the caret's line");
+        await("removed", () -> !column.lines().containsKey(1));
+        assertTrue(FxTestSupport.callOnFx(() -> column.toggle(9)), "past the end: asked, and refused");
+        Await.until(() -> !refusals.isEmpty(), "the store says why");
+        assertTrue(refusals.getFirst().contains("outside"), refusals::toString);
+
+        FakeDebugAdapter.Session session = start("bridge:1");
+        session.stop(1, "breakpoint");
+        await("the arrow on the paused line", () -> column.pausedLine() == 2);
+        javafx.scene.layout.StackPane paused =
+                (javafx.scene.layout.StackPane) FxTestSupport.callOnFx(() -> column.cell(1));
+        assertEquals(2, paused.getChildren().size(), "the dot and the arrow");
+        assertTrue(paused.getChildren().get(1).getStyleClass().contains("exec-arrow"));
+        assertEquals(
+                tr("ade.viewerBreakpoints.on", 2) + " " + tr("ade.viewerBreakpoints.paused"),
+                paused.getAccessibleText());
+        FxTestSupport.runOnFx(() -> services.debuggerIfBuilt().focused().resume());
+        await("no arrow once it runs", () -> column.pausedLine() == -1);
+
+        int before = FxTestSupport.callOnFx(() -> redraws[0]);
+        FxTestSupport.runOnFx(column::leave);
+        assertNull(store.set(shelf, 1));
+        assertEquals(before + 1, FxTestSupport.callOnFx(() -> redraws[0]), "cleared once, then deaf");
+        assertEquals(
+                tr("ade.viewerBreakpoints.off", 4), AdeViewerBreakpoints.slotText(4, false, false), "a breakpoint off");
+    }
+
+    /**
+     * Regression: the store worked out its project bucket once, when the folder's debugger was built, so a folder that
+     * became a project afterwards (an IDE window opened on it registers one) kept writing to the global bucket, where
+     * the project's IDE window never saw its breakpoints. It is worked out at each use now.
+     */
+    @Test
+    void aFolderThatBecomesAProjectAfterItsDebuggerWasBuiltWritesToTheProjectsBreakpoints() throws Exception {
+        Path shelf = Files.writeString(root.resolve("shelf.py"), "def total():\n    return 3\n");
+        StoreBreakpoints store = new StoreBreakpoints(root, shared, change -> {}, listener -> () -> {});
+        assertEquals("", FxTestSupport.callOnFx(store::bucketKey), "no project yet: the global bucket");
+        String id = FxTestSupport.callOnFx(
+                () -> shared.projects().createOrGet("work", root).id());
+        assertEquals(id, FxTestSupport.callOnFx(store::bucketKey), "the project registered since");
+        assertNull(store.set(shelf, 2));
+        assertTrue(
+                FxTestSupport.callOnFx(() -> shared.breakpointsBucket(id).containsKey(DebugCoordinator.key(shelf))),
+                "in the project's bucket, which its IDE window reads");
+        assertFalse(
+                FxTestSupport.callOnFx(() -> shared.breakpointsBucket("").containsKey(DebugCoordinator.key(shelf))));
     }
 
     /** The breakpoints list, the evaluate field and Remove Breakpoint, on a paused session. */
