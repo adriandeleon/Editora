@@ -192,7 +192,8 @@ panes (additive API level, gated on `apiVersion`). Which of the IDE's tools come
 shape, is planned in [ade-ide-tools.md](ade-ide-tools.md) (T1–T10; adl took decisions D1–D9 as recommended on
 2026-12-13). Debugging from the ADE, with a per-folder debugger and its own Debug pane, is designed in
 [ade-debugger.md](ade-debugger.md) (T1 of the IDE tools plan; adl took its 12 decisions on
-2026-12-13).
+2026-12-13). What a developer wants from the ADE as a whole, and the items that close the gaps, is planned in
+[ade-harness-wants.md](ade-harness-wants.md).
 
 ## Branches and pull requests
 
