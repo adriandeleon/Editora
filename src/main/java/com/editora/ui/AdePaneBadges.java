@@ -87,6 +87,9 @@ final class AdePaneBadges implements TranscriptView {
     private @Nullable ProjectServices services;
     private @Nullable Runnable unwatchDiagnostics;
     private @Nullable Runnable unwatchTests;
+    /** Hears the folder debuggers while a chat with a folder is followed: the Debug badge (§2e). */
+    private @Nullable Runnable unwatchDebug;
+
     private final AdeTouchedFiles touched = new AdeTouchedFiles(file -> recountSoon());
     /** The agent's commands that run now, by tool call id. */
     private final Set<String> commands = new HashSet<>();
@@ -137,10 +140,23 @@ final class AdePaneBadges implements TranscriptView {
             oldChanges.removeWatcher(onChanges);
         }
         unwatchServices();
+        Runnable debug = unwatchDebug;
+        unwatchDebug = null;
+        if (debug != null) {
+            debug.run();
+        }
         commands.clear();
         keys.clear();
         model = chat == null ? null : chat.transcript();
         folder = chat == null ? null : chat.folder();
+        Path followed = folder;
+        if (followed != null) {
+            unwatchDebug = com.editora.project.FolderDebugger.watchEvery(d -> {
+                if (d.root().equals(followed)) {
+                    recountSoon();
+                }
+            });
+        }
         AgentSession session = chat == null ? null : chat.session();
         changes = session == null ? null : session.changes();
         TranscriptModel now = model;
@@ -249,11 +265,33 @@ final class AdePaneBadges implements TranscriptView {
             next.put("runTest", new Badge("", Tone.GREEN, tr(tests ? "ade.rail.testsRun" : "ade.rail.running")));
         }
         put(next, "pr", m == null ? null : pr(pr));
+        put(next, "debug", debug());
         if (!next.equals(badges)) {
             badges.clear();
             badges.putAll(next);
             changed.run();
         }
+    }
+
+    /**
+     * The Debug badge (docs/ade-debugger.md §2e): an amber dot while a session on the folder is paused, green while
+     * one runs. It reads the debugger only if something built it, so it takes no lease and builds nothing (§3a).
+     */
+    private @Nullable Badge debug() {
+        Path f = folder;
+        ProjectServices live = f == null ? null : host.liveServices(f);
+        com.editora.project.FolderDebugger d = live == null ? null : live.debuggerIfBuilt();
+        if (d == null) {
+            return null;
+        }
+        boolean running = false;
+        for (com.editora.project.DebugModel session : d.sessions()) {
+            if ("SUSPENDED".equals(session.state())) {
+                return new Badge("", Tone.AMBER, tr("ade.rail.debugPaused", session.label()));
+            }
+            running |= !session.ended();
+        }
+        return running ? new Badge("", Tone.GREEN, tr("ade.rail.debugRunning")) : null;
     }
 
     private static void put(Map<String, Badge> into, String pane, @Nullable Badge badge) {

@@ -99,6 +99,7 @@ final class AdePaneServices implements AdePaneHost {
                 case TEST_RESULTS -> c.testResultsToolWindow;
                 case PROBLEMS -> c.problemsToolWindow;
                 case RUN -> c.runToolWindow;
+                case DEBUG -> c.debugToolWindow;
                 default -> c.projectToolWindow;
             };
             if (tw != null) {
@@ -110,6 +111,18 @@ final class AdePaneServices implements AdePaneHost {
     @Override
     public boolean ideWindowOn(Path folder) {
         return windows.ideWindowOn(folder);
+    }
+
+    @Override
+    public com.editora.mcp.McpBridge.@Nullable DebugState windowDebugState(Path folder) {
+        com.editora.mcp.McpBridge window = windows.windowBridgeOn(folder);
+        return window == null ? null : window.debugState();
+    }
+
+    @Override
+    public boolean windowDebugControl(Path folder, String action) {
+        com.editora.mcp.McpBridge window = windows.windowBridgeOn(folder);
+        return window != null && window.debugControl(action) == null;
     }
 
     @Override

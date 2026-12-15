@@ -1516,8 +1516,26 @@ public final class DebugPanel extends VBox implements ToolWindowContent {
         stackHint.setText(lastState == DapManager.State.INACTIVE ? emptyHint() : "");
     }
 
+    /** The name of the ADE's session on this window's folder, or null: the empty stack then says it debugs there. */
+    private java.util.function.Supplier<@Nullable String> adeSession = () -> null;
+
+    /** Where the empty stack reads the ADE's session on this folder from (docs/ade-debugger.md §2d). */
+    public void setAdeSession(java.util.function.Supplier<@Nullable String> adeSession) {
+        this.adeSession = adeSession;
+        refreshEmptyHint();
+    }
+
+    /** Says again what the empty call stack says: an ADE session on the folder started or ended. */
+    public void refreshEmptyHint() {
+        stackHint.setText(lastState == DapManager.State.INACTIVE ? emptyHint() : "");
+    }
+
     /** What the empty call stack says while there is no session: how to start one. */
     private String emptyHint() {
+        String ade = adeSession.get();
+        if (ade != null) {
+            return tr("debugpanel.adeHint", ade); // the window starts nothing here while the ADE debugs the folder
+        }
         if (preparing) {
             return tr("debugpanel.preparingHint"); // the launch is on its way: Stop cancels it
         }

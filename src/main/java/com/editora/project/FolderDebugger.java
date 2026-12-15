@@ -100,6 +100,10 @@ public final class FolderDebugger {
     private final Map<Path, DapModels.FileBreakpoints> current = new HashMap<>();
 
     private final List<Runnable> watchers = new CopyOnWriteArrayList<>();
+
+    /** What hears every folder's debugger (the ADE's rail badge, sidebar marks and Paused cards). FX thread. */
+    private static final List<java.util.function.Consumer<FolderDebugger>> EVERY = new CopyOnWriteArrayList<>();
+
     private @Nullable AutoCloseable lease;
     private @Nullable Runnable unwatchBreakpoints;
     private boolean closed;
@@ -147,6 +151,16 @@ public final class FolderDebugger {
     public Runnable watch(Runnable onChange) {
         watchers.add(onChange);
         return () -> watchers.remove(onChange);
+    }
+
+    /**
+     * Has {@code onChange} hear each change of every folder's debugger, with the debugger that changed: what a view of
+     * all folders watches (the ADE's rail badge, sidebar marks and Paused cards), as no debugger may exist yet when
+     * it starts watching. FX thread. Running the returned handle stops it.
+     */
+    public static Runnable watchEvery(java.util.function.Consumer<FolderDebugger> onChange) {
+        EVERY.add(onChange);
+        return () -> EVERY.remove(onChange);
     }
 
     /**
@@ -307,6 +321,13 @@ public final class FolderDebugger {
         for (Runnable w : watchers) {
             try {
                 w.run();
+            } catch (RuntimeException e) {
+                LOG.log(Level.WARNING, "A debug watcher failed", e);
+            }
+        }
+        for (java.util.function.Consumer<FolderDebugger> w : EVERY) {
+            try {
+                w.accept(this);
             } catch (RuntimeException e) {
                 LOG.log(Level.WARNING, "A debug watcher failed", e);
             }

@@ -1,0 +1,430 @@
+package com.editora.ui;
+
+import java.io.IOException;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.time.Duration;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Set;
+import java.util.concurrent.CopyOnWriteArrayList;
+import java.util.concurrent.Executor;
+import java.util.function.Consumer;
+
+import javafx.scene.Scene;
+import javafx.scene.control.TreeItem;
+import javafx.stage.Stage;
+
+import com.editora.command.CommandRegistry;
+import com.editora.command.KeymapManager;
+import com.editora.config.SharedConfig;
+import com.editora.dap.DapManager;
+import com.editora.dap.FakeDebugAdapter;
+import com.editora.git.GitService;
+import com.editora.i18n.Messages;
+import com.editora.lsp.LspManager;
+import com.editora.mcp.McpBridge;
+import com.editora.project.DebugLaunch;
+import com.editora.project.DebugModel;
+import com.editora.project.FolderBreakpoints;
+import com.editora.project.FolderDebugger;
+import com.editora.project.ProjectServices;
+import com.editora.project.ProjectServicesRegistry;
+import com.editora.session.TranscriptEvent;
+import com.editora.session.TranscriptModel;
+import com.editora.terminal.TerminalPalette;
+import com.editora.terminal.TerminalPalettes;
+import com.editora.testkit.Await;
+import org.jspecify.annotations.Nullable;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeAll;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Tag;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+/**
+ * The ADE's Debug pane (docs/ade-debugger.md §2e, §4 {@code AdeDebugPaneFxTest}): its empty state builds no debugger; a
+ * stop of the folder's own debugger shows the stack and the variables; Continue and the step keys act on it, and the
+ * keys are the window's only while a session is paused; the rail's badge; the Paused card and its log line; the mirror
+ * of an IDE window's session; Ask the Agent drafts and does not send. A real session against {@link FakeDebugAdapter}.
+ */
+@Tag("fx")
+class AdeDebugPaneFxTest {
+
+    @TempDir
+    Path tmp;
+
+    private Path root;
+    private SharedConfig shared;
+    private ProjectServices services;
+    private FakeDebugAdapter adapter;
+    private LspManager lsp;
+    private final List<Stage> stages = new ArrayList<>();
+    private final Host host = new Host();
+
+    @BeforeAll
+    static void boot() throws Exception {
+        Messages.init("en");
+        FxTestSupport.bootToolkit();
+    }
+
+    /** A host whose folder's services are live, and whose IDE window's session the test plays. */
+    private final class Host implements AdePaneHost {
+        final List<String> opened = new CopyOnWriteArrayList<>();
+        final List<String> windowActions = new CopyOnWriteArrayList<>();
+        boolean ideWindow;
+        McpBridge.@Nullable DebugState windowState;
+
+        @Override
+        public ProjectServicesRegistry.@Nullable Lease lease(Path folder) {
+            return null;
+        }
+
+        @Override
+        public @Nullable ProjectServices liveServices(Path folder) {
+            return folder.equals(root) ? services : null;
+        }
+
+        @Override
+        public void openInIde(Path folder, Path file, int line) {
+            opened.add(folder.relativize(file).toString().replace('\\', '/') + ":" + line);
+        }
+
+        @Override
+        public void showInIde(Path folder, String toolWindow) {
+            opened.add("tool " + toolWindow);
+        }
+
+        @Override
+        public boolean ideWindowOn(Path folder) {
+            return ideWindow;
+        }
+
+        @Override
+        public McpBridge.@Nullable DebugState windowDebugState(Path folder) {
+            return windowState;
+        }
+
+        @Override
+        public boolean windowDebugControl(Path folder, String action) {
+            windowActions.add(action);
+            return true;
+        }
+
+        @Override
+        public void openUrl(String url) {}
+
+        @Override
+        public TerminalPanel.Shells shells() {
+            return (dir, shell) -> (columns, rows) -> {
+                throw new IOException("no shells here");
+            };
+        }
+
+        @Override
+        public TerminalPanel.Config terminalConfig() {
+            return TerminalPanel.Config.defaults();
+        }
+
+        @Override
+        public TerminalPalette terminalPalette() {
+            return TerminalPalettes.EDITORA_DARK;
+        }
+
+        @Override
+        public boolean confirmClose(String title, List<String> programs) {
+            return true;
+        }
+
+        @Override
+        public Set<Path> liveFolders() {
+            return Set.of(root);
+        }
+
+        @Override
+        public Executor io() {
+            return Runnable::run;
+        }
+    }
+
+    @BeforeEach
+    void setUp() throws Exception {
+        tmp = tmp.toRealPath();
+        root = Files.createDirectories(tmp.resolve("work"));
+        shared = new SharedConfig(Files.createDirectories(tmp.resolve("config")), false);
+        adapter = FakeDebugAdapter.javaDebug();
+        lsp = new LspManager((f, d) -> {}, (t, m) -> {});
+        StoreBreakpoints store = new StoreBreakpoints(root, shared, change -> {}, listener -> () -> {});
+        services = new ProjectServices(root, GitService::new, null, null, null, set -> new FolderDebugger.Setup() {
+            private @Nullable DapManager template;
+
+            @Override
+            public DapManager manager() {
+                DapManager first = template;
+                if (first == null) {
+                    first = new DapManager(lsp);
+                    first.configure(true, root.resolve("no-plugin-here").toString());
+                    template = first;
+                }
+                return first.newSession();
+            }
+
+            @Override
+            public FolderBreakpoints breakpoints() {
+                return store;
+            }
+
+            @Override
+            public AutoCloseable keepAlive() {
+                return () -> {};
+            }
+        });
+    }
+
+    @AfterEach
+    void tearDown() throws Exception {
+        FxTestSupport.runOnFx(() -> {
+            FolderDebugger d = services.debuggerIfBuilt();
+            if (d != null) {
+                d.stopAll();
+            }
+            stages.forEach(Stage::close);
+        });
+        adapter.close();
+        lsp.shutdownAll();
+    }
+
+    private AdePanes panes() throws Exception {
+        return FxTestSupport.callOnFx(() -> {
+            AdePanes panes = new AdePanes(new KeymapManager(), host);
+            Stage stage = new Stage();
+            stage.setScene(new Scene(panes.view(), 520, 800));
+            stage.show();
+            stages.add(stage);
+            return panes;
+        });
+    }
+
+    /** Starts a session of the folder's debugger, attached to the fake adapter, as {@code starter} started it. */
+    private FakeDebugAdapter.Session start(String starter) throws Exception {
+        FxTestSupport.runOnFx(() -> services.debugger()
+                .start(
+                        new DebugLaunch() {
+                            @Override
+                            public String label() {
+                                return "test_shelf.py:2";
+                            }
+
+                            @Override
+                            public @Nullable Runnable start(DapManager dap, Consumer<String> failed) {
+                                dap.startPythonAttach(root, "localhost", adapter.port());
+                                return null;
+                            }
+                        },
+                        starter));
+        FakeDebugAdapter.Session session = adapter.awaitSession();
+        session.awaitRequest("attach");
+        session.frames = List.of(
+                FakeDebugAdapter.Session.frame(
+                        7, "total", root.resolve("shelf.py").toString(), 2),
+                FakeDebugAdapter.Session.frame(
+                        8, "test_total", root.resolve("test_shelf.py").toString(), 5));
+        session.variables.put(
+                FakeDebugAdapter.Session.LOCALS, List.of(FakeDebugAdapter.Session.variable("count", "3", 0)));
+        return session;
+    }
+
+    private static void await(String what, java.util.function.BooleanSupplier until) throws InterruptedException {
+        Await.until(
+                () -> {
+                    try {
+                        return FxTestSupport.callOnFx(until::getAsBoolean);
+                    } catch (Exception e) {
+                        return false;
+                    }
+                },
+                what,
+                Duration.ofSeconds(20));
+    }
+
+    @Test
+    void notDebuggingBuildsNoDebuggerAndAStopShowsTheStackAndVariables() throws Exception {
+        AdePanes panes = panes();
+        TranscriptModel chat = new TranscriptModel();
+        FxTestSupport.runOnFx(() -> {
+            panes.follow(chat, root);
+            panes.show("debug");
+        });
+        AdeDebugPane pane = (AdeDebugPane) FxTestSupport.callOnFx(() -> panes.pane("debug"));
+        assertTrue(FxTestSupport.callOnFx(pane::statusText).startsWith("Not debugging"));
+        assertFalse(FxTestSupport.callOnFx(pane::controlsShown), "no controls with no session");
+        assertNull(services.debuggerIfBuilt(), "opening the pane builds no debugger (§3a)");
+
+        FakeDebugAdapter.Session session = start("bridge:7");
+        session.stop(1, "breakpoint");
+        await("the stop in the pane", () -> pane.frames().getItems().size() == 2);
+        assertEquals(
+                "test_shelf.py:2, started by the agent: paused",
+                FxTestSupport.callOnFx(pane::statusText),
+                "who started it, and its state");
+        assertEquals(
+                "total, shelf.py:2",
+                FxTestSupport.callOnFx(
+                        () -> pane.frameText(pane.frames().getItems().get(0))));
+        await("the variables, read when shown", () -> {
+            List<TreeItem<AdeDebugPane.VariableRow>> scopes =
+                    pane.variables().getRoot().getChildren();
+            return scopes.size() == 1
+                    && scopes.get(0).getChildren().stream()
+                            .anyMatch(v -> v.getValue().name().equals("count"));
+        });
+        FxTestSupport.runOnFx(() -> pane.frames().getSelectionModel().select(0));
+        FxTestSupport.runOnFx(pane::openSelected);
+        assertEquals(List.of("shelf.py:2"), host.opened, "a frame opens at its 1-based line");
+
+        assertTrue(FxTestSupport.callOnFx(pane::resume));
+        session.awaitRequest("continue");
+        DebugModel model = FxTestSupport.callOnFx(pane::shownSession);
+        assertTrue(FxTestSupport.callOnFx(model::takenOver), "acting in the pane makes the session the user's (§3c)");
+    }
+
+    @Test
+    void theStepKeysAreTheWindowsOnlyWhileASessionIsPausedAndTheBadgeSaysSo() throws Exception {
+        AdePanes panes = panes();
+        CommandRegistry registry = new CommandRegistry();
+        TranscriptModel chat = new TranscriptModel();
+        FxTestSupport.runOnFx(() -> {
+            panes.register(registry);
+            panes.railBadges();
+            panes.follow(chat, root);
+        });
+        for (String id : AdePanes.DEBUG_KEYS) {
+            assertTrue(registry.get(id).isEmpty(), id + " passes its key on while nothing is paused");
+        }
+        FakeDebugAdapter.Session session = start("bridge:1");
+        await("the badge while it runs", () -> panes.rail().badge("debug") != null);
+        session.stop(1, "breakpoint");
+        await("the step keys", () -> registry.get("debug.stepOver").isPresent());
+        await("an amber badge", () -> {
+            AdePaneBadges.Badge b = panes.rail().badge("debug");
+            return b != null && b.tone() == AdePaneBadges.Tone.AMBER;
+        });
+        for (String id : AdePanes.DEBUG_KEYS) {
+            assertTrue(registry.get(id).isPresent(), id + " is the window's while paused");
+        }
+        assertTrue(FxTestSupport.callOnFx(() -> registry.run("debug.stepOver")));
+        session.awaitRequest("next");
+        await("the keys go once it runs", () -> registry.get("debug.stepOver").isEmpty());
+        session.stop(1, "step");
+        await("the keys again", () -> registry.get("debug.stepIntoOrFullScreen").isPresent());
+        assertTrue(FxTestSupport.callOnFx(() -> registry.run("debug.stepIntoOrFullScreen")), "F11 in CUA");
+        session.awaitRequest("stepIn");
+        assertTrue(
+                FxTestSupport.callOnFx(
+                        () -> services.debuggerIfBuilt().focused().takenOver()),
+                "a key is the user acting on it");
+    }
+
+    @Test
+    void aStopPutsAPausedCardInTheChatsOfItsFolderAndTheLogKeepsALine() throws Exception {
+        TranscriptModel here = new TranscriptModel();
+        TranscriptModel elsewhere = new TranscriptModel();
+        List<java.util.Set<String>> paused = new CopyOnWriteArrayList<>();
+        AdeDebugStops stops = FxTestSupport.callOnFx(() -> new AdeDebugStops(
+                () -> List.of(
+                        new AdeDebugStops.Chat("a", root, here),
+                        new AdeDebugStops.Chat("b", tmp.resolve("other"), elsewhere)),
+                paused::add));
+        try {
+            FakeDebugAdapter.Session session = start("bridge:2");
+            session.stop(1, "breakpoint");
+            await("the card", () -> here.entries().stream().anyMatch(e -> e instanceof TranscriptEvent.Paused));
+            TranscriptEvent.Paused card = FxTestSupport.callOnFx(() -> here.entries().stream()
+                    .filter(e -> e instanceof TranscriptEvent.Paused)
+                    .map(e -> (TranscriptEvent.Paused) e)
+                    .findFirst()
+                    .orElseThrow());
+            assertEquals("shelf.py:2", card.where());
+            assertEquals("total", card.method());
+            assertEquals("breakpoint", card.reason());
+            assertEquals("Paused at shelf.py:2", card.logLine(), "decision 12: the log keeps a plain line");
+            assertTrue(
+                    FxTestSupport.callOnFx(() -> elsewhere.entries().isEmpty()), "a chat in another folder gets none");
+            assertEquals(Set.of("a"), FxTestSupport.callOnFx(stops::paused), "the sidebar marks the chat");
+            FxTestSupport.runOnFx(() -> services.debuggerIfBuilt().focused().resume());
+            session.awaitRequest("continue");
+            await(
+                    "one card per stop",
+                    () -> here.entries().stream()
+                                    .filter(e -> e instanceof TranscriptEvent.Paused)
+                                    .count()
+                            == 1);
+            await("the mark goes once it runs", () -> stops.paused().isEmpty());
+
+            String logged = String.valueOf(com.editora.session.TranscriptLog.line(card, s -> s));
+            assertTrue(logged.contains("\"type\":\"line\"") && logged.contains("Paused at shelf.py:2"), logged);
+        } finally {
+            FxTestSupport.runOnFx(stops::dispose);
+        }
+    }
+
+    @Test
+    void anIdeWindowsSessionIsMirroredAndItsControlsGoToTheWindow() throws Exception {
+        host.ideWindow = true;
+        host.windowState = new McpBridge.DebugState(
+                "SUSPENDED",
+                List.of(new McpBridge.Frame(1, "main", root.resolve("App.java").toString(), 9, 1)),
+                1,
+                List.of());
+        AdePanes panes = panes();
+        FxTestSupport.runOnFx(() -> {
+            panes.follow(new TranscriptModel(), root);
+            panes.show("debug");
+        });
+        AdeDebugPane pane = (AdeDebugPane) FxTestSupport.callOnFx(() -> panes.pane("debug"));
+        assertEquals(
+                "Debugging in the IDE window: paused in main, App.java:9. Continue, the steps and Stop act on its session.",
+                FxTestSupport.callOnFx(pane::statusText));
+        assertTrue(FxTestSupport.callOnFx(pane::stepOver));
+        assertTrue(FxTestSupport.callOnFx(pane::stopSession));
+        assertEquals(List.of("over", "stop"), host.windowActions, "forwarded to the window's commands (decision 3)");
+        assertNull(services.debuggerIfBuilt(), "the window's session builds nothing here");
+    }
+
+    @Test
+    void askTheAgentDraftsTheStopAndSendsNothing() throws Exception {
+        AdePanes panes = panes();
+        List<String> drafted = new CopyOnWriteArrayList<>();
+        FxTestSupport.runOnFx(() -> {
+            panes.setAskAgent(drafted::add);
+            panes.follow(new TranscriptModel(), root);
+            panes.show("debug");
+        });
+        AdeDebugPane pane = (AdeDebugPane) FxTestSupport.callOnFx(() -> panes.pane("debug"));
+        assertFalse(FxTestSupport.callOnFx(pane::askAgent), "nothing to ask about with no stop");
+        FakeDebugAdapter.Session session = start("bridge:3");
+        session.stop(1, "breakpoint");
+        await("the stop", () -> pane.frames().getItems().size() == 2);
+        await(
+                "its variables",
+                () -> services.debuggerIfBuilt()
+                                .focused()
+                                .snapshot(10)
+                                .variables()
+                                .size()
+                        > 1);
+        assertTrue(FxTestSupport.callOnFx(pane::askAgent));
+        assertEquals(1, drafted.size());
+        String prompt = drafted.get(0);
+        assertTrue(prompt.startsWith("The debugger paused here."), prompt);
+        assertTrue(prompt.contains("Paused in total at shelf.py:2"), "paths relative to the folder: " + prompt);
+        assertTrue(prompt.contains("count"), prompt);
+        assertFalse(session.requests.contains("evaluate"), "drafting runs nothing in the program");
+    }
+}

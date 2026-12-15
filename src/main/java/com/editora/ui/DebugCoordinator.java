@@ -96,6 +96,14 @@ final class DebugCoordinator {
         /** Shows the Debug window without moving keyboard focus into it. */
         void openToolWindow();
 
+        /**
+         * The name of a debug session the ADE runs on this window's folder, or null for none (docs/ade-debugger.md
+         * §2d, case 3): while it lives, the window starts no session of its own there.
+         */
+        default @Nullable String adeSession() {
+            return null;
+        }
+
         /** Installs what Settings → Debugging's Install… fetches for {@code installId} (a debug adapter). */
         default void installDebugAdapter(String installId) {}
 
@@ -853,6 +861,8 @@ final class DebugCoordinator {
             built.setOnHistoryChanged(() -> ops.persistDebugEvaluateHistory(
                     valueWindows.evaluateHistory().entries()));
             built.setChordLookup(id -> Objects.requireNonNullElse(ops.chordFor(id), ""));
+            built.setAdeSession(ops::adeSession);
+            watchAde();
             built.setSourceCheck(this::canShow);
             built.setObjectMarks(session.marks);
             built.history().setCapacity(host.settings().getDebugHistoryStops());
@@ -1407,8 +1417,27 @@ final class DebugCoordinator {
     }
 
     /** Window close: the before-launch build must not outlive the window that started it. */
+    /** Stops hearing the ADE's folder debuggers; null until the Debug window is first built. */
+    private @Nullable Runnable unwatchAde;
+
+    /**
+     * Has the Debug window's empty hint follow the ADE's sessions on this folder ("Debugging in the ADE", §2d): only
+     * once the window is built, and only on a debug event of the ADE, never while typing.
+     */
+    private void watchAde() {
+        if (unwatchAde == null) {
+            unwatchAde = com.editora.project.FolderDebugger.watchEvery(
+                    debugger -> forEachPanel(DebugPanel::refreshEmptyHint));
+        }
+    }
+
     void shutdown() {
         closing = true;
+        Runnable ade = unwatchAde;
+        unwatchAde = null;
+        if (ade != null) {
+            ade.run();
+        }
         persistDebounce.stop();
         triggersDebounce.stop();
         pendingTriggers.clear();

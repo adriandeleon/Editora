@@ -241,6 +241,58 @@ public final class DebugModel implements DapManager.Listener {
         dap.evaluate(expression, selectedFrame, "repl", answer);
     }
 
+    /** The frame the variables and evaluations are of: the top frame at a stop, or the one picked since; -1 for none. */
+    public int selectedFrame() {
+        return selectedFrame;
+    }
+
+    /**
+     * Picks frame {@code frameId} of the stop: its variables are read again, and evaluations run in it. False when it
+     * is not paused or the stop has no such frame. FX thread.
+     */
+    public boolean selectFrame(int frameId) {
+        if (!suspended() || frames.stream().noneMatch(f -> f.id() == frameId)) {
+            return false;
+        }
+        if (frameId != selectedFrame) {
+            selectedFrame = frameId;
+            variables.clear();
+            changed.accept(this);
+            fetchVariables(frameId, stopStamp);
+        }
+        return true;
+    }
+
+    /**
+     * The selected frame's scopes, for a view that expands them itself (the ADE's Debug pane): {@code answer} hears
+     * them on the FX thread, unless a newer stop or the end comes first, when it hears nothing.
+     */
+    public void scopes(Consumer<List<DapModels.ScopeInfo>> answer) {
+        long stop = stopStamp;
+        int frame = selectedFrame;
+        if (!suspended() || frame < 0) {
+            return;
+        }
+        dap.scopes(frame, scopes -> {
+            if (stop == stopStamp && frame == selectedFrame && !ended) {
+                answer.accept(scopes);
+            }
+        });
+    }
+
+    /** The children of variable or scope {@code ref} at this stop, as {@link #scopes} answers. */
+    public void children(int ref, Consumer<List<DapModels.VariableInfo>> answer) {
+        long stop = stopStamp;
+        if (!suspended() || ref <= 0) {
+            return;
+        }
+        dap.variables(ref, vars -> {
+            if (stop == stopStamp && !ended) {
+                answer.accept(vars);
+            }
+        });
+    }
+
     /** Ends the session: its adapter, its program and what the launch started around it. */
     public void stop() {
         if (ended) {

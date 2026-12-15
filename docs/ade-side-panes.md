@@ -14,6 +14,9 @@ from a stripe of nine pane buttons. All nine work:
 - **Preview**, the session's browser tab ([ade-browser.md](ade-browser.md)).
 - **History**, every prompt and artifact of the shown session or of all sessions, which takes the transcript to a
   prompt ([ade-history.md](ade-history.md)).
+- **Debug**, the debug sessions of the folder the shown chat works in, with their stack, variables, console and
+  breakpoints ([ade-debugger.md](ade-debugger.md) §2e). It is the tenth pane and has no chord digit: `Ctrl+Alt+0` is
+  kept for the Git pane's branch (#2403).
 
 The visual design is in [ade-ui-design.md](ade-ui-design.md) (Layout, Keyboard).
 
@@ -199,11 +202,11 @@ The stripe sits at the window's right edge, outside the split, so it stays when 
 
 The names, chords and the column heading are built again when the keymap changes (`AdeController.settingsApplied`).
 
-Window ▸ Side Panes lists the same nine commands, each row titled with its pane's name (TBAR-08, MENU-01). The ADE's
+Window ▸ Side Panes lists the same ten commands, each row titled with its pane's name (TBAR-08, MENU-01). The ADE's
 Command Palette lists them too, as **Side Pane: …** rows with their chords.
 
-**Chords.** Every keymap gives the panes Ctrl+Alt+1…9 (`⌘⌥1`…`⌘⌥9` on a Mac, `C-M-1`…`C-M-9` in Emacs), with the
-other ADE commands in each keymap file. The panes are also reached through the menu, the stripe and the region cycle.
+**Chords.** Every keymap gives the first nine panes Ctrl+Alt+1…9 (`⌘⌥1`…`⌘⌥9` on a Mac, `C-M-1`…`C-M-9` in Emacs),
+with the other ADE commands in each keymap file; Debug, the tenth, has none. The panes are also reached through the menu, the stripe and the region cycle.
 
 ## Right-click menus and Copy
 

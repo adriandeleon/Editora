@@ -43,12 +43,12 @@ public class AdeWindowState {
     public static final double MAX_PANE_WIDTH = 900;
 
     /**
-     * The side panes, in stripe order, which is also their {@code Ctrl+Alt+1…9} order (ade-ui-design.md; ADE UI/UX
+     * The side panes, in stripe order, which is also their {@code Ctrl+Alt+1…9} order, the tenth (Debug, docs/ade-debugger.md §2e) with no digit (ade-ui-design.md; ADE UI/UX
      * review 2026-12-11, W20; History, docs/ade-history.md); {@link #pane} is one of them. An older build reads a pane
      * it does not know as the first.
      */
     public static final List<String> PANES =
-            List.of("diff", "plan", "terminal", "files", "runTest", "problems", "pr", "preview", "history");
+            List.of("diff", "plan", "terminal", "files", "runTest", "problems", "pr", "preview", "history", "debug");
 
     /**
      * The Tasks pane, merged into the Plan pane (ADE UI/UX review 2026-12-11, W19): a saved {@link #pane} naming it

@@ -1420,7 +1420,8 @@ same way.
 
 The rail at the window's right edge has a button per pane, in the order of
 their keys: Diff, Plan, Terminal, Files, Run, Problems, PR, Preview and
-History (`Ctrl+Alt+1` … `9`). Point at a button to see its pane's name and key. Press
+History (`Ctrl+Alt+1` … `9`), then Debug, which has no key of its own. Point at
+a button to see its pane's name and key. Press
 one to show that pane and move into it; press the
 button of the pane shown to hide the column and go back to the transcript. The
 **×** in the pane's title row hides it too. A pane's key moves into it when it
@@ -1441,6 +1442,8 @@ rail's buttons carry badges about the session you are looking at:
 - **PR**: a dot for the pull request's checks: green when they pass, amber while
   they run, red when one fails.
 - **Plan**: how many tasks of the plan are done, as *2/5*.
+- **Debug**: a green dot while a debug session runs in the folder, amber
+  while one is paused.
 
 The button's tooltip says the same in words. Each session remembers its own
 side pane: whether it was open, which pane, and how wide. Switch sessions and
@@ -1899,6 +1902,44 @@ In the transcript itself, `Ctrl+Shift+↑` and `Ctrl+Shift+↓` (`⌘↑` and `�
 a Mac) jump to the previous and next prompt, as in the terminal; **Previous
 Prompt** and **Next Prompt** are in **Session → Go To** and the command palette.
 
+### Debug
+
+The debug sessions of the folder the session works in: the ones the agent
+started with **debug_test** (see [The agent debugs a test](#the-agent-debugs-a-test)),
+and the ones you started. The pane starts no debugger: it shows what runs.
+
+- **The status line** names the session, who started it (you or the agent) and
+  whether it runs or is paused. With more than one session, a button per session
+  picks the one shown.
+- **Continue, Step Over, Step Into, Step Out and Stop** act on it. While a
+  session is paused, the IDE's debug keys work in the ADE window too: in the
+  CUA keymap `F5` continues, `F10` steps over, `F11` steps into, `Shift+F11`
+  steps out and `Shift+F5` stops. Once you step or
+  continue, the session is yours: the agent's next **debug_step** on it asks
+  first.
+- **Stack** lists the frames of the stop. Selecting one shows its variables;
+  Enter or a double-click opens the frame's line in the IDE.
+- **Variables** shows the selected frame's scopes. A variable with children
+  opens on demand.
+- **Console** shows the program's output and what you evaluate in the field
+  under it, in the paused frame.
+- **Breakpoints** lists the folder's breakpoints, yours and the agent's, with
+  whether the debugger bound each one. Delete removes the selected one from the
+  IDE windows too; Enter opens its line.
+- **Ask the Agent** drafts a prompt about the stop, with its stack and
+  variables, in the session's composer. Nothing is sent until you send it.
+
+When a session pauses, every session working in that folder gets a
+**Paused** card in its transcript, with why it paused and where. Click it to
+show the stop in the Debug pane. The session's row in the sidebar shows a pause
+mark while the session stays paused. The session's log keeps a plain
+*Paused at …* line.
+
+With an IDE window on the folder, the pane shows that window's session and its
+buttons act on it; the window's Debug window has the rest. While an ADE
+session debugs the folder, the IDE window's Debug window says so, and the
+window starts no debug session of its own until the ADE's ends.
+
 ## Keyboard reference
 
 The ADE uses your [keymap](/docs/keymaps). The chords below are the CUA keymap's
@@ -2021,12 +2062,12 @@ them built in; Claude Code, Codex and other agents get them from Editora's
   debug sessions and Editora eight; a start past that is refused, and nothing
   is stopped to make room.
 - **With an IDE window on the folder,** the agent debugs in that window: the
-  run shows in its Debug window, where you can step or take it over. A session
-  the agent started before the window opened stays where it is until it ends.
-  An IDE window on the main checkout does not take over a session's worktree.
+  run shows in its Debug window, where you can step or take it over. While a
+  debug session the ADE started is still on the folder, the agent's calls stay
+  in the ADE until it ends. An IDE window on the main checkout does not take
+  over a session's worktree.
 
-The ADE has no Debug pane yet: with no IDE window open you see the session in
-the agent's tool results only.
+You follow and steer the agent's session in the [Debug pane](#debug).
 
 ## Not there yet
 

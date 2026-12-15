@@ -278,6 +278,9 @@ final class AdeSessions implements AdeWindow.Content, AdeChatOwner.Events {
     private @Nullable String selectWhenListed;
 
     private final AdeSessionList list;
+
+    /** The Paused cards and the sidebar's pause marks (docs/ade-debugger.md §2e); null until {@link #register}. */
+    private @Nullable AdeDebugStops debugStops;
     /** The middle column and its two sides, the focused one and the parked one (docs/ade-sessions.md, "Split view"). */
     private final AdeSides sides;
     /** The split view {@code ade-state.json} kept, shown once the catalog lists its chats. */
@@ -831,6 +834,7 @@ final class AdeSessions implements AdeWindow.Content, AdeChatOwner.Events {
         registry.register(Command.of(NEXT_CHAT, () -> step(1)));
         registry.register(Command.of(STOP, this::stop));
         panes.register(registry);
+        debugStops = new AdeDebugStops(this::debugChats, list::setDebugPaused);
         registry.register(Command.of(AdePanes.TERMINAL_OUT, attention::focusChat)); // a terminal pane's way out
         registry.register(Command.of(OPEN_SESSION, () -> onSelected(SessionCatalogActions.OPEN)));
         registry.register(Command.of(RENAME_SESSION, () -> onSelected(SessionCatalogActions.RENAME)));
@@ -1504,6 +1508,11 @@ final class AdeSessions implements AdeWindow.Content, AdeChatOwner.Events {
         steps.run(sides::clearParked);
         steps.run(idle::stop);
         steps.run(panes::dispose);
+        AdeDebugStops stops = debugStops;
+        debugStops = null;
+        if (stops != null) {
+            steps.run(stops::dispose);
+        }
         steps.run(paneServices::dispose);
         steps.run(readyToMerge::dispose);
         steps.run(planUsage::dispose);
@@ -1850,6 +1859,7 @@ final class AdeSessions implements AdeWindow.Content, AdeChatOwner.Events {
         transcript.setOnOpenLink(this::openLink);
         transcript.setPlanHost(chatActions.planHost(chat));
         transcript.setSideNoteActions(sideNoteActions());
+        transcript.setOnOpenDebug(this::showDebugPane); // a Paused card: the Debug pane on the stop (§2e)
         transcript.setProposalActions(proposals.actionsFor(chat.id)); // Start and Dismiss on a proposal (G7)
         transcript.setView(record.extras().transcriptView()); // as the session was last shown (G9)
         transcript.setAlwaysExpandWork(shared.getSettings().isAdeAlwaysExpandWork()); // before attach: no refilter
@@ -3974,6 +3984,40 @@ final class AdeSessions implements AdeWindow.Content, AdeChatOwner.Events {
             s.dispose();
             idle.markReleased(id); // resumed from its session file on the next prompt, with --add-dir
         }
+    }
+
+    /** The window's live chats with the folder each works in: where a debug stop's Paused card goes. */
+    private List<AdeDebugStops.Chat> debugChats() {
+        List<AdeDebugStops.Chat> out = new ArrayList<>();
+        for (Map.Entry<String, AdeChat> e : chats.entrySet()) {
+            AdeChat chat = e.getValue();
+            SessionRecord r = record(e.getKey()).orElse(null);
+            if (chat.session == null || r == null) {
+                continue;
+            }
+            Path folder = chat.context(r).folder();
+            out.add(new AdeDebugStops.Chat(
+                    e.getKey(), folder == null ? null : folder.toAbsolutePath().normalize(), chat.transcript()));
+        }
+        return out;
+    }
+
+    /** Shows the Debug pane, or focuses it when it shows already. */
+    private void showDebugPane() {
+        if ("debug".equals(panes.shown())) {
+            panes.focus();
+            return;
+        }
+        CommandRegistry commands = registry;
+        if (commands != null) {
+            commands.run(AdeWindow.paneCommand("debug"));
+        }
+    }
+
+    /** The Paused cards and pause marks (tests). */
+    @Nullable
+    AdeDebugStops debugStops() {
+        return debugStops;
     }
 
     /** The focused side's chat and header, for the folders and Tools commands. */

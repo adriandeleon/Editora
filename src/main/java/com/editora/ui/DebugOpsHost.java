@@ -135,6 +135,17 @@ final class DebugOpsHost implements DebugCoordinator.Ops {
     }
 
     @Override
+    public @Nullable String adeSession() {
+        Path root = mc.windowProjectRoot();
+        WindowManager wm = mc.windowManager;
+        com.editora.project.ProjectServices live =
+                root == null || wm == null ? null : wm.projectServices().live(root);
+        com.editora.project.FolderDebugger debugger = live == null ? null : live.debuggerIfBuilt();
+        com.editora.project.DebugModel session = debugger == null ? null : debugger.focused();
+        return session == null ? null : session.label();
+    }
+
+    @Override
     public List<RunConfiguration> runConfigurations() {
         return mc.runConfigurations.savedConfigs();
     }

@@ -148,7 +148,8 @@ public final class WindowlessMcpBridge implements McpBridge {
 
     /**
      * The IDE window that owns the folder's debugging now, or null when the folder's own debugger does: a window owns
-     * every new start, but a session this bridge started stays with it until it ends (§2d, decision 2).
+     * every new start, but a session the ADE started there stays with it until it ends (§2d, decision 2), and while
+     * one lives the window starts none of its own there, so the ADE keeps the folder.
      */
     private @Nullable McpBridge debugOwner() {
         McpBridge window;
@@ -160,11 +161,11 @@ public final class WindowlessMcpBridge implements McpBridge {
         if (window == null) {
             return null;
         }
-        boolean mineLives = onFx(() -> {
+        boolean adeLives = onFx(() -> {
             FolderDebugger debugger = services.debuggerIfBuilt();
-            return debugger != null && debugger.startedBy(starter) != null;
+            return debugger != null && debugger.focused() != null;
         });
-        return mineLives ? null : window;
+        return adeLives ? null : window;
     }
 
     /** The folder this bridge answers for. */

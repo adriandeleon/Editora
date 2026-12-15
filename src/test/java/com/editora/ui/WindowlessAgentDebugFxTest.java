@@ -350,4 +350,54 @@ class WindowlessAgentDebugFxTest {
             chat.close();
         }
     }
+
+    /**
+     * Phase 3: while any ADE session lives on the folder, the user's from the Debug pane included, the window starts
+     * none of its own there, so a chat's calls stay with the folder's debugger even with a window open; once the ADE's
+     * last session ends, the window owns the folder again.
+     */
+    @Test
+    void anAdeSessionOnTheFolderKeepsEveryChatsCallsInTheAdeWhileAWindowIsOpen() throws Exception {
+        List<String> window = new CopyOnWriteArrayList<>();
+        McpBridge ide = new com.editora.harness.FakeBridge() {
+            @Override
+            public @Nullable String debugControl(String action) {
+                window.add(action);
+                return null;
+            }
+
+            @Override
+            public DebugState debugState() {
+                return new DebugState("SUSPENDED", List.of(), -1, List.of());
+            }
+        };
+        FxTestSupport.runOnFx(() -> services.debugger()
+                .start(
+                        new DebugLaunch() {
+                            @Override
+                            public String label() {
+                                return "test_shelf.py:2";
+                            }
+
+                            @Override
+                            public @Nullable Runnable start(DapManager dap, Consumer<String> failed) {
+                                dap.startPythonAttach(root, "localhost", adapter.port());
+                                return null;
+                            }
+                        },
+                        FolderDebugger.USER));
+        adapter.awaitSession().awaitRequest("attach");
+        WindowlessMcpBridge chat = new WindowlessMcpBridge(services, shared, shared::getSettings, () -> ide);
+        try {
+            String state = chat.debugState().state();
+            assertTrue(List.of("STARTING", "RUNNING").contains(state), "the ADE's session, not the window's: " + state);
+            assertNull(chat.debugControl("stop"));
+            assertTrue(window.isEmpty(), "nothing went to the window");
+            Await.until(
+                    () -> "SUSPENDED".equals(chat.debugState().state()),
+                    "once the ADE's session ended, the window owns the folder again");
+        } finally {
+            chat.close();
+        }
+    }
 }

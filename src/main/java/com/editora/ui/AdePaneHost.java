@@ -49,6 +49,25 @@ interface AdePaneHost {
     /** Whether an IDE window is open on {@code folder}: the agent's tools then go to it, not to the folder's services. */
     boolean ideWindowOn(Path folder);
 
+    /** The IDE tool window id {@link #showInIde} shows the Debug window with. */
+    String DEBUG = "debug";
+
+    /**
+     * The debug session of the IDE window on {@code folder}, which the Debug pane mirrors when that window owns the
+     * folder's debugging (docs/ade-debugger.md §2d); null with no window, the default.
+     */
+    default com.editora.mcp.McpBridge.@Nullable DebugState windowDebugState(Path folder) {
+        return null;
+    }
+
+    /**
+     * Runs {@code action} (continue, over, into, out, stop) on the IDE window's session on {@code folder}, as its
+     * Debug window's buttons do; false when it was refused or there is no window, the default.
+     */
+    default boolean windowDebugControl(Path folder, String action) {
+        return false;
+    }
+
     /** Opens a link clicked in a terminal. */
     void openUrl(String url);
 

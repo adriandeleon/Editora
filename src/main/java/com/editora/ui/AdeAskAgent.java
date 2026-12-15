@@ -51,6 +51,16 @@ final class AdeAskAgent {
         return out.toString();
     }
 
+    /**
+     * The prompt for a debug stop (docs/ade-debugger.md §2e): {@code described} is the stop as the agent's debug tools
+     * describe it (the stack with paths relative to the folder, the selected frame's variables, the exception).
+     */
+    static String stop(String described) {
+        StringBuilder out = new StringBuilder(tr("ade.ask.stopPrompt"));
+        fenced(out, described);
+        return out.toString();
+    }
+
     /** {@code text} under {@code out}, in a fence longer than any it holds; nothing for blank text. */
     static void fenced(StringBuilder out, String text) {
         if (text.isBlank()) {

@@ -50,6 +50,7 @@ final class AgentPanelView implements TranscriptView {
             case TranscriptEvent.ToolLine l -> panel.appendToolLine(l.command());
             case TranscriptEvent.Line l -> panel.appendLine(l.text());
             case TranscriptEvent.AutofixResult r -> panel.appendLine(tr("ade.autofix.card.result", r.text()));
+            case TranscriptEvent.Paused p -> panel.appendLine(p.logLine());
             // The panel draws no note card (the ADE's, docs/ade-side-sessions.md): a line saying whose turn ended.
             case TranscriptEvent.SideNote n -> panel.appendLine(AdeSideNoteCard.line(n));
             case TranscriptEvent.SideStarted s ->

@@ -476,13 +476,24 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   theme's colours ([docs/ade-transcript.md](docs/ade-transcript.md#syntax-colours)).
 ### Changed
 
+- **A Debug pane in the ADE.** The ADE window's tenth side pane shows the debug sessions of the folder the shown
+  session works in, the agent's and yours: the call stack, the selected frame's variables, the console with an
+  evaluate field, and the folder's breakpoints with whether each is bound. Continue, the steps and Stop act on the
+  session, and while one is paused the IDE's debug keys work in the ADE window. Acting on the agent's session makes it
+  yours. A stop puts a **Paused** card in the transcripts of the sessions working in that folder, and their sidebar
+  rows a pause mark; the rail's Debug button carries a green dot while a session runs and an amber one while it is
+  paused. **Ask the Agent** drafts a prompt about the stop. With an IDE window on the folder, the pane shows that
+  window's session and its buttons act on it; while the ADE debugs the folder, the IDE's Debug window says so and
+  starts none of its own ([user guide](user-docs/guide/ade.md#debug), `docs/ade-debugger.md`). The pane has no
+  `Ctrl+Alt` digit of its own. The new strings in the ten other languages are machine-made and wait for a native
+  speaker's review.
 - **The agent debugs tests in the ADE, and any MCP client can too.** An ADE session's agent can now run a failing
   test under the debugger with no IDE window open: Java (Maven, Gradle), Python (pytest, unittest) and Node
   (`node --test`) tests run under the folder's own debugger, and `debug_test`, `debug_state`, `evaluate`,
   `debug_step` and `debug_stop` work as in an IDE window. With an IDE window open on the folder, the agent debugs
   in that window instead. A new `breakpoints` tool lists, sets and removes your breakpoints, for the Editora Agent
   everywhere. Editora's MCP server now offers all five tools and `breakpoints` to every client (Claude Code, Codex
-  and others), marked as tools that run code so the client asks you first. The ADE's Debug pane comes next.
+  and others), marked as tools that run code so the client asks you first.
 - **A debugger for a folder with no IDE window (ADE, groundwork).** The first phase of debugging from the ADE
   (`docs/ade-debugger.md`): each project folder's services can now run their own debug
   sessions, with no window, for a test at a line of a file in Java (Maven, Gradle), Python (pytest, unittest) or Node
