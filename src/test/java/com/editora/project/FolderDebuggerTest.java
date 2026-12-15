@@ -182,6 +182,53 @@ class FolderDebuggerTest {
         assertFalse(onFx(model::stepOver), "an ended session takes no step");
     }
 
+    /** Each step and Continue go to the adapter only while paused, and each new stop is told with a newer stamp. */
+    @Test
+    void stepsIntoOutAndContinueEachRunFromAStop() throws Exception {
+        DebugModel model = onFx(() -> debugger.start(attach("ShelfTest.py:12"), "bridge:1"));
+        FakeDebugAdapter.Session session = adapter.awaitSession();
+        session.awaitRequest("attach");
+        session.frames = List.of(FakeDebugAdapter.Session.frame(
+                7, "total", dir.resolve("shelf.py").toString(), 4));
+        List<org.eclipse.lsp4j.debug.Variable> many = new ArrayList<>();
+        for (int i = 0; i < DebugModel.VARIABLE_ROWS + 10; i++) {
+            many.add(FakeDebugAdapter.Session.variable("v" + i, Integer.toString(i), 0));
+        }
+        many.get(0).setType("int");
+        session.variables.put(FakeDebugAdapter.Session.LOCALS, many);
+        long last = 0;
+        for (String step : List.of("stepIn", "stepOut", "continue")) {
+            session.stop(1, "step");
+            long before = last;
+            await("a stop after " + step, () -> "SUSPENDED".equals(model.state()) && model.stopStamp() > before);
+            last = onFx(model::stopStamp);
+            assertEquals("step", onFx(model::stopReason));
+            await("the stop's rows", () -> model.snapshot(500).variables().size() == DebugModel.VARIABLE_ROWS);
+            List<McpBridge.Variable> rows = onFx(() -> model.snapshot(500)).variables();
+            assertEquals(new McpBridge.Variable(1, "v0", "int", "0"), rows.get(1), "a row keeps its type");
+            assertEquals(
+                    "v" + (DebugModel.VARIABLE_ROWS - 2),
+                    rows.get(rows.size() - 1).name(),
+                    "the scope's row and the first variables, up to the cap");
+            boolean took = onFx(() -> switch (step) {
+                case "stepIn" -> model.stepInto();
+                case "stepOut" -> model.stepOut();
+                default -> model.resume();
+            });
+            assertTrue(took, step);
+            session.awaitRequest(step);
+            await("running after " + step, () -> !"SUSPENDED".equals(model.state()));
+            assertFalse(onFx(model::stepInto), "no step while it runs");
+            assertFalse(onFx(model::stepOut));
+            assertFalse(onFx(model::resume));
+        }
+        onFx(() -> {
+            model.stop();
+            return null;
+        });
+        await("the end", model::ended);
+    }
+
     @Test
     void controlsAndEvaluateAreRefusedWhileTheProgramRuns() throws Exception {
         DebugModel model = onFx(() -> debugger.start(attach("app.py:1"), FolderDebugger.USER));
