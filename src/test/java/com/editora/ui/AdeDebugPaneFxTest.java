@@ -534,6 +534,81 @@ class AdeDebugPaneFxTest {
     }
 
     /**
+     * Phase 5, wired: the Files viewer's gutter carries the breakpoint column after the line numbers; a click in it
+     * sets the line's breakpoint, the IDE's Toggle Breakpoint toggles the caret's line while the viewer has the focus,
+     * the paused line gets the arrow, and a hidden pane watches nothing.
+     */
+    @Test
+    void theFilesViewersGutterCarriesTheBreakpointColumn() throws Exception {
+        Path shelf = Files.writeString(root.resolve("shelf.py"), "def total():\n    return 3\n");
+        AdePanes panes = panes();
+        CommandRegistry registry = new CommandRegistry();
+        FxTestSupport.runOnFx(() -> {
+            panes.register(registry);
+            panes.follow(new TranscriptModel(), root);
+            panes.show("files");
+        });
+        AdeFilesPane files = (AdeFilesPane) FxTestSupport.callOnFx(() -> panes.pane("files"));
+        FxTestSupport.runOnFx(() -> files.reveal(shelf, 1));
+        await("the column shows for the Python file", () -> files.breakpoints().active());
+
+        javafx.scene.layout.HBox line2 = (javafx.scene.layout.HBox) FxTestSupport.callOnFx(
+                () -> files.viewer().getParagraphGraphicFactory().apply(1));
+        assertEquals(2, line2.getChildren().size(), "the line number, then the breakpoint slot");
+        javafx.scene.Node slot = line2.getChildren().get(1);
+        assertTrue(slot.getStyleClass().contains("ade-breakpoint-slot"));
+        FxTestSupport.runOnFx(() -> slot.fireEvent(new javafx.scene.input.MouseEvent(
+                javafx.scene.input.MouseEvent.MOUSE_CLICKED,
+                0,
+                0,
+                0,
+                0,
+                MouseButton.PRIMARY,
+                1,
+                false,
+                false,
+                false,
+                false,
+                true,
+                false,
+                false,
+                true,
+                false,
+                false,
+                null)));
+        await(
+                "a click in the gutter set line 2's breakpoint",
+                () -> files.breakpoints().lines().containsKey(2));
+        assertEquals(
+                1,
+                FxTestSupport.callOnFx(() -> services.debugger().breakpoints().list(shelf))
+                        .size());
+
+        FxTestSupport.runOnFx(() -> files.viewer().moveTo(0, 0));
+        assertFalse(
+                FxTestSupport.callOnFx(() -> files.viewer().isFocused() || files.toggleBreakpointAtCaret()),
+                "the focus elsewhere: the key leaves the viewer alone");
+        FxTestSupport.runOnFx(() -> files.viewer().requestFocus());
+        await("the viewer has the focus", () -> files.viewer().isFocused());
+        assertTrue(FxTestSupport.callOnFx(() -> registry.run(AdePanes.TOGGLE_BREAKPOINT)));
+        await(
+                "Toggle Breakpoint set the caret's line",
+                () -> files.breakpoints().lines().containsKey(1));
+
+        FakeDebugAdapter.Session session = start("bridge:1");
+        session.stop(1, "breakpoint");
+        await("the arrow on line 2", () -> files.breakpoints().pausedLine() == 2);
+        FxTestSupport.runOnFx(() -> panes.show("debug"));
+        await("hidden: it watches nothing", () -> !files.breakpoints().active());
+        FxTestSupport.runOnFx(() -> {
+            panes.show("files");
+            files.reveal(shelf, 1); // shown again, the viewer starts empty: the file shown once more
+        });
+        await("shown again: it watches again", () -> files.breakpoints().active());
+        assertEquals(2, FxTestSupport.callOnFx(() -> files.breakpoints().pausedLine()));
+    }
+
+    /**
      * Regression: the store worked out its project bucket once, when the folder's debugger was built, so a folder that
      * became a project afterwards (an IDE window opened on it registers one) kept writing to the global bucket, where
      * the project's IDE window never saw its breakpoints. It is worked out at each use now.

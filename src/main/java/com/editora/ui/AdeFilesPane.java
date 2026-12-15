@@ -88,6 +88,10 @@ final class AdeFilesPane extends AdeFolderPane {
     private final SplitPane split;
     /** The viewer's outline, hover, definition, references and Quote in Composer (T4 of docs/ade-ide-tools.md). */
     private final AdeFilesNavigation nav;
+    /** The gutter's breakpoint column (docs/ade-debugger.md §2c, phase 5): dots, the paused arrow, click to toggle. */
+    private final AdeViewerBreakpoints breakpoints;
+    /** The file the viewer shows as text (not a sentence saying why it cannot), which the column follows. */
+    private @Nullable Path shownText;
 
     private final AdeTouchedFiles touched = new AdeTouchedFiles(this::touched);
     /** Every folder of the touched files, up to the root, for the • mark. */
@@ -236,6 +240,8 @@ final class AdeFilesPane extends AdeFolderPane {
                 ask.accept(prompt);
             }
         });
+        breakpoints = new AdeViewerBreakpoints(host, nav.gutter()::redraw, nav::say);
+        nav.gutter().add(breakpoints::cell); // after the line numbers, as an IDE window's breakpoint strip
         VBox viewerBox = UiZoom.spacing(new VBox(viewerTitle, nav.strip(), viewerFrame, nav.references()), 4);
         filter.setPromptText(tr("ade.filesPane.filter.prompt"));
         filter.setAccessibleText(tr("ade.filesPane.filter"));
@@ -370,6 +376,7 @@ final class AdeFilesPane extends AdeFolderPane {
     void leave() {
         touched.follow(null, null);
         nav.leave(); // its lease, its document on the server, its Back
+        breakpoints.leave(); // hidden: it watches no store and no session
     }
 
     @Override
@@ -396,6 +403,7 @@ final class AdeFilesPane extends AdeFolderPane {
         shown(filterRow, f != null);
         tree.refresh();
         applyFilter(); // the new folder's matches, or the tree
+        breakpoints.show(f, f == null ? null : shownText); // shown again: the column watches again
     }
 
     private static String summaryText(int touchedFiles) {
@@ -654,6 +662,8 @@ final class AdeFilesPane extends AdeFolderPane {
             viewer.replaceText("");
             viewer.setAccessibleText(tr("ade.filesPane.viewerEmpty"));
             nav.cleared();
+            shownText = null;
+            breakpoints.show(folder, null);
             return;
         }
         String name = relative(file);
@@ -716,6 +726,8 @@ final class AdeFilesPane extends AdeFolderPane {
             viewer.requestFollowCaret();
         }
         nav.shown(file, read ? text : null);
+        shownText = read ? file : null;
+        breakpoints.show(folder, shownText);
     }
 
     /** Puts the viewer's caret on the line {@link #reveal} asked for, its words selected when it named them. */
@@ -974,6 +986,20 @@ final class AdeFilesPane extends AdeFolderPane {
 
     AdeFilesNavigation navigation() {
         return nav;
+    }
+
+    /** The viewer's breakpoint column. */
+    AdeViewerBreakpoints breakpoints() {
+        return breakpoints;
+    }
+
+    /**
+     * {@code debug.toggleBreakpoint} in the ADE window: toggles the breakpoint on the viewer's caret line, as the key
+     * does in an IDE window's editor. Only while the viewer has the focus; false otherwise, or when the column does not
+     * show for the file.
+     */
+    boolean toggleBreakpointAtCaret() {
+        return viewer.isFocused() && breakpoints.toggleAtCaret(viewer);
     }
 
     @Nullable

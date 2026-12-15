@@ -19,7 +19,9 @@ from a stripe of ten pane buttons. All ten work:
   breakpoints ([ade-debugger.md](ade-debugger.md) §2e); empty, it offers Debug Tests and Debug App, and Apply Code
   Changes shows while a Java session has edits it did not take (§2h). It is the eleventh pane and has no chord: the
   digits end at Git's `Ctrl+Alt+0`. The Run pane's failed tests and run configurations have Debug, which shows it
-  (§2f).
+  (§2f). Breakpoints are set from the Files viewer's gutter (`AdeViewerBreakpoints`, a column of `AdeViewerGutter`
+  after the line numbers): a click, or `debug.toggleBreakpoint` on the caret's line while the viewer has the focus,
+  toggles one in the app's one store, and the paused line gets the IDE's arrow (§2c, phase 5).
 
 The visual design is in [ade-ui-design.md](ade-ui-design.md) (Layout, Keyboard).
 

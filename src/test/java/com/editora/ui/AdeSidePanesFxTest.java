@@ -530,50 +530,49 @@ class AdeSidePanesFxTest {
     }
 
     /**
-     * Phase 5 (§2c): a breakpoint set from the Files viewer's column shows in the gutter of an IDE window open on the
-     * same file, and one set in that gutter shows in the column: both are the app's one store.
+     * Phase 5 (§2c): a breakpoint set from the Files viewer's breakpoint column shows in the gutter of an IDE window open
+     * on the same file, and one set in that gutter shows in the column: both are the app's one store.
      */
     @Test
     void aBreakpointSetInTheFilesViewerShowsInTheIdeWindowsGutterAndTheReverse() throws Exception {
         AdeSessions sessions = openAde(s -> s.setDebugSupport(true));
-        startChat(sessions, "look");
         Path folder = project.toAbsolutePath().normalize();
         Path app = Files.writeString(folder.resolve("app.py"), "a = 1\nb = 2\nc = 3\n");
+        FxTestSupport.runOnFx(() -> ade().registry().run("tool.adeFiles"));
+        startChat(sessions, "look");
         AdePaneHost host = FxTestSupport.callOnFx(() -> sessions.sidePanes().host());
-        List<String> refusals = new java.util.concurrent.CopyOnWriteArrayList<>();
-        AdeViewerBreakpoints column =
-                FxTestSupport.callOnFx(() -> new AdeViewerBreakpoints(host, () -> {}, refusals::add));
-        try {
-            FxTestSupport.runOnFx(() -> column.show(folder, app));
-            assertTrue(FxTestSupport.callOnFx(column::active), "a Python file, debugging on: the column shows");
-            FxTestSupport.runOnFx(() -> host.openInIde(folder, app, 1));
-            Await.until(() -> buffer(app) != null, "the file opens in an IDE window on the folder");
-            com.editora.editor.EditorBuffer b = java.util.Objects.requireNonNull(buffer(app));
-            Await.until(
-                    () -> onFx(() -> fx.windowManager.liveControllers().stream()
-                            .anyMatch(c -> c.buffersAtOrUnderLocal(app).contains(b)
-                                    && c.config.getBreakpoints()
-                                            == fx.shared.breakpointsBucket(StoreBreakpoints.bucketKey(
-                                                    folder, fx.shared.projects().list())))),
-                    "the IDE window has opened the folder's project, whose breakpoints it shows");
+        AdeFilesPane files =
+                FxTestSupport.callOnFx(() -> (AdeFilesPane) sessions.sidePanes().pane("files"));
+        FxTestSupport.runOnFx(() -> files.reveal(app, 1));
+        Await.until(
+                () -> onFx(() -> files.breakpoints().active()),
+                "a Python file, debugging on: the viewer's column shows");
+        AdeViewerBreakpoints column = files.breakpoints();
 
-            assertTrue(FxTestSupport.callOnFx(() -> column.toggle(2)));
-            Await.until(
-                    () -> onFx(() -> b.getBreakpointManager().isBreakpoint(1)),
-                    "the IDE window's gutter shows the breakpoint set in the ADE");
-            assertEquals(List.of(), refusals);
+        FxTestSupport.runOnFx(() -> host.openInIde(folder, app, 1));
+        Await.until(() -> buffer(app) != null, "the file opens in an IDE window on the folder");
+        com.editora.editor.EditorBuffer b = java.util.Objects.requireNonNull(buffer(app));
+        Await.until(
+                () -> onFx(() -> fx.windowManager.liveControllers().stream()
+                        .anyMatch(c -> c.buffersAtOrUnderLocal(app).contains(b)
+                                && c.config.getBreakpoints()
+                                        == fx.shared.breakpointsBucket(StoreBreakpoints.bucketKey(
+                                                folder, fx.shared.projects().list())))),
+                "the IDE window has opened the folder's project, whose breakpoints it shows");
 
-            FxTestSupport.runOnFx(() -> b.toggleBreakpoint(2)); // a click in the IDE gutter on line 3
-            Await.until(
-                    () -> onFx(() -> column.lines().containsKey(3)),
-                    "the column shows the breakpoint set in the IDE window");
-            FxTestSupport.runOnFx(() -> column.toggle(3));
-            Await.until(
-                    () -> onFx(() -> !b.getBreakpointManager().isBreakpoint(2)),
-                    "removed in the ADE: gone from the IDE gutter");
-        } finally {
-            FxTestSupport.runOnFx(column::leave);
-        }
+        assertTrue(FxTestSupport.callOnFx(() -> column.toggle(2)));
+        Await.until(
+                () -> onFx(() -> b.getBreakpointManager().isBreakpoint(1)),
+                "the IDE window's gutter shows the breakpoint set in the ADE");
+
+        FxTestSupport.runOnFx(() -> b.toggleBreakpoint(2)); // a click in the IDE gutter on line 3
+        Await.until(
+                () -> onFx(() -> column.lines().containsKey(3)),
+                "the column shows the breakpoint set in the IDE window");
+        FxTestSupport.runOnFx(() -> column.toggle(3));
+        Await.until(
+                () -> onFx(() -> !b.getBreakpointManager().isBreakpoint(2)),
+                "removed in the ADE: gone from the IDE gutter");
     }
 
     /** The IDE buffer of {@code file} in a live window, or null. */
