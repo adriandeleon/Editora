@@ -565,7 +565,7 @@ final class AdeSessionHeader extends HBox {
     /**
      * The menus: the chip's Branch menu — Copy Branch Name, Commit…, the ways back, Open PR… and (while a check fails)
      * Fix Checks, then Hand off to the project folder and Open in IDE, on a worktree session; Copy Branch Name,
-     * Commit…, Hand off to a worktree and Open in IDE else — and ⋯, which {@link #fillMore} fills as it opens.
+     * Commit…, Push…, Hand off to a worktree and Open in IDE else — and ⋯, which {@link #fillMore} fills as it opens.
      */
     private void rebuildMenus(SessionRecord shown, boolean tree) {
         fixChecksRows.clear();
@@ -600,6 +600,7 @@ final class AdeSessionHeader extends HBox {
         } else {
             rows.addAll(List.of(
                     item(tr("ade.header.commit"), AdeSessions.COMMIT),
+                    item(tr("ade.review.push"), AdeSessions.PUSH), // the branch the project folder has checked out
                     new SeparatorMenuItem(),
                     item(tr("ade.header.handOffToWorktree"), AdeSessions.HAND_OFF_TO_WORKTREE),
                     item(tr("ade.header.openProject"), AdeSessions.SESSION_OPEN_IN_IDE)));

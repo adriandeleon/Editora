@@ -1094,6 +1094,12 @@ the same names) brings the work back to the base branch:
 - **Push Branch…** pushes the branch to its remote, setting its upstream the
   first time, as the IDE's push does.
 
+A session in its project folder has no worktree branch to merge or
+cherry-pick, but its **Branch** menu and review mode still offer **Commit…**
+and **Push…**: Push pushes the branch the project folder has checked out (for
+example one the agent made), the same way, and says so when the folder is on
+no branch. **Open PR…** works there too.
+
 Each one asks first, and the question lists the commits, the files that
 change, and where the base branch is checked out: nowhere, in a clean folder,
 or in a folder with uncommitted changes to other files, which stay as they

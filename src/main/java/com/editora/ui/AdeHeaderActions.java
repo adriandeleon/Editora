@@ -198,7 +198,9 @@ final class AdeHeaderActions {
         boolean handOff =
                 command.equals(AdeSessions.HAND_OFF_TO_WORKTREE) || command.equals(AdeSessions.HAND_OFF_TO_PROJECT);
         if (!handOff) {
-            if (!inTree || r.branch() == null) {
+            // Push acts on a session in its project folder too: on the branch that folder has checked out.
+            boolean push = command.equals(AdeSessions.PUSH);
+            if (inTree ? r.branch() == null : !push) {
                 return tr("ade.back.noWorktree");
             }
             // Push too: it commits the worktree's uncommitted files first, which a running turn is still writing (W1).
@@ -233,7 +235,10 @@ final class AdeHeaderActions {
         return waysBack.busy() ? tr("ade.back.underWay") : null;
     }
 
-    /** A way back from the shown chat's worktree: refused on a chat with none; asked, then run off the FX thread. */
+    /**
+     * A way back from the shown chat's worktree, or Push from a chat in its project folder too (its checked-out branch):
+     * refused when it cannot act; asked, then run off the FX thread.
+     */
     void wayBack(AdeWaysBack.Kind kind) {
         String why = whyNot(
                 switch (kind) {
@@ -247,8 +252,15 @@ final class AdeHeaderActions {
         }
         AdeChat chat = java.util.Objects.requireNonNull(chats.get(sides.focused.shownId));
         SessionRecord r = host.record(chat.id).orElseThrow();
-        String tree = java.util.Objects.requireNonNull(r.worktreeFolder());
+        // A worktree session's worktree; a session in its project folder (Push only) that folder.
+        String tree = AdeSessionHeader.inWorktree(r)
+                ? java.util.Objects.requireNonNull(r.worktreeFolder())
+                : r.projectFolder();
         Path folder = chat.context(r).folder();
+        if (folder == null && tree.isBlank()) {
+            host.echo().say(tr("ade.header.noFolder"));
+            return;
+        }
         goingBack = chat.id;
         waysBack.wayBack(
                 r,

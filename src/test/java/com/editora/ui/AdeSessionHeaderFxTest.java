@@ -313,10 +313,11 @@ class AdeSessionHeaderFxTest {
                     List.of(
                             AdeSessions.COPY_BRANCH,
                             AdeSessions.COMMIT,
+                            AdeSessions.PUSH,
                             AdeSessions.HAND_OFF_TO_WORKTREE,
                             AdeSessions.SESSION_OPEN_IN_IDE),
                     commands(header),
-                    "a project-folder session commits too (G3)");
+                    "a project-folder session commits and pushes too (G3)");
         });
         run(AdeSessions.MERGE);
         assertEquals(tr("ade.back.noWorktree"), echo(), "no way back without a worktree");

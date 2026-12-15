@@ -232,6 +232,7 @@ class AdeOneHeaderFxTest {
                     List.of(
                             AdeSessions.COPY_BRANCH,
                             AdeSessions.COMMIT,
+                            AdeSessions.PUSH, // the branch checked out there
                             AdeSessions.HAND_OFF_TO_WORKTREE,
                             AdeSessions.SESSION_OPEN_IN_IDE),
                     ids(header.crumb().getItems()));

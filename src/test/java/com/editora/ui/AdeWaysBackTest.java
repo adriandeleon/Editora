@@ -264,6 +264,33 @@ class AdeWaysBackTest {
         assertEquals(tr("ade.back.nothingToPush", "agent/task", "origin/agent/task"), pushed.refusal());
     }
 
+    /**
+     * A session in its project folder has no branch of its own: Push pushes the branch the folder has checked out, and
+     * a detached HEAD refuses, saying so (a project-folder session's Push grayed with "no worktree branch to merge,
+     * cherry-pick or push", 2026-12-14).
+     */
+    @Test
+    void aPushWithNoBranchNamedPushesTheBranchTheFolderHasCheckedOut(@TempDir Path dir) throws Exception {
+        Setup s = setup(dir);
+        Path remote = Files.createDirectories(dir.resolve("remote.git"));
+        git(remote, "init", "-q", "--bare");
+        git(s.repo(), "remote", "add", "origin", remote.toString());
+        git(s.repo(), "switch", "-q", "-c", "feature/places");
+        Files.writeString(s.repo().resolve("p.txt"), "p\n", StandardCharsets.UTF_8);
+
+        AdeWaysBack.Plan plan = AdeWaysBack.plan(GIT, AdeWaysBack.Kind.PUSH, s.repo(), "", "");
+        assertNull(plan.refusal(), plan.refusal());
+        assertEquals("feature/places", plan.branch());
+        assertEquals("origin", plan.remote());
+        assertEquals(List.of("p.txt"), plan.uncommitted(), "committed first, as a worktree's push does");
+
+        git(s.repo(), "switch", "-q", "--detach");
+        AdeWaysBack.Plan detached = AdeWaysBack.plan(GIT, AdeWaysBack.Kind.PUSH, s.repo(), "", "");
+        assertEquals(tr("ade.back.detached", detached.top().toString()), detached.refusal());
+        AdeWaysBack.Plan merge = AdeWaysBack.plan(GIT, AdeWaysBack.Kind.MERGE, s.repo(), "", "main");
+        assertEquals(tr("ade.back.noBranch"), merge.refusal(), "only a push reads the checked-out branch");
+    }
+
     @Test
     void aWorktreeNoLongerOnItsBranchRefuses(@TempDir Path dir) throws Exception {
         Setup s = setup(dir);
