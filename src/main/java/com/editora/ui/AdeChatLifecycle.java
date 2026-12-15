@@ -21,6 +21,7 @@ import com.editora.config.Settings;
 import com.editora.config.SharedConfig;
 import com.editora.editor.EditorBuffer;
 import com.editora.io.AtomicFileWrite;
+import com.editora.session.AttentionStats;
 import com.editora.session.SessionCatalog;
 import com.editora.session.SessionCatalogs;
 import com.editora.session.SessionRecord;
@@ -1276,6 +1277,7 @@ final class AdeChatLifecycle {
                     } else {
                         ended = SessionRecord.Status.DONE;
                     }
+                    countEvidence(transcript);
                     boolean seen = sides.showing(chat.id);
                     records.update(
                             chat.id,
@@ -1460,6 +1462,9 @@ final class AdeChatLifecycle {
 
     /** Stops the turn of {@code chat}, shown or not (a Looks stuck card's Stop, H7). */
     void stop(AdeChat chat) {
+        if (chat.transcript().busy()) {
+            attentionStats().add(AttentionStats.Kind.STOPPED); // an interruption (H12)
+        }
         if (chat.ide != null) {
             chat.ide.stopTurn();
         } else if (chat.session != null && chat.session.cancel()) {
@@ -1475,6 +1480,20 @@ final class AdeChatLifecycle {
             if (side != null) {
                 side.setStopping(true);
             }
+        }
+    }
+
+    /** The Attention counts of this window's config folder (H12). */
+    AttentionStats attentionStats() {
+        return AttentionStats.in(shared.getConfigDir());
+    }
+
+    /** A turn ended: one that changed code with no check after it ("Not verified", H6) is counted (H12). */
+    private void countEvidence(TranscriptModel transcript) {
+        com.editora.session.TurnEvidence.Verdict v =
+                AdeTurnEvidence.latest(transcript.entries(), transcript.lastReply());
+        if (v != null && v.chip() == com.editora.session.TurnEvidence.Chip.NOT_VERIFIED) {
+            attentionStats().add(AttentionStats.Kind.NOT_VERIFIED);
         }
     }
 

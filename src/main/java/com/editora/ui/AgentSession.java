@@ -2518,6 +2518,9 @@ final class AgentSession implements AcpClient.Host {
             }
             AcpJson.PermissionRequest shown = namedForRun(asked).shown();
             place.show(this, true); // asked where the chat shows, built if it was not yet, and seen
+            if (AdePlanApproval.isPlanRequest(shown)) {
+                transcript.planAsked(AdePlanApproval.planText(shown)); // its written plan is this card's
+            }
             card[0] = transcript.askPermission(shown, chosen -> {
                 String answer = grants.answered(asked, chosen, host.settings(), host::save);
                 f.complete(answer);

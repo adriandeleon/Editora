@@ -9,19 +9,24 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
-- **Worktree setup per project in the ADE.** A project can commit `.editora/worktree.json` with `setup` and
-  `teardown` commands, `copy` globs for the ignored files a fresh worktree lacks (`.env*`), and a `ports` range. When a
-  session gets a new worktree, the files are copied in, the session gets a port of its own as `EDITORA_PORT` (the agent
-  and its commands see it), and setup runs before the agent's first turn: a step in the transcript, its output in the
-  Run pane. A failure is shown and the session starts anyway. Teardown runs before the worktree is removed. Nothing in
-  the file runs until the project is trusted and you approved the file; a changed file is shown and asked about again.
-  The new strings in the ten other languages are machine-made and wait for a native speaker's review.
+- **The ADE asks less of your attention, and shows how much it took.** A session that looks stuck now posts a
+  desktop notification (under the setting for sessions waiting on you), and a finished turn posts one, when you are
+  not looking, only if the agent's reply asks you something; **Always** still posts every finished turn. A session
+  shown again after it worked unseen says in one line over its transcript what happened meanwhile: the turns that
+  ended, the files they changed, the newest turn's check, and what waits on you. The Activity tab gains a row of
+  **Your attention this week** cards: how often sessions asked you something and how long they waited, the turns you
+  stopped and rewound, the turns left "Not verified" and the ones that looked stuck, each over last week's number.
+  The counts stay on this computer, one small file a week. The new strings in the ten other languages are
+  machine-made and wait for a native speaker's review.
 - **Plans the agent writes, shown as plans.** Editora now tells ACP agents it shows plans (`plan_update`), so Codex
   (through codex-acp) sends the plan it writes in Plan mode as a plan, not as its reply. It shows as one card in the
   ADE transcript, and as one message in the AI Agent panel, headed "The agent's plan" and rewritten in place while
   the agent writes it. The Plan pane shows it too, and keeps it until the agent rewrites it or takes it back. The
-  History pane lists it once. A task list sent the same way fills the task list as before. The new strings in the ten
-  other languages are machine-made and wait for a native speaker's review.
+  History pane lists it once. A task list sent the same way fills the task list as before. A plan the agent asks you
+  to approve shows once, on its approval card: Codex writes its plan and then asks "Implement this plan?" with it,
+  and Claude Code (through claude-agent-acp) sends the plan you approved after its "Approve Plan" card. Codex's card
+  shows the plan itself, not only that question. The new strings in the ten other languages are machine-made and wait
+  for a native speaker's review.
 - **Forms an agent asks you to fill in.** When Codex (through codex-acp) or an MCP server it uses asks for input, the
   question card now shows it in the ADE and the AI Agent panel: what the agent says it needs, then a pick, a text or
   number field, Yes or No, or check boxes for each thing it asks, with optional ones marked. **Answer** waits until
@@ -127,6 +132,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   generated file, a formatting-only change, or a file the session's plan does not name. Each row has **Undo File**,
   which puts the file back as the base has it, and **Keep**, which hides it for the session. It warns and never stops
   a commit. The new strings in the ten other languages are machine-made and wait for a native speaker's review.
+- **Worktree setup per project in the ADE.** A project can commit `.editora/worktree.json` with `setup` and
+  `teardown` commands, `copy` globs for the ignored files a fresh worktree lacks (`.env*`), and a `ports` range. When a
+  session gets a new worktree, the files are copied in, the session gets a port of its own as `EDITORA_PORT` (the agent
+  and its commands see it), and setup runs before the agent's first turn: a step in the transcript, its output in the
+  Run pane. A failure is shown and the session starts anyway. Teardown runs before the worktree is removed. Nothing in
+  the file runs until the project is trusted and you approved the file; a changed file is shown and asked about again.
+  The new strings in the ten other languages are machine-made and wait for a native speaker's review.
 - **Activity.** **View: Activity** (Tools menu, or a click on the status bar's busy indicator) opens a tab that shows
   what Editora is running and what it costs: its own heap, memory, CPU, garbage collection and UI-thread delay; every
   program it started (language servers, debug adapters, terminals, runs, builds, agents, file watchers) with CPU,
@@ -606,6 +618,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   ([docs/ade-lsp-memory-2026-12.md](docs/ade-lsp-memory-2026-12.md#g1-for-jdtls-measured-2026-12-09)).
 ### Fixed
 
+- **The agent is told the line the debugger stopped on.** When an agent read a paused IDE window's debugger
+  (`debug_state`, and what `debug_test` answers once a test stops), each frame named the line above the real one,
+  and a stop on a file's first line named no line at all. Frames now name the line the Debug window shows.
 - **Undo for agents that write files themselves.** Claude Code over ACP (claude-agent-acp), Codex and OpenCode change
   files on disk, not through the editor. Their changes were missing from the turn, so Undo, Review and Rewind had
   nothing to put back. Editora now keeps each file's text before the change, with a Local History copy. It copies the

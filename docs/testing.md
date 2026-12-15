@@ -33,7 +33,8 @@ from the state tokens, no fixed colour in a component rule and no contrast ratio
 (`ConfigHistoryFixtureGuardTest`, see [config history](#config-history-every-releases-settings-still-load)), no class but
 `Os` reading `os.name` or guessing the system from a path separator (`OsTest`), no new dependency
 cycle between packages and no Gson outside LSP and DAP (`ArchitectureTest`, see
-[architecture](architecture.md)). A change anywhere can
+[architecture](architecture.md)), no moditect module whose dependency tree needs Maven Central during `-Pdist`
+(`ModitectResolutionTest`). A change anywhere can
 break one, and the narrow tests for the change never run them, so they failed first in CI: in the week to
 12 November 2026 they were the only failure in 17 of the 35 pull-request runs that failed, each a
 fifteen-minute run spent on something that takes seconds to check.
