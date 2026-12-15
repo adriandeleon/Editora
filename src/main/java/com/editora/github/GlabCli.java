@@ -244,6 +244,16 @@ final class GlabCli implements ForgeCli {
     }
 
     @Override
+    public GitHubService.IssueViewResult issueView(Calls c, int number) {
+        ProcessRunner.Result r = c.logged(NETWORK, "api", "projects/:fullpath/issues/" + number);
+        if (!r.ok()) {
+            return new GitHubService.IssueViewResult(null, r.message());
+        }
+        IssueViewParser.IssueDetail issue = GlabJson.issueDetail(r.out());
+        return new GitHubService.IssueViewResult(issue, issue == null ? "glab: no issue #" + number : "");
+    }
+
+    @Override
     public GitHubService.RunListResult listRuns(Calls c, GitHubListQuery query) {
         Paged p = pages(
                 c,

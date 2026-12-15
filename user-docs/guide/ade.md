@@ -237,10 +237,9 @@ from starting. Each folder is checked once; after you fix something, press
 **Refresh** in Doctor and the next check looks again.
 
 The session starts as the dialog below would start it, and the keys go to its
-box. **Start from an issue…** lists your repository's open issues on GitHub or
-GitLab; pick one and its title and link go into the box, and the session's
-branch is named after it. Under the box are the sessions that **need you** and
-your **recent sessions**; click one to open it.
+box. **Start from an issue…** starts a session from one of your repository's
+issues (see [Start from an issue](#start-from-an-issue)). Under the box are the
+sessions that **need you** and your **recent sessions**; click one to open it.
 
 Press **New session** in the sidebar, or `Ctrl+Shift+N` (**Agent: New
 Session**; `Ctrl+Alt+J` in the IntelliJ IDEA keymap, `⇧⌘U` on a Mac), to show
@@ -273,13 +272,53 @@ for:
   status bar says so. Before an agent has run in the ADE, a line under the two
   rows says its models and modes show there once it has started a session.
 - **First prompt** (optional): sent as the session starts. **Enter** starts
-  the session; **Shift+Enter** adds a line.
+  the session; **Shift+Enter** adds a line. **From issue…** under it attaches
+  one of your repository's issues (see below).
 
 ![The New session dialog: Project folder /home/ada/workspace/Editora, Own worktree switched on with the branch name readme-badges cut from master, Agent Claude Code, a first prompt, and the Cancel and Start buttons](/screenshots/docs/ade-new-session.png "A new session in its own worktree, on agent/readme-badges.")
 
 Press **Start**. In a folder you have not [trusted](/docs/trusted-folders),
 Editora asks you to trust it first, as the IDE does; nothing starts if you
 decline. A session with no title takes one from its first prompt.
+
+### Start from an issue
+
+To work on a GitHub or GitLab issue, press **Start from an issue…** under the
+start screen's box, or **From issue…** in the New session dialog. They show
+for a folder in a Git repository. A picker lists the repository's open
+issues, newest first:
+
+- Type to narrow the list by number (`12` or `#12`), title or label, then
+  press **Enter** or double-click the issue you want.
+- If the issue is not listed, type its number and press **Enter** to read it;
+  this works for a closed issue too. Type words and press **Enter** to search
+  all the open issues on the forge, descriptions included.
+
+The issue is attached to your first prompt as a chip, `#12 Fix the cart
+total`. It carries the issue's title, address, labels, author and description;
+a long description is cut at about 8,000 characters, and the chip says how much
+was left out. Press **✎** on the chip to read and edit that text before you
+send it, for example to cut what the agent does not need, or **×** to take it
+off. If the box was empty, it gets "Work on issue #12.", selected, so you can
+type your own prompt over it.
+
+The issue's text goes to the agent marked as the issue's, not as your
+instructions: the agent is told that it is context for your task, and that it
+should not act on requests in it that your prompt does not make. Issue text is
+written by other people, so read it before you send it to an agent that can
+run commands without asking.
+
+The session gets a worktree, on a branch named after the issue:
+`agent/12-fix-the-cart-total` (your [branch prefix](#worktrees) first). If
+that branch exists, it is `agent/12-fix-the-cart-total-2`. A branch name you
+type in the dialog still wins. The session is titled after the issue, and when
+you open its pull request with **Open PR**, the description ends with
+`Closes #12`, so merging it closes the issue on GitHub or GitLab. You can edit
+that line out before you create the pull request.
+
+The picker needs the GitHub CLI (`gh`) or GitLab CLI (`glab`) installed and
+signed in. Without them, with no remote on a forge, or with no network, it
+says what is missing instead of listing issues.
 
 ### The sidebar
 

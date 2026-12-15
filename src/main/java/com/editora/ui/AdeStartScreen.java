@@ -34,8 +34,6 @@ import com.editora.agent.AcpAgentRegistry;
 import com.editora.base.PathDisplay;
 import com.editora.editor.ControlNames;
 import com.editora.editor.UiZoom;
-import com.editora.github.Forge;
-import com.editora.github.IssueListParser;
 import com.editora.session.SessionRecord;
 import org.jspecify.annotations.Nullable;
 
@@ -92,15 +90,12 @@ final class AdeStartScreen extends VBox {
         @Nullable
         List<String> agentsFound();
 
-        /** Which forge {@code folder}'s repository is on, and whether its client is there and signed in. */
-        void where(Path folder, Consumer<AdePr.Where> done);
-
-        /** The open issues of {@code folder}'s repository on {@code forge}, at most {@link #ISSUES}; none when unknown. */
-        void openIssues(Path folder, Forge forge, Consumer<List<IssueListParser.Issue>> done);
+        /**
+         * Start from an issue: the picker of {@code folder}'s repository's issues ({@link AdeIssuePicker});
+         * {@code picked} gets the one chosen, as a chip with its text.
+         */
+        void pickIssue(Path folder, Consumer<AgentMention> picked);
     }
-
-    /** Most issues Start from an issue lists. */
-    static final int ISSUES = 30;
 
     private final Host host;
     private final AdeNewSessionDialog.StartModel model;
@@ -135,12 +130,10 @@ final class AdeStartScreen extends VBox {
 
     final Hyperlink moreOptions = new Hyperlink(tr("ade.start.moreOptions"));
     /**
-     * Start from an issue (round-2 idea 10): shown for a project in a Git repository; it lists the open issues on its
-     * forge, and the one picked goes into the field and names the branch.
+     * Start from an issue (round-2 idea 10): shown for a project in a Git repository; it opens the picker of the issues
+     * on its forge, and the one picked is attached as an editable chip and names the branch.
      */
     final Button fromIssue = new Button(tr("ade.start.issue"));
-    /** The issues listed under {@link #fromIssue}, built as they come. */
-    final javafx.scene.control.ContextMenu issueMenu = new javafx.scene.control.ContextMenu();
 
     final VBox needsYou = new VBox();
     final VBox recent = new VBox();
@@ -262,7 +255,6 @@ final class AdeStartScreen extends VBox {
         fromIssue.setVisible(false);
         fromIssue.managedProperty().bind(fromIssue.visibleProperty());
         fromIssue.setOnAction(e -> listIssues());
-        issueMenu.getStyleClass().add("ade-start-issue-menu");
         Region gap = new Region();
         HBox.setHgrow(gap, Priority.ALWAYS);
         HBox links = new HBox(fromIssue, gap, moreOptions);
@@ -397,8 +389,9 @@ final class AdeStartScreen extends VBox {
         List<AgentMention> now = assist.mentions();
         tiles.getChildren().setAll(AgentPromptAssist.mentionTiles(now, assist::removeMention));
         tiles.setVisible(!tiles.getChildren().isEmpty());
-        attached.getChildren().setAll(AgentPromptAssist.mentionChips(now, assist::removeMention));
+        attached.getChildren().setAll(AgentPromptAssist.mentionChips(now, assist::removeMention, assist::editMention));
         attached.setVisible(!attached.getChildren().isEmpty());
+        showWorktree(); // an issue attached or taken off names the branch, or no longer does
         refreshSend();
     }
 
@@ -436,17 +429,7 @@ final class AdeStartScreen extends VBox {
         project.getItems().setAll(rows);
 
         boolean git = model.git();
-        worktree.setVisible(git);
-        worktree.setSelected(model.worktree());
-        String name = model.branchName();
-        worktree.setText(
-                !model.worktree()
-                        ? tr("ade.start.inFolder")
-                        : name.isEmpty() ? tr("ade.place.worktree") : tr("ade.start.worktreeNamed", name));
-        String treeTip = tr(model.worktree() ? "ade.start.worktree.tip.on" : "ade.start.worktree.tip.off");
-        ControlNames.tip(worktree, treeTip);
-        worktree.setAccessibleText(worktree.getText());
-        worktree.setAccessibleHelp(treeTip);
+        showWorktree();
 
         AdeWorktreeChoice.Branches known = model.branches();
         branch.setVisible(git && model.worktree());
@@ -489,6 +472,28 @@ final class AdeStartScreen extends VBox {
         error.setVisible(why != null);
         setup.check(folder, def); // asked again only for another folder or agent (T7)
         refreshSend();
+    }
+
+    /**
+     * The worktree chip: In the folder, or New worktree, named when a name is typed or an issue attached gives one
+     * (its {@code -2} when taken is found as the worktree is made).
+     */
+    private void showWorktree() {
+        worktree.setVisible(model.git());
+        worktree.setSelected(model.worktree());
+        String name = model.branchName();
+        AgentMention issue = AdeIssues.issueOf(assist.mentions());
+        if (name.isEmpty() && issue != null) {
+            name = AdeIssues.branchName(issue.line(), AdeIssues.titleOf(issue));
+        }
+        worktree.setText(
+                !model.worktree()
+                        ? tr("ade.start.inFolder")
+                        : name.isEmpty() ? tr("ade.place.worktree") : tr("ade.start.worktreeNamed", name));
+        String treeTip = tr(model.worktree() ? "ade.start.worktree.tip.on" : "ade.start.worktree.tip.off");
+        ControlNames.tip(worktree, treeTip);
+        worktree.setAccessibleText(worktree.getText());
+        worktree.setAccessibleHelp(treeTip);
     }
 
     /** The agent chip's menu: every agent, those not found on this computer marked so once they were looked for. */
@@ -568,72 +573,47 @@ final class AdeStartScreen extends VBox {
     }
 
     /**
-     * Lists the project's open issues under the button: which forge its repository is on first, then its open issues
-     * there; a pick goes into the field ({@link #useIssue}). A forge whose client is missing or signed out says so in the
-     * list's one row, as the PR pane says it.
+     * Opens the picker of the project's issues ({@link AdeIssuePicker}); the one picked is attached ({@link #useIssue}).
+     * A forge whose client is missing or signed out, or that cannot be reached, is said in the picker.
      */
     void listIssues() {
         Path folder = model.chosen().folder();
         if (folder == null) {
             return;
         }
-        host.where(folder, where -> {
-            if (!folder.equals(model.chosen().folder())) {
-                return; // another project was chosen meanwhile
+        host.pickIssue(folder, chip -> {
+            if (folder.equals(model.chosen().folder())) { // another project chosen meanwhile: not its issue
+                useIssue(chip);
             }
-            Forge forge = where.forge();
-            if (forge == null || !where.ready()) {
-                showIssueRows(
-                        List.of(com.editora.editor.RowReasons.placeholder(new MenuItem(AdePr.problemText(where)))));
-                return;
-            }
-            host.openIssues(folder, forge, issues -> {
-                if (!folder.equals(model.chosen().folder())) {
-                    return;
-                }
-                List<MenuItem> rows = new ArrayList<>();
-                for (IssueListParser.Issue issue : issues) {
-                    MenuItem row =
-                            new MenuItem(tr("ade.start.issue.row", String.valueOf(issue.number()), issue.title()));
-                    row.setOnAction(e -> useIssue(issue));
-                    rows.add(row);
-                }
-                if (rows.isEmpty()) {
-                    rows.add(com.editora.editor.RowReasons.placeholder(
-                            new MenuItem(tr("ade.start.issue.none", forge.displayName()))));
-                }
-                showIssueRows(rows);
-            });
         });
     }
 
-    private void showIssueRows(List<MenuItem> rows) {
-        issueMenu.getItems().setAll(rows);
-        if (fromIssue.getScene() != null && fromIssue.getScene().getWindow() != null) {
-            issueMenu.show(fromIssue, Side.BOTTOM, 0, 0);
-        }
-    }
-
     /**
-     * Puts {@code issue} into the field as an editable block over what was typed (its number, title and address: the
-     * agent reads the rest with the forge's client), names the branch after it ({@code issue-12-fix-the-cart}) and
-     * turns the worktree on, as a branch named for the issue wants one; the keyboard goes to the field.
+     * Attaches {@code issue} (a chip with its text, {@link AdeIssues#chip}) in place of any issue attached before: it is
+     * sent with the first prompt, marked as the issue's text, and can be edited or taken off until then. An empty field
+     * gets "Work on issue #12.", selected so typing replaces it. The worktree is turned on, as a branch named after the
+     * issue ({@code 12-fix-the-cart-total}) wants one; the keyboard goes to the field.
      */
-    void useIssue(IssueListParser.Issue issue) {
+    void useIssue(AgentMention issue) {
+        AgentMention before = AdeIssues.issueOf(assist.mentions());
+        if (before != null) {
+            assist.removeMention(before);
+        }
         String typed = input.getText() == null ? "" : input.getText().strip();
-        String block = tr("ade.start.issuePrompt", String.valueOf(issue.number()), issue.title(), issue.url())
-                .strip();
-        input.setText(typed.isEmpty() ? block + "\n\n" : block + "\n\n" + typed);
-        model.branchName(issueBranch(issue));
+        boolean empty = typed.isEmpty() || (before != null && typed.equals(AdeIssues.prompt(before)));
+        if (empty) {
+            input.setText(AdeIssues.prompt(issue));
+        }
+        assist.addMention(issue);
         if (model.git()) {
             model.worktree(true);
         }
-        focusInput();
-    }
-
-    /** The branch an issue names: {@code issue-12-} and its title's first words ({@link AgentWorktrees#name}). Pure. */
-    static String issueBranch(IssueListParser.Issue issue) {
-        return "issue-" + issue.number() + "-" + AgentWorktrees.name(issue.title());
+        input.requestFocus();
+        if (empty) {
+            input.selectAll();
+        } else {
+            input.end();
+        }
     }
 
     // --- what the window tells it ----------------------------------------------------------------------------------
