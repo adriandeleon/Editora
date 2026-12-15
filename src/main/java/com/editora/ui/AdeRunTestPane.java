@@ -86,6 +86,12 @@ final class AdeRunTestPane extends AdeFolderPane {
     /** The project's run configurations with Start (G13), between the apps and the test run. */
     private final AdeConfigSection configs;
 
+    /**
+     * Untested changes (T2 of docs/ade-ide-tools.md): the session's changed lines its folder's coverage report has no
+     * hits for, between the configurations and the test run; hidden until the panes give it their watch.
+     */
+    private final AdeUntestedSection untested = new AdeUntestedSection();
+
     /** The project the shown chat belongs to (its folder may be a worktree of it); null: the folder itself. */
     private @Nullable Path project;
 
@@ -225,6 +231,7 @@ final class AdeRunTestPane extends AdeFolderPane {
                 .addAll(
                         apps.view,
                         configs.view,
+                        untested.view,
                         testsRow,
                         runNote,
                         summary,
@@ -241,6 +248,7 @@ final class AdeRunTestPane extends AdeFolderPane {
     void leave() {
         apps.stop();
         configs.stop();
+        untested.stop();
         throttle.stop();
         Runnable stop = unwatch;
         unwatch = null;
@@ -267,6 +275,7 @@ final class AdeRunTestPane extends AdeFolderPane {
             apps.start(model, f);
             Path p = project;
             configs.start(p == null ? f : p, f);
+            untested.start();
         } else {
             showNote("");
         }
@@ -464,6 +473,9 @@ final class AdeRunTestPane extends AdeFolderPane {
         if (inLog != null) {
             return inLog.askAgent();
         }
+        if (untested.focused()) {
+            return untested.askAgent(); // T2: the keyboard is in Untested changes
+        }
         Row row = list.getSelectionModel().getSelectedItem();
         if (row == null || !failed(row.status())) {
             row = list.getItems().stream()
@@ -474,12 +486,29 @@ final class AdeRunTestPane extends AdeFolderPane {
         Path f = folder;
         if (row == null || f == null) {
             AdeRunLog shownLog = apps.log();
-            return shownLog != null && shownLog.askAgent();
+            return shownLog != null && shownLog.askAgent() || untested.askAgent();
         }
         Path source = sourceOf(row, f);
         String where = source == null ? null : relative(source) + (row.line() > 0 ? ":" + row.line() : "");
         ask.accept(AdeAskAgent.test(row.name(), where, row.message(), row.stack()));
         return true;
+    }
+
+    /**
+     * Gives Untested changes (T2) the panes' watch, where a line shows (the Diff pane at its hunk) and where Ask the
+     * Agent drafts; before the pane shows.
+     */
+    void setUntested(@Nullable AdeUntestedWatch watch, java.util.function.BiConsumer<Path, Integer> review) {
+        untested.setWatch(watch);
+        untested.setActions(review, prompt -> ask.accept(prompt));
+        if (folder != null) {
+            untested.start();
+        }
+    }
+
+    /** The Untested changes section (tests). */
+    AdeUntestedSection untested() {
+        return untested;
     }
 
     /** The empty pane's Run Tests and Run App, while they show (tests). */

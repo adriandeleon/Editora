@@ -56,6 +56,7 @@ final class McpToolCatalog {
             + " preview) when they should look at it now, e.g. the Diff pane after a change worth reviewing;"
             + "\n- set_title: give this session a short title once its task is clear (a title the user chose stays);"
             + "\n- mark_chapter: start a chapter when the work moves to a new phase (exploring, building, testing);"
+            + "\n- coverage_of_changes: which lines you changed no test ran, by the folder's coverage report;"
             + "\n- propose_session: offer a follow-up task as a card the user may start later, instead of starting it;"
             + "\n- start_session, send_to_session, list_sessions: side sessions the user agreed to, run beside this"
             + " one.";
@@ -552,6 +553,13 @@ final class McpToolCatalog {
                         + " (exploring, building, testing); the user can jump between chapters.",
                 obj().set("title", strProp("A short noun phrase, e.g. \"Test run\".")),
                 "title"));
+        tools.add(tool(
+                "coverage_of_changes",
+                "The lines this session's change added that the folder's coverage report (JaCoCo, LCOV, Cobertura or"
+                        + " Go, as last written by the tests) has no hits for, by file, with the report's age. A file"
+                        + " changed after the report is marked stale. Only reads reports: with none, says where one"
+                        + " would come from. Use it before you wrap up to add tests for what you changed.",
+                obj()));
     }
 
     /** How a tool behaves, for a client deciding what to ask the user first. */
@@ -608,6 +616,7 @@ final class McpToolCatalog {
             case "set_title" -> new Info("Set Session Title", Kind.VIEW);
             case "propose_session" -> new Info("Propose Side Session", Kind.VIEW);
             case "mark_chapter" -> new Info("Mark Chapter", Kind.VIEW);
+            case "coverage_of_changes" -> new Info("Coverage of Changes", Kind.READ);
             case McpTerminals.TOOL -> new Info("Read Terminal", Kind.READ);
             default -> throw new IllegalStateException("No annotations for tool " + name);
         };

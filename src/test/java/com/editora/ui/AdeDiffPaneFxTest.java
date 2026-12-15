@@ -271,6 +271,39 @@ class AdeDiffPaneFxTest {
                 () -> pane.list().getSelectionModel().getSelectedIndex() == 0, "no hunk holds it: the file's row");
     }
 
+    /**
+     * T2 of docs/ade-ide-tools.md: an added line the coverage report says no test ran gets the coverage-missed mark in
+     * the gutter; the other added lines, and every line once there are no untested lines, do not.
+     */
+    @Test
+    void anAddedLineNoTestRanIsMarkedInTheGutter() throws Exception {
+        AdeDiffPane pane = FxTestSupport.callOnFx(() -> shownPane(null));
+        FxTestSupport.awaitFxCondition(() -> hunks(pane) == 2, "the hunks listed");
+        AdeUntestedChanges.Result result = new AdeUntestedChanges.Result(
+                dir,
+                List.of(new AdeUntestedChanges.FileLines(
+                        file.toAbsolutePath().normalize(),
+                        List.of(new AdeUntestedChanges.Miss(9, "nine")),
+                        false,
+                        true)),
+                List.of(dir.resolve("coverage/lcov.info")),
+                null,
+                null,
+                true);
+        FxTestSupport.runOnFx(() -> {
+            pane.untested(result);
+            pane.view().applyCss();
+            pane.view().layout();
+            List<javafx.scene.Node> marked = List.copyOf(pane.list().lookupAll(".agent-diff-line.coverage-missed"));
+            assertEquals(1, marked.size(), "line 9, \"nine\", alone: line 2 ran");
+            assertTrue(marked.get(0).getStyleClass().contains("added"), "an added line");
+            pane.untested(null);
+            pane.view().applyCss();
+            pane.view().layout();
+            assertTrue(pane.list().lookupAll(".agent-diff-line.coverage-missed").isEmpty(), "no report: no marks");
+        });
+    }
+
     /** T8: a worktree chat's Left behind row opens the Branch scope, where its lines are read, committed ones too. */
     @Test
     void aWorktreeChatsLeftBehindRowShowsTheBranchHunk() throws Exception {

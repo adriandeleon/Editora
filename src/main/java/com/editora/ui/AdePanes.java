@@ -144,6 +144,12 @@ final class AdePanes implements AdeWindow.Panes {
     /** Each stripe button's rail badge (P7): a count, a short text or a dot, hidden while its pane has none. */
     private final Map<String, Label> railBadges = new LinkedHashMap<>();
 
+    /**
+     * Untested changes of the session shown (T2 of docs/ade-ide-tools.md): read once for the Run pane's section, the
+     * Diff pane's gutter and the Run rail badge, only while one of them listens.
+     */
+    private final AdeUntestedWatch untested;
+
     /** Who hears that the panes follow another session (the window, P7). */
     private Consumer<String> onSession = id -> {};
 
@@ -181,6 +187,7 @@ final class AdePanes implements AdeWindow.Panes {
         this.keymap = keymap;
         this.host = host;
         this.diffHost = diffHost;
+        this.untested = new AdeUntestedWatch(diffHost == null ? null : diffHost::changes, host);
         heading.getStyleClass().add("ade-column-title");
         heading.setMaxWidth(Double.MAX_VALUE);
         heading.setMinWidth(0);
@@ -229,6 +236,7 @@ final class AdePanes implements AdeWindow.Panes {
         }
         AdePaneBadges badges = new AdePaneBadges(host, this::drawRail);
         rail = badges;
+        untested.listen(badges::untested); // the badge lives as long as the window
         AdePrWatch watch = prWatch;
         if (watch != null) {
             badges.watch(watch);
@@ -737,6 +745,7 @@ final class AdePanes implements AdeWindow.Panes {
             return;
         }
         chat = key;
+        untested.follow(key); // before the panes: a pane that listens hears the new session's reading
         String pane = shown;
         AdePane now = pane == null ? null : built.get(pane);
         if (now != null) {
@@ -807,6 +816,9 @@ final class AdePanes implements AdeWindow.Panes {
         if (!disposed && r != null && r.id().equals(id) && badges != null) {
             badges.gitChanged(); // a squash or merge moved the branch
         }
+        if (!disposed && r != null && r.id().equals(id)) {
+            untested.branchChanged(); // T2: the change it reads is the branch's
+        }
     }
 
     /**
@@ -825,6 +837,11 @@ final class AdePanes implements AdeWindow.Panes {
         if (mode != null && !disposed) {
             mode.followChat(chat);
         }
+    }
+
+    /** Untested changes of the session shown (T2; tests). */
+    AdeUntestedWatch untested() {
+        return untested;
     }
 
     /** Review mode's pane while it shows (P8), or null. */
@@ -945,6 +962,7 @@ final class AdePanes implements AdeWindow.Panes {
     void dispose() {
         disposed = true;
         chat = null;
+        untested.follow(null);
         AdePaneBadges badges = rail;
         if (badges != null) {
             badges.follow(null);
@@ -1029,7 +1047,14 @@ final class AdePanes implements AdeWindow.Panes {
                 prPane.setCommitActions(commitActions);
                 yield prPane;
             }
-            case "diff" -> diff != null ? new AdeDiffPane(diff) : new Later(pane);
+            case "diff" -> {
+                if (diff == null) {
+                    yield new Later(pane);
+                }
+                AdeDiffPane diffPane = new AdeDiffPane(diff);
+                diffPane.setUntested(untested); // T2: the lines no test ran, marked in the gutter
+                yield diffPane;
+            }
             case "plan" -> new AdePlanPane(prompt -> planComments.accept(prompt));
             case "terminal" -> {
                 AdeTerminalPane terminal = new AdeTerminalPane(host);
@@ -1046,6 +1071,7 @@ final class AdePanes implements AdeWindow.Panes {
                 run.setAsk(this::ask);
                 run.setPreview(this::preview);
                 run.setViewFile(this::viewFile);
+                run.setUntested(untested, this::reviewLine); // T2
                 yield run;
             }
             case "preview" -> new AdePreviewPane(host);

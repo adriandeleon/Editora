@@ -25,6 +25,7 @@ import org.junit.jupiter.api.io.TempDir;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -148,6 +149,30 @@ class McpChatsTest {
                     ? McpChats.Reply.ok(List.of(
                             new McpBridge.TodoItem("/w/src/App.java", 12, 8, "FIXME", null, null, "// FIXME later")))
                     : McpChats.Reply.refused(refused);
+        }
+
+        /** What coverage_of_changes answers (T2); null: no report, with a hint. */
+        volatile McpChats.@Nullable Coverage coverage = new McpChats.Coverage(
+                List.of("/w/coverage/lcov.info"),
+                1_700_000_000_000L,
+                List.of(
+                        new McpChats.CoverageFile("src/math.ts", List.of(3, 7), true, true),
+                        new McpChats.CoverageFile("src/fresh.ts", List.of(), false, false)),
+                null);
+
+        @Override
+        public McpChats.Reply<McpChats.Coverage> coverageOfChanges() {
+            calls.add("coverage");
+            String refused = windowRefused;
+            McpChats.Coverage c = coverage;
+            if (refused != null) {
+                return McpChats.Reply.refused(refused);
+            }
+            return McpChats.Reply.ok(
+                    c != null
+                            ? c
+                            : new McpChats.Coverage(
+                                    List.of(), 0, List.of(), "No coverage report in this folder. `mvn verify`…"));
         }
     }
 
@@ -502,6 +527,55 @@ class McpChatsTest {
 
         JsonNode typed = call("todo_scan", "{\"added_by_session\":\"yes\"}", headers);
         assertTrue(typed.toString().contains("added_by_session"), "a flag that is no boolean is refused: " + typed);
+    }
+
+    /**
+     * T2 of docs/ade-ide-tools.md: coverage_of_changes is offered to an ADE chat's agent alone, takes no argument, only
+     * reads, and answers from the calling chat: the reports and their age, each file's untested lines, a stale file
+     * said so, a file the report does not know, and with no report where one would come from.
+     */
+    @Test
+    void coverageOfChangesAnswersFromTheCallingChatOnly() throws Exception {
+        start();
+        FakeSessions chat = new FakeSessions();
+        Map<String, String> headers = Map.of(McpChats.TOKEN_HEADER, register(chat));
+        JsonNode listed = post("{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"tools/list\"}", headers);
+        JsonNode tool = null;
+        for (JsonNode t : listed.path("result").path("tools")) {
+            if ("coverage_of_changes".equals(t.path("name").asText())) {
+                tool = t;
+            }
+        }
+        assertNotNull(tool, "offered to the chat's agent");
+        assertFalse(tool.path("inputSchema").path("properties").fieldNames().hasNext(), "no argument");
+        assertTrue(tool.path("annotations").path("readOnlyHint").asBoolean(), "it only reads");
+        assertFalse(toolNames(Map.of()).contains("coverage_of_changes"), "never without a chat's token");
+
+        JsonNode answer = M.readTree(text(call("coverage_of_changes", "{}", headers)));
+        assertEquals("/w/coverage/lcov.info", answer.path("reports").path(0).asText());
+        assertEquals("2023-11-14T22:13:20Z", answer.path("report_written").asText());
+        assertEquals(2, answer.path("untested").asInt());
+        JsonNode math = answer.path("files").path(0);
+        assertEquals("src/math.ts", math.path("path").asText());
+        assertEquals("[3,7]", math.path("untested_lines").toString());
+        assertTrue(math.path("stale").asBoolean());
+        assertTrue(answer.path("note").asText().contains("stale"), answer.toString());
+        JsonNode fresh = answer.path("files").path(1);
+        assertFalse(fresh.path("in_report").asBoolean(true), "a file the report does not know");
+        assertFalse(fresh.has("untested_lines"));
+        assertEquals(List.of("coverage"), chat.calls);
+
+        chat.coverage = null;
+        JsonNode none = M.readTree(text(call("coverage_of_changes", "{}", headers)));
+        assertEquals(0, none.path("reports").size());
+        assertTrue(none.path("hint").asText().contains("mvn verify"), none.toString());
+
+        chat.windowRefused = "This session has no ADE window to act on.";
+        JsonNode refused = call("coverage_of_changes", "{}", headers);
+        assertTrue(refused.path("result").path("isError").asBoolean(), refused.toString());
+        JsonNode older =
+                call("coverage_of_changes", "{}", Map.of(McpChats.TOKEN_HEADER, register(new NoWindowSessions())));
+        assertTrue(older.path("result").path("isError").asBoolean(), "an older host refuses by default");
     }
 
     @Test

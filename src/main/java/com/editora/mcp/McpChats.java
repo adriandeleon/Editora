@@ -40,7 +40,8 @@ public final class McpChats {
             "show_pane",
             "set_title",
             "propose_session",
-            "mark_chapter");
+            "mark_chapter",
+            "coverage_of_changes");
 
     /** The panes {@code show_pane} names, in the stripe's order. */
     public static final List<String> PANES =
@@ -125,6 +126,42 @@ public final class McpChats {
          */
         default Reply<List<McpBridge.TodoItem>> leftBehind() throws InterruptedException {
             return Reply.refused(NO_WINDOW);
+        }
+
+        /**
+         * {@code coverage_of_changes} (T2 of docs/ade-ide-tools.md): the lines the caller's change added that its
+         * folder's coverage report has no hits for, as its Run pane's Untested changes lists them. Read-only. Refused
+         * by default: a chat with no window.
+         */
+        default Reply<Coverage> coverageOfChanges() throws InterruptedException {
+            return Reply.refused(NO_WINDOW);
+        }
+    }
+
+    /**
+     * {@code coverage_of_changes}'s answer (T2): the reports read (absolute paths; none: {@code hint} says where one
+     * would come from), when the newest was written (epoch milliseconds; 0 for none), and each changed file with lines
+     * no test ran, or that the report does not know.
+     */
+    public record Coverage(
+            List<String> reports,
+            long writtenMillis,
+            List<CoverageFile> files,
+            @Nullable String hint) {
+        public Coverage {
+            reports = List.copyOf(reports);
+            files = List.copyOf(files);
+        }
+    }
+
+    /**
+     * A changed file of {@link Coverage}: its path relative to the session's folder, its added lines the report says
+     * no test ran (1-based, ascending), whether the report is older than its last change ({@code stale}: run the tests
+     * with coverage again before trusting it), and whether the report speaks of it at all.
+     */
+    public record CoverageFile(String path, List<Integer> untested, boolean stale, boolean inReport) {
+        public CoverageFile {
+            untested = List.copyOf(untested);
         }
     }
 
