@@ -463,7 +463,7 @@ a point at most:
 
 When a package's coverage rises, raise its floor so the gain cannot slip away unnoticed:
 
-1. Take the coverage of the latest green `master` run of `ci.yml` (the build job puts the six shards
+1. Take the coverage of the latest green `master` run of `ci.yml` (the build job puts the seven shards
    together): `gh run list --branch master --workflow ci.yml`, then
    `gh run download <id> -n jacoco-report` and read `jacoco.csv` (sum `LINE_COVERED` and `LINE_MISSED`
    per `PACKAGE`). Nothing has to run locally.
@@ -472,7 +472,7 @@ When a package's coverage rises, raise its floor so the gain cannot slip away un
    past 300 lines gets its first floor the same way.
 3. Move the package to the `<rule>` of its new value in the `jacoco-check` execution of `pom.xml`, and
    update its row in the table above (`BuildHygieneTest` fails when the two disagree).
-4. To check the new floors against that run before pushing, download its `classes` artifact and the six
+4. To check the new floors against that run before pushing, download its `classes` artifact and the seven
    `test-shard-N` artifacts, join their `jacoco-shard-N.exec` into `target/jacoco.exec`, put the classes
    in `target/classes`, and run `mvn jacoco:check@jacoco-check`, as CI's build job does. No test runs.
 
@@ -528,7 +528,7 @@ without the network); and the release-asset manifest. The Java side has matching
 packaging files as text.
 
 CI runs in two tiers. **`ci.yml`** is the fast lane, about ten minutes: formatting, the whole suite on
-Linux (six shards, coverage floors) and the scripts' own tests. It runs on every pull request and every
+Linux (seven shards, coverage floors) and the scripts' own tests. It runs on every pull request and every
 push to `master`, and two of the three checks `master` requires come from it (the third, `Risk review`, is
 `risk-review.yml`'s; see [risk review](#risk-review)). **`full-tests.yml`** holds the rest:
 the pure suite (`-DexcludedGroups=fx`) on `windows-latest` and `macos-15`, the FX suite (`-Dgroups=fx`) on
@@ -571,7 +571,7 @@ Linux by giving the test's `ProjectMapView` a narrower installed family, e.g. `v
 stood 242 px from the edge instead of 259, short of the note's 256).
 
 **Locally,** run `mvn spotless:apply`, the tests for what you changed (`mvn -Dtest='Foo*Test' test`) and
-the [guard tests](#guard-tests) (`mvn test -Dgroups=guard`), not the whole suite: CI's six shards run it
+the [guard tests](#guard-tests) (`mvn test -Dgroups=guard`), not the whole suite: CI's seven shards run it
 in about ten minutes, and several sessions share this machine.
 
 **Do not wait for a run.** Open the pull request and go on to the next task, in a new worktree; look at
@@ -585,25 +585,27 @@ skips. The `Remote probe` workflow runs it against macOS's own sshd on `macos-15
 `ubuntu-latest`, by hand or on a push to a `probe/**` branch; locally, run it against a private `sshd` or
 dropbear on localhost ([remote](subsystems/remote.md)).
 
-On Linux the suite runs as six shards, each on its own runner (the `tests` job in `ci.yml`), because in
+On Linux the suite runs as seven shards, each on its own runner (the `tests` job in `ci.yml`), because in
 one JVM on one runner it took 15 minutes and grew with every pull request. `scripts/ci/ShardTests.java`
 deals the test classes out: it lists the files under `src/test/java` that Surefire would pick by itself
 and gives each shard the same share of the time, not of the classes: the longest class first, each to
 the shard with the least so far, the `*FxTest` classes dealt separately from the rest. A run waits for its
 slowest shard, and dealt by name one shard of four carried 95 seconds of tests more than the average. The
-first run with six shards took 10.5 minutes where the median had been 14. A
+first run with six shards took 10.5 minutes where the median had been 14. The seventh came in December
+2026, when six evenly dealt shards had grown to about 520 seconds of tests each: with about 170 seconds of
+compiling and start-up, a runner half again as slow as usual needed 1,035 seconds, over the Test step's 1,020. A
 shard runs `test` with its list as Surefire's `includesFile`; the `build` job (the check `master`
 requires, "Build & Test (JDK 25)") then fails if any shard failed, checks that every test class has a
-report (`ShardTests.java check`), checks the skips, joins the six JaCoCo data files and applies the
+report (`ShardTests.java check`), checks the skips, joins the seven JaCoCo data files and applies the
 coverage floors. It compiles nothing: shard 1 uploads its `target/classes`, and the job runs the two
 JaCoCo goals by name (`mvn jacoco:report@jacoco-report jacoco:check@jacoco-check`), which takes seconds
 where `mvn -DskipTests verify` took two minutes. To run one shard locally, and to see what each is
 expected to take:
 
 ```
-java scripts/ci/ShardTests.java list 2 6 > target/shard-includes.txt
+java scripts/ci/ShardTests.java list 2 7 > target/shard-includes.txt
 mvn -Dsurefire.includesFile=target/shard-includes.txt test
-java scripts/ci/ShardTests.java loads 6
+java scripts/ci/ShardTests.java loads 7
 ```
 
 The durations are in `scripts/ci/test-timings.txt`: the classes that take a second or more on a Linux
@@ -616,6 +618,15 @@ after a slow class is split or sped up, write the file again from a green run on
 gh run download <run-id> --pattern 'test-shard-*' --dir target/ci-reports
 java scripts/ci/ShardTests.java timings target/ci-reports/test-shard-*/surefire-reports > scripts/ci/test-timings.txt
 ```
+
+After its tests each shard checks its time (`ShardTests.java budget 500 target/surefire-reports`, the "Check this
+shard's test time" step): its total and its ten slowest classes go to the run's summary, and the run gets a
+warning when the shard's tests took over 500 seconds, the most that leaves a runner half again as slow inside the
+Test step, or when a class took over twice its line in the timings file and 30 seconds more. Either warning means
+something to do: refresh the timings when the shards are uneven; otherwise find out why the class got slower
+(a test class that leaves a window showing slows every class after it in the JVM, which is why
+`WindowsLeftShowing` fails such a class), make the slowest classes faster, or add a shard. It never fails the
+run, since one runner takes up to three times as long as another on the same commit.
 
 Dependencies come from the Maven cache that `.github/actions/maven-cache` restores, so a run should fetch little
 from Maven Central. Its key is a kind and the hash of `pom.xml` and `.mvn/`; a miss falls back to the newest
@@ -934,7 +945,9 @@ Each item below caused flakes that were fixed in this repository.
   and fails after its neighbours depends on state they left: static maps and buffers, language-server
   watchers (close managers, see `ClosedLspManagers`), windows that are never released, the common pool used
   up by waits that never end, files written outside the test's temp directory. Reset static state in the
-  test's own teardown.
+  test's own teardown. A window left showing fails its class (`WindowsLeftShowing`): dispose every
+  `FxWindowFixture` with try-with-resources, and close a stage's owned stages before it
+  (`FxWindowFixture.closeOwnedWindows`), since JavaFX leaves them showing when their owner closes.
 - **Wait for your own work only.** Hold or await the task the test started, not every task; another test's
   background work may still be running.
 - **Make slow fakes wait on a latch** the test releases in a `finally`, not on a delay.
