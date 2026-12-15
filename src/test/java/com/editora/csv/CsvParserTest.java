@@ -83,6 +83,26 @@ class CsvParserTest {
     }
 
     @Test
+    void aQuoteInsideAFieldIsTextForTheLineScansAsForParse() {
+        // parse() opens a quoted field only at the field's start; a later quote (12" = 12 inches) is text.
+        // The status-bar readout and the grid's jump-to-cell must see the same fields the grid shows.
+        String line = "12\" pizza,9.99,ok";
+        assertEquals(List.of(List.of("12\" pizza", "9.99", "ok")), CsvParser.parse(line, ','));
+        assertEquals(3, CsvParser.fieldCount(line, ','));
+        assertEquals(2, CsvParser.fieldIndexAt(line, ',', line.indexOf("9.99")));
+        assertEquals(3, CsvParser.fieldIndexAt(line, ',', line.length()));
+        assertEquals(line.indexOf("9.99"), CsvParser.fieldStartOffset(line, ',', 1));
+        assertEquals(line.indexOf("ok"), CsvParser.fieldStartOffset(line, ',', 2));
+        // Text after a closing quote is literal too, as is a quote after leading spaces.
+        assertEquals(3, CsvParser.fieldCount("\"a\"b\"c,d,e", ','));
+        assertEquals(2, CsvParser.fieldCount(" \"a,b", ','));
+        assertEquals(4, CsvParser.fieldStartOffset(" \"a,b", ',', 1));
+        // A field that does start with a quote still keeps its delimiters, "" escapes included.
+        assertEquals(List.of(List.of("\"a,b")), CsvParser.parse("\"\"\"a,b\"", ','));
+        assertEquals(1, CsvParser.fieldCount("\"\"\"a,b\"", ','));
+    }
+
+    @Test
     void parseHandlesQuotesEscapesAndEmbeddedNewlines() {
         List<List<String>> rows = CsvParser.parse("a,b\n\"c,d\",\"e\"\"f\"\n\"multi\nline\",z", ',');
         assertEquals(3, rows.size());
