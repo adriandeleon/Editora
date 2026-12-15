@@ -602,6 +602,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   ([docs/ade-lsp-memory-2026-12.md](docs/ade-lsp-memory-2026-12.md#g1-for-jdtls-measured-2026-12-09)).
 ### Fixed
 
+- **The agent is told the line the debugger stopped on.** When an agent read a paused IDE window's debugger
+  (`debug_state`, and what `debug_test` answers once a test stops), each frame named the line above the real one,
+  and a stop on a file's first line named no line at all. Frames now name the line the Debug window shows.
 - **Undo for agents that write files themselves.** Claude Code over ACP (claude-agent-acp), Codex and OpenCode change
   files on disk, not through the editor. Their changes were missing from the turn, so Undo, Review and Rewind had
   nothing to put back. Editora now keeps each file's text before the change, with a Local History copy. It copies the
