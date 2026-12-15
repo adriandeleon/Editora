@@ -405,6 +405,20 @@ final class FxWindowFixture implements AutoCloseable {
         try {
             FxTestSupport.runOnFx(() -> {
                 RuntimeException cleanupFailure = null;
+                // The ADE window is not one of the IDE windows below. Left built, its sessions stayed subscribed to
+                // app-wide state (ClaudePlanUsage.global()'s listeners), which held this window manager and every
+                // window of it for the rest of the JVM: some 170 MB each time, and CommandSweepFxTest opens one in
+                // every state. Disposed as a quit disposes it, which a test that already did so makes a no-op.
+                AdeWindow ade = windowManager.ade();
+                if (ade != null) {
+                    try {
+                        closeOwnedWindows(ade.stage());
+                        ade.saveForQuit();
+                        ade.stage().close();
+                    } catch (RuntimeException e) {
+                        cleanupFailure = combineRuntime(cleanupFailure, e);
+                    }
+                }
                 List<?> holders = List.copyOf(FxTestSupport.<List<?>>field(windowManager, "windows"));
                 for (Object holder : holders) {
                     MainController ownedController =

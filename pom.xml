@@ -691,6 +691,19 @@
                             </annotationProcessorPaths>
                         </configuration>
                     </execution>
+                    <!-- The test compile patches the tests into com.editora, which does not read java.instrument:
+                         the test JVMs' agent (com.editora.testkit.HeadlessBlit) needs it. -->
+                    <execution>
+                        <id>default-testCompile</id>
+                        <configuration>
+                            <compilerArgs>
+                                <arg>--add-modules</arg>
+                                <arg>java.instrument</arg>
+                                <arg>--add-reads</arg>
+                                <arg>com.editora=java.instrument</arg>
+                            </compilerArgs>
+                        </configuration>
+                    </execution>
                 </executions>
             </plugin>
             <!-- The plugin API on its own (com.editora.plugin's Plugin, PluginContext, ActiveEditor, ToolWindowSide and
@@ -729,6 +742,31 @@
                             </includes>
                         </configuration>
                     </execution>
+                    <!-- The test JVMs' agent (com.editora.testkit.HeadlessBlit, from the test classes): the Headless
+                         Glass platform's frame copy, a row at a time instead of a new buffer view per pixel. Loaded by
+                         surefire's argLine below; HeadlessBlitFxTest fails when it no longer applies. Built after the
+                         test classes, before the tests run; nothing when they are skipped. -->
+                    <execution>
+                        <id>test-agent</id>
+                        <phase>process-test-classes</phase>
+                        <goals>
+                            <goal>jar</goal>
+                        </goals>
+                        <configuration>
+                            <classesDirectory>${project.build.testOutputDirectory}</classesDirectory>
+                            <classifier>test-agent</classifier>
+                            <skipIfEmpty>true</skipIfEmpty>
+                            <archive>
+                                <addMavenDescriptor>false</addMavenDescriptor>
+                                <manifestEntries>
+                                    <Premain-Class>com.editora.testkit.HeadlessBlit</Premain-Class>
+                                </manifestEntries>
+                            </archive>
+                            <includes>
+                                <include>com/editora/testkit/HeadlessBlit*.class</include>
+                            </includes>
+                        </configuration>
+                    </execution>
                 </executions>
             </plugin>
             <plugin>
@@ -742,7 +780,7 @@
                     <useModulePath>false</useModulePath>
                     <!-- @{argLine} preserves JaCoCo's injected agent (it sets the `argLine` property); a plain
                          <argLine> would clobber coverage. Keep the token first. -->
-                    <argLine>@{argLine} --enable-native-access=ALL-UNNAMED</argLine>
+                    <argLine>@{argLine} -javaagent:${project.build.directory}/${project.build.finalName}-test-agent.jar --enable-native-access=ALL-UNNAMED</argLine>
                     <!-- Headless JavaFX via the built-in Headless Glass platform (JavaFX 26+, part of
                          javafx.graphics — no Monocle jar, no display/xvfb needed). The harness only uses
                          TestFX's FxToolkit to boot the toolkit lifecycle; it never drives the robot, so the
@@ -750,6 +788,8 @@
                     <systemPropertyVariables>
                         <glass.platform>Headless</glass.platform>
                         <prism.order>sw</prism.order>
+                        <!-- The argLine's -javaagent is there: HeadlessBlitFxTest fails if it did not apply. -->
+                        <editora.testAgent>on</editora.testAgent>
                         <java.awt.headless>true</java.awt.headless>
                         <!-- Project-tree deletes in tests must not land in the developer's real trash. -->
                         <editora.trash>off</editora.trash>
