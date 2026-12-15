@@ -358,4 +358,128 @@ class AgentQuestionCardFxTest {
                     folded);
         });
     }
+
+    /** A form the agent asks for (elicitation/create), as Codex sends it: a strict pick, a number, an optional note. */
+    static AcpJson.PermissionRequest form() throws Exception {
+        com.editora.agent.AcpElicitation.Form form =
+                com.editora.agent.AcpElicitation.parse(new com.fasterxml.jackson.databind.ObjectMapper().readTree("""
+                        {"mode":"form","message":"Codex needs your input to continue.",
+                         "requestedSchema":{"type":"object","required":["db","port"],"properties":{
+                           "db":{"type":"string","title":"Which database?",
+                                 "oneOf":[{"const":"pg","title":"PostgreSQL"},{"const":"sqlite","title":"SQLite"}]},
+                           "port":{"type":"integer","title":"Port","minimum":1,"maximum":65535},
+                           "note":{"type":"string","title":"Note"},
+                           "token":{"type":"string","title":"Token","writeOnly":true}}}}"""));
+        assertNotNull(form);
+        return new AcpJson.PermissionRequest(
+                form.message(),
+                List.of(
+                        new AcpJson.PermissionOption(AcpQuestions.ANSWER_OPTION, "Answer", "allow_once"),
+                        new AcpJson.PermissionOption(AcpQuestions.DECLINE_OPTION, "Decline", "reject_once")),
+                null,
+                null,
+                form.questions());
+    }
+
+    @Test
+    void aFormTheAgentAsksForShowsItsMessageItsFieldsAndTakesOnlyAnswersThatWillDo() throws Exception {
+        TranscriptModel model = new TranscriptModel();
+        AtomicReference<@Nullable String> heard = new AtomicReference<>("none");
+        AcpJson.PermissionRequest request = form();
+        FxTestSupport.runOnFx(() -> model.askPermission(request, heard::set));
+        AdeTranscript view = shown(model);
+        clock.addAndGet(AgentCoordinator.PERMISSION_GRACE_NANOS + 1);
+        FxTestSupport.runOnFx(() -> {
+            AgentPermissionCard card = cardOf(view);
+            AgentQuestionForm form = card.questionForm();
+            assertNotNull(form);
+            assertTrue(
+                    card.lookupAll(".ade-dock-question").stream()
+                            .anyMatch(n -> n instanceof javafx.scene.text.TextFlow f
+                                    && f.getChildren().stream()
+                                            .anyMatch(t -> t instanceof javafx.scene.text.Text x
+                                                    && x.getText().contains("Codex needs your input"))),
+                    "the dock's row says what the form needs");
+            // The pick offers its two answers only: no Other, no field.
+            assertEquals(
+                    List.of("PostgreSQL", "SQLite"),
+                    form.choices(0).stream().map(ButtonBase::getText).toList());
+            assertFalse(form.fieldShown(0));
+            // The number and the note are typed in fields, with no options.
+            assertTrue(form.choices(1).isEmpty());
+            assertTrue(form.fieldShown(1));
+            assertTrue(form.fieldShown(2));
+            assertTrue(form.submitButton().isDisabled());
+
+            ((RadioButton) form.choices(0).get(1)).fire();
+            form.otherField(1).setText("99999");
+            assertTrue(form.fieldInvalid(1), "above its maximum");
+            assertTrue(form.submitButton().isDisabled(), "Answer waits for a port it will take");
+            form.otherField(1).setText("5432");
+            assertFalse(form.fieldInvalid(1));
+            assertFalse(form.submitButton().isDisabled(), "the note is optional");
+
+            assertInstanceOf(javafx.scene.control.PasswordField.class, form.otherField(3), "a secret: dots");
+            form.otherField(3).setText("sk-123");
+
+            form.submitButton().fire();
+            assertEquals(
+                    Map.of("Which database?", "SQLite", "Port", "5432", "Token", "sk-123"),
+                    AcpQuestions.answersOf(heard.get()),
+                    "the agent gets the secret");
+            assertEquals(
+                    tr(
+                            "agent.question.answered",
+                            "Which database?: SQLite · Port: 5432 · Token: " + AcpQuestions.HIDDEN),
+                    foldedLine(card),
+                    "the transcript does not show it");
+
+            // The IDE panel's card says it above the fields; Claude Code's questions, titled by the first, do not.
+            AgentPermissionCard panelCard = new AgentPermissionCard(request, clock::get, loc -> {}, a -> {});
+            assertEquals(
+                    List.of("Codex needs your input to continue."),
+                    panelCard.lookupAll(".agent-permission-title").stream()
+                            .map(n -> ((javafx.scene.control.Label) n).getText())
+                            .toList());
+            assertNull(AgentPermissionCard.messageOf(questions()));
+        });
+    }
+
+    @Test
+    void theLogKeepsAFormsAnswersButNotItsSecret() throws Exception {
+        List<String> lines = new ArrayList<>();
+        AcpJson.PermissionRequest request = form();
+        FxTestSupport.runOnFx(() -> {
+            TranscriptModel model = new TranscriptModel();
+            AdeTranscriptLog log = new AdeTranscriptLog(model, s -> s, batch -> {
+                lines.addAll(batch.replayLines());
+                lines.addAll(batch.liveLines());
+            });
+            model.add(new TranscriptEvent.Busy(true));
+            Map<String, String> answers = new LinkedHashMap<>();
+            answers.put("Which database?", "SQLite");
+            answers.put("Port", "5432");
+            answers.put("Token", "sk-123");
+            long id = model.askPermission(request, a -> {});
+            model.settlePermission(id, AcpQuestions.answered(answers));
+            model.add(new TranscriptEvent.Busy(false));
+            log.close();
+        });
+        assertTrue(lines.stream().noneMatch(l -> l.contains("sk-123")), lines.toString());
+        assertTrue(
+                lines.stream().anyMatch(l -> l.contains("5432") && l.contains(AcpQuestions.HIDDEN)), lines.toString());
+
+        // Read back, the form is the folded card again, its typed fields and secret kept as they were asked.
+        List<Object> shown = lines.stream().map(TranscriptLog::parse).toList();
+        FxTestSupport.runOnFx(() -> {
+            TranscriptModel closed = new TranscriptModel();
+            AdeChatLogs.feed(closed, "Past", shown, true);
+            AcpJson.PermissionRequest again = closed.entries().stream()
+                    .filter(e -> e instanceof TranscriptEvent.Permission)
+                    .map(e -> ((TranscriptEvent.Permission) e).request())
+                    .findFirst()
+                    .orElseThrow();
+            assertEquals(request.questions(), again.questions());
+        });
+    }
 }

@@ -1343,8 +1343,8 @@ Dove l'agente ha chiesto, la trascrizione conserva una riga con ciò che hai sce
 ## Pannelli laterali
 
 La striscia sul bordo destro della finestra ha un pulsante per pannello, nell'ordine dei loro tasti:
-Diff, Piano, Terminale, File, Esegui, Problemi, PR, Anteprima e Cronologia (`Ctrl+Alt+1` … `9`).
-Punta un pulsante per vedere il nome e il tasto del suo pannello. Premine uno per mostrare quel pannello e
+Diff, Piano, Terminale, File, Esegui, Problemi, PR, Anteprima, Cronologia e Git (`Ctrl+Alt+1` … `9`, poi `0`). Punta un
+pulsante per vedere il nome e il tasto del suo pannello. Premine uno per mostrare quel pannello e
 spostarti dentro; premi il pulsante del pannello mostrato per nascondere la colonna e tornare alla
 trascrizione. Anche la **×** nella riga del titolo del pannello lo nasconde. Il tasto di un pannello
 ti sposta dentro quando è mostrato ma la tastiera è altrove, e lo nasconde quando la tastiera è già
@@ -1365,6 +1365,11 @@ sessione che stai guardando:
 - **PR**: un punto per i check della pull request: verde quando passano, ambra mentre sono in
   esecuzione, rosso quando uno fallisce.
 - **Piano**: quante attività del piano sono completate, come *2/5*.
+- **Git**: cosa aspetta il branch. Un numero rosso di conflitti; altrimenti un
+  punto ambra mentre è in corso un merge o un rebase; altrimenti i commit da
+  inviare, come *↑2* (*↑2↓1* in ambra quando ci sono anche commit da ricevere, *↓1*
+  quando ci sono solo quelli). Niente quando il branch è allineato con quello che
+  segue.
 
 Il tooltip del pulsante dice lo stesso a parole. Ogni sessione ricorda il proprio pannello laterale:
 se era aperto, quale pannello, e quanto era largo. Cambia sessione e ognuna torna come l'avevi
@@ -1799,6 +1804,41 @@ Nella trascrizione stessa, `Ctrl+Shift+↑` e `Ctrl+Shift+↓` (`⌘↑` e `⌘�
 prompt precedente e al successivo, come nel terminale; **Prompt precedente** e **Prompt successivo**
 sono in **Sessione → Vai a** e nella palette dei comandi.
 
+### Git
+
+Il repository in cui lavora la sessione (il suo worktree, altrimenti il suo
+progetto), in sola lettura. In alto: il branch (*Sul branch feature/login* o *HEAD
+scollegato su 1a2b3c4*), quanto dista dal branch che segue (*2 commit da inviare a
+origin/feature/login*, *Allineato con origin/main*, *Non segue nessun branch remoto:
+non ancora inviato*), un merge, rebase, cherry-pick, revert o bisect in corso, e
+cosa non è committato (*In stage: 2 · Modificati: 3 · Non tracciati: 1*, prima i
+conflitti). Quando la cartella della sessione è più in profondità in un repository,
+il pannello ne nomina anche la cartella principale.
+
+Sotto, una sezione per ogni parte del repository, ciascuna chiusa o aperta come la
+lasci:
+
+- **Non committato**: ogni file con il suo stato come lettera (M, A, D, R, ? se non
+  tracciato, U per un conflitto, prima i conflitti) e a parole.
+- **Commit recenti**: gli ultimi 20, ciascuno con hash breve, autore e data.
+- **Branch**: i branch locali, quello corrente per primo e segnato con ●, ciascuno
+  con quanto dista dal suo branch remoto (↑ da inviare, ↓ da ricevere), oppure *non
+  esiste più*.
+- **Remoti**, **Stash**, **Alberi di lavoro** (quando il repository ne ha più di
+  uno; quello della sessione è segnato con ●) e i **Tag** più recenti.
+
+Una sezione vuota non viene mostrata. Invio o un doppio clic apre un file nell’IDE,
+e la pagina di un remoto (GitHub, GitLab, …) nel browser; su un commit o un branch
+mostra il Git Log dell’IDE. **Mostra nell’IDE** fa lo stesso. Copia (il menu della
+riga o la tua scorciatoia per copiare) copia il percorso di un file, l’hash completo
+di un commit, il nome di un branch o l’URL di un remoto.
+
+Il pannello rilegge il repository quando finisce il turno dell’agente, quando
+finisce un comando o una modifica dell’agente, quando torni alla finestra dopo aver
+usato Git altrove, e con il suo pulsante ↻ (**Pannello Git: Rileggi**). Per fare
+commit, inviare o aprire una pull request, usa l’intestazione della sessione o il
+pannello PR.
+
 ## Riferimento della tastiera
 
 L'ADE usa la tua [mappatura tasti](/docs/keymaps). Le combinazioni qui sotto sono quelle della
@@ -1817,7 +1857,7 @@ Sublime Text coincidono con CUA salvo dove indicato.
 | Tutti i tasti, in un elenco | `help.keyboardShortcuts` | `Ctrl+/` | `⌘/` | `M-;` |
 | Prossima sessione che ti aspetta | `ade.nextWaiting` | `Ctrl+Alt+W` | `⌥⌘W` | `C-M-w` |
 | Dalla prima alla nona sessione dell'elenco | `ade.goToSession1` … `9` | `Ctrl+1` … `9` | `⌘1` … `9` | `C-1` … `9` |
-| Pannello Diff, Piano, Terminale, File, Esegui, Problemi, PR, Anteprima, Cronologia | `tool.adeDiff` … `tool.adeHistory` | `Ctrl+Alt+1` … `9` | `⌥⌘1` … `9` | `C-M-1` … `9` |
+| Pannello Diff, Piano, Terminale, File, Esegui, Problemi, PR, Anteprima, Cronologia, Git | `tool.adeDiff` … `tool.adeGit` | `Ctrl+Alt+1` … `9`, `0` | `⌥⌘1` … `9`, `0` | `C-M-1` … `9`, `0` |
 | Consentire una volta | `agent.permission.allow` | `Ctrl+Alt+Y` | `⌥⌘Y` | `C-M-y` |
 | Consentire per questa sessione | `agent.permission.allowAlways` | `Ctrl+Alt+Shift+Y` | `⌥⇧⌘Y` | `C-M-S-y` |
 | Rifiutare | `agent.permission.reject` | `Ctrl+Alt+X` | `⌥⌘X` | `C-M-x` |

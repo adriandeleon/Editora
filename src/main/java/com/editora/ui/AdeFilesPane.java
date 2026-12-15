@@ -96,6 +96,11 @@ final class AdeFilesPane extends AdeFolderPane {
     private @Nullable Path revealing;
 
     private int revealLine;
+
+    /** The 1-based column and the length of the words {@link #reveal} marks on its line (Jump To…, T5), or 0. */
+    private int revealColumn;
+
+    private int revealLength;
     /**
      * Bumped for each file asked for: a read that finishes after another was asked for is dropped, and a big file's
      * colours are not worked out once another is asked for (read off the FX thread).
@@ -587,13 +592,28 @@ final class AdeFilesPane extends AdeFolderPane {
     }
 
     /**
+     * Shows {@code file} in the viewer at {@code line} (1-based; 0: its top) with {@code length} characters from
+     * {@code column} (1-based) selected, the words found: a file or a line of code chosen in the ADE's Jump To… (T5 of
+     * docs/ade-ide-tools.md). The keyboard stays where it is.
+     */
+    void reveal(Path file, int line, int column, int length) {
+        revealing = file;
+        revealLine = Math.max(0, line);
+        revealColumn = Math.max(0, column);
+        revealLength = Math.max(0, length);
+        if (file.equals(shownFile) && file.equals(viewing) && viewer.getLength() > 0) {
+            revealShown(); // the file is shown already: no read, only the line
+            return;
+        }
+        view(file);
+    }
+
+    /**
      * Shows {@code file} in the viewer at {@code line} (1-based; 0: its top), for the agent's {@code show_pane}
      * (docs/ade-ccd-gaps-2026-12-11.md, G7). The keyboard stays where it is.
      */
     void reveal(Path file, int line) {
-        revealing = file;
-        revealLine = Math.max(0, line);
-        view(file);
+        reveal(file, line, 0, 0);
     }
 
     /** Shows {@code file}'s text in the viewer, read off the FX thread; null empties it. */
@@ -655,11 +675,7 @@ final class AdeFilesPane extends AdeFolderPane {
             viewer.setStyleSpans(0, spans);
         }
         if (file.equals(revealing)) {
-            revealing = null; // the agent's show_pane: the file at its line
-            int paragraph =
-                    Math.max(0, Math.min(revealLine - 1, viewer.getParagraphs().size() - 1));
-            viewer.moveTo(paragraph, 0);
-            viewer.requestFollowCaret();
+            revealShown(); // the agent's show_pane, or Jump To…: the file at its line
         } else if (same) {
             viewer.moveTo(caret); // a refresh of the file shown keeps the place
             viewer.estimatedScrollYProperty().setValue(scroll);
@@ -667,6 +683,22 @@ final class AdeFilesPane extends AdeFolderPane {
             viewer.moveTo(0); // another file starts at its top
             viewer.requestFollowCaret();
         }
+    }
+
+    /** Puts the viewer's caret on the line {@link #reveal} asked for, its words selected when it named them. */
+    private void revealShown() {
+        revealing = null;
+        int paragraph =
+                Math.max(0, Math.min(revealLine - 1, viewer.getParagraphs().size() - 1));
+        int columns = viewer.getParagraphLength(paragraph);
+        int from = Math.min(Math.max(0, revealColumn - 1), columns);
+        int to = Math.min(from + revealLength, columns);
+        if (to > from) {
+            viewer.selectRange(paragraph, from, paragraph, to); // the words found, marked as a find marks them
+        } else {
+            viewer.moveTo(paragraph, 0);
+        }
+        viewer.requestFollowCaret();
     }
 
     /**

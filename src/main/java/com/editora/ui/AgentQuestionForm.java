@@ -44,34 +44,65 @@ final class AgentQuestionForm extends VBox {
     /** One question's controls. */
     private static final class Asked {
         final AcpQuestions.Question question;
-        /** The options' controls, then Other's: radio buttons or check boxes. */
+        /** The options' controls, then Other's when offered: radio buttons or check boxes. None for a typed one. */
         final List<ButtonBase> choices = new ArrayList<>();
 
-        final TextField other = new TextField();
+        /** The Other field, or the field a typed question's answer goes in: dots for a secret one. */
+        final TextField other;
+
         final @Nullable Label preview;
+        /** Other's choice, when the question offers Other. */
+        @Nullable
+        ButtonBase otherChoice;
 
         Asked(AcpQuestions.Question question, @Nullable Label preview) {
             this.question = question;
             this.preview = preview;
+            this.other = question.input().secret() ? new javafx.scene.control.PasswordField() : new TextField();
         }
 
-        ButtonBase otherChoice() {
-            return choices.getLast();
+        /** How many options are picked. */
+        int picks() {
+            int n = 0;
+            for (int i = 0; i < question.options().size(); i++) {
+                if (selected(choices.get(i))) {
+                    n++;
+                }
+            }
+            return n;
         }
 
-        /** The answer picked: the labels picked, and the Other text when Other is picked; "" for none. */
+        /** The answer: the labels picked, and the Other text when Other is picked; a typed question's text; "". */
         String answer() {
+            String typed = other.getText() == null ? "" : other.getText().strip();
+            if (question.typed()) {
+                return typed;
+            }
             List<String> picked = new ArrayList<>();
-            for (int i = 0; i < choices.size() - 1; i++) {
+            for (int i = 0; i < question.options().size(); i++) {
                 if (selected(choices.get(i))) {
                     picked.add(question.options().get(i).label());
                 }
             }
-            String typed = other.getText() == null ? "" : other.getText().strip();
-            if (selected(otherChoice()) && !typed.isEmpty()) {
+            ButtonBase o = otherChoice;
+            if (o != null && selected(o) && !typed.isEmpty()) {
                 picked.add(typed);
             }
             return String.join(AcpQuestions.JOIN, picked);
+        }
+
+        /** Whether its answer will do: given, or optional; and within what the question allows. */
+        boolean answered() {
+            return AcpQuestions.valid(question, answer(), picks());
+        }
+
+        /** The controls ↑ and ↓ move through: its options, Other's, then its field when it has one. */
+        List<Node> stops() {
+            List<Node> out = new ArrayList<>(choices);
+            if (question.typed() || otherChoice != null) {
+                out.add(other);
+            }
+            return out;
         }
     }
 
@@ -139,9 +170,11 @@ final class AgentQuestionForm extends VBox {
         HBox head = UiZoom.spacing(new HBox(chip, text), 6);
         head.setAlignment(Pos.BASELINE_LEFT);
         box.getChildren().add(head);
-        if (q.multiSelect()) {
-            Label any = new Label(tr("agent.question.multi"));
+        String how = howToAnswer(q);
+        if (!how.isEmpty()) {
+            Label any = new Label(how);
             any.getStyleClass().add("agent-permission-hint");
+            any.setWrapText(true);
             box.getChildren().add(any);
         }
         Label preview = null;
@@ -152,6 +185,20 @@ final class AgentQuestionForm extends VBox {
             preview.setMaxWidth(Double.MAX_VALUE);
         }
         Asked a = new Asked(q, preview);
+        if (q.typed()) {
+            // Typed in a field: text, or a number within its bounds.
+            a.other.setPromptText(tr(
+                    q.input().kind() == AcpQuestions.Kind.TEXT
+                            ? "agent.question.text.prompt"
+                            : "agent.question.number.prompt"));
+            a.other.setAccessibleText(tr("agent.question.text.accessible", q.question()));
+            a.other.getStyleClass().addAll("agent-question-other", "agent-question-field");
+            a.other.setText(q.input().initial());
+            a.other.textProperty().addListener((obs, was, is) -> refresh());
+            box.getChildren().add(a.other);
+            asked.add(a);
+            return box;
+        }
         ToggleGroup group = q.multiSelect() ? null : new ToggleGroup();
         for (AcpQuestions.Option o : q.options()) {
             ButtonBase choice = choice(o.label(), group);
@@ -172,8 +219,26 @@ final class AgentQuestionForm extends VBox {
                 }
             });
         }
+        if (!q.input().initial().isEmpty()) {
+            // The answer it starts with (a form's default): its options picked.
+            List<String> initial =
+                    com.editora.agent.AcpElicitation.picks(q.input().initial(), q.options());
+            for (int i = 0; i < q.options().size(); i++) {
+                if (initial.contains(q.options().get(i).label())) {
+                    select(a.choices.get(i), true);
+                }
+            }
+        }
+        if (!q.other()) {
+            for (ButtonBase choice : a.choices) {
+                choice.setOnAction(e -> refresh());
+            }
+            asked.add(a);
+            return box;
+        }
         ButtonBase other = choice(tr("agent.question.other"), group);
         a.choices.add(other);
+        a.otherChoice = other;
         a.other.setPromptText(tr("agent.question.other.prompt"));
         a.other.setAccessibleText(tr("agent.question.other.accessible", q.question()));
         a.other.getStyleClass().add("agent-question-other");
@@ -244,14 +309,65 @@ final class AgentQuestionForm extends VBox {
         p.setAccessibleText(tr("agent.question.preview", option.label()));
     }
 
-    /** Answer is offered once every question has an answer. */
-    private void refresh() {
-        submit.setDisable(!complete());
+    /**
+     * What to know to answer {@code q}, under it: any number of picks (or how many), optional, a number's bounds, a
+     * text's length; "" for a plain pick of one.
+     */
+    static String howToAnswer(AcpQuestions.Question q) {
+        List<String> parts = new ArrayList<>();
+        AcpQuestions.Input in = q.input();
+        if (q.multiSelect()) {
+            parts.add(
+                    in.minimum() == null && in.maximum() == null
+                            ? tr("agent.question.multi")
+                            : tr("agent.question.multiBetween", bound(in.minimum(), "0"), bound(in.maximum(), "∞")));
+        }
+        if (in.kind() == AcpQuestions.Kind.NUMBER || in.kind() == AcpQuestions.Kind.INTEGER) {
+            boolean whole = in.kind() == AcpQuestions.Kind.INTEGER;
+            if (in.minimum() != null || in.maximum() != null) {
+                parts.add(tr(
+                        whole ? "agent.question.betweenWhole" : "agent.question.between",
+                        bound(in.minimum(), "−∞"),
+                        bound(in.maximum(), "∞")));
+            } else if (whole) {
+                parts.add(tr("agent.question.whole"));
+            }
+        }
+        if (in.kind() == AcpQuestions.Kind.TEXT && (in.minLength() != null || in.maxLength() != null)) {
+            parts.add(tr(
+                    "agent.question.length",
+                    in.minLength() == null ? "0" : in.minLength().toString(),
+                    in.maxLength() == null ? "∞" : in.maxLength().toString()));
+        }
+        if (q.optional()) {
+            parts.add(tr("agent.question.optional"));
+        }
+        return String.join(" ", parts);
     }
 
-    /** Whether every question has an answer. */
+    private static String bound(@Nullable Double v, String none) {
+        if (v == null) {
+            return none;
+        }
+        return v == Math.rint(v) && Math.abs(v) < 1e15 ? Long.toString(v.longValue()) : v.toString();
+    }
+
+    /** Answer is offered once every question has an answer that will do; a typed one that will not says so. */
+    private void refresh() {
+        submit.setDisable(!complete());
+        for (Asked a : asked) {
+            if (a.question.typed()) {
+                boolean bad = !a.answer().isEmpty() && !a.answered();
+                a.other.pseudoClassStateChanged(INVALID, bad);
+            }
+        }
+    }
+
+    private static final javafx.css.PseudoClass INVALID = javafx.css.PseudoClass.getPseudoClass("error");
+
+    /** Whether every question has an answer that will do (an optional one may have none). */
     boolean complete() {
-        return asked.stream().allMatch(a -> !a.answer().isEmpty());
+        return asked.stream().allMatch(Asked::answered);
     }
 
     /** The answers picked so far: question text to answer, for the questions that have one. */
@@ -279,8 +395,7 @@ final class AgentQuestionForm extends VBox {
     private List<Node> stops() {
         List<Node> out = new ArrayList<>();
         for (Asked a : asked) {
-            out.addAll(a.choices);
-            out.add(a.other);
+            out.addAll(a.stops());
         }
         return out;
     }
@@ -331,8 +446,8 @@ final class AgentQuestionForm extends VBox {
             case ESCAPE -> {
                 if (focused instanceof TextField field && !field.getText().isBlank()) {
                     Asked a = askedOf(field);
-                    if (a != null) {
-                        a.otherChoice().requestFocus(); // keeps what was typed
+                    if (a != null && a.otherChoice != null) {
+                        a.otherChoice.requestFocus(); // keeps what was typed
                         e.consume();
                         return;
                     }
@@ -349,8 +464,10 @@ final class AgentQuestionForm extends VBox {
         int start = asked.indexOf(from);
         for (int i = 0; i < asked.size(); i++) {
             Asked a = asked.get((start + i) % asked.size());
-            if (a.answer().isEmpty()) {
-                (a == from && selected(a.otherChoice()) ? a.other : a.choices.getFirst()).requestFocus();
+            if (!a.answered()) {
+                ButtonBase o = a.otherChoice;
+                boolean field = a.question.typed() || (a == from && o != null && selected(o));
+                (field ? a.other : a.choices.getFirst()).requestFocus();
                 return;
             }
         }
@@ -358,12 +475,22 @@ final class AgentQuestionForm extends VBox {
 
     // --- tests ---------------------------------------------------------------------------------------------
 
-    /** The controls of question {@code index}: its options, then Other. */
+    /** The controls of question {@code index}: its options, then Other when it offers Other. */
     List<ButtonBase> choices(int index) {
         return List.copyOf(asked.get(index).choices);
     }
 
-    /** The Other field of question {@code index}. */
+    /** Whether question {@code index}'s field is in the form (a typed question, or one offering Other). */
+    boolean fieldShown(int index) {
+        return asked.get(index).other.getParent() != null;
+    }
+
+    /** Whether question {@code index}'s field is marked as holding an answer it will not take. */
+    boolean fieldInvalid(int index) {
+        return asked.get(index).other.getPseudoClassStates().contains(INVALID);
+    }
+
+    /** The Other field of question {@code index}, or the field a typed question's answer goes in. */
     TextField otherField(int index) {
         return asked.get(index).other;
     }

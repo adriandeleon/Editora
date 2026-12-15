@@ -243,6 +243,61 @@ class AdeDiffPaneFxTest {
                 AdeDiffPane.FileRow.class, pane.list().getSelectionModel().getSelectedItem()));
     }
 
+    /**
+     * T8 of docs/ade-ide-tools.md: a Left behind row of the ship track shows the agent changes with the hunk that holds
+     * its line selected; a line no hunk holds selects the file's row.
+     */
+    @Test
+    void aLeftBehindRowShowsTheHunkThatHoldsItsLine() throws Exception {
+        AdeDiffPane pane = FxTestSupport.callOnFx(() -> shownPane(null));
+        FxTestSupport.awaitFxCondition(() -> hunks(pane) == 2, "the hunks listed");
+        FxTestSupport.runOnFx(() -> {
+            pane.list().getSelectionModel().select(0);
+            pane.reviewLine(file, 9); // "nine", which the second hunk added
+        });
+        FxTestSupport.awaitFxCondition(
+                () -> pane.list().getSelectionModel().getSelectedIndex() == 2, "the second hunk selected");
+        FxTestSupport.runOnFx(() -> {
+            AdeDiffPane.HunkRow hunk = assertInstanceOf(
+                    AdeDiffPane.HunkRow.class, pane.list().getSelectionModel().getSelectedItem());
+            assertTrue(hunk.hunk().newLines().contains("nine\n"));
+            assertEquals(1, AdeDiffPane.hunkAt(pane.rows(), file, 2), "TWO: the first hunk");
+            assertEquals(-1, AdeDiffPane.hunkAt(pane.rows(), file, 40), "past every hunk");
+            assertEquals(-1, AdeDiffPane.hunkAt(pane.rows(), dir.resolve("other.txt"), 2), "another file");
+            pane.list().getSelectionModel().select(1);
+            pane.reviewLine(file, 40);
+        });
+        FxTestSupport.awaitFxCondition(
+                () -> pane.list().getSelectionModel().getSelectedIndex() == 0, "no hunk holds it: the file's row");
+    }
+
+    /** T8: a worktree chat's Left behind row opens the Branch scope, where its lines are read, committed ones too. */
+    @Test
+    void aWorktreeChatsLeftBehindRowShowsTheBranchHunk() throws Exception {
+        host.result = new GitChanges.Result(GitChanges.parse("""
+                        diff --git a/a.txt b/a.txt
+                        --- a/a.txt
+                        +++ b/a.txt
+                        @@ -1,3 +1,4 @@
+                         one
+                         two
+                        +// TODO three
+                         three
+                        """), false, "");
+        SessionRecord record =
+                SessionRecord.create("claude", dir.toString(), "x", 1L).withWorktree(dir.toString(), "agent/x", "main");
+        AdeDiffPane pane = FxTestSupport.callOnFx(() -> shownPane(record));
+        FxTestSupport.awaitFxCondition(() -> hunks(pane) == 1, "the branch's hunk listed");
+        FxTestSupport.runOnFx(() -> {
+            pane.review(null); // the agent's changes shown, as after a turn's Review
+            pane.reviewLine(dir.resolve("a.txt"), 3);
+        });
+        FxTestSupport.awaitFxCondition(
+                () -> pane.scope().kind() == AdeDiffPane.Kind.BRANCH
+                        && pane.list().getSelectionModel().getSelectedItem() instanceof AdeDiffPane.HunkRow,
+                "the Branch scope, at the hunk");
+    }
+
     @Test
     void aTurnsReviewShowsThatTurnAndTheCommandsActOnTheShownPane() throws Exception {
         AdeDiffPane pane = FxTestSupport.callOnFx(() -> shownPane(null));

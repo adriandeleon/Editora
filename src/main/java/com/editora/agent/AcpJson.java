@@ -26,6 +26,12 @@ public final class AcpJson {
     /** JSON-RPC error code: internal error (a client-side handler threw). */
     public static final int INTERNAL_ERROR = -32603;
 
+    /** The answer to a request its sender withdrew with {@code $/cancel_request} (as LSP's). */
+    public static final int REQUEST_CANCELLED = -32800;
+
+    /** The notification that withdraws a request not answered yet, either way ({@code params.requestId}). */
+    public static final String CANCEL_REQUEST = "$/cancel_request";
+
     private AcpJson() {}
 
     // --- envelopes ----------------------------------------------------------------------------------
@@ -90,6 +96,9 @@ public final class AcpJson {
         fs.put("writeTextFile", true);
         ObjectNode caps = m.createObjectNode();
         caps.set("fs", fs);
+        // Forms the agent asks the user to fill in: shown as a question card (AcpElicitation). Not URL mode yet: an
+        // agent that would open a page asks with a permission request instead.
+        caps.putObject("elicitation").putObject("form");
         if (subagents) {
             caps.putObject("subagents");
         }
@@ -432,8 +441,10 @@ public final class AcpJson {
     }
 
     /** One parsed {@code session/update} notification. {@code planEntries} is non-empty only for
-     *  {@link UpdateKind#PLAN}; {@code sessionId} is null when the agent's notification named none; {@code planId}
-     *  names the plan of a {@code plan_update} or {@code plan_removed}, null for any other. */
+     *  {@link UpdateKind#PLAN}; {@code sessionId} is null when the agent's notification named none. {@code input} is
+     *  a tool call's arguments ({@code rawInput}) as a short fingerprint, the same for the same arguments: what tells
+     *  the ADE's {@link LoopWatch} one call from another (null when the update carried none); {@code planId} names the
+     *  plan of a {@code plan_update} or {@code plan_removed}, null for any other. */
     public record Update(
             @Nullable String sessionId,
             UpdateKind kind,
@@ -444,9 +455,10 @@ public final class AcpJson {
             @Nullable String childSession,
             @Nullable String messageId,
             boolean duringTurn,
+            @Nullable String input,
             @Nullable String planId) {
 
-        /** An update of no plan: {@code planId} is null. */
+        /** An update that carries no tool call arguments and no plan. */
         public Update(
                 @Nullable String sessionId,
                 UpdateKind kind,
@@ -457,7 +469,18 @@ public final class AcpJson {
                 @Nullable String childSession,
                 @Nullable String messageId,
                 boolean duringTurn) {
-            this(sessionId, kind, text, planEntries, toolCall, subagent, childSession, messageId, duringTurn, null);
+            this(
+                    sessionId,
+                    kind,
+                    text,
+                    planEntries,
+                    toolCall,
+                    subagent,
+                    childSession,
+                    messageId,
+                    duringTurn,
+                    null,
+                    null);
         }
 
         /**
@@ -659,7 +682,9 @@ public final class AcpJson {
          * question card, and no permission rule ever answers it.
          */
         public boolean isQuestion() {
-            return !questions.isEmpty();
+            // A form with no field (only its message) still is: it offers the question's own answer.
+            return !questions.isEmpty()
+                    || options.stream().anyMatch(o -> AcpQuestions.ANSWER_OPTION.equals(o.optionId()));
         }
     }
 
@@ -779,7 +804,11 @@ public final class AcpJson {
                         List.of(),
                         toolCall(update),
                         null,
-                        childSessionOf(update));
+                        childSessionOf(update),
+                        null,
+                        false,
+                        inputOf(update),
+                        null);
             case "tool_call_update" ->
                 new Update(
                         sessionId,
@@ -788,7 +817,11 @@ public final class AcpJson {
                         List.of(),
                         toolCall(update),
                         null,
-                        childSessionOf(update));
+                        childSessionOf(update),
+                        null,
+                        false,
+                        inputOf(update),
+                        null);
             case "subagent_update" -> {
                 SubagentPatch patch = parseSubagent(update);
                 yield patch == null
@@ -811,12 +844,26 @@ public final class AcpJson {
                                 null,
                                 null,
                                 false,
+                                null,
                                 planId);
             }
             case "current_mode_update" ->
                 new Update(sessionId, UpdateKind.MODE_CHANGED, textOrEmpty(update, "currentModeId"), List.of());
             default -> new Update(sessionId, UpdateKind.OTHER, "", List.of());
         };
+    }
+
+    /**
+     * A tool call's arguments ({@code rawInput}) as a fingerprint: equal arguments give equal text, without writing the
+     * arguments out (a Write's whole file). Null when the update carried none, or an empty object (an agent that
+     * sends the arguments in a later update).
+     */
+    static @Nullable String inputOf(JsonNode update) {
+        JsonNode raw = update.get("rawInput");
+        if (raw == null || raw.isNull() || raw.isMissingNode() || (raw.isContainerNode() && raw.isEmpty())) {
+            return null;
+        }
+        return Integer.toHexString(raw.hashCode()) + ":" + raw.size();
     }
 
     /** The text of a {@code {type:"text", text:…}} content block carried in {@code update.content}. */
@@ -910,6 +957,49 @@ public final class AcpJson {
             }
         }
         return new SessionInfo(sessionId, models, currentModelId, modes, currentModeId, efforts, currentEffortId);
+    }
+
+    /**
+     * The session's state ({@code state}: what {@code session/new} or a reopen answered, as kept) after a config answer
+     * ({@code answer}: a {@code session/set_config_option} result or a {@code config_option_update}): its
+     * {@code configOptions} replaced by the answer's, as each answer carries the whole list, and the rest kept (the
+     * {@code models} and {@code modes} catalogs an agent may offer beside its options). An answer with no list leaves
+     * the state as it was. Pure: {@code state} is not changed.
+     */
+    public static ObjectNode withConfigAnswer(@Nullable JsonNode state, JsonNode answer) {
+        ObjectNode out = state instanceof ObjectNode o ? o.deepCopy() : new ObjectMapper().createObjectNode();
+        JsonNode options = answer.get("configOptions");
+        if (options != null && options.isArray()) {
+            out.set("configOptions", options.deepCopy());
+        }
+        return out;
+    }
+
+    /**
+     * The session's state with {@code value} in force for {@code category} ({@code "mode"} or {@code "model"}): the
+     * agent took it by its v1 request ({@code session/set_mode}, {@code session/set_model}) or said so
+     * ({@code current_mode_update}). Its catalog's current id moves, and so does the current value of a config option
+     * of that category, so a later config answer does not put back the old one. Pure.
+     */
+    public static ObjectNode withCurrent(@Nullable JsonNode state, String category, String value) {
+        ObjectNode out = state instanceof ObjectNode o ? o.deepCopy() : new ObjectMapper().createObjectNode();
+        String catalog = "mode".equals(category) ? "modes" : "models";
+        String current = "mode".equals(category) ? "currentModeId" : "currentModelId";
+        if (out.get(catalog) instanceof ObjectNode c) {
+            c.put(current, value);
+        }
+        JsonNode options = out.get("configOptions");
+        if (options != null && options.isArray()) {
+            for (JsonNode option : options) {
+                if (option instanceof ObjectNode o
+                        && "select".equals(textOf(o, "type"))
+                        && category.equals(textOf(o, "category"))) {
+                    o.put("currentValue", value);
+                    break;
+                }
+            }
+        }
+        return out;
     }
 
     /** First supported selector in an ACP semantic category (ids need not equal the category). */
@@ -1111,6 +1201,7 @@ public final class AcpJson {
                         null,
                         null,
                         false,
+                        null,
                         planId);
             case "markdown" -> planText(sessionId, planId, textOrEmpty(plan, "content"));
             case "file" -> {
@@ -1125,7 +1216,8 @@ public final class AcpJson {
 
     private static Update planText(@Nullable String sessionId, String planId, String markdown) {
         String kept = markdown.length() <= MAX_PLAN_TEXT ? markdown : markdown.substring(0, MAX_PLAN_TEXT) + "\n\n…";
-        return new Update(sessionId, UpdateKind.PLAN_TEXT, kept, List.of(), null, null, null, null, false, planId);
+        return new Update(
+                sessionId, UpdateKind.PLAN_TEXT, kept, List.of(), null, null, null, null, false, null, planId);
     }
 
     /** The last part of {@code uri}'s path, or the whole of it when it has none. Pure. */

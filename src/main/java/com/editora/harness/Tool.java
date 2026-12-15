@@ -136,6 +136,16 @@ public interface Tool {
         }
 
         /**
+         * Whether shell {@code command}, an outward one (H5 of docs/ade-harness-wants.md: a push of another branch, a
+         * pull request, a publish, a deploy, a mail), may run: the user is asked every time, whatever the mode and
+         * whatever "Allow for this chat" kept. Throws, with what to tell the model, when it may not. The default asks
+         * as {@link #allowAction(String, String, String, String)} does.
+         */
+        default void allowOutward(String title, String command) throws Failure {
+            allowAction(title, "outward", "execute", command);
+        }
+
+        /**
          * Saves the open buffers this chat's edits left unsaved, so a command or a test run started next sees them
          * on disk. Returns a sentence naming what was saved ("" when nothing was).
          */

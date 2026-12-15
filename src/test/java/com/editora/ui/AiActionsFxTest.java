@@ -349,9 +349,15 @@ class AiActionsFxTest {
     void thePrDescriberWritesTheBodyFromTheBranchDiff() throws Exception {
         try (Rig rig = new Rig("Adds a field.", "", not("status.ai.writingPr"), "")) {
             AtomicReference<@Nullable String> body = new AtomicReference<>();
-            FxTestSupport.runOnFx(() ->
-                    rig.coordinator.prDescriber().describe(Path.of("."), "origin/master", "Add field", body::set));
-            rig.scope.await(rig.done, "the description");
+            // The body itself is what is waited for: "ready" is in the status bar before the body is handed over, so a
+            // wait on the status could read the body before it is set (CI, 2026-12-14, PR #2412, shard 3).
+            CountDownLatch described = new CountDownLatch(1);
+            FxTestSupport.runOnFx(
+                    () -> rig.coordinator.prDescriber().describe(Path.of("."), "origin/master", "Add field", text -> {
+                        body.set(text);
+                        described.countDown();
+                    }));
+            rig.scope.await(described, "the description");
             assertEquals("origin/master", rig.ops.diffBase);
             String request = rig.requests.getFirst();
             assertTrue(request.contains("+int added;"), request);

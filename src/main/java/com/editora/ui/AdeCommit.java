@@ -105,10 +105,17 @@ final class AdeCommit {
     }
 
     /**
-     * The words of the question, pure data so they are tested with no dialog: the plan, the drafted message, and how
-     * many files under the folder have unsaved changes in an IDE window (the commit takes what is on disk).
+     * The words of the question, pure data so they are tested with no dialog: the plan, the drafted message, how
+     * many files under the folder have unsaved changes in an IDE window (the commit takes what is on disk), and how many
+     * lines the session's change left behind ({@code leftBehind}: TODO, FIXME, XXX, HACK and NOTE comments and skipped tests, T8 of
+     * docs/ade-ide-tools.md), said as a warning that never stops the commit (D6).
      */
-    record Words(Plan plan, String message, int unsaved) {}
+    record Words(Plan plan, String message, int unsaved, int leftBehind) {
+        /** Words with nothing left behind. */
+        Words(Plan plan, String message, int unsaved) {
+            this(plan, message, unsaved, 0);
+        }
+    }
 
     // --- the plan (blocking) ---------------------------------------------------------------------------------------
 
@@ -349,6 +356,12 @@ final class AdeCommit {
             Label unsaved = new Label(tr("ade.commit.unsaved", words.unsaved()));
             unsaved.setWrapText(true);
             body.getChildren().add(unsaved);
+        }
+        if (words.leftBehind() > 0) { // T8: a warning only, Commit stays enabled (D6)
+            Label left = new Label(tr("ade.commit.leftBehind", words.leftBehind()));
+            left.setWrapText(true);
+            left.getStyleClass().add("ade-commit-warn");
+            body.getChildren().add(left);
         }
         TextArea message = new TextArea(words.message());
         message.setPrefRowCount(6);

@@ -1405,8 +1405,8 @@ dezelfde manier.
 ## Zijpanelen
 
 De rail aan de rechterrand van het venster heeft een knop per paneel, in de volgorde van
-hun toetsen: Diff, Plan, Terminal, Bestanden, Uitvoeren, Problemen, PR, Voorbeeld en
-Geschiedenis (`Ctrl+Alt+1` … `9`). Wijs een knop aan om de naam en toets van zijn paneel te zien. Druk
+hun toetsen: Diff, Plan, Terminal, Bestanden, Uitvoeren, Problemen, PR, Voorbeeld, Geschiedenis en Git
+(`Ctrl+Alt+1` … `9`, dan `0`). Wijs een knop aan om de naam en toets van zijn paneel te zien. Druk
 op een knop om dat paneel te tonen en erin te gaan; druk op de
 knop van het getoonde paneel om de kolom te verbergen en terug te gaan naar het transcript. De
 **×** in de titelrij van het paneel verbergt het ook. De toets van een paneel gaat erin als het
@@ -1427,6 +1427,10 @@ knoppen van de rail badges over de sessie waar je naar kijkt:
 - **PR**: een stip voor de checks van de pull request: groen als ze slagen, oranje terwijl
   ze lopen, rood als er een mislukt.
 - **Plan**: hoeveel taken van het plan klaar zijn, als *2/5*.
+- **Git**: waar de branch op wacht. Een rood aantal conflicten; anders een
+  oranje stip terwijl een merge of rebase bezig is; anders de commits om te
+  pushen, als *↑2* (*↑2↓1* in oranje als er ook commits te pullen zijn, *↓1* als
+  er alleen die zijn). Niets als de branch bij is met de branch die hij volgt.
 
 De tooltip van de knop zegt hetzelfde in woorden. Elke sessie onthoudt haar eigen
 zijpaneel: of het open was, welk paneel, en hoe breed. Wissel van sessie en
@@ -1884,6 +1888,42 @@ In het transcript zelf springen `Ctrl+Shift+↑` en `Ctrl+Shift+↓` (`⌘↑` e
 een Mac) naar de vorige en volgende prompt, zoals in de terminal; **Vorige
 prompt** en **Volgende prompt** staan in **Sessie → Ga naar** en in het opdrachtpalet.
 
+### Git
+
+De repository waarin de sessie werkt (haar worktree, anders haar project), alleen
+om te lezen. Bovenaan: de branch (*Op branch feature/login* of *Losgekoppelde HEAD
+op 1a2b3c4*), hoe ver die afstaat van de branch die hij volgt (*2 commits te pushen
+naar origin/feature/login*, *Bij met origin/main*, *Volgt geen externe branch: nog
+niet gepusht*), een merge, rebase, cherry-pick, revert of bisect die bezig is, en wat
+niet gecommit is (*Gestaged: 2 · Gewijzigd: 3 · Niet gevolgd: 1*, conflicten eerst).
+Als de map van de sessie dieper in een repository ligt, noemt het paneel ook de
+bovenste map van de repository.
+
+Daaronder een sectie per deel van de repository, elk in- of uitgeklapt zoals je het
+achterlaat:
+
+- **Niet gecommit**: elk bestand met zijn toestand als letter (M, A, D, R, ? voor
+  niet gevolgd, U voor een conflict, conflicten eerst) en in woorden.
+- **Recente commits**: de laatste 20, elk met korte hash, auteur en datum.
+- **Branches**: de lokale branches, de huidige eerst en gemarkeerd met ●, elk met
+  hoe ver die afstaat van zijn externe branch (↑ te pushen, ↓ te pullen), of
+  *bestaat niet meer*.
+- **Remotes**, **Stashes**, **Werkbomen** (als de repository er meer dan één heeft;
+  die van de sessie is gemarkeerd met ●) en de nieuwste **Tags**.
+
+Een lege sectie wordt weggelaten. Enter of dubbelklikken opent een bestand in de
+IDE, en de pagina van een remote (GitHub, GitLab, …) in je browser; op een commit of
+een branch toont het de Git Log van de IDE. **Tonen in IDE** doet dat ook. Kopiëren
+(het menu van de rij, of je sneltoets voor kopiëren) kopieert het pad van een
+bestand, de volledige hash van een commit, de naam van een branch of de URL van een
+remote.
+
+Het paneel leest de repository opnieuw als de beurt van de agent eindigt, als een
+opdracht of bewerking van de agent eindigt, als je terugkomt in het venster nadat je
+Git ergens anders gebruikte, en met zijn knop ↻ (**Git-paneel: Opnieuw lezen**). Om
+te committen, te pushen of een pull request te openen, gebruik je de sessiekop of
+het paneel PR.
+
 ## Toetsenbordoverzicht
 
 De ADE gebruikt je [sneltoetsenschema](/docs/keymaps). De sneltoetsen hieronder zijn die van het CUA-schema
@@ -1902,7 +1942,7 @@ Sublime Text komen overeen met CUA, behalve waar vermeld.
 | Alle toetsen, in een lijst | `help.keyboardShortcuts` | `Ctrl+/` | `⌘/` | `M-;` |
 | Volgende sessie die op je wacht | `ade.nextWaiting` | `Ctrl+Alt+W` | `⌥⌘W` | `C-M-w` |
 | Eerste tot negende sessie in de lijst | `ade.goToSession1` … `9` | `Ctrl+1` … `9` | `⌘1` … `9` | `C-1` … `9` |
-| Paneel Diff, Plan, Terminal, Bestanden, Uitvoeren, Problemen, PR, Voorbeeld, Geschiedenis | `tool.adeDiff` … `tool.adeHistory` | `Ctrl+Alt+1` … `9` | `⌥⌘1` … `9` | `C-M-1` … `9` |
+| Paneel Diff, Plan, Terminal, Bestanden, Uitvoeren, Problemen, PR, Voorbeeld, Geschiedenis, Git | `tool.adeDiff` … `tool.adeGit` | `Ctrl+Alt+1` … `9`, `0` | `⌥⌘1` … `9`, `0` | `C-M-1` … `9`, `0` |
 | Eenmaal toestaan | `agent.permission.allow` | `Ctrl+Alt+Y` | `⌥⌘Y` | `C-M-y` |
 | Toestaan voor deze sessie | `agent.permission.allowAlways` | `Ctrl+Alt+Shift+Y` | `⌥⇧⌘Y` | `C-M-S-y` |
 | Weigeren | `agent.permission.reject` | `Ctrl+Alt+X` | `⌥⌘X` | `C-M-x` |

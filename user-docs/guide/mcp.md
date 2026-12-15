@@ -11,6 +11,12 @@ server inside the editor, so an LLM agent (Claude Code, for example) can see wha
 you're working on and act through Editora's own commands. It's **off by default**
 and guarded by a security-notice dialog; enable it in **Settings → MCP Server**.
 
+Sessions in the [ADE](/docs/ade) get Editora's tools without that setting. With
+it off, the server still runs for them, but only they can call it: each session's
+agent holds a key of its own, and its calls stay in its own folder. MCP clients
+you connect yourself are refused until you turn the setting on. **Settings → AI
+Agent → Give the agent Editora's tools** turns the sessions' tools off.
+
 ## What it exposes
 
 A **loopback-only** HTTP/JSON-RPC server with **bearer-token auth** exposes
@@ -228,7 +234,9 @@ every window's files, whichever window started the server or has the focus, and
 file acts on the window the MCP server belongs to (the first one that turned it
 on): `find_in_files` and `todo_scan` search that window's project, together
 with the unsaved text of its open buffers, and `todo_scan` gives each marker's
-file, line and column. `get_selection` is the exception: it reads the window you
+file, line and column. An ADE session's agent can pass `added_by_session` to
+`todo_scan` for only the TODO, FIXME, XXX, HACK and NOTE comments and skipped
+tests its own changes added, as the session's **Left behind** step lists them. `get_selection` is the exception: it reads the window you
 were in last, where you selected the text.
 
 An agent working in another checkout or worktree names it with **`root`**, the

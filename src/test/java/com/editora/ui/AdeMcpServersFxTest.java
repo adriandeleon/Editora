@@ -173,8 +173,14 @@ class AdeMcpServersFxTest {
                 AdeSessionFoldersHost.Tools.editoraLine(AcpAgentRegistry.AgentDef.CLAUDE_CLI, s));
         s.setMcpSupport(false);
         assertEquals(
-                tr("ade.tools.editora.serverOff"),
-                AdeSessionFoldersHost.Tools.editoraLine(AcpAgentRegistry.AgentDef.CLAUDE_CLI, s));
+                tr("ade.tools.editora.off"),
+                AdeSessionFoldersHost.Tools.editoraLine(AcpAgentRegistry.AgentDef.CLAUDE_CLI, s),
+                "MCP off no longer decides it: the chats' own setting does (H1)");
+        s.setAgentEditoraTools(true);
+        assertEquals(
+                tr("ade.tools.editora.on"),
+                AdeSessionFoldersHost.Tools.editoraLine(AcpAgentRegistry.AgentDef.CLAUDE_CLI, s),
+                "MCP off, the chats' tools on: given, through the server for the chats alone");
         assertEquals(AdeMcpServers.State.NEEDS_AUTH, AdeMcpServers.State.of("needs-auth"));
         assertEquals(AdeMcpServers.State.UNKNOWN, AdeMcpServers.State.of("brand-new"));
         assertEquals(0, AdeMcpServers.parse(null).size());
