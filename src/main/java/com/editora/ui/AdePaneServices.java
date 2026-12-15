@@ -70,6 +70,11 @@ final class AdePaneServices implements AdePaneHost {
                 shared.getConfigDir().resolve("ade-runs"), (folder, log) -> openInIde(folder, log, 0));
     }
 
+    /** The runs the Run pane's Start began, and a worktree's setup and teardown. */
+    AdeConfigRuns configRuns() {
+        return configRuns;
+    }
+
     @Override
     public com.editora.browser.ChatBrowsers browsers() {
         return com.editora.browser.ChatBrowsers.app(

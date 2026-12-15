@@ -433,6 +433,7 @@ final class RunTools {
                 .redirectErrorStream(true);
         // The user's own environment, as their terminal has it: the augmented PATH, their locale.
         com.editora.process.ProcessRunner.applyUserEnv(pb);
+        pb.environment().putAll(com.editora.agent.AgentProcessEnv.forFolder(folder)); // an ADE worktree's EDITORA_PORT
         pb.environment().putAll(PLAIN_OUTPUT);
         return pb.start();
     }

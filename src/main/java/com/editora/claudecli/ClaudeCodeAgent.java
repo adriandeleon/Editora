@@ -195,6 +195,8 @@ public final class ClaudeCodeAgent {
         ProcessBuilder pb = new ProcessBuilder(argv).directory(folder.toFile());
         com.editora.process.ProcessRunner.applyUserEnv(pb);
         ClaudeCli.scrub(pb.environment());
+        // An ADE worktree's EDITORA_PORT: the CLI's Bash tool passes it on to every command it runs.
+        pb.environment().putAll(com.editora.agent.AgentProcessEnv.forFolder(folder));
         return pb.start();
     }
 

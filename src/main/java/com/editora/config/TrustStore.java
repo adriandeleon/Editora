@@ -33,11 +33,17 @@ import org.jspecify.annotations.Nullable;
  * <p>Keys are canonical (symlink-resolved) absolute paths, so the same folder reached through a symlink is
  * one entry rather than two, and a symlink cannot be used to present an untrusted folder under a trusted
  * name.
+ *
+ * <p>{@link #worktreeSetups} keeps, per project, the fingerprint of the {@code .editora/worktree.json} whose
+ * commands the user agreed the ADE may run in that project's new worktrees (docs/ade-worktrees.md, "Worktree
+ * setup"). Trust alone does not run them: a file not yet approved, or changed since, is shown and asked about once.
+ * Revoking a folder's trust forgets its approval too.
  */
 @JsonIgnoreProperties(ignoreUnknown = true)
 public class TrustStore {
 
-    public static final int SCHEMA_VERSION = 1;
+    /** v2: + {@link #worktreeSetups}. */
+    public static final int SCHEMA_VERSION = 2;
 
     public int schemaVersion = SCHEMA_VERSION;
 
@@ -45,10 +51,20 @@ public class TrustStore {
     public Map<String, Boolean> roots = new LinkedHashMap<>();
 
     /**
+     * Project folder (stored as {@link #roots} keys are) → the SHA-256 of the {@code .editora/worktree.json} the user
+     * approved for it. An absent project ⇒ nothing approved: its file is shown and asked about before anything in it
+     * runs.
+     */
+    public Map<String, String> worktreeSetups = new LinkedHashMap<>();
+
+    /**
      * The roots as trust was last loaded or saved, for threads other than the one that changes {@link #roots} (the
      * FX thread): Git's background commands ask on their own threads ({@code RepoFilters}).
      */
     private static volatile Map<String, Boolean> published = Map.of();
+
+    /** {@link #worktreeSetups} as last loaded or saved, for the threads a worktree's teardown runs on. */
+    private static volatile Map<String, String> publishedSetups = Map.of();
 
     /** Makes {@code store}'s roots the ones {@link #trustedNow} answers from: called as trust is loaded or saved. */
     public static void publish(TrustStore store) {
@@ -59,6 +75,26 @@ public class TrustStore {
             }
         });
         published = Collections.unmodifiableMap(copy);
+        Map<String, String> setups = new LinkedHashMap<>();
+        store.worktreeSetups.forEach((k, v) -> {
+            if (k != null && v != null) {
+                setups.put(k, v);
+            }
+        });
+        publishedSetups = Collections.unmodifiableMap(setups);
+    }
+
+    /**
+     * The fingerprint of the worktree setup file approved for {@code project} when trust was last loaded or saved, as
+     * {@link #approvedWorktreeSetup} answers it: safe on any thread. Null when none is.
+     */
+    public static @Nullable String approvedWorktreeSetupNow(@Nullable Path project) {
+        if (project == null) {
+            return null;
+        }
+        TrustStore copy = new TrustStore();
+        copy.worktreeSetups = new LinkedHashMap<>(publishedSetups);
+        return copy.approvedWorktreeSetup(project);
     }
 
     /**
@@ -108,16 +144,39 @@ public class TrustStore {
         }
     }
 
-    /** Drops an explicit entry for {@code root}. Note an ancestor's trust, if any, still covers it. */
+    /**
+     * Drops an explicit entry for {@code root}, and the worktree setup approved for it. Note an ancestor's trust, if
+     * any, still covers it.
+     */
     public void revoke(Path root) {
         if (root != null) {
             roots.remove(key(root));
+            worktreeSetups.remove(key(root));
         }
     }
 
-    /** Drops every entry. */
+    /** Drops every entry, and every worktree setup approved. */
     public void revokeAll() {
         roots.clear();
+        worktreeSetups.clear();
+    }
+
+    /**
+     * The fingerprint of the {@code .editora/worktree.json} approved for {@code project}, or null when none is. Only
+     * the project's own entry counts: an approval is of one file, never inherited by a folder inside it.
+     */
+    public @Nullable String approvedWorktreeSetup(Path project) {
+        if (project == null) {
+            return null;
+        }
+        return worktreeSetups.get(key(project));
+    }
+
+    /** Records that the commands of {@code project}'s worktree setup file with {@code fingerprint} may run. */
+    public void approveWorktreeSetup(Path project, String fingerprint) {
+        if (project != null && fingerprint != null && !fingerprint.isBlank()) {
+            worktreeSetups.put(key(project), fingerprint);
+        }
     }
 
     /** The explicitly-trusted paths, in the order they were trusted — for the Settings list. */

@@ -1452,7 +1452,7 @@ final class AgentSession implements AcpClient.Host {
                     }
                     AcpClient fresh = inProcess != null
                             ? new AcpClient(inProcess, folder, this)
-                            : new AcpClient(run, folder, this, environment);
+                            : new AcpClient(run, folder, this, withFolderEnv(environment, folder));
                     if (made != null) {
                         privateFolders.put(fresh, made);
                     }
@@ -1466,6 +1466,20 @@ final class AgentSession implements AcpClient.Host {
                     return new Spawned(fresh, folder);
                 },
                 place.lifecycle());
+    }
+
+    /**
+     * {@code environment} with what an agent in {@code folder} gets on top ({@link com.editora.agent.AgentProcessEnv}:
+     * an ADE worktree's {@code EDITORA_PORT}); {@code environment} wins where both set a variable.
+     */
+    static Map<String, String> withFolderEnv(Map<String, String> environment, Path folder) {
+        Map<String, String> extra = com.editora.agent.AgentProcessEnv.forFolder(folder);
+        if (extra.isEmpty()) {
+            return environment;
+        }
+        Map<String, String> out = new java.util.LinkedHashMap<>(extra);
+        out.putAll(environment);
+        return out;
     }
 
     /** The Editora Agent for a new chat, configured from Settings now; its editor state is this window's. */
