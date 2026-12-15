@@ -411,4 +411,57 @@ class AdeReviewModeWindowFxTest {
             assertEquals(before, fx().ade().echoText().lines().toList(), "a grayed Open PR runs nothing");
         });
     }
+
+    /**
+     * A session in its project folder, on a branch its agent made: review mode's Push can act (it was grayed with "no
+     * worktree branch to merge, cherry-pick or push", which read as if Commit and Open PR could not act either), and
+     * pushes the branch the folder has checked out, the uncommitted files committed first.
+     */
+    @Test
+    void pushInReviewModePushesAProjectFolderSessionsCheckedOutBranch() throws Exception {
+        AdeSessions sessions = openAde();
+        Path remote = Files.createDirectories(dir.resolve("remote.git"));
+        git(remote, "init", "-q", "--bare");
+        git(project, "remote", "add", "origin", remote.toString());
+        String before = FxTestSupport.callOnFx(sessions::shownId);
+        FxTestSupport.runOnFx(() -> {
+            sessions.askNewSession = folders -> Optional.of(
+                    new AdeNewSessionDialog.Request(project, AcpAgentRegistry.AgentDef.CLAUDE, "", false, "here"));
+            fx().ade().registry().run(AdeSessions.NEW_SESSION);
+        });
+        Await.until(
+                () -> onFx(
+                        () -> sessions.shownId() != null && !sessions.shownId().equals(before)),
+                "the session started");
+        String id = FxTestSupport.callOnFx(sessions::shownId);
+        Await.until(() -> onFx(() -> recordOf(sessions, id) != null), "the session recorded");
+        assertNull(recordOf(sessions, id).worktreeFolder(), "it works in its project folder");
+        git(project, "switch", "-q", "-c", "feature/places");
+        write(project, "a.txt", "one, fixed\n");
+        run(AdeSessions.SESSION_REVIEW);
+        AdeReviewMode mode = awaitReview(sessions, 1);
+        FxTestSupport.runOnFx(() -> {
+            assertFalse(mode.pushButton().isDisabled(), "Push can act: " + mode.whyShown());
+            assertFalse(mode.commitButton().isDisabled());
+            assertFalse(mode.openPrButton().isDisabled());
+            assertEquals("", mode.whyShown(), "no reason under the buttons");
+        });
+        FxTestSupport.runOnFx(() -> {
+            sessions.waysBack.answer = words -> Optional.of(SessionRecord.WayBack.MERGE);
+            mode.pushButton().fire();
+        });
+        String pushed = tr("ade.back.pushed", "feature/places", "origin");
+        Await.until(() -> onFx(() -> pushed.equals(fx().ade().echoText())), "pushed through the session's flow");
+        assertEquals(
+                git(project, "rev-parse", "HEAD").strip(),
+                git(remote, "rev-parse", "feature/places").strip(),
+                "the remote has the branch, the file committed first");
+        assertEquals("", git(project, "status", "--porcelain").strip());
+
+        FxTestSupport.runOnFx(() -> {
+            // Merge and Cherry-pick still need a worktree branch.
+            assertEquals(tr("ade.back.noWorktree"), sessions.unavailable(AdeSessions.MERGE));
+            assertNull(sessions.unavailable(AdeSessions.PUSH));
+        });
+    }
 }

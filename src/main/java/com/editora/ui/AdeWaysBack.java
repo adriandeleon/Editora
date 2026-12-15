@@ -173,12 +173,22 @@ final class AdeWaysBack {
     /**
      * What {@code kind} would do for the worktree at {@code folder} on {@code branch}, cut from {@code base}. For a
      * merge or a cherry-pick it also makes the result in the object store, so a conflict, or an uncommitted file in
-     * the base's checkout that the result changes, is a refusal now rather than a half-made merge later. Blocking.
+     * the base's checkout that the result changes, is a refusal now rather than a half-made merge later. A push with a
+     * blank {@code branch} is a session in its project folder's: it pushes the branch that folder has checked out.
+     * Blocking.
      */
-    static Plan plan(AdeWorktrees.Git git, Kind kind, Path folder, String branch, String base) {
+    static Plan plan(AdeWorktrees.Git git, Kind kind, Path folder, String named, String base) {
         Path top = top(git, folder);
         if (top == null) {
-            return Plan.refused(kind, folder, branch, base, tr("ade.worktree.notRepo", folder.toString()));
+            return Plan.refused(kind, folder, named, base, tr("ade.worktree.notRepo", folder.toString()));
+        }
+        String branch = named;
+        if (kind == Kind.PUSH && branch.isBlank()) {
+            ProcessRunner.Result checkedOut = git.run(top, false, "symbolic-ref", "--short", "-q", "HEAD");
+            if (!checkedOut.ok() || checkedOut.out().isBlank()) {
+                return Plan.refused(kind, top, branch, base, tr("ade.back.detached", top.toString()));
+            }
+            branch = checkedOut.out().strip();
         }
         if (!GitSafety.isSafeRevision(branch) || branch.isBlank()) {
             return Plan.refused(kind, top, branch, base, tr("ade.back.noBranch"));
