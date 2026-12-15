@@ -122,6 +122,38 @@ class AdeTurnCheckpointTest {
         none.removeAll();
     }
 
+    /** Fork from here (H10): a fork's worktree gets the files a turn's end left, its index at its own commit. */
+    @Test
+    void aTurnsCheckpointIsRestoredIntoAnotherWorktreeAsUncommittedChanges() throws Exception {
+        Path repo = repo();
+        DiskChat chat = new DiskChat(new AdeTurnCheckpoints(AdeWorktrees.SYSTEM, repo, "c4"));
+        chat.turn(() -> {
+            Files.writeString(repo.resolve("A.txt"), "a1\n");
+            Files.writeString(repo.resolve("N.txt"), "new\n");
+            Files.delete(repo.resolve("gone.txt"));
+        });
+        Files.writeString(repo.resolve("A.txt"), "a2\n"); // after the turn: not the fork's
+        Path fork = dir.resolve("fork");
+        git(repo, "worktree", "add", "-q", "-b", "fork", fork.toString());
+        Files.writeString(fork.resolve("own.log"), "ignored\n");
+
+        String tree = chat.checkpoints.tree(1, true);
+        assertNotNull(tree);
+        assertNull(AdeTurnCheckpoints.restoreInto(AdeWorktrees.SYSTEM, fork, tree));
+
+        assertEquals("a1\n", Files.readString(fork.resolve("A.txt")), "as the turn left it");
+        assertEquals("new\n", Files.readString(fork.resolve("N.txt")));
+        assertFalse(Files.exists(fork.resolve("gone.txt")), "deleted in the turn");
+        assertEquals("ignored\n", Files.readString(fork.resolve("own.log")), "an ignored file is left");
+        String status = git(fork, "status", "--porcelain");
+        assertTrue(status.contains(" M A.txt"), "unstaged, against the fork's commit: " + status);
+        assertTrue(status.contains(" D gone.txt"), status);
+        assertTrue(status.contains("?? N.txt"), status);
+        assertNotNull(
+                AdeTurnCheckpoints.restoreInto(AdeWorktrees.SYSTEM, fork, "0000000000000000000000000000000000000000"),
+                "an unknown tree is refused with git's reason");
+    }
+
     @Test
     void refNamesAreSafeAndTheDiffIsParsedUnderTheFolder() {
         assertEquals("refs/editora/turns/a_b_c/3-end", AdeTurnCheckpoints.ref("a.b/c", 3, true));

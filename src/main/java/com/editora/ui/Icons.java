@@ -288,6 +288,11 @@ final class Icons {
         return line("M10 3.2L12.8 6 10 8.8M12.8 6H6.5a3.7 3.7 0 0 0 0 7.4H9");
     }
 
+    /** Fork from here (H10): one line that becomes two, a Y. */
+    static Node fork() {
+        return line("M4.5 2.5v3a3 3 0 0 0 3 3h1a3 3 0 0 0 3-3v-3M8 8.5v5");
+    }
+
     static Node cut() {
         return line(
                 "M2.5000000000000004 11.6a1.9 1.9 0 1 0 3.8 0a1.9 1.9 0 1 0 -3.8 0M9.7 11.6a1.9 1.9 0 1 0 3.8 0a1.9 1.9 0 1 0 -3.8 0M5.8 10.2L12.6 2.4M10.2 10.2L3.4 2.4");
