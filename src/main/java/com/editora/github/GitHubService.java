@@ -943,6 +943,21 @@ public final class GitHubService {
         return read(issueListCall, cancel -> cli.listIssues(calls(dir, cancel), query), onResult);
     }
 
+    /**
+     * Result of reading one issue: {@code issue} null when it could not be read ({@code error} says why, as the client
+     * did).
+     */
+    public record IssueViewResult(IssueViewParser.@Nullable IssueDetail issue, String error) {
+        public boolean ok() {
+            return issue != null;
+        }
+    }
+
+    /** Reads issue {@code number} with its text ({@code gh issue view}); a one-shot read no other call supersedes. */
+    public ProcessRunner.Cancellation viewIssue(Path dir, int number, Consumer<IssueViewResult> onResult) {
+        return read(null, cancel -> cli.issueView(calls(dir, cancel), number), onResult);
+    }
+
     // --- workflow runs (GitHub Actions) ----------------------------------------------------------
 
     /** Result of a run list: {@code ok} distinguishes a failed {@code gh} call from a genuinely empty list. */

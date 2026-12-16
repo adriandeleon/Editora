@@ -112,6 +112,14 @@ public interface ForgeCli {
 
     GitHubService.IssueListResult listIssues(Calls c, GitHubListQuery query);
 
+    /**
+     * Issue {@code number} with its text (the ADE's Start from an issue): its title, description, labels, state, author
+     * and address. Never writes to the forge.
+     */
+    default GitHubService.IssueViewResult issueView(Calls c, int number) {
+        return new GitHubService.IssueViewResult(null, UNSUPPORTED);
+    }
+
     GitHubService.RunListResult listRuns(Calls c, GitHubListQuery query);
 
     /** A failed run's log, its last lines kept by {@code tail}. */

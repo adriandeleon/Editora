@@ -12,8 +12,8 @@ import org.jspecify.annotations.Nullable;
  * @param label the chip's text
  * @param detail what the suggestion list says under the label (a folder, a kind)
  * @param path the file, for a file, a symbol, a selection or a file's problems
- * @param line the 1-based line of a symbol or a selection (0 for none)
- * @param text the text it carries when made (the selection), null when it is worked out when sent
+ * @param line the 1-based line of a symbol or a selection (0 for none); an issue's number
+ * @param text the text it carries when made (the selection, an issue's text), null when it is worked out when sent
  */
 record AgentMention(
         Kind kind,
@@ -36,7 +36,13 @@ record AgentMention(
          * Text from the ADE's Terminal pane (Attach Selection to Prompt): the selection, or the last command and its
          * output, sent as a fenced block ({@code text}).
          */
-        TERMINAL
+        TERMINAL,
+        /**
+         * A forge issue a session was started from (Start from an issue, {@link AdeIssues}): its number as {@code line},
+         * its address as {@code detail}, and its text as {@code text}, which the user may edit before it is sent. Sent
+         * marked as the issue's text, not the user's instructions ({@link AdeIssues#sent}).
+         */
+        ISSUE
     }
 
     /** The most characters a terminal attachment's chip names of its first line. */

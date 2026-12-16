@@ -227,7 +227,8 @@ final class AdePr {
 
     /**
      * The pull request Open PR drafts for {@code record}: the chat's title (else its branch, humanised) and its last
-     * recap, for the user to edit before anything is sent.
+     * recap, for the user to edit before anything is sent; a chat started from an issue ends it with {@code Closes #12}
+     * (round-2 idea 10), which GitHub and GitLab both read.
      */
     static PrDraft.Draft draft(SessionRecord record, Branch branch) {
         String title = record.title().isBlank()
@@ -238,7 +239,9 @@ final class AdePr {
             title = title.substring(0, nl).strip();
         }
         String recap = record.lastRecap();
-        return new PrDraft.Draft(title, recap == null ? "" : recap.strip());
+        String body = recap == null ? "" : recap.strip();
+        com.editora.session.SessionExtras.IssueLink issue = record.extras().issue();
+        return new PrDraft.Draft(title, issue == null ? body : AdeIssues.withCloses(body, issue.number()));
     }
 
     /** At most this many lines of a failed check's log go into the Fix checks prompt. */

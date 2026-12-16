@@ -2287,16 +2287,8 @@ final class AdeSessions implements AdeWindow.Content, AdeChatOwner.Events {
             }
 
             @Override
-            public void where(Path folder, Consumer<AdePr.Where> done) {
-                forge.where(folder, done);
-            }
-
-            @Override
-            public void openIssues(
-                    Path folder,
-                    com.editora.github.Forge on,
-                    Consumer<List<com.editora.github.IssueListParser.Issue>> done) {
-                forge.openIssues(folder, on, AdeStartScreen.ISSUES, done);
+            public void pickIssue(Path folder, Consumer<AgentMention> picked) {
+                AdeIssuePicker.show(window, folder, forge, picked);
             }
         };
     }
@@ -2599,7 +2591,8 @@ final class AdeSessions implements AdeWindow.Content, AdeChatOwner.Events {
                         firstRun,
                         null,
                         draft,
-                        attachments);
+                        attachments,
+                        (folder, picked) -> AdeIssuePicker.show(window, folder, forge, picked));
         request.ifPresent(this::start);
         return request.isPresent();
     }

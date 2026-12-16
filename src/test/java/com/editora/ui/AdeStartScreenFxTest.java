@@ -22,6 +22,8 @@ import com.editora.agent.AcpAgentRegistry;
 import com.editora.agent.FakeAcpAgent;
 import com.editora.config.Settings;
 import com.editora.github.IssueListParser;
+import com.editora.github.IssueViewParser;
+import com.editora.session.SessionExtras;
 import com.editora.session.SessionRecord;
 import com.editora.session.TranscriptEvent;
 import com.editora.testkit.Await;
@@ -45,7 +47,8 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
  * with the project, branch, worktree and agent chips, and Enter starts the session through the New session dialog's
  * start path, the keyboard then in the new session's composer (V1). New Session (Ctrl+Shift+N) shows it over an open
  * session and Esc goes back; its Needs you and Recent sessions cards open their sessions; the first run's cards stay;
- * More options… opens the dialog; Start from an issue puts the issue in the field and names the branch.
+ * More options… opens the dialog; Start from an issue attaches the issue picked, names the branch and titles the
+ * session after it, and keeps it for Open PR.
  */
 @Tag("fx")
 class AdeStartScreenFxTest {
@@ -64,6 +67,7 @@ class AdeStartScreenFxTest {
     @AfterEach
     void tearDown() throws Exception {
         AdeSessions.prHostForTest = null;
+        AdeIssuePicker.shownForTest = null;
         if (fx != null) {
             FxTestSupport.runOnFx(() -> {
                 AdeController ade = fx.ade();
@@ -522,39 +526,80 @@ class AdeStartScreenFxTest {
     }
 
     @Test
-    void startFromAnIssuePutsItInTheFieldAndNamesTheBranch() throws Exception {
+    void startFromAnIssueAttachesItsTextAndNamesTitlesAndClosesFromIt() throws Exception {
         FakePrHost host = new FakePrHost();
         host.issues = List.of(new IssueListParser.Issue(
-                12, "Fix the cart total", "ada", "OPEN", List.of(), "", "https://example.invalid/o/r/issues/12"));
+                12, "Fix the cart total", "ada", "OPEN", List.of("bug"), "", "https://example.invalid/o/r/issues/12"));
+        host.details.put(
+                12,
+                new IssueViewParser.IssueDetail(
+                        12,
+                        "Fix the cart total",
+                        "Two items of 0.10 add up to 0.21.",
+                        "ada",
+                        "OPEN",
+                        List.of("bug"),
+                        "https://example.invalid/o/r/issues/12"));
         AdeSessions.prHostForTest = w -> host;
+        List<AdeIssuePicker> pickers = new ArrayList<>();
+        AdeIssuePicker.shownForTest = pickers::add;
         AdeSessions sessions = openAde(true);
+        git(project, "branch", "agent/12-fix-the-cart-total"); // taken: the issue's branch gets -2
         AdeStartScreen screen = FxTestSupport.callOnFx(sessions::startScreen);
         Await.until(() -> onFx(() -> screen.model().git()), "the project's check read");
         FxTestSupport.runOnFx(() -> {
             assertTrue(screen.fromIssue.isVisible(), "a Git project: Start from an issue");
             screen.model().worktree(false);
-            screen.input.setText("Keep the tests green");
-            screen.listIssues();
+            screen.fromIssue.fire();
+            assertEquals(1, pickers.size(), "the picker opened");
+            AdeIssuePicker picker = pickers.getFirst();
+            picker.load();
             assertEquals(List.of("where", "issues github"), host.calls);
-            MenuItem row = item(screen.issueMenu.getItems(), tr("ade.start.issue.row", "12", "Fix the cart total"));
-            row.fire();
-            String text = screen.input.getText();
-            assertTrue(
-                    text.startsWith(tr(
-                            "ade.start.issuePrompt",
-                            "12",
-                            "Fix the cart total",
-                            "https://example.invalid/o/r/issues/12")),
-                    text);
-            assertTrue(text.endsWith("Keep the tests green"), "what was typed stays under it: " + text);
-            assertEquals("issue-12-fix-the-cart-total", screen.model().branchName());
-            assertTrue(screen.model().worktree(), "a branch named for the issue: a worktree");
+            assertEquals(1, picker.list.getItems().size());
+            picker.enter();
+            assertEquals("issue 12", host.calls.getLast(), "the issue picked is read with its text");
+
+            AgentMention chip = AdeIssues.issueOf(screen.assist.mentions());
+            assertNotNull(chip, "the issue is attached as a chip");
+            assertEquals("#12 Fix the cart total", chip.label());
+            assertTrue(chip.text().endsWith("Two items of 0.10 add up to 0.21."), chip.text());
+            assertTrue(screen.attached.isVisible());
+            assertNotNull(screen.attached.lookup(".agent-chip-edit"), "its chip has Edit");
+            assertEquals(tr("ade.issue.prompt", "#12"), screen.input.getText(), "an empty field gets a prompt");
+            assertEquals("", screen.model().branchName(), "no name typed: a taken one is never refused");
+            assertTrue(screen.model().worktree(), "a branch named after the issue: a worktree");
+            assertEquals(tr("ade.start.worktreeNamed", "12-fix-the-cart-total"), screen.worktree.getText());
+
+            screen.assist.removeMention(chip); // × takes it off, and the name with it
+            assertEquals(tr("ade.place.worktree"), screen.worktree.getText());
+            screen.input.setText("Keep the tests green");
+            screen.useIssue(chip);
+            assertEquals("Keep the tests green", screen.input.getText(), "what was typed stays");
             Event.fireEvent(screen.input, press(KeyCode.ENTER, false, false));
         });
         Await.until(() -> onFx(() -> sessions.shownId() != null), "the session started");
+        Await.until(
+                () -> onFx(() -> sessions.chat(sessions.shownId()).transcript().entries().stream()
+                        .anyMatch(e -> e instanceof TranscriptEvent.UserPrompt)),
+                "the first prompt in the transcript");
         FxTestSupport.runOnFx(() -> {
             SessionRecord r = record(sessions, sessions.shownId());
-            assertEquals("agent/issue-12-fix-the-cart-total", r.branch());
+            assertEquals("agent/12-fix-the-cart-total-2", r.branch(), "taken: the next free name");
+            assertEquals("Fix the cart total", r.title(), "titled after the issue");
+            assertEquals(
+                    new SessionExtras.IssueLink(12, "Fix the cart total", "https://example.invalid/o/r/issues/12"),
+                    r.extras().issue(),
+                    "kept, so Open PR closes it");
+            TranscriptEvent.UserPrompt first = sessions.chat(sessions.shownId()).transcript().entries().stream()
+                    .filter(e -> e instanceof TranscriptEvent.UserPrompt)
+                    .map(e -> (TranscriptEvent.UserPrompt) e)
+                    .findFirst()
+                    .orElseThrow();
+            assertEquals("Keep the tests green", first.text(), "the issue's text is not the user's prompt");
+            assertTrue(
+                    first.context() != null && first.context().contains("#12 Fix the cart total"),
+                    "the prompt's card names the issue attached: " + first.context());
+            assertTrue(screen.assist.mentions().isEmpty(), "the chip went with the session");
         });
         awaitTurnEnded(sessions);
     }

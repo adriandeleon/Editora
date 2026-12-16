@@ -97,13 +97,25 @@ interface AdePrHost {
     void openInIde(Path folder, Path file, int line);
 
     /**
-     * The open issues of {@code folder}'s repository on {@code forge}, at most {@code limit}, as the forge's client
-     * lists them (the start screen's Start from an issue, P5 of docs/ade-redesign-proposals-2026-12-12.md); none when it
-     * cannot tell. FX thread answer. A host that lists none answers at once.
+     * The issues of {@code folder}'s repository on {@code forge} that {@code query} asks for, as the forge's client lists
+     * them (Start from an issue, round-2 idea 10); {@code ok} false with the client's words when it could not list them
+     * (no network). FX thread answer. A host that lists none answers at once, with none.
      */
-    default void openIssues(
-            Path folder, Forge forge, int limit, Consumer<List<com.editora.github.IssueListParser.Issue>> done) {
-        done.accept(List.of());
+    default void issues(
+            Path folder,
+            Forge forge,
+            com.editora.github.GitHubListQuery query,
+            Consumer<com.editora.github.GitHubService.IssueListResult> done) {
+        done.accept(new com.editora.github.GitHubService.IssueListResult(true, List.of(), ""));
+    }
+
+    /**
+     * Issue {@code number} of {@code folder}'s repository on {@code forge}, with its text (Start from an issue). FX
+     * thread answer. A host that reads none answers at once, with none.
+     */
+    default void issue(
+            Path folder, Forge forge, int number, Consumer<com.editora.github.GitHubService.IssueViewResult> done) {
+        done.accept(new com.editora.github.GitHubService.IssueViewResult(null, ""));
     }
 
     /** Stops what the host keeps (the forge services' threads). */

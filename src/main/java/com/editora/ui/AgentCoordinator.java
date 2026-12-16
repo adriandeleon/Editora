@@ -2234,6 +2234,12 @@ final class AgentCoordinator implements AcpClient.Host {
                 case TERMINAL ->
                     out.add(new AcpJson.Attachment(
                             "editora:terminal", m.label(), capped(m.text() == null ? "" : m.text())));
+                case ISSUE ->
+                    // Third-party text: sent marked as the issue's, not the user's instructions (round-2 idea 10).
+                    out.add(new AcpJson.Attachment(
+                            m.detail().isBlank() ? "editora:issue/" + m.line() : m.detail(),
+                            m.label(),
+                            capped(AdeIssues.sent(m))));
                 case GIT_DIFF -> {
                     Path root = projectRoot != null ? projectRoot : folder;
                     String diff =
