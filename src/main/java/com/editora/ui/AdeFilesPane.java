@@ -21,6 +21,7 @@ import javafx.application.Platform;
 import javafx.geometry.Orientation;
 import javafx.scene.AccessibleRole;
 import javafx.scene.Node;
+import javafx.scene.Scene;
 import javafx.scene.control.Label;
 import javafx.scene.control.SplitPane;
 import javafx.scene.control.TreeCell;
@@ -996,10 +997,17 @@ final class AdeFilesPane extends AdeFolderPane {
     /**
      * {@code debug.toggleBreakpoint} in the ADE window: toggles the breakpoint on the viewer's caret line, as the key
      * does in an IDE window's editor. Only while the viewer has the focus; false otherwise, or when the column does not
-     * show for the file.
+     * show for the file. The focus is the scene's focus owner: {@code isFocused()} is false while the window itself is
+     * not the active one.
      */
     boolean toggleBreakpointAtCaret() {
-        return viewer.isFocused() && breakpoints.toggleAtCaret(viewer);
+        return ownsFocus() && breakpoints.toggleAtCaret(viewer);
+    }
+
+    /** Whether the viewer is its scene's focus owner, whether or not the window is the active one. */
+    boolean ownsFocus() {
+        Scene scene = viewer.getScene();
+        return scene != null && scene.getFocusOwner() == viewer;
     }
 
     @Nullable
