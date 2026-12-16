@@ -463,11 +463,28 @@ final class CdpTab implements BrowserTab {
         m.put("type", event.action().cdp);
         m.put("x", event.x());
         m.put("y", event.y());
-        m.put("button", event.button().cdp);
+        m.put("button", button(event).cdp);
         m.put("buttons", event.buttons());
         m.put("clickCount", event.clicks());
         m.put("modifiers", event.modifiers());
         engine.call(session(), "Input.dispatchMouseEvent", m);
+    }
+
+    /**
+     * The button the browser is told of: a move's held button (left first, then middle, then right), as a drag's moves
+     * must name it. A move that names none is a hover to Chromium even with {@code buttons} set: the page's scrollbar
+     * ignored its drag, so the preview's scrollbar could not be dragged.
+     */
+    static Button button(MouseEvent event) {
+        if (event.action() != MouseAction.MOVED || event.button() != Button.NONE) {
+            return event.button();
+        }
+        for (Button held : List.of(Button.LEFT, Button.MIDDLE, Button.RIGHT)) {
+            if ((event.buttons() & held.bit) != 0) {
+                return held;
+            }
+        }
+        return Button.NONE;
     }
 
     @Override
