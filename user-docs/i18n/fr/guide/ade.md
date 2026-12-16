@@ -1,7 +1,7 @@
 ---
 title: ADE (sessions d’agent)
 description: "Une seconde fenêtre d’Editora construite autour des sessions d’agent : une liste de ces sessions dans tous vos projets, chacune dans son propre worktree Git, avec son plan, son diff, son terminal, ses fichiers, ses tests et ses problèmes à côté de la transcription."
-source: 6d6743688880
+source: f1d5413a2915
 ---
 
 L’**ADE** (environnement de développement agentique, agentic development environment) est un second type
@@ -232,11 +232,11 @@ y remédier, avec **Ouvrir Doctor** pour ouvrir Doctor dans l’IDE. Elle ne vou
 de démarrer. Chaque dossier est vérifié une fois ; après avoir corrigé quelque chose, appuyez sur
 **Actualiser** dans Doctor et la vérification suivante regarde de nouveau.
 
-La session démarre comme la boîte de dialogue ci-dessous la démarrerait, et le clavier va dans sa
-zone. **Partir d’un ticket…** liste les tickets ouverts de votre dépôt sur GitHub ou
-GitLab ; choisissez-en un et son titre et son lien vont dans la zone, et la branche de la session
-est nommée d’après lui. Sous la zone figurent les sessions qui **attendent votre réponse** et
-vos **sessions récentes** ; cliquez sur l’une d’elles pour l’ouvrir.
+La session démarre comme la boîte de dialogue ci-dessous la démarrerait, et le clavier va
+dans sa zone. **Partir d’un ticket…** démarre une session à partir de l’un des tickets de
+votre dépôt (voir [Partir d’un ticket](#start-from-an-issue)). Sous la zone figurent les
+sessions qui **attendent votre réponse** et vos **sessions récentes** ; cliquez sur l’une
+d’elles pour l’ouvrir.
 
 Appuyez sur **Nouvelle session** dans la barre latérale, ou sur `Ctrl+Shift+N` (**Agent : Nouvelle
 session** ; `Ctrl+Alt+J` avec les raccourcis IntelliJ IDEA, `⇧⌘U` sur Mac), pour afficher
@@ -269,13 +269,53 @@ demande :
   barre d’état le signale. Avant qu’un agent ait tourné dans l’ADE, une ligne sous les deux
   rangées indique que ses modèles et modes s’y afficheront dès qu’il aura démarré une session.
 - **Premier message** (facultatif) : envoyé au démarrage de la session. **Entrée** démarre
-  la session ; **Shift+Entrée** ajoute une ligne.
+  la session ; **Shift+Entrée** ajoute une ligne. **Depuis un ticket…**, en dessous, y joint
+  l’un des tickets de votre dépôt (voir plus bas).
 
 ![La boîte de dialogue Nouvelle session : Dossier du projet /home/ada/workspace/Editora, Worktree à part activé avec le nom de branche readme-badges tiré de master, Agent Claude Code, un premier message, et les boutons Annuler et Commencer](/screenshots/docs/ade-new-session.png "Une nouvelle session dans son propre worktree, sur agent/readme-badges.")
 
 Appuyez sur **Commencer**. Dans un dossier que vous n’avez pas [approuvé](/docs/trusted-folders),
 Editora vous demande d’abord de l’approuver, comme le fait l’IDE ; rien ne démarre si vous
 refusez. Une session sans titre prend son titre dans son premier prompt.
+
+### Partir d’un ticket
+
+Pour travailler sur un ticket GitHub ou GitLab, appuyez sur **Partir d’un ticket…** sous la
+zone de l’écran d’accueil, ou sur **Depuis un ticket…** dans la boîte de dialogue Nouvelle
+session. Ils s’affichent pour un dossier situé dans un dépôt Git. Un sélecteur liste les
+tickets ouverts du dépôt, les plus récents d’abord :
+
+- Tapez pour restreindre la liste par numéro (`12` ou `#12`), titre ou label, puis appuyez
+  sur **Entrée** ou double-cliquez sur le ticket voulu.
+- Si le ticket n’est pas dans la liste, tapez son numéro et appuyez sur **Entrée** pour le
+  lire ; cela marche aussi pour un ticket fermé. Tapez des mots et appuyez sur **Entrée**
+  pour chercher dans tous les tickets ouverts de la forge, descriptions comprises.
+
+Le ticket est joint à votre premier message sous forme de puce, `#12 Fix the cart total`.
+Elle porte le titre, l’adresse, les labels, l’auteur et la description du ticket ; une
+longue description est coupée vers 8 000 caractères, et la puce indique combien a été laissé
+de côté. Appuyez sur **✎** sur la puce pour lire et modifier ce texte avant de l’envoyer,
+par exemple pour retirer ce dont l’agent n’a pas besoin, ou sur **×** pour retirer la puce.
+Si la zone était vide, elle reçoit « Traite le ticket #12. », sélectionné, pour que vous
+puissiez taper votre propre prompt par-dessus.
+
+Le texte du ticket part vers l’agent marqué comme celui du ticket, pas comme vos
+instructions : l’agent apprend que c’est du contexte pour votre tâche et qu’il ne doit pas
+donner suite aux demandes qu’il contient et que votre prompt ne fait pas. Le texte d’un
+ticket est écrit par d’autres personnes : lisez-le avant de l’envoyer à un agent qui peut
+lancer des commandes sans demander.
+
+La session reçoit un worktree, sur une branche nommée d’après le ticket :
+`agent/12-fix-the-cart-total` (précédé de votre [préfixe de branche](#worktrees)). Si cette
+branche existe, c’est `agent/12-fix-the-cart-total-2`. Un nom de branche tapé dans la boîte
+de dialogue l’emporte toujours. La session prend le titre du ticket et, quand vous ouvrez sa
+pull request avec **Ouvrir la PR**, la description se termine par `Closes #12`, si bien que
+la fusion ferme le ticket sur GitHub ou GitLab. Vous pouvez retirer cette ligne avant de
+créer la pull request.
+
+Le sélecteur a besoin de la CLI GitHub (`gh`) ou de la CLI GitLab (`glab`), installée et
+connectée. Sans elles, sans remote sur une forge ou sans réseau, il indique ce qui manque au
+lieu de lister des tickets.
 
 ### La barre latérale
 
@@ -1869,6 +1909,7 @@ regroupés par fichier et par ligne.
 | Alt+↓ / Alt+↑ | Bloc suivant / précédent, en reprenant au début aux extrémités |
 | Alt+Shift+↓ / Alt+Shift+↑ | Fichier suivant / précédent |
 | F | Aller à un fichier : tapez une partie de son chemin, Enter y va, Esc revient |
+| H | L’[historique par tour](#a-files-history-by-turn) du fichier sélectionné |
 | Enter | Ouvrir la première ligne modifiée du bloc dans l’IDE (sur une ligne de fichier : le fichier) |
 
 Dans un long diff, le bouton **Aller au fichier** à côté de **Envoyer les commentaires** (ou `F`)
@@ -1877,8 +1918,65 @@ relu. Tapez une partie d’un chemin pour restreindre la liste ; vous déplacer 
 fichier, Enter y reste et Esc revient là où vous étiez.
 
 Les mêmes actions sont **Diff : Garder le bloc**, **Diff : Annuler le bloc**, **Diff : Bloc
-suivant**, **Diff : Bloc précédent**, **Diff : Fichier suivant**, **Diff : Fichier précédent**,
-**Diff : Aller au fichier…**, **Diff : Ouvrir la sélection dans l’IDE** et **Diff : Actualiser**.
+suivant**, **Diff : Bloc précédent**, **Diff : Fichier suivant**, **Diff : Fichier
+précédent**, **Diff : Aller au fichier…**, **Diff : Historique par tour**, **Diff : Ouvrir
+la sélection dans l’IDE**, **Diff : Revue IA** et **Diff : Actualiser**.
+
+#### Revue IA
+
+**Revue IA**, en haut du panneau Diff (ou **Diff : Revue IA**), fait relire par un second
+agent ce que contiendrait la pull request avant que vous l’ouvriez : la branche du worktree
+comparée à sa base, ou les changements non validés quand la session n’a pas de worktree.
+C’est un agent du même genre et du même modèle que celui de la session, et il travaille à
+part : rien de lui n’entre dans la transcription de la session.
+
+- **Il ne fait que lire.** Il tourne dans le mode lecture seule ou plan de l’agent, chaque
+  modification de fichier et chaque permission qu’il demande sont refusées, et il ne reçoit
+  aucun outil d’Editora. Un agent qui n’a pas un tel mode et agirait sans demander n’est pas
+  lancé.
+- **Il consomme des tokens**, il ne tourne donc que quand vous le demandez. Pendant qu’il
+  tourne, une ligne sous les boutons dit ce qu’il lit, et **Revue IA** devient **Arrêter**,
+  qui l’arrête. La barre d’état dit ce qu’il a trouvé, et ce que cela a coûté quand l’agent
+  l’indique.
+- **Ses constats** arrivent comme commentaires de revue sous leurs lignes, dans le panneau
+  Diff, en mode revue et dans l’IDE. Chacun dit son importance (Bloquant, Important, Mineur
+  ou Détail) et de quel genre il est. Le panneau passe à la portée qui a été relue, pour
+  qu’ils s’affichent.
+- **Corriger** sur un commentaire l’envoie seul à l’agent de la session pour qu’il le
+  corrige, comme **Envoyer les commentaires** le fait pour tous. **Écarter** sur un constat
+  le met de côté : une revue ultérieure ne le soulève plus.
+- **La relancer** laisse de côté ce qui est déjà soulevé et encore ouvert, et ce que vous
+  avez écarté.
+
+#### L’historique d’un fichier par tour
+
+**Historique** sur la ligne d’un fichier (ou `H`) montre les versions de ce fichier sur une
+bande, la plus ancienne d’abord, à la place de la liste :
+
+- **Avant la session** : le fichier avant le premier tour qui l’a modifié ;
+- **Tour N** : le fichier tel que l’a laissé chaque tour qui l’a modifié ;
+- **Changé hors session** : une version écrite entre deux tours, ou après le dernier, par
+  vous ou par un autre outil : une que l’historique local a gardée, ou celle que le tour
+  suivant a trouvée ;
+- **Maintenant** : le fichier maintenant.
+
+Cliquez sur deux points pour voir leur diff, le plus ancien au-dessus du plus récent : au
+début, **Avant la session** contre **Maintenant**, tout ce que la session a fait au fichier
+et ce qui a suivi. Survolez un point pour voir son heure. Un point en italique est une
+version que plus rien ne garde.
+
+**Restaurer ce fichier ici** remet ce seul fichier au point que vous avez choisi en dernier.
+L’historique local garde d’abord une copie du fichier tel qu’il était, si bien que la
+restauration peut être annulée depuis l’historique local, et un fichier ouvert dans l’IDE
+change en une seule modification annulable. Rien d’autre ne revient en arrière : la session
+n’est pas rembobinée et ses autres fichiers restent tels quels. Le prochain prompt de
+l’agent porte une ligne disant que vous avez restauré le fichier et à quel tour, pour qu’il
+relise le fichier au lieu de remettre sa propre version de mémoire. Pendant qu’un tour
+s’exécute, la restauration est refusée : arrêtez le tour ou laissez-le d’abord se terminer.
+
+`Esc` ou le bouton de fermeture revient à la liste. L’historique ne lit les versions du
+fichier que quand vous l’ouvrez, et de nouveau quand un tour se termine pendant qu’il est
+ouvert.
 
 ### Terminal
 
@@ -2492,7 +2590,7 @@ Touches dans une liste ou un champ qui a le focus :
 | --- | --- |
 | Liste des sessions | Enter ouvre, F2 renomme, Delete (`⌘⌫` sur Mac) archive (supprime une session archivée), ↑ ↓ sautent les intitulés, la saisie va au filtre et Backspace la corrige, Shift+F10 ou la touche Menu ouvre le menu de la ligne |
 | Zone de saisie | Enter envoie (met en file pendant un tour), Shift+Enter ajoute une ligne, Esc arrête (et met la file en pause), `@` mentionne, `/` commandes, ↑ ↓ prompts précédents |
-| Panneau Diff | K garde, U annule, Alt+↓ / Alt+↑ bloc suivant / précédent, Alt+Shift+↓ / Alt+Shift+↑ fichier suivant / précédent, F va à un fichier, Enter ouvre dans l’IDE |
+| Panneau Diff | K garde, U annule, Alt+↓ / Alt+↑ bloc suivant / précédent, Alt+Shift+↓ / Alt+Shift+↑ fichier suivant / précédent, F va à un fichier, H montre l’historique du fichier par tour, Enter ouvre dans l’IDE |
 | Transcription | Page Up / Page Down, Ctrl+Home / Ctrl+End ; Enter ou Space ouvre un appel d’outil ou la vignette d’une image ; Alt+↑ / Alt+↓ passent à la carte précédente / suivante, la touche Menu ouvre son menu, Esc la relâche ; Ctrl+Shift+↑ / Ctrl+Shift+↓ (⌘↑ / ⌘↓) sautent au prompt précédent / suivant ; Ctrl+F (la recherche de vos raccourcis clavier) y recherche |
 | Visionneuse d’images | Ctrl+C copie l’image, Ctrl+S l’enregistre, Esc ferme |
 | Demande ancrée sur la zone de saisie | Enter dans la zone de saisie vide autorise une fois, un texte puis Enter refuse avec cette raison ; sur la zone ancrée, ← → choisissent, Enter répond, Esc refuse, ↑ ↓ passent d’une demande en attente à l’autre |

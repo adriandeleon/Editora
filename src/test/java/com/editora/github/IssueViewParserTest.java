@@ -51,6 +51,13 @@ class IssueViewParserTest {
     }
 
     @Test
+    void missingFieldsReadAsEmpty() {
+        assertEquals(
+                new IssueViewParser.IssueDetail(5, "", "", "", "", List.of(), ""),
+                new IssueViewParser.IssueDetail(5, null, null, null, null, null, null));
+    }
+
+    @Test
     void aListRowBecomesADetailWithNoBody() {
         IssueListParser.Issue row =
                 new IssueListParser.Issue(4, "Crash", "bob", "OPEN", List.of("p1"), "2026-12-01", "https://x/4");

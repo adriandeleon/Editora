@@ -324,10 +324,10 @@ issues, newest first:
   this works for a closed issue too. Type words and press **Enter** to search
   all the open issues on the forge, descriptions included.
 
-The issue is attached to your first prompt as a chip, `#12 Fix the cart
-total`. It carries the issue's title, address, labels, author and description;
-a long description is cut at about 8,000 characters, and the chip says how much
-was left out. Press **✎** on the chip to read and edit that text before you
+The issue is attached to your first prompt as a chip,
+`#12 Fix the cart total`. It carries the issue's title, address, labels, author
+and description; a long description is cut at about 8,000 characters, and the
+chip says how much was left out. Press **✎** on the chip to read and edit that text before you
 send it, for example to cut what the agent does not need, or **×** to take it
 off. If the box was empty, it gets "Work on issue #12.", selected, so you can
 type your own prompt over it.
