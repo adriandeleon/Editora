@@ -15,6 +15,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   It can start a Git repository, joins the IDE's projects, and the start screen opens on it, ready for the first
   prompt; no IDE window opens. The new strings in the ten other languages are machine-made and wait for a native
   speaker's review.
+- **The ADE's PR pane shows what the pull request's page says.** Under the title and state: who opened it and when,
+  its size (lines added and removed, files changed), whether it can merge (conflicts with the base in red, behind the
+  base or blocked by a missing review or check, ready to merge, auto-merge on), its reviews (the decision, who approved
+  or asked for changes, who is still asked), its labels, assignees and milestone, and its description, rendered and
+  folded to a few lines with **Show more**. GitHub and GitLab both, and the same while Auto-fix watches the pull
+  request. The branch line and the commits now count against the base the pull request merges into, not the branch
+  the session started from. The new strings in the ten other languages are machine-made and wait for a native
+  speaker's review.
 - **The ADE asks less of your attention, and shows how much it took.** A session that looks stuck now posts a
   desktop notification (under the setting for sessions waiting on you), and a finished turn posts one, when you are
   not looking, only if the agent's reply asks you something; **Always** still posts every finished turn. A session

@@ -155,6 +155,8 @@ public record PrWatchAnswer(Outcome outcome, @Nullable Pr pr, String error, long
      * @param comments the comments read, in no promised order
      * @param viewer the signed-in account's login: its own comments are never events (the agent posts as it)
      * @param updatedAt when the forge last changed it (ISO-8601)
+     * @param body its description ({@code ""} when not read)
+     * @param facts the rest of what its page says, for the ADE's PR pane ({@link PrFacts#NONE} when not read)
      */
     public record Pr(
             Forge forge,
@@ -176,11 +178,60 @@ public record PrWatchAnswer(Outcome outcome, @Nullable Pr pr, String error, long
             List<Check> checks,
             List<Comment> comments,
             String viewer,
-            String updatedAt) {
+            String updatedAt,
+            String body,
+            PrFacts facts) {
 
         public Pr {
             checks = List.copyOf(checks);
             comments = List.copyOf(comments);
+        }
+
+        /** A pull request read without its description and page facts. */
+        public Pr(
+                Forge forge,
+                int number,
+                String url,
+                String title,
+                String author,
+                int additions,
+                int deletions,
+                State state,
+                boolean draft,
+                String headBranch,
+                String baseBranch,
+                String head,
+                String base,
+                boolean headGone,
+                Mergeable mergeable,
+                boolean autoMerge,
+                List<Check> checks,
+                List<Comment> comments,
+                String viewer,
+                String updatedAt) {
+            this(
+                    forge,
+                    number,
+                    url,
+                    title,
+                    author,
+                    additions,
+                    deletions,
+                    state,
+                    draft,
+                    headBranch,
+                    baseBranch,
+                    head,
+                    base,
+                    headGone,
+                    mergeable,
+                    autoMerge,
+                    checks,
+                    comments,
+                    viewer,
+                    updatedAt,
+                    "",
+                    PrFacts.NONE);
         }
 
         /** Whether it is open and its head branch is still there: the only state Auto-fix acts in. */

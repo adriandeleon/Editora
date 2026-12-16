@@ -961,6 +961,16 @@
 .ade-pr-banner-merged .ade-pr-banner-glyph { -fx-text-fill: -state-accent; }
 .ade-pr-title { -fx-font-weight: bold; -fx-text-fill: -color-fg-default; }
 .ade-pr-state { -fx-text-fill: -color-fg-muted; }
+.ade-pr-size, .ade-pr-reviews, .ade-pr-merge { -fx-text-fill: -color-fg-default; }
+.ade-pr-merge-ok { -fx-text-fill: -state-green; }
+.ade-pr-merge-conflict { -fx-text-fill: -state-red; }
+.ade-pr-merge-warn { -fx-text-fill: -state-amber; }
+.ade-pr-merge-wait { -fx-text-fill: -color-fg-muted; }
+.ade-pr-description-toggle { -fx-padding: 0; -fx-border-width: 0; }
+/* The description in the PR pane's narrow column: the review view's card, without the preview page's wide inset. */
+.ade-pr-description .markdown-preview-wrap,
+.ade-pr-description .markdown-preview { -fx-padding: 0; -fx-background-color: transparent; }
+.ade-pr-description .markdown-preview { -fx-spacing: 8; }
 .ade-pr-heading { -fx-font-weight: bold; -fx-text-fill: -color-fg-muted; -fx-font-size: 12px; }
 /* The branch's commits (T10 of docs/ade-ide-tools.md): subject over hash, time and the turn that made it. */
 .ade-pr-commit-subject { -fx-text-fill: -color-fg-default; }
