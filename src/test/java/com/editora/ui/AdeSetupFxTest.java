@@ -225,8 +225,10 @@ class AdeSetupFxTest {
                     second.getAccessibleText(),
                     "its branch");
             assertTrue(rows.stream().noneMatch(b -> gone.equals(b.getUserData())), "a gone folder is left out");
-            Button other = rows.getLast();
+            Button other = rows.get(rows.size() - 2);
             assertEquals(tr("ade.recent.otherAccessible"), other.getAccessibleText());
+            assertEquals(
+                    tr("ade.recent.newProjectAccessible"), rows.getLast().getAccessibleText(), "then New project…");
             assertTrue(rows.stream().allMatch(Node::isFocusTraversable), "Tab reaches every row");
 
             sessions.askNewSession = folders -> {
@@ -275,7 +277,7 @@ class AdeSetupFxTest {
     }
 
     @Test
-    void theListIsTheMostRecentEightWithAGoneFolderLeftOut() {
+    void theListIsTheMostRecentSevenWithAGoneFolderLeftOut() {
         List<Project> projects = new ArrayList<>();
         for (int i = 0; i < 10; i++) {
             projects.add(new Project("p" + i, "p" + i, dir.resolve("p" + i).toString()));
@@ -284,7 +286,7 @@ class AdeSetupFxTest {
         List<Project> listed = AdeRecentProjects.recent(projects, recent, p -> !p.endsWith("p3"));
         assertEquals(AdeRecentProjects.MAX, listed.size());
         assertEquals(
-                List.of("p9", "p5", "p0", "p1", "p2", "p4", "p6", "p7"),
+                List.of("p9", "p5", "p0", "p1", "p2", "p4", "p6"),
                 listed.stream().map(Project::name).toList());
         assertTrue(AdeRecentProjects.recent(List.of(), recent, p -> true).isEmpty());
     }
@@ -297,10 +299,11 @@ class AdeSetupFxTest {
             VBox section = AdeRecentProjects.section(
                     List.of(new AdeRecentProjects.Row("one", dir.resolve("one"), "main")),
                     picked::add,
-                    () -> others.add("other"));
+                    () -> others.add("other"),
+                    () -> others.add("new project"));
             List<Button> rows = new ArrayList<>();
             all(section, "ade-recent-row", rows);
-            assertEquals(2, rows.size(), "the project, then Other folder…");
+            assertEquals(3, rows.size(), "the project, then Other folder… and New project…");
             Event.fireEvent(
                     section, new KeyEvent(KeyEvent.KEY_TYPED, "1", "", KeyCode.UNDEFINED, false, false, false, false));
             assertEquals(List.of(dir.resolve("one")), picked);
@@ -309,6 +312,9 @@ class AdeSetupFxTest {
             assertEquals(List.of("other"), others, "Other folder… takes the next digit");
             Event.fireEvent(
                     section, new KeyEvent(KeyEvent.KEY_TYPED, "3", "", KeyCode.UNDEFINED, false, false, false, false));
+            assertEquals(List.of("other", "new project"), others, "New project… takes the one after it");
+            Event.fireEvent(
+                    section, new KeyEvent(KeyEvent.KEY_TYPED, "4", "", KeyCode.UNDEFINED, false, false, false, false));
             Event.fireEvent(
                     section, new KeyEvent(KeyEvent.KEY_TYPED, "0", "", KeyCode.UNDEFINED, false, false, false, false));
             Event.fireEvent(
@@ -316,7 +322,7 @@ class AdeSetupFxTest {
             Event.fireEvent(
                     section, new KeyEvent(KeyEvent.KEY_TYPED, "1", "", KeyCode.UNDEFINED, false, false, true, false));
             assertEquals(1, picked.size(), "no row, a letter, or a chord: nothing");
-            assertEquals(1, others.size());
+            assertEquals(2, others.size());
         });
     }
 }

@@ -33,6 +33,7 @@ import javafx.scene.layout.VBox;
 import com.editora.agent.AcpAgentRegistry;
 import com.editora.base.PathDisplay;
 import com.editora.editor.ControlNames;
+import com.editora.editor.MenuChords;
 import com.editora.editor.UiZoom;
 import com.editora.session.SessionRecord;
 import org.jspecify.annotations.Nullable;
@@ -85,6 +86,9 @@ final class AdeStartScreen extends VBox {
 
         /** Asks for a folder the project chip does not list (Other folder…); null when none is picked. */
         java.io.@Nullable File chooseFolder();
+
+        /** New Project… on the project chip: the ADE's New Project form ({@link AdeNewProject}). */
+        default void newProject() {}
 
         /** The agents found on this computer, by display name; null while not looked for yet. */
         @Nullable
@@ -424,8 +428,12 @@ final class AdeStartScreen extends VBox {
                 model.pick(picked.toPath().toAbsolutePath().normalize());
             }
         });
+        MenuItem newProject =
+                MenuChords.tag(new MenuItem(tr("ade.newProject.menu"), Icons.project()), AdeSessions.NEW_PROJECT);
+        newProject.setOnAction(e -> host.newProject());
         rows.add(new SeparatorMenuItem());
         rows.add(other);
+        rows.add(newProject);
         project.getItems().setAll(rows);
 
         boolean git = model.git();

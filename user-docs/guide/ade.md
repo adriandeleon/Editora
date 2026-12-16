@@ -137,10 +137,11 @@ when you ask (see [Side panes](#side-panes)).
 ### The first run
 
 While the ADE has no session at all, its middle column lists your **recent
-projects**: up to eight IDE projects, the one you used most recently first,
+projects**: up to seven IDE projects, the one you used most recently first,
 each with its folder and the branch it has checked out, under the start
 screen's box (see [Starting one](#starting-one)). Pick one to choose it there,
-the keys in the box, or **Other folder…** for any other folder. Tab reaches each
+the keys in the box, **Other folder…** for any other folder, or **New
+project…** to make one (see [New project](#new-project)). Tab reaches each
 row, and while the keys are in the list, `1` to `9` press the numbered rows.
 A screen reader reads each row as its project, folder and branch. The list goes
 once you have a session; the start screen is always there.
@@ -215,8 +216,9 @@ The chips under the box say where and with what it runs; click one to change
 it:
 
 - **The project**: your IDE projects, the other folders your sessions use,
-  then **Other folder…**. It starts on the project of the row you are on in
-  the sidebar, else on the one the IDE has active or you used last.
+  then **Other folder…** and **New project…** (see [New project](#new-project)).
+  It starts on the project of the row you are on in the sidebar, else on the
+  one the IDE has active or you used last.
 - **from main**: the branch a new worktree starts from. It shows while the
   worktree is on.
 - **New worktree** / **In the folder**: whether the session gets a Git
@@ -280,6 +282,34 @@ for:
 Press **Start**. In a folder you have not [trusted](/docs/trusted-folders),
 Editora asks you to trust it first, as the IDE does; nothing starts if you
 decline. A session with no title takes one from its first prompt.
+
+### New project
+
+To start on something new, choose **File → New Project…** (**Project: New
+Project…** in the command palette), or **New project…** on the start screen's
+project chip or in the first run's list. The form asks:
+
+- **Start from**: an **Empty folder**, which the agent fills from your first
+  prompt; a **Template…**, one of the multi-file templates the IDE's **Project:
+  New Project From Template…** offers; a **Maven archetype…**; or **Spring
+  Boot…**, from Spring Initializr, which needs the network. Maven archetype is
+  grayed while Maven support is off in **Settings**.
+- **Name**: the new folder's name, for an empty folder. The other three ask
+  for it in their own form next, the same form the IDE shows.
+- **Location**: the folder it goes in. It starts beside the project you are
+  in, else in your home folder, and then where you made the last one.
+- **Start a Git repository**: runs `git init` in the new folder, unless the
+  location is already in a repository. A session needs one for a
+  [worktree](#worktrees).
+
+Press **Create**. A folder that is there and has files in it is refused, and
+the form keeps what you typed. The new project joins the IDE's projects, its
+heading is selected in the sidebar, and the start screen opens on it with the
+keys in the box: type what the agent should do. No IDE window opens; a project
+made from a template, an archetype or Spring Boot opens in the IDE on its main
+class and build file, with a run configuration, as the IDE's own wizards open
+it, the first time you open it there. A Maven archetype's output shows in a
+window of its own while it generates.
 
 ### Start from an issue
 

@@ -216,6 +216,39 @@ All in one PR against `feat/ade`, with commits in this order:
 - **Measured:** the tree for 50 projects and 500 chats rebuilds in about 0.2 ms (median of 41; the guard allows 4 ms,
   a quarter of a frame); placing 500 chats takes about 1.7 ms once per change, each folder resolved once.
 
+## New Project
+
+Added 2026-12-16: the ADE makes projects as well as listing them. Before, a project had to be made in an IDE window
+(Project: New Project From Template…, Maven: New Maven Project…, Spring Boot: New Project…), each of which then
+opened it in a new IDE window.
+
+- **Entry points.** `ade.newProject` (**Project: New Project…**): File ▸ New Project…, the palette, **New project…**
+  on the start screen's project chip, and a row of the first run's recent projects (after Other folder…; the list
+  now holds seven projects so the nine digits still reach every row). The Session menu stays at 20 rows.
+- **The form** (`AdeNewProject`, an overlay card): Start from (Empty folder, Template…, Maven archetype…, Spring
+  Boot…), Name (empty folder only), Location (beside the window's project, else the IDE's active project, else
+  home; then the last location used) and Start a Git repository (on). The kind, the location and the Git switch are
+  remembered while the app runs, not saved.
+- **An empty folder** is made here: refused when it exists with files in it, registered with
+  `ProjectManager.createOrGet` and saved queued, as Add as Project does.
+- **The other three** are the IDE's own wizards, run over the ADE window by `AdeProjectWizards`: the same
+  coordinators (`TemplateCoordinator`, `MavenProjectCoordinator`, `SpringInitializrCoordinator`) with hosts of the
+  ADE's own. Their pickers and forms are cards in the ADE overlay, their status lines the echo area, Maven's output
+  a small window owned by the ADE window. Where an IDE window opens the new project in a new window, these register
+  it and seed its session (`NewMavenProjectSession.register`, `registerSpringBoot`; the template's project is
+  registered by its coordinator), so the IDE opens it later on its main class with a run configuration. Templates
+  come from an open IDE window's list (it holds the running plugins' templates), else bundled and your own.
+- **Git.** `git init --quiet` unless `git rev-parse --show-toplevel` finds a repository already: no repository nested
+  in another. The echo line says which happened, or that git failed.
+- **Afterwards** the project's heading is selected and the start screen opens on it with the focus in the prompt,
+  even when the sidebar folds the project under All projects. No IDE window opens.
+
+Tests: `AdeNewProjectTest` (names, locations, the folder rule, when git runs, the echo line, the Maven and Spring
+registration with no window) and `AdeNewProjectFxTest` (the empty project end to end with a real `git init`, a folder
+in use refused with the form kept, From Template over the ADE window with no IDE window opened) and
+`AdeNewProjectFlowFxTest` (the form's kinds and refusals, a wizard's project and its Git, the wizard hosts: echo
+area, overlay, Maven's output window, the Maven and Spring Boot projects handed back).
+
 ## Risks
 
 | Risk | Answer |
