@@ -1506,7 +1506,7 @@ A backlog of planned features and improvements. Unordered within each section.
       parity. *(Next: inline ghost-text completion (Tier 4), diff-preview for rewrites, keychain key
       storage, token/cost readout.)*
 - [x] Embedded AI agent (ACP) — an Agent Client Protocol client (newline-delimited JSON-RPC over stdio)
-      driving a user-installed agent (default: Claude Code via `claude-code-acp`) in an **AI Agent** chat
+      driving a user-installed agent (default: Claude Code via `claude-agent-acp`) in an **AI Agent** chat
       tool window; fs reads serve open buffers' live text, fs writes apply as undoable buffer edits,
       permission requests pop a dialog. Off by default (Settings → AI Agent). No new dependency.
       *(Next: rich transcript (markdown/tool-call cards), diff-preview for edits, session persistence,

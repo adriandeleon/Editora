@@ -1,7 +1,7 @@
 ---
 title: Wsparcie AI
 description: "Jednorazowe akcje AI i wbudowany agent kodowania, korzystające z API Anthropic, lokalnego modelu zgodnego z OpenAI, dostawcy Agenta Editora, Codex lub Claude Code CLI. Domyślnie wyłączone."
-source: c9715e9e1163
+source: 084558b7a2a6
 ---
 
 Editora ma opcjonalne AI, **domyślnie wyłączone**, które konfigurujesz sam. Składa
@@ -166,7 +166,7 @@ dziewiąty, [Agent Editora](#editora-agent), jest wbudowany.
 | LM Studio / Bionic (OpenCode) | `opencode acp`, skierowany na model i lokalny punkt końcowy API ustawione dla LM Studio / Bionic na stronie Akcje AI |
 | Agent Editora | brak: działa wewnątrz Editory |
 
-Adapter Claude Code zmienił nazwę: stare polecenie, `claude-code-acp`, nie dostaje już aktualizacji. Dopóki jest jedynym zainstalowanym, nadal działa, a Doctor i pasek stanu podają nowy pakiet.
+Adapter Claude Code zmienił nazwę i Editora uruchamia już tylko nowe polecenie, `claude-agent-acp`. Stare, `claude-code-acp`, nie dostaje aktualizacji i nie jest już uruchamiane zamiast niego: jeśli czat podaje, że nie mógł uruchomić adaptera Claude Code, zainstaluj pakiet podany wyżej.
 
 - Gdy [serwer MCP](/docs/mcp) jest włączony, każda nowa sesja dostaje też
   **własne narzędzia Editory**: twoje otwarte pliki, zmiany, które możesz cofnąć lub zatwierdzić,

@@ -1,7 +1,7 @@
 ---
 title: Assistenza IA
 description: "Azioni IA immediate e un agente di programmazione integrato, con l'API Anthropic, un modello locale compatibile con OpenAI, il provider dell'Agente di Editora, Codex o la CLI di Claude Code. Disattivata per impostazione predefinita."
-source: c9715e9e1163
+source: 084558b7a2a6
 ---
 
 Editora ha un'IA facoltativa, **disattivata per impostazione predefinita** e configurata da te. Si
@@ -166,7 +166,7 @@ il nono, l'[Agente di Editora](#editora-agent), è integrato.
 | LM Studio / Bionic (OpenCode) | `opencode acp`, puntato sul modello e sull'endpoint dell'API locale impostati per LM Studio / Bionic nella pagina Azioni IA |
 | Agente di Editora | nessuno: gira dentro Editora |
 
-L’adattatore di Claude Code è stato rinominato: il vecchio comando, `claude-code-acp`, non riceve più aggiornamenti. Finché è l’unico installato continua a funzionare, e Doctor e la barra di stato indicano il nuovo pacchetto.
+L’adattatore di Claude Code è stato rinominato, ed Editora esegue solo il nuovo comando, `claude-agent-acp`. Il vecchio, `claude-code-acp`, non riceve più aggiornamenti e non viene più eseguito al suo posto: se una chat dice che non è riuscita ad avviare l’adattatore di Claude Code, installa il pacchetto indicato sopra.
 
 - Finché il [server MCP](/docs/mcp) è attivo, ogni nuova sessione riceve anche
   **gli strumenti di Editora**: i tuoi file aperti, modifiche che puoi annullare o approvare,

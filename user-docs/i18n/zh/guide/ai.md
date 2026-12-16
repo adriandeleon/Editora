@@ -1,7 +1,7 @@
 ---
 title: AI 辅助
 description: "一次性 AI 操作和内嵌的编码智能体，可使用 Anthropic API、本地 OpenAI 兼容模型、Editora 智能体的提供方、Codex 或 Claude Code CLI。默认关闭。"
-source: c9715e9e1163
+source: 084558b7a2a6
 ---
 
 Editora 带有可选的 AI 功能，**默认关闭**，由你自己配置。它分为两部分：快速的一次性操作，以及一个完整的内嵌智能体。要并排运行多个智能体对话，并让每个对话都在自己的工作树中，还有 [ADE](/docs/ade)：一个围绕智能体会话构建的窗口（alpha）。
@@ -101,7 +101,7 @@ Claude Code 的 `claude-agent-acp` 适配器，但任何 ACP 智能体都可以�
 | LM Studio / Bionic (OpenCode) | `opencode acp`，指向在 AI 操作页面上为 LM Studio / Bionic 设置的模型和本地 API 端点 |
 | Editora 智能体 | 无：它在 Editora 内部运行 |
 
-Claude Code 的适配器已改名：旧命令 `claude-code-acp` 不再获得更新。在仅安装了它时它仍可运行，Doctor 和状态栏会给出新软件包的名称。
+Claude Code 的适配器已改名，Editora 只运行新命令 `claude-agent-acp`。旧命令 `claude-code-acp` 不再获得更新，也不再代替它运行：如果聊天提示无法启动 Claude Code 的适配器，请安装上面列出的软件包。
 
 - 当 [MCP 服务器](/docs/mcp)开启时，每个新会话还会获得
   **Editora 自己的工具**：你打开的文件、可以撤销或批准的编辑、诊断、搜索、定义和引用、审查评论、测试结果以及调试状态。智能体会为此启动 Editora 的 `editora mcp`，并像对待其他工具一样，在每个操作之前询问你。**设置 → AI

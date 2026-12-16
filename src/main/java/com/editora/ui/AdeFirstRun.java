@@ -305,7 +305,7 @@ final class AdeFirstRun {
 
     /** Whether {@code agent}'s command ({@code overrides}' when set) is on this computer. Off the FX thread only. */
     private static boolean onPath(AcpAgentRegistry.AgentDef agent, Map<String, String> overrides) {
-        List<String> command = AcpAgentRegistry.launchCommand(agent.id(), overrides, AgentCoordinator::agentAvailable);
+        List<String> command = AcpAgentRegistry.commandFor(agent.id(), overrides);
         if (command.isEmpty()) {
             return false;
         }
