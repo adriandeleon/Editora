@@ -26,6 +26,8 @@ architecture and contributor guidance; the exhaustive historical notes are prese
   integration and first-class code review, with the decisions taken so far.
 - [ade-plan.md](ade-plan.md) — the ADE (Agentic Development Environment) window profile: plan, decisions,
   milestones, branch strategy (`feat/ade`), and the index of its companion design docs.
+- [mcp-refactor-tools.md](mcp-refactor-tools.md) — plan: rename, call and type hierarchy, implementations, code
+  actions and formatting for agents over MCP (the answer to JetBrains' IDE CLI), with its decisions.
 
 ## How-to
 
