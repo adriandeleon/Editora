@@ -1459,6 +1459,7 @@ Cherry-pick, Push, both Hand offs, Open in IDE), **Pull Request** (Open PR, Fix 
 | `help.keyboardShortcuts` | The keymap's Toggle Comment key (Ctrl+/, ⌘/, Emacs `M-;`); no `C-h b`, since the pickers keep `C-h` for their docs key |
 | `ade.toggleSplit` | `Ctrl+Alt+\` (`⌘⌥\`, Emacs `C-M-\`) |
 | `ade.newSessionHere`, `ade.openGroupInIde`, `ade.toggleGroup`, `ade.addAsProject` | None; the sidebar heading's menu and keys |
+| `ade.newProject` | None; File ▸ New Project…, the start screen's project chip and the first run's list ([ade-projects.md](ade-projects.md#new-project)) |
 | `agent.selectMode` | `Ctrl+Alt+.` (`⌘⌥.`, Emacs `C-M-.`), in the IDE too |
 | `ade.cycleMode` | `Ctrl+Alt+Shift+M` (`⌘⌥⇧M`, Emacs `C-M-S-m`) |
 | `agent.selectModel` | None |

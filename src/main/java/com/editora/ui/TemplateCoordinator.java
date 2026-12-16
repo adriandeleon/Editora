@@ -82,6 +82,7 @@ final class TemplateCoordinator {
         OverlayHost overlayHost();
 
         /** The Project panel if it has been built (its window opened), else {@code null}. */
+        @Nullable
         ProjectPanel projectPanel();
 
         ProjectManager projects();
@@ -326,10 +327,18 @@ final class TemplateCoordinator {
      * produces a lone file, which is what {@code template.new} is for.
      */
     void newProjectFromTemplate() {
+        newProjectFromTemplate(null);
+    }
+
+    /**
+     * As {@link #newProjectFromTemplate()}, the wizard's Location starting at {@code parent} when it is not null (the
+     * ADE's New Project names one), else {@linkplain #defaultProjectParent beside this window's project}.
+     */
+    void newProjectFromTemplate(@Nullable Path parent) {
         if (!host.projectsEnabled()) {
             return; // the palette already hides project.* when the feature is off
         }
-        pickTemplate(tr("template.project.title"), Template::isMultiFile, this::beginProject);
+        pickTemplate(tr("template.project.title"), Template::isMultiFile, t -> beginProject(t, parent));
     }
 
     private void pickTemplate(String title, Predicate<Template> filter, Consumer<Template> onChoose) {
@@ -622,9 +631,14 @@ final class TemplateCoordinator {
 
     /** Location + project name + the template's variables; creates {@code <location>/<name>/} and opens it. */
     void beginProject(Template t) {
+        beginProject(t, null);
+    }
+
+    /** As {@link #beginProject(Template)}, Location starting at {@code startIn} when it is not null. */
+    void beginProject(Template t, @Nullable Path startIn) {
         List<TemplateEngine.TemplateVar> vars = TemplateEngine.promptedVariables(t, new TemplateEngine.Context(true));
         VBox body = UiZoom.spacing(new VBox(), 8);
-        Path defaultParent = defaultProjectParent();
+        Path defaultParent = startIn != null ? startIn : defaultProjectParent();
         TextField locationField = new TextField(defaultParent.toString());
         TextField nameField = new TextField();
         nameField.setPromptText(tr("template.project.namePrompt"));
@@ -1050,8 +1064,9 @@ final class TemplateCoordinator {
     }
 
     private void refreshTree() {
-        if (host.projectPanel() != null) {
-            host.projectPanel().refreshTree();
+        ProjectPanel panel = host.projectPanel();
+        if (panel != null) {
+            panel.refreshTree();
         }
     }
 
