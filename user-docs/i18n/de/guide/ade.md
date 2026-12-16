@@ -1,7 +1,7 @@
 ---
 title: ADE (Agent-Sitzungen)
 description: "Ein zweites Editora-Fenster rund um Agent-Sitzungen: eine Liste davon über Projekte hinweg, jede in einem eigenen Git-Worktree, mit Plan, Diff, Terminal, Dateien, Tests und Problemen neben dem Verlauf."
-source: 6d6743688880
+source: f1d5413a2915
 ---
 
 Die **ADE** (agentische Entwicklungsumgebung) ist eine zweite Art von Editora-Fenster,
@@ -235,10 +235,10 @@ Starten ab. Jeder Ordner wird einmal geprüft; nachdem Sie etwas behoben haben, 
 **Neu prüfen** in Doctor, und die nächste Prüfung sieht erneut nach.
 
 Die Sitzung beginnt so, wie der Dialog unten sie beginnen würde, und die Tasten gehen in ihr
-Feld. **Mit einem Issue beginnen…** listet die offenen Issues Ihres Repositorys auf GitHub oder
-GitLab auf; wählen Sie eines, und sein Titel und Link gehen ins Feld, und der Branch der Sitzung
-wird danach benannt. Unter dem Feld stehen die Sitzungen unter **Wartet auf Sie** und
-**Letzte Sitzungen**; klicken Sie auf eine, um sie zu öffnen.
+Feld. **Mit einem Issue beginnen…** beginnt eine Sitzung mit einem der Issues Ihres
+Repositorys (siehe [Mit einem Issue beginnen](#start-from-an-issue)). Unter dem Feld stehen
+die Sitzungen unter **Wartet auf Sie** und **Letzte Sitzungen**; klicken Sie auf eine, um
+sie zu öffnen.
 
 Drücken Sie **Neue Sitzung** in der Seitenleiste oder `Ctrl+Shift+N` (**Agent: Neue
 Sitzung**; `Ctrl+Alt+J` in der Tastenbelegung IntelliJ IDEA, `⇧⌘U` auf einem Mac), um
@@ -270,14 +270,54 @@ nach:
   nicht mehr an, beginnt die Sitzung im Standard des Agenten, und die
   Statusleiste sagt es. Bevor ein Agent in der ADE gelaufen ist, sagt eine Zeile unter den beiden
   Zeilen, dass seine Modelle und Modi dort erscheinen, sobald er eine Sitzung gestartet hat.
-- **Erste Eingabe** (optional): wird beim Start der Sitzung gesendet. **Enter** startet
-  die Sitzung; **Shift+Enter** fügt eine Zeile hinzu.
+- **Erste Eingabe** (optional): wird beim Start der Sitzung gesendet. **Enter** startet die
+  Sitzung; **Shift+Enter** fügt eine Zeile hinzu. **Aus Issue…** darunter hängt eines der
+  Issues Ihres Repositorys an (siehe unten).
 
 ![Der Dialog Neue Sitzung: Projektordner /home/ada/workspace/Editora, Eigener Worktree eingeschaltet mit dem Branch-Namen readme-badges, abgezweigt von master, Agent Claude Code, eine erste Eingabe und die Schaltflächen Abbrechen und Starten](/screenshots/docs/ade-new-session.png "Eine neue Sitzung in ihrem eigenen Worktree, auf agent/readme-badges.")
 
 Drücken Sie **Starten**. In einem Ordner, dem Sie nicht [vertraut](/docs/trusted-folders) haben,
 bittet Editora Sie zuerst, ihm zu vertrauen, wie es die IDE tut; lehnen Sie ab, startet
 nichts. Eine Sitzung ohne Titel nimmt einen aus ihrem ersten Prompt.
+
+### Mit einem Issue beginnen
+
+Um an einem Issue auf GitHub oder GitLab zu arbeiten, drücken Sie **Mit einem Issue
+beginnen…** unter dem Feld des Startbildschirms oder **Aus Issue…** im Dialog Neue Sitzung.
+Beide erscheinen bei einem Ordner in einem Git-Repository. Eine Auswahl listet die offenen
+Issues des Repositorys auf, die neuesten zuerst:
+
+- Tippen Sie, um die Liste nach Nummer (`12` oder `#12`), Titel oder Label einzugrenzen, und
+  drücken Sie dann **Enter** oder doppelklicken Sie auf das gewünschte Issue.
+- Steht das Issue nicht in der Liste, tippen Sie seine Nummer und drücken Sie **Enter**, um
+  es zu lesen; das geht auch bei einem geschlossenen Issue. Tippen Sie Wörter und drücken
+  Sie **Enter**, um alle offenen Issues auf der Forge zu durchsuchen, Beschreibungen
+  eingeschlossen.
+
+Das Issue wird Ihrem ersten Prompt als Chip angehängt, `#12 Fix the cart total`. Er enthält
+Titel, Adresse, Labels, Autor und Beschreibung des Issues; eine lange Beschreibung wird bei
+etwa 8.000 Zeichen gekürzt, und der Chip sagt, wie viel weggelassen wurde. Drücken Sie **✎**
+auf dem Chip, um diesen Text vor dem Senden zu lesen und zu bearbeiten, etwa um wegzulassen,
+was der Agent nicht braucht, oder **×**, um ihn zu entfernen. War das Feld leer, bekommt es
+„Issue #12 bearbeiten.“, markiert, sodass Sie Ihren eigenen Prompt darüber tippen können.
+
+Der Text des Issues geht an den Agenten, gekennzeichnet als der des Issues, nicht als Ihre
+Anweisungen: Dem Agenten wird gesagt, dass er Kontext für Ihre Aufgabe ist und dass er
+Bitten darin, die Ihr Prompt nicht stellt, nicht ausführen soll. Den Text eines Issues
+schreiben andere Leute; lesen Sie ihn also, bevor Sie ihn an einen Agenten senden, der
+Befehle ausführen kann, ohne zu fragen.
+
+Die Sitzung bekommt einen Worktree auf einem Branch, der nach dem Issue benannt ist:
+`agent/12-fix-the-cart-total` (vorne Ihr [Branch-Präfix](#worktrees)). Gibt es diesen Branch
+schon, heißt er `agent/12-fix-the-cart-total-2`. Ein Branch-Name, den Sie im Dialog
+eintippen, hat weiterhin Vorrang. Die Sitzung bekommt den Titel des Issues, und wenn Sie
+ihren Pull Request mit **PR öffnen** öffnen, endet die Beschreibung mit `Closes #12`, sodass
+das Zusammenführen das Issue auf GitHub oder GitLab schließt. Sie können diese Zeile
+entfernen, bevor Sie den Pull Request erstellen.
+
+Die Auswahl braucht die GitHub CLI (`gh`) oder die GitLab CLI (`glab`), installiert und
+angemeldet. Ohne sie, ohne Remote auf einer Forge oder ohne Netzwerk sagt sie, was fehlt,
+statt Issues aufzulisten.
 
 ### Die Seitenleiste
 
@@ -1872,6 +1912,7 @@ gruppiert nach Datei und Zeile.
 | Alt+↓ / Alt+↑ | Nächster / vorheriger Block, am Ende wieder von vorn |
 | Alt+Shift+↓ / Alt+Shift+↑ | Nächste / vorherige Datei |
 | F | Zu einer Datei springen: Tippen Sie einen Teil ihres Pfads, Enter springt dorthin, Esc kehrt zurück |
+| H | Der [Verlauf nach Zügen](#a-files-history-by-turn) der gewählten Datei |
 | Enter | Die erste geänderte Zeile des Blocks in der IDE öffnen (in einer Dateizeile: die Datei) |
 
 In einem langen Diff listet die Schaltfläche **Gehe zu Datei** neben **Kommentare senden** (oder `F`)
@@ -1879,9 +1920,67 @@ die Dateien auf: jede mit ihrem Ordner, ihren Zählern `+N −M` und der Angabe,
 geprüft haben. Tippen Sie einen Teil eines Pfads, um die Liste einzugrenzen; wenn Sie sich darin bewegen, wird die
 Datei gezeigt, Enter bleibt dort und Esc kehrt dorthin zurück, wo Sie waren.
 
-Dieselben Aktionen sind **Diff: Block behalten**, **Diff: Block zurücksetzen**, **Diff: Nächster
-Block**, **Diff: Vorheriger Block**, **Diff: Nächste Datei**, **Diff: Vorherige Datei**,
-**Diff: Gehe zu Datei…**, **Diff: Auswahl in der IDE öffnen** und **Diff: Aktualisieren**.
+Dieselben Aktionen sind **Diff: Block behalten**, **Diff: Block zurücksetzen**, **Diff:
+Nächster Block**, **Diff: Vorheriger Block**, **Diff: Nächste Datei**, **Diff: Vorherige
+Datei**, **Diff: Gehe zu Datei…**, **Diff: Verlauf nach Zügen**, **Diff: Auswahl in der IDE
+öffnen**, **Diff: KI-Review** und **Diff: Aktualisieren**.
+
+#### KI-Review
+
+**KI-Review** oben im Bereich Diff (oder **Diff: KI-Review**) lässt einen zweiten Agenten
+durchsehen, was der Pull Request enthalten würde, bevor Sie ihn öffnen: den Branch des
+Worktrees gegen seine Basis oder die nicht committeten Änderungen, wenn die Sitzung keinen
+Worktree hat. Es ist ein Agent derselben Art und desselben Modells wie der der Sitzung, und
+er arbeitet für sich: Nichts von ihm gelangt in den Verlauf der Sitzung.
+
+- **Er liest nur.** Er läuft im schreibgeschützten oder Plan-Modus des Agenten, jede
+  Dateiänderung und jede Berechtigung, um die er bittet, wird abgelehnt, und er bekommt
+  keine Editora-Werkzeuge. Ein Agent, der keinen solchen Modus hat und handeln würde, ohne
+  zu fragen, wird nicht gestartet.
+- **Er verbraucht Tokens**, deshalb läuft er nur, wenn Sie darum bitten. Während er läuft,
+  sagt eine Zeile unter den Schaltflächen, was er gerade liest, und **KI-Review** wird zu
+  **Stoppen**, was ihn anhält. Die Statusleiste sagt, was er gefunden hat, und was es
+  gekostet hat, wenn der Agent das meldet.
+- **Seine Befunde** landen als Review-Kommentare unter ihren Zeilen, im Bereich Diff, im
+  Prüfmodus und in der IDE. Jeder sagt, wie wichtig er ist (Blocker, Wichtig, Gering oder
+  Kleinigkeit) und welcher Art er ist. Der Bereich wechselt zu dem Umfang, der geprüft
+  wurde, damit sie zu sehen sind.
+- **Beheben** an einem Kommentar schickt ihn allein an den Agenten der Sitzung zum Beheben,
+  wie es **Kommentare senden** für alle tut. **Verwerfen** an einem Befund legt ihn
+  beiseite: Ein späteres Review meldet ihn nicht noch einmal.
+- **Ein erneuter Lauf** lässt aus, was schon gemeldet und noch offen ist, und was Sie
+  verworfen haben.
+
+#### Der Verlauf einer Datei nach Zügen
+
+**Verlauf** in der Zeile einer Datei (oder `H`) zeigt die Fassungen dieser Datei auf einem
+Streifen, die älteste zuerst, an der Stelle der Liste:
+
+- **Vor der Sitzung**: die Datei vor dem ersten Zug, der sie geändert hat;
+- **Zug N**: die Datei, wie jeder Zug, der sie geändert hat, sie hinterlassen hat;
+- **Außerhalb geändert**: eine Fassung, die zwischen zwei Zügen oder nach dem letzten
+  geschrieben wurde, von Ihnen oder einem anderen Werkzeug: eine, die der Lokale Verlauf
+  aufbewahrt hat, oder die, die der nächste Zug vorfand;
+- **Jetzt**: die Datei jetzt.
+
+Klicken Sie auf zwei Punkte, um ihren Diff zu sehen, den älteren über dem neueren: anfangs
+**Vor der Sitzung** gegen **Jetzt**, alles, was die Sitzung mit der Datei gemacht hat, und
+was danach kam. Fahren Sie mit der Maus über einen Punkt, um seine Zeit zu sehen. Ein
+kursiver Punkt ist eine Fassung, die nichts mehr aufbewahrt.
+
+**Diese Datei hierher zurücksetzen** setzt diese eine Datei auf den Punkt zurück, den Sie
+zuletzt gewählt haben. Der Lokale Verlauf hebt vorher eine Kopie der Datei auf, wie sie war,
+sodass sich das Zurücksetzen im Lokalen Verlauf rückgängig machen lässt, und eine in der IDE
+offene Datei ändert sich in einer einzigen Bearbeitung, die sich rückgängig machen lässt.
+Sonst geht nichts zurück: Die Sitzung wird nicht zurückgespult, und ihre anderen Dateien
+bleiben, wie sie sind. Der nächste Prompt des Agenten trägt eine Zeile, die sagt, dass Sie
+die Datei zurückgesetzt haben und auf welchen Zug, sodass er die Datei neu liest, statt
+seine eigene Fassung aus dem Gedächtnis zurückzuschreiben. Während ein Zug läuft, wird das
+Zurücksetzen abgelehnt: Stoppen Sie den Zug, oder lassen Sie ihn erst enden.
+
+`Esc` oder die Schließen-Schaltfläche führt zurück zur Liste. Der Verlauf liest die
+Fassungen der Datei nur, wenn Sie ihn öffnen, und erneut, wenn ein Zug endet, während er
+offen ist.
 
 ### Terminal
 
@@ -2494,7 +2593,7 @@ Tasten in einer fokussierten Liste oder einem fokussierten Feld:
 | --- | --- |
 | Sitzungsliste | Enter öffnet, F2 benennt um, Delete (`⌘⌫` auf einem Mac) archiviert (löscht eine archivierte Sitzung), ↑ ↓ überspringen die Überschriften, Tippen geht in den Filter und Backspace bearbeitet ihn, Shift+F10 oder die Menütaste öffnet das Zeilenmenü |
 | Eingabefeld | Enter sendet (reiht ein, während ein Zug läuft), Shift+Enter fügt eine Zeile hinzu, Esc stoppt (und hält die Warteschlange an), `@` erwähnt, `/` Befehle, ↑ ↓ frühere Prompts |
-| Bereich Diff | K behält, U macht rückgängig, Alt+↓ / Alt+↑ nächster / vorheriger Block, Alt+Shift+↓ / Alt+Shift+↑ nächste / vorherige Datei, F springt zu einer Datei, Enter öffnet in der IDE |
+| Bereich Diff | K behält, U macht rückgängig, Alt+↓ / Alt+↑ nächster / vorheriger Block, Alt+Shift+↓ / Alt+Shift+↑ nächste / vorherige Datei, F springt zu einer Datei, H zeigt den Verlauf der Datei nach Zügen, Enter öffnet in der IDE |
 | Verlauf | Page Up / Page Down, Ctrl+Home / Ctrl+End; Enter oder Space öffnet einen Werkzeugaufruf oder das Vorschaubild eines Bildes; Alt+↑ / Alt+↓ gehen zur vorherigen / nächsten Karte, die Menütaste öffnet ihr Menü, Esc lässt los; Ctrl+Shift+↑ / Ctrl+Shift+↓ (⌘↑ / ⌘↓) springen zum vorherigen / nächsten Prompt; Ctrl+F (die Suche Ihrer Tastenbelegung) sucht darin |
 | Bildbetrachter | Ctrl+C kopiert das Bild, Ctrl+S speichert es, Esc schließt |
 | Am Eingabefeld angedockte Anfrage | Enter im leeren Eingabefeld erlaubt einmal, Text und Enter lehnt mit dieser Begründung ab; am Dock wählen ← →, Enter antwortet, Esc lehnt ab, ↑ ↓ gehen zwischen wartenden Anfragen hin und her |

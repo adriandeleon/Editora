@@ -2637,6 +2637,20 @@ public class WindowManager {
     }
 
     /**
+     * An IDE window's template list, for the ADE's New Project: it holds the running plugins' templates, which a list of
+     * the ADE's own would not. Null when no IDE window is open. FX thread.
+     */
+    com.editora.template.@Nullable TemplateRegistry openTemplates() {
+        for (Holder h : windows) {
+            com.editora.template.TemplateRegistry t = h.controller().templateActions.templates;
+            if (t != null) {
+                return t;
+            }
+        }
+        return null;
+    }
+
+    /**
      * How many agents a quit stops mid-turn, for the quit question: each IDE window's chat with a turn running and the
      * ADE's chats with one. Counted whether or not an IDE window is open (ADE full review 2026-12-10, L7).
      */

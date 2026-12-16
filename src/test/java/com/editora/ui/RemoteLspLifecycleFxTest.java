@@ -3,6 +3,8 @@ package com.editora.ui;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.Duration;
+import java.util.List;
+import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.function.BooleanSupplier;
 import java.util.function.Consumer;
@@ -279,5 +281,68 @@ class RemoteLspLifecycleFxTest {
         await("the crash is reported", () -> host.statuses.contains(crashed));
         await("a fresh server is started", () -> launches() >= 2);
         assertTrue(FxTestSupport.callOnFx(() -> crash.getPath() != null));
+    }
+
+    /**
+     * A remote server's death is decided a moment later ({@link LspCoordinator#afterRemoteCrashSettles}): a lost
+     * connection is not a crash. A sync in that moment (here a detection answer for the tab in front) opened the file
+     * on a fresh server at once, so the decision found it served and left it, and a server the editor then gave up on
+     * as crash-looping ran on. Now the file waits for the decision, which restarts it.
+     */
+    @Test
+    void aSyncWhileARemoteServersDeathSettlesDoesNotForkItAgain() throws Exception {
+        List<Runnable> held = new CopyOnWriteArrayList<>();
+        FxTestSupport.runOnFx(() -> coordinator.afterRemoteCrashSettles = held::add);
+        EditorBuffer main = open(sftp.remotePath("my app/main.py"));
+        await("main.py is on the server", () -> managed(main));
+        await("the server is up", () -> {
+            try {
+                return logText().contains("\"initialize\"");
+            } catch (Exception e) {
+                return false;
+            }
+        });
+
+        open(sftp.remotePath("my app/crash.py")); // the server exits when told about it
+        await("the server's death is settling", () -> held.size() == 1);
+        await("the dead server let go of main.py", () -> !managed(main));
+        FxTestSupport.runOnFx(() -> {
+            host.active = main;
+            coordinator.serverDetected("python", true); // a probe's answer, before the death has settled
+        });
+        assertFalse(managed(main), "nothing is started before the death has settled");
+
+        FxTestSupport.runOnFx(() -> held.remove(0).run()); // the host is still there: a crash, restarted
+        String crashed = tr("status.lsp.crashed", pythonLabel());
+        assertTrue(host.statuses.contains(crashed), host.statuses.toString());
+        assertTrue(managed(main), "the settled crash restarts the tab in front");
+        await("a fresh server is started", () -> launches() == 2);
+    }
+
+    /** Reconnecting while a lost server's death still settles brings the tab back at once, as it does after. */
+    @Test
+    void reconnectingWhileALostServersDeathSettlesBringsTheTabBack() throws Exception {
+        List<Runnable> held = new CopyOnWriteArrayList<>();
+        FxTestSupport.runOnFx(() -> coordinator.afterRemoteCrashSettles = held::add);
+        EditorBuffer main = open(sftp.remotePath("my app/main.py"));
+        await("main.py is on the server", () -> managed(main));
+        await("the server is up", () -> {
+            try {
+                return logText().contains("\"initialize\"");
+            } catch (Exception e) {
+                return false;
+            }
+        });
+
+        sftp.dropConnection();
+        await("the server's death is settling", () -> held.size() == 1);
+        sftp.reconnect();
+        String authority = sftp.connection().id();
+        FxTestSupport.runOnFx(() -> {
+            main.setPath(Vfs.parseStorable(Vfs.toStorableString(main.getPath())));
+            coordinator.remoteHostConnected(authority);
+        });
+        assertTrue(managed(main), "the new connection serves the tab without waiting for the old death");
+        await("the server is started again on the new connection", () -> launches() == 2);
     }
 }

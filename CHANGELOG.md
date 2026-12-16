@@ -17,6 +17,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   a heading folded or unfolded in either is folded or unfolded in the other. A fold survives typing; a link or a Find
   match in a folded section opens it. The new strings in the ten other languages are machine-made and wait for a native
   speaker's review.
+- **New projects from the ADE.** **File → New Project…** in the ADE (also on the start screen's project chip and in
+  the first run's list) makes a project without the IDE: an empty folder for the agent to fill, or one of the IDE's
+  multi-file templates, a Maven archetype or a Spring Boot project, whose own forms now show over the ADE window.
+  It can start a Git repository, joins the IDE's projects, and the start screen opens on it, ready for the first
+  prompt; no IDE window opens. The new strings in the ten other languages are machine-made and wait for a native
+  speaker's review.
 - **The ADE asks less of your attention, and shows how much it took.** A session that looks stuck now posts a
   desktop notification (under the setting for sessions waiting on you), and a finished turn posts one, when you are
   not looking, only if the agent's reply asks you something; **Always** still posts every finished turn. A session
