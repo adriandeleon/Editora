@@ -1738,11 +1738,7 @@ final class AgentCoordinator implements AcpClient.Host {
         List<String> command = AcpAgentRegistry.commandFor(agentId, overrides);
         boolean claudeCli = AcpAgentRegistry.from(agentId).claudeCli();
         lifecycleExec.submit(() -> {
-            // Claude Code's old adapter counts while it is the only one installed: it is what a chat runs then.
-            boolean ok = claudeCli
-                    ? locateClaude(command) != null
-                    : agentAvailable(
-                            AcpAgentRegistry.launchCommand(agentId, overrides, AgentCoordinator::agentAvailable));
+            boolean ok = claudeCli ? locateClaude(command) != null : agentAvailable(command);
             agentAvailableCache.put(agentId, ok);
             Platform.runLater(() -> onResult.accept(ok));
         });

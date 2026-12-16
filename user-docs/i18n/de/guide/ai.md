@@ -1,7 +1,7 @@
 ---
 title: KI-Unterstützung
 description: "Einmalige KI-Aktionen und ein eingebetteter Coding-Agent, über die Anthropic-API, ein lokales OpenAI-kompatibles Modell, den Anbieter des Editora-Agenten, Codex oder die Claude Code CLI. Standardmäßig aus."
-source: c9715e9e1163
+source: 084558b7a2a6
 ---
 
 Editora hat optionale KI, **standardmäßig aus** und von Ihnen zu konfigurieren. Sie
@@ -166,7 +166,7 @@ der neunte, der [Editora-Agent](#editora-agent), ist eingebaut.
 | LM Studio / Bionic (OpenCode) | `opencode acp`, ausgerichtet auf das Modell und den lokalen API-Endpunkt, die auf der Seite KI-Aktionen für LM Studio / Bionic festgelegt sind |
 | Editora-Agent | keiner: Er läuft in Editora |
 
-Der Adapter von Claude Code wurde umbenannt: Sein alter Befehl, `claude-code-acp`, erhält keine Updates mehr. Solange nur er installiert ist, läuft er weiter, und Doctor sowie die Statusleiste nennen das neue Paket.
+Der Adapter von Claude Code wurde umbenannt, und Editora startet nur noch den neuen Befehl, `claude-agent-acp`. Der alte, `claude-code-acp`, erhält keine Updates mehr und läuft nicht mehr an seiner Stelle: Meldet ein Chat, dass der Adapter von Claude Code nicht starten konnte, installieren Sie das oben genannte Paket.
 
 - Solange der [MCP-Server](/docs/mcp) an ist, bekommt jede neue Sitzung außerdem
   **die eigenen Werkzeuge von Editora**: Ihre geöffneten Dateien, Änderungen, die Sie rückgängig machen oder freigeben können,
