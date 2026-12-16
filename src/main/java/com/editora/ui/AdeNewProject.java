@@ -78,8 +78,11 @@ final class AdeNewProject {
 
         AdeWindow.Echo echo();
 
-        /** The IDE's wizards over this window. */
-        AdeProjectWizards wizards();
+        /**
+         * Starts {@code kind}'s wizard (not {@link Kind#EMPTY}) over this window, its location {@code parent};
+         * {@code made} gets the project it makes ({@link AdeProjectWizards#start}).
+         */
+        void startWizard(Kind kind, Path parent, Consumer<Project> made);
 
         /** {@code project} was made; {@code note} is what the echo area says of it. */
         void created(Project project, String note);
@@ -118,7 +121,7 @@ final class AdeNewProject {
 
     /** Why a typed project name cannot be used, or null when it can. Pure. */
     static @Nullable String nameProblem(String typed) {
-        String name = typed == null ? "" : typed.strip();
+        String name = typed.strip();
         if (name.isEmpty()) {
             return tr("ade.newProject.nameRequired");
         }
@@ -213,7 +216,7 @@ final class AdeNewProject {
             nameField.setVisible(empty);
             nameField.setManaged(empty);
             Path parent = parentOf(locationField.getText());
-            String name = nameField.getText() == null ? "" : nameField.getText().strip();
+            String name = nameField.getText().strip();
             if (!empty) {
                 willCreate.setText(tr("ade.newProject.wizardNext"));
             } else if (parent == null || name.isEmpty()) {
@@ -296,16 +299,7 @@ final class AdeNewProject {
                     return;
                 }
                 submission.done();
-                Consumer<Project> made = p -> finish(p, startGit);
-                AdeProjectWizards wizards = host.wizards();
-                switch (kind) {
-                    case TEMPLATE -> wizards.fromTemplate(parent, made);
-                    case MAVEN -> wizards.maven(parent, made);
-                    case SPRING_BOOT -> wizards.springBoot(parent, made);
-                    case EMPTY -> {
-                        // made above
-                    }
-                }
+                host.startWizard(kind, parent, p -> finish(p, startGit));
             });
         });
     }

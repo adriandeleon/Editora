@@ -245,7 +245,9 @@ opened it in a new IDE window.
 
 Tests: `AdeNewProjectTest` (names, locations, the folder rule, when git runs, the echo line, the Maven and Spring
 registration with no window) and `AdeNewProjectFxTest` (the empty project end to end with a real `git init`, a folder
-in use refused with the form kept, From Template over the ADE window with no IDE window opened).
+in use refused with the form kept, From Template over the ADE window with no IDE window opened) and
+`AdeNewProjectFlowFxTest` (the form's kinds and refusals, a wizard's project and its Git, the wizard hosts: echo
+area, overlay, Maven's output window, the Maven and Spring Boot projects handed back).
 
 ## Risks
 

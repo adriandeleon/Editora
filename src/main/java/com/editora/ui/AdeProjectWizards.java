@@ -78,9 +78,22 @@ final class AdeProjectWizards {
         this.host = host;
     }
 
+    /**
+     * Starts {@code kind}'s wizard, generating into {@code parent}; {@code done} gets the project it made. An empty
+     * folder has no wizard: {@link AdeNewProject} makes it.
+     */
+    void start(AdeNewProject.Kind kind, Path parent, Consumer<Project> done) {
+        switch (kind) {
+            case TEMPLATE -> fromTemplate(parent, done);
+            case MAVEN -> maven(parent, done);
+            case SPRING_BOOT -> springBoot(parent, done);
+            case EMPTY -> throw new IllegalArgumentException("an empty folder has no wizard");
+        }
+    }
+
     /** New Project from Template, its Location starting at {@code parent}; {@code done} gets the project it made. */
     void fromTemplate(Path parent, Consumer<Project> done) {
-        created = done;
+        handTo(done);
         TemplateCoordinator t = templates();
         TemplateRegistry open = host.openTemplates();
         // An IDE window's list holds the plugins' templates too; without one, the bundled and your own.
@@ -90,13 +103,13 @@ final class AdeProjectWizards {
 
     /** New Maven Project, generated into {@code parent}; {@code done} gets the project it made. */
     void maven(Path parent, Consumer<Project> done) {
-        created = done;
+        handTo(done);
         maven().newProject(parent);
     }
 
     /** New Spring Boot Project, generated into {@code parent}; {@code done} gets the project it made. */
     void springBoot(Path parent, Consumer<Project> done) {
-        created = done;
+        handTo(done);
         spring().newProject(parent);
     }
 
@@ -110,6 +123,26 @@ final class AdeProjectWizards {
         if (out != null) {
             out.close();
         }
+    }
+
+    /** The window a wizard's coordinator sees (tests). */
+    CoordinatorHost wizardHost() {
+        return new WizardHost();
+    }
+
+    /** New Maven Project's window hooks (tests). */
+    MavenProjectCoordinator.Ops mavenOps() {
+        return new MavenOps();
+    }
+
+    /** New Spring Boot Project's window hooks (tests). */
+    SpringInitializrCoordinator.Ops springOps() {
+        return new SpringOps();
+    }
+
+    /** Sets who is told of the project the wizard running now makes. */
+    void handTo(Consumer<Project> done) {
+        created = done;
     }
 
     /** {@code future}'s project, once it is registered and seeded, to {@link #created} on the FX thread. */
@@ -140,21 +173,23 @@ final class AdeProjectWizards {
         return t;
     }
 
-    private MavenProjectCoordinator maven() {
+    /** New Maven Project's coordinator over this window, built now if this is its first use (tests). */
+    MavenProjectCoordinator maven() {
         MavenProjectCoordinator m = maven;
         if (m == null) {
             BuildOutput out = new BuildOutput();
             mavenOutput = out;
-            m = new MavenProjectCoordinator(new WizardHost(), new MavenOps(), out);
+            m = new MavenProjectCoordinator(new WizardHost(), mavenOps(), out);
             maven = m;
         }
         return m;
     }
 
-    private SpringInitializrCoordinator spring() {
+    /** New Spring Boot Project's coordinator over this window, built now if this is its first use (tests). */
+    SpringInitializrCoordinator spring() {
         SpringInitializrCoordinator s = spring;
         if (s == null) {
-            s = new SpringInitializrCoordinator(new WizardHost(), new SpringOps());
+            s = new SpringInitializrCoordinator(new WizardHost(), springOps());
             spring = s;
         }
         return s;
@@ -173,9 +208,7 @@ final class AdeProjectWizards {
             w.initOwner(owner);
             w.setTitle(tr("ade.newProject.mavenOutput.title"));
             Scene scene = new Scene(out.panel(), UiZoom.px(820), UiZoom.px(420));
-            if (owner.getScene() != null) {
-                scene.getStylesheets().setAll(owner.getScene().getStylesheets()); // the ADE window's theme
-            }
+            scene.getStylesheets().setAll(owner.getScene().getStylesheets()); // the ADE window's theme
             w.setScene(scene);
             WindowPlacement.centerOnOwner(w, owner, UiZoom.px(820), UiZoom.px(420));
             mavenOutputWindow = w;

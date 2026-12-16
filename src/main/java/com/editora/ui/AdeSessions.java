@@ -2338,8 +2338,8 @@ final class AdeSessions implements AdeWindow.Content, AdeChatOwner.Events {
             }
 
             @Override
-            public AdeProjectWizards wizards() {
-                return AdeSessions.this.wizards();
+            public void startWizard(AdeNewProject.Kind kind, Path parent, Consumer<com.editora.config.Project> made) {
+                wizards().start(kind, parent, made);
             }
 
             @Override

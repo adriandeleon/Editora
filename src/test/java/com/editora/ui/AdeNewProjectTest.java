@@ -102,6 +102,7 @@ class AdeNewProjectTest {
     @Test
     void theNoteSaysWhatGitDid() {
         assertEquals(tr("ade.newProject.created", "p"), AdeNewProject.note("p", false, null));
+        assertEquals(tr("ade.newProject.created", "p"), AdeNewProject.note("p", true, null), "git never ran");
         assertEquals(
                 tr("ade.newProject.createdGit", "p"), AdeNewProject.note("p", true, AdeNewProject.GitOutcome.STARTED));
         assertEquals(
