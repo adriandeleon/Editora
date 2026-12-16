@@ -353,6 +353,15 @@ class AdeFilesNavigationFxTest {
             AdeFilesNavigation.Ref second = nav.refList().getItems().get(1);
             assertEquals(util, second.file());
             assertEquals("func helper() {", second.text(), "the line's text, read from the file");
+            // The rows as drawn, laid out now as the next pulse would: whether a pulse came first decided whether
+            // the cells ran at all, so CI covered them in some runs only.
+            OverlayDriver.layOut(nav.refList());
+            List<String> drawn = nav.refList().lookupAll(".list-cell").stream()
+                    .filter(n -> n instanceof javafx.scene.control.ListCell<?> c && !c.isEmpty())
+                    .map(n -> ((javafx.scene.control.ListCell<?>) n).getText())
+                    .toList();
+            assertEquals(2, drawn.size(), drawn.toString());
+            assertTrue(drawn.contains("util.go:4  func helper() {"), drawn.toString());
             nav.refList().getSelectionModel().select(1);
             Event.fireEvent(
                     nav.refList(),

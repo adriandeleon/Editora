@@ -274,9 +274,16 @@ class AdeHistoryPaneFxTest {
         return TranscriptEvent.UserPrompt.sentAt(text, null, true, at);
     }
 
+    /**
+     * The rows' headlines, once the list has drawn them as the next pulse would: whether a pulse came before a test
+     * read its rows decided whether the rows' cells ran at all, so CI covered them in some runs only (as #2015 found
+     * for the pickers).
+     */
     private static List<String> rows(AdeHistoryPane pane) throws Exception {
-        return FxTestSupport.callOnFx(
-                () -> pane.shownItems().stream().map(AdeHistoryPane::headline).toList());
+        return FxTestSupport.callOnFx(() -> {
+            OverlayDriver.layOut(pane.list());
+            return pane.shownItems().stream().map(AdeHistoryPane::headline).toList();
+        });
     }
 
     private AdeHistoryPane pane(Host host) throws Exception {
