@@ -223,14 +223,22 @@ final class AdePrServices implements AdePrHost {
     }
 
     @Override
-    public void openIssues(
-            Path folder, Forge forge, int limit, Consumer<List<com.editora.github.IssueListParser.Issue>> done) {
+    public void issues(
+            Path folder,
+            Forge forge,
+            com.editora.github.GitHubListQuery query,
+            Consumer<com.editora.github.GitHubService.IssueListResult> done) {
         GitHubService s = service(forge);
         s.setLocation(folder);
-        s.listIssues(
-                folder,
-                com.editora.github.GitHubListQuery.open(limit),
-                r -> done.accept(r.ok() ? r.issues() : List.of()));
+        s.listIssues(folder, query, done);
+    }
+
+    @Override
+    public void issue(
+            Path folder, Forge forge, int number, Consumer<com.editora.github.GitHubService.IssueViewResult> done) {
+        GitHubService s = service(forge);
+        s.setLocation(folder);
+        s.viewIssue(folder, number, done);
     }
 
     @Override

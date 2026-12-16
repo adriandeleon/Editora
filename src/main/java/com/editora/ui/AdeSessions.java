@@ -1589,6 +1589,7 @@ final class AdeSessions implements AdeWindow.Content, AdeChatOwner.Events {
             steps.run(shownActivity::hide);
         }
         steps.run(panes::dispose);
+        steps.run(diffMemory.aiReviews::stopAll); // a review's agent does not outlive its window
         AdeJump jumped = jump;
         if (jumped != null) {
             steps.run(jumped::dispose); // the jump's search of the folder's code (T5)
@@ -2286,16 +2287,8 @@ final class AdeSessions implements AdeWindow.Content, AdeChatOwner.Events {
             }
 
             @Override
-            public void where(Path folder, Consumer<AdePr.Where> done) {
-                forge.where(folder, done);
-            }
-
-            @Override
-            public void openIssues(
-                    Path folder,
-                    com.editora.github.Forge on,
-                    Consumer<List<com.editora.github.IssueListParser.Issue>> done) {
-                forge.openIssues(folder, on, AdeStartScreen.ISSUES, done);
+            public void pickIssue(Path folder, Consumer<AgentMention> picked) {
+                AdeIssuePicker.show(window, folder, forge, picked);
             }
         };
     }
@@ -2598,7 +2591,8 @@ final class AdeSessions implements AdeWindow.Content, AdeChatOwner.Events {
                         firstRun,
                         null,
                         draft,
-                        attachments);
+                        attachments,
+                        (folder, picked) -> AdeIssuePicker.show(window, folder, forge, picked));
         request.ifPresent(this::start);
         return request.isPresent();
     }
@@ -4158,6 +4152,21 @@ final class AdeSessions implements AdeWindow.Content, AdeChatOwner.Events {
             public void addComment(
                     Path folder, Path file, int line, String body, java.util.function.Consumer<@Nullable String> done) {
                 reviews.add(folder, file, line, body, null, done);
+            }
+
+            @Override
+            public void addFindings(
+                    Path folder,
+                    List<com.editora.review.AiReview.Finding> findings,
+                    String agent,
+                    java.util.function.Consumer<AdeAiReview.Stored> done) {
+                reviews.addFindings(folder, findings, agent, done);
+            }
+
+            @Override
+            public void dismissThread(
+                    Path folder, String threadId, java.util.function.Consumer<@Nullable String> done) {
+                reviews.dismiss(folder, threadId, done);
             }
 
             @Override

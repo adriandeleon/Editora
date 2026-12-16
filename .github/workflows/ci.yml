@@ -1,6 +1,6 @@
 name: CI
 
-# The fast lane: formatting, the whole suite on Linux (six shards, coverage floors) and the scripts' own
+# The fast lane: formatting, the whole suite on Linux (seven shards, coverage floors) and the scripts' own
 # tests, about ten minutes. It runs on every pull request and every push to master, and the two checks master
 # requires come from here. The Windows and macOS suites and the probes against real tools are in
 # full-tests.yml: once a day on master, on a pull request labelled `full-ci`, and before every release.
@@ -65,10 +65,10 @@ jobs:
       - name: Check formatting
         run: ./mvnw -B --no-transfer-progress spotless:check
 
-  # The Linux suite, on six runners at once. In one JVM on one runner it was 15 of the job's 17 minutes and
+  # The Linux suite, on seven runners at once. In one JVM on one runner it was 15 of the job's 17 minutes and
   # growing with every pull request; two JVMs on one runner share its cores, which gained little and made
-  # timing-sensitive tests fail. A shard is still one JVM with a runner to itself, as before, with a sixth
-  # of the suite. Nothing here is a required check: the `build` job below collects the six results under the
+  # timing-sensitive tests fail. A shard is still one JVM with a runner to itself, as before, with a seventh
+  # of the suite. Nothing here is a required check: the `build` job below collects the seven results under the
   # name master's ruleset asks for.
   #
   # scripts/ci/ShardTests.java deals the classes out by how long each takes (scripts/ci/test-timings.txt), so
@@ -76,17 +76,24 @@ jobs:
   # average and the slowest of a run 12.5 (40 runs, November 2026): about 2.5 minutes a job are fixed (set-up,
   # compiling), and one shard carried 95 seconds of tests more than the average.
   #
+  # Seven shards since December 2026. A shard's Test step is its tests and about 175 s of compiling and start-up.
+  # Shard 4 of run 49407602532 hit the step's 17 minutes with 818 s of tests while shard 5 of the same run had 386:
+  # the timings were a month stale and NamedControlsSweepFxTest took 202 s. Evenly dealt, six shards would carry
+  # about 520 s each, a 695 s step; one class swinging between runs as CommandSweepFxTest does (60 to 195 s) then
+  # brings a shard to the 14-minute thread dump. Seven carried 401 to 506 s on their first run (steps of 480 to
+  # 687 s, run 49443234076). Each shard warns when its tests take over 600 s (the `budget` step below).
+  #
   # A JDK 27 compatibility lane was a second leg of this job's matrix and is disabled for now. To bring
   # it back add a `java` dimension here (Temurin 27 binaries were not yet published on GA day; Oracle
   # provides the GA build) and pass `-Dmaven.compiler.release`.
   tests:
-    name: Tests (Linux, shard ${{ matrix.shard }} of 6)
+    name: Tests (Linux, shard ${{ matrix.shard }} of 7)
     runs-on: ubuntu-latest
     timeout-minutes: 20
     strategy:
       fail-fast: false
       matrix:
-        shard: [1, 2, 3, 4, 5, 6]
+        shard: [1, 2, 3, 4, 5, 6, 7]
 
     steps:
       - name: Check out repository
@@ -130,17 +137,18 @@ jobs:
       - name: List this shard's test classes
         run: |
           mkdir -p target
-          java scripts/ci/ShardTests.java list ${{ matrix.shard }} 6 > target/shard-includes.txt
+          java scripts/ci/ShardTests.java list ${{ matrix.shard }} 7 > target/shard-includes.txt
           echo "$(wc -l < target/shard-includes.txt) test classes in this shard"
-          java scripts/ci/ShardTests.java loads 6
+          java scripts/ci/ShardTests.java loads 7
 
       # A test that fails is run again, twice at most. One that then passes is a flake: the build stays
       # green and the `build` job names it, so it is fixed rather than forgotten. More than five flakes in one
       # run fail the `build` job (ReportFlakes --budget): a rerun pass is not a pass.
-      # `test`, not `verify`: the coverage floors are for the whole suite, and one shard is a sixth of it.
+      # `test`, not `verify`: the coverage floors are for the whole suite, and one shard is a seventh of it.
       #
       # A hang names itself, as on the other lanes (scripts/dump-stuck-jvms.sh): the JVMs' threads are dumped at
-      # 14 minutes (a shard takes about 6) and the step stops at 17, before the job's 20, so the steps below
+      # 14 minutes (a shard's step takes 8 to 12: 400 to 510 s of tests and about 175 of compiling and start-up,
+      # December 2026) and the step stops at 17, before the job's 20, so the steps below
       # still print the dump and upload it. The file stays under target/ with the shard's number: the artifact's
       # layout is what the `build` job merges.
       - name: Test
@@ -151,6 +159,17 @@ jobs:
           dumper=$!
           trap 'kill "$dumper" 2>/dev/null || true' EXIT
           ./mvnw -B --no-transfer-progress -Dspotless.check.skip=true -Dsurefire.rerunFailingTestsCount=2 -Dsurefire.includesFile=target/shard-includes.txt test
+
+      # The shard's test time against its budget: a table in the run's summary, and a warning on the run when the
+      # tests took over 600 s or a class took far longer than its line in scripts/ci/test-timings.txt
+      # (scripts/ci/ShardTests.java, `budget`). With about 175 s of compiling and start-up, 600 s of tests put the
+      # step at 13 of its 17 minutes, a minute short of the thread dump: the shards are running out of room. It
+      # warns and never fails: one class takes three times as long on one run as on another. Before the classes
+      # that run alone, whose minutes are not the shard's; also after a failed or timed-out Test step, when the
+      # slowest classes are the first thing to look at.
+      - name: Check this shard's test time
+        if: success() || failure()
+        run: java scripts/ci/ShardTests.java budget 600 target/surefire-reports >> "$GITHUB_STEP_SUMMARY"
 
       # The classes whose numbers depend on what their JVM ran before (ShardTests.ALONE: the perf budget gate), in
       # a JVM of their own. Also when the shard failed, so that one failure does not hide the other.
@@ -191,9 +210,9 @@ jobs:
           dumps=target/jvm-dumps-shard-${{ matrix.shard }}.txt
           if [ -s "$dumps" ]; then cat "$dumps"; else echo "no hang"; fi
 
-      # Also when the tests failed: the `build` job reports on all six shards, and the reports hold the
+      # Also when the tests failed: the `build` job reports on all seven shards, and the reports hold the
       # output and stack trace of a failed test. The coverage file gets the shard's number so that the
-      # six can be downloaded into one directory.
+      # seven can be downloaded into one directory.
       - name: Name this shard's coverage file
         if: always()
         run: |
@@ -224,7 +243,7 @@ jobs:
           retention-days: 1
 
   # The check master requires, under the name its ruleset knows. It runs no test and compiles nothing: it
-  # waits for the six shards, fails if any of them did, makes sure no test class fell between them, and
+  # waits for the seven shards, fails if any of them did, makes sure no test class fell between them, and
   # applies the coverage floors to their coverage put together.
   #
   # `!cancelled()`, not the default: by default a job is SKIPPED when one it needs has failed, and GitHub
@@ -254,7 +273,7 @@ jobs:
           kind: suite
           save: 'false'
 
-      # Into target/: surefire-reports/ from all six shards (one file per test class, so they do not
+      # Into target/: surefire-reports/ from all seven shards (one file per test class, so they do not
       # collide) and jacoco-shard-N.exec from each.
       - name: Download the shards' reports and coverage data
         uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
@@ -288,7 +307,7 @@ jobs:
           name: classes
           path: target/classes
 
-      # A JaCoCo data file is a sequence of records and may hold several sessions, so the six are simply
+      # A JaCoCo data file is a sequence of records and may hold several sessions, so the seven are simply
       # joined. The two goals are run by name, with the configuration of their executions in pom.xml: the
       # report, then the floors. Until November 2026 this was `-DskipTests verify`, which compiled the sources
       # and the tests again first, 114 of the job's 140 seconds; the classes are shard 1's, byte for byte what

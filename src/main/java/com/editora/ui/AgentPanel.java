@@ -1131,7 +1131,8 @@ public final class AgentPanel extends VBox implements ToolWindowContent {
         }
         tiles.getChildren().setAll(AgentPromptAssist.mentionTiles(assist.mentions(), assist::removeMention));
         tiles.setVisible(!tiles.getChildren().isEmpty());
-        chips.getChildren().addAll(AgentPromptAssist.mentionChips(assist.mentions(), assist::removeMention));
+        chips.getChildren()
+                .addAll(AgentPromptAssist.mentionChips(assist.mentions(), assist::removeMention, assist::editMention));
         for (Outgoing waiting : queued) {
             String text = waiting.text().length() > 40 ? waiting.text().substring(0, 40) + "…" : waiting.text();
             chips.getChildren()

@@ -211,6 +211,17 @@ final class GhCli implements ForgeCli {
     }
 
     @Override
+    public GitHubService.IssueViewResult issueView(Calls c, int number) {
+        ProcessRunner.Result r =
+                c.logged(NETWORK, "issue", "view", String.valueOf(number), "--json", IssueViewParser.FIELDS);
+        if (!r.ok()) {
+            return new GitHubService.IssueViewResult(null, r.message());
+        }
+        IssueViewParser.IssueDetail issue = IssueViewParser.parse(r.out());
+        return new GitHubService.IssueViewResult(issue, issue == null ? "gh: no issue #" + number : "");
+    }
+
+    @Override
     public GitHubService.RunListResult listRuns(Calls c, GitHubListQuery query) {
         ProcessRunner.Result r = c.logged(NETWORK, query.runArgs().toArray(new String[0]));
         return r.ok()

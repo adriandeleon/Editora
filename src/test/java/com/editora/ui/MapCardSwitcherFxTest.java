@@ -21,6 +21,7 @@ import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
 import org.junit.jupiter.api.io.TempDir;
 
 import static com.editora.i18n.Messages.tr;
@@ -36,6 +37,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
  * the most recently used first, starting on the one before the card the keyboard is in.
  */
 @Tag("fx")
+@ExtendWith(DisposedPanels.class) // each test's panel, and with it its Map window, goes with the test
 class MapCardSwitcherFxTest {
 
     @TempDir

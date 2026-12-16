@@ -20,6 +20,7 @@ import com.editora.editor.EditorFx;
 import com.editora.testkit.Await;
 import org.fxmisc.flowless.VirtualizedScrollPane;
 import org.fxmisc.richtext.CodeArea;
+import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
@@ -44,6 +45,7 @@ class MinimapDragFxTest {
     private CodeArea area;
     private Minimap minimap;
     private Canvas canvas;
+    private final AtomicReference<Stage> stage = new AtomicReference<>();
 
     private static void onFx(Runnable r) throws Exception {
         if (Platform.isFxApplicationThread()) {
@@ -151,9 +153,10 @@ class MinimapDragFxTest {
             Minimap m = new Minimap(a);
             var scroll = new VirtualizedScrollPane<>(a);
             HBox.setHgrow(scroll, Priority.ALWAYS);
-            Stage stage = new Stage();
-            stage.setScene(new Scene(new HBox(scroll, m), 1200, COLUMN_H));
-            stage.show();
+            Stage shown = new Stage();
+            shown.setScene(new Scene(new HBox(scroll, m), 1200, COLUMN_H));
+            shown.show();
+            stage.set(shown);
             areaRef.set(a);
             minimapRef.set(m);
             try {
@@ -181,6 +184,15 @@ class MinimapDragFxTest {
             area.estimatedScrollYProperty().setValue(0.0);
             area.layout();
         });
+    }
+
+    /** Each test's window closes with it: seven left showing were restyled and drawn for every later class. */
+    @AfterEach
+    void closeWindow() throws Exception {
+        Stage shown = stage.getAndSet(null);
+        if (shown != null) {
+            onFx(shown::close);
+        }
     }
 
     @Test

@@ -14,6 +14,7 @@ import com.editora.ade.AdeController;
 import com.editora.agent.AcpAgentRegistry;
 import com.editora.agent.FakeAcpAgent;
 import com.editora.config.Project;
+import com.editora.github.IssueViewParser;
 import com.editora.session.SessionRecord;
 import com.editora.testkit.Await;
 import org.jspecify.annotations.Nullable;
@@ -26,7 +27,9 @@ import org.junit.jupiter.api.io.TempDir;
 import static com.editora.i18n.Messages.tr;
 import static com.editora.ui.AdeWaysBackTest.git;
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotEquals;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -34,7 +37,8 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
  * The New session dialog's branch and project, after the ADE UI/UX review of 2026-12-11: First prompt says what Enter
  * does (W18), the branch's name is said before Start, a non-Latin prompt's too (W11, V11), the base is a list of the
  * project's branches naming the one checked out (W18), and with nothing selected the dialog opens on the IDE's active
- * project, then the one used last (V6).
+ * project, then the one used last (V6). From issue… attaches the issue picked and names the branch after it (round-2
+ * idea 10).
  */
 @Tag("fx")
 class AdeNewSessionBranchFxTest {
@@ -92,6 +96,54 @@ class AdeNewSessionBranchFxTest {
                 AcpAgentRegistry.AgentDef.CLAUDE,
                 f -> AdeWorktreeChoice.Remembered.DEFAULT,
                 () -> null);
+    }
+
+    @Test
+    void fromIssueAttachesTheIssueAndItsNumberNamesTheBranch() throws Exception {
+        Path repo = repo("cart");
+        git(repo, "branch", "agent/12-fix-the-cart-total"); // taken: the issue's branch gets -2, never a refusal
+        AdeNewSessionDialog.Form form = FxTestSupport.callOnFx(() -> form(repo));
+        AgentMention twelve = AdeIssues.chip(new IssueViewParser.IssueDetail(
+                12, "Fix the cart total", "The total is off by a cent.", "ada", "OPEN", List.of(), "https://x/12"));
+        AgentMention thirteen = AdeIssues.chip(
+                new IssueViewParser.IssueDetail(13, "Slow search", "", "", "OPEN", List.of(), "https://x/13"));
+        List<Path> asked = new ArrayList<>();
+        FxTestSupport.runOnFx(() -> assertFalse(form.fromIssue.isVisible(), "no forge to ask: no From issue…"));
+        FxTestSupport.runOnFx(() -> form.issues((folder, picked) -> {
+            asked.add(folder);
+            picked.accept(twelve);
+        }));
+        Await.until(() -> onFx(form.fromIssue::isVisible), "a folder in a Git repository: From issue…");
+        FxTestSupport.runOnFx(() -> {
+            form.tree.worktree.setSelected(false);
+            form.fromIssue.fire();
+            assertEquals(1, asked.size(), "the picker was asked for the chosen folder");
+            assertEquals(List.of(twelve), form.attachments);
+            assertEquals(tr("ade.issue.prompt", "#12"), form.prompt.getText(), "an empty First prompt gets one");
+            assertEquals(form.prompt.getText(), form.prompt.getSelectedText(), "selected, so typing replaces it");
+            assertTrue(form.tree.worktree.isSelected(), "a branch named after the issue: the worktree goes on");
+            assertTrue(form.attached.isVisible());
+            assertEquals(1, form.attachedChips.getChildren().size());
+            assertNotNull(form.attachedChips.lookup(".agent-chip-edit"), "the issue's chip has Edit");
+        });
+        Await.until(
+                () -> onFx(() -> form.tree
+                        .hintText()
+                        .equals(tr("ade.newSession.branchFromPrompt", "agent/12-fix-the-cart-total-2"))),
+                "the branch is named after the issue, the next free name as the start will give it");
+        FxTestSupport.runOnFx(() -> {
+            AdeNewSessionDialog.Request r = form.request();
+            assertEquals(List.of(twelve), r.attachments());
+            assertEquals("", r.branchName(), "not a name typed: a taken one is never refused");
+            assertTrue(r.worktree());
+            form.useIssue(thirteen);
+            assertEquals(List.of(thirteen), form.attachments, "another issue takes the first one's place");
+            assertEquals(tr("ade.issue.prompt", "#13"), form.prompt.getText(), "the prompt it put there follows");
+            assertTrue(form.tree.hintText().contains("agent/13-slow-search"), form.tree.hintText());
+            form.prompt.setText("Keep the tests green");
+            form.useIssue(twelve);
+            assertEquals("Keep the tests green", form.prompt.getText(), "what was typed stays");
+        });
     }
 
     @Test

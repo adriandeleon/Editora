@@ -17,7 +17,7 @@ import org.jspecify.annotations.Nullable;
  * A fake forge and git for the ADE's PR pane, banner and Open PR: it answers what a test set, at once, and records
  * every call. Nothing reaches a remote. FX thread.
  */
-final class FakePrHost implements AdePrHost {
+class FakePrHost implements AdePrHost {
 
     volatile AdePr.Branch branch =
             new AdePr.Branch(null, "agent/fix", "main", 2, 1, "origin/agent/fix", 0, "origin", "");
@@ -54,14 +54,44 @@ final class FakePrHost implements AdePrHost {
         done.accept(where);
     }
 
-    /** The open issues {@link #openIssues} answers (the start screen's Start from an issue, P5). */
+    /** The issues {@link #issues} answers (Start from an issue); a search keeps those whose title has its words. */
     volatile List<com.editora.github.IssueListParser.Issue> issues = List.of();
 
+    /** Why {@link #issues} could not list them ({@code null}: it could), as a client with no network says. */
+    volatile @Nullable String issuesError;
+
+    /** The issues {@link #issue} reads, with their text; one not here could not be read. */
+    final java.util.Map<Integer, com.editora.github.IssueViewParser.IssueDetail> details =
+            new java.util.concurrent.ConcurrentHashMap<>();
+
     @Override
-    public void openIssues(
-            Path folder, Forge forge, int limit, Consumer<List<com.editora.github.IssueListParser.Issue>> done) {
-        calls.add("issues " + forge.id());
-        done.accept(issues);
+    public void issues(
+            Path folder,
+            Forge forge,
+            com.editora.github.GitHubListQuery query,
+            Consumer<com.editora.github.GitHubService.IssueListResult> done) {
+        calls.add("issues " + forge.id() + (query.search().isEmpty() ? "" : " " + query.search()));
+        String error = issuesError;
+        if (error != null) {
+            done.accept(new com.editora.github.GitHubService.IssueListResult(false, List.of(), error));
+            return;
+        }
+        String q = query.search().toLowerCase(java.util.Locale.ROOT);
+        done.accept(new com.editora.github.GitHubService.IssueListResult(
+                true,
+                issues.stream()
+                        .filter(i ->
+                                i.title().toLowerCase(java.util.Locale.ROOT).contains(q))
+                        .toList(),
+                ""));
+    }
+
+    @Override
+    public void issue(
+            Path folder, Forge forge, int number, Consumer<com.editora.github.GitHubService.IssueViewResult> done) {
+        calls.add("issue " + number);
+        com.editora.github.IssueViewParser.IssueDetail d = details.get(number);
+        done.accept(new com.editora.github.GitHubService.IssueViewResult(d, d == null ? "HTTP 404: Not Found" : ""));
     }
 
     @Override

@@ -101,7 +101,7 @@ final class SessionCatalogJson {
 
     /**
      * {@link SessionExtras}' fields, each only when set (no schema bump: an older build ignores them):
-     * {@code titleSetByUser}, {@code transcriptView} and {@code proposals}.
+     * {@code titleSetByUser}, {@code transcriptView}, {@code proposals} and {@code issue}.
      */
     static void writeExtras(ObjectNode o, SessionExtras e) {
         if (e.titleSetByUser()) {
@@ -120,6 +120,13 @@ final class SessionCatalogJson {
                         .put("worktree", p.worktree())
                         .put("createdAt", p.createdAt());
             }
+        }
+        SessionExtras.IssueLink issue = e.issue();
+        if (issue != null) {
+            o.putObject("issue")
+                    .put("number", issue.number())
+                    .put("title", issue.title())
+                    .put("url", issue.url());
         }
     }
 
@@ -140,10 +147,16 @@ final class SessionCatalogJson {
                 }
             }
         }
+        JsonNode issue = node.get("issue");
+        SessionExtras.IssueLink link = issue != null && issue.isObject()
+                ? new SessionExtras.IssueLink(
+                        issue.path("number").asInt(0), orEmpty(text(issue, "title")), orEmpty(text(issue, "url")))
+                : null;
         return new SessionExtras(
                 node.path("titleSetByUser").asBoolean(false),
                 SessionExtras.view(text(node, "transcriptView")),
-                proposals);
+                proposals,
+                link);
     }
 
     /** The {@code autofix} object, its empty parts left out. */

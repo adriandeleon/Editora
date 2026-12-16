@@ -939,7 +939,8 @@ final class AdeComposer extends VBox {
     private void refreshChips() {
         tiles.getChildren().setAll(AgentPromptAssist.mentionTiles(assist.mentions(), assist::removeMention));
         tiles.setVisible(!tiles.getChildren().isEmpty());
-        chips.getChildren().setAll(AgentPromptAssist.mentionChips(assist.mentions(), assist::removeMention));
+        chips.getChildren()
+                .setAll(AgentPromptAssist.mentionChips(assist.mentions(), assist::removeMention, assist::editMention));
         chips.setVisible(!chips.getChildren().isEmpty());
         refreshAction(); // an attachment alone queues as a prompt does
     }

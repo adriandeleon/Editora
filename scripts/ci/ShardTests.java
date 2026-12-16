@@ -68,6 +68,18 @@ import lib.Repo;
  * </pre>
  *
  * It fails when a class that declares a test has no report.
+ *
+ * <p>{@code budget} is run by each shard on its own reports, after its tests:
+ *
+ * <pre>
+ *   java scripts/ci/ShardTests.java budget 600 target/surefire-reports &gt;&gt; "$GITHUB_STEP_SUMMARY"
+ * </pre>
+ *
+ * It writes the shard's test time and its slowest classes as Markdown, and warns, as an annotation on the run,
+ * when the shard's tests took longer than the budget or a class took far longer than its line in the timings
+ * file. It does not fail: one class takes up to three times as long on one run as on another, so a gate on time
+ * would fail on the slow runs. The warning is what says that the shards are running out of room, or that a
+ * class got slower, before a shard runs into its step's limit.
  */
 public final class ShardTests {
 
@@ -178,7 +190,8 @@ public final class ShardTests {
     /**
      * What the {@link #ALONE} classes cost shard 1, in the seconds of a shard's load: their own seconds (they run
      * one after the other) times the {@code forks} the rest of its list shares the runner between. A timings file
-     * with no line for them (the Linux one) leaves the deal as it was.
+     * with no line for them leaves the deal as it was; the Linux one has theirs, from shard 1's reports, so that
+     * shard's job (its Test step and then theirs) takes as long as the others'.
      */
     static double aloneLoad(Map<String, Double> seconds, int forks) {
         return forks * ALONE.stream().mapToDouble(c -> seconds.getOrDefault(c, 0.0)).sum();
@@ -230,14 +243,7 @@ public final class ShardTests {
         var total = new HashMap<String, Double>();
         var measurements = new HashMap<String, Integer>();
         for (Path dir : reportDirs) {
-            var here = new HashMap<String, Double>();
-            for (Path report : SurefireReports.files(dir)) {
-                String name = report.getFileName().toString();
-                name = name.substring("TEST-".length(), name.length() - ".xml".length());
-                String path = name.split("\\$", 2)[0].replace('.', '/') + ".java"; // a nested class reports as Outer$Nested
-                here.merge(path, SurefireReports.seconds(report), Double::sum);
-            }
-            here.forEach((path, s) -> {
+            measured(dir).forEach((path, s) -> {
                 total.merge(path, s, Double::sum);
                 measurements.merge(path, 1, Integer::sum);
             });
@@ -251,6 +257,75 @@ public final class ShardTests {
             }
         }
         return lines;
+    }
+
+    /**
+     * The seconds each test class in {@code reportDir} took, by its path below {@code src/test/java}: what
+     * {@link #timings} reads, so the two can be compared. A nested class's report counts toward its outer class.
+     */
+    static Map<String, Double> measured(Path reportDir) {
+        var seconds = new TreeMap<String, Double>();
+        for (Path report : SurefireReports.files(reportDir)) {
+            String name = report.getFileName().toString();
+            name = name.substring("TEST-".length(), name.length() - ".xml".length());
+            String path = name.split("\\$", 2)[0].replace('.', '/') + ".java"; // a nested class reports as Outer$Nested
+            seconds.merge(path, SurefireReports.seconds(report), Double::sum);
+        }
+        return seconds;
+    }
+
+    /** A class is slower than its timing when it took more than this many times its listed seconds… */
+    static final double SLOWER_FACTOR = 2.0;
+
+    /** …and at least this many seconds more: a 2 s class that took 5 is noise, not a regression. */
+    static final double SLOWER_SECONDS = 30.0;
+
+    /**
+     * The classes of {@code measured} that took over {@link #SLOWER_FACTOR} times their {@code listed} seconds and
+     * {@link #SLOWER_SECONDS} more, the furthest over first: {@code "<path> took <s> s, listed at <s> s"}.
+     */
+    static List<String> slowerThanListed(Map<String, Double> measured, Map<String, Double> listed) {
+        return measured.entrySet().stream()
+                .filter(e -> {
+                    double was = listed.getOrDefault(e.getKey(), DEFAULT_SECONDS);
+                    return e.getValue() > SLOWER_FACTOR * was && e.getValue() - was > SLOWER_SECONDS;
+                })
+                .sorted(Comparator.comparingDouble(
+                        (Map.Entry<String, Double> e) -> -(e.getValue() - listed.getOrDefault(e.getKey(), DEFAULT_SECONDS))))
+                .map(e -> String.format(Locale.ROOT, "%s took %.0f s, listed at %.1f s",
+                        e.getKey(), e.getValue(), listed.getOrDefault(e.getKey(), DEFAULT_SECONDS)))
+                .toList();
+    }
+
+    /**
+     * The budget report of one shard: its total against {@code budget} seconds and its slowest classes as Markdown
+     * on {@code out}, and a GitHub warning on {@code err} for a total over the budget and for each class slower
+     * than its timing.
+     */
+    static void budget(double budget, Map<String, Double> measured, Map<String, Double> listed, PrintStream out,
+            PrintStream err) {
+        double total = measured.values().stream().mapToDouble(Double::doubleValue).sum();
+        out.println(String.format(Locale.ROOT, "### Test time: %.0f s of this shard's %.0f s budget", total, budget));
+        out.println();
+        out.println("| Slowest classes | Took | Listed |");
+        out.println("|---|---:|---:|");
+        measured.entrySet().stream()
+                .sorted(Comparator.comparingDouble((Map.Entry<String, Double> e) -> -e.getValue()))
+                .limit(10)
+                .forEach(e -> out.println(String.format(Locale.ROOT, "| %s | %.0f s | %s |", e.getKey(), e.getValue(),
+                        listed.containsKey(e.getKey()) ? String.format(Locale.ROOT, "%.1f s", listed.get(e.getKey())) : "—")));
+        if (total > budget) {
+            err.println(String.format(Locale.ROOT,
+                    "::warning title=Test shard over its time budget::This shard's tests took %.0f s, over the %.0f s"
+                            + " that leave the Test step room before its thread dump and its limit. Refresh"
+                            + " scripts/ci/test-timings.txt if the shards are uneven, else make the slowest classes"
+                            + " faster or add a shard (see scripts/ci/ShardTests.java).",
+                    total, budget));
+        }
+        for (String slower : slowerThanListed(measured, listed)) {
+            err.println("::warning title=Test class slower than its timing::" + slower
+                    + " in scripts/ci/test-timings.txt: it got slower, or what ran before it in the JVM slowed it");
+        }
     }
 
     /** The classes that declare a test of their own and have no Surefire report. */
@@ -338,6 +413,10 @@ public final class ShardTests {
             }
             return 0;
         }
+        if (words != null && words.size() == 2 && args[0].equals("budget")) {
+            budget(Double.parseDouble(words.get(0)), measured(Path.of(words.get(1))), timings(timingsFile), out, err);
+            return 0;
+        }
         if (words != null && !words.isEmpty() && args[0].equals("timings")) {
             var dirs = words.stream().map(Path::of).toList();
             var lines = timingLines(testClasses(testRoot()), dirs);
@@ -370,6 +449,7 @@ public final class ShardTests {
         err.println("usage: java scripts/ci/ShardTests.java list <index> <count> [--timings <file>] [--forks <n>]");
         err.println("       java scripts/ci/ShardTests.java alone");
         err.println("       java scripts/ci/ShardTests.java loads <count> [--timings <file>] [--forks <n>]");
+        err.println("       java scripts/ci/ShardTests.java budget <seconds> <surefire-reports-dir> [--timings <file>]");
         err.println("       java scripts/ci/ShardTests.java timings [--runner <name>] <surefire-reports-dir>...");
         err.println("       java scripts/ci/ShardTests.java check <surefire-reports-dir>");
         return 2;

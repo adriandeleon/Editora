@@ -162,6 +162,21 @@ final class AgentPromptAssist {
         }
     }
 
+    /** Puts {@code next} where {@code old} is among the attachments (an issue's text edited); nothing when it is not. */
+    void replaceMention(AgentMention old, AgentMention next) {
+        int at = mentions.indexOf(old);
+        if (at >= 0) {
+            mentions.set(at, next);
+            mentionsChanged.run();
+        }
+    }
+
+    /** Edit on an issue's chip: its text in a box over the field's window; the edited chip takes its place. */
+    void editMention(AgentMention m) {
+        javafx.scene.Scene scene = input.getScene();
+        AdeIssues.edit(scene == null ? null : scene.getWindow(), m).ifPresent(next -> replaceMention(m, next));
+    }
+
     /** Takes everything off (the prompt was sent with it). */
     void clearMentions() {
         if (!mentions.isEmpty()) {
@@ -574,13 +589,42 @@ final class AgentPromptAssist {
      * them: it is a tile of {@link #mentionTiles}.
      */
     static List<Node> mentionChips(List<AgentMention> attached, Consumer<AgentMention> remove) {
+        return mentionChips(attached, remove, null);
+    }
+
+    /**
+     * {@link #mentionChips(List, Consumer)}, an issue's chip with an Edit button too that hands it to {@code edit}
+     * (null: none), so its text can be changed before it is sent (Start from an issue, {@link AdeIssues}).
+     */
+    static List<Node> mentionChips(
+            List<AgentMention> attached, Consumer<AgentMention> remove, @Nullable Consumer<AgentMention> edit) {
         List<Node> out = new ArrayList<>();
         for (AgentMention m : attached) {
-            if (!isPicture(m)) {
+            if (isPicture(m)) {
+                continue;
+            }
+            if (m.kind() == AgentMention.Kind.ISSUE) {
+                out.add(issueChip(m, remove, edit));
+            } else {
                 out.add(chip(m.label(), "mention", m.detail(), () -> remove.accept(m), true));
             }
         }
         return out;
+    }
+
+    /** An issue's chip: its number and title, Edit (when {@code edit} is set), then ×; its address as the tooltip. */
+    private static Node issueChip(
+            AgentMention m, Consumer<AgentMention> remove, @Nullable Consumer<AgentMention> edit) {
+        Node chip = chip(m.label(), "mention", m.detail(), () -> remove.accept(m), true);
+        chip.getStyleClass().add("agent-chip-issue");
+        if (edit != null && chip instanceof HBox box) {
+            Button change = new Button("✎");
+            change.getStyleClass().addAll("flat", "agent-chip-edit");
+            Icons.name(change, tr("ade.issue.editChip", m.label()));
+            change.setOnAction(e -> edit.accept(m));
+            box.getChildren().add(box.getChildren().size() - 1, change); // before ×
+        }
+        return chip;
     }
 
     /**

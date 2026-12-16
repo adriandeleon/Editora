@@ -160,7 +160,7 @@ class ShardTestsTest implements AutoCloseable {
         assertTrue(classes.size() > 1000, classes.size() + " classes");
         var seconds = ShardTests.timings(ShardTests.timingsFile());
         assertTrue(seconds.size() > 100, "scripts/ci/test-timings.txt lists " + seconds.size() + " classes");
-        for (int count : new int[] {3, 6}) {
+        for (int count : new int[] {3, 7}) {
             var shards = IntStream.rangeClosed(1, count)
                     .mapToObj(i -> ShardTests.shard(classes, i, count, seconds))
                     .toList();
@@ -218,10 +218,12 @@ class ShardTestsTest implements AutoCloseable {
     void listReadsTheTimingsFileAndForksItIsGiven() throws IOException {
         Path file = dir.resolve("timings.txt");
         Files.writeString(file, "500.0 com/editora/ui/PerfBudgetFxTest.java\n");
+        Path without = dir.resolve("no-alone-timings.txt");
+        Files.writeString(without, "5.0 com/editora/ui/SomeFxTest.java\n");
         var plain = new ByteArrayOutputStream();
         var withHead = new ByteArrayOutputStream();
         var err = new PrintStream(new ByteArrayOutputStream());
-        assertEquals(0, ShardTests.run(new String[] {"loads", "2"}, new PrintStream(plain), err));
+        assertEquals(0, ShardTests.run(new String[] {"loads", "2", "--timings", without.toString()}, new PrintStream(plain), err));
         assertEquals(0, ShardTests.run(new String[] {"loads", "2", "--timings", file.toString(), "--forks", "2"},
                 new PrintStream(withHead), err));
         assertContains(withHead.toString(), "the classes that run alone included");
@@ -250,6 +252,46 @@ class ShardTestsTest implements AutoCloseable {
         report("a.NestedOnlyTest$Inner");
         var classes = ShardTests.testClasses(root);
         assertEquals(List.of("a.LostTest"), ShardTests.unreported(classes, reports, root));
+    }
+
+    @Test
+    void aShardsMeasuredTimesAreReadByClassPath() throws IOException {
+        Files.writeString(reports.resolve("TEST-a.SlowFxTest.xml"), "<testsuite time=\"40.0\"/>");
+        Files.writeString(reports.resolve("TEST-a.NestedTest$One.xml"), "<testsuite time=\"2.0\"/>");
+        Files.writeString(reports.resolve("TEST-a.NestedTest$Two.xml"), "<testsuite time=\"3.0\"/>");
+        assertEquals(Map.of("a/NestedTest.java", 5.0, "a/SlowFxTest.java", 40.0), ShardTests.measured(reports));
+    }
+
+    @Test
+    void aClassFarSlowerThanItsTimingIsNamedAndNoiseIsNot() {
+        var listed = Map.of("a/SweepFxTest.java", 38.6, "a/QuickTest.java", 2.0, "a/SteadyFxTest.java", 80.0);
+        var measured = Map.of(
+                "a/SweepFxTest.java", 202.3, // five times its line: named
+                "a/QuickTest.java", 6.0, // three times, but 4 s: noise
+                "a/SteadyFxTest.java", 150.0, // under twice
+                "a/NewFxTest.java", 45.0); // no line: counts as 0.1 s
+        assertEquals(List.of(
+                        "a/SweepFxTest.java took 202 s, listed at 38.6 s",
+                        "a/NewFxTest.java took 45 s, listed at 0.1 s"),
+                ShardTests.slowerThanListed(measured, listed));
+    }
+
+    @Test
+    void aShardOverItsBudgetWarnsAndUnderItOnlyReports() {
+        var listed = Map.of("a/SweepFxTest.java", 38.6);
+        var out = new ByteArrayOutputStream();
+        var err = new ByteArrayOutputStream();
+        ShardTests.budget(480, Map.of("a/SweepFxTest.java", 202.3, "a/OtherTest.java", 300.0), listed,
+                new PrintStream(out), new PrintStream(err));
+        assertContains(out.toString(), "502 s of this shard's 480 s budget");
+        assertContains(out.toString(), "| a/SweepFxTest.java | 202 s | 38.6 s |");
+        assertContains(err.toString(), "::warning title=Test shard over its time budget::This shard's tests took 502 s");
+        assertContains(err.toString(), "::warning title=Test class slower than its timing::a/SweepFxTest.java took 202 s");
+
+        var quiet = new ByteArrayOutputStream();
+        ShardTests.budget(480, Map.of("a/SweepFxTest.java", 40.0), listed, new PrintStream(new ByteArrayOutputStream()),
+                new PrintStream(quiet));
+        assertEquals("", quiet.toString());
     }
 
     @Test

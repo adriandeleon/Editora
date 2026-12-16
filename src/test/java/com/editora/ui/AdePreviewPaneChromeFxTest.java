@@ -80,6 +80,12 @@ class AdePreviewPaneChromeFxTest {
             });
             </script></body></html>""";
 
+    /** A long page whose scroll goes into its title, for its scrollbar. */
+    private static final String LONG = """
+            <!doctype html><html><head><title>long</title></head><body style="margin:0; height: 5000px">
+            <script>history.scrollRestoration = 'manual'; addEventListener('scroll', () => document.title = 'scrolled:' + scrollY);</script>
+            </body></html>""";
+
     @TempDir
     Path dir;
 
@@ -105,7 +111,9 @@ class AdePreviewPaneChromeFxTest {
         });
         server.createContext("/", exchange -> {
             String path = exchange.getRequestURI().getPath();
-            byte[] page = (path.equals("/spin") ? SPIN : path.equals("/throws") ? THROWS : APP)
+            byte[] page = (path.equals("/spin")
+                            ? SPIN
+                            : path.equals("/throws") ? THROWS : path.equals("/long") ? LONG : APP)
                     .getBytes(StandardCharsets.UTF_8);
             exchange.getResponseHeaders().set("Content-Type", "text/html; charset=utf-8");
             exchange.sendResponseHeaders(200, page.length);
@@ -184,28 +192,33 @@ class AdePreviewPaneChromeFxTest {
 
     private void click(Point2D p) throws Exception {
         for (var type : List.of(MouseEvent.MOUSE_PRESSED, MouseEvent.MOUSE_RELEASED)) {
-            FxTestSupport.runOnFx(() -> Event.fireEvent(
-                    pane.page(),
-                    new MouseEvent(
-                            type,
-                            p.getX(),
-                            p.getY(),
-                            0,
-                            0,
-                            MouseButton.PRIMARY,
-                            1,
-                            false,
-                            false,
-                            false,
-                            false,
-                            type == MouseEvent.MOUSE_PRESSED,
-                            false,
-                            false,
-                            false,
-                            false,
-                            false,
-                            null)));
+            mouse(type, p);
         }
+    }
+
+    /** A left-button mouse event at scene point {@code p}, the button held for a press or a drag. */
+    private void mouse(javafx.event.EventType<MouseEvent> type, Point2D p) throws Exception {
+        FxTestSupport.runOnFx(() -> Event.fireEvent(
+                pane.page(),
+                new MouseEvent(
+                        type,
+                        p.getX(),
+                        p.getY(),
+                        0,
+                        0,
+                        MouseButton.PRIMARY,
+                        1,
+                        false,
+                        false,
+                        false,
+                        false,
+                        type != MouseEvent.MOUSE_RELEASED,
+                        false,
+                        false,
+                        false,
+                        false,
+                        false,
+                        null)));
     }
 
     private void type(String text) throws Exception {
@@ -300,6 +313,33 @@ class AdePreviewPaneChromeFxTest {
                 () -> pane.address().getText().endsWith("/spin"), "the address followed the page while hidden");
         assertTrue(pane.frames().drawn() > 1);
         assertFalse(tab.closed());
+    }
+
+    /**
+     * The page's scrollbar can be dragged in the pane: a press on its thumb at the frame's right edge, a drag down and
+     * a release scroll the page. Before, the drag's moves reached Chromium naming no button, which took them for a
+     * hover, and the page stayed put.
+     */
+    @Test
+    void thePagesScrollbarCanBeDragged() throws Exception {
+        SessionRecord record = SessionRecord.create("claude", folder.toString(), "Chat", 1_000L);
+        AdePane.Context chat = new AdePane.Context(new TranscriptModel(), folder, null, record);
+        FxTestSupport.runOnFx(() -> {
+            pane.followChat(chat);
+            pane.open("localhost:" + port + "/long");
+        });
+        firstFrame("the long page's first frame");
+        BrowserTab tab = FxTestSupport.callOnFx(pane::tab);
+        assertNotNull(tab);
+        Await.until(() -> title(tab).equals("long"), "the long page loaded");
+
+        double edge = 0.995; // on the classic scrollbar, a few pixels in from the frame's right edge
+        mouse(MouseEvent.MOUSE_PRESSED, at(edge, 0.06)); // on its thumb, below the up arrow
+        for (double y = 0.1; y <= 0.5; y += 0.05) {
+            mouse(MouseEvent.MOUSE_DRAGGED, at(edge, y));
+        }
+        mouse(MouseEvent.MOUSE_RELEASED, at(edge, 0.5));
+        Await.until(() -> title(tab).startsWith("scrolled:"), "the drag scrolled the page");
     }
 
     /**

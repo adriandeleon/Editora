@@ -381,6 +381,25 @@ final class AdeNewSessionDialog {
             @Nullable Side side,
             String draft,
             List<AgentMention> attachments) {
+        return ask(owner, places, agent, remembered, offers, ai, side, draft, attachments, null);
+    }
+
+    /**
+     * {@link #ask(Window, Places, AcpAgentRegistry.AgentDef, java.util.function.Function, java.util.function.Function,
+     * AdeFirstRun, Side, String, List)} with From issue… under First prompt when {@code pickIssue} is set: it opens the
+     * picker of a folder's issues ({@link AdeIssuePicker}) and hands the one chosen back as a chip (round-2 idea 10).
+     */
+    static Optional<Request> ask(
+            @Nullable Window owner,
+            Places places,
+            AcpAgentRegistry.AgentDef agent,
+            java.util.function.Function<Path, AdeWorktreeChoice.Remembered> remembered,
+            java.util.function.Function<AcpAgentRegistry.AgentDef, Offer> offers,
+            AdeFirstRun ai,
+            @Nullable Side side,
+            String draft,
+            List<AgentMention> attachments,
+            java.util.function.@Nullable BiConsumer<Path, java.util.function.Consumer<AgentMention>> pickIssue) {
         Dialog<Request> dialog = Dialogs.styled(new Dialog<>());
         if (owner != null) {
             dialog.initOwner(owner);
@@ -410,6 +429,9 @@ final class AdeNewSessionDialog {
             }
         }));
         form.attach(attachments);
+        if (pickIssue != null) {
+            form.issues(pickIssue);
+        }
         dialog.getDialogPane().setContent(withAiCard(form.content(), ai));
         // DIALOG_SHOWN comes before the window is on screen, and the show then gives the keyboard to Start: ask once
         // it is there (re-check 2026-12-11, F6).
@@ -483,6 +505,16 @@ final class AdeNewSessionDialog {
         final javafx.scene.layout.FlowPane attachedChips = new javafx.scene.layout.FlowPane();
         /** The tiles and the chips; hidden while nothing is attached. */
         final javafx.scene.layout.VBox attached = new javafx.scene.layout.VBox(attachedTiles, attachedChips);
+        /**
+         * From issue… (round-2 idea 10): the picker of the project's issues, the one picked attached as an editable
+         * chip that names the branch. Shown for a folder in a Git repository, when the window can ask a forge.
+         */
+        final Button fromIssue = new Button(tr("ade.newSession.fromIssue"));
+        /** Whether the window gave {@link #issues} a picker: From issue… shows only then. */
+        private final javafx.beans.property.BooleanProperty canPickIssue =
+                new javafx.beans.property.SimpleBooleanProperty(false);
+        /** Opens the picker of a folder's issues, handing the one chosen back; null until {@link #issues}. */
+        private java.util.function.@Nullable BiConsumer<Path, java.util.function.Consumer<AgentMention>> pickIssue;
         /**
          * Says the agent's models and modes come once it has started; shown while it has offered none, so Model and
          * Mode hold only its default (Windows smoke 2026-12-11, L4).
@@ -657,7 +689,8 @@ final class AdeNewSessionDialog {
             // Says what Enter does: a multi-line prompt started at its first line (ADE UI/UX review 2026-12-11, W18).
             prompt.setPromptText(tr("ade.newSession.promptHint"));
             prompt.setAccessibleHelp(tr("ade.newSession.promptHint"));
-            prompt.textProperty().addListener((o, was, now) -> tree.task(now)); // the branch's name follows it (W11)
+            // The branch's name follows it (W11), or the issue attached when there is one (round-2 idea 10).
+            prompt.textProperty().addListener((o, was, now) -> tree.task(AdeIssues.branchTask(now, attachments)));
             prompt.setPrefRowCount(4);
             prompt.setWrapText(true);
             prompt.setAccessibleText(tr("ade.newSession.prompt"));
@@ -739,6 +772,14 @@ final class AdeNewSessionDialog {
             attached.managedProperty().bind(attached.visibleProperty());
             attached.setVisible(false);
             grid.add(attached, 1, 10);
+            fromIssue.getStyleClass().addAll("flat", "ade-start-issue");
+            fromIssue.setMinWidth(Region.USE_PREF_SIZE);
+            ControlNames.tip(fromIssue, tr("ade.start.issue.tip"));
+            fromIssue.setAccessibleHelp(tr("ade.start.issue.tip"));
+            fromIssue.visibleProperty().bind(canPickIssue.and(tree.row.visibleProperty()));
+            fromIssue.managedProperty().bind(fromIssue.visibleProperty());
+            fromIssue.setOnAction(e -> pickIssue());
+            grid.add(fromIssue, 1, 11);
             GridPane.setHgrow(folderRow, Priority.ALWAYS);
             GridPane.setHgrow(agents, Priority.ALWAYS);
             GridPane.setHgrow(models, Priority.ALWAYS);
@@ -756,6 +797,61 @@ final class AdeNewSessionDialog {
             notAFolder.visibleProperty().addListener(refit);
             choicesHint.visibleProperty().addListener(refit);
             attached.visibleProperty().addListener(refit);
+            fromIssue.visibleProperty().addListener(refit);
+        }
+
+        /** Offers From issue…: {@code picker} opens the picker of a folder's issues and hands the one chosen back. */
+        void issues(java.util.function.BiConsumer<Path, java.util.function.Consumer<AgentMention>> picker) {
+            pickIssue = picker;
+            canPickIssue.set(true);
+        }
+
+        /** From issue…: the picker of the chosen folder's issues; the one picked is attached ({@link #useIssue}). */
+        void pickIssue() {
+            var picker = pickIssue;
+            Path f = pickedFolder(folder.getValue());
+            if (picker != null && f != null) {
+                picker.accept(f, chip -> {
+                    if (f.equals(pickedFolder(folder.getValue()))) {
+                        useIssue(chip);
+                    }
+                });
+            }
+        }
+
+        /**
+         * Attaches {@code issue} in place of any issue attached before, turns the worktree on (its branch is named after
+         * the issue) and, when First prompt is empty, puts "Work on issue #12." there, selected so typing replaces it.
+         */
+        void useIssue(AgentMention issue) {
+            AgentMention before = AdeIssues.issueOf(attachments);
+            if (before != null) {
+                attachments.remove(before);
+            }
+            String typed = prompt.getText() == null ? "" : prompt.getText().strip();
+            boolean empty = typed.isEmpty() || (before != null && typed.equals(AdeIssues.prompt(before)));
+            attachments.add(issue);
+            if (empty) {
+                prompt.setText(AdeIssues.prompt(issue));
+            }
+            tree.worktree.setSelected(true);
+            showAttached();
+            prompt.requestFocus();
+            if (empty) {
+                prompt.selectAll();
+            }
+        }
+
+        /** Edit on an issue's chip: its text in a box over the dialog; the edited chip takes its place. */
+        private void editAttached(AgentMention m) {
+            javafx.scene.Scene scene = grid.getScene();
+            AdeIssues.edit(scene == null ? null : scene.getWindow(), m).ifPresent(next -> {
+                int at = attachments.indexOf(m);
+                if (at >= 0) {
+                    attachments.set(at, next);
+                    showAttached();
+                }
+            });
         }
 
         /** Attaches {@code more} to the first prompt, shown under First prompt; × takes one off. */
@@ -777,9 +873,12 @@ final class AdeNewSessionDialog {
         private void showAttached() {
             attachedTiles.getChildren().setAll(AgentPromptAssist.mentionTiles(attachments, this::detach));
             attachedTiles.setVisible(!attachedTiles.getChildren().isEmpty());
-            attachedChips.getChildren().setAll(AgentPromptAssist.mentionChips(attachments, this::detach));
+            attachedChips
+                    .getChildren()
+                    .setAll(AgentPromptAssist.mentionChips(attachments, this::detach, this::editAttached));
             attachedChips.setVisible(!attachedChips.getChildren().isEmpty());
             attached.setVisible(!attachments.isEmpty());
+            tree.task(AdeIssues.branchTask(prompt.getText(), attachments)); // an issue names the branch while attached
             refit();
         }
 

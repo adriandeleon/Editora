@@ -436,6 +436,52 @@ the command) sends them:
 - While the agent works, nothing is sent and the echo says to send when its turn ends. When the composer will not
   send (no session yet), the prompt stays in the composer.
 
+### AI review
+
+Round-2 UX comparison item 9 ([ade-ux-comparison-round2-2026-12-12.md](ade-ux-comparison-round2-2026-12-12.md),
+after Cursor's `/agent-review`). **AI Review** in the pane's tools row (the command `ade.diff.aiReview`, **Diff: AI
+Review**; review mode's wide pane has it too) runs a reviewing agent over what the pull request would hold, and its
+findings land as review threads under their lines.
+
+- **What is reviewed** (`AdeDiffPane.reviewTarget`): a worktree chat's branch against where it left its base
+  (`ChangesBase(base, sinceFork, skipLanded)`, the Branch scope's reading), else the folder's uncommitted changes
+  (`ChangesBase.HEAD`). A folder outside Git is not reviewed. When it is done, the pane shows that scope.
+- **Who reviews** (`AdeAiReview`): a second agent of the chat's own kind, started by `AgentSession.spawnReviewer` in
+  the target's folder with its own `AcpClient.Host` (`AdeAiReview.Reviewer`). It is not adopted: its updates reach no
+  transcript, its cost is not the chat's, and the Claude Code CLI keeps no chat for it. It is put in the chat's model
+  when it offers it.
+- **Read-only, four ways.** It is put in the agent's read-only mode, else its plan mode (`readOnlyMode`); an agent that
+  offers neither and whose current mode acts without asking (bypass, auto, accept edits) is not run
+  (`safeWithoutReadOnly`). Every `fs/write_text_file` is refused; every permission request is answered with its
+  reject option, else cancelled; the Claude Code CLI's own edit tools are refused before they write
+  (`AgentSession.REVIEW_WRITES_NOTHING`). It is offered no MCP server, so Editora's edit tools are out of reach. Reads
+  it asks of Editora are served from the disk, inside the folder, never an encrypted file.
+- **The prompt** (`review.AiReview.prompt`, English): read-only, what is reviewed, what is worth raising (bugs, edge
+  cases, security, data loss, races, leaks, error handling, performance, risky logic without a test), at most 30
+  findings, one per place; the agents' findings in the folder that are still open or that you dismissed, not to raise
+  again; the answer's format; then the diff, a `### path (status)` heading per file and each line that is in the file
+  now led by its line number, capped at 150,000 characters (the files after are named, to be read).
+- **The answer** ends with one ` ```editora-review ` block, a JSON array of `{path, line, end_line, severity,
+  category, body, suggestion}` (`AiReview.parse`: the last such block, else the last ` ```json ` one; lenient about
+  names and severity words). A plan-mode agent that hands its answer over as a plan to approve is heard too: the plan
+  text is kept before the request is rejected. An answer with no block is a failed review, not a clean one.
+- **Where findings land** (`AiReview.place`, `AdeReviewThreads.addFindings`): a path relative to the folder (an
+  absolute one inside it is made relative; one that leaves it is dropped), anchored on its lines of the file as it is
+  now (`ReviewAnchors.capture`, clamped), stored as an agent's thread (`ReviewAuthor.agent(<agent name>)`) with its
+  severity, category and suggestion, in the IDE's store, so review mode and the IDE show it too.
+- **Deduplication.** A finding is left out when an agent's thread on the same file and the same lines' text is open
+  or dismissed, or when the same answer placed one there already. A resolved one may be raised again: its lines are
+  still there. The echo area counts what was added, what was left out, what named no file, and the cost the agent
+  reported (`usage_update`).
+- **Shown under their lines.** Both panes now show the open threads under their lines (the narrow pane did not
+  before). A finding's head says its severity and category; every thread has **Fix**, a finding has **Dismiss**.
+  **Fix** sends that thread alone, as its fix prompt (`ReviewCoordinator.fixPrompt`), through the composer, and marks
+  it sent, as Send all review comments does. **Dismiss** sets it `DISMISSED` with no reason.
+- **Cost and cancelling.** It runs only on request, one at a time per chat (the window's `AdeAiReview`, in
+  `AdeDiffPane.Memory`, so a review goes on while another chat shows). While it runs, a bar under the tools shows a
+  spinner, what it reads (its tool calls' titles) and **Stop**; the button reads **Stop** too. Stop cancels the turn
+  and stops the agent; so does closing the window. A review longer than 20 minutes is stopped.
+
 ### Keys
 
 In the list (TABS-17):
@@ -451,7 +497,7 @@ In the list (TABS-17):
 | Shift+F10, Menu | The row menu: Keep Hunk, Undo Hunk, Mark File as Reviewed, Send All Review Comments, Open in IDE |
 
 The same actions are commands (`ade.diff.keepHunk`, `ade.diff.undoHunk`, `ade.diff.markReviewed`,
-`ade.diff.sendComments`, `ade.diff.nextHunk`, `ade.diff.previousHunk`, `ade.diff.openInIde`, `ade.diff.refresh`); each acts on the Diff pane while it shows. Like
+`ade.diff.sendComments`, `ade.diff.aiReview`, `ade.diff.nextHunk`, `ade.diff.previousHunk`, `ade.diff.openInIde`, `ade.diff.refresh`); each acts on the Diff pane while it shows. Like
 the other ADE-only commands they have no default chord.
 
 A hunk row's accessible text names the file, the line, what was added and removed, and the keys. A file row's names

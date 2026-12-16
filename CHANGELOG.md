@@ -26,6 +26,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   stopped and rewound, the turns left "Not verified" and the ones that looked stuck, each over last week's number.
   The counts stay on this computer, one small file a week. The new strings in the ten other languages are
   machine-made and wait for a native speaker's review.
+- **AI review before the pull request.** The ADE's Diff pane has **AI Review** (**Diff: AI Review**): a second agent
+  of the session's own kind and model reviews what the pull request would hold (the worktree's branch against its
+  base, or the uncommitted changes) and its findings land as review comments under their lines, each saying how much it
+  matters, with **Fix**, which sends it alone to the session's agent, and **Dismiss**. The reviewer only reads: it runs
+  in the agent's read-only or plan mode, and Editora refuses every change and permission it asks for. It runs only
+  when asked, shows what it is reading with **Stop** while it runs, and leaves out on a second run what is already
+  raised or was dismissed. The new strings in the ten other languages are machine-made and wait for a native
+  speaker's review.
 - **What each ADE session costs.** The session header's ⋯ menu has **Activity…**: a popover that lists the
   session's processes (its agent and MCP relay, the language servers on its folder, its browser, running apps and
   terminals) with their CPU and memory and a total, and **Release**, which stops its agent and closes its browser tab
@@ -33,6 +41,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   the window by memory, heaviest first, and a sidebar row's tooltip says the session's total. A language server two
   sessions share is marked shared and counted once. Editora measures only while one of these shows. The new strings
   in the ten other languages are machine-made and wait for a native speaker's review.
+- **Start an ADE session from an issue, with its text.** **Start from an issue…** on the start screen, and **From
+  issue…** in the New session dialog, open a picker of your repository's GitHub issues or GitLab issues: type to
+  narrow it by number, title or label, or press Enter to read `#N` (a closed one too) or search the forge. The issue
+  you pick is attached to the first prompt as a chip with its title, labels, author and description (the first 8,000
+  characters); press ✎ on the chip to edit that text before you send, or × to take it off. It goes to the agent marked
+  as the issue's text, not as your instructions. The session's branch is named after the issue
+  (`agent/12-fix-the-cart-total`, then `-2` if that is taken), the session is titled after it, and **Open PR** ends the
+  pull request's description with `Closes #12`. With no forge, the client signed out or no network, the picker says
+  so. The new strings in the ten other languages are machine-made and wait for a native speaker's review.
 - **Plans the agent writes, shown as plans.** Editora now tells ACP agents it shows plans (`plan_update`), so Codex
   (through codex-acp) sends the plan it writes in Plan mode as a plan, not as its reply. It shows as one card in the
   ADE transcript, and as one message in the AI Agent panel, headed "The agent's plan" and rewritten in place while

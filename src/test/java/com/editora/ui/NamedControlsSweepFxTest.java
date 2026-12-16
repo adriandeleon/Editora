@@ -2,8 +2,11 @@ package com.editora.ui;
 
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.Collections;
+import java.util.IdentityHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.concurrent.TimeUnit;
 import java.util.stream.Collectors;
 
@@ -44,13 +47,20 @@ class NamedControlsSweepFxTest {
     }
 
     @Test
-    // Over 3,000 commands in two windows: 260 to 300 s on a CI runner, past the suite's 5-minute default.
+    // Over 3,000 commands in two windows: about 35 s on a developer's machine (December 2026), and up to three times
+    // that on a slow CI runner. The limit is above the suite's 5-minute default for a runner slower still.
     @org.junit.jupiter.api.Timeout(value = 15, unit = TimeUnit.MINUTES)
     void everyControlInEveryWindowHasAName(@TempDir Path dir) throws Exception {
         AccessibleNames names = new AccessibleNames();
         int[] settingsPages = {0};
         int[] toolWindows = {0};
         int[] menus = {0};
+        // Windows another test class in this JVM left showing are not the sweep's: walked after each command, three
+        // windows PaletteContextFxTest left open tripled the scenes walked (6,200 to 18,300) on the CI shard that ran
+        // it first, and the sweep's time with them.
+        Set<Window> before = FxTestSupport.callOnFx(() -> Window.getWindows().stream()
+                .filter(Window::isShowing)
+                .collect(Collectors.toCollection(() -> Collections.newSetFromMap(new IdentityHashMap<>()))));
         CommandSweepFxTest.Observer observer = new CommandSweepFxTest.Observer() {
             @Override
             public void shown(String command, Window window) {
@@ -60,7 +70,9 @@ class NamedControlsSweepFxTest {
             @Override
             public void ran(String command) {
                 for (Window window : List.copyOf(Window.getWindows())) {
-                    look(names, window, command);
+                    if (!before.contains(window)) {
+                        look(names, window, command);
+                    }
                 }
             }
 
