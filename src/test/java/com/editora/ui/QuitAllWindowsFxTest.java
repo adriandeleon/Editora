@@ -51,7 +51,13 @@ class QuitAllWindowsFxTest {
 
     @Test
     void quittingPersistsTheSessionOfEveryWindowNotJustTheOneYouQuitFrom() throws Exception {
-        FxWindowFixture fx = FxWindowFixture.create(); // window A
+        // Disposed at the end: both windows, B too, are the fixture's window manager's.
+        try (FxWindowFixture fx = FxWindowFixture.create()) { // window A
+            quitFromTwoWindows(fx);
+        }
+    }
+
+    private void quitFromTwoWindows(FxWindowFixture fx) throws Exception {
         WindowManager wm = fx.windowManager;
 
         // A second window, as "New Window" (C-x 5 2) creates. It gets its own session file.

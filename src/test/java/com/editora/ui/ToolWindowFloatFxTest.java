@@ -79,7 +79,12 @@ class ToolWindowFloatFxTest {
         return new Rig(m, a, b, config, owner);
     }
 
+    /**
+     * Closes the owner and the floating stages it owns: JavaFX leaves an owned stage showing when its owner closes,
+     * and seven floating "alpha" windows stayed up for every later class in the JVM.
+     */
     private static void close(Rig r) {
+        FxWindowFixture.closeOwnedWindows(r.owner());
         r.owner().close();
     }
 
