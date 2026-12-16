@@ -586,10 +586,11 @@ class AdeDebugPaneFxTest {
 
         FxTestSupport.runOnFx(() -> files.viewer().moveTo(0, 0));
         assertFalse(
-                FxTestSupport.callOnFx(() -> files.viewer().isFocused() || files.toggleBreakpointAtCaret()),
+                FxTestSupport.callOnFx(() -> files.ownsFocus() || files.toggleBreakpointAtCaret()),
                 "the focus elsewhere: the key leaves the viewer alone");
         FxTestSupport.runOnFx(() -> files.viewer().requestFocus());
-        await("the viewer has the focus", () -> files.viewer().isFocused());
+        // The scene's focus owner, not isFocused(): on a loaded CI desktop the window may never become the active one.
+        await("the viewer has the focus", files::ownsFocus);
         assertTrue(FxTestSupport.callOnFx(() -> registry.run(AdePanes.TOGGLE_BREAKPOINT)));
         await(
                 "Toggle Breakpoint set the caret's line",
@@ -613,6 +614,35 @@ class AdeDebugPaneFxTest {
      * became a project afterwards (an IDE window opened on it registers one) kept writing to the global bucket, where
      * the project's IDE window never saw its breakpoints. It is worked out at each use now.
      */
+    @Test
+    void toggleBreakpointWorksWhileTheWindowIsNotTheActiveOne() throws Exception {
+        Path shelf = Files.writeString(root.resolve("shelf.py"), "def total():\n    return 3\n");
+        AdePanes panes = panes();
+        CommandRegistry registry = new CommandRegistry();
+        FxTestSupport.runOnFx(() -> {
+            panes.register(registry);
+            panes.follow(new TranscriptModel(), root);
+            panes.show("files");
+        });
+        AdeFilesPane files = (AdeFilesPane) FxTestSupport.callOnFx(() -> panes.pane("files"));
+        FxTestSupport.runOnFx(() -> files.reveal(shelf, 1));
+        await("the column shows for the Python file", () -> files.breakpoints().active());
+        FxTestSupport.runOnFx(() -> {
+            files.viewer().moveTo(0, 0);
+            files.viewer().requestFocus();
+            // Another window is the active one, as on a CI desktop that never gives this one the OS focus.
+            FxTestSupport.call(
+                    files.viewer().getScene().getWindow(), "setFocused", new Class<?>[] {boolean.class}, false);
+        });
+        await("the viewer is the scene's focus owner", files::ownsFocus);
+        assertFalse(FxTestSupport.callOnFx(() -> files.viewer().isFocused()), "the window is not the active one");
+
+        assertTrue(FxTestSupport.callOnFx(() -> registry.run(AdePanes.TOGGLE_BREAKPOINT)));
+        await(
+                "Toggle Breakpoint set the caret's line",
+                () -> files.breakpoints().lines().containsKey(1));
+    }
+
     @Test
     void aFolderThatBecomesAProjectAfterItsDebuggerWasBuiltWritesToTheProjectsBreakpoints() throws Exception {
         Path shelf = Files.writeString(root.resolve("shelf.py"), "def total():\n    return 3\n");
