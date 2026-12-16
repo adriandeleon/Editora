@@ -112,6 +112,9 @@ final class AdePrWatch {
     private int attempt;
     private String fingerprint = "";
     private boolean mergedSaid;
+    /** The base the branch was last read against: a pull request into another base reads it again. */
+    private @Nullable String branchBase;
+
     private boolean disposed;
     /** Status calls made (tests). */
     private int statusCalls;
@@ -275,12 +278,7 @@ final class AdePrWatch {
         Path folder = Objects.requireNonNull(now.folder());
         attempt = 0;
         fingerprint = "";
-        host.branch(folder, record.branch(), record.baseBranch(), b -> {
-            if (gen == generation) {
-                Snapshot s = now;
-                publish(new Snapshot(s.record(), s.folder(), b, s.where(), s.status(), s.reading()));
-            }
-        });
+        readBranch(gen, base(record, now.status().pr()));
         host.where(folder, w -> {
             if (gen != generation) {
                 return;
@@ -300,6 +298,28 @@ final class AdePrWatch {
                 }
             } else if (ask) {
                 status(gen, threads);
+            }
+        });
+    }
+
+    /**
+     * The base the branch is compared with: the pull request's, once the forge named it, else the record's. A chat
+     * started from one branch whose pull request goes into another (opened by the agent or on the forge) counts its
+     * commits ahead and behind, and lists them, against where they will merge.
+     */
+    private static @Nullable String base(SessionRecord record, PrViewParser.@Nullable PrDetail pr) {
+        return pr != null && !pr.baseRefName().isBlank() ? pr.baseRefName() : record.baseBranch();
+    }
+
+    /** Reads the branch against {@code base} and shows it, unless a later follow or refresh came first. */
+    private void readBranch(int gen, @Nullable String base) {
+        SessionRecord record = Objects.requireNonNull(now.record());
+        Path folder = Objects.requireNonNull(now.folder());
+        branchBase = base;
+        host.branch(folder, record.branch(), base, b -> {
+            if (gen == generation) {
+                Snapshot s = now;
+                publish(new Snapshot(s.record(), s.folder(), b, s.where(), s.status(), s.reading()));
             }
         });
     }
@@ -345,6 +365,10 @@ final class AdePrWatch {
         }
         publish(new Snapshot(record, s.folder(), s.branch(), s.where(), shown, false));
         PrViewParser.PrDetail pr = shown.pr();
+        String base = base(record, pr);
+        if (pr != null && s.folder() != null && !Objects.equals(base, branchBase)) {
+            readBranch(gen, base); // the pull request goes into another base than the branch was read against
+        }
         if (pr != null && record.prNumber() == 0 && pr.number() > 0) {
             events.adopt(record, pr.number(), forge);
         }

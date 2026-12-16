@@ -1152,6 +1152,37 @@ gets a fresh name.
   chat's folder; the path is the repository's, resolved against its top. **Open in IDE** opens the pull request in
   the IDE's review view (`GitHubCoordinator.reviewPrIn`, the same tab as the GitHub tool window's). `ade.pane.openInIde`,
   `ade.pane.openSelected` and `ade.pane.copySelected` act on the PR pane too.
+- **What the pull request's page says** (`PrFacts`, under the state line), each line hidden when the forge said
+  nothing of it:
+  - who opened it and when, and when it last changed ("Opened by ada 2 hours ago · updated 5 minutes ago");
+  - its size: lines added and removed (GitHub; GitLab's answer has no counts) and files changed;
+  - **whether it can merge**, only while it is open, with a glyph of its own shape and a colour (ICON-18, ACC-05):
+    ✗ conflicts with the base (red), ! behind the base or blocked by a missing required review or check (amber),
+    ✓ a failed check that is not required (amber), ✓ ready to merge (green), ✓ no conflicts (green, when only
+    `mergeable` is known), ○ a draft or not worked out yet (muted), and "Auto-merge is on." after it. GitHub's `mergeStateStatus` and `mergeable`; GitLab's
+    `detailed_merge_status` (else `merge_status`) and `has_conflicts`, mapped to GitHub's states;
+  - its reviews: the review decision (GitHub), each reviewer's latest verdict ("Approved by …", "Changes requested
+    by …", "Commented: …") and who is still asked ("Waiting on …", users and teams). GitLab's answer has no
+    approvals, so it names the reviewers ("Reviewers: …") and says nothing when there are none; GitHub says "No
+    reviews yet.";
+  - its labels, assignees and milestone, on one line;
+  - **its description**, rendered as Markdown as the IDE's review view renders it (`PrReviewPane.renderMarkdown`),
+    folded to 6 lines or 500 characters with Show more / Show less. A poll that reads the same description leaves
+    it as the user left it.
+
+  They come with the reads the pane already makes. The ADE's `gh pr view` asks for `GhCli.PR_FACT_FIELDS` too
+  (`branchChecks(…, facts)`, `prView(…, facts)`); the IDE's status-bar poll and review view do not, because GitHub
+  works the merge state out on request and it made each read about 200 ms slower (584 → 817 ms, six runs). GitLab's
+  merge request answer has them anyway. Auto-fix's GraphQL query (`GhPrWatch.QUERY`, at most 20 of each list) asks
+  for them and the description, so the pane shows the same while Auto-fix feeds it, **except `mergeStateStatus`**
+  (about 110 ms of every poll, for every watched pull request): a fed pane knows only `mergeable`, and says "No
+  conflicts with main." rather than "ready to merge". The rest added about 30 ms to the poll (738 → 769 ms). A change in the merge state or the
+  review decision is a change for the poll (`AdePr.Status.fingerprint`): GitHub works mergeability out lazily, so a
+  first "not worked out yet" is read again soon.
+- **The base the branch is counted against** is the pull request's once the forge named it, else the record's
+  `baseBranch`: a session started from one branch whose pull request goes into another (the agent opened it with
+  `gh pr create`, or the base was changed on the forge) counts ahead and behind, and lists its commits, against where
+  they will merge. The watch reads the branch again when an answer names another base than it was read against.
 - **The branch's commits** (T10 of [ade-ide-tools.md](ade-ide-tools.md)), with or without a pull request: the commits
   ahead of the base, newest first, at most `AdePrCommits.MAX` (200; a line under the list says when the branch has
   more). Each row shows the subject, then the short hash, the time ("2 hours ago", the Git Log's words) and where it

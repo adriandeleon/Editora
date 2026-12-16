@@ -129,7 +129,14 @@ public final class GlabJson {
                 0,
                 0,
                 headSha(n),
-                n.path("draft").asBoolean(false) || n.path("work_in_progress").asBoolean(false));
+                n.path("draft").asBoolean(false) || n.path("work_in_progress").asBoolean(false),
+                PrFacts.fromGitLab(n));
+    }
+
+    /** The {@link PrFacts} of the first merge request of an answer (an object, or a list's first). */
+    public static PrFacts mergeRequestFacts(@Nullable String json) {
+        List<JsonNode> all = items(json);
+        return all.isEmpty() ? PrFacts.NONE : PrFacts.fromGitLab(all.get(0));
     }
 
     /** The head commit of a merge request's JSON ({@code ""} when it names none). */

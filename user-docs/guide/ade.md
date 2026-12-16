@@ -2219,6 +2219,15 @@ way as the IDE's GitHub and GitLab tool windows.
 
 - **No pull request yet:** the session's branch against its base (*agent/fix →
   main: ahead 3, behind 1*), whether it is pushed, and **Open PR…**.
+- **What the pull request's page says**, under its title and state: who opened
+  it and when, its size (*+973 −197 · 11 files changed*), whether it can merge
+  (✗ *Merge conflicts with main* in red, ! *Behind main* or *Blocked* when a
+  required review or check is missing, ✓ *ready to merge*), its reviews
+  (*Approved by …*, *Changes requested by …*, *Waiting on …*), its labels,
+  assignees and milestone, and its description, folded to a few lines with
+  **Show more**. GitLab tells no reviews in the same answer, so there the line
+  names the reviewers only. The branch line counts commits against the base the
+  pull request merges into, even when the session started from another branch.
 - **A pull request:** its title, state and checks, the checks list (✓ passed,
   ✗ failed, ○ pending) and the review comments, unresolved first. Enter or a
   double-click on a comment opens its file at its line in the IDE; on a check,

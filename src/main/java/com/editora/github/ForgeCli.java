@@ -63,6 +63,11 @@ public interface ForgeCli {
 
     GitHubService.PrViewResult prView(Calls c, int number);
 
+    /** {@link #prView(Calls, int)}, its detail with {@link PrFacts} when {@code facts} (the ADE's PR pane). */
+    default GitHubService.PrViewResult prView(Calls c, int number, boolean facts) {
+        return prView(c, number);
+    }
+
     /** The pull request's head commit as it is now, or {@code null} when it could not be read. */
     @Nullable
     String prHead(Calls c, int number);
@@ -89,6 +94,14 @@ public interface ForgeCli {
 
     /** The checked-out branch's pull request and its checks (the status bar's roll-up). */
     GitHubService.BranchChecks branchChecks(Calls c);
+
+    /**
+     * {@link #branchChecks(Calls)}, its detail with {@link PrFacts} when {@code facts} (the ADE's PR pane). A forge
+     * whose answer has them anyway (GitLab) need not tell the two apart.
+     */
+    default GitHubService.BranchChecks branchChecks(Calls c, boolean facts) {
+        return branchChecks(c);
+    }
 
     /**
      * One Auto-fix poll of pull request {@code number} ({@code prUrl}, its web address, when known): its state, heads,

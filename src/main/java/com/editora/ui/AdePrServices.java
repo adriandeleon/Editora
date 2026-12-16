@@ -399,26 +399,30 @@ final class AdePrServices implements AdePrHost {
     public void status(Path folder, Forge forge, int number, boolean threads, Consumer<AdePr.Status> done) {
         GitHubService s = service(forge);
         s.setLocation(folder);
-        s.branchChecks(folder, res -> {
-            PrViewParser.PrDetail pr = res.pr();
-            if (number > 0 && (pr == null || pr.number() != number)) {
-                // Not the branch's open pull request (merged on GitLab, or another branch): read it by number.
-                s.prView(folder, number, view -> {
-                    PrViewParser.PrDetail d = view.detail();
-                    if (d == null) {
-                        done.accept(AdePr.Status.failed(view.error()));
+        s.branchChecks(
+                folder,
+                true,
+                res -> { // with PrFacts: the pane shows them
+                    PrViewParser.PrDetail pr = res.pr();
+                    if (number > 0 && (pr == null || pr.number() != number)) {
+                        // Not the branch's open pull request (merged on GitLab, or another branch): read it by number.
+                        s.prView(folder, number, true, view -> {
+                            PrViewParser.PrDetail d = view.detail();
+                            if (d == null) {
+                                done.accept(AdePr.Status.failed(view.error()));
+                            } else {
+                                withThreads(
+                                        s, folder, forge, new AdePr.Status(d, List.of(), List.of(), ""), threads, done);
+                            }
+                        });
+                    } else if (res.failed()) {
+                        done.accept(AdePr.Status.failed(res.error()));
+                    } else if (pr == null) {
+                        done.accept(AdePr.Status.NONE);
                     } else {
-                        withThreads(s, folder, forge, new AdePr.Status(d, List.of(), List.of(), ""), threads, done);
+                        withThreads(s, folder, forge, new AdePr.Status(pr, res.runs(), List.of(), ""), threads, done);
                     }
                 });
-            } else if (res.failed()) {
-                done.accept(AdePr.Status.failed(res.error()));
-            } else if (pr == null) {
-                done.accept(AdePr.Status.NONE);
-            } else {
-                withThreads(s, folder, forge, new AdePr.Status(pr, res.runs(), List.of(), ""), threads, done);
-            }
-        });
     }
 
     private static void withThreads(

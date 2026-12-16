@@ -33,9 +33,13 @@ class FakePrHost implements AdePrHost {
     final List<PrCreateArgs.Request> created = new CopyOnWriteArrayList<>();
     final List<String> opened = new CopyOnWriteArrayList<>();
 
+    /** The base each {@link #branch} read was asked against, in order ({@code ""}: none). */
+    final List<String> branchBases = new CopyOnWriteArrayList<>();
+
     @Override
     public void branch(Path folder, String b, String base, Consumer<AdePr.Branch> done) {
         calls.add("branch");
+        branchBases.add(base == null ? "" : base);
         done.accept(branch);
     }
 

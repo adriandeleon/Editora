@@ -19,14 +19,18 @@ import javafx.scene.input.MouseButton;
 import javafx.scene.layout.HBox;
 import javafx.scene.layout.Priority;
 import javafx.scene.layout.Region;
+import javafx.scene.layout.StackPane;
 import javafx.scene.layout.VBox;
 
 import com.editora.editor.ControlNames;
 import com.editora.editor.UiZoom;
 import com.editora.github.ChecksParser;
 import com.editora.github.Forge;
+import com.editora.github.PrFacts;
+import com.editora.github.PrReviewSummary;
 import com.editora.github.PrThreads;
 import com.editora.github.PrViewParser;
+import com.editora.github.PrWatchAnswer;
 import com.editora.session.SessionRecord;
 import com.editora.session.TranscriptModel;
 import org.jspecify.annotations.Nullable;
@@ -46,6 +50,10 @@ import static com.editora.i18n.Messages.tr;
  * <p>With a pull request, an Auto-fix switch sits in the head beside Refresh, and a status line under the checks says
  * what Auto-fix found, why it waits, or why it stopped (docs/ade-autofix.md, "The UI"). When the switch cannot be
  * turned on, that line says why.
+ *
+ * <p>Under the state, what the pull request's page says of it (docs/ade-side-panes.md, "What the pane shows"): who
+ * opened it and when, its size, whether it can merge and what blocks it, its reviews, its labels, assignees and
+ * milestone, and its description, rendered as Markdown and folded to a few lines.
  *
  * <p>Under them, the branch's commits ahead of its base, newest first, at most {@link AdePrCommits#MAX} (T10 of
  * docs/ade-ide-tools.md): each with its subject, short hash and time, and the turn of the shown session that made it,
@@ -108,6 +116,24 @@ final class AdePrPane implements AdePane {
     private final Label title = new Label();
     private final Label state = new Label();
     private final Label branchLine = new Label();
+    /** "Opened by ada 2 hours ago · updated 5 minutes ago". */
+    private final Label meta = new Label();
+    /** "+973 −197 · 11 files changed". */
+    private final Label size = new Label();
+    /** Whether it can merge, and what blocks it; styled by how it stands. */
+    private final Label merge = new Label();
+    /** Its review decision, the latest reviews and who is still asked. */
+    private final Label reviews = new Label();
+    /** Its labels, assignees and milestone. */
+    private final Label tags = new Label();
+
+    private final Label descriptionHeading = new Label(tr("ade.pr.description"));
+    private final StackPane description = new StackPane();
+    private final Hyperlink descriptionToggle = new Hyperlink();
+    /** The description as last rendered: a poll that reads the same one does not render it again. */
+    private String descriptionBody = "";
+
+    private boolean descriptionExpanded;
     private final Label note = new Label();
     private final SettingSwitch fixSwitch = new SettingSwitch();
     private final Label fixStatus = new Label();
@@ -217,12 +243,25 @@ final class AdePrPane implements AdePane {
         head.setAlignment(Pos.CENTER_LEFT);
         head.getStyleClass().add("ade-folder-pane-head");
         title.getStyleClass().add("ade-pr-title");
-        for (Label l : List.of(title, state, fixStatus, branchLine, note)) {
+        for (Label l : List.of(title, state, meta, size, merge, reviews, tags, fixStatus, branchLine, note)) {
             l.setWrapText(true);
             l.setFocusTraversable(true); // reachable, so a screen reader reads it
             l.setAccessibleRole(AccessibleRole.TEXT);
         }
         state.getStyleClass().add("ade-pr-state");
+        meta.getStyleClass().add("ade-pr-state");
+        size.getStyleClass().add("ade-pr-size");
+        merge.getStyleClass().add("ade-pr-merge");
+        reviews.getStyleClass().add("ade-pr-reviews");
+        tags.getStyleClass().add("ade-pr-state");
+        descriptionHeading.getStyleClass().add("ade-pr-heading");
+        description.setAlignment(Pos.TOP_LEFT);
+        description.getStyleClass().addAll("pr-review-description", "ade-pr-description");
+        descriptionToggle.getStyleClass().add("ade-pr-description-toggle");
+        descriptionToggle.setOnAction(e -> {
+            descriptionExpanded = !descriptionExpanded;
+            renderDescription();
+        });
         note.getStyleClass().add("ade-placeholder");
         checksHeading.getStyleClass().add("ade-pr-heading");
         commentsHeading.getStyleClass().add("ade-pr-heading");
@@ -308,10 +347,18 @@ final class AdePrPane implements AdePane {
                                 note,
                                 title,
                                 state,
+                                meta,
+                                size,
+                                merge,
+                                reviews,
+                                tags,
                                 fixStatus,
                                 fixActions,
                                 branchLine,
                                 open,
+                                descriptionHeading,
+                                description,
+                                descriptionToggle,
                                 checksHeading,
                                 checks,
                                 commentsHeading,
@@ -325,6 +372,7 @@ final class AdePrPane implements AdePane {
                         12),
                 8);
         root.getStyleClass().addAll("ade-folder-pane", "ade-pr-pane");
+        renderDescription(); // none yet: its heading and toggle hide
         draw(AdePrWatch.Snapshot.NONE);
     }
 
@@ -680,6 +728,7 @@ final class AdePrPane implements AdePane {
         refresh.setDisable(record == null || s.folder() == null);
         show(title, pr != null ? pr.title() : "");
         show(state, pr != null ? stateLine(s, pr) : "");
+        drawFacts(forge, pr);
         AdePr.Where w = s.where();
         boolean whereMissing = w != null && !w.ready();
         boolean noRemote = w != null && w.problem() == AdePr.Problem.NO_REMOTE;
@@ -837,6 +886,238 @@ final class AdePrPane implements AdePane {
     /** The Auto-fix status line's text (tests). */
     String autofixStatus() {
         return fixStatus.isVisible() ? fixStatus.getText() : "";
+    }
+
+    /** What the pull request's page says beyond its title and state; all hidden with no pull request. */
+    private void drawFacts(@Nullable Forge forge, PrViewParser.@Nullable PrDetail pr) {
+        show(meta, pr == null ? "" : metaText(pr, nowSeconds.getAsLong()));
+        show(size, pr == null ? "" : sizeText(forge, pr));
+        size.setAccessibleText(pr == null ? null : sizeSpoken(forge, pr));
+        merge.getStyleClass().removeIf(c -> c.startsWith("ade-pr-merge-"));
+        MergeLine m = pr == null ? MergeLine.NONE : mergeLine(pr);
+        show(merge, m.text().isEmpty() ? "" : m.glyph() + "  " + m.text());
+        merge.setAccessibleText(m.text().isEmpty() ? null : m.text());
+        if (!m.text().isEmpty()) {
+            merge.getStyleClass().add("ade-pr-merge-" + m.kind());
+        }
+        show(reviews, pr == null ? "" : reviewText(forge, pr));
+        show(tags, pr == null ? "" : tagsText(pr.facts()));
+        String body = pr == null || pr.body() == null ? "" : pr.body().strip();
+        if (!body.equals(descriptionBody)) {
+            descriptionBody = body;
+            descriptionExpanded = false;
+            renderDescription();
+        }
+    }
+
+    /** Renders the description, folded to a few lines with Show more when long; hidden when there is none. */
+    private void renderDescription() {
+        String body = descriptionBody;
+        boolean any = !body.isEmpty();
+        visible(descriptionHeading, any);
+        visible(description, any);
+        boolean folds = any && PrReviewSummary.isLongDescription(body, DESCRIPTION_LINES, DESCRIPTION_CHARS);
+        visible(descriptionToggle, folds);
+        if (!any) {
+            description.getChildren().clear();
+            return;
+        }
+        String shownBody = folds && !descriptionExpanded
+                ? PrReviewSummary.collapseDescription(body, DESCRIPTION_LINES, DESCRIPTION_CHARS)
+                : body;
+        description.getChildren().setAll(PrReviewPane.renderMarkdown(shownBody, openUrl::accept));
+        descriptionToggle.setText(tr(descriptionExpanded ? "github.review.showLess" : "github.review.showMore"));
+        descriptionToggle.setGraphic(descriptionExpanded ? Icons.arrowUp() : Icons.arrowDown());
+    }
+
+    /** A folded description shows at most this many lines, or this many characters. */
+    static final int DESCRIPTION_LINES = 6;
+
+    static final int DESCRIPTION_CHARS = 500;
+
+    /** "Opened by ada 2 hours ago · updated 5 minutes ago"; {@code ""} when neither is known. */
+    static String metaText(PrViewParser.PrDetail pr, long now) {
+        PrFacts f = pr.facts();
+        String opened = when(f.createdAt(), now);
+        String author = pr.authorLogin() == null ? "" : pr.authorLogin();
+        String line = !author.isBlank() && !opened.isEmpty()
+                ? tr("ade.pr.meta.opened", author, opened)
+                : !author.isBlank()
+                        ? tr("ade.pr.meta.openedBy", author)
+                        : opened.isEmpty() ? "" : tr("ade.pr.meta.openedAt", opened);
+        String updated = when(f.updatedAt(), now);
+        if (line.isEmpty() || updated.isEmpty() || f.updatedAt().equals(f.createdAt())) {
+            return line;
+        }
+        return tr("ade.pr.meta.updated", line, updated);
+    }
+
+    /** "2 hours ago" for an ISO-8601 time, {@code ""} when there is none or it does not read. */
+    private static String when(String iso, long now) {
+        if (iso == null || iso.isBlank()) {
+            return "";
+        }
+        try {
+            long at = java.time.OffsetDateTime.parse(iso).toEpochSecond();
+            return GitLogPanel.relativeDate(at, "", now);
+        } catch (RuntimeException notIso) {
+            return "";
+        }
+    }
+
+    /** Whether the forge counts lines: GitHub does; GitLab's answer has no counts (0 and 0). */
+    private static boolean countsLines(@Nullable Forge forge, PrViewParser.PrDetail pr) {
+        return forge == Forge.GITHUB || pr.additions() > 0 || pr.deletions() > 0;
+    }
+
+    /** "+973 −197 · 11 files changed"; {@code ""} when neither is known. */
+    static String sizeText(@Nullable Forge forge, PrViewParser.PrDetail pr) {
+        String lines = countsLines(forge, pr) ? tr("ade.pr.size.lines", pr.additions(), pr.deletions()) : "";
+        int n = pr.facts().changedFiles();
+        String files = n >= 0 ? tr("ade.pr.size.files", n) : "";
+        return lines.isEmpty() ? files : files.isEmpty() ? lines : tr("ade.pr.facts.join", lines, files);
+    }
+
+    private static @Nullable String sizeSpoken(@Nullable Forge forge, PrViewParser.PrDetail pr) {
+        String text = sizeText(forge, pr);
+        if (text.isEmpty() || !countsLines(forge, pr)) {
+            return null; // the words say it already
+        }
+        String lines = tr("ade.pr.size.spoken", pr.additions(), pr.deletions());
+        int n = pr.facts().changedFiles();
+        return n >= 0 ? tr("ade.pr.facts.join", lines, tr("ade.pr.size.files", n)) : lines;
+    }
+
+    /**
+     * Whether the pull request can merge: its glyph, its words and how it stands ({@code ok}, {@code warn},
+     * {@code conflict}, {@code wait}: the style class {@code ade-pr-merge-<kind>}).
+     */
+    record MergeLine(String glyph, String text, String kind) {
+        static final MergeLine NONE = new MergeLine("", "", "");
+    }
+
+    /** Whether an open pull request can merge, and what blocks it; {@link MergeLine#NONE} when it is not open. */
+    static MergeLine mergeLine(PrViewParser.PrDetail pr) {
+        if (!AdePr.open(pr)) {
+            return MergeLine.NONE;
+        }
+        PrFacts f = pr.facts();
+        if (!f.known()) {
+            return MergeLine.NONE; // read by a forge call that does not ask: nothing to say
+        }
+        String base = pr.baseRefName();
+        MergeLine line;
+        if (f.mergeState() == PrFacts.MergeState.DIRTY || f.mergeable() == PrWatchAnswer.Mergeable.CONFLICTING) {
+            line = new MergeLine("✗", tr("ade.pr.merge.dirty", base), "conflict");
+        } else if (pr.draft() || f.mergeState() == PrFacts.MergeState.DRAFT) {
+            line = new MergeLine("○", tr("ade.pr.merge.draft"), "wait");
+        } else {
+            line = switch (f.mergeState()) {
+                case BEHIND -> new MergeLine("!", tr("ade.pr.merge.behind", base), "warn");
+                case BLOCKED -> new MergeLine("!", tr("ade.pr.merge.blocked"), "warn");
+                case UNSTABLE -> new MergeLine("✓", tr("ade.pr.merge.unstable"), "warn");
+                case CLEAN, HAS_HOOKS -> new MergeLine("✓", tr("ade.pr.merge.clean", base), "ok");
+                // Mergeable with no state: Auto-fix's poll does not ask for it, so nothing is said of what else
+                // may block the merge.
+                default ->
+                    f.mergeable() == PrWatchAnswer.Mergeable.MERGEABLE
+                            ? new MergeLine("✓", tr("ade.pr.merge.noConflicts", base), "ok")
+                            : new MergeLine("○", tr("ade.pr.merge.checking"), "wait");
+            };
+        }
+        return f.autoMerge()
+                ? new MergeLine(line.glyph(), tr("ade.pr.merge.autoMerge", line.text()), line.kind())
+                : line;
+    }
+
+    /**
+     * "Review required · Approved by ada · Waiting on lin": the decision, each latest review by its verdict, and who
+     * is still asked. GitLab's answer has no reviews, so its reviewers are named as such. {@code ""} when the forge
+     * answered none of it; "No reviews yet." on GitHub with nothing to say.
+     */
+    static String reviewText(@Nullable Forge forge, PrViewParser.PrDetail pr) {
+        PrFacts f = pr.facts();
+        if (!f.known()) {
+            return "";
+        }
+        List<String> parts = new ArrayList<>();
+        switch (f.reviewDecision()) {
+            case APPROVED -> parts.add(tr("ade.pr.review.approved"));
+            case CHANGES_REQUESTED -> parts.add(tr("ade.pr.review.changesRequested"));
+            case REVIEW_REQUIRED -> parts.add(tr("ade.pr.review.required"));
+            case NONE -> {}
+        }
+        names(parts, f, PrFacts.ReviewState.APPROVED, "ade.pr.review.approvedBy");
+        names(parts, f, PrFacts.ReviewState.CHANGES_REQUESTED, "ade.pr.review.changesBy");
+        names(parts, f, PrFacts.ReviewState.COMMENTED, "ade.pr.review.commentedBy");
+        if (!f.requested().isEmpty()) {
+            parts.add(tr(
+                    forge == Forge.GITLAB ? "ade.pr.review.reviewers" : "ade.pr.review.waiting",
+                    String.join(", ", f.requested())));
+        }
+        if (parts.isEmpty()) {
+            return forge == Forge.GITLAB ? "" : tr("ade.pr.review.none");
+        }
+        return joined(parts);
+    }
+
+    private static void names(List<String> parts, PrFacts f, PrFacts.ReviewState state, String key) {
+        List<String> who = new ArrayList<>();
+        for (PrFacts.Review r : f.reviews()) {
+            if (r.state() == state) {
+                who.add(r.author());
+            }
+        }
+        if (!who.isEmpty()) {
+            parts.add(tr(key, String.join(", ", who)));
+        }
+    }
+
+    /** "Labels: ade, bug · Assignees: ada · Milestone: 0.32"; {@code ""} with none of them. */
+    static String tagsText(PrFacts f) {
+        List<String> parts = new ArrayList<>();
+        if (!f.labels().isEmpty()) {
+            parts.add(tr("ade.pr.labels", String.join(", ", f.labels())));
+        }
+        if (!f.assignees().isEmpty()) {
+            parts.add(tr("ade.pr.assignees", String.join(", ", f.assignees())));
+        }
+        if (!f.milestone().isBlank()) {
+            parts.add(tr("ade.pr.milestone", f.milestone()));
+        }
+        return joined(parts);
+    }
+
+    private static String joined(List<String> parts) {
+        String out = "";
+        for (String p : parts) {
+            out = out.isEmpty() ? p : tr("ade.pr.facts.join", out, p);
+        }
+        return out;
+    }
+
+    /** The texts of the facts' lines as shown, hidden ones {@code ""}: meta, size, merge, reviews, tags (tests). */
+    List<String> factLines() {
+        List<String> out = new ArrayList<>();
+        for (Label l : List.of(meta, size, merge, reviews, tags)) {
+            out.add(l.isVisible() ? l.getText() : "");
+        }
+        return out;
+    }
+
+    /** The description as rendered now, folded or not; {@code ""} when hidden (tests). */
+    String descriptionShown() {
+        if (!description.isVisible() || descriptionBody.isEmpty()) {
+            return "";
+        }
+        return descriptionToggle.isVisible() && !descriptionExpanded
+                ? PrReviewSummary.collapseDescription(descriptionBody, DESCRIPTION_LINES, DESCRIPTION_CHARS)
+                : descriptionBody;
+    }
+
+    /** Show more / Show less under a long description (tests). */
+    Hyperlink descriptionToggle() {
+        return descriptionToggle;
     }
 
     private static List<PrThreads.Thread> unresolvedFirst(List<PrThreads.Thread> threads) {

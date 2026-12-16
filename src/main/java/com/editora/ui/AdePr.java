@@ -161,7 +161,11 @@ final class AdePr {
             return out;
         }
 
-        /** What a poll compares: the state (a draft too), the head and the checks' buckets. */
+        /**
+         * What a poll compares: the state (a draft too), the head, whether it can merge, what its reviews add up to
+         * and the checks' buckets. GitHub works mergeability out lazily, so a first UNKNOWN that turns into conflicts
+         * is a change and the poll starts over.
+         */
         String fingerprint() {
             PrViewParser.PrDetail p = pr;
             StringBuilder s = new StringBuilder();
@@ -171,7 +175,11 @@ final class AdePr {
                         .append(p.state())
                         .append(p.draft() ? "|draft" : "")
                         .append('|')
-                        .append(p.headRefOid());
+                        .append(p.headRefOid())
+                        .append('|')
+                        .append(p.facts().mergeState())
+                        .append('|')
+                        .append(p.facts().reviewDecision());
             }
             for (ChecksParser.CheckRun r : runs) {
                 s.append('|').append(r.name()).append('=').append(r.bucket());
@@ -320,13 +328,13 @@ final class AdePr {
     /**
      * What Auto-fix's watch read of a pull request, as the PR pane and the banner show a status: its detail, its checks
      * in gh's buckets, and its review threads (a thread's comments, oldest first). The watch reads only the last few
-     * comments of a thread and no description. Pure.
+     * comments of a thread. Pure.
      */
     static Status statusOf(PrWatchAnswer.Pr p) {
         PrViewParser.PrDetail detail = new PrViewParser.PrDetail(
                 p.number(),
                 p.title(),
-                "",
+                p.body(),
                 p.author(),
                 p.baseBranch(),
                 p.headBranch(),
@@ -335,7 +343,8 @@ final class AdePr {
                 p.additions(),
                 p.deletions(),
                 p.head(),
-                p.draft());
+                p.draft(),
+                p.facts());
         List<ChecksParser.CheckRun> runs = new ArrayList<>();
         for (PrWatchAnswer.Check c : p.checks()) {
             runs.add(new ChecksParser.CheckRun(c.name(), c.workflow(), bucket(c.state()), c.link()));

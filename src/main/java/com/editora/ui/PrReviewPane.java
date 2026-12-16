@@ -320,7 +320,7 @@ public final class PrReviewPane extends Region implements TabContent {
         return renderMarkdown(markdown, null);
     }
 
-    private static Node renderMarkdown(String markdown, @Nullable Consumer<String> onOpenUrl) {
+    static Node renderMarkdown(String markdown, @Nullable Consumer<String> onOpenUrl) {
         // Links in a description or a comment open through the pane's own opener (the window's link choke
         // point): rendered without one they looked like links and did nothing. The text shows plain at once and
         // rendered when the parse made off the FX thread lands (PERF-01, Pauta 6.2.0).
