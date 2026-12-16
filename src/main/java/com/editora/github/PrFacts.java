@@ -304,7 +304,7 @@ public record PrFacts(
     }
 
     private static String text(JsonNode node, String field) {
-        JsonNode v = node == null ? null : node.get(field);
+        JsonNode v = node.get(field);
         return v != null && v.isTextual() ? v.asText() : "";
     }
 }

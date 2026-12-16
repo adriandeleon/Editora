@@ -274,9 +274,19 @@ class AdePrFxTest {
             pane.descriptionToggle().fire();
             assertEquals(body.strip(), pane.descriptionShown(), "Show more shows all of it");
             assertEquals(tr("github.review.showLess"), pane.descriptionToggle().getText());
+            pane.descriptionToggle().fire();
+            assertEquals(folded, pane.descriptionShown(), "Show less folds it again");
+            pane.descriptionToggle().fire();
 
             w.refresh(); // the same description again: it stays as the user left it
             assertEquals(body.strip(), pane.descriptionShown());
+
+            com.editora.github.PrViewParser.PrDetail brief = new com.editora.github.PrViewParser.PrDetail(
+                    12, "Fix the parser", "One line.", "ada", "main", "agent/fix", "OPEN", "u", 1, 1, "abc", false, f);
+            host.status = new AdePr.Status(brief, List.of(), List.of(), "");
+            w.refresh();
+            assertEquals("One line.", pane.descriptionShown(), "a short description shows whole");
+            assertFalse(pane.descriptionToggle().isVisible(), "with no Show more");
 
             host.status = AdePr.Status.NONE;
             w.follow(chat(0), FOLDER);
@@ -318,6 +328,15 @@ class AdePrFxTest {
             int reads = host.branchBases.size();
             w.refresh();
             assertEquals(reads + 1, host.branchBases.size(), "one read per refresh, not one per answer");
+
+            host.status = new AdePr.Status(
+                    new com.editora.github.PrViewParser.PrDetail(
+                            12, "Fix the parser", "", "ada", "", "agent/fix", "OPEN", "u", 1, 1, "abc"),
+                    List.of(),
+                    List.of(),
+                    "");
+            w.refresh();
+            assertEquals("main", host.branchBases.getLast(), "a pull request that names no base: the chat's");
             w.dispose();
         });
     }

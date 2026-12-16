@@ -366,7 +366,7 @@ final class AdePrWatch {
         publish(new Snapshot(record, s.folder(), s.branch(), s.where(), shown, false));
         PrViewParser.PrDetail pr = shown.pr();
         String base = base(record, pr);
-        if (pr != null && s.folder() != null && !Objects.equals(base, branchBase)) {
+        if (pr != null && !Objects.equals(base, branchBase)) {
             readBranch(gen, base); // the pull request goes into another base than the branch was read against
         }
         if (pr != null && record.prNumber() == 0 && pr.number() > 0) {

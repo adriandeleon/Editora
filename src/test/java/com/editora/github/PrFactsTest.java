@@ -207,4 +207,94 @@ class PrFactsTest {
         assertNotNull(old);
         assertEquals(PrFacts.NONE, old.facts());
     }
+
+    /** Every word each forge field can take, and what an unknown one reads as. */
+    @Test
+    void eachForgeWordMapsToItsState() {
+        assertEquals(PrFacts.MergeState.CLEAN, PrFacts.mergeState("clean"));
+        assertEquals(PrFacts.MergeState.HAS_HOOKS, PrFacts.mergeState("HAS_HOOKS"));
+        assertEquals(PrFacts.MergeState.UNSTABLE, PrFacts.mergeState("UNSTABLE"));
+        assertEquals(PrFacts.MergeState.BEHIND, PrFacts.mergeState("BEHIND"));
+        assertEquals(PrFacts.MergeState.BLOCKED, PrFacts.mergeState("BLOCKED"));
+        assertEquals(PrFacts.MergeState.DIRTY, PrFacts.mergeState("DIRTY"));
+        assertEquals(PrFacts.MergeState.DRAFT, PrFacts.mergeState("DRAFT"));
+        assertEquals(PrFacts.MergeState.UNKNOWN, PrFacts.mergeState("SOMETHING_NEW"));
+        assertEquals(PrFacts.ReviewDecision.APPROVED, PrFacts.reviewDecision("APPROVED"));
+        assertEquals(PrFacts.ReviewDecision.REVIEW_REQUIRED, PrFacts.reviewDecision("REVIEW_REQUIRED"));
+        assertEquals(PrFacts.ReviewDecision.NONE, PrFacts.reviewDecision(""));
+        assertEquals(PrFacts.ReviewState.DISMISSED, PrFacts.reviewState("DISMISSED"));
+        assertEquals(PrFacts.ReviewState.PENDING, PrFacts.reviewState("PENDING"));
+        assertEquals(PrFacts.ReviewState.COMMENTED, PrFacts.reviewState("commented"));
+        assertEquals(null, PrFacts.reviewState("SOMETHING_NEW"));
+        assertEquals(PrWatchAnswer.Mergeable.MERGEABLE, PrFacts.mergeable("MERGEABLE"));
+        assertEquals(PrWatchAnswer.Mergeable.UNKNOWN, PrFacts.mergeable(""));
+        for (String still :
+                List.of("unchecked", "checking", "preparing", "approvals_syncing", "cannot_be_merged_recheck")) {
+            assertEquals(PrFacts.MergeState.UNKNOWN, PrFacts.gitLabMergeState(still, ""), still);
+        }
+        assertEquals(PrFacts.MergeState.CLEAN, PrFacts.gitLabMergeState("mergeable", ""));
+        assertEquals(PrFacts.MergeState.DIRTY, PrFacts.gitLabMergeState("conflict", ""));
+        assertEquals(PrFacts.MergeState.DRAFT, PrFacts.gitLabMergeState("draft_status", ""));
+        assertEquals(PrFacts.MergeState.DIRTY, PrFacts.gitLabMergeState("", "cannot_be_merged"));
+        assertEquals(PrFacts.MergeState.UNKNOWN, PrFacts.gitLabMergeState("", "unchecked"));
+    }
+
+    /** Reviews without an author or with a verdict not known are left out; a request names a team by its slug too. */
+    @Test
+    void oddReviewsAndRequestsAreSkippedOrNamed() throws Exception {
+        PrFacts f = PrFacts.fromGh(json("""
+                {"latestReviews":[{"author":{},"state":"APPROVED"},{"author":{"login":"lin"},"state":"WEIRD"},
+                                  {"author":{"login":"bo"},"state":"DISMISSED"}],
+                 "reviewRequests":[{"__typename":"Team","slug":"core-team"},{"__typename":"User"},
+                                   {"__typename":"User","login":"cy"},{"__typename":"User","login":"cy"}],
+                 "labels":[{"name":""},{"name":"a"},{"name":"a"}],"changedFiles":"11"}
+                """));
+        assertEquals(List.of(new PrFacts.Review("bo", PrFacts.ReviewState.DISMISSED)), f.reviews());
+        assertEquals(List.of("core-team", "cy"), f.requested(), "no name: skipped; twice: once");
+        assertEquals(List.of("a"), f.labels());
+        assertEquals(-1, f.changedFiles(), "gh answers a number; anything else is not known");
+    }
+
+    @Test
+    void gitLabOddShapes() throws Exception {
+        assertEquals(PrFacts.NONE, PrFacts.fromGitLab(null));
+        assertEquals(PrFacts.NONE, PrFacts.fromGitLab(json("[1]")));
+        assertEquals(PrFacts.NONE, GlabJson.mergeRequestFacts(""));
+        PrFacts objects = PrFacts.fromGitLab(json("""
+                {"labels":[{"name":"ade"},{"name":""},""],"changes_count":7,"detailed_merge_status":"conflict"}
+                """));
+        assertEquals(List.of("ade"), objects.labels(), "with_labels_details answers objects");
+        assertEquals(7, objects.changedFiles());
+        assertEquals(PrFacts.MergeState.DIRTY, objects.mergeState());
+        assertEquals(PrWatchAnswer.Mergeable.CONFLICTING, objects.mergeable());
+        PrFacts plain = PrFacts.fromGitLab(json("{\"merge_status\":\"cannot_be_merged\",\"changes_count\":\"\"}"));
+        assertEquals(PrWatchAnswer.Mergeable.CONFLICTING, plain.mergeable());
+        assertEquals(-1, plain.changedFiles());
+        assertEquals(
+                -1, PrFacts.fromGitLab(json("{\"changes_count\":\"many\"}")).changedFiles());
+        assertEquals(
+                PrWatchAnswer.Mergeable.UNKNOWN,
+                PrFacts.fromGitLab(json("{\"detailed_merge_status\":\"checking\"}"))
+                        .mergeable());
+    }
+
+    /** Odd answers: a count past nine digits, a field of the wrong type, a parse of something that is not an object. */
+    @Test
+    void oddValuesReadAsNotKnown() throws Exception {
+        assertEquals(
+                123456789,
+                PrFacts.fromGitLab(json("{\"changes_count\":\"12345678901\"}")).changedFiles());
+        assertEquals(
+                "",
+                PrFacts.fromGh(json("{\"milestone\":{\"title\":5},\"createdAt\":1}"))
+                        .milestone());
+        assertEquals(null, PrViewParser.parse("[1]"));
+        assertEquals(null, PrViewParser.parse(" "));
+        assertEquals(null, PrViewParser.headRefOid("[1]"));
+        assertEquals(null, PrViewParser.headRefOid(""));
+        assertEquals(null, PrViewParser.headRefOid("{\"headRefOid\":\" \"}"));
+        assertEquals("abc", PrViewParser.headRefOid("{\"headRefOid\":\"abc\"}"));
+        PrViewParser.PrDetail d = PrViewParser.parse("{\"number\":1,\"title\":7}");
+        assertEquals("", d == null ? null : d.title(), "a title that is not text reads empty");
+    }
 }

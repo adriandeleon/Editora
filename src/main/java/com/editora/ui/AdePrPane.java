@@ -902,7 +902,7 @@ final class AdePrPane implements AdePane {
         }
         show(reviews, pr == null ? "" : reviewText(forge, pr));
         show(tags, pr == null ? "" : tagsText(pr.facts()));
-        String body = pr == null || pr.body() == null ? "" : pr.body().strip();
+        String body = pr == null ? "" : pr.body().strip();
         if (!body.equals(descriptionBody)) {
             descriptionBody = body;
             descriptionExpanded = false;
@@ -939,7 +939,7 @@ final class AdePrPane implements AdePane {
     static String metaText(PrViewParser.PrDetail pr, long now) {
         PrFacts f = pr.facts();
         String opened = when(f.createdAt(), now);
-        String author = pr.authorLogin() == null ? "" : pr.authorLogin();
+        String author = pr.authorLogin();
         String line = !author.isBlank() && !opened.isEmpty()
                 ? tr("ade.pr.meta.opened", author, opened)
                 : !author.isBlank()
@@ -954,7 +954,7 @@ final class AdePrPane implements AdePane {
 
     /** "2 hours ago" for an ISO-8601 time, {@code ""} when there is none or it does not read. */
     private static String when(String iso, long now) {
-        if (iso == null || iso.isBlank()) {
+        if (iso.isBlank()) {
             return "";
         }
         try {
@@ -978,7 +978,7 @@ final class AdePrPane implements AdePane {
         return lines.isEmpty() ? files : files.isEmpty() ? lines : tr("ade.pr.facts.join", lines, files);
     }
 
-    private static @Nullable String sizeSpoken(@Nullable Forge forge, PrViewParser.PrDetail pr) {
+    static @Nullable String sizeSpoken(@Nullable Forge forge, PrViewParser.PrDetail pr) {
         String text = sizeText(forge, pr);
         if (text.isEmpty() || !countsLines(forge, pr)) {
             return null; // the words say it already

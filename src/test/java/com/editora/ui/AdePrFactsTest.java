@@ -286,4 +286,134 @@ class AdePrFactsTest {
         AdePr.Status dirty = new AdePr.Status(open(PrFacts.MergeState.DIRTY), List.of(), List.of(), "");
         assertNotEquals(checking.fingerprint(), dirty.fingerprint());
     }
+
+    private static PrFacts at(String created, String updated) {
+        return new PrFacts(
+                created,
+                updated,
+                -1,
+                PrWatchAnswer.Mergeable.UNKNOWN,
+                PrFacts.MergeState.UNKNOWN,
+                PrFacts.ReviewDecision.NONE,
+                List.of(),
+                List.of(),
+                List.of(),
+                List.of(),
+                "",
+                false);
+    }
+
+    private static PrViewParser.PrDetail by(String author, PrFacts f) {
+        return new PrViewParser.PrDetail(1, "T", "", author, "main", "h", "OPEN", "u", 0, 0, "", false, f);
+    }
+
+    @Test
+    void metaWithoutAnAuthorOrATime() {
+        String opened =
+                GitLogPanel.relativeDate(Instant.parse("2026-12-16T18:31:00Z").getEpochSecond(), "", NOW);
+        assertEquals(
+                tr("ade.pr.meta.openedAt", opened), AdePrPane.metaText(by("", at("2026-12-16T18:31:00Z", "")), NOW));
+        assertEquals("", AdePrPane.metaText(by("", PrFacts.NONE), NOW));
+        assertEquals(
+                tr("ade.pr.meta.opened", "ada", opened),
+                AdePrPane.metaText(by("ada", at("2026-12-16T18:31:00Z", "2026-12-16T18:31:00Z")), NOW),
+                "never changed since: no \"updated\"");
+        assertEquals(
+                tr("ade.pr.meta.openedBy", "ada"),
+                AdePrPane.metaText(by("ada", at("yesterday", "")), NOW),
+                "a time that does not read is left out");
+    }
+
+    @Test
+    void sizeSpokenSaysLinesInWords() {
+        PrViewParser.PrDetail p = open(PrFacts.MergeState.CLEAN);
+        assertEquals(
+                tr("ade.pr.facts.join", tr("ade.pr.size.spoken", 973, 197), tr("ade.pr.size.files", 11)),
+                AdePrPane.sizeSpoken(Forge.GITHUB, p));
+        PrViewParser.PrDetail noFiles = pr("OPEN", false, PrFacts.NONE);
+        assertEquals(tr("ade.pr.size.spoken", 973, 197), AdePrPane.sizeSpoken(Forge.GITHUB, noFiles));
+        PrViewParser.PrDetail gitLab =
+                new PrViewParser.PrDetail(4, "T", "", "ada", "main", "f", "OPEN", "u", 5, 0, "", false, PrFacts.NONE);
+        assertEquals(tr("ade.pr.size.lines", 5, 0), AdePrPane.sizeText(Forge.GITLAB, gitLab), "GitLab with counts");
+        PrViewParser.PrDetail filesOnly = new PrViewParser.PrDetail(
+                4,
+                "T",
+                "",
+                "ada",
+                "main",
+                "f",
+                "OPEN",
+                "u",
+                0,
+                0,
+                "",
+                false,
+                facts(PrFacts.MergeState.CLEAN, PrWatchAnswer.Mergeable.MERGEABLE));
+        assertEquals(null, AdePrPane.sizeSpoken(Forge.GITLAB, filesOnly), "the words say it");
+        assertEquals("", AdePrPane.sizeText(null, by("", PrFacts.NONE)));
+        assertEquals(null, AdePrPane.sizeSpoken(null, by("", PrFacts.NONE)));
+    }
+
+    @Test
+    void conflictsWithNoStateAndADraftStateWithNoFlag() {
+        assertEquals(
+                "conflict",
+                AdePrPane.mergeLine(pr(
+                                "OPEN", false, facts(PrFacts.MergeState.UNKNOWN, PrWatchAnswer.Mergeable.CONFLICTING)))
+                        .kind());
+        assertEquals(
+                tr("ade.pr.merge.draft"),
+                AdePrPane.mergeLine(pr("OPEN", false, facts(PrFacts.MergeState.DRAFT, PrWatchAnswer.Mergeable.UNKNOWN)))
+                        .text());
+    }
+
+    @Test
+    void eachReviewDecisionHasItsWord() {
+        for (PrFacts.ReviewDecision d :
+                List.of(PrFacts.ReviewDecision.APPROVED, PrFacts.ReviewDecision.REVIEW_REQUIRED)) {
+            PrFacts f = new PrFacts(
+                    "",
+                    "",
+                    -1,
+                    PrWatchAnswer.Mergeable.UNKNOWN,
+                    PrFacts.MergeState.BLOCKED,
+                    d,
+                    List.of(),
+                    List.of(),
+                    List.of(),
+                    List.of(),
+                    "",
+                    false);
+            assertEquals(
+                    tr(d == PrFacts.ReviewDecision.APPROVED ? "ade.pr.review.approved" : "ade.pr.review.required"),
+                    AdePrPane.reviewText(Forge.GITHUB, pr("OPEN", false, f)));
+        }
+    }
+
+    /** GitLab counts no lines, unless its answer carried some: deletions alone count too. */
+    @Test
+    void deletionsAloneCountLines() {
+        PrViewParser.PrDetail p =
+                new PrViewParser.PrDetail(4, "T", "", "ada", "main", "f", "OPEN", "u", 0, 3, "", false, PrFacts.NONE);
+        assertEquals(tr("ade.pr.size.lines", 0, 3), AdePrPane.sizeText(Forge.GITLAB, p));
+    }
+
+    /** The status pieces around the facts: failures with no words, a draft's fingerprint, odd states, the prompt. */
+    @Test
+    void statusEdges() {
+        assertEquals("git failed", AdePr.Branch.failed(" ").error());
+        assertEquals("failed", AdePr.Status.failed("").error());
+        assertEquals("boom", AdePr.Status.failed(" boom ").error());
+        PrViewParser.PrDetail draft = pr("OPEN", true, PrFacts.NONE);
+        assertNotEquals(
+                new AdePr.Status(draft, List.of(), List.of(), "").fingerprint(),
+                new AdePr.Status(open(PrFacts.MergeState.UNKNOWN), List.of(), List.of(), "").fingerprint());
+        assertEquals("Locked", AdePr.stateWord(pr("LOCKED", false, PrFacts.NONE)));
+        assertEquals("", AdePr.stateWord(pr("", false, PrFacts.NONE)));
+        String bare = AdePr.fixChecksPrompt(null, 3, List.of(), "  ");
+        assertEquals(tr("ade.pr.fix.prompt", "#3", ""), bare, "no log: the instruction alone");
+        String fenced = AdePr.fixChecksPrompt(null, 3, List.of(), "```x```");
+        assertEquals(true, fenced.contains("````"), "a log with a fence gets a longer one");
+        assertEquals("a\nb", AdePr.tail(java.util.Arrays.asList("a", " ", "b", ""), 5));
+    }
 }
