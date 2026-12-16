@@ -967,6 +967,11 @@
 .md-lightbox { -fx-background-color: -scrim-strong; }
 .md-selection-fill { -fx-fill: -color-accent-emphasis; }
 .md-caret-marker { -fx-background-color: -color-accent-muted; -fx-background-radius: 2; }
+/* A heading's fold chevron in the preview's left margin (MarkdownPreview.placeToggles): the editor gutter's ▾ / ▸. Open
+   ones show while the pointer is over the document; a folded one always shows, in the accent colour. */
+.md-fold-toggle { -fx-text-fill: -color-fg-muted; -fx-font-size: 16px; -fx-padding: 0; -fx-background-radius: 4; }
+.md-fold-toggle:hover { -fx-text-fill: -color-accent-fg; -fx-background-color: -color-bg-subtle; }
+.md-fold-toggle:folded { -fx-text-fill: -color-accent-fg; }
 /* GitHub alerts (> [!NOTE] …): one colour per kind — the rule down the side, the icon and the title. */
 .markdown-preview .md-alert {
     -md-alert: -color-accent-fg;

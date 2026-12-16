@@ -240,6 +240,39 @@ public final class PreviewMenu {
         return selectAll ? p.selection().selectAll() : p.copySelection();
     }
 
+    /** What one of the editor's fold commands asks of the rendered Markdown ({@link #foldCommand}). */
+    public enum Fold {
+        FOLD,
+        UNFOLD,
+        TOGGLE,
+        FOLD_ALL,
+        UNFOLD_ALL
+    }
+
+    /**
+     * The editor's Fold, Unfold, Toggle Fold, Fold All or Unfold All, when the rendered Markdown is where the user
+     * is — only the preview is showing, or its {@code pane} has the focus (as {@link #editCommand}): the preview's
+     * sections fold instead of the hidden or unfocused source. Fold, Unfold and Toggle act on the section at the
+     * top of the view. False (nothing done) anywhere else: the editor's own command applies.
+     */
+    public boolean foldCommand(@Nullable ScrollPane pane, Fold what) {
+        MarkdownPreview p = preview.get();
+        if (p == null || !b.isMarkdown() || pane == null || !p.isShowing()) {
+            return false;
+        }
+        if (!b.isPreviewOnly() && !pane.isFocused()) {
+            return false;
+        }
+        switch (what) {
+            case FOLD -> p.foldHere(true);
+            case UNFOLD -> p.foldHere(false);
+            case TOGGLE -> p.foldHere(null);
+            case FOLD_ALL -> p.foldAll();
+            case UNFOLD_ALL -> p.unfoldAll();
+        }
+        return true;
+    }
+
     /** Runs {@code action} on the Markdown preview; nothing when there is none yet. */
     private void withPreview(Consumer<MarkdownPreview> action) {
         MarkdownPreview p = preview.get();
@@ -272,6 +305,29 @@ public final class PreviewMenu {
             MenuChords.tag(enlarge, "preview.enlarge");
             m.getItems().add(0, copy);
             m.getItems().addAll(selectAll, toSource, enlarge);
+            // Folding: the section the pointer is in (or the folded heading it is on), and all of them.
+            MenuItem foldSection = MenuChords.tag(new MenuItem(tr("previewmenu.foldSection")), "preview.foldSection");
+            foldSection.setOnAction(ev -> withPreview(p -> p.setFolded(p.sectionAt(hit), true)));
+            MenuItem unfoldSection =
+                    MenuChords.tag(new MenuItem(tr("previewmenu.unfoldSection")), "preview.unfoldSection");
+            unfoldSection.setOnAction(ev -> withPreview(p -> p.setFolded(p.sectionAt(hit), false)));
+            MenuItem foldAll = MenuChords.tag(new MenuItem(tr("previewmenu.foldAll")), "view.foldAll");
+            foldAll.setOnAction(ev -> withPreview(MarkdownPreview::foldAll));
+            MenuItem unfoldAll = MenuChords.tag(new MenuItem(tr("previewmenu.unfoldAll")), "view.unfoldAll");
+            unfoldAll.setOnAction(ev -> withPreview(MarkdownPreview::unfoldAll));
+            SeparatorMenuItem foldRule = new SeparatorMenuItem();
+            m.getItems().addAll(foldRule, foldSection, unfoldSection, foldAll, unfoldAll);
+            m.addEventHandler(WindowEvent.WINDOW_SHOWING, ev -> {
+                MarkdownPreview p = preview.get();
+                int section = p == null ? -1 : p.sectionAt(hit);
+                boolean folded = p != null && p.isFolded(section);
+                foldSection.setVisible(p != null && !folded && p.isFoldable(section));
+                unfoldSection.setVisible(folded);
+                boolean headings = p != null && p.hasFoldable();
+                foldAll.setVisible(headings);
+                unfoldAll.setVisible(headings);
+                foldRule.setVisible(headings);
+            });
             m.addEventHandler(WindowEvent.WINDOW_SHOWING, ev -> {
                 MarkdownPreview p = preview.get();
                 copy.setVisible(p != null && p.selection().isActive());
