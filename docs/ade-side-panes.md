@@ -481,6 +481,10 @@ findings land as review threads under their lines.
   `AdeDiffPane.Memory`, so a review goes on while another chat shows). While it runs, a bar under the tools shows a
   spinner, what it reads (its tool calls' titles) and **Stop**; the button reads **Stop** too. Stop cancels the turn
   and stops the agent; so does closing the window. A review longer than 20 minutes is stopped.
+- **Open PR warns** (`AdeOpenPr.Findings`): before its question it counts the agents' findings still open in the
+  chat's folder (`AiReview.openFindings`: a thread with a severity, `OPEN`). When there are any, the question says how
+  many and offers **Review First**, which opens nothing and shows the Diff pane, where each has Fix and Dismiss. Open PR
+  never runs a review itself: a review costs money and runs only when asked.
 
 ### Keys
 

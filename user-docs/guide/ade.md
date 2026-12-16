@@ -1918,6 +1918,9 @@ and it works on its own: nothing of it goes into the session's transcript.
   aside: a later review does not raise it again.
 - **Running it again** leaves out what is already raised and still open, and
   what you dismissed.
+- **Open PR reminds you.** When findings are still open on the branch, the
+  Open PR question says how many and offers **Review First**, which opens
+  nothing and shows them in the Diff pane instead.
 
 #### A file's history by turn
 

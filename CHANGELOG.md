@@ -24,8 +24,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   matters, with **Fix**, which sends it alone to the session's agent, and **Dismiss**. The reviewer only reads: it runs
   in the agent's read-only or plan mode, and Editora refuses every change and permission it asks for. It runs only
   when asked, shows what it is reading with **Stop** while it runs, and leaves out on a second run what is already
-  raised or was dismissed. The new strings in the ten other languages are machine-made and wait for a native
-  speaker's review.
+  raised or was dismissed. When findings are still open, **Open PR** says how many and offers **Review First**, which
+  shows them instead. The new strings in the ten other languages are machine-made and wait for a native speaker's
+  review.
 - **What each ADE session costs.** The session header's ⋯ menu has **Activity…**: a popover that lists the
   session's processes (its agent and MCP relay, the language servers on its folder, its browser, running apps and
   terminals) with their CPU and memory and a total, and **Release**, which stops its agent and closes its browser tab

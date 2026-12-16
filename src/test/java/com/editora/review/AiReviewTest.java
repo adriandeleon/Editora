@@ -278,4 +278,21 @@ class AiReviewTest {
         assertEquals(3, plan.duplicates());
         assertEquals(1, plan.unplaced());
     }
+
+    @Test
+    void openFindingsCountsOnlyAnAgentsFindingsStillOpen() {
+        List<ReviewThread> all = new java.util.ArrayList<>();
+        all.addAll(agentThread("a", "x\n", 1, ReviewThread.State.OPEN));
+        all.addAll(agentThread("b", "x\n", 1, ReviewThread.State.RESOLVED));
+        all.addAll(agentThread("c", "x\n", 1, ReviewThread.State.DISMISSED));
+        all.addAll(ops.start(
+                List.of(),
+                new ReviewThreads.Start(
+                        "d", ReviewThread.Side.NEW, null, ReviewAnchors.capture("x\n", 0, 0), null, null),
+                ReviewAuthor.agent("a person"),
+                "A person's comment.",
+                null)); // no severity: not an AI review finding
+        assertEquals(1, AiReview.openFindings(all));
+        assertEquals(0, AiReview.openFindings(List.of()));
+    }
 }

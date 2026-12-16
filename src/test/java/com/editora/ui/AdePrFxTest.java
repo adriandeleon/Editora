@@ -717,6 +717,65 @@ class AdePrFxTest {
         }
     }
 
+    /** AI review (round-2 idea 9): open findings are named in the question, whose Review First shows them instead. */
+    @Test
+    void openFindingsAreNamedAndReviewFirstShowsThemAndOpensNothing() throws Exception {
+        AtomicReference<String> content = new AtomicReference<>();
+        AtomicReference<List<String>> buttons = new AtomicReference<>();
+        Dialogs.answerWith(q -> {
+            content.set(q.content());
+            buttons.set(q.answers().stream().map(Dialogs.Answer::label).toList());
+            return q.answers().get(1);
+        });
+        try {
+            FxTestSupport.runOnFx(() -> {
+                host.branch = new AdePr.Branch(null, "agent/fix", "main", 2, 0, "", 0, "origin", "");
+                Opened o = openPr(null, new AtomicReference<>());
+                o.flow().askForTest = null; // the real dialog, answered by the test
+                List<Path> counted = new ArrayList<>();
+                int[] shown = {0};
+                o.flow().findings = new AdeOpenPr.Findings() {
+                    @Override
+                    public void open(Path folder, java.util.function.IntConsumer done) {
+                        counted.add(folder);
+                        done.accept(2);
+                    }
+
+                    @Override
+                    public void show() {
+                        shown[0]++;
+                    }
+                };
+                o.flow().open(chat(0), FOLDER);
+                assertEquals(List.of(FOLDER), counted, "counted in the chat's folder");
+                assertTrue(content.get().contains(tr("ade.aiReview.prOpenFindings", 2)), content.get());
+                assertEquals(
+                        tr("ade.aiReview.prReviewFirstButton"),
+                        buttons.get().get(1),
+                        buttons.get().toString());
+                assertEquals(1, shown[0], "Review First shows the findings");
+                assertEquals(List.of("where", "branch"), host.calls, "nothing pushed, nothing created");
+                assertTrue(
+                        o.echo().said.contains(tr("ade.aiReview.prReviewFirst")),
+                        o.echo().said.toString());
+                assertFalse(o.flow().running(), "Open PR can be asked again");
+            });
+            FxTestSupport.runOnFx(
+                    () -> { // none open: no warning and no Review First
+                        host.calls.clear();
+                        Opened o = openPr(null, new AtomicReference<>());
+                        o.flow().askForTest = null;
+                        o.flow().open(chat(0), FOLDER);
+                        assertFalse(content.get().contains(tr("ade.aiReview.prOpenFindings", 1)), content.get());
+                        assertFalse(
+                                buttons.get().contains(tr("ade.aiReview.prReviewFirstButton")),
+                                buttons.get().toString());
+                    });
+        } finally {
+            Dialogs.answerWith(null);
+        }
+    }
+
     @Test
     void noSessionAndACreateWithNoNumberAreSaid() throws Exception {
         FxTestSupport.runOnFx(() -> {

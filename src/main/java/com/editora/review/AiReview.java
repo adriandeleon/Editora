@@ -429,6 +429,17 @@ public final class AiReview {
         return new Plan(add, duplicates, unplaced);
     }
 
+    /** How many of {@code threads} are an agent's findings still open: what Open PR warns of before it opens. */
+    public static int openFindings(List<ReviewThread> threads) {
+        int n = 0;
+        for (ReviewThread t : threads) {
+            if (t.severity() != null && t.state() == ReviewThread.State.OPEN) {
+                n++;
+            }
+        }
+        return n;
+    }
+
     /** {@code repoPath} as a path relative to the folder at {@code folderPrefix} in the repository, or null outside. */
     static @Nullable String folderPath(String repoPath, String folderPrefix) {
         if (folderPrefix.isEmpty()) {

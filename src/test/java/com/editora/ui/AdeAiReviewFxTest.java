@@ -241,12 +241,27 @@ class AdeAiReviewFxTest {
         String again = AdeAiReview.said(new AdeAiReview.Stored(0, 1, 0, null), null);
         awaitEcho(again, "the second review left the repeat out");
         FxTestSupport.runOnFx(() -> assertEquals(1, bubbles(diff).size(), "still one comment"));
+        assertEquals(1, openFindings(sessions, tree), "Open PR warns of the open finding");
 
         // Dismiss: the finding goes away.
         FxTestSupport.runOnFx(
                 () -> button(bubbles(diff).get(0), "ade-review-comment-dismiss").fire());
         awaitEcho(tr("ade.aiReview.dismissed"), "dismissed");
         Await.until(() -> onFx(() -> bubbles(diff).isEmpty()), "a dismissed finding is not shown");
+        assertEquals(0, openFindings(sessions, tree), "a dismissed finding is no longer open");
+
+        // Open PR's Review First shows the Diff pane, where the findings are.
+        FxTestSupport.runOnFx(() -> fx().ade().registry().run(AdeWindow.paneCommand("files")));
+        FxTestSupport.runOnFx(() -> assertEquals("files", sessions.sidePanes().shown()));
+        FxTestSupport.runOnFx(() -> sessions.openPr.findings.show());
+        FxTestSupport.runOnFx(() -> assertEquals("diff", sessions.sidePanes().shown()));
+    }
+
+    /** What Open PR counts as the AI review findings still open in {@code folder}. */
+    private static int openFindings(AdeSessions sessions, Path folder) throws Exception {
+        java.util.concurrent.CompletableFuture<Integer> n = new java.util.concurrent.CompletableFuture<>();
+        FxTestSupport.runOnFx(() -> sessions.openPr.findings.open(folder, n::complete));
+        return n.get(30, java.util.concurrent.TimeUnit.SECONDS);
     }
 
     @Test

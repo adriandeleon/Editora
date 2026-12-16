@@ -555,6 +555,23 @@ final class AdeSessions implements AdeWindow.Content, AdeChatOwner.Events {
                     reviewActionsChanged();
                 });
         this.openPr = pr.open;
+        openPr.findings =
+                new AdeOpenPr.Findings() { // Open PR warns of AI review findings still open
+                    @Override
+                    public void open(Path folder, java.util.function.IntConsumer done) {
+                        reviews.threads(
+                                folder,
+                                (root, threads) -> done.accept(com.editora.review.AiReview.openFindings(threads)));
+                    }
+
+                    @Override
+                    public void show() {
+                        CommandRegistry commands = registry;
+                        if (commands != null && !"diff".equals(panes.shown())) {
+                            commands.run(AdeWindow.paneCommand("diff"));
+                        }
+                    }
+                };
         focused.top.getChildren().add(pr.banner); // under the header: the pull request and its checks
         this.worktrees.uses = lifecycle.worktreeUses();
         for (BorderPane side : List.of(focused.center, parked.center)) {

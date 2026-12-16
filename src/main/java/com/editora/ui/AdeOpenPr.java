@@ -4,10 +4,12 @@ import java.nio.file.Path;
 import java.util.Optional;
 import java.util.function.BiConsumer;
 import java.util.function.Function;
+import java.util.function.IntConsumer;
 import java.util.function.Supplier;
 import java.util.function.UnaryOperator;
 
 import javafx.scene.Node;
+import javafx.scene.control.ButtonBar;
 import javafx.scene.control.ButtonType;
 import javafx.scene.control.CheckBox;
 import javafx.scene.control.Dialog;
@@ -38,8 +40,35 @@ import static com.editora.i18n.Messages.tr;
  */
 final class AdeOpenPr {
 
-    /** What the question shows: the draft, the branch and its base, the forge, and whether it pushes first. */
-    record Ask(PrDraft.Draft draft, String branch, String base, String remote, Forge forge, boolean push) {}
+    /**
+     * An AI review's findings still open on the branch (docs/ade-side-panes.md, "AI review"): Open PR warns of them
+     * and offers Review First, which shows them instead of opening the pull request.
+     */
+    interface Findings {
+        /** Hands {@code done}, on the FX thread, how many agent findings are open in {@code folder}'s repository. */
+        void open(Path folder, IntConsumer done);
+
+        /** Shows the findings: the Diff pane, where each has Fix and Dismiss. */
+        void show();
+    }
+
+    /** No findings source: Open PR warns of nothing. */
+    static final Findings NO_FINDINGS = new Findings() {
+        @Override
+        public void open(Path folder, IntConsumer done) {
+            done.accept(0);
+        }
+
+        @Override
+        public void show() {}
+    };
+
+    /**
+     * What the question shows: the draft, the branch and its base, the forge, whether it pushes first, and how many
+     * AI review findings are still open ({@code findings}).
+     */
+    record Ask(
+            PrDraft.Draft draft, String branch, String base, String remote, Forge forge, boolean push, int findings) {}
 
     private final AdePrHost host;
     private final Supplier<AdeWindow.Echo> echo;
@@ -48,6 +77,12 @@ final class AdeOpenPr {
     private final BiConsumer<String, UnaryOperator<SessionRecord>> write;
     private final Runnable opened;
     private boolean running;
+
+    /** Where the open AI review findings are counted and shown; set by the window. */
+    Findings findings = NO_FINDINGS;
+
+    /** Whether the question was answered with Review First: the findings are shown and nothing is opened. */
+    boolean reviewFirst;
 
     /** Whether the question's Draft box was ticked: the pull request opens as a draft (ADE UI/UX review, W27). */
     boolean asDraft;
@@ -121,11 +156,22 @@ final class AdeOpenPr {
             failed(why);
             return;
         }
-        Ask ask = new Ask(AdePr.draft(record, b), b.name(), b.base(), b.remote(), forge, !b.pushed());
+        findings.open(folder, open -> question(record, folder, forge, b, open));
+    }
+
+    private void question(SessionRecord record, Path folder, Forge forge, AdePr.Branch b, int open) {
+        Ask ask = new Ask(AdePr.draft(record, b), b.name(), b.base(), b.remote(), forge, !b.pushed(), open);
         echo.get().say(null);
         asDraft = false;
+        reviewFirst = false;
         Function<Ask, Optional<PrDraft.Draft>> seam = askForTest;
         Optional<PrDraft.Draft> answer = seam != null ? seam.apply(ask) : show(ask);
+        if (reviewFirst) {
+            running = false;
+            echo.get().say(tr("ade.aiReview.prReviewFirst"));
+            findings.show();
+            return;
+        }
         if (answer.isEmpty() || answer.get().title().isBlank()) {
             running = false;
             return;
@@ -220,15 +266,26 @@ final class AdeOpenPr {
         }
         CheckBox draftBox = new CheckBox(tr("ade.pr.open.draft")); // W27: it always opened ready for review
         grid.add(draftBox, 1, 4);
+        if (ask.findings() > 0) {
+            Label open = new Label(tr("ade.aiReview.prOpenFindings", ask.findings()));
+            open.setWrapText(true);
+            grid.add(open, 1, 5);
+        }
         GridPane.setHgrow(title, Priority.ALWAYS);
         GridPane.setHgrow(body, Priority.ALWAYS);
         dialog.getDialogPane().setContent(grid);
         ButtonType go = Dialogs.action(tr(ask.push() ? "ade.pr.open.pushAndOpen" : "ade.pr.open.button"));
-        dialog.getDialogPane().getButtonTypes().setAll(go, Dialogs.cancel());
+        ButtonType first = new ButtonType(tr("ade.aiReview.prReviewFirstButton"), ButtonBar.ButtonData.OTHER);
+        if (ask.findings() > 0) {
+            dialog.getDialogPane().getButtonTypes().setAll(go, first, Dialogs.cancel());
+        } else {
+            dialog.getDialogPane().getButtonTypes().setAll(go, Dialogs.cancel());
+        }
         Node goButton = dialog.getDialogPane().lookupButton(go);
         goButton.disableProperty().bind(title.textProperty().isEmpty());
         dialog.setResultConverter(b -> {
             asDraft = b == go && draftBox.isSelected();
+            reviewFirst = b == first;
             return b == go ? new PrDraft.Draft(title.getText().strip(), body.getText()) : null;
         });
         dialog.setOnShown(e -> title.requestFocus());
