@@ -3566,6 +3566,15 @@ final class LspCoordinator {
                 && !startAllowed(serverId, lspRootFor(buffer, serverId))) {
             eligible = false; // crash-looped or refused: not started again by a tab (E5)
         }
+        if (eligible
+                && path != null
+                && serverId != null
+                && !serverId.equals(lspManager.managedServerId(path))
+                && lspManager.crashUnreported(serverId, lspRootFor(buffer, serverId))) {
+            // Its server just died and the crash report is a hop behind: the report restarts it or gives up on it.
+            // Opened here, the report found the file served again, and a server given up on ran on.
+            eligible = false;
+        }
         buffer.setHeavyFileLspAllowed(buffer.isHeavyFile() && eligible); // B10: within the language's limit
         if (eligible && "python".equals(serverId)) {
             pythonInterpreters.captureSnapshot(); // what the server's start resolves its interpreter from

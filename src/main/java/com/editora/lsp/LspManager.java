@@ -132,6 +132,25 @@ public final class LspManager {
     private volatile BiConsumer<String, Path> onSessionCrashed = (id, root) -> {};
 
     /**
+     * The {@link #sessionKey}s of servers that died on their own whose {@link #onSessionCrashed} report has not run
+     * yet, each with how many reports are on their way. The report is a hop behind the death ({@code runLater}), and a
+     * file opened in between forked the server again unasked: the report then found the file served and left it, so a
+     * server the editor gave up on as crash-looping ran on (LspCoordinatorCommandsFxTest,
+     * aSyncBetweenAServersDeathAndItsReportDoesNotForkItAgain).
+     */
+    private final Map<String, Integer> crashesUnreported = new ConcurrentHashMap<>();
+
+    /**
+     * Whether {@code serverId} on {@code root} died on its own and the coordinator has not heard yet: the report decides
+     * whether it restarts, so nothing should start it again before that.
+     */
+    public boolean crashUnreported(String serverId, @Nullable Path root) {
+        return root != null
+                && !crashesUnreported.isEmpty()
+                && crashesUnreported.containsKey(sessionKey(serverId, root));
+    }
+
+    /**
      * Told (FX thread) that a server wants data re-requested. {@code origin} identifies the asking session:
      * only its documents are affected, and {@link #servedBy} says which those are.
      */
@@ -3883,7 +3902,14 @@ public final class LspManager {
                 crashReasons.put(session.serverId(), said);
             }
             List<Path> crashedRoots = crashedRoots(session);
-            Platform.runLater(() -> crashedRoots.forEach(r -> onSessionCrashed.accept(session.serverId(), r)));
+            List<String> unreported = crashedRoots.stream()
+                    .map(r -> sessionKey(session.serverId(), r))
+                    .toList();
+            unreported.forEach(k -> crashesUnreported.merge(k, 1, Integer::sum));
+            Platform.runLater(() -> {
+                unreported.forEach(k -> crashesUnreported.computeIfPresent(k, (unused, n) -> n == 1 ? null : n - 1));
+                crashedRoots.forEach(r -> onSessionCrashed.accept(session.serverId(), r));
+            });
         } else {
             JdtlsWorkspaces.releaseJdtlsWorkspaceName(workspaceName);
             if (wasMine && session.wasShared() && !endedByThisWindow) {
