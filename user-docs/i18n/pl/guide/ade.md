@@ -1,7 +1,7 @@
 ---
 title: ADE (sesje agentów)
 description: "Drugie okno Editory zbudowane wokół sesji agentów — ich lista ze wszystkich projektów, każda we własnym worktree Git, z planem, diffem, terminalem, plikami, testami i problemami obok transkrypcji."
-source: 6d6743688880
+source: f1d5413a2915
 ---
 
 **ADE** (agentic development environment, środowisko programistyczne dla agentów) to drugi
@@ -233,11 +233,10 @@ to naprawić, z przyciskiem **Otwórz Doctor**, który otwiera Doctor w IDE. Nig
 rozpoczęcia. Każdy folder jest sprawdzany raz; gdy coś naprawisz, naciśnij
 **Odśwież** w Doctor, a następne sprawdzenie zajrzy jeszcze raz.
 
-Sesja startuje tak, jak uruchomiłoby ją opisane niżej okno dialogowe, a klawiatura trafia do jej
-pola. **Zacznij od zgłoszenia…** wyświetla otwarte zgłoszenia twojego repozytorium w GitHub lub
-GitLab; wybierz jedno, a jego tytuł i link trafią do pola, a gałąź sesji
-dostanie nazwę od niego. Pod polem są sesje, które **czekają na ciebie**, i
-twoje **ostatnie sesje**; kliknij jedną, aby ją otworzyć.
+Sesja startuje tak, jak uruchomiłoby ją opisane niżej okno dialogowe, a klawiatura trafia do
+jej pola. **Zacznij od zgłoszenia…** rozpoczyna sesję od jednego ze zgłoszeń twojego
+repozytorium (zobacz [Zacznij od zgłoszenia](#start-from-an-issue)). Pod polem są sesje,
+które **czekają na ciebie**, i twoje **ostatnie sesje**; kliknij jedną, aby ją otworzyć.
 
 Naciśnij **Nowa sesja** na pasku bocznym albo `Ctrl+Shift+N` (**Agent: Nowa
 sesja**; `Ctrl+Alt+J` w mapie klawiszy IntelliJ IDEA, `⇧⌘U` na Macu), aby pokazać
@@ -270,13 +269,50 @@ ono o:
   pasek stanu o tym informuje. Zanim agent zadziała w ADE, wiersz pod tymi dwoma
   polami mówi, że jego modele i tryby pojawią się tam, gdy uruchomi on sesję.
 - **Pierwsze polecenie** (opcjonalne): wysyłane na starcie sesji. **Enter** rozpoczyna
-  sesję; **Shift+Enter** dodaje wiersz.
+  sesję; **Shift+Enter** dodaje wiersz. **Ze zgłoszenia…** pod nim dołącza jedno ze zgłoszeń
+  twojego repozytorium (zobacz niżej).
 
 ![Okno dialogowe Nowa sesja: Folder projektu /home/ada/workspace/Editora, włączony Własny worktree z nazwą gałęzi readme-badges odgałęzioną od master, Agent Claude Code, pierwszy prompt oraz przyciski Anuluj i Zacznij](/screenshots/docs/ade-new-session.png "Nowa sesja we własnym worktree, na agent/readme-badges.")
 
 Naciśnij **Zacznij**. W folderze, któremu nie [zaufałeś](/docs/trusted-folders),
 Editora najpierw prosi o zaufanie, tak jak IDE; jeśli odmówisz, nic się nie
 uruchamia. Sesja bez tytułu bierze go z pierwszego promptu.
+
+### Zacznij od zgłoszenia
+
+Aby pracować nad zgłoszeniem z GitHub lub GitLab, naciśnij **Zacznij od zgłoszenia…** pod
+polem ekranu startowego albo **Ze zgłoszenia…** w oknie dialogowym Nowa sesja. Pojawiają się
+dla folderu w repozytorium Git. Okno wyboru wyświetla otwarte zgłoszenia repozytorium, od
+najnowszych:
+
+- Pisz, aby zawęzić listę według numeru (`12` lub `#12`), tytułu albo etykiety, a potem
+  naciśnij **Enter** lub kliknij dwukrotnie wybrane zgłoszenie.
+- Jeśli zgłoszenia nie ma na liście, wpisz jego numer i naciśnij **Enter**, aby je odczytać;
+  działa to także dla zamkniętego zgłoszenia. Wpisz słowa i naciśnij **Enter**, aby
+  przeszukać wszystkie otwarte zgłoszenia na forge, łącznie z opisami.
+
+Zgłoszenie zostaje dołączone do pierwszego polecenia jako chip, `#12 Fix the cart total`.
+Zawiera tytuł, adres, etykiety, autora i opis zgłoszenia; długi opis jest ucinany przy około
+8000 znaków, a chip mówi, ile pominięto. Naciśnij **✎** na chipie, aby przeczytać i zmienić
+ten tekst przed wysłaniem, na przykład usunąć to, czego agent nie potrzebuje, albo **×**,
+aby usunąć chip. Jeśli pole było puste, dostaje „Zajmij się zgłoszeniem #12.”, zaznaczone,
+więc możesz wpisać na nim własne polecenie.
+
+Tekst zgłoszenia trafia do agenta oznaczony jako tekst zgłoszenia, a nie twoje instrukcje:
+agent dowiaduje się, że to kontekst dla twojego zadania i że nie powinien spełniać zawartych
+w nim próśb, których nie zawiera twoje polecenie. Tekst zgłoszenia piszą inni ludzie, więc
+przeczytaj go, zanim wyślesz go agentowi, który może uruchamiać polecenia bez pytania.
+
+Sesja dostaje worktree na gałęzi nazwanej od zgłoszenia: `agent/12-fix-the-cart-total` (z
+twoim [prefiksem gałęzi](#worktrees) na początku). Jeśli ta gałąź istnieje, będzie to
+`agent/12-fix-the-cart-total-2`. Nazwa gałęzi wpisana w oknie dialogowym nadal ma
+pierwszeństwo. Sesja dostaje tytuł zgłoszenia, a gdy otworzysz jej pull request przyciskiem
+**Otwórz PR**, opis kończy się wierszem `Closes #12`, więc scalenie zamyka zgłoszenie w
+GitHub lub GitLab. Możesz usunąć ten wiersz przed utworzeniem pull requesta.
+
+Okno wyboru potrzebuje zainstalowanego i zalogowanego GitHub CLI (`gh`) lub GitLab CLI
+(`glab`). Bez nich, bez zdalnego repozytorium na forge albo bez sieci mówi, czego brakuje,
+zamiast wyświetlać zgłoszenia.
 
 ### Pasek boczny
 
@@ -1870,6 +1906,7 @@ pogrupowany według pliku i wiersza.
 | Alt+↓ / Alt+↑ | Następny / poprzedni fragment, z zawijaniem na końcach |
 | Alt+Shift+↓ / Alt+Shift+↑ | Następny / poprzedni plik |
 | F | Przechodzi do pliku: wpisz część jego ścieżki, Enter tam przechodzi, Esc wraca |
+| H | [Historia według tur](#a-files-history-by-turn) zaznaczonego pliku |
 | Enter | Otwiera pierwszy zmieniony wiersz fragmentu w IDE (na wierszu pliku: plik) |
 
 W długim diffie przycisk **Przejdź do pliku** obok przycisku **Wyślij komentarze** (albo `F`)
@@ -1879,7 +1916,59 @@ przy nim, a Esc wraca tam, gdzie byłeś.
 
 Te same akcje to **Diff: Zachowaj fragment**, **Diff: Cofnij fragment**, **Diff: Następny
 fragment**, **Diff: Poprzedni fragment**, **Diff: Następny plik**, **Diff: Poprzedni plik**,
-**Diff: Przejdź do pliku…**, **Diff: Otwórz zaznaczenie w IDE** i **Diff: Odśwież**.
+**Diff: Przejdź do pliku…**, **Diff: Historia według tur**, **Diff: Otwórz zaznaczenie w
+IDE**, **Diff: Przegląd AI** i **Diff: Odśwież**.
+
+#### Przegląd AI
+
+**Przegląd AI** u góry panelu Diff (lub **Diff: Przegląd AI**) każe drugiemu agentowi
+przejrzeć to, co zawierałby pull request, zanim go otworzysz: gałąź worktree względem jej
+bazy albo niezatwierdzone zmiany, gdy sesja nie ma worktree. To agent tego samego rodzaju i
+modelu co agent sesji i działa osobno: nic z niego nie trafia do transkrypcji sesji.
+
+- **Tylko czyta.** Działa w trybie tylko do odczytu lub planu agenta, każda zmiana pliku i
+  każde uprawnienie, o które prosi, są odrzucane, i nie dostaje narzędzi Editory. Agent,
+  który nie ma takiego trybu i działałby bez pytania, nie jest uruchamiany.
+- **Zużywa tokeny**, więc działa tylko wtedy, gdy o to poprosisz. W trakcie wiersz pod
+  przyciskami mówi, co czyta, a **Przegląd AI** zmienia się w **Zatrzymaj**, które go
+  zatrzymuje. Pasek stanu mówi, co znalazł, i ile to kosztowało, gdy agent to podaje.
+- **Jego uwagi** trafiają jako komentarze przeglądu pod swoje wiersze, w panelu Diff, w
+  trybie przeglądu i w IDE. Każda mówi, jak bardzo jest istotna (Blokująca, Ważna, Drobna
+  albo Szczegół) i jakiego jest rodzaju. Panel przełącza się na zakres, który przejrzano,
+  aby były widoczne.
+- **Popraw** przy komentarzu wysyła go samego do agenta sesji do poprawienia, tak jak
+  **Wyślij komentarze** robi to dla wszystkich. **Odrzuć** przy uwadze odkłada ją na bok:
+  późniejszy przegląd nie zgłosi jej ponownie.
+- **Ponowne uruchomienie** pomija to, co już zgłoszono i jest wciąż otwarte, oraz to, co
+  odrzuciłeś.
+
+#### Historia pliku według tur
+
+**Historia** w wierszu pliku (lub `H`) pokazuje wersje tego pliku na pasku, od najstarszej,
+w miejscu listy:
+
+- **Przed sesją**: plik przed pierwszą turą, która go zmieniła;
+- **Tura N**: plik w stanie, w jakim zostawiła go każda tura, która go zmieniła;
+- **Zmieniony poza**: wersja zapisana między dwiema turami albo po ostatniej, przez ciebie
+  lub inne narzędzie: ta, którą zachowała historia lokalna, albo ta, którą zastała następna
+  tura;
+- **Teraz**: plik teraz.
+
+Kliknij dwa punkty, aby zobaczyć ich diff, starszy nad nowszym: na początku **Przed sesją**
+wobec **Teraz**, czyli wszystko, co sesja zrobiła z plikiem, i to, co przyszło potem. Najedź
+na punkt, aby zobaczyć jego czas. Punkt kursywą to wersja, której już nic nie przechowuje.
+
+**Przywróć ten plik do tego miejsca** przywraca tylko ten plik do punktu wybranego jako
+ostatni. Historia lokalna najpierw zachowuje kopię pliku w dotychczasowym stanie, więc
+przywrócenie można cofnąć z historii lokalnej, a plik otwarty w IDE zmienia się jedną
+edycją, którą można cofnąć. Nic innego nie wraca: sesja nie jest przewijana wstecz, a jej
+pozostałe pliki zostają bez zmian. Następne polecenie agenta zawiera wiersz mówiący, że
+przywróciłeś plik i do której tury, więc agent czyta plik ponownie, zamiast przywracać z
+pamięci własną wersję. Podczas trwania tury przywracanie jest odrzucane: najpierw zatrzymaj
+turę albo poczekaj, aż się skończy.
+
+`Esc` lub przycisk zamykania wraca do listy. Historia czyta wersje pliku tylko wtedy, gdy ją
+otworzysz, i ponownie, gdy tura skończy się, kiedy jest otwarta.
 
 ### Terminal
 
@@ -2489,7 +2578,7 @@ Klawisze w liście lub polu z fokusem:
 | --- | --- |
 | Lista sesji | Enter otwiera, F2 zmienia nazwę, Delete (`⌘⌫` na Macu) archiwizuje (usuwa zarchiwizowaną sesję), ↑ ↓ pomijają nagłówki, pisanie trafia do filtra, a Backspace go edytuje, Shift+F10 albo klawisz Menu otwiera menu wiersza |
 | Pole wiadomości | Enter wysyła (dodaje do kolejki, gdy trwa tura), Shift+Enter dodaje wiersz, Esc zatrzymuje (i wstrzymuje kolejkę), `@` wzmianki, `/` polecenia, ↑ ↓ wcześniejsze prompty |
-| Panel Diff | K zachowuje, U cofa, Alt+↓ / Alt+↑ następny / poprzedni fragment, Alt+Shift+↓ / Alt+Shift+↑ następny / poprzedni plik, F przechodzi do pliku, Enter otwiera w IDE |
+| Panel Diff | K zachowuje, U cofa, Alt+↓ / Alt+↑ następny / poprzedni fragment, Alt+Shift+↓ / Alt+Shift+↑ następny / poprzedni plik, F przechodzi do pliku, H pokazuje historię pliku według tur, Enter otwiera w IDE |
 | Transkrypcja | Page Up / Page Down, Ctrl+Home / Ctrl+End; Enter lub Space otwiera wywołanie narzędzia albo miniaturę obrazu; Alt+↑ / Alt+↓ przechodzą do poprzedniej / następnej karty, klawisz Menu otwiera jej menu, Esc ją puszcza; Ctrl+Shift+↑ / Ctrl+Shift+↓ (⌘↑ / ⌘↓) przeskakują do poprzedniego / następnego promptu; Ctrl+F (wyszukiwanie twojej mapy klawiszy) szuka w niej |
 | Przeglądarka obrazów | Ctrl+C kopiuje obraz, Ctrl+S go zapisuje, Esc zamyka |
 | Prośba zadokowana nad polem wiadomości | Enter w pustym polu wiadomości zezwala raz, tekst i Enter odrzuca z tym powodem; na doku ← → wybierają, Enter odpowiada, Esc odrzuca, ↑ ↓ przechodzą między oczekującymi prośbami |

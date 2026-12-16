@@ -21,6 +21,7 @@ import com.editora.config.ConfigManager;
 import com.editora.config.Project;
 import com.editora.config.ProjectManager;
 import com.editora.config.RunConfiguration;
+import com.editora.config.SharedConfig;
 import com.editora.config.WorkspaceState;
 import com.editora.editor.UiZoom;
 import com.editora.maven.GeneratedProject;
@@ -66,12 +67,76 @@ final class NewMavenProjectSession {
             String name,
             GeneratedProject.@Nullable MainClass main,
             BuildTool tool) {
-        open(projects, windows, root, name, project -> {
-            Path build =
-                    tool == BuildTool.MAVEN ? root.resolve("pom.xml") : SpringInitializrCoordinator.buildGradle(root);
-            GeneratedProject.MainClass launch =
-                    main != null && main.fqn() != null && !main.fqn().isBlank() ? main : null;
-            seed(projects, config, project, name, launch, true, build, SpringBootRun.TYPE, tool);
+        open(
+                projects,
+                windows,
+                root,
+                name,
+                project -> seedSpringBoot(projects, config, project, root, name, main, tool));
+    }
+
+    /** Seeds a Spring Boot project's session: a Spring Boot run configuration for {@code main}, built by {@code tool}. */
+    private static void seedSpringBoot(
+            ProjectManager projects,
+            ConfigManager config,
+            Project project,
+            Path root,
+            String name,
+            GeneratedProject.@Nullable MainClass main,
+            BuildTool tool) {
+        Path build = tool == BuildTool.MAVEN ? root.resolve("pom.xml") : SpringInitializrCoordinator.buildGradle(root);
+        GeneratedProject.MainClass launch =
+                main != null && main.fqn() != null && !main.fqn().isBlank() ? main : null;
+        seed(projects, config, project, name, launch, true, build, SpringBootRun.TYPE, tool);
+    }
+
+    /**
+     * Registers the generated project and seeds its session as {@link #open} does, opening no window: the ADE's New
+     * Project, which starts a session in it instead. The future completes, off the FX thread, with the project once
+     * its session is written (also when seeding it failed: the project is registered either way).
+     */
+    static CompletableFuture<Project> register(
+            ProjectManager projects,
+            SharedConfig shared,
+            Path root,
+            String name,
+            GeneratedProject.@Nullable MainClass main) {
+        ConfigManager config = new ConfigManager(shared);
+        Project project = registered(projects, root, name);
+        return seeded(project, BlockingTasks.named("maven-seed"), p -> seed(projects, config, p, root, name, main));
+    }
+
+    /** As {@link #register}, for a project New Spring Boot Project made (seeded as {@link #openSpringBoot} seeds it). */
+    static CompletableFuture<Project> registerSpringBoot(
+            ProjectManager projects,
+            SharedConfig shared,
+            Path root,
+            String name,
+            GeneratedProject.@Nullable MainClass main,
+            BuildTool tool) {
+        ConfigManager config = new ConfigManager(shared);
+        Project project = registered(projects, root, name);
+        return seeded(
+                project,
+                BlockingTasks.named("maven-seed"),
+                p -> seedSpringBoot(projects, config, p, root, name, main, tool));
+    }
+
+    /** Registers {@code root} as project {@code name} (the one already listed for it, if any) and saves the list. */
+    private static Project registered(ProjectManager projects, Path root, String name) {
+        Project project = projects.createOrGet(name, root);
+        projects.save();
+        return project;
+    }
+
+    /** Runs {@code seeding} for {@code project} on {@code work}; completes with the project, seeded or not. */
+    private static CompletableFuture<Project> seeded(
+            Project project, Executor work, java.util.function.Consumer<Project> seeding) {
+        return CompletableFuture.runAsync(() -> seeding.accept(project), work).handle((done, failure) -> {
+            if (failure != null) {
+                LOG.log(Level.WARNING, "could not seed the new project's session", failure);
+            }
+            return project;
         });
     }
 
@@ -81,12 +146,11 @@ final class NewMavenProjectSession {
             Path root,
             String name,
             java.util.function.Consumer<Project> seeding) {
-        Project project = projects.createOrGet(name, root);
-        projects.save();
         // The seeding looks at the new folder and writes the project's session: off the FX thread (PERF-01, Pauta
         // 6.2.0), on the thread a window's session is read on, and the window opens once it is done.
+        Project project = registered(projects, root, name);
         Executor work = windows != null ? windows.sessionReads : BlockingTasks.named("maven-seed");
-        CompletableFuture<Void> seeded = CompletableFuture.runAsync(() -> seeding.accept(project), work);
+        CompletableFuture<Project> seeded = seeded(project, work, seeding);
         if (windows == null) {
             return;
         }
