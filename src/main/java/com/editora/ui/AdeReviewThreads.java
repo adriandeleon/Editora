@@ -3,7 +3,10 @@ package com.editora.ui;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.function.BiConsumer;
 import java.util.function.Consumer;
 
@@ -14,6 +17,7 @@ import com.editora.config.ReviewThread;
 import com.editora.config.SharedConfig;
 import com.editora.config.TextAnchor;
 import com.editora.perf.OffFx;
+import com.editora.review.AiReview;
 import com.editora.review.ReviewAnchors;
 import com.editora.review.ReviewKeys;
 import com.editora.review.ReviewThreads;
@@ -153,6 +157,122 @@ final class AdeReviewThreads {
                 });
     }
 
+    /**
+     * Stores an AI review's {@code findings} in {@code folder} as threads of agent {@code agent} (docs/ade-side-panes.md,
+     * "AI review"): each on its lines of its file as it is now ({@link AiReview#place}), with its severity, category
+     * and suggestion; one that repeats an agent's finding still open or one you dismissed on the same lines is left
+     * out. The files are read off the FX thread; {@code done} hears what was stored, on it.
+     */
+    void addFindings(Path folder, List<AiReview.Finding> findings, String agent, Consumer<AdeAiReview.Stored> done) {
+        ReviewStorage s = storage();
+        boolean inProject = s.inProject();
+        OffFx.then(
+                SITE,
+                () -> {
+                    Path at = folder.toAbsolutePath().normalize();
+                    Path root = McpAccess.nearestRepository(at);
+                    if (root == null) {
+                        return new Findings(null, "", List.of(), Map.of(), "", 0, null);
+                    }
+                    List<AiReview.Finding> inside = new ArrayList<>();
+                    Map<String, String> texts = new HashMap<>();
+                    int outside = 0;
+                    for (AiReview.Finding f : findings) {
+                        String rel = AiReview.relative(f.path(), at.toString());
+                        if (rel == null) {
+                            outside++;
+                            continue;
+                        }
+                        inside.add(new AiReview.Finding(
+                                rel, f.startLine(), f.endLine(), f.severity(), f.category(), f.body(), f.suggestion()));
+                        if (!texts.containsKey(rel)) {
+                            Path file = ReviewKeys.resolveWithin(at, rel);
+                            String text = file == null ? null : readText(file);
+                            if (text != null) {
+                                texts.put(rel, text);
+                            }
+                        }
+                    }
+                    return new Findings(
+                            root,
+                            ReviewKeys.repoKey(root),
+                            inside,
+                            texts,
+                            AdeAiReview.folderPrefix(root, at),
+                            outside,
+                            inProject ? s.read(root) : null);
+                },
+                answer -> {
+                    Findings found = answer.value();
+                    Path root = found == null ? null : found.root();
+                    if (found == null || root == null) {
+                        done.accept(AdeAiReview.Stored.failed(tr("ade.review.comment.noRepo")));
+                        return;
+                    }
+                    String key = found.key();
+                    ProjectReviewFile.Read read = found.read();
+                    if (read != null && !s.isLoaded(key)) {
+                        s.loaded(key, root, read, -1L);
+                    }
+                    List<ReviewThread> now = s.threads(key);
+                    AiReview.Plan plan = AiReview.place(found.findings(), found.texts(), found.prefix(), now);
+                    List<ReviewThread> next = now;
+                    ReviewThreads threads = ReviewThreads.now();
+                    for (AiReview.Placed p : plan.add()) {
+                        AiReview.Finding f = p.finding();
+                        next = threads.start(
+                                next,
+                                new ReviewThreads.Start(
+                                        p.repoPath(),
+                                        ReviewThread.Side.NEW,
+                                        null,
+                                        p.anchor(),
+                                        f.severity(),
+                                        f.category()),
+                                ReviewAuthor.agent(agent),
+                                f.body(),
+                                f.suggestion());
+                    }
+                    if (!plan.add().isEmpty()) {
+                        s.set(key, root, next);
+                    }
+                    done.accept(new AdeAiReview.Stored(
+                            plan.add().size(), plan.duplicates(), plan.unplaced() + found.outside(), null));
+                });
+    }
+
+    /**
+     * Dismisses thread {@code threadId} of the repository that holds {@code folder}: not acted on, and not raised again
+     * by a review. {@code done} gets null once it is stored, else why not; on the FX thread.
+     */
+    void dismiss(Path folder, String threadId, Consumer<@Nullable String> done) {
+        ReviewStorage s = storage();
+        boolean inProject = s.inProject();
+        OffFx.then(
+                SITE,
+                () -> {
+                    Path root =
+                            McpAccess.nearestRepository(folder.toAbsolutePath().normalize());
+                    return root == null
+                            ? new Found(null, "", null)
+                            : new Found(root, ReviewKeys.repoKey(root), inProject ? s.read(root) : null);
+                },
+                answer -> {
+                    Found found = answer.value();
+                    Path root = found == null ? null : found.root();
+                    if (found == null || root == null) {
+                        done.accept(tr("ade.review.comment.noRepo"));
+                        return;
+                    }
+                    ProjectReviewFile.Read read = found.read();
+                    if (read != null && !s.isLoaded(found.key())) {
+                        s.loaded(found.key(), root, read, -1L);
+                    }
+                    s.set(found.key(), root, ReviewThreads.now().dismiss(s.threads(found.key()), threadId, ""));
+                    done.accept(null);
+                });
+    }
+
     /** {@code file}'s text, or null when it is not a readable text file the agent tools would read. Blocking. */
     private static @Nullable String readText(Path file) {
         try {
@@ -163,6 +283,15 @@ final class AdeReviewThreads {
             return null;
         }
     }
+
+    private record Findings(
+            @Nullable Path root,
+            String key,
+            List<AiReview.Finding> findings,
+            Map<String, String> texts,
+            String prefix,
+            int outside,
+            ProjectReviewFile.@Nullable Read read) {}
 
     private record Found(@Nullable Path root, String key, ProjectReviewFile.@Nullable Read read) {}
 

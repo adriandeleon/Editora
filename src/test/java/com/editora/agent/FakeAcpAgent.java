@@ -51,6 +51,10 @@ import org.jspecify.annotations.Nullable;
  * one answer each), and {@code #mcpstart} starts it and
  * leaves it running ({@code MCPPID[[<pid>]]}, then the {@code #mcp} answer).
  *
+ * <p>An AI review's prompt (one with an {@code ```editora-review} block) is answered with one finding on the first
+ * added line of the first file its diff shows, naming the session's mode ({@link #review}); with {@code #hangreview} in
+ * its diff the turn stays open until cancelled, and with {@code #noblock} it answers with no findings block.
+ *
  * <p>Words of a prompt for the ADE composer's tests: {@code #attached} answers {@code ATTACHED[[name, …]]} with the
  * names of the resources the prompt carried, {@code #usage} reports {@code usage_update} (90k of 100k tokens, $0.42),
  * {@code #commands} offers the slash commands {@code /compact} and {@code /review}, {@code #compact} reports that the
@@ -557,6 +561,42 @@ public final class FakeAcpAgent {
         update(session, "_editora_message", u -> u.put("messageId", messageId));
     }
 
+    /**
+     * Answers an AI review's prompt (docs/ade-side-panes.md, "AI review"): it reads the first changed file the prompt's
+     * diff shows, then ends its answer with a findings block of one finding on that file's first added line, whose body
+     * names the mode the session is in ({@code REVIEWED in mode <mode>}). With {@code #hangreview} in the diff it reads
+     * and then leaves the turn open, until it is cancelled (false).
+     */
+    private boolean review(String session, String text) {
+        java.util.regex.Matcher heading =
+                java.util.regex.Pattern.compile("(?m)^### (\\S+) \\(").matcher(text);
+        boolean found = heading.find();
+        String path = found ? heading.group(1) : "missing.txt";
+        java.util.regex.Matcher added =
+                java.util.regex.Pattern.compile("(?m)^\\s*(\\d+) \\+ ").matcher(text);
+        int line = added.find(found ? heading.end() : 0) ? Integer.parseInt(added.group(1)) : 1;
+        update(
+                session,
+                "tool_call",
+                u -> u.put("toolCallId", "review-read")
+                        .put("title", "Read " + path)
+                        .put("kind", "read")
+                        .put("status", "completed"));
+        if (text.contains("#hangreview")) {
+            return false;
+        }
+        if (text.contains("#noblock")) {
+            chunk(session, "I looked and have nothing in the asked form.");
+            return true;
+        }
+        chunk(
+                session,
+                "Looked at the change.\n\n```editora-review\n[{\"path\": \"" + path + "\", \"line\": " + line
+                        + ", \"severity\": \"important\", \"category\": \"correctness\", \"body\": \"REVIEWED in mode "
+                        + mode + "\"}]\n```\n");
+        return true;
+    }
+
     /** Replays a stored chat as updates: one prompt and its reply, which names the session. */
     private void replayChat(String session) {
         update(
@@ -571,6 +611,13 @@ public final class FakeAcpAgent {
      * cancel, or for the editor's answer to a request made here).
      */
     private boolean prompt(String session, JsonNode id, String text) {
+        if (text.contains("```editora-review")) {
+            if (!review(session, text)) {
+                return false;
+            }
+            endTurn(id, "end_turn");
+            return true;
+        }
         if (text.contains("#bgask") && subagentsOffered) {
             // A background subagent that asks permission, then its turn ends while the request waits.
             String g = session + "/g";

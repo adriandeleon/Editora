@@ -1890,8 +1890,34 @@ file, Enter stays there and Esc goes back to where you were.
 
 The same actions are **Diff: Keep Hunk**, **Diff: Undo Hunk**, **Diff: Next
 Hunk**, **Diff: Previous Hunk**, **Diff: Next File**, **Diff: Previous File**,
-**Diff: Go to File…**, **Diff: History by Turn**, **Diff: Open Selected in IDE**
-and **Diff: Refresh**.
+**Diff: Go to File…**, **Diff: History by Turn**, **Diff: Open Selected in IDE**,
+**Diff: AI Review** and **Diff: Refresh**.
+
+#### AI review
+
+**AI Review** at the top of the Diff pane (or **Diff: AI Review**) has a
+second agent look over what the pull request would hold before you open it:
+the worktree's branch against its base, or the uncommitted changes when the
+session has no worktree. It is an agent of the session's own kind and model,
+and it works on its own: nothing of it goes into the session's transcript.
+
+- **It only reads.** It runs in the agent's read-only or plan mode, every file
+  change and every permission it asks for is refused, and it is given no
+  Editora tools. An agent that has no such mode and would act without asking
+  is not run.
+- **It spends tokens**, so it runs only when you ask. While it runs, a line
+  under the buttons says what it is reading, and **AI Review** turns into
+  **Stop**, which stops it. The status bar says what it found, and what it
+  cost when the agent reports it.
+- **Its findings** land as review comments under their lines, in the Diff
+  pane, in review mode and in the IDE. Each one says how much it matters
+  (Blocker, Important, Minor or Nit) and what kind it is. The pane switches to
+  the scope that was reviewed, so they show.
+- **Fix** on a comment sends it alone to the session's agent to fix, as
+  **Send comments** does for all of them. **Dismiss** on a finding sets it
+  aside: a later review does not raise it again.
+- **Running it again** leaves out what is already raised and still open, and
+  what you dismissed.
 
 #### A file's history by turn
 
