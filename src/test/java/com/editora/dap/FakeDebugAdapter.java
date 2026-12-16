@@ -85,6 +85,8 @@ import org.eclipse.lsp4j.debug.SetDataBreakpointsArguments;
 import org.eclipse.lsp4j.debug.SetDataBreakpointsResponse;
 import org.eclipse.lsp4j.debug.SetExceptionBreakpointsArguments;
 import org.eclipse.lsp4j.debug.SetExceptionBreakpointsResponse;
+import org.eclipse.lsp4j.debug.SetExpressionArguments;
+import org.eclipse.lsp4j.debug.SetExpressionResponse;
 import org.eclipse.lsp4j.debug.SetFunctionBreakpointsArguments;
 import org.eclipse.lsp4j.debug.SetFunctionBreakpointsResponse;
 import org.eclipse.lsp4j.debug.SetInstructionBreakpointsArguments;
@@ -1422,6 +1424,25 @@ public final class FakeDebugAdapter implements AutoCloseable {
             }
             response.setAddress(String.format("0x%x", at));
             response.setData(Base64.getEncoder().encodeToString(data));
+            return CompletableFuture.completedFuture(response);
+        }
+
+        /** Every {@code setExpression} request, in arrival order. */
+        public final List<SetExpressionArguments> setExpressions = new CopyOnWriteArrayList<>();
+
+        /**
+         * Assigns as debugpy does: answers the value it was given, as {@code set(<value>)}; an expression starting with
+         * {@code bad} is refused. Answered whether or not {@code supportsSetExpression} was said (a test says it).
+         */
+        @Override
+        public CompletableFuture<SetExpressionResponse> setExpression(SetExpressionArguments args) {
+            setExpressions.add(args);
+            record("setExpression");
+            if (args.getExpression().startsWith("bad")) {
+                return refused("Cannot assign to " + args.getExpression());
+            }
+            SetExpressionResponse response = new SetExpressionResponse();
+            response.setValue("set(" + args.getValue() + ")");
             return CompletableFuture.completedFuture(response);
         }
 

@@ -534,7 +534,8 @@ final class GlabCli implements ForgeCli {
                 0,
                 0,
                 "",
-                m.draft());
+                m.draft(),
+                GlabJson.mergeRequestFacts(r.out()));
     }
 
     // --- pipelines -------------------------------------------------------------------------------

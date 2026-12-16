@@ -683,7 +683,12 @@ public final class GitHubService {
 
     /** A PR's detail ({@code gh pr view <n> --json …}); a failure posts gh's reason with no detail. */
     public ProcessRunner.Cancellation prView(Path dir, int number, Consumer<PrViewResult> onResult) {
-        return read(null, cancel -> cli.prView(calls(dir, cancel), number), onResult);
+        return prView(dir, number, false, onResult);
+    }
+
+    /** {@link #prView(Path, int, Consumer)}, the detail with {@link PrFacts} when {@code facts} (the ADE's PR pane). */
+    public ProcessRunner.Cancellation prView(Path dir, int number, boolean facts, Consumer<PrViewResult> onResult) {
+        return read(null, cancel -> cli.prView(calls(dir, cancel), number, facts), onResult);
     }
 
     /**
@@ -904,7 +909,15 @@ public final class GitHubService {
      * would bury the commands the user ran), and a newer request kills an older one still running.
      */
     public ProcessRunner.Cancellation branchChecks(Path dir, Consumer<BranchChecks> onResult) {
-        return call(lookups, false, branchChecksCall, cancel -> cli.branchChecks(calls(dir, cancel)), onResult);
+        return branchChecks(dir, false, onResult);
+    }
+
+    /**
+     * {@link #branchChecks(Path, Consumer)}, the detail with {@link PrFacts} when {@code facts}: the ADE's PR pane
+     * shows them; the status bar's poll does not ask, as the merge state makes the read slower.
+     */
+    public ProcessRunner.Cancellation branchChecks(Path dir, boolean facts, Consumer<BranchChecks> onResult) {
+        return call(lookups, false, branchChecksCall, cancel -> cli.branchChecks(calls(dir, cancel), facts), onResult);
     }
 
     /**

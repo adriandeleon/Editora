@@ -1434,8 +1434,24 @@ final class AgentSession implements AcpClient.Host {
         }
     }
 
+    /**
+     * What a chat says when {@code agent}'s {@code command} does not start. Codex's adapter, and Claude Code's on its
+     * default command, are npm packages, so the message says which one to install: for Claude Code also when only the
+     * deprecated {@code claude-code-acp} is there, which Editora no longer runs. A command of your own is named. Pure.
+     */
+    static String startFailure(AcpAgentRegistry.AgentDef agent, List<String> command) {
+        return switch (agent) {
+            case CODEX -> tr("status.ai.codexSetup");
+            case CLAUDE ->
+                command.equals(AcpAgentRegistry.commandFor(agent.id(), Map.of()))
+                        ? tr("status.ai.claudeSetup")
+                        : tr("status.agent.startFailed", command.get(0));
+            default -> tr("status.agent.startFailed", command.isEmpty() ? agent.id() : command.get(0));
+        };
+    }
+
     /** Spawns + starts a fresh ACP process in {@code cwd}, else in a private folder (off the FX thread, on
-     *  {@link Place#lifecycle}); completes exceptionally with {@code status.agent.startFailed} if the process won't
+     *  {@link Place#lifecycle}); completes exceptionally with {@link #startFailure} if the process won't
      *  start. Shared by the fresh-session ({@link #ensureSession}) and resume ({@link #resume}) paths. */
     private CompletableFuture<Spawned> spawnClient(@Nullable Path cwd) {
         return spawnClient(cwd, this, false);
@@ -1458,8 +1474,6 @@ final class AgentSession implements AcpClient.Host {
      */
     private CompletableFuture<Spawned> spawnClient(@Nullable Path cwd, AcpClient.Host clientHost, boolean reviewing) {
         List<String> command = commandTokens();
-        AcpAgentRegistry.AgentDef def = agent();
-        Map<String, String> overrides = AgentCoordinator.commandOverrides(host.settings());
         Map<String, String> environment;
         // The Editora Agent runs in-process: its settings are read here, on the FX thread, like the commands are.
         com.editora.agent.@Nullable AcpTransport inProcess = agent().inProcess()
@@ -1489,30 +1503,16 @@ final class AgentSession implements AcpClient.Host {
                         }
                         folder = made;
                     }
-                    List<String> run = def.legacyCommand().isBlank()
-                            ? command
-                            : AcpAgentRegistry.launchCommand(def.id(), overrides, AgentCoordinator::agentAvailable);
-                    if (!run.equals(command)) {
-                        // Only the adapter's old name is installed: it runs, and the status bar names the new one.
-                        post((Runnable) () -> host.setStatus(tr(
-                                "status.agent.legacyAdapter",
-                                run.get(0),
-                                command.get(0),
-                                AcpAgentRegistry.CLAUDE_PACKAGE)));
-                    }
                     AcpClient fresh = inProcess != null
                             ? new AcpClient(inProcess, folder, clientHost)
                             : new AcpClient(
-                                    run, folder, clientHost, withFolderEnv(environment, folder), place.chatId());
+                                    command, folder, clientHost, withFolderEnv(environment, folder), place.chatId());
                     if (made != null) {
                         privateFolders.put(fresh, made);
                     }
                     if (!fresh.start()) {
                         release(fresh);
-                        throw new CompletionException(new IOException(
-                                agent() == AcpAgentRegistry.AgentDef.CODEX
-                                        ? tr("status.ai.codexSetup")
-                                        : tr("status.agent.startFailed", run.get(0))));
+                        throw new CompletionException(new IOException(startFailure(agent(), command)));
                     }
                     return new Spawned(fresh, folder);
                 },

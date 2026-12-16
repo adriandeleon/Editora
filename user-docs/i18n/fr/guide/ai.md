@@ -1,7 +1,7 @@
 ---
 title: Assistance IA
 description: "Des actions IA ponctuelles et un agent de code intégré, avec l’API Anthropic, un modèle local compatible OpenAI, le fournisseur de l’Agent Editora, Codex ou le Claude Code CLI. Désactivé par défaut."
-source: c9715e9e1163
+source: 084558b7a2a6
 ---
 
 Editora propose une IA facultative, **désactivée par défaut** et que vous configurez à votre guise. Elle
@@ -166,7 +166,7 @@ le neuvième, l’[Agent Editora](#editora-agent), est intégré.
 | LM Studio / Bionic (OpenCode) | `opencode acp`, dirigé vers le modèle et le point de terminaison d’API local définis pour LM Studio / Bionic sur la page Actions IA |
 | Agent Editora | aucune : il s’exécute dans Editora |
 
-L’adaptateur de Claude Code a été renommé : son ancienne commande, `claude-code-acp`, ne reçoit plus de mises à jour. Tant qu’il est le seul installé, il fonctionne encore, et Doctor ainsi que la barre d’état indiquent le nouveau paquet.
+L’adaptateur de Claude Code a été renommé, et Editora ne lance plus que la nouvelle commande, `claude-agent-acp`. L’ancienne, `claude-code-acp`, ne reçoit plus de mises à jour et n’est plus lancée à sa place : si un chat indique qu’il n’a pas pu démarrer l’adaptateur de Claude Code, installez le paquet indiqué plus haut.
 
 - Tant que le [serveur MCP](/docs/mcp) est activé, chaque nouvelle session reçoit aussi
   **les propres outils d’Editora** : vos fichiers ouverts, des modifications que vous pouvez annuler ou approuver,

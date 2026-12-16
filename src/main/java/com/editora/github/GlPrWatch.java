@@ -187,7 +187,9 @@ final class GlPrWatch {
                 checks,
                 comments,
                 viewer,
-                GhPrWatch.utc(text(m, "updated_at")));
+                GhPrWatch.utc(text(m, "updated_at")),
+                text(m, "description"),
+                PrFacts.fromGitLab(m));
     }
 
     /**

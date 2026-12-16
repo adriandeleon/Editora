@@ -213,6 +213,134 @@ class AdePrFxTest {
         });
     }
 
+    /**
+     * What the pull request's page says shows under its state: who opened it, its size, the conflicts (in red, with a
+     * glyph), its reviews, its labels, and its description folded to a few lines with Show more.
+     */
+    @Test
+    void thePaneShowsWhatThePullRequestsPageSays() throws Exception {
+        FxTestSupport.runOnFx(() -> {
+            AdePrWatch w = watch();
+            AdePrPane pane = new AdePrPane(w, host, s -> {});
+            pane.setNowSeconds(
+                    () -> java.time.Instant.parse("2026-12-16T20:31:00Z").getEpochSecond());
+            pane.follow(new TranscriptModel());
+            com.editora.github.PrFacts f = new com.editora.github.PrFacts(
+                    "2026-12-16T18:31:00Z",
+                    "2026-12-16T18:31:00Z",
+                    11,
+                    com.editora.github.PrWatchAnswer.Mergeable.CONFLICTING,
+                    com.editora.github.PrFacts.MergeState.DIRTY,
+                    com.editora.github.PrFacts.ReviewDecision.NONE,
+                    List.of(),
+                    List.of("lin"),
+                    List.of("ade"),
+                    List.of(),
+                    "",
+                    false);
+            String body = "## What changes\n\n" + "- a line\n".repeat(20);
+            com.editora.github.PrViewParser.PrDetail d = new com.editora.github.PrViewParser.PrDetail(
+                    12,
+                    "Fix the parser",
+                    body,
+                    "ada",
+                    "main",
+                    "agent/fix",
+                    "OPEN",
+                    "https://github.com/o/r/pull/12",
+                    973,
+                    197,
+                    "abc",
+                    false,
+                    f);
+            host.status = new AdePr.Status(d, List.of(), List.of(), "");
+            w.follow(chat(12), FOLDER);
+            List<String> lines = pane.factLines();
+            assertTrue(lines.get(0).startsWith(tr("ade.pr.meta.openedBy", "ada")), lines.toString());
+            assertEquals(AdePrPane.sizeText(Forge.GITHUB, d), lines.get(1));
+            assertEquals("✗  " + tr("ade.pr.merge.dirty", "main"), lines.get(2));
+            assertEquals(tr("ade.pr.review.waiting", "lin"), lines.get(3));
+            assertEquals(tr("ade.pr.labels", "ade"), lines.get(4));
+            Label merge = (Label) pane.view().lookup(".ade-pr-merge");
+            assertTrue(
+                    merge.getStyleClass().contains("ade-pr-merge-conflict"),
+                    merge.getStyleClass().toString());
+            assertEquals(tr("ade.pr.merge.dirty", "main"), merge.getAccessibleText(), "no glyph read aloud");
+
+            assertTrue(visibleText(pane).contains(tr("ade.pr.description")));
+            String folded = pane.descriptionShown();
+            assertTrue(folded.length() < body.strip().length(), "a long description is folded: " + folded);
+            assertTrue(pane.descriptionToggle().isVisible());
+            pane.descriptionToggle().fire();
+            assertEquals(body.strip(), pane.descriptionShown(), "Show more shows all of it");
+            assertEquals(tr("github.review.showLess"), pane.descriptionToggle().getText());
+            pane.descriptionToggle().fire();
+            assertEquals(folded, pane.descriptionShown(), "Show less folds it again");
+            pane.descriptionToggle().fire();
+
+            w.refresh(); // the same description again: it stays as the user left it
+            assertEquals(body.strip(), pane.descriptionShown());
+
+            com.editora.github.PrViewParser.PrDetail brief = new com.editora.github.PrViewParser.PrDetail(
+                    12, "Fix the parser", "One line.", "ada", "main", "agent/fix", "OPEN", "u", 1, 1, "abc", false, f);
+            host.status = new AdePr.Status(brief, List.of(), List.of(), "");
+            w.refresh();
+            assertEquals("One line.", pane.descriptionShown(), "a short description shows whole");
+            assertFalse(pane.descriptionToggle().isVisible(), "with no Show more");
+
+            host.status = AdePr.Status.NONE;
+            w.follow(chat(0), FOLDER);
+            assertEquals(List.of("", "", "", "", ""), pane.factLines(), "no pull request: none of it");
+            assertEquals("", pane.descriptionShown());
+            assertFalse(visibleText(pane).contains(tr("ade.pr.description")));
+            w.dispose();
+        });
+    }
+
+    /**
+     * The report's case: a chat started from one branch (its base) whose pull request goes into another. The branch
+     * line said "ahead 1, behind 0" against the chat's base while GitHub counted against the pull request's; the
+     * branch is now read again against the base the pull request merges into.
+     */
+    @Test
+    void aPullRequestIntoAnotherBaseCountsTheBranchAgainstThatBase() throws Exception {
+        FxTestSupport.runOnFx(() -> {
+            AdePrWatch w = watch();
+            AdePrPane pane = new AdePrPane(w, host, s -> {});
+            pane.follow(new TranscriptModel());
+            com.editora.github.PrViewParser.PrDetail d = new com.editora.github.PrViewParser.PrDetail(
+                    12,
+                    "Fix the parser",
+                    "",
+                    "ada",
+                    "master",
+                    "agent/fix",
+                    "OPEN",
+                    "https://github.com/o/r/pull/12",
+                    1,
+                    1,
+                    "abc");
+            host.status = new AdePr.Status(d, List.of(), List.of(), "");
+            w.follow(chat(12), FOLDER); // the chat's base is main
+            assertEquals(List.of("main", "master"), host.branchBases, "read against main, then the PR's master");
+            w.refresh();
+            assertEquals("master", host.branchBases.getLast(), "a refresh reads against the PR's base at once");
+            int reads = host.branchBases.size();
+            w.refresh();
+            assertEquals(reads + 1, host.branchBases.size(), "one read per refresh, not one per answer");
+
+            host.status = new AdePr.Status(
+                    new com.editora.github.PrViewParser.PrDetail(
+                            12, "Fix the parser", "", "ada", "", "agent/fix", "OPEN", "u", 1, 1, "abc"),
+                    List.of(),
+                    List.of(),
+                    "");
+            w.refresh();
+            assertEquals("main", host.branchBases.getLast(), "a pull request that names no base: the chat's");
+            w.dispose();
+        });
+    }
+
     private static List<String> visibleButtons(AdePrPane pane) {
         List<String> out = new ArrayList<>();
         pane.view().lookupAll(".button").forEach(n -> {

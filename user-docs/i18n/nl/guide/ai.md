@@ -1,7 +1,7 @@
 ---
 title: AI-ondersteuning
 description: "Eenmalige AI-acties en een ingebouwde codeeragent, met de Anthropic API, een lokaal OpenAI-compatibel model, de provider van de Editora-agent, Codex of de Claude Code CLI. Standaard uit."
-source: c9715e9e1163
+source: 084558b7a2a6
 ---
 
 Editora heeft optionele AI, **standaard uit** en door jou in te stellen. Ze
@@ -165,7 +165,7 @@ de negende, de [Editora-agent](#editora-agent), is ingebouwd.
 | LM Studio / Bionic (OpenCode) | `opencode acp`, gericht op het model en het lokale API-endpoint die voor LM Studio / Bionic zijn ingesteld op de pagina AI-acties |
 | Editora-agent | geen: hij draait in Editora |
 
-De adapter van Claude Code heeft een nieuwe naam: het oude commando, `claude-code-acp`, krijgt geen updates meer. Zolang alleen dat geïnstalleerd is, werkt het nog, en Doctor en de statusbalk noemen het nieuwe pakket.
+De adapter van Claude Code heeft een nieuwe naam, en Editora start alleen nog het nieuwe commando, `claude-agent-acp`. Het oude, `claude-code-acp`, krijgt geen updates meer en draait niet meer in zijn plaats: zegt een chat dat de adapter van Claude Code niet kon starten, installeer dan het pakket hierboven.
 
 - Zolang de [MCP-server](/docs/mcp) aan staat, krijgt elke nieuwe sessie ook
   **de eigen tools van Editora**: je open bestanden, bewerkingen die je ongedaan kunt maken of kunt goedkeuren,
