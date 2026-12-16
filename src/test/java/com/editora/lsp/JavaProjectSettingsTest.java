@@ -214,4 +214,41 @@ class JavaProjectSettingsTest {
                 JavaProjectSettings.styleFolders(root),
                 "a style folder that arrives is watched");
     }
+
+    /**
+     * {@link ServerInitOptions#withProjectSettings}: jdtls's options get the project's own preferences merged into
+     * {@code settings.java}; every other case leaves them as they are. Before this the merge was reached only by the
+     * jdtls probes, so its branches were covered in some CI runs and not others.
+     */
+    @Test
+    void jdtlsOptionsGetTheProjectsPreferencesMergedAndAnythingElseIsLeftAlone() throws Exception {
+        Map<String, Object> options =
+                Map.of("settings", Map.of("java", Map.of("autobuild", Map.of("enabled", false))), "bundles", List.of());
+        Files.writeString(root.resolve(".editorconfig"), """
+                root = true
+                [*.java]
+                ij_java_class_count_to_use_import_on_demand = 4
+                """);
+        EditorConfig.clearCache();
+
+        @SuppressWarnings("unchecked")
+        Map<String, Object> merged = (Map<String, Object>) ServerInitOptions.withProjectSettings("java", options, root);
+        Map<?, ?> java = (Map<?, ?>) ((Map<?, ?>) merged.get("settings")).get("java");
+        assertEquals(Map.of("enabled", false), java.get("autobuild"), "the client's own kept");
+        assertEquals(Map.of("organizeImports", Map.of("starThreshold", 4)), java.get("sources"), "the project's added");
+        assertEquals(
+                JavaProjectSettings.EMPTY_NAME,
+                ((Map<?, ?>) ((Map<?, ?>) java.get("format")).get("settings")).get("profile"),
+                "no formatter profile: jdtls's defaults, named");
+        assertEquals(List.of(), merged.get("bundles"), "the rest kept");
+
+        assertTrue(ServerInitOptions.withProjectSettings("go", options, root) == options, "not jdtls");
+        assertTrue(ServerInitOptions.withProjectSettings("java", options, null) == options, "no root");
+        assertNull(ServerInitOptions.withProjectSettings("java", null, root), "no options");
+        assertEquals("flat", ServerInitOptions.withProjectSettings("java", "flat", root), "not a map");
+        Map<String, Object> noSettings = Map.of("bundles", List.of());
+        assertTrue(ServerInitOptions.withProjectSettings("java", noSettings, root) == noSettings);
+        Map<String, Object> noJava = Map.of("settings", Map.of("xml", Map.of()));
+        assertTrue(ServerInitOptions.withProjectSettings("java", noJava, root) == noJava);
+    }
 }
