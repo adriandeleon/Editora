@@ -85,6 +85,11 @@ class AdeStartScreenFxTest {
      * {@code dev}); AI on unless {@code aiOff}, the keymap chosen unless {@code firstLaunch}.
      */
     private AdeSessions openAde(boolean git, boolean aiOff, boolean firstLaunch) throws Exception {
+        return openAde(git, aiOff, firstLaunch, true);
+    }
+
+    /** {@link #openAde(boolean, boolean, boolean)}; {@code commit} false: a repository only {@code git init} made. */
+    private AdeSessions openAde(boolean git, boolean aiOff, boolean firstLaunch, boolean commit) throws Exception {
         project = Files.createDirectories(dir.resolve("shop"));
         if (git) {
             git(project, "init", "-q", "-b", "main");
@@ -92,6 +97,8 @@ class AdeStartScreenFxTest {
             git(project, "config", "user.email", "editora-test@example.invalid");
             git(project, "config", "user.name", "Editora Test");
             git(project, "config", "commit.gpgsign", "false");
+        }
+        if (git && commit) {
             Files.writeString(project.resolve("a.txt"), "a\n", StandardCharsets.UTF_8);
             git(project, "add", "a.txt");
             git(project, "commit", "-q", "-m", "first");
@@ -299,6 +306,72 @@ class AdeStartScreenFxTest {
             assertEquals("dev", r.baseBranch(), "cut from the base picked");
             assertTrue(r.baseTyped(), "a base the user picked, remembered as such");
             assertTrue(inComposer(sessions), "the keyboard is in the new session's composer, not " + focusOwner());
+            assertEquals("", screen.input.getText(), "the prompt went with the session");
+        });
+        awaitTurnEnded(sessions);
+    }
+
+    /**
+     * Before: in a repository with no commit yet ({@code git init}, nothing committed) the worktree chip said New
+     * worktree, from main; Send cleared the prompt, the worktree could not be cut, and the reason went to the echo
+     * area only: no session, the prompt gone. Now the chip says the session works in the folder, and it starts there.
+     */
+    @Test
+    void aRepositoryWithNoCommitStartsTheSessionInTheFolder() throws Exception {
+        AdeSessions sessions = openAde(true, false, false, false);
+        AdeStartScreen screen = FxTestSupport.callOnFx(sessions::startScreen);
+        Await.until(() -> onFx(() -> screen.model().noCommit()), "the project's check and branches read");
+        FxTestSupport.runOnFx(() -> {
+            assertTrue(screen.worktree.isVisible(), "a Git project: the chip says where the session works");
+            assertFalse(screen.worktree.isSelected());
+            assertTrue(screen.worktree.isDisabled(), "no commit to cut a worktree from");
+            assertEquals(tr("ade.start.noCommit"), screen.worktree.getText());
+            assertFalse(screen.branch.isVisible(), "no base to pick");
+            assertFalse(screen.model().request("x").worktree(), "the request asks for no worktree");
+            typeAndEnter(screen, "Add a README");
+        });
+        Await.until(() -> onFx(() -> sessions.shownId() != null), "the session started");
+        FxTestSupport.runOnFx(() -> {
+            SessionRecord r = record(sessions, sessions.shownId());
+            assertEquals(project.toString(), r.projectFolder());
+            assertNull(r.worktreeFolder(), "in the project folder");
+            assertEquals("", screen.input.getText(), "the prompt went with the session");
+        });
+        awaitTurnEnded(sessions);
+    }
+
+    /**
+     * Before: a worktree that could not be made (here a base that is not there) left the start screen empty: the
+     * prompt was cleared at Send and the reason said only in the echo area. Now the prompt is back in the field, the
+     * reason is under the card, and its Start without a worktree starts the session in the folder.
+     */
+    @Test
+    void aWorktreeThatCannotBeMadePutsThePromptBackAndSaysWhy() throws Exception {
+        AdeSessions sessions = openAde(true);
+        AdeStartScreen screen = FxTestSupport.callOnFx(sessions::startScreen);
+        Await.until(
+                () -> onFx(() -> screen.model().git()
+                        && screen.model().branches().local().contains("dev")),
+                "the project's check and branches read");
+        FxTestSupport.runOnFx(() -> {
+            assertTrue(screen.worktree.isSelected() && !screen.worktree.isDisabled());
+            screen.model().base("no-such-branch");
+            typeAndEnter(screen, "Trim the spaces");
+        });
+        Await.until(() -> onFx(screen.startWithout::isVisible), "the reason said under the card");
+        FxTestSupport.runOnFx(() -> {
+            assertNull(sessions.shownId(), "nothing started");
+            assertEquals("Trim the spaces", screen.input.getText(), "the prompt is back");
+            assertTrue(screen.error.isVisible());
+            assertEquals(tr("ade.worktree.noBase", "no-such-branch"), screen.error.getText());
+            screen.startWithout.fire();
+            assertFalse(screen.startWithout.isVisible());
+            assertFalse(screen.error.isVisible());
+        });
+        Await.until(() -> onFx(() -> sessions.shownId() != null), "the session started without a worktree");
+        FxTestSupport.runOnFx(() -> {
+            SessionRecord r = record(sessions, sessions.shownId());
+            assertNull(r.worktreeFolder(), "in the project folder");
             assertEquals("", screen.input.getText(), "the prompt went with the session");
         });
         awaitTurnEnded(sessions);
