@@ -331,11 +331,13 @@ class MarkdownLinkRewriteTest {
 
     @Test
     void backslashEscapesInADestinationAreReadAsTheCharacterTheyEscape() {
-        String text = "[a](b\\).md) [c](n\\!\\:\\@\\_\\{\\~.md) [d](k\\0\\A\\a\\é.md)";
+        // '$' rather than ':' among the escaped punctuation: a ':' is no file name on Windows, so the rename's own
+        // paths could not be made there.
+        String text = "[a](b\\).md) [c](n\\!\\$\\@\\_\\{\\~.md) [d](k\\0\\A\\a\\é.md)";
         MarkdownLinkRewrite.Result r = renamed(text, "doc.md", "b).md", "c).md");
-        assertEquals("[a](c%29.md) [c](n\\!\\:\\@\\_\\{\\~.md) [d](k\\0\\A\\a\\é.md)", r.text());
+        assertEquals("[a](c%29.md) [c](n\\!\\$\\@\\_\\{\\~.md) [d](k\\0\\A\\a\\é.md)", r.text());
         assertEquals(1, r.count());
-        MarkdownLinkRewrite.Result punctuation = renamed(text, "doc.md", "n!:@_{~.md", "m.md");
+        MarkdownLinkRewrite.Result punctuation = renamed(text, "doc.md", "n!$@_{~.md", "m.md");
         assertEquals("[a](b\\).md) [c](m.md) [d](k\\0\\A\\a\\é.md)", punctuation.text());
         assertEquals(1, punctuation.count());
     }
