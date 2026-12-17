@@ -6,6 +6,7 @@ import java.util.function.Supplier;
 
 import javafx.animation.Animation;
 import javafx.animation.PauseTransition;
+import javafx.application.Platform;
 import javafx.event.EventHandler;
 import javafx.geometry.Bounds;
 import javafx.geometry.Point2D;
@@ -74,6 +75,15 @@ public final class DefinitionLinks {
 
     private final EventHandler<KeyEvent> keys = this::onKey;
 
+    /** How far the scroll estimate settles from where the word was looked at before the link is dropped, in px. */
+    private static final double SCROLLED = 1;
+
+    /** The scroll estimate when the word under the mouse was looked at. */
+    private double lookedAtScrollX;
+
+    private double lookedAtScrollY;
+    private boolean scrollCheckPending;
+
     DefinitionLinks(CodeArea view, Probe probe, Supplier<DefinitionLinkOverlay> overlay) {
         this.view = view;
         this.probe = probe;
@@ -87,8 +97,8 @@ public final class DefinitionLinks {
         view.addEventFilter(MouseEvent.MOUSE_PRESSED, e -> reset());
         view.addEventFilter(MouseEvent.MOUSE_DRAGGED, e -> reset());
         view.plainTextChanges().subscribe(c -> reset());
-        view.estimatedScrollXProperty().addListener((o, a, b) -> reset());
-        view.estimatedScrollYProperty().addListener((o, a, b) -> reset());
+        view.estimatedScrollXProperty().addListener((o, a, b) -> scrolled());
+        view.estimatedScrollYProperty().addListener((o, a, b) -> scrolled());
         view.sceneProperty().addListener((o, was, now) -> {
             exit(); // a view taken out of its window (a tab moved or closed) keeps no key filter on the old scene
         });
@@ -158,6 +168,35 @@ public final class DefinitionLinks {
     private double mouseScreenX = Double.NaN;
     private double mouseScreenY = Double.NaN;
 
+    /**
+     * The scroll estimate changed: a turn later, where it settled is compared with where it was when the word was
+     * looked at, and only a view that really scrolled drops the link. Restyling the text (every highlighting pass)
+     * swings the estimate a line away and back while nothing on screen moves (see {@code HoverCard}); dropping the
+     * link on each change took it away under the buffer's first highlighting, with the key still held.
+     */
+    private void scrolled() {
+        if (scrollCheckPending || pendingOffset < 0 && asked == null && shown == null) {
+            return;
+        }
+        scrollCheckPending = true;
+        Platform.runLater(() -> {
+            scrollCheckPending = false;
+            if (Math.abs(scrollX() - lookedAtScrollX) > SCROLLED || Math.abs(scrollY() - lookedAtScrollY) > SCROLLED) {
+                reset();
+            }
+        });
+    }
+
+    private double scrollX() {
+        Double x = view.estimatedScrollXProperty().getValue();
+        return x == null ? 0 : x;
+    }
+
+    private double scrollY() {
+        Double y = view.estimatedScrollYProperty().getValue();
+        return y == null ? 0 : y;
+    }
+
     private void onMove(MouseEvent e) {
         if (!inside) {
             enter(); // a view that appeared under a still mouse hears no ENTERED
@@ -201,6 +240,8 @@ public final class DefinitionLinks {
         hide();
         asked = null;
         pendingOffset = offset;
+        lookedAtScrollX = scrollX();
+        lookedAtScrollY = scrollY();
         settle.playFromStart();
     }
 
