@@ -2597,6 +2597,12 @@ public class EditorBuffer implements TabContent {
         return previewPanes.previewEditCommand(selectAll);
     }
 
+    /** Fold, Unfold, Toggle Fold, Fold All or Unfold All aimed at the rendered Markdown preview when that is where
+     *  the user is; false: the editor's own fold applies. */
+    public boolean previewFoldCommand(PreviewMenu.Fold what) {
+        return previewPanes.previewFoldCommand(what);
+    }
+
     /**
      * Pages the Markdown preview when it's the active scroll target (full PREVIEW mode, or a SPLIT whose
      * preview has focus). Lets {@code nav.pageDown}/{@code nav.pageUp} (C-v / M-v) scroll the preview

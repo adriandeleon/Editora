@@ -291,6 +291,20 @@ public final class FoldManager {
             view.moveTo(line, view.getParagraphLength(line));
         }
         onFoldStateChanged.run();
+        for (Runnable listener : foldStateListeners) {
+            listener.run();
+        }
+    }
+
+    /** Also told when a fold opens or closes, besides {@link #setOnFoldStateChanged}'s one callback. */
+    private final List<Runnable> foldStateListeners = new ArrayList<>();
+
+    /**
+     * Adds {@code listener}, told whenever a region is folded or unfolded (as {@link #setOnFoldStateChanged}'s
+     * callback is, which the window keeps for saving the folds): the Markdown preview mirrors them in Split.
+     */
+    public void addFoldStateListener(Runnable listener) {
+        foldStateListeners.add(listener);
     }
 
     public FoldManager(CodeArea area) {
