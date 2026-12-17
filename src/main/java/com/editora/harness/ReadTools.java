@@ -642,6 +642,11 @@ public final class ReadTools {
         }
     }
 
+    /** {@link #locations} for the other tool classes: each place with its line of source. */
+    static String locationsText(Tool.Context ctx, List<McpBridge.Location> locs, String none) throws Tool.Failure {
+        return locations(ctx, locs, none);
+    }
+
     private static String locations(Tool.Context ctx, List<McpBridge.Location> locs, String none) throws Tool.Failure {
         if (locs.isEmpty()) {
             return none;

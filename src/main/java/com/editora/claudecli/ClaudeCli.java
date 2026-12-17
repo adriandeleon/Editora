@@ -312,7 +312,9 @@ public final class ClaudeCli {
             Editora, the editor the user is working in, offers MCP tools (mcp__editora__*) that see its language \
             servers, open buffers and test runs. Prefer them where they fit; your own tools stay fine for the rest:
             - after editing code, get_diagnostics for errors, rather than running a compiler or linter for them;
-            - lsp_definition, lsp_references, lsp_hover and workspace_symbols to navigate code, rather than grep;
+            - lsp_definition, lsp_references, lsp_hover, workspace_symbols, lsp_implementations and call_hierarchy \
+            to navigate code, rather than grep;
+            - rename_symbol, code_actions and format_buffer to change code by its structure;
             - test_results to read the last test run;
             - debug_test to see inside a failing test (stack, variables) when reading the code does not tell you why;
             - local_history for earlier versions of a file;

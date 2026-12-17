@@ -325,6 +325,61 @@ final class McpWindowRouter implements McpBridge {
         return forPath(path).hover(path, line, column);
     }
 
+    // The structure and refactoring tools (docs/mcp-refactor-tools.md): a planned change goes back to the window that
+    // planned it, found by the file it was asked about.
+
+    @Override
+    public List<Location> implementations(@Nullable String path, int line, int column, boolean typeDefinition) {
+        return forPath(path).implementations(path, line, column, typeDefinition);
+    }
+
+    @Override
+    public List<HierarchyItem> hierarchy(
+            @Nullable String path, int line, int column, boolean calls, @Nullable Boolean up, int depth, int cap) {
+        return forPath(path).hierarchy(path, line, column, calls, up, depth, cap);
+    }
+
+    @Override
+    public List<CodeActionInfo> codeActions(
+            @Nullable String path,
+            int startLine,
+            int startColumn,
+            int endLine,
+            int endColumn,
+            @Nullable List<String> kinds) {
+        return forPath(path).codeActions(path, startLine, startColumn, endLine, endColumn, kinds);
+    }
+
+    @Override
+    public PlannedChange planRename(@Nullable String path, int line, int column, String newName) {
+        return forPath(path).planRename(path, line, column, newName);
+    }
+
+    @Override
+    public PlannedChange planFormat(@Nullable String path, int startLine, int endLine) {
+        return forPath(path).planFormat(path, startLine, endLine);
+    }
+
+    @Override
+    public PlannedChange planCodeAction(@Nullable String path, Object handle) {
+        return forPath(path).planCodeAction(path, handle);
+    }
+
+    @Override
+    public String applyChange(PlannedChange change, @Nullable List<String> kept, String agent) {
+        return forPath(change.path()).applyChange(change, kept, agent);
+    }
+
+    @Override
+    public ChangeReview reviewChange(PlannedChange change, @Nullable String why, String agent) {
+        return forPath(change.path()).reviewChange(change, why, agent);
+    }
+
+    @Override
+    public String renameSymbol(String path, int line, int column, String newName) {
+        return forPath(path).renameSymbol(path, line, column, newName);
+    }
+
     @Override
     public List<HistoryEntry> localHistory(String path) {
         return forPath(path).localHistory(path);

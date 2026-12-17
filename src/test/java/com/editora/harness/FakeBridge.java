@@ -78,6 +78,62 @@ public class FakeBridge implements McpBridge {
         return v;
     }
 
+    /** The structure tools' calls (docs/mcp-refactor-tools.md), and what the fake answers them with. */
+    final List<String> structure = new CopyOnWriteArrayList<>();
+
+    volatile List<HierarchyItem> hierarchy = List.of();
+    volatile List<CodeActionInfo> actions = List.of();
+    /** What a planned change applies with; "" applies, anything else is refused with it. */
+    volatile String applyRefusal = "";
+
+    @Override
+    public List<Location> implementations(String path, int line, int column, boolean typeDefinition) {
+        structure.add("implementations " + path + ":" + line + ":" + column);
+        return definitions.getOrDefault(path + ":" + line, List.of());
+    }
+
+    @Override
+    public List<HierarchyItem> hierarchy(
+            String path, int line, int column, boolean calls, Boolean up, int depth, int cap) {
+        structure.add(
+                (calls ? "calls " : "types ") + path + ":" + line + ":" + column + " up=" + up + " depth=" + depth);
+        return hierarchy;
+    }
+
+    @Override
+    public List<CodeActionInfo> codeActions(
+            String path, int startLine, int startColumn, int endLine, int endColumn, List<String> kinds) {
+        structure.add("actions " + path + ":" + startLine + ":" + startColumn + "-" + endLine + ":" + endColumn + " "
+                + kinds);
+        return actions;
+    }
+
+    private PlannedChange planned(String what, String path) {
+        return new PlannedChange(
+                what, path, List.of(new ChangedFile(path, 1, null, null, "a", "b")), false, null, what);
+    }
+
+    @Override
+    public PlannedChange planCodeAction(String path, Object handle) {
+        structure.add("plan " + handle);
+        return planned(String.valueOf(handle), path);
+    }
+
+    @Override
+    public PlannedChange planFormat(String path, int startLine, int endLine) {
+        structure.add("format " + path + " " + startLine + "-" + endLine);
+        return planned("Format", path);
+    }
+
+    @Override
+    public String applyChange(PlannedChange change, List<String> kept, String agent) {
+        if (!applyRefusal.isEmpty()) {
+            throw new IllegalStateException(applyRefusal);
+        }
+        structure.add("apply " + change.what());
+        return change.what() + ": 1 edit in 1 file.";
+    }
+
     @Override
     public String renameSymbol(String path, int line, int column, String newName) {
         renames.add(path + ":" + line + ":" + column + " -> " + newName);

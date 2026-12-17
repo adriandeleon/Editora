@@ -26,7 +26,8 @@ class DebugCallsTest {
 
         @Override
         public String relative(String path) {
-            return path.startsWith("/w/") ? path.substring(3) : path;
+            String slashed = path.replace('\\', '/'); // Path.of("/w/A.java") reads \w\A.java on Windows
+            return slashed.startsWith("/w/") ? slashed.substring(3) : path;
         }
 
         @Override

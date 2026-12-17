@@ -56,7 +56,8 @@ final class McpTasks implements AutoCloseable {
     static final int MISSING_CLIENT_CAPABILITY = -32021;
 
     /** The tools that may run as a task: those that wait for the user. */
-    static final Set<String> TOOLS = Set.of("propose_edit", "edit_buffer", "start_session");
+    static final Set<String> TOOLS = Set.of(
+            "propose_edit", "edit_buffer", "start_session", "rename_symbol", "apply_code_action", "format_buffer");
 
     /** How long a task is kept from its creation, at least: past the proposal's own wait, so its answer is read. */
     static final long MIN_TTL_MILLIS = McpBridge.TASK_PROPOSAL_WAIT_MILLIS + 10 * 60_000L;

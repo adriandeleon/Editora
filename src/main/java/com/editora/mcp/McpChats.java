@@ -121,6 +121,17 @@ public final class McpChats {
         }
 
         /**
+         * An agent's planned change while its edits need approval ({@code rename_symbol}, {@code apply_code_action},
+         * {@code format_buffer}; docs/mcp-refactor-tools.md): asks on one card in the caller's transcript showing each
+         * file's diff, as {@link #reviewEdit} does for one file. Its answers are {@link #reviewEdit}'s. Refused by
+         * default.
+         */
+        default Reply<String> reviewChange(McpBridge.PlannedChange change, @Nullable String why)
+                throws InterruptedException {
+            return Reply.refused(NO_WINDOW);
+        }
+
+        /**
          * The caller's permission mode now (its agent's mode id), or null when unknown. While every agent edit needs
          * approval, a chat in a mode that edits without asking ({@link McpChats#editsUnasked}) has its {@code
          * edit_buffer} applied at once: the chat's mode decides for its agent's Editora edits as for its own file
@@ -202,6 +213,19 @@ public final class McpChats {
                 || s.contains("yolo")
                 || s.contains("fullaccess")
                 || s.contains("danger");
+    }
+
+    /**
+     * Whether permission mode {@code id} asks about nothing at all (bypass, YOLO, full access): the only modes in which a
+     * planned change that moves, creates or deletes files applies without a card (docs/mcp-refactor-tools.md, D3).
+     * Pure.
+     */
+    public static boolean asksNothing(@Nullable String id) {
+        if (id == null) {
+            return false;
+        }
+        String s = id.toLowerCase(Locale.ROOT).replace("_", "").replace("-", "");
+        return s.contains("bypass") || s.contains("yolo") || s.contains("fullaccess") || s.contains("danger");
     }
 
     /** The window tools' refusal for a chat with no ADE window to act on. */

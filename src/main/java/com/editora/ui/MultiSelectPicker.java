@@ -86,9 +86,25 @@ public final class MultiSelectPicker {
     /** As above with the hint line's own words: a refactoring preview applies, it does not generate (B10). */
     public static <T> void show(
             OverlayHost host, String title, List<Item<T>> items, String hintText, Consumer<List<T>> onAccept) {
+        show(host, title, items, hintText, onAccept, () -> {});
+    }
+
+    /**
+     * As above; {@code onCancel} runs when the card closes without Enter (Esc, a click outside, another overlay taking
+     * its place). An agent's planned change waits for one or the other (docs/mcp-refactor-tools.md).
+     */
+    public static <T> void show(
+            OverlayHost host,
+            String title,
+            List<Item<T>> items,
+            String hintText,
+            Consumer<List<T>> onAccept,
+            Runnable onCancel) {
         if (host == null || items == null || items.isEmpty()) {
+            onCancel.run();
             return;
         }
+        boolean[] accepted = {false};
         List<CheckBox> boxes = new ArrayList<>(items.size());
         ListView<CheckBox> list = new ListView<>();
         for (Item<T> it : items) {
@@ -150,13 +166,18 @@ public final class MultiSelectPicker {
                     hint.setText(tr("picker.nothingSelected")); // closing silently read as "done" (B9)
                     return;
                 }
+                accepted[0] = true;
                 host.hide();
                 onAccept.accept(chosen);
             } else if (PickerKeys.navigate(list, PickerKeys.action(e, TextInputKeymap.sharedKeymap(), false))) {
                 e.consume(); // arrows, PageUp/PageDown, Home/End and the keymap's line-up/down chords
             }
         });
-        host.show(card, () -> list.requestFocus(), () -> {});
+        host.show(card, () -> list.requestFocus(), () -> {
+            if (!accepted[0]) {
+                onCancel.run();
+            }
+        });
         // The first width measured the labels in the default font; the rows are drawn in the app's, wider one, so
         // paths were still cut off. Once styled, fit the card to the rows as drawn.
         Platform.runLater(() -> card.setPrefWidth(fittedWidth(boxes, card.getPrefWidth())));

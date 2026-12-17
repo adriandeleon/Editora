@@ -292,6 +292,10 @@ class AdeFilesNavigationFxTest {
         // Ctrl+click (⌘ on a Mac) on helper: util.go in the same viewer, at its definition.
         FxTestSupport.runOnFx(() -> {
             int offset = pane.viewerText().indexOf("helper()");
+            // A character has screen bounds only once its line's cell is laid out; whether a pulse had come since
+            // the hover card showed decided that, so the read failed on slow macOS runners. Laid out now, as the
+            // next pulse would.
+            OverlayDriver.layOut(pane.viewer());
             var bounds =
                     pane.viewer().getCharacterBoundsOnScreen(offset, offset + 1).orElseThrow();
             Point2D scene =

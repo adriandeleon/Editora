@@ -11,6 +11,7 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
 import java.util.TreeSet;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.function.Supplier;
 
 import com.fasterxml.jackson.databind.JsonNode;
@@ -60,6 +61,7 @@ final class McpTools {
         this.browsers = browsers;
         this.chat = null;
         this.chatFolder = null;
+        this.listedActions = new ConcurrentHashMap<>();
         Map<String, JsonNode> schemas = new HashMap<>();
         for (JsonNode tool : new McpToolCatalog(m).listToolsResult(true).get("tools")) {
             schemas.put(tool.get("name").asText(), tool.get("inputSchema").get("properties"));
@@ -73,13 +75,15 @@ final class McpTools {
             Map<String, JsonNode> argumentSchemas,
             McpBrowsers browsers,
             McpChats.@Nullable Chat chat,
-            @Nullable Path chatFolder) {
+            @Nullable Path chatFolder,
+            Map<String, ListedAction> listedActions) {
         this.bridge = bridge;
         this.m = m;
         this.argumentSchemas = argumentSchemas;
         this.browsers = browsers;
         this.chat = chat;
         this.chatFolder = chatFolder;
+        this.listedActions = listedActions;
     }
 
     /**
@@ -90,7 +94,7 @@ final class McpTools {
         McpBridge scoped = bridge.scopedTo(root);
         return scoped == bridge && (chat == null || root.equals(chatFolder))
                 ? this
-                : new McpTools(scoped, m, argumentSchemas, browsers, chat, chat == null ? null : root);
+                : new McpTools(scoped, m, argumentSchemas, browsers, chat, chat == null ? null : root, listedActions);
     }
 
     /**
@@ -98,7 +102,7 @@ final class McpTools {
      * browser tools are offered too, on its tab (docs/ade-browser.md, B3), and its side-session tools when it has them.
      */
     McpTools forChat(McpChats.Chat chat, @Nullable Path folder) {
-        return new McpTools(bridge, m, argumentSchemas, browsers, chat, folder);
+        return new McpTools(bridge, m, argumentSchemas, browsers, chat, folder, listedActions);
     }
 
     // --- initialize + tools/list (the catalog: no bridge needed) --------------------------------
@@ -579,6 +583,12 @@ final class McpTools {
         return switch (name) {
             case "propose_edit" -> reviewsHere();
             case "edit_buffer" -> reviewsHere() && editsNeedApproval();
+            // A planned change may ask (D3: one that moves files asks in more modes): a task, unless it only previews.
+            case "rename_symbol", "apply_code_action", "format_buffer" ->
+                params != null
+                        && reviewsHere()
+                        && bridge.editsNeedApproval()
+                        && !params.path("arguments").path("dry_run").asBoolean(false);
             case "start_session" -> sessions() != null; // its start card waits for the user
             default -> false;
         };
@@ -648,6 +658,24 @@ final class McpTools {
                 reviewTool(() -> textResult(m.createObjectNode()
                         .put("hover", bridge.hover(text(args, "path"), place(args, "line"), place(args, "column")))));
             case "workspace_symbols" -> reviewTool(() -> workspaceSymbolsResult(req(args, "query")));
+            case "lsp_implementations" -> reviewTool(() -> implementationsResult(args, false));
+            case "lsp_type_definition" -> reviewTool(() -> implementationsResult(args, true));
+            case "call_hierarchy" -> reviewTool(() -> hierarchyResult(args, true));
+            case "type_hierarchy" -> reviewTool(() -> hierarchyResult(args, false));
+            case "code_actions" -> reviewTool(() -> codeActionsResult(args));
+            case "apply_code_action" -> reviewTool(() -> applyCodeActionResult(args, params));
+            case "rename_symbol" ->
+                reviewTool(() -> changeResult(
+                        () -> bridge.planRename(
+                                text(args, "path"), place(args, "line"), place(args, "column"), newName(args)),
+                        args,
+                        params));
+            case "format_buffer" ->
+                reviewTool(() -> changeResult(
+                        () -> bridge.planFormat(
+                                text(args, "path"), intArg(args, "start_line"), intArg(args, "end_line")),
+                        args,
+                        params));
             case "local_history" -> reviewTool(() -> localHistoryResult(args));
             case "test_results" -> reviewTool(() -> testResultsResult(bool(args, "include_passed")));
             case "debug_state" -> reviewTool(this::debugStateResult);
@@ -1153,6 +1181,273 @@ final class McpTools {
                     .put("column", l.column()));
         }
         return textResult(arr);
+    }
+
+    // --- structure and refactoring (docs/mcp-refactor-tools.md) ------------------------------------------------------
+
+    /**
+     * The code actions {@code code_actions} listed, by the id it gave each, for {@code apply_code_action}: one table for
+     * the server, shared by the copies made for each request ({@link #scopedTo}, {@link #forChat}), each id used once
+     * and good for {@link #ACTION_ID_MILLIS}.
+     */
+    private final Map<String, ListedAction> listedActions;
+
+    /** The last code action id given out. */
+    private static final java.util.concurrent.atomic.AtomicLong ACTION_IDS =
+            new java.util.concurrent.atomic.AtomicLong();
+
+    /** The most listed actions kept: a client listing over and over must not grow the table without end. */
+    static final int MAX_LISTED_ACTIONS = 500;
+
+    /** How long a listed code action's id stays good. */
+    static final long ACTION_ID_MILLIS = 5 * 60_000L;
+
+    /** A code action as {@code code_actions} listed it: the file it was asked about, the bridge's handle, and when. */
+    record ListedAction(@Nullable String path, String title, Object handle, long listedAt) {}
+
+    /** {@code lsp_implementations} / {@code lsp_type_definition}. */
+    private ObjectNode implementationsResult(@Nullable JsonNode args, boolean typeDefinition) {
+        return locations(
+                bridge.implementations(text(args, "path"), place(args, "line"), place(args, "column"), typeDefinition));
+    }
+
+    /** {@code call_hierarchy} / {@code type_hierarchy}: the walk as an indented list, with what the cap left out. */
+    private ObjectNode hierarchyResult(@Nullable JsonNode args, boolean calls) {
+        String direction = text(args, "direction");
+        Boolean up = null;
+        if (direction != null) {
+            String d = direction.strip().toLowerCase(Locale.ROOT);
+            up = switch (d) {
+                case "incoming", "callers", "supertypes", "up" -> true;
+                case "outgoing", "callees", "subtypes", "down" -> false;
+                default ->
+                    throw new IllegalStateException("direction is "
+                            + (calls ? "incoming or outgoing" : "supertypes or subtypes") + ", not '" + direction
+                            + "'.");
+            };
+        } else if (calls) {
+            up = true;
+        }
+        int depth = intArg(args, "depth");
+        List<McpBridge.HierarchyItem> items = bridge.hierarchy(
+                text(args, "path"),
+                place(args, "line"),
+                place(args, "column"),
+                calls,
+                up,
+                depth <= 0 ? (calls ? 1 : 2) : depth,
+                HIERARCHY_CAP);
+        ArrayNode arr = m.createArrayNode();
+        for (McpBridge.HierarchyItem i : items) {
+            ObjectNode o = arr.addObject()
+                    .put("depth", i.depth())
+                    .put("name", i.name())
+                    .put("kind", i.kind());
+            if (!i.detail().isBlank()) {
+                o.put("detail", i.detail());
+            }
+            o.put("path", i.path()).put("line", i.line()).put("column", i.column());
+            if (i.more() > 0) {
+                o.put("more", i.more());
+            }
+        }
+        ObjectNode r = m.createObjectNode();
+        r.put("direction", calls ? (Boolean.FALSE.equals(up) ? "outgoing" : "incoming") : directionOf(items, up));
+        r.set("items", arr);
+        if (items.size() >= HIERARCHY_CAP) {
+            r.put("note", "Cut at " + HIERARCHY_CAP + " nodes: ask about a node of the list for the rest.");
+        }
+        return textResult(r);
+    }
+
+    /** The most nodes one hierarchy answer lists. */
+    static final int HIERARCHY_CAP = 50;
+
+    /** A type hierarchy's direction as answered: the one asked for, else the window's default for the type. */
+    private static String directionOf(List<McpBridge.HierarchyItem> items, @Nullable Boolean up) {
+        if (up != null) {
+            return up ? "supertypes" : "subtypes";
+        }
+        return items.isEmpty() || !"interface".equals(items.getFirst().kind()) ? "supertypes" : "subtypes";
+    }
+
+    /** {@code code_actions}: the actions, each with an id for {@code apply_code_action}. */
+    private ObjectNode codeActionsResult(@Nullable JsonNode args) {
+        String path = text(args, "path");
+        int line = place(args, "line");
+        int column = Math.max(1, intArg(args, "column"));
+        int endLine = intArg(args, "end_line") <= 0 ? line : intArg(args, "end_line");
+        int endColumn = intArg(args, "end_column") <= 0 ? column : intArg(args, "end_column");
+        if (endLine < line) {
+            throw new IllegalStateException("end_line is before line.");
+        }
+        String kinds = text(args, "kinds");
+        List<String> only = new ArrayList<>();
+        if (kinds != null) {
+            for (String k : kinds.split(",")) {
+                if (!k.isBlank()) {
+                    only.add(k.strip());
+                }
+            }
+        }
+        List<McpBridge.CodeActionInfo> actions =
+                bridge.codeActions(path, line, column, endLine, endColumn, only.isEmpty() ? null : only);
+        long now = System.currentTimeMillis();
+        listedActions.values().removeIf(l -> now - l.listedAt() > ACTION_ID_MILLIS);
+        if (listedActions.size() + actions.size() > MAX_LISTED_ACTIONS) {
+            listedActions.clear(); // the oldest went first only by age; past the cap, a fresh list is what counts
+        }
+        ArrayNode arr = m.createArrayNode();
+        for (McpBridge.CodeActionInfo a : actions) {
+            String id = "a" + ACTION_IDS.incrementAndGet();
+            listedActions.put(id, new ListedAction(path, a.title(), a.handle(), now));
+            ObjectNode o = arr.addObject().put("id", id).put("title", a.title());
+            if (!a.kind().isEmpty()) {
+                o.put("kind", a.kind());
+            }
+            if (a.preferred()) {
+                o.put("preferred", true);
+            }
+        }
+        return textResult(arr);
+    }
+
+    /** {@code apply_code_action}: a listed action, resolved, previewed or applied. */
+    private ObjectNode applyCodeActionResult(@Nullable JsonNode args, @Nullable JsonNode params) {
+        String id = req(args, "id").strip();
+        ListedAction listed = listedActions.get(id);
+        if (listed == null || System.currentTimeMillis() - listed.listedAt() > ACTION_ID_MILLIS) {
+            return errorResult(
+                    "No code action '" + id + "' is listed now: an id lasts 5 minutes. Call code_actions" + " again.");
+        }
+        if (!bool(args, "dry_run")) {
+            listedActions.remove(id); // applied, the file has changed: its other ids may no longer fit either
+        }
+        return changeResult(() -> bridge.planCodeAction(listed.path(), listed.handle()), args, params);
+    }
+
+    /**
+     * A change tool's answer (rename_symbol, apply_code_action, format_buffer): the change planned; with {@code
+     * dry_run} only described; else asked for when edits need approval, and applied.
+     */
+    private ObjectNode changeResult(
+            Supplier<McpBridge.PlannedChange> plan, @Nullable JsonNode args, @Nullable JsonNode params) {
+        McpBridge.PlannedChange change;
+        try {
+            change = plan.get();
+        } catch (IllegalStateException e) {
+            return errorResult(String.valueOf(e.getMessage()));
+        }
+        if (bool(args, "dry_run")) {
+            return textResult(plannedJson(change, false));
+        }
+        if (change.empty()) {
+            return textResult(m.createObjectNode().put("applied", false).put("reason", "Nothing to change."));
+        }
+        List<String> kept = null;
+        if (changeNeedsApproval(change)) {
+            McpBridge.ChangeReview answer = askChange(change, agentName(params));
+            switch (answer.outcome()) {
+                case "accepted" -> kept = answer.kept();
+                case "rejected" -> {
+                    return errorResult("The user rejected the change"
+                            + (answer.reason().isEmpty() ? "." : ": " + answer.reason()));
+                }
+                case "timeout" -> {
+                    return errorResult("The user did not answer about the change in time; nothing was changed.");
+                }
+                case "closed" -> {
+                    return errorResult("The change was cancelled; nothing was changed.");
+                }
+                default -> {
+                    return errorResult(answer.reason());
+                }
+            }
+        }
+        if (!McpBridge.commit()) {
+            return errorResult("The change was cancelled; nothing was changed.");
+        }
+        try {
+            ObjectNode r = m.createObjectNode().put("applied", true);
+            r.put("summary", bridge.applyChange(change, kept, agentName(params)));
+            if (kept != null) {
+                r.put("left_out_by_user", change.files().size() - kept.size());
+            }
+            return textResult(r);
+        } catch (IllegalStateException e) {
+            return errorResult(String.valueOf(e.getMessage()));
+        }
+    }
+
+    /**
+     * Whether a planned change waits for the user: as {@code edit_buffer} does (the setting; an ADE chat's mode), but a
+     * change that moves, creates or deletes files asks in every mode that asks about anything (D3): undo may not bring
+     * those back.
+     */
+    private boolean changeNeedsApproval(McpBridge.PlannedChange change) {
+        if (!bridge.editsNeedApproval()) {
+            return false;
+        }
+        McpChats.Sessions caller = sessions();
+        if (caller == null) {
+            return true;
+        }
+        return change.movesFiles() ? !McpChats.asksNothing(caller.mode()) : !McpChats.editsUnasked(caller.mode());
+    }
+
+    /** Asks the user about a planned change: an ADE chat's agent on a card in its transcript, else in the window. */
+    private McpBridge.ChangeReview askChange(McpBridge.PlannedChange change, String agent) {
+        if (chat == null) {
+            return bridge.reviewChange(change, null, agent);
+        }
+        McpChats.Sessions asker = sessions();
+        if (asker == null) {
+            return new McpBridge.ChangeReview("refused", null, NO_PROPOSALS_IN_ADE);
+        }
+        McpChats.Reply<String> answer;
+        try {
+            answer = asker.reviewChange(change, null);
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt(); // the client cancelled the call: its card is gone
+            return new McpBridge.ChangeReview("closed", null, "");
+        }
+        if (answer.refusal() != null) {
+            return new McpBridge.ChangeReview("refused", null, answer.refusal());
+        }
+        if (McpChats.EDIT_ACCEPTED.equals(answer.value())) {
+            return new McpBridge.ChangeReview("accepted", null, "");
+        }
+        return McpChats.EDIT_REJECTED.equals(answer.value())
+                ? new McpBridge.ChangeReview("rejected", null, "")
+                : new McpBridge.ChangeReview("timeout", null, "");
+    }
+
+    /**
+     * A planned change as a dry run answers it: what it is, each file (path, edits, where it moves, what it loses),
+     * the server command it also runs, and whether it would wait for the user.
+     */
+    private ObjectNode plannedJson(McpBridge.PlannedChange change, boolean applied) {
+        ObjectNode r = m.createObjectNode().put("applied", applied).put("change", change.what());
+        r.put("edits", change.edits());
+        ArrayNode files = r.putArray("files");
+        for (McpBridge.ChangedFile f : change.files()) {
+            ObjectNode o = files.addObject().put("path", f.path()).put("edits", f.edits());
+            if (f.movesTo() != null) {
+                o.put("moves_to", f.movesTo());
+            }
+            if (f.loss() != null) {
+                o.put("loses", f.loss());
+            }
+        }
+        if (change.command() != null) {
+            r.put("runs_command", change.command());
+            r.put("note", "The language server's command runs when it is applied: what it changes is known only then.");
+        }
+        if (change.movesFiles()) {
+            r.put("moves_files", true);
+        }
+        r.put("asks_user", changeNeedsApproval(change));
+        return r;
     }
 
     private ObjectNode workspaceSymbolsResult(String query) {
@@ -1666,6 +1961,15 @@ final class McpTools {
             throw new IllegalStateException(field + " is 1-based: it must be 1 or more.");
         }
         return v;
+    }
+
+    /** {@code rename_symbol}'s new name, stripped; an empty one is a tool error. */
+    private static String newName(@Nullable JsonNode args) {
+        String name = req(args, "new_name").strip();
+        if (name.isEmpty()) {
+            throw new IllegalStateException("new_name is empty.");
+        }
+        return name;
     }
 
     /** Reads an optional integer argument; 0 when absent (callers treat {@code <= 0} as "not given"). */

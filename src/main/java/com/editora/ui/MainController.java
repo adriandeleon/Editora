@@ -653,6 +653,58 @@ public class MainController implements McpBridge {
     }
 
     @Override
+    public List<Location> implementations(@Nullable String path, int line, int column, boolean typeDefinition) {
+        return mcpBridge.implementations(path, line, column, typeDefinition);
+    }
+
+    @Override
+    public List<HierarchyItem> hierarchy(
+            @Nullable String path, int line, int column, boolean calls, @Nullable Boolean up, int depth, int cap) {
+        return mcpBridge.hierarchy(path, line, column, calls, up, depth, cap);
+    }
+
+    @Override
+    public List<CodeActionInfo> codeActions(
+            @Nullable String path,
+            int startLine,
+            int startColumn,
+            int endLine,
+            int endColumn,
+            @Nullable List<String> kinds) {
+        return mcpBridge.codeActions(path, startLine, startColumn, endLine, endColumn, kinds);
+    }
+
+    @Override
+    public PlannedChange planRename(@Nullable String path, int line, int column, String newName) {
+        return mcpBridge.planRename(path, line, column, newName);
+    }
+
+    @Override
+    public PlannedChange planFormat(@Nullable String path, int startLine, int endLine) {
+        return mcpBridge.planFormat(path, startLine, endLine);
+    }
+
+    @Override
+    public PlannedChange planCodeAction(@Nullable String path, Object handle) {
+        return mcpBridge.planCodeAction(path, handle);
+    }
+
+    @Override
+    public String applyChange(PlannedChange change, @Nullable List<String> kept, String agent) {
+        return mcpBridge.applyChange(change, kept, agent);
+    }
+
+    @Override
+    public ChangeReview reviewChange(PlannedChange change, @Nullable String why, String agent) {
+        return mcpBridge.reviewChange(change, why, agent);
+    }
+
+    @Override
+    public String renameSymbol(String path, int line, int column, String newName) {
+        return mcpBridge.renameSymbol(path, line, column, newName);
+    }
+
+    @Override
     public List<SpringBean> springBeans(@Nullable String query) {
         return mcpBridge.springBeans(query);
     }

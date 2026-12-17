@@ -9,6 +9,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- **Agents refactor through the language server.** Editora's MCP server has eight more tools, so that an agent
+  renames, fixes and formats code the way the editor's own commands do rather than editing each use by hand:
+  `rename_symbol`, `code_actions` with `apply_code_action`, and `format_buffer` change code; `lsp_implementations`,
+  `lsp_type_definition`, `call_hierarchy` and `type_hierarchy` find it. A change can be described first with
+  `dry_run`, and while Editora asks before applying an agent's edits you see it before it lands: in a window the
+  Preview Refactoring list, where you can leave files out; in an ADE chat a card with each file's diff, which asks in
+  Auto mode too when the change moves files. The Editora Agent has the same tools. Claude Code is told about them.
+  The new string in the ten other languages is machine-made and waits for a native speaker's review.
 - **Fold the Markdown preview's sections.** A ▾ beside each heading of the rendered preview folds its section, up
   to the next heading of its level or a higher one, as the editor folds it; a folded heading keeps a ▸ that unfolds
   it. The preview's right-click menu has **Fold Section**, **Unfold Section**, **Fold All Sections** and **Unfold All

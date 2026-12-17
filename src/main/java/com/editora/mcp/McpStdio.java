@@ -95,12 +95,13 @@ public final class McpStdio {
     /**
      * {@link #timeout(String, JsonNode)} for a relay that holds an ADE chat's token ({@code chat}): its {@code
      * propose_edit}, and its {@code edit_buffer} while every agent edit needs approval, wait for the user's answer on a
-     * card in the chat's transcript as long as the start card may (2026-12-13). Pure.
+     * card in the chat's transcript as long as the start card may (2026-12-13); so do its planned changes ({@code
+     * rename_symbol}, {@code apply_code_action}, {@code format_buffer}: {@link McpTasks#TOOLS}). Pure.
      */
     static Duration timeout(String method, @Nullable JsonNode params, boolean chat) {
         if (method.equals("tools/call") && params != null) {
             String tool = params.path("name").asText("");
-            if (tool.equals("start_session") || (chat && (tool.equals("propose_edit") || tool.equals("edit_buffer")))) {
+            if (tool.equals("start_session") || (chat && McpTasks.TOOLS.contains(tool))) {
                 return TASK_RESULT_TIMEOUT;
             }
         }
