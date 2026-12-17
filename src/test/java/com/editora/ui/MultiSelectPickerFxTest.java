@@ -233,6 +233,36 @@ class MultiSelectPickerFxTest {
         });
     }
 
+    /** An agent's planned change waits for an answer: Esc or another overlay is a cancel, Enter never is. */
+    @Test
+    void theCancelHookRunsWhenTheCardClosesWithoutEnterAndOnlyThen() throws Exception {
+        FxTestSupport.runOnFx(() -> {
+            StackPane root = new StackPane();
+            Stage stage = new Stage();
+            stage.setScene(new Scene(root, 800, 600));
+            stage.show();
+            OverlayHost host = new OverlayHost();
+            host.install(root);
+            List<List<String>> accepted = new ArrayList<>();
+            int[] cancelled = {0};
+            MultiSelectPicker.<String>show(host, "Rename", members(), "hint", accepted::add, () -> cancelled[0]++);
+            Node card = root.lookup(".multi-select-picker");
+            Event.fireEvent(
+                    card, new KeyEvent(KeyEvent.KEY_PRESSED, "", "", KeyCode.ENTER, false, false, false, false));
+            assertEquals(List.of(List.of("ID", "AGE")), accepted);
+            assertEquals(0, cancelled[0], "an accept is no cancel");
+
+            MultiSelectPicker.<String>show(host, "Rename", members(), "hint", accepted::add, () -> cancelled[0]++);
+            host.hide();
+            assertEquals(1, cancelled[0], "closed without Enter");
+            assertEquals(1, accepted.size());
+
+            MultiSelectPicker.<String>show(host, "Rename", List.of(), "hint", accepted::add, () -> cancelled[0]++);
+            assertEquals(2, cancelled[0], "nothing to show is answered at once, not left waiting");
+            stage.close();
+        });
+    }
+
     /** A long title wraps; Select all / Select none keep their whole text. */
     @Test
     void aLongTitleNeverSqueezesTheLinks() throws Exception {

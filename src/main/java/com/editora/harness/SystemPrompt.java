@@ -49,6 +49,8 @@ final class SystemPrompt {
                 + "- definition, references and hover answer what a symbol is and where it is used; give them the"
                 + " line and the symbol as it is written on that line;\n"
                 + "- workspace_symbols finds a class or method by name; search is for text that is not code;\n"
+                + "- implementations, call_hierarchy and type_hierarchy answer what implements an interface, who calls"
+                + " a method and what a type extends: what a change would reach;\n"
                 + "- read_file with a line range when you need the lines around something;\n"
                 + "- list_files to see what exists; diagnostics and git_status for errors and changes.\n");
         if (hasWindow) {
@@ -57,7 +59,8 @@ final class SystemPrompt {
                     + " running app has;\n");
         }
         sb.append("To change code: edit_file with the exact text you read (it must match once), rename_symbol to"
-                + " rename across files, write_file for a new file. Each edit's result shows the file's errors and"
+                + " rename across files, code_actions and apply_code_action for the language server's fixes (add an"
+                + " import, implement methods, organize imports), format_file to format, write_file for a new file. Each edit's result shows the file's errors and"
                 + " warnings afterwards: fix what you broke before you finish.");
         if (hasWindow) {
             sb.append(" Your edits stay unsaved in the editor for the user to review; save_file writes them to disk,"

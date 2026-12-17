@@ -61,6 +61,7 @@ final class McpTools {
         this.browsers = browsers;
         this.chat = null;
         this.chatFolder = null;
+        this.listedActions = new ConcurrentHashMap<>();
         Map<String, JsonNode> schemas = new HashMap<>();
         for (JsonNode tool : new McpToolCatalog(m).listToolsResult(true).get("tools")) {
             schemas.put(tool.get("name").asText(), tool.get("inputSchema").get("properties"));
@@ -74,13 +75,15 @@ final class McpTools {
             Map<String, JsonNode> argumentSchemas,
             McpBrowsers browsers,
             McpChats.@Nullable Chat chat,
-            @Nullable Path chatFolder) {
+            @Nullable Path chatFolder,
+            Map<String, ListedAction> listedActions) {
         this.bridge = bridge;
         this.m = m;
         this.argumentSchemas = argumentSchemas;
         this.browsers = browsers;
         this.chat = chat;
         this.chatFolder = chatFolder;
+        this.listedActions = listedActions;
     }
 
     /**
@@ -91,7 +94,7 @@ final class McpTools {
         McpBridge scoped = bridge.scopedTo(root);
         return scoped == bridge && (chat == null || root.equals(chatFolder))
                 ? this
-                : new McpTools(scoped, m, argumentSchemas, browsers, chat, chat == null ? null : root);
+                : new McpTools(scoped, m, argumentSchemas, browsers, chat, chat == null ? null : root, listedActions);
     }
 
     /**
@@ -99,7 +102,7 @@ final class McpTools {
      * browser tools are offered too, on its tab (docs/ade-browser.md, B3), and its side-session tools when it has them.
      */
     McpTools forChat(McpChats.Chat chat, @Nullable Path folder) {
-        return new McpTools(bridge, m, argumentSchemas, browsers, chat, folder);
+        return new McpTools(bridge, m, argumentSchemas, browsers, chat, folder, listedActions);
     }
 
     // --- initialize + tools/list (the catalog: no bridge needed) --------------------------------
@@ -669,7 +672,8 @@ final class McpTools {
                         params));
             case "format_buffer" ->
                 reviewTool(() -> changeResult(
-                        () -> bridge.planFormat(text(args, "path"), intArg(args, "start_line"), intArg(args, "end_line")),
+                        () -> bridge.planFormat(
+                                text(args, "path"), intArg(args, "start_line"), intArg(args, "end_line")),
                         args,
                         params));
             case "local_history" -> reviewTool(() -> localHistoryResult(args));
@@ -1181,19 +1185,30 @@ final class McpTools {
 
     // --- structure and refactoring (docs/mcp-refactor-tools.md) ------------------------------------------------------
 
-    /** The code actions this client listed last, by the id it was given; replaced by its next {@code code_actions}. */
-    private final Map<String, ListedAction> listedActions = new ConcurrentHashMap<>();
+    /**
+     * The code actions {@code code_actions} listed, by the id it gave each, for {@code apply_code_action}: one table for
+     * the server, shared by the copies made for each request ({@link #scopedTo}, {@link #forChat}), each id used once
+     * and good for {@link #ACTION_ID_MILLIS}.
+     */
+    private final Map<String, ListedAction> listedActions;
+
+    /** The last code action id given out. */
+    private static final java.util.concurrent.atomic.AtomicLong ACTION_IDS =
+            new java.util.concurrent.atomic.AtomicLong();
+
+    /** The most listed actions kept: a client listing over and over must not grow the table without end. */
+    static final int MAX_LISTED_ACTIONS = 500;
 
     /** How long a listed code action's id stays good. */
     static final long ACTION_ID_MILLIS = 5 * 60_000L;
 
     /** A code action as {@code code_actions} listed it: the file it was asked about, the bridge's handle, and when. */
-    private record ListedAction(@Nullable String path, String title, Object handle, long listedAt) {}
+    record ListedAction(@Nullable String path, String title, Object handle, long listedAt) {}
 
     /** {@code lsp_implementations} / {@code lsp_type_definition}. */
     private ObjectNode implementationsResult(@Nullable JsonNode args, boolean typeDefinition) {
-        return locations(bridge.implementations(
-                text(args, "path"), place(args, "line"), place(args, "column"), typeDefinition));
+        return locations(
+                bridge.implementations(text(args, "path"), place(args, "line"), place(args, "column"), typeDefinition));
     }
 
     /** {@code call_hierarchy} / {@code type_hierarchy}: the walk as an indented list, with what the cap left out. */
@@ -1277,12 +1292,14 @@ final class McpTools {
         }
         List<McpBridge.CodeActionInfo> actions =
                 bridge.codeActions(path, line, column, endLine, endColumn, only.isEmpty() ? null : only);
-        listedActions.clear();
         long now = System.currentTimeMillis();
+        listedActions.values().removeIf(l -> now - l.listedAt() > ACTION_ID_MILLIS);
+        if (listedActions.size() + actions.size() > MAX_LISTED_ACTIONS) {
+            listedActions.clear(); // the oldest went first only by age; past the cap, a fresh list is what counts
+        }
         ArrayNode arr = m.createArrayNode();
-        int n = 0;
         for (McpBridge.CodeActionInfo a : actions) {
-            String id = "a" + (++n);
+            String id = "a" + ACTION_IDS.incrementAndGet();
             listedActions.put(id, new ListedAction(path, a.title(), a.handle(), now));
             ObjectNode o = arr.addObject().put("id", id).put("title", a.title());
             if (!a.kind().isEmpty()) {
@@ -1300,8 +1317,11 @@ final class McpTools {
         String id = req(args, "id").strip();
         ListedAction listed = listedActions.get(id);
         if (listed == null || System.currentTimeMillis() - listed.listedAt() > ACTION_ID_MILLIS) {
-            return errorResult("No code action '" + id + "' is listed now: ids last until the next code_actions"
-                    + " call, or 5 minutes. Call code_actions again.");
+            return errorResult(
+                    "No code action '" + id + "' is listed now: an id lasts 5 minutes. Call code_actions" + " again.");
+        }
+        if (!bool(args, "dry_run")) {
+            listedActions.remove(id); // applied, the file has changed: its other ids may no longer fit either
         }
         return changeResult(() -> bridge.planCodeAction(listed.path(), listed.handle()), args, params);
     }
@@ -1311,9 +1331,7 @@ final class McpTools {
      * dry_run} only described; else asked for when edits need approval, and applied.
      */
     private ObjectNode changeResult(
-            Supplier<McpBridge.PlannedChange> plan,
-            @Nullable JsonNode args,
-            @Nullable JsonNode params) {
+            Supplier<McpBridge.PlannedChange> plan, @Nullable JsonNode args, @Nullable JsonNode params) {
         McpBridge.PlannedChange change;
         try {
             change = plan.get();

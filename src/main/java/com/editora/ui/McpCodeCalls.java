@@ -12,20 +12,19 @@ import java.util.concurrent.TimeUnit;
 import java.util.concurrent.TimeoutException;
 import java.util.function.Function;
 
-import org.eclipse.lsp4j.CodeAction;
-import org.eclipse.lsp4j.Command;
-import org.jspecify.annotations.Nullable;
-
 import com.editora.editops.LineEndings;
 import com.editora.lsp.JdtlsGenerate;
 import com.editora.lsp.JdtlsRefactor;
 import com.editora.lsp.LspManager;
-import com.editora.text.LspTextEdit;
 import com.editora.lsp.SpringBootUpgrade;
 import com.editora.lsp.WorkspaceEditHazards;
 import com.editora.lsp.WorkspaceEditMapper;
 import com.editora.lsp.XmlServer;
 import com.editora.mcp.McpBridge;
+import com.editora.text.LspTextEdit;
+import org.eclipse.lsp4j.CodeAction;
+import org.eclipse.lsp4j.Command;
+import org.jspecify.annotations.Nullable;
 
 /**
  * The language-server half of the structure and refactoring tools (docs/mcp-refactor-tools.md), shared by the IDE
@@ -101,9 +100,8 @@ final class McpCodeCalls {
         if (anchors.isEmpty()) {
             throw new IllegalStateException("The language server found no symbol there to show a hierarchy of.");
         }
-        boolean primary = up != null
-                ? up
-                : calls || !HierarchyPanel.opensOnSubtypes(HierarchyPanel.Mode.TYPES, anchors);
+        boolean primary =
+                up != null ? up : calls || !HierarchyPanel.opensOnSubtypes(HierarchyPanel.Mode.TYPES, anchors);
         Walk walk = new Walk(
                 node -> children(lsp, file, node, calls, primary),
                 Math.max(1, Math.min(MAX_DEPTH, depth)),
@@ -177,9 +175,7 @@ final class McpCodeCalls {
 
     /** A hierarchy node as the tools list it. Pure. */
     static McpBridge.HierarchyItem item(LspManager.HierarchyNode node, int level, int more) {
-        String where = node.file() != null
-                ? node.file().toString()
-                : Objects.requireNonNullElse(node.libraryUri(), "");
+        String where = node.file() != null ? node.file().toString() : Objects.requireNonNullElse(node.libraryUri(), "");
         return new McpBridge.HierarchyItem(
                 level,
                 node.name(),
@@ -320,7 +316,9 @@ final class McpCodeCalls {
 
     /** Whether {@code mapped} moves, creates or deletes any file. */
     static boolean movesFiles(WorkspaceEditMapper.Mapped mapped) {
-        return !mapped.renames().isEmpty() || !mapped.creates().isEmpty() || !mapped.deletes().isEmpty();
+        return !mapped.renames().isEmpty()
+                || !mapped.creates().isEmpty()
+                || !mapped.deletes().isEmpty();
     }
 
     /** {@code mapped} with only the files of {@code kept} (absolute paths); all of it when {@code kept} is null. */
@@ -426,19 +424,20 @@ final class McpCodeCalls {
         }
         Integer size = ec.indentSize() != null ? ec.indentSize() : ec.tabWidth();
         return new com.editora.lsp.FormattingIndent(
-                size == null || size <= 0 ? 4 : size,
-                spaces,
-                ec.trimTrailingWhitespace(),
-                ec.insertFinalNewline());
+                size == null || size <= 0 ? 4 : size, spaces, ec.trimTrailingWhitespace(), ec.insertFinalNewline());
     }
 
     /** The formatting edits of a 1-based line range (whole file when {@code startLine} is 0), waited for. */
     static List<LspTextEdit> formatEdits(
-            LspManager lsp, Path file, com.editora.lsp.FormattingIndent indent, String text, int startLine, int endLine) {
+            LspManager lsp,
+            Path file,
+            com.editora.lsp.FormattingIndent indent,
+            String text,
+            int startLine,
+            int endLine) {
         CompletableFuture<List<LspTextEdit>> f = new CompletableFuture<>();
-        boolean supported = WindowMcpBridge.mcpOnFx(() -> startLine > 0
-                ? lsp.supportsRangeFormatting(file)
-                : lsp.supportsFormatting(file));
+        boolean supported = WindowMcpBridge.mcpOnFx(
+                () -> startLine > 0 ? lsp.supportsRangeFormatting(file) : lsp.supportsFormatting(file));
         if (!supported) {
             throw new IllegalStateException(
                     startLine > 0
@@ -451,7 +450,12 @@ final class McpCodeCalls {
                 String[] lines = text.split("\n", -1);
                 int last = Math.max(startLine, Math.min(endLine <= 0 ? startLine : endLine, lines.length));
                 lsp.rangeFormatting(
-                        file, startLine - 1, 0, last - 1, lines[Math.min(last, lines.length) - 1].length(), indent,
+                        file,
+                        startLine - 1,
+                        0,
+                        last - 1,
+                        lines[Math.min(last, lines.length) - 1].length(),
+                        indent,
                         f::complete);
             } else {
                 lsp.formatDocument(file, indent, f::complete);
@@ -473,7 +477,10 @@ final class McpCodeCalls {
      * Code action {@code item} resolved by its server, not applied: its edit mapped against the documents as the
      * server had them (null when it has none), and the action itself as resolved, so applying it does not ask again.
      */
-    record Resolved(LspManager.CodeActionItem item, WorkspaceEditMapper.@Nullable Mapped mapped, @Nullable String command) {}
+    record Resolved(
+            LspManager.CodeActionItem item,
+            WorkspaceEditMapper.@Nullable Mapped mapped,
+            @Nullable String command) {}
 
     static Resolved resolve(LspManager lsp, Path file, LspManager.CodeActionItem item) {
         CompletableFuture<LspManager.ResolvedAction> f = new CompletableFuture<>();
@@ -515,5 +522,4 @@ final class McpCodeCalls {
             throw new IllegalStateException("Interrupted.");
         }
     }
-
 }

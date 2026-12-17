@@ -1010,7 +1010,11 @@ final class AdeSessionTools {
      */
     static AcpJson.PermissionRequest changeCard(McpBridge.PlannedChange change, @Nullable String why) {
         String what = why == null || why.isBlank() ? change.what() : change.what() + ": " + why.strip();
-        String title = tr("lsp.refactor.previewTitle", what, change.edits(), change.files().size());
+        String title = tr(
+                "lsp.refactor.previewTitle",
+                what,
+                change.edits(),
+                change.files().size());
         if (change.command() != null) {
             title += " · " + tr("mcp.change.runsCommand", change.command());
         }
@@ -1018,7 +1022,8 @@ final class AdeSessionTools {
         List<DiffPreview> diffs = new ArrayList<>();
         for (McpBridge.ChangedFile f : change.files()) {
             DiffPreview diff = DiffPreview.of(f.path(), f.before(), f.after());
-            Integer line = diff.lines().isEmpty() ? null : diff.lines().getFirst().number();
+            Integer line =
+                    diff.lines().isEmpty() ? null : diff.lines().getFirst().number();
             where.add(new AcpJson.Location(f.path(), line));
             if (!f.before().equals(f.after())) {
                 diffs.add(diff);

@@ -266,7 +266,12 @@ public interface McpBridge {
      * deleted" or "replaced"; null for nothing), and its text before and after (equal when only moved or deleted).
      */
     record ChangedFile(
-            String path, int edits, @Nullable String movesTo, @Nullable String loss, String before, String after) {}
+            String path,
+            int edits,
+            @Nullable String movesTo,
+            @Nullable String loss,
+            String before,
+            String after) {}
 
     /**
      * A change a language server worked out and nothing has applied yet: what it is ("Rename to total"), its files,

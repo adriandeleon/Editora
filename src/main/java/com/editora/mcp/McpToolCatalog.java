@@ -375,8 +375,8 @@ final class McpToolCatalog {
                 "The language server's code actions over a place or range of an open file: quick fixes for its"
                         + " problems (add an import, create a method), refactorings (extract, inline) and source"
                         + " actions (organize imports). Each has an id for apply_code_action, a title, its kind, and"
-                        + " 'preferred' for the server's recommended fix. Ids last until the next code_actions call,"
-                        + " or 5 minutes.",
+                        + " 'preferred' for the server's recommended fix. An id lasts 5 minutes; after a change to the"
+                        + " file, list them again.",
                 actions,
                 "line"));
         ObjectNode apply = obj();
@@ -706,16 +706,16 @@ final class McpToolCatalog {
                 obj()));
     }
 
-    /** How a tool behaves, for a client deciding what to ask the user first. */
     /** The {@code dry_run} argument of the change tools. */
-    static final String DRY_RUN = "Describe the change (files, edit counts, moves, what is lost) without making it"
-            + " (default false).";
+    static final String DRY_RUN =
+            "Describe the change (files, edit counts, moves, what is lost) without making it (default false).";
 
     /** What the change tools answer, and when they wait for the user. */
     static final String CHANGE_RESULT = "With dry_run it only describes the change. While the user approves agent"
-            + " edits, it waits for their Accept first (a change that moves or deletes files always asks), and they may"
-            + " leave some files out. The result says what was applied and how to undo it.";
+            + " edits, it waits for their Accept first (in an ADE chat that edits unasked, a change that moves files"
+            + " still asks), and they may leave some files out. The result says what was applied and how to undo it.";
 
+    /** How a tool behaves, for a client deciding what to ask the user first. */
     private enum Kind {
         /** Only reads. */
         READ,

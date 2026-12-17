@@ -2060,7 +2060,10 @@ final class WindowMcpBridge implements McpBridge {
             MultiSelectPicker.show(
                     overlay,
                     com.editora.i18n.Messages.tr(
-                            "lsp.refactor.previewTitle", what, change.edits(), change.files().size()),
+                            "lsp.refactor.previewTitle",
+                            what,
+                            change.edits(),
+                            change.files().size()),
                     rows,
                     com.editora.i18n.Messages.tr("picker.hint.apply"),
                     chosen -> answer.complete(McpCodeCalls.reviewed(change, chosen, RUNS_COMMAND)),

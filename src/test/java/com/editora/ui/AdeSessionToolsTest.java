@@ -3,6 +3,7 @@ package com.editora.ui;
 import java.util.List;
 
 import com.editora.agent.AcpJson;
+import com.editora.mcp.McpBridge;
 import com.editora.mcp.McpChats;
 import com.editora.session.SessionRecord;
 import com.editora.session.TranscriptEvent;
@@ -184,5 +185,30 @@ class AdeSessionToolsTest {
         assertEquals(McpChats.EDIT_ACCEPTED, AdeSessionTools.editAnswer(AdeSessionTools.EDIT_ACCEPT_OPTION));
         assertEquals(McpChats.EDIT_REJECTED, AdeSessionTools.editAnswer(AdeSessionTools.EDIT_REJECT_OPTION));
         assertEquals(McpChats.EDIT_UNANSWERED, AdeSessionTools.editAnswer(null));
+    }
+
+    @Test
+    void theChangeCardShowsEveryChangedFilesDiffAndTheCommandItRuns() {
+        McpBridge.PlannedChange change = new McpBridge.PlannedChange(
+                "Rename to sum",
+                "/p/A.java",
+                List.of(
+                        new McpBridge.ChangedFile("/p/A.java", 1, null, null, "a\nb\n", "a\nc\n"),
+                        new McpBridge.ChangedFile("/p/B.java", 0, "/p/C.java", null, "x\n", "x\n")),
+                true,
+                "Add import",
+                "h");
+        AcpJson.PermissionRequest card = AdeSessionTools.changeCard(change, " callers too ");
+        assertEquals(
+                tr("lsp.refactor.previewTitle", "Rename to sum: callers too", 1, 2) + " · "
+                        + tr("mcp.change.runsCommand", "Add import"),
+                card.title());
+        AcpJson.ToolCall call = card.toolCall();
+        assertEquals("edit", call.kind());
+        assertEquals(2, call.locations().size(), "both files are links");
+        assertEquals(1, call.diffs().size(), "a moved file with no edit has no diff to show");
+        assertEquals(
+                List.of(AdeSessionTools.EDIT_ACCEPT_OPTION, AdeSessionTools.EDIT_REJECT_OPTION),
+                card.options().stream().map(AcpJson.PermissionOption::optionId).toList());
     }
 }

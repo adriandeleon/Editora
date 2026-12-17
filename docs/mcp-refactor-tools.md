@@ -186,6 +186,27 @@ Inside the PR, in this order: R2 and R4 (read only, smallest), R3, R1, R6, R5, R
 - **Debugger and profiler parity.** IDE CLI also reaches a running application's debugger and profiler. Editora's
   agents have the debugger (`debug_test`, `debug_step`, `evaluate`); a profiler tool would be new.
 
+## As built
+
+Where the build differs from the plan above, or settles what it left open:
+
+- **Plan, then apply.** Every change tool goes through `McpBridge.planRename` / `planCodeAction` / `planFormat`,
+  which work the change out and change nothing, then `applyChange`. `dry_run` answers with the plan; approval sits
+  between the two. A code action is resolved once, for the preview, and applied as resolved.
+- **The ADE card (D2)** shows each changed file's diff on the card itself, as `propose_edit`'s card does, rather than
+  a "Show diff" link to the Diff pane: the card already renders diffs, and the user decides in one place.
+- **The IDE window** asks with the Preview Refactoring list (`MultiSelectPicker`), a row per file; Esc rejects. A code
+  action that also runs a server command gets a row for it, and unticking it rejects the whole change.
+- **D3 in practice:** `changeNeedsApproval` asks for a change that moves files in every ADE mode except the ones that
+  ask nothing (bypass, yolo, full access); a text-only change follows the chat's mode like `edit_buffer`.
+- **Session folders** (`WindowlessMcpBridge`) write the files with a Local History copy each, and refuse a change that
+  moves files or runs a server command: both need an IDE window's undo and command plumbing.
+- **Code action ids** live in one table per server, shared by the per-request copies of `McpTools`, are good for 5
+  minutes and are used once (a dry run keeps them).
+- **The Editora Agent's tools (R7)** are `implementations`, `call_hierarchy`, `type_hierarchy`, `code_actions`,
+  `apply_code_action` (picked by title) and `format_file`, in `harness/StructureTools`; each change asks the harness's
+  own permission (`allowChange`) first.
+
 ## Decisions
 
 adl took every recommendation on 2026-12-16.
