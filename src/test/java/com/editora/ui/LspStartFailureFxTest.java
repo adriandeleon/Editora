@@ -4,12 +4,14 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.Duration;
 import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
 import java.util.function.BooleanSupplier;
 
 import com.editora.editor.EditorBuffer;
 import com.editora.i18n.Messages;
 import com.editora.lsp.LspManager;
+import com.editora.lsp.LspTestHooks;
 import com.editora.testkit.Await;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
@@ -74,6 +76,7 @@ class LspStartFailureFxTest {
 
     @AfterEach
     void tearDown() throws Exception {
+        LspTestHooks.onStartThread(manager, null);
         FxTestSupport.runOnFx(() -> host.buffers.forEach(EditorBuffer::dispose));
         manager.close();
     }
@@ -106,16 +109,30 @@ class LspStartFailureFxTest {
     private EditorBuffer openAndFail() throws Exception {
         Path file = base.resolve("app/main.py");
         EditorBuffer buffer = FxTestSupport.callOnFx(EditorBuffer::new);
-        FxTestSupport.runOnFx(() -> {
-            buffer.setPath(file);
-            buffer.setContent("print('hi')\n");
-            host.buffers.add(buffer);
-            host.active = buffer;
-            coordinator.syncBuffer(buffer);
-            // As syncBuffer leaves it, before the failure (posted to this thread) can be heard.
-            assertTrue(buffer.isLspActive());
-            assertEquals(Boolean.TRUE, ops.loading.get(ops.loading.size() - 1));
+        // The start runs on its own thread, and a warm JVM forks (and fails) before syncBuffer has returned: the
+        // disposed session already reads as not working there, and the bar was off when the assertions read it. The
+        // start waits here until they have, so they see what syncBuffer leaves before the failure.
+        CountDownLatch read = new CountDownLatch(1);
+        LspTestHooks.onStartThread(manager, () -> {
+            try {
+                read.await(20, TimeUnit.SECONDS);
+            } catch (InterruptedException e) {
+                Thread.currentThread().interrupt();
+            }
         });
+        try {
+            FxTestSupport.runOnFx(() -> {
+                buffer.setPath(file);
+                buffer.setContent("print('hi')\n");
+                host.buffers.add(buffer);
+                host.active = buffer;
+                coordinator.syncBuffer(buffer);
+                assertTrue(buffer.isLspActive());
+                assertEquals(Boolean.TRUE, ops.loading.get(ops.loading.size() - 1));
+            });
+        } finally {
+            read.countDown();
+        }
         assertEquals(1, startsAnnounced());
 
         await("the tab went quiet", () -> {
