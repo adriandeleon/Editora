@@ -3788,6 +3788,16 @@ final class AdeSessions implements AdeWindow.Content, AdeChatOwner.Events {
             }
 
             @Override
+            public AdeFailBefore failBefore() {
+                // O5: a test class run on an objective's base, in a scratch worktree under the system's temp folder
+                return new AdeFailBefore(
+                        AdeWorktrees.SYSTEM,
+                        com.editora.project.TestRunTracker::buildService,
+                        shared::getSettings,
+                        Path.of(System.getProperty("java.io.tmpdir")));
+            }
+
+            @Override
             public boolean prompt(String id, String text) {
                 AgentPanel.Outgoing out = new AgentPanel.Outgoing(text, List.of(), false);
                 AdeChat chat = chat(id);

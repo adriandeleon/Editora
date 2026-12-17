@@ -352,4 +352,108 @@ class ObjectiveEvidenceTest {
         assertEquals(Criterion.Status.NOT_MET, EvidenceRules.status(tests, list), "a later report changes nothing");
         assertEquals(List.of("e1", "e2"), EvidenceRules.staleAt(list, "/w", new WorkspaceRevision("h", "t9")));
     }
+
+    /** A run of {@code ParserTest} on the base that showed {@code result}, its counts as such a run has them. */
+    static Evidence onBase(FailBefore.Result result) {
+        long at = clock += 1_000;
+        boolean failed = result.failed();
+        return new Evidence(
+                "",
+                Evidence.Source.OBSERVED,
+                "",
+                "Maven -Dtest=ParserTest test",
+                "/w",
+                false,
+                result == FailBefore.Result.PASSES ? 0 : 1,
+                failed ? 1 : 2,
+                failed ? 1 : 0,
+                0,
+                List.of(new Evidence.ClassResult("demo.ParserTest", failed ? 1 : 2, failed ? 1 : 0)),
+                new WorkspaceRevision("head", "t1"),
+                false,
+                at,
+                at + 500,
+                false,
+                0,
+                new FailBefore(result, failed ? "AssertionFailedError" : "", "b0", "ParserTest"));
+    }
+
+    @Test
+    void aRunOnTheBaseNeverDecidesACriterionItRanOtherCode() {
+        // O5: it passed or failed on the old code, which says nothing of the files now
+        Objective o = testsChecked("ParserTest");
+        Objective passedBefore = changed(o, new ObjectiveCommand.RecordEvidence(onBase(FailBefore.Result.PASSES)));
+        assertEquals(Criterion.Status.UNVERIFIED, c1(passedBefore), "a pass on the old code meets nothing");
+        Objective met = changed(
+                passedBefore,
+                new ObjectiveCommand.RecordEvidence(
+                        observed("/w", "t1", 0, false, List.of(new Evidence.ClassResult("demo.ParserTest", 2, 0)))));
+        assertEquals(Criterion.Status.MET, c1(met));
+        Objective failedBefore =
+                changed(met, new ObjectiveCommand.RecordEvidence(onBase(FailBefore.Result.FAILS_ASSERTION)));
+        assertEquals(Criterion.Status.MET, c1(failedBefore), "a newer failure on the old code unmeets nothing");
+        assertTrue(failedBefore.evidence().getLast().failBefore() != null);
+        assertFalse(failedBefore.evidence().getLast().testRun());
+    }
+
+    @Test
+    void aRunOnTheBaseIsLoggedByItsIdAndResultAndCountedOnceAsItsOwnRun() {
+        Objective o = testsChecked("ParserTest");
+        Evidence run = onBase(FailBefore.Result.FAILS_ERROR);
+        ObjectiveTransitions.Changed c = apply(o, new ObjectiveCommand.RecordEvidence(run));
+        assertEquals(ObjectiveEvent.Kind.FAIL_BEFORE, c.events().getFirst().kind());
+        assertEquals("e1=FAILS_ERROR", c.events().getFirst().detail(), "the id and the result, never a name");
+        assertInstanceOf(
+                ObjectiveTransitions.Unchanged.class,
+                ObjectiveTransitions.apply(c.objective(), new ObjectiveCommand.RecordEvidence(run), T0 + 2));
+        Evidence sameTimeTestRun = new Evidence(
+                "",
+                run.source(),
+                run.runId(),
+                run.command(),
+                run.folder(),
+                false,
+                0,
+                2,
+                0,
+                0,
+                run.classes(),
+                run.revision(),
+                false,
+                run.startedAt(),
+                run.finishedAt(),
+                false,
+                0);
+        assertInstanceOf(
+                ObjectiveTransitions.Changed.class,
+                ObjectiveTransitions.apply(c.objective(), new ObjectiveCommand.RecordEvidence(sameTimeTestRun), T0 + 2),
+                "a test run is not the run on the base, whatever else they share");
+    }
+
+    @Test
+    void theBaseIsTakenOnceAndNeverMovedByALaterTurn() {
+        Objective o = testsChecked("");
+        assertFalse(o.base().known(), "none until a turn begins");
+        assertInstanceOf(
+                ObjectiveTransitions.Unchanged.class,
+                ObjectiveTransitions.apply(o, new ObjectiveCommand.SetBase(WorkspaceRevision.UNKNOWN), T0 + 1),
+                "an unread base is no base");
+        ObjectiveTransitions.Changed set =
+                apply(o, new ObjectiveCommand.SetBase(new WorkspaceRevision("h0", "b0b0b0b0b0b0")));
+        assertEquals("b0b0b0b0b0b0", set.objective().base().tree());
+        assertEquals(ObjectiveEvent.Kind.BASE, set.events().getFirst().kind());
+        assertInstanceOf(
+                ObjectiveTransitions.Unchanged.class,
+                ObjectiveTransitions.apply(
+                        set.objective(), new ObjectiveCommand.SetBase(new WorkspaceRevision("h1", "c1c1c1")), T0 + 2),
+                "the files before its first turn stay its base");
+        Objective revised = changed(
+                set.objective(),
+                new ObjectiveCommand.Revise(new ObjectiveSpec(
+                        "Retry payments twice",
+                        "",
+                        List.of("tests pass"),
+                        set.objective().policy())));
+        assertEquals("b0b0b0b0b0b0", revised.base().tree(), "a revision keeps it");
+    }
 }

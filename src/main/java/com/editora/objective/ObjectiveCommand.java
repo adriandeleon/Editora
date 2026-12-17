@@ -77,4 +77,10 @@ public sealed interface ObjectiveCommand {
      * stale.
      */
     record FilesRead(String folder, WorkspaceRevision revision) implements ObjectiveCommand {}
+
+    /**
+     * Its base is {@code revision}: the files before its first turn, kept (O5). Taken once: a base already known stays,
+     * so a later turn never moves what "before" means.
+     */
+    record SetBase(WorkspaceRevision revision) implements ObjectiveCommand {}
 }

@@ -630,6 +630,15 @@ final class AgentSession implements AcpClient.Host {
         }
     }
 
+    /**
+     * The running turn's start checkpoint: completes with its tree (null when git failed); null when none was asked.
+     * The prompt waits for it ({@link #checkpointTaken}), so it holds the files before the agent acts.
+     */
+    @Nullable
+    CompletableFuture<@Nullable String> startCheckpoint() {
+        return turnCheckpoint;
+    }
+
     /** Completes once the running turn's start checkpoint is written, or after {@link #CHECKPOINT_WAIT_MILLIS}. */
     private CompletableFuture<@Nullable Void> checkpointTaken() {
         CompletableFuture<@Nullable String> taken = turnCheckpoint;

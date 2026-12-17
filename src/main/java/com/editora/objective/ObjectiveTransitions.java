@@ -145,6 +145,7 @@ public final class ObjectiveTransitions {
             case ObjectiveCommand.SetCheck c -> setCheck(objective, c, now);
             case ObjectiveCommand.RecordEvidence r -> recordEvidence(objective, r.evidence(), now);
             case ObjectiveCommand.FilesRead f -> filesRead(objective, f, now);
+            case ObjectiveCommand.SetBase b -> setBase(objective, b.revision(), now);
         };
     }
 
@@ -354,14 +355,30 @@ public final class ObjectiveTransitions {
             list.remove(0);
         }
         List<ObjectiveEvent> events = new ArrayList<>();
-        events.add(ObjectiveEvent.of(
-                now,
-                ObjectiveEvent.Kind.EVIDENCE,
-                recorded.id() + "=" + recorded.source().name()));
+        FailBefore before = recorded.failBefore();
+        events.add(
+                before == null
+                        ? ObjectiveEvent.of(
+                                now,
+                                ObjectiveEvent.Kind.EVIDENCE,
+                                recorded.id() + "=" + recorded.source().name())
+                        : ObjectiveEvent.of(
+                                now,
+                                ObjectiveEvent.Kind.FAIL_BEFORE,
+                                recorded.id() + "=" + before.result().name()));
         if (!staled.isEmpty()) {
             events.add(ObjectiveEvent.of(now, ObjectiveEvent.Kind.EVIDENCE_STALE, String.join(",", staled)));
         }
         return derived(objective.withEvidence(list, now), events, now);
+    }
+
+    private static Result setBase(Objective objective, WorkspaceRevision base, long now) {
+        if (objective.base().known() || !base.known()) {
+            return UNCHANGED; // taken once: "before" is the files before the first turn, whatever came after
+        }
+        return numbered(
+                objective.withBase(base, now),
+                List.of(ObjectiveEvent.of(now, ObjectiveEvent.Kind.BASE, base.shortTree())));
     }
 
     private static Result filesRead(Objective objective, ObjectiveCommand.FilesRead read, long now) {

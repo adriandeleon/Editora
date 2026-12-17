@@ -341,4 +341,52 @@ class ObjectiveStoreTest {
         assertEquals(
                 Criterion.Status.UNVERIFIED, read.criterion("c2").orElseThrow().status());
     }
+
+    @Test
+    void theBaseAndARunOnItSurviveARestartTheirNamesOutOfTheLog() throws IOException {
+        ObjectiveStore store = new ObjectiveStore(config);
+        Objective o = make(store, "chat-1");
+        store.apply(o.id(), new ObjectiveCommand.SetCheck("c2", Criterion.Kind.TEST, "ParserTest"), 200);
+        store.apply(o.id(), new ObjectiveCommand.SetBase(new WorkspaceRevision("h0", "b0b0b0b0")), 250);
+        store.apply(
+                o.id(),
+                new ObjectiveCommand.RecordEvidence(ObjectiveEvidenceTest.onBase(FailBefore.Result.FAILS_ASSERTION)),
+                300);
+
+        Objective read = new ObjectiveStore(config).find(o.id()).orElseThrow();
+        assertEquals(store.find(o.id()).orElseThrow(), read);
+        assertEquals(new WorkspaceRevision("h0", "b0b0b0b0"), read.base());
+        FailBefore before = read.evidence().getFirst().failBefore();
+        assertEquals(
+                new FailBefore(FailBefore.Result.FAILS_ASSERTION, "AssertionFailedError", "b0", "ParserTest"), before);
+        assertEquals(Evidence.Source.OBSERVED, read.evidence().getFirst().source());
+        assertEquals(
+                Criterion.Status.UNVERIFIED, read.criterion("c2").orElseThrow().status());
+        for (ObjectiveEvent e : store.events(o.id())) {
+            assertFalse(e.detail().contains("ParserTest"), "names stay in the index, out of the log: " + e);
+            assertFalse(e.detail().contains("AssertionFailedError"), e.toString());
+        }
+    }
+
+    @Test
+    void anOlderBuildReadsARunOnTheBaseAsReportedSoItMeetsNothing() throws IOException {
+        // O4 knew no failBefore: it would have read a pass on the old code as a pass of the files now (O5 downgrade)
+        ObjectiveStore store = new ObjectiveStore(config);
+        Objective o = make(store, "chat-1");
+        store.apply(o.id(), new ObjectiveCommand.SetCheck("c2", Criterion.Kind.TEST, "ParserTest"), 200);
+        store.apply(
+                o.id(),
+                new ObjectiveCommand.RecordEvidence(ObjectiveEvidenceTest.onBase(FailBefore.Result.PASSES)),
+                300);
+        Path index = store.directory().resolve(ObjectiveStore.INDEX_FILE_NAME);
+        String json = Files.readString(index);
+        assertTrue(json.contains("\"source\" : \"BASE\""), json);
+        assertEquals(Evidence.Source.REPORTED, Evidence.Source.parse("BASE"), "what an O4 build makes of it");
+        // As an O4 build reads it: the failBefore it does not know is not there.
+        Files.writeString(index, json.replaceAll("(?s),\\s*\"failBefore\" : \\{[^}]*\\}", ""));
+        Objective older = new ObjectiveStore(config).find(o.id()).orElseThrow();
+        assertEquals(Evidence.Source.REPORTED, older.evidence().getFirst().source());
+        assertEquals(
+                Criterion.Status.UNVERIFIED, older.criterion("c2").orElseThrow().status());
+    }
 }

@@ -30,6 +30,7 @@ import org.jspecify.annotations.Nullable;
  * @param finishedAt when it ended (epoch ms)
  * @param stale whether the folder's files changed since: it says nothing about them now
  * @param staleAt when it went stale (epoch ms); 0 while it is not
+ * @param failBefore for a run on the objective's base, what it showed (O5); null for a run at the files as they are
  */
 public record Evidence(
         String id,
@@ -48,7 +49,8 @@ public record Evidence(
         long startedAt,
         long finishedAt,
         boolean stale,
-        long staleAt) {
+        long staleAt,
+        @Nullable FailBefore failBefore) {
 
     /** Most test classes kept per run. */
     public static final int MAX_CLASSES = 300;
@@ -103,6 +105,54 @@ public record Evidence(
         classes = List.copyOf(classes.size() > MAX_CLASSES ? classes.subList(0, MAX_CLASSES) : classes);
     }
 
+    /** A run at the files as they are: no {@code failBefore}. */
+    public Evidence(
+            String id,
+            Source source,
+            String runId,
+            String command,
+            String folder,
+            boolean whole,
+            int exitCode,
+            int passed,
+            int failed,
+            int skipped,
+            List<ClassResult> classes,
+            WorkspaceRevision revision,
+            boolean moved,
+            long startedAt,
+            long finishedAt,
+            boolean stale,
+            long staleAt) {
+        this(
+                id,
+                source,
+                runId,
+                command,
+                folder,
+                whole,
+                exitCode,
+                passed,
+                failed,
+                skipped,
+                classes,
+                revision,
+                moved,
+                startedAt,
+                finishedAt,
+                stale,
+                staleAt,
+                null);
+    }
+
+    /**
+     * Whether it is a run of the tests at the files as they were: what a criterion checked by tests rests on. A run
+     * on the objective's base ({@link #failBefore}) is not: it ran other code.
+     */
+    public boolean testRun() {
+        return failBefore == null;
+    }
+
     private static String cut(String s, int max) {
         return s.length() > max ? s.substring(0, max) : s;
     }
@@ -137,6 +187,7 @@ public record Evidence(
     /** Whether {@code other} is the same run: one recorded twice is kept once. */
     public boolean sameRun(Evidence other) {
         return source == other.source
+                && testRun() == other.testRun()
                 && startedAt == other.startedAt
                 && folder.equals(other.folder)
                 && runId.equals(other.runId)
@@ -162,7 +213,8 @@ public record Evidence(
                 startedAt,
                 finishedAt,
                 stale,
-                staleAt);
+                staleAt,
+                failBefore);
     }
 
     /** This evidence gone stale at {@code at}. */
@@ -184,6 +236,7 @@ public record Evidence(
                 startedAt,
                 finishedAt,
                 true,
-                at);
+                at,
+                failBefore);
     }
 }

@@ -46,6 +46,13 @@ public record ObjectiveEvent(
         EVIDENCE,
         /** Evidence went stale (its files changed); {@code detail} is the ids, comma-separated (O4). */
         EVIDENCE_STALE,
+        /** Its base was kept; {@code detail} is the base's tree, abbreviated (O5). */
+        BASE,
+        /**
+         * A test ran on the base and its result was recorded; {@code detail} is the evidence's id and what it showed,
+         * {@code <id>=<result>} (O5).
+         */
+        FAIL_BEFORE,
         /** A newer build's event. */
         OTHER;
 

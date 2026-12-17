@@ -181,7 +181,8 @@ class ObjectiveTransitionsTest {
                 new ObjectiveCommand.AnswerDecision("d1", Decision.Status.CHOSEN, "Keep"),
                 new ObjectiveCommand.SetCheck("c1", Criterion.Kind.TEST, ""),
                 new ObjectiveCommand.RecordEvidence(ObjectiveEvidenceTest.observed("/w", "t1", 0, true)),
-                new ObjectiveCommand.FilesRead("/w", new WorkspaceRevision("h", "t2")))) {
+                new ObjectiveCommand.FilesRead("/w", new WorkspaceRevision("h", "t2")),
+                new ObjectiveCommand.SetBase(new WorkspaceRevision("h", "t0")))) {
             assertEquals("ended", refused(o, c), c.toString());
         }
         unchanged(o, new ObjectiveCommand.BriefSent("chat-1"));

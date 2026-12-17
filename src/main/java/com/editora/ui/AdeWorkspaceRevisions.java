@@ -71,6 +71,30 @@ final class AdeWorkspaceRevisions {
         return new WorkspaceRevision(head.ok() ? head.out().strip() : "", hash);
     }
 
+    /** Where an objective's base is kept, so that Git never collects its tree (O5). */
+    static String baseRef(String objectiveId) {
+        return "refs/editora/objectives/" + AdeTurnCheckpoints.safe(objectiveId) + "/base";
+    }
+
+    /**
+     * Keeps tree {@code tree} of {@code folder}'s repository as objective {@code objectiveId}'s base (O5), under {@link
+     * #baseRef}: the revision kept, with the commit checked out now, or {@link WorkspaceRevision#UNKNOWN} when Git
+     * failed. The tree is the whole repository's, as a turn checkpoint writes it. Blocking.
+     */
+    WorkspaceRevision keepBase(Path folder, String objectiveId, String tree) {
+        Path dir = folder.toAbsolutePath().normalize();
+        ProcessRunner.Result top = git.run(dir, false, "rev-parse", "--show-toplevel");
+        if (!top.ok() || top.out().isBlank() || tree.isBlank()) {
+            return WorkspaceRevision.UNKNOWN;
+        }
+        Path t = Path.of(top.out().strip());
+        if (!git.run(t, false, "update-ref", baseRef(objectiveId), tree).ok()) {
+            return WorkspaceRevision.UNKNOWN;
+        }
+        ProcessRunner.Result head = git.run(t, false, "rev-parse", "--verify", "--quiet", "HEAD");
+        return new WorkspaceRevision(head.ok() ? head.out().strip() : "", tree);
+    }
+
     /** Git's empty tree. */
     static final String EMPTY_TREE = "4b825dc642cb6eb9a060e54bf8d69288fbee4904";
 

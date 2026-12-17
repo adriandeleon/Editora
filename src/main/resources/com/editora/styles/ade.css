@@ -988,6 +988,8 @@
 .ade-objective .ade-objective-criterion-status.criterion-passed { -fx-text-fill: -state-green; }
 .ade-objective .ade-objective-criterion-status.criterion-failed { -fx-text-fill: -state-red; }
 .ade-objective .ade-objective-criterion-status.criterion-stale-warn { -fx-text-fill: -state-amber; }
+.ade-objective .ade-objective-fail-before { -fx-font-size: 12px; -fx-text-fill: -color-fg-muted; }
+.ade-objective .ade-objective-fail-before.fail-before-warn { -fx-text-fill: -state-amber; }
 .ade-objective .ade-objective-check { -fx-font-size: 12px; -fx-padding: 0 4 0 4; }
 .ade-objective .ade-objective-check-class { -fx-pref-column-count: 24; -fx-max-width: 28em; }
 .ade-objective .ade-objective-evidence-row { -fx-text-fill: -color-fg-default; -fx-font-size: 12px; }

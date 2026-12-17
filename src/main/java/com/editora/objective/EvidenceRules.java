@@ -12,7 +12,8 @@ import java.util.Optional;
  *   <li>A {@link Criterion.Kind#TEST} criterion rests on the newest {@link Evidence.Source#OBSERVED} run that ran
  *       what it names: {@link Criterion.Status#MET} when that passed, {@link Criterion.Status#NOT_MET} when it failed,
  *       {@link Criterion.Status#STALE} when the files changed since (or while it ran, or could not be read), {@link
- *       Criterion.Status#UNVERIFIED} with no such run. A reported check never counts, however it went.
+ *       Criterion.Status#UNVERIFIED} with no such run. A reported check never counts, however it went, nor a run on
+ *       the objective's base ({@link FailBefore}, O5): it ran other code.
  *   <li>Observed evidence goes stale when its folder's files are read again and differ from those it ran at.
  * </ul>
  */
@@ -43,6 +44,7 @@ public final class EvidenceRules {
         Evidence newest = null;
         for (Evidence e : evidence) {
             if (e.source() == Evidence.Source.OBSERVED
+                    && e.testRun() // a run on the base ran other code: it says nothing of the files now
                     && e.covers(criterion.check())
                     && (newest == null || e.finishedAt() >= newest.finishedAt())) {
                 newest = e;

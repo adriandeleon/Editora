@@ -177,6 +177,28 @@ final class AdeEvidenceRecorder {
         });
     }
 
+    /**
+     * Keeps {@code tree} as objective {@code objectiveId}'s base in {@code folder}'s repository, off the FX thread;
+     * {@code then} hears what was kept on the FX thread (O5).
+     */
+    void keepBase(Path folder, String objectiveId, String tree, java.util.function.Consumer<WorkspaceRevision> then) {
+        if (disposed) {
+            return;
+        }
+        try {
+            looks.execute(() -> {
+                WorkspaceRevision kept = revisions.keepBase(folder, objectiveId, tree);
+                Platform.runLater(() -> {
+                    if (!disposed) {
+                        then.accept(kept);
+                    }
+                });
+            });
+        } catch (java.util.concurrent.RejectedExecutionException closed) {
+            // disposed meanwhile
+        }
+    }
+
     void dispose() {
         disposed = true;
         followed.values().forEach(this::stop);

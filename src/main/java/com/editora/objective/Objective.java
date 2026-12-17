@@ -24,6 +24,8 @@ import org.jspecify.annotations.Nullable;
  * @param runIds the chats working on it, oldest first, no duplicates
  * @param decisions the decisions its agents put to the developer, oldest first, ids unique (O3)
  * @param evidence the checks that ran for it, oldest first, ids unique, at most {@link #MAX_EVIDENCE} (O4)
+ * @param base the files before its first turn, kept as a Git tree: the code a test should fail on (O5); {@link
+ *     WorkspaceRevision#UNKNOWN} until that turn began, or where no checkpoint was taken
  * @param revision 1 when made; one more each time the outcome, constraints or criteria are revised
  * @param seq the sequence number of its last event; its next event is {@code seq + 1}
  * @param createdAt when it was made (epoch ms)
@@ -41,6 +43,7 @@ public record Objective(
         List<String> runIds,
         List<Decision> decisions,
         List<Evidence> evidence,
+        WorkspaceRevision base,
         int revision,
         long seq,
         long createdAt,
@@ -82,6 +85,7 @@ public record Objective(
         runIds = List.copyOf(new java.util.LinkedHashSet<>(runIds));
         decisions = List.copyOf(decisions);
         evidence = List.copyOf(evidence);
+        Objects.requireNonNull(base, "base");
         if (criteria.stream().map(Criterion::id).distinct().count() != criteria.size()) {
             throw new IllegalArgumentException("Criterion ids repeat in " + id);
         }
@@ -122,6 +126,7 @@ public record Objective(
                 List.of(runId),
                 List.of(),
                 List.of(),
+                WorkspaceRevision.UNKNOWN,
                 1,
                 0,
                 now,
@@ -177,6 +182,7 @@ public record Objective(
                 runIds,
                 decisions,
                 evidence,
+                base,
                 revision,
                 seq,
                 createdAt,
@@ -196,6 +202,7 @@ public record Objective(
                 runIds,
                 decisions,
                 evidence,
+                base,
                 revision,
                 seq,
                 createdAt,
@@ -216,6 +223,7 @@ public record Objective(
                 runIds,
                 decisions,
                 evidence,
+                base,
                 revision + 1,
                 seq,
                 createdAt,
@@ -235,6 +243,7 @@ public record Objective(
                 runIds,
                 value,
                 evidence,
+                base,
                 revision,
                 seq,
                 createdAt,
@@ -253,6 +262,27 @@ public record Objective(
                 stateReason,
                 runIds,
                 decisions,
+                value,
+                base,
+                revision,
+                seq,
+                createdAt,
+                at);
+    }
+
+    Objective withBase(WorkspaceRevision value, long at) {
+        return new Objective(
+                id,
+                projectFolder,
+                outcome,
+                constraints,
+                criteria,
+                policy,
+                state,
+                stateReason,
+                runIds,
+                decisions,
+                evidence,
                 value,
                 revision,
                 seq,
@@ -278,6 +308,7 @@ public record Objective(
                 runIds,
                 decisions,
                 evidence,
+                base,
                 revision,
                 value,
                 createdAt,

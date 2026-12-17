@@ -25,6 +25,7 @@ import com.editora.objective.Criterion;
 import com.editora.objective.Decision;
 import com.editora.objective.Evidence;
 import com.editora.objective.EvidenceRules;
+import com.editora.objective.FailBefore;
 import com.editora.objective.Objective;
 import com.editora.objective.ObjectiveCommand;
 import com.editora.objective.ObjectiveEvent;
@@ -82,6 +83,9 @@ final class AdeObjectiveCard extends VBox {
 
     /** The decisions {@link #decisions} shows, to fill it again only when they change (a typed answer keeps). */
     private java.util.List<Decision> decisionsShown = java.util.List.of();
+
+    /** What {@link AdeObjectives#failBeforeState} said when the criteria were last filled (O5). */
+    private String failBeforeShown = "";
 
     AdeObjectiveCard(AdeObjectives objectives) {
         this.objectives = objectives;
@@ -193,11 +197,14 @@ final class AdeObjectiveCard extends VBox {
         accept.setDisable(busy || !o.pendingDecisions().isEmpty()); // refused while a decision waits (O3)
         cancel.setDisable(busy);
         giveUp.setDisable(busy);
+        String failBefore = objectives.failBeforeState(o); // O5: its base kept, its runs on it going
         if (was == null
                 || !was.id().equals(o.id())
                 || !was.criteria().equals(o.criteria())
                 || !was.evidence().equals(o.evidence())
+                || !failBefore.equals(failBeforeShown)
                 || was.state().terminal() != ended) {
+            failBeforeShown = failBefore;
             fillCriteria(o, ended);
             fillEvidence(o);
         }
@@ -266,8 +273,15 @@ final class AdeObjectiveCard extends VBox {
             status.setWrapText(true);
             status.getStyleClass().addAll("ade-objective-criterion-status", statusStyle(c.status()));
             VBox both = new VBox(text, status);
+            String before = failBeforeLine(o, c);
+            if (before != null) {
+                Label line = new Label(before);
+                line.setWrapText(true);
+                line.getStyleClass().addAll("ade-objective-fail-before", failBeforeStyle(o, c));
+                both.getChildren().add(line);
+            }
             both.setAccessibleRole(AccessibleRole.TEXT);
-            both.setAccessibleText(text.getText() + ", " + status.getText());
+            both.setAccessibleText(text.getText() + ", " + status.getText() + (before == null ? "" : ", " + before));
             mark = both;
         } else {
             CheckBox box = new CheckBox(c.id() + "  " + c.text());
@@ -303,6 +317,13 @@ final class AdeObjectiveCard extends VBox {
             named.selectAll();
         });
         how.getItems().addAll(manual, allTests, testClass);
+        if (c.byEvidence() && !c.check().isEmpty()) {
+            // O5: does the test fail on the code before the change, and why
+            MenuItem failsBefore = new MenuItem(tr("ade.objective.failBefore.run"));
+            com.editora.editor.RowReasons.because(failsBefore, objectives.failBeforeUnavailable(o, c.id()));
+            failsBefore.setOnAction(e -> act(now -> objectives.failBefore(now, c.id())));
+            how.getItems().addAll(new javafx.scene.control.SeparatorMenuItem(), failsBefore);
+        }
         named.setOnAction(e -> {
             String name = named.getText().strip();
             if (!name.isEmpty()) {
@@ -321,6 +342,48 @@ final class AdeObjectiveCard extends VBox {
         VBox row = new VBox(line, named);
         row.getStyleClass().add("ade-objective-criterion-row");
         return row;
+    }
+
+    /**
+     * What a test class criterion's newest run on the base showed, or that one runs, in words; null when neither (O5).
+     */
+    @Nullable
+    String failBeforeLine(Objective o, Criterion c) {
+        if (!c.byEvidence() || c.check().isEmpty()) {
+            return null;
+        }
+        if (objectives.failBeforeRunning(o, c.id())) {
+            return tr("ade.objective.failBefore.runningShort");
+        }
+        FailBefore newest = newestFailBefore(o, c.check());
+        return newest == null ? null : failBeforeText(newest);
+    }
+
+    /** The style of that line: amber when the run on the base shows nothing sure about the change. */
+    private String failBeforeStyle(Objective o, Criterion c) {
+        FailBefore newest = newestFailBefore(o, c.check());
+        return newest != null && newest.result() != FailBefore.Result.FAILS_ASSERTION
+                ? "fail-before-warn" // amber: the test does not show the bug, or not surely
+                : "fail-before-shown";
+    }
+
+    /** The newest run on the base of the class {@code check} names; null for none. */
+    static @Nullable FailBefore newestFailBefore(Objective o, String check) {
+        FailBefore newest = null;
+        long at = Long.MIN_VALUE;
+        for (Evidence e : o.evidence()) {
+            FailBefore fb = e.failBefore();
+            if (fb != null && fb.ran(check) && e.finishedAt() >= at) {
+                newest = fb;
+                at = e.finishedAt();
+            }
+        }
+        return newest;
+    }
+
+    /** What a run on the base showed, in words (O5). */
+    static String failBeforeText(FailBefore fb) {
+        return tr("ade.objective.failBefore.result." + fb.result().name(), fb.reason(), fb.base());
     }
 
     /** The style a test criterion's status takes: its colour, named for what the colour means. */
@@ -405,6 +468,11 @@ final class AdeObjectiveCard extends VBox {
     static String evidenceText(Evidence e) {
         String when = TIME.format(Instant.ofEpochMilli(e.finishedAt()).atZone(ZoneId.systemDefault()));
         String command = e.command().isEmpty() ? tr("ade.objective.evidence.tests") : e.command();
+        FailBefore before = e.failBefore();
+        if (before != null) {
+            String text = when + "  " + tr("ade.objective.evidence.failBefore", before.test(), failBeforeText(before));
+            return e.stale() ? text + " · " + tr("ade.objective.evidence.stale") : text;
+        }
         if (e.source() == Evidence.Source.REPORTED) {
             return when + "  "
                     + tr(
@@ -483,6 +551,12 @@ final class AdeObjectiveCard extends VBox {
             }
             case EVIDENCE_STALE ->
                 tr("ade.objective.event.evidenceStale", e.detail().replace(",", ", "));
+            case BASE -> tr("ade.objective.event.base", e.detail());
+            case FAIL_BEFORE -> {
+                String[] parts = e.detail().split("=", 2);
+                FailBefore.Result result = FailBefore.result(parts.length == 2 ? parts[1] : null);
+                yield tr("ade.objective.event.failBefore." + result.name(), parts[0]);
+            }
             case REVISED -> tr("ade.objective.event.revised", e.detail());
             case BRIEF_SENT -> tr("ade.objective.event.briefSent");
             case DECISION_ASKED -> tr("ade.objective.event.decisionAsked", e.detail());

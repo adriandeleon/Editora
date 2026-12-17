@@ -178,6 +178,12 @@ final class AdeChatLifecycle {
 
         /** Whether chat {@code id}'s objective is plan only. Any thread. */
         boolean planOnly(String id);
+
+        /**
+         * Chat {@code id}'s turn began; {@code start} completes with its start checkpoint's tree (the files before the
+         * agent acts), or null where none is taken (O5: an objective's base). FX thread.
+         */
+        default void turnBegan(String id, java.util.concurrent.@Nullable CompletableFuture<@Nullable String> start) {}
     }
 
     /** The window's objectives; null while they are switched off. */
@@ -1478,6 +1484,10 @@ final class AdeChatLifecycle {
             });
         }
         session.beginTurn(); // what the agent writes from here on is this turn's, in this chat's own change sets
+        ObjectiveHooks objectives = objectiveHooks;
+        if (objectives != null) {
+            objectives.turnBegan(chat.id, session.startCheckpoint()); // the files before it: an objective's base (O5)
+        }
         session.busy(true);
         chat.autofixTurn = byAutofix;
         if (notes != null && side != null) {

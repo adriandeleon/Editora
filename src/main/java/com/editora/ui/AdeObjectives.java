@@ -132,6 +132,11 @@ final class AdeObjectives implements AdeChatLifecycle.ObjectiveHooks, AdeSession
         default AdeWorktrees.Git git() {
             return AdeWorktrees.SYSTEM;
         }
+
+        /** What runs a test on an objective's base (O5); null, the default, where none can: then none is offered. */
+        default @Nullable AdeFailBefore failBefore() {
+            return null;
+        }
     }
 
     /**
@@ -227,6 +232,21 @@ final class AdeObjectives implements AdeChatLifecycle.ObjectiveHooks, AdeSession
     private final Map<String, Long> turnStarted = new HashMap<>();
 
     private boolean disposed;
+
+    /**
+     * Per chat, the objective whose base its next turn's start checkpoint is (O5): set as the objective's first brief
+     * goes, taken as that turn begins.
+     */
+    private final Map<String, String> baseDue = new HashMap<>();
+
+    /** What runs a test on the base: the window's, asked for once; tests set their own (O5). */
+    @Nullable
+    AdeFailBefore failBeforeRunner;
+
+    private boolean failBeforeAsked;
+
+    /** The criteria a test runs on the base for now, as {@code <objective id>/<criterion id>} (O5). */
+    private final Set<String> failBeforeRunning = new HashSet<>();
 
     private AdeObjectives(ObjectiveStores stores, Host host) {
         this.stores = stores;
@@ -643,6 +663,9 @@ final class AdeObjectives implements AdeChatLifecycle.ObjectiveHooks, AdeSession
         }
         long now = clock.getAsLong();
         host.record(chatId).ifPresent(r -> promptedFrom.put(chatId, r));
+        if (!o.base().known()) {
+            baseDue.put(chatId, o.id()); // the turn this prompt begins: its start checkpoint is the base (O5)
+        }
         boolean due = briefDue.remove(o.id());
         stores.run(s -> {
             if (due) {
@@ -651,6 +674,149 @@ final class AdeObjectives implements AdeChatLifecycle.ObjectiveHooks, AdeSession
             s.apply(o.id(), new ObjectiveCommand.RunWorking(), now);
         });
         return due ? ObjectiveBrief.of(o, host.redact()) : null;
+    }
+
+    /**
+     * Chat {@code chatId}'s turn began, {@code start} its start checkpoint: the files before it. The first such turn of
+     * an objective gives its base, kept in the repository under a ref of its own, then stored (O5). FX thread.
+     */
+    @Override
+    public void turnBegan(String chatId, java.util.concurrent.@Nullable CompletableFuture<@Nullable String> start) {
+        String id = baseDue.remove(chatId);
+        if (id == null || start == null) {
+            return;
+        }
+        start.thenAccept(tree -> Platform.runLater(() -> {
+            if (tree == null || disposed) {
+                return;
+            }
+            SessionRecord record = host.record(chatId).orElse(null);
+            Path folder = record == null ? null : AdeChat.folderOf(record);
+            if (folder == null) {
+                return;
+            }
+            recorder.keepBase(folder, id, tree, kept -> {
+                if (!kept.known()) {
+                    return;
+                }
+                all.stream()
+                        .filter(o -> o.id().equals(id))
+                        .findFirst()
+                        .ifPresent(o -> send(o, new ObjectiveCommand.SetBase(kept)));
+            });
+        }));
+    }
+
+    /**
+     * Whether criterion {@code criterionId} of {@code o} can be run on its base now: checked by a test class, a base
+     * kept, a runner, the objective open and no run of it going (O5).
+     */
+    boolean canFailBefore(Objective o, String criterionId) {
+        return failBeforeUnavailable(o, criterionId) == null;
+    }
+
+    /** Why Check it fails before cannot run on {@code criterionId} now, as a message key; null when it can (O5). */
+    @Nullable
+    String failBeforeUnavailable(Objective o, String criterionId) {
+        Criterion c = o.criterion(criterionId).orElse(null);
+        if (c == null || c.kind() != Criterion.Kind.TEST || c.check().isEmpty()) {
+            return "ade.objective.failBefore.unavailable.noClass";
+        }
+        if (o.state().terminal()) {
+            return "ade.objective.failBefore.unavailable.ended";
+        }
+        if (!o.base().known() || runner() == null) {
+            return "ade.objective.failBefore.unavailable.noBase";
+        }
+        if (failBeforeRunning.contains(o.id() + "/" + criterionId)) {
+            return "ade.objective.failBefore.unavailable.running";
+        }
+        return null;
+    }
+
+    /**
+     * What the card's runs on the base depend on beyond the objective itself, as a string to compare: whether a runner
+     * exists and which of its criteria run now (O5).
+     */
+    String failBeforeState(Objective o) {
+        StringBuilder out = new StringBuilder(runner() == null ? "-" : "+");
+        for (Criterion c : o.criteria()) {
+            if (failBeforeRunning(o, c.id())) {
+                out.append(c.id()).append(',');
+            }
+        }
+        return out.toString();
+    }
+
+    /** Whether a run of criterion {@code criterionId}'s test on {@code o}'s base is going (O5). */
+    boolean failBeforeRunning(Objective o, String criterionId) {
+        return failBeforeRunning.contains(o.id() + "/" + criterionId);
+    }
+
+    /**
+     * Runs the test class criterion {@code criterionId} names on {@code o}'s base, in a scratch worktree off the FX
+     * thread, and records what it showed as evidence (O5). Its folder is the one its latest run works in.
+     */
+    void failBefore(Objective o, String criterionId) {
+        AdeFailBefore runner = runner();
+        Criterion c = o.criterion(criterionId).orElse(null);
+        Path folder = openFolderOf(o);
+        if (runner == null || c == null || !canFailBefore(o, criterionId)) {
+            return;
+        }
+        if (folder == null) {
+            host.echo().error(tr("ade.objective.failBefore.refused.noRepo"));
+            return;
+        }
+        String key = o.id() + "/" + criterionId;
+        failBeforeRunning.add(key);
+        host.changed();
+        host.echo().say(tr("ade.objective.failBefore.running", c.check()));
+        AdeFailBefore.Request request = new AdeFailBefore.Request(folder, c.check(), o.base());
+        Thread.ofVirtual().name("ade-fail-before").start(() -> {
+            AdeFailBefore.Outcome outcome;
+            try {
+                outcome = runner.run(request);
+            } catch (RuntimeException e) {
+                outcome = AdeFailBefore.Outcome.refused("scratch");
+            }
+            AdeFailBefore.Outcome done = outcome;
+            Platform.runLater(() -> {
+                failBeforeRunning.remove(key);
+                if (disposed) {
+                    return;
+                }
+                host.changed();
+                Evidence evidence = done.evidence();
+                if (evidence == null) {
+                    host.echo().error(tr("ade.objective.failBefore.refused." + done.refused()));
+                    return;
+                }
+                host.echo().unsay(tr("ade.objective.failBefore.running", c.check()));
+                long now = clock.getAsLong();
+                call(s -> s.apply(o.id(), new ObjectiveCommand.RecordEvidence(evidence), now), this::said);
+            });
+        });
+    }
+
+    private @Nullable AdeFailBefore runner() {
+        if (failBeforeRunner == null && !failBeforeAsked) {
+            failBeforeAsked = true;
+            failBeforeRunner = host.failBefore();
+        }
+        return failBeforeRunner;
+    }
+
+    /** The folder {@code o}'s newest run works in, as the catalog has it; null when none of its runs is known. */
+    private @Nullable Path openFolderOf(Objective o) {
+        List<String> runs = o.runIds();
+        for (int i = runs.size() - 1; i >= 0; i--) {
+            SessionRecord r = host.record(runs.get(i)).orElse(null);
+            if (r != null) {
+                return AdeChat.folderOf(r);
+            }
+        }
+        return null;
     }
 
     /** Whether objective {@code id}'s card shows its details. */

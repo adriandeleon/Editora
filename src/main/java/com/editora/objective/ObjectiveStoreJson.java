@@ -68,6 +68,11 @@ final class ObjectiveStoreJson {
                 decisions.add(writeDecision(d));
             }
         }
+        if (o.base().known()) {
+            n.putObject("base")
+                    .put("head", o.base().head())
+                    .put("tree", o.base().tree());
+        }
         if (!o.evidence().isEmpty()) {
             ArrayNode evidence = n.putArray("evidence");
             for (Evidence e : o.evidence()) {
@@ -114,10 +119,25 @@ final class ObjectiveStoreJson {
         return n;
     }
 
+    /** The source a run on the base is written with (O5): one no O4 build knows. */
+    static final String BASE_SOURCE = "BASE";
+
     static ObjectNode writeEvidence(Evidence e) {
         ObjectNode n = MAPPER.createObjectNode();
         n.put("id", e.id());
-        n.put("source", e.source().name());
+        FailBefore before = e.failBefore();
+        // A run on the base is written as source BASE: an O4 build reads a source it does not know as reported, so it
+        // never takes this run of other code for a run of the files as they are (and never meets a criterion by it).
+        n.put("source", before == null ? e.source().name() : BASE_SOURCE);
+        if (before != null) {
+            ObjectNode fb = n.putObject("failBefore");
+            fb.put("result", before.result().name());
+            if (!before.reason().isEmpty()) {
+                fb.put("reason", before.reason());
+            }
+            fb.put("base", before.base());
+            fb.put("test", before.test());
+        }
         if (!e.runId().isEmpty()) {
             n.put("runId", e.runId());
         }
@@ -167,9 +187,18 @@ final class ObjectiveStoreJson {
                     c.path("failed").asInt(0)));
         }
         JsonNode rev = n.path("revision");
+        JsonNode fb = n.path("failBefore");
+        boolean onBase = BASE_SOURCE.equals(text(n, "source"));
+        FailBefore before = onBase && fb.isObject()
+                ? new FailBefore(
+                        FailBefore.result(text(fb, "result")),
+                        fb.path("reason").asText(""),
+                        fb.path("base").asText(""),
+                        fb.path("test").asText(""))
+                : null;
         return new Evidence(
                 required(n, "id"),
-                Evidence.Source.parse(text(n, "source")),
+                before != null ? Evidence.Source.OBSERVED : Evidence.Source.parse(text(n, "source")),
                 n.path("runId").asText(""),
                 n.path("command").asText(""),
                 n.path("folder").asText(""),
@@ -185,7 +214,8 @@ final class ObjectiveStoreJson {
                 n.path("startedAt").asLong(0),
                 n.path("finishedAt").asLong(0),
                 n.path("stale").asBoolean(false),
-                n.path("staleAt").asLong(0));
+                n.path("staleAt").asLong(0),
+                before);
     }
 
     static Decision readDecision(JsonNode n) {
@@ -269,6 +299,9 @@ final class ObjectiveStoreJson {
                 runs,
                 decisions,
                 evidence,
+                new WorkspaceRevision(
+                        n.path("base").path("head").asText(""),
+                        n.path("base").path("tree").asText("")),
                 Math.max(1, n.path("revision").asInt(1)),
                 Math.max(0, n.path("seq").asLong(0)),
                 n.path("createdAt").asLong(0),

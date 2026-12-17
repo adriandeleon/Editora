@@ -1,7 +1,7 @@
-# Objectives in the ADE: as built (O1–O4)
+# Objectives in the ADE: as built (O1–O5)
 
-Status: **experiment on `exp/ade-objectives`: O1 built 2026-12-16, O2, O3 and O4 2026-12-17; O1–O3 pushed for
-review, O4 local; not merged.**
+Status: **experiment on `exp/ade-objectives`: O1 built 2026-12-16, O2–O5 2026-12-17; O1–O4 pushed for review,
+O5 local; not merged.**
 Plan and reasoning:
 [gap-analysis.md](gap-analysis.md) (sections 7 and 8). Where the two differ, this page says what was built and why.
 
@@ -263,6 +263,61 @@ that any edit after a run makes it stale. `objective_get` gives each criterion's
 `index.json.v3.bak` first, then writes it without the evidence; a criterion's kind it keeps, and reads a test
 criterion's stored status as it is.
 
+## O5: fail-before
+
+A regression test should fail on the code before the change, and for the right reason (AGENTS.md). O5 runs a
+criterion's test class on its objective's **base** and records what it showed, and why.
+
+**The base** is the files before the objective's first turn: the start checkpoint (H4) of the turn whose prompt
+carried its first brief. The prompt waits for that checkpoint, so it holds the files as the agent found them,
+uncommitted edits included, ignored files not. The tree is kept under `refs/editora/objectives/<id>/base` in the
+repository, so Git never collects it, and stored on the objective (`ObjectiveCommand.SetBase`, event `BASE`). It is
+taken once: a later turn, a revision or a restart never moves it. An objective made before O5 takes its base from its
+next turn. A chat with no checkpoints (an IDE window's agent, a folder outside Git) gives none.
+
+**The run.** A criterion checked by a test class gets **Check it fails before** in its menu, once a base is kept. It
+runs on a virtual thread (`AdeFailBefore`):
+
+1. A scratch worktree of the folder's repository, detached at HEAD, under the system's temp folder.
+2. Its files made the base's (`git read-tree -u --reset <base>`, as Fork from here does).
+3. The test class's own source copied in as it is now, found in a test source folder of the objective's folder by
+   its name (`ParserTest`, or `demo.ParserTest` where two share a name). **Every other file stays as the base had
+   it**, other tests too, so a test the change edited elsewhere cannot stop the compile (the CI check has to leave
+   such files out by rounds).
+4. Maven or Gradle runs that one class (`-Dtest=ParserTest`, `--tests`), at most 15 minutes.
+5. The worktree is removed, whatever happened. The folder's own files, index, branch and stash are never touched.
+
+**What it showed** (`objective.FailBefore.classify`), from the reports and the last 400 lines of output:
+
+| Result | When | Card says |
+| --- | --- | --- |
+| Fails on an assertion | a test failed with a `<failure>` (AssertionError and its kin) | Fails before, on an assertion (AssertionFailedError): it shows the change |
+| Fails, not on an assertion | tests failed only with `<error>`: another exception | Fails before, but on NullPointerException, not on an assertion: make sure it fails for the right reason (amber) |
+| Does not compile | no test ran, and the compiler stopped on the test's own file | Does not compile against the code before, so it cannot tell (amber) |
+| Passes | its tests ran and passed, and the build succeeded | Passes on the code before: it does not show the change (amber) |
+| Not run | the build failed elsewhere (the old code itself, a dependency), or nothing ran | Did not run on the code before (the build failed): nothing is known (amber) |
+
+The reason kept is an exception type or a file name, never a message. The result is **evidence**
+(`Evidence.failBefore`, event `FAIL_BEFORE e3=FAILS_ASSERTION`), shown under the criterion's status and in the
+evidence list. It never decides a criterion: it ran other code (`Evidence.testRun()` is false, and `EvidenceRules`
+reads only test runs). It goes stale like any observed evidence when the folder's files change.
+
+**Compatibility.** The index changed (`base` on an objective, `failBefore` on evidence): `SCHEMA_VERSION` is 4,
+pinned again. A run on the base is written with source `BASE`, which no O4 build knows: an O4 build reads it as
+reported, so it never takes a pass on the old code for a pass of the files now.
+
+**What O5 left out.**
+
+- **The agent is not told.** Neither the brief nor `objective_get` says what the run on the base showed; an
+  `objective_fail_before` tool, or a line in the brief, would let an agent see its test does not fail for the right
+  reason.
+- **No criterion requires it.** A criterion "fails before, then passes" (met only by both) is one step further; for
+  now the developer reads the line.
+- **Go, Cargo, npm and the others**: one test class runs only with Maven and Gradle, as in the Run pane.
+- **Feeding CI**: `scripts/ci/FailBefore.java` still counts any failure. The classifier is pure and could be shared.
+- **Choosing the base**: always the first turn's start; a base picked from History is not offered.
+- The base ref stays in the repository after the objective ends (a few bytes; `git update-ref -d` removes it).
+
 ## Not built in O1 (from the plan)
 
 - The **side pane**. `AdeWindowState.PANES` is a static list read by menus, commands, keymaps and saved state; a
@@ -291,8 +346,23 @@ criterion's stored status as it is.
 | `TurnEvidenceTest` reported case (1) | The last finished check of a turn is what it reports |
 | `AdeWorkspaceRevisionsTest` (6) | Real Git: the same files the same tree, an edit another, put back the same again; a new file counts, an ignored one does not; a subfolder's tree ignores changes elsewhere; the repository's index, status and stash untouched; no repository or folder is unknown; an empty folder is the empty tree |
 | `AdeObjectiveEvidenceFxTest` (5) | O4 end to end with the real test runs (build faked, report read), real Git and the real store: a passing run meets the criterion at the files it ran at, an edit then opening the card makes it stale, a failing run at the new files does not meet it; Accept reads the files first and asks for the override; a run started before its folder was followed is not recorded; the agent's own `mvn test` is kept as reported and meets nothing, and a turn holds only its calls in flight; every criterion's menu sits at the right edge on its first line |
+| `FailBeforeTest` (10) | O5 classification: an assertion wins over errors, before or after them; errors only are not an assertion; a test that does not compile on the old code (Maven, Gradle, javac output) told apart from old code that does not, and from a build that failed with no file named; passes only with a build that succeeded; the reason bounded and on one line; an unknown result is nothing known; which class a run ran |
+| `ObjectiveEvidenceTest` base cases (3) | A run on the base never decides a criterion, pass or fail; it is logged by id and result and is a run of its own; the base is taken once, never moved by a later turn or a revision |
+| `ObjectiveStoreTest` base cases (2) | The base and a run on it survive a restart, names out of the log; an O4 build reads that run as reported and meets nothing by it |
+| `AdeFailBeforeTest` (6) | Real Git, a build that only looks: the scratch holds the base's code (not HEAD's, when the fix is committed since), the test's file as it is now and the other tests as the base had them; an assertion failure, a compile error, a project below the repository's top; refusals (no base, no such test, two of that name, a base gone, no Maven or Gradle); the folder, its index, worktrees and stash untouched and no scratch left, even when the build throws |
+| `AdeObjectiveFailBeforeFxTest` (1) | O5 end to end with the fake agent in a real repository: the turn carrying the first brief keeps the files before it (an uncommitted edit too) as the base, under its ref; a later turn does not move it; Check it fails before on the card runs the class on the base (old code, new test), records the assertion failure and shows it; the criterion stays unverified |
 | `AdeClassesNotLoadedTest` | `com.editora.objective` and `ui.AdeObjective*` not loaded on an IDE-only launch |
 | `StoreShapeGuardTest` | The index shape's pin |
+
+O5 checked by hand on Linux (Xvfb, scratch config, the fake agent, a Maven project in Git with real `mvn test`
+offline): an objective from the composer with an uncommitted edit in the folder; its first turn logged *Code before
+kept: files 0f33b9e*, the same tree `git write-tree` gives through a copy of the index with that edit, and the ref
+`refs/editora/objectives/<id>/base` names it. The menu offers *Check it fails before* only once c1 is checked by a test
+class. A change (negatives clamp to 0) and a test asserting it: the run on the base showed *Fails before, on an
+assertion (AssertionFailedError)* (Maven: 1 passed, 1 failed, exit 1), the criterion still *Not checked yet*. A test
+calling a method only the change adds: *Does not compile against the code before* in amber, the first run marked
+stale as the files moved. The folder's status and worktree list unchanged, no scratch left in the temp folder; after a
+restart the base, both runs and the row were there.
 
 O4 checked by hand on Linux (Xvfb, scratch config, the fake agent, a two-test Maven project with real `mvn test`
 offline): an objective from the composer; c1 set to *Checked by every test of the folder* (Not checked yet); Run Tests
@@ -321,6 +391,11 @@ restart showing the card on the read-only view, Edit to revision 2 with the new 
 with criteria unmet through the confirm.
 
 ## Size
+
+**O5:** about 1,040 lines of production Java (+1,044 −13, much of it Javadoc), 27 strings in each of 11 catalogs,
+two CSS rules, 950 lines of tests. No hot path touched: with the switch off nothing of it loads. With it on, a turn
+start costs one more hook call, and an objective's first turn one `git update-ref` on a virtual thread; the run on
+the base happens only when asked, on a virtual thread, in a scratch worktree.
 
 **O4:** about 1,570 lines of production Java (+1,569 −27, much of it Javadoc), 31 strings in each of 11 catalogs,
 nine CSS rules, 1,030 lines of tests. No hot path touched (typing, rendering, the transcript's stream): with the
