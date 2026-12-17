@@ -748,6 +748,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   ([docs/ade-lsp-memory-2026-12.md](docs/ade-lsp-memory-2026-12.md#g1-for-jdtls-measured-2026-12-09)).
 ### Fixed
 
+- **Complete Statement finishes three more declarations as written.** `@SuppressWarnings("x") void f(` got `()`
+  and a new line instead of a method body, because the annotation's `(` was read as the parameter list. A Kotlin
+  `abstract fun f(` (or `external`, or one in an interface) got a `{ }` body it cannot have; it now gets only the
+  `)`. And `throw new Foo() {` now closes its block with `};`, as `return new Foo() {` does.
 - **Go to Definition on a JavaScript or TypeScript local finds its declaration in two more cases.** After
   `p.catch(handler)`, a later `handler` jumped to that call's argument, read as a `catch (handler)` clause, instead
   of to its `const`. And in `function f(a): Promise<(x) => void> { … }`, the `=>` inside the return type ended the
