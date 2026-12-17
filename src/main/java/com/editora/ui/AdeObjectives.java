@@ -33,7 +33,9 @@ import com.editora.command.KeymapManager;
 import com.editora.command.TextInputKeymap;
 import com.editora.config.SharedConfig;
 import com.editora.editor.UiZoom;
+import com.editora.mcp.McpChats;
 import com.editora.objective.Criterion;
+import com.editora.objective.Decision;
 import com.editora.objective.Objective;
 import com.editora.objective.ObjectiveBrief;
 import com.editora.objective.ObjectiveCommand;
@@ -60,7 +62,7 @@ import static com.editora.i18n.Messages.tr;
  * <p>It keeps no state of its own that a restart needs: the store holds the objectives, and the catalog the chats'
  * statuses. What it keeps in memory (which brief is due, which card is open) is rebuilt or harmless to lose.
  */
-final class AdeObjectives implements AdeChatLifecycle.ObjectiveHooks {
+final class AdeObjectives implements AdeChatLifecycle.ObjectiveHooks, AdeSessionTools.ObjectiveTools {
 
     static final String MAKE = "ade.makeObjective";
     static final String EDIT = "ade.editObjective";
@@ -101,6 +103,17 @@ final class AdeObjectives implements AdeChatLifecycle.ObjectiveHooks {
         default @Nullable Boolean hasPlanMode(String id) {
             return null;
         }
+
+        /**
+         * Sends {@code text} to chat {@code id} as its next prompt (O3: a decision's answer): queued after a running
+         * turn, a closed chat resumed first. False when it could not be sent.
+         */
+        default boolean prompt(String id, String text) {
+            return false;
+        }
+
+        /** Chat {@code id}'s agent put decision {@code question} to the developer: a line in its transcript says so. */
+        default void decisionAsked(String id, String question) {}
     }
 
     /**
@@ -171,6 +184,11 @@ final class AdeObjectives implements AdeChatLifecycle.ObjectiveHooks {
      * the objective back to Ready for review before this turn began.
      */
     private final Map<String, SessionRecord> promptedFrom = new HashMap<>();
+
+    /** Whether the first look after the launch has run (tests). */
+    boolean firstLookDone() {
+        return firstLookDone;
+    }
 
     /** The objectives whose card shows its details, by id. */
     private final Set<String> expanded = new HashSet<>();
@@ -454,6 +472,134 @@ final class AdeObjectives implements AdeChatLifecycle.ObjectiveHooks {
             List<ObjectiveEvent> read = events;
             Platform.runLater(() -> then.accept(read));
         });
+    }
+
+    // --- decisions (O3) ---------------------------------------------------------------------------------------
+
+    /** Why an agent's objective tool finds no objective for its chat. */
+    static final String NO_OBJECTIVE = "This session has no open objective: the developer makes one with Session ▸ Make"
+            + " Objective, or starts the session with one.";
+
+    @Override
+    public McpChats.Reply<McpChats.ObjectiveView> objective(String chatId) {
+        Objective o = openFor(chatId);
+        if (o == null) {
+            return McpChats.Reply.refused(NO_OBJECTIVE);
+        }
+        UnaryOperator<String> redact = host.redact();
+        List<McpChats.CriterionView> criteria = new ArrayList<>();
+        for (Criterion c : o.criteria()) {
+            criteria.add(new McpChats.CriterionView(
+                    c.id(), redact.apply(c.text()), c.status().name()));
+        }
+        List<McpChats.DecisionView> decisions = new ArrayList<>();
+        for (Decision d : o.decisions()) {
+            decisions.add(
+                    new McpChats.DecisionView(d.id(), d.question(), d.status().name(), redact.apply(d.answer())));
+        }
+        return McpChats.Reply.ok(new McpChats.ObjectiveView(
+                o.id(),
+                redact.apply(o.outcome()),
+                redact.apply(o.constraints()),
+                o.policy().autonomy().name(),
+                o.state().name(),
+                o.stateReason(),
+                o.revision(),
+                criteria,
+                decisions));
+    }
+
+    @Override
+    public CompletableFuture<McpChats.Reply<String>> requestDecision(String chatId, McpChats.DecisionAsk ask) {
+        CompletableFuture<McpChats.Reply<String>> reply = new CompletableFuture<>();
+        Objective o = openFor(chatId);
+        if (o == null) {
+            reply.complete(McpChats.Reply.refused(NO_OBJECTIVE));
+            return reply;
+        }
+        List<Decision.Option> options = new ArrayList<>();
+        for (McpChats.DecisionOption option : ask.options()) {
+            options.add(new Decision.Option(option.label(), option.tradeoffs()));
+        }
+        Decision.Ask asked =
+                new Decision.Ask(chatId, ask.question(), ask.context(), options, ask.recommended(), ask.risk());
+        long now = clock.getAsLong();
+        String id = o.id();
+        stores.run(s -> {
+                    ObjectiveTransitions.Result result = s.apply(id, new ObjectiveCommand.RequestDecision(asked), now);
+                    Objective after = s.find(id).orElse(null);
+                    Decision d = after == null
+                            ? null
+                            : ObjectiveTransitions.sameDecision(after, asked).orElse(null);
+                    if (result instanceof ObjectiveTransitions.Refused refused) {
+                        reply.complete(McpChats.Reply.refused(decisionRefusal(refused.reason())));
+                    } else if (d == null) {
+                        reply.complete(McpChats.Reply.refused("Editora could not record the decision."));
+                    } else {
+                        boolean fresh = result instanceof ObjectiveTransitions.Changed;
+                        reply.complete(McpChats.Reply.ok(d.id()));
+                        Platform.runLater(() -> {
+                            if (!disposed && fresh) {
+                                expanded.add(id);
+                                host.decisionAsked(chatId, d.question());
+                                host.changed();
+                            }
+                        });
+                    }
+                })
+                .exceptionally(failure -> {
+                    reply.complete(McpChats.Reply.refused("Editora could not record the decision."));
+                    return null;
+                });
+        return reply;
+    }
+
+    /** A refused decision's reason, in the words its agent reads. */
+    static String decisionRefusal(String reason) {
+        return switch (reason) {
+            case "tooManyDecisions" ->
+                ObjectiveTransitions.MAX_PENDING_DECISIONS
+                        + " decisions already wait on the developer: end your turn and wait for their answers.";
+            case "blankQuestion" -> "request_decision requires a 'question'.";
+            case "ended" -> "The objective has ended: there is no one to decide for it.";
+            default -> "Refused (" + reason + ").";
+        };
+    }
+
+    /**
+     * The developer answers decision {@code d} of {@code o}: {@code status} and {@code text} (the option's label, their
+     * own words, or a reason). Recorded first, then sent to the run that asked, and to no other, as its next prompt.
+     */
+    void answer(Objective o, Decision d, Decision.Status status, String text) {
+        long now = clock.getAsLong();
+        String said = text.strip();
+        call(s -> s.apply(o.id(), new ObjectiveCommand.AnswerDecision(d.id(), status, said), now), result -> {
+            said(result);
+            if (result instanceof ObjectiveTransitions.Changed) {
+                if (host.prompt(d.runId(), answerPrompt(d, status, said))) {
+                    host.echo().say(tr("ade.objective.decision.sent"));
+                } else {
+                    host.echo().error(tr("ade.objective.decision.notSent"));
+                }
+            }
+        });
+    }
+
+    /** What the run that asked decision {@code d} is told of its answer: its next prompt. English, as the brief. */
+    static String answerPrompt(Decision d, Decision.Status status, String text) {
+        String head = "Decision " + d.id() + " (\"" + d.question() + "\"): ";
+        return switch (status) {
+            case CHOSEN -> head + "the developer chose \"" + text + "\". Go on with the objective accordingly.";
+            case REJECTED ->
+                head + "the developer rejected every option"
+                        + (text.isEmpty() ? "." : ". Their reason: " + text)
+                        + " Take none of them: propose another way, or ask again.";
+            case ANSWERED -> head + "the developer answered: " + text;
+            case DEFERRED ->
+                head + "the developer deferred it. Do not act on anything that depends on it: go on with other"
+                        + " work, or end your turn.";
+            case PENDING -> head + "still waiting.";
+        };
     }
 
     /** Registers the objective commands; they act on the chat the focused side shows. */

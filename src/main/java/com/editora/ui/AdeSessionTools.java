@@ -178,6 +178,26 @@ final class AdeSessionTools {
         }
     }
 
+    /**
+     * The objective tools' side of the window (O3, docs/design/ade/objectives.md), when it has objectives switched on.
+     * FX thread.
+     */
+    interface ObjectiveTools {
+        /** Chat {@code chatId}'s open objective as {@code objective_get} gives it, or why there is none. */
+        McpChats.Reply<McpChats.ObjectiveView> objective(String chatId);
+
+        /** Puts {@code ask} on chat {@code chatId}'s open objective: the decision's id once stored, or why not. */
+        CompletableFuture<McpChats.Reply<String>> requestDecision(String chatId, McpChats.DecisionAsk ask);
+    }
+
+    /** Set once the window's objectives exist (switched on); null while they do not. */
+    private volatile @Nullable ObjectiveTools objectiveTools;
+
+    /** The window's objective tools: offered to its chats' agents from now on. FX thread. */
+    void objectiveTools(@Nullable ObjectiveTools tools) {
+        objectiveTools = tools;
+    }
+
     /** A start's outcome: the side session's record, or why none started ({@code failure}). */
     record Outcome(
             @Nullable SessionRecord started, @Nullable String failure) {}
@@ -263,7 +283,64 @@ final class AdeSessionTools {
             public @Nullable String mode() {
                 return AdeSessionTools.this.mode(chatId);
             }
+
+            @Override
+            public boolean objectives() {
+                return objectiveTools != null;
+            }
+
+            @Override
+            public McpChats.Reply<McpChats.ObjectiveView> objective() throws InterruptedException {
+                return onFx(() -> {
+                    Why refusal = callerRefusal(chatId);
+                    ObjectiveTools tools = objectiveTools;
+                    if (refusal != null || tools == null) {
+                        return refusal != null ? refused(refusal) : McpChats.Reply.refused(NO_OBJECTIVES);
+                    }
+                    return tools.objective(chatId);
+                });
+            }
+
+            @Override
+            public McpChats.Reply<String> requestDecision(McpChats.DecisionAsk ask) throws InterruptedException {
+                return AdeSessionTools.this.requestDecision(chatId, ask);
+            }
         };
+    }
+
+    /** Why a chat of a window with objectives switched off gets no objective tool's answer. */
+    static final String NO_OBJECTIVES = "Objectives are switched off in this Editora window.";
+
+    /**
+     * {@code request_decision} for chat {@code chatId} (O3): checked and put to its objective on the FX thread, then
+     * waited for here, on the server's worker thread, until the store has it: the id the agent gets is one a restart
+     * keeps.
+     */
+    McpChats.Reply<String> requestDecision(String chatId, McpChats.DecisionAsk ask) throws InterruptedException {
+        CompletableFuture<McpChats.Reply<String>> stored = new CompletableFuture<>();
+        McpChats.Reply<String> asked = onFx(() -> {
+            Why refusal = callerRefusal(chatId);
+            ObjectiveTools tools = objectiveTools;
+            if (refusal != null || tools == null) {
+                return refusal != null ? refused(refusal) : McpChats.Reply.refused(NO_OBJECTIVES);
+            }
+            tools.requestDecision(chatId, ask)
+                    .whenComplete((reply, failure) -> stored.complete(
+                            failure != null || reply == null
+                                    ? McpChats.Reply.refused("Editora could not record the decision.")
+                                    : reply));
+            return McpChats.Reply.ok("asked");
+        });
+        if (asked.value() == null) {
+            return asked;
+        }
+        try {
+            return stored.get(FX_WAIT_MILLIS, TimeUnit.MILLISECONDS);
+        } catch (TimeoutException e) {
+            return McpChats.Reply.refused("Editora is busy; try again in a moment.");
+        } catch (ExecutionException e) {
+            return McpChats.Reply.refused("Editora could not record the decision.");
+        }
     }
 
     /**

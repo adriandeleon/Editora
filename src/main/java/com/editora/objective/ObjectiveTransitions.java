@@ -22,7 +22,9 @@ import org.jspecify.annotations.Nullable;
  *       review that sends the agent back to work is a revision.
  *   <li>A run that asks makes it {@link ObjectiveState#WAITING_FOR_DECISION}; so does a failed turn (retry or give
  *       up).
- *   <li>Runs that finish make it {@link ObjectiveState#REVIEW_READY}. A finished turn never completes it.
+ *   <li>Runs that finish make it {@link ObjectiveState#REVIEW_READY}, or {@link ObjectiveState#WAITING_FOR_DECISION}
+ *       while a decision its agent asked waits for an answer. A finished turn never completes it.
+ *   <li>A decision an agent asks waits until the developer answers it: no time, restart or later turn answers it.
  *   <li>A stop or a quit while working or asking makes it {@link ObjectiveState#PAUSED}, with the reason.
  *   <li>Only the developer ends it: Accept (refused while a run works or asks, and while a criterion is unmet unless
  *       they override), Cancel or Give up (refused while a run works or asks).
@@ -53,7 +55,8 @@ public final class ObjectiveTransitions {
      * The command is not allowed now.
      *
      * @param reason a short key ({@code ade.objective.refused.<key>}): {@code ended}, {@code busy}, {@code unmet},
-     *     {@code notNow}, {@code unknownCriterion} or {@code blankOutcome}
+     *     {@code notNow}, {@code unknownCriterion}, {@code blankOutcome}, {@code blankQuestion}, {@code
+     *     tooManyDecisions}, {@code unknownDecision} or {@code answered}
      */
     public record Refused(String reason) implements Result {}
 
@@ -69,6 +72,9 @@ public final class ObjectiveTransitions {
             ObjectiveState.PAUSED,
             ObjectiveState.VERIFYING,
             ObjectiveState.REVIEW_READY);
+
+    /** At most this many decisions of one objective wait on the developer at once. */
+    public static final int MAX_PENDING_DECISIONS = 3;
 
     private ObjectiveTransitions() {}
 
@@ -109,8 +115,10 @@ public final class ObjectiveTransitions {
             case ObjectiveCommand.RunDone d ->
                 byRun(
                         objective,
-                        ObjectiveState.REVIEW_READY,
-                        null,
+                        objective.pendingDecisions().isEmpty()
+                                ? ObjectiveState.REVIEW_READY
+                                : ObjectiveState.WAITING_FOR_DECISION,
+                        objective.pendingDecisions().isEmpty() ? null : Objective.Reasons.DECISION,
                         now,
                         EnumSet.of( // not READY: a run done before the objective was made has not worked on it
                                 ObjectiveState.RUNNING, ObjectiveState.WAITING_FOR_DECISION, ObjectiveState.VERIFYING));
@@ -129,7 +137,74 @@ public final class ObjectiveTransitions {
             case ObjectiveCommand.Revise r -> revise(objective, r, now);
             case ObjectiveCommand.BriefSent b ->
                 numbered(objective, List.of(ObjectiveEvent.of(now, ObjectiveEvent.Kind.BRIEF_SENT, b.runId())));
+            case ObjectiveCommand.RequestDecision r -> requestDecision(objective, r.ask(), now);
+            case ObjectiveCommand.AnswerDecision a -> answerDecision(objective, a, now);
         };
+    }
+
+    /**
+     * The open decision of {@code objective} that {@code ask} asks again, if any: what {@link
+     * ObjectiveCommand.RequestDecision} left unchanged.
+     */
+    public static java.util.Optional<Decision> sameDecision(Objective objective, Decision.Ask ask) {
+        return objective.decisions().stream().filter(d -> d.sameAs(ask)).findFirst();
+    }
+
+    private static Result requestDecision(Objective objective, Decision.Ask ask, long now) {
+        if (ask.question().isEmpty()) {
+            return new Refused("blankQuestion");
+        }
+        if (sameDecision(objective, ask).isPresent()) {
+            return UNCHANGED;
+        }
+        if (objective.pendingDecisions().size() >= MAX_PENDING_DECISIONS) {
+            return new Refused("tooManyDecisions");
+        }
+        Decision asked = Decision.asked("d" + (objective.decisions().size() + 1), ask, now);
+        List<Decision> decisions = new ArrayList<>(objective.decisions());
+        decisions.add(asked);
+        Objective after = objective.withDecisions(decisions, now);
+        List<ObjectiveEvent> events = new ArrayList<>();
+        events.add(ObjectiveEvent.of(now, ObjectiveEvent.Kind.DECISION_ASKED, asked.id()));
+        ObjectiveState state = objective.state();
+        if (state != ObjectiveState.RUNNING
+                && state != ObjectiveState.PAUSING
+                && state != ObjectiveState.WAITING_FOR_DECISION) {
+            // Asked outside a turn the window saw: it waits on the developer now. In a turn, its end says so.
+            after = after.withState(ObjectiveState.WAITING_FOR_DECISION, Objective.Reasons.DECISION, now);
+            events.add(
+                    ObjectiveEvent.state(now, state, ObjectiveState.WAITING_FOR_DECISION, Objective.Reasons.DECISION));
+        }
+        return numbered(after, events);
+    }
+
+    private static Result answerDecision(Objective objective, ObjectiveCommand.AnswerDecision answer, long now) {
+        Decision d = objective.decision(answer.decisionId()).orElse(null);
+        if (d == null || answer.status() == Decision.Status.PENDING) {
+            return new Refused("unknownDecision");
+        }
+        if (d.status() == answer.status() && d.answer().equals(answer.text().strip())) {
+            return UNCHANGED;
+        }
+        if (!d.open()) {
+            return new Refused("answered");
+        }
+        List<Decision> decisions = new ArrayList<>(objective.decisions());
+        decisions.replaceAll(x -> x.id().equals(d.id()) ? x.answered(answer.status(), answer.text(), now) : x);
+        Objective after = objective.withDecisions(decisions, now);
+        List<ObjectiveEvent> events = new ArrayList<>();
+        events.add(ObjectiveEvent.of(
+                now,
+                ObjectiveEvent.Kind.DECISION_ANSWERED,
+                d.id() + "=" + answer.status().name()));
+        if (after.pendingDecisions().isEmpty()
+                && objective.state() == ObjectiveState.WAITING_FOR_DECISION
+                && Objective.Reasons.DECISION.equals(objective.stateReason())) {
+            // Nothing holds it now; the answer's prompt makes it run again.
+            after = after.withState(ObjectiveState.REVIEW_READY, null, now);
+            events.add(ObjectiveEvent.state(now, objective.state(), ObjectiveState.REVIEW_READY, null));
+        }
+        return numbered(after, events);
     }
 
     /**

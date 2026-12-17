@@ -59,11 +59,70 @@ final class ObjectiveStoreJson {
         }
         ArrayNode runs = n.putArray("runIds");
         o.runIds().forEach(runs::add);
+        if (!o.decisions().isEmpty()) {
+            ArrayNode decisions = n.putArray("decisions");
+            for (Decision d : o.decisions()) {
+                decisions.add(writeDecision(d));
+            }
+        }
         n.put("revision", o.revision());
         n.put("seq", o.seq());
         n.put("createdAt", o.createdAt());
         n.put("updatedAt", o.updatedAt());
         return n;
+    }
+
+    static ObjectNode writeDecision(Decision d) {
+        ObjectNode n = MAPPER.createObjectNode();
+        n.put("id", d.id());
+        n.put("runId", d.runId());
+        n.put("question", d.question());
+        if (!d.context().isEmpty()) {
+            n.put("context", d.context());
+        }
+        ArrayNode options = n.putArray("options");
+        for (Decision.Option option : d.options()) {
+            ObjectNode on = options.addObject();
+            on.put("label", option.label());
+            if (!option.tradeoffs().isEmpty()) {
+                on.put("tradeoffs", option.tradeoffs());
+            }
+        }
+        if (d.recommended() >= 0) {
+            n.put("recommended", d.recommended());
+        }
+        if (!d.risk().isEmpty()) {
+            n.put("risk", d.risk());
+        }
+        n.put("status", d.status().name());
+        if (!d.answer().isEmpty()) {
+            n.put("answer", d.answer());
+        }
+        n.put("askedAt", d.askedAt());
+        if (d.answeredAt() > 0) {
+            n.put("answeredAt", d.answeredAt());
+        }
+        return n;
+    }
+
+    static Decision readDecision(JsonNode n) {
+        List<Decision.Option> options = new ArrayList<>();
+        for (JsonNode o : n.path("options")) {
+            options.add(new Decision.Option(
+                    o.path("label").asText(""), o.path("tradeoffs").asText("")));
+        }
+        return new Decision(
+                required(n, "id"),
+                required(n, "runId"),
+                required(n, "question"),
+                n.path("context").asText(""),
+                options,
+                n.path("recommended").asInt(-1),
+                n.path("risk").asText(""),
+                Decision.Status.parse(text(n, "status")),
+                n.path("answer").asText(""),
+                n.path("askedAt").asLong(0),
+                n.path("answeredAt").asLong(0));
     }
 
     static Parsed read(JsonNode root) {
@@ -96,6 +155,10 @@ final class ObjectiveStoreJson {
                 runs.add(r.asText());
             }
         }
+        List<Decision> decisions = new ArrayList<>();
+        for (JsonNode d : n.path("decisions")) {
+            decisions.add(readDecision(d)); // one that cannot be read skips the objective, as a bad criterion does
+        }
         return new Objective(
                 required(n, "id"),
                 n.path("projectFolder").asText(""),
@@ -106,6 +169,7 @@ final class ObjectiveStoreJson {
                 ObjectiveState.parse(text(n, "state")),
                 text(n, "stateReason"),
                 runs,
+                decisions,
                 Math.max(1, n.path("revision").asInt(1)),
                 Math.max(0, n.path("seq").asLong(0)),
                 n.path("createdAt").asLong(0),

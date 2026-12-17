@@ -46,4 +46,16 @@ public sealed interface ObjectiveCommand {
 
     /** The objective's brief went to run {@code runId}'s agent. Recorded only. */
     record BriefSent(String runId) implements ObjectiveCommand {}
+
+    /**
+     * A run's agent puts a decision to the developer (its {@code request_decision} tool, O3). The same question asked
+     * again by the same run while the first is open changes nothing.
+     */
+    record RequestDecision(Decision.Ask ask) implements ObjectiveCommand {}
+
+    /**
+     * The developer answers decision {@code decisionId}: {@code status} says how (never {@link
+     * Decision.Status#PENDING}), {@code text} is the option chosen or their own words.
+     */
+    record AnswerDecision(String decisionId, Decision.Status status, String text) implements ObjectiveCommand {}
 }

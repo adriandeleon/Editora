@@ -258,7 +258,11 @@ class McpChatsTest {
         FakeSessions chat = new FakeSessions();
         String token = register(chat);
         Map<String, String> headers = Map.of(McpChats.TOKEN_HEADER, token);
-        assertTrue(toolNames(headers).containsAll(McpChats.TOOLS));
+        List<String> offered = toolNames(headers);
+        for (String tool : McpChats.TOOLS) {
+            // the objective tools only for a window with objectives on (theObjectiveToolsAreOffered…)
+            assertEquals(!McpChats.OBJECTIVE_TOOLS.contains(tool), offered.contains(tool), tool);
+        }
 
         JsonNode started = M.readTree(text(call(
                 "start_session",
@@ -386,6 +390,144 @@ class McpChatsTest {
             assertTrue(r.path("result").path("isError").asBoolean(), c[0]);
             assertEquals(McpChats.NO_WINDOW, text(r), c[0]);
         }
+    }
+
+    /** A chat of a window with objectives switched on (O3), or off: records the decisions asked. */
+    static final class ObjectiveSessions implements McpChats.Sessions {
+        final boolean on;
+        final List<McpChats.DecisionAsk> asked = new CopyOnWriteArrayList<>();
+
+        ObjectiveSessions(boolean on) {
+            this.on = on;
+        }
+
+        @Override
+        public McpChats.Reply<McpChats.Started> start(McpChats.Start request, BooleanSupplier commit) {
+            return McpChats.Reply.refused("no");
+        }
+
+        @Override
+        public McpChats.Reply<String> send(String session, String message) {
+            return McpChats.Reply.refused("no");
+        }
+
+        @Override
+        public McpChats.Reply<List<McpChats.Member>> list() {
+            return McpChats.Reply.ok(List.of());
+        }
+
+        @Override
+        public boolean objectives() {
+            return on;
+        }
+
+        @Override
+        public McpChats.Reply<McpChats.ObjectiveView> objective() {
+            return McpChats.Reply.ok(new McpChats.ObjectiveView(
+                    "o-1",
+                    "Ship the parser",
+                    "",
+                    "COLLABORATIVE",
+                    "WAITING_FOR_DECISION",
+                    "decision",
+                    2,
+                    List.of(new McpChats.CriterionView("c1", "tests pass", "MET")),
+                    List.of(new McpChats.DecisionView("d1", "Keep the cache?", "PENDING", ""))));
+        }
+
+        @Override
+        public McpChats.Reply<String> requestDecision(McpChats.DecisionAsk ask) {
+            asked.add(ask);
+            return McpChats.Reply.ok("d" + asked.size());
+        }
+    }
+
+    @Test
+    void theObjectiveToolsAreOfferedOnlyToAChatOfAWindowWithObjectives() throws Exception {
+        start();
+        ObjectiveSessions off = new ObjectiveSessions(false);
+        Map<String, String> offHeaders = Map.of(McpChats.TOKEN_HEADER, register(off));
+        List<String> offered = toolNames(offHeaders);
+        assertTrue(offered.contains("set_title"), offered.toString());
+        for (String tool : McpChats.OBJECTIVE_TOOLS) {
+            assertFalse(offered.contains(tool), tool + " is not offered with objectives off");
+            assertFalse(toolNames(Map.of()).contains(tool), tool + " is never offered without a chat's token");
+            JsonNode refused = call(tool, "{\"question\":\"q\"}", offHeaders);
+            assertTrue(
+                    refused.has("error")
+                            || refused.path("result").path("isError").asBoolean(),
+                    refused.toString());
+        }
+        assertEquals(List.of(), off.asked, "nothing asked through a window with objectives off");
+
+        ObjectiveSessions on = new ObjectiveSessions(true);
+        Map<String, String> headers = Map.of(McpChats.TOKEN_HEADER, register(on));
+        JsonNode listed = post("{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"tools/list\"}", headers);
+        Map<String, List<String>> params = new java.util.LinkedHashMap<>();
+        for (JsonNode t : listed.path("result").path("tools")) {
+            String name = t.path("name").asText();
+            if (McpChats.OBJECTIVE_TOOLS.contains(name)) {
+                List<String> p = new ArrayList<>();
+                t.path("inputSchema").path("properties").fieldNames().forEachRemaining(p::add);
+                params.put(name, p);
+                assertFalse(t.path("description").asText().isBlank(), name + " says when to use it");
+            }
+        }
+        assertEquals(
+                Map.of(
+                        "objective_get", List.of(),
+                        "request_decision", List.of("question", "context", "options", "recommended", "risk")),
+                params);
+
+        JsonNode view = M.readTree(text(call("objective_get", "{}", headers)));
+        assertEquals("Ship the parser", view.path("outcome").asText());
+        assertEquals("MET", view.path("criteria").path(0).path("status").asText());
+        assertEquals("PENDING", view.path("decisions").path(0).path("status").asText());
+        assertFalse(view.has("constraints"), "none given, none said");
+    }
+
+    @Test
+    void requestDecisionReturnsAtOnceAndChecksItsOptions() throws Exception {
+        start();
+        ObjectiveSessions chat = new ObjectiveSessions(true);
+        Map<String, String> headers = Map.of(McpChats.TOKEN_HEADER, register(chat));
+        JsonNode asked = M.readTree(text(call(
+                "request_decision",
+                "{\"question\":\"  Keep the\\ncache? \",\"context\":\"It is 2 GB\",\"options\":["
+                        + "{\"label\":\"Keep\",\"tradeoffs\":\"fast, big\"},\"Drop\"],"
+                        + "\"recommended\":\"drop\",\"risk\":\"cold starts\"}",
+                headers)));
+        assertEquals("d1", asked.path("id").asText());
+        assertEquals("pending", asked.path("status").asText());
+        assertTrue(asked.path("next").asText().contains("End your turn"), asked.toString());
+        McpChats.DecisionAsk got = chat.asked.getFirst();
+        assertEquals("Keep the cache?", got.question(), "one line");
+        assertEquals("It is 2 GB", got.context());
+        assertEquals(
+                List.of(new McpChats.DecisionOption("Keep", "fast, big"), new McpChats.DecisionOption("Drop", "")),
+                got.options(),
+                "an option may be a bare label");
+        assertEquals(1, got.recommended(), "the recommendation by its label, case ignored");
+        assertEquals("cold starts", got.risk());
+
+        assertTrue(
+                text(call("request_decision", "{\"question\":\" \"}", headers)).contains("requires a 'question'"));
+        assertTrue(text(call(
+                        "request_decision", "{\"question\":\"q\",\"options\":[\"a\"],\"recommended\":\"b\"}", headers))
+                .contains("one of the options"));
+        assertTrue(text(call("request_decision", "{\"question\":\"q\",\"options\":\"a\"}", headers))
+                .contains("JSON array"));
+        assertTrue(text(call("request_decision", "{\"question\":\"q\",\"options\":[{\"tradeoffs\":\"t\"}]}", headers))
+                .contains("needs a 'label'"));
+        String seven = "[\"1\",\"2\",\"3\",\"4\",\"5\",\"6\",\"7\"]";
+        assertTrue(text(call("request_decision", "{\"question\":\"q\",\"options\":" + seven + "}", headers))
+                .contains("at most 6"));
+        assertEquals(1, chat.asked.size(), "a bad call never reaches the chat");
+        String longQuestion = "q".repeat(McpSessionTools.MAX_QUESTION + 50);
+        call("request_decision", "{\"question\":\"" + longQuestion + "\"}", headers);
+        assertEquals(
+                McpSessionTools.MAX_QUESTION, chat.asked.getLast().question().length(), "cut at its limit");
+        assertEquals(-1, chat.asked.getLast().recommended(), "none named, none recommended");
     }
 
     @Test

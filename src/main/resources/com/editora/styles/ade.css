@@ -982,6 +982,29 @@
 .ade-objective .ade-objective-details { -fx-padding: 0.4em 0 0.2em 1.6em; }
 .ade-objective .ade-objective-heading { -fx-text-fill: -color-fg-muted; -fx-font-size: 12px; }
 .ade-objective .ade-objective-event { -fx-text-fill: -color-fg-muted; -fx-font-size: 12px; }
+/* A decision its agent asked (O3): set off from the card by a rule, amber while it waits on you; a deferred one is
+   ink. */
+.ade-objective .ade-objective-decisions { -fx-padding: 0.4em 0 0.2em 1.6em; }
+.ade-objective .ade-objective-decision {
+    -fx-border-color: transparent transparent transparent -color-border-default;
+    -fx-border-width: 0 0 0 2;
+    -fx-padding: 0.2em 0 0.2em 0.6em;
+}
+.ade-objective .ade-objective-decision.needs-you { -fx-border-color: transparent transparent transparent -state-amber; }
+.ade-objective .ade-objective-decision-heading { -fx-text-fill: -color-fg-muted; -fx-font-size: 12px; }
+.ade-objective .ade-objective-decision-deferred,
+.ade-objective .ade-objective-decision-recommended {
+    -fx-background-color: -color-neutral-muted;
+    -fx-background-radius: 1em;
+    -fx-padding: 0 8 0 8;
+    -fx-font-size: 12px;
+    -fx-text-fill: -color-fg-muted;
+}
+.ade-objective .ade-objective-decision-recommended { -fx-background-color: -state-accent-bg; -fx-text-fill: -state-accent; }
+.ade-objective .ade-objective-decision-question { -fx-text-fill: -color-fg-default; -fx-font-weight: bold; }
+.ade-objective .ade-objective-decision-context,
+.ade-objective .ade-objective-decision-tradeoffs,
+.ade-objective .ade-objective-decision-risk { -fx-text-fill: -color-fg-muted; -fx-font-size: 12px; }
 .ade-pr-banner { -fx-background-color: -ade-frame; }
 .ade-pr-banner-glyph { -fx-font-weight: bold; -fx-text-fill: -color-fg-muted; }
 .ade-pr-banner-fail .ade-pr-banner-glyph { -fx-text-fill: -state-red; }

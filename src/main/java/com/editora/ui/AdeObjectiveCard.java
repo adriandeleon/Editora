@@ -19,6 +19,7 @@ import javafx.scene.layout.VBox;
 import com.editora.editor.ControlNames;
 import com.editora.editor.UiZoom;
 import com.editora.objective.Criterion;
+import com.editora.objective.Decision;
 import com.editora.objective.Objective;
 import com.editora.objective.ObjectiveCommand;
 import com.editora.objective.ObjectiveEvent;
@@ -61,6 +62,12 @@ final class AdeObjectiveCard extends VBox {
 
     /** How much the agent decides alone, and the constraints when there are some (O2). */
     private final Label policy = new Label();
+
+    /** The open decisions its agents asked (O3): shown whether the card is open or not while one waits. */
+    private final VBox decisions = new VBox();
+
+    /** The decisions {@link #decisions} shows, to fill it again only when they change (a typed answer keeps). */
+    private java.util.List<Decision> decisionsShown = java.util.List.of();
 
     AdeObjectiveCard(AdeObjectives objectives) {
         this.objectives = objectives;
@@ -111,7 +118,9 @@ final class AdeObjectiveCard extends VBox {
         details.getChildren().addAll(policy, criteria, actions, recent, events);
         details.getStyleClass().add("ade-objective-details");
         UiZoom.spacing(details, 6);
-        getChildren().addAll(line, details);
+        decisions.getStyleClass().add("ade-objective-decisions");
+        UiZoom.spacing(decisions, 8);
+        getChildren().addAll(line, decisions, details);
     }
 
     private void act(java.util.function.Consumer<Objective> action) {
@@ -165,12 +174,13 @@ final class AdeObjectiveCard extends VBox {
         actions.setVisible(!ended);
         actions.setManaged(!ended);
         boolean busy = ObjectiveTransitions.busy(o);
-        accept.setDisable(busy);
+        accept.setDisable(busy || !o.pendingDecisions().isEmpty()); // refused while a decision waits (O3)
         cancel.setDisable(busy);
         giveUp.setDisable(busy);
         if (was == null || !was.criteria().equals(o.criteria()) || was.state().terminal() != ended) {
             fillCriteria(o, ended);
         }
+        showDecisions(o, open, ended);
         if (open && (was == null || was.seq() != o.seq() || events.getChildren().isEmpty())) {
             objectives.events(o.id(), list -> {
                 if (shown != null && shown.id().equals(o.id())) {
@@ -178,6 +188,40 @@ final class AdeObjectiveCard extends VBox {
                 }
             });
         }
+    }
+
+    /** The open decisions (O3): a pending one always, a deferred one with the details; none once it has ended. */
+    private void showDecisions(Objective o, boolean open, boolean ended) {
+        java.util.List<Decision> list = ended
+                ? java.util.List.of()
+                : o.decisions().stream()
+                        .filter(d -> d.pending() || (open && d.open()))
+                        .toList();
+        if (!list.equals(decisionsShown) || !o.id().equals(decisionsOf)) {
+            decisionsShown = list;
+            decisionsOf = o.id();
+            decisions.getChildren().clear();
+            for (Decision d : list) {
+                decisions
+                        .getChildren()
+                        .add(new AdeObjectiveDecision(
+                                d,
+                                (status, text) -> act(now -> now.decision(d.id())
+                                        .ifPresent(current -> objectives.answer(now, current, status, text)))));
+            }
+        }
+        decisions.setVisible(!list.isEmpty());
+        decisions.setManaged(!list.isEmpty());
+    }
+
+    /** The objective whose decisions {@link #decisions} shows. */
+    private @org.jspecify.annotations.Nullable String decisionsOf;
+
+    /** The decision views shown (tests). */
+    java.util.List<AdeObjectiveDecision> decisionViews() {
+        return decisions.getChildren().stream()
+                .map(AdeObjectiveDecision.class::cast)
+                .toList();
     }
 
     private void fillCriteria(Objective o, boolean ended) {
@@ -229,6 +273,15 @@ final class AdeObjectiveCard extends VBox {
             }
             case REVISED -> tr("ade.objective.event.revised", e.detail());
             case BRIEF_SENT -> tr("ade.objective.event.briefSent");
+            case DECISION_ASKED -> tr("ade.objective.event.decisionAsked", e.detail());
+            case DECISION_ANSWERED -> {
+                String[] parts = e.detail().split("=", 2);
+                String status = parts.length == 2 ? parts[1].toLowerCase(Locale.ROOT) : "";
+                yield tr(
+                        "ade.objective.event.decisionAnswered",
+                        parts[0],
+                        status.isEmpty() ? "" : tr("ade.objective.decision.status." + status));
+            }
             case OTHER -> "…";
         };
     }

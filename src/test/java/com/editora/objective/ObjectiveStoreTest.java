@@ -143,7 +143,8 @@ class ObjectiveStoreTest {
         ObjectiveStore store = new ObjectiveStore(config);
         make(store, "chat-1");
         Path index = store.directory().resolve(ObjectiveStore.INDEX_FILE_NAME);
-        String newer = Files.readString(index).replace("\"schemaVersion\" : 1", "\"schemaVersion\" : 9");
+        String newer = Files.readString(index)
+                .replace("\"schemaVersion\" : " + ObjectiveStore.SCHEMA_VERSION, "\"schemaVersion\" : 9");
         Files.writeString(index, newer);
 
         ObjectiveStore older = new ObjectiveStore(config);
@@ -217,5 +218,60 @@ class ObjectiveStoreTest {
         assertEquals(
                 List.of("Tests pass"),
                 read.criteria().stream().map(Criterion::text).toList());
+    }
+
+    @Test
+    void aPendingDecisionSurvivesARestartWithAllItSaid() throws IOException {
+        ObjectiveStore store = new ObjectiveStore(config);
+        Objective o = make(store, "chat-1");
+        store.apply(o.id(), new ObjectiveCommand.RunWorking(), 200);
+        Decision.Ask ask = new Decision.Ask(
+                "chat-1",
+                "Keep the cache?",
+                "It is 2 GB\non disk",
+                List.of(new Decision.Option("Keep", "fast, big"), new Decision.Option("Drop", "")),
+                1,
+                "cold starts");
+        store.apply(o.id(), new ObjectiveCommand.RequestDecision(ask), 300);
+        store.apply(o.id(), new ObjectiveCommand.RunDone(), 400);
+
+        Objective read = new ObjectiveStore(config).find(o.id()).orElseThrow();
+        assertEquals(ObjectiveState.WAITING_FOR_DECISION, read.state());
+        assertEquals(Objective.Reasons.DECISION, read.stateReason());
+        Decision d = read.decision("d1").orElseThrow();
+        assertTrue(d.pending());
+        assertEquals("chat-1", d.runId());
+        assertEquals("It is 2 GB\non disk", d.context());
+        assertEquals(ask.options(), d.options());
+        assertEquals(1, d.recommended());
+        assertEquals("cold starts", d.risk());
+        assertEquals(300, d.askedAt());
+        assertEquals(store.find(o.id()).orElseThrow(), read);
+        for (ObjectiveEvent e : store.events(o.id())) {
+            assertFalse(e.detail().contains("cache"), "the question stays in the index, out of the log: " + e);
+        }
+
+        store.apply(o.id(), new ObjectiveCommand.AnswerDecision("d1", Decision.Status.ANSWERED, "Use SQLite"), 500);
+        Decision answered = new ObjectiveStore(config)
+                .find(o.id())
+                .orElseThrow()
+                .decision("d1")
+                .orElseThrow();
+        assertEquals(Decision.Status.ANSWERED, answered.status());
+        assertEquals("Use SQLite", answered.answer());
+        assertEquals(500, answered.answeredAt());
+    }
+
+    @Test
+    void anUnreadableDecisionSkipsItsObjectiveAsABadCriterionDoes() throws IOException {
+        ObjectiveStore store = new ObjectiveStore(config);
+        Objective o = make(store, "chat-1");
+        store.apply(
+                o.id(),
+                new ObjectiveCommand.RequestDecision(new Decision.Ask("chat-1", "Keep?", "", List.of(), -1, "")),
+                200);
+        Path index = store.directory().resolve(ObjectiveStore.INDEX_FILE_NAME);
+        Files.writeString(index, Files.readString(index).replace("\"question\"", "\"q\""));
+        assertTrue(new ObjectiveStore(config).find(o.id()).isEmpty());
     }
 }

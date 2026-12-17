@@ -22,6 +22,7 @@ import org.jspecify.annotations.Nullable;
  * @param state where it is in its life
  * @param stateReason why it is there, as a short key ({@link Reasons}); null when the state says it all
  * @param runIds the chats working on it, oldest first, no duplicates
+ * @param decisions the decisions its agents put to the developer, oldest first, ids unique (O3)
  * @param revision 1 when made; one more each time the outcome, constraints or criteria are revised
  * @param seq the sequence number of its last event; its next event is {@code seq + 1}
  * @param createdAt when it was made (epoch ms)
@@ -37,6 +38,7 @@ public record Objective(
         ObjectiveState state,
         @Nullable String stateReason,
         List<String> runIds,
+        List<Decision> decisions,
         int revision,
         long seq,
         long createdAt,
@@ -54,6 +56,8 @@ public record Objective(
         public static final String RUN_FAILED = "runFailed";
         /** Accepted while criteria were not met, by the developer's explicit choice. */
         public static final String ACCEPTED_UNMET = "acceptedUnmet";
+        /** A decision the agent put to the developer waits for an answer (O3). */
+        public static final String DECISION = "decision";
 
         private Reasons() {}
     }
@@ -71,8 +75,12 @@ public record Objective(
         constraints = constraints.strip();
         criteria = List.copyOf(criteria);
         runIds = List.copyOf(new java.util.LinkedHashSet<>(runIds));
+        decisions = List.copyOf(decisions);
         if (criteria.stream().map(Criterion::id).distinct().count() != criteria.size()) {
             throw new IllegalArgumentException("Criterion ids repeat in " + id);
+        }
+        if (decisions.stream().map(Decision::id).distinct().count() != decisions.size()) {
+            throw new IllegalArgumentException("Decision ids repeat in " + id);
         }
     }
 
@@ -103,6 +111,7 @@ public record Objective(
                 ObjectiveState.READY,
                 null,
                 List.of(runId),
+                List.of(),
                 1,
                 0,
                 now,
@@ -123,6 +132,16 @@ public record Objective(
     /** Criterion {@code criterionId}, if it has one. */
     public Optional<Criterion> criterion(String criterionId) {
         return criteria.stream().filter(c -> c.id().equals(criterionId)).findFirst();
+    }
+
+    /** Decision {@code decisionId}, if it has one. */
+    public Optional<Decision> decision(String decisionId) {
+        return decisions.stream().filter(d -> d.id().equals(decisionId)).findFirst();
+    }
+
+    /** The decisions that wait on the developer, oldest first. */
+    public List<Decision> pendingDecisions() {
+        return decisions.stream().filter(Decision::pending).toList();
     }
 
     /** How many criteria are met. */
@@ -146,6 +165,7 @@ public record Objective(
                 value,
                 reason,
                 runIds,
+                decisions,
                 revision,
                 seq,
                 createdAt,
@@ -163,6 +183,7 @@ public record Objective(
                 state,
                 stateReason,
                 runIds,
+                decisions,
                 revision,
                 seq,
                 createdAt,
@@ -181,7 +202,26 @@ public record Objective(
                 state,
                 stateReason,
                 runIds,
+                decisions,
                 revision + 1,
+                seq,
+                createdAt,
+                at);
+    }
+
+    Objective withDecisions(List<Decision> value, long at) {
+        return new Objective(
+                id,
+                projectFolder,
+                outcome,
+                constraints,
+                criteria,
+                policy,
+                state,
+                stateReason,
+                runIds,
+                value,
+                revision,
                 seq,
                 createdAt,
                 at);
@@ -198,6 +238,7 @@ public record Objective(
                 state,
                 stateReason,
                 runIds,
+                decisions,
                 revision,
                 value,
                 createdAt,

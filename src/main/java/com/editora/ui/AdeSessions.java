@@ -535,6 +535,9 @@ final class AdeSessions implements AdeWindow.Content, AdeChatOwner.Events {
         panes.setDecisions(decisions);
         this.proposals = new AdeProposals(proposalsHost());
         this.sessionTools = new AdeSessionTools(sessionToolsHost());
+        if (objectives != null) {
+            sessionTools.objectiveTools(objectives); // O3: objective_get and request_decision for the chats' agents
+        }
         this.export = new AdeTranscriptExport(exportHost());
         this.folders = new AdeSessionFolders(new AdeSessionFoldersHost(this));
         this.mcpServers = new AdeMcpServers(new AdeSessionFoldersHost.Tools(this));
@@ -3776,6 +3779,34 @@ final class AdeSessions implements AdeWindow.Content, AdeChatOwner.Events {
                     return null;
                 }
                 return session.modes().stream().anyMatch(AdePlanApproval::isPlanMode);
+            }
+
+            @Override
+            public boolean prompt(String id, String text) {
+                AgentPanel.Outgoing out = new AgentPanel.Outgoing(text, List.of(), false);
+                AdeChat chat = chat(id);
+                if (chat != null && chat.session != null) {
+                    if (chat.transcript().busy()) {
+                        chatActions.queue(chat, out); // after its running turn, in its queue
+                    } else {
+                        lifecycle.sendTo(chat, out); // a released chat is resumed first
+                    }
+                    return true;
+                }
+                SessionRecord closed = AdeSessions.this.record(id).orElse(null);
+                if (closed == null || closed.archived()) {
+                    return false;
+                }
+                lifecycle.openThenSend(closed, out); // a closed chat (after a restart): resumed, then the answer goes
+                return true;
+            }
+
+            @Override
+            public void decisionAsked(String id, String question) {
+                AdeChat chat = chat(id);
+                if (chat != null) {
+                    chat.transcript().add(new TranscriptEvent.Line(tr("ade.objective.decision.askedLine", question)));
+                }
             }
         };
     }

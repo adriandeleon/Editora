@@ -4,6 +4,7 @@ import java.util.List;
 
 import org.junit.jupiter.api.Test;
 
+import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -53,5 +54,16 @@ class ObjectiveBriefTest {
                         1)
                 .objective();
         assertTrue(ObjectiveBrief.of(planOnly, t -> t).contains("do not edit files"));
+    }
+
+    @Test
+    void anAutonomyThatGatesDecisionsNamesTheDecisionTool() {
+        for (ObjectivePolicy.Autonomy a : ObjectivePolicy.Autonomy.values()) {
+            Objective o = ObjectiveTransitions.create(
+                            "o-1", "/p", new ObjectiveSpec("Fix it", "", List.of(), new ObjectivePolicy(a)), "c", 1)
+                    .objective();
+            boolean said = ObjectiveBrief.of(o, t -> t).contains("request_decision");
+            assertEquals(a != ObjectivePolicy.Autonomy.AUTONOMOUS, said, a.toString());
+        }
     }
 }

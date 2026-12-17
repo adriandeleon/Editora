@@ -42,7 +42,15 @@ public final class McpChats {
             "set_title",
             "propose_session",
             "mark_chapter",
-            "coverage_of_changes");
+            "coverage_of_changes",
+            "objective_get",
+            "request_decision");
+
+    /**
+     * The objective tools of {@link #TOOLS} (docs/design/ade/objectives.md, O3): offered only to a chat whose window has
+     * objectives switched on ({@link Sessions#objectives}).
+     */
+    public static final List<String> OBJECTIVE_TOOLS = List.of("objective_get", "request_decision");
 
     /** The panes {@code show_pane} names, in the stripe's order. */
     public static final List<String> PANES =
@@ -148,7 +156,69 @@ public final class McpChats {
         default Reply<Coverage> coverageOfChanges() throws InterruptedException {
             return Reply.refused(NO_WINDOW);
         }
+
+        /**
+         * Whether the caller's window has objectives switched on (O3): only then is it offered {@link
+         * #OBJECTIVE_TOOLS}. Read on the server's worker threads; never blocks. False by default.
+         */
+        default boolean objectives() {
+            return false;
+        }
+
+        /** {@code objective_get}: the caller's open objective, or why there is none. Refused by default. */
+        default Reply<ObjectiveView> objective() throws InterruptedException {
+            return Reply.refused(NO_WINDOW);
+        }
+
+        /**
+         * {@code request_decision}: puts {@code ask} to the developer on the caller's objective and returns at once
+         * with the decision's id; the answer comes later, as the caller's next prompt. Never answered by silence.
+         * Refused by default.
+         */
+        default Reply<String> requestDecision(DecisionAsk ask) throws InterruptedException {
+            return Reply.refused(NO_WINDOW);
+        }
     }
+
+    /**
+     * {@code request_decision}'s question (O3): what is to be decided, what the agent knows, the alternatives, the index
+     * of the one it recommends (-1: none) and the risk; texts already cut to their limits.
+     */
+    public record DecisionAsk(
+            String question, String context, List<DecisionOption> options, int recommended, String risk) {
+        public DecisionAsk {
+            options = List.copyOf(options);
+        }
+    }
+
+    /** One alternative of a {@link DecisionAsk}: a short label and its trade-offs. */
+    public record DecisionOption(String label, String tradeoffs) {}
+
+    /**
+     * {@code objective_get}'s answer (O3): the caller's open objective as its brief has it, its state, and its
+     * decisions with their answers. Texts already through the window's redaction.
+     */
+    public record ObjectiveView(
+            String id,
+            String outcome,
+            String constraints,
+            String autonomy,
+            String state,
+            @Nullable String reason,
+            int revision,
+            List<CriterionView> criteria,
+            List<DecisionView> decisions) {
+        public ObjectiveView {
+            criteria = List.copyOf(criteria);
+            decisions = List.copyOf(decisions);
+        }
+    }
+
+    /** A criterion of an {@link ObjectiveView}: its id, text and status (the developer's mark). */
+    public record CriterionView(String id, String text, String status) {}
+
+    /** A decision of an {@link ObjectiveView}: its id, question, status and the developer's answer ("" for none). */
+    public record DecisionView(String id, String question, String status, String answer) {}
 
     /**
      * {@code coverage_of_changes}'s answer (T2): the reports read (absolute paths; none: {@code hint} says where one

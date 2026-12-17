@@ -360,6 +360,11 @@ final class AdeChatLifecycle {
         open(record, null);
     }
 
+    /** Opens {@code record} as {@link #open(SessionRecord)} does, then sends {@code prompt} to it (O3: an answer). */
+    void openThenSend(SessionRecord record, AgentPanel.Outgoing prompt) {
+        open(record, prompt);
+    }
+
     /** As {@link #open(SessionRecord)}, then sends {@code thenSend} to it when given (a prompt to a closed chat). */
     private void open(SessionRecord record, AgentPanel.@Nullable Outgoing thenSend) {
         if (disposed) {

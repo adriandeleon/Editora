@@ -176,7 +176,9 @@ class ObjectiveTransitionsTest {
                 new ObjectiveCommand.Cancel(),
                 new ObjectiveCommand.GiveUp(),
                 new ObjectiveCommand.SetCriterion("c1", Criterion.Status.MET),
-                new ObjectiveCommand.Revise(ObjectiveSpec.of("x", List.of())))) {
+                new ObjectiveCommand.Revise(ObjectiveSpec.of("x", List.of())),
+                new ObjectiveCommand.RequestDecision(ask("Keep it?")),
+                new ObjectiveCommand.AnswerDecision("d1", Decision.Status.CHOSEN, "Keep"))) {
             assertEquals("ended", refused(o, c), c.toString());
         }
         unchanged(o, new ObjectiveCommand.BriefSent("chat-1"));
@@ -342,6 +344,138 @@ class ObjectiveTransitionsTest {
         assertEquals(ObjectiveState.RUNNING, e.to());
         assertEquals(5, e.at());
         assertEquals(5, ch.objective().updatedAt());
+    }
+
+    // --- decisions (O3) -------------------------------------------------------------------------------------
+
+    private static Decision.Ask ask(String question) {
+        return new Decision.Ask(
+                "chat-1",
+                question,
+                "what I found",
+                List.of(new Decision.Option("Keep", "fast"), new Decision.Option("Drop", "small")),
+                0,
+                "cold starts");
+    }
+
+    private static ObjectiveTransitions.Changed apply(Objective o, ObjectiveCommand c) {
+        return assertInstanceOf(ObjectiveTransitions.Changed.class, ObjectiveTransitions.apply(o, c, T0 + 1));
+    }
+
+    @Test
+    void aDecisionAskedInATurnHoldsTheObjectiveOnceTheTurnEnds() {
+        Objective running = in(ObjectiveState.RUNNING, null, "a");
+        ObjectiveTransitions.Changed asked = apply(running, new ObjectiveCommand.RequestDecision(ask("Keep it?")));
+        Objective o = asked.objective();
+        assertEquals(ObjectiveState.RUNNING, o.state(), "the turn still runs: its end says it waits");
+        Decision d = o.decision("d1").orElseThrow();
+        assertTrue(d.pending());
+        assertEquals("chat-1", d.runId());
+        assertEquals("Keep", d.recommendation().label());
+        assertEquals(
+                List.of(ObjectiveEvent.Kind.DECISION_ASKED),
+                asked.events().stream().map(ObjectiveEvent::kind).toList());
+        assertEquals("d1", asked.events().getFirst().detail(), "the log holds the id, not the question");
+
+        Objective done = changed(o, new ObjectiveCommand.RunDone());
+        assertEquals(ObjectiveState.WAITING_FOR_DECISION, done.state(), "not Ready for review: a decision waits");
+        assertEquals(Objective.Reasons.DECISION, done.stateReason());
+        assertFalse(ObjectiveTransitions.busy(done), "the developer's wait: no live agent holds it");
+        assertEquals("notNow", refused(done, new ObjectiveCommand.Accept(true)), "never accepted past a decision");
+    }
+
+    @Test
+    void silenceNeverAnswersADecision() {
+        Objective o = changed(
+                changed(in(ObjectiveState.RUNNING, null), new ObjectiveCommand.RequestDecision(ask("Keep it?"))),
+                new ObjectiveCommand.RunDone());
+        // A restart, a stop, another finished turn, much later: none of them answers it or lets the objective go.
+        for (ObjectiveCommand c : List.of(
+                new ObjectiveCommand.Interrupted(),
+                new ObjectiveCommand.RunStopped(),
+                new ObjectiveCommand.RunDone(),
+                new ObjectiveCommand.BriefSent("chat-1"))) {
+            ObjectiveTransitions.Result r = ObjectiveTransitions.apply(o, c, T0 + 30L * 24 * 3600 * 1000);
+            Objective after = r instanceof ObjectiveTransitions.Changed ch ? ch.objective() : o;
+            assertTrue(after.decision("d1").orElseThrow().pending(), c.toString());
+            assertEquals(ObjectiveState.WAITING_FOR_DECISION, after.state(), c.toString());
+        }
+    }
+
+    @Test
+    void aDecisionAskedOutsideATurnHoldsAtOnce() {
+        Objective ready = in(ObjectiveState.REVIEW_READY, null);
+        ObjectiveTransitions.Changed asked = apply(ready, new ObjectiveCommand.RequestDecision(ask("Keep it?")));
+        assertEquals(ObjectiveState.WAITING_FOR_DECISION, asked.objective().state());
+        assertEquals(Objective.Reasons.DECISION, asked.objective().stateReason());
+        assertEquals(2, asked.events().size(), "asked, then the state");
+    }
+
+    @Test
+    void theSameQuestionAgainChangesNothingAndAtMostThreeWait() {
+        Objective o = changed(in(ObjectiveState.RUNNING, null), new ObjectiveCommand.RequestDecision(ask("Keep it?")));
+        unchanged(o, new ObjectiveCommand.RequestDecision(ask("Keep it?")));
+        assertEquals(
+                "d1",
+                ObjectiveTransitions.sameDecision(o, ask("Keep it?"))
+                        .orElseThrow()
+                        .id());
+        o = changed(o, new ObjectiveCommand.RequestDecision(ask("Which store?")));
+        o = changed(o, new ObjectiveCommand.RequestDecision(ask("Which port?")));
+        assertEquals("tooManyDecisions", refused(o, new ObjectiveCommand.RequestDecision(ask("A fourth?"))));
+        assertEquals("blankQuestion", refused(o, new ObjectiveCommand.RequestDecision(ask("  "))));
+        assertEquals(
+                List.of("d1", "d2", "d3"),
+                o.decisions().stream().map(Decision::id).toList());
+    }
+
+    @Test
+    void anAnswerIsRecordedOnceAndReleasesTheObjective() {
+        Objective o = changed(
+                changed(in(ObjectiveState.RUNNING, null), new ObjectiveCommand.RequestDecision(ask("Keep it?"))),
+                new ObjectiveCommand.RunDone());
+        ObjectiveTransitions.Changed answered =
+                apply(o, new ObjectiveCommand.AnswerDecision("d1", Decision.Status.CHOSEN, " Keep "));
+        Objective after = answered.objective();
+        Decision d = after.decision("d1").orElseThrow();
+        assertEquals(Decision.Status.CHOSEN, d.status());
+        assertEquals("Keep", d.answer());
+        assertEquals(T0 + 1, d.answeredAt());
+        assertEquals(ObjectiveState.REVIEW_READY, after.state(), "nothing holds it; the answer's prompt runs it");
+        assertEquals("d1=CHOSEN", answered.events().getFirst().detail());
+
+        unchanged(after, new ObjectiveCommand.AnswerDecision("d1", Decision.Status.CHOSEN, "Keep"));
+        assertEquals(
+                "answered", refused(after, new ObjectiveCommand.AnswerDecision("d1", Decision.Status.REJECTED, "")));
+        assertEquals(
+                "unknownDecision",
+                refused(after, new ObjectiveCommand.AnswerDecision("d9", Decision.Status.CHOSEN, "Keep")));
+        assertEquals(
+                "unknownDecision", refused(o, new ObjectiveCommand.AnswerDecision("d1", Decision.Status.PENDING, "")));
+    }
+
+    @Test
+    void aDeferredDecisionNoLongerHoldsButCanBeAnsweredLater() {
+        Objective o = changed(
+                changed(in(ObjectiveState.RUNNING, null), new ObjectiveCommand.RequestDecision(ask("Keep it?"))),
+                new ObjectiveCommand.RunDone());
+        Objective deferred = changed(o, new ObjectiveCommand.AnswerDecision("d1", Decision.Status.DEFERRED, ""));
+        assertEquals(ObjectiveState.REVIEW_READY, deferred.state());
+        assertTrue(deferred.decision("d1").orElseThrow().open());
+        assertTrue(deferred.pendingDecisions().isEmpty());
+        Objective ran = changed(changed(deferred, new ObjectiveCommand.RunWorking()), new ObjectiveCommand.RunDone());
+        assertEquals(ObjectiveState.REVIEW_READY, ran.state(), "a deferred decision does not hold a turn's end");
+        Objective later =
+                changed(ran, new ObjectiveCommand.AnswerDecision("d1", Decision.Status.ANSWERED, "Use SQLite"));
+        assertEquals("Use SQLite", later.decision("d1").orElseThrow().answer());
+    }
+
+    @Test
+    void aDecisionKeepsOnlyARecommendationAmongItsOptions() {
+        assertEquals(-1, new Decision.Ask("c", "q", "", List.of(), 0, "").recommended());
+        assertEquals(-1, new Decision.Ask("c", "q", "", List.of(new Decision.Option("a", "")), 3, "").recommended());
+        assertNull(Decision.asked("d1", new Decision.Ask("c", "q", "", List.of(), -1, ""), T0)
+                .recommendation());
     }
 
     @Test

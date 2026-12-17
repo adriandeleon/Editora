@@ -35,11 +35,23 @@ public final class ObjectiveBrief {
             }
         }
         sb.append('\n').append(autonomy(objective.policy().autonomy())).append('\n');
+        if (objective.policy().autonomy() != ObjectivePolicy.Autonomy.AUTONOMOUS) {
+            sb.append('\n').append(DECISIONS).append('\n');
+        }
         sb.append("\nWork toward this outcome. When you finish, say for each criterion whether you believe it is met")
                 .append(" and how you checked it (the command you ran and what it showed). Do not claim a check you")
                 .append(" did not run.\n");
         return sb.toString();
     }
+
+    /**
+     * How the agent puts a major decision to the developer (O3), for an autonomy that gates decisions. Hedged: an agent
+     * that reaches Editora by no MCP has no such tool.
+     */
+    static final String DECISIONS = "If you have Editora's request_decision tool, put a major decision to the"
+            + " developer with it (the question, the options with their trade-offs, your recommendation), then end your"
+            + " turn: the answer comes as your next prompt. Do not decide it yourself meanwhile. objective_get reads"
+            + " this objective again.";
 
     /** What {@code autonomy} lets the agent do, as the brief says it. */
     static String autonomy(ObjectivePolicy.Autonomy autonomy) {

@@ -36,6 +36,10 @@ public record ObjectiveEvent(
         REVISED,
         /** The brief went to a run's agent; {@code detail} is the run id. */
         BRIEF_SENT,
+        /** A run's agent put a decision to the developer; {@code detail} is its id (O3). */
+        DECISION_ASKED,
+        /** The developer answered a decision; {@code detail} is {@code <id>=<status>}. */
+        DECISION_ANSWERED,
         /** A newer build's event. */
         OTHER;
 

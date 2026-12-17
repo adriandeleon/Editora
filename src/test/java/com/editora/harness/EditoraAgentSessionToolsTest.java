@@ -171,7 +171,7 @@ class EditoraAgentSessionToolsTest {
                         client.newSession(dir).get(30, TimeUnit.SECONDS).sessionId();
                 assertEquals("end_turn", client.prompt(session, "Split it off").get(30, TimeUnit.SECONDS));
 
-                assertTrue(toolNames(server.requests.getFirst()).containsAll(McpChats.TOOLS), "offered");
+                assertTrue(toolNames(server.requests.getFirst()).containsAll(AGENT_TOOLS), "offered");
                 McpChats.Start asked = sessions.starts.getFirst();
                 assertEquals(
                         new McpChats.Start("Port the test", "Port FooTest to JUnit 5.", "fresh", true, null, "ask"),
@@ -288,10 +288,18 @@ class EditoraAgentSessionToolsTest {
         }
     }
 
+    /**
+     * The MCP chat tools the Editora Agent takes too: all but the objective tools (O3), whose {@code options} is an
+     * array of objects that its scalar parameters cannot take (docs/design/ade/objectives.md, "What O3 left out").
+     */
+    static final List<String> AGENT_TOOLS = McpChats.TOOLS.stream()
+            .filter(t -> !McpChats.OBJECTIVE_TOOLS.contains(t))
+            .toList();
+
     @Test
     void theToolsAreTheMcpToolsByName() {
         List<Tool> tools = SessionTools.all(new FakeSessions());
-        assertEquals(McpChats.TOOLS, tools.stream().map(Tool::name).toList());
+        assertEquals(AGENT_TOOLS, tools.stream().map(Tool::name).toList());
         assertEquals(
                 List.of("title", "prompt", "context", "worktree", "base", "mode"),
                 tools.getFirst().params().stream().map(Tool.Param::name).toList());

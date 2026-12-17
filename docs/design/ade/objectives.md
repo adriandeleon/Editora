@@ -1,6 +1,7 @@
-# Objectives in the ADE: as built (O1, O2)
+# Objectives in the ADE: as built (O1, O2, O3)
 
-Status: **experiment on `exp/ade-objectives`: O1 built 2026-12-16, O2 2026-12-17; pushed for review, not merged.**
+Status: **experiment on `exp/ade-objectives`: O1 built 2026-12-16, O2 and O3 2026-12-17; pushed for review, not
+merged.**
 Plan and reasoning:
 [gap-analysis.md](gap-analysis.md) (sections 7 and 8). Where the two differ, this page says what was built and why.
 
@@ -121,6 +122,73 @@ poor source of criteria, and O3's MCP tools give a structured way (an agent prop
 after-plan mode is not kept across a relaunch: a collaborative session reopened later implements in the mode
 Implement would choose by itself.
 
+## O3: decisions
+
+An objective's agent can put a **decision** to the developer, and read its objective, through two MCP tools of its
+chat (`McpChats.OBJECTIVE_TOOLS`), offered only by a window with objectives switched on and reached with the chat's
+token like the side-session tools:
+
+| Tool | Does |
+| --- | --- |
+| `objective_get` | The chat's open objective: outcome, constraints, criteria with the developer's marks, autonomy, state, revision, and the decisions with their answers. Read-only. Texts through the window's redaction, as the brief |
+| `request_decision` | `question` (required), `context`, `options` (at most 6; each `{label, tradeoffs}` or a bare label), `recommended` (an option's label) and `risk`. Returns **at once** with the decision's id and tells the agent to end its turn: the answer comes as its next prompt |
+
+**What a decision does.**
+
+- It is stored on the objective, in the index, before the agent hears its id, so the id survives a restart. The event
+  log gets `DECISION_ASKED d1` and `DECISION_ANSWERED d1=CHOSEN`, never the question or the answer (the rule of O1:
+  no free text in the log).
+- A **pending** decision holds the objective in *Waiting for you · a decision waits for you*. Asked during a turn,
+  that turn's end holds it instead of Ready for review; asked between turns, it waits at once. Accept is refused
+  while it waits (Cancel and Give Up are not: the developer may still drop the objective).
+- **Silence is never approval.** No time, restart, stop or later turn answers it. It is not *busy* (no live agent
+  holds it), so the first look after a launch leaves it waiting rather than pausing it as interrupted.
+- The same question from the same run while it is open is the same decision (idempotent by effect, as in O1). At most
+  three wait at once; a fourth is refused with words telling the agent to end its turn.
+- **Permission requests stay separate.** A tool permission, a question (AskUserQuestion) and a plan approval still go
+  on their own cards in the transcript and are answered there; `request_decision` neither creates nor answers one.
+  This holds by construction (separate channels), not by a test.
+
+**The developer's side.** The objective card shows each open decision under its line, whether the card is open or
+not: the question, the context, one button per option with its trade-offs (the recommended one in the accent colour
+and tagged *Recommended* in words), the risk, a field for the developer's own words, and **Answer**, **Reject** (the
+field's words go as the reason) and **Defer**. A line in the run's transcript says a decision was asked.
+
+| Answer | Recorded as | The run is told |
+| --- | --- | --- |
+| An option | `CHOSEN`, its label | the option chosen; go on accordingly |
+| Their own words | `ANSWERED`, the words | the words |
+| Reject | `REJECTED`, the reason (may be empty) | take none; propose another way or ask again |
+| Defer | `DEFERRED` | do not act on anything that depends on it; go on or end the turn |
+
+The answer is recorded first, then sent as a prompt to **the run that asked**, and to no other (`Decision.runId`):
+queued after a running turn, or, for a chat that is closed (after a restart), the chat is resumed and the prompt goes
+once it is (`AdeChatLifecycle.openThenSend`). The prompt shows in the transcript as sent, so the developer sees what
+the agent was told. If it cannot be sent (the chat archived), the echo area says the answer is recorded and asks the
+developer to tell the agent. A deferred decision stops holding the objective, stays on the open card without Defer,
+and can be answered later the same way.
+
+**The brief** of a plan-only or collaborative objective now says to use `request_decision` for a major decision, if
+the agent has it, and to end the turn and wait. An autonomous objective's brief does not.
+
+**What O3 left out.**
+
+- **The Editora Agent** (in-process): its tool parameters are strings, numbers and booleans, and `options` is an array
+  of objects. Its tools stay the MCP chat tools minus the objective tools (`EditoraAgentSessionToolsTest.AGENT_TOOLS`).
+- **ADR export** (optional in the plan): writing a draft into `docs/decisions/` from a button is a file write into
+  the project, worth its own step.
+- **Agent-proposed criteria** (left from O2): a tool like `propose_criteria`, with Accept on the card, would fit the
+  same shape. Not built.
+- **Expiry** (in the blueprint's structured request): an expired decision could only be dropped, never approved, and
+  dropping it silently is what the rule forbids; left out.
+- Re-asking a **deferred** decision returns its id and does not make it pending again.
+- No notification or sidebar mark for a pending decision: the card and the state pill say it; the session row shows
+  the session's own status.
+
+**Compatibility.** The index shape changed (`decisions` on each objective): `ObjectiveStore.SCHEMA_VERSION` is 2 and
+the shape is pinned again in `StoreShapeGuardTest`. An O1 or O2 build reading it copies it to `index.json.v2.bak`
+first, then writes it without the decisions.
+
 ## Not built in O1 (from the plan)
 
 - The **side pane**. `AdeWindowState.PANES` is a static list read by menus, commands, keymaps and saved state; a
@@ -139,8 +207,21 @@ Implement would choose by itself.
 | `ObjectiveBriefTest` (3) | Brief text, redaction, the autonomy line |
 | `AdeObjectivesFxTest` (3) | Fake agent end to end: brief once with its line, Running → Ready for review once per turn, criterion on the card, Accept unmet asks and records; restart pauses and resends an unsent brief, card shown over the read-only view; switch off: no objectives, command, menu row or folder |
 | `AdeObjectiveComposerFxTest` (4) | O2 with the fake agent's plan scenario: from the start screen the first prompt is the outcome with the brief; plan only starts in Plan mode though Ask was picked, refuses the mode picker, puts back the agent's own switch, answers "Ready to code?" with keep planning and shows its plan; collaborative starts in Plan mode and implements in the mode picked; autonomous starts in the mode picked; plan only is not offered for an agent with no plan mode; switch off: no composer |
+| `ObjectiveTransitionsTest` decision cases (7) | A turn's end holds while a decision waits; asked between turns it waits at once; silence (a restart, a stop, another turn, a month) never answers it; the same question is the same decision; at most three; an answer is recorded once and releases; a deferred one stops holding and is answered later |
+| `ObjectiveStoreTest` decision cases (2) | A pending decision survives a reload with all it said, its text kept out of the log; an unreadable one skips its objective, as a bad criterion does |
+| `McpChatsTest` objective cases (2) | The tools are listed and callable only for a chat of a window with objectives; their parameters; `request_decision` returns at once and checks its options, recommendation and limits |
+| `AdeObjectiveDecisionsFxTest` (4) | O3 end to end with the fake agent: asked, the objective waits and the card shows it; an option chosen on the card is recorded and goes to the run that asked; defer, then answer later; a pending decision survives a restart untouched and its answer resumes the closed run; refused for a chat with no objective; switch off: not offered |
 | `AdeClassesNotLoadedTest` | `com.editora.objective` and `ui.AdeObjective*` not loaded on an IDE-only launch |
 | `StoreShapeGuardTest` | The index shape's pin |
+
+O3 checked by hand on Linux (Xvfb, scratch config with the MCP server on, the fake agent): an objective started from
+the composer; the agent's own relay command and chat token (from its MCP configuration) called `objective_get` and
+`request_decision` through the real relay, as Claude Code would; the card showed the decision (recommended option
+tagged, state *Waiting for you · a decision waits for you*, a line in the transcript); choosing the option recorded
+it and sent it to the agent, which echoed it; a second decision, then a quit and a relaunch: still waiting, shown on
+the closed session's card; answering it resumed the session and sent the answer. Two things found there, fixed with
+a regression assertion each: the transcript line put a stop after the question's own mark, and Accept stayed enabled
+though it is refused while a decision waits.
 
 O2 checked by hand on Linux (Xvfb, scratch config, the fake agent's plan scenario, Ask picked): the Objective chip,
 criteria, constraints and Plan only; the session started in Plan mode with the brief; no waiting plan after the turn;
@@ -152,6 +233,10 @@ restart showing the card on the read-only view, Edit to revision 2 with the new 
 with criteria unmet through the confirm.
 
 ## Size
+
+**O3:** about 1,050 lines of production Java (+1,048 −11, much of it Javadoc), 26 strings in each of 11 catalogs,
+four CSS rules, 740 lines of tests. No hot path touched: the tools run only when an agent calls them, and the card
+fills its decisions only when they change.
 
 **O2:** about 750 lines of production Java (+748 −63, much of it Javadoc), 23 strings in each of 11 catalogs, two
 CSS rules, 475 lines of tests (the composer FX test, domain cases, a `#modeto` step in the fake agent). No hot path

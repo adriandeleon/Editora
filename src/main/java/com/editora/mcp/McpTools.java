@@ -61,7 +61,7 @@ final class McpTools {
         this.chat = null;
         this.chatFolder = null;
         Map<String, JsonNode> schemas = new HashMap<>();
-        for (JsonNode tool : new McpToolCatalog(m).listToolsResult(true).get("tools")) {
+        for (JsonNode tool : new McpToolCatalog(m).listToolsResult(true, true).get("tools")) {
             schemas.put(tool.get("name").asText(), tool.get("inputSchema").get("properties"));
         }
         this.argumentSchemas = Map.copyOf(schemas);
@@ -112,7 +112,9 @@ final class McpTools {
     }
 
     ObjectNode listToolsResult() {
-        return new McpToolCatalog(m, chat != null).listToolsResult(sessions() != null);
+        McpChats.Sessions sessions = sessions();
+        return new McpToolCatalog(m, chat != null)
+                .listToolsResult(sessions != null, sessions != null && sessions.objectives());
     }
 
     // --- resources ------------------------------------------------------------------------------
@@ -617,6 +619,9 @@ final class McpTools {
         McpChats.Sessions sessions = sessions();
         if (McpChats.TOOLS.contains(name) && sessions == null) {
             throw new UnknownTool(name); // offered to an ADE chat's agent only: no other client learns of them
+        }
+        if (McpChats.OBJECTIVE_TOOLS.contains(name) && (sessions == null || !sessions.objectives())) {
+            throw new UnknownTool(name); // a window with objectives switched off offers none (O3)
         }
         String invalid = argumentError(name, args);
         if (invalid != null) {

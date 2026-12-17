@@ -65,6 +65,8 @@ public final class McpSessionTools {
                 case "propose_session" -> propose(args);
                 case "mark_chapter" -> markChapter(args);
                 case "coverage_of_changes" -> coverageOfChanges();
+                case "objective_get" -> objectiveGet();
+                case "request_decision" -> requestDecision(args);
                 default -> list();
             };
         } catch (InterruptedException e) {
@@ -234,6 +236,116 @@ public final class McpSessionTools {
                             + " before trusting its lines.");
         }
         return text(r);
+    }
+
+    /** The longest question {@code request_decision} keeps; a longer one is cut there. */
+    static final int MAX_QUESTION = 500;
+
+    /** The longest context, and option trade-offs or risk, {@code request_decision} keeps. */
+    static final int MAX_CONTEXT = 4000;
+
+    static final int MAX_TRADEOFFS = 800;
+
+    /** The longest option label {@code request_decision} keeps. */
+    static final int MAX_LABEL = 120;
+
+    /** At most this many options; more is refused, so that none is silently dropped. */
+    static final int MAX_OPTIONS = 6;
+
+    private ObjectNode objectiveGet() throws InterruptedException {
+        McpChats.Reply<McpChats.ObjectiveView> reply = sessions.objective();
+        McpChats.ObjectiveView v = reply.value();
+        if (v == null) {
+            return error(refusal(reply));
+        }
+        ObjectNode r = m.createObjectNode();
+        r.put("id", v.id());
+        r.put("outcome", v.outcome());
+        putNullable(r, "constraints", v.constraints());
+        r.put("autonomy", v.autonomy());
+        r.put("state", v.state());
+        putNullable(r, "reason", v.reason());
+        r.put("revision", v.revision());
+        ArrayNode criteria = r.putArray("criteria");
+        for (McpChats.CriterionView c : v.criteria()) {
+            criteria.addObject().put("id", c.id()).put("text", c.text()).put("status", c.status());
+        }
+        ArrayNode decisions = r.putArray("decisions");
+        for (McpChats.DecisionView d : v.decisions()) {
+            ObjectNode o = decisions.addObject().put("id", d.id()).put("question", d.question());
+            o.put("status", d.status());
+            putNullable(o, "answer", d.answer());
+        }
+        r.put(
+                "note",
+                "The developer marks the criteria; say how you checked each, never that you did a check you did"
+                        + " not run.");
+        return text(r);
+    }
+
+    private ObjectNode requestDecision(@Nullable JsonNode args) throws InterruptedException {
+        String question = oneLine(text(args, "question"), MAX_QUESTION);
+        if (question.isEmpty()) {
+            return error("request_decision requires a 'question': what the developer is to decide.");
+        }
+        JsonNode given = args == null ? null : args.get("options");
+        List<McpChats.DecisionOption> options = new java.util.ArrayList<>();
+        if (given != null && !given.isNull()) {
+            if (!given.isArray()) {
+                return error("request_decision: 'options' must be a JSON array of {\"label\", \"tradeoffs\"}.");
+            }
+            if (given.size() > MAX_OPTIONS) {
+                return error("request_decision takes at most " + MAX_OPTIONS + " options; give the strongest.");
+            }
+            for (JsonNode o : given) {
+                String label = oneLine(o.isTextual() ? o.asText() : text(o, "label"), MAX_LABEL);
+                if (label.isEmpty()) {
+                    return error("request_decision: each option needs a 'label'.");
+                }
+                String tradeoffs = o.isTextual() ? "" : cut(text(o, "tradeoffs"), MAX_TRADEOFFS);
+                options.add(new McpChats.DecisionOption(label, tradeoffs));
+            }
+        }
+        int recommended = -1;
+        String named = oneLine(text(args, "recommended"), MAX_LABEL);
+        if (!named.isEmpty()) {
+            for (int i = 0; i < options.size(); i++) {
+                if (options.get(i).label().equalsIgnoreCase(named)) {
+                    recommended = i;
+                }
+            }
+            if (recommended < 0) {
+                return error("request_decision: 'recommended' must be the label of one of the options.");
+            }
+        }
+        McpChats.DecisionAsk ask = new McpChats.DecisionAsk(
+                question,
+                cut(text(args, "context"), MAX_CONTEXT),
+                options,
+                recommended,
+                cut(text(args, "risk"), MAX_TRADEOFFS));
+        McpChats.Reply<String> reply = sessions.requestDecision(ask);
+        String id = reply.value();
+        if (id == null) {
+            return error(refusal(reply));
+        }
+        ObjectNode r = m.createObjectNode();
+        r.put("id", id);
+        r.put("status", "pending");
+        r.put(
+                "next",
+                "The decision is on the developer's objective card. End your turn now and do not act on it: the"
+                        + " answer comes as your next prompt. Nothing decides it while the developer is away.");
+        return text(r);
+    }
+
+    /** {@code s} stripped and cut at {@code max} characters, line breaks kept; "" for none. Pure. */
+    static String cut(@Nullable String s, int max) {
+        if (s == null) {
+            return "";
+        }
+        String t = s.strip();
+        return t.length() <= max ? t : t.substring(0, max).stripTrailing();
     }
 
     /** A window tool's answer: what was done, or its refusal as a tool error. */

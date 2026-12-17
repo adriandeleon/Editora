@@ -187,6 +187,14 @@ final class McpToolCatalog {
      * ({@link McpChats#TOOLS}), which no other client sees.
      */
     ObjectNode listToolsResult(boolean sessions) {
+        return listToolsResult(sessions, false);
+    }
+
+    /**
+     * As {@link #listToolsResult(boolean)}; with {@code objectives} too, the objective tools ({@link
+     * McpChats#OBJECTIVE_TOOLS}) of a chat whose window has objectives switched on (O3).
+     */
+    ObjectNode listToolsResult(boolean sessions, boolean objectives) {
         ArrayNode tools = m.createArrayNode();
         tools.add(tool("list_open_files", "List the editor's open files (path, language, dirty, active).", obj()));
         tools.add(tool(
@@ -492,6 +500,9 @@ final class McpToolCatalog {
         if (sessions) {
             sessionTools(tools);
             windowTools(tools);
+            if (objectives) {
+                objectiveTools(tools);
+            }
         }
         if (browser) {
             tools.add(McpTerminals.schema(m)); // an ADE chat's agent: its folder's terminal, read-only (G12)
@@ -614,6 +625,45 @@ final class McpToolCatalog {
                 obj()));
     }
 
+    /**
+     * The objective tools (docs/design/ade/objectives.md, O3): offered only to a chat of a window with objectives
+     * switched on, and acting only on the chat's own objective.
+     */
+    private void objectiveTools(ArrayNode tools) {
+        tools.add(tool(
+                "objective_get",
+                "This session's objective: the outcome, constraints, acceptance criteria with the developer's marks,"
+                        + " autonomy, state, and the decisions asked with their answers. Refused when the session has"
+                        + " no objective.",
+                obj()));
+        ObjectNode option = obj();
+        option.set("label", strProp("A short name for the alternative."));
+        option.set("tradeoffs", strProp("What it costs and gains."));
+        ObjectNode optionSchema = m.createObjectNode();
+        optionSchema.put("type", "object");
+        optionSchema.set("properties", option);
+        optionSchema.putArray("required").add("label");
+        ObjectNode options = m.createObjectNode();
+        options.put("type", "array");
+        options.put("description", "The alternatives, at most 6; leave out for an open question.");
+        options.set("items", optionSchema);
+        ObjectNode decision = obj();
+        decision.set("question", strProp("What the developer is to decide, in one sentence."));
+        decision.set("context", strProp("What you found that bears on it."));
+        decision.set("options", options);
+        decision.set("recommended", strProp("The label of the option you recommend."));
+        decision.set("risk", strProp("What could go wrong, and what it would affect."));
+        tools.add(toolReq(
+                "request_decision",
+                "Put a major decision to the developer: architecture, scope, a trade-off they should own. Not for"
+                        + " tool permissions, which are asked as before. Returns at once with its id; end your turn"
+                        + " then, and wait: the developer's answer (an option, their own words, a rejection or a"
+                        + " deferral) comes as your next prompt. Nothing answers it while they are away. The same"
+                        + " question asked again while it waits changes nothing; at most 3 wait at once.",
+                decision,
+                "question"));
+    }
+
     /** How a tool behaves, for a client deciding what to ask the user first. */
     private enum Kind {
         /** Only reads. */
@@ -674,6 +724,8 @@ final class McpToolCatalog {
             case "propose_session" -> new Info("Propose Side Session", Kind.VIEW);
             case "mark_chapter" -> new Info("Mark Chapter", Kind.VIEW);
             case "coverage_of_changes" -> new Info("Coverage of Changes", Kind.READ);
+            case "objective_get" -> new Info("Get Objective", Kind.READ);
+            case "request_decision" -> new Info("Request Decision", Kind.VIEW);
             case McpTerminals.TOOL -> new Info("Read Terminal", Kind.READ);
             default -> throw new IllegalStateException("No annotations for tool " + name);
         };
