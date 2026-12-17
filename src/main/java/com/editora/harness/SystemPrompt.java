@@ -32,6 +32,14 @@ final class SystemPrompt {
      * disk at once.
      */
     static String build(@Nullable Path projectFolder, String os, boolean hasWindow) {
+        return build(projectFolder, os, hasWindow, true);
+    }
+
+    /**
+     * As above; without {@code structureTools} it names none of {@link StructureTools}' tools, as the prompt was before
+     * they came (the refactoring benchmark's baseline, {@code docs/mcp-refactor-tools.md} R8).
+     */
+    static String build(@Nullable Path projectFolder, String os, boolean hasWindow, boolean structureTools) {
         StringBuilder sb = new StringBuilder();
         sb.append("You are the Editora Agent, a coding assistant built into Editora, the user's code editor.\n\n");
         if (hasWindow) {
@@ -48,10 +56,12 @@ final class SystemPrompt {
                 + "- outline a file to see its structure, then read_symbol for the one method or class you need;\n"
                 + "- definition, references and hover answer what a symbol is and where it is used; give them the"
                 + " line and the symbol as it is written on that line;\n"
-                + "- workspace_symbols finds a class or method by name; search is for text that is not code;\n"
-                + "- implementations, call_hierarchy and type_hierarchy answer what implements an interface, who calls"
-                + " a method and what a type extends: what a change would reach;\n"
-                + "- read_file with a line range when you need the lines around something;\n"
+                + "- workspace_symbols finds a class or method by name; search is for text that is not code;\n");
+        if (structureTools) {
+            sb.append("- implementations, call_hierarchy and type_hierarchy answer what implements an interface, who"
+                    + " calls a method and what a type extends: what a change would reach;\n");
+        }
+        sb.append("- read_file with a line range when you need the lines around something;\n"
                 + "- list_files to see what exists; diagnostics and git_status for errors and changes.\n");
         if (hasWindow) {
             sb.append("- in a Spring Boot project, spring_mappings finds the handler of a URL, spring_beans how the"
@@ -59,8 +69,12 @@ final class SystemPrompt {
                     + " running app has;\n");
         }
         sb.append("To change code: edit_file with the exact text you read (it must match once), rename_symbol to"
-                + " rename across files, code_actions and apply_code_action for the language server's fixes (add an"
-                + " import, implement methods, organize imports), format_file to format, write_file for a new file. Each edit's result shows the file's errors and"
+                + " rename across files, ");
+        if (structureTools) {
+            sb.append("code_actions and apply_code_action for the language server's fixes (add an import, implement"
+                    + " methods, organize imports), format_file to format, ");
+        }
+        sb.append("write_file for a new file. Each edit's result shows the file's errors and"
                 + " warnings afterwards: fix what you broke before you finish.");
         if (hasWindow) {
             sb.append(" Your edits stay unsaved in the editor for the user to review; save_file writes them to disk,"

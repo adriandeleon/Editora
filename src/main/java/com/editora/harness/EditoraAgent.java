@@ -95,6 +95,15 @@ public final class EditoraAgent {
     /** Whether this agent's tools look into an IDE window: false for a folder no window has. */
     private final boolean hasWindow;
 
+    /** Whether it offers the structure tools (always, but in the refactoring benchmark's baseline). */
+    private final boolean structureTools;
+
+    /**
+     * TEST SEAM: told each model request's tokens as the provider reported them, for the refactoring benchmark's
+     * input and output counts ({@code usage_update} carries only their sum). Called on the turn's thread.
+     */
+    volatile java.util.function.Consumer<Usage> usageTap = u -> {};
+
     /** Every tool, or those that work with no window when {@code hasWindow} is false. */
     static List<Tool> tools(boolean hasWindow) {
         List<Tool> tools = new ArrayList<>(allTools());
@@ -185,10 +194,25 @@ public final class EditoraAgent {
     }
 
     EditoraAgent(AgentConfig config, ModelClient client, Supplier<String> os) {
+        this(config, client, os, true);
+    }
+
+    /**
+     * An agent with or without the structure tools ({@link StructureTools}: implementations, hierarchies, code actions,
+     * formatting) and the prompt's lines about them: without them it is the agent as it was before they came, which
+     * the refactoring benchmark compares against ({@code docs/mcp-refactor-tools.md}, R8). The app always offers them.
+     */
+    EditoraAgent(AgentConfig config, ModelClient client, Supplier<String> os, boolean structureTools) {
         this.config = config;
+        this.structureTools = structureTools;
         McpBridge bridge = config.bridge();
         this.hasWindow = bridge == null || bridge.hasWindow();
         List<Tool> tools = tools(hasWindow);
+        if (!structureTools) {
+            java.util.Set<String> structure = new java.util.HashSet<>();
+            StructureTools.all().forEach(t -> structure.add(t.name()));
+            tools.removeIf(t -> structure.contains(t.name()));
+        }
         McpChats.Sessions side = config.sideSessions();
         if (side != null) {
             tools.addAll(SessionTools.all(side)); // an ADE chat's: its side sessions (docs/ade-side-sessions.md, S4)
@@ -323,7 +347,8 @@ public final class EditoraAgent {
         Session s = new Session(
                 UUID.randomUUID().toString(),
                 folder,
-                SystemPrompt.withStanding(SystemPrompt.build(folder, os.get(), hasWindow), standing(params)),
+                SystemPrompt.withStanding(
+                        SystemPrompt.build(folder, os.get(), hasWindow, structureTools), standing(params)),
                 config.model());
         sessions.put(s.id, s);
         ObjectNode r = m.createObjectNode().put("sessionId", s.id);
@@ -353,7 +378,8 @@ public final class EditoraAgent {
         Session s = new Session(
                 saved.id(),
                 folder,
-                SystemPrompt.withStanding(SystemPrompt.build(folder, os.get(), hasWindow), standing(params)),
+                SystemPrompt.withStanding(
+                        SystemPrompt.build(folder, os.get(), hasWindow, structureTools), standing(params)),
                 saved.model().isBlank() ? config.model() : saved.model());
         Mode mode = Mode.from(saved.mode());
         if (mode != null) {
@@ -1411,6 +1437,7 @@ public final class EditoraAgent {
 
     /** Adds the request's cost to the chat's and tells the panel ({@code usage_update}). */
     private void account(Session s, Usage usage) {
+        usageTap.accept(usage);
         AgentProviders.Model model = AgentProviders.model(config.provider(), s.model);
         Double cost = usage.cost(model);
         if (usage.promptTokens() > 0) {
