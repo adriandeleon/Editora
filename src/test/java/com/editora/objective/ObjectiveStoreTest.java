@@ -1,0 +1,202 @@
+package com.editora.objective;
+
+import java.io.IOException;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.nio.file.attribute.PosixFilePermissions;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.concurrent.TimeUnit;
+
+import com.editora.config.SharedConfig;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertInstanceOf;
+import static org.junit.jupiter.api.Assertions.assertSame;
+import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+/** The objective store (docs/design/ade/gap-analysis.md §7, §8): index, event log, and what survives a restart. */
+class ObjectiveStoreTest {
+
+    @TempDir
+    Path config;
+
+    private Objective make(ObjectiveStore store, String runId) {
+        return store.create("/p", "Retry payments", List.of("Three tries at most", "Tests pass"), runId, 100);
+    }
+
+    @Test
+    void anObjectiveAndItsChangesSurviveARestart() throws IOException {
+        ObjectiveStore store = new ObjectiveStore(config);
+        Objective o = make(store, "chat-1");
+        store.apply(o.id(), new ObjectiveCommand.RunWorking(), 200);
+        store.apply(o.id(), new ObjectiveCommand.SetCriterion("c1", Criterion.Status.MET), 300);
+
+        ObjectiveStore again = new ObjectiveStore(config);
+        Objective read = again.find(o.id()).orElseThrow();
+        assertEquals(ObjectiveState.RUNNING, read.state());
+        assertEquals("Retry payments", read.outcome());
+        assertEquals(List.of("chat-1"), read.runIds());
+        assertTrue(read.criterion("c1").orElseThrow().met());
+        assertEquals(300, read.criterion("c1").orElseThrow().checkedAt());
+        assertEquals(3, read.seq());
+        assertEquals(store.find(o.id()).orElseThrow(), read);
+    }
+
+    @Test
+    void eventsAreLoggedInOrderAndNumberingGoesOnAfterARestart() throws IOException {
+        ObjectiveStore store = new ObjectiveStore(config);
+        Objective o = make(store, "chat-1");
+        store.apply(o.id(), new ObjectiveCommand.RunWorking(), 200);
+        store.apply(o.id(), new ObjectiveCommand.RunWorking(), 210); // unchanged: no event
+
+        ObjectiveStore again = new ObjectiveStore(config);
+        again.apply(o.id(), new ObjectiveCommand.RunDone(), 300);
+        List<ObjectiveEvent> events = again.events(o.id());
+        assertEquals(
+                List.of(1L, 2L, 3L), events.stream().map(ObjectiveEvent::seq).toList());
+        assertEquals(ObjectiveEvent.Kind.CREATED, events.get(0).kind());
+        assertEquals(ObjectiveState.RUNNING, events.get(1).to());
+        assertEquals(ObjectiveState.RUNNING, events.get(2).from());
+        assertEquals(ObjectiveState.REVIEW_READY, events.get(2).to());
+    }
+
+    @Test
+    void theEventLogIsTheOwnersAlone() throws IOException {
+        ObjectiveStore store = new ObjectiveStore(config);
+        Objective o = make(store, "chat-1");
+        Path log = store.eventLog(o.id());
+        assertTrue(Files.isRegularFile(log));
+        if (log.getFileSystem().supportedFileAttributeViews().contains("posix")) {
+            assertEquals("rw-------", PosixFilePermissions.toString(Files.getPosixFilePermissions(log)));
+        }
+    }
+
+    @Test
+    void aTornLastLineIsSkipped() throws IOException {
+        ObjectiveStore store = new ObjectiveStore(config);
+        Objective o = make(store, "chat-1");
+        Files.writeString(
+                store.eventLog(o.id()),
+                "{\"v\":1,\"seq\":2,\"ki",
+                StandardCharsets.UTF_8,
+                java.nio.file.StandardOpenOption.APPEND);
+        assertEquals(1, store.events(o.id()).size());
+    }
+
+    @Test
+    void aChatWorksOnOneOpenObjectiveAtATime() {
+        ObjectiveStore store = new ObjectiveStore(config);
+        Objective o = make(store, "chat-1");
+        assertSame(o, store.openFor("chat-1").orElseThrow());
+        assertThrows(IllegalStateException.class, () -> make(store, "chat-1"));
+        store.apply(o.id(), new ObjectiveCommand.Cancel(), 200);
+        assertTrue(store.openFor("chat-1").isEmpty());
+        make(store, "chat-1"); // a cancelled objective frees the chat
+        assertEquals(2, store.list().size());
+    }
+
+    @Test
+    void anUnknownObjectiveIsRefused() {
+        ObjectiveStore store = new ObjectiveStore(config);
+        assertEquals(
+                "unknown",
+                assertInstanceOf(
+                                ObjectiveTransitions.Refused.class,
+                                store.apply("o-none", new ObjectiveCommand.Cancel(), 1))
+                        .reason());
+    }
+
+    @Test
+    void listenersHearEachChangeButNotAnUnchangedCommand() {
+        ObjectiveStore store = new ObjectiveStore(config);
+        List<List<Objective>> heard = new ArrayList<>();
+        Runnable stop = store.observe(heard::add);
+        Objective o = make(store, "chat-1");
+        store.apply(o.id(), new ObjectiveCommand.RunWorking(), 200);
+        store.apply(o.id(), new ObjectiveCommand.RunWorking(), 210);
+        assertEquals(2, heard.size());
+        stop.run();
+        store.apply(o.id(), new ObjectiveCommand.RunDone(), 300);
+        assertEquals(2, heard.size());
+    }
+
+    @Test
+    void anUnreadableIndexIsSetAsideNotWrittenOver() throws IOException {
+        Path dir = config.resolve(ObjectiveStore.DIRECTORY_NAME);
+        Files.createDirectories(dir);
+        Files.writeString(dir.resolve(ObjectiveStore.INDEX_FILE_NAME), "{ not json");
+        ObjectiveStore store = new ObjectiveStore(config);
+        assertTrue(store.list().isEmpty());
+        try (var files = Files.list(dir)) {
+            assertTrue(files.anyMatch(p -> p.getFileName().toString().startsWith("index.json.corrupt-")));
+        }
+    }
+
+    @Test
+    void anIndexFromANewerBuildIsCopiedBeforeThisOneWritesIt() throws IOException {
+        ObjectiveStore store = new ObjectiveStore(config);
+        make(store, "chat-1");
+        Path index = store.directory().resolve(ObjectiveStore.INDEX_FILE_NAME);
+        String newer = Files.readString(index).replace("\"schemaVersion\" : 1", "\"schemaVersion\" : 9");
+        Files.writeString(index, newer);
+
+        ObjectiveStore older = new ObjectiveStore(config);
+        assertEquals(1, older.list().size(), "a newer index's objectives still read");
+        assertTrue(Files.isRegularFile(store.directory().resolve("index.json.v9.bak")));
+    }
+
+    @Test
+    void aBadEntryIsSkippedAndTheRestRead() throws IOException {
+        Path dir = config.resolve(ObjectiveStore.DIRECTORY_NAME);
+        Files.createDirectories(dir);
+        Files.writeString(dir.resolve(ObjectiveStore.INDEX_FILE_NAME), """
+                {"schemaVersion":1,"objectives":[
+                  {"id":"../bad","outcome":"x"},
+                  {"id":"o-1","outcome":"Good","state":"SOMETHING_NEW","criteria":[{"id":"c1","text":"t","status":"MET"}],
+                   "runIds":["chat-1"],"later":{"field":true}}
+                ]}
+                """);
+        ObjectiveStore store = new ObjectiveStore(config);
+        Objective o = store.find("o-1").orElseThrow();
+        assertEquals(1, store.list().size());
+        assertEquals(ObjectiveState.PAUSED, o.state(), "a newer build's state reads as paused");
+        assertTrue(o.criterion("c1").orElseThrow().met());
+        assertEquals(1, o.revision());
+    }
+
+    @Test
+    void anIdeOnlyQuitNeverMakesTheFolder() {
+        SharedConfig shared = new SharedConfig(config, false);
+        assertTrue(shared.shutdown());
+        assertFalse(Files.exists(config.resolve(ObjectiveStore.DIRECTORY_NAME)));
+    }
+
+    @Test
+    void theChainRunsTasksInOrderAndTheQuitWaitsForThem() throws Exception {
+        SharedConfig shared = new SharedConfig(config, false);
+        ObjectiveStores stores = ObjectiveStores.of(shared);
+        assertSame(stores, ObjectiveStores.of(shared));
+        List<Integer> order = java.util.Collections.synchronizedList(new ArrayList<>());
+        for (int i = 0; i < 20; i++) {
+            int n = i;
+            stores.run(s -> order.add(n));
+        }
+        stores.run(s -> s.create("/p", "x", List.of(), "chat-1", 1));
+        stores.run(s -> {
+            throw new IllegalStateException("a failed task does not stop the next");
+        });
+        stores.run(s -> order.add(99)).get(10, TimeUnit.SECONDS);
+        assertEquals(21, order.size());
+        for (int i = 0; i < 20; i++) {
+            assertEquals(i, order.get(i));
+        }
+        assertTrue(shared.shutdown());
+        assertEquals(1, new ObjectiveStore(config).list().size());
+    }
+}

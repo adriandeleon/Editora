@@ -125,6 +125,25 @@ class StoreShapeGuardTest {
         assertEquals(SESSION_CATALOG_PINNED, now, "pin the session catalog's new shape in SESSION_CATALOG_PINNED");
     }
 
+    /**
+     * The objective index (docs/design/ade/gap-analysis.md §7), pinned like the session catalog: it is not a {@link
+     * ConfigSchema} store, and an older build keeps a copy of a newer index ({@code ObjectiveStore.keepNewer}) only
+     * when the schema version says it is newer.
+     */
+    private static final String OBJECTIVE_INDEX_PINNED = "1:159521809e54f6f8";
+
+    @Test
+    void theObjectiveIndexChangesShapeOnlyWithItsSchemaVersion() throws Exception {
+        String now = com.editora.objective.ObjectiveStore.SCHEMA_VERSION + ":"
+                + fingerprint(com.editora.objective.Objective.class);
+        if (!now.equals(OBJECTIVE_INDEX_PINNED)
+                && OBJECTIVE_INDEX_PINNED.startsWith(com.editora.objective.ObjectiveStore.SCHEMA_VERSION + ":")) {
+            fail("Objective changed shape but ObjectiveStore.SCHEMA_VERSION did not. Bump it, then pin:"
+                    + "\n    private static final String OBJECTIVE_INDEX_PINNED = \"" + now + "\";");
+        }
+        assertEquals(OBJECTIVE_INDEX_PINNED, now, "pin the objective index's new shape in OBJECTIVE_INDEX_PINNED");
+    }
+
     @Test
     void everyStoreIsCovered() {
         for (ConfigSchema schema : ConfigSchema.values()) {

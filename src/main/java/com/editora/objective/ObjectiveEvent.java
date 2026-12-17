@@ -1,0 +1,72 @@
+package com.editora.objective;
+
+import java.util.Locale;
+import java.util.Objects;
+
+import org.jspecify.annotations.Nullable;
+
+/**
+ * One line of an objective's event log ({@code objectives/<id>.events.jsonl}): what happened, in order. Holds ids,
+ * states, short keys and the developer's own short texts, never a tool's output.
+ *
+ * @param seq 1 for the first event of an objective, one more for each after; never reused
+ * @param at when (epoch ms)
+ * @param kind what happened
+ * @param from the state before, for {@link Kind#STATE}; else null
+ * @param to the state after, for {@link Kind#STATE}; else null
+ * @param detail a reason key, a criterion id and its status, a run id, or the outcome; empty for none
+ */
+public record ObjectiveEvent(
+        long seq,
+        long at,
+        Kind kind,
+        @Nullable ObjectiveState from,
+        @Nullable ObjectiveState to,
+        String detail) {
+
+    /** What an event records. */
+    public enum Kind {
+        /** Made; {@code detail} is the first run's id. */
+        CREATED,
+        /** The state changed; {@code detail} is the reason key, or empty. */
+        STATE,
+        /** The developer set a criterion; {@code detail} is {@code <id>=<status>}. */
+        CRITERION,
+        /** The outcome or criteria were revised; {@code detail} is the new revision. */
+        REVISED,
+        /** The brief went to a run's agent; {@code detail} is the run id. */
+        BRIEF_SENT,
+        /** A newer build's event. */
+        OTHER;
+
+        static Kind parse(@Nullable String name) {
+            if (name != null) {
+                try {
+                    return valueOf(name.strip().toUpperCase(Locale.ROOT).replace('-', '_'));
+                } catch (IllegalArgumentException unknown) {
+                    // a newer build's kind
+                }
+            }
+            return OTHER;
+        }
+    }
+
+    public ObjectiveEvent {
+        Objects.requireNonNull(kind, "kind");
+        Objects.requireNonNull(detail, "detail");
+    }
+
+    /** An event with no state change. */
+    static ObjectiveEvent of(long at, Kind kind, String detail) {
+        return new ObjectiveEvent(0, at, kind, null, null, detail);
+    }
+
+    /** A state change. */
+    static ObjectiveEvent state(long at, ObjectiveState from, ObjectiveState to, @Nullable String reason) {
+        return new ObjectiveEvent(0, at, Kind.STATE, from, to, reason == null ? "" : reason);
+    }
+
+    ObjectiveEvent withSeq(long value) {
+        return new ObjectiveEvent(value, at, kind, from, to, detail);
+    }
+}

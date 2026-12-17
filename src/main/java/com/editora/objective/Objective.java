@@ -1,0 +1,200 @@
+package com.editora.objective;
+
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Objects;
+import java.util.Optional;
+import java.util.concurrent.ThreadLocalRandom;
+import java.util.regex.Pattern;
+
+import org.jspecify.annotations.Nullable;
+
+/**
+ * One objective: a durable contract above the chats that work on it (docs/design/ade/gap-analysis.md §7). Immutable;
+ * {@link ObjectiveTransitions} makes each change, so that every state it reaches went through the table.
+ *
+ * @param id letters, digits, {@code .}, {@code _} and {@code -}, as a chat's id: it names the objective's event log
+ * @param projectFolder the project it belongs to, as the session catalog writes folders
+ * @param outcome what the developer wants, in their words
+ * @param constraints what the agent must not do, in the developer's words; empty for none
+ * @param criteria the acceptance criteria, in the developer's order; ids unique
+ * @param policy how it may run
+ * @param state where it is in its life
+ * @param stateReason why it is there, as a short key ({@link Reasons}); null when the state says it all
+ * @param runIds the chats working on it, oldest first, no duplicates
+ * @param revision 1 when made; one more each time the outcome, constraints or criteria are revised
+ * @param seq the sequence number of its last event; its next event is {@code seq + 1}
+ * @param createdAt when it was made (epoch ms)
+ * @param updatedAt when it last changed (epoch ms)
+ */
+public record Objective(
+        String id,
+        String projectFolder,
+        String outcome,
+        String constraints,
+        List<Criterion> criteria,
+        ObjectivePolicy policy,
+        ObjectiveState state,
+        @Nullable String stateReason,
+        List<String> runIds,
+        int revision,
+        long seq,
+        long createdAt,
+        long updatedAt) {
+
+    /** Short keys for {@link #stateReason}; each has an {@code ade.objective.reason.<key>} string. */
+    public static final class Reasons {
+        /** The app quit while a run worked or waited. */
+        public static final String INTERRUPTED = "interrupted";
+        /** The developer stopped the run. */
+        public static final String STOPPED = "stopped";
+        /** A run waits on a permission, a question or a plan. */
+        public static final String ASKED = "asked";
+        /** A run's turn ended in an error: retry or give up. */
+        public static final String RUN_FAILED = "runFailed";
+        /** Accepted while criteria were not met, by the developer's explicit choice. */
+        public static final String ACCEPTED_UNMET = "acceptedUnmet";
+
+        private Reasons() {}
+    }
+
+    /** As {@code SessionRecord}'s ids: safe as a file name everywhere. */
+    private static final Pattern ID = Pattern.compile("[A-Za-z0-9_-][A-Za-z0-9._-]{0,127}");
+
+    public Objective {
+        Objects.requireNonNull(state, "state");
+        Objects.requireNonNull(policy, "policy");
+        if (!ID.matcher(id).matches()) {
+            throw new IllegalArgumentException("Not an objective id: " + id);
+        }
+        outcome = outcome.strip();
+        constraints = constraints.strip();
+        criteria = List.copyOf(criteria);
+        runIds = List.copyOf(new java.util.LinkedHashSet<>(runIds));
+        if (criteria.stream().map(Criterion::id).distinct().count() != criteria.size()) {
+            throw new IllegalArgumentException("Criterion ids repeat in " + id);
+        }
+    }
+
+    /** A new id: {@code o-} and the time and a random part in base 36. */
+    public static String newId(long now) {
+        return "o-" + Long.toString(now, 36) + "-"
+                + Long.toString(ThreadLocalRandom.current().nextLong(1L << 40), 36);
+    }
+
+    /**
+     * A new objective on chat {@code runId}, {@link ObjectiveState#READY}, revision 1, no events yet. Criteria texts
+     * are numbered {@code c1}, {@code c2}, … in order; blank ones are dropped.
+     */
+    public static Objective create(
+            String id, String projectFolder, String outcome, List<String> criteria, String runId, long now) {
+        return new Objective(
+                id,
+                projectFolder,
+                outcome,
+                "",
+                numbered(criteria),
+                ObjectivePolicy.DEFAULT,
+                ObjectiveState.READY,
+                null,
+                List.of(runId),
+                1,
+                0,
+                now,
+                now);
+    }
+
+    /** {@code texts}, blank ones dropped, as manual criteria {@code c1}, {@code c2}, …. */
+    static List<Criterion> numbered(List<String> texts) {
+        List<Criterion> out = new ArrayList<>();
+        for (String t : texts) {
+            if (!t.isBlank()) {
+                out.add(Criterion.manual("c" + (out.size() + 1), t));
+            }
+        }
+        return out;
+    }
+
+    /** Criterion {@code criterionId}, if it has one. */
+    public Optional<Criterion> criterion(String criterionId) {
+        return criteria.stream().filter(c -> c.id().equals(criterionId)).findFirst();
+    }
+
+    /** How many criteria are met. */
+    public int metCount() {
+        return (int) criteria.stream().filter(Criterion::met).count();
+    }
+
+    /** Whether every criterion is met (true with none). */
+    public boolean allMet() {
+        return metCount() == criteria.size();
+    }
+
+    Objective withState(ObjectiveState value, @Nullable String reason, long at) {
+        return new Objective(
+                id,
+                projectFolder,
+                outcome,
+                constraints,
+                criteria,
+                policy,
+                value,
+                reason,
+                runIds,
+                revision,
+                seq,
+                createdAt,
+                at);
+    }
+
+    Objective withCriteria(List<Criterion> value, long at) {
+        return new Objective(
+                id,
+                projectFolder,
+                outcome,
+                constraints,
+                value,
+                policy,
+                state,
+                stateReason,
+                runIds,
+                revision,
+                seq,
+                createdAt,
+                at);
+    }
+
+    Objective revised(String newOutcome, List<Criterion> newCriteria, long at) {
+        return new Objective(
+                id,
+                projectFolder,
+                newOutcome,
+                constraints,
+                newCriteria,
+                policy,
+                state,
+                stateReason,
+                runIds,
+                revision + 1,
+                seq,
+                createdAt,
+                at);
+    }
+
+    Objective withSeq(long value) {
+        return new Objective(
+                id,
+                projectFolder,
+                outcome,
+                constraints,
+                criteria,
+                policy,
+                state,
+                stateReason,
+                runIds,
+                revision,
+                value,
+                createdAt,
+                updatedAt);
+    }
+}
