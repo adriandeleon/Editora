@@ -9,6 +9,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- **Fold the Markdown preview's sections.** A ▾ beside each heading of the rendered preview folds its section, up
+  to the next heading of its level or a higher one, as the editor folds it; a folded heading keeps a ▸ that unfolds
+  it. The preview's right-click menu has **Fold Section**, **Unfold Section**, **Fold All Sections** and **Unfold All
+  Sections**, and while the preview is where you are (Preview mode, or Split with the preview focused) the editor's
+  Fold All, Unfold All, Fold, Unfold and Toggle Fold act on it. In Split the editor and the preview fold together:
+  a heading folded or unfolded in either is folded or unfolded in the other. A fold survives typing; a link or a Find
+  match in a folded section opens it. The new strings in the ten other languages are machine-made and wait for a native
+  speaker's review.
 - **New projects from the ADE.** **File → New Project…** in the ADE (also on the start screen's project chip and in
   the first run's list) makes a project without the IDE: an empty folder for the agent to fill, or one of the IDE's
   multi-file templates, a Maven archetype or a Spring Boot project, whose own forms now show over the ADE window.
