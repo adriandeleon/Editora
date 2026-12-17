@@ -1544,7 +1544,9 @@ pick one.
   removed. Ignored files (those in `.gitignore`) are not in the snapshots and
   are left as they are. The snapshots never touch your branch, your staged
   changes or your stash, and they are deleted when you archive or delete the
-  session.
+  session. No snapshots are taken when the repository is your home folder (a
+  dotfiles repository), a folder above it, or the root of the disk: a snapshot
+  there would copy your whole home folder into Git at every turn.
 - The rewound prompts are marked **↶ Rewound**, and the first one goes back
   into the composer, so you can edit it and send it again.
 - If some files could not be put back (one you typed into meanwhile), the
