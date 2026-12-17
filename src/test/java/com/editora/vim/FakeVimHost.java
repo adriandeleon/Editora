@@ -236,11 +236,13 @@ final class FakeVimHost implements VimHost {
     final List<List<String[]>> picks = new ArrayList<>();
     /** The row a {@link #pick} chooses, or -1 to choose none. */
     int pickRow = -1;
+    /** Whether {@link #window} can do what it is asked. */
+    boolean windowsWork = true;
 
     @Override
     public boolean window(String key) {
         windows.add(key);
-        return true;
+        return windowsWork;
     }
 
     @Override
@@ -280,10 +282,13 @@ final class FakeVimHost implements VimHost {
         return fileName;
     }
 
+    /** Whether {@link #open} finds the file. */
+    boolean opens = true;
+
     @Override
     public boolean open(String path) {
         opened = path;
-        return true;
+        return opens;
     }
 
     /** Types {@code key} as the editor does in insert mode: at every caret when there are several. */

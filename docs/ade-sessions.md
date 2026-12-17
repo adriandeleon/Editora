@@ -502,9 +502,10 @@ UX items 2, 13, 14 and 16 of [ade-ux-comparison-2026-12.md](ade-ux-comparison-20
 - **Since you left** (H12): a chat that stops being shown on a side (`AdeSessions.leave`, from `showChat` and
   `detachView`) keeps the prompt turn it was at and whether it ran (`AdeChat.awayTurn`, `awayBusy`). Shown again,
   `AdeSinceYouLeft.since` reads its transcript once: the turns that ended since (the one running when it was left
-  counts once it ends), the distinct files of their `TurnFiles`, the newest finished turn's chip (H6,
-  `AdeTurnEvidence.latest`), a turn still running, and what waits (a permission or question, a plan, Looks stuck, a
-  failed last turn). When any of that is there, one line (`ade-since-you-left`) goes in the side's `top` box under
+  counts once it ends), the distinct files of their `TurnFiles` (a turn whose `TurnFiles` has not landed yet, its
+  files still being read off the FX thread, counts by its `TurnSummary`'s file count), the newest finished turn's
+  chip (H6, `AdeTurnEvidence.latest`), a turn still running, and what waits (a permission or question, a plan, Looks
+  stuck, a failed last turn). When any of that is there, one line (`ade-since-you-left`) goes in the side's `top` box under
   its header; × drops it, and so do the next turn's start (`followBusy`) and leaving the chat. The baseline is
   forgotten once shown, so the line says only what is new.
 - **Attention counts** (H12, D7): `session.AttentionStats`, one per config folder, counts per ISO week how many

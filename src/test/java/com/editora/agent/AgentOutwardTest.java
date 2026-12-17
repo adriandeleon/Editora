@@ -168,6 +168,334 @@ class AgentOutwardTest {
         assertEquals(List.of(), AgentOutward.classify(command, OWN), command);
     }
 
+    @ParameterizedTest
+    @CsvSource(
+            delimiter = '|',
+            value = {
+                // each program the gate knows, by the verb that leaves the machine
+                "npx lerna publish from-git|PUBLISH",
+                "changesets publish|PUBLISH",
+                "sbt publishSigned|PUBLISH",
+                "sbt release|PUBLISH",
+                "cargo yank foo@1.0.0|PUBLISH",
+                "cargo owner --add someone|PUBLISH",
+                "twine register dist/x.whl|PUBLISH",
+                "twine check dist/*|",
+                "flit publish|PUBLISH",
+                "hatch publish|PUBLISH",
+                "pdm publish|PUBLISH",
+                "dart pub publish|PUBLISH",
+                "flutter pub publish|PUBLISH",
+                "jsr publish|PUBLISH",
+                "deno publish|PUBLISH",
+                "vsce publish|PUBLISH",
+                "ovsx publish -p token|PUBLISH",
+                "deno run main.ts|",
+                "gem yank foo -v 1.0|PUBLISH",
+                "gem owner foo --add a@b|PUBLISH",
+                "gem build foo.gemspec|",
+                "rake release|PUBLISH",
+                "rake test|",
+                "dotnet nuget list source|",
+                "dotnet push|",
+                "dotnet build|",
+                "nuget push pkg.nupkg|PUBLISH",
+                "nuget delete pkg 1.0|PUBLISH",
+                "nuget restore|",
+                "pod trunk push Foo.podspec|PUBLISH",
+                "pod install|",
+                "mix hex.publish|PUBLISH",
+                "mix test|",
+                "goreleaser|PUBLISH",
+                "goreleaser build --snapshot|",
+                "jreleaser full-release|PUBLISH",
+                "jreleaser announce|PUBLISH",
+                "jreleaser config|",
+                "podman push quay.io/o/app|PUBLISH",
+                "buildah push app docker://x|PUBLISH",
+                "nerdctl image push x|PUBLISH",
+                "docker image ls|",
+                "docker stack ls|",
+                "docker compose build --push|PUBLISH",
+                "docker buildx build --output type=image,push=true .|PUBLISH",
+                "docker build --push -t x .|PUBLISH",
+                "docker --context prod push x|PUBLISH",
+                "docker|",
+                "helm push chart.tgz oci://registry|PUBLISH",
+                "helm list|",
+                "helm|",
+                "helm -n prod uninstall web|DEPLOY",
+                "vercel promote url|DEPLOY",
+                "vercel --token secret|DEPLOY",
+                "vercel rm old|DEPLOY",
+                "netlify status|",
+                "fly|",
+                "fly launch|DEPLOY",
+                "fly -a app scale count 2|DEPLOY",
+                "fly secrets unset KEY|DEPLOY",
+                "fly secrets|",
+                "fly status|",
+                "oc delete pod x|DEPLOY",
+                "kubecolor scale deploy/web --replicas 3|DEPLOY",
+                "kubectl|",
+                "kubectl --context prod get pods|",
+                "tofu apply|DEPLOY",
+                "terragrunt run-all apply|DEPLOY",
+                "terraform|",
+                "terraform state rm aws_instance.x|DEPLOY",
+                "terraform state list|",
+                "terraform state|",
+                "terraform untaint x|DEPLOY",
+                "pulumi destroy|DEPLOY",
+                "pulumi preview|",
+                "cdk deploy|DEPLOY",
+                "cdk synth|",
+                "serverless deploy|DEPLOY",
+                "sls remove|DEPLOY",
+                "sls offline|",
+                "sam sync --watch|DEPLOY",
+                "sam build|",
+                "firebase hosting:disable|DEPLOY",
+                "firebase serve|",
+                "wrangler publish|DEPLOY",
+                "wrangler dev|",
+                "eb terminate env|DEPLOY",
+                "eb status|",
+                "kamal redeploy|DEPLOY",
+                "kamal app logs|",
+                "skaffold run|DEPLOY",
+                "skaffold dev|",
+                "railway up|DEPLOY",
+                "railway logs|",
+                "surge ./dist|DEPLOY",
+                "gh-pages -d dist|DEPLOY",
+                "ansible-playbook site.yml|DEPLOY",
+                "cap production deploy|DEPLOY",
+                "cap production console|",
+                "heroku releases:rollback v12 -a app|DEPLOY",
+                "heroku config:set KEY=v|DEPLOY",
+                "heroku config:unset KEY|DEPLOY",
+                "heroku ps:scale web=2|DEPLOY",
+                "heroku apps:destroy --app x|DEPLOY",
+                "heroku container:push web|DEPLOY",
+                "heroku container:release web|DEPLOY",
+                "heroku deploy|DEPLOY",
+                "heroku logs --tail -a deploy|",
+                "argocd app sync web|DEPLOY",
+                "argocd app list|",
+                "az webapp create -n x|DEPLOY",
+                "az account show|",
+                "gcloud compute instances delete x|DEPLOY",
+                "aws|",
+                "aws s3|",
+                "aws s3 ls s3://bucket|",
+                "aws s3 rb s3://bucket|DEPLOY",
+                "aws --profile prod lambda update-function-code --function-name f|DEPLOY",
+                "aws iam create-user --user-name x|DEPLOY",
+                "aws iam delete-user --user-name x|DEPLOY",
+                "aws ssm put-parameter --name x|DEPLOY",
+                "aws sns publish --message hi|DEPLOY",
+                "aws cloudformation deploy --stack x|DEPLOY",
+                "aws deploy push --app x|DEPLOY",
+                "aws ec2 describe-instances|",
+                "msmtp a@example.com|MAIL",
+                "ssmtp a@example.com|MAIL",
+                "swaks --to a@example.com|MAIL",
+                "mpack -s hi file a@example.com|MAIL",
+                "mailx a@example.com|MAIL",
+                "mutt -s hi|MAIL",
+                "neomutt|",
+                "s-nail -s hi x|MAIL",
+                "curl https://example.com|",
+                "curl SMTP://smtp.example.com -T m.txt|MAIL",
+                "git imap-send|MAIL",
+                "git log|",
+                // js packages
+                "npm|",
+                "npm dist-tag add pkg@1.0.0 latest|PUBLISH",
+                "npm dist-tag rm pkg beta|PUBLISH",
+                "npm dist-tags ls pkg|",
+                "npm deprecate pkg@1 old|PUBLISH",
+                "yarn npm info pkg|",
+                "yarn npm|",
+                // maven and gradle
+                "mvn deploy:deploy-file -Dfile=x.jar|PUBLISH",
+                "mvn gpg:sign-and-deploy-file|PUBLISH",
+                "mvn jreleaser:full-release|PUBLISH",
+                "mvnd org.example:plugin:publish|PUBLISH",
+                "mvn -P deploy install|",
+                "mvn -f deploy/pom.xml verify|",
+                "gradle publishFooPublicationToMavenLocal|",
+                "gradle uploadArchives|PUBLISH",
+                "gradle bintrayUpload|PUBLISH",
+                "gradlew closeAndReleaseRepository|PUBLISH",
+                "gradle -x publish build|",
+                "gradle -p publish build|",
+                // python -m
+                "python3 -m|",
+                "python script.py publish|",
+                "py -m flit publish|PUBLISH",
+                "python -m hatch publish|PUBLISH",
+                "python -m poetry build|",
+                "python -m twine check dist/*|",
+                "python -m pip install twine|",
+                // Windows program names
+                "npm.cmd publish|PUBLISH",
+                "NPM.EXE publish|PUBLISH",
+                "gradlew.bat publish|PUBLISH",
+                "C:/tools/cargo.exe publish|PUBLISH",
+                // dry runs leave nothing outside
+                "cargo publish --dry-run|",
+                "kubectl apply --dry-run=client -f k8s/|",
+                "kubectl apply --dry-run=none -f k8s/|DEPLOY",
+                "npm publish --help|",
+                "gh --version|"
+            })
+    void everyKnownProgramIsNamedByItsVerb(
+            String command, AgentOutward.@org.jspecify.annotations.Nullable Kind expected) {
+        assertEquals(expected, kind(command), command);
+    }
+
+    @ParameterizedTest
+    @CsvSource(
+            delimiter = '|',
+            value = {
+                // global options before the subcommand
+                "git -c user.name=x push|OWN_PUSH",
+                "git --namespace ns push|OWN_PUSH",
+                "git --no-pager push origin|OWN_PUSH",
+                "git --git-dir=/other/.git push|PUSH",
+                "git --work-tree /other push|PUSH",
+                "git --work-tree=/other push|PUSH",
+                "git --git-dir /other/.git push|PUSH",
+                "git -C|",
+                "git|",
+                // push options and refspecs
+                "git push -- origin HEAD|OWN_PUSH",
+                "git push origin -- main|PUSH",
+                "git push origin -|PUSH",
+                "git push -o ci.skip origin HEAD|OWN_PUSH",
+                "git push --push-option ci.skip origin HEAD|OWN_PUSH",
+                "git push --repo other origin HEAD|PUSH",
+                "git push --receive-pack /x origin HEAD|PUSH",
+                "git push --exec /x origin HEAD|PUSH",
+                "git push --recurse-submodules=check origin HEAD|OWN_PUSH",
+                "git push --force-with-lease=main origin HEAD|PUSH",
+                "git push --verbose --quiet --progress --atomic --signed origin HEAD|OWN_PUSH",
+                "git push --porcelain --no-thin --ipv4 --no-follow-tags origin HEAD|OWN_PUSH",
+                "git push -uv origin HEAD|OWN_PUSH",
+                "git push -q|OWN_PUSH",
+                "git push -un origin main|",
+                "git push -4 origin HEAD|PUSH",
+                "git push .origin HEAD|PUSH",
+                "git push my_remote.x-1 HEAD|OWN_PUSH",
+                "git push origin main:editora/fix-login|PUSH",
+                "git push origin editora/fix-login:main|PUSH",
+                "git push origin refs/heads/editora/fix-login:refs/heads/editora/fix-login|OWN_PUSH",
+                "git push origin refs/heads/editora/fix-login|OWN_PUSH",
+                // the forges' api and verbs
+                "gh|",
+                "gh --repo o/r|",
+                "gh pr|",
+                "gh nothing create|",
+                "gh pr view 3|",
+                "gh secret set TOKEN|FORGE",
+                "gh label clone o/r|FORGE",
+                "gh cache delete --all|FORGE",
+                "gh api --method DELETE repos/o/r/x|FORGE",
+                "gh api --method=PATCH repos/o/r|FORGE",
+                "gh api -XPUT repos/o/r|FORGE",
+                "gh api -X GET repos/o/r -f per_page=1|",
+                "gh api --method head repos/o/r|",
+                "gh api repos/o/r -X|",
+                "gh api graphql -F query=@q.graphql|FORGE",
+                "gh api repos/o/r --field x=1|FORGE",
+                "gh api repos/o/r --raw-field x=1|FORGE",
+                "gh api repos/o/r --input body.json|FORGE",
+                "glab|",
+                "glab -R o/r|",
+                "glab api -X PUT projects/1|FORGE",
+                "glab api projects/1|",
+                "glab mr|",
+                "glab ci retry 12|FORGE",
+                "glab snippet view 1|",
+                // wrappers before the program
+                "timeout 10 npm publish|PUBLISH",
+                "timeout -s KILL 10 npm publish|PUBLISH",
+                "timeout|",
+                "sudo|",
+                "sudo -u|",
+                "env -i HOME=/x npm publish|PUBLISH",
+                "nice -n 5 nohup cargo publish|PUBLISH",
+                "xargs -n 1 gh pr close|FORGE",
+                "--weird=1 npm publish|",
+                "=x npm publish|",
+                // shells
+                "bash|",
+                "bash script.sh|",
+                "bash -x script.sh|",
+                "bash -c|",
+                "eval|",
+                "eval npm publish|PUBLISH"
+            })
+    void optionsWrappersAndShellsAreReadAroundTheVerb(
+            String command, AgentOutward.@org.jspecify.annotations.Nullable Kind expected) {
+        assertEquals(expected, kind(command), command);
+    }
+
+    @Test
+    void aSessionWithABlankBranchHasEveryPushAsked() {
+        assertEquals(
+                AgentOutward.Kind.PUSH,
+                AgentOutward.classify("git push", " ").getFirst().kind());
+        assertEquals(
+                AgentOutward.Kind.PUSH,
+                AgentOutward.classify("pushd ../x && git push", OWN).getFirst().kind());
+    }
+
+    @Test
+    void quotesEscapesAndSubstitutionsAreReadLikeTheShell() {
+        // Inside double quotes an escaped quote does not end them: the push is text.
+        assertEquals(List.of(), AgentOutward.classify("git commit -m \"a \\\" ; git push origin main\"", OWN));
+        // An escaped separator does not split; a trailing backslash is kept.
+        assertEquals(List.of(), AgentOutward.classify("echo a\\;git push origin main", OWN));
+        assertEquals(AgentOutward.Kind.PUBLISH, kind("npm publish \\"));
+        // A carriage return splits like a newline; an empty group is skipped.
+        assertEquals(AgentOutward.Kind.PUSH, kind("ls\rgit push origin main"));
+        assertEquals(AgentOutward.Kind.PUBLISH, kind("{ }; npm publish"));
+        // A single quote inside double quotes does not start a quote: the substitution still runs.
+        assertEquals(AgentOutward.Kind.FORGE, kind("echo \"it's $(gh pr merge 3)\""));
+        // Nested and unterminated substitutions.
+        assertEquals(List.of("gh pr merge $(echo 3)"), AgentOutward.substitutions("echo \"$(gh pr merge $(echo 3))\""));
+        assertEquals(List.of("gh pr merge 3"), AgentOutward.substitutions("echo \"$(gh pr merge 3"));
+        assertEquals(List.of("gh pr merge 3\""), AgentOutward.substitutions("echo \"`gh pr merge 3\""));
+        assertEquals(List.of("gh pr merge 3"), AgentOutward.substitutions("echo \"`gh pr merge 3`\""));
+        // Plain variables, a lone dollar, an escaped quote, an unclosed single quote: nothing runs.
+        assertEquals(List.of(), AgentOutward.substitutions("echo \"$HOME $\""));
+        assertEquals(List.of(), AgentOutward.substitutions("echo \"$"));
+        assertEquals(AgentOutward.Kind.FORGE, kind("echo \"$(echo $(gh pr merge 3))\""), "read inside one another");
+        assertEquals(List.of(), AgentOutward.substitutions("echo \\\"$(gh pr merge 3)\\\""));
+        assertEquals(List.of(), AgentOutward.substitutions("echo '$(gh pr merge 3)"));
+        assertEquals(List.of(), AgentOutward.substitutions("echo `gh pr merge 3` \\"));
+    }
+
+    @Test
+    void shellsAreReadFourLevelsDeepAndNoDeeper() {
+        assertEquals(AgentOutward.Kind.PUBLISH, kind("eval eval eval eval npm publish"));
+        assertEquals(List.of(), AgentOutward.classify("eval eval eval eval eval npm publish", OWN));
+        assertEquals(AgentOutward.Kind.PUBLISH, kind("bash --rcfile x -c 'npm publish'"));
+        assertEquals(AgentOutward.Kind.FORGE, kind("zsh -c 'gh pr create'"));
+        assertEquals(List.of(), AgentOutward.classify("sh -c ''", OWN), "an empty script runs nothing");
+    }
+
+    @Test
+    void aBlankOrNullSessionIdIsNeverWatched() {
+        AgentOutward.watch(" ", new AgentOutward.Gate(OWN));
+        assertNull(AgentOutward.gateOf(" "));
+        assertNull(AgentOutward.gateOf(null));
+        assertNull(AgentOutward.asks(null, "git push origin main"));
+    }
+
     @Test
     void chainedCommandsAreSplitAndEachPartIsNamed() {
         List<AgentOutward.Hit> hits = AgentOutward.classify(

@@ -1316,7 +1316,16 @@ final class MarkdownLintMore {
         if (!run.emit.on("MD053") || run.definitions.isEmpty()) {
             return;
         }
-        // Every bracketed text of the prose is a possible use: over-counting uses is the safe side here.
+        // Every bracketed text of the prose is a possible use: over-counting uses is the safe side here. A
+        // definition's own "[label]:" is no use; it is told by where the definition starts, not by a blank line
+        // start, because one inside a quote or list item ("> [ref]: /u") has a container prefix before its "[".
+        Set<Long> definitionStarts = new HashSet<>();
+        for (LinkReferenceDefinition def : run.definitions) {
+            SourceSpan s = first(def);
+            if (s != null) {
+                definitionStarts.add(((long) s.getLineIndex() << 32) | s.getColumnIndex());
+            }
+        }
         Set<String> used = new HashSet<>();
         MarkdownBlocks blocks = run.blocks;
         for (int i = 0; i < blocks.lineCount(); i++) {
@@ -1332,7 +1341,7 @@ final class MarkdownLintMore {
                 } else if (c == ']' && open >= 0) {
                     boolean definition = p + 1 < line.length()
                             && line.charAt(p + 1) == ':'
-                            && line.substring(0, open).isBlank();
+                            && definitionStarts.contains(((long) i << 32) | open);
                     if (!definition) {
                         used.add(MarkdownLint.normalizeLabel(line.substring(open + 1, p)));
                     }

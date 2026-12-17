@@ -211,6 +211,23 @@ class LspDocumentSymbolsFxTest {
     }
 
     @Test
+    void aClosedFileWhoseServerFailsOrAnswersAnEmptyOutlineHasNoOutline() throws Exception {
+        // The session reports a failed request as an empty list; the Javadoc promised null for a failure, and the
+        // Map's ClosedFileSymbols reads null as "none": one value for every way of having no outline.
+        capabilities.setDocumentSymbolProvider(true);
+        var fake = open();
+        Path b = closedFile();
+        assertTrue(manager.outlinesClosedFile(b));
+
+        fake.failEverything = true;
+        assertNull(this.<List<SymbolNode>>await(cb -> manager.closedFileSymbols(b, "class B {}", cb)), "it failed");
+
+        fake.failEverything = false;
+        fake.documentSymbolResponse = List.of();
+        assertNull(this.<List<SymbolNode>>await(cb -> manager.closedFileSymbols(b, "class B {}", cb)), "it had none");
+    }
+
+    @Test
     void noClosedFileIsOutlinedOnceTheManagerIsOffOrClosed() throws Exception {
         capabilities.setDocumentSymbolProvider(true);
         open();

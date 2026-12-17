@@ -98,9 +98,10 @@ final class LspDocumentSymbols {
      * The document-symbol outline of {@code text}, the content of {@code file}, from the server {@link
      * #outlinesClosedFile} names. A file no window has open is lent to it for this request ({@link LspManager#lendDocument}) and
      * the loan ends when the answer is in; a file another window has open on that session is asked about as it is, so
-     * its unsaved text is never replaced by the disk's. {@code cb} gets the symbols on the FX thread, or null when no
-     * such server runs, it fails or it takes longer than {@link #CLOSED_FILE_OUTLINE_TIMEOUT}. Never starts a server.
-     * FX thread.
+     * its unsaved text is never replaced by the disk's. {@code cb} gets the symbols on the FX thread, or null for no
+     * outline: no such server runs, it fails (which {@link LanguageServerSession#documentSymbol} reports as no
+     * symbols), it answers with none or it takes longer than {@link #CLOSED_FILE_OUTLINE_TIMEOUT}. Never an empty
+     * list. Never starts a server. FX thread.
      */
     public void closedFileSymbols(Path file, String text, Consumer<@Nullable List<SymbolNode>> cb) {
         LanguageServerSession s = outlinesClosedFile(file) ? m.runningSessionFor(file) : null;
@@ -117,8 +118,8 @@ final class LspDocumentSymbols {
         s.documentSymbol(uri)
                 .orTimeout(CLOSED_FILE_OUTLINE_TIMEOUT.toMillis(), TimeUnit.MILLISECONDS)
                 .whenComplete((result, error) -> {
-                    List<SymbolNode> symbols =
-                            error == null && result != null ? DocumentSymbolMapper.map(result) : null;
+                    List<SymbolNode> mapped = error == null && result != null ? DocumentSymbolMapper.map(result) : null;
+                    List<SymbolNode> symbols = mapped == null || mapped.isEmpty() ? null : mapped;
                     Platform.runLater(() -> {
                         loan.run(); // didClose once nothing else holds the document
                         cb.accept(symbols);

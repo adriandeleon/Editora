@@ -438,4 +438,46 @@ class MarkdownLinesTest {
         assertEquals(10, e.selEnd());
         assertNull(MarkdownLines.renumber("text\n1. a", 0, 6), "the selection does not start in a list");
     }
+
+    @Test
+    void noLineIsNoItem() {
+        assertEquals(0, MarkdownLines.markerLength(null));
+        assertNull(MarkdownLines.continuation(null));
+        assertFalse(MarkdownLines.isEmptyItem(null));
+        assertEquals(0, MarkdownLines.emptyMarkerDeleteLength(null, 0));
+    }
+
+    @Test
+    void aSpacedRuleHasNoMarkerAndTheDocumentIsNotRead() {
+        Supplier<String> never = () -> {
+            throw new AssertionError("the document was read");
+        };
+        assertEquals(0, MarkdownLines.listMarkerLength(never, 0, "* * *"));
+        assertEquals(0, MarkdownLines.listMarkerLength(never, 0, "plain"));
+    }
+
+    @Test
+    void tabLeavesAListLineInACodeBlockAlone() {
+        assertNull(MarkdownLines.indentItem("```\n- a\n```", 7, false));
+        assertNull(MarkdownLines.indentItem("```\n- a\n```", 7, true));
+    }
+
+    @Test
+    void tabNestsUnderAnItemOfAnotherKind() {
+        assertEquals("1. a\n   - b‸", tab("1. a\n- b‸"));
+        assertEquals("- a\n  1. b‸", tab("- a\n1. b‸"));
+    }
+
+    @Test
+    void shiftTabRenumbersAnOrderedItemForItsNewLevel() {
+        assertEquals("1. a\n2. b‸\n3. c", shiftTab("1. a\n   1. b‸\n2. c"));
+        assertEquals("- a\n- b‸", shiftTab("- a\n    - b‸"), "a deeper indent comes out to the parent");
+    }
+
+    @Test
+    void backspaceOnAnEmptyQuoteLineTakesTheQuoteOff() {
+        assertEquals("‸", backspace("> ‸"));
+        assertEquals("a\n‸", backspace("a\n- [ ] ‸"));
+        assertNull(MarkdownLines.backspace("", 0), "nothing to step out of");
+    }
 }
