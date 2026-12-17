@@ -207,4 +207,23 @@ class JsLocalsMoreTest {
         String type = "import type { T } from './t';\nlet v: |T;\n";
         assertEquals(at(type, "T }"), ts(type, "T"));
     }
+    // --- regressions ---
+
+    @Test
+    void aPromisesCatchCallIsNoCatchClause() {
+        String src = "const handler = make();\np.catch(handler);\nuse(|handler);\n";
+        assertEquals(at(src, "handler = make"), resolve(src, "handler"));
+        String spaced = "const handler = make();\np?.catch (handler);\nuse(|handler);\n";
+        assertEquals(at(spaced, "handler = make"), resolve(spaced, "handler"));
+        String clause = "try { f(); } catch (e) {\n  use(|e);\n}\n";
+        assertEquals(at(clause, "e)"), resolve(clause, "e"), "a real catch clause still declares its name");
+    }
+
+    @Test
+    void anArrowInsideAReturnTypesAngleBracketsDoesNotEndIt() {
+        String src = "function f(a): Promise<(x) => void> { return |a; }\n";
+        assertEquals(at(src, "a)"), ts(src, "a"));
+        String arrow = "const g = (a): Map<string, (y: number) => void> => |a;\n";
+        assertEquals(at(arrow, "a)"), ts(arrow, "a"));
+    }
 }
