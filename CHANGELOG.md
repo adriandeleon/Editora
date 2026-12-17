@@ -748,6 +748,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   ([docs/ade-lsp-memory-2026-12.md](docs/ade-lsp-memory-2026-12.md#g1-for-jdtls-measured-2026-12-09)).
 ### Fixed
 
+- **Markdown lint reports an unused link definition inside a quote or list item.** `> [ref]: /u` with nothing
+  using `[ref]` gave no MD053 warning: the `> ` before the `[` made the definition's own line count as a use of
+  it. Only a real use of the label now keeps the definition quiet.
 - **Complete Statement finishes three more declarations as written.** `@SuppressWarnings("x") void f(` got `()`
   and a new line instead of a method body, because the annotation's `(` was read as the parameter list. A Kotlin
   `abstract fun f(` (or `external`, or one in an interface) got a `{ }` body it cannot have; it now gets only the
