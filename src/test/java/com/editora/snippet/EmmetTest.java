@@ -133,6 +133,103 @@ class EmmetTest {
     }
 
     @Test
+    void everyImplicitChild() {
+        assertEquals("<tbody>\n\t<tr class=\"x\">${1}</tr>\n</tbody>", x("tbody>.x"));
+        for (String[] pair : new String[][] {
+            {"thead", "tr"},
+            {"tfoot", "tr"},
+            {"optgroup", "option"},
+            {"dl", "dt"},
+            {"colgroup", "col"},
+            {"audio", "source"},
+            {"video", "source"},
+            {"map", "area"},
+            {"ol", "li"},
+            {"em", "span"},
+            {"section", "div"}
+        }) {
+            String body = x(pair[0] + ">.c");
+            assertTrue(body.contains("<" + pair[1] + " class=\"c\""), pair[0] + " implies " + pair[1] + ": " + body);
+        }
+        assertEquals("<div class=\"a\">${1}</div>", x("(.a)"), "a group at the top implies nothing");
+    }
+
+    @Test
+    void numberingVariants() {
+        assertEquals("<p>1</p>\n<p>2</p>", x("p{$@}*2"), "@ without a number starts at 1");
+        assertEquals("<p>4</p>\n<p>3</p>", x("p{$@-3}*2"), "counting down to 3");
+        assertEquals("<p>007</p>", x("p{$$$@7}"));
+        assertEquals("<p class=\"a-b_c1\">${1}</p>", x("p.a-b_c$"));
+        assertEquals("<p id=\"x:1\">${1}</p>", x("p#x:$"));
+        assertEquals("<p id=\"n1\">${1}</p>", x("p#n$@"));
+    }
+
+    @Test
+    void attributeShapes() {
+        assertEquals("<p title=\"a b\" lang=\"en\">${1}</p>", x("p[ title='a b'  lang=en ]"));
+        assertEquals("<p>${1}</p>", x("p[]"), "no attributes at all");
+        assertEquals("<a href=\"${1}\">${2}</a>", x("a[href=]"), "an empty value is a stop");
+        assertEquals("<a href=\"x\">${1}</a>", x("a[href=x]"), "a value replaces the default stop");
+        assertEquals("<p title=\"a\\}b\">${1}</p>", x("p[title=a}b]"), "a brace is escaped");
+        assertNull(Emmet.expand("p[=x]"), "an attribute without a name");
+        assertNull(Emmet.expand("p[title=\"x]"), "an unclosed quote");
+        assertNull(Emmet.expand("p[a b"), "an unclosed bracket after a name");
+    }
+
+    @Test
+    void namesAndOperatorsThatDoNotParse() {
+        assertNull(Emmet.expand("div)"), "a ) nothing opened");
+        assertNull(Emmet.expand("(a)>b"), "> after a group");
+        assertNull(Emmet.expand("p*0"));
+        assertNull(Emmet.expand("p*2000"));
+        assertNull(Emmet.expand("p."), "a class without a name");
+        assertNull(Emmet.expand("p#"), "an id without a name");
+        assertNull(Emmet.expand("p.1x"), "a class starting with a digit");
+        assertNull(Emmet.expand("(p]"), "a group closed by the wrong bracket");
+        assertNull(Emmet.expand("1p"));
+        assertNull(Emmet.snippet(""));
+        assertEquals("<svg:rect>${1}</svg:rect>", x("svg:rect"));
+        assertEquals("<my_el-2>${1}</my_el-2>", x("MY_el-2"), "names are lower-cased");
+    }
+
+    @Test
+    void climbingPastTheTopStaysAtTheTop() {
+        assertEquals("<div>\n\t<p>${1}</p>\n</div>\n<h1>${2}</h1>", x("div>p^^^h1"));
+        assertEquals("<p>${1}</p>\n<h1>${2}</h1>", x("p^h1"));
+    }
+
+    @Test
+    void textNextToElementsAndGroupsInsideInlineOnes() {
+        assertEquals("<p><a href=\"${1}\">${2}</a><b>${3}</b></p>", x("p>(a+b)"));
+        assertEquals("<p id=\"x\">t</p>", x("p#x{t}"));
+        assertEquals("<div id=\"x\">t</div>", x("#x{t}"), "an id with text is an element, not text");
+        assertEquals("<div title=\"t\">x</div>", x("[title=t]{x}"));
+        assertEquals("hi", x("{hi}"), "bare text");
+    }
+
+    @Test
+    void tabNeedsEveryElementKnown() {
+        assertFalse(Emmet.expandsOnTab("ul>foo"), "an unknown child");
+        assertTrue(Emmet.expandsOnTab("(div)"));
+        assertTrue(Emmet.expandsOnTab("{text}"));
+        assertFalse(Emmet.expandsOnTab("div)"), "does not parse");
+    }
+
+    @Test
+    void whereTheAbbreviationStartsInEdgeCases() {
+        assertEquals(0, Emmet.abbreviationStart("p{a{b}c}"), "nested braces");
+        assertEquals(0, Emmet.abbreviationStart("a[x[y]z]"), "nested brackets");
+        assertEquals(1, Emmet.abbreviationStart("(div"), "an unclosed ( is not ours");
+        assertEquals(-1, Emmet.abbreviationStart("<ul"), "a tag never closed");
+        assertEquals(12, Emmet.abbreviationStart("<a href='x'>span"));
+        assertEquals(0, Emmet.abbreviationStart(">p"));
+        assertEquals(-1, Emmet.abbreviationStart("title]"), "a ] never opened");
+        assertEquals(-1, Emmet.abbreviationStart("div+p)"), "a ) never opened");
+        assertEquals(-1, Emmet.abbreviationStart("<p class=x>"), "nothing after the tag");
+        assertEquals(-1, Emmet.abbreviationStart(""));
+    }
+
+    @Test
     void anHtml5Page() {
         assertTrue(x("!").startsWith("<!DOCTYPE html>\n<html lang=\"${1:en}\">"));
         assertEquals("html", Emmet.snippet("ul>li").language());

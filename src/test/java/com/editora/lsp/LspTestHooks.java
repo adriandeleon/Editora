@@ -25,6 +25,7 @@ import org.eclipse.lsp4j.WorkDoneProgressBegin;
 import org.eclipse.lsp4j.WorkDoneProgressEnd;
 import org.eclipse.lsp4j.WorkDoneProgressNotification;
 import org.eclipse.lsp4j.jsonrpc.messages.Either;
+import org.jspecify.annotations.Nullable;
 
 /**
  * Test-only bridge exposing {@code com.editora.lsp}'s package-private test seams to tests in other packages
@@ -210,6 +211,14 @@ public final class LspTestHooks {
      */
     public static void cacheAvailability(LspManager manager, String serverId, boolean available) {
         manager.cacheAvailabilityForTest(serverId, available);
+    }
+
+    /**
+     * Runs {@code probe} first on the start thread of every real (forked) server start, or nothing when null: a test
+     * holds a start there to read what the editor shows before the start can have ended.
+     */
+    public static void onStartThread(LspManager manager, @Nullable Runnable probe) {
+        manager.setStartProbeForTest(probe);
     }
 
     /** Plays the server serving {@code file} dying on its own — a crash, not a shutdown the editor asked for. */

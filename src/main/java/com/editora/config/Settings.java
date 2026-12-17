@@ -2332,7 +2332,20 @@ public class Settings {
         return rawApiKey(slot);
     }
 
+    /**
+     * How Jackson reads {@code agentApiKey} from an older or hand-edited {@code settings.json}: into the one shared
+     * slot of older versions ({@link KeySlot#AGENT}), never through {@link #setAgentApiKey(String)}. That setter
+     * would file it under the provider read so far (DeepSeek by default, or an {@code agentProvider} written above
+     * it), so an OpenRouter key could go to another provider's endpoint. From the old slot it moves, once the whole
+     * file is read, to the provider it was entered for ({@link KeySlot#legacyAgentKeyOwner}).
+     */
+    @JsonProperty(value = "agentApiKey", access = JsonProperty.Access.WRITE_ONLY)
+    private void readLegacyAgentApiKey(@Nullable String key) {
+        agentApiKey = key == null ? "" : key;
+    }
+
     /** Sets the Editora Agent's API key for its selected provider. */
+    @JsonIgnore
     public void setAgentApiKey(String key) {
         setAgentApiKey(getAgentProvider(), key);
     }

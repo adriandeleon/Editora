@@ -752,6 +752,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   and a new line instead of a method body, because the annotation's `(` was read as the parameter list. A Kotlin
   `abstract fun f(` (or `external`, or one in an interface) got a `{ }` body it cannot have; it now gets only the
   `)`. And `throw new Foo() {` now closes its block with `};`, as `return new Foo() {` does.
+- **Go to Definition on a JavaScript or TypeScript local finds its declaration in two more cases.** After
+  `p.catch(handler)`, a later `handler` jumped to that call's argument, read as a `catch (handler)` clause, instead
+  of to its `const`. And in `function f(a): Promise<(x) => void> { … }`, the `=>` inside the return type ended the
+  scan early, so `a` in the body found no parameter.
 - **The CSV field readout and the grid's jump to a cell agree with the grid.** A row with a quote inside a field,
   such as `12" pizza,9.99`, shows as two cells in the grid, but the status bar's "Field N of M" counted it as one
   field and clicking its second cell put the caret at the end of the line. Both now treat a quote that does not

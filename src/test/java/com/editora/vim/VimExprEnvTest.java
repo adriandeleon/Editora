@@ -88,4 +88,75 @@ class VimExprEnvTest {
         assertEquals(".x", value("|x", "expand('%:h')", "", "a.txt"), "no folder: .");
         assertEquals("x", value("|x", "expand('%:e')", "", "Makefile"), "no extension: empty");
     }
+
+    /** Loads {@code config}, types {@code keys}, returns the run. */
+    private static VimEngineTest.Run with(String marked, String config, String keys) {
+        FakeVimHost host = new FakeVimHost(marked);
+        VimEngine engine = new VimEngine(new VimRegisters(), new VimOptions());
+        engine.attach(host);
+        host.buffer.onEdit(e -> engine.edited(e.position(), e.line(), e.col(), e.removed(), e.inserted()));
+        VimConfig.load(engine, host, config, "test.vim", 0);
+        VimEngineTest.type(engine, host, keys);
+        return new VimEngineTest.Run(engine, host);
+    }
+
+    @Test
+    void countAndRegisterTypedBeforeTheMapping() {
+        // The count also repeats the I the mapping types: 3Q inserts "3" three times.
+        assertEquals("333a", value("|a", "v:count", "3"));
+        assertEquals("12".repeat(12) + "a", value("|a", "v:count", "12"));
+        assertEquals("333a", value("|a", "v:count1", "3"));
+        assertEquals("aa", value("|a", "v:register", "\"a"));
+        assertEquals("22a", value("|a", "v:count", "\"a2"), "the register name is not part of the count");
+    }
+
+    @Test
+    void optionsThatAreOffReadZero() {
+        assertEquals("0a", value("|a", "&smartcase", ""));
+        assertEquals("1a", value("|a", "&hlsearch", ""), "on by default, as in Neovim");
+        assertEquals("0a", value("|a", "&hlsearch", ":set nohls<CR>"));
+        assertEquals("1a", value("|a", "&incsearch", ""));
+        assertEquals("0a", value("|a", "&ws", ":set nows<CR>"));
+        assertEquals("4a", value("|a", "&sw", ""));
+    }
+
+    @Test
+    void getlineOfSomethingNotANumberIsEmpty() {
+        assertEquals("a", value("|a", "getline('x')", ""));
+        assertEquals("a", value("|a", "getline(0)", ""));
+    }
+
+    @Test
+    void theCommandLineReadsItsTypeTextAndCaret() {
+        VimEngineTest.Run type = with("|x", "cnoremap <expr> Q getcmdtype()\n", ":abQ");
+        assertEquals(":ab:", type.engine().commandLine());
+        VimEngineTest.Run line = with("|x", "cnoremap <expr> Q getcmdline()\n", ":abQ");
+        assertEquals(":abab", line.engine().commandLine());
+        VimEngineTest.Run pos = with("|x", "cnoremap <expr> Q getcmdpos()\n", ":ab<Left>Q");
+        assertEquals(":a2b", pos.engine().commandLine());
+        VimEngineTest.Run mode = with("|x", "cnoremap <expr> Q mode()\n", "/aQ");
+        assertEquals("/ac", mode.engine().commandLine());
+        VimEngineTest.Run search = with("|x", "cnoremap <expr> Q getcmdtype()\n", "/Q");
+        assertEquals("//", search.engine().commandLine());
+    }
+
+    @Test
+    void outsideTheCommandLineItsFunctionsAreEmpty() {
+        assertEquals("a", value("|a", "getcmdtype()", ""));
+        assertEquals("a", value("|a", "getcmdline()", ""));
+    }
+
+    @Test
+    void modeInInsertAndVisualModes() {
+        VimEngineTest.Run insert = with("|", "inoremap <expr> Q mode()\n", "iQ<Esc>");
+        assertEquals("i", insert.host().buffer.toString());
+        VimEngineTest.Run visual = with("|abc", "xnoremap <expr> Q mode() ==# 'v' ? 'd' : ''\n", "lvQ");
+        assertEquals("ac", visual.host().buffer.toString());
+        VimEngineTest.Run line = with("|a\nb", "xnoremap <expr> Q mode() ==# 'V' ? 'd' : ''\n", "VQ");
+        assertEquals("b", line.host().buffer.toString());
+        VimEngineTest.Run block = with("|ab\ncd", "xnoremap <expr> Q mode() !~# '^[vV]$' ? 'd' : ''\n", "<C-v>jQ");
+        assertEquals("b\nd", block.host().buffer.toString());
+        VimEngineTest.Run pending = with("|ab", "onoremap <expr> Q mode() ==# 'no' ? 'l' : ''\n", "dQ");
+        assertEquals("b", pending.host().buffer.toString(), "operator-pending: no");
+    }
 }
