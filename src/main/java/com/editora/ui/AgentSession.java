@@ -454,6 +454,75 @@ final class AgentSession implements AcpClient.Host {
         return startModeId;
     }
 
+    /**
+     * Whether this chat is held in a plan mode: its objective is plan only (docs/design/ade/gap-analysis.md §9, O2).
+     * Asked each time, as the objective may change; false for a chat with none. Any thread.
+     */
+    private volatile java.util.function.BooleanSupplier planLock = () -> false;
+
+    /** How many plans a plan lock answered "keep planning" for, to name each one's card. */
+    private int plansKept;
+
+    /**
+     * The mode Implement switches to once a plan is approved, when the developer picked one apart from the plan mode the
+     * chat started in (a collaborative objective, O2); null for {@link AdePlanApproval#implementMode}'s choice.
+     */
+    private @Nullable String afterPlanModeId;
+
+    /** Whether the agent's next start puts it in its plan mode, whatever start mode was kept (O2); then cleared. */
+    private volatile boolean startInPlan;
+
+    /** The agent's next start puts it in its plan mode, when it offers one: a gated objective's first turn plans. */
+    void startInPlan() {
+        startInPlan = true;
+    }
+
+    /** Implement takes {@code modeId} from now on, when the agent offers it and it is no plan mode (null: its own). */
+    void afterPlan(@Nullable String modeId) {
+        afterPlanModeId = modeId;
+    }
+
+    /** The mode an approved plan is implemented in: the one picked ({@link #afterPlan}), else the usual choice. */
+    private AcpJson.@Nullable ModeInfo implementMode() {
+        String picked = afterPlanModeId;
+        for (AcpJson.ModeInfo m : modes) {
+            if (m.id().equals(picked) && !AdePlanApproval.isPlanMode(m)) {
+                return m;
+            }
+        }
+        return AdePlanApproval.implementMode(modes);
+    }
+
+    /** Holds this chat in a plan mode while {@code locked} says so ({@link #holdPlan}). */
+    void planLock(java.util.function.BooleanSupplier locked) {
+        planLock = locked;
+    }
+
+    /** Whether this chat is held in a plan mode now. Any thread. */
+    boolean planLocked() {
+        return planLock.getAsBoolean();
+    }
+
+    /**
+     * While {@link #planLocked}, puts a live agent that left its plan mode back in it, and says so: the agent switched
+     * by itself, or the objective became plan only. Nothing to do when it is in one, or not live. FX thread.
+     */
+    void holdPlan() {
+        if (!planLocked() || client == null || sessionId == null) {
+            return;
+        }
+        if (AdePlanApproval.planMode(modes, currentModeId) != null) {
+            return;
+        }
+        AcpJson.ModeInfo plan =
+                modes.stream().filter(AdePlanApproval::isPlanMode).findFirst().orElse(null);
+        if (plan == null) {
+            host.setStatus(tr("ade.objective.noPlanMode", agent().displayName()));
+            return;
+        }
+        setMode(plan, () -> transcript.add(new TranscriptEvent.Line(tr("ade.objective.backToPlan"))));
+    }
+
     /** The slash commands the agent offers. FX thread. */
     List<AcpJson.AvailableCommand> agentCommands() {
         return agentCommands;
@@ -1075,15 +1144,15 @@ final class AgentSession implements AcpClient.Host {
      */
     private void planWaitAfterTurn() {
         AcpJson.ModeInfo plan = AdePlanApproval.planMode(modes, currentModeId);
-        if (plan == null) {
-            return;
+        if (plan == null || planLocked()) {
+            return; // a plan-only objective's plan is its result, not one to implement (O2): its reply shows it
         }
         String text = transcript.lastReply();
         text = text == null ? "" : text.strip();
         if (text.length() > PLAN_TEXT_MAX) {
             text = text.substring(0, PLAN_TEXT_MAX);
         }
-        transcript.planWait(plan, AdePlanApproval.implementMode(modes), text);
+        transcript.planWait(plan, implementMode(), text);
     }
 
     /** The agent is in {@link #currentModeId} now: a plan that waits for plan mode to be left no longer waits. */
@@ -1100,6 +1169,11 @@ final class AgentSession implements AcpClient.Host {
 
     /** Switches the running session's mode, then runs {@code then} on the FX thread once the agent took it. */
     void setMode(AcpJson.ModeInfo mode, Runnable then) {
+        if (planLocked() && !AdePlanApproval.isPlanMode(mode)) {
+            // A plan-only objective never leaves its plan mode: not by the mode picker, not by Implement (O2).
+            host.setStatus(tr("ade.objective.planOnlyMode", mode.name()));
+            return;
+        }
         AcpClient c = client;
         String sid = sessionId;
         if (c == null || sid == null) {
@@ -1340,7 +1414,7 @@ final class AgentSession implements AcpClient.Host {
                         null));
             }
         }
-        String mode = startModeId;
+        String mode = startMode(startModeId);
         if (mode != null && !mode.equals(currentModeId)) {
             AcpJson.ModeInfo offered =
                     modes.stream().filter(m -> m.id().equals(mode)).findFirst().orElse(null);
@@ -1358,6 +1432,28 @@ final class AgentSession implements AcpClient.Host {
             }
         }
         return chain.thenApply(v -> sid);
+    }
+
+    /**
+     * The mode the agent starts in: {@code kept}, but a plan mode while the chat is plan only, or once after {@link
+     * #startInPlan} (O2), whatever start mode was kept. Any thread: the lock reads a snapshot.
+     */
+    private @Nullable String startMode(@Nullable String kept) {
+        boolean once = startInPlan;
+        startInPlan = false;
+        if (!once && !planLock.getAsBoolean()) {
+            return kept;
+        }
+        for (AcpJson.ModeInfo m : modes) {
+            if (m.id().equals(kept) && AdePlanApproval.isPlanMode(m)) {
+                return kept;
+            }
+        }
+        return modes.stream()
+                .filter(AdePlanApproval::isPlanMode)
+                .map(AcpJson.ModeInfo::id)
+                .findFirst()
+                .orElse(kept);
     }
 
     /**
@@ -2138,6 +2234,9 @@ final class AgentSession implements AcpClient.Host {
                 transcript.add(new TranscriptEvent.ModeLabel(modeDisplayName(modes, update.text())));
                 place.choicesChanged(this);
                 modeMoved();
+                if (!replaying) {
+                    holdPlan(); // the agent left its plan mode by itself: a plan-only objective puts it back
+                }
             }
             case OTHER -> {
                 // unknown updates are ignored (forward-compatible)
@@ -2570,6 +2669,18 @@ final class AgentSession implements AcpClient.Host {
                 // rule or mode is kept, so no grant applies. The chat waits on you meanwhile, as for a permission.
                 card[0] = askOnCard(request, f::complete);
                 return;
+            }
+            if (planLocked() && AdePlanApproval.isPlanRequest(request)) {
+                AcpJson.PermissionOption keep = AdePlanApproval.rejectOption(request.options());
+                if (keep != null) {
+                    // Plan only (O2): the plan shows as written, and the agent is told to keep planning, before any
+                    // kept rule could allow leaving plan mode.
+                    transcript.add(new TranscriptEvent.PlanText(
+                            "plan-only-" + (++plansKept), AdePlanApproval.planText(request)));
+                    transcript.add(new TranscriptEvent.Line(tr("ade.objective.keptPlanning")));
+                    f.complete(keep.optionId());
+                    return;
+                }
             }
             Path folder = sessionFolder;
             Path project = sessionProject;

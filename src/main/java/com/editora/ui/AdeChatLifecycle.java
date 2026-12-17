@@ -167,21 +167,31 @@ final class AdeChatLifecycle {
         return kept == null ? null : kept.takeNote(id);
     }
 
-    /**
-     * Told of each prompt a chat sends, it gives the objective brief that goes with it (O1), taken so it goes once;
-     * null when objectives are off.
-     */
-    private java.util.function.@Nullable Function<String, @Nullable String> objectiveBriefs;
+    /** What a chat's life asks of the window's objectives (docs/design/ade/gap-analysis.md §8, §9 O2). */
+    interface ObjectiveHooks {
+        /** Chat {@code id} sends a prompt: its objective's brief to go with it, taken so it goes once; null for none. */
+        @Nullable
+        String prompting(String id);
 
-    /** Gives the lifecycle the window's objective briefs (docs/design/ade/gap-analysis.md §8). */
-    void objectiveBriefs(java.util.function.Function<String, @Nullable String> briefs) {
-        this.objectiveBriefs = briefs;
+        /** Chat {@code id}, in project {@code projectFolder}, starts for {@code draft}: before its first prompt. */
+        void started(String id, String projectFolder, AdeObjectives.Draft draft);
+
+        /** Whether chat {@code id}'s objective is plan only. Any thread. */
+        boolean planOnly(String id);
+    }
+
+    /** The window's objectives; null while they are switched off. */
+    private volatile @Nullable ObjectiveHooks objectiveHooks;
+
+    /** Gives the lifecycle the window's objectives. */
+    void objectiveHooks(ObjectiveHooks hooks) {
+        this.objectiveHooks = hooks;
     }
 
     /** The objective brief chat {@code id}'s next prompt carries, taken so it goes once; null when none is due. */
     private @Nullable String objectiveBriefFor(String id) {
-        java.util.function.Function<String, @Nullable String> briefs = objectiveBriefs;
-        return briefs == null ? null : briefs.apply(id);
+        ObjectiveHooks hooks = objectiveHooks;
+        return hooks == null ? null : hooks.prompting(id);
     }
 
     /** What the agents are told of the run configurations the Run pane started; null until the window sets it. */
@@ -564,6 +574,10 @@ final class AdeChatLifecycle {
         AgentSession session = place.bind(new AgentSession(place, AtomicFileWrite.systemFileOperations()));
         session.setAgent(agent);
         session.startWith(model, mode);
+        session.planLock(() -> {
+            ObjectiveHooks hooks = objectiveHooks;
+            return hooks != null && hooks.planOnly(id);
+        });
         AdeChat chat = new AdeChat(id, session, place);
         chats.put(id, chat);
         logs.track(id, session.transcript()); // what it shows is written to sessions/<id>.jsonl (U17)
@@ -973,6 +987,17 @@ final class AdeChatLifecycle {
             host.selectWhenListed(record.id());
         }
         AdeChat chat = chat(record.id(), folder, request.agent(), request.model(), request.mode());
+        AdeObjectives.Draft objective = request.objective();
+        ObjectiveHooks hooks = objectiveHooks;
+        if (objective != null && hooks != null && chat.session != null) {
+            // Composed as an objective (O2): made before the first prompt, which carries its brief. Gated, the chat
+            // starts in the agent's plan mode, and an approved plan is implemented in the mode picked.
+            hooks.started(record.id(), record.projectFolder(), objective);
+            if (objective.gated()) {
+                chat.session.startInPlan();
+                chat.session.afterPlan(request.mode());
+            }
+        }
         String fork = request.forkFrom();
         if (fork != null && chat.session != null) {
             // Its agent starts as a copy of the parent's conversation, in its own folder (G6).

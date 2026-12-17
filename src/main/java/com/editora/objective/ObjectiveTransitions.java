@@ -75,7 +75,12 @@ public final class ObjectiveTransitions {
     /** A new objective, as {@link Objective#create} makes it, with its first event. */
     public static Changed create(
             String id, String projectFolder, String outcome, List<String> criteria, String runId, long now) {
-        Objective made = Objective.create(id, projectFolder, outcome, criteria, runId, now);
+        return create(id, projectFolder, ObjectiveSpec.of(outcome, criteria), runId, now);
+    }
+
+    /** A new objective as {@code spec} asks, with its first event. */
+    public static Changed create(String id, String projectFolder, ObjectiveSpec spec, String runId, long now) {
+        Objective made = Objective.create(id, projectFolder, spec, runId, now);
         if (made.outcome().isEmpty()) {
             throw new IllegalArgumentException("An objective needs an outcome");
         }
@@ -192,7 +197,8 @@ public final class ObjectiveTransitions {
     }
 
     private static Result revise(Objective objective, ObjectiveCommand.Revise revise, long now) {
-        String outcome = revise.outcome().strip();
+        ObjectiveSpec spec = revise.spec();
+        String outcome = spec.outcome();
         if (outcome.isEmpty()) {
             return new Refused("blankOutcome");
         }
@@ -203,7 +209,7 @@ public final class ObjectiveTransitions {
             next = Math.max(next, number(c.id()));
         }
         List<Criterion> criteria = new ArrayList<>();
-        for (String text : revise.criteria()) {
+        for (String text : spec.criteria()) {
             String t = text.strip();
             if (t.isEmpty()) {
                 continue;
@@ -211,10 +217,13 @@ public final class ObjectiveTransitions {
             Criterion kept = byText.remove(t);
             criteria.add(kept != null ? kept : Criterion.manual("c" + (++next), t));
         }
-        if (outcome.equals(objective.outcome()) && criteria.equals(objective.criteria())) {
+        if (outcome.equals(objective.outcome())
+                && spec.constraints().equals(objective.constraints())
+                && criteria.equals(objective.criteria())
+                && spec.policy().equals(objective.policy())) {
             return UNCHANGED;
         }
-        Objective revised = objective.revised(outcome, criteria, now);
+        Objective revised = objective.revised(outcome, spec.constraints(), criteria, spec.policy(), now);
         return numbered(
                 revised,
                 List.of(ObjectiveEvent.of(now, ObjectiveEvent.Kind.REVISED, Integer.toString(revised.revision()))));

@@ -176,7 +176,7 @@ class ObjectiveTransitionsTest {
                 new ObjectiveCommand.Cancel(),
                 new ObjectiveCommand.GiveUp(),
                 new ObjectiveCommand.SetCriterion("c1", Criterion.Status.MET),
-                new ObjectiveCommand.Revise("x", List.of()))) {
+                new ObjectiveCommand.Revise(ObjectiveSpec.of("x", List.of())))) {
             assertEquals("ended", refused(o, c), c.toString());
         }
         unchanged(o, new ObjectiveCommand.BriefSent("chat-1"));
@@ -258,15 +258,54 @@ class ObjectiveTransitionsTest {
     void aRevisionKeepsUnchangedCriteriaAndNumbersNewOnes() {
         Objective o = in(ObjectiveState.REVIEW_READY, null, "a", "b");
         o = changed(o, new ObjectiveCommand.SetCriterion("c1", Criterion.Status.MET));
-        Objective revised = changed(o, new ObjectiveCommand.Revise("Retry payments safely", List.of("a", "c", "")));
+        Objective revised = changed(
+                o, new ObjectiveCommand.Revise(ObjectiveSpec.of("Retry payments safely", List.of("a", "c", ""))));
         assertEquals(2, revised.revision());
         assertEquals(
                 List.of("c1", "c3"),
                 revised.criteria().stream().map(Criterion::id).toList());
         assertTrue(revised.criterion("c1").orElseThrow().met());
         assertFalse(revised.criterion("c3").orElseThrow().met());
-        unchanged(revised, new ObjectiveCommand.Revise("Retry payments safely", List.of("a", "c")));
-        assertEquals("blankOutcome", refused(revised, new ObjectiveCommand.Revise(" ", List.of())));
+        unchanged(revised, new ObjectiveCommand.Revise(ObjectiveSpec.of("Retry payments safely", List.of("a", "c"))));
+        assertEquals("blankOutcome", refused(revised, new ObjectiveCommand.Revise(ObjectiveSpec.of(" ", List.of()))));
+    }
+
+    @Test
+    void aComposedObjectiveKeepsItsConstraintsAndAutonomy() {
+        ObjectiveSpec spec = new ObjectiveSpec(
+                " Retry payments ",
+                " No schema change ",
+                List.of("a", ""),
+                new ObjectivePolicy(ObjectivePolicy.Autonomy.PLAN_ONLY));
+        Objective o =
+                ObjectiveTransitions.create("o-1", "/p", spec, "chat-1", T0).objective();
+        assertEquals("Retry payments", o.outcome());
+        assertEquals("No schema change", o.constraints());
+        assertEquals(List.of("c1"), o.criteria().stream().map(Criterion::id).toList());
+        assertEquals(ObjectivePolicy.Autonomy.PLAN_ONLY, o.policy().autonomy());
+        assertEquals(ObjectiveState.READY, o.state());
+    }
+
+    @Test
+    void aRevisionOfTheConstraintsOrTheAutonomyAloneIsARevision() {
+        Objective o = made("a");
+        Objective constrained = changed(
+                o,
+                new ObjectiveCommand.Revise(
+                        new ObjectiveSpec(o.outcome(), "No new dependency", List.of("a"), o.policy())));
+        assertEquals(2, constrained.revision());
+        assertEquals("No new dependency", constrained.constraints());
+        ObjectivePolicy autonomous = new ObjectivePolicy(ObjectivePolicy.Autonomy.AUTONOMOUS);
+        Objective freed = changed(
+                constrained,
+                new ObjectiveCommand.Revise(
+                        new ObjectiveSpec(o.outcome(), "No new dependency", List.of("a"), autonomous)));
+        assertEquals(3, freed.revision());
+        assertEquals(autonomous, freed.policy());
+        unchanged(
+                freed,
+                new ObjectiveCommand.Revise(
+                        new ObjectiveSpec(o.outcome(), " No new dependency ", List.of("a", " "), autonomous)));
     }
 
     @Test

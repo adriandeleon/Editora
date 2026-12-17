@@ -528,7 +528,7 @@ final class AdeSessions implements AdeWindow.Content, AdeChatOwner.Events {
                 decisions.heard(id, event);
                 briefed.heard(id, event); // a compaction: the objective's brief goes again
             });
-            lifecycle.objectiveBriefs(briefed::prompting);
+            lifecycle.objectiveHooks(briefed);
         }
         lifecycle.decisions(decisions);
         chatActions.continuity(decisions);
@@ -2460,6 +2460,11 @@ final class AdeSessions implements AdeWindow.Content, AdeChatOwner.Events {
             }
 
             @Override
+            public boolean objectives() {
+                return objectives != null;
+            }
+
+            @Override
             public void start(AdeNewSessionDialog.Request request) {
                 AdeSessions.this.start(request);
             }
@@ -3753,6 +3758,24 @@ final class AdeSessions implements AdeWindow.Content, AdeChatOwner.Events {
             @Override
             public KeymapManager keymap() {
                 return keymap;
+            }
+
+            @Override
+            public void holdPlan(String id) {
+                AdeChat chat = chat(id);
+                if (chat != null && chat.session != null) {
+                    chat.session.holdPlan();
+                }
+            }
+
+            @Override
+            public @Nullable Boolean hasPlanMode(String id) {
+                AdeChat chat = chat(id);
+                AgentSession session = chat == null ? null : chat.session;
+                if (session == null || session.modes().isEmpty()) {
+                    return null;
+                }
+                return session.modes().stream().anyMatch(AdePlanApproval::isPlanMode);
             }
         };
     }

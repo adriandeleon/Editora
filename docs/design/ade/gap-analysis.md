@@ -1,7 +1,7 @@
 # Objective-centric ADE: gap analysis, architecture and first slice
 
-Status: **adl took D1–D10 as recommended on 2026-12-16; O1 built the same day (local commits, not pushed). As built:
-[objectives.md](objectives.md), which wins where the two differ.** Branch `exp/ade-objectives` (worktree
+Status: **adl took D1–D10 as recommended on 2026-12-16; O1 built the same day, O2 on 2026-12-17 (branch pushed for
+review, no PR). As built: [objectives.md](objectives.md), which wins where the two differ.** Branch `exp/ade-objectives` (worktree
 `../Editora-worktrees/ade-objectives`, cut from `origin/master` at `ff3afb797`). It is an experiment: it may never
 merge. Input: [BLUEPRINT.md](BLUEPRINT.md) and its mock-ups in [assets/](assets/).
 
@@ -307,7 +307,7 @@ Each step is one PR on `exp/ade-objectives` (or a branch off it), never `master`
 | Step | Scope | Key classes | Exit gate |
 | --- | --- | --- | --- |
 | **O1** Foundation | Section 8 | `objective.*`, `AdeObjectives`, `AdeObjectivePane` | Section 8 tests and recipe |
-| **O2** Objective composer | An Objective toggle on `AdeStartScreen` and in `AdeNewSessionDialog.Request`: outcome, criteria, constraints, autonomy (plan-only = Plan mode and a plan gate; collaborative = gate plan and decisions; autonomous = no gates beyond permissions). Optional first turn in plan mode that proposes criteria for confirmation | `AdeObjectiveComposer`, `ObjectivePolicy.Autonomy` | New objective from the start screen; autonomy and permission mode set independently; plan-only never leaves Plan mode |
+| **O2** Objective composer (built 2026-12-17; the criteria-proposing first turn left for O3) | An Objective toggle on `AdeStartScreen` and in `AdeNewSessionDialog.Request`: outcome, criteria, constraints, autonomy (plan-only = Plan mode and a plan gate; collaborative = gate plan and decisions; autonomous = no gates beyond permissions). Optional first turn in plan mode that proposes criteria for confirmation | `AdeObjectiveComposer`, `ObjectivePolicy.Autonomy` | New objective from the start screen; autonomy and permission mode set independently; plan-only never leaves Plan mode |
 | **O3** Decisions | MCP `request_decision` and `objective_get` through the chat token (as `AdeSessionTools`). Pending requests are stored in the event log and survive restart. Answering sends the answer as the next prompt; approval resumes only that run. Optional ADR export to `docs/decisions/` as a draft file | `objective.DecisionRequest`, `AdeObjectiveDecisions`, `mcp` tool entries | Blocked decision survives restart; silence is never approval; permission requests stay separate. Needs `adl-reviewed` (agent access) |
 | **O4** Evidence | `WorkspaceRevision` (HEAD + tree hash, from `AdeTurnCheckpoints`' private-index `write-tree`). Evidence records from observed test runs, builds and diagnostics, with provenance. Staleness = the revision moved on a path the evidence covers. Criteria of kind TEST or BUILD are met only by observed evidence at the current revision | `objective.Evidence`, `WorkspaceRevision`, `AdeEvidenceRecorder` | Real test output links to criterion and revision; an edit after it marks it stale; a claim alone never meets a criterion |
 | **O5** Fail-before | Run a named test on the base checkpoint (scratch worktree, as `FailBefore.java` does) and record "failed before, for reason X" (assertion vs compile error vs other) | `objective.FailBefore` (ported from `scripts/ci/FailBefore.java`) | A compile error is told apart from an assertion failure; the result is evidence |

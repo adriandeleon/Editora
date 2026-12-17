@@ -34,4 +34,24 @@ class ObjectiveBriefTest {
         String brief = ObjectiveBrief.of(o, s -> s.replace("sk-SECRET", "[redacted]"));
         assertFalse(brief.contains("sk-SECRET"), brief);
     }
+
+    @Test
+    void theBriefSaysHowMuchTheAgentMayDoAlone() {
+        for (ObjectivePolicy.Autonomy a : ObjectivePolicy.Autonomy.values()) {
+            Objective o = ObjectiveTransitions.create(
+                            "o-1", "/p", new ObjectiveSpec("Fix it", "", List.of(), new ObjectivePolicy(a)), "c", 1)
+                    .objective();
+            String brief = ObjectiveBrief.of(o, t -> t);
+            assertTrue(brief.contains(ObjectiveBrief.autonomy(a)), a + ": " + brief);
+        }
+        Objective planOnly = ObjectiveTransitions.create(
+                        "o-1",
+                        "/p",
+                        new ObjectiveSpec(
+                                "Fix it", "", List.of(), new ObjectivePolicy(ObjectivePolicy.Autonomy.PLAN_ONLY)),
+                        "c",
+                        1)
+                .objective();
+        assertTrue(ObjectiveBrief.of(planOnly, t -> t).contains("do not edit files"));
+    }
 }

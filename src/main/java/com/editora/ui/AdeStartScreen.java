@@ -99,6 +99,11 @@ final class AdeStartScreen extends VBox {
          * {@code picked} gets the one chosen, as a chip with its text.
          */
         void pickIssue(Path folder, Consumer<AgentMention> picked);
+
+        /** Whether objectives are switched on: the card then has the objective composer (O2). */
+        default boolean objectives() {
+            return false;
+        }
     }
 
     private final Host host;
@@ -138,6 +143,9 @@ final class AdeStartScreen extends VBox {
      * on its forge, and the one picked is attached as an editable chip and names the branch.
      */
     final Button fromIssue = new Button(tr("ade.start.issue"));
+
+    /** The objective composer while objectives are switched on, else null (docs/design/ade/gap-analysis.md §9, O2). */
+    final @Nullable AdeObjectiveComposer objective;
 
     final VBox needsYou = new VBox();
     final VBox recent = new VBox();
@@ -224,6 +232,10 @@ final class AdeStartScreen extends VBox {
         FlowPane chips = new FlowPane(UiZoom.px(4), UiZoom.px(4));
         chips.getStyleClass().add("ade-start-chips");
         chips.getChildren().addAll(project, branch, worktree, agent, modelChip, modeChip);
+        objective = host.objectives() ? new AdeObjectiveComposer(this::start, this::objectiveSwitched) : null;
+        if (objective != null) {
+            chips.getChildren().addAll(objective.toggle, objective.autonomyChip);
+        }
         chips.setMinWidth(0);
         chips.setPrefWrapLength(UiZoom.px(480));
         HBox.setHgrow(chips, Priority.ALWAYS);
@@ -237,7 +249,11 @@ final class AdeStartScreen extends VBox {
         bar.setAlignment(Pos.BOTTOM_LEFT);
         bar.getStyleClass().addAll("ade-composer-bar", "ade-start-bar");
         card.getStyleClass().addAll("ade-composer-card", "ade-start-card");
-        card.getChildren().addAll(tiles, attached, input, bar);
+        card.getChildren().addAll(tiles, attached, input);
+        if (objective != null) {
+            card.getChildren().add(objective.fields());
+        }
+        card.getChildren().add(bar);
         UiZoom.spacing(card, 6);
         card.setMaxWidth(Double.MAX_VALUE);
 
@@ -373,17 +389,34 @@ final class AdeStartScreen extends VBox {
             return;
         }
         AdeNewSessionDialog.Request request = model.request(input.getText()).withAttachments(assist.mentions());
+        AdeObjectiveComposer composer = objective;
+        if (composer != null && composer.on()) {
+            request = request.withObjective(composer.draft(input.getText()));
+            composer.cleared();
+        }
         input.clear(); // the prompt went with the request: a worktree that cannot be made offers it back (echo area)
         assist.clearMentions();
         model.branchName("");
         host.start(request);
     }
 
+    /**
+     * The objective composer was switched on or off: the prompt asks for the outcome, which an objective needs, and
+     * More options… goes, as the dialog has no objective of its own.
+     */
+    private void objectiveSwitched() {
+        boolean on = objective != null && objective.on();
+        input.setPromptText(tr(on ? "ade.objective.composer.outcome" : "ade.start.prompt"));
+        moreOptions.setVisible(!on);
+        moreOptions.setManaged(!on);
+        refreshSend();
+    }
+
     /** Whether Send can start now: something typed or attached, a folder that is there, AI on. */
     private void refreshSend() {
         String text = input.getText();
-        boolean something =
-                (text != null && !text.isBlank()) || !assist.mentions().isEmpty();
+        boolean typed = text != null && !text.isBlank();
+        boolean something = typed || (!assist.mentions().isEmpty() && (objective == null || !objective.on()));
         boolean can = something && model.blocked() == null && firstRun.isOn();
         send.setDisable(!can);
     }
@@ -472,6 +505,11 @@ final class AdeStartScreen extends VBox {
         AdeNewSessionDialog.Offer offer = model.offer();
         fillChoices(modelChip, offer.models(), model.model(), false);
         fillChoices(modeChip, offer.modes(), model.mode(), true);
+        if (objective != null) {
+            objective.modes(offer.modes().stream()
+                    .map(o -> new com.editora.agent.AcpJson.ModeInfo(o.id(), o.name(), o.description()))
+                    .toList());
+        }
 
         showIssueButton(folder, git);
 

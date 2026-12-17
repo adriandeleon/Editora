@@ -21,6 +21,7 @@ import com.fasterxml.jackson.core.JacksonException;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.SerializationFeature;
+import org.jspecify.annotations.Nullable;
 
 /**
  * Every objective, kept in {@code <config dir>/objectives/}: the index ({@code index.json}, rewritten whole and
@@ -130,18 +131,35 @@ public final class ObjectiveStore {
      * @throws IllegalStateException when the chat already works on an objective that has not ended
      */
     public Objective create(String projectFolder, String outcome, List<String> criteria, String runId, long now) {
+        return create(null, projectFolder, ObjectiveSpec.of(outcome, criteria), runId, now);
+    }
+
+    /**
+     * Makes objective {@code id} (null: a new id) as {@code spec} asks, on chat {@code runId}: the composer names it
+     * before the chat's first prompt, so that prompt carries its brief.
+     *
+     * @throws IllegalArgumentException when the outcome is blank
+     * @throws IllegalStateException when the chat already works on an objective that has not ended, or {@code id} is
+     *     taken
+     */
+    public Objective create(@Nullable String id, String projectFolder, ObjectiveSpec spec, String runId, long now) {
         List<Objective> snapshot;
         ObjectiveTransitions.Changed made;
         synchronized (this) {
             if (openFor(runId).isPresent()) {
                 throw new IllegalStateException("Chat " + runId + " already works on an objective");
             }
-            String id;
-            do {
-                id = Objective.newId(now);
-            } while (objectives.containsKey(id));
-            made = ObjectiveTransitions.create(id, projectFolder, outcome, criteria, runId, now);
-            objectives.put(id, made.objective());
+            if (id != null && objectives.containsKey(id)) {
+                throw new IllegalStateException("Objective " + id + " exists");
+            }
+            String given = id;
+            if (given == null) {
+                do {
+                    given = Objective.newId(now);
+                } while (objectives.containsKey(given));
+            }
+            made = ObjectiveTransitions.create(given, projectFolder, spec, runId, now);
+            objectives.put(given, made.objective());
             snapshot = saveAndSnapshot(made);
         }
         notifyListeners(snapshot);

@@ -18,6 +18,7 @@ import java.util.logging.Logger;
 
 import javafx.application.Platform;
 import javafx.scene.control.ButtonType;
+import javafx.scene.control.ComboBox;
 import javafx.scene.control.Dialog;
 import javafx.scene.control.Label;
 import javafx.scene.control.TextArea;
@@ -37,7 +38,9 @@ import com.editora.objective.Objective;
 import com.editora.objective.ObjectiveBrief;
 import com.editora.objective.ObjectiveCommand;
 import com.editora.objective.ObjectiveEvent;
+import com.editora.objective.ObjectivePolicy;
 import com.editora.objective.ObjectiveReconciler;
+import com.editora.objective.ObjectiveSpec;
 import com.editora.objective.ObjectiveStore;
 import com.editora.objective.ObjectiveStores;
 import com.editora.objective.ObjectiveTransitions;
@@ -57,7 +60,7 @@ import static com.editora.i18n.Messages.tr;
  * <p>It keeps no state of its own that a restart needs: the store holds the objectives, and the catalog the chats'
  * statuses. What it keeps in memory (which brief is due, which card is open) is rebuilt or harmless to lose.
  */
-final class AdeObjectives {
+final class AdeObjectives implements AdeChatLifecycle.ObjectiveHooks {
 
     static final String MAKE = "ade.makeObjective";
     static final String EDIT = "ade.editObjective";
@@ -90,10 +93,41 @@ final class AdeObjectives {
         /** The keymap the dialog's text fields follow (Emacs keys in Emacs). */
         @Nullable
         KeymapManager keymap();
+
+        /** Chat {@code id}'s objective became plan only: its live agent goes back to its plan mode. */
+        default void holdPlan(String id) {}
+
+        /** Whether chat {@code id}'s agent offers a plan mode; null while it is not known (not started). */
+        default @Nullable Boolean hasPlanMode(String id) {
+            return null;
+        }
     }
 
-    /** What the developer typed in the Make and Edit dialogs. */
-    record Draft(String outcome, List<String> criteria) {}
+    /**
+     * What the developer typed in the composer, the Make and the Edit dialogs: the outcome, the criteria one per line,
+     * the constraints and the autonomy.
+     */
+    record Draft(String outcome, List<String> criteria, String constraints, ObjectivePolicy.Autonomy autonomy) {
+
+        Draft {
+            criteria = List.copyOf(criteria);
+        }
+
+        /** An outcome and criteria, no constraints, collaborative. */
+        Draft(String outcome, List<String> criteria) {
+            this(outcome, criteria, "", ObjectivePolicy.DEFAULT.autonomy());
+        }
+
+        /** As the store takes it. */
+        ObjectiveSpec spec() {
+            return new ObjectiveSpec(outcome, constraints, criteria, new ObjectivePolicy(autonomy));
+        }
+
+        /** Whether its first turn plans, its plan waiting for the developer: all but autonomous. */
+        boolean gated() {
+            return autonomy != ObjectivePolicy.Autonomy.AUTONOMOUS;
+        }
+    }
 
     /** Asks for an objective's outcome and criteria; empty when cancelled. A test replaces it. */
     BiFunction<Draft, Boolean, Optional<Draft>> ask = this::askDialog;
@@ -112,6 +146,15 @@ final class AdeObjectives {
 
     /** Every objective, as the store last said, newest first. */
     private List<Objective> all = List.of();
+
+    /**
+     * Objectives composed with a chat's start, by id, until the store lists them: the chat's first prompt goes before
+     * the store has written them, and carries their brief.
+     */
+    private final Map<String, Objective> composed = new HashMap<>();
+
+    /** The chats whose open objective is plan only, as of the last change: read from any thread. */
+    private volatile Set<String> planOnlyRuns = Set.of();
 
     /** Whether the catalog has listed its chats: the runs' statuses are known. */
     private boolean recordsListed;
@@ -204,7 +247,72 @@ final class AdeObjectives {
             return;
         }
         all = list;
+        for (Objective o : list) {
+            composed.remove(o.id());
+        }
+        planOnlyChanged();
         reconcile();
+        host.changed();
+    }
+
+    /** Recounts the chats held in plan mode, and puts back in it the live ones that just became so. FX thread. */
+    private void planOnlyChanged() {
+        Set<String> runs = new HashSet<>();
+        for (Objective o : openObjectives()) {
+            if (o.policy().autonomy() == ObjectivePolicy.Autonomy.PLAN_ONLY) {
+                runs.addAll(o.runIds());
+            }
+        }
+        Set<String> before = planOnlyRuns;
+        planOnlyRuns = Set.copyOf(runs);
+        for (String id : runs) {
+            if (!before.contains(id)) {
+                host.holdPlan(id);
+            }
+        }
+    }
+
+    /** The objectives that have not ended: the store's, then those composed that it does not list yet. */
+    private List<Objective> openObjectives() {
+        List<Objective> out = new ArrayList<>();
+        for (Objective o : all) {
+            if (!o.state().terminal()) {
+                out.add(o);
+            }
+        }
+        out.addAll(composed.values());
+        return out;
+    }
+
+    @Override
+    public boolean planOnly(String id) {
+        return planOnlyRuns.contains(id);
+    }
+
+    /**
+     * Chat {@code chatId} starts for {@code draft} (the composer, O2): the objective is made now, under an id named
+     * here, so that the chat's first prompt, sent right after, carries its brief while the store writes it.
+     */
+    @Override
+    public void started(String chatId, String projectFolder, Draft draft) {
+        if (draft.outcome().isBlank() || openFor(chatId) != null) {
+            return;
+        }
+        long now = clock.getAsLong();
+        String id = Objective.newId(now);
+        ObjectiveSpec spec = draft.spec();
+        Objective made = ObjectiveTransitions.create(id, projectFolder, spec, chatId, now)
+                .objective();
+        composed.put(id, made);
+        briefDue.add(id);
+        expanded.add(id);
+        planOnlyChanged();
+        call(s -> s.create(id, projectFolder, spec, chatId, now), stored -> host.changed(), () -> {
+            composed.remove(id); // never written: the chat goes on without it
+            briefDue.remove(id);
+            planOnlyChanged();
+            host.changed();
+        });
         host.changed();
     }
 
@@ -266,8 +374,8 @@ final class AdeObjectives {
     /** The objective chat {@code chatId} works on and that has not ended, if any. */
     @Nullable
     Objective openFor(String chatId) {
-        for (Objective o : all) {
-            if (!o.state().terminal() && o.runIds().contains(chatId)) {
+        for (Objective o : openObjectives()) {
+            if (o.runIds().contains(chatId)) {
                 return o;
             }
         }
@@ -304,8 +412,8 @@ final class AdeObjectives {
      * once and recorded as sent; null when none is. Its objective works from here, said now, since a turn quicker
      * than the catalog's listing would never show it working.
      */
-    @Nullable
-    String prompting(String chatId) {
+    @Override
+    public @Nullable String prompting(String chatId) {
         Objective o = openFor(chatId);
         if (o == null) {
             return null;
@@ -389,11 +497,11 @@ final class AdeObjectives {
             return;
         }
         Draft draft = ask.apply(new Draft(record.title(), List.of()), true).orElse(null);
-        if (draft == null || draft.outcome().isBlank()) {
+        if (draft == null || draft.outcome().isBlank() || noPlanMode(shown, draft)) {
             return;
         }
         long now = clock.getAsLong();
-        call(s -> s.create(record.projectFolder(), draft.outcome(), draft.criteria(), shown, now), made -> {
+        call(s -> s.create(null, record.projectFolder(), draft.spec(), shown, now), made -> {
             briefDue.add(made.id());
             expanded.add(made.id());
             host.echo().say(tr("ade.objective.made"));
@@ -404,17 +512,33 @@ final class AdeObjectives {
     /** Edit Objective: revises the outcome and criteria; the agent gets the new brief with the next prompt. */
     void edit(Objective o) {
         List<String> texts = o.criteria().stream().map(Criterion::text).toList();
-        Draft draft = ask.apply(new Draft(o.outcome(), texts), false).orElse(null);
-        if (draft == null) {
+        Draft draft = ask.apply(
+                        new Draft(
+                                o.outcome(), texts, o.constraints(), o.policy().autonomy()),
+                        false)
+                .orElse(null);
+        if (draft == null || o.runIds().stream().anyMatch(id -> noPlanMode(id, draft))) {
             return;
         }
         long now = clock.getAsLong();
-        call(s -> s.apply(o.id(), new ObjectiveCommand.Revise(draft.outcome(), draft.criteria()), now), result -> {
+        call(s -> s.apply(o.id(), new ObjectiveCommand.Revise(draft.spec()), now), result -> {
             if (result instanceof ObjectiveTransitions.Changed) {
                 briefDue.add(o.id());
             }
             said(result);
         });
+    }
+
+    /**
+     * Whether {@code draft} is plan only for chat {@code id}, whose agent has no plan mode to hold it in: said, and
+     * refused, since nothing would keep that agent from editing.
+     */
+    private boolean noPlanMode(String id, Draft draft) {
+        if (draft.autonomy() == ObjectivePolicy.Autonomy.PLAN_ONLY && Boolean.FALSE.equals(host.hasPlanMode(id))) {
+            host.echo().error(tr("ade.objective.refused.noPlanMode"));
+            return true;
+        }
+        return false;
     }
 
     /** Accept: with every criterion met at once; else only after the developer says so, recorded as such. */
@@ -455,6 +579,11 @@ final class AdeObjectives {
 
     /** Runs {@code task} on the store's chain and gives its result to {@code then} on the FX thread. */
     private <T> void call(Function<ObjectiveStore, T> task, Consumer<T> then) {
+        call(task, then, () -> {});
+    }
+
+    /** As {@link #call(Function, Consumer)}; {@code failed} runs on the FX thread when the task failed. */
+    private <T> void call(Function<ObjectiveStore, T> task, Consumer<T> then, Runnable failed) {
         CompletableFuture<T> result = new CompletableFuture<>();
         stores.run(s -> {
                     try {
@@ -472,6 +601,7 @@ final class AdeObjectives {
             if (failure != null) {
                 LOG.log(Level.WARNING, "An objective change failed", failure);
                 host.echo().error(tr("ade.objective.failed"));
+                failed.run();
                 return;
             }
             then.accept(value);
@@ -502,15 +632,24 @@ final class AdeObjectives {
         criteria.setPrefRowCount(6);
         criteria.setWrapText(true);
         criteria.setAccessibleText(tr("ade.objective.dialog.criteria"));
+        TextField constraints = new TextField(draft.constraints());
+        constraints.setAccessibleText(tr("ade.objective.dialog.constraints"));
+        ComboBox<ObjectivePolicy.Autonomy> autonomy = autonomyBox(draft.autonomy());
         TextInputKeymap.install(outcome, host.keymap());
         TextInputKeymap.install(criteria, host.keymap());
+        TextInputKeymap.install(constraints, host.keymap());
         GridPane grid = UiZoom.gaps(Dialogs.labelColumn(new GridPane()), 8, 8);
         grid.add(new Label(tr("ade.objective.dialog.outcome")), 0, 0);
         grid.add(outcome, 1, 0);
         grid.add(new Label(tr("ade.objective.dialog.criteria")), 0, 1);
         grid.add(criteria, 1, 1);
+        grid.add(new Label(tr("ade.objective.dialog.constraints")), 0, 2);
+        grid.add(constraints, 1, 2);
+        grid.add(new Label(tr("ade.objective.dialog.autonomy")), 0, 3);
+        grid.add(autonomy, 1, 3);
         GridPane.setHgrow(outcome, Priority.ALWAYS);
         GridPane.setHgrow(criteria, Priority.ALWAYS);
+        GridPane.setHgrow(constraints, Priority.ALWAYS);
         dialog.getDialogPane().setContent(grid);
         ButtonType go = Dialogs.action(tr(making ? "ade.objective.dialog.make" : "ade.objective.dialog.save"));
         dialog.getDialogPane().getButtonTypes().setAll(go, Dialogs.cancel());
@@ -520,10 +659,53 @@ final class AdeObjectives {
                 .bind(outcome.textProperty().isEmpty());
         dialog.setResultConverter(b -> b == go
                 ? new Draft(
-                        outcome.getText().strip(), List.of(criteria.getText().split("\\R")))
+                        outcome.getText().strip(),
+                        List.of(criteria.getText().split("\\R")),
+                        constraints.getText().strip(),
+                        autonomy.getValue())
                 : null);
         dialog.setOnShown(e -> outcome.requestFocus());
         return Dialogs.showAndWait(dialog);
+    }
+
+    /** A box of the three autonomies by name, {@code value} chosen. */
+    static ComboBox<ObjectivePolicy.Autonomy> autonomyBox(ObjectivePolicy.Autonomy value) {
+        ComboBox<ObjectivePolicy.Autonomy> box =
+                new ComboBox<>(javafx.collections.FXCollections.observableArrayList(ObjectivePolicy.Autonomy.values()));
+        box.setValue(value);
+        box.setMaxWidth(Double.MAX_VALUE);
+        box.setAccessibleText(tr("ade.objective.dialog.autonomy"));
+        box.setConverter(new javafx.util.StringConverter<>() {
+            @Override
+            public String toString(ObjectivePolicy.@Nullable Autonomy a) {
+                return a == null ? "" : autonomyName(a);
+            }
+
+            @Override
+            public ObjectivePolicy.Autonomy fromString(String text) {
+                return value;
+            }
+        });
+        return box;
+    }
+
+    /** {@code autonomy}'s name, as the composer, the dialogs and the card say it. */
+    static String autonomyName(ObjectivePolicy.Autonomy autonomy) {
+        return tr(autonomyKey(autonomy));
+    }
+
+    /** The catalog key of {@code autonomy}'s name. */
+    static String autonomyKey(ObjectivePolicy.Autonomy autonomy) {
+        return switch (autonomy) {
+            case PLAN_ONLY -> "ade.objective.autonomy.planOnly";
+            case COLLABORATIVE -> "ade.objective.autonomy.collaborative";
+            case AUTONOMOUS -> "ade.objective.autonomy.autonomous";
+        };
+    }
+
+    /** What {@code autonomy} does, for a tooltip. */
+    static String autonomyHint(ObjectivePolicy.Autonomy autonomy) {
+        return tr(autonomyKey(autonomy) + ".hint");
     }
 
     private Boolean confirmUnmetDialog(Objective o) {

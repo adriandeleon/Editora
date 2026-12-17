@@ -129,6 +129,11 @@ class MenuRowCommandCoverageTest {
                             + " base branch per row, an agent, a model and a mode per row (Start from an issue opens"
                             + " a picker, AdeIssuePicker, no menu). ade.newSessionDialog opens all of them from the"
                             + " keys"),
+            allow(
+                    "AdeObjectiveComposer",
+                    1,
+                    "the objective composer's autonomy chip (O2, switched on by -Deditora.adeObjectives only): a row"
+                            + " per autonomy, a value of the objective about to start as the mode chip's rows are"),
             allow("TerminalView", 1, "the menu's row helper: the window ties each row (setRowTagger)"),
             allow(
                     "DebugEvaluateWindow",

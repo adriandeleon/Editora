@@ -1400,7 +1400,7 @@
 .ade-start .ade-start-title { -fx-font-size: 15px; -fx-font-weight: bold; -fx-text-fill: -color-fg-default; }
 .ade-start-card { -fx-padding: 12 8 8 12; }
 .ade-start-card .ade-start-input { -fx-font-size: 14.5px; }
-.toggle-button.ade-start-worktree {
+.toggle-button.ade-start-worktree, .toggle-button.ade-start-objective {
     -fx-background-color: -ade-frame;
     -fx-background-insets: 0;
     -fx-background-radius: 1em;
@@ -1411,9 +1411,21 @@
     -fx-text-fill: -color-fg-muted;
     -fx-effect: null;
 }
-.toggle-button.ade-start-worktree:hover { -fx-background-color: -color-bg-inset; -fx-text-fill: -color-fg-default; }
-.toggle-button.ade-start-worktree:selected { -fx-background-color: -color-accent-subtle; -fx-text-fill: -color-accent-fg; }
-.toggle-button.ade-start-worktree:focus-visible { -fx-border-color: -focus-ring; }
+.toggle-button.ade-start-worktree:hover, .toggle-button.ade-start-objective:hover { -fx-background-color: -color-bg-inset; -fx-text-fill: -color-fg-default; }
+.toggle-button.ade-start-worktree:selected, .toggle-button.ade-start-objective:selected { -fx-background-color: -color-accent-subtle; -fx-text-fill: -color-accent-fg; }
+.toggle-button.ade-start-worktree:focus-visible, .toggle-button.ade-start-objective:focus-visible { -fx-border-color: -focus-ring; }
+/* The objective composer (O2): criteria and constraints under the outcome, set off by a hairline, borderless as the
+   prompt is. */
+.ade-start-card .ade-objective-fields {
+    -fx-border-color: -color-border-muted transparent transparent transparent;
+    -fx-border-width: 1 0 0 0;
+    -fx-padding: 4 0 0 0;
+}
+.ade-start-card .ade-objective-fields .ade-objective-constraints-input {
+    -fx-background-color: transparent;
+    -fx-border-color: transparent;
+    -fx-padding: 4 0 4 0;
+}
 .ade-start-links .hyperlink, .ade-start-back { -fx-font-size: 12px; }
 .ade-start-back { -fx-text-fill: -color-fg-muted; }
 .button.ade-start-issue { -fx-font-size: 12px; -fx-text-fill: -color-fg-muted; -fx-padding: 2 8 2 8; }

@@ -1,7 +1,5 @@
 package com.editora.objective;
 
-import java.util.List;
-
 /**
  * A change asked of an objective. The {@code Run*} commands and {@link Interrupted} come from {@link
  * ObjectiveReconciler}, which watches the runs; the rest come from the developer. Commands are idempotent: one whose
@@ -41,14 +39,10 @@ public sealed interface ObjectiveCommand {
     record SetCriterion(String criterionId, Criterion.Status status) implements ObjectiveCommand {}
 
     /**
-     * The developer revises the outcome and the criteria. A criterion whose text is unchanged keeps its id and status;
-     * a new text is a new, unchecked criterion.
+     * The developer revises the outcome, the constraints, the criteria or the policy, as {@code spec} has them all. A
+     * criterion whose text is unchanged keeps its id and status; a new text is a new, unchecked criterion.
      */
-    record Revise(String outcome, List<String> criteria) implements ObjectiveCommand {
-        public Revise {
-            criteria = List.copyOf(criteria);
-        }
-    }
+    record Revise(ObjectiveSpec spec) implements ObjectiveCommand {}
 
     /** The objective's brief went to run {@code runId}'s agent. Recorded only. */
     record BriefSent(String runId) implements ObjectiveCommand {}

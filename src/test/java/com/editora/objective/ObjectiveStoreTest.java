@@ -199,4 +199,23 @@ class ObjectiveStoreTest {
         assertTrue(shared.shutdown());
         assertEquals(1, new ObjectiveStore(config).list().size());
     }
+
+    @Test
+    void anObjectiveMadeUnderAGivenIdKeepsItsSpecAcrossAReload() throws Exception {
+        ObjectiveStore store = new ObjectiveStore(config);
+        ObjectiveSpec spec = new ObjectiveSpec(
+                "Retry payments",
+                "No schema change",
+                List.of("Tests pass"),
+                new ObjectivePolicy(ObjectivePolicy.Autonomy.PLAN_ONLY));
+        Objective made = store.create("o-given", "/p", spec, "chat-1", 100);
+        assertEquals("o-given", made.id());
+        assertThrows(IllegalStateException.class, () -> store.create("o-given", "/p", spec, "chat-2", 101));
+        Objective read = new ObjectiveStore(config).find("o-given").orElseThrow();
+        assertEquals("No schema change", read.constraints());
+        assertEquals(ObjectivePolicy.Autonomy.PLAN_ONLY, read.policy().autonomy());
+        assertEquals(
+                List.of("Tests pass"),
+                read.criteria().stream().map(Criterion::text).toList());
+    }
 }

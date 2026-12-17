@@ -88,13 +88,18 @@ public record Objective(
      */
     public static Objective create(
             String id, String projectFolder, String outcome, List<String> criteria, String runId, long now) {
+        return create(id, projectFolder, ObjectiveSpec.of(outcome, criteria), runId, now);
+    }
+
+    /** As {@link #create(String, String, String, List, String, long)}, with {@code spec}'s constraints and policy. */
+    public static Objective create(String id, String projectFolder, ObjectiveSpec spec, String runId, long now) {
         return new Objective(
                 id,
                 projectFolder,
-                outcome,
-                "",
-                numbered(criteria),
-                ObjectivePolicy.DEFAULT,
+                spec.outcome(),
+                spec.constraints(),
+                numbered(spec.criteria()),
+                spec.policy(),
                 ObjectiveState.READY,
                 null,
                 List.of(runId),
@@ -164,14 +169,15 @@ public record Objective(
                 at);
     }
 
-    Objective revised(String newOutcome, List<Criterion> newCriteria, long at) {
+    Objective revised(
+            String newOutcome, String newConstraints, List<Criterion> newCriteria, ObjectivePolicy newPolicy, long at) {
         return new Objective(
                 id,
                 projectFolder,
                 newOutcome,
-                constraints,
+                newConstraints,
                 newCriteria,
-                policy,
+                newPolicy,
                 state,
                 stateReason,
                 runIds,

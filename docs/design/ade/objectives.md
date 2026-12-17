@@ -1,6 +1,7 @@
-# Objectives in the ADE: as built (O1)
+# Objectives in the ADE: as built (O1, O2)
 
-Status: **experiment, built 2026-12-16 on `exp/ade-objectives`; not pushed, not merged.** Plan and reasoning:
+Status: **experiment on `exp/ade-objectives`: O1 built 2026-12-16, O2 2026-12-17; pushed for review, not merged.**
+Plan and reasoning:
 [gap-analysis.md](gap-analysis.md) (sections 7 and 8). Where the two differ, this page says what was built and why.
 
 An **objective** is an outcome to reach, the criteria that say it is reached, and a state that outlives the app. It
@@ -79,6 +80,47 @@ ui/AdeObjectiveCard (one per side)                  ObjectiveStores: per-config 
   not working or asking. A brief made or revised but never sent (no BRIEF_SENT after the last CREATED/REVISED) is due
   again. The first look is per window: a second ADE window's first look only pauses objectives that are stale anyway.
 
+## O2: the composer and autonomy
+
+**The composer.** With the switch on, the start screen's card has an **Objective** chip. On, the prompt asks *What
+outcome do you want?*; under it go the acceptance criteria (one per line; Enter adds a line, Ctrl+Enter starts) and
+the constraints (Enter starts); an **autonomy** chip joins the bar. Enter starts the session as before (project,
+worktree, agent, model, mode: the same start path), with the objective made before its first prompt: the outcome is
+that prompt, and the brief goes with it. More options… hides while the chip is on, since the New session dialog has
+no objective of its own; `AdeNewSessionDialog.Request` carries the objective (`Request.objective`), so a later dialog
+row needs no new plumbing. The Make and Edit dialogs gained Constraints and Autonomy too.
+
+**Autonomy and the mode are kept apart.** The Mode chip is the permission mode the developer picked, recorded on the
+session as before. Autonomy says how the objective runs:
+
+| Autonomy | Starts in | Plan | Held |
+| --- | --- | --- | --- |
+| Plan only | the agent's plan mode, whatever mode was picked | its reply; nothing to implement | in plan mode, always |
+| Collaborative (default) | the agent's plan mode | waits for approval; Implement switches to the mode picked | no |
+| Autonomous | the mode picked | as the agent does it | no |
+
+The brief says the autonomy in words, so the agent knows too.
+
+**Plan only never leaves plan mode.** The session asks the objective (`AgentSession.planLock`, a snapshot readable
+from any thread) at each point a mode can change:
+
+- the agent starts: put in its plan mode whatever start mode was kept (`startMode`);
+- the mode picker, Implement or any other `setMode` to a mode that is no plan mode: refused, the status line says why;
+- the agent switches by itself (`current_mode_update`): put back (`holdPlan`), and a line says so;
+- the agent asks to leave ("Ready to code?", a `switch_mode` permission request): answered *keep planning* at once,
+  before any kept rule could allow it; its plan shows as a written plan, and a line says it was kept planning;
+- an objective that becomes plan only (Make or Edit) puts its live session back in plan mode.
+
+A plan-only turn leaves no waiting plan (nothing to implement), so the composer stays a composer and the decision dock
+does not take the next prompt as a rejection reason. Plan only is offered only for an agent with a plan mode: the
+composer disables it for an agent whose known modes have none (unknown modes, as before its first run: offered), and
+Make or Edit refuse it for a live agent without one, since nothing would hold that agent to planning.
+
+**What O2 left out.** The optional first turn that proposes criteria for confirmation: free text from the agent is a
+poor source of criteria, and O3's MCP tools give a structured way (an agent proposing criteria through a tool). The
+after-plan mode is not kept across a relaunch: a collaborative session reopened later implements in the mode
+Implement would choose by itself.
+
 ## Not built in O1 (from the plan)
 
 - The **side pane**. `AdeWindowState.PANES` is a static list read by menus, commands, keymaps and saved state; a
@@ -91,20 +133,31 @@ ui/AdeObjectiveCard (one per side)                  ObjectiveStores: per-config 
 
 | Test | Checks |
 | --- | --- |
-| `ObjectiveTransitionsTest` (36) | Legal and refused transitions, ended states only by the developer, a run's earlier DONE/FAILED leaves READY, revisions keep criteria by text |
+| `ObjectiveTransitionsTest` (38) | Legal and refused transitions, ended states only by the developer, a run's earlier DONE/FAILED leaves READY, revisions keep criteria by text |
 | `ObjectiveReconcilerTest` (5) | Ranking of runs, restart pause, ended objectives left alone |
-| `ObjectiveStoreTest` (12) | Restart round trip, seq continues, owner-only, torn line, one open objective per session, corrupt and newer index, chain order and quit wait |
-| `ObjectiveBriefTest` (2) | Brief text and redaction |
+| `ObjectiveStoreTest` (13) | Restart round trip, seq continues, owner-only, torn line, one open objective per session, corrupt and newer index, chain order and quit wait |
+| `ObjectiveBriefTest` (3) | Brief text, redaction, the autonomy line |
 | `AdeObjectivesFxTest` (3) | Fake agent end to end: brief once with its line, Running → Ready for review once per turn, criterion on the card, Accept unmet asks and records; restart pauses and resends an unsent brief, card shown over the read-only view; switch off: no objectives, command, menu row or folder |
+| `AdeObjectiveComposerFxTest` (4) | O2 with the fake agent's plan scenario: from the start screen the first prompt is the outcome with the brief; plan only starts in Plan mode though Ask was picked, refuses the mode picker, puts back the agent's own switch, answers "Ready to code?" with keep planning and shows its plan; collaborative starts in Plan mode and implements in the mode picked; autonomous starts in the mode picked; plan only is not offered for an agent with no plan mode; switch off: no composer |
 | `AdeClassesNotLoadedTest` | `com.editora.objective` and `ui.AdeObjective*` not loaded on an IDE-only launch |
 | `StoreShapeGuardTest` | The index shape's pin |
 
-Checked by hand on Linux (Xvfb, scratch config, fake agent): make, brief and its line, Running → Ready for review,
+O2 checked by hand on Linux (Xvfb, scratch config, the fake agent's plan scenario, Ask picked): the Objective chip,
+criteria, constraints and Plan only; the session started in Plan mode with the brief; no waiting plan after the turn;
+picking Code refused on the status line; the agent's own switch to Code put back with its line; "Ready to code?"
+answered keep planning, its plan shown as written.
+
+O1 checked by hand on Linux (Xvfb, scratch config, fake agent): make, brief and its line, Running → Ready for review,
 restart showing the card on the read-only view, Edit to revision 2 with the new brief, marking a criterion, Accept
 with criteria unmet through the confirm.
 
 ## Size
 
+**O2:** about 750 lines of production Java (+748 −63, much of it Javadoc), 23 strings in each of 11 catalogs, two
+CSS rules, 475 lines of tests (the composer FX test, domain cases, a `#modeto` step in the fake agent). No hot path
+touched: the plan lock is one supplier call where a mode changes or a permission is asked, and none per token.
+
+**O1:**
 About 2,270 lines of production Java (half of it Javadoc and comments), 65 strings in each of 11 catalogs, 1,030
 lines of tests. No hot path touched: the reconciler runs on catalog listings, already handed to the FX thread once per
 change; the send path gains one map lookup.

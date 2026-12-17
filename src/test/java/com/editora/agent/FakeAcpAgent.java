@@ -76,6 +76,7 @@ import org.jspecify.annotations.Nullable;
  * {@code clientCapabilities.plan}, writes plan {@code p1} in Markdown twice, as codex-acp streams one ("# Fix\n\n1.
  * Read", then the whole "# Fix\n\n1. Read\n2. Fix the bug"), sends task list {@code t1} as an {@code items} plan,
  * and says {@code Planned.}; to one that does not, it says the plan as its reply ({@code PLAN-AS-REPLY}).
+ * {@code #modeto <id>} switches the session to mode {@code id} by itself ({@code current_mode_update}), asking nothing.
  * {@code #planremove} takes both back ({@code plan_removed}). Plans whose approval is asked too, the same plan
  * twice: {@code #planthenask}, as Codex does, writes {@link #ASKED_PLAN} as plan {@code p1}, then asks "Implement this
  * plan?" with it as the request's {@code rawInput.plan}; {@code #askthenplan}, as Claude Code does, asks with it as the
@@ -1014,6 +1015,14 @@ public final class FakeAcpAgent {
                 return true;
             }
             chunk(session, "released");
+        } else if (text.contains("#modeto ")) {
+            // The agent leaves its mode by itself, unasked ({@code current_mode_update}), as an agent may.
+            String to = text.substring(text.indexOf("#modeto ") + "#modeto ".length())
+                    .strip()
+                    .split("\\s+")[0];
+            mode = to;
+            update(session, "current_mode_update", u -> u.put("currentModeId", to));
+            chunk(session, "SWITCHED[" + to + "]");
         } else if (text.contains("#loop")) {
             loop(session);
             return false;

@@ -59,6 +59,9 @@ final class AdeObjectiveCard extends VBox {
 
     private @Nullable Objective shown;
 
+    /** How much the agent decides alone, and the constraints when there are some (O2). */
+    private final Label policy = new Label();
+
     AdeObjectiveCard(AdeObjectives objectives) {
         this.objectives = objectives;
         getStyleClass().add(STYLE);
@@ -103,7 +106,9 @@ final class AdeObjectiveCard extends VBox {
         recent.getStyleClass().add("ade-objective-heading");
         criteria.getStyleClass().add("ade-objective-criteria");
         events.getStyleClass().add("ade-objective-events");
-        details.getChildren().addAll(criteria, actions, recent, events);
+        policy.getStyleClass().add("ade-objective-policy");
+        policy.setWrapText(true);
+        details.getChildren().addAll(policy, criteria, actions, recent, events);
         details.getStyleClass().add("ade-objective-details");
         UiZoom.spacing(details, 6);
         getChildren().addAll(line, details);
@@ -146,6 +151,12 @@ final class AdeObjectiveCard extends VBox {
         count.setVisible(!o.criteria().isEmpty());
         count.setManaged(!o.criteria().isEmpty());
         setAccessibleText(tr("ade.objective.label") + ": " + o.outcome() + ", " + stateText);
+        String autonomy = AdeObjectives.autonomyName(o.policy().autonomy());
+        policy.setText(
+                o.constraints().isEmpty()
+                        ? tr("ade.objective.policy", autonomy)
+                        : tr("ade.objective.policyConstrained", autonomy, o.constraints()));
+        ControlNames.tip(policy, AdeObjectives.autonomyHint(o.policy().autonomy()));
         boolean open = objectives.expanded(o.id());
         toggle.setText(open ? "▾" : "▸");
         details.setVisible(open);
