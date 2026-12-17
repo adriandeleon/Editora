@@ -762,6 +762,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   ([docs/ade-lsp-memory-2026-12.md](docs/ade-lsp-memory-2026-12.md#g1-for-jdtls-measured-2026-12-09)).
 ### Fixed
 
+- **CSV: Align Columns lines up a row with a quote inside a field.** A row such as `12" pizza,9.99`, two cells in
+  the grid, was read as one field from the `"` to the end of the line: that row stayed unaligned and every other
+  row's first column was padded to its whole width. A quote that does not start a field is now text, as in the grid.
 - **Markdown lint reports an unused link definition inside a quote or list item.** `> [ref]: /u` with nothing
   using `[ref]` gave no MD053 warning: the `> ` before the `[` made the definition's own line count as a use of
   it. Only a real use of the label now keeps the definition quiet.
