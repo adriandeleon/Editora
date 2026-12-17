@@ -1097,6 +1097,29 @@ passphrase **editora** (passphrase-only files, so no key is needed).
 To try encrypting for people, open any plain file and run Encryption: Encrypt File… — the recipient picker
 lists your own keyring.
 
+## refactor-bench/ — what Editora's refactoring tools save an agent
+
+- `samples/refactor-bench/pom.xml` — a standalone **Java 21 Maven** order library (not a `<module>` of the
+  root pom) that `RefactorBenchProbeFxTest` copies for every run of the agents' refactoring benchmark
+  ([docs/mcp-refactor-tools.md](../docs/mcp-refactor-tools.md), R8). Its names repeat on purpose, so that a
+  text search finds more than the code means: two `rateFor` methods, two `Discount` interfaces, two `Money`
+  classes and a second `cents()`. Open it as a project to try Rename Symbol, Call Hierarchy, Go to
+  Implementation or the quick fix for a missing import by hand; `mvn -q test` runs its eight tests.
+  - `samples/refactor-bench/src/main/java/com/example/orders/money/Money.java` — the amount in cents, whose `cents()` is used in most files (the rename task);
+    `samples/refactor-bench/src/main/java/com/example/orders/legacy/Money.java` is the old one, a wrong import for the missing-import task.
+  - `samples/refactor-bench/src/main/java/com/example/orders/tax/Region.java`, `samples/refactor-bench/src/main/java/com/example/orders/tax/TaxTable.java` — `TaxTable.rateFor`, called from four classes, one
+    through a static import (the callers task); `samples/refactor-bench/src/main/java/com/example/orders/ship/ShippingTable.java` has a `rateFor` of its own,
+    used by `samples/refactor-bench/src/main/java/com/example/orders/ship/Shipping.java`, and `samples/refactor-bench/src/main/java/com/example/orders/ship/Parcel.java` a `cents()` of its own.
+  - `samples/refactor-bench/src/main/java/com/example/orders/discount/Discount.java` and its implementations `samples/refactor-bench/src/main/java/com/example/orders/discount/PercentOff.java`,
+    `samples/refactor-bench/src/main/java/com/example/orders/discount/FixedOff.java`, `samples/refactor-bench/src/main/java/com/example/orders/discount/NoDiscount.java`, `samples/refactor-bench/src/main/java/com/example/orders/discount/TieredDiscount.java`
+    (through its superclass) and `samples/refactor-bench/src/main/java/com/example/orders/loyalty/LoyaltyDiscount.java` (the implementations task);
+    `samples/refactor-bench/src/main/java/com/example/orders/promo/Discount.java` and `samples/refactor-bench/src/main/java/com/example/orders/promo/BannerDiscount.java` are another interface of that name.
+  - `samples/refactor-bench/src/main/java/com/example/orders/order/Line.java`, `samples/refactor-bench/src/main/java/com/example/orders/order/Order.java`, `samples/refactor-bench/src/main/java/com/example/orders/billing/Invoice.java` (its `Money` import is
+    the one the missing-import task removes), `samples/refactor-bench/src/main/java/com/example/orders/billing/Receipt.java` (names `TaxTable.rateFor` in a
+    comment only), `samples/refactor-bench/src/main/java/com/example/orders/quote/Quote.java`, `samples/refactor-bench/src/main/java/com/example/orders/report/TaxReport.java`.
+  - `samples/refactor-bench/src/test/java/com/example/orders/order/OrderTest.java`, `samples/refactor-bench/src/test/java/com/example/orders/billing/InvoiceTest.java`, `samples/refactor-bench/src/test/java/com/example/orders/discount/DiscountTest.java` —
+    green JUnit 5 tests; a task passes only when they still do.
+
 ## perf/ — large files (generated, not committed)
 
 Run `java scripts/GenSamples.java` (a JDK 25 compact source file — run it from the repo root) to create

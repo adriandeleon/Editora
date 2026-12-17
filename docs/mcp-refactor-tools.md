@@ -1,7 +1,8 @@
 # Refactoring and structure tools for agents (plan, 2026-12-16)
 
-Status: R1–R7 built in PR #2477; R8 (the benchmark) is still to do. adl took all six decisions (D1–D6) as
-recommended on 2026-12-16 ([Decisions](#decisions)).
+Status: R1–R7 built in PR #2477; R8 (the benchmark) built, with its first numbers for Claude Code in
+[Results (R8)](#results-r8); the Editora Agent's half waits for a run with a provider's key. adl took all six
+decisions (D1–D6) as recommended on 2026-12-16 ([Decisions](#decisions)).
 
 ## Why now
 
@@ -206,6 +207,77 @@ Where the build differs from the plan above, or settles what it left open:
 - **The Editora Agent's tools (R7)** are `implementations`, `call_hierarchy`, `type_hierarchy`, `code_actions`,
   `apply_code_action` (picked by title) and `format_file`, in `harness/StructureTools`; each change asks the harness's
   own permission (`allowChange`) first.
+- **The benchmark (R8)** is `harness/RefactorBenchProbeFxTest`, paid and opt-in (`-Deditora.refactor.bench=true`), an
+  expected skip in CI. It differs from the plan: four tasks on a sample project (`samples/refactor-bench`, an order
+  library whose names repeat on purpose so a text search finds more than the code means) rather than ten on this
+  repository, two runs each rather than three, and three arms: **own** (Claude Code's own tools only), **before**
+  (Editora's tools as they were before R1–R7, with the prompt of then) and **all**. Every run gets a fresh copy and
+  a jdtls that has finished importing it before the clock starts (`ui/JdtlsBenchFolder`, a `WindowlessMcpBridge` as an
+  ADE session folder has). Claude Code runs as `claude -p` with the MCP server over HTTP (`--mcp-config`), in a clean
+  environment with no user settings (`--setting-sources ""`): its safe mode, which `ClaudeCli.isolate` uses for AI
+  actions, drops `--mcp-config`'s servers. A run fails unless Editora's server connected with exactly its arm's tools.
+  The Editora Agent's baseline is the agent without `StructureTools` and the prompt lines about them (a package-private
+  `EditoraAgent` constructor; the app always offers them); it keeps the `rename_symbol` it had before. Each run's row
+  goes to `target/refactor-bench/results.jsonl`, with the tools it called.
+
+## Results (R8)
+
+The first run, on 2026-12-16: Claude Code 2.1.346 with `sonnet`, on a shared Linux machine, two runs of each task in
+each arm, averaged. *Input tokens* count every token the model read, cached or not (most were cached); *cost* is
+Claude Code's own `total_cost_usd`; *time* is the whole `claude -p` run. Every run of every arm was right: the project
+built, its tests passed and the task's check held (the decoys did not mislead it).
+
+Claude Code as it ships, which keeps MCP tools out of the prompt until its `ToolSearch` finds them:
+
+| Task | Arm | Input tokens | Output tokens | Cost | Time | Tool calls (Editora, new) |
+|---|---|---:|---:|---:|---:|---|
+| rename | own | 95,293 | 825 | $0.077 | 9 s | 3.0 (0, 0) |
+| rename | before | 100,762 | 978 | $0.084 | 10 s | 4.0 (0, 0) |
+| rename | all | 155,231 | 1,429 | $0.103 | 14 s | 6.0 (1.0, 0) |
+| import | own | 111,788 | 626 | $0.064 | 8 s | 4.0 (0, 0) |
+| import | before | 159,344 | 1,011 | $0.074 | 12 s | 7.0 (0.5, 0) |
+| import | all | 126,024 | 839 | $0.069 | 9 s | 6.0 (0, 0) |
+| callers | own | 63,461 | 304 | $0.052 | 4 s | 2.0 (0, 0) |
+| callers | before | 66,688 | 414 | $0.058 | 5 s | 3.0 (0, 0) |
+| callers | all | 67,921 | 440 | $0.060 | 5 s | 3.0 (0, 0) |
+| implementations | own | 53,471 | 468 | $0.052 | 5 s | 1.5 (0, 0) |
+| implementations | before | 42,779 | 526 | $0.049 | 5 s | 2.0 (0, 0) |
+| implementations | all | 55,054 | 555 | $0.054 | 6 s | 2.5 (0, 0) |
+
+The same with every MCP tool in the prompt from the start (`ENABLE_TOOL_SEARCH=false`,
+`-Deditora.refactor.bench.eager=true`). That setting also puts Claude Code's own deferred tools in the prompt, so these
+rows compare with each other and not with the table above:
+
+| Task | Arm | Input tokens | Output tokens | Cost | Time | Tool calls (Editora, new) |
+|---|---|---:|---:|---:|---:|---|
+| rename | before | 216,271 | 854 | $0.153 | 10 s | 3.5 (0.5, 0) |
+| rename | all | 277,539 | 930 | $0.163 | 11 s | 5.5 (2.5, 1.0) |
+| import | before | 212,119 | 543 | $0.071 | 7 s | 3.5 (0, 0) |
+| import | all | 271,669 | 941 | $0.080 | 10 s | 6.0 (1.5, 0) |
+| callers | before | 139,651 | 333 | $0.061 | 4 s | 2.0 (0, 0) |
+| callers | all | 197,044 | 467 | $0.069 | 5 s | 3.0 (2.0, 0) |
+| implementations | before | 138,900 | 555 | $0.060 | 6 s | 2.0 (0, 0) |
+| implementations | all | 146,734 | 484 | $0.060 | 6 s | 2.0 (0, 0) |
+
+What the numbers say:
+
+- **On this project the tools saved nothing.** With every tool offered, Claude Code used as many or more tokens than
+  with its own tools alone: +63% input tokens on the rename, +7% on the callers, about the same on the
+  implementations. It never called `call_hierarchy`, `lsp_implementations` or `code_actions`: `grep` over twenty files
+  answered as well: it read the hits, and the static import and the second `rateFor` did not mislead it.
+- **As it ships, Claude Code hardly sees the tools.** In every run with Editora's server it called `ToolSearch`, then
+  did the work with Bash (`grep`, `sed`) anyway. Those lookups, and Editora calls it did not need (`open_file` in the
+  renames), are what the Editora arms cost more for.
+- **With the tools up front it renames with `rename_symbol`** (once in each rename run, after `open_file`), but still
+  builds with Bash to check, so the run costs more, not less (+28% input tokens against the arm before).
+- **The new tools cost about 2,300 tokens a request** where a client puts every tool in the prompt: 8 of the 42
+  tools Editora lists, 8,100 of the 31,100 characters of `tools/list`.
+- **No number for the website yet** ([D6](#decisions)). The Netflix result came from large Java and Kotlin codebases,
+  where a search returns hundreds of hits and a rename by `sed` is a risk. The next run should be there: the same
+  harness on this repository (R8 as first planned), with tasks whose text search is long or wrong. The Editora
+  Agent's numbers are still to come; with a key it is one command:
+  `EDITORA_AGENT_API_KEY=… ./mvnw test -Dtest='RefactorBenchProbeFxTest#editoraAgent' -Dgroups=probe
+  -Deditora.refactor.bench=true -Deditora.refactor.bench.runs=2`.
 
 ## Decisions
 
