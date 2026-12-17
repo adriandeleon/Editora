@@ -67,6 +67,7 @@ public final class McpSessionTools {
                 case "coverage_of_changes" -> coverageOfChanges();
                 case "objective_get" -> objectiveGet();
                 case "request_decision" -> requestDecision(args);
+                case "objective_plan" -> objectivePlan(args);
                 default -> list();
             };
         } catch (InterruptedException e) {
@@ -280,10 +281,96 @@ public final class McpSessionTools {
             o.put("status", d.status());
             putNullable(o, "answer", d.answer());
         }
+        putPlan(r, v);
         r.put(
                 "note",
                 "The developer marks the criteria; one checked by tests is met only by a test run Editora observes at"
-                        + " the current files. Say how you checked each, never that you did a check you did not run.");
+                        + " the current files. Say how you checked each, never that you did a check you did not run."
+                        + " A plan step that names a criterion is done only when that criterion is met.");
+        return text(r);
+    }
+
+    private void putPlan(ObjectNode r, McpChats.ObjectiveView v) {
+        if (v.planRevision() <= 0) {
+            return;
+        }
+        ObjectNode plan = r.putObject("plan");
+        plan.put("revision", v.planRevision());
+        plan.put("source", v.planSource().equals("TOOL") ? "objective_plan" : "your plan list");
+        ArrayNode steps = plan.putArray("steps");
+        for (McpChats.PlanStepView s : v.plan()) {
+            ObjectNode o = steps.addObject()
+                    .put("id", s.id())
+                    .put("text", s.text())
+                    .put("status", s.status())
+                    .put("done", s.done());
+            if (!s.dependsOn().isEmpty()) {
+                ArrayNode deps = o.putArray("dependsOn");
+                s.dependsOn().forEach(deps::add);
+            }
+            putNullable(o, "criterion", s.criterion());
+        }
+    }
+
+    /** The most steps {@code objective_plan} takes; more is refused, so that none is silently dropped. */
+    static final int MAX_STEPS = 30;
+
+    /** The longest step text {@code objective_plan} keeps. */
+    static final int MAX_STEP = 300;
+
+    private ObjectNode objectivePlan(@Nullable JsonNode args) throws InterruptedException {
+        JsonNode given = args == null ? null : args.get("steps");
+        if (given == null || !given.isArray() || given.isEmpty()) {
+            return error("objective_plan requires 'steps': the whole plan, in order, as a JSON array of"
+                    + " {\"text\", \"status\"}.");
+        }
+        if (given.size() > MAX_STEPS) {
+            return error("objective_plan takes at most " + MAX_STEPS + " steps; group the smaller ones.");
+        }
+        List<McpChats.PlanStepAsk> steps = new java.util.ArrayList<>();
+        for (JsonNode s : given) {
+            String text = oneLine(s.isTextual() ? s.asText() : text(s, "text"), MAX_STEP);
+            if (text.isEmpty()) {
+                return error("objective_plan: each step needs a 'text'.");
+            }
+            List<Integer> deps = new java.util.ArrayList<>();
+            JsonNode after = s.isObject() ? s.get("dependsOn") : null;
+            if (after != null && !after.isNull()) {
+                if (!after.isArray()) {
+                    return error("objective_plan: 'dependsOn' is a list of 1-based places of earlier steps in"
+                            + " 'steps', such as [1, 2].");
+                }
+                for (JsonNode d : after) {
+                    if (!d.canConvertToInt()) {
+                        return error("objective_plan: 'dependsOn' takes 1-based places in 'steps', such as [1, 2].");
+                    }
+                    deps.add(d.asInt());
+                }
+            }
+            String status = oneLine(s.isTextual() ? "" : text(s, "status"), 20);
+            if (!status.isEmpty()
+                    && !List.of("pending", "in_progress", "completed").contains(status)) {
+                return error("objective_plan: a step's 'status' is pending, in_progress or completed.");
+            }
+            steps.add(new McpChats.PlanStepAsk(
+                    oneLine(s.isTextual() ? "" : text(s, "id"), 20),
+                    text,
+                    status.isEmpty() ? "pending" : status,
+                    oneLine(s.isTextual() ? "" : text(s, "priority"), 10),
+                    deps,
+                    oneLine(s.isTextual() ? "" : text(s, "criterion"), 20)));
+        }
+        McpChats.Reply<McpChats.ObjectiveView> reply = sessions.setPlan(steps);
+        McpChats.ObjectiveView v = reply.value();
+        if (v == null) {
+            return error(refusal(reply));
+        }
+        ObjectNode r = m.createObjectNode();
+        putPlan(r, v);
+        r.put(
+                "note",
+                "Kept. Send the whole plan again with each step's id when it changes; your plan list no longer changes"
+                        + " it. A step that names a criterion is done only when that criterion is met.");
         return text(r);
     }
 

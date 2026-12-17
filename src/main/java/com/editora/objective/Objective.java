@@ -26,6 +26,7 @@ import org.jspecify.annotations.Nullable;
  * @param evidence the checks that ran for it, oldest first, ids unique, at most {@link #MAX_EVIDENCE} (O4)
  * @param base the files before its first turn, kept as a Git tree: the code a test should fail on (O5); {@link
  *     WorkspaceRevision#UNKNOWN} until that turn began, or where no checkpoint was taken
+ * @param plan its agent's plan, as steps with ids that last (O6); {@link Plan#NONE} until it sends one
  * @param revision 1 when made; one more each time the outcome, constraints or criteria are revised
  * @param seq the sequence number of its last event; its next event is {@code seq + 1}
  * @param createdAt when it was made (epoch ms)
@@ -44,6 +45,7 @@ public record Objective(
         List<Decision> decisions,
         List<Evidence> evidence,
         WorkspaceRevision base,
+        Plan plan,
         int revision,
         long seq,
         long createdAt,
@@ -86,6 +88,7 @@ public record Objective(
         decisions = List.copyOf(decisions);
         evidence = List.copyOf(evidence);
         Objects.requireNonNull(base, "base");
+        Objects.requireNonNull(plan, "plan");
         if (criteria.stream().map(Criterion::id).distinct().count() != criteria.size()) {
             throw new IllegalArgumentException("Criterion ids repeat in " + id);
         }
@@ -127,6 +130,7 @@ public record Objective(
                 List.of(),
                 List.of(),
                 WorkspaceRevision.UNKNOWN,
+                Plan.NONE,
                 1,
                 0,
                 now,
@@ -183,6 +187,7 @@ public record Objective(
                 decisions,
                 evidence,
                 base,
+                plan,
                 revision,
                 seq,
                 createdAt,
@@ -203,6 +208,7 @@ public record Objective(
                 decisions,
                 evidence,
                 base,
+                plan,
                 revision,
                 seq,
                 createdAt,
@@ -224,6 +230,9 @@ public record Objective(
                 decisions,
                 evidence,
                 base,
+                // A step checked by a criterion revised away checks nothing now (O6).
+                plan.withoutCriteria(
+                        newCriteria.stream().map(Criterion::id).collect(java.util.stream.Collectors.toSet())),
                 revision + 1,
                 seq,
                 createdAt,
@@ -244,6 +253,7 @@ public record Objective(
                 value,
                 evidence,
                 base,
+                plan,
                 revision,
                 seq,
                 createdAt,
@@ -264,6 +274,7 @@ public record Objective(
                 decisions,
                 value,
                 base,
+                plan,
                 revision,
                 seq,
                 createdAt,
@@ -283,6 +294,28 @@ public record Objective(
                 runIds,
                 decisions,
                 evidence,
+                value,
+                plan,
+                revision,
+                seq,
+                createdAt,
+                at);
+    }
+
+    Objective withPlan(Plan value, long at) {
+        return new Objective(
+                id,
+                projectFolder,
+                outcome,
+                constraints,
+                criteria,
+                policy,
+                state,
+                stateReason,
+                runIds,
+                decisions,
+                evidence,
+                base,
                 value,
                 revision,
                 seq,
@@ -309,6 +342,7 @@ public record Objective(
                 decisions,
                 evidence,
                 base,
+                plan,
                 revision,
                 value,
                 createdAt,

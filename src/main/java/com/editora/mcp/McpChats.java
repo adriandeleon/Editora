@@ -44,13 +44,14 @@ public final class McpChats {
             "mark_chapter",
             "coverage_of_changes",
             "objective_get",
-            "request_decision");
+            "request_decision",
+            "objective_plan");
 
     /**
      * The objective tools of {@link #TOOLS} (docs/design/ade/objectives.md, O3): offered only to a chat whose window has
      * objectives switched on ({@link Sessions#objectives}).
      */
-    public static final List<String> OBJECTIVE_TOOLS = List.of("objective_get", "request_decision");
+    public static final List<String> OBJECTIVE_TOOLS = List.of("objective_get", "request_decision", "objective_plan");
 
     /** The panes {@code show_pane} names, in the stripe's order. */
     public static final List<String> PANES =
@@ -178,6 +179,38 @@ public final class McpChats {
         default Reply<String> requestDecision(DecisionAsk ask) throws InterruptedException {
             return Reply.refused(NO_WINDOW);
         }
+
+        /**
+         * {@code objective_plan}: sets the caller's objective's plan to {@code steps}, whole and in order (O6), and
+         * returns the plan as kept, with the steps' ids. Refused by default.
+         */
+        default Reply<ObjectiveView> setPlan(List<PlanStepAsk> steps) throws InterruptedException {
+            return Reply.refused(NO_WINDOW);
+        }
+    }
+
+    /**
+     * One step {@code objective_plan} sends (O6): the id it had ({@code ""} for a new step), its text, status ({@code
+     * pending}, {@code in_progress}, {@code completed}), priority ({@code ""} for none), the 1-based places in the same
+     * list of the steps it waits for, and the criterion that checks it ({@code ""} for none). Texts already cut.
+     */
+    public record PlanStepAsk(
+            String id, String text, String status, String priority, List<Integer> dependsOn, String criterion) {
+        public PlanStepAsk {
+            dependsOn = List.copyOf(dependsOn);
+        }
+    }
+
+    /**
+     * A step of an {@link ObjectiveView}'s plan: its id, text and status as its agent gave it, whether it is done
+     * ({@code done}: {@code yes}, {@code no}, or {@code claimed} when its criterion is not met), the steps it waits for
+     * and the criterion that checks it ({@code ""} for none).
+     */
+    public record PlanStepView(
+            String id, String text, String status, String done, List<String> dependsOn, String criterion) {
+        public PlanStepView {
+            dependsOn = List.copyOf(dependsOn);
+        }
     }
 
     /**
@@ -195,8 +228,9 @@ public final class McpChats {
     public record DecisionOption(String label, String tradeoffs) {}
 
     /**
-     * {@code objective_get}'s answer (O3): the caller's open objective as its brief has it, its state, and its
-     * decisions with their answers. Texts already through the window's redaction.
+     * {@code objective_get}'s answer (O3): the caller's open objective as its brief has it, its state, its
+     * decisions with their answers, and its plan (O6: its revision, where it came from, its live steps). Texts already
+     * through the window's redaction.
      */
     public record ObjectiveView(
             String id,
@@ -207,10 +241,40 @@ public final class McpChats {
             @Nullable String reason,
             int revision,
             List<CriterionView> criteria,
-            List<DecisionView> decisions) {
+            List<DecisionView> decisions,
+            int planRevision,
+            String planSource,
+            List<PlanStepView> plan) {
         public ObjectiveView {
             criteria = List.copyOf(criteria);
             decisions = List.copyOf(decisions);
+            plan = List.copyOf(plan);
+        }
+
+        /** An objective with no plan. */
+        public ObjectiveView(
+                String id,
+                String outcome,
+                String constraints,
+                String autonomy,
+                String state,
+                @Nullable String reason,
+                int revision,
+                List<CriterionView> criteria,
+                List<DecisionView> decisions) {
+            this(
+                    id,
+                    outcome,
+                    constraints,
+                    autonomy,
+                    state,
+                    reason,
+                    revision,
+                    criteria,
+                    decisions,
+                    0,
+                    "NONE",
+                    List.of());
         }
     }
 

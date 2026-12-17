@@ -79,6 +79,9 @@ final class ObjectiveStoreJson {
                 evidence.add(writeEvidence(e));
             }
         }
+        if (o.plan().exists()) {
+            n.set("plan", writePlan(o.plan()));
+        }
         n.put("revision", o.revision());
         n.put("seq", o.seq());
         n.put("createdAt", o.createdAt());
@@ -302,10 +305,98 @@ final class ObjectiveStoreJson {
                 new WorkspaceRevision(
                         n.path("base").path("head").asText(""),
                         n.path("base").path("tree").asText("")),
+                readPlan(n.path("plan")),
                 Math.max(1, n.path("revision").asInt(1)),
                 Math.max(0, n.path("seq").asLong(0)),
                 n.path("createdAt").asLong(0),
                 n.path("updatedAt").asLong(0));
+    }
+
+    /** An objective's plan (O6). */
+    static ObjectNode writePlan(Plan plan) {
+        ObjectNode n = MAPPER.createObjectNode();
+        n.put("revision", plan.revision());
+        n.put("source", plan.source().name());
+        n.put("next", plan.next());
+        ArrayNode steps = n.putArray("steps");
+        for (PlanStep s : plan.steps()) {
+            ObjectNode step = steps.addObject();
+            step.put("id", s.id());
+            step.put("text", s.text());
+            step.put("status", s.status().name());
+            if (!s.priority().isEmpty()) {
+                step.put("priority", s.priority());
+            }
+            if (!s.dependsOn().isEmpty()) {
+                ArrayNode deps = step.putArray("dependsOn");
+                s.dependsOn().forEach(deps::add);
+            }
+            if (!s.criterion().isEmpty()) {
+                step.put("criterion", s.criterion());
+            }
+            if (s.dropped()) {
+                step.put("dropped", true);
+            }
+            step.put("changedAt", s.changedAt());
+        }
+        Plan.Change c = plan.change();
+        if (c != null) {
+            n.putObject("change")
+                    .put("revision", c.revision())
+                    .put("added", c.added())
+                    .put("dropped", c.dropped())
+                    .put("reworded", c.reworded())
+                    .put("material", c.material())
+                    .put("at", c.at());
+        }
+        return n;
+    }
+
+    /** A plan as {@link #writePlan} wrote it; {@link Plan#NONE} for none, or one that cannot be read. */
+    static Plan readPlan(JsonNode n) {
+        if (!n.isObject()) {
+            return Plan.NONE;
+        }
+        try {
+            List<PlanStep> steps = new ArrayList<>();
+            for (JsonNode s : n.path("steps")) {
+                List<String> deps = new ArrayList<>();
+                for (JsonNode d : s.path("dependsOn")) {
+                    deps.add(d.asText());
+                }
+                steps.add(new PlanStep(
+                        required(s, "id"),
+                        s.path("text").asText(""),
+                        PlanStep.Status.parse(text(s, "status")),
+                        s.path("priority").asText(""),
+                        deps,
+                        s.path("criterion").asText(""),
+                        s.path("dropped").asBoolean(false),
+                        s.path("changedAt").asLong(0)));
+            }
+            JsonNode c = n.path("change");
+            Plan.Change change = c.isObject()
+                    ? new Plan.Change(
+                            c.path("revision").asInt(0),
+                            c.path("added").asInt(0),
+                            c.path("dropped").asInt(0),
+                            c.path("reworded").asInt(0),
+                            c.path("material").asBoolean(false),
+                            c.path("at").asLong(0))
+                    : null;
+            int revision = n.path("revision").asInt(0);
+            if (revision <= 0) {
+                return Plan.NONE;
+            }
+            return new Plan(
+                    revision,
+                    Plan.Source.parse(text(n, "source")),
+                    steps,
+                    Math.max(0, n.path("next").asInt(0)),
+                    change);
+        } catch (RuntimeException unreadable) {
+            return Plan.NONE; // the objective is kept; its agent's next plan list makes one again
+        }
     }
 
     /** One event as a log line's JSON. */

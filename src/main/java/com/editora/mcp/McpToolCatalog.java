@@ -662,6 +662,41 @@ final class McpToolCatalog {
                         + " question asked again while it waits changes nothing; at most 3 wait at once.",
                 decision,
                 "question"));
+        ObjectNode step = obj();
+        step.set(
+                "id",
+                strProp("The step's id from objective_get or your last objective_plan (s1, s2, …); leave out"
+                        + " for a new step. A step reworded without its id may still keep it."));
+        step.set("text", strProp("What the step does, in one line."));
+        step.set("status", strProp("pending, in_progress or completed (default pending)."));
+        step.set("priority", strProp("Optional: high, medium or low."));
+        ObjectNode deps = m.createObjectNode();
+        deps.put("type", "array");
+        deps.put("description", "Optional: the 1-based places in 'steps' of the steps this one waits for.");
+        deps.putObject("items").put("type", "integer");
+        step.set("dependsOn", deps);
+        step.set(
+                "criterion",
+                strProp("Optional: the id of the acceptance criterion that checks this step (c1, c2,"
+                        + " …); the step is done only when that criterion is met."));
+        ObjectNode stepSchema = m.createObjectNode();
+        stepSchema.put("type", "object");
+        stepSchema.set("properties", step);
+        stepSchema.putArray("required").add("text");
+        ObjectNode steps = m.createObjectNode();
+        steps.put("type", "array");
+        steps.put("description", "The whole plan, in order, at most 30 steps.");
+        steps.set("items", stepSchema);
+        ObjectNode plan = obj();
+        plan.set("steps", steps);
+        tools.add(toolReq(
+                "objective_plan",
+                "Keep this session's objective's plan as steps with ids that last: send the whole plan, in order,"
+                        + " each time it changes, with each step's id, the steps it waits for and the criterion that"
+                        + " checks it. Once set this way, your own plan list no longer changes it. Returns the plan"
+                        + " as kept. Refused when the session has no objective.",
+                plan,
+                "steps"));
     }
 
     /** How a tool behaves, for a client deciding what to ask the user first. */
@@ -726,6 +761,7 @@ final class McpToolCatalog {
             case "coverage_of_changes" -> new Info("Coverage of Changes", Kind.READ);
             case "objective_get" -> new Info("Get Objective", Kind.READ);
             case "request_decision" -> new Info("Request Decision", Kind.VIEW);
+            case "objective_plan" -> new Info("Set Objective Plan", Kind.VIEW);
             case McpTerminals.TOOL -> new Info("Read Terminal", Kind.READ);
             default -> throw new IllegalStateException("No annotations for tool " + name);
         };

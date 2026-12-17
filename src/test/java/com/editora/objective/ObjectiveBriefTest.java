@@ -82,4 +82,31 @@ class ObjectiveBriefTest {
         assertTrue(brief.contains(ObjectiveBrief.TESTS), brief);
         assertTrue(brief.contains("reported, not observed"), brief);
     }
+
+    @Test
+    void theBriefListsThePlanByItsIdsAndSaysAStepWaitsForItsCheck() {
+        Objective o = ObjectiveTransitions.create("o-1", "/p", "Retry payments", List.of("tests pass"), "chat-1", 1)
+                .objective();
+        String none = ObjectiveBrief.of(o, s -> s);
+        assertFalse(none.contains("Plan ("), "no plan, no list");
+        assertTrue(none.contains("objective_plan"), "the tool is named, hedged: " + none);
+        o = ((ObjectiveTransitions.Changed) ObjectiveTransitions.apply(
+                        o,
+                        new ObjectiveCommand.UpdatePlan(
+                                Plan.Source.TOOL,
+                                List.of(
+                                        new PlanMatcher.Input(
+                                                "", "Read the code", PlanStep.Status.DONE, "", List.of(), ""),
+                                        new PlanMatcher.Input(
+                                                "", "Use key sk-SECRET", PlanStep.Status.DONE, "", List.of(1), "c1"),
+                                        new PlanMatcher.Input(
+                                                "", "Ship it", PlanStep.Status.IN_PROGRESS, "", List.of(2), ""))),
+                        2))
+                .objective();
+        String brief = ObjectiveBrief.of(o, s -> s.replace("sk-SECRET", "[redacted]"));
+        assertTrue(brief.contains("Plan (revision 1):"), brief);
+        assertTrue(brief.contains("- [x] s1: Read the code\n"), brief);
+        assertTrue(brief.contains("- [ ] s2: Use key [redacted] (after s1; done when c1 is met; not yet)"), brief);
+        assertTrue(brief.contains("- [ ] s3: Ship it (in progress; after s2)"), brief);
+    }
 }

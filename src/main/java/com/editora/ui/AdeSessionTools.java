@@ -188,6 +188,10 @@ final class AdeSessionTools {
 
         /** Puts {@code ask} on chat {@code chatId}'s open objective: the decision's id once stored, or why not. */
         CompletableFuture<McpChats.Reply<String>> requestDecision(String chatId, McpChats.DecisionAsk ask);
+
+        /** Sets chat {@code chatId}'s open objective's plan (O6): the objective as kept after, or why not. */
+        CompletableFuture<McpChats.Reply<McpChats.ObjectiveView>> setPlan(
+                String chatId, List<McpChats.PlanStepAsk> steps);
     }
 
     /** Set once the window's objectives exist (switched on); null while they do not. */
@@ -305,7 +309,45 @@ final class AdeSessionTools {
             public McpChats.Reply<String> requestDecision(McpChats.DecisionAsk ask) throws InterruptedException {
                 return AdeSessionTools.this.requestDecision(chatId, ask);
             }
+
+            @Override
+            public McpChats.Reply<McpChats.ObjectiveView> setPlan(List<McpChats.PlanStepAsk> steps)
+                    throws InterruptedException {
+                return AdeSessionTools.this.setPlan(chatId, steps);
+            }
         };
+    }
+
+    /**
+     * {@code objective_plan} for chat {@code chatId} (O6): put to its objective on the FX thread, then waited for here
+     * until the store has it, so the ids the agent gets are ones a restart keeps.
+     */
+    McpChats.Reply<McpChats.ObjectiveView> setPlan(String chatId, List<McpChats.PlanStepAsk> steps)
+            throws InterruptedException {
+        CompletableFuture<McpChats.Reply<McpChats.ObjectiveView>> stored = new CompletableFuture<>();
+        McpChats.Reply<String> asked = onFx(() -> {
+            Why refusal = callerRefusal(chatId);
+            ObjectiveTools tools = objectiveTools;
+            if (refusal != null || tools == null) {
+                return refusal != null ? refused(refusal) : McpChats.Reply.refused(NO_OBJECTIVES);
+            }
+            tools.setPlan(chatId, steps)
+                    .whenComplete((reply, failure) -> stored.complete(
+                            failure != null || reply == null
+                                    ? McpChats.Reply.refused("Editora could not keep the plan.")
+                                    : reply));
+            return McpChats.Reply.ok("sent");
+        });
+        if (asked.value() == null) {
+            return McpChats.Reply.refused(String.valueOf(asked.refusal()));
+        }
+        try {
+            return stored.get(FX_WAIT_MILLIS, TimeUnit.MILLISECONDS);
+        } catch (TimeoutException e) {
+            return McpChats.Reply.refused("Editora is busy; try again in a moment.");
+        } catch (ExecutionException e) {
+            return McpChats.Reply.refused("Editora could not keep the plan.");
+        }
     }
 
     /** Why a chat of a window with objectives switched off gets no objective tool's answer. */

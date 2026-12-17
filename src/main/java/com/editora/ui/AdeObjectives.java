@@ -48,6 +48,9 @@ import com.editora.objective.ObjectiveSpec;
 import com.editora.objective.ObjectiveStore;
 import com.editora.objective.ObjectiveStores;
 import com.editora.objective.ObjectiveTransitions;
+import com.editora.objective.Plan;
+import com.editora.objective.PlanMatcher;
+import com.editora.objective.PlanStep;
 import com.editora.objective.RunStatus;
 import com.editora.objective.WorkspaceRevision;
 import com.editora.project.ProjectServicesRegistry;
@@ -575,6 +578,9 @@ final class AdeObjectives implements AdeChatLifecycle.ObjectiveHooks, AdeSession
 
     /** What a chat showed, as it happens: a compaction means the agent may have lost the brief, so it goes again. */
     void heard(String chatId, TranscriptEvent event) {
+        if (event instanceof TranscriptEvent.Plan plan) {
+            planListed(chatId, plan.entries());
+        }
         if (event instanceof TranscriptEvent.Compacted) {
             Objective o = openFor(chatId);
             if (o != null) {
@@ -860,6 +866,11 @@ final class AdeObjectives implements AdeChatLifecycle.ObjectiveHooks, AdeSession
         if (o == null) {
             return McpChats.Reply.refused(NO_OBJECTIVE);
         }
+        return McpChats.Reply.ok(view(o));
+    }
+
+    /** {@code o} as {@code objective_get} gives it, its texts through the window's redaction. FX thread. */
+    private McpChats.ObjectiveView view(Objective o) {
         UnaryOperator<String> redact = host.redact();
         List<McpChats.CriterionView> criteria = new ArrayList<>();
         for (Criterion c : o.criteria()) {
@@ -876,7 +887,17 @@ final class AdeObjectives implements AdeChatLifecycle.ObjectiveHooks, AdeSession
             decisions.add(
                     new McpChats.DecisionView(d.id(), d.question(), d.status().name(), redact.apply(d.answer())));
         }
-        return McpChats.Reply.ok(new McpChats.ObjectiveView(
+        List<McpChats.PlanStepView> plan = new ArrayList<>();
+        for (PlanStep step : o.plan().live()) {
+            plan.add(new McpChats.PlanStepView(
+                    step.id(),
+                    redact.apply(step.text()),
+                    step.status().name(),
+                    Plan.verified(step, o) ? "yes" : Plan.claimed(step, o) ? "claimed" : "no",
+                    step.dependsOn(),
+                    step.criterion()));
+        }
+        return new McpChats.ObjectiveView(
                 o.id(),
                 redact.apply(o.outcome()),
                 redact.apply(o.constraints()),
@@ -885,7 +906,104 @@ final class AdeObjectives implements AdeChatLifecycle.ObjectiveHooks, AdeSession
                 o.stateReason(),
                 o.revision(),
                 criteria,
-                decisions));
+                decisions,
+                o.plan().revision(),
+                o.plan().source().name(),
+                plan);
+    }
+
+    // --- plan (O6) --------------------------------------------------------------------------------------------
+
+    /**
+     * Chat {@code chatId}'s agent sent its plan list (O6): matched to its objective's steps, so a reworded step keeps
+     * its id; nothing when its agent set the plan with {@code objective_plan}.
+     */
+    private void planListed(String chatId, List<com.editora.agent.AcpJson.PlanEntry> entries) {
+        Objective o = openFor(chatId);
+        if (o == null || entries.isEmpty() || o.plan().source() == Plan.Source.TOOL) {
+            return;
+        }
+        List<PlanMatcher.Input> steps = new ArrayList<>();
+        for (com.editora.agent.AcpJson.PlanEntry e : entries) {
+            steps.add(PlanMatcher.Input.listed(e.content(), e.status(), e.priority()));
+        }
+        long now = clock.getAsLong();
+        String id = o.id();
+        call(s -> s.apply(id, new ObjectiveCommand.UpdatePlan(Plan.Source.AGENT_LIST, steps), now), this::planChanged);
+    }
+
+    /** A plan revision that changed the scope is said, and the card opened on it. FX thread. */
+    private void planChanged(ObjectiveTransitions.Result result) {
+        if (result instanceof ObjectiveTransitions.Changed changed
+                && changed.events().stream()
+                        .anyMatch(e -> e.kind() == ObjectiveEvent.Kind.PLAN
+                                && e.detail().endsWith(" scope"))) {
+            expanded.add(changed.objective().id());
+            host.echo()
+                    .say(tr(
+                            "ade.objective.plan.scopeSaid",
+                            changed.objective().plan().revision()));
+            host.changed();
+        }
+    }
+
+    @Override
+    public CompletableFuture<McpChats.Reply<McpChats.ObjectiveView>> setPlan(
+            String chatId, List<McpChats.PlanStepAsk> asked) {
+        CompletableFuture<McpChats.Reply<McpChats.ObjectiveView>> reply = new CompletableFuture<>();
+        Objective o = openFor(chatId);
+        if (o == null) {
+            reply.complete(McpChats.Reply.refused(NO_OBJECTIVE));
+            return reply;
+        }
+        List<PlanMatcher.Input> steps = new ArrayList<>();
+        for (McpChats.PlanStepAsk a : asked) {
+            steps.add(new PlanMatcher.Input(
+                    a.id(), a.text(), PlanStep.Status.parse(a.status()), a.priority(), a.dependsOn(), a.criterion()));
+        }
+        long now = clock.getAsLong();
+        String id = o.id();
+        stores.run(s -> {
+                    ObjectiveTransitions.Result result =
+                            s.apply(id, new ObjectiveCommand.UpdatePlan(Plan.Source.TOOL, steps), now);
+                    Objective after = s.find(id).orElse(null);
+                    if (result instanceof ObjectiveTransitions.Refused refused) {
+                        reply.complete(McpChats.Reply.refused(planRefusal(refused.reason())));
+                    } else if (after == null) {
+                        reply.complete(McpChats.Reply.refused("Editora could not keep the plan."));
+                    } else {
+                        Platform.runLater(() -> {
+                            reply.complete(McpChats.Reply.ok(view(after)));
+                            if (!disposed) {
+                                planChanged(result);
+                                host.changed();
+                            }
+                        });
+                    }
+                })
+                .exceptionally(failure -> {
+                    reply.complete(McpChats.Reply.refused("Editora could not keep the plan."));
+                    return null;
+                });
+        return reply;
+    }
+
+    /** A refused plan's reason, in the words its agent reads. */
+    static String planRefusal(String reason) {
+        return switch (reason) {
+            case "emptyPlan" -> "objective_plan requires at least one step.";
+            case "tooManySteps" -> "objective_plan takes at most " + Plan.MAX_LIVE + " steps; group the smaller ones.";
+            case "blankStep" -> "objective_plan: each step needs a 'text'.";
+            case "badDependency" ->
+                "objective_plan: 'dependsOn' names the 1-based places of other steps in 'steps', never the step"
+                        + " itself.";
+            case "planCycle" -> "objective_plan: the steps' dependencies go round in a circle; no step can start.";
+            case "unknownCriterion" ->
+                "objective_plan: a step's 'criterion' must be one of the objective's criteria (objective_get lists"
+                        + " their ids).";
+            case "ended" -> "The objective has ended: its plan is kept as it was.";
+            default -> "Refused (" + reason + ").";
+        };
     }
 
     @Override

@@ -31,6 +31,8 @@ import com.editora.objective.ObjectiveCommand;
 import com.editora.objective.ObjectiveEvent;
 import com.editora.objective.ObjectiveState;
 import com.editora.objective.ObjectiveTransitions;
+import com.editora.objective.Plan;
+import com.editora.objective.PlanStep;
 import org.jspecify.annotations.Nullable;
 
 import static com.editora.i18n.Messages.tr;
@@ -84,6 +86,12 @@ final class AdeObjectiveCard extends VBox {
     /** The decisions {@link #decisions} shows, to fill it again only when they change (a typed answer keeps). */
     private java.util.List<Decision> decisionsShown = java.util.List.of();
 
+    /** The plan's heading: its revision and how many steps are done (O6). */
+    private final Label planHeading = new Label();
+
+    /** The plan's steps, in its order, and what its last revision changed when it changed the scope (O6). */
+    private final VBox plan = new VBox();
+
     /** What {@link AdeObjectives#failBeforeState} said when the criteria were last filled (O5). */
     private String failBeforeShown = "";
 
@@ -135,7 +143,11 @@ final class AdeObjectiveCard extends VBox {
         policy.setWrapText(true);
         evidenceHeading.getStyleClass().add("ade-objective-heading");
         evidence.getStyleClass().add("ade-objective-evidence");
-        details.getChildren().addAll(policy, criteria, evidenceHeading, evidence, actions, recent, events);
+        planHeading.getStyleClass().add("ade-objective-heading");
+        plan.getStyleClass().add("ade-objective-plan");
+        UiZoom.spacing(plan, 2);
+        details.getChildren()
+                .addAll(policy, criteria, planHeading, plan, evidenceHeading, evidence, actions, recent, events);
         details.getStyleClass().add("ade-objective-details");
         UiZoom.spacing(details, 6);
         decisions.getStyleClass().add("ade-objective-decisions");
@@ -208,6 +220,12 @@ final class AdeObjectiveCard extends VBox {
             fillCriteria(o, ended);
             fillEvidence(o);
         }
+        if (was == null
+                || !was.id().equals(o.id())
+                || !was.plan().equals(o.plan())
+                || !was.criteria().equals(o.criteria())) {
+            fillPlan(o);
+        }
         showDecisions(o, open, ended);
         if (open && (was == null || was.seq() != o.seq() || events.getChildren().isEmpty())) {
             objectives.events(o.id(), list -> {
@@ -250,6 +268,85 @@ final class AdeObjectiveCard extends VBox {
         return decisions.getChildren().stream()
                 .map(AdeObjectiveDecision.class::cast)
                 .toList();
+    }
+
+    /** The plan's steps (O6): none shown until its agent sends one. */
+    private void fillPlan(Objective o) {
+        plan.getChildren().clear();
+        Plan p = o.plan();
+        boolean any = p.exists();
+        planHeading.setVisible(any);
+        planHeading.setManaged(any);
+        plan.setVisible(any);
+        plan.setManaged(any);
+        if (!any) {
+            return;
+        }
+        List<PlanStep> live = p.live();
+        planHeading.setText(tr("ade.objective.plan.heading", p.revision(), Plan.doneCount(o), live.size()));
+        Plan.Change change = p.change();
+        if (change != null && change.material() && change.revision() == p.revision()) {
+            Label scope =
+                    new Label(tr("ade.objective.plan.scope", change.revision(), change.added(), change.dropped()));
+            scope.setWrapText(true);
+            scope.getStyleClass().addAll("ade-objective-plan-scope", "plan-scope-warn");
+            plan.getChildren().add(scope);
+        }
+        for (PlanStep step : live) {
+            plan.getChildren().add(stepRow(o, step));
+        }
+    }
+
+    /** One step: its mark, id and text, and under it what it waits for and what checks it. */
+    static VBox stepRow(Objective o, PlanStep step) {
+        boolean done = Plan.verified(step, o);
+        boolean claimed = Plan.claimed(step, o);
+        String mark = done ? "✓" : step.status() == PlanStep.Status.IN_PROGRESS ? "▸" : "○";
+        Label text = new Label(mark + "  " + step.id() + "  " + step.text());
+        text.setWrapText(true);
+        text.getStyleClass().add("ade-objective-step");
+        if (done) {
+            text.getStyleClass().add("step-done");
+        }
+        VBox row = new VBox(text);
+        row.getStyleClass().add("ade-objective-step-row");
+        List<String> notes = new java.util.ArrayList<>();
+        if (!step.dependsOn().isEmpty()) {
+            notes.add(tr("ade.objective.plan.after", String.join(", ", step.dependsOn())));
+        }
+        if (claimed) {
+            notes.add(tr("ade.objective.plan.claimed", step.criterion()));
+        } else if (!step.criterion().isEmpty()) {
+            notes.add(tr("ade.objective.plan.checks", step.criterion()));
+        }
+        if (!notes.isEmpty()) {
+            Label under = new Label(String.join(" · ", notes));
+            under.setWrapText(true);
+            under.getStyleClass().add("ade-objective-step-note");
+            if (claimed) {
+                under.getStyleClass().add("step-claimed-warn");
+            }
+            row.getChildren().add(under);
+        }
+        row.setAccessibleRole(AccessibleRole.TEXT);
+        row.setAccessibleText(step.id() + ", " + step.text() + ", "
+                + tr("ade.objective.plan.status."
+                        + (claimed ? "CLAIMED" : step.status().name()))
+                + (notes.isEmpty() ? "" : ", " + String.join(", ", notes)));
+        return row;
+    }
+
+    /** The plan's step rows shown (tests). */
+    List<VBox> stepRows() {
+        return plan.getChildren().stream()
+                .filter(VBox.class::isInstance)
+                .map(VBox.class::cast)
+                .toList();
+    }
+
+    /** The plan's heading as shown, "" when hidden (tests). */
+    String planHeadingText() {
+        return planHeading.isVisible() ? planHeading.getText() : "";
     }
 
     private void fillCriteria(Objective o, boolean ended) {
@@ -558,6 +655,17 @@ final class AdeObjectiveCard extends VBox {
                 yield tr("ade.objective.event.failBefore." + result.name(), parts[0]);
             }
             case REVISED -> tr("ade.objective.event.revised", e.detail());
+            case PLAN -> {
+                String revision = e.detail().split(" ", 2)[0].replaceFirst("^r", "");
+                yield tr(
+                        e.detail().endsWith(" scope") ? "ade.objective.event.planScope" : "ade.objective.event.plan",
+                        revision);
+            }
+            case STEP -> {
+                String[] parts = e.detail().split("=", 2);
+                PlanStep.Status status = PlanStep.Status.parse(parts.length == 2 ? parts[1] : null);
+                yield tr("ade.objective.event.step." + status.name(), parts[0]);
+            }
             case BRIEF_SENT -> tr("ade.objective.event.briefSent");
             case DECISION_ASKED -> tr("ade.objective.event.decisionAsked", e.detail());
             case DECISION_ANSWERED -> {

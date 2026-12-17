@@ -37,7 +37,7 @@ import org.jspecify.annotations.Nullable;
 public final class ObjectiveStore {
 
     /** The index's shape; one more for each change a downgrade could lose. */
-    public static final int SCHEMA_VERSION = 4;
+    public static final int SCHEMA_VERSION = 5;
 
     public static final String DIRECTORY_NAME = "objectives";
     static final String INDEX_FILE_NAME = "index.json";

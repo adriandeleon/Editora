@@ -53,6 +53,13 @@ public record ObjectiveEvent(
          * {@code <id>=<result>} (O5).
          */
         FAIL_BEFORE,
+        /**
+         * The plan was revised: a step added, dropped or reworded, or the plan set first (O6); {@code detail} is {@code
+         * r<revision> +<added> -<dropped> ~<reworded>}, and {@code scope} after when it changed the scope.
+         */
+        PLAN,
+        /** A plan step's status changed; {@code detail} is {@code <step id>=<status>} (O6). */
+        STEP,
         /** A newer build's event. */
         OTHER;
 

@@ -440,6 +440,37 @@ class McpChatsTest {
             asked.add(ask);
             return McpChats.Reply.ok("d" + asked.size());
         }
+
+        final List<List<McpChats.PlanStepAsk>> plans = new ArrayList<>();
+
+        @Override
+        public McpChats.Reply<McpChats.ObjectiveView> setPlan(List<McpChats.PlanStepAsk> steps) {
+            plans.add(steps);
+            List<McpChats.PlanStepView> kept = new ArrayList<>();
+            for (int i = 0; i < steps.size(); i++) {
+                McpChats.PlanStepAsk a = steps.get(i);
+                kept.add(new McpChats.PlanStepView(
+                        "s" + (i + 1),
+                        a.text(),
+                        a.status().toUpperCase(java.util.Locale.ROOT),
+                        a.criterion().isEmpty() ? "no" : "claimed",
+                        a.dependsOn().stream().map(p -> "s" + p).toList(),
+                        a.criterion()));
+            }
+            return McpChats.Reply.ok(new McpChats.ObjectiveView(
+                    "o-1",
+                    "Ship the parser",
+                    "",
+                    "COLLABORATIVE",
+                    "RUNNING",
+                    null,
+                    2,
+                    List.of(),
+                    List.of(),
+                    1,
+                    "TOOL",
+                    kept));
+        }
     }
 
     @Test
@@ -476,7 +507,8 @@ class McpChatsTest {
         assertEquals(
                 Map.of(
                         "objective_get", List.of(),
-                        "request_decision", List.of("question", "context", "options", "recommended", "risk")),
+                        "request_decision", List.of("question", "context", "options", "recommended", "risk"),
+                        "objective_plan", List.of("steps")),
                 params);
 
         JsonNode view = M.readTree(text(call("objective_get", "{}", headers)));
@@ -528,6 +560,56 @@ class McpChatsTest {
         assertEquals(
                 McpSessionTools.MAX_QUESTION, chat.asked.getLast().question().length(), "cut at its limit");
         assertEquals(-1, chat.asked.getLast().recommended(), "none named, none recommended");
+    }
+
+    @Test
+    void objectivePlanSendsTheWholePlanChecksItsStepsAndReturnsTheirIds() throws Exception {
+        start();
+        ObjectiveSessions chat = new ObjectiveSessions(true);
+        Map<String, String> headers = Map.of(McpChats.TOKEN_HEADER, register(chat));
+        JsonNode kept = M.readTree(text(call(
+                "objective_plan",
+                "{\"steps\":[{\"text\":\" Read the\\ncode \",\"status\":\"completed\"},"
+                        + "{\"id\":\"s7\",\"text\":\"Fix the parser\",\"dependsOn\":[1],\"criterion\":\"c1\","
+                        + "\"priority\":\"high\"},\"Ship it\"]}",
+                headers)));
+        List<McpChats.PlanStepAsk> sent = chat.plans.getFirst();
+        assertEquals(
+                List.of(
+                        new McpChats.PlanStepAsk("", "Read the code", "completed", "", List.of(), ""),
+                        new McpChats.PlanStepAsk("s7", "Fix the parser", "pending", "high", List.of(1), "c1"),
+                        new McpChats.PlanStepAsk("", "Ship it", "pending", "", List.of(), "")),
+                sent,
+                "one line each, pending by default, a bare text a step");
+        assertEquals(1, kept.path("plan").path("revision").asInt());
+        assertEquals("objective_plan", kept.path("plan").path("source").asText());
+        assertEquals("s2", kept.path("plan").path("steps").path(1).path("id").asText());
+        assertEquals(
+                "claimed", kept.path("plan").path("steps").path(1).path("done").asText());
+        assertEquals(
+                "s1",
+                kept.path("plan")
+                        .path("steps")
+                        .path(1)
+                        .path("dependsOn")
+                        .path(0)
+                        .asText());
+        assertTrue(kept.path("note").asText().contains("with each step's id"), kept.toString());
+
+        assertTrue(text(call("objective_plan", "{}", headers)).contains("requires 'steps'"));
+        assertTrue(text(call("objective_plan", "{\"steps\":[]}", headers)).contains("requires 'steps'"));
+        assertTrue(text(call("objective_plan", "{\"steps\":[{\"status\":\"pending\"}]}", headers))
+                .contains("needs a 'text'"));
+        assertTrue(text(call("objective_plan", "{\"steps\":[{\"text\":\"a\",\"status\":\"half\"}]}", headers))
+                .contains("pending, in_progress or completed"));
+        assertTrue(text(call("objective_plan", "{\"steps\":[{\"text\":\"a\",\"dependsOn\":\"1\"}]}", headers))
+                .contains("1-based places"));
+        StringBuilder many = new StringBuilder("{\"steps\":[");
+        for (int i = 0; i <= McpSessionTools.MAX_STEPS; i++) {
+            many.append(i == 0 ? "" : ",").append("\"step ").append(i).append('"');
+        }
+        assertTrue(text(call("objective_plan", many + "]}", headers)).contains("at most " + McpSessionTools.MAX_STEPS));
+        assertEquals(1, chat.plans.size(), "a bad call never reaches the chat");
     }
 
     @Test

@@ -1,7 +1,7 @@
-# Objectives in the ADE: as built (O1–O5)
+# Objectives in the ADE: as built (O1–O6)
 
-Status: **experiment on `exp/ade-objectives`: O1 built 2026-12-16, O2–O5 2026-12-17; O1–O4 pushed for review,
-O5 local; not merged.**
+Status: **experiment on `exp/ade-objectives`: O1 built 2026-12-16, O2–O6 2026-12-17; O1–O5 pushed for review,
+O6 local; not merged.**
 Plan and reasoning:
 [gap-analysis.md](gap-analysis.md) (sections 7 and 8). Where the two differ, this page says what was built and why.
 
@@ -318,6 +318,63 @@ reported, so it never takes a pass on the old code for a pass of the files now.
 - **Choosing the base**: always the first turn's start; a base picked from History is not offered.
 - The base ref stays in the repository after the objective ends (a few bytes; `git update-ref -d` removes it).
 
+## O6: durable plan
+
+An agent's plan list (ACP `plan` updates: Claude Code's to-do list, Codex's plan) is sent whole each time, with no
+ids, and used to live only in the transcript, one per turn. O6 keeps it on the objective as **steps with ids that
+last**.
+
+**Steps.** `objective.PlanStep`: an id (`s1`, `s2`, …, given once, never reused), the text, the status its agent gives
+(pending, in progress, done), a priority, the steps it waits for, the criterion that checks it, and whether the plan
+dropped it. A dropped step is kept, so its id is never given to another and history can name it; past 60 steps the
+oldest dropped go.
+
+**Matching** (`objective.PlanMatcher`, pure). Each update is matched to the steps the plan has:
+
+1. an id the step says it has (only `objective_plan` gives one);
+2. the same text, case, spacing and a closing full stop aside;
+3. much the same text: character pairs in common (Sørensen–Dice) of at least 0.7, or 0.55 at the same place in the
+   list. *Add a retry to the payment client* → *Add retries to the payment client* keeps its id (0.88); *Fix the
+   parser* → *Fix the lexer* (0.64) does only at the same place; *Read the code* → *Fix the parser* (0.32) never.
+
+Anything else is a new step. A step dropped and sent again comes back with its id.
+
+**Revisions.** A step added, dropped or reworded, or the plan first set or set by the tool, is a revision: event
+`PLAN r3 +2 -1 ~0`. A status alone is not: event `STEP s2=DONE`. Step texts stay in the index, out of the log. A
+revision **changes the scope** when a step not done is dropped, or the steps not done grow by more than half and by
+at least two. A new list once every step is done is the next part of the work, not a change of scope. A change of
+scope is said in the window, opens the card, and shows in amber under the plan's heading (event `… scope`).
+
+**The tool.** `objective_plan` (MCP, a chat of a window with objectives on, like `request_decision`) sets the plan
+whole: each step's id (from `objective_get` or the last call; left out for a new step), text, status, priority, the
+1-based places of the steps it waits for, and the criterion that checks it. It is checked whole and refused with what
+to fix: no steps, more than 30, a blank step, a criterion the objective does not have, a dependency on itself or on no
+step, or dependencies that go round in a circle. Once the tool set the plan, the agent's list no longer changes it.
+`objective_get` returns the plan, and each step's `done`: `yes`, `no`, or `claimed`.
+
+**Done needs evidence when a step names a check.** A step that names a criterion is done only when that criterion is
+met (`Plan.verified`); its agent's word alone shows as *done by its agent's word, but c1 is not met* in amber, and
+the heading's count ("2 of 5 done", never a percentage) leaves it out. A criterion revised away is dropped from the
+steps that named it.
+
+**The brief** lists the plan with its ids when there is one (so it comes back after a compaction) and says, hedged,
+that Editora keeps the plan list and that `objective_plan` exists.
+
+**Compatibility.** The index has a `plan` on each objective: `SCHEMA_VERSION` is 5, pinned again. An O5 build reads
+the index and ignores the plan; if it writes the index, the plan is gone and the agent's next list makes it again. A
+plan that cannot be read is dropped and its objective kept.
+
+**What O6 left out.**
+
+- **Owners.** The blueprint's steps have owners; with one run per objective until O10's roles, every step's owner is
+  that run.
+- **Turns to steps.** Which turn worked on which step (for O8's review groups) can be read from the `STEP` events'
+  times, not recorded as such.
+- **The Plan pane** still shows each turn's list as sent; the objective's plan is on the card only.
+- **Markdown plans** (Plan mode's written plan, `PlanText`) are not read into steps.
+- **A step's own evidence.** A step is checked only through a criterion; a step that names a test of its own is O8's
+  or later.
+
 ## Not built in O1 (from the plan)
 
 - The **side pane**. `AdeWindowState.PANES` is a static list read by menus, commands, keymaps and saved state; a
@@ -351,8 +408,21 @@ reported, so it never takes a pass on the old code for a pass of the files now.
 | `ObjectiveStoreTest` base cases (2) | The base and a run on it survive a restart, names out of the log; an O4 build reads that run as reported and meets nothing by it |
 | `AdeFailBeforeTest` (6) | Real Git, a build that only looks: the scratch holds the base's code (not HEAD's, when the fix is committed since), the test's file as it is now and the other tests as the base had them; an assertion failure, a compile error, a project below the repository's top; refusals (no base, no such test, two of that name, a base gone, no Maven or Gradle); the folder, its index, worktrees and stash untouched and no scratch left, even when the build throws |
 | `AdeObjectiveFailBeforeFxTest` (1) | O5 end to end with the fake agent in a real repository: the turn carrying the first brief keeps the files before it (an uncommitted edit too) as the base, under its ref; a later turn does not move it; Check it fails before on the card runs the class on the base (old code, new test), records the assertion failure and shows it; the criterion stays unverified |
+| `PlanMatcherTest` (9) | O6 matching: the first plan numbered in order; the same text (case, full stop) and a reordering keep ids; a rewording keeps its id and an unlike step at its place does not; the place tips a likeness just short of the line; a dropped step keeps its id, it is never given again and comes back with it; an id the step says wins, an unknown one is ignored; dependencies by place become ids, a list with none keeps those it had, less the dropped; the oldest dropped go past the cap; a circle of dependencies is seen |
+| `ObjectivePlanTest` (7) | O6 rules: the first list is revision 1 and a status alone revises nothing; a rewording is a revision, not a change of scope, and the log holds no step text; dropping a step not done or growing by more than half changes the scope, the next part once all is done does not; the agent's list never replaces the tool's plan, which keeps its dependencies and checks; the tool's plan checked whole (empty, too many, blank, unknown criterion, bad dependency, a circle) while a long list is cut; a step naming a criterion is done only when it is met; a criterion revised away is dropped from its steps |
+| `ObjectiveStoreTest` plan cases (2) | The plan survives a restart with its ids, dependencies, checks and last change, and a rewording after keeps them; the next id after a restart is a new one; an unreadable plan is dropped, its objective kept |
+| `ObjectiveBriefTest` plan case (1) | The brief lists the plan by ids with what each waits for and checks, through the redaction, and names the tool hedged |
+| `McpChatsTest` plan case (1 more, 1 changed) | `objective_plan` is offered only with objectives on, takes `steps`; one line each, pending by default, a bare text a step; refuses no steps, a step with no text, a bad status, a `dependsOn` that is not a list, more than 30; a bad call never reaches the window |
+| `AdeObjectivePlanFxTest` (1) | O6 end to end with the fake agent's plan lists: kept as the plan, the card's heading and rows; a rewording keeps the id; a step not done dropped is said, shown in amber and logged `scope`; the log holds ids only; `objective_plan` through the chat's tools sets dependencies and a check, its step shown as done by its word until c1 is met (for a screen reader too), an unknown criterion refused with what to fix, and the agent's list after changes nothing |
 | `AdeClassesNotLoadedTest` | `com.editora.objective` and `ui.AdeObjective*` not loaded on an IDE-only launch |
 | `StoreShapeGuardTest` | The index shape's pin |
+
+O6 checked by hand on Linux (Xvfb, scratch config, the fake agent's `#steps[...]` plan lists, a project in Git): an
+objective started from the start screen with its first list became revision 1 with s1–s3 on the card (✓, ▸, ○); a
+reworded *Add retries to the payment client* kept s2 (revision 2); a list without *Write the docs*, not done, was
+revision 3, said in the status line and shown in amber as *0 added, 1 dropped*; after a restart the card read the same
+from the index and the transcript's replay changed nothing; a list after it brought *Write the docs* back as s3 and
+gave *Tell support* s4, not a change of scope (every step had been done). No exceptions in either log.
 
 O5 checked by hand on Linux (Xvfb, scratch config, the fake agent, a Maven project in Git with real `mvn test`
 offline): an objective from the composer with an uncommitted edit in the folder; its first turn logged *Code before
@@ -391,6 +461,10 @@ restart showing the card on the read-only view, Edit to revision 2 with the new 
 with criteria unmet through the confirm.
 
 ## Size
+
+**O6:** see the commit; no hot path touched: with the switch off nothing of it loads. With it on, each plan update a
+chat sends while its objective is open is matched (a few dozen short strings) and written to the index on the
+store's thread; the card fills its plan only when the plan or the criteria change.
 
 **O5:** about 1,040 lines of production Java (+1,044 −13, much of it Javadoc), 27 strings in each of 11 catalogs,
 two CSS rules, 950 lines of tests. No hot path touched: with the switch off nothing of it loads. With it on, a turn

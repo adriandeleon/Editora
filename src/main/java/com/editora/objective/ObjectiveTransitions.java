@@ -29,6 +29,9 @@ import org.jspecify.annotations.Nullable;
  *   <li>A criterion checked by tests is met only by a test run Editora observed at the current files, never by
  *       anyone's word: its status follows the evidence ({@link EvidenceRules}), and the developer cannot set it.
  *       Evidence goes stale when its folder's files are read again and differ.
+ *   <li>Its agent's plan is kept as steps whose ids last through rewordings ({@link PlanMatcher}); a step added,
+ *       dropped or reworded is a revision, a status alone is not. A plan the agent set with its tool is not replaced by
+ *       its plan list, and a step that names a criterion is done only when that criterion is met ({@link Plan}).
  *   <li>Only the developer ends it: Accept (refused while a run works or asks, and while a criterion is unmet unless
  *       they override), Cancel or Give up (refused while a run works or asks).
  *   <li>Nothing changes an ended objective.
@@ -59,7 +62,9 @@ public final class ObjectiveTransitions {
      *
      * @param reason a short key ({@code ade.objective.refused.<key>}): {@code ended}, {@code busy}, {@code unmet},
      *     {@code notNow}, {@code unknownCriterion}, {@code blankOutcome}, {@code blankQuestion}, {@code
-     *     tooManyDecisions}, {@code unknownDecision}, {@code answered}, {@code byEvidence} or {@code kindNotYet}
+     *     tooManyDecisions}, {@code unknownDecision}, {@code answered}, {@code byEvidence}, {@code kindNotYet}, or for a plan set by
+     *     {@code objective_plan} {@code emptyPlan}, {@code tooManySteps}, {@code blankStep}, {@code badDependency},
+     *     {@code planCycle} or {@code unknownCriterion}
      */
     public record Refused(String reason) implements Result {}
 
@@ -146,6 +151,7 @@ public final class ObjectiveTransitions {
             case ObjectiveCommand.RecordEvidence r -> recordEvidence(objective, r.evidence(), now);
             case ObjectiveCommand.FilesRead f -> filesRead(objective, f, now);
             case ObjectiveCommand.SetBase b -> setBase(objective, b.revision(), now);
+            case ObjectiveCommand.UpdatePlan u -> updatePlan(objective, u, now);
         };
     }
 
@@ -432,6 +438,121 @@ public final class ObjectiveTransitions {
     }
 
     /** {@code events} numbered after {@code objective}'s last, and the objective at the last of them. */
+    private static Result updatePlan(Objective objective, ObjectiveCommand.UpdatePlan update, long now) {
+        Plan current = objective.plan();
+        List<PlanMatcher.Input> steps = new ArrayList<>();
+        switch (update.source()) {
+            case AGENT_LIST -> {
+                if (current.source() == Plan.Source.TOOL) {
+                    return UNCHANGED; // the agent keeps the plan it set with the tool through the tool
+                }
+                for (PlanMatcher.Input in : update.steps()) {
+                    if (!in.text().isBlank() && steps.size() < Plan.MAX_LIVE) {
+                        steps.add(new PlanMatcher.Input("", in.text(), in.status(), in.priority(), null, null));
+                    }
+                }
+                if (steps.isEmpty()) {
+                    return UNCHANGED; // an emptied list says nothing of the plan
+                }
+            }
+            case TOOL -> {
+                steps.addAll(update.steps());
+                String wrong = wrongPlan(objective, steps);
+                if (wrong != null) {
+                    return new Refused(wrong);
+                }
+            }
+            case NONE -> {
+                return new Refused("notNow");
+            }
+        }
+        PlanMatcher.Matched m = PlanMatcher.match(current, steps, now);
+        boolean revised =
+                !current.exists() || current.source() != update.source() || m.added() + m.dropped() + m.reworded() > 0;
+        int revision = revised ? current.revision() + 1 : current.revision();
+        Plan.Change change = revised
+                ? new Plan.Change(
+                        revision,
+                        m.added(),
+                        m.dropped(),
+                        m.reworded(),
+                        current.exists() && scopeChanged(current, m.steps()),
+                        now)
+                : current.change();
+        Plan after = new Plan(revision, update.source(), m.steps(), m.next(), change);
+        if (after.equals(current)) {
+            return UNCHANGED;
+        }
+        List<ObjectiveEvent> events = new ArrayList<>();
+        if (revised && change != null) {
+            events.add(ObjectiveEvent.of(
+                    now,
+                    ObjectiveEvent.Kind.PLAN,
+                    "r" + revision + " +" + change.added() + " -" + change.dropped() + " ~" + change.reworded()
+                            + (change.material() ? " scope" : "")));
+        }
+        for (PlanStep s : after.live()) {
+            PlanStep was = current.step(s.id()).filter(w -> !w.dropped()).orElse(null);
+            if (was == null ? s.status() != PlanStep.Status.PENDING : was.status() != s.status()) {
+                events.add(ObjectiveEvent.of(
+                        now, ObjectiveEvent.Kind.STEP, s.id() + "=" + s.status().name()));
+            }
+        }
+        return numbered(objective.withPlan(after, now), events);
+    }
+
+    /** Why a plan {@code objective_plan} sent cannot be taken; null when it can. */
+    private static @Nullable String wrongPlan(Objective objective, List<PlanMatcher.Input> steps) {
+        if (steps.isEmpty()) {
+            return "emptyPlan";
+        }
+        if (steps.size() > Plan.MAX_LIVE) {
+            return "tooManySteps";
+        }
+        for (int i = 0; i < steps.size(); i++) {
+            PlanMatcher.Input in = steps.get(i);
+            if (in.text().isBlank()) {
+                return "blankStep";
+            }
+            String criterion = in.criterion();
+            if (criterion != null
+                    && !criterion.isBlank()
+                    && objective.criterion(criterion.strip()).isEmpty()) {
+                return "unknownCriterion";
+            }
+            List<Integer> deps = in.dependsOn();
+            if (deps != null) {
+                for (int d : deps) {
+                    if (d < 1 || d > steps.size() || d == i + 1) {
+                        return "badDependency";
+                    }
+                }
+            }
+        }
+        return PlanMatcher.circular(steps) ? "planCycle" : null;
+    }
+
+    /**
+     * Whether going from {@code before} to {@code after} changes the plan's scope: a step not done is dropped, or the
+     * steps not done grow by more than half (and by at least {@link Plan#MATERIAL_GROWTH}). A new list once every step
+     * is done is the next part of the work, not a change of scope.
+     */
+    static boolean scopeChanged(Plan before, List<PlanStep> after) {
+        List<PlanStep> open = before.live().stream()
+                .filter(s -> s.status() != PlanStep.Status.DONE)
+                .toList();
+        for (PlanStep s : open) {
+            if (after.stream().anyMatch(a -> a.id().equals(s.id()) && a.dropped())) {
+                return true;
+            }
+        }
+        long openAfter = after.stream()
+                .filter(s -> !s.dropped() && s.status() != PlanStep.Status.DONE)
+                .count();
+        long grew = openAfter - open.size();
+        return !open.isEmpty() && grew >= Plan.MATERIAL_GROWTH && grew * 2 > open.size();
+    }
+
     private static Changed numbered(Objective objective, List<ObjectiveEvent> events) {
         long seq = objective.seq();
         List<ObjectiveEvent> out = new ArrayList<>(events.size());

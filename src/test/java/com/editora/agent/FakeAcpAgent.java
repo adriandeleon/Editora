@@ -938,6 +938,22 @@ public final class FakeAcpAgent {
                     "tool_call_update",
                     u -> u.put("toolCallId", "release").put("status", "completed"));
             chunk(session, "released");
+        } else if (text.contains("#steps[")) {
+            // O6: the plan list the prompt gives, as "#steps[Read the code=completed|Fix it=in_progress|Test it]",
+            // then the prompt echoed as #echo does.
+            int from = text.indexOf("#steps[") + "#steps[".length();
+            int to = text.indexOf(']', from);
+            String list = to < 0 ? "" : text.substring(from, to);
+            update(session, "plan", u -> {
+                ArrayNode entries = u.putArray("entries");
+                for (String part : list.split("\\|")) {
+                    String[] kv = part.split("=", 2);
+                    entries.addObject()
+                            .put("content", kv[0].strip())
+                            .put("status", kv.length == 2 ? kv[1].strip() : "pending");
+                }
+            });
+            chunk(session, "PROMPT[[" + text.replace("\n", "⏎") + "]]");
         } else if (text.contains("#plan")) {
             update(session, "plan", u -> {
                 ArrayNode entries = u.putArray("entries");

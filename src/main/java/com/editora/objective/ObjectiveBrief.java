@@ -1,5 +1,6 @@
 package com.editora.objective;
 
+import java.util.List;
 import java.util.function.UnaryOperator;
 
 /**
@@ -45,10 +46,37 @@ public final class ObjectiveBrief {
                 sb.append('\n').append(TESTS).append('\n');
             }
         }
+        if (objective.plan().exists()) {
+            sb.append("\nPlan (revision ").append(objective.plan().revision()).append("):\n");
+            for (PlanStep step : objective.plan().live()) {
+                sb.append("- [")
+                        .append(Plan.verified(step, objective) ? 'x' : ' ')
+                        .append("] ")
+                        .append(step.id())
+                        .append(": ")
+                        .append(redact.apply(step.text()));
+                List<String> notes = new java.util.ArrayList<>();
+                if (step.status() == PlanStep.Status.IN_PROGRESS) {
+                    notes.add("in progress");
+                }
+                if (!step.dependsOn().isEmpty()) {
+                    notes.add("after " + String.join(", ", step.dependsOn()));
+                }
+                if (!step.criterion().isEmpty()) {
+                    notes.add("done when " + step.criterion() + " is met"
+                            + (Plan.claimed(step, objective) ? "; not yet" : ""));
+                }
+                if (!notes.isEmpty()) {
+                    sb.append(" (").append(String.join("; ", notes)).append(')');
+                }
+                sb.append('\n');
+            }
+        }
         sb.append('\n').append(autonomy(objective.policy().autonomy())).append('\n');
         if (objective.policy().autonomy() != ObjectivePolicy.Autonomy.AUTONOMOUS) {
             sb.append('\n').append(DECISIONS).append('\n');
         }
+        sb.append('\n').append(PLAN).append('\n');
         sb.append("\nWork toward this outcome. When you finish, say for each criterion whether you believe it is met")
                 .append(" and how you checked it (the command you ran and what it showed). Do not claim a check you")
                 .append(" did not run.\n");
@@ -63,6 +91,11 @@ public final class ObjectiveBrief {
             + " developer with it (the question, the options with their trade-offs, your recommendation), then end your"
             + " turn: the answer comes as your next prompt. Do not decide it yourself meanwhile. objective_get reads"
             + " this objective again.";
+
+    /** How the agent's plan is kept (O6). Hedged: an agent that reaches Editora by no MCP has no such tool. */
+    static final String PLAN = "Editora keeps your plan list as this objective's plan, a step's id kept when you reword"
+            + " it. If you have Editora's objective_plan tool, you may keep it there instead, with the steps each waits"
+            + " for and the criterion that checks each; a step that names a criterion is done only when it is met.";
 
     /**
      * How a criterion checked by tests is met (O4). Hedged: an agent may have no tool that runs tests through Editora.

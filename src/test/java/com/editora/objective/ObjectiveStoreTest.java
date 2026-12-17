@@ -389,4 +389,86 @@ class ObjectiveStoreTest {
         assertEquals(
                 Criterion.Status.UNVERIFIED, older.criterion("c2").orElseThrow().status());
     }
+
+    @Test
+    void thePlanSurvivesARestartWithItsIdsAndARewordingAfterKeepsThem() throws IOException {
+        ObjectiveStore store = new ObjectiveStore(config);
+        Objective o = make(store, "chat-1");
+        store.apply(
+                o.id(),
+                new ObjectiveCommand.UpdatePlan(
+                        Plan.Source.TOOL,
+                        List.of(
+                                new PlanMatcher.Input("", "Read the code", PlanStep.Status.DONE, "high", List.of(), ""),
+                                new PlanMatcher.Input(
+                                        "", "Add a retry to the client", PlanStep.Status.PENDING, "", List.of(1), "c1"),
+                                new PlanMatcher.Input("", "Ship it", PlanStep.Status.PENDING, "", List.of(), ""))),
+                200);
+        store.apply(
+                o.id(),
+                new ObjectiveCommand.UpdatePlan(
+                        Plan.Source.TOOL,
+                        List.of(
+                                new PlanMatcher.Input("s1", "Read the code", PlanStep.Status.DONE, "", List.of(), ""),
+                                new PlanMatcher.Input(
+                                        "",
+                                        "Add retries to the client",
+                                        PlanStep.Status.IN_PROGRESS,
+                                        "",
+                                        List.of(1),
+                                        "c1"))),
+                300);
+
+        ObjectiveStore again = new ObjectiveStore(config);
+        Objective read = again.find(o.id()).orElseThrow();
+        assertEquals(store.find(o.id()).orElseThrow(), read);
+        Plan plan = read.plan();
+        assertEquals(2, plan.revision());
+        assertEquals(Plan.Source.TOOL, plan.source());
+        assertEquals(List.of("s1", "s2"), plan.live().stream().map(PlanStep::id).toList());
+        assertTrue(plan.step("s3").orElseThrow().dropped(), "kept, dropped");
+        assertEquals(List.of("s1"), plan.step("s2").orElseThrow().dependsOn());
+        assertEquals("c1", plan.step("s2").orElseThrow().criterion());
+        assertEquals(new Plan.Change(2, 0, 1, 1, true, 300), plan.change(), "a step not done dropped: scope");
+
+        again.apply(
+                o.id(),
+                new ObjectiveCommand.UpdatePlan(
+                        Plan.Source.TOOL,
+                        List.of(
+                                new PlanMatcher.Input("", "Read the code", PlanStep.Status.DONE, "", List.of(), ""),
+                                new PlanMatcher.Input(
+                                        "",
+                                        "Add retries to the HTTP client",
+                                        PlanStep.Status.DONE,
+                                        "",
+                                        List.of(1),
+                                        "c1"),
+                                new PlanMatcher.Input("", "Tag it", PlanStep.Status.PENDING, "", List.of(), ""))),
+                400);
+        Plan after = new ObjectiveStore(config).find(o.id()).orElseThrow().plan();
+        assertEquals(
+                List.of("s1", "s2", "s4"),
+                after.live().stream().map(PlanStep::id).toList(),
+                "the next id after a restart is not one given before");
+        for (ObjectiveEvent e : again.events(o.id())) {
+            assertFalse(e.detail().contains("retr"), "the steps' words stay out of the log: " + e);
+        }
+    }
+
+    @Test
+    void anUnreadablePlanIsDroppedAndItsObjectiveKept() throws IOException {
+        ObjectiveStore store = new ObjectiveStore(config);
+        Objective o = make(store, "chat-1");
+        store.apply(
+                o.id(),
+                new ObjectiveCommand.UpdatePlan(
+                        Plan.Source.AGENT_LIST, List.of(PlanMatcher.Input.listed("Read the code", "pending", ""))),
+                200);
+        Path index = store.directory().resolve(ObjectiveStore.INDEX_FILE_NAME);
+        Files.writeString(index, Files.readString(index).replace("\"id\" : \"s1\"", "\"name\" : \"s1\""));
+        Objective read = new ObjectiveStore(config).find(o.id()).orElseThrow();
+        assertEquals(Plan.NONE, read.plan(), "its agent's next list makes it again");
+        assertEquals(o.outcome(), read.outcome());
+    }
 }

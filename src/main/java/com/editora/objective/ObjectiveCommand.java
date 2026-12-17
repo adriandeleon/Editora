@@ -83,4 +83,16 @@ public sealed interface ObjectiveCommand {
      * so a later turn never moves what "before" means.
      */
     record SetBase(WorkspaceRevision revision) implements ObjectiveCommand {}
+
+    /**
+     * Its agent sent its plan (O6): {@code steps} whole, in order, from its plan list ({@link Plan.Source#AGENT_LIST})
+     * or its {@code objective_plan} tool ({@link Plan.Source#TOOL}). They are matched to the steps it had, so a step
+     * reworded keeps its id ({@link PlanMatcher}). An agent list never replaces a plan the tool set, and is cut at
+     * {@link Plan#MAX_LIVE} steps; the tool's plan is checked and refused whole when wrong.
+     */
+    record UpdatePlan(Plan.Source source, java.util.List<PlanMatcher.Input> steps) implements ObjectiveCommand {
+        public UpdatePlan {
+            steps = java.util.List.copyOf(steps);
+        }
+    }
 }
