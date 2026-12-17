@@ -22,6 +22,7 @@ architecture and contributor guidance; the exhaustive historical notes are prese
 - [diff.md](diff.md) — concise guide to opening, reviewing, applying, and testing comparisons.
 - [pauta.md](pauta.md) — the Pauta edition Editora works toward, `pauta.json` and its exceptions, the
   conformance helper and the Pauta window, and what a change that touches a rule must update.
+- [road-to-1.0.md](road-to-1.0.md) — the goals, release gates, milestones and open decisions for Editora 1.0.
 - [claude-code-review-backlog.md](claude-code-review-backlog.md) — the ranked backlog for Claude Code
   integration and first-class code review, with the decisions taken so far.
 - [ade-plan.md](ade-plan.md) — the ADE (Agentic Development Environment) window profile: plan, decisions,

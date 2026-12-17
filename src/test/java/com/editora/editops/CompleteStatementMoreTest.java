@@ -224,4 +224,34 @@ class CompleteStatementMoreTest {
         assertEquals("    g(\"a\"\n    h(2);|", java("    g(\"a\"\n    h(2|"));
         assertEquals("    g('a'\n    h(2);|", java("    g('a'\n    h(2|"));
     }
+    // --- regressions ---
+
+    @Test
+    void aMethodAfterAnAnnotationWithArgumentsGetsABody() {
+        assertEquals(
+                "    @SuppressWarnings(\"x\") void f() {\n        |\n    }",
+                java("    @SuppressWarnings(\"x\") void f(|"));
+        assertEquals(
+                "@SuppressWarnings(value = \"x\") @Deprecated(since = f(\"1\")) public int g(int a) {\n    |\n}",
+                java("@SuppressWarnings(value = \"x\") @Deprecated(since = f(\"1\")) public int g(int a|"));
+        assertEquals("@Inject Foo(Bar b) {\n    |\n}", java("@Inject Foo(Bar b|"), "an annotated constructor");
+        assertEquals("@Test void runs() {\n    |\n}", java("@Test void runs(|"));
+        assertEquals("void external() {\n    |\n}", java("void external(|"), "only Kotlin's external has no body");
+        assertEquals(
+                "    @SuppressWarnings(\"x\")\n    |", java("    @SuppressWarnings(\"x\"|"), "the annotation alone");
+    }
+
+    @Test
+    void aKotlinMethodWithNoBodyGetsOnlyTheClosers() {
+        assertEquals("abstract fun f()|", kotlin("abstract fun f(|"));
+        assertEquals("external fun g(a: Int)|", kotlin("external fun g(a: Int|"));
+        assertEquals("interface I {\n    fun f()|\n}", kotlin("interface I {\n    fun f(|\n}"));
+        assertEquals("abstract fun f()\n|", kotlin("abstract fun f()|"));
+        assertEquals("fun f() {\n    |\n}", kotlin("fun f(|"), "a method that can have one still gets a body");
+    }
+
+    @Test
+    void aThrownAnonymousClassEndsInASemicolon() {
+        assertEquals("    throw new Foo() {\n        |\n    };\n", java("    throw new Foo() {|\n"));
+    }
 }
