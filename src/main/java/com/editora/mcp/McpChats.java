@@ -214,8 +214,16 @@ public final class McpChats {
         }
     }
 
-    /** A criterion of an {@link ObjectiveView}: its id, text and status (the developer's mark). */
-    public record CriterionView(String id, String text, String status) {}
+    /**
+     * A criterion of an {@link ObjectiveView}: its id, text and status, and who marks it ({@code checkedBy}: {@code
+     * developer}, or {@code tests} with the test class it names, O4).
+     */
+    public record CriterionView(String id, String text, String status, String checkedBy) {
+        /** A criterion the developer marks. */
+        public CriterionView(String id, String text, String status) {
+            this(id, text, status, "developer");
+        }
+    }
 
     /** A decision of an {@link ObjectiveView}: its id, question, status and the developer's answer ("" for none). */
     public record DecisionView(String id, String question, String status, String answer) {}

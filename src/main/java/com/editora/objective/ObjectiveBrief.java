@@ -5,7 +5,8 @@ import java.util.function.UnaryOperator;
 /**
  * The objective as its agent is told it: the outcome, the constraints and the criteria, in a short Markdown block that
  * goes with the next prompt and again after a compaction. It says that the developer marks the criteria: the agent is
- * asked to say how it checked each, not to mark them. It says how much the agent may do alone ({@link
+ * asked to say how it checked each, not to mark them; a criterion checked by tests is named so, with what Editora must
+ * see run (O4). It says how much the agent may do alone ({@link
  * ObjectivePolicy.Autonomy}). Pure.
  */
 public final class ObjectiveBrief {
@@ -23,15 +24,25 @@ public final class ObjectiveBrief {
                     .append('\n');
         }
         if (!objective.criteria().isEmpty()) {
-            sb.append("\nAcceptance criteria (the developer marks them):\n");
+            sb.append("\nAcceptance criteria (the developer marks them; Editora marks those checked by tests):\n");
             for (Criterion c : objective.criteria()) {
                 sb.append("- [")
                         .append(c.met() ? 'x' : ' ')
                         .append("] ")
                         .append(c.id())
                         .append(": ")
-                        .append(redact.apply(c.text()))
-                        .append('\n');
+                        .append(redact.apply(c.text()));
+                if (c.byEvidence()) {
+                    sb.append(" (checked by tests: ")
+                            .append(c.check().isEmpty() ? "every test of the folder" : redact.apply(c.check()))
+                            .append(" must pass")
+                            .append(c.status() == Criterion.Status.STALE ? "; the last run is stale" : "")
+                            .append(')');
+                }
+                sb.append('\n');
+            }
+            if (objective.criteria().stream().anyMatch(Criterion::byEvidence)) {
+                sb.append('\n').append(TESTS).append('\n');
             }
         }
         sb.append('\n').append(autonomy(objective.policy().autonomy())).append('\n');
@@ -52,6 +63,14 @@ public final class ObjectiveBrief {
             + " developer with it (the question, the options with their trade-offs, your recommendation), then end your"
             + " turn: the answer comes as your next prompt. Do not decide it yourself meanwhile. objective_get reads"
             + " this objective again.";
+
+    /**
+     * How a criterion checked by tests is met (O4). Hedged: an agent may have no tool that runs tests through Editora.
+     */
+    static final String TESTS = "A criterion checked by tests is met only by a test run Editora observes at the"
+            + " current files: run_tests where you have it, or the developer's Run Tests in the Run pane. Tests you run"
+            + " in your own shell count as reported, not observed, and do not meet it. Any edit after a run makes it"
+            + " stale.";
 
     /** What {@code autonomy} lets the agent do, as the brief says it. */
     static String autonomy(ObjectivePolicy.Autonomy autonomy) {

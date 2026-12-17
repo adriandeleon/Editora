@@ -108,6 +108,10 @@ class MenuRowCommandCoverageTest {
                     5,
                     "a chat's Open, Rename and Delete act on that row (Enter, F2 and Delete on the selected row do the"
                             + " same); a worktree chat's Merge and Remove Worktree act on its branch and folder"),
+            allow(
+                    "AdeObjectiveCard",
+                    3,
+                    "who checks one criterion of one objective's card (you, every test, a test class): a picker"),
             allow("BufferSpell", 3, "two disabled placeholders; a suggestion names a word (spell.correctWord)"),
             allow("SnippetSession", 1, "the choice list of a snippet placeholder: a picker"),
             allow(

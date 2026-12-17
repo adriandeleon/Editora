@@ -1,5 +1,6 @@
 package com.editora.ui;
 
+import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.HashSet;
@@ -36,6 +37,7 @@ import com.editora.editor.UiZoom;
 import com.editora.mcp.McpChats;
 import com.editora.objective.Criterion;
 import com.editora.objective.Decision;
+import com.editora.objective.Evidence;
 import com.editora.objective.Objective;
 import com.editora.objective.ObjectiveBrief;
 import com.editora.objective.ObjectiveCommand;
@@ -47,8 +49,11 @@ import com.editora.objective.ObjectiveStore;
 import com.editora.objective.ObjectiveStores;
 import com.editora.objective.ObjectiveTransitions;
 import com.editora.objective.RunStatus;
+import com.editora.objective.WorkspaceRevision;
+import com.editora.project.ProjectServicesRegistry;
 import com.editora.session.SessionRecord;
 import com.editora.session.TranscriptEvent;
+import com.editora.session.TurnEvidence;
 import org.jspecify.annotations.Nullable;
 
 import static com.editora.i18n.Messages.tr;
@@ -114,6 +119,19 @@ final class AdeObjectives implements AdeChatLifecycle.ObjectiveHooks, AdeSession
 
         /** Chat {@code id}'s agent put decision {@code question} to the developer: a line in its transcript says so. */
         default void decisionAsked(String id, String question) {}
+
+        /**
+         * A lease on {@code folder}'s services, so that its test runs are heard (O4); null when there are none to take,
+         * the default: no run is then observed.
+         */
+        default ProjectServicesRegistry.@Nullable Lease lease(Path folder) {
+            return null;
+        }
+
+        /** The Git that reads the folders' files (O4). */
+        default AdeWorktrees.Git git() {
+            return AdeWorktrees.SYSTEM;
+        }
     }
 
     /**
@@ -193,11 +211,44 @@ final class AdeObjectives implements AdeChatLifecycle.ObjectiveHooks, AdeSession
     /** The objectives whose card shows its details, by id. */
     private final Set<String> expanded = new HashSet<>();
 
+    /** Hears the test runs in the folders the open objectives work in (O4). */
+    private final AdeEvidenceRecorder recorder;
+
+    /**
+     * Per chat whose objective is open, the tool calls of its turn not finished yet, by call id: a finished one is read
+     * for a check at once and let go, so a long turn holds only its calls in flight (O4).
+     */
+    private final Map<String, Map<String, com.editora.agent.AcpJson.ToolCall>> turnCalls = new HashMap<>();
+
+    /** Per such chat, the last check its turn ran, as reported; absent while none ran. */
+    private final Map<String, TurnEvidence.Reported> turnCheck = new HashMap<>();
+
+    /** When each such chat's turn started (epoch ms). */
+    private final Map<String, Long> turnStarted = new HashMap<>();
+
     private boolean disposed;
 
     private AdeObjectives(ObjectiveStores stores, Host host) {
         this.stores = stores;
         this.host = host;
+        this.recorder = new AdeEvidenceRecorder(
+                new AdeEvidenceRecorder.Host() {
+                    @Override
+                    public ProjectServicesRegistry.@Nullable Lease lease(Path folder) {
+                        return host.lease(folder);
+                    }
+
+                    @Override
+                    public void observed(Evidence evidence) {
+                        AdeObjectives.this.observed(evidence);
+                    }
+
+                    @Override
+                    public void filesRead(String folder, WorkspaceRevision revision) {
+                        AdeObjectives.this.filesRead(folder, revision);
+                    }
+                },
+                host.git());
     }
 
     /** The window's objectives when they are switched on, else null: the window then has none. */
@@ -270,6 +321,7 @@ final class AdeObjectives implements AdeChatLifecycle.ObjectiveHooks, AdeSession
         }
         planOnlyChanged();
         reconcile();
+        followFolders();
         host.changed();
     }
 
@@ -338,7 +390,93 @@ final class AdeObjectives implements AdeChatLifecycle.ObjectiveHooks, AdeSession
     void listed() {
         recordsListed = true;
         reconcile();
+        followFolders();
         host.changed();
+    }
+
+    /** The folders the open objectives' runs work in, by the key evidence carries (O4). */
+    private Map<String, Path> openFolders() {
+        Map<String, Path> out = new HashMap<>();
+        for (Objective o : all) {
+            if (o.state().terminal()) {
+                continue;
+            }
+            for (String id : o.runIds()) {
+                Path folder = host.record(id).map(AdeChat::folderOf).orElse(null);
+                if (folder != null) {
+                    out.putIfAbsent(AdeEvidenceRecorder.key(folder), folder);
+                }
+            }
+        }
+        return out;
+    }
+
+    /** Has the recorder follow the open objectives' folders, and no others. */
+    private void followFolders() {
+        if (!disposed && store != null) {
+            recorder.follow(Set.copyOf(openFolders().values()));
+        }
+    }
+
+    /** Whether objective {@code o} has a run working in the folder keyed {@code folder}. */
+    private boolean worksIn(Objective o, String folder) {
+        for (String id : o.runIds()) {
+            Path f = host.record(id).map(AdeChat::folderOf).orElse(null);
+            if (f != null && AdeEvidenceRecorder.key(f).equals(folder)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    /** A run was observed in {@code evidence}'s folder: evidence for each open objective working there. FX thread. */
+    private void observed(Evidence evidence) {
+        long now = clock.getAsLong();
+        for (Objective o : all) {
+            if (!o.state().terminal() && worksIn(o, evidence.folder())) {
+                stores.run(s -> s.apply(o.id(), new ObjectiveCommand.RecordEvidence(evidence), now));
+            }
+        }
+    }
+
+    /** {@code folder}'s files were read afresh: evidence there at other files goes stale. FX thread. */
+    private void filesRead(String folder, WorkspaceRevision revision) {
+        long now = clock.getAsLong();
+        for (Objective o : all) {
+            if (!o.state().terminal() && worksIn(o, folder)) {
+                stores.run(s -> s.apply(o.id(), new ObjectiveCommand.FilesRead(folder, revision), now));
+            }
+        }
+    }
+
+    /**
+     * Reads afresh the files of each folder where {@code o} has live evidence, so that what changed since makes it
+     * stale; then {@code then} runs on the FX thread, after the store took what was read.
+     */
+    void readFiles(Objective o, Runnable then) {
+        List<String> folders = o.evidence().stream()
+                .filter(e -> e.source() == Evidence.Source.OBSERVED
+                        && !e.stale()
+                        && e.revision().known())
+                .map(Evidence::folder)
+                .distinct()
+                .toList();
+        if (folders.isEmpty()) {
+            then.run();
+            return;
+        }
+        recorder.readFiles(folders, () -> call(s -> s.list(), list -> then.run()));
+    }
+
+    /** How many tool calls of chat {@code chatId}'s turn are held, unfinished (tests). */
+    int callsHeld(String chatId) {
+        Map<String, com.editora.agent.AcpJson.ToolCall> calls = turnCalls.get(chatId);
+        return calls == null ? 0 : calls.size();
+    }
+
+    /** The folders followed, by key (tests). */
+    Set<String> followedFolders() {
+        return recorder.followedKeys();
     }
 
     /**
@@ -423,6 +561,73 @@ final class AdeObjectives implements AdeChatLifecycle.ObjectiveHooks, AdeSession
                 briefDue.add(o.id());
             }
         }
+        if (event instanceof TranscriptEvent.Busy busy) {
+            if (busy.busy()) {
+                if (openFor(chatId) != null) {
+                    turnCalls.put(chatId, new java.util.LinkedHashMap<>());
+                    turnCheck.remove(chatId);
+                    turnStarted.put(chatId, clock.getAsLong());
+                }
+            } else {
+                turnEnded(chatId);
+            }
+        } else if (event instanceof TranscriptEvent.ToolCall call) {
+            Map<String, com.editora.agent.AcpJson.ToolCall> calls = turnCalls.get(chatId);
+            if (calls != null) {
+                com.editora.agent.AcpJson.ToolCall merged =
+                        calls.merge(call.call().id(), call.call(), TranscriptEvent.ToolCall::merged);
+                String status = merged.status();
+                if ("completed".equals(status) || "failed".equals(status)) {
+                    calls.remove(merged.id());
+                    TurnEvidence.Reported check = TurnEvidence.lastCheck(List.of(merged));
+                    if (check != null) {
+                        turnCheck.put(chatId, check);
+                    }
+                }
+            }
+        }
+    }
+
+    /**
+     * Chat {@code chatId}'s turn ended: the check it last ran in its own shell, if any, is evidence reported, not
+     * observed; and the files of its objective's evidence are read again, since the turn may have changed them.
+     */
+    private void turnEnded(String chatId) {
+        turnCalls.remove(chatId);
+        TurnEvidence.Reported reported = turnCheck.remove(chatId);
+        long started = turnStarted.getOrDefault(chatId, 0L);
+        turnStarted.remove(chatId);
+        Objective o = openFor(chatId);
+        if (o == null || !all.contains(o)) {
+            return;
+        }
+        // run_tests and test_results read the folder's runs, which are observed: only a shell's check is reported.
+        if (reported != null
+                && !reported.label().equals("run_tests")
+                && !reported.label().equals("test_results")) {
+            Path folder = host.record(chatId).map(AdeChat::folderOf).orElse(null);
+            long now = clock.getAsLong();
+            Evidence e = new Evidence(
+                    "",
+                    Evidence.Source.REPORTED,
+                    chatId,
+                    reported.label(),
+                    folder == null ? "" : AdeEvidenceRecorder.key(folder),
+                    false,
+                    reported.passed() ? 0 : 1,
+                    0,
+                    0,
+                    0,
+                    List.of(),
+                    WorkspaceRevision.UNKNOWN,
+                    false,
+                    started,
+                    now,
+                    false,
+                    0);
+            stores.run(s -> s.apply(o.id(), new ObjectiveCommand.RecordEvidence(e), now));
+        }
+        readFiles(o, () -> {});
     }
 
     /**
@@ -457,6 +662,9 @@ final class AdeObjectives implements AdeChatLifecycle.ObjectiveHooks, AdeSession
     void setExpanded(String id, boolean value) {
         if (value ? expanded.add(id) : expanded.remove(id)) {
             host.changed();
+            if (value) {
+                all.stream().filter(o -> o.id().equals(id)).findFirst().ifPresent(o -> readFiles(o, () -> {}));
+            }
         }
     }
 
@@ -490,7 +698,12 @@ final class AdeObjectives implements AdeChatLifecycle.ObjectiveHooks, AdeSession
         List<McpChats.CriterionView> criteria = new ArrayList<>();
         for (Criterion c : o.criteria()) {
             criteria.add(new McpChats.CriterionView(
-                    c.id(), redact.apply(c.text()), c.status().name()));
+                    c.id(),
+                    redact.apply(c.text()),
+                    c.status().name(),
+                    c.byEvidence()
+                            ? (c.check().isEmpty() ? "tests" : "tests: " + redact.apply(c.check()))
+                            : "developer"));
         }
         List<McpChats.DecisionView> decisions = new ArrayList<>();
         for (Decision d : o.decisions()) {
@@ -687,10 +900,25 @@ final class AdeObjectives implements AdeChatLifecycle.ObjectiveHooks, AdeSession
         return false;
     }
 
-    /** Accept: with every criterion met at once; else only after the developer says so, recorded as such. */
+    /**
+     * Accept: with every criterion met at once; else only after the developer says so, recorded as such. The files of
+     * its evidence are read first: a test criterion met at files that changed since is stale, not met.
+     */
     void accept(Objective o) {
         if (ObjectiveTransitions.busy(o)) {
             host.echo().error(tr("ade.objective.refused.busy"));
+            return;
+        }
+        readFiles(o, () -> {
+            Objective now =
+                    all.stream().filter(x -> x.id().equals(o.id())).findFirst().orElse(o);
+            acceptAsIs(now);
+        });
+    }
+
+    /** Accept {@code o} as it stands. */
+    private void acceptAsIs(Objective o) {
+        if (o.state().terminal()) {
             return;
         }
         boolean override = false;
@@ -701,6 +929,11 @@ final class AdeObjectives implements AdeChatLifecycle.ObjectiveHooks, AdeSession
             override = true;
         }
         send(o, new ObjectiveCommand.Accept(override));
+    }
+
+    /** Sets how criterion {@code criterionId} of objective {@code o} is checked: by hand, or by tests (O4). */
+    void setCheck(Objective o, String criterionId, Criterion.Kind kind, String check) {
+        send(o, new ObjectiveCommand.SetCheck(criterionId, kind, check));
     }
 
     /** Marks criterion {@code criterionId} of objective {@code o} met or not checked. */
@@ -756,6 +989,7 @@ final class AdeObjectives implements AdeChatLifecycle.ObjectiveHooks, AdeSession
 
     void dispose() {
         disposed = true;
+        recorder.dispose();
         Runnable stop = unobserve;
         unobserve = null;
         if (stop != null) {

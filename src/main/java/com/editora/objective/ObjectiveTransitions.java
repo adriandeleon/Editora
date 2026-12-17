@@ -26,6 +26,9 @@ import org.jspecify.annotations.Nullable;
  *       while a decision its agent asked waits for an answer. A finished turn never completes it.
  *   <li>A decision an agent asks waits until the developer answers it: no time, restart or later turn answers it.
  *   <li>A stop or a quit while working or asking makes it {@link ObjectiveState#PAUSED}, with the reason.
+ *   <li>A criterion checked by tests is met only by a test run Editora observed at the current files, never by
+ *       anyone's word: its status follows the evidence ({@link EvidenceRules}), and the developer cannot set it.
+ *       Evidence goes stale when its folder's files are read again and differ.
  *   <li>Only the developer ends it: Accept (refused while a run works or asks, and while a criterion is unmet unless
  *       they override), Cancel or Give up (refused while a run works or asks).
  *   <li>Nothing changes an ended objective.
@@ -56,7 +59,7 @@ public final class ObjectiveTransitions {
      *
      * @param reason a short key ({@code ade.objective.refused.<key>}): {@code ended}, {@code busy}, {@code unmet},
      *     {@code notNow}, {@code unknownCriterion}, {@code blankOutcome}, {@code blankQuestion}, {@code
-     *     tooManyDecisions}, {@code unknownDecision} or {@code answered}
+     *     tooManyDecisions}, {@code unknownDecision}, {@code answered}, {@code byEvidence} or {@code kindNotYet}
      */
     public record Refused(String reason) implements Result {}
 
@@ -139,6 +142,9 @@ public final class ObjectiveTransitions {
                 numbered(objective, List.of(ObjectiveEvent.of(now, ObjectiveEvent.Kind.BRIEF_SENT, b.runId())));
             case ObjectiveCommand.RequestDecision r -> requestDecision(objective, r.ask(), now);
             case ObjectiveCommand.AnswerDecision a -> answerDecision(objective, a, now);
+            case ObjectiveCommand.SetCheck c -> setCheck(objective, c, now);
+            case ObjectiveCommand.RecordEvidence r -> recordEvidence(objective, r.evidence(), now);
+            case ObjectiveCommand.FilesRead f -> filesRead(objective, f, now);
         };
     }
 
@@ -258,6 +264,9 @@ public final class ObjectiveTransitions {
         if (current == null) {
             return new Refused("unknownCriterion");
         }
+        if (current.byEvidence()) {
+            return new Refused("byEvidence"); // only observed evidence marks it
+        }
         if (current.status() == set.status()) {
             return UNCHANGED;
         }
@@ -304,11 +313,100 @@ public final class ObjectiveTransitions {
                 List.of(ObjectiveEvent.of(now, ObjectiveEvent.Kind.REVISED, Integer.toString(revised.revision()))));
     }
 
+    private static Result setCheck(Objective objective, ObjectiveCommand.SetCheck set, long now) {
+        Criterion current = objective.criterion(set.criterionId()).orElse(null);
+        if (current == null) {
+            return new Refused("unknownCriterion");
+        }
+        if (set.kind() != Criterion.Kind.MANUAL && set.kind() != Criterion.Kind.TEST) {
+            return new Refused("kindNotYet");
+        }
+        Criterion changed = current.withCheck(set.kind(), set.check(), now);
+        if (current.kind() == changed.kind() && current.check().equals(changed.check())) {
+            return UNCHANGED;
+        }
+        List<Criterion> criteria = new ArrayList<>(objective.criteria());
+        criteria.replaceAll(c -> c.id().equals(changed.id()) ? changed : c);
+        List<ObjectiveEvent> events = new ArrayList<>();
+        events.add(ObjectiveEvent.of(
+                now,
+                ObjectiveEvent.Kind.CHECK,
+                changed.id() + "=" + changed.kind().name()));
+        return derived(objective.withCriteria(criteria, now), events, now);
+    }
+
+    private static Result recordEvidence(Objective objective, Evidence evidence, long now) {
+        int next = 0;
+        for (Evidence e : objective.evidence()) {
+            if (e.sameRun(evidence)) {
+                return UNCHANGED;
+            }
+            next = Math.max(next, number(e.id(), 'e'));
+        }
+        List<Evidence> list = new ArrayList<>(objective.evidence());
+        List<String> staled = evidence.source() == Evidence.Source.OBSERVED
+                ? EvidenceRules.staleAt(list, evidence.folder(), evidence.revision())
+                : List.of(); // the run read the folder's files at its start: older runs at other files say nothing now
+        list.replaceAll(e -> staled.contains(e.id()) ? e.staled(now) : e);
+        Evidence recorded = evidence.withId("e" + (next + 1));
+        list.add(recorded);
+        while (list.size() > Objective.MAX_EVIDENCE) {
+            list.remove(0);
+        }
+        List<ObjectiveEvent> events = new ArrayList<>();
+        events.add(ObjectiveEvent.of(
+                now,
+                ObjectiveEvent.Kind.EVIDENCE,
+                recorded.id() + "=" + recorded.source().name()));
+        if (!staled.isEmpty()) {
+            events.add(ObjectiveEvent.of(now, ObjectiveEvent.Kind.EVIDENCE_STALE, String.join(",", staled)));
+        }
+        return derived(objective.withEvidence(list, now), events, now);
+    }
+
+    private static Result filesRead(Objective objective, ObjectiveCommand.FilesRead read, long now) {
+        List<String> staled = EvidenceRules.staleAt(objective.evidence(), read.folder(), read.revision());
+        if (staled.isEmpty()) {
+            return UNCHANGED;
+        }
+        List<Evidence> list = new ArrayList<>(objective.evidence());
+        list.replaceAll(e -> staled.contains(e.id()) ? e.staled(now) : e);
+        List<ObjectiveEvent> events = new ArrayList<>();
+        events.add(ObjectiveEvent.of(now, ObjectiveEvent.Kind.EVIDENCE_STALE, String.join(",", staled)));
+        return derived(objective.withEvidence(list, now), events, now);
+    }
+
+    /**
+     * {@code objective} with each criterion that evidence decides at the status its evidence gives, numbered with
+     * {@code events} and an event for each status that changed.
+     */
+    private static Changed derived(Objective objective, List<ObjectiveEvent> events, long now) {
+        List<ObjectiveEvent> all = new ArrayList<>(events);
+        List<Criterion> criteria = new ArrayList<>();
+        boolean changed = false;
+        for (Criterion c : objective.criteria()) {
+            Criterion.Status status = EvidenceRules.status(c, objective.evidence());
+            if (status != c.status()) {
+                criteria.add(c.withStatus(status, now));
+                all.add(ObjectiveEvent.of(now, ObjectiveEvent.Kind.CRITERION, c.id() + "=" + status.name()));
+                changed = true;
+            } else {
+                criteria.add(c);
+            }
+        }
+        return numbered(changed ? objective.withCriteria(criteria, now) : objective, all);
+    }
+
     /** The number in a criterion id {@code c<n>}; 0 for any other id. */
     private static int number(String criterionId) {
-        if (criterionId.length() > 1 && criterionId.charAt(0) == 'c') {
+        return number(criterionId, 'c');
+    }
+
+    /** The number in an id {@code <prefix><n>}; 0 for any other id. */
+    private static int number(String id, char prefix) {
+        if (id.length() > 1 && id.charAt(0) == prefix) {
             try {
-                return Integer.parseInt(criterionId.substring(1));
+                return Integer.parseInt(id.substring(1));
             } catch (NumberFormatException e) {
                 return 0;
             }

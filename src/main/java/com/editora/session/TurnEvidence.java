@@ -54,6 +54,24 @@ public final class TurnEvidence {
     /** A check a call ran: what it was ({@code label}) and whether it passed. */
     record Check(String label, boolean passed) {}
 
+    /**
+     * A check a turn's agent ran, as its own tool calls tell it (O4: evidence reported, not observed): what it was and
+     * whether it passed.
+     */
+    public record Reported(String label, boolean passed) {}
+
+    /** The last finished check among {@code calls}, as they report it; null when they ran none. Pure. */
+    public static @Nullable Reported lastCheck(List<AcpJson.ToolCall> calls) {
+        Reported out = null;
+        for (AcpJson.ToolCall call : calls) {
+            Check c = check(call);
+            if (c != null) {
+                out = new Reported(c.label(), c.passed());
+            }
+        }
+        return out;
+    }
+
     /** Most characters of the last reply read for a claim: the end of it, where an agent sums up. */
     static final int CLAIM_WINDOW = 4_000;
 

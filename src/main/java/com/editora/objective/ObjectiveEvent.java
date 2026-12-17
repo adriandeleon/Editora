@@ -30,7 +30,7 @@ public record ObjectiveEvent(
         CREATED,
         /** The state changed; {@code detail} is the reason key, or empty. */
         STATE,
-        /** The developer set a criterion; {@code detail} is {@code <id>=<status>}. */
+        /** A criterion's status changed, by the developer or by evidence; {@code detail} is {@code <id>=<status>}. */
         CRITERION,
         /** The outcome or criteria were revised; {@code detail} is the new revision. */
         REVISED,
@@ -40,6 +40,12 @@ public record ObjectiveEvent(
         DECISION_ASKED,
         /** The developer answered a decision; {@code detail} is {@code <id>=<status>}. */
         DECISION_ANSWERED,
+        /** How a criterion is checked changed; {@code detail} is {@code <id>=<kind>} (O4). */
+        CHECK,
+        /** Evidence was recorded; {@code detail} is its id and source, {@code <id>=<source>} (O4). */
+        EVIDENCE,
+        /** Evidence went stale (its files changed); {@code detail} is the ids, comma-separated (O4). */
+        EVIDENCE_STALE,
         /** A newer build's event. */
         OTHER;
 

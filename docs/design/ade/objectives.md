@@ -1,7 +1,7 @@
-# Objectives in the ADE: as built (O1, O2, O3)
+# Objectives in the ADE: as built (O1–O4)
 
-Status: **experiment on `exp/ade-objectives`: O1 built 2026-12-16, O2 and O3 2026-12-17; pushed for review, not
-merged.**
+Status: **experiment on `exp/ade-objectives`: O1 built 2026-12-16, O2, O3 and O4 2026-12-17; O1–O3 pushed for
+review, O4 local; not merged.**
 Plan and reasoning:
 [gap-analysis.md](gap-analysis.md) (sections 7 and 8). Where the two differ, this page says what was built and why.
 
@@ -189,6 +189,80 @@ the agent has it, and to end the turn and wait. An autonomous objective's brief 
 the shape is pinned again in `StoreShapeGuardTest`. An O1 or O2 build reading it copies it to `index.json.v2.bak`
 first, then writes it without the decisions.
 
+## O4: evidence
+
+A criterion can now be **checked by tests**: Editora marks it from the test runs it observes, and nobody's word marks
+it, the developer's or the agent's. A criterion is still checked **by hand** unless the developer says otherwise.
+
+**Who checks a criterion.** Each criterion on the open card has a menu: *Checked by you* (the box, as before),
+*Checked by every test of the folder*, or *Checked by a test class…* (a field takes a name such as `ParserTest`; a
+simple name matches the qualified one). Changing it unchecks the criterion and lets the evidence already recorded
+decide it at once (`ObjectiveCommand.SetCheck`, event `CHECK c1=TEST`). The box of a criterion checked by tests is
+replaced by its status in words, coloured for what it means:
+
+| Status | Says | When |
+| --- | --- | --- |
+| Met (green) | Met · its tests passed at files `3fa2c1d` | the newest observed run of what it names passed |
+| Not met (red) | Not met · failed tests: 2 | that run failed |
+| Stale (amber) | Stale · the files changed since its run, or while it ran, or could not be read | the run says nothing of the files now |
+| Not checked yet | Not checked yet · no observed run of it | no observed run ran what it names (a run of one class does not cover *every test*) |
+
+The developer can still accept with such a criterion unmet, recorded as an override (D9), as before.
+
+**Evidence** (`objective.Evidence`) is one check, with who saw it:
+
+- **Observed**: a run of the folder's windowless test runs (`TestRunTracker`: the Run pane's *Run Tests*, the Editora
+  Agent's `run_tests`), watched by `AdeEvidenceRecorder`. It holds a lease on the services of each folder an open
+  objective works in (a lease builds nothing until a part is used) and hears each run: at its start it reads the
+  folder's files, at its end it reads them again and records the run with its tool and task, whether every test of the
+  folder ran, the counts, the test classes with theirs (at most 300), the exit code, the times, the files it started
+  at, and whether they moved while it ran. A run that started before the folder was followed is not recorded: its
+  start was not seen.
+- **Reported**: the last check the agent ran in its own shell during a turn (`mvn test`, `npm test`, …), as its tool
+  calls tell it (`TurnEvidence.lastCheck`). Kept and shown, in italics, as *reported by the agent, not observed*; it
+  never meets a criterion, however it went. `run_tests` and `test_results` are not reported: they read the observed
+  runs.
+
+**Files** (`objective.WorkspaceRevision`) are the commit checked out and the Git tree hash of the folder's files as
+they are on disk, edits not committed included, ignored files not. `AdeWorkspaceRevisions` writes the tree through an
+index of its own (`editora-evidence.index` in the repository's Git folder, started from a copy of the repository's
+index), as the turn checkpoints do: the repository's index, branch and working tree are never touched. A folder below
+the repository's top has the tree of that folder, so a change elsewhere leaves its evidence as it was.
+
+**Stale.** Observed evidence goes stale when its folder's files are read again and differ (`ObjectiveCommand.
+FilesRead`, event `EVIDENCE_STALE e1`). They are read when a new run starts there (older runs at other files go stale
+at once), when a turn of the objective's run ends, when the developer opens the card's details, and **before
+Accept**: Accept reads them first, so a test criterion met at files edited since is stale by the time it is weighed,
+and Accept asks for the override. An edit by hand while the card stays shut is seen at the next of these.
+
+**Stored.** The index keeps the evidence (the newest 20 per objective; ids never reused) and each criterion's kind and
+test class; the event log keeps only ids (`EVIDENCE e1=OBSERVED`), never names or output. A criterion checked by tests
+is read back with the status its kept evidence gives, never a stored one alone; an unreadable run is dropped, not its
+objective.
+
+**The agent** learns it two ways. The brief names each test criterion and what must pass, says when the last run is
+stale, and says that only a run Editora observes meets it, that tests run in its own shell count as reported, and
+that any edit after a run makes it stale. `objective_get` gives each criterion's `checkedBy` (`developer`, `tests`, or
+`tests: ParserTest`).
+
+**What O4 left out.**
+
+- **Builds and diagnostics.** The criterion kinds exist (`BUILD`, `DIAGNOSTICS`, `COVERAGE`, `REVIEW`) but only by hand
+  and by tests can be chosen; `SetCheck` refuses the others (`kindNotYet`). A passing Maven or Gradle test run compiles
+  the code, so *every test* covers a build in practice.
+- **Test runs in an IDE window** (`TestRunCoordinator`): the IDE's runner is shared code, and the plan said to record
+  revisions in the ADE's adapter first (risk R11). Run tests from the ADE's Run pane, or in a folder no IDE window has.
+- **A `run_tests` tool for outside agents** (Claude Code and the others): they run tests in their own shell, which is
+  reported, not observed. Offering the Editora Agent's `run_tests` through the chat token would make their runs
+  observed; it is new agent access, so it waits for adl's say.
+- **Method-level checks** (`ParserTest#parses`): a criterion names a test class.
+- **Watching the files**: they are read at the moments above, not on every save.
+
+**Compatibility.** The index shape changed (`evidence` on each objective, `check` on a criterion):
+`ObjectiveStore.SCHEMA_VERSION` is 3 and the shape is pinned again. An O3 build reading it copies it to
+`index.json.v3.bak` first, then writes it without the evidence; a criterion's kind it keeps, and reads a test
+criterion's stored status as it is.
+
 ## Not built in O1 (from the plan)
 
 - The **side pane**. `AdeWindowState.PANES` is a static list read by menus, commands, keymaps and saved state; a
@@ -211,8 +285,22 @@ first, then writes it without the decisions.
 | `ObjectiveStoreTest` decision cases (2) | A pending decision survives a reload with all it said, its text kept out of the log; an unreadable one skips its objective, as a bad criterion does |
 | `McpChatsTest` objective cases (2) | The tools are listed and callable only for a chat of a window with objectives; their parameters; `request_decision` returns at once and checks its options, recommendation and limits |
 | `AdeObjectiveDecisionsFxTest` (4) | O3 end to end with the fake agent: asked, the objective waits and the card shows it; an option chosen on the card is recorded and goes to the run that asked; defer, then answer later; a pending decision survives a restart untouched and its answer resumes the closed run; refused for a chat with no objective; switch off: not offered |
+| `ObjectiveEvidenceTest` (13) | O4 rules: only a passing observed run at known files meets a test criterion; a report never does (not even one newer than the observed run, saying every test passed at these files), nor the developer's tick; a run of one class does not cover every test; a named class is met when it passed in a run, whatever else failed; files read afresh make a run stale, another folder's or an unreadable read do not; a new run at other files stales the older; moved or unread files meet nothing; one run recorded once, the oldest dropped past 20, ids not reused; changing the check re-decides at once; a revision keeps the check |
+| `ObjectiveStoreTest` evidence cases (3) | Evidence, kinds and checks survive a reload, names kept out of the log; a stored status is read again from its evidence; an unreadable run is dropped, its objective kept |
+| `ObjectiveBriefTest` evidence case (1) | The brief names the test criteria and what must pass, and that only observed runs meet them |
+| `TurnEvidenceTest` reported case (1) | The last finished check of a turn is what it reports |
+| `AdeWorkspaceRevisionsTest` (6) | Real Git: the same files the same tree, an edit another, put back the same again; a new file counts, an ignored one does not; a subfolder's tree ignores changes elsewhere; the repository's index, status and stash untouched; no repository or folder is unknown; an empty folder is the empty tree |
+| `AdeObjectiveEvidenceFxTest` (5) | O4 end to end with the real test runs (build faked, report read), real Git and the real store: a passing run meets the criterion at the files it ran at, an edit then opening the card makes it stale, a failing run at the new files does not meet it; Accept reads the files first and asks for the override; a run started before its folder was followed is not recorded; the agent's own `mvn test` is kept as reported and meets nothing, and a turn holds only its calls in flight; every criterion's menu sits at the right edge on its first line |
 | `AdeClassesNotLoadedTest` | `com.editora.objective` and `ui.AdeObjective*` not loaded on an IDE-only launch |
 | `StoreShapeGuardTest` | The index shape's pin |
+
+O4 checked by hand on Linux (Xvfb, scratch config, the fake agent, a two-test Maven project with real `mvn test`
+offline): an objective from the composer; c1 set to *Checked by every test of the folder* (Not checked yet); Run Tests
+in the Run pane: Met at the files the run saw, the tree checked by hand against `git write-tree` through a copy of
+the index, the repository's status untouched; the parser edited, then Accept: the run went stale first and the
+confirm asked with 2 of 2 unmet; the parser broken and Run Tests again: Not met, one failed test; a quit and a
+relaunch: both runs and Not met read back. One thing found there, fixed with a regression test: a ticked criterion's
+menu followed its text and sat below its line, while a test criterion's sat at the right edge.
 
 O3 checked by hand on Linux (Xvfb, scratch config with the MCP server on, the fake agent): an objective started from
 the composer; the agent's own relay command and chat token (from its MCP configuration) called `objective_get` and
@@ -233,6 +321,13 @@ restart showing the card on the read-only view, Edit to revision 2 with the new 
 with criteria unmet through the confirm.
 
 ## Size
+
+**O4:** about 1,570 lines of production Java (+1,569 −27, much of it Javadoc), 31 strings in each of 11 catalogs,
+nine CSS rules, 1,030 lines of tests. No hot path touched (typing, rendering, the transcript's stream): with the
+switch off nothing of it loads. With it on, the recorder holds a lease on the services of each folder an open
+objective works in (nothing is built until a part is used) and runs `git add -A` and `git write-tree` on a virtual
+thread at a test run's start and end, a turn's end, opening the card and Accept; the turn's tool calls are read as
+they finish and let go.
 
 **O3:** about 1,050 lines of production Java (+1,048 −11, much of it Javadoc), 26 strings in each of 11 catalogs,
 four CSS rules, 740 lines of tests. No hot path touched: the tools run only when an agent calls them, and the card

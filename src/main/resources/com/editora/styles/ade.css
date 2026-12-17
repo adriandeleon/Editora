@@ -982,6 +982,16 @@
 .ade-objective .ade-objective-details { -fx-padding: 0.4em 0 0.2em 1.6em; }
 .ade-objective .ade-objective-heading { -fx-text-fill: -color-fg-muted; -fx-font-size: 12px; }
 .ade-objective .ade-objective-event { -fx-text-fill: -color-fg-muted; -fx-font-size: 12px; }
+/* O4: a criterion checked by tests says its status in words, coloured for what it means; the evidence under it. */
+.ade-objective .ade-objective-criterion-row { -fx-padding: 2 0 2 0; }
+.ade-objective .ade-objective-criterion-status { -fx-font-size: 12px; -fx-text-fill: -color-fg-muted; }
+.ade-objective .ade-objective-criterion-status.criterion-passed { -fx-text-fill: -state-green; }
+.ade-objective .ade-objective-criterion-status.criterion-failed { -fx-text-fill: -state-red; }
+.ade-objective .ade-objective-criterion-status.criterion-stale-warn { -fx-text-fill: -state-amber; }
+.ade-objective .ade-objective-check { -fx-font-size: 12px; -fx-padding: 0 4 0 4; }
+.ade-objective .ade-objective-check-class { -fx-pref-column-count: 24; -fx-max-width: 28em; }
+.ade-objective .ade-objective-evidence-row { -fx-text-fill: -color-fg-default; -fx-font-size: 12px; }
+.ade-objective .ade-objective-evidence-row.reported { -fx-text-fill: -color-fg-muted; -fx-font-style: italic; }
 /* A decision its agent asked (O3): set off from the card by a rule, amber while it waits on you; a deferred one is
    ink. */
 .ade-objective .ade-objective-decisions { -fx-padding: 0.4em 0 0.2em 1.6em; }

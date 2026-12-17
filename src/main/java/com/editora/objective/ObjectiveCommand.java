@@ -58,4 +58,23 @@ public sealed interface ObjectiveCommand {
      * Decision.Status#PENDING}), {@code text} is the option chosen or their own words.
      */
     record AnswerDecision(String decisionId, Decision.Status status, String text) implements ObjectiveCommand {}
+
+    /**
+     * The developer sets how criterion {@code criterionId} is checked (O4): by hand ({@link Criterion.Kind#MANUAL}) or
+     * by tests ({@link Criterion.Kind#TEST}, {@code check} naming a test class, empty for every test of the folder).
+     * It is unchecked again, and evidence already recorded decides it at once.
+     */
+    record SetCheck(String criterionId, Criterion.Kind kind, String check) implements ObjectiveCommand {}
+
+    /**
+     * A check ran for the objective (O4): a test run Editora observed in one of its runs' folders, or a check an agent
+     * reported. Recording the same run again changes nothing; its id is given here.
+     */
+    record RecordEvidence(Evidence evidence) implements ObjectiveCommand {}
+
+    /**
+     * {@code folder}'s files were read afresh as {@code revision} (O4): observed evidence there at other files goes
+     * stale.
+     */
+    record FilesRead(String folder, WorkspaceRevision revision) implements ObjectiveCommand {}
 }

@@ -268,7 +268,11 @@ public final class McpSessionTools {
         r.put("revision", v.revision());
         ArrayNode criteria = r.putArray("criteria");
         for (McpChats.CriterionView c : v.criteria()) {
-            criteria.addObject().put("id", c.id()).put("text", c.text()).put("status", c.status());
+            criteria.addObject()
+                    .put("id", c.id())
+                    .put("text", c.text())
+                    .put("status", c.status())
+                    .put("checkedBy", c.checkedBy());
         }
         ArrayNode decisions = r.putArray("decisions");
         for (McpChats.DecisionView d : v.decisions()) {
@@ -278,8 +282,8 @@ public final class McpSessionTools {
         }
         r.put(
                 "note",
-                "The developer marks the criteria; say how you checked each, never that you did a check you did"
-                        + " not run.");
+                "The developer marks the criteria; one checked by tests is met only by a test run Editora observes at"
+                        + " the current files. Say how you checked each, never that you did a check you did not run.");
         return text(r);
     }
 

@@ -3782,6 +3782,12 @@ final class AdeSessions implements AdeWindow.Content, AdeChatOwner.Events {
             }
 
             @Override
+            public com.editora.project.ProjectServicesRegistry.@Nullable Lease lease(Path folder) {
+                // O4: the folder's test runs are heard while an open objective works there; a lease builds nothing
+                return windows.projectServices().acquire(folder, "ade-objectives:" + folder);
+            }
+
+            @Override
             public boolean prompt(String id, String text) {
                 AgentPanel.Outgoing out = new AgentPanel.Outgoing(text, List.of(), false);
                 AdeChat chat = chat(id);

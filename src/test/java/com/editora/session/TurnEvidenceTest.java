@@ -432,4 +432,19 @@ class TurnEvidenceTest {
                 turn(call("editora: edit_buffer", "other", "completed", "/p/A.java", null, "ok")), "Done.");
         assertEquals(TurnEvidence.Chip.NOT_VERIFIED, v == null ? null : v.chip());
     }
+
+    @Test
+    void theLastCheckATurnRanIsWhatItReports() {
+        assertNull(TurnEvidence.lastCheck(turn(edit("src/A.java"), read("src/B.java"))), "no check ran");
+        assertEquals(
+                new TurnEvidence.Reported("mvn -q test", true),
+                TurnEvidence.lastCheck(turn(failingTest(), edit("src/A.java"), passingTest())));
+        assertEquals(
+                new TurnEvidence.Reported("mvn -q test", false),
+                TurnEvidence.lastCheck(turn(passingTest(), failingTest())),
+                "the last one counts");
+        assertNull(
+                TurnEvidence.lastCheck(turn(shell("mvn test", "in_progress", ""))),
+                "an unfinished run reports nothing");
+    }
 }

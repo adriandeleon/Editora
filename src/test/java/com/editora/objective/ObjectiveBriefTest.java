@@ -66,4 +66,20 @@ class ObjectiveBriefTest {
             assertEquals(a != ObjectivePolicy.Autonomy.AUTONOMOUS, said, a.toString());
         }
     }
+
+    @Test
+    void theBriefSaysWhichCriteriaOnlyObservedTestsMeet() {
+        Objective o = ObjectiveTransitions.create("o-1", "/p", "Retry", List.of("Docs updated", "Parser works"), "c", 1)
+                .objective();
+        String manual = ObjectiveBrief.of(o, t -> t);
+        assertFalse(manual.contains(ObjectiveBrief.TESTS), "no test criterion, no word of it: " + manual);
+        o = ((ObjectiveTransitions.Changed) ObjectiveTransitions.apply(
+                        o, new ObjectiveCommand.SetCheck("c2", Criterion.Kind.TEST, "ParserTest"), 2))
+                .objective();
+        String brief = ObjectiveBrief.of(o, t -> t);
+        assertTrue(brief.contains("- [ ] c2: Parser works (checked by tests: ParserTest must pass)"), brief);
+        assertTrue(brief.contains("- [ ] c1: Docs updated\n"), brief);
+        assertTrue(brief.contains(ObjectiveBrief.TESTS), brief);
+        assertTrue(brief.contains("reported, not observed"), brief);
+    }
 }

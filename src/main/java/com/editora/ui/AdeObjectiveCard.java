@@ -11,6 +11,9 @@ import javafx.scene.AccessibleRole;
 import javafx.scene.control.Button;
 import javafx.scene.control.CheckBox;
 import javafx.scene.control.Label;
+import javafx.scene.control.MenuButton;
+import javafx.scene.control.MenuItem;
+import javafx.scene.control.TextField;
 import javafx.scene.layout.HBox;
 import javafx.scene.layout.Priority;
 import javafx.scene.layout.Region;
@@ -20,6 +23,8 @@ import com.editora.editor.ControlNames;
 import com.editora.editor.UiZoom;
 import com.editora.objective.Criterion;
 import com.editora.objective.Decision;
+import com.editora.objective.Evidence;
+import com.editora.objective.EvidenceRules;
 import com.editora.objective.Objective;
 import com.editora.objective.ObjectiveCommand;
 import com.editora.objective.ObjectiveEvent;
@@ -52,6 +57,15 @@ final class AdeObjectiveCard extends VBox {
     private final VBox details = new VBox();
     private final VBox criteria = new VBox();
     private final VBox events = new VBox();
+
+    /** The newest evidence, newest first (O4). */
+    private final VBox evidence = new VBox();
+
+    private final Label evidenceHeading = new Label(tr("ade.objective.evidence.heading"));
+
+    /** Evidence rows listed when the card is open. */
+    static final int RECENT_EVIDENCE = 5;
+
     private final HBox actions;
     private final Button accept = new Button(tr("ade.objective.accept"));
     private final Button edit = new Button(tr("ade.objective.edit"));
@@ -115,7 +129,9 @@ final class AdeObjectiveCard extends VBox {
         events.getStyleClass().add("ade-objective-events");
         policy.getStyleClass().add("ade-objective-policy");
         policy.setWrapText(true);
-        details.getChildren().addAll(policy, criteria, actions, recent, events);
+        evidenceHeading.getStyleClass().add("ade-objective-heading");
+        evidence.getStyleClass().add("ade-objective-evidence");
+        details.getChildren().addAll(policy, criteria, evidenceHeading, evidence, actions, recent, events);
         details.getStyleClass().add("ade-objective-details");
         UiZoom.spacing(details, 6);
         decisions.getStyleClass().add("ade-objective-decisions");
@@ -177,8 +193,13 @@ final class AdeObjectiveCard extends VBox {
         accept.setDisable(busy || !o.pendingDecisions().isEmpty()); // refused while a decision waits (O3)
         cancel.setDisable(busy);
         giveUp.setDisable(busy);
-        if (was == null || !was.criteria().equals(o.criteria()) || was.state().terminal() != ended) {
+        if (was == null
+                || !was.id().equals(o.id())
+                || !was.criteria().equals(o.criteria())
+                || !was.evidence().equals(o.evidence())
+                || was.state().terminal() != ended) {
             fillCriteria(o, ended);
+            fillEvidence(o);
         }
         showDecisions(o, open, ended);
         if (open && (was == null || was.seq() != o.seq() || events.getChildren().isEmpty())) {
@@ -227,14 +248,186 @@ final class AdeObjectiveCard extends VBox {
     private void fillCriteria(Objective o, boolean ended) {
         criteria.getChildren().clear();
         for (Criterion c : o.criteria()) {
+            criteria.getChildren().add(criterionRow(o, c, ended));
+        }
+    }
+
+    /**
+     * One criterion: a box the developer ticks, or, for one checked by tests, its status in words and why (O4); and a
+     * menu of how it is checked.
+     */
+    private VBox criterionRow(Objective o, Criterion c, boolean ended) {
+        javafx.scene.Node mark;
+        if (c.byEvidence()) {
+            Label text = new Label(c.id() + "  " + c.text());
+            text.setWrapText(true);
+            text.getStyleClass().add("ade-objective-criterion");
+            Label status = new Label(criterionStatus(c, o.evidence()));
+            status.setWrapText(true);
+            status.getStyleClass().addAll("ade-objective-criterion-status", statusStyle(c.status()));
+            VBox both = new VBox(text, status);
+            both.setAccessibleRole(AccessibleRole.TEXT);
+            both.setAccessibleText(text.getText() + ", " + status.getText());
+            mark = both;
+        } else {
             CheckBox box = new CheckBox(c.id() + "  " + c.text());
             box.setWrapText(true);
             box.setSelected(c.met());
             box.setDisable(ended);
             box.getStyleClass().add("ade-objective-criterion");
             box.setOnAction(e -> act(now -> objectives.setCriterion(now, c.id(), box.isSelected())));
-            criteria.getChildren().add(box);
+            box.setMaxWidth(Double.MAX_VALUE); // grows, so every row's menu sits at the right edge
+            mark = box;
         }
+        HBox.setHgrow(mark, Priority.ALWAYS);
+        TextField named = new TextField(c.check());
+        named.setPromptText(tr("ade.objective.check.testClass.prompt"));
+        named.getStyleClass().add("ade-objective-check-class");
+        named.setVisible(false);
+        named.setManaged(false);
+        MenuButton how = new MenuButton(checkText(c));
+        how.getStyleClass().addAll("flat", "ade-objective-check");
+        how.setMinWidth(Region.USE_PREF_SIZE);
+        ControlNames.tip(how, tr("ade.objective.check.tip"));
+        how.setAccessibleText(tr("ade.objective.check.tip") + ": " + checkText(c));
+        how.setDisable(ended);
+        MenuItem manual = new MenuItem(tr("ade.objective.check.manual"));
+        manual.setOnAction(e -> act(now -> objectives.setCheck(now, c.id(), Criterion.Kind.MANUAL, "")));
+        MenuItem allTests = new MenuItem(tr("ade.objective.check.allTests"));
+        allTests.setOnAction(e -> act(now -> objectives.setCheck(now, c.id(), Criterion.Kind.TEST, "")));
+        MenuItem testClass = new MenuItem(tr("ade.objective.check.testClass"));
+        testClass.setOnAction(e -> {
+            named.setVisible(true);
+            named.setManaged(true);
+            named.requestFocus();
+            named.selectAll();
+        });
+        how.getItems().addAll(manual, allTests, testClass);
+        named.setOnAction(e -> {
+            String name = named.getText().strip();
+            if (!name.isEmpty()) {
+                act(now -> objectives.setCheck(now, c.id(), Criterion.Kind.TEST, name));
+            }
+        });
+        named.setOnKeyPressed(e -> {
+            if (e.getCode() == javafx.scene.input.KeyCode.ESCAPE) {
+                named.setVisible(false);
+                named.setManaged(false);
+                e.consume();
+            }
+        });
+        HBox line = UiZoom.spacing(new HBox(mark, how), 6);
+        line.setAlignment(Pos.BASELINE_LEFT); // the menu's words on the criterion's first line
+        VBox row = new VBox(line, named);
+        row.getStyleClass().add("ade-objective-criterion-row");
+        return row;
+    }
+
+    /** The style a test criterion's status takes: its colour, named for what the colour means. */
+    static String statusStyle(Criterion.Status status) {
+        return switch (status) {
+            case MET -> "criterion-passed"; // green: verified
+            case NOT_MET -> "criterion-failed"; // red: broken
+            case STALE -> "criterion-stale-warn"; // amber: not true of the files now
+            case UNVERIFIED -> "criterion-unverified";
+        };
+    }
+
+    /** How {@code c} is checked, as its menu says it. */
+    static String checkText(Criterion c) {
+        if (!c.byEvidence()) {
+            return tr("ade.objective.check.byYou");
+        }
+        return c.check().isEmpty() ? tr("ade.objective.check.byTests") : tr("ade.objective.check.byClass", c.check());
+    }
+
+    /** A test criterion's status in words, with what it rests on (O4). */
+    static String criterionStatus(Criterion c, List<Evidence> evidence) {
+        Evidence basis = EvidenceRules.basis(c, evidence).orElse(null);
+        return switch (c.status()) {
+            case MET ->
+                tr(
+                        "ade.objective.criterion.met",
+                        basis == null ? "" : basis.revision().shortTree());
+            case NOT_MET -> {
+                int failed = basis == null ? 0 : failedFor(basis, c.check());
+                yield tr("ade.objective.criterion.notMet", failed);
+            }
+            case STALE -> {
+                if (basis != null && basis.moved()) {
+                    yield tr("ade.objective.criterion.moved");
+                }
+                yield basis != null && !basis.revision().known()
+                        ? tr("ade.objective.criterion.unknownFiles")
+                        : tr("ade.objective.criterion.stale");
+            }
+            case UNVERIFIED -> tr("ade.objective.criterion.unverified");
+        };
+    }
+
+    /** How many tests failed in {@code e} of what {@code check} names. */
+    private static int failedFor(Evidence e, String check) {
+        if (check.isEmpty()) {
+            return e.failed();
+        }
+        int failed = 0;
+        for (Evidence.ClassResult c : e.classes()) {
+            if (c.name().equals(check)
+                    || c.name().endsWith("." + check)
+                    || c.name().endsWith("$" + check)) {
+                failed += c.failed();
+            }
+        }
+        return failed;
+    }
+
+    /** The newest evidence, newest first; the heading and list hidden with none (O4). */
+    private void fillEvidence(Objective o) {
+        evidence.getChildren().clear();
+        List<Evidence> list = o.evidence();
+        for (int i = list.size() - 1; i >= Math.max(0, list.size() - RECENT_EVIDENCE); i--) {
+            Label row = new Label(evidenceText(list.get(i)));
+            row.getStyleClass().add("ade-objective-evidence-row");
+            if (list.get(i).source() == Evidence.Source.REPORTED) {
+                row.getStyleClass().add("reported");
+            }
+            row.setWrapText(true);
+            evidence.getChildren().add(row);
+        }
+        boolean any = !list.isEmpty();
+        evidence.setVisible(any);
+        evidence.setManaged(any);
+        evidenceHeading.setVisible(any);
+        evidenceHeading.setManaged(any);
+    }
+
+    /** One piece of evidence in words: when, what ran, how it went, and who saw it at which files. */
+    static String evidenceText(Evidence e) {
+        String when = TIME.format(Instant.ofEpochMilli(e.finishedAt()).atZone(ZoneId.systemDefault()));
+        String command = e.command().isEmpty() ? tr("ade.objective.evidence.tests") : e.command();
+        if (e.source() == Evidence.Source.REPORTED) {
+            return when + "  "
+                    + tr(
+                            e.exitCode() == 0
+                                    ? "ade.objective.evidence.reported.passed"
+                                    : "ade.objective.evidence.reported.failed",
+                            command);
+        }
+        String text = when + "  "
+                + tr(
+                        "ade.objective.evidence.observed",
+                        command,
+                        e.passed(),
+                        e.failed(),
+                        e.revision().shortTree());
+        if (e.moved()) {
+            text += " · " + tr("ade.objective.evidence.moved");
+        } else if (!e.revision().known()) {
+            text += " · " + tr("ade.objective.evidence.unknownFiles");
+        } else if (e.stale()) {
+            text += " · " + tr("ade.objective.evidence.stale");
+        }
+        return text;
     }
 
     private void fillEvents(List<ObjectiveEvent> list) {
@@ -269,8 +462,27 @@ final class AdeObjectiveCard extends VBox {
             case CRITERION -> {
                 String[] parts = e.detail().split("=", 2);
                 String status = parts.length == 2 ? parts[1] : "";
-                yield tr("MET".equals(status) ? "ade.objective.event.met" : "ade.objective.event.unmet", parts[0]);
+                yield tr(
+                        switch (status) {
+                            case "MET" -> "ade.objective.event.met";
+                            case "NOT_MET" -> "ade.objective.event.notMet";
+                            case "STALE" -> "ade.objective.event.stale";
+                            default -> "ade.objective.event.unmet";
+                        },
+                        parts[0]);
             }
+            case CHECK -> {
+                String[] parts = e.detail().split("=", 2);
+                boolean tests = parts.length == 2 && "TEST".equals(parts[1]);
+                yield tr(tests ? "ade.objective.event.check.tests" : "ade.objective.event.check.manual", parts[0]);
+            }
+            case EVIDENCE -> {
+                String[] parts = e.detail().split("=", 2);
+                boolean reported = parts.length == 2 && "REPORTED".equals(parts[1]);
+                yield tr(reported ? "ade.objective.event.evidence.reported" : "ade.objective.event.evidence", parts[0]);
+            }
+            case EVIDENCE_STALE ->
+                tr("ade.objective.event.evidenceStale", e.detail().replace(",", ", "));
             case REVISED -> tr("ade.objective.event.revised", e.detail());
             case BRIEF_SENT -> tr("ade.objective.event.briefSent");
             case DECISION_ASKED -> tr("ade.objective.event.decisionAsked", e.detail());

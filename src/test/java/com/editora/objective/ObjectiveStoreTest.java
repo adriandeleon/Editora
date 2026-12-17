@@ -274,4 +274,71 @@ class ObjectiveStoreTest {
         Files.writeString(index, Files.readString(index).replace("\"question\"", "\"q\""));
         assertTrue(new ObjectiveStore(config).find(o.id()).isEmpty());
     }
+
+    @Test
+    void evidenceAndHowACriterionIsCheckedSurviveARestart() throws IOException {
+        ObjectiveStore store = new ObjectiveStore(config);
+        Objective o = make(store, "chat-1");
+        store.apply(o.id(), new ObjectiveCommand.SetCheck("c2", Criterion.Kind.TEST, "ParserTest"), 200);
+        Evidence run = ObjectiveEvidenceTest.observed(
+                "/w", "t1", 0, true, List.of(new Evidence.ClassResult("com.example.ParserTest", 4, 0)));
+        store.apply(o.id(), new ObjectiveCommand.RecordEvidence(run), 300);
+        store.apply(o.id(), new ObjectiveCommand.RecordEvidence(ObjectiveEvidenceTest.reported(true)), 310);
+
+        Objective read = new ObjectiveStore(config).find(o.id()).orElseThrow();
+        assertEquals(store.find(o.id()).orElseThrow(), read);
+        Criterion c2 = read.criterion("c2").orElseThrow();
+        assertEquals(Criterion.Kind.TEST, c2.kind());
+        assertEquals("ParserTest", c2.check());
+        assertEquals(Criterion.Status.MET, c2.status());
+        assertEquals(2, read.evidence().size());
+        Evidence observed = read.evidence().getFirst();
+        assertEquals(new WorkspaceRevision("head", "t1"), observed.revision());
+        assertEquals(List.of(new Evidence.ClassResult("com.example.ParserTest", 4, 0)), observed.classes());
+        assertEquals(Evidence.Source.REPORTED, read.evidence().get(1).source());
+        for (ObjectiveEvent e : store.events(o.id())) {
+            assertFalse(e.detail().contains("ParserTest"), "names stay in the index, out of the log: " + e);
+        }
+
+        store.apply(o.id(), new ObjectiveCommand.FilesRead("/w", new WorkspaceRevision("head", "t2")), 400);
+        Objective stale = new ObjectiveStore(config).find(o.id()).orElseThrow();
+        assertEquals(Criterion.Status.STALE, stale.criterion("c2").orElseThrow().status());
+        assertTrue(stale.evidence().getFirst().stale());
+        assertEquals(400, stale.evidence().getFirst().staleAt());
+    }
+
+    @Test
+    void aStoredStatusIsNeverTakenOverTheEvidenceItRestsOn() throws IOException {
+        ObjectiveStore store = new ObjectiveStore(config);
+        Objective o = make(store, "chat-1");
+        store.apply(o.id(), new ObjectiveCommand.SetCheck("c2", Criterion.Kind.TEST, ""), 200);
+        store.apply(
+                o.id(), new ObjectiveCommand.RecordEvidence(ObjectiveEvidenceTest.observed("/w", "t1", 1, true)), 300);
+        Path index = store.directory().resolve(ObjectiveStore.INDEX_FILE_NAME);
+        // An index edited by hand (or by a bug) to say met: the failed run it rests on says otherwise.
+        Files.writeString(index, Files.readString(index).replace("\"NOT_MET\"", "\"MET\""));
+        assertEquals(
+                Criterion.Status.NOT_MET,
+                new ObjectiveStore(config)
+                        .find(o.id())
+                        .orElseThrow()
+                        .criterion("c2")
+                        .orElseThrow()
+                        .status());
+    }
+
+    @Test
+    void anUnreadableRunIsDroppedAndItsCriterionReadAgainFromTheRest() throws IOException {
+        ObjectiveStore store = new ObjectiveStore(config);
+        Objective o = make(store, "chat-1");
+        store.apply(o.id(), new ObjectiveCommand.SetCheck("c2", Criterion.Kind.TEST, ""), 200);
+        store.apply(
+                o.id(), new ObjectiveCommand.RecordEvidence(ObjectiveEvidenceTest.observed("/w", "t1", 0, true)), 300);
+        Path index = store.directory().resolve(ObjectiveStore.INDEX_FILE_NAME);
+        Files.writeString(index, Files.readString(index).replace("\"id\" : \"e1\"", "\"name\" : \"e1\""));
+        Objective read = new ObjectiveStore(config).find(o.id()).orElseThrow();
+        assertTrue(read.evidence().isEmpty(), "the objective is kept; the run it could not read is not");
+        assertEquals(
+                Criterion.Status.UNVERIFIED, read.criterion("c2").orElseThrow().status());
+    }
 }

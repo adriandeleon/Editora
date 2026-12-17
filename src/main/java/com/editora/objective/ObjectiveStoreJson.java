@@ -47,6 +47,9 @@ final class ObjectiveStoreJson {
             cn.put("id", c.id());
             cn.put("text", c.text());
             cn.put("kind", c.kind().name());
+            if (!c.check().isEmpty()) {
+                cn.put("check", c.check());
+            }
             cn.put("status", c.status().name());
             if (c.checkedAt() > 0) {
                 cn.put("checkedAt", c.checkedAt());
@@ -63,6 +66,12 @@ final class ObjectiveStoreJson {
             ArrayNode decisions = n.putArray("decisions");
             for (Decision d : o.decisions()) {
                 decisions.add(writeDecision(d));
+            }
+        }
+        if (!o.evidence().isEmpty()) {
+            ArrayNode evidence = n.putArray("evidence");
+            for (Evidence e : o.evidence()) {
+                evidence.add(writeEvidence(e));
             }
         }
         n.put("revision", o.revision());
@@ -103,6 +112,80 @@ final class ObjectiveStoreJson {
             n.put("answeredAt", d.answeredAt());
         }
         return n;
+    }
+
+    static ObjectNode writeEvidence(Evidence e) {
+        ObjectNode n = MAPPER.createObjectNode();
+        n.put("id", e.id());
+        n.put("source", e.source().name());
+        if (!e.runId().isEmpty()) {
+            n.put("runId", e.runId());
+        }
+        n.put("command", e.command());
+        if (!e.folder().isEmpty()) {
+            n.put("folder", e.folder());
+        }
+        if (e.whole()) {
+            n.put("whole", true);
+        }
+        n.put("exitCode", e.exitCode());
+        n.put("passed", e.passed());
+        n.put("failed", e.failed());
+        n.put("skipped", e.skipped());
+        if (!e.classes().isEmpty()) {
+            ArrayNode classes = n.putArray("classes");
+            for (Evidence.ClassResult c : e.classes()) {
+                classes.addObject()
+                        .put("name", c.name())
+                        .put("passed", c.passed())
+                        .put("failed", c.failed());
+            }
+        }
+        if (e.revision().known()) {
+            n.putObject("revision")
+                    .put("head", e.revision().head())
+                    .put("tree", e.revision().tree());
+        }
+        if (e.moved()) {
+            n.put("moved", true);
+        }
+        n.put("startedAt", e.startedAt());
+        n.put("finishedAt", e.finishedAt());
+        if (e.stale()) {
+            n.put("stale", true);
+            n.put("staleAt", e.staleAt());
+        }
+        return n;
+    }
+
+    static Evidence readEvidence(JsonNode n) {
+        List<Evidence.ClassResult> classes = new ArrayList<>();
+        for (JsonNode c : n.path("classes")) {
+            classes.add(new Evidence.ClassResult(
+                    c.path("name").asText(""),
+                    c.path("passed").asInt(0),
+                    c.path("failed").asInt(0)));
+        }
+        JsonNode rev = n.path("revision");
+        return new Evidence(
+                required(n, "id"),
+                Evidence.Source.parse(text(n, "source")),
+                n.path("runId").asText(""),
+                n.path("command").asText(""),
+                n.path("folder").asText(""),
+                n.path("whole").asBoolean(false),
+                n.path("exitCode").asInt(-1),
+                n.path("passed").asInt(0),
+                n.path("failed").asInt(0),
+                n.path("skipped").asInt(0),
+                classes,
+                new WorkspaceRevision(
+                        rev.path("head").asText(""), rev.path("tree").asText("")),
+                n.path("moved").asBoolean(false),
+                n.path("startedAt").asLong(0),
+                n.path("finishedAt").asLong(0),
+                n.path("stale").asBoolean(false),
+                n.path("staleAt").asLong(0));
     }
 
     static Decision readDecision(JsonNode n) {
@@ -146,6 +229,7 @@ final class ObjectiveStoreJson {
                     required(c, "id"),
                     c.path("text").asText(""),
                     Criterion.Kind.parse(text(c, "kind")),
+                    c.path("check").asText(""),
                     Criterion.Status.parse(text(c, "status")),
                     c.path("checkedAt").asLong(0)));
         }
@@ -159,6 +243,20 @@ final class ObjectiveStoreJson {
         for (JsonNode d : n.path("decisions")) {
             decisions.add(readDecision(d)); // one that cannot be read skips the objective, as a bad criterion does
         }
+        List<Evidence> evidence = new ArrayList<>();
+        java.util.Set<String> ids = new java.util.HashSet<>();
+        for (JsonNode e : n.path("evidence")) {
+            try {
+                Evidence read = readEvidence(e);
+                if (ids.add(read.id())) {
+                    evidence.add(read);
+                }
+            } catch (RuntimeException unreadable) {
+                // one that cannot be read is dropped: the criteria it decided are read again from the rest below
+            }
+        }
+        // A criterion that evidence decides takes the status the kept evidence gives, never a stored one alone.
+        criteria.replaceAll(c -> c.byEvidence() ? c.withStatus(EvidenceRules.status(c, evidence), c.checkedAt()) : c);
         return new Objective(
                 required(n, "id"),
                 n.path("projectFolder").asText(""),
@@ -170,6 +268,7 @@ final class ObjectiveStoreJson {
                 text(n, "stateReason"),
                 runs,
                 decisions,
+                evidence,
                 Math.max(1, n.path("revision").asInt(1)),
                 Math.max(0, n.path("seq").asLong(0)),
                 n.path("createdAt").asLong(0),

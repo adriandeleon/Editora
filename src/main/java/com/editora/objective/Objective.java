@@ -23,6 +23,7 @@ import org.jspecify.annotations.Nullable;
  * @param stateReason why it is there, as a short key ({@link Reasons}); null when the state says it all
  * @param runIds the chats working on it, oldest first, no duplicates
  * @param decisions the decisions its agents put to the developer, oldest first, ids unique (O3)
+ * @param evidence the checks that ran for it, oldest first, ids unique, at most {@link #MAX_EVIDENCE} (O4)
  * @param revision 1 when made; one more each time the outcome, constraints or criteria are revised
  * @param seq the sequence number of its last event; its next event is {@code seq + 1}
  * @param createdAt when it was made (epoch ms)
@@ -39,6 +40,7 @@ public record Objective(
         @Nullable String stateReason,
         List<String> runIds,
         List<Decision> decisions,
+        List<Evidence> evidence,
         int revision,
         long seq,
         long createdAt,
@@ -62,6 +64,9 @@ public record Objective(
         private Reasons() {}
     }
 
+    /** Most evidence kept per objective: the oldest goes first. */
+    public static final int MAX_EVIDENCE = 20;
+
     /** As {@code SessionRecord}'s ids: safe as a file name everywhere. */
     private static final Pattern ID = Pattern.compile("[A-Za-z0-9_-][A-Za-z0-9._-]{0,127}");
 
@@ -76,11 +81,15 @@ public record Objective(
         criteria = List.copyOf(criteria);
         runIds = List.copyOf(new java.util.LinkedHashSet<>(runIds));
         decisions = List.copyOf(decisions);
+        evidence = List.copyOf(evidence);
         if (criteria.stream().map(Criterion::id).distinct().count() != criteria.size()) {
             throw new IllegalArgumentException("Criterion ids repeat in " + id);
         }
         if (decisions.stream().map(Decision::id).distinct().count() != decisions.size()) {
             throw new IllegalArgumentException("Decision ids repeat in " + id);
+        }
+        if (evidence.stream().map(Evidence::id).distinct().count() != evidence.size()) {
+            throw new IllegalArgumentException("Evidence ids repeat in " + id);
         }
     }
 
@@ -111,6 +120,7 @@ public record Objective(
                 ObjectiveState.READY,
                 null,
                 List.of(runId),
+                List.of(),
                 List.of(),
                 1,
                 0,
@@ -166,6 +176,7 @@ public record Objective(
                 reason,
                 runIds,
                 decisions,
+                evidence,
                 revision,
                 seq,
                 createdAt,
@@ -184,6 +195,7 @@ public record Objective(
                 stateReason,
                 runIds,
                 decisions,
+                evidence,
                 revision,
                 seq,
                 createdAt,
@@ -203,6 +215,7 @@ public record Objective(
                 stateReason,
                 runIds,
                 decisions,
+                evidence,
                 revision + 1,
                 seq,
                 createdAt,
@@ -221,10 +234,35 @@ public record Objective(
                 stateReason,
                 runIds,
                 value,
+                evidence,
                 revision,
                 seq,
                 createdAt,
                 at);
+    }
+
+    Objective withEvidence(List<Evidence> value, long at) {
+        return new Objective(
+                id,
+                projectFolder,
+                outcome,
+                constraints,
+                criteria,
+                policy,
+                state,
+                stateReason,
+                runIds,
+                decisions,
+                value,
+                revision,
+                seq,
+                createdAt,
+                at);
+    }
+
+    /** Evidence {@code evidenceId}, if it has it. */
+    public Optional<Evidence> evidence(String evidenceId) {
+        return evidence.stream().filter(e -> e.id().equals(evidenceId)).findFirst();
     }
 
     Objective withSeq(long value) {
@@ -239,6 +277,7 @@ public record Objective(
                 stateReason,
                 runIds,
                 decisions,
+                evidence,
                 revision,
                 value,
                 createdAt,
