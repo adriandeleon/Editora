@@ -611,7 +611,7 @@ public final class PreviewSelection {
         }
         int count = preview.blockCount();
         for (int i = blockIndex(block) + (forward ? 1 : -1); i >= 0 && i < count; i += forward ? 1 : -1) {
-            Node next = preview.blockNode(i);
+            Node next = preview.isHidden(i) ? null : preview.blockNode(i); // a folded section is stepped over
             List<Region> other = next == null ? List.of() : leaves(next);
             if (!other.isEmpty()) {
                 return forward ? other.get(0) : other.get(other.size() - 1);

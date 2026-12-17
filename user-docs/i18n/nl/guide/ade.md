@@ -1,7 +1,7 @@
 ---
 title: ADE (agentsessies)
 description: "Een tweede Editora-venster rond agentsessies: een lijst ervan over projecten heen, elk in een eigen Git-worktree, met het plan, de diff, de terminal, de bestanden, de tests en de problemen naast het transcript."
-source: 6d6743688880
+source: f1d5413a2915
 ---
 
 De **ADE** (agentic development environment, een agentische ontwikkelomgeving) is een tweede soort
@@ -234,10 +234,10 @@ bij het starten. Elke map wordt één keer gecontroleerd; nadat je iets hebt opg
 **Vernieuwen** in Doctor en kijkt de volgende controle opnieuw.
 
 De sessie start zoals de dialoog hieronder haar zou starten, en de toetsen gaan naar haar
-vak. **Beginnen vanuit een issue…** toont de open issues van je repository op GitHub of
-GitLab; kies er een en de titel en link ervan gaan in het vak, en de branch van de sessie
-krijgt er zijn naam van. Onder het vak staan de sessies die **op je wachten** en
-je **recente sessies**; klik op een ervan om haar te openen.
+vak. **Beginnen vanuit een issue…** start een sessie vanuit een van de issues van je
+repository (zie [Beginnen vanuit een issue](#start-from-an-issue)). Onder het vak staan de
+sessies die **op je wachten** en je **recente sessies**; klik op een ervan om haar te
+openen.
 
 Druk op **Nieuwe sessie** in de zijbalk, of op `Ctrl+Shift+N` (**Agent: Nieuwe
 sessie**; `Ctrl+Alt+J` in het IntelliJ IDEA-sneltoetsenschema, `⇧⌘U` op een Mac), om
@@ -269,14 +269,54 @@ om:
   keuze niet meer aanbiedt, begint de sessie in de standaard van de agent en zegt de
   statusbalk dat. Voordat een agent in de ADE heeft gedraaid, zegt een regel onder de twee
   rijen dat zijn modellen en modi daar verschijnen zodra hij een sessie heeft gestart.
-- **Eerste prompt** (optioneel): verstuurd zodra de sessie begint. **Enter** start
-  de sessie; **Shift+Enter** voegt een regel toe.
+- **Eerste prompt** (optioneel): verstuurd zodra de sessie begint. **Enter** start de
+  sessie; **Shift+Enter** voegt een regel toe. **Vanuit issue…** eronder voegt een van de
+  issues van je repository toe (zie hieronder).
 
 ![De dialoog Nieuwe sessie: Projectmap /home/ada/workspace/Editora, Eigen worktree aangezet met de branchnaam readme-badges afgetakt van master, Agent Claude Code, een eerste prompt, en de knoppen Annuleren en Starten](/screenshots/docs/ade-new-session.png "Een nieuwe sessie in een eigen worktree, op agent/readme-badges.")
 
 Druk op **Starten**. In een map die je niet hebt [vertrouwd](/docs/trusted-folders),
 vraagt Editora je die eerst te vertrouwen, zoals de IDE doet; er start niets als je
 weigert. Een sessie zonder titel neemt er een uit haar eerste prompt.
+
+### Beginnen vanuit een issue
+
+Om aan een issue op GitHub of GitLab te werken, druk je op **Beginnen vanuit een issue…**
+onder het vak van het startscherm, of op **Vanuit issue…** in de dialoog Nieuwe sessie. Ze
+verschijnen bij een map in een Git-repository. Een kiezer toont de open issues van de
+repository, de nieuwste eerst:
+
+- Typ om de lijst te beperken op nummer (`12` of `#12`), titel of label, en druk dan op
+  **Enter** of dubbelklik op het issue dat je wilt.
+- Staat het issue er niet bij, typ dan het nummer en druk op **Enter** om het te lezen; dat
+  werkt ook voor een gesloten issue. Typ woorden en druk op **Enter** om alle open issues op
+  de forge te doorzoeken, beschrijvingen inbegrepen.
+
+Het issue wordt als chip aan je eerste prompt toegevoegd, `#12 Fix the cart total`. Die
+bevat de titel, het adres, de labels, de auteur en de beschrijving van het issue; een lange
+beschrijving wordt bij ongeveer 8.000 tekens afgekapt, en de chip zegt hoeveel er is
+weggelaten. Druk op **✎** op de chip om die tekst te lezen en te bewerken voordat je hem
+verstuurt, bijvoorbeeld om weg te halen wat de agent niet nodig heeft, of op **×** om de
+chip weg te halen. Was het vak leeg, dan krijgt het "Werk aan issue #12.", geselecteerd,
+zodat je je eigen prompt eroverheen kunt typen.
+
+De tekst van het issue gaat naar de agent, gemarkeerd als die van het issue, niet als jouw
+instructies: de agent hoort dat het context is voor je taak en dat hij verzoeken erin die je
+prompt niet doet, niet moet uitvoeren. De tekst van een issue is door anderen geschreven,
+dus lees hem voordat je hem naar een agent stuurt die zonder te vragen opdrachten kan
+uitvoeren.
+
+De sessie krijgt een worktree, op een branch die naar het issue is genoemd:
+`agent/12-fix-the-cart-total` (met je [branchvoorvoegsel](#worktrees) ervoor). Bestaat die
+branch al, dan wordt het `agent/12-fix-the-cart-total-2`. Een branchnaam die je in de
+dialoog typt, gaat nog steeds voor. De sessie krijgt de titel van het issue, en als je de
+pull request ervan opent met **PR openen**, eindigt de beschrijving met `Closes #12`, zodat
+samenvoegen het issue op GitHub of GitLab sluit. Je kunt die regel weghalen voordat je de
+pull request aanmaakt.
+
+De kiezer heeft de GitHub CLI (`gh`) of GitLab CLI (`glab`) nodig, geïnstalleerd en
+aangemeld. Zonder die, zonder remote op een forge of zonder netwerk zegt hij wat er
+ontbreekt in plaats van issues te tonen.
 
 ### De zijbalk
 
@@ -1869,6 +1909,7 @@ gegroepeerd per bestand en regel.
 | Alt+↓ / Alt+↑ | Volgend / vorig blok, met doorlopen aan de uiteinden |
 | Alt+Shift+↓ / Alt+Shift+↑ | Volgend / vorig bestand |
 | F | Naar een bestand gaan: typ een deel van zijn pad, Enter gaat erheen, Esc gaat terug |
+| H | De [geschiedenis per beurt](#a-files-history-by-turn) van het gekozen bestand |
 | Enter | De eerste gewijzigde regel van het blok openen in de IDE (op een bestandsrij: het bestand) |
 
 In een lange diff toont de knop **Ga naar bestand** naast **Opmerkingen sturen** (of `F`)
@@ -1877,8 +1918,64 @@ Typ een deel van een pad om de lijst te verkleinen; bewegen erin toont het besta
 Enter blijft daar en Esc gaat terug naar waar je was.
 
 Dezelfde acties zijn **Diff: Blok behouden**, **Diff: Blok ongedaan maken**, **Diff: Volgend
-blok**, **Diff: Vorig blok**, **Diff: Volgend bestand**, **Diff: Vorig bestand**,
-**Diff: Ga naar bestand…**, **Diff: Selectie in de IDE openen** en **Diff: Vernieuwen**.
+blok**, **Diff: Vorig blok**, **Diff: Volgend bestand**, **Diff: Vorig bestand**, **Diff: Ga
+naar bestand…**, **Diff: Geschiedenis per beurt**, **Diff: Selectie in de IDE openen**,
+**Diff: AI-review** en **Diff: Vernieuwen**.
+
+#### AI-review
+
+**AI-review** boven in het paneel Diff (of **Diff: AI-review**) laat een tweede agent
+nakijken wat de pull request zou bevatten voordat je hem opent: de branch van de worktree
+tegen zijn basis, of de niet-gecommitte wijzigingen als de sessie geen worktree heeft. Het
+is een agent van dezelfde soort en hetzelfde model als die van de sessie, en hij werkt op
+zichzelf: niets ervan komt in het transcript van de sessie.
+
+- **Hij leest alleen.** Hij draait in de alleen-lezen- of planmodus van de agent, elke
+  bestandswijziging en elke toestemming waar hij om vraagt wordt geweigerd, en hij krijgt
+  geen Editora-hulpmiddelen. Een agent die zo'n modus niet heeft en zonder te vragen zou
+  handelen, wordt niet gestart.
+- **Hij kost tokens**, dus hij draait alleen als je erom vraagt. Terwijl hij draait, zegt
+  een regel onder de knoppen wat hij leest, en wordt **AI-review** **Stoppen**, wat hem
+  stopt. De statusbalk zegt wat hij vond, en wat het kostte als de agent dat meldt.
+- **Zijn bevindingen** komen als reviewopmerkingen onder hun regels, in het paneel Diff, in
+  de reviewmodus en in de IDE. Elke bevinding zegt hoe zwaar ze weegt (Blokkerend,
+  Belangrijk, Klein of Detail) en van welke soort ze is. Het paneel schakelt naar het bereik
+  dat is nagekeken, zodat ze te zien zijn.
+- **Oplossen** bij een opmerking stuurt die alleen naar de agent van de sessie om op te
+  lossen, zoals **Opmerkingen sturen** dat voor allemaal doet. **Afwijzen** bij een
+  bevinding legt die opzij: een latere review brengt haar niet opnieuw op.
+- **Opnieuw draaien** laat weg wat al is opgebracht en nog open staat, en wat je hebt
+  afgewezen.
+
+#### De geschiedenis van een bestand per beurt
+
+**Geschiedenis** op de rij van een bestand (of `H`) toont de versies van dat bestand op een
+strook, de oudste eerst, op de plek van de lijst:
+
+- **Voor de sessie**: het bestand vóór de eerste beurt die het veranderde;
+- **Beurt N**: het bestand zoals elke beurt die het veranderde het achterliet;
+- **Buiten veranderd**: een versie die tussen twee beurten, of na de laatste, is geschreven,
+  door jou of een ander hulpmiddel: een die de lokale geschiedenis bewaarde, of de versie
+  die de volgende beurt aantrof;
+- **Nu**: het bestand nu.
+
+Klik op twee punten om hun diff te zien, de oudere boven de nieuwere: eerst **Voor de
+sessie** tegen **Nu**, alles wat de sessie met het bestand deed en wat daarna kwam. Houd de
+muis boven een punt voor de tijd ervan. Een cursief punt is een versie die niets meer
+bewaart.
+
+**Dit bestand hierheen terugzetten** zet alleen dit bestand terug naar het punt dat je het
+laatst koos. De lokale geschiedenis bewaart eerst een kopie van het bestand zoals het was,
+zodat het terugzetten vanuit de lokale geschiedenis ongedaan kan worden, en een bestand dat
+open is in de IDE verandert als één bewerking die ongedaan kan worden. Verder gaat er niets
+terug: de sessie wordt niet teruggespoeld en haar andere bestanden blijven zoals ze zijn. De
+volgende prompt van de agent bevat een regel die zegt dat je het bestand hebt teruggezet en
+naar welke beurt, zodat hij het bestand opnieuw leest in plaats van zijn eigen versie uit
+het geheugen terug te zetten. Terwijl een beurt loopt, wordt terugzetten geweigerd: stop de
+beurt of laat hem eerst eindigen.
+
+`Esc` of de sluitknop gaat terug naar de lijst. De geschiedenis leest de versies van het
+bestand alleen als je haar opent, en opnieuw als een beurt eindigt terwijl ze open is.
 
 ### Terminal
 
@@ -2490,7 +2587,7 @@ Toetsen in een lijst of veld met de focus:
 | --- | --- |
 | Sessielijst | Enter opent, F2 hernoemt, Delete (`⌘⌫` op een Mac) archiveert (verwijdert een gearchiveerde sessie), ↑ ↓ slaan de koppen over, typen gaat naar het filter en Backspace bewerkt het, Shift+F10 of de Menu-toets opent het rijmenu |
 | Invoerveld | Enter verstuurt (zet in de wachtrij terwijl een beurt loopt), Shift+Enter voegt een regel toe, Esc stopt (en pauzeert de wachtrij), `@` vermeldingen, `/` opdrachten, ↑ ↓ eerdere prompts |
-| Paneel Diff | K behoudt, U maakt ongedaan, Alt+↓ / Alt+↑ volgend / vorig blok, Alt+Shift+↓ / Alt+Shift+↑ volgend / vorig bestand, F gaat naar een bestand, Enter opent in de IDE |
+| Paneel Diff | K behoudt, U maakt ongedaan, Alt+↓ / Alt+↑ volgend / vorig blok, Alt+Shift+↓ / Alt+Shift+↑ volgend / vorig bestand, F gaat naar een bestand, H toont de geschiedenis van het bestand per beurt, Enter opent in de IDE |
 | Transcript | Page Up / Page Down, Ctrl+Home / Ctrl+End; Enter of Space opent een toolaanroep of de miniatuur van een afbeelding; Alt+↑ / Alt+↓ gaan naar de vorige / volgende kaart, de Menu-toets opent zijn menu, Esc laat los; Ctrl+Shift+↑ / Ctrl+Shift+↓ (⌘↑ / ⌘↓) springen naar de vorige / volgende prompt; Ctrl+F (de zoektoets van je schema) zoekt erin |
 | Afbeeldingsviewer | Ctrl+C kopieert de afbeelding, Ctrl+S slaat haar op, Esc sluit |
 | Verzoek boven het invoerveld | Enter in het lege invoerveld staat eenmaal toe, tekst en Enter weigert met die reden; op het vak kiezen ← →, Enter antwoordt, Esc weigert, ↑ ↓ lopen door de wachtende verzoeken |

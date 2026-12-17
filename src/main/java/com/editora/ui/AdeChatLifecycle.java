@@ -24,6 +24,7 @@ import com.editora.io.AtomicFileWrite;
 import com.editora.session.AttentionStats;
 import com.editora.session.SessionCatalog;
 import com.editora.session.SessionCatalogs;
+import com.editora.session.SessionExtras;
 import com.editora.session.SessionRecord;
 import com.editora.session.TranscriptEvent;
 import com.editora.session.TranscriptModel;
@@ -612,7 +613,10 @@ final class AdeChatLifecycle {
      * {@link #start(AdeNewSessionDialog.Request, String)}, titled {@code title} (null: from its first prompt): a
      * proposal the user started (docs/ade-side-sessions.md, "Proposals") keeps the title its agent gave it.
      */
-    void start(AdeNewSessionDialog.Request request, @Nullable String parentId, @Nullable String title) {
+    void start(AdeNewSessionDialog.Request request, @Nullable String parentId, @Nullable String asked) {
+        // A session started from an issue is titled after it (round-2 idea 10): its pull request's title too.
+        AgentMention issue = AdeIssues.issueOf(request.attachments());
+        String title = asked != null ? asked : issue != null ? AdeIssues.titleOf(issue) : null;
         if (disposed) {
             return; // a New session dialog answered after the window closed: nothing is started or remembered (L11)
         }
@@ -645,7 +649,7 @@ final class AdeChatLifecycle {
                 if (!disposed) { // the cap's question may outlive the window (L4)
                     worktrees.create(
                             folder,
-                            request.prompt(),
+                            AdeIssues.branchTask(request.prompt(), request.attachments()),
                             request.branchName(),
                             request.baseBranch(),
                             made -> startIn(request, made, parentId, title, SessionRecord.StartedBy.USER, false),
@@ -919,7 +923,7 @@ final class AdeChatLifecycle {
                 // the first prompt whatever the language then (ADE review 2026-12, L4).
                 title != null ? title : prompt.isBlank() ? "" : AgentCoordinator.sessionLabel(prompt),
                 System.currentTimeMillis());
-        SessionRecord record = (tree == null
+        SessionRecord made = (tree == null
                         ? created
                         : created.withWorktree(tree.folder().toString(), tree.branch(), tree.base())
                                 .withBaseTyped(!request.baseBranch().isBlank()))
@@ -927,6 +931,10 @@ final class AdeChatLifecycle {
                 .withExtraFolders(
                         request.extraFolders().stream().map(Path::toString).toList())
                 .withParent(parentId, by);
+        SessionExtras.IssueLink issue = AdeIssues.link(request.attachments());
+        // Started from an issue: its pull request closes it (Open PR).
+        SessionRecord record =
+                issue == null ? made : made.withExtras(made.extras().withIssue(issue));
         if (!records.isOpen()) {
             return null;
         }
@@ -1082,7 +1090,7 @@ final class AdeChatLifecycle {
             }
             worktrees.create(
                     project,
-                    prompt.text(),
+                    AdeIssues.branchTask(prompt.text(), prompt.mentions()),
                     where.name(),
                     where.base(),
                     made -> placed(chat, where, made, prompt),

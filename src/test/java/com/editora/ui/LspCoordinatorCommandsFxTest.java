@@ -1375,6 +1375,38 @@ class LspCoordinatorCommandsFxTest {
     }
 
     /**
+     * A session's death reaches the coordinator a hop later ({@code Platform.runLater}), and a sync can run in that gap:
+     * here a detection answer, which on a loaded machine lands whenever its probe ends. It used to open the file on a
+     * fresh server at once, so the crash report then found the file served again and left it alone: after the last
+     * allowed restart the editor said it gave up while that server ran on (the flake in
+     * {@link #aCrashedServerIsRestartedUntilItKeepsCrashing}). Now the file waits for the report, which alone decides.
+     */
+    @Test
+    void aSyncBetweenAServersDeathAndItsReportDoesNotForkItAgain() throws Exception {
+        EditorBuffer b = fx.open("A.java", SOURCE);
+        fx.settle();
+        String loop = tr("status.lsp.crashLoopError", tr("install.lang.java"));
+        for (int crash = 1; crash <= 3; crash++) {
+            int forks = fx.fakes.size();
+            String which = "crash " + crash + ": ";
+            FxTestSupport.runOnFx(() -> {
+                LspTestHooks.simulateServerDeath(fx.manager, b.getPath());
+                fx.coordinator.serverDetected("java", true); // a probe's answer, queued before the crash report
+            });
+            assertFalse(fx.manager.isManaged(b.getPath()), which + "nothing forks it before the report");
+            assertEquals(forks, fx.fakes.size(), which + "no fork before the report");
+            fx.settle();
+            if (crash < 3) {
+                assertTrue(fx.manager.isManaged(b.getPath()), which + "the report restarts it");
+                assertEquals(forks + 1, fx.fakes.size(), which + "restarted once");
+            }
+        }
+        assertTrue(fx.host.statuses.contains(loop), "the third crash in a row is a crash loop");
+        assertFalse(fx.manager.isManaged(b.getPath()), "given up on: no server runs for it");
+        assertFalse(FxTestSupport.callOnFx(b::isLspActive), "and its marks are dropped");
+    }
+
+    /**
      * The window's first settings apply waits for the servers' own-copy look off the FX thread (PERF-01) and runs when
      * it lands. A server that crash-looped meanwhile stays given up on: that first apply changes nothing the server
      * could have lacked, so it must not clear the crash-loop block and restart it. Before the fix it did (it compared

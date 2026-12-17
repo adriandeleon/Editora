@@ -1,5 +1,6 @@
 package com.editora.ui;
 
+import java.lang.reflect.Method;
 import java.util.Collections;
 import java.util.IdentityHashMap;
 import java.util.List;
@@ -35,6 +36,8 @@ import javafx.scene.control.ToolBar;
 import javafx.scene.control.TreeTableRow;
 import javafx.stage.WindowEvent;
 
+import org.jspecify.annotations.Nullable;
+
 /**
  * ACC-01 (Pauta 6.2.0): what a screen reader says for a control. A control a person can reach with Tab or the
  * mouse is named by its own text, a {@code Label} whose {@code labelFor} is the control, or its accessible text;
@@ -61,6 +64,9 @@ final class AccessibleNames {
             TableRow.class, // a row reads as its cells
             TreeTableRow.class);
 
+    /** The pulse's own CSS pass ({@link #cssPass}); null in a JavaFX that no longer has it. */
+    private static final @Nullable Method DO_CSS_PASS = doCssPass();
+
     /** Unnamed controls found so far: a key for where each sits, and the first place it was seen. */
     private final Map<String, String> unnamed = new TreeMap<>();
 
@@ -80,9 +86,41 @@ final class AccessibleNames {
         }
         scenes++;
         Parent root = scene.getRoot();
-        root.applyCss();
+        cssPass(scene);
         root.layout(); // a list makes its cells in layout
         walk(root, labelled(root), where);
+    }
+
+    /**
+     * The CSS pass of the scene's next pulse, now: styles, and so skins and their parts, for what changed since
+     * the last pass, as the next frame on screen would have them. {@code root.applyCss()} does that and restyles
+     * every node of the scene besides, whether it changed or not: walked after each of the sweep's 3,600 commands,
+     * that full restyle was nine tenths of the walk's time and a quarter of the whole sweep's
+     * ({@code NamedControlsSweepFxTest}). {@code Scene.doCSSPass} is private to JavaFX; were it renamed, this
+     * falls back to {@code applyCss}, slower but the same names.
+     */
+    private static void cssPass(Scene scene) {
+        if (DO_CSS_PASS == null) {
+            scene.getRoot().applyCss();
+            return;
+        }
+        try {
+            DO_CSS_PASS.invoke(scene);
+        } catch (ReflectiveOperationException e) {
+            throw new IllegalStateException("Scene.doCSSPass failed", e);
+        }
+    }
+
+    private static @Nullable Method doCssPass() {
+        try {
+            Method pass = Scene.class.getDeclaredMethod("doCSSPass");
+            pass.setAccessible(true);
+            return pass;
+        } catch (ReflectiveOperationException | RuntimeException e) {
+            System.err.println("AccessibleNames: no Scene.doCSSPass in this JavaFX (" + e
+                    + "); each walk restyles the whole scene with applyCss");
+            return null;
+        }
     }
 
     /** Checks each row of a menu, and of its submenus. */

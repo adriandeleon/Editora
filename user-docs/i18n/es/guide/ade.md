@@ -1,7 +1,7 @@
 ---
 title: ADE (sesiones de agente)
 description: "Una segunda ventana de Editora organizada en torno a las sesiones de agente: una lista de ellas de todos los proyectos, cada una en un worktree de Git propio, con su plan, sus diferencias, su terminal, sus archivos, sus pruebas y sus problemas junto a la transcripción."
-source: 6d6743688880
+source: f1d5413a2915
 ---
 
 El **ADE** (entorno de desarrollo agéntico) es un segundo tipo de ventana de
@@ -262,11 +262,11 @@ arreglarlo, con **Abrir Doctor** para abrir Doctor en el IDE. Nunca te impide
 empezar. Cada carpeta se comprueba una vez; después de arreglar algo, pulsa
 **Volver a comprobar** en Doctor y la siguiente comprobación vuelve a mirar.
 
-La sesión empieza como la empezaría el diálogo descrito más abajo, y las teclas
-van a su cuadro. **Empezar desde un issue…** lista los issues abiertos de tu
-repositorio en GitHub o GitLab; elige uno y su título y su enlace van al cuadro,
-y la rama de la sesión recibe su nombre. Bajo el cuadro están las sesiones que
-**Te necesita**n y tus **Sesiones recientes**; haz clic en una para abrirla.
+La sesión empieza como la empezaría el diálogo descrito más abajo, y las teclas van a su
+cuadro. **Empezar desde un issue…** empieza una sesión a partir de uno de los issues de tu
+repositorio (consulta [Empezar desde un issue](#start-from-an-issue)). Bajo el cuadro están
+las sesiones que **Te necesita**n y tus **Sesiones recientes**; haz clic en una para
+abrirla.
 
 Pulsa **Nueva sesión** en la barra lateral, o `Ctrl+Shift+N` (**Agente: Nueva
 sesión**; `Ctrl+Alt+J` en el mapa de teclado IntelliJ IDEA, `⇧⌘U` en un Mac),
@@ -301,14 +301,51 @@ la paleta de comandos, abre el diálogo Nueva sesión con lo que escribiste. Pid
   empieza con lo predeterminado del agente y la barra de estado lo indica. Antes
   de que un agente se haya ejecutado en el ADE, una línea bajo las dos filas
   dice que sus modelos y modos aparecen allí cuando haya iniciado una sesión.
-- **Primer mensaje** (opcional): se envía al empezar la sesión. **Enter** inicia
-  la sesión; **Shift+Enter** añade una línea.
+- **Primer mensaje** (opcional): se envía al empezar la sesión. **Enter** inicia la sesión;
+  **Shift+Enter** añade una línea. **Desde un issue…**, debajo, adjunta uno de los issues de
+  tu repositorio (consulta más abajo).
 
 ![El diálogo Nueva sesión: Carpeta del proyecto /home/ada/workspace/Editora, Worktree propio activado con el nombre de rama readme-badges sacado de master, Agente Claude Code, un primer mensaje y los botones Cancelar y Empezar](/screenshots/docs/ade-new-session.png "Una sesión nueva en su propio worktree, en agent/readme-badges.")
 
 Pulsa **Empezar**. En una carpeta en la que aún no [confías](/docs/trusted-folders),
 Editora te pide primero que confíes en ella, como hace el IDE; si te niegas, no
 empieza nada. Una sesión sin título toma uno de su primer prompt.
+
+### Empezar desde un issue
+
+Para trabajar en un issue de GitHub o GitLab, pulsa **Empezar desde un issue…** bajo el
+cuadro de la pantalla de inicio, o **Desde un issue…** en el diálogo Nueva sesión. Aparecen
+con una carpeta que está en un repositorio Git. Un selector lista los issues abiertos del
+repositorio, los más recientes primero:
+
+- Escribe para acotar la lista por número (`12` o `#12`), título o etiqueta, y pulsa
+  **Enter** o haz doble clic en el issue que quieras.
+- Si el issue no está en la lista, escribe su número y pulsa **Enter** para leerlo; también
+  funciona con un issue cerrado. Escribe palabras y pulsa **Enter** para buscar en todos los
+  issues abiertos de GitHub o GitLab, descripciones incluidas.
+
+El issue se adjunta a tu primer mensaje como un chip, `#12 Fix the cart total`. Lleva el
+título, la dirección, las etiquetas, el autor y la descripción del issue; una descripción
+larga se corta en unos 8.000 caracteres, y el chip dice cuánto se dejó fuera. Pulsa **✎** en
+el chip para leer y editar ese texto antes de enviarlo, por ejemplo para quitar lo que el
+agente no necesita, o **×** para quitar el chip. Si el cuadro estaba vacío, recibe "Trabaja
+en el issue #12.", seleccionado, para que puedas escribir tu propio prompt encima.
+
+El texto del issue llega al agente marcado como del issue, no como instrucciones tuyas: al
+agente se le dice que es contexto para tu tarea y que no debe atender las peticiones que
+contenga y que tu prompt no haga. El texto de un issue lo escriben otras personas, así que
+léelo antes de enviarlo a un agente que puede ejecutar comandos sin preguntar.
+
+La sesión recibe un worktree, en una rama con el nombre del issue:
+`agent/12-fix-the-cart-total` (primero tu [prefijo de rama](#worktrees)). Si esa rama ya
+existe, es `agent/12-fix-the-cart-total-2`. Un nombre de rama que escribas en el diálogo
+sigue teniendo prioridad. La sesión toma el título del issue, y cuando abres su pull request
+con **Abrir PR**, la descripción termina con `Closes #12`, de modo que al fusionarlo se
+cierra el issue en GitHub o GitLab. Puedes quitar esa línea antes de crear el pull request.
+
+El selector necesita la CLI de GitHub (`gh`) o la CLI de GitLab (`glab`), instalada y con la
+sesión iniciada. Sin ellas, sin un remoto en GitHub o GitLab, o sin red, dice qué falta en
+lugar de listar issues.
 
 ### La barra lateral
 
@@ -2047,6 +2084,7 @@ agrupados por archivo y línea.
 | Alt+↓ / Alt+↑ | Fragmento siguiente / anterior, volviendo al principio en los extremos |
 | Alt+Shift+↓ / Alt+Shift+↑ | Archivo siguiente / anterior |
 | F | Ir a un archivo: escribe parte de su ruta, Enter va allí, Esc vuelve |
+| H | El [historial por turnos](#a-files-history-by-turn) del archivo seleccionado |
 | Enter | Abre la primera línea cambiada del fragmento en el IDE (en una fila de archivo: el archivo) |
 
 En un diff largo, el botón **Ir a archivo** junto a **Enviar comentarios** (o `F`)
@@ -2054,10 +2092,64 @@ lista los archivos: cada uno con su carpeta, sus recuentos `+N −M` y si lo has
 revisado. Escribe parte de una ruta para acotar la lista; al moverte por ella se
 muestra el archivo, Enter se queda allí y Esc vuelve a donde estabas.
 
-Las mismas acciones son **Diff: Conservar fragmento**, **Diff: Deshacer
-fragmento**, **Diff: Fragmento siguiente**, **Diff: Fragmento anterior**,
-**Diff: Archivo siguiente**, **Diff: Archivo anterior**, **Diff: Ir a archivo…**,
-**Diff: Abrir lo seleccionado en el IDE** y **Diff: Actualizar**.
+Las mismas acciones son **Diff: Conservar fragmento**, **Diff: Deshacer fragmento**, **Diff:
+Fragmento siguiente**, **Diff: Fragmento anterior**, **Diff: Archivo siguiente**, **Diff:
+Archivo anterior**, **Diff: Ir a archivo…**, **Diff: Historial por turnos**, **Diff: Abrir
+lo seleccionado en el IDE**, **Diff: Revisión IA** y **Diff: Actualizar**.
+
+#### Revisión IA
+
+**Revisión IA**, arriba del panel Diff (o **Diff: Revisión IA**), hace que un segundo agente
+revise lo que contendría el pull request antes de que lo abras: la rama del worktree frente
+a su base, o los cambios sin confirmar cuando la sesión no tiene worktree. Es un agente del
+mismo tipo y modelo que el de la sesión, y trabaja por su cuenta: nada de él entra en la
+transcripción de la sesión.
+
+- **Solo lee.** Se ejecuta en el modo de solo lectura o de plan del agente, se rechaza cada
+  cambio de archivo y cada permiso que pida, y no recibe herramientas de Editora. Un agente
+  que no tiene ese modo y actuaría sin preguntar no se ejecuta.
+- **Gasta tokens**, así que solo se ejecuta cuando lo pides. Mientras se ejecuta, una línea
+  bajo los botones dice qué está leyendo, y **Revisión IA** se convierte en **Detener**, que
+  lo detiene. La barra de estado dice qué encontró, y cuánto costó cuando el agente lo
+  informa.
+- **Sus hallazgos** llegan como comentarios de revisión bajo sus líneas, en el panel Diff,
+  en el modo de revisión y en el IDE. Cada uno dice cuánto importa (Bloqueante, Importante,
+  Menor o Detalle) y de qué tipo es. El panel cambia al ámbito que se revisó, para que se
+  vean.
+- **Corregir** en un comentario lo envía solo al agente de la sesión para que lo corrija,
+  como hace **Enviar comentarios** con todos. **Descartar** en un hallazgo lo deja de lado:
+  una revisión posterior no lo vuelve a plantear.
+- **Ejecutarla otra vez** deja fuera lo que ya se planteó y sigue abierto, y lo que
+  descartaste.
+
+#### El historial de un archivo por turnos
+
+**Historial** en la fila de un archivo (o `H`) muestra las versiones de ese archivo en una
+tira, la más antigua primero, en lugar de la lista:
+
+- **Antes de la sesión**: el archivo antes del primer turno que lo cambió;
+- **Turno N**: el archivo tal como lo dejó cada turno que lo cambió;
+- **Cambiado fuera**: una versión escrita entre dos turnos, o después del último, por ti o
+  por otra herramienta: una que guardó el historial local, o la que encontró el turno
+  siguiente;
+- **Ahora**: el archivo ahora.
+
+Haz clic en dos puntos para ver su diff, el más antiguo encima del más nuevo: al principio,
+**Antes de la sesión** frente a **Ahora**, todo lo que la sesión hizo al archivo y lo que
+vino después. Pasa el puntero sobre un punto para ver su hora. Un punto en cursiva es una
+versión que ya nada guarda.
+
+**Restaurar este archivo aquí** devuelve solo este archivo al último punto que elegiste. El
+historial local guarda antes una copia del archivo tal como estaba, así que la restauración
+se puede deshacer desde el historial local, y un archivo abierto en el IDE cambia con una
+sola edición que se puede deshacer. Nada más vuelve atrás: la sesión no se rebobina y sus
+otros archivos quedan como están. El siguiente prompt del agente lleva una línea que dice
+que restauraste el archivo y a qué turno, para que lo vuelva a leer en lugar de reponer su
+propia versión de memoria. Mientras se ejecuta un turno, la restauración se rechaza: detén
+el turno o deja que termine primero.
+
+`Esc` o el botón de cerrar vuelven a la lista. El historial lee las versiones del archivo
+solo cuando lo abres, y otra vez cuando termina un turno mientras está abierto.
 
 ### Terminal
 
@@ -2741,7 +2833,7 @@ Teclas dentro de una lista o un campo con el foco:
 | --- | --- |
 | Lista de sesiones | Enter abre, F2 renombra, Delete (`⌘⌫` en un Mac) archiva (elimina una sesión archivada), ↑ ↓ se saltan las cabeceras, escribir va al filtro y Retroceso lo edita, Shift+F10 o la tecla Menu abren el menú de la fila |
 | Compositor | Enter envía (pone en cola mientras hay un turno en curso), Shift+Enter añade una línea, Esc detiene (y pausa la cola), `@` menciona, `/` comandos, ↑ ↓ prompts anteriores |
-| Panel Diff | K conserva, U deshace, Alt+↓ / Alt+↑ fragmento siguiente / anterior, Alt+Shift+↓ / Alt+Shift+↑ archivo siguiente / anterior, F va a un archivo, Enter abre en el IDE |
+| Panel Diff | K conserva, U deshace, Alt+↓ / Alt+↑ fragmento siguiente / anterior, Alt+Shift+↓ / Alt+Shift+↑ archivo siguiente / anterior, F va a un archivo, H muestra el historial del archivo por turnos, Enter abre en el IDE |
 | Transcripción | Page Up / Page Down, Ctrl+Home / Ctrl+End; Enter o Espacio abre una llamada a herramienta o la miniatura de una imagen; Alt+↑ / Alt+↓ pasan a la tarjeta anterior / siguiente, la tecla Menu abre su menú, Esc la suelta; Ctrl+Shift+↑ / Ctrl+Shift+↓ (⌘↑ / ⌘↓) saltan al prompt anterior / siguiente; Ctrl+F (la búsqueda de tu mapa de teclado) busca en ella |
 | Visor de imágenes | Ctrl+C copia la imagen, Ctrl+S la guarda, Esc cierra |
 | Solicitud acoplada sobre el compositor | Enter en el compositor vacío permite una vez, texto y Enter rechaza con ese motivo; en la zona acoplada ← → eligen, Enter responde, Esc rechaza, ↑ ↓ pasan entre las solicitudes en espera |

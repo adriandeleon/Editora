@@ -310,8 +310,13 @@ class CrashRecoveryFxTest {
             FxTestSupport.runOnFx(() -> buffer.getArea().replaceText(""));
             assertTrue(waitFor(() -> !buffer.isDirty()));
             Stage stage = FxTestSupport.field(fx.controller, "stage");
-            FxTestSupport.runOnFx(
-                    () -> stage.getOnCloseRequest().handle(new WindowEvent(stage, WindowEvent.WINDOW_CLOSE_REQUEST)));
+            FxTestSupport.runOnFx(() -> {
+                WindowEvent request = new WindowEvent(stage, WindowEvent.WINDOW_CLOSE_REQUEST);
+                stage.getOnCloseRequest().handle(request);
+                if (!request.isConsumed()) {
+                    stage.hide(); // as JavaFX does after a request nobody consumed: the fixture no longer has it
+                }
+            });
             assertTrue(service.awaitIdle(10_000));
             assertTrue(service.store().ownRecordIds().isEmpty());
         }

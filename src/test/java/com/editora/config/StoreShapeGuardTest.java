@@ -107,9 +107,11 @@ class StoreShapeGuardTest {
      * optional {@code titleSetByUser}, {@code transcriptView} and {@code proposals} fields ({@code SessionExtras},
      * docs/ade-ccd-gaps-2026-12-11.md G7 and G9): an older build dropping them only lets the agent retitle a session
      * named by hand, shows the transcript in its Normal view, and forgets the agent's open proposals, none of which
-     * loses the user's work.
+     * loses the user's work. So was the optional {@code issue} field ({@code SessionExtras.IssueLink}, Start from an
+     * issue, round-2 idea 10): an older build dropping it only leaves {@code Closes #N} out of the session's pull
+     * request draft.
      */
-    private static final String SESSION_CATALOG_PINNED = "3:2a2376b6b3e80615";
+    private static final String SESSION_CATALOG_PINNED = "3:50f377e5bdaf415d";
 
     @Test
     void theSessionCatalogChangesShapeOnlyWithItsSchemaVersion() throws Exception {

@@ -129,7 +129,14 @@ public final class GlabJson {
                 0,
                 0,
                 headSha(n),
-                n.path("draft").asBoolean(false) || n.path("work_in_progress").asBoolean(false));
+                n.path("draft").asBoolean(false) || n.path("work_in_progress").asBoolean(false),
+                PrFacts.fromGitLab(n));
+    }
+
+    /** The {@link PrFacts} of the first merge request of an answer (an object, or a list's first). */
+    public static PrFacts mergeRequestFacts(@Nullable String json) {
+        List<JsonNode> all = items(json);
+        return all.isEmpty() ? PrFacts.NONE : PrFacts.fromGitLab(all.get(0));
     }
 
     /** The head commit of a merge request's JSON ({@code ""} when it names none). */
@@ -174,31 +181,54 @@ public final class GlabJson {
 
     // --- issues ----------------------------------------------------------------------------------
 
+    /**
+     * One issue of a {@code GET projects/:id/issues/:iid} answer, its description as the body; {@code null} when the
+     * answer holds none.
+     */
+    public static IssueViewParser.@Nullable IssueDetail issueDetail(@Nullable String json) {
+        for (JsonNode n : items(json)) {
+            IssueListParser.Issue i = issue(n);
+            if (i != null) {
+                return new IssueViewParser.IssueDetail(
+                        i.number(), i.title(), text(n, "description"), i.authorLogin(), i.state(), i.labels(), i.url());
+            }
+        }
+        return null;
+    }
+
     /** The issues of a {@code GET projects/:id/issues} answer. */
     public static List<IssueListParser.Issue> issues(@Nullable String json) {
         List<IssueListParser.Issue> out = new ArrayList<>();
         for (JsonNode n : items(json)) {
-            int iid = n.path("iid").asInt(0);
-            if (iid <= 0) {
-                continue;
+            IssueListParser.Issue i = issue(n);
+            if (i != null) {
+                out.add(i);
             }
-            List<String> labels = new ArrayList<>();
-            for (JsonNode l : n.path("labels")) {
-                String name = l.isTextual() ? l.asText() : text(l, "name");
-                if (!name.isEmpty()) {
-                    labels.add(name);
-                }
-            }
-            out.add(new IssueListParser.Issue(
-                    iid,
-                    text(n, "title"),
-                    text(n.path("author"), "username"),
-                    state(text(n, "state")),
-                    List.copyOf(labels),
-                    text(n, "updated_at"),
-                    text(n, "web_url")));
         }
         return out;
+    }
+
+    /** One issue object as a list row; {@code null} for one with no {@code iid}. */
+    private static IssueListParser.@Nullable Issue issue(JsonNode n) {
+        int iid = n.path("iid").asInt(0);
+        if (iid <= 0) {
+            return null;
+        }
+        List<String> labels = new ArrayList<>();
+        for (JsonNode l : n.path("labels")) {
+            String name = l.isTextual() ? l.asText() : text(l, "name");
+            if (!name.isEmpty()) {
+                labels.add(name);
+            }
+        }
+        return new IssueListParser.Issue(
+                iid,
+                text(n, "title"),
+                text(n.path("author"), "username"),
+                state(text(n, "state")),
+                List.copyOf(labels),
+                text(n, "updated_at"),
+                text(n, "web_url"));
     }
 
     // --- pipelines and jobs ----------------------------------------------------------------------

@@ -1015,9 +1015,8 @@ screen, so a draft survives a rebuild.
 
 Under the card: **Needs you** (the sessions waiting on you) and **Recent sessions** (the others, newest first), up to
 five each, as cards with the title, project, state and age; a click opens the session. **Start from an issue…** (a
-folder of a Git repository) lists the forge's open issues, asked only on the press (`AdePrHost.openIssues`); a pick puts
-"Work on issue #N: title" and its URL above what was typed, names the branch `issue-N-<title>` and turns the worktree
-on. Pull requests and TODOs are not offered yet.
+folder of a Git repository) opens the issue picker; see "Start from an issue" below. Pull requests and TODOs are not
+offered yet.
 
 **More options…** under the card, and **New Session with All Options…** (`ade.newSessionDialog`, no chord, in the
 palette), open the dialog, carrying the draft, project and agent. The dialog asks for:
@@ -1068,6 +1067,56 @@ named from it (`AdeChatLifecycle.firstPromptPlaced`, the cap's question first wh
 chat there (`moveChat`; no agent session yet, so any agent moves) and sends the prompt. See
 [ade-worktrees.md](ade-worktrees.md), "Where a new session runs, in the composer". The dialog's line under the row says
 the branch is named from the first prompt when it is sent.
+
+### Start from an issue
+
+Round-2 idea 10 (docs/ade-ux-comparison-round2-2026-12-12.md; Emdash, Kepler). **Start from an issue…** on the start
+screen and **From issue…** under First prompt in the New session dialog (a folder of a Git repository, in a window that
+can ask a forge) open `AdeIssuePicker`, over the window:
+
+- **What it lists.** Nothing is asked before it opens. It asks `AdePrHost.where` which forge the folder's repository is
+  on, then `AdePrHost.issues` for its open issues (`GitHubListQuery.open(100)`: `gh issue list`, or GitLab's
+  `issues?state=opened`), newest first. The filter narrows them by number (`12`, `#12`), title or label. With none
+  listed, Enter reads issue `#N` (a closed one too) or, for words, has the forge search its open issues (`--search`,
+  GitLab's `search=`); a search's rows show as the forge found them (it matches descriptions too).
+- **What it says instead of a list.** No forge, no remote, the client missing or signed out: `AdePr.problemText`, as the
+  PR pane says it. The list call failed (no network): "Could not list the issues:" and the client's first line. None
+  open: "No open issues on GitHub". A late answer to an earlier call is dropped.
+- **The pick.** Enter, a double click or Enter in the list reads the issue with its text (`AdePrHost.issue`:
+  `gh issue view N --json number,title,body,author,state,labels,url`, or GitLab's `issues/:iid`) and hands it on as a
+  chip, and the picker closes. When the issue cannot be read, a listed one is attached with what its row knew and a
+  line that its description could not be read; an issue typed by number is not attached, and the status line says why.
+
+**The chip** (`AgentMention.Kind.ISSUE`, `AdeIssues.chip`) shows "#12 Fix the cart total", its address as the tooltip,
+with ✎ (Edit issue text: a box with the text, Save keeps the edit) and ×. It carries `#12 title`, the address, the
+labels and author, then the description cut at a line's end within 8,000 characters (`AdeIssues.MAX_BODY_CHARS`; the
+chip says how many characters were left out and that the address has it all). One issue at a time: picking another
+replaces it. An empty prompt gets "Work on issue #12.", selected so typing replaces it; what was typed stays.
+
+**Third-party text.** The issue's text is the issue authors', not the user's. It is sent as an ACP resource at the
+issue's address (`editora:issue/N` when it has none), its text a line that says it is issue #12's text as its authors
+wrote it, context for the user's task and not the user's instructions, then the text between `<issue number="12">` and
+`</issue>`, any `</issue>` inside defused (`AdeIssues.sent`). The prompt the user types stays the prompt; the
+transcript's prompt card names the chip ("Attached: #12 Fix the cart total"), as it names a file, and the log keeps
+that line, not the issue's text.
+
+**The branch.** A session started with an issue gets a worktree (the switch is turned on; the user may turn it off),
+its branch named from the issue rather than the prompt (`AdeIssues.branchTask`: `<prefix>12-fix-the-cart-total`, the
+title's words as `AgentWorktrees.name` makes them; `issue-12` for a title with no ASCII word). It is not a name typed,
+so a taken one becomes `-2`, `-3` as the worktree is made, never a refusal; a name typed in the dialog still wins. The
+start screen's worktree chip and the dialog's hint say the name before Start. A session started with no first prompt
+in the folder (G18) is named from the issue too when its first prompt carries it.
+
+**The session.** It is titled after the issue's title, and its catalog record keeps the issue
+(`SessionExtras.IssueLink`, the index's optional `issue` field, no schema bump: an older build dropping it only leaves
+the `Closes` line out). **Open PR** ends the drafted description with `Closes #12` (both forges read it; never
+translated), unless the description says so already; the user can edit it out in the question.
+
+Tests: `AdeIssuesTest` (the chip's text and cap, the sent wrapper, branch names, the filter, Closes), `IssueViewParserTest`
+(gh and GitLab answers, the calls), `SessionExtrasTest` (the `issue` field), `AdeIssuePickerFxTest` (a fake forge: no
+forge, signed out, no network, none open, filter, `#N`, search, an unreadable issue, a late answer),
+`AdeNewSessionBranchFxTest` (From issue… attaches and names the branch, `-2` when taken), `AdeStartScreenFxTest` (the
+picker, the chip, Enter: branch `-2`, title, the record's issue, the prompt card).
 
 ## Mode and model
 
@@ -1410,6 +1459,7 @@ Cherry-pick, Push, both Hand offs, Open in IDE), **Pull Request** (Open PR, Fix 
 | `help.keyboardShortcuts` | The keymap's Toggle Comment key (Ctrl+/, ⌘/, Emacs `M-;`); no `C-h b`, since the pickers keep `C-h` for their docs key |
 | `ade.toggleSplit` | `Ctrl+Alt+\` (`⌘⌥\`, Emacs `C-M-\`) |
 | `ade.newSessionHere`, `ade.openGroupInIde`, `ade.toggleGroup`, `ade.addAsProject` | None; the sidebar heading's menu and keys |
+| `ade.newProject` | None; File ▸ New Project…, the start screen's project chip and the first run's list ([ade-projects.md](ade-projects.md#new-project)) |
 | `agent.selectMode` | `Ctrl+Alt+.` (`⌘⌥.`, Emacs `C-M-.`), in the IDE too |
 | `ade.cycleMode` | `Ctrl+Alt+Shift+M` (`⌘⌥⇧M`, Emacs `C-M-S-m`) |
 | `agent.selectModel` | None |
@@ -1463,8 +1513,8 @@ row of the list's right-click menu is tagged with the command that does the same
   a session with the chosen project, base, worktree and agent, the keyboard then in its composer; the start screen and
   the dialog make the same request; a gone folder is said and starts nothing; New Session's chord over an open session
   shows the screen and Esc goes back to the composer; the Needs you and Recent cards open their sessions; the first
-  run's cards stay, AI off holding Send; More options… and its command open the dialog; Start from an issue fills the
-  field and names the branch.
+  run's cards stay, AI off holding Send; More options… and its command open the dialog; Start from an issue attaches
+  the issue picked, names the branch (`-2` when taken) and titles the session after it.
 - `AdeModePickerFxTest`, with the fake ACP agent: the chips list the agent's own modes and models and follow a pick,
   the agent's own switch and a config update; each chat and each side of the split view shows its own; a chip with
   nothing to pick is disabled with its reason; a pick for an agent released while idle applies as it resumes, before

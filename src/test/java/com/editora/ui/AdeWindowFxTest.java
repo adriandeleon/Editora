@@ -56,6 +56,8 @@ class AdeWindowFxTest {
                 AdeController ade = fx.ade();
                 if (ade != null) {
                     ade.close();
+                    // A quit (saveForQuit) leaves the stage to Platform.exit, and then close() does nothing more.
+                    ade.stage().hide();
                 }
             });
             fx.dispose();

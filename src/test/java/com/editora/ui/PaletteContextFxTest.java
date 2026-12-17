@@ -61,7 +61,12 @@ class PaletteContextFxTest {
 
     @Test
     void commandsWithNothingToActOnAreGrayedOnTheWelcomeTab() throws Exception {
-        FxWindowFixture fx = FxWindowFixture.create();
+        try (FxWindowFixture fx = FxWindowFixture.create()) {
+            welcomeTab(fx);
+        }
+    }
+
+    private static void welcomeTab(FxWindowFixture fx) throws Exception {
         Map<String, Boolean> v = verdicts(
                 fx.controller,
                 "edit.cut",
@@ -150,9 +155,14 @@ class PaletteContextFxTest {
      * back on, using that command's localized title rather than its raw id.
      */
     @Test
-    @SuppressWarnings("unchecked")
     void grayedRowsCarryAnExplanatoryTooltip() throws Exception {
-        FxWindowFixture fx = FxWindowFixture.create();
+        try (FxWindowFixture fx = FxWindowFixture.create()) {
+            tooltips(fx);
+        }
+    }
+
+    @SuppressWarnings("unchecked")
+    private static void tooltips(FxWindowFixture fx) throws Exception {
         CommandPalette palette = FxTestSupport.field(fx.controller, "palette");
         Function<Command, String> reason = FxTestSupport.field(palette, "disabledReason");
 
@@ -212,10 +222,11 @@ class PaletteContextFxTest {
             }
         }
         // No buffer: nothing to print (asserted on the Welcome tab).
-        FxWindowFixture fx = FxWindowFixture.create();
-        Map<String, Boolean> v = verdicts(fx.controller, "editor.print", "editor.exportPdf");
-        assertFalse(v.get("editor.print"), "nothing to print without a buffer");
-        assertFalse(v.get("editor.exportPdf"), "nothing to export without a buffer");
+        try (FxWindowFixture fx = FxWindowFixture.create()) {
+            Map<String, Boolean> v = verdicts(fx.controller, "editor.print", "editor.exportPdf");
+            assertFalse(v.get("editor.print"), "nothing to print without a buffer");
+            assertFalse(v.get("editor.exportPdf"), "nothing to export without a buffer");
+        }
     }
 
     @Test

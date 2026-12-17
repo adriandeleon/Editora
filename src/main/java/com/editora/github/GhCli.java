@@ -29,6 +29,19 @@ final class GhCli implements ForgeCli {
     static final String PR_VIEW_FIELDS =
             "number,title,body,author,baseRefName,headRefName,headRefOid,state,url,additions,deletions,isDraft";
 
+    /**
+     * The fields of {@link PrFacts}, asked only by a read that shows them (the ADE's PR pane): GitHub works the merge
+     * state out on request, which made each {@code gh pr view} about 200 ms slower, so the IDE's status-bar poll and
+     * review view do not ask.
+     */
+    static final String PR_FACT_FIELDS = "createdAt,updatedAt,changedFiles,mergeable,mergeStateStatus,reviewDecision"
+            + ",latestReviews,reviewRequests,labels,assignees,milestone,autoMergeRequest";
+
+    /** The fields of a {@code gh pr view}: with {@code facts}, {@link #PR_FACT_FIELDS} too. */
+    static String viewFields(boolean facts) {
+        return facts ? PR_VIEW_FIELDS + "," + PR_FACT_FIELDS : PR_VIEW_FIELDS;
+    }
+
     @Override
     public Forge forge() {
         return Forge.GITHUB;
@@ -96,7 +109,12 @@ final class GhCli implements ForgeCli {
 
     @Override
     public GitHubService.PrViewResult prView(Calls c, int number) {
-        ProcessRunner.Result r = c.logged(NETWORK, "pr", "view", String.valueOf(number), "--json", PR_VIEW_FIELDS);
+        return prView(c, number, false);
+    }
+
+    @Override
+    public GitHubService.PrViewResult prView(Calls c, int number, boolean facts) {
+        ProcessRunner.Result r = c.logged(NETWORK, "pr", "view", String.valueOf(number), "--json", viewFields(facts));
         PrViewParser.PrDetail d = r.ok() ? PrViewParser.parse(r.out()) : null;
         return new GitHubService.PrViewResult(d, d != null ? "" : r.message());
     }
@@ -152,7 +170,12 @@ final class GhCli implements ForgeCli {
      */
     @Override
     public GitHubService.BranchChecks branchChecks(Calls c) {
-        ProcessRunner.Result view = c.silent(LOOKUP, "pr", "view", "--json", PR_VIEW_FIELDS);
+        return branchChecks(c, false);
+    }
+
+    @Override
+    public GitHubService.BranchChecks branchChecks(Calls c, boolean facts) {
+        ProcessRunner.Result view = c.silent(LOOKUP, "pr", "view", "--json", viewFields(facts));
         if (!view.ok()) {
             return GitHubService.noPullRequest(view.message())
                     ? GitHubService.BranchChecks.NONE
@@ -208,6 +231,17 @@ final class GhCli implements ForgeCli {
         return r.ok()
                 ? new GitHubService.IssueListResult(true, IssueListParser.parse(r.out()), "")
                 : new GitHubService.IssueListResult(false, List.of(), r.message());
+    }
+
+    @Override
+    public GitHubService.IssueViewResult issueView(Calls c, int number) {
+        ProcessRunner.Result r =
+                c.logged(NETWORK, "issue", "view", String.valueOf(number), "--json", IssueViewParser.FIELDS);
+        if (!r.ok()) {
+            return new GitHubService.IssueViewResult(null, r.message());
+        }
+        IssueViewParser.IssueDetail issue = IssueViewParser.parse(r.out());
+        return new GitHubService.IssueViewResult(issue, issue == null ? "gh: no issue #" + number : "");
     }
 
     @Override

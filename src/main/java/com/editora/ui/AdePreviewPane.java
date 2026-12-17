@@ -1299,7 +1299,12 @@ final class AdePreviewPane implements AdePane {
             }
             return;
         }
-        move.set(null); // a press or release goes where it happened, not after an older move
+        // A move not yet sent goes first: dropped, a fast drag's last moves never reached the page, which ended a
+        // scrollbar's drag or a selection short of the release. Sent after, a press would land where it did not happen.
+        BrowserTab.MouseEvent pending = move.getAndSet(null);
+        if (pending != null) {
+            input(t, () -> t.mouse(pending));
+        }
         input(t, () -> t.mouse(event));
     }
 

@@ -61,6 +61,12 @@ class ChatBrowsersChromeTest {
             <script>history.scrollRestoration = 'manual'; addEventListener('scroll', () => document.title = 'scrolled:' + scrollY);</script>
             </body></html>""";
 
+    /** A long page whose scroll goes into the title, for its scrollbar. */
+    private static final String LONG = """
+            <!doctype html><html><head><title>long</title></head><body style="margin:0; height: 5000px">
+            <script>history.scrollRestoration = 'manual'; addEventListener('scroll', () => document.title = 'scrolled:' + scrollY);</script>
+            </body></html>""";
+
     @TempDir
     Path dir;
 
@@ -92,6 +98,13 @@ class ChatBrowsersChromeTest {
         });
         server.createContext("/form", exchange -> {
             byte[] page = FORM.getBytes(StandardCharsets.UTF_8);
+            exchange.getResponseHeaders().set("Content-Type", "text/html; charset=utf-8");
+            exchange.sendResponseHeaders(200, page.length);
+            exchange.getResponseBody().write(page);
+            exchange.close();
+        });
+        server.createContext("/long", exchange -> {
+            byte[] page = LONG.getBytes(StandardCharsets.UTF_8);
             exchange.getResponseHeaders().set("Content-Type", "text/html; charset=utf-8");
             exchange.sendResponseHeaders(200, page.length);
             exchange.getResponseBody().write(page);
@@ -459,6 +472,27 @@ class ChatBrowsersChromeTest {
         tab.close();
         tab.stopScreencast(); // a closed tab: nothing, and no throw
         tab.frameShown(1);
+    }
+
+    /**
+     * The page's scrollbar follows a drag sent as the preview sends it: a press on the thumb, moves that name no button
+     * but hold the left one, a release. Before, Chromium took those moves for a hover and the page never scrolled.
+     */
+    @Test
+    void aDragOfThePagesScrollbarScrollsIt() throws Exception {
+        BrowserTab tab = browsers.tab("chat-a");
+        tab.navigate(base + "long", LOAD);
+        tab.viewport(400, 300, false);
+        Await.until(() -> quietly(tab::title).equals("long"), "the long page");
+        double x = 395; // on the classic scrollbar at the right edge, over its thumb at the top
+        tab.mouse(new BrowserTab.MouseEvent(BrowserTab.MouseAction.MOVED, x, 20, BrowserTab.Button.NONE, 0, 0, 0));
+        tab.mouse(new BrowserTab.MouseEvent(BrowserTab.MouseAction.PRESSED, x, 20, BrowserTab.Button.LEFT, 1, 1, 0));
+        for (int y = 40; y <= 200; y += 20) {
+            tab.mouse(new BrowserTab.MouseEvent(BrowserTab.MouseAction.MOVED, x, y, BrowserTab.Button.NONE, 1, 0, 0));
+        }
+        tab.mouse(new BrowserTab.MouseEvent(BrowserTab.MouseAction.RELEASED, x, 200, BrowserTab.Button.LEFT, 0, 1, 0));
+        Await.until(() -> quietly(tab::title).startsWith("scrolled:"), "the drag scrolled the page");
+        tab.close();
     }
 
     /**

@@ -1434,18 +1434,51 @@ final class AgentSession implements AcpClient.Host {
         }
     }
 
+    /**
+     * What a chat says when {@code agent}'s {@code command} does not start. Codex's adapter, and Claude Code's on its
+     * default command, are npm packages, so the message says which one to install: for Claude Code also when only the
+     * deprecated {@code claude-code-acp} is there, which Editora no longer runs. A command of your own is named. Pure.
+     */
+    static String startFailure(AcpAgentRegistry.AgentDef agent, List<String> command) {
+        return switch (agent) {
+            case CODEX -> tr("status.ai.codexSetup");
+            case CLAUDE ->
+                command.equals(AcpAgentRegistry.commandFor(agent.id(), Map.of()))
+                        ? tr("status.ai.claudeSetup")
+                        : tr("status.agent.startFailed", command.get(0));
+            default -> tr("status.agent.startFailed", command.isEmpty() ? agent.id() : command.get(0));
+        };
+    }
+
     /** Spawns + starts a fresh ACP process in {@code cwd}, else in a private folder (off the FX thread, on
-     *  {@link Place#lifecycle}); completes exceptionally with {@code status.agent.startFailed} if the process won't
+     *  {@link Place#lifecycle}); completes exceptionally with {@link #startFailure} if the process won't
      *  start. Shared by the fresh-session ({@link #ensureSession}) and resume ({@link #resume}) paths. */
     private CompletableFuture<Spawned> spawnClient(@Nullable Path cwd) {
+        return spawnClient(cwd, this, false);
+    }
+
+    /**
+     * A second agent of this chat's kind in {@code folder}, started and talking to {@code reviewer}, for an AI review
+     * of the chat's changes (docs/ade-side-panes.md, "AI review"): not adopted, so nothing of it reaches this chat,
+     * and the caller {@link AcpClient#dispose disposes} it. The Claude Code CLI's edit tools are refused before they
+     * write and its chat is not kept among the past chats. Called on the FX thread (Settings are read here); started
+     * off it.
+     */
+    CompletableFuture<AcpClient> spawnReviewer(Path folder, AcpClient.Host reviewer) {
+        return spawnClient(folder, reviewer, true).thenApply(Spawned::client);
+    }
+
+    /**
+     * As {@link #spawnClient(Path)}, the agent talking to {@code clientHost}; {@code reviewing}: an AI review's agent,
+     * which writes nothing ({@link #spawnReviewer}).
+     */
+    private CompletableFuture<Spawned> spawnClient(@Nullable Path cwd, AcpClient.Host clientHost, boolean reviewing) {
         List<String> command = commandTokens();
-        AcpAgentRegistry.AgentDef def = agent();
-        Map<String, String> overrides = AgentCoordinator.commandOverrides(host.settings());
         Map<String, String> environment;
         // The Editora Agent runs in-process: its settings are read here, on the FX thread, like the commands are.
         com.editora.agent.@Nullable AcpTransport inProcess = agent().inProcess()
-                ? editoraAgentTransport(cwd)
-                : agent().claudeCli() ? claudeCliTransport(command) : null;
+                ? editoraAgentTransport(cwd, reviewing)
+                : agent().claudeCli() ? claudeCliTransport(command, reviewing) : null;
         try {
             var settings = host.settings();
             environment = agent() == AcpAgentRegistry.AgentDef.LMSTUDIO
@@ -1470,29 +1503,16 @@ final class AgentSession implements AcpClient.Host {
                         }
                         folder = made;
                     }
-                    List<String> run = def.legacyCommand().isBlank()
-                            ? command
-                            : AcpAgentRegistry.launchCommand(def.id(), overrides, AgentCoordinator::agentAvailable);
-                    if (!run.equals(command)) {
-                        // Only the adapter's old name is installed: it runs, and the status bar names the new one.
-                        post((Runnable) () -> host.setStatus(tr(
-                                "status.agent.legacyAdapter",
-                                run.get(0),
-                                command.get(0),
-                                AcpAgentRegistry.CLAUDE_PACKAGE)));
-                    }
                     AcpClient fresh = inProcess != null
-                            ? new AcpClient(inProcess, folder, this)
-                            : new AcpClient(run, folder, this, withFolderEnv(environment, folder), place.chatId());
+                            ? new AcpClient(inProcess, folder, clientHost)
+                            : new AcpClient(
+                                    command, folder, clientHost, withFolderEnv(environment, folder), place.chatId());
                     if (made != null) {
                         privateFolders.put(fresh, made);
                     }
                     if (!fresh.start()) {
                         release(fresh);
-                        throw new CompletionException(new IOException(
-                                agent() == AcpAgentRegistry.AgentDef.CODEX
-                                        ? tr("status.ai.codexSetup")
-                                        : tr("status.agent.startFailed", run.get(0))));
+                        throw new CompletionException(new IOException(startFailure(agent(), command)));
                     }
                     return new Spawned(fresh, folder);
                 },
@@ -1513,8 +1533,11 @@ final class AgentSession implements AcpClient.Host {
         return out;
     }
 
-    /** The Editora Agent for a new chat, configured from Settings now; its editor state is this window's. */
-    private com.editora.agent.AcpTransport editoraAgentTransport(@Nullable Path cwd) {
+    /**
+     * The Editora Agent for a new chat, configured from Settings now; its editor state is this window's.
+     * {@code reviewing}: an AI review's agent, which keeps no chat and starts no side session.
+     */
+    private com.editora.agent.AcpTransport editoraAgentTransport(@Nullable Path cwd, boolean reviewing) {
         var settings = host.settings();
         com.editora.mcp.@Nullable McpBridge bridge = ops.editorBridge();
         com.editora.harness.AgentConfig config = com.editora.harness.AgentConfig.of(
@@ -1533,7 +1556,7 @@ final class AgentSession implements AcpClient.Host {
                         : com.editora.harness.EditorState.capture(bridge, cwd),
                 bridge);
         Path configDir = host.configDir();
-        if (configDir != null) {
+        if (configDir != null && !reviewing) { // an AI review's chat is not kept among the past chats
             config = config.withChats(configDir.resolve(com.editora.harness.EditoraAgent.CHATS_FOLDER));
         }
         // The editor's other API keys are hidden from this agent's model like any secret it might read.
@@ -1552,27 +1575,32 @@ final class AgentSession implements AcpClient.Host {
         }
         config = config.withSecrets(keys);
         // An ADE chat's side sessions (docs/ade-side-sessions.md, S4): the same tools the other agents get over MCP.
-        config = config.withSideSessions(ops.sideSessions());
+        // An AI review's agent starts no session of its own.
+        config = config.withSideSessions(reviewing ? null : ops.sideSessions());
         return new com.editora.agent.InProcessAcpTransport("editora", com.editora.harness.EditoraAgent.server(config));
     }
+
+    /** Why an AI review's Claude Code CLI may not change a file: the review is read-only. */
+    static final String REVIEW_WRITES_NOTHING = "Refused: this is a read-only review, which changes no file.";
 
     /**
      * The Claude Code CLI agent for a new chat: the {@code claude} program from the command setting ({@code command},
      * its first word, found by {@link com.editora.claudecli.ClaudeCli#locate} at each start, off the FX thread), the
      * model the CLI picks, and {@link #beforeClaudeWrite} before each file it changes. While the
-     * {@code agentPreferEditoraTools} setting is on, a chat offered Editora's tools is asked to prefer them. FX thread.
+     * {@code agentPreferEditoraTools} setting is on, a chat offered Editora's tools is asked to prefer them.
+     * {@code reviewing}: an AI review's agent, whose every change is refused and whose chat is not kept. FX thread.
      */
-    private com.editora.agent.AcpTransport claudeCliTransport(List<String> command) {
+    private com.editora.agent.AcpTransport claudeCliTransport(List<String> command, boolean reviewing) {
         List<String> extra = command.size() > 1 ? List.copyOf(command.subList(1, command.size())) : List.of();
         com.editora.claudecli.ClaudeCodeAgent.Config config = new com.editora.claudecli.ClaudeCodeAgent.Config(
                 () -> locateClaude(command),
                 extra,
                 "",
-                this::beforeClaudeWrite,
-                this::afterClaudeWrite,
+                reviewing ? file -> REVIEW_WRITES_NOTHING : this::beforeClaudeWrite,
+                reviewing ? file -> {} : this::afterClaudeWrite,
                 com.editora.claudecli.ClaudeCodeAgent::startScrubbed,
                 com.editora.base.Os.isWindows(),
-                claudeTranscripts(),
+                reviewing ? null : claudeTranscripts(),
                 host.settings().isAgentPreferEditoraTools(),
                 place.chatId());
         return new com.editora.agent.InProcessAcpTransport(

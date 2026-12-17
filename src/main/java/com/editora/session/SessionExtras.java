@@ -11,12 +11,17 @@ import org.jspecify.annotations.Nullable;
  * user named it by hand ({@code titleSetByUser}: the agent's {@code set_title} then leaves the title alone), how its
  * transcript is shown ({@code transcriptView}: {@link #NORMAL}, {@link #EVERY_STEP} or {@link #SUMMARY}), and the side
  * sessions its agent proposed that the user has neither started nor dismissed ({@code proposals}, at most
- * {@link #MAX_PROPOSALS}, each kept {@link #PROPOSAL_DAYS} days).
+ * {@link #MAX_PROPOSALS}, each kept {@link #PROPOSAL_DAYS} days), and the forge issue the session was started from
+ * ({@code issue}, null for none: Start from an issue, round-2 idea 10), which its pull request then closes.
  *
  * <p>Optional in the catalog with no schema bump, as {@code autofix} is: an older build drops it on its next write,
  * which costs the user a remembered view, a hand-made title's guard and open proposals. Immutable.
  */
-public record SessionExtras(boolean titleSetByUser, String transcriptView, List<Proposal> proposals) {
+public record SessionExtras(
+        boolean titleSetByUser,
+        String transcriptView,
+        List<Proposal> proposals,
+        @Nullable IssueLink issue) {
 
     /** The transcript as it always was: a tool call is one row, opened by hand. */
     public static final String NORMAL = "normal";
@@ -40,7 +45,18 @@ public record SessionExtras(boolean titleSetByUser, String transcriptView, List<
     public static final long PROPOSAL_MILLIS = PROPOSAL_DAYS * 24L * 60 * 60 * 1000;
 
     /** Nothing kept: the user did not name it, the normal view, no proposals. */
-    public static final SessionExtras NONE = new SessionExtras(false, NORMAL, List.of());
+    public static final SessionExtras NONE = new SessionExtras(false, NORMAL, List.of(), null);
+
+    /**
+     * The forge issue a session was started from: its {@code number} on the session's repository, its {@code title} and
+     * its web address ({@code url}, {@code ""} when not known).
+     */
+    public record IssueLink(int number, String title, String url) {
+        public IssueLink {
+            title = title == null ? "" : title;
+            url = url == null ? "" : url;
+        }
+    }
 
     /**
      * A side session the chat's agent proposed with {@code propose_session}: its own {@code id} (unique in the chat),
@@ -63,6 +79,12 @@ public record SessionExtras(boolean titleSetByUser, String transcriptView, List<
     public SessionExtras {
         transcriptView = view(transcriptView);
         proposals = proposals == null ? List.of() : List.copyOf(proposals);
+        issue = issue == null || issue.number() <= 0 ? null : issue;
+    }
+
+    /** Extras with no issue. */
+    public SessionExtras(boolean titleSetByUser, String transcriptView, List<Proposal> proposals) {
+        this(titleSetByUser, transcriptView, proposals, null);
     }
 
     /** {@code name} as a known view, {@link #NORMAL} for anything else. */
@@ -79,29 +101,34 @@ public record SessionExtras(boolean titleSetByUser, String transcriptView, List<
 
     /** Whether there is nothing to keep: the catalog writes no {@code extras} then. */
     public boolean isEmpty() {
-        return !titleSetByUser && NORMAL.equals(transcriptView) && proposals.isEmpty();
+        return !titleSetByUser && NORMAL.equals(transcriptView) && proposals.isEmpty() && issue == null;
+    }
+
+    /** These with the session started from {@code value} (null: none). */
+    public SessionExtras withIssue(@Nullable IssueLink value) {
+        return new SessionExtras(titleSetByUser, transcriptView, proposals, value);
     }
 
     public SessionExtras withTitleSetByUser(boolean value) {
-        return new SessionExtras(value, transcriptView, proposals);
+        return new SessionExtras(value, transcriptView, proposals, issue);
     }
 
     public SessionExtras withTranscriptView(String value) {
-        return new SessionExtras(titleSetByUser, value, proposals);
+        return new SessionExtras(titleSetByUser, value, proposals, issue);
     }
 
     /** These with {@code p} added after the others. */
     public SessionExtras withProposal(Proposal p) {
         List<Proposal> next = new ArrayList<>(proposals);
         next.add(p);
-        return new SessionExtras(titleSetByUser, transcriptView, next);
+        return new SessionExtras(titleSetByUser, transcriptView, next, issue);
     }
 
     /** These without proposal {@code id} (the same when it is not here). */
     public SessionExtras withoutProposal(String id) {
         List<Proposal> next = new ArrayList<>(proposals);
         next.removeIf(p -> p.id().equals(id));
-        return next.size() == proposals.size() ? this : new SessionExtras(titleSetByUser, transcriptView, next);
+        return next.size() == proposals.size() ? this : new SessionExtras(titleSetByUser, transcriptView, next, issue);
     }
 
     /** These without the proposals expired at {@code now} (the same when none is). */
@@ -111,7 +138,7 @@ public record SessionExtras(boolean titleSetByUser, String transcriptView, List<
         }
         List<Proposal> next = new ArrayList<>(proposals);
         next.removeIf(p -> p.expired(now));
-        return next.size() == proposals.size() ? this : new SessionExtras(titleSetByUser, transcriptView, next);
+        return next.size() == proposals.size() ? this : new SessionExtras(titleSetByUser, transcriptView, next, issue);
     }
 
     /** Proposal {@code id}, or null when it is not open here. */

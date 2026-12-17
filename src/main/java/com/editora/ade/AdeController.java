@@ -89,6 +89,9 @@ public final class AdeController implements AdeWindow {
 
     public static final String QUIT = "app.quit";
 
+    /** The content's New Project… (docs/ade-projects.md, "New Project"): the File menu's first row. */
+    public static final String NEW_PROJECT = "ade.newProject";
+
     /** The IDE's Show/Hide Chats: here it shows or hides the sessions sidebar. */
     public static final String TOGGLE_SIDEBAR = "agent.toggleChats";
 
@@ -801,13 +804,13 @@ public final class AdeController implements AdeWindow {
     }
 
     /**
-     * The menu bar's menus: File (Close Window, Quit), the content's Session menu, View (the palette, Settings, the
+     * The menu bar's menus: File (New Project, Close Window, Quit), the content's Session menu, View (the palette, Settings, the
      * status bar, the Message Log and the UI zoom), Window (the sidebar, the Side Panes, the region cycle, Show IDE
      * Window) and Help (the ADE's guide, Report a Problem, Keyboard Shortcuts; W7). Every row is a command (MENU-01).
      */
     private static List<AdeChrome.MenuDef> menuDefs(Content filled) {
         return List.of(
-                new AdeChrome.MenuDef("menubar.file", rows(CLOSE_WINDOW, null, QUIT)),
+                new AdeChrome.MenuDef("menubar.file", rows(NEW_PROJECT, null, CLOSE_WINDOW, null, QUIT)),
                 new AdeChrome.MenuDef("ade.menu.session", filled.menuRows(), filled.menuSubmenus()),
                 new AdeChrome.MenuDef(
                         "menubar.view",

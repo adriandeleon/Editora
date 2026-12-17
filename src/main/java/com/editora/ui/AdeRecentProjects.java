@@ -37,8 +37,8 @@ import static com.editora.i18n.Messages.tr;
  */
 final class AdeRecentProjects {
 
-    /** Most projects listed: with Other folder…, the nine digits. */
-    static final int MAX = 8;
+    /** Most projects listed: with Other folder… and New project…, the nine digits. */
+    static final int MAX = 7;
 
     /** Reads a project's branch ("" for none, or not a Git folder; tests answer at once). Any thread; blocking. */
     static volatile Function<Path, String> readBranch = AdeRecentProjects::branchOf;
@@ -114,11 +114,11 @@ final class AdeRecentProjects {
     }
 
     /**
-     * The section: its heading, a button per row (numbered 1–{@link #MAX}), then Other folder… (numbered after them).
-     * {@code pick} gets a row's folder, {@code other} runs for Other folder…. The digits press the rows while the
-     * keyboard is in the section.
+     * The section: its heading, a button per row (numbered 1–{@link #MAX}), then Other folder… and New project…
+     * (numbered after them). {@code pick} gets a row's folder, {@code other} runs for Other folder…, {@code newProject}
+     * for New project…. The digits press the rows while the keyboard is in the section.
      */
-    static VBox section(List<Row> rows, Consumer<Path> pick, Runnable other) {
+    static VBox section(List<Row> rows, Consumer<Path> pick, Runnable other, Runnable newProject) {
         Label heading = new Label(tr("ade.recent.title"));
         heading.getStyleClass().add("ade-recent-title");
         VBox list = UiZoom.spacing(new VBox(), 2);
@@ -140,6 +140,15 @@ final class AdeRecentProjects {
         folder.setOnAction(e -> other.run());
         numbered.add(folder);
         list.getChildren().add(folder);
+        Button made = new Button();
+        made.getStyleClass().addAll("flat", "ade-recent-row", "ade-recent-other");
+        made.setGraphic(line(numbered.size() + 1, tr("ade.recent.newProject"), null));
+        made.setAccessibleText(tr("ade.recent.newProjectAccessible"));
+        made.setMaxWidth(Double.MAX_VALUE);
+        made.setAlignment(Pos.CENTER_LEFT);
+        made.setOnAction(e -> newProject.run());
+        numbered.add(made);
+        list.getChildren().add(made);
         VBox section = UiZoom.spacing(new VBox(heading, list), 6);
         section.getStyleClass().add("ade-recent");
         UiZoom.maxWidth(section, 560);

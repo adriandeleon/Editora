@@ -9,6 +9,28 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- **Fold the Markdown preview's sections.** A ▾ beside each heading of the rendered preview folds its section, up
+  to the next heading of its level or a higher one, as the editor folds it; a folded heading keeps a ▸ that unfolds
+  it. The preview's right-click menu has **Fold Section**, **Unfold Section**, **Fold All Sections** and **Unfold All
+  Sections**, and while the preview is where you are (Preview mode, or Split with the preview focused) the editor's
+  Fold All, Unfold All, Fold, Unfold and Toggle Fold act on it. In Split the editor and the preview fold together:
+  a heading folded or unfolded in either is folded or unfolded in the other. A fold survives typing; a link or a Find
+  match in a folded section opens it. The new strings in the ten other languages are machine-made and wait for a native
+  speaker's review.
+- **New projects from the ADE.** **File → New Project…** in the ADE (also on the start screen's project chip and in
+  the first run's list) makes a project without the IDE: an empty folder for the agent to fill, or one of the IDE's
+  multi-file templates, a Maven archetype or a Spring Boot project, whose own forms now show over the ADE window.
+  It can start a Git repository, joins the IDE's projects, and the start screen opens on it, ready for the first
+  prompt; no IDE window opens. The new strings in the ten other languages are machine-made and wait for a native
+  speaker's review.
+- **The ADE's PR pane shows what the pull request's page says.** Under the title and state: who opened it and when,
+  its size (lines added and removed, files changed), whether it can merge (conflicts with the base in red, behind the
+  base or blocked by a missing review or check, ready to merge, auto-merge on), its reviews (the decision, who approved
+  or asked for changes, who is still asked), its labels, assignees and milestone, and its description, rendered and
+  folded to a few lines with **Show more**. GitHub and GitLab both, and the same while Auto-fix watches the pull
+  request. The branch line and the commits now count against the base the pull request merges into, not the branch
+  the session started from. The new strings in the ten other languages are machine-made and wait for a native
+  speaker's review.
 - **The ADE asks less of your attention, and shows how much it took.** A session that looks stuck now posts a
   desktop notification (under the setting for sessions waiting on you), and a finished turn posts one, when you are
   not looking, only if the agent's reply asks you something; **Always** still posts every finished turn. A session
@@ -18,6 +40,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   stopped and rewound, the turns left "Not verified" and the ones that looked stuck, each over last week's number.
   The counts stay on this computer, one small file a week. The new strings in the ten other languages are
   machine-made and wait for a native speaker's review.
+- **AI review before the pull request.** The ADE's Diff pane has **AI Review** (**Diff: AI Review**): a second agent
+  of the session's own kind and model reviews what the pull request would hold (the worktree's branch against its
+  base, or the uncommitted changes) and its findings land as review comments under their lines, each saying how much it
+  matters, with **Fix**, which sends it alone to the session's agent, and **Dismiss**. The reviewer only reads: it runs
+  in the agent's read-only or plan mode, and Editora refuses every change and permission it asks for. It runs only
+  when asked, shows what it is reading with **Stop** while it runs, and leaves out on a second run what is already
+  raised or was dismissed. The new strings in the ten other languages are machine-made and wait for a native
+  speaker's review.
 - **What each ADE session costs.** The session header's ⋯ menu has **Activity…**: a popover that lists the
   session's processes (its agent and MCP relay, the language servers on its folder, its browser, running apps and
   terminals) with their CPU and memory and a total, and **Release**, which stops its agent and closes its browser tab
@@ -25,6 +55,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   the window by memory, heaviest first, and a sidebar row's tooltip says the session's total. A language server two
   sessions share is marked shared and counted once. Editora measures only while one of these shows. The new strings
   in the ten other languages are machine-made and wait for a native speaker's review.
+- **Start an ADE session from an issue, with its text.** **Start from an issue…** on the start screen, and **From
+  issue…** in the New session dialog, open a picker of your repository's GitHub issues or GitLab issues: type to
+  narrow it by number, title or label, or press Enter to read `#N` (a closed one too) or search the forge. The issue
+  you pick is attached to the first prompt as a chip with its title, labels, author and description (the first 8,000
+  characters); press ✎ on the chip to edit that text before you send, or × to take it off. It goes to the agent marked
+  as the issue's text, not as your instructions. The session's branch is named after the issue
+  (`agent/12-fix-the-cart-total`, then `-2` if that is taken), the session is titled after it, and **Open PR** ends the
+  pull request's description with `Closes #12`. With no forge, the client signed out or no network, the picker says
+  so. The new strings in the ten other languages are machine-made and wait for a native speaker's review.
 - **Plans the agent writes, shown as plans.** Editora now tells ACP agents it shows plans (`plan_update`), so Codex
   (through codex-acp) sends the plan it writes in Plan mode as a plan, not as its reply. It shows as one card in the
   ADE transcript, and as one message in the AI Agent panel, headed "The agent's plan" and rewritten in place while
@@ -670,9 +709,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   agent's debug tools and the Debug pane come in the next phases.
 - **Claude Code's ACP adapter is now `claude-agent-acp`.** Its old name, `claude-code-acp`, is deprecated and gets no
   updates, so the Claude Code agent's default command is now `claude-agent-acp` (`npm install -g
-  @agentclientprotocol/claude-agent-acp`). Nothing stops working: a command you set yourself is kept, and when only the
-  old adapter is installed it still runs. In that case the status bar and Doctor say so and name the new package, and
-  Settings → AI Agent shows the install command on the Claude Code card.
+  @agentclientprotocol/claude-agent-acp`). Editora no longer runs the old adapter in its place: if only
+  `claude-code-acp` is installed, a new chat says it could not start Claude Code's adapter and names the package to
+  install, as Settings → AI Agent does on the Claude Code card. A command you set yourself is kept as it is. The old
+  adapter also leaves Claude Code's memory out: the new one reads the same memory and `CLAUDE.md` files as Claude Code
+  itself. The new string in the ten other languages is machine-made and waits for a native speaker's review.
 - **Icons in the ADE's menus.** Every row of a chat's, a heading's and a proposed session's right-click menu in the
   sidebar now has an icon, as do the pane stripe's Show and Hide, a prompt's Rewind to here, the Running list's Open
   in browser and Show log, the Files pane's Refresh, a check's Ignore and the diff's Comment and Send comments. A row
