@@ -954,6 +954,34 @@
 }
 .ade-since-you-left .ade-since-text { -fx-text-fill: -color-fg-default; }
 .ade-since-you-left .ade-since-close { -fx-padding: 0 0.4em 0 0.4em; }
+/* An objective over the transcript (docs/design/ade/gap-analysis.md §8, O1): one line, opened for criteria and events. */
+.ade-objective {
+    -fx-background-color: -ade-frame;
+    -fx-border-color: transparent transparent -color-border-muted transparent;
+    -fx-padding: 0.35em 0.8em 0.35em 0.8em;
+}
+.ade-objective .ade-objective-glyph { -fx-text-fill: -state-accent; }
+.ade-objective .ade-objective-label { -fx-text-fill: -color-fg-muted; -fx-font-size: 12px; }
+.ade-objective .ade-objective-outcome { -fx-text-fill: -color-fg-default; -fx-font-weight: bold; }
+.ade-objective .ade-objective-count { -fx-text-fill: -color-fg-muted; -fx-font-size: 12px; }
+.ade-objective .ade-objective-toggle { -fx-padding: 0 0.4em 0 0.4em; }
+.ade-objective .ade-objective-state {
+    -fx-background-color: -color-neutral-muted;
+    -fx-background-radius: 1em;
+    -fx-padding: 0 8 0 8;
+    -fx-font-size: 12px;
+    -fx-text-fill: -color-fg-muted;
+}
+/* Ready for review is the agent's word, not verified: the accent, as running is. A wait on you is amber. */
+.ade-objective .ade-objective-state.objective-running,
+.ade-objective .ade-objective-state.objective-verifying,
+.ade-objective .ade-objective-state.objective-review-ready { -fx-background-color: -state-accent-bg; -fx-text-fill: -state-accent; }
+.ade-objective .ade-objective-state.objective-needs-you { -fx-background-color: -state-amber-bg; -fx-text-fill: -state-amber; }
+.ade-objective .ade-objective-state.objective-completed { -fx-background-color: -state-green-bg; -fx-text-fill: -state-green; }
+.ade-objective .ade-objective-state.objective-failed { -fx-background-color: -state-red-bg; -fx-text-fill: -state-red; }
+.ade-objective .ade-objective-details { -fx-padding: 0.4em 0 0.2em 1.6em; }
+.ade-objective .ade-objective-heading { -fx-text-fill: -color-fg-muted; -fx-font-size: 12px; }
+.ade-objective .ade-objective-event { -fx-text-fill: -color-fg-muted; -fx-font-size: 12px; }
 .ade-pr-banner { -fx-background-color: -ade-frame; }
 .ade-pr-banner-glyph { -fx-font-weight: bold; -fx-text-fill: -color-fg-muted; }
 .ade-pr-banner-fail .ade-pr-banner-glyph { -fx-text-fill: -state-red; }

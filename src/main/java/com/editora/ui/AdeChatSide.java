@@ -57,6 +57,10 @@ final class AdeChatSide {
     /** What sits over the side's transcript: its session header, and the pull request's banner while focused. */
     final VBox top;
 
+    /** The objective card in {@link #top} once one was shown (O1); in it only while the chat has an objective. */
+    @Nullable
+    AdeObjectiveCard objective;
+
     /** The Since you left line in {@link #top} (H12), while it shows one. */
     javafx.scene.@Nullable Node since;
 

@@ -83,7 +83,6 @@ class ObjectiveTransitionsTest {
                         new ObjectiveCommand.RunWorking(),
                         ObjectiveState.RUNNING),
                 Arguments.of(ObjectiveState.RUNNING, null, new ObjectiveCommand.RunDone(), ObjectiveState.REVIEW_READY),
-                Arguments.of(ObjectiveState.READY, null, new ObjectiveCommand.RunDone(), ObjectiveState.REVIEW_READY),
                 Arguments.of(
                         ObjectiveState.RUNNING,
                         null,
@@ -135,6 +134,9 @@ class ObjectiveTransitionsTest {
                 // already there: idempotent
                 Arguments.of(ObjectiveState.RUNNING, null, new ObjectiveCommand.RunWorking()),
                 Arguments.of(ObjectiveState.REVIEW_READY, null, new ObjectiveCommand.RunDone()),
+                // Made from a session whose last turn had ended: that turn did not work on the objective.
+                Arguments.of(ObjectiveState.READY, null, new ObjectiveCommand.RunDone()),
+                Arguments.of(ObjectiveState.READY, null, new ObjectiveCommand.RunFailed()),
                 Arguments.of(
                         ObjectiveState.WAITING_FOR_DECISION,
                         Objective.Reasons.RUN_FAILED,

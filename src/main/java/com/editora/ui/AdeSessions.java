@@ -388,6 +388,12 @@ final class AdeSessions implements AdeWindow.Content, AdeChatOwner.Events {
     /** Each chat's Decisions, kept queue and prompt recall, the app's (H9). */
     private final AdeDecisions decisions;
 
+    /**
+     * The window's objectives (docs/design/ade/gap-analysis.md §8, O1); null unless switched on with
+     * {@code -Deditora.adeObjectives=true}: off, the window reads and writes nothing of them.
+     */
+    private final @Nullable AdeObjectives objectives;
+
     AdeSessions(WindowManager windows, SharedConfig shared, KeymapManager keymap, Supplier<@Nullable Path> project) {
         this.windowProject = project;
         this.windows = windows;
@@ -513,7 +519,17 @@ final class AdeSessions implements AdeWindow.Content, AdeChatOwner.Events {
         // after
         // a compaction goes with the next prompt; the Plan pane lists them.
         this.decisions = AdeDecisions.of(shared);
-        logs.setOnLive(decisions::heard);
+        this.objectives = AdeObjectives.ifEnabled(shared, objectivesHost());
+        AdeObjectives briefed = objectives;
+        if (briefed == null) {
+            logs.setOnLive(decisions::heard);
+        } else {
+            logs.setOnLive((id, event) -> {
+                decisions.heard(id, event);
+                briefed.heard(id, event); // a compaction: the objective's brief goes again
+            });
+            lifecycle.objectiveBriefs(briefed::prompting);
+        }
         lifecycle.decisions(decisions);
         chatActions.continuity(decisions);
         panes.setDecisions(decisions);
@@ -565,6 +581,10 @@ final class AdeSessions implements AdeWindow.Content, AdeChatOwner.Events {
             side.setAccessibleText(tr("ade.transcript.title"));
         }
         showEmpty();
+        AdeObjectives watched = objectives;
+        if (watched != null) {
+            watched.open();
+        }
         records.open();
     }
 
@@ -704,6 +724,10 @@ final class AdeSessions implements AdeWindow.Content, AdeChatOwner.Events {
             }
         }
         pr.listed(records.all()); // Auto-fix: a switch kept on resumes; archived or deleted chats stop
+        AdeObjectives watched = objectives;
+        if (watched != null) {
+            watched.listed(); // the runs' statuses move their objectives; the cards follow
+        }
         String pending = selectWhenListed;
         if (pending != null && list.selectNew(pending)) { // a filter that hides it is cleared (V4)
             selectWhenListed = null;
@@ -863,6 +887,10 @@ final class AdeSessions implements AdeWindow.Content, AdeChatOwner.Events {
         };
         this.registry = registry;
         switches.register(registry);
+        AdeObjectives watched = objectives;
+        if (watched != null) {
+            watched.register(registry);
+        }
         registry.register(Command.of(NEW_SESSION, this::newSession));
         registry.register(Command.of(NEW_SESSION_DIALOG, this::newSessionDialog));
         registry.register(Command.of(NEW_SIDE_SESSION, () -> sideSessions.newSideSession(shownOrSelected())));
@@ -1437,6 +1465,10 @@ final class AdeSessions implements AdeWindow.Content, AdeChatOwner.Events {
         rows.add(SHOW_ARCHIVED);
         rows.add(SEARCH_SESSIONS);
         rows.add(null);
+        if (objectives != null) {
+            rows.addAll(AdeObjectives.menuRows());
+            rows.add(null);
+        }
         rows.add(AdeChrome.submenu(BRANCH_MENU));
         rows.add(AdeChrome.submenu(PR_MENU));
         rows.add(AdeChrome.submenu(CARDS_MENU));
@@ -1596,6 +1628,10 @@ final class AdeSessions implements AdeWindow.Content, AdeChatOwner.Events {
             steps.run(shownActivity::hide);
         }
         steps.run(panes::dispose);
+        AdeObjectives watched = objectives;
+        if (watched != null) {
+            steps.run(watched::dispose);
+        }
         steps.run(diffMemory.aiReviews::stopAll); // a review's agent does not outlive its window
         AdeJump jumped = jump;
         if (jumped != null) {
@@ -2047,6 +2083,7 @@ final class AdeSessions implements AdeWindow.Content, AdeChatOwner.Events {
         sides.focused.center.setTop(sides.focused.top);
         sides.focused.center.setCenter(transcript);
         sides.focused.center.setBottom(sides.focused.composer);
+        objectiveCards(); // under the header (O1)
         sides.focused.composer.setDock(transcript.dock()); // what blocks its agent docks on the composer (P3)
         AdePane.Context context = chat.context(record);
         sides.focused.header.show(record, context.folder()); // this side's header
@@ -2114,6 +2151,7 @@ final class AdeSessions implements AdeWindow.Content, AdeChatOwner.Events {
         showChoices(sides.focused.composer, record);
         places.show(sides.focused.composer, null);
         sides.focused.center.setBottom(sides.focused.composer);
+        objectiveCards(); // over the read-only view, which has its own header (O1)
         showInTitle(record);
         chatLineFollows();
         splitTitles();
@@ -2365,6 +2403,7 @@ final class AdeSessions implements AdeWindow.Content, AdeChatOwner.Events {
         keepDraft();
         detachView();
         sides.focused.shows(null);
+        objectiveCards();
         places.show(sides.focused.composer, null);
         Region keymapCard = shared.getSettings().isKeymapChosen()
                 ? null
@@ -2827,6 +2866,19 @@ final class AdeSessions implements AdeWindow.Content, AdeChatOwner.Events {
     /** The app's Decisions (tests). */
     AdeDecisions decisions() {
         return decisions;
+    }
+
+    /** The window's objectives; null while they are switched off (tests). */
+    @Nullable
+    AdeObjectives objectives() {
+        return objectives;
+    }
+
+    /** The focused side's objective card while it shows one, else null (tests). */
+    @Nullable
+    AdeObjectiveCard objectiveCard() {
+        AdeObjectiveCard card = sides.focused.objective;
+        return card != null && card.getScene() != null && card.isVisible() ? card : null;
     }
 
     /** Stops the turn of the chat shown; its queue, if it has one, pauses (decision 1 of the UI/UX review, C14). */
@@ -3619,6 +3671,90 @@ final class AdeSessions implements AdeWindow.Content, AdeChatOwner.Events {
 
     private Optional<SessionRecord> record(String id) {
         return records.record(id);
+    }
+
+    /**
+     * Each side's objective card: the one its chat works on, under the session header, or none (O1). Updated in
+     * place, so a click on it keeps its focus. FX thread.
+     */
+    private void objectiveCards() {
+        AdeObjectives watched = objectives;
+        if (watched == null) {
+            return;
+        }
+        for (AdeChatSide side : List.of(sides.focused, sides.parked)) {
+            String id = side.shownId;
+            com.editora.objective.Objective shown = id == null ? null : watched.shownFor(id);
+            AdeObjectiveCard card = side.objective;
+            if (shown == null) {
+                if (card != null) {
+                    side.top.getChildren().remove(card);
+                    if (side.center.getTop() == card) {
+                        side.center.setTop(null);
+                    }
+                }
+                continue;
+            }
+            if (card == null) {
+                card = new AdeObjectiveCard(watched);
+                side.objective = card;
+            }
+            card.show(shown);
+            // A live chat's side shows its header box, where the card goes under the header; a closed chat's
+            // read-only view has its own header and no box over it, so the card is the side's top alone.
+            boolean closed = side.center.getTop() != side.top;
+            if (closed) {
+                side.top.getChildren().remove(card);
+                if (side.center.getTop() != card) {
+                    side.center.setTop(card);
+                }
+            } else if (!side.top.getChildren().contains(card)) {
+                side.top.getChildren().add(Math.min(1, side.top.getChildren().size()), card);
+            }
+        }
+    }
+
+    /** What the window's objectives ask of it. */
+    private AdeObjectives.Host objectivesHost() {
+        java.util.function.UnaryOperator<String> redact = AdeChatLogs.redactor(shared.getSettings());
+        return new AdeObjectives.Host() {
+            @Override
+            public Optional<SessionRecord> record(String id) {
+                return AdeSessions.this.record(id);
+            }
+
+            @Override
+            public @Nullable String shownId() {
+                return sides.focused.shownId;
+            }
+
+            @Override
+            public AdeWindow.Echo echo() {
+                return echo;
+            }
+
+            @Override
+            public javafx.stage.@Nullable Window window() {
+                return window;
+            }
+
+            @Override
+            public void changed() {
+                if (!disposed()) {
+                    objectiveCards();
+                }
+            }
+
+            @Override
+            public java.util.function.UnaryOperator<String> redact() {
+                return redact;
+            }
+
+            @Override
+            public KeymapManager keymap() {
+                return keymap;
+            }
+        };
     }
 
     private static String titleOf(SessionRecord r) {

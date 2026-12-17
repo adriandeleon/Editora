@@ -1,6 +1,7 @@
 # Objective-centric ADE: gap analysis, architecture and first slice
 
-Status: **adl took D1–D10 as recommended on 2026-12-16; O1 in progress.** Branch `exp/ade-objectives` (worktree
+Status: **adl took D1–D10 as recommended on 2026-12-16; O1 built the same day (local commits, not pushed). As built:
+[objectives.md](objectives.md), which wins where the two differ.** Branch `exp/ade-objectives` (worktree
 `../Editora-worktrees/ade-objectives`, cut from `origin/master` at `ff3afb797`). It is an experiment: it may never
 merge. Input: [BLUEPRINT.md](BLUEPRINT.md) and its mock-ups in [assets/](assets/).
 
@@ -29,7 +30,8 @@ the blueprint asks for, but at the level of a chat or a turn, not of a durable c
 - **Recommendation.** Add the objective as an optional wrapper *over* sessions, in a new pure package
   `com.editora.objective`, behind an experiment switch. Sessions stay first-class: a chat with no objective behaves
   exactly as today. The first slice (section 8) creates an objective from an existing chat, gives it criteria
-  and a state that survives restart, and shows it in a new **Objective** side pane. It needs no change to the
+  and a state that survives restart, and shows it on a card over the session's transcript (planned as a side pane;
+  see objectives.md for why it changed). It needs no change to the
   session catalog's schema, the settings schema or the IDE.
 
 ## 2. What the blueprint calls things, and what Editora calls them
@@ -172,12 +174,12 @@ for the dogfood verdict on the two windows.
 
 ```
 ADE window (ui)                                     com.editora.objective (pure, @NullMarked, io only)
-  AdeObjectivePane (side pane "objective")            Objective, Criterion, ObjectivePolicy (records)
+  AdeObjectiveCard (over the transcript; was a pane)   Objective, Criterion, ObjectivePolicy (records)
   AdeObjectives  (adapter, one per window) ──────►     ObjectiveState + ObjectiveTransitions (table, pure)
-    · catalog observer → ObjectiveReconciler            ObjectiveCommand (idempotent, with a command id)
+    · catalog observer → ObjectiveReconciler            ObjectiveCommand (idempotent by effect; no command id)
     · commands ade.objective*                           ObjectiveEvent (seq, at, kind, data)
     · brief → next prompt (H9 note path)                ObjectiveStore: objectives/index.json (atomic)
-  AdeSessionList row mark (objective glyph)                          objectives/<id>.events.jsonl (append)
+  (row mark: not built in O1)                                        objectives/<id>.events.jsonl (append)
                                                         ObjectiveStores.of(shared): ordered write chain
   existing: AdeSessions, AdeChatLifecycle,           ObjectiveReconciler (pure): runs' statuses → commands
             SessionCatalog (unchanged)
@@ -198,8 +200,8 @@ ADE window (ui)                                     com.editora.objective (pure,
   own (`ObjectiveStores.of(shared)`), registered with `SharedConfig.awaitAtQuit`.
 - **State machine.** The enum holds all thirteen blueprint states. The slice drives eight of them: DRAFT, READY,
   RUNNING, WAITING_FOR_DECISION, PAUSED, REVIEW_READY, COMPLETED, CANCELLED (plus FAILED by user command).
-  `ObjectiveTransitions.apply(state, command)` returns the new state or a refusal with a reason. A repeated command
-  id is a no-op.
+  `ObjectiveTransitions.apply(state, command)` returns the new state or a refusal with a reason. A command whose
+  effect already holds changes nothing (as built there are no command ids).
 - **Reconciler (pure).** Its input is the objective, its runs' `SessionRecord.Status`, and whether a run is live.
   Its output is commands.
 
@@ -212,13 +214,16 @@ ADE window (ui)                                     com.editora.objective (pure,
 
   At load, RUNNING with no live run becomes PAUSED, reason *interrupted*. Terminal states are never produced here.
 - **Threading.** Store writes run off the FX thread on the chain. Observers hand to the FX thread with
-  `Platform.runLater`, as the catalog's do. The pane follows the shown chat's objective, and like every pane it
-  holds no listener while hidden.
+  `Platform.runLater`, as the catalog's do. The card follows the shown chat's objective (as built; the plan had a pane).
 - **The agent's view.** The brief is the outcome, the criteria and the constraints as a short Markdown block. It is
   queued as a one-time note on the next prompt and re-sent after compaction through `SessionContinuity`'s note.
   The MCP tools come in phase 2.
 
 ## 8. The smallest end-to-end slice (O1)
+
+> **As built (2026-12-16):** a card over the transcript instead of the side pane; no row mark; no DRAFT step (Make
+> goes to READY); idempotency by effect instead of command ids; the event log holds no free text; one FX test class
+> covers the restart too. Details, and two bugs the app check found, in [objectives.md](objectives.md).
 
 Goal: the blueprint's phase 1 exit gate, cut to what proves the foundation.
 
@@ -284,7 +289,7 @@ real setting comes if it graduates. That is decision D2 below.
 **UI acceptance recipe (manual, Linux then macOS/Windows smoke).**
 
 1. Start with `-Deditora.adeObjectives=true`, open a Git project in the ADE and start a chat.
-2. Make Objective with two criteria. Check that the pane shows DRAFT then READY.
+2. Make Objective with two criteria. Check that the card shows READY.
 3. Send a prompt and watch RUNNING. Answer a permission and watch WAITING_FOR_DECISION, then RUNNING again.
 4. When the turn ends, check REVIEW_READY.
 5. Quit mid-turn on a second prompt and relaunch. Check PAUSED (*interrupted*) and that the event list explains it.

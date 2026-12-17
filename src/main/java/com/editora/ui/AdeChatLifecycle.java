@@ -167,6 +167,23 @@ final class AdeChatLifecycle {
         return kept == null ? null : kept.takeNote(id);
     }
 
+    /**
+     * Told of each prompt a chat sends, it gives the objective brief that goes with it (O1), taken so it goes once;
+     * null when objectives are off.
+     */
+    private java.util.function.@Nullable Function<String, @Nullable String> objectiveBriefs;
+
+    /** Gives the lifecycle the window's objective briefs (docs/design/ade/gap-analysis.md §8). */
+    void objectiveBriefs(java.util.function.Function<String, @Nullable String> briefs) {
+        this.objectiveBriefs = briefs;
+    }
+
+    /** The objective brief chat {@code id}'s next prompt carries, taken so it goes once; null when none is due. */
+    private @Nullable String objectiveBriefFor(String id) {
+        java.util.function.Function<String, @Nullable String> briefs = objectiveBriefs;
+        return briefs == null ? null : briefs.apply(id);
+    }
+
     /** What the agents are told of the run configurations the Run pane started; null until the window sets it. */
     private @Nullable AdeRunNotes runNotes;
 
@@ -1317,7 +1334,10 @@ final class AdeChatLifecycle {
                 return;
             }
             String note = joined(
-                    joined(notedForIde(chat.id, chat.rewindNote), runNoteFor(chat, known)), decisionsNoteFor(chat.id));
+                    joined(
+                            joined(notedForIde(chat.id, chat.rewindNote), runNoteFor(chat, known)),
+                            decisionsNoteFor(chat.id)),
+                    objectiveBriefFor(chat.id));
             chat.rewindNote = null;
             // The IDE window's agent runs it; both windows show the turn. A rewind's note goes first, as written.
             ide.sendPrompt(note == null ? text : note + "\n\n" + text, prompt.mentions());
@@ -1379,10 +1399,16 @@ final class AdeChatLifecycle {
         chat.forkNote = null;
         // After a compaction, the session's Decisions go once, before the prompt; only a line says so under it (H9).
         String decided = decisionsNoteFor(chat.id);
-        String note = joined(joined(forked, withSideNotes(rewound, notes)), decided);
+        // An objective's brief (O1): once when made or revised, and again after a compaction; a line says so.
+        String briefed = objectiveBriefFor(chat.id);
+        String note = joined(joined(joined(forked, withSideNotes(rewound, notes)), decided), briefed);
         String attachedNote = AgentCoordinator.attachedLine(prompt.mentions()).strip(); // "Attached: Foo.java"
         if (decided != null) {
             String sent = tr("ade.decisions.sent");
+            attachedNote = attachedNote.isEmpty() ? sent : attachedNote + "\n" + sent;
+        }
+        if (briefed != null) {
+            String sent = tr("ade.objective.briefSent");
             attachedNote = attachedNote.isEmpty() ? sent : attachedNote + "\n" + sent;
         }
         if (notes != null) { // the reports are the note cards above: under the prompt, only how many went with it

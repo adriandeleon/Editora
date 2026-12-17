@@ -99,22 +99,16 @@ public final class ObjectiveTransitions {
                         ObjectiveState.WAITING_FOR_DECISION,
                         Objective.Reasons.RUN_FAILED,
                         now,
-                        EnumSet.of(
-                                ObjectiveState.READY,
-                                ObjectiveState.RUNNING,
-                                ObjectiveState.WAITING_FOR_DECISION,
-                                ObjectiveState.VERIFYING));
+                        EnumSet.of( // not READY: a run done before the objective was made has not worked on it
+                                ObjectiveState.RUNNING, ObjectiveState.WAITING_FOR_DECISION, ObjectiveState.VERIFYING));
             case ObjectiveCommand.RunDone d ->
                 byRun(
                         objective,
                         ObjectiveState.REVIEW_READY,
                         null,
                         now,
-                        EnumSet.of(
-                                ObjectiveState.READY,
-                                ObjectiveState.RUNNING,
-                                ObjectiveState.WAITING_FOR_DECISION,
-                                ObjectiveState.VERIFYING));
+                        EnumSet.of( // not READY: a run done before the objective was made has not worked on it
+                                ObjectiveState.RUNNING, ObjectiveState.WAITING_FOR_DECISION, ObjectiveState.VERIFYING));
             case ObjectiveCommand.RunStopped s ->
                 busy(objective) ? move(objective, ObjectiveState.PAUSED, Objective.Reasons.STOPPED, now) : UNCHANGED;
             case ObjectiveCommand.Interrupted i ->
