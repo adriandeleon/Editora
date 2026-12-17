@@ -293,10 +293,24 @@ class MarkdownLintMoreEdgesTest {
     }
 
     @Test
+    void anUnusedDefinitionInAQuoteOrListItemIsReported() {
+        // Its own line is no use of it: the "> " or "- " before the "[" once made the definition count itself.
+        assertEquals(List.of("1:3+9"), of("MD053", "> [ref]: /u\n"));
+        assertEquals(List.of("1:3+9"), of("MD053", "- [ref]: /u\n"));
+        assertEquals(List.of("3:5+9"), of("MD053", "> text\n>\n> > [ref]: /u\n"));
+        assertEquals(List.of(), of("MD053", "> [ref]: /u\n\nsee [ref]\n"), "used elsewhere");
+        assertEquals(List.of(), of("MD053", "> see [ref]\n>\n> [ref]: /u\n"), "used in the same quote");
+    }
+
+    @Test
     void aDuplicateDefinitionInAQuoteIsReportedButNotDeleted() {
+        // Nothing uses [ref], so the first is unused and the second a duplicate, as at the top level.
         String md = "[ref]: /a\n\n> [ref]: /b\n";
-        assertEquals(List.of("3:3+9"), of("MD053", md));
-        assertEquals(md, fix("MD053", md));
+        assertEquals(List.of("1:1+9", "3:3+9"), of("MD053", md));
+        assertEquals(List.of("1:1+9", "3:1+9"), of("MD053", "[ref]: /a\n\n[ref]: /b\n"));
+        String used = "see [ref]\n\n[ref]: /a\n\n> [ref]: /b\n";
+        assertEquals(List.of("5:3+9"), of("MD053", used));
+        assertEquals(used, fix("MD053", used));
         String twoLines = "[ref]:\n  /u\n";
         assertEquals(List.of("1:1+6"), of("MD053", twoLines));
         assertEquals(twoLines, fix("MD053", twoLines));
