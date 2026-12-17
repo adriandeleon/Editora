@@ -16,8 +16,9 @@ import org.jspecify.annotations.Nullable;
  * <ul>
  *   <li>a control header ({@code if (…)}, {@code for (…)}, {@code catch (…)}, {@code else}, {@code try}…), a
  *       type or a method declaration gets a {@code { }} block with the caret on its empty body line;
- *   <li>a method with no body to give ({@code abstract}, {@code native}, or one in an interface) and any other
- *       statement get a {@code ;} (in {@link Style#NO_SEMICOLON} languages, only the closers);
+ *   <li>a method with no body to give ({@code abstract}, {@code native}, Kotlin's {@code external}, or one in
+ *       an interface) and any other statement get a {@code ;} (in {@link Style#NO_SEMICOLON} languages, only the
+ *       closers);
  *   <li>a line that ends in an open {@code {}, or in an empty {@code {}} block, opens its body;
  *   <li>a statement that is already complete, an annotation, a label or an expression that is still going
  *       ({@code x =}, {@code a &&}) gets a new line below, indented as Enter there would indent it.
@@ -375,8 +376,10 @@ public final class CompleteStatement {
             boolean inInterface = enclosing != null
                     && enclosing.owner.matches("(?s).*\\binterface\\b.*")
                     && !h.matches("(?s).*\\b(?:default|static|private)\\b.*");
-            boolean noBody = h.matches("(?s).*\\b(?:abstract|native)\\b.*") || inInterface;
-            return noBody && style == Style.SEMICOLON ? Kind.STATEMENT : Kind.BLOCK;
+            boolean noBody = h.matches("(?s).*\\b(?:abstract|native)\\b.*")
+                    || (style == Style.NO_SEMICOLON && h.matches("(?s).*\\bexternal\\b.*")) // Kotlin's native
+                    || inInterface;
+            return noBody ? Kind.STATEMENT : Kind.BLOCK; // a STATEMENT in Kotlin gets only the closers
         }
         if (ANNOTATIONS.matcher(h).matches() || LABEL.matcher(h).matches() || unfinished(h)) {
             return Kind.NEW_LINE;
@@ -384,14 +387,66 @@ public final class CompleteStatement {
         return Kind.STATEMENT;
     }
 
-    /** {@link #METHOD_DECL}, with at least a type or a modifier before the name (so a call is not one). */
+    /**
+     * {@link #METHOD_DECL}, with at least a type, a modifier or an annotation before the name (so a call is not
+     * one). The parameter list is the first {@code (} after the leading annotations: {@code @SuppressWarnings("x")
+     * void f(} once read {@code @SuppressWarnings} as the name.
+     */
     private static boolean isMethodDecl(String h) {
         if (!METHOD_DECL.matcher(h).matches()) {
             return false;
         }
-        int paren = h.indexOf('(');
-        String before = h.substring(0, paren).strip();
-        return before.contains(" ") && !before.contains("=") && !before.endsWith(".");
+        int annotated = annotationsEnd(h);
+        int paren = h.indexOf('(', annotated);
+        if (paren < 0) {
+            return false;
+        }
+        String before = h.substring(annotated, paren).strip();
+        return (annotated > 0 || before.contains(" ")) && !before.contains("=") && !before.endsWith(".");
+    }
+
+    /** The end of the annotations {@code h} starts with ({@code @A @B("x") @C(f(1))}, and the space after them). */
+    private static int annotationsEnd(String h) {
+        int i = 0;
+        int end = 0;
+        while (i < h.length() && h.charAt(i) == '@') {
+            i++;
+            while (i < h.length() && (Character.isJavaIdentifierPart(h.charAt(i)) || h.charAt(i) == '.')) {
+                i++;
+            }
+            if (i < h.length() && h.charAt(i) == '(') {
+                int depth = 0;
+                char quote = 0;
+                for (; i < h.length(); i++) {
+                    char c = h.charAt(i);
+                    if (quote != 0) {
+                        if (c == '\\') {
+                            i++;
+                        } else if (c == quote) {
+                            quote = 0;
+                        }
+                    } else if (c == '"' || c == '\'') {
+                        quote = c;
+                    } else if (c == '(') {
+                        depth++;
+                    } else if (c == ')' && --depth == 0) {
+                        i++;
+                        break;
+                    }
+                }
+                if (depth != 0) {
+                    return end; // its arguments run to the end: no declaration after it
+                }
+            }
+            if (i >= h.length() || !Character.isWhitespace(h.charAt(i))) {
+                return end; // `@A(` alone, or `@Ab.c(` glued to what follows
+            }
+            while (i < h.length() && Character.isWhitespace(h.charAt(i))) {
+                i++;
+            }
+            end = i;
+        }
+        return end;
     }
 
     private static boolean unfinished(String h) {
@@ -430,7 +485,7 @@ public final class CompleteStatement {
                     && !top.blockHeader()
                     && (ASSIGNED.matcher(head).find() || RETURNED.matcher(head).lookingAt())) {
                 // `Runnable r = () -> {`, `Object o = new Object() {`: the declaration ends `};` (AF4), as
-                // `return () -> {` does
+                // `return () -> {` and `throw new Foo() {` do
                 call.append(';');
             }
             String close = closedLater(text, le, top.indent) ? "" : "\n" + top.indent + "}" + call;
@@ -448,9 +503,10 @@ public final class CompleteStatement {
     /** A statement head that is a condition's: its brackets close before the statement's own block. */
     private static final Pattern CONDITION_HEAD = Pattern.compile("(?:\\}\\s*else\\s+)?(?:if|while|for|switch)\\s*\\(");
 
-    /** An assignment ({@code =}, not {@code ==}, {@code !=}, {@code <=}, {@code >=}, {@code ->}) in a head. */
-    private static final Pattern RETURNED = Pattern.compile("(?:return|yield)\\b");
+    /** A head that hands its value on: {@code return}, {@code yield} or {@code throw}. */
+    private static final Pattern RETURNED = Pattern.compile("(?:return|yield|throw)\\b");
 
+    /** An assignment ({@code =}, not {@code ==}, {@code !=}, {@code <=}, {@code >=}, {@code ->}) in a head. */
     private static final Pattern ASSIGNED = Pattern.compile("(?<![=!<>])=(?![=>])");
 
     /**
