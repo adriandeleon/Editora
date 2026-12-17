@@ -9,6 +9,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- **Move and hide the ADE's side panes.** Drag a button along the ADE's rail to reorder it, or right-click it for
+  **Move Up**, **Move Down** and **Hide from Rail**; a hidden pane still opens by its key, **Window → Side Panes** and
+  the palette, and the rail's **Rail Buttons** checks bring it back. **Move Side Panes to the Left** puts the pane
+  column and its rail at the window's left edge, with the sessions list at the right; **Hide Rail** takes the rail
+  away; **Reset Layout** puts it all back. The ADE keeps the arrangement for the next window. The new strings in the
+  ten other languages are machine-made and wait for a native speaker's review.
 - **Agents refactor through the language server.** Editora's MCP server has eight more tools, so that an agent
   renames, fixes and formats code the way the editor's own commands do rather than editing each use by hand:
   `rename_symbol`, `code_actions` with `apply_code_action`, and `format_buffer` change code; `lsp_implementations`,

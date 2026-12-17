@@ -20,7 +20,7 @@ import org.jspecify.annotations.Nullable;
 @JsonIgnoreProperties(ignoreUnknown = true)
 public class AdeWindowState {
 
-    public static final int SCHEMA_VERSION = 6;
+    public static final int SCHEMA_VERSION = 7;
 
     /** The window's size when nothing was saved, and the bounds a saved size is clamped to. */
     public static final double DEFAULT_WIDTH = 1280;
@@ -167,6 +167,25 @@ public class AdeWindowState {
     public @Nullable Map<String, SessionPane> sessionPanes;
 
     /**
+     * The rail's buttons, top to bottom: every one of {@link #PANES}, each once (docs/ade-side-panes.md, "Moving and
+     * hiding"). The user reorders them by dragging; {@link #sanitize} drops an unknown pane and puts a missing one at
+     * its default place. Schema 7, additive.
+     */
+    public List<String> railOrder = PANES;
+
+    /** The panes whose rail button the user hid; each still opens by its key, the menu and the palette. Schema 7. */
+    public List<String> railHidden = List.of();
+
+    /** Whether the rail of pane buttons shows. Schema 7. */
+    public boolean railVisible = true;
+
+    /**
+     * Whether the side pane column and its rail are at the window's left edge, the sessions sidebar then at its right.
+     * Schema 7.
+     */
+    public boolean panesLeft;
+
+    /**
      * Brings every value into the range the window can use: a size or width outside its bounds is clamped, a
      * position that is not a finite number is dropped (the window is centred), the merged Tasks pane is the Plan pane,
      * an unknown pane is the first. Called after every read.
@@ -193,7 +212,47 @@ public class AdeWindowState {
         splitFocus = splitFocus == 1 ? 1 : 0;
         collapsedGroups = keys(collapsedGroups);
         sessionPanes = sessionPanes(sessionPanes);
+        railOrder = railOrder(railOrder);
+        railHidden = railHidden(railHidden);
         return this;
+    }
+
+    /**
+     * Every pane once, in {@code read}'s order: an unknown or repeated one dropped, the merged Tasks pane read as Plan,
+     * and a pane {@code read} lacks (one a later build added, or a hand-edited file) put back after the pane before it in
+     * {@link #PANES}, so a new pane lands where it would be by default.
+     */
+    public static List<String> railOrder(@Nullable List<String> read) {
+        List<String> out = new ArrayList<>();
+        if (read != null) {
+            for (String pane : read) {
+                String name = OLD_TASKS_PANE.equals(pane) ? "plan" : pane;
+                if (name != null && PANES.contains(name) && !out.contains(name)) {
+                    out.add(name);
+                }
+            }
+        }
+        for (int i = 0; i < PANES.size(); i++) {
+            String pane = PANES.get(i);
+            if (!out.contains(pane)) {
+                out.add(i == 0 ? 0 : out.indexOf(PANES.get(i - 1)) + 1, pane);
+            }
+        }
+        return List.copyOf(out);
+    }
+
+    /** The known panes of {@code read}, each once, in {@link #PANES} order. */
+    private static List<String> railHidden(@Nullable List<String> read) {
+        if (read == null) {
+            return List.of();
+        }
+        List<String> out = new ArrayList<>();
+        for (String pane : PANES) {
+            if (read.contains(pane)) {
+                out.add(pane);
+            }
+        }
+        return List.copyOf(out);
     }
 
     /**
