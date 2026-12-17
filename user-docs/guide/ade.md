@@ -1813,8 +1813,9 @@ same call five times.
 
 ## Side panes
 
-The rail at the window's right edge has a button per pane, in the order of
-their keys: Diff, Plan, Terminal, Files, Run, Problems, PR, Preview, History
+The rail at the window's right edge has a button per pane (you can reorder,
+hide and move them: [Moving and hiding the side panes](#moving-and-hiding-the-side-panes)),
+by default in the order of their keys: Diff, Plan, Terminal, Files, Run, Problems, PR, Preview, History
 and Git (`Ctrl+Alt+1` … `9`, then `0`), then Debug, which has no key of its
 own. Point at a button to see its pane's name and key. Press
 one to show that pane and move into it; press the
@@ -1852,7 +1853,7 @@ side pane: whether it was open, which pane, and how wide. Switch sessions and
 each comes back as you left it; a new session starts with the pane closed.
 
 In a window narrower than 1,100 pixels the side pane lies over the transcript
-from the right instead of squeezing it. **Esc**, or a click outside it, closes
+from its own edge instead of squeezing it. **Esc**, or a click outside it, closes
 it (in the Terminal and Preview panes, Esc goes to the shell or the page
 first). Widen the window and it sits beside the transcript again.
 
@@ -1879,6 +1880,31 @@ command palette), puts a prompt about that row in the composer: the test with
 its failure and stack, the problem with its file and line, the check with the
 end of its log. Read it, change it if you like, and send it; Editora never
 sends it for you.
+
+### Moving and hiding the side panes
+
+You can arrange the rail and the side panes to suit you, and the ADE keeps the
+arrangement for the next time it opens:
+
+- **Reorder the rail.** Drag a button up or down the rail; an accent line shows
+  where it will land. Or right-click it and choose **Move Up** or **Move Down**.
+  With a pane open, **Side Pane: Move Its Rail Button Up** and **… Down** in the
+  command palette do the same. A pane keeps its key wherever its button sits.
+- **Hide a button.** Right-click it and choose **Hide from Rail**. The pane
+  still opens by its key, **Window → Side Panes** and the command palette; the
+  status bar says so, with **Undo**. To bring a button back, right-click the
+  rail and tick the pane under **Rail Buttons**, or open the pane and choose
+  **Window → Side Panes → Show or Hide the Open Pane's Rail Button**.
+- **Move the side panes to the left.** Right-click the rail and choose **Move
+  Side Panes to the Left**, or **Window → Side Panes → Move Side Panes to the
+  Other Side**. The pane column and its rail go to the window's left edge, and
+  the sessions list moves to the right. Do it again to put them back.
+- **Hide the rail.** Right-click it and choose **Hide Rail**, or **Window → Side
+  Panes → Show or Hide the Pane Rail**, which also brings it back. The panes
+  still open by their keys, the menu and the palette.
+- **Reset Layout** (on the rail's right-click menu, and **Window → Side Panes →
+  Reset Side Pane Layout**) puts every button back in its first order, shows
+  the rail and returns the side panes to the right edge.
 
 ### Plan
 

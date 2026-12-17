@@ -237,6 +237,19 @@ public interface AdeWindow {
         default void settingsApplied() {}
 
         /**
+         * Lays out the stripe as {@code layout} says: its buttons in its order, the hidden ones out, and drawn for the
+         * window's left or right edge (docs/ade-side-panes.md, "Moving and hiding"). The window places the stripe and
+         * the column; this is the stripe's part.
+         */
+        default void arrange(AdeRailLayout layout) {}
+
+        /**
+         * Who hears a layout the stripe itself changed: a button dragged along it, or a row of its right-click menus
+         * (Hide from Rail, Move Up, a pane's check). The window keeps it and gives it back through {@link #arrange}.
+         */
+        default void setOnArrange(Consumer<AdeRailLayout> changed) {}
+
+        /**
          * Sets who hears that the panes follow another session: its catalog record id, each time it changes to another
          * session (never for none). The window shows that session's pane as it was left, or closes it for a session
          * it has no memory of (P7 of docs/ade-redesign-proposals-2026-12-12.md). Told at once of the session followed
@@ -284,6 +297,27 @@ public interface AdeWindow {
      * folder. Either is null for a chat with none.
      */
     record Place(@Nullable Path folder, @Nullable Path project) {}
+
+    /**
+     * Moves the side pane column and its rail to the window's other edge; the sessions sidebar takes the edge they
+     * leave (docs/ade-side-panes.md, "Moving and hiding").
+     */
+    String PANES_OTHER_SIDE = "ade.panes.moveToOtherSide";
+
+    /** Shows or hides the rail of side pane buttons (TBAR-18's toggle, for the rail). */
+    String TOGGLE_RAIL = "ade.panes.toggleRail";
+
+    /** Puts every rail button back, in the default order, with the rail shown at the right edge. */
+    String RESET_PANE_LAYOUT = "ade.panes.resetLayout";
+
+    /** Shows or hides the rail button of the side pane on screen. */
+    String TOGGLE_RAIL_BUTTON = "ade.panes.toggleRailButton";
+
+    /** Moves the rail button of the side pane on screen one place up. */
+    String RAIL_BUTTON_UP = "ade.panes.moveButtonUp";
+
+    /** Moves the rail button of the side pane on screen one place down. */
+    String RAIL_BUTTON_DOWN = "ade.panes.moveButtonDown";
 
     /** The command that shows or hides side pane {@code pane} ({@code tool.adePlan} for {@code plan}; TABS-13). */
     static String paneCommand(String pane) {

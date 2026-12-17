@@ -785,6 +785,7 @@ public enum ConfigSchema {
     // v3 → v4: + collapsedGroups, allProjectsOpen (additive; absent ⇒ every heading open but All projects).
     // v4 → v5: + hideDoneSessions (additive; absent ⇒ done sessions listed, G11).
     // v5 → v6: + sessionPanes, each session's side pane (additive; absent ⇒ the kept chat gets the window's pane, P7).
+    // v6 → v7: + railOrder, railHidden, railVisible, panesLeft (additive; absent ⇒ the default rail on the right).
     ADE_STATE(
             AdeWindowState.SCHEMA_VERSION,
             1,
@@ -793,7 +794,8 @@ public enum ConfigSchema {
                     2, ConfigMigrations::identity,
                     3, ConfigMigrations::identity,
                     4, ConfigMigrations::identity,
-                    5, ConfigMigrations::identity)),
+                    5, ConfigMigrations::identity,
+                    6, ConfigMigrations::identity)),
     /** One file per {@code .http} file: its chosen environment and last responses (HTTP Client). */
     // v1 → v2: each response gained protocol, charset and `sent` (how the request went out, for Copy as cURL),
     // and the file gained clearedAt — all additive (absent ⇒ unknown / never cleared).

@@ -273,8 +273,18 @@ class AdeSidePanesFxTest {
             List<String> rows = panes.getItems().stream()
                     .map(i -> MainMenuBar.displayTextOf(i).split(" {3}")[0])
                     .toList();
-            assertEquals(
-                    AdeWindowState.PANES.stream().map(p -> tr("ade.pane." + p)).toList(), rows);
+            List<String> expected = new java.util.ArrayList<>(
+                    AdeWindowState.PANES.stream().map(p -> tr("ade.pane." + p)).toList());
+            // Then the layout's rows (docs/ade-side-panes.md, "Moving and hiding"), after a separator.
+            expected.add("");
+            for (String id : List.of(
+                    AdeWindow.PANES_OTHER_SIDE,
+                    AdeWindow.TOGGLE_RAIL,
+                    AdeWindow.TOGGLE_RAIL_BUTTON,
+                    AdeWindow.RESET_PANE_LAYOUT)) {
+                expected.add(tr("ade.menutitle." + id));
+            }
+            assertEquals(expected, rows);
             panes.getItems().get(1).fire();
             assertEquals("plan", ade().paneShown(), "a row runs its pane's command (TBAR-08)");
         });

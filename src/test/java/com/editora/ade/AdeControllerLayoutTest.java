@@ -32,6 +32,30 @@ class AdeControllerLayoutTest {
     }
 
     @Test
+    void sidePanesAtTheLeftEdgeGetTheSameWidthsMirrored() {
+        AdeWindowState s = shown(); // sidebar 260, pane 480, both shown
+        s.panesLeft = true;
+        double[] at = AdeController.dividers(1000, 4, s);
+        // Pane first, then the middle, then the sidebar: each column keeps its whole saved width.
+        assertArrayEquals(new double[] {482 / 1000.0, 1 - 262 / 1000.0}, at, EPS);
+        assertEquals(480, at[0] * 1000 - 2, EPS, "pane width");
+        assertEquals(260, 1000 - (at[1] * 1000 + 2), EPS, "sidebar width");
+        s.sidebarVisible = false;
+        assertArrayEquals(new double[] {482 / 1000.0}, AdeController.dividers(1000, 4, s), EPS);
+        s.sidebarVisible = true;
+        s.paneVisible = false;
+        assertArrayEquals(new double[] {1 - 262 / 1000.0}, AdeController.dividers(1000, 4, s), EPS);
+    }
+
+    @Test
+    void aPaneLaidOverTheTranscriptHasNoDivider() {
+        AdeWindowState s = shown(); // the pane open, but laid over: only the sidebar is a column of the split
+        assertArrayEquals(new double[] {262 / 1000.0}, AdeController.dividers(1000, 4, s, 0, false), EPS);
+        s.panesLeft = true; // the sidebar at the right: its divider, not the pane's
+        assertArrayEquals(new double[] {1 - 262 / 1000.0}, AdeController.dividers(1000, 4, s, 0, false), EPS);
+    }
+
+    @Test
     void aHiddenColumnHasNoDivider() {
         AdeWindowState s = shown();
         s.sidebarVisible = false;
