@@ -146,7 +146,10 @@ final class ProjectMapStructure {
         /** Whether a server running now would outline {@code file}. FX thread; never starts a server. */
         boolean serves(Path file);
 
-        /** Asks that server for {@code file}'s outline of {@code text}; {@code found} on the FX thread, null for none. */
+        /**
+         * Asks that server for {@code file}'s outline of {@code text}; {@code found} on the FX thread, null for none
+         * (an empty list is read the same way: the heuristic outline stands).
+         */
         void symbols(Path file, String text, Consumer<@Nullable List<SymbolNode>> found);
     }
 
