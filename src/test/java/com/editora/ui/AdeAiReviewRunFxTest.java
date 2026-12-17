@@ -26,6 +26,7 @@ import static com.editora.i18n.Messages.tr;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
@@ -265,5 +266,201 @@ class AdeAiReviewRunFxTest {
             reviews.stopAll(); // nothing runs: nothing happens
         });
         assertTrue(services.stored.isEmpty());
+    }
+
+    /** Services that hold each answer until the test hands it over, so a stop can come in between, every run. */
+    private static final class Held implements AdeAiReview.Services {
+        final Fake real;
+
+        @Nullable
+        Runnable changes;
+
+        @Nullable
+        Runnable threads;
+
+        Held(Fake real) {
+            this.real = real;
+        }
+
+        @Override
+        public void changes(Path folder, GitService.ChangesBase base, Consumer<GitChanges.Result> done) {
+            changes = () -> real.changes(folder, base, done);
+        }
+
+        @Override
+        public void reviewThreads(Path folder, BiConsumer<@Nullable Path, List<ReviewThread>> done) {
+            threads = () -> real.reviewThreads(folder, done);
+        }
+
+        @Override
+        public void addFindings(
+                Path folder, List<AiReview.Finding> findings, String agent, Consumer<AdeAiReview.Stored> done) {
+            real.addFindings(folder, findings, agent, done);
+        }
+    }
+
+    @Test
+    void aStopBeforeGitOrTheRepositoryAnswersEndsTheRunOnceAndTheLateAnswerIsDropped() throws Exception {
+        AdeAiReview reviews = new AdeAiReview();
+        Held held = new Held(services("two"));
+        List<String> ends = new ArrayList<>();
+        FxTestSupport.runOnFx(() -> {
+            assertTrue(reviews.start("chat", agent("ok", null), target(), held, (how, said) -> ends.add(how.name())));
+            assertTrue(reviews.stop("chat", (how, said) -> ends.add(how.name())));
+            java.util.Objects.requireNonNull(held.changes).run(); // Git answers after the stop
+            assertNull(held.threads, "a stopped run asks nothing more");
+        });
+
+        FxTestSupport.runOnFx(() -> {
+            assertTrue(reviews.start("chat", agent("ok", null), target(), held, (how, said) -> ends.add(how.name())));
+            java.util.Objects.requireNonNull(held.changes).run();
+            assertTrue(reviews.stop("chat", (how, said) -> ends.add(how.name())));
+            java.util.Objects.requireNonNull(held.threads).run(); // the repository answers after the stop
+        });
+        assertEquals(List.of("STOPPED", "STOPPED"), ends, "each run heard its stop alone");
+        assertTrue(held.real.stored.isEmpty());
+    }
+
+    @Test
+    void aStopWhileTheReviewerStartsDisposesItOnceStartedAndNothingMoreIsHeard() throws Exception {
+        AdeAiReview reviews = new AdeAiReview();
+        CompletableFuture<AcpClient> starting = new CompletableFuture<>();
+        AcpClient.Host[] host = new AcpClient.Host[1];
+        AdeAiReview.Agent slow = new AdeAiReview.Agent() {
+            @Override
+            public String name() {
+                return "Slow";
+            }
+
+            @Override
+            public @Nullable String model() {
+                return null;
+            }
+
+            @Override
+            public CompletableFuture<AcpClient> spawn(Path folder, AcpClient.Host h) {
+                host[0] = h;
+                return starting;
+            }
+        };
+        Fake services = services("two");
+        List<String> ends = new ArrayList<>();
+        FxTestSupport.runOnFx(() -> {
+            assertTrue(reviews.start("chat", slow, target(), services, (how, said) -> ends.add(how.name())));
+            assertTrue(reviews.stop("chat", (how, said) -> ends.add(how.name())));
+        });
+        AcpClient client = new AcpClient(
+                new InProcessAcpTransport("fake", FakeAcpAgent.server("ok")), dir.resolve("tree"), host[0]);
+        assertTrue(client.start());
+        starting.complete(client); // started after the stop: disposed at once, never asked
+        FxTestSupport.runOnFx(() -> {}); // the end, had there been one, is queued before this
+        FxTestSupport.runOnFx(() -> {});
+        assertEquals(List.of("STOPPED"), ends);
+        assertTrue(services.stored.isEmpty());
+    }
+
+    private static AdeAiReview.Agent failing(java.util.function.Supplier<CompletableFuture<AcpClient>> spawn) {
+        return new AdeAiReview.Agent() {
+            @Override
+            public String name() {
+                return "Failing";
+            }
+
+            @Override
+            public @Nullable String model() {
+                return null;
+            }
+
+            @Override
+            public CompletableFuture<AcpClient> spawn(Path folder, AcpClient.Host host) {
+                return spawn.get();
+            }
+        };
+    }
+
+    @Test
+    void whyAReviewerFailedIsItsInnermostMessageItsClassOrATimeout() throws Exception {
+        AdeAiReview reviews = new AdeAiReview();
+        String[] thrown = review(
+                reviews,
+                failing(() -> {
+                    throw new IllegalStateException();
+                }),
+                services("two"));
+        assertEquals("FAILED", thrown[0]);
+        assertEquals(tr("ade.aiReview.failed", "IllegalStateException"), thrown[1], "no message: the class");
+
+        String[] wrapped = review(
+                reviews,
+                failing(() -> CompletableFuture.failedFuture(
+                        new java.util.concurrent.ExecutionException(new java.io.IOException("the pipe broke")))),
+                services("two"));
+        assertEquals(tr("ade.aiReview.failed", "the pipe broke"), wrapped[1]);
+
+        String[] blank = review(
+                reviews, failing(() -> CompletableFuture.failedFuture(new java.io.IOException("  "))), services("two"));
+        assertEquals(tr("ade.aiReview.failed", "IOException"), blank[1]);
+
+        String[] late = review(
+                reviews,
+                failing(() -> CompletableFuture.failedFuture(new java.util.concurrent.TimeoutException())),
+                services("two"));
+        assertEquals(tr("ade.aiReview.timedOut", AdeAiReview.TIMEOUT.toMinutes()), late[1]);
+    }
+
+    @Test
+    void stopAllEndsEveryChatsReview() throws Exception {
+        AdeAiReview reviews = new AdeAiReview();
+        Held a = new Held(services("two"));
+        Held b = new Held(services("two"));
+        List<String> ends = new ArrayList<>();
+        FxTestSupport.runOnFx(() -> {
+            assertTrue(reviews.start("a", agent("ok", null), target(), a, (how, said) -> ends.add("a:" + how)));
+            assertTrue(reviews.start("b", agent("ok", null), target(), b, (how, said) -> ends.add("b:" + how)));
+            reviews.stopAll();
+            assertNull(reviews.run("a"));
+            assertNull(reviews.run("b"));
+        });
+        assertTrue(ends.isEmpty(), "the window is closing: nobody is told: " + ends);
+    }
+
+    @Test
+    void aStoppedReviewerHearsNothingMoreAndReadsOnlyFilesInItsFolder() throws Exception {
+        AdeAiReview reviews = new AdeAiReview();
+        Held held = new Held(services("two"));
+        AdeAiReview.Run[] run = new AdeAiReview.Run[1];
+        FxTestSupport.runOnFx(() -> {
+            assertTrue(reviews.start("chat", agent("ok", null), target(), held, (how, said) -> {}));
+            run[0] = reviews.run("chat");
+        });
+        Path folder = dir.resolve("tree");
+        List<String> doing = new ArrayList<>();
+        AdeAiReview.Reviewer reviewer = new AdeAiReview.Reviewer(run[0], folder, doing::add);
+        reviewer.onUpdate(new com.editora.agent.AcpJson.Update(
+                "s", com.editora.agent.AcpJson.UpdateKind.TOOL_CALL, "Read " + "x".repeat(100), List.of()));
+        assertEquals(1, doing.size());
+        assertEquals(tr("ade.aiReview.doing", "Read " + "x".repeat(74) + "…"), doing.get(0), "cut to 80");
+        reviewer.onUsage("s", new com.editora.agent.AcpJson.Usage(1, 2, null, "USD"));
+        reviewer.onUsage("s", new com.editora.agent.AcpJson.Usage(1, 2, 0.25, "USD"));
+        reviewer.onExit(0);
+        assertEquals("one", reviewer.readTextFile(folder.resolve("a.txt").toString(), 1, 1));
+        assertThrows(
+                java.io.IOException.class,
+                () -> reviewer.readTextFile(folder.toString(), null, null),
+                "a folder is no file");
+        assertEquals(
+                "no",
+                reviewer.requestPermission(new com.editora.agent.AcpJson.PermissionRequest(
+                                "Write",
+                                List.of(new com.editora.agent.AcpJson.PermissionOption("no", "No", "reject_once")),
+                                null))
+                        .get(),
+                "no tool call: nothing heard, still refused");
+        assertEquals("", run[0].answer());
+
+        FxTestSupport.runOnFx(() -> assertTrue(reviews.stop("chat", (how, said) -> {})));
+        reviewer.onUpdate(new com.editora.agent.AcpJson.Update(
+                "s", com.editora.agent.AcpJson.UpdateKind.AGENT_MESSAGE, "late", List.of()));
+        assertEquals("", run[0].answer(), "nothing heard after the stop");
     }
 }
