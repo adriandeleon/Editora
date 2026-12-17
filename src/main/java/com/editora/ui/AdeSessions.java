@@ -2421,8 +2421,8 @@ final class AdeSessions implements AdeWindow.Content, AdeChatOwner.Events {
             }
 
             @Override
-            public void start(AdeNewSessionDialog.Request request) {
-                AdeSessions.this.start(request);
+            public void start(AdeNewSessionDialog.Request request, AdeChatLifecycle.WorktreeRefused refused) {
+                lifecycle.start(request, null, null, refused);
             }
 
             @Override

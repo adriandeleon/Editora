@@ -49,10 +49,16 @@ final class AdeWorktreeChoice {
 
     /**
      * A project's branches, read off the FX thread for the base's list: the one checked out ("" when HEAD is detached
-     * or not known) and the local ones, sorted.
+     * or not known) and the local ones, sorted; {@code commits} false for a repository with no commit yet ({@code git
+     * init} and nothing committed), which no worktree can be cut from. Not known: true, as the worktree's own check
+     * says so when it is made.
      */
-    record Branches(String current, List<String> local) {
+    record Branches(String current, List<String> local, boolean commits) {
         static final Branches NONE = new Branches("", List.of());
+
+        Branches(String current, List<String> local) {
+            this(current, local, true);
+        }
     }
 
     /** Reads a project's branches (tests: answers at once, or never). Any thread; blocking. */
@@ -239,7 +245,11 @@ final class AdeWorktreeChoice {
         com.editora.process.ProcessRunner.Result head = git.run(at, false, "symbolic-ref", "--short", "-q", "HEAD");
         List<String> local = new java.util.ArrayList<>(AdeWorktrees.localBranches(git, at));
         java.util.Collections.sort(local);
-        return new Branches(head.ok() ? head.out().strip() : "", List.copyOf(local));
+        // An unborn HEAD names its branch ("master") but has no commit: a worktree cut from it fails (unborn repo).
+        boolean commits = !head.ok()
+                || git.run(at, false, "rev-parse", "--verify", "--quiet", "HEAD^{commit}")
+                        .ok();
+        return new Branches(head.ok() ? head.out().strip() : "", List.copyOf(local), commits);
     }
 
     /** Whether the session gets a worktree: a folder in a Git repository, with the switch on. */

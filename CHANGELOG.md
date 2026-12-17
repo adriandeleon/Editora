@@ -762,6 +762,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   ([docs/ade-lsp-memory-2026-12.md](docs/ade-lsp-memory-2026-12.md#g1-for-jdtls-measured-2026-12-09)).
 ### Fixed
 
+- **The ADE's start screen no longer loses a prompt it cannot start.** In a repository with no commit yet, **New
+  worktree** had nothing to cut a branch from: Send cleared the prompt, no session started, and the reason showed only
+  in the status bar. The worktree chip now says **In the folder · no commit yet** there, and the session starts in the
+  project folder. When any other worktree cannot be made (a base branch that is gone, a name taken), the prompt is
+  back in the field, the reason is under it, and **Start without a worktree** starts the session in the folder. The
+  new strings in the ten other languages are machine-made and wait for a native speaker's review.
+
 - **Markdown lint reports an unused link definition inside a quote or list item.** `> [ref]: /u` with nothing
   using `[ref]` gave no MD053 warning: the `> ` before the `[` made the definition's own line count as a use of
   it. Only a real use of the label now keeps the definition quiet.
