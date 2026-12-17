@@ -1,6 +1,7 @@
 # Refactoring and structure tools for agents (plan, 2026-12-16)
 
-Status: plan only, nothing built. The decisions at the end ([Decisions](#decisions)) await adl.
+Status: R1–R7 built in PR #2477; R8 (the benchmark) is still to do. adl took all six decisions (D1–D6) as
+recommended on 2026-12-16 ([Decisions](#decisions)).
 
 ## Why now
 
@@ -187,7 +188,9 @@ Inside the PR, in this order: R2 and R4 (read only, smallest), R3, R1, R6, R5, R
 
 ## Decisions
 
-| # | Question | Recommendation |
+adl took every recommendation on 2026-12-16.
+
+| # | Question | Taken |
 |---|---|---|
 | D1 | Tool names: new names (`rename_symbol`, `call_hierarchy`, …) or an `lsp_` prefix for all? | Keep `lsp_` for the pure lookups (R2), as today, and plain verbs for the rest, matching the harness's `rename_symbol`. |
 | D2 | What the user approves for a multi-file change in an ADE chat: a new card with the rename's rows, or the IDE's Rename Preview dialog? | A card in the transcript, as `propose_edit`'s, with the rows and Accept/Reject; "Show diff" opens the change in the Diff pane. The dialog would open in an IDE window the user may not be looking at. |

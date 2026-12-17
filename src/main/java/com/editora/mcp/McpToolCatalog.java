@@ -319,6 +319,98 @@ final class McpToolCatalog {
                         + " active file: {name, container, kind, path, line}.",
                 obj().set("query", strProp("Part of the name to look for.")),
                 "query"));
+        // Structure and refactoring (docs/mcp-refactor-tools.md): what the editor's own commands answer and do.
+        tools.add(toolReq(
+                "lsp_implementations",
+                "Where the symbol at a place of an open file is implemented, from its language server: the classes"
+                        + " that implement an interface, the methods that override a method. A list of {path, line,"
+                        + " column} (1-based). Better than searching for the name: it knows the types.",
+                at.deepCopy(),
+                "line",
+                "column"));
+        tools.add(toolReq(
+                "lsp_type_definition",
+                "Where the type of the symbol at a place of an open file is declared (a variable's class, a"
+                        + " parameter's), from its language server: {path, line, column} (1-based).",
+                at.deepCopy(),
+                "line",
+                "column"));
+        ObjectNode calls = at.deepCopy();
+        calls.set("direction", strProp("incoming (the callers, the default) or outgoing (what it calls)."));
+        calls.set("depth", intProp("Levels to follow, 1 to 3 (default 1)."));
+        tools.add(toolReq(
+                "call_hierarchy",
+                "Who calls the method or function at a place of an open file (or what it calls), as the Hierarchy"
+                        + " window shows it: a list in walk order, each with its depth (0 is the symbol itself),"
+                        + " name, kind, path, line and column, at most 50 nodes; 'more' counts the children left out."
+                        + " Answers what a change to it would reach, which a text search cannot.",
+                calls,
+                "line",
+                "column"));
+        ObjectNode types = at.deepCopy();
+        types.set(
+                "direction",
+                strProp("supertypes or subtypes; default: subtypes of an interface, supertypes of anything else."));
+        types.set("depth", intProp("Levels to follow, 1 to 5 (default 2)."));
+        tools.add(toolReq(
+                "type_hierarchy",
+                "The supertypes or subtypes of the type at a place of an open file, as the Hierarchy window shows"
+                        + " them: a list in walk order with depth, name, kind, path, line and column, at most 50"
+                        + " nodes. A JDK or library type's path is a URI such as jdt://.",
+                types,
+                "line",
+                "column"));
+        ObjectNode actions = obj();
+        actions.set("path", strProp("Absolute path of an open file; omit for the active buffer."));
+        actions.set("line", intProp("1-based line (the start of the range)."));
+        actions.set("column", intProp("Optional: 1-based column (default 1)."));
+        actions.set("end_line", intProp("Optional: the range's last line (default: line)."));
+        actions.set("end_column", intProp("Optional: the range's end column (default: column)."));
+        actions.set(
+                "kinds",
+                strProp("Optional: only these kinds, comma-separated prefixes such as quickfix, refactor, source,"
+                        + " source.organizeImports."));
+        tools.add(toolReq(
+                "code_actions",
+                "The language server's code actions over a place or range of an open file: quick fixes for its"
+                        + " problems (add an import, create a method), refactorings (extract, inline) and source"
+                        + " actions (organize imports). Each has an id for apply_code_action, a title, its kind, and"
+                        + " 'preferred' for the server's recommended fix. Ids last until the next code_actions call,"
+                        + " or 5 minutes.",
+                actions,
+                "line"));
+        ObjectNode apply = obj();
+        apply.set("id", strProp("The action's id from code_actions."));
+        apply.set("dry_run", boolProp(DRY_RUN));
+        tools.add(toolReq(
+                "apply_code_action",
+                "Apply a code action listed by code_actions, as one undoable change, through the editor (edits to"
+                        + " open buffers stay unsaved). " + CHANGE_RESULT,
+                apply,
+                "id"));
+        ObjectNode rename = at.deepCopy();
+        rename.set("new_name", strProp("The symbol's new name."));
+        rename.set("dry_run", boolProp(DRY_RUN));
+        tools.add(toolReq(
+                "rename_symbol",
+                "Rename the symbol at a place of an open file everywhere it is used, through its language server,"
+                        + " as the editor's Rename does: every file in one undoable change (Undo Last Refactoring),"
+                        + " a Java class's file moved with it. Safer and cheaper than editing each use. "
+                        + CHANGE_RESULT,
+                rename,
+                "line",
+                "column",
+                "new_name"));
+        ObjectNode format = obj();
+        format.set("path", strProp("Absolute path of an open file; omit for the active buffer."));
+        format.set("start_line", intProp("Optional: the first line to format (1-based); omit for the whole file."));
+        format.set("end_line", intProp("Optional: the last line to format (default: start_line)."));
+        format.set("dry_run", boolProp(DRY_RUN));
+        tools.add(tool(
+                "format_buffer",
+                "Format an open file (or some of its lines) with its language server and the project's indentation,"
+                        + " as one undoable edit; nothing is saved. " + CHANGE_RESULT,
+                format));
         ObjectNode history = obj();
         history.set("path", strProp("Absolute path of an open file."));
         history.set(
@@ -615,6 +707,15 @@ final class McpToolCatalog {
     }
 
     /** How a tool behaves, for a client deciding what to ask the user first. */
+    /** The {@code dry_run} argument of the change tools. */
+    static final String DRY_RUN = "Describe the change (files, edit counts, moves, what is lost) without making it"
+            + " (default false).";
+
+    /** What the change tools answer, and when they wait for the user. */
+    static final String CHANGE_RESULT = "With dry_run it only describes the change. While the user approves agent"
+            + " edits, it waits for their Accept first (a change that moves or deletes files always asks), and they may"
+            + " leave some files out. The result says what was applied and how to undo it.";
+
     private enum Kind {
         /** Only reads. */
         READ,
@@ -648,6 +749,14 @@ final class McpToolCatalog {
             case "lsp_references" -> new Info("Find References", Kind.READ);
             case "lsp_hover" -> new Info("Hover", Kind.READ);
             case "workspace_symbols" -> new Info("Workspace Symbols", Kind.READ);
+            case "lsp_implementations" -> new Info("Find Implementations", Kind.READ);
+            case "lsp_type_definition" -> new Info("Go to Type Definition", Kind.READ);
+            case "call_hierarchy" -> new Info("Call Hierarchy", Kind.READ);
+            case "type_hierarchy" -> new Info("Type Hierarchy", Kind.READ);
+            case "code_actions" -> new Info("Code Actions", Kind.READ);
+            case "apply_code_action" -> new Info("Apply Code Action", Kind.WRITE);
+            case "rename_symbol" -> new Info("Rename Symbol", Kind.WRITE);
+            case "format_buffer" -> new Info("Format Buffer", Kind.EDIT);
             case "local_history" -> new Info("Local History", Kind.READ);
             case "test_results" -> new Info("Test Results", Kind.READ);
             case "debug_state" -> new Info("Debug State", Kind.READ);

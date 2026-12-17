@@ -250,6 +250,12 @@ final class AdeSessionTools {
             }
 
             @Override
+            public McpChats.Reply<String> reviewChange(McpBridge.PlannedChange change, @Nullable String why)
+                    throws InterruptedException {
+                return AdeSessionTools.this.reviewChange(chatId, change, why);
+            }
+
+            @Override
             public McpChats.Reply<List<McpBridge.TodoItem>> leftBehind() throws InterruptedException {
                 return AdeSessionTools.this.leftBehind(chatId);
             }
@@ -964,6 +970,68 @@ final class AdeSessionTools {
         } catch (ExecutionException e) {
             return McpChats.Reply.refused(String.valueOf(e.getCause()));
         }
+    }
+
+    /**
+     * Asks the user, on a card in chat {@code callerId}'s transcript, whether its agent may apply a planned change of
+     * several files (docs/mcp-refactor-tools.md, D2): every file's diff on one card, with Accept and Reject. Answers as
+     * {@link #reviewEdit}.
+     */
+    McpChats.Reply<String> reviewChange(String callerId, McpBridge.PlannedChange change, @Nullable String why)
+            throws InterruptedException {
+        AcpJson.PermissionRequest request = changeCard(change, why);
+        CompletableFuture<McpChats.Reply<String>> answer = new CompletableFuture<>();
+        long[] card = {-1};
+        fx.execute(() -> {
+            Why refusal = callerRefusal(callerId);
+            AgentSession live = refusal == null ? host.live(callerId) : null;
+            if (live == null) {
+                answer.complete(refused(refusal == null ? Why.NOT_LIVE : refusal));
+                return;
+            }
+            card[0] = live.askOnCard(request, chosen -> answer.complete(McpChats.Reply.ok(editAnswer(chosen))));
+        });
+        try {
+            return answer.get(CARD_WAIT_MILLIS, TimeUnit.MILLISECONDS);
+        } catch (InterruptedException e) {
+            withdraw(callerId, card);
+            throw e;
+        } catch (TimeoutException e) {
+            withdraw(callerId, card);
+            return McpChats.Reply.ok(McpChats.EDIT_UNANSWERED);
+        } catch (ExecutionException e) {
+            return McpChats.Reply.refused(String.valueOf(e.getCause()));
+        }
+    }
+
+    /**
+     * The planned change's card: "Rename to total — 7 changes in 3 files" (with the agent's reason, and the server
+     * command it also runs), each changed file's diff, the files as links, and Accept and Reject. Pure.
+     */
+    static AcpJson.PermissionRequest changeCard(McpBridge.PlannedChange change, @Nullable String why) {
+        String what = why == null || why.isBlank() ? change.what() : change.what() + ": " + why.strip();
+        String title = tr("lsp.refactor.previewTitle", what, change.edits(), change.files().size());
+        if (change.command() != null) {
+            title += " · " + tr("mcp.change.runsCommand", change.command());
+        }
+        List<AcpJson.Location> where = new ArrayList<>();
+        List<DiffPreview> diffs = new ArrayList<>();
+        for (McpBridge.ChangedFile f : change.files()) {
+            DiffPreview diff = DiffPreview.of(f.path(), f.before(), f.after());
+            Integer line = diff.lines().isEmpty() ? null : diff.lines().getFirst().number();
+            where.add(new AcpJson.Location(f.path(), line));
+            if (!f.before().equals(f.after())) {
+                diffs.add(diff);
+            }
+        }
+        AcpJson.ToolCall call =
+                new AcpJson.ToolCall("propose_change", title, "edit", "pending", where, "", null, diffs, null);
+        return new AcpJson.PermissionRequest(
+                title,
+                List.of(
+                        new AcpJson.PermissionOption(EDIT_ACCEPT_OPTION, tr("ade.editProposal.accept"), "allow_once"),
+                        new AcpJson.PermissionOption(EDIT_REJECT_OPTION, tr("ade.editProposal.reject"), "reject_once")),
+                call);
     }
 
     /** The answer the agent's tools get for option {@code chosen} of the proposal card. Pure. */

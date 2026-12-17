@@ -5186,6 +5186,24 @@ public final class LspManager {
 
     // --- Code actions / quick fixes (#670) ------------------------------------------------------
 
+    /**
+     * A code action resolved for a preview and not applied (an agent's {@code apply_code_action} with {@code dry_run},
+     * or before the user is asked): the action as resolved, to apply without asking the server again; its edit drafted
+     * against the documents as the server had them (null when it has none); the title of the command it also runs
+     * (null for none: what a command changes is known only once it runs); and why it could not be resolved (null when
+     * it was).
+     */
+    public record ResolvedAction(
+            CodeActionItem item,
+            WorkspaceEditMapper.@Nullable Mapped mapped,
+            @Nullable String commandTitle,
+            @Nullable String failure) {}
+
+    /** See {@link LspCodeActions#resolveForPreview}. */
+    public void resolveCodeActionForPreview(Path file, CodeActionItem item, Consumer<ResolvedAction> cb) {
+        codeActions.resolveForPreview(file, item, cb);
+    }
+
     /** A code action offered by the server: display fields + the opaque lsp4j payload ({@code raw}) handed
      *  back to {@link #applyCodeAction}. {@code kind} is the LSP kind ({@code quickfix}, {@code source.…})
      *  or empty; {@code preferred} marks the server's recommended fix (listed first). */

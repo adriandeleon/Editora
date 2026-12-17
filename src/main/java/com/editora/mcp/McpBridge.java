@@ -210,6 +210,149 @@ public interface McpBridge {
         throw new IllegalStateException("Code intelligence is not available.");
     }
 
+    // --- structure and refactoring (docs/mcp-refactor-tools.md) ---------------------------------------------------
+
+    /**
+     * Where the symbol at a place of an open file is implemented ({@code implementations}: the classes that implement
+     * an interface, the methods that override one) or, else, where its type is declared. Throws as {@link #navigate}.
+     */
+    default List<Location> implementations(@Nullable String path, int line, int column, boolean typeDefinition) {
+        throw new IllegalStateException("Code intelligence is not available.");
+    }
+
+    /**
+     * One node of a call or type hierarchy, in walk order: {@code depth} 0 is the symbol asked about, 1 its callers
+     * (callees, supertypes, subtypes), 2 theirs. {@code path} is absolute, or a library {@code jdt://} URI; 1-based
+     * {@code line} and {@code column}. {@code more} counts the children left out at the node cap.
+     */
+    record HierarchyItem(
+            int depth, String name, String detail, String kind, String path, int line, int column, int more) {}
+
+    /**
+     * The call hierarchy ({@code calls}: {@code up} = callers, else callees) or type hierarchy ({@code up} =
+     * supertypes, else subtypes) of the symbol at a place of an open file, {@code depth} levels deep, at most {@code
+     * cap} nodes; {@code up} null takes the Hierarchy window's direction (callers; subtypes of an interface, else
+     * supertypes). Throws as {@link #navigate}, and when the server has no such hierarchy.
+     */
+    default List<HierarchyItem> hierarchy(
+            @Nullable String path, int line, int column, boolean calls, @Nullable Boolean up, int depth, int cap) {
+        throw new IllegalStateException("Code intelligence is not available.");
+    }
+
+    /**
+     * A code action the server offers: its title, its kind ("" when the server gave none), whether it is the
+     * preferred fix, and the editor's own handle for it, which only {@link #planCodeAction} reads.
+     */
+    record CodeActionInfo(String title, String kind, boolean preferred, Object handle) {}
+
+    /**
+     * The code actions of an open file over 1-based {@code startLine}:{@code startColumn} to {@code endLine}:{@code
+     * endColumn}, preferred first; only those of {@code kinds} (prefixes such as {@code quickfix}) when given. The
+     * actions that need the user's choices in a dialog are left out. Throws as {@link #navigate}.
+     */
+    default List<CodeActionInfo> codeActions(
+            @Nullable String path,
+            int startLine,
+            int startColumn,
+            int endLine,
+            int endColumn,
+            @Nullable List<String> kinds) {
+        throw new IllegalStateException("Code actions are not available here.");
+    }
+
+    /**
+     * One file of a {@link PlannedChange}: its absolute path, how many text edits it gets, where it moves ({@code
+     * movesTo}, null when it stays), what it loses that undo may not bring back ({@code loss}: "deleted", "folder
+     * deleted" or "replaced"; null for nothing), and its text before and after (equal when only moved or deleted).
+     */
+    record ChangedFile(
+            String path, int edits, @Nullable String movesTo, @Nullable String loss, String before, String after) {}
+
+    /**
+     * A change a language server worked out and nothing has applied yet: what it is ("Rename to total"), its files,
+     * whether it moves, creates or deletes files, the server command that also runs when it is applied ({@code
+     * command}: its title; null for none: what a command changes is known only once it runs), and the bridge's own
+     * handle, which only {@link #applyChange} reads. {@code path} is the file it was asked about, by which a router
+     * finds the bridge that made it.
+     */
+    record PlannedChange(
+            String what,
+            String path,
+            List<ChangedFile> files,
+            boolean movesFiles,
+            @Nullable String command,
+            Object handle) {
+        public PlannedChange {
+            files = List.copyOf(files);
+        }
+
+        /** Every file's text edits. */
+        public int edits() {
+            int n = 0;
+            for (ChangedFile f : files) {
+                n += f.edits();
+            }
+            return n;
+        }
+
+        /** Whether applying it would change nothing: no edit, no move, no loss, no command. */
+        public boolean empty() {
+            if (command != null || movesFiles) {
+                return false;
+            }
+            for (ChangedFile f : files) {
+                if (!f.before().equals(f.after()) || f.movesTo() != null || f.loss() != null) {
+                    return false;
+                }
+            }
+            return true;
+        }
+    }
+
+    /**
+     * The rename of the symbol at a place of an open file to {@code newName}, worked out and not applied. Throws
+     * {@link IllegalStateException} with the reason when the server cannot rename there.
+     */
+    default PlannedChange planRename(@Nullable String path, int line, int column, String newName) {
+        throw new IllegalStateException("Rename is not available here.");
+    }
+
+    /**
+     * Formatting an open file by its language server, lines {@code startLine} to {@code endLine} (1-based, inclusive)
+     * or the whole file when {@code startLine} is 0; worked out and not applied. Throws with the reason when it cannot.
+     */
+    default PlannedChange planFormat(@Nullable String path, int startLine, int endLine) {
+        throw new IllegalStateException("Formatting is not available here.");
+    }
+
+    /** Code action {@code handle} (from {@link #codeActions} on {@code path}), resolved and not applied. */
+    default PlannedChange planCodeAction(@Nullable String path, Object handle) {
+        throw new IllegalStateException("Code actions are not available here.");
+    }
+
+    /**
+     * Applies {@code change} (only the files of {@code kept} when given: the user unticked the others) as one
+     * undoable change; returns a one-line summary that says how to undo it. Throws {@link IllegalStateException}
+     * with the reason when it was not applied (a file changed since it was planned, or could not be written).
+     */
+    default String applyChange(PlannedChange change, @Nullable List<String> kept, String agent) {
+        throw new IllegalStateException("Changes are not available here.");
+    }
+
+    /**
+     * What the user answered about a planned change: {@code accepted} (with the files they kept, null for all),
+     * {@code rejected}, {@code timeout}, {@code closed} (cancelled), or {@code refused} with the reason.
+     */
+    record ChangeReview(String outcome, @Nullable List<String> kept, String reason) {}
+
+    /**
+     * Asks the user whether {@code change} may be applied, as the editor's own refactoring preview does (the files
+     * listed, each ticked), and waits up to the proposal wait. Only answers; {@link #applyChange} applies.
+     */
+    default ChangeReview reviewChange(PlannedChange change, @Nullable String why, String agent) {
+        return new ChangeReview("refused", null, "There is no window to ask in.");
+    }
+
     // --- Spring Boot (read-only) --------------------------------------------------------------------------------
 
     /** What a Spring bean injects: the field or parameter's name, its type, and the beans it is wired to. */

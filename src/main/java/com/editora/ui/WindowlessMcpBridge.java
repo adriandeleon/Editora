@@ -9,6 +9,7 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 import java.util.concurrent.CompletableFuture;
@@ -985,25 +986,157 @@ public final class WindowlessMcpBridge implements McpBridge {
 
     @Override
     public String renameSymbol(String path, int line, int column, String newName) {
+        // The native agent's rename_symbol: the MCP tool's plan, applied at once (its approval is the harness's own).
+        return applyChange(planRename(path, line, column, newName), null, "");
+    }
+
+    // --- structure and refactoring (docs/mcp-refactor-tools.md) ------------------------------------------------------
+
+    @Override
+    public List<Location> implementations(@Nullable String path, int line, int column, boolean typeDefinition) {
+        return McpCodeCalls.implementations(services.lsp(), served(path), line, column, typeDefinition);
+    }
+
+    @Override
+    public List<HierarchyItem> hierarchy(
+            @Nullable String path, int line, int column, boolean calls, @Nullable Boolean up, int depth, int cap) {
+        return McpCodeCalls.hierarchy(services.lsp(), served(path), line, column, calls, up, depth, cap);
+    }
+
+    @Override
+    public List<CodeActionInfo> codeActions(
+            @Nullable String path,
+            int startLine,
+            int startColumn,
+            int endLine,
+            int endColumn,
+            @Nullable List<String> kinds) {
+        return McpCodeCalls.codeActions(
+                services.lsp(), served(path), startLine, startColumn, endLine, endColumn, kinds);
+    }
+
+    /**
+     * This folder's handle of a planned change: a workspace edit to write file by file, or a formatting of one file
+     * from the text it was asked for.
+     */
+    private record FolderPlan(
+            WorkspaceEditMapper.@Nullable Mapped mapped,
+            @Nullable Path formatted,
+            @Nullable String snapshot,
+            List<com.editora.text.LspTextEdit> formatEdits) {}
+
+    @Override
+    public PlannedChange planRename(@Nullable String path, int line, int column, String newName) {
         Path file = served(path);
         LspManager lsp = services.lsp();
         CompletableFuture<WorkspaceEditMapper.Mapped> preview = new CompletableFuture<>();
         onFx(() -> {
-            lsp.previewRename(file, line - 1, Math.max(0, column - 1), newName, preview::complete);
+            lsp.previewRename(file, line - 1, Math.max(0, column - 1), newName, (mapped, why) -> {
+                if (mapped == null) {
+                    preview.completeExceptionally(new IllegalStateException(
+                            why == null || why.isBlank() ? "The language server cannot rename there." : why));
+                } else {
+                    preview.complete(mapped);
+                }
+            });
             return null;
         });
         WorkspaceEditMapper.Mapped mapped = get(preview, LSP_WAIT_SECONDS, "the rename");
-        if (mapped == null || (mapped.edits().isEmpty() && mapped.renames().isEmpty())) {
+        if (mapped.edits().isEmpty() && mapped.renames().isEmpty()) {
             throw new IllegalStateException("The language server found nothing to rename there.");
         }
-        if (!mapped.renames().isEmpty()
-                || !mapped.creates().isEmpty()
-                || !mapped.deletes().isEmpty()) {
-            throw new IllegalStateException("This rename moves files: it needs an IDE window.");
+        return new PlannedChange(
+                "Rename to " + newName,
+                file.toString(),
+                McpCodeCalls.files(mapped, McpCodeCalls::diskText),
+                McpCodeCalls.movesFiles(mapped),
+                null,
+                new FolderPlan(mapped, null, null, List.of()));
+    }
+
+    @Override
+    public PlannedChange planFormat(@Nullable String path, int startLine, int endLine) {
+        Path file = served(path);
+        String text = readLf(file);
+        com.editora.lsp.FormattingIndent indent = McpCodeCalls.folderIndent(
+                text,
+                settings.get().isEditorConfigSupport()
+                        ? com.editora.editorconfig.EditorConfig.resolveFor(file)
+                        : com.editora.editorconfig.EditorConfigProperties.EMPTY);
+        List<com.editora.text.LspTextEdit> edits =
+                McpCodeCalls.formatEdits(services.lsp(), file, indent, text, startLine, endLine);
+        return new PlannedChange(
+                "Format " + file.getFileName(),
+                file.toString(),
+                McpCodeCalls.formatted(file, text, edits),
+                false,
+                null,
+                new FolderPlan(null, file, text, edits));
+    }
+
+    @Override
+    public PlannedChange planCodeAction(@Nullable String path, Object handle) {
+        if (!(handle instanceof LspManager.CodeActionItem item)) {
+            throw new IllegalStateException("That code action was not listed for this folder.");
         }
-        // Each file through the windowless writer: one Local History copy per file, a dirty window buffer refused.
-        int edits = 0;
-        int files = 0;
+        Path file = served(path);
+        McpCodeCalls.Resolved r = McpCodeCalls.resolve(services.lsp(), file, item);
+        WorkspaceEditMapper.Mapped mapped = r.mapped();
+        if (r.command() != null) {
+            throw new IllegalStateException("\"" + item.title() + "\" runs a command on the language server, and that"
+                    + " needs an IDE window on this folder. Open it with open_file first, or make the change with your"
+                    + " own file tools.");
+        }
+        if (mapped == null) {
+            throw new IllegalStateException("\"" + item.title() + "\" changes nothing.");
+        }
+        return new PlannedChange(
+                item.title(),
+                file.toString(),
+                McpCodeCalls.files(mapped, McpCodeCalls::diskText),
+                McpCodeCalls.movesFiles(mapped),
+                null,
+                new FolderPlan(mapped, null, null, List.of()));
+    }
+
+    @Override
+    public String applyChange(PlannedChange change, @Nullable List<String> kept, String agent) {
+        if (!(change.handle() instanceof FolderPlan plan)) {
+            throw new IllegalStateException("That change was not planned for this folder.");
+        }
+        Path formatted = plan.formatted();
+        if (formatted != null) {
+            String now = readLf(formatted);
+            if (!now.equals(plan.snapshot())) {
+                throw new IllegalStateException(
+                        "The file changed since it was formatted; nothing was applied. Format it again.");
+            }
+            String refusal = write(formatted, SpringBootUpgrade.apply(now, plan.formatEdits()));
+            if (refusal != null) {
+                throw new IllegalStateException(refusal);
+            }
+            return change.what() + ": " + plan.formatEdits().size()
+                    + " edits. The file's previous text is in Local History.";
+        }
+        WorkspaceEditMapper.Mapped mapped = McpCodeCalls.keep(Objects.requireNonNull(plan.mapped()), kept);
+        if (McpCodeCalls.movesFiles(mapped)) {
+            throw new IllegalStateException(
+                    "This change moves, creates or deletes files: it needs an IDE window on this folder.");
+        }
+        List<String> failed = writeEdits(mapped);
+        String done = McpCodeCalls.summary(change, kept);
+        if (!failed.isEmpty()) {
+            return done + " Not applied in " + failed.size() + ": " + String.join("; ", failed);
+        }
+        return done + " Each file's previous text is in Local History.";
+    }
+
+    /**
+     * Writes each file of {@code mapped} through the windowless writer (one Local History copy per file, a dirty
+     * window buffer refused), the edits applied to the file as the server saw it; the files it could not write, with
+     * the reason.
+     */
+    private List<String> writeEdits(WorkspaceEditMapper.Mapped mapped) {
         List<String> failed = new ArrayList<>();
         for (WorkspaceEditMapper.FileEdit fe : mapped.edits()) {
             Path target = fe.file().toAbsolutePath().normalize();
@@ -1012,6 +1145,10 @@ public final class WindowlessMcpBridge implements McpBridge {
                 continue;
             }
             String text = readLf(target);
+            if (fe.expectedText() != null && !fe.expectedText().equals(text)) {
+                failed.add(target + ": it changed since the change was planned");
+                continue;
+            }
             String key = PathKeys.key(target);
             boolean knew = services.served().knows(key, text);
             services.served().served(key, text); // the server computed the edit from this text
@@ -1021,16 +1158,9 @@ public final class WindowlessMcpBridge implements McpBridge {
                     services.served().forget(key);
                 }
                 failed.add(target + ": " + refusal);
-                continue;
             }
-            edits += fe.edits().size();
-            files++;
         }
-        String done = "Renamed to " + newName + ": " + edits + " edits in " + files + " files.";
-        if (!failed.isEmpty()) {
-            return done + " Not applied in " + failed.size() + ": " + String.join("; ", failed);
-        }
-        return done + " Each file's previous text is in Local History.";
+        return failed;
     }
 
     // --- reviews --------------------------------------------------------------------------------------
