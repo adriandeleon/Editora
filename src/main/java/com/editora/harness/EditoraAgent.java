@@ -107,6 +107,7 @@ public final class EditoraAgent {
     private static List<Tool> allTools() {
         List<Tool> tools = new ArrayList<>(ReadTools.all());
         tools.addAll(EditTools.all());
+        tools.addAll(StructureTools.all());
         tools.addAll(IdeTools.all());
         tools.addAll(RunTools.all());
         tools.addAll(DebugTools.all());

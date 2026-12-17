@@ -68,6 +68,9 @@ final class BlockColumn extends VBox {
         /** The block's position in the column's list (set by {@link #setSlots}). */
         int index = -1;
 
+        /** Whether it is in a folded section: it takes no space and is never built or put in the scene for it. */
+        boolean hidden;
+
         /** How many source lines the block has: what its height is estimated from before it is measured. */
         abstract int lines();
 
@@ -188,6 +191,15 @@ final class BlockColumn extends VBox {
         requestLayout();
     }
 
+    /**
+     * The slots' {@link Slot#hidden} flags changed (a section was folded or unfolded): their extents are summed
+     * again and the next pass takes out what is now hidden and builds what now shows. O(n), once per fold.
+     */
+    void hiddenChanged() {
+        rebuildTree();
+        requestLayout();
+    }
+
     /** Blocks that stay in the scene wherever they are (the ends of a selection). */
     void setPinned(Collection<? extends Slot> pins) {
         Set<Slot> now = new LinkedHashSet<>(pins);
@@ -247,7 +259,7 @@ final class BlockColumn extends VBox {
 
     /** What block {@code s} takes in the column, the spacing below it included. */
     private double extent(Slot s) {
-        if (s.built && s.node == null) {
+        if (s.hidden || (s.built && s.node == null)) {
             return 0;
         }
         double h = s.height >= 0 ? s.height : s.likelyEmpty() ? 0 : Math.max(1, s.lines()) * perLine;
@@ -297,7 +309,7 @@ final class BlockColumn extends VBox {
     /** Block {@code i}'s height (measured, or estimated), without the spacing below it. */
     double heightOf(int i) {
         Slot s = slots.get(i);
-        return s.built && s.node == null ? 0 : Math.max(0, extent(s) - spacing());
+        return s.hidden || (s.built && s.node == null) ? 0 : Math.max(0, extent(s) - spacing());
     }
 
     /** The block at offset {@code y} of the column (the last when below them all); -1 when there is none. */
@@ -429,6 +441,9 @@ final class BlockColumn extends VBox {
     }
 
     private void add(Slot s, List<Node> out) {
+        if (s.hidden) {
+            return; // in a folded section: out of the scene, kept built if it was
+        }
         if (!s.built) {
             build(s);
         }

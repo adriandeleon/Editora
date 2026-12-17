@@ -188,6 +188,11 @@ final class WindowMcpBridge implements McpBridge {
         /** Whether agent edits are proposed for approval rather than applied (a setting, on by default). */
         boolean editsNeedApproval();
 
+        /** The window's overlay host, where an agent's planned change is shown for approval; null in a test. */
+        default @Nullable OverlayHost overlayHost() {
+            return null;
+        }
+
         /** Opens {@code folder} as a project in its own window; null when it opens, else why not. FX thread. */
         default @Nullable String openProjectWindow(Path folder) {
             return "Opening a project is not available here.";
@@ -1849,37 +1854,258 @@ final class WindowMcpBridge implements McpBridge {
 
     @Override
     public String renameSymbol(String path, int line, int column, String newName) {
-        String refusal = openForLanguageServer(path);
-        if (refusal != null) {
-            throw new IllegalStateException(refusal);
+        // The native agent's rename_symbol: the MCP tool's plan, applied at once (its approval is the harness's own).
+        return applyChange(planRename(path, line, column, newName), null, "");
+    }
+
+    // --- structure and refactoring (docs/mcp-refactor-tools.md) ------------------------------------------------------
+
+    /** The language server's path of an open file (the active buffer when null), synced; else why not, thrown. */
+    private Path servedFile(@Nullable String path) {
+        if (path != null) {
+            String refusal = openForLanguageServer(path); // a file of the project no tab shows opens in the background
+            if (refusal != null) {
+                throw new IllegalStateException(refusal);
+            }
         }
         Readable r = mcpOnFx(() -> readable(path, true));
         if (r.refusal() != null) {
             throw new IllegalStateException(r.refusal());
         }
-        Path lsp = java.util.Objects.requireNonNull(r.lspPath());
+        return Objects.requireNonNull(r.lspPath());
+    }
+
+    @Override
+    public List<Location> implementations(@Nullable String path, int line, int column, boolean typeDefinition) {
+        return McpCodeCalls.implementations(host.lspManager(), servedFile(path), line, column, typeDefinition);
+    }
+
+    @Override
+    public List<HierarchyItem> hierarchy(
+            @Nullable String path, int line, int column, boolean calls, @Nullable Boolean up, int depth, int cap) {
+        return McpCodeCalls.hierarchy(host.lspManager(), servedFile(path), line, column, calls, up, depth, cap);
+    }
+
+    @Override
+    public List<CodeActionInfo> codeActions(
+            @Nullable String path,
+            int startLine,
+            int startColumn,
+            int endLine,
+            int endColumn,
+            @Nullable List<String> kinds) {
+        return McpCodeCalls.codeActions(
+                host.lspManager(), servedFile(path), startLine, startColumn, endLine, endColumn, kinds);
+    }
+
+    /**
+     * The window's handle of a planned change: a workspace edit (a rename, a code action's edit), a code action to
+     * apply as resolved, or a formatting of one buffer from the text it was asked for.
+     */
+    private record WindowPlan(
+            Path lspPath,
+            com.editora.lsp.WorkspaceEditMapper.@Nullable Mapped mapped,
+            LspManager.@Nullable CodeActionItem action,
+            @Nullable EditorBuffer buffer,
+            @Nullable String snapshot,
+            List<com.editora.text.LspTextEdit> formatEdits) {}
+
+    /** A file's text now: its open buffer's, else the disk's; null when neither can be read. */
+    private @Nullable String currentText(Path file) {
+        String open = mcpOnFx(() -> {
+            EditorBuffer b = openBufferForPath(file.toString());
+            return b == null ? null : b.getContent();
+        });
+        return open != null ? open : McpCodeCalls.diskText(file);
+    }
+
+    @Override
+    public PlannedChange planRename(@Nullable String path, int line, int column, String newName) {
+        Path lsp = servedFile(path);
         CompletableFuture<com.editora.lsp.WorkspaceEditMapper.Mapped> preview = new CompletableFuture<>();
         mcpOnFx(() -> {
-            host.lspManager().previewRename(lsp, line - 1, Math.max(0, column - 1), newName, preview::complete);
+            host.lspManager().previewRename(lsp, line - 1, Math.max(0, column - 1), newName, (mapped, why) -> {
+                if (mapped == null) {
+                    preview.completeExceptionally(new IllegalStateException(
+                            why == null || why.isBlank() ? "The language server cannot rename there." : why));
+                } else {
+                    preview.complete(mapped);
+                }
+            });
             return null;
         });
         com.editora.lsp.WorkspaceEditMapper.Mapped mapped = await(preview, "the rename");
-        if (mapped == null || (mapped.edits().isEmpty() && mapped.renames().isEmpty())) {
+        if (mapped.edits().isEmpty() && mapped.renames().isEmpty()) {
             throw new IllegalStateException("The language server found nothing to rename there.");
         }
+        return new PlannedChange(
+                "Rename to " + newName,
+                lsp.toString(),
+                McpCodeCalls.files(mapped, this::currentText),
+                McpCodeCalls.movesFiles(mapped),
+                null,
+                new WindowPlan(lsp, mapped, null, null, null, List.of()));
+    }
+
+    @Override
+    public PlannedChange planFormat(@Nullable String path, int startLine, int endLine) {
+        Path lsp = servedFile(path);
+        record Formatting(EditorBuffer buffer, String text, com.editora.lsp.FormattingIndent indent) {}
+        Formatting f = mcpOnFx(() -> {
+            EditorBuffer b = path == null ? host.activeBuffer() : openBufferForPath(path);
+            if (b == null) {
+                throw new IllegalStateException("No open buffer for: " + path);
+            }
+            return new Formatting(b, b.getContent(), host.lspCoordinator().formatRequestIndent(b));
+        });
+        List<com.editora.text.LspTextEdit> edits =
+                McpCodeCalls.formatEdits(host.lspManager(), lsp, f.indent(), f.text(), startLine, endLine);
+        int unplaceable = mcpOnFx(() -> f.buffer().unplaceableLspEdits(edits));
+        if (unplaceable > 0) {
+            throw new IllegalStateException("The language server's formatting does not fit the file (" + unplaceable
+                    + " edits out of range); nothing was changed.");
+        }
+        Path shown = f.buffer().getPath() == null ? lsp : f.buffer().getPath();
+        return new PlannedChange(
+                "Format " + shown.getFileName(),
+                lsp.toString(),
+                McpCodeCalls.formatted(shown, f.text(), edits),
+                false,
+                null,
+                new WindowPlan(lsp, null, null, f.buffer(), f.text(), edits));
+    }
+
+    @Override
+    public PlannedChange planCodeAction(@Nullable String path, Object handle) {
+        if (!(handle instanceof LspManager.CodeActionItem item)) {
+            throw new IllegalStateException("That code action was not listed by this window.");
+        }
+        Path lsp = servedFile(path);
+        McpCodeCalls.Resolved r = McpCodeCalls.resolve(host.lspManager(), lsp, item);
+        com.editora.lsp.WorkspaceEditMapper.Mapped mapped = r.mapped();
+        return new PlannedChange(
+                item.title(),
+                lsp.toString(),
+                mapped == null ? List.of() : McpCodeCalls.files(mapped, this::currentText),
+                mapped != null && McpCodeCalls.movesFiles(mapped),
+                r.command(),
+                new WindowPlan(lsp, mapped, r.item(), null, null, List.of()));
+    }
+
+    @Override
+    public String applyChange(PlannedChange change, @Nullable List<String> kept, String agent) {
+        if (!(change.handle() instanceof WindowPlan plan)) {
+            throw new IllegalStateException("That change was not planned in this window.");
+        }
+        EditorBuffer formatBuffer = plan.buffer();
+        if (formatBuffer != null) {
+            String error = mcpOnFx(() -> {
+                if (!formatBuffer.getContent().equals(plan.snapshot())) {
+                    return "The file changed since it was formatted; nothing was applied. Format it again.";
+                }
+                formatBuffer.applyLspEdits(plan.formatEdits());
+                return null;
+            });
+            if (error != null) {
+                throw new IllegalStateException(error);
+            }
+            return change.what() + ": " + plan.formatEdits().size() + " edits. Undo reverts it.";
+        }
+        boolean partial = kept != null && kept.size() < change.files().size();
+        LspManager.CodeActionItem action = plan.action();
         CompletableFuture<Boolean> applied = new CompletableFuture<>();
+        if (action != null && !partial) {
+            mcpOnFx(() -> {
+                host.lspManager().applyCodeAction(plan.lspPath(), action, applied::complete);
+                return null;
+            });
+        } else {
+            com.editora.lsp.WorkspaceEditMapper.Mapped mapped = plan.mapped();
+            if (mapped == null || (partial && change.command() != null)) {
+                throw new IllegalStateException("This code action also runs a command on the language server: apply"
+                        + " all of its files or none.");
+            }
+            com.editora.lsp.WorkspaceEditMapper.Mapped kept2 = McpCodeCalls.keep(mapped, kept);
+            mcpOnFx(() -> {
+                host.lspCoordinator().applyWorkspaceEditsAsync(kept2, applied::complete);
+                return null;
+            });
+        }
+        if (!Boolean.TRUE.equals(await(applied, "the change to apply"))) {
+            String why = action == null ? null : mcpOnFx(() -> host.lspManager().lastCodeActionFailure());
+            throw new IllegalStateException("The change was not applied"
+                    + (why == null ? " (a file changed since it was planned, or could not be written)." : ": " + why));
+        }
+        return McpCodeCalls.summary(change, kept) + " Undo Last Refactoring reverts it.";
+    }
+
+    @Override
+    public ChangeReview reviewChange(PlannedChange change, @Nullable String why, String agent) {
+        OverlayHost overlay = host.overlayHost();
+        if (overlay == null) {
+            return new ChangeReview("refused", null, "This window has nowhere to show the change.");
+        }
+        CompletableFuture<ChangeReview> answer = new CompletableFuture<>();
+        String command = change.command();
         mcpOnFx(() -> {
-            host.lspCoordinator().applyWorkspaceEditsAsync(mapped, applied::complete);
+            List<MultiSelectPicker.Item<String>> rows = new ArrayList<>();
+            for (ChangedFile f : change.files()) {
+                rows.add(new MultiSelectPicker.Item<>(changeRow(f), true, f.path()));
+            }
+            if (command != null) {
+                rows.add(new MultiSelectPicker.Item<>(
+                        com.editora.i18n.Messages.tr("mcp.change.runsCommand", command), true, RUNS_COMMAND));
+            }
+            String what = agent + ": " + change.what() + (why == null || why.isBlank() ? "" : " (" + why.strip() + ")");
+            MultiSelectPicker.show(
+                    overlay,
+                    com.editora.i18n.Messages.tr(
+                            "lsp.refactor.previewTitle",
+                            what,
+                            change.edits(),
+                            change.files().size()),
+                    rows,
+                    com.editora.i18n.Messages.tr("picker.hint.apply"),
+                    chosen -> answer.complete(McpCodeCalls.reviewed(change, chosen, RUNS_COMMAND)),
+                    () -> answer.complete(new ChangeReview("rejected", null, "")));
             return null;
         });
-        if (!Boolean.TRUE.equals(await(applied, "the rename to apply"))) {
-            throw new IllegalStateException("The rename was not applied (a file changed or could not be written).");
+        try {
+            return answer.get(McpBridge.inTask() ? reviewWaitMillis : proposalWaitMillis, TimeUnit.MILLISECONDS);
+        } catch (TimeoutException e) {
+            return new ChangeReview("timeout", null, "The user did not answer in time; nothing was changed.");
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+            return new ChangeReview("closed", null, "");
+        } catch (ExecutionException e) {
+            return new ChangeReview("refused", null, String.valueOf(e.getCause()));
         }
-        int edits = mapped.edits().stream().mapToInt(f -> f.edits().size()).sum();
-        return "Renamed to " + newName + ": " + edits + " edits in "
-                + mapped.edits().size() + " files"
-                + (mapped.renames().isEmpty() ? "" : ", " + mapped.renames().size() + " files renamed")
-                + ". Undo Last Refactoring reverts it.";
+    }
+
+    /** The row of the change list that stands for the server command a code action runs. */
+    static final String RUNS_COMMAND = "\u0000command";
+
+    /** One file's row in the change list: its path, then what happens to it, as the rename preview words it. */
+    private String changeRow(ChangedFile f) {
+        Path file = Path.of(f.path());
+        Path root = host.projectRoot();
+        String label = root != null && file.startsWith(root) && !file.equals(root)
+                ? root.relativize(file).toString()
+                : f.path();
+        if (f.edits() > 0) {
+            label += "  ·  " + com.editora.i18n.Messages.tr("lsp.rename.editCount", f.edits());
+        }
+        if (f.movesTo() != null) {
+            label += "  ·  " + com.editora.i18n.Messages.tr("lsp.rename.movesTo", f.movesTo());
+        }
+        if ("replaced".equals(f.loss())) {
+            label += "  ·  " + com.editora.i18n.Messages.tr("lsp.rename.overwrites");
+        } else if ("deleted".equals(f.loss())) {
+            label += "  ·  " + com.editora.i18n.Messages.tr("lsp.rename.deletesFile");
+        } else if ("folder deleted".equals(f.loss())) {
+            label += "  ·  " + com.editora.i18n.Messages.tr("lsp.rename.deletesFolder");
+        }
+        return label;
     }
 
     @Override

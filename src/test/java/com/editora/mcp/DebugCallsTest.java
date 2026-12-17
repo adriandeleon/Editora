@@ -24,10 +24,9 @@ class DebugCallsTest {
             return false;
         }
 
-        /** Strips the workspace "/w/", which a {@link Path} writes as "\w\" on Windows. */
         @Override
         public String relative(String path) {
-            String slashed = path.replace('\\', '/');
+            String slashed = path.replace('\\', '/'); // Path.of("/w/A.java") reads \w\A.java on Windows
             return slashed.startsWith("/w/") ? slashed.substring(3) : path;
         }
 

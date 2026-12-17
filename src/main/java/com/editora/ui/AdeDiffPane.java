@@ -158,6 +158,27 @@ final class AdeDiffPane implements AdePane, TranscriptView {
             done.accept(tr("ade.review.comment.noStore"));
         }
 
+        /**
+         * Stores an AI review's {@code findings} in {@code folder} as review threads of agent {@code agent}
+         * (docs/ade-side-panes.md, "AI review"); {@code done} hears what was stored, on the FX thread. Stores nothing
+         * by default.
+         */
+        default void addFindings(
+                Path folder,
+                List<com.editora.review.AiReview.Finding> findings,
+                String agent,
+                Consumer<AdeAiReview.Stored> done) {
+            done.accept(AdeAiReview.Stored.failed(tr("ade.review.comment.noStore")));
+        }
+
+        /**
+         * Dismisses review thread {@code threadId} of the repository that holds {@code folder}: a finding not acted on,
+         * which a review does not raise again. {@code done} gets null once it is stored, else why not; FX thread.
+         */
+        default void dismissThread(Path folder, String threadId, Consumer<@Nullable String> done) {
+            done.accept(tr("ade.review.comment.noStore"));
+        }
+
         /** The window's overlay layer, where Go to File's list shows ({@link #goToFile}); null: no list. */
         default @Nullable OverlayHost overlayHost() {
             return null;
@@ -189,6 +210,8 @@ final class AdeDiffPane implements AdePane, TranscriptView {
         final Map<String, Set<String>> keptBranch = new HashMap<>();
         final Map<String, Map<String, String>> reviewed = new HashMap<>();
         final Map<String, Long> sent = new HashMap<>();
+        /** The AI reviews running, by chat: one window's, so a review goes on while another chat shows. */
+        final AdeAiReview aiReviews = new AdeAiReview();
     }
 
     /** Command ids of the pane's actions; titles are {@code command.<id>}. Each acts on the pane while it shows. */
@@ -201,6 +224,8 @@ final class AdeDiffPane implements AdePane, TranscriptView {
     static final String REFRESH = "ade.diff.refresh";
     static final String MARK_REVIEWED = "ade.diff.markReviewed";
     static final String SEND_COMMENTS = "ade.diff.sendComments";
+    /** AI Review (docs/ade-side-panes.md, "AI review"): a reviewing agent over the chat's changes; again, Stop. */
+    static final String AI_REVIEW = "ade.diff.aiReview";
     /**
      * Keeps every file's changes listed (ADE UI/UX review 2026-12-11, W23): each agent file's hunks taken into what
      * you reviewed, each branch hunk folded as kept.
@@ -360,6 +385,16 @@ final class AdeDiffPane implements AdePane, TranscriptView {
     private final Label commitLine = new Label();
 
     private final Button send = new Button();
+    /** AI Review, or Stop while the chat's review runs. */
+    private final Button reviewButton = new Button();
+    /** Shown while the chat's AI review runs: a spinner, what it does, and Stop. */
+    private final HBox reviewBar;
+
+    private final Label reviewStatus = new Label();
+    /** The window's AI reviews ({@link Memory#aiReviews}). */
+    private final AdeAiReview aiReviews;
+    /** What the AI reviews call as one starts, says what it does, or ends: held here, as they hold it weakly. */
+    private final Runnable reviewListener = this::showReview;
     /** Go to File: the files of the diff, to go to one ({@link #goToFile}); shown while the diff lists two or more. */
     private final Button filesButton = new Button();
     /** Go to File's list while it shows (tests read it); null before. */
@@ -418,7 +453,7 @@ final class AdeDiffPane implements AdePane, TranscriptView {
      */
     private final boolean wide;
 
-    /** The open review threads on the chat's files, by file, for the lines they sit under (wide only). */
+    /** The open review threads on the chat's files, by file, for the lines they sit under. */
     private Map<Path, List<ReviewThread>> threadsByFile = Map.of();
 
     /** Where a comment is being written (wide only): the file and its 1-based line; null for none. */
@@ -454,6 +489,7 @@ final class AdeDiffPane implements AdePane, TranscriptView {
         this.keptBranch = memory.keptBranch;
         this.reviewed = memory.reviewed;
         this.sent = memory.sent;
+        this.aiReviews = memory.aiReviews;
         bar = new ReviewScopeBar(null, this::pick);
         turnBox.setConverter(new StringConverter<>() {
             @Override
@@ -489,11 +525,34 @@ final class AdeDiffPane implements AdePane, TranscriptView {
         Icons.name(filesButton, tr("command." + GO_TO_FILE));
         ControlNames.tip(filesButton, tr("ade.diff.goToFile.tip"));
         filesButton.setOnAction(e -> goToFile());
+        reviewButton.setGraphic(Icons.review());
+        reviewButton.getStyleClass().addAll("flat", "ade-diff-ai-review");
+        reviewButton.setMinWidth(Button.USE_PREF_SIZE);
+        reviewButton.setFocusTraversable(false); // Diff: AI Review in the palette does it
+        Icons.name(reviewButton, tr("ade.aiReview.button"));
+        ControlNames.tip(reviewButton, tr("ade.aiReview.tip"));
+        reviewButton.setOnAction(e -> aiReview());
+        Button stopReview = new Button(tr("ade.aiReview.stop"));
+        stopReview.getStyleClass().addAll("flat", "small", "ade-diff-ai-review-stop");
+        stopReview.setMinWidth(Button.USE_PREF_SIZE);
+        stopReview.setOnAction(e -> stopReview());
+        javafx.scene.control.ProgressIndicator spinner = new javafx.scene.control.ProgressIndicator();
+        spinner.getStyleClass().add("ade-diff-ai-review-spinner");
+        spinner.setPrefSize(14, 14);
+        spinner.setMaxSize(14, 14);
+        reviewStatus.getStyleClass().add("ade-diff-ai-review-status");
+        reviewStatus.setMinWidth(0);
+        reviewStatus.setMaxWidth(Double.MAX_VALUE);
+        HBox.setHgrow(reviewStatus, Priority.ALWAYS);
+        reviewBar = UiZoom.spacing(new HBox(spinner, reviewStatus, stopReview), 6);
+        reviewBar.setAlignment(Pos.CENTER_LEFT);
+        reviewBar.getStyleClass().add("ade-diff-ai-review-bar");
         Region gap = new Region();
         HBox.setHgrow(gap, Priority.ALWAYS);
         HBox.setHgrow(summary, Priority.ALWAYS);
         // The switch has the top row to itself: at the default pane width it and Send did not fit on one (M6 S4)
-        tools = UiZoom.spacing(new HBox(commitLine, turnBox, summary, gap, filesButton, send, refresh), 6);
+        tools = UiZoom.spacing(
+                new HBox(commitLine, turnBox, summary, gap, filesButton, reviewButton, send, refresh), 6);
         commitLine.getStyleClass().add("ade-diff-commit");
         commitLine.setMinWidth(0);
         commitLine.setVisible(false);
@@ -584,7 +643,8 @@ final class AdeDiffPane implements AdePane, TranscriptView {
         Region historyView = history.view();
         VBox.setVgrow(historyView, Priority.ALWAYS);
         AdeFolderPane.shown(historyView, false);
-        root = UiZoom.spacing(UiZoom.padding(new VBox(bar, tools, list, historyView), 0, 12, 12, 12), 8);
+        root = UiZoom.spacing(UiZoom.padding(new VBox(bar, tools, reviewBar, list, historyView), 0, 12, 12, 12), 8);
+        aiReviews.listen(reviewListener);
         root.getStyleClass().add("ade-diff-pane");
         if (wide) {
             root.getStyleClass().add("ade-diff-wide");
@@ -594,6 +654,7 @@ final class AdeDiffPane implements AdePane, TranscriptView {
         showWaiting(0);
         offer(List.of());
         controls(false);
+        showReview();
     }
 
     /**
@@ -620,6 +681,7 @@ final class AdeDiffPane implements AdePane, TranscriptView {
         registry.register(Command.of(REFRESH, () -> on(shown, AdeDiffPane::load)));
         registry.register(Command.of(MARK_REVIEWED, () -> on(shown, AdeDiffPane::toggleReviewed)));
         registry.register(Command.of(SEND_COMMENTS, () -> on(shown, AdeDiffPane::sendComments)));
+        registry.register(Command.of(AI_REVIEW, () -> on(shown, AdeDiffPane::aiReview)));
         registry.register(Command.of(MARK_ALL_REVIEWED, () -> on(shown, AdeDiffPane::markAllReviewed)));
         registry.register(Command.of(COMMENT, () -> on(shown, AdeDiffPane::commentOnSelected)));
         registry.register(Command.of(KEEP_ALL, () -> on(shown, AdeDiffPane::keepAll)));
@@ -710,6 +772,7 @@ final class AdeDiffPane implements AdePane, TranscriptView {
             }
         }
         scopes(keepCommit ? was0 : null); // a commit shown stays while its chat does (its record changed, say)
+        showReview();
     }
 
     @Override
@@ -1144,13 +1207,10 @@ final class AdeDiffPane implements AdePane, TranscriptView {
     }
 
     /**
-     * Keeps the open review threads with a comment on the chat's files, by file (review mode shows them under their
-     * lines). Lays the list out again only when they changed.
+     * Keeps the open review threads with a comment on the chat's files, by file: both panes show them under their
+     * lines (an AI review's findings land there). Lays the list out again only when they changed.
      */
     private void showThreads(@Nullable Path root, Path folder, List<ReviewThread> all) {
-        if (!wide) {
-            return;
-        }
         Map<Path, List<ReviewThread>> by = new HashMap<>();
         if (root != null) {
             Path inside = folder.toAbsolutePath().normalize();
@@ -2382,6 +2442,175 @@ final class AdeDiffPane implements AdePane, TranscriptView {
         });
     }
 
+    // --- AI review (docs/ade-side-panes.md, "AI review") -------------------------------------------------------
+
+    /**
+     * AI Review: a reviewing agent of the chat's own kind and model goes over what the pull request would hold — the
+     * worktree's branch against its base, else the folder's uncommitted changes — and its findings land under their
+     * lines here, each with Fix and Dismiss ({@link AdeAiReview}). While the chat's review runs, it stops it.
+     */
+    void aiReview() {
+        Context c = chat;
+        if (c == null) {
+            host.echo().say(tr("ade.aiReview.noSession"));
+            return;
+        }
+        String key = chatKey(c);
+        if (aiReviews.run(key) != null) {
+            stopReview();
+            return;
+        }
+        AgentSession session = c.session();
+        if (session == null) {
+            host.echo().say(tr("ade.aiReview.noSession"));
+            return;
+        }
+        AdeAiReview.Target target = reviewTarget(c);
+        if (target == null) {
+            host.echo().say(tr("ade.aiReview.noGit"));
+            return;
+        }
+        AdeAiReview.Services services = new AdeAiReview.Services() {
+            @Override
+            public void changes(Path folder, GitService.ChangesBase base, Consumer<GitChanges.Result> done) {
+                host.changes(folder, base, done);
+            }
+
+            @Override
+            public void reviewThreads(Path folder, BiConsumer<@Nullable Path, List<ReviewThread>> done) {
+                host.reviewThreads(folder, done);
+            }
+
+            @Override
+            public void addFindings(
+                    Path folder,
+                    List<com.editora.review.AiReview.Finding> findings,
+                    String agent,
+                    Consumer<AdeAiReview.Stored> done) {
+                host.addFindings(folder, findings, agent, done);
+            }
+        };
+        aiReviews.start(
+                key, AdeAiReview.Agent.of(session), target, services, (how, said) -> reviewed(c, target, how, said));
+    }
+
+    /** Stops the chat's AI review, when one runs. */
+    void stopReview() {
+        Context c = chat;
+        if (c != null) {
+            aiReviews.stop(chatKey(c), (how, said) -> host.echo().say(said));
+        }
+    }
+
+    /**
+     * What a review of chat {@code c} is about: the worktree's branch against its base when the chat has one, else its
+     * folder's uncommitted changes when the folder is in Git; null otherwise.
+     */
+    private static AdeAiReview.@Nullable Target reviewTarget(Context c) {
+        SessionRecord r = c.record();
+        Path tree = r == null ? null : worktree(r);
+        if (r != null && tree != null) {
+            String branch = r.branch() == null ? "" : r.branch();
+            return new AdeAiReview.Target(
+                    tree,
+                    new GitService.ChangesBase(base(r), true, true),
+                    "the commits and uncommitted changes of branch " + branch + " since it left " + base(r),
+                    tr("ade.diff.scope.branch", branch, base(r)),
+                    true);
+        }
+        Path folder = c.folder();
+        if (folder != null && AdeWorktrees.inGitRepo(folder)) {
+            return new AdeAiReview.Target(
+                    folder,
+                    GitService.ChangesBase.HEAD,
+                    "the uncommitted changes (the working tree against HEAD)",
+                    tr("review.scope.uncommitted"),
+                    false);
+        }
+        return null;
+    }
+
+    /**
+     * A review of chat {@code c} ended: the echo area says how, and once its findings are stored the pane shows the
+     * scope that was reviewed, so they sit under their lines.
+     */
+    private void reviewed(Context c, AdeAiReview.Target target, AdeAiReview.End how, String said) {
+        if (how == AdeAiReview.End.FAILED) {
+            host.echo().error(said);
+        } else {
+            host.echo().say(said);
+        }
+        if (chat != c) {
+            return;
+        }
+        if (how == AdeAiReview.End.DONE) {
+            scopes(target.branch() ? Kind.BRANCH : Kind.UNCOMMITTED, 0);
+        }
+        countComments(c);
+    }
+
+    /** Shows the chat's review running, or not: the bar under the tools and AI Review's own text. */
+    private void showReview() {
+        Context c = chat;
+        AdeAiReview.Run run = c == null ? null : aiReviews.run(chatKey(c));
+        AdeFolderPane.shown(reviewBar, run != null);
+        reviewStatus.setText(run == null ? "" : run.status());
+        reviewButton.setText(run == null ? tr("ade.aiReview.button") : tr("ade.aiReview.stop"));
+        ControlNames.tip(reviewButton, tr(run == null ? "ade.aiReview.tip" : "ade.aiReview.stop.tip"));
+        reviewButton.setDisable(c == null || (run == null && c.session() == null));
+    }
+
+    /**
+     * Fix on a review thread: sends it alone to the chat's agent as its fix prompt, through the composer's path (it
+     * shows in the transcript), and marks it sent, as Send comments does for all of them.
+     */
+    void fix(ReviewThread t) {
+        Context c = chat;
+        Path folder = c == null ? null : c.folder();
+        if (c == null || folder == null) {
+            host.echo().say(tr("ade.diff.noComments"));
+            return;
+        }
+        AgentSession reader = c.session();
+        host.reviewThreads(folder, (root, all) -> {
+            if (chat != c || root == null) {
+                return;
+            }
+            OffFx.then(READ_SITE, () -> items(root, folder, List.of(t), reader), answer -> {
+                List<AdeReviewComments.Item> items = answer.value();
+                if (chat != c) {
+                    return;
+                }
+                if (items == null || items.isEmpty()) {
+                    host.echo().say(tr("ade.diff.commentsUnreadable"));
+                    return;
+                }
+                if (!host.send(items.get(0).prompt())) {
+                    return; // the window said why; it is not marked sent
+                }
+                sent.put(t.id(), t.updatedAt());
+                list.refresh(); // the comment under its line says Sent
+                host.echo().say(tr("ade.aiReview.fixSent"));
+                countComments(c);
+            });
+        });
+    }
+
+    /** Dismiss on an agent's finding: not acted on, and not raised again by a review. */
+    void dismiss(ReviewThread t) {
+        Context c = chat;
+        Path folder = c == null ? null : c.folder();
+        if (c == null || folder == null) {
+            return;
+        }
+        host.dismissThread(folder, t.id(), problem -> {
+            host.echo().say(problem == null ? tr("ade.aiReview.dismissed") : problem);
+            if (chat == c) {
+                countComments(c);
+            }
+        });
+    }
+
     private void showWaiting(int n) {
         waitingComments = n;
         waiting.set(n);
@@ -2717,7 +2946,17 @@ final class AdeDiffPane implements AdePane, TranscriptView {
             if (wide) {
                 addWide(box, file, rows, numbers);
             } else {
-                rows.forEach(r -> box.getChildren().add(r.node()));
+                List<ReviewThread> threads =
+                        threadsByFile.getOrDefault(file.toAbsolutePath().normalize(), List.of());
+                for (int i = 0; i < rows.size(); i++) {
+                    box.getChildren().add(rows.get(i).node());
+                    int number = numbers.get(i)[0];
+                    for (ReviewThread t : threads) {
+                        if (number > 0 && t.anchor().line() + 1 == number) {
+                            box.getChildren().add(bubble(t));
+                        }
+                    }
+                }
             }
             if (lines.size() > shown) {
                 Label more = new Label(tr("agent.diff.more", lines.size() - shown));
@@ -2804,17 +3043,54 @@ final class AdeDiffPane implements AdePane, TranscriptView {
                 more.getStyleClass().add("ade-review-comment-meta");
                 top.getChildren().add(more);
             }
+            if (t.severity() != null) {
+                // An agent's finding (an AI review's): how much it matters, and what kind it is.
+                String kind = t.category() == null || t.category().isBlank()
+                        ? severityWord(t.severity())
+                        : tr("ade.aiReview.severityKind", severityWord(t.severity()), t.category());
+                Label severity = new Label(kind);
+                severity.getStyleClass().addAll("ade-review-comment-severity", severityStyle(t.severity()));
+                top.getChildren().add(severity);
+            }
             if (Long.valueOf(t.updatedAt()).equals(sent.get(t.id()))) {
                 Label was = new Label(tr("ade.review.comment.sent"));
                 was.getStyleClass().add("ade-review-comment-meta");
                 top.getChildren().add(was);
             }
+            Region gap = new Region();
+            HBox.setHgrow(gap, Priority.ALWAYS);
+            Button fixIt = keyButton("ade.aiReview.fix", "ade.aiReview.fix.tip");
+            fixIt.getStyleClass().add("ade-review-comment-fix");
+            fixIt.setOnAction(e -> fix(t));
+            top.getChildren().addAll(gap, fixIt);
+            if (t.severity() != null) {
+                Button drop = keyButton("ade.aiReview.dismiss", "ade.aiReview.dismiss.tip");
+                drop.getStyleClass().add("ade-review-comment-dismiss");
+                drop.setOnAction(e -> dismiss(t));
+                top.getChildren().add(drop);
+            }
+            top.setAlignment(Pos.CENTER_LEFT);
             VBox box = UiZoom.spacing(UiZoom.padding(new VBox(top, body), 6, 8, 6, 8), 2);
             box.getStyleClass().add("ade-review-comment");
             box.setAccessibleRole(javafx.scene.AccessibleRole.TEXT);
             box.setAccessibleText(tr("ade.review.comment.spoken", name, first.body()));
             return box;
         }
+    }
+
+    /** The style class of a finding's severity: a blocker is a problem (red), an important one a warning (amber). */
+    static String severityStyle(ReviewThread.Severity severity) {
+        return switch (severity) {
+            case BLOCKER -> "severity-problem";
+            case IMPORTANT -> "severity-warn";
+            case MINOR -> "severity-minor";
+            case NIT -> "severity-nit";
+        };
+    }
+
+    /** A finding's severity as the Diff pane names it: "Blocker", "Important", "Minor", "Nit". */
+    static String severityWord(ReviewThread.Severity severity) {
+        return tr("ade.aiReview.severity." + severity.name().toLowerCase(java.util.Locale.ROOT));
     }
 
     /** What a screen reader says for a file's head: its counts, whether it is reviewed, and the R key. Pure. */
@@ -2879,6 +3155,16 @@ final class AdeDiffPane implements AdePane, TranscriptView {
 
     Button sendButton() {
         return send;
+    }
+
+    /** AI Review's button (Stop while the chat's review runs). */
+    Button reviewButton() {
+        return reviewButton;
+    }
+
+    /** What the bar says while the chat's AI review runs; "" when none does. */
+    String reviewStatus() {
+        return reviewBar.isVisible() ? reviewStatus.getText() : "";
     }
 
     int waitingComments() {

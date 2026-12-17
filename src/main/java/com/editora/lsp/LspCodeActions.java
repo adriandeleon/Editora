@@ -357,6 +357,64 @@ final class LspCodeActions {
         });
     }
 
+    /**
+     * Resolves {@code item} as {@link #applyCodeAction(Path, CodeActionItem, Consumer)} would, and stops before
+     * anything is applied or run: {@code cb} (FX thread) gets the action as resolved, its edit drafted against the
+     * request-time documents, and the title of the command it would run. For an agent's preview and approval
+     * (docs/mcp-refactor-tools.md, R5).
+     */
+    public void resolveForPreview(Path file, CodeActionItem item, Consumer<LspManager.ResolvedAction> cb) {
+        Object raw = item.raw();
+        LanguageServerSession s = m.sessionFor(file);
+        EditBasis basis = item.basis(s == null ? WireUris.LOCAL : s.uris());
+        if (raw instanceof Command cmd) {
+            Platform.runLater(() -> cb.accept(new LspManager.ResolvedAction(item, null, commandTitle(cmd), null)));
+            return;
+        }
+        if (!(raw instanceof CodeAction action)) {
+            Platform.runLater(() -> cb.accept(new LspManager.ResolvedAction(item, null, null, "not a code action")));
+            return;
+        }
+        if (action.getEdit() != null || s == null) {
+            Platform.runLater(() -> cb.accept(resolvedForPreview(item, action, basis, null)));
+            return;
+        }
+        s.resolveCodeAction(action).whenComplete((resolved, error) -> {
+            CodeAction use = error == null && resolved != null ? resolved : action;
+            String failure = error == null ? null : LspManager.failureReason(error);
+            Platform.runLater(() -> cb.accept(resolvedForPreview(item, use, basis, failure)));
+        });
+    }
+
+    /** {@code use} as {@link #resolveForPreview} hands it on: its edit drafted, its command named. */
+    static LspManager.ResolvedAction resolvedForPreview(
+            CodeActionItem item, CodeAction use, EditBasis basis, @Nullable String failure) {
+        WorkspaceEditMapper.Mapped mapped = null;
+        String why = failure;
+        if (use.getEdit() != null) {
+            EditDraft draft = WorkspaceEditDrafts.draftWorkspaceEdit(use.getEdit(), basis);
+            if (draft == null) {
+                why = "its edit names a file this editor cannot place";
+            } else {
+                mapped = draft.mapped();
+            }
+        }
+        Command command = use.getCommand();
+        String title = command == null || command.getCommand() == null ? null : commandTitle(command);
+        if (why == null && mapped == null && title == null) {
+            why = "it resolved to no change";
+        }
+        CodeActionItem next = new CodeActionItem(
+                item.title(), item.kind(), item.preferred(), use, item.expectedDocuments(), item.requestedAtMillis());
+        return new LspManager.ResolvedAction(next, mapped, title, why);
+    }
+
+    /** A command's title, else its id. Pure. */
+    private static String commandTitle(Command command) {
+        String title = command.getTitle();
+        return title == null || title.isBlank() ? String.valueOf(command.getCommand()) : title;
+    }
+
     /** FX thread: applies {@code edit} (if any), then runs the action's trailing {@code command} (if any). */
     private void finishCodeAction(
             Path file, CodeAction action, WorkspaceEdit edit, EditBasis expected, Consumer<Boolean> cb) {

@@ -133,6 +133,27 @@ HTML**, then the exports and **Print…**.
 | Copy the code block or link the selection starts in | `preview.copyCode` / `preview.copyLink` |
 | Show the picture or diagram the selection is in at full size | `preview.enlarge` |
 | Move the editor's caret to the source of the selection | `preview.goToSource` |
+| Fold or unfold the section the selection is in | `preview.foldSection` / `preview.unfoldSection` |
+
+### Folding sections
+
+A heading in the preview folds like a heading in the editor: point at the page and
+a **▾** shows to the left of each heading that has something under it; click it
+to fold the heading's section, up to the next heading of the same or a higher
+level. A folded heading keeps a **▸** beside it, which unfolds it. A fold stays
+while you type elsewhere; changing the heading's own text unfolds it.
+
+The right-click menu offers **Fold Section** or **Unfold Section** for the section
+the pointer is in, and **Fold All Sections** / **Unfold All Sections**. While only
+the preview is showing, or the preview has the keyboard focus in Split, the
+editor's fold commands act on the preview instead of the source: Fold All and
+Unfold All (`view.foldAll` / `view.unfoldAll`), and Fold, Unfold and Toggle Fold
+(`view.fold`, `view.unfold`, `view.toggleFold`) on the section at the top of the
+view. A link to a heading in a folded section, and a Find match in one, unfold it.
+In Split, the editor and the preview fold together: fold or unfold a heading in
+either and the other follows, and switching to Split keeps what either had
+folded. In Preview mode only the preview folds. Print and Export always include
+every section.
 
 ### Preview to the side or in a tab
 

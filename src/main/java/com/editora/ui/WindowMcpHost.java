@@ -26,6 +26,11 @@ final class WindowMcpHost implements WindowMcpBridge.Host {
     }
 
     @Override
+    public OverlayHost overlayHost() {
+        return mc.overlayHost;
+    }
+
+    @Override
     public @org.jspecify.annotations.Nullable EditorBuffer openBackgroundBuffer(java.nio.file.Path file) {
         return mc.openBackgroundBuffer(file);
     }

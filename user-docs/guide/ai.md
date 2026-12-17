@@ -168,9 +168,10 @@ the ninth, the [Editora Agent](#editora-agent), is built in.
 | LM Studio / Bionic (OpenCode) | `opencode acp`, pointed at the model and local API endpoint set for LM Studio / Bionic on the AI Actions page |
 | Editora Agent | none: it runs inside Editora |
 
-Claude Code's adapter was renamed: its old command, `claude-code-acp`, gets no
-updates. While it is the only one installed it still runs, and Doctor and the
-status bar name the new package.
+Claude Code's adapter was renamed, and Editora runs only the new command,
+`claude-agent-acp`. The old one, `claude-code-acp`, gets no updates and no
+longer runs in its place: if a chat says it could not start Claude Code's
+adapter, install the package above.
 
 - While the [MCP server](/docs/mcp) is on, each new session also gets
   **Editora's own tools**: your open files, edits you can undo or approve,

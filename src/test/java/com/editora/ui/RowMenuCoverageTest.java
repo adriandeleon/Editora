@@ -46,6 +46,7 @@ class RowMenuCoverageTest {
             Map.entry("WorkspaceSymbolPopup.list", "picker"),
             Map.entry("MultiSelectPicker.list", "picker"),
             Map.entry("RecipientPicker.list", "picker"),
+            Map.entry("AdeIssuePicker.list", "picker: Start from an issue's list, a row is picked by Enter or a click"),
             Map.entry("MacroSettingsPane.commands", "the picker list of the Choose Command dialog"),
             Map.entry("ChecksListCard.list", "the list of an overlay card; a row's actions are the links in it"),
             Map.entry(

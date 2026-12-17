@@ -31,12 +31,22 @@ final class GhPrWatch {
 
     static final int CHECKS = 100;
 
+    /** At most this many labels, assignees, requested reviewers and latest reviews are read (PrFacts). */
+    static final int FACTS = 20;
+
     private static final String AUTHOR = "author{__typename login} authorAssociation";
 
     static final String QUERY = "query($owner:String!,$name:String!,$number:Int!){viewer{login}"
             + " repository(owner:$owner,name:$name){pullRequest(number:$number){"
             + "number url title author{login} additions deletions state isDraft headRefName baseRefName headRefOid baseRefOid headRef{id} mergeable updatedAt"
             + " autoMergeRequest{enabledAt}"
+            // PrFacts and the description, for the ADE's PR pane while Auto-fix feeds it. Not mergeStateStatus:
+            // GitHub works it out on request, about 110 ms of each poll; mergeable above says the conflicts.
+            + " body createdAt changedFiles reviewDecision milestone{title}"
+            + " labels(first:" + FACTS + "){nodes{name}} assignees(first:" + FACTS + "){nodes{login}}"
+            + " reviewRequests(first:" + FACTS + "){nodes{requestedReviewer{__typename"
+            + " ... on User{login} ... on Bot{login} ... on Mannequin{login} ... on Team{name}}}}"
+            + " latestReviews(first:" + FACTS + "){nodes{author{login} state}}"
             + " commits(last:1){nodes{commit{oid statusCheckRollup{contexts(first:" + CHECKS + "){nodes{__typename"
             + " ... on CheckRun{name status conclusion detailsUrl checkSuite{workflowRun{workflow{name}}}}"
             + " ... on StatusContext{context state targetUrl}}}}}}}"
@@ -128,7 +138,9 @@ final class GhPrWatch {
                 checks(pr),
                 comments,
                 viewer,
-                text(pr, "updatedAt"));
+                text(pr, "updatedAt"),
+                text(pr, "body"),
+                PrFacts.fromGh(pr));
     }
 
     private static void threadComments(JsonNode thread, List<PrWatchAnswer.Comment> out) {

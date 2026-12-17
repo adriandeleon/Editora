@@ -63,6 +63,11 @@ public interface ForgeCli {
 
     GitHubService.PrViewResult prView(Calls c, int number);
 
+    /** {@link #prView(Calls, int)}, its detail with {@link PrFacts} when {@code facts} (the ADE's PR pane). */
+    default GitHubService.PrViewResult prView(Calls c, int number, boolean facts) {
+        return prView(c, number);
+    }
+
     /** The pull request's head commit as it is now, or {@code null} when it could not be read. */
     @Nullable
     String prHead(Calls c, int number);
@@ -91,6 +96,14 @@ public interface ForgeCli {
     GitHubService.BranchChecks branchChecks(Calls c);
 
     /**
+     * {@link #branchChecks(Calls)}, its detail with {@link PrFacts} when {@code facts} (the ADE's PR pane). A forge
+     * whose answer has them anyway (GitLab) need not tell the two apart.
+     */
+    default GitHubService.BranchChecks branchChecks(Calls c, boolean facts) {
+        return branchChecks(c);
+    }
+
+    /**
      * One Auto-fix poll of pull request {@code number} ({@code prUrl}, its web address, when known): its state, heads,
      * mergeability, auto-merge, the head's checks and its latest comments, with the signed-in login. Never writes to
      * the forge. {@code memo} keeps what a poll need not ask again (GitLab's viewer and authors' access).
@@ -111,6 +124,14 @@ public interface ForgeCli {
     PrViewParser.@Nullable PrDetail currentBranchPr(Calls c, boolean logged);
 
     GitHubService.IssueListResult listIssues(Calls c, GitHubListQuery query);
+
+    /**
+     * Issue {@code number} with its text (the ADE's Start from an issue): its title, description, labels, state, author
+     * and address. Never writes to the forge.
+     */
+    default GitHubService.IssueViewResult issueView(Calls c, int number) {
+        return new GitHubService.IssueViewResult(null, UNSUPPORTED);
+    }
 
     GitHubService.RunListResult listRuns(Calls c, GitHubListQuery query);
 

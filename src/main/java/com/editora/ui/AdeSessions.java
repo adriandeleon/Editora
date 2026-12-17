@@ -110,6 +110,8 @@ final class AdeSessions implements AdeWindow.Content, AdeChatOwner.Events {
     static final String TOGGLE_GROUP = "ade.toggleGroup";
     /** Adds the selected Other folders heading's folder to the IDE's projects (decision 2 of docs/ade-projects.md). */
     static final String ADD_AS_PROJECT = "ade.addAsProject";
+    /** New Project…: a project made from the ADE, a session then started in it ({@link AdeNewProject}). */
+    static final String NEW_PROJECT = "ade.newProject";
     /** Opens or closes the split view: two chats side by side (docs/ade-sessions.md); Ctrl+Alt+\ by default. */
     static final String TOGGLE_SPLIT = "ade.toggleSplit";
 
@@ -912,6 +914,7 @@ final class AdeSessions implements AdeWindow.Content, AdeChatOwner.Events {
             }
         }));
         registry.register(Command.of(ADD_AS_PROJECT, () -> onGroup(this::addAsProject)));
+        registry.register(Command.of(NEW_PROJECT, this::newProject));
         registry.register(Command.of(NEXT_WAITING, attention::nextWaiting));
         for (int n = 1; n <= GO_TO_COUNT; n++) {
             int nth = n;
@@ -1584,11 +1587,16 @@ final class AdeSessions implements AdeWindow.Content, AdeChatOwner.Events {
         steps.run(sides::clearParked);
         steps.run(idle::stop);
         steps.run(costs::dispose); // the Activity sampler, if a popover was open (T6)
+        AdeProjectWizards madeWizards = wizards;
+        if (madeWizards != null) {
+            steps.run(madeWizards::shutdown); // a Maven generation still running stops with the window
+        }
         AdeActivityPopover shownActivity = activity;
         if (shownActivity != null) {
             steps.run(shownActivity::hide);
         }
         steps.run(panes::dispose);
+        steps.run(diffMemory.aiReviews::stopAll); // a review's agent does not outlive its window
         AdeJump jumped = jump;
         if (jumped != null) {
             steps.run(jumped::dispose); // the jump's search of the folder's code (T5)
@@ -2143,7 +2151,9 @@ final class AdeSessions implements AdeWindow.Content, AdeChatOwner.Events {
         List<Path> files = List.copyOf(shared.recentFiles().getList());
         AdeRecentProjects.load(projects, files, rows -> {
             if (recentProjects == recent && firstRunShown && !disposed()) { // still the first run's empty state
-                recent.getChildren().setAll(AdeRecentProjects.section(rows, this::newSessionAt, this::otherFolder));
+                recent.getChildren()
+                        .setAll(AdeRecentProjects.section(
+                                rows, this::newSessionAt, this::otherFolder, this::newProject));
                 recent.setVisible(true);
                 recent.setManaged(true);
             }
@@ -2179,6 +2189,164 @@ final class AdeSessions implements AdeWindow.Content, AdeChatOwner.Events {
         if (picked != null) {
             newSessionAt(picked.toPath().toAbsolutePath().normalize());
         }
+    }
+
+    // --- New Project (docs/ade-projects.md, "New Project") ---------------------------------------------------------
+
+    /** The IDE's New Project wizards over this window, built by the first New Project that runs one. */
+    private @Nullable AdeProjectWizards wizards;
+
+    /** {@code ade.newProject}: the New Project form; the project it makes gets the start screen ({@link #projectCreated}). */
+    void newProject() {
+        if (disposed()) {
+            return;
+        }
+        new AdeNewProject(newProjectHost()).show();
+    }
+
+    /**
+     * A project New Project made: the echo area says so, its heading is selected and the start screen shows on it, the
+     * focus in the prompt, as New Session Here on its heading does.
+     */
+    void projectCreated(com.editora.config.Project project, String note) {
+        if (disposed()) {
+            return;
+        }
+        projectsChanged(); // listed now, not at the project list's next change
+        list.selectGroup(AdeSessionList.projectKey(project));
+        newSessionInProject(project);
+        echo.say(note);
+    }
+
+    /** New Session in {@code project}: the start screen with it chosen, even while the sidebar folds it away. */
+    private void newSessionInProject(com.editora.config.Project project) {
+        AdeNewSessionDialog.Places base = places(null, true);
+        Path root = project.rootPath();
+        if (root == null) {
+            newSession(base);
+            return;
+        }
+        AdeNewSessionDialog.Choice chosen = base.choices().stream()
+                .filter(c -> c.is(root))
+                .findFirst()
+                .orElse(new AdeNewSessionDialog.Choice(project.name(), root, true));
+        newSession(new AdeNewSessionDialog.Places(base.choices(), chosen, true));
+    }
+
+    /** Where a new project goes by default: beside the window's project, else the IDE's active one, else home. */
+    Path suggestedProjectParent() {
+        Path at = windowProject.get();
+        if (at == null) {
+            com.editora.config.Project active = shared.projects().active();
+            at = active == null || active.remote() ? null : active.rootPath();
+        }
+        Path parent = at == null ? null : at.toAbsolutePath().normalize().getParent();
+        return parent != null ? parent : Path.of(System.getProperty("user.home", "."));
+    }
+
+    /** The IDE's New Project wizards over this window, built on first use. */
+    AdeProjectWizards wizards() {
+        AdeProjectWizards w = wizards;
+        if (w == null) {
+            w = new AdeProjectWizards(new AdeProjectWizards.Host() {
+                @Override
+                public SharedConfig shared() {
+                    return shared;
+                }
+
+                @Override
+                public KeymapManager keymap() {
+                    return keymap;
+                }
+
+                @Override
+                public @Nullable OverlayHost overlay() {
+                    return overlay;
+                }
+
+                @Override
+                public javafx.stage.@Nullable Stage stage() {
+                    return window instanceof javafx.stage.Stage s ? s : null;
+                }
+
+                @Override
+                public AdeWindow.Echo echo() {
+                    return echo;
+                }
+
+                @Override
+                public com.editora.template.@Nullable TemplateRegistry openTemplates() {
+                    return windows.openTemplates();
+                }
+
+                @Override
+                public void openUrl(String url) {
+                    windows.openUrlFromAde(url);
+                }
+            });
+            wizards = w;
+        }
+        return w;
+    }
+
+    private AdeNewProject.Host newProjectHost() {
+        return new AdeNewProject.Host() {
+            @Override
+            public @Nullable OverlayHost overlay() {
+                return overlay;
+            }
+
+            @Override
+            public KeymapManager keymap() {
+                return keymap;
+            }
+
+            @Override
+            public com.editora.config.Settings settings() {
+                return shared.getSettings();
+            }
+
+            @Override
+            public com.editora.config.ProjectManager projects() {
+                return shared.projects();
+            }
+
+            @Override
+            public void saveProjects() {
+                shared.saveProjectsQueued();
+            }
+
+            @Override
+            public Path suggestedParent() {
+                return suggestedProjectParent();
+            }
+
+            @Override
+            public java.io.@Nullable File chooseFolder(Path start) {
+                javafx.stage.DirectoryChooser chooser = new javafx.stage.DirectoryChooser();
+                chooser.setTitle(tr("ade.newProject.location"));
+                java.io.File at = TemplateCoordinator.nearestFolder(start);
+                if (at != null) {
+                    chooser.setInitialDirectory(at);
+                }
+                return chooser.showDialog(window);
+            }
+
+            @Override
+            public AdeWindow.Echo echo() {
+                return echo;
+            }
+
+            @Override
+            public void startWizard(AdeNewProject.Kind kind, Path parent, Consumer<com.editora.config.Project> made) {
+                wizards().start(kind, parent, made);
+            }
+
+            @Override
+            public void created(com.editora.config.Project project, String note) {
+                projectCreated(project, note);
+            }
+        };
     }
 
     /** The transcript every unopened chat's preview gives the panes: empty, as nothing of the chat runs here. */
@@ -2281,21 +2449,18 @@ final class AdeSessions implements AdeWindow.Content, AdeChatOwner.Events {
             }
 
             @Override
+            public void newProject() {
+                AdeSessions.this.newProject();
+            }
+
+            @Override
             public @Nullable List<String> agentsFound() {
                 return firstRun.found();
             }
 
             @Override
-            public void where(Path folder, Consumer<AdePr.Where> done) {
-                forge.where(folder, done);
-            }
-
-            @Override
-            public void openIssues(
-                    Path folder,
-                    com.editora.github.Forge on,
-                    Consumer<List<com.editora.github.IssueListParser.Issue>> done) {
-                forge.openIssues(folder, on, AdeStartScreen.ISSUES, done);
+            public void pickIssue(Path folder, Consumer<AgentMention> picked) {
+                AdeIssuePicker.show(window, folder, forge, picked);
             }
         };
     }
@@ -2598,7 +2763,8 @@ final class AdeSessions implements AdeWindow.Content, AdeChatOwner.Events {
                         firstRun,
                         null,
                         draft,
-                        attachments);
+                        attachments,
+                        (folder, picked) -> AdeIssuePicker.show(window, folder, forge, picked));
         request.ifPresent(this::start);
         return request.isPresent();
     }
@@ -4158,6 +4324,21 @@ final class AdeSessions implements AdeWindow.Content, AdeChatOwner.Events {
             public void addComment(
                     Path folder, Path file, int line, String body, java.util.function.Consumer<@Nullable String> done) {
                 reviews.add(folder, file, line, body, null, done);
+            }
+
+            @Override
+            public void addFindings(
+                    Path folder,
+                    List<com.editora.review.AiReview.Finding> findings,
+                    String agent,
+                    java.util.function.Consumer<AdeAiReview.Stored> done) {
+                reviews.addFindings(folder, findings, agent, done);
+            }
+
+            @Override
+            public void dismissThread(
+                    Path folder, String threadId, java.util.function.Consumer<@Nullable String> done) {
+                reviews.dismiss(folder, threadId, done);
             }
 
             @Override

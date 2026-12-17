@@ -462,6 +462,114 @@ class MarkdownTableTest {
     }
 
     @Test
+    void pipesWithoutADelimiterRowAreNoTableToEdit() {
+        String rows = "| a | b |\n| 1 | 2 |";
+        int caret = rows.indexOf('1');
+        assertNull(MarkdownTable.reflowAt(rows, caret));
+        assertNull(MarkdownTable.tab(rows, caret, true));
+        assertNull(MarkdownTable.enter(rows, caret));
+        assertNull(MarkdownTable.addRow(rows, caret));
+        assertNull(MarkdownTable.deleteRow(rows, caret));
+        assertNull(MarkdownTable.addColumn(rows, caret));
+        assertNull(MarkdownTable.deleteColumn(rows, caret));
+        assertNull(MarkdownTable.setAlignment(rows, caret, MarkdownTable.Align.CENTER));
+        assertNull(MarkdownTable.addRowAbove(rows, caret));
+        assertNull(MarkdownTable.addColumnLeft(rows, caret));
+        assertNull(MarkdownTable.moveRow(rows, caret, true));
+        assertNull(MarkdownTable.moveColumn(rows, caret, false));
+        assertNull(MarkdownTable.sort(rows, caret, true));
+        assertNull(MarkdownTable.toCsv(rows));
+        assertNull(MarkdownTable.toCsv(null));
+        assertNull(MarkdownTable.reflow(null));
+    }
+
+    @Test
+    void blockBoundsOutsideTheText() {
+        String t = "| a |\n|---|\n";
+        assertNull(MarkdownTable.blockBounds(null, 0));
+        assertNull(MarkdownTable.blockBounds(t, -1));
+        assertNull(MarkdownTable.blockBounds(t, t.length() + 1));
+        assertArrayEquals(new int[] {0, 11}, MarkdownTable.blockBounds(t, 2));
+        assertTrue(!MarkdownTable.isRow(null) && !MarkdownTable.isRow("   ") && !MarkdownTable.isRow("text"));
+    }
+
+    @Test
+    void aSizeOfZeroIsNoSize() {
+        assertNull(MarkdownTable.parseSize("0x3"));
+        assertNull(MarkdownTable.parseSize("3x0"));
+        assertNull(MarkdownTable.parseSize(null));
+        assertArrayEquals(new int[] {50, 2}, MarkdownTable.parseSize("99 X 2"));
+    }
+
+    @Test
+    void theLastBodyRowDoesNotMoveDownNorTheLastColumnRight() {
+        assertNull(MarkdownTable.moveRow(T, T.indexOf("C"), false), "nothing below the last row");
+        assertNull(MarkdownTable.moveRow(T, T.indexOf(":--"), true), "the delimiter row does not move");
+        assertNull(MarkdownTable.moveColumn(T, T.indexOf("10"), false), "nothing right of the last column");
+    }
+
+    @Test
+    void aRaggedTableIsSquaredBeforeColumnsMove() {
+        String ragged = "| a | b | c |\n|---|\n| 1 |";
+        assertEquals(
+                "| b   | ‸a   | c   |\n| --- | --- | --- |\n|     | 1   |     |",
+                at(MarkdownTable.moveColumn(ragged, 2, false)));
+        assertEquals(
+                "| a   | b   |\n| --- | --- |\n| 1   | 2   |", MarkdownTable.reflow("| a | b |\n|---|\n| 1 | 2 |"));
+    }
+
+    @Test
+    void sortingComparesBlanksNumbersAndText() {
+        assertEquals(0, MarkdownTable.compareCells(" ", "", true), "two blanks are equal");
+        assertTrue(MarkdownTable.compareCells("", "x", false) > 0, "a blank is last either way");
+        assertTrue(MarkdownTable.compareCells("x", "", true) < 0);
+        assertTrue(MarkdownTable.compareCells("seven", "7", true) > 0, "text after numbers");
+        assertTrue(MarkdownTable.compareCells("seven", "7", false) < 0, "and before them descending");
+        assertTrue(MarkdownTable.compareCells("apple", "Banana", true) < 0);
+        assertTrue(MarkdownTable.compareCells("2", "10", false) > 0);
+    }
+
+    @Test
+    void csvQuotingDelimitersAndLineEndings() {
+        assertEquals("\"say \"\"hi\"\"\",b", MarkdownTable.toCsv("| say \"hi\" | b |\n|---|---|"));
+        assertEquals(
+                "a,b\n1,2",
+                MarkdownTable.toCsv(MarkdownTable.fromCsv("a,b\r\n1,2\r\n")),
+                "CRLF records, a final line ending");
+        assertEquals(
+                "a,b;c\n1,2",
+                MarkdownTable.toCsv(MarkdownTable.fromCsv("a\t\"b;c\"\n1\t2")),
+                "a tab-delimited header with a quoted semicolon, which CSV need not quote");
+        assertEquals(
+                "a,b\n\"1,5\",2",
+                MarkdownTable.toCsv(MarkdownTable.fromCsv("a;b\n1,5;2")),
+                "more semicolons than commas");
+        assertEquals("x,y,\n1,2,", MarkdownTable.toCsv(MarkdownTable.fromCsv("x,y,\t\n1,2")), "commas outnumber a tab");
+        assertEquals("a,b\n1,", MarkdownTable.toCsv(MarkdownTable.fromCsv("a,b\n1,")), "an empty last field");
+        assertEquals(
+                "a,\"b\"\"c\"\nq,2",
+                MarkdownTable.toCsv(MarkdownTable.fromCsv("a,b\"c\n\"q\",2")),
+                "a quote inside a field is text");
+        assertEquals("q", MarkdownTable.toCsv(MarkdownTable.fromCsv("\"q\"")), "a quoted field may end the text");
+    }
+
+    @Test
+    void rowsWithoutOuterPipes() {
+        String bare = "a | b\n--|--\nc | d";
+        assertEquals(
+                "| a   | b   |\n| --- | --- |\n| c   | ‸d   |", at(MarkdownTable.tab(bare, bare.indexOf('c'), true)));
+        assertEquals(
+                "| a   | b   |\n| --- | --- |\n| c   | d   |\n| ‸    |     |",
+                at(MarkdownTable.tab(bare, bare.indexOf('d'), true)),
+                "past the last cell: a new row");
+    }
+
+    @Test
+    void backslashesThatEscapeNoPipeStayInTheCell() {
+        assertEquals("a\\b,c|", MarkdownTable.toCsv("| a\\b | c\\| \n|---|---|"));
+    }
+
+    @Test
     void everyWideBlockTakesTwoColumnsAndMarksTakeNone() {
         int[] wide = {
             0x1100, 0x115F, 0x2E80, 0xA4CF, 0xAC00, 0xD7A3, 0xF900, 0xFAFF, 0xFE30, 0xFE4F, 0xFF00, 0xFF60, 0xFFE0,

@@ -1,6 +1,7 @@
 package com.editora.editor;
 
 import java.util.ArrayList;
+import java.util.Collection;
 import java.util.List;
 import java.util.Locale;
 import java.util.concurrent.CountDownLatch;
@@ -21,6 +22,7 @@ import javafx.stage.Stage;
 
 import com.editora.testkit.Await;
 import com.editora.ui.OffFxInPlace;
+import org.fxmisc.richtext.model.StyleSpansBuilder;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Tag;
@@ -97,6 +99,62 @@ class DefinitionLinksFxTest {
         });
     }
 
+    /**
+     * Regression: any change of the view's scroll estimate dropped the link, and a highlighting pass swings that
+     * estimate a line away and back while nothing on screen moves. The buffer's first highlighting landing after
+     * the mouse settled (late on a loaded machine) took the link away, and the held key showed nothing more.
+     */
+    @Test
+    void aRestyleThatScrollsNothingKeepsTheLink() throws Exception {
+        open((line, column, found) -> found.accept(true));
+        int list = TEXT.indexOf("list");
+        onFx(() -> move(list + 1, true));
+        await(() -> links().shownForTest() != null);
+        double[] swing = {0, 0};
+        onFx(() -> buffer.getArea().estimatedScrollYProperty().addListener((o, was, now) -> {
+            swing[0] = Math.min(swing[0], now);
+            swing[1] = Math.max(swing[1], now);
+        }));
+
+        onFx(
+                () -> { // what a highlighting pass does
+                    StyleSpansBuilder<Collection<String>> spans = new StyleSpansBuilder<>();
+                    spans.add(List.of("keyword"), "class".length());
+                    spans.add(List.of(), TEXT.length() - "class".length());
+                    buffer.getArea().setStyleSpans(0, spans.create());
+                });
+        layOut();
+
+        assertTrue(swing[1] - swing[0] > 1, "the estimate swung on the way (else this tests nothing)");
+        onFx(() -> {
+            assertNotNull(links().shownForTest(), "the link outlives a restyle that scrolled nothing");
+            assertEquals(Cursor.HAND, buffer.getArea().getCursor());
+        });
+    }
+
+    @Test
+    void aScrollThatMovesTheTextUnderTheMouseDropsTheLink() throws Exception {
+        String text = TEXT + "// more\n".repeat(200);
+        open(text, (line, column, found) -> found.accept(true));
+        onFx(
+                () -> { // the text put in left the caret, and the view, at its end
+                    buffer.getArea().moveTo(0);
+                    buffer.getArea().showParagraphAtTop(0);
+                });
+        layOut();
+        int list = text.indexOf("list");
+        onFx(() -> move(list + 1, true));
+        await(() -> links().shownForTest() != null);
+
+        onFx(() -> buffer.getArea().scrollYBy(40));
+        layOut();
+
+        onFx(() -> {
+            assertNull(links().shownForTest(), "the word under the mouse moved: the link goes");
+            assertNotEquals(Cursor.HAND, buffer.getArea().getCursor());
+        });
+    }
+
     @Test
     void withoutTheShortcutNothingIsAskedOrShown() throws Exception {
         open((line, column, found) -> found.accept(true));
@@ -154,11 +212,15 @@ class DefinitionLinksFxTest {
     }
 
     private void open(EditorBuffer.DefinitionProbe answers) throws Exception {
+        open(TEXT, answers);
+    }
+
+    private void open(String text, EditorBuffer.DefinitionProbe answers) throws Exception {
         FxToolkit.registerPrimaryStage();
         onFx(() -> {
             EditorBuffer b = new EditorBuffer();
             buffer = b;
-            b.getArea().replaceText(TEXT);
+            b.getArea().replaceText(text);
             b.setLanguageOverride("java");
             b.setLspActive(true);
             b.setDefinitionProbe((line, column, found) -> {
@@ -172,6 +234,13 @@ class DefinitionLinksFxTest {
             b.getArea().layout();
             assertTrue(b.isLspActive(), "the test needs a buffer a language server would serve");
         });
+    }
+
+    /** A layout pass, then every turn already queued (the scroll check runs a turn after the change). */
+    private void layOut() throws Exception {
+        onFx(() -> buffer.getArea().getScene().getRoot().layout());
+        onFx(() -> {});
+        onFx(() -> {});
     }
 
     private DefinitionLinks links() {

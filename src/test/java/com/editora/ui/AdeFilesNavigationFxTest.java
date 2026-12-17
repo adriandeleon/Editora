@@ -292,6 +292,10 @@ class AdeFilesNavigationFxTest {
         // Ctrl+click (⌘ on a Mac) on helper: util.go in the same viewer, at its definition.
         FxTestSupport.runOnFx(() -> {
             int offset = pane.viewerText().indexOf("helper()");
+            // A character has screen bounds only once its line's cell is laid out; whether a pulse had come since
+            // the hover card showed decided that, so the read failed on slow macOS runners. Laid out now, as the
+            // next pulse would.
+            OverlayDriver.layOut(pane.viewer());
             var bounds =
                     pane.viewer().getCharacterBoundsOnScreen(offset, offset + 1).orElseThrow();
             Point2D scene =
@@ -353,6 +357,15 @@ class AdeFilesNavigationFxTest {
             AdeFilesNavigation.Ref second = nav.refList().getItems().get(1);
             assertEquals(util, second.file());
             assertEquals("func helper() {", second.text(), "the line's text, read from the file");
+            // The rows as drawn, laid out now as the next pulse would: whether a pulse came first decided whether
+            // the cells ran at all, so CI covered them in some runs only.
+            OverlayDriver.layOut(nav.refList());
+            List<String> drawn = nav.refList().lookupAll(".list-cell").stream()
+                    .filter(n -> n instanceof javafx.scene.control.ListCell<?> c && !c.isEmpty())
+                    .map(n -> ((javafx.scene.control.ListCell<?>) n).getText())
+                    .toList();
+            assertEquals(2, drawn.size(), drawn.toString());
+            assertTrue(drawn.contains("util.go:4  func helper() {"), drawn.toString());
             nav.refList().getSelectionModel().select(1);
             Event.fireEvent(
                     nav.refList(),

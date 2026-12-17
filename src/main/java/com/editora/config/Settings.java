@@ -929,8 +929,7 @@ public class Settings {
     /** Embedded AI agent (an ACP agent — e.g. Claude Code — in the AI Agent chat tool window): off by
      *  default. The agent is an external, user-installed CLI, never bundled. */
     private boolean agentSupport = false;
-    /** The ACP agent command (tokenized, quote-aware); blank = {@code claude-agent-acp} on PATH (or the old
-     *  {@code claude-code-acp} when only it is installed) — specifically CLAUDE's command override (kept under its original name to avoid migrating existing user data). */
+    /** The ACP agent command (tokenized, quote-aware); blank = {@code claude-agent-acp} on PATH — specifically CLAUDE's command override (kept under its original name to avoid migrating existing user data). */
     private String agentCommand = "";
     // Per-client command overrides for the other ACP agents (blank = that agent's registry default).
     // (Claude's override stays the pre-existing agentCommand field above, to avoid migrating existing data.)
@@ -2333,7 +2332,20 @@ public class Settings {
         return rawApiKey(slot);
     }
 
+    /**
+     * How Jackson reads {@code agentApiKey} from an older or hand-edited {@code settings.json}: into the one shared
+     * slot of older versions ({@link KeySlot#AGENT}), never through {@link #setAgentApiKey(String)}. That setter
+     * would file it under the provider read so far (DeepSeek by default, or an {@code agentProvider} written above
+     * it), so an OpenRouter key could go to another provider's endpoint. From the old slot it moves, once the whole
+     * file is read, to the provider it was entered for ({@link KeySlot#legacyAgentKeyOwner}).
+     */
+    @JsonProperty(value = "agentApiKey", access = JsonProperty.Access.WRITE_ONLY)
+    private void readLegacyAgentApiKey(@Nullable String key) {
+        agentApiKey = key == null ? "" : key;
+    }
+
     /** Sets the Editora Agent's API key for its selected provider. */
+    @JsonIgnore
     public void setAgentApiKey(String key) {
         setAgentApiKey(getAgentProvider(), key);
     }

@@ -185,7 +185,7 @@ class AdeFileHistoryTest {
 
     @Test
     void theAgentIsToldWhichVersionTheFileIsBackToNamedFromTheFolder() {
-        // Absolute on every platform: on Windows "/p" has no drive, and a path that is not absolute is named whole.
+        // Absolute on every OS: "/p" alone has no drive on Windows, so it is no root a file sits under.
         Path root = Path.of("/p").toAbsolutePath();
         Path file = root.resolve("src").resolve("a.txt");
         String name = Path.of("src", "a.txt").toString();

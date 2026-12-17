@@ -1221,10 +1221,36 @@ final class LspCoordinator {
         if (root != null && Vfs.isRemote(root)) {
             // A server on another host also dies when the connection does, and the connection's own
             // listener may hear about it a moment after the server's channel closed: let it settle first.
-            afterRemoteCrashSettles.accept(() -> remoteSessionEnded(serverId, root));
+            String key = crashKey(serverId, root);
+            remoteDeathsSettling.merge(key, 1, Integer::sum);
+            afterRemoteCrashSettles.accept(() -> {
+                remoteDeathsSettling.computeIfPresent(key, (unused, n) -> n == 1 ? null : n - 1);
+                remoteSessionEnded(serverId, root);
+            });
             return;
         }
         sessionCrashed(serverId, root);
+    }
+
+    /**
+     * The {@link #crashKey}s of remote servers whose death is still settling ({@link #afterRemoteCrashSettles}), each
+     * with how many deaths are settling. A file synced in that moment opened on a fresh server, so the decision
+     * found it served and left it, and a server the editor then gave up on as crash-looping ran on
+     * (RemoteLspLifecycleFxTest, aSyncWhileARemoteServersDeathSettlesDoesNotForkItAgain). Reconnecting to the host
+     * forgets them: its tabs are offered to the new connection at once.
+     */
+    private final Map<String, Integer> remoteDeathsSettling = new HashMap<>();
+
+    /**
+     * Whether {@code serverId} on {@code root} died and the editor has not yet decided what follows: the death has
+     * not reached this window yet ({@link LspManager#crashUnreported}), or it is a remote one still settling. Nothing
+     * should start it again until that decision restarts it.
+     */
+    private boolean deathUndecided(String serverId, @Nullable Path root) {
+        return lspManager.crashUnreported(serverId, root)
+                || (root != null
+                        && !remoteDeathsSettling.isEmpty()
+                        && remoteDeathsSettling.containsKey(crashKey(serverId, root)));
     }
 
     /** Runs a task once a remote server's death has had a moment to show up as a lost connection. */
@@ -1263,6 +1289,7 @@ final class LspCoordinator {
         String onHost = "sftp://" + authority + "/";
         recentCrashes.keySet().removeIf(key -> key.contains(onHost));
         startBlocked.removeIf(key -> key.contains(onHost));
+        remoteDeathsSettling.keySet().removeIf(key -> key.contains(onHost));
         resyncRemoteBuffers(authority);
     }
 
@@ -3570,9 +3597,9 @@ final class LspCoordinator {
                 && path != null
                 && serverId != null
                 && !serverId.equals(lspManager.managedServerId(path))
-                && lspManager.crashUnreported(serverId, lspRootFor(buffer, serverId))) {
-            // Its server just died and the crash report is a hop behind: the report restarts it or gives up on it.
-            // Opened here, the report found the file served again, and a server given up on ran on.
+                && deathUndecided(serverId, lspRootFor(buffer, serverId))) {
+            // Its server just died and what follows is not decided yet: the decision restarts it or gives up on it.
+            // Opened here, the decision found the file served again, and a server given up on ran on.
             eligible = false;
         }
         buffer.setHeavyFileLspAllowed(buffer.isHeavyFile() && eligible); // B10: within the language's limit

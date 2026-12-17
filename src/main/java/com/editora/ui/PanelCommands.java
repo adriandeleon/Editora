@@ -50,8 +50,14 @@ final class PanelCommands {
             "terminal.reconnect");
 
     /** The Markdown preview's right-click rows. */
-    static final List<String> PREVIEW =
-            List.of("preview.copyAll", "preview.goToSource", "preview.enlarge", "preview.copyLink", "preview.copyCode");
+    static final List<String> PREVIEW = List.of(
+            "preview.copyAll",
+            "preview.goToSource",
+            "preview.enlarge",
+            "preview.copyLink",
+            "preview.copyCode",
+            "preview.foldSection",
+            "preview.unfoldSection");
 
     /**
      * The debugger's value popup's Pin row (its Copy and Add to Watches rows are the Variables view's commands) and the

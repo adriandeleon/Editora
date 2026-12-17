@@ -34,6 +34,7 @@ import com.editora.editor.TabContent;
 import com.editora.editor.UiZoom;
 import com.editora.editor.fold.FoldTree;
 import com.editora.editor.fold.NarrowLines;
+import com.editora.editor.markdown.PreviewMenu;
 import com.editora.editor.undo.UndoHistory;
 import com.editora.fold.FoldRegions;
 import com.editora.io.PathKeys;
@@ -820,7 +821,9 @@ final class NavigationCoordinator {
     void foldAll() {
         EditorBuffer buffer = host.activeBuffer();
         if (buffer != null) {
-            buffer.foldAll();
+            if (!buffer.previewFoldCommand(PreviewMenu.Fold.FOLD_ALL)) {
+                buffer.foldAll();
+            }
             host.setStatus(tr("status.foldedAll"));
         }
     }
@@ -828,28 +831,30 @@ final class NavigationCoordinator {
     void unfoldAll() {
         EditorBuffer buffer = host.activeBuffer();
         if (buffer != null) {
-            buffer.unfoldAll();
+            if (!buffer.previewFoldCommand(PreviewMenu.Fold.UNFOLD_ALL)) {
+                buffer.unfoldAll();
+            }
             host.setStatus(tr("status.unfoldedAll"));
         }
     }
 
     void foldAtCaret() {
         EditorBuffer buffer = host.activeBuffer();
-        if (buffer != null) {
+        if (buffer != null && !buffer.previewFoldCommand(PreviewMenu.Fold.FOLD)) {
             buffer.getFoldManager().foldAtCaret();
         }
     }
 
     void unfoldAtCaret() {
         EditorBuffer buffer = host.activeBuffer();
-        if (buffer != null) {
+        if (buffer != null && !buffer.previewFoldCommand(PreviewMenu.Fold.UNFOLD)) {
             buffer.getFoldManager().unfoldAtCaret();
         }
     }
 
     void toggleFoldAtCaret() {
         EditorBuffer buffer = host.activeBuffer();
-        if (buffer != null) {
+        if (buffer != null && !buffer.previewFoldCommand(PreviewMenu.Fold.TOGGLE)) {
             buffer.getFoldManager().toggleFoldAtCaret();
         }
     }

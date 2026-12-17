@@ -6,7 +6,8 @@ import org.jspecify.annotations.Nullable;
 
 /**
  * Parses a single {@code gh pr view <n> --json number,title,body,author,baseRefName,headRefName,headRefOid,state,
- * url,additions,deletions,isDraft} object into a {@link PrDetail}. Same tolerant, {@code readTree}-based approach as
+ * url,additions,deletions,isDraft,…} object into a {@link PrDetail}, the rest of {@code GhCli.PR_VIEW_FIELDS} into its
+ * {@link PrFacts}. Same tolerant, {@code readTree}-based approach as
  * {@link PrListParser}; returns {@code null} on bad input. Pure — unit-tested.
  */
 public final class PrViewParser {
@@ -19,6 +20,8 @@ public final class PrViewParser {
      * A pull request's detail, for the diff-tab header / (slice 2) the panel tooltip. {@code headRefOid} is the head
      * commit the detail was read at ({@code ""} when not known): a review from the review tab is pinned to it.
      * {@code draft} is the forge's draft flag: a draft is still {@code OPEN} in {@code state}, as the forge says it.
+     * {@code facts} is the rest of what the forge's page says (merge state, reviews, labels, …; the ADE's PR pane),
+     * {@link PrFacts#NONE} when it was not read.
      */
     public record PrDetail(
             int number,
@@ -32,7 +35,37 @@ public final class PrViewParser {
             int additions,
             int deletions,
             String headRefOid,
-            boolean draft) {
+            boolean draft,
+            PrFacts facts) {
+
+        public PrDetail(
+                int number,
+                String title,
+                String body,
+                String authorLogin,
+                String baseRefName,
+                String headRefName,
+                String state,
+                String url,
+                int additions,
+                int deletions,
+                String headRefOid,
+                boolean draft) {
+            this(
+                    number,
+                    title,
+                    body,
+                    authorLogin,
+                    baseRefName,
+                    headRefName,
+                    state,
+                    url,
+                    additions,
+                    deletions,
+                    headRefOid,
+                    draft,
+                    PrFacts.NONE);
+        }
 
         public PrDetail(
                 int number,
@@ -89,7 +122,8 @@ public final class PrViewParser {
                     additions,
                     deletions,
                     "",
-                    draft);
+                    draft,
+                    facts);
         }
     }
 
@@ -129,7 +163,8 @@ public final class PrViewParser {
                     n.path("additions").asInt(0),
                     n.path("deletions").asInt(0),
                     text(n, "headRefOid"),
-                    n.path("isDraft").asBoolean(false));
+                    n.path("isDraft").asBoolean(false),
+                    PrFacts.fromGh(n));
         } catch (Exception e) {
             return null;
         }

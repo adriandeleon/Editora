@@ -85,8 +85,15 @@ public final class TurnEvidence {
     // --- edits ---------------------------------------------------------------------------------------------------
 
     /** Editora's MCP tools, and its agent's, that change a file although their ACP kind is not {@code edit}. */
-    private static final Set<String> EDIT_TOOLS =
-            Set.of("edit_buffer", "propose_edit", "write_file", "edit_file", "rename_symbol");
+    private static final Set<String> EDIT_TOOLS = Set.of(
+            "edit_buffer",
+            "propose_edit",
+            "write_file",
+            "edit_file",
+            "rename_symbol",
+            "apply_code_action",
+            "format_buffer",
+            "format_file");
 
     /** Whether {@code call} changed a file that is not documentation (a call that failed changed nothing). */
     static boolean editsCode(AcpJson.ToolCall call) {

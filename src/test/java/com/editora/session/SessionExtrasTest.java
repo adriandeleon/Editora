@@ -34,6 +34,35 @@ class SessionExtrasTest {
     }
 
     @Test
+    void theCatalogKeepsTheIssueAndAnOlderIndexReadsNone() throws Exception {
+        SessionRecord r = SessionRecord.create("claude", "/p", "Fix the cart total", 1L)
+                .withExtras(SessionExtras.NONE.withIssue(new SessionExtras.IssueLink(12, "Fix it", "https://x/12")));
+        JsonNode json = MAPPER.readTree(MAPPER.writeValueAsString(SessionCatalogJson.writeRecord(r)));
+        assertEquals(12, json.path("issue").path("number").asInt());
+        SessionRecord back = SessionCatalogJson.readRecord(json);
+        assertNotNull(back);
+        assertEquals(r.extras(), back.extras());
+        assertFalse(back.extras().isEmpty());
+
+        JsonNode plain = MAPPER.readTree(MAPPER.writeValueAsString(
+                SessionCatalogJson.writeRecord(SessionRecord.create("claude", "/p", "t", 1L))));
+        assertFalse(plain.has("issue"), "no issue: nothing written");
+        assertNull(SessionCatalogJson.readRecord(plain).extras().issue());
+        assertNull(
+                SessionExtras.NONE
+                        .withIssue(new SessionExtras.IssueLink(0, "x", "u"))
+                        .issue(),
+                "no number: none");
+        SessionExtras kept = SessionExtras.NONE
+                .withIssue(new SessionExtras.IssueLink(3, null, null))
+                .withTitleSetByUser(true)
+                .withTranscriptView(SessionExtras.SUMMARY)
+                .withProposal(new SessionExtras.Proposal("p", "t", "b", true, 1))
+                .withoutProposal("p");
+        assertEquals(new SessionExtras.IssueLink(3, "", ""), kept.issue(), "every change keeps the issue");
+    }
+
+    @Test
     void extrasRoundTripThroughTheIndexAndNoneIsLeftOut() throws Exception {
         SessionExtras extras = SessionExtras.NONE
                 .withTitleSetByUser(true)
