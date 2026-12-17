@@ -808,4 +808,23 @@ class AcpJsonTest {
         assertEquals("", none.text());
         assertEquals(List.of(), none.planEntries());
     }
+
+    /** Editora's background mark: what an agent runs with no prompt's turn, read from its update and back. */
+    @Test
+    void aBackgroundUpdateSaysTheCommandsRunningAndAnOwnTurn() throws Exception {
+        ObjectMapper m = new ObjectMapper();
+        AcpJson.Background sent = new AcpJson.Background(2, true);
+        ObjectNode params = m.createObjectNode().put("sessionId", "s1");
+        params.set("update", sent.toUpdate(m));
+
+        AcpJson.Update u = AcpJson.parseUpdate(params);
+
+        assertEquals(AcpJson.UpdateKind.BACKGROUND, u.kind());
+        assertEquals(sent, AcpJson.Background.of(u.text()));
+        assertTrue(sent.active());
+        assertFalse(AcpJson.Background.NONE.active());
+        assertTrue(new AcpJson.Background(1, false).active(), "a command alone");
+        assertEquals(AcpJson.Background.NONE, AcpJson.Background.of("garbled"));
+        assertEquals(0, new AcpJson.Background(-3, false).shells(), "never below none");
+    }
 }

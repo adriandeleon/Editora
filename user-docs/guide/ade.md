@@ -612,10 +612,17 @@ awake while a session works** in **Settings → AI Agent → ADE sessions**.
 
 A session's agent is a program running on your computer, and several of them use
 a lot of memory. So when nobody has used a session for ten minutes — no turn
-running, no permission card, plan or subagent waiting, and it is not on screen — Editora stops
-its agent. The session keeps its transcript and its place in the sidebar, and its
+running, no permission card, plan or subagent waiting, no background command
+running, and it is not on screen — Editora stops its agent. The session keeps its transcript and its place in the sidebar, and its
 state does not change: an idle session is not a failed one. The transcript says
 that the agent was stopped.
+
+A command the agent runs in the background (Claude Code's background `Bash`,
+such as a dev server or a long build) keeps going after its turn ends. While it
+runs, the session shows as working in the sidebar and keeps its agent, since
+stopping the agent would stop the command too. When the command ends, Claude
+Code may start a turn of its own to tell you how it went: it shows as a running
+turn, which you can stop, and the session shows as done when it ends.
 
 Opening the session (**Open**, or Enter in the list) or sending it a prompt
 resumes it. While it resumes, the agent's chip in the composer says
@@ -641,7 +648,7 @@ the session's own total, which says how much it shares besides.
 **Release** stops the session's agent and closes its browser tab now, as an
 [idle session](#idle-sessions) does after ten minutes. The transcript stays,
 and the next prompt resumes it. It is grayed, with the reason in its tooltip,
-while a turn runs or the session waits on you.
+while a turn runs, the session waits on you, or a background command runs.
 
 **Session: Show Activity of All Sessions** (in **Jump To…**, and Session →
 Agent) lists every session of the window by the memory

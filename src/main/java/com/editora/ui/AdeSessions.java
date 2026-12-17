@@ -4496,6 +4496,21 @@ final class AdeSessions implements AdeWindow.Content, AdeChatOwner.Events {
         }
     }
 
+    /**
+     * What a chat's agent runs with no prompt's turn changed: the chat's row says it works while a background command
+     * or a turn of the agent's own runs, and the idle release keeps its agent (docs/ade-sessions.md, "Idle release").
+     */
+    @Override
+    public void backgroundChanged(AgentSession session, AcpJson.Background was) {
+        AdeChat chat = lifecycle.chatOf(session);
+        if (chat == null || disposed()) {
+            return;
+        }
+        lifecycle.backgroundChanged(chat, session, was);
+        idle.touch(chat.id);
+        idle.changed();
+    }
+
     /** A live tool call update of a chat's turn: the loop watch reads it (H7); the Editora Agent keeps its own. */
     @Override
     public void toolCall(AgentSession session, AcpJson.Update update) {
