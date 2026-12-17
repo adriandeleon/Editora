@@ -2,8 +2,10 @@ package com.editora.ui;
 
 import java.nio.file.Path;
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
 
 import javafx.geometry.Pos;
@@ -50,8 +52,8 @@ final class AdeSinceYouLeft {
 
     /**
      * What changed while the session was not shown: {@code ended} turns ended, {@code files} distinct files changed by
-     * them, {@code evidence} the newest finished turn's chip (null for none), {@code working} a turn still runs, and
-     * what {@code waiting}.
+     * them (a turn whose files are still being read counted by its summary's file count), {@code evidence} the newest
+     * finished turn's chip (null for none), {@code working} a turn still runs, and what {@code waiting}.
      */
     record Summary(int ended, int files, TurnEvidence.@Nullable Verdict evidence, boolean working, Waiting waiting) {
 
@@ -84,18 +86,28 @@ final class AdeSinceYouLeft {
         int ended = Math.max(0, lastEnded - first + 1);
         boolean started = turn > awayTurn;
         Set<Path> files = new LinkedHashSet<>();
+        // A turn's summary goes in as it ends, its per-file TurnFiles only once the files were read off the FX
+        // thread: a chat shown again in between counts that turn by its summary's file count.
+        Map<Long, Integer> unread = new HashMap<>();
         boolean in = false;
         for (TranscriptEvent e : entries) {
             if (e instanceof TranscriptEvent.UserPrompt p && !p.duringTurn()) {
                 in = p.turn() >= first;
+            } else if (in && e instanceof TranscriptEvent.TurnSummary t) {
+                unread.put(t.id(), t.fileCount());
             } else if (in && e instanceof TranscriptEvent.TurnFiles t) {
+                unread.remove(t.summaryId());
                 for (TranscriptEvent.FileChange f : t.files()) {
                     files.add(f.file());
                 }
             }
         }
+        int fileCount = files.size();
+        for (int n : unread.values()) {
+            fileCount += n;
+        }
         TurnEvidence.Verdict evidence = ended > 0 && !busy ? AdeTurnEvidence.latest(entries, reply) : null;
-        Summary s = new Summary(ended, files.size(), evidence, busy && started, waiting);
+        Summary s = new Summary(ended, fileCount, evidence, busy && started, waiting);
         return s.worthSaying() ? s : null;
     }
 

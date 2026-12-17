@@ -66,6 +66,31 @@ class AdeSinceYouLeftTest {
     }
 
     @Test
+    void aTurnWhoseFilesAreStillBeingReadCountsByItsSummary() {
+        // A turn's summary goes in as it ends; its TurnFiles only once its files were read off the FX thread. Shown
+        // again in between, the line still says the turn changed files (the flake of AdeSinceYouLeftFxTest).
+        TranscriptEvent.TurnActions none = new TranscriptEvent.TurnActions(() -> {}, () -> {}, () -> {}, () -> {});
+        List<TranscriptEvent> unread = List.of(prompt(1), prompt(2), new TranscriptEvent.TurnSummary(7L, 2, none));
+        AdeSinceYouLeft.Summary s =
+                AdeSinceYouLeft.since(unread, 1, false, 2, false, "done", AdeSinceYouLeft.Waiting.NONE);
+        assertNotNull(s);
+        assertEquals(2, s.files(), "the summary's count while its files are read");
+        assertTrue(AdeSinceYouLeft.text(s).contains(tr("ade.since.files", 2)));
+
+        TranscriptEvent read = new TranscriptEvent.TurnFiles(
+                7L,
+                List.of(
+                        new TranscriptEvent.FileChange(Path.of("/p", "a"), false, 1, 0),
+                        new TranscriptEvent.FileChange(Path.of("/p", "a"), false, 1, 0)));
+        List<TranscriptEvent> landed =
+                List.of(prompt(1), prompt(2), new TranscriptEvent.TurnSummary(7L, 2, none), read);
+        AdeSinceYouLeft.Summary after =
+                AdeSinceYouLeft.since(landed, 1, false, 2, false, "done", AdeSinceYouLeft.Waiting.NONE);
+        assertNotNull(after);
+        assertEquals(1, after.files(), "once read, the distinct files replace the summary's count");
+    }
+
+    @Test
     void aTurnRunningWhenYouLeftCountsOnceItEnds() {
         List<TranscriptEvent> entries = List.of(prompt(1), files("a"));
         AdeSinceYouLeft.Summary s =
