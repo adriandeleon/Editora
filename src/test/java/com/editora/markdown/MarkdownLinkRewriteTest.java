@@ -330,6 +330,48 @@ class MarkdownLinkRewriteTest {
     }
 
     @Test
+    void backslashEscapesInADestinationAreReadAsTheCharacterTheyEscape() {
+        String text = "[a](b\\).md) [c](n\\!\\:\\@\\_\\{\\~.md) [d](k\\0\\A\\a\\é.md)";
+        MarkdownLinkRewrite.Result r = renamed(text, "doc.md", "b).md", "c).md");
+        assertEquals("[a](c%29.md) [c](n\\!\\:\\@\\_\\{\\~.md) [d](k\\0\\A\\a\\é.md)", r.text());
+        assertEquals(1, r.count());
+        MarkdownLinkRewrite.Result punctuation = renamed(text, "doc.md", "n!:@_{~.md", "m.md");
+        assertEquals("[a](b\\).md) [c](m.md) [d](k\\0\\A\\a\\é.md)", punctuation.text());
+        assertEquals(1, punctuation.count());
+    }
+
+    @Test
+    void moreDefinitionAndDestinationShapes() {
+        assertEquals(List.of("DEFINITION:tabbed.md"), destinations("[a]:\t\ttabbed.md\n"));
+        assertEquals(List.of("DEFINITION:two.md"), destinations("  [a]: two.md\n"));
+        assertEquals(List.of(), destinations("   \n[a]\n[a]x: y.md\n[a\n"), "no definitions");
+        assertEquals(List.of("INLINE:x.md", "INLINE:y.md"), destinations("[a](\tx.md) [b](y.md\t\"T\")\n"));
+        assertEquals(List.of(), destinations("[a](x\\"), "an escape at the end of the line");
+    }
+
+    @Test
+    void theWikiLinkUnderTheCaretAmongSeveralOnALine() {
+        String text = "see [[one]] and [[two]] here";
+        assertEquals(
+                "two", MarkdownLinkRewrite.wikiAt(text, text.indexOf("two")).destination());
+        assertEquals(
+                "one", MarkdownLinkRewrite.wikiAt(text, text.indexOf("[[one")).destination());
+        assertEquals(null, MarkdownLinkRewrite.wikiAt(text, text.indexOf("and")), "between the two");
+    }
+
+    @Test
+    void schemeCharactersAndMalformedEscapes() {
+        assertFalse(MarkdownLinkRewrite.isRelative("C:/x"), "a drive letter");
+        assertFalse(MarkdownLinkRewrite.isRelative("Z9+.-:x"));
+        assertTrue(MarkdownLinkRewrite.isRelative("é.md"));
+        assertTrue(MarkdownLinkRewrite.isRelative("_x:y"), "_ cannot start a scheme");
+        assertTrue(MarkdownLinkRewrite.isRelative("a~b:c"), "~ cannot be in one");
+        assertTrue(MarkdownLinkRewrite.isRelative("a/b:c"));
+        assertEquals("%1g %g1 a%4 %A", MarkdownLinkRewrite.decode("%1g %g1 a%4 %A"));
+        assertEquals("%A", MarkdownLinkRewrite.decode("%%41"));
+    }
+
+    @Test
     void wikiLinksWrittenWithAFolderOrAnExtensionOrToNothing() {
         WikiTargets before = new WikiTargets(ROOT, List.of(p("a.md"), p("docs/b.md"), p("docs/c.png")));
         MarkdownLinkRewrite.Result r = MarkdownLinkRewrite.rewrite(
