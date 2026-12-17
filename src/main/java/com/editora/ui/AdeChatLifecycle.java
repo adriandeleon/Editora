@@ -16,6 +16,7 @@ import javafx.application.Platform;
 import javafx.stage.Window;
 
 import com.editora.agent.AcpAgentRegistry;
+import com.editora.agent.AcpJson;
 import com.editora.config.AgentSessionHistory;
 import com.editora.config.Settings;
 import com.editora.config.SharedConfig;
@@ -1456,9 +1457,12 @@ final class AdeChatLifecycle {
                     }
                     countEvidence(transcript);
                     boolean seen = sides.showing(chat.id);
+                    // A background command still running keeps the row working; its end says Done
+                    // (backgroundChanged). The turn's reply is unread all the same.
+                    SessionRecord.Status shown = rowStatus(ended, session.background());
                     records.update(
                             chat.id,
-                            r -> r.withStatus(ended).withUnread(!seen).withUpdatedAt(System.currentTimeMillis()));
+                            r -> r.withStatus(shown).withUnread(!seen).withUpdatedAt(System.currentTimeMillis()));
                     chat.waiting = false;
                     boolean autofixTurn = chat.autofixTurn;
                     chat.autofixTurn = false;
@@ -1481,6 +1485,47 @@ final class AdeChatLifecycle {
                                         : AgentAttention.Notice.DONE);
                     }
                 }));
+    }
+
+    /**
+     * The status a chat's row shows once a prompt's turn ended {@code ended}: Done stays Working while the agent still
+     * runs something in the background ({@code background}). Pure.
+     */
+    static SessionRecord.Status rowStatus(SessionRecord.Status ended, AcpJson.Background background) {
+        return ended == SessionRecord.Status.DONE && background.active() ? SessionRecord.Status.WORKING : ended;
+    }
+
+    /**
+     * What chat {@code chat}'s agent runs with no prompt's turn changed from {@code was} (OpenCode 2.6.0's "sessions with
+     * running background scripts shown as active, not idle"). While a background command or a turn of the agent's own
+     * runs, the row says Working; once nothing does and no prompt's turn runs, a row still Working says Done, unread
+     * when the chat is not shown, and the end of the agent's own turn is noticed as a prompt's turn is. FX thread.
+     */
+    void backgroundChanged(AdeChat chat, AgentSession session, AcpJson.Background was) {
+        AcpJson.Background now = session.background();
+        long at = System.currentTimeMillis();
+        if (now.active()) {
+            records.update(
+                    chat.id,
+                    r -> r.status() == SessionRecord.Status.WORKING || r.status() == SessionRecord.Status.NEEDS_YOU
+                            ? r
+                            : r.withStatus(SessionRecord.Status.WORKING).withUpdatedAt(at));
+            return;
+        }
+        if (!was.active() || session.transcript().busy()) {
+            return; // a prompt's turn runs: its end says how it ended
+        }
+        boolean seen = sides.showing(chat.id);
+        records.update(
+                chat.id,
+                r -> r.status() != SessionRecord.Status.WORKING
+                        ? r
+                        : r.withStatus(SessionRecord.Status.DONE)
+                                .withUnread(!seen)
+                                .withUpdatedAt(at));
+        if (was.ownTurn()) {
+            attention.notice(chat, AgentAttention.Notice.DONE);
+        }
     }
 
     /**

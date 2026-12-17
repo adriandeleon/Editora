@@ -797,6 +797,14 @@ servers' idle eviction (`SessionTable`) is per server and per window.
   FAILED.
 - The delay counts from the last use: a turn beginning or ending (`busyChanged`), a permission request, and the chat
   being shown or leaving the screen (`AdeIdleAgents.seen`).
+- A chat whose agent runs something with no prompt's turn is not releasable either: the Claude Code CLI agent says it
+  with Editora's `_editora_background` update (`AcpJson.Background`: background commands from the CLI's
+  `background_tasks_changed`, subagents left out, and whether the CLI runs a turn it started itself). Released, the CLI
+  would take its background commands with it. While anything runs, the chat's row says WORKING, a prompt's turn that
+  ends meanwhile included (`AdeChatLifecycle.rowStatus`); once nothing does, a row still WORKING says DONE, unread when
+  not shown. The CLI's own turn shows as a turn running (`AgentSession.background`): Stop interrupts it, and its end
+  ends what shows unless a prompt sent meanwhile is on its way. Learned from OpenCode 2.6.0 ("sessions with running
+  background scripts shown as active, not idle").
 - One `PauseTransition` is set for the next chat whose delay runs out, and set again whenever a chat is shown or
   hidden or a turn begins or ends. Nothing runs while no chat is releasable.
 - The cap: at most `LIVE_EXTERNAL_CAP` (6) live external agents per ADE window. The in-process Editora Agent does not

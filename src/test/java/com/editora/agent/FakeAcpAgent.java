@@ -72,6 +72,10 @@ import org.jspecify.annotations.Nullable;
  * {@link #GATE} exists the turn ends while the request waits, and once answered it says {@code BG-ANSWER:<optionId>}
  * and ends.
  *
+ * <p>Background commands, as the Claude Code CLI agent says them ({@code _editora_background}): {@code #bgshell}
+ * says one runs and ends the turn with it still running. Once {@link #GATE} exists it ends, and the agent runs a turn
+ * of its own to say so ({@code The command ended.}), which ends once {@link #OWN_TURN_END} exists too.
+ *
  * <p>Plans (unstable {@code plan_update}, docs/ade-acp-v2.md): {@code #planwrite}, to a client that offers
  * {@code clientCapabilities.plan}, writes plan {@code p1} in Markdown twice, as codex-acp streams one ("# Fix\n\n1.
  * Read", then the whole "# Fix\n\n1. Read\n2. Fix the bug"), sends task list {@code t1} as an {@code items} plan,
@@ -216,6 +220,9 @@ public final class FakeAcpAgent {
         }
         return sb.toString();
     }
+
+    /** The file whose coming ends {@code #bgshell}'s turn of the agent's own. */
+    public static final String OWN_TURN_END = "end-own-turn";
 
     /** The file a {@code slownew} agent waits for, in its working folder, before it answers {@code session/new}. */
     public static final String GATE = "release-session";
@@ -639,6 +646,30 @@ public final class FakeAcpAgent {
                 throw new IllegalStateException(e);
             }
             endTurn(id, "end_turn");
+            return true;
+        }
+        if (text.contains("#bgshell")) {
+            // A command run in the background: it outlives the turn; its end starts a turn of the agent's own.
+            update(session, "_editora_background", u -> u.put("shells", 1).put("ownTurn", false));
+            chunk(session, "Started in the background.");
+            endTurn(id, "end_turn");
+            Thread.ofPlatform().daemon().name("fake-bgshell").start(() -> {
+                try {
+                    awaitGate();
+                    update(
+                            session,
+                            "_editora_background",
+                            u -> u.put("shells", 0).put("ownTurn", true));
+                    chunk(session, "The command ended.");
+                    awaitFile(OWN_TURN_END, true);
+                    update(
+                            session,
+                            "_editora_background",
+                            u -> u.put("shells", 0).put("ownTurn", false));
+                } catch (Exception e) {
+                    // the agent is going: its command goes with it
+                }
+            });
             return true;
         }
         if (text.contains("#bgsubagent") && subagentsOffered) {

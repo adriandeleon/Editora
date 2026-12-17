@@ -231,6 +231,47 @@ class AdeIdleReleaseFxTest {
         });
     }
 
+    /**
+     * A chat whose turn ended with a background command still running (the Claude Code CLI's {@code Bash} run in the
+     * background) showed Done, and the idle release let its agent go, and the command with it (OpenCode 2.6.0's
+     * "sessions with running background scripts shown as active, not idle"). It shows Working and keeps its agent.
+     * Once the command ends, the turn the agent runs itself shows as a turn running; its end says Done, unread on a
+     * chat not shown, and the agent may then go.
+     */
+    @Test
+    void aChatWhoseBackgroundCommandRunsShowsWorkingAndKeepsItsAgent() throws Exception {
+        AdeSessions sessions = openAde(6);
+        String bg = startChat(sessions, "Serve it #bgshell");
+        Await.until(
+                () -> onFx(() -> replies(sessions.chat(bg).transcript()).contains("Started in the background.")
+                        && !sessions.chat(bg).transcript().busy()),
+                "its turn ended");
+        awaitWrites(sessions);
+        assertEquals(SessionRecord.Status.WORKING, recordOf(sessions, bg).status(), "its command still runs");
+        String other = startDone(sessions, "other #echo");
+        FxTestSupport.runOnFx(() -> {
+            assertEquals(other, sessions.shownId());
+            now.addAndGet(DELAY * 100);
+            sessions.releaseIdle();
+            assertTrue(live(sessions, bg), "a chat with a command at work keeps its agent");
+        });
+
+        Files.createFile(project.resolve(FakeAcpAgent.GATE)); // the command ends: the agent runs a turn of its own
+        Await.until(
+                () -> onFx(() -> replies(sessions.chat(bg).transcript()).contains("The command ended.")
+                        && sessions.chat(bg).transcript().busy()),
+                "the agent's own turn shows as a turn running");
+        Files.createFile(project.resolve(FakeAcpAgent.OWN_TURN_END));
+        Await.until(() -> onFx(() -> !sessions.chat(bg).transcript().busy()), "the agent's own turn ended");
+        awaitStatus(sessions, bg, SessionRecord.Status.DONE);
+        assertTrue(recordOf(sessions, bg).unread(), "not shown: its reply is unread");
+        FxTestSupport.runOnFx(() -> {
+            now.addAndGet(DELAY * 100);
+            sessions.releaseIdle();
+            assertFalse(live(sessions, bg), "nothing runs any more: its agent goes");
+        });
+    }
+
     /** Review of #2288: a subagent whose agent exits ends with it, or its chat would be kept from release for good. */
     @Test
     void aSubagentEndsWhenItsAgentExits() throws Exception {

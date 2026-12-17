@@ -402,4 +402,29 @@ class ClaudeStreamTest {
         assertNotNull(usage);
         assertEquals(List.of(new ClaudeStream.ContextPart("messages", "Messages", 10, "used")), usage.parts());
     }
+
+    /**
+     * A {@code Bash} run in the background (CLI 2.1.346, background-shell.jsonl): each {@code
+     * background_tasks_changed} lists every task running, the command while it runs and none once it ended. A
+     * subagent is not counted as a command: it is a child session of its own.
+     */
+    @Test
+    void backgroundTasksAreListedWholeAndCommandsCountedApartFromSubagents() throws IOException {
+        List<ClaudeStream.BackgroundTasks> changes =
+                only(events(m, "background-shell.jsonl"), ClaudeStream.BackgroundTasks.class);
+
+        assertEquals(2, changes.size());
+        ClaudeStream.BackgroundTask task = changes.get(0).tasks().get(0);
+        assertEquals("bdxd8l0ze", task.taskId());
+        assertEquals("local_bash", task.type());
+        assertEquals("Sleep 20 seconds then echo done", task.description());
+        assertEquals(1, changes.get(0).shells());
+        assertEquals(0, changes.get(1).shells(), "the command ended");
+        assertEquals(
+                1,
+                new ClaudeStream.BackgroundTasks(
+                                List.of(task, new ClaudeStream.BackgroundTask("a1", "local_agent", "Explore")))
+                        .shells(),
+                "a background subagent is not a command");
+    }
 }
