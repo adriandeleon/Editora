@@ -199,4 +199,161 @@ class SettingsStoredValuesTest {
         s.setMavenArchetypeCatalogUrl(Settings.DEFAULT_MAVEN_ARCHETYPE_CATALOG);
         assertEquals("", s.getMavenArchetypeCatalogUrlRaw());
     }
+
+    @Test
+    void onlyKnownOwnersOfAVimCtrlKeyAreKept() {
+        Settings s = new Settings();
+        Map<String, String> stored = new LinkedHashMap<>();
+        stored.put("C-a", "vim");
+        stored.put("C-b", "editora");
+        stored.put("C-c", "emacs");
+        stored.put("C-d", null);
+        stored.put(null, "vim");
+        s.setVimCtrlKeys(stored);
+        assertEquals(Map.of("C-a", "vim", "C-b", "editora"), s.getVimCtrlKeys());
+        s.setVimCtrlKeys(null);
+        assertEquals(Map.of(), s.getVimCtrlKeys());
+    }
+
+    @Test
+    void aCollaborationPortOutsideTheRangeIsAnyPort() {
+        Settings s = new Settings();
+        s.setCollabPort(-1);
+        assertEquals(0, s.getCollabPort());
+        s.setCollabPort(65_536);
+        assertEquals(0, s.getCollabPort());
+        s.setCollabPort(65_535);
+        assertEquals(65_535, s.getCollabPort());
+    }
+
+    @Test
+    void alwaysAllowRulesAreKeptOncePerProject() {
+        Settings s = new Settings();
+        assertFalse(s.agentAlwaysAllows("p", "Bash(ls)"));
+        assertTrue(s.addAgentAllowRule("p", "Bash(ls)"));
+        assertFalse(s.addAgentAllowRule("p", "Bash(ls)"), "already kept");
+        assertTrue(s.addAgentAllowRule("p", "Read"));
+        assertTrue(s.agentAlwaysAllows("p", "Bash(ls)"));
+        assertFalse(s.removeAgentAllowRule("q", "Read"), "no such project");
+        assertFalse(s.removeAgentAllowRule("p", "Write"), "no such rule");
+        assertTrue(s.removeAgentAllowRule("p", "Read"));
+        assertEquals(Map.of("p", List.of("Bash(ls)")), s.getAgentAllowRules());
+        assertTrue(s.removeAgentAllowRule("p", "Bash(ls)"));
+        assertEquals(Map.of(), s.getAgentAllowRules(), "a project left with no rule is dropped");
+        s.setAgentAllowRules(null);
+        assertEquals(Map.of(), s.getAgentAllowRules());
+    }
+
+    @Test
+    void anAllowedMcpCommandIsRecordedOnce() {
+        Settings s = new Settings();
+        s.setMcpCommandsNeedApproval(true);
+        assertFalse(s.mcpMayRunUnasked("file.save"));
+        s.allowMcpCommand("file.save");
+        s.allowMcpCommand("file.save");
+        assertEquals(List.of("file.save"), s.getMcpAllowedCommands());
+        assertTrue(s.mcpMayRunUnasked("file.save"));
+        s.setMcpCommandsNeedApproval(false);
+        assertTrue(s.mcpMayRunUnasked("anything"));
+        s.setMcpAllowedCommands(null);
+        assertEquals(List.of(), s.getMcpAllowedCommands());
+    }
+
+    /** The one agent key field older versions kept, with no vault open: it goes to its provider when first read. */
+    @Test
+    void theAgentKeyOfAnOlderFileMovesToTheProviderItWasEnteredFor() {
+        Settings s = new Settings();
+        s.setRawApiKey(KeySlot.AGENT, "sk-or-v1-abc");
+        assertEquals("", s.getAgentApiKey("deepseek"), "never another provider's");
+        assertEquals("sk-or-v1-abc", s.getAgentApiKey("openrouter"));
+        assertEquals("", s.rawApiKey(KeySlot.AGENT), "moved, not copied");
+
+        Settings lm = new Settings();
+        lm.setAgentProvider("lmstudio");
+        lm.setRawApiKey(KeySlot.AGENT, "shapeless");
+        lm.setAgentApiKey("custom", "c");
+        assertEquals("shapeless", lm.getAgentApiKey("lmstudio"), "a key with no shape: the provider selected");
+        assertEquals("c", lm.getAgentApiKey("custom"));
+    }
+
+    @Test
+    void theAgentKeyOfAnOlderFileNeverOverwritesOneSetSince() {
+        Settings s = new Settings();
+        s.setRawApiKey(KeySlot.AGENT_DEEPSEEK, "mine");
+        s.setRawApiKey(KeySlot.AGENT, "sk-0123456789abcdef0123456789abcdef");
+        assertEquals("mine", s.getAgentApiKey("deepseek"));
+        assertEquals("", s.rawApiKey(KeySlot.AGENT), "the old key is dropped");
+        s.setAgentApiKey("deepseek", " ");
+        assertEquals("", s.getAgentApiKey("deepseek"), "a blank key takes the session's away");
+        s.setAgentProvider("custom");
+        s.setAgentApiKey("k");
+        assertEquals("k", s.getAgentApiKey());
+        assertEquals("", s.getAgentApiKey("deepseek"));
+        assertEquals(ApiKeyVault.Storage.SESSION_ONLY, s.apiKeyStorage());
+        assertEquals("", s.apiKeyStoreName(), "no vault, no keychain name");
+    }
+
+    @Test
+    void aMissingAgentProviderOrCostCapReadsAsTheDefault() {
+        Settings s = new Settings();
+        s.setAgentProvider(null);
+        assertEquals("deepseek", s.getAgentProvider());
+        s.setAgentProvider(" ");
+        assertEquals("deepseek", s.getAgentProvider());
+        s.setAgentCostCapUsd(Double.NaN);
+        assertEquals(0.50, s.getAgentCostCapUsd());
+        s.setAgentCostCapUsd(Double.POSITIVE_INFINITY);
+        assertEquals(0.50, s.getAgentCostCapUsd());
+        s.setAgentCostCapUsd(-1);
+        assertEquals(0.50, s.getAgentCostCapUsd());
+        s.setAgentCostCapUsd(0);
+        assertEquals(0.0, s.getAgentCostCapUsd(), "0 is no cap");
+    }
+
+    @Test
+    void lintRuleListsWithBlankOrOddEntries() {
+        Settings s = new Settings();
+        s.setMarkdownLintDisabledRules(new ArrayList<>(Arrays.asList(null, " md001 ")));
+        assertFalse(s.isMarkdownLintRuleOn("MD001"), "listed in another case, with blanks");
+        assertTrue(s.isMarkdownLintRuleOn("MD002"));
+        assertTrue(s.isMarkdownLintRuleOn(null), "no code is no rule switched off");
+        s.setMarkdownLintRuleOn("md001", true);
+        assertEquals(List.of(), s.getMarkdownLintDisabledRules(), "the null entry goes too");
+        s.setMarkdownLintEnabledRules(new ArrayList<>(Arrays.asList((String) null)));
+        assertFalse(s.isMarkdownLintRuleOn("MD013"));
+        s.setMarkdownLintRuleOn("MD013", true);
+        assertTrue(s.isMarkdownLintRuleOn("md013"));
+        assertEquals("warning", s.markdownLintSeverity(null));
+        s.setMarkdownLintSeverities(null);
+        assertEquals("warning", s.markdownLintSeverity("MD001"));
+        Map<String, String> severities = new HashMap<>();
+        severities.put("MD001", "fatal");
+        severities.put(null, "error");
+        severities.put("MD002", null);
+        s.setMarkdownLintSeverities(severities);
+        assertEquals("warning", s.markdownLintSeverity("md001"), "an unknown severity");
+        assertEquals("warning", s.markdownLintSeverity("MD002"));
+    }
+
+    @Test
+    void anInitializrUrlNeedsAHostAndNoQueryOrFragment() {
+        assertFalse(Settings.isAcceptableInitializrUrl("https://start.example/?a=1"));
+        assertFalse(Settings.isAcceptableInitializrUrl("https://start.example/#top"));
+        assertFalse(Settings.isAcceptableInitializrUrl("file:///tmp/x"));
+        assertFalse(Settings.isAcceptableInitializrUrl("http://start.example"), "plain http only to this computer");
+        assertTrue(Settings.isAcceptableInitializrUrl("http://127.0.0.1:8080"));
+        assertTrue(Settings.isAcceptableInitializrUrl("https://start.example"));
+    }
+
+    @Test
+    void aBlankAuthorFollowsTheSystemUser() {
+        Settings s = new Settings();
+        s.setAuthorName("  ");
+        assertEquals(System.getProperty("user.name", ""), s.getAuthorName());
+        assertEquals("  ", s.getAuthorNameRaw());
+        s.setAuthorName(null);
+        assertEquals(System.getProperty("user.name", ""), s.getAuthorName());
+        s.setAuthorName("Ada");
+        assertEquals("Ada", s.getAuthorName());
+    }
 }

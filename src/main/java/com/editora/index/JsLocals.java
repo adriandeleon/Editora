@@ -27,7 +27,9 @@ public final class JsLocals {
     private static final Pattern IDENT = Pattern.compile("[A-Za-z_$][\\w$]*");
     private static final Pattern VARIABLE =
             Pattern.compile("\\b(?:const|let|var|using)\\s+(?:([A-Za-z_$][\\w$]*)|([{\\[]))");
-    private static final Pattern CATCH = Pattern.compile("\\bcatch\\s*\\(");
+    /** A {@code catch} clause, not a {@code promise.catch(handler)} call: no dot before the keyword. */
+    private static final Pattern CATCH = Pattern.compile("(?<![.$]\\s{0,8})\\bcatch\\s*\\(");
+
     private static final Pattern IMPORT = Pattern.compile("(?m)^\\s*import\\s+(?:type\\s+)?([^;'\"]*?)\\s+from\\b");
     private static final Pattern ARROW_PARAM = Pattern.compile("(?<![\\w$.])([A-Za-z_$][\\w$]*)\\s*=>");
     private static final Set<String> NOT_PARAMS = Set.of("if", "for", "while", "switch", "with", "catch", "return");
@@ -113,8 +115,10 @@ public final class JsLocals {
             if (close <= open) {
                 continue;
             }
-            boolean catchClause =
-                    CATCH.matcher(code).region(Math.max(0, open - 8), open + 1).find();
+            boolean catchClause = CATCH.matcher(code)
+                    .region(Math.max(0, open - 8), open + 1)
+                    .useTransparentBounds(true) // so the look-behind sees a dot before the region
+                    .find();
             String before = wordBefore(code, open);
             if (!catchClause && NOT_PARAMS.contains(before)) {
                 continue;
@@ -288,8 +292,8 @@ public final class JsLocals {
                 depth++;
             } else if (c == '=' && k + 1 < code.length() && code.charAt(k + 1) == '>' && depth == 0) {
                 return k;
-            } else if (c == '>' || c == ')' || c == ']') {
-                depth--;
+            } else if ((c == '>' && code.charAt(k - 1) != '=') || c == ')' || c == ']') {
+                depth--; // the > of a function type's => inside <> closes nothing
             } else if ((c == '{' && depth == 0)) {
                 return k;
             } else if (c == ';' || depth < 0) {

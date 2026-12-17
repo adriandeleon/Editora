@@ -384,6 +384,46 @@ class MarkdownLintMoreTest {
         assertEquals(List.of(), links("[gone](gone.md)\n", null), "without a resolver the rule says nothing");
     }
 
+    @Test
+    void md038AtTheEdgesOfALineAndInsideBrackets() {
+        assertEquals(List.of("1:1+4"), of("MD038", "` a`\n"), "the line's start and end count as blanks");
+        assertEquals(List.of("1:2+4"), of("MD038", "(` a`)\n"));
+        assertEquals(List.of(), of("MD038", "x` a` and ` b`y\n"), "glued to a word: a mis-paired span");
+        assertEquals(List.of("1:1+9"), of("MD038", "``  `a ``\n"));
+        assertEquals("`` `a ``\n", fix("MD038", "``  `a ``\n"), "a backtick inside keeps its padding");
+        assertTrue(
+                MarkdownLint.lint("run ` make` now\n", Set.of("MD038")).stream()
+                        .noneMatch(d -> d.code().equals("MD038")),
+                "switched off");
+    }
+
+    @Test
+    void linkDestinationsThatAreTemplatesOrNotFilePaths() {
+        MarkdownLint.LinkTargets targets = files(Map.of("docs/guide.md", Set.of("install"), "n.markdown", Set.of()));
+        String md = "[a](\\\\x.md) [b](a<b.md) [c](x$y.md) [e](docs/guide.md#top) [f](docs/guide.md#L12)"
+                + " [g](docs/guide.md?raw=1#install) [h](docs/guide.md#install) [i](n.markdown#nowhere)\n";
+        assertEquals(List.of("LINK002@1:143+23"), links(md, targets));
+    }
+
+    @Test
+    void aMissingHeadingIsNotReportedWhenItsRuleIsOff() {
+        MarkdownLint.LinkTargets targets = files(Map.of("docs/guide.md", Set.of("install")));
+        String md = "[a](docs/guide.md#usage) [b](gone.md)\n";
+        assertEquals(
+                List.of("LINK001@1:26+12"),
+                MarkdownLint.lint(md, Set.of(MarkdownLint.LINK_ANCHOR), DEFAULTS, targets).stream()
+                        .filter(d -> d.code().startsWith("LINK"))
+                        .map(d -> d.code() + "@" + d.line() + ":" + d.column() + "+" + d.length())
+                        .toList());
+        assertEquals(
+                List.of(),
+                MarkdownLint.lint(md, Set.of(MarkdownLint.LINK_ANCHOR, MarkdownLint.LINK_FILE), DEFAULTS, targets)
+                        .stream()
+                        .filter(d -> d.code().startsWith("LINK"))
+                        .toList(),
+                "both off");
+    }
+
     // --- severities, messages, speed
     // -----------------------------------------------------------------------------------
 

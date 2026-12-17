@@ -751,6 +751,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Markdown lint reports an unused link definition inside a quote or list item.** `> [ref]: /u` with nothing
   using `[ref]` gave no MD053 warning: the `> ` before the `[` made the definition's own line count as a use of
   it. Only a real use of the label now keeps the definition quiet.
+- **Go to Definition on a JavaScript or TypeScript local finds its declaration in two more cases.** After
+  `p.catch(handler)`, a later `handler` jumped to that call's argument, read as a `catch (handler)` clause, instead
+  of to its `const`. And in `function f(a): Promise<(x) => void> { … }`, the `=>` inside the return type ended the
+  scan early, so `a` in the body found no parameter.
 - **The CSV field readout and the grid's jump to a cell agree with the grid.** A row with a quote inside a field,
   such as `12" pizza,9.99`, shows as two cells in the grid, but the status bar's "Field N of M" counted it as one
   field and clicking its second cell put the caret at the end of the line. Both now treat a quote that does not

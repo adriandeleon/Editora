@@ -485,4 +485,327 @@ class AcpJsonTest {
                 .parts()
                 .isEmpty());
     }
+
+    @Test
+    void anErrorWithNoMessageAndANotificationWithNoParamsStillHaveTheirShape() {
+        ObjectNode err = AcpJson.errorResponse(m, m.getNodeFactory().numberNode(4), -1, null);
+        assertEquals("", err.path("error").path("message").asText("missing"));
+        ObjectNode n = AcpJson.notification(m, "x/y", null);
+        assertEquals("x/y", n.path("method").asText());
+        assertFalse(n.has("params"));
+    }
+
+    @Test
+    void editorasMetaIsAddedBesideWhatParamsAlreadyCarry() throws Exception {
+        ObjectNode fresh = AcpJson.withEditora(
+                m.createObjectNode(), "k", m.getNodeFactory().textNode("v"));
+        assertEquals("v", fresh.path("_meta").path("editora").path("k").asText());
+        ObjectNode kept = (ObjectNode) m.readTree("{\"_meta\":{\"other\":1,\"editora\":{\"a\":2}}}");
+        AcpJson.withEditora(kept, "k", m.getNodeFactory().textNode("v"));
+        assertEquals(1, kept.path("_meta").path("other").asInt());
+        assertEquals(2, kept.path("_meta").path("editora").path("a").asInt());
+        assertEquals("v", kept.path("_meta").path("editora").path("k").asText());
+        ObjectNode odd = (ObjectNode) m.readTree("{\"_meta\":\"text\"}");
+        AcpJson.withEditora(odd, "k", m.getNodeFactory().textNode("v"));
+        assertEquals("v", odd.path("_meta").path("editora").path("k").asText());
+        ObjectNode oddEditora = (ObjectNode) m.readTree("{\"_meta\":{\"editora\":7}}");
+        AcpJson.withEditora(oddEditora, "k", m.getNodeFactory().textNode("v"));
+        assertEquals("v", oddEditora.path("_meta").path("editora").path("k").asText());
+    }
+
+    @Test
+    void contextPartsWithNoIdOrNoTokensAreLeftOut() throws Exception {
+        AcpJson.Usage usage = AcpJson.parseUsage(m.readTree("""
+                {"used":5,"size":10,"_meta":{"editora":{"context":[
+                  {"id":"","tokens":3},{"id":"tools","tokens":0},{"id":"files","tokens":4}]}}}
+                """));
+        assertEquals(1, usage.parts().size());
+        assertEquals("files", usage.parts().getFirst().id());
+        assertEquals("files", usage.parts().getFirst().name(), "no name: the id names it");
+    }
+
+    @Test
+    void aCompactionOfNoKnownTriggerOrSize() {
+        assertEquals(":0", new AcpJson.Compacted(null, -5).text());
+        assertEquals(new AcpJson.Compacted("auto", 0), AcpJson.Compacted.of("auto"));
+    }
+
+    @Test
+    void aSubagentPatchReadsEveryShapeOfItsState() throws Exception {
+        assertNull(AcpJson.parseSubagent(null));
+        assertNull(AcpJson.parseSubagent(m.readTree("{\"sessionId\":\" \"}")));
+        assertNull(AcpJson.parseSubagent(m.readTree("{\"title\":\"x\"}")));
+        AcpJson.SubagentPatch failed = AcpJson.parseSubagent(m.readTree("""
+                {"sessionId":"c1","state":{"state":"failed","stopReason":"error","error":{"message":"boom"}},
+                 "capabilities":{"cancel":true}}
+                """));
+        assertEquals("failed", failed.state());
+        assertEquals("error", failed.stopReason());
+        assertEquals("boom", failed.error());
+        assertEquals(Boolean.TRUE, failed.cancellable());
+        assertNull(failed.title(), "not said: not changed");
+        AcpJson.SubagentPatch bare = AcpJson.parseSubagent(m.readTree("""
+                {"sessionId":"c1","state":"idle","title":null,"capabilities":{"cancel":false},
+                 "description":"d","cwd":"/w"}
+                """));
+        assertTrue(bare.stateGiven());
+        assertEquals("idle", bare.state());
+        assertEquals(Boolean.FALSE, bare.cancellable());
+        assertEquals("", bare.title(), "said as null: emptied");
+        assertEquals("d", bare.description());
+        assertEquals("/w", bare.cwd());
+        AcpJson.SubagentPatch noError = AcpJson.parseSubagent(m.readTree("""
+                {"sessionId":"c1","state":{"state":"failed","error":"text"},"capabilities":{"cancel":{}}}
+                """));
+        assertNull(noError.error());
+        assertEquals(Boolean.TRUE, noError.cancellable());
+        AcpJson.SubagentPatch numberState =
+                AcpJson.parseSubagent(m.readTree("{\"sessionId\":\"c1\",\"state\":3,\"capabilities\":{}}"));
+        assertNull(numberState.state());
+        assertEquals(Boolean.FALSE, numberState.cancellable());
+    }
+
+    @Test
+    void theChildSessionIsTheFirstSessionItemThatNamesOne() throws Exception {
+        assertNull(AcpJson.childSessionOf(null));
+        assertNull(AcpJson.childSessionOf(m.readTree("{\"content\":{\"type\":\"session\"}}")));
+        assertEquals("c2", AcpJson.childSessionOf(m.readTree("""
+                {"content":[{"type":"text"},{"type":"session","sessionId":" "},{"type":"session"},
+                 {"type":"session","sessionId":"c2"}]}
+                """)));
+    }
+
+    @Test
+    void oddShapesOfAnUpdateAreOtherAndNeverThrow() throws Exception {
+        assertEquals(
+                AcpJson.UpdateKind.OTHER,
+                AcpJson.parseUpdate(m.readTree("{\"update\":{}}")).kind());
+        assertEquals(
+                AcpJson.UpdateKind.OTHER,
+                AcpJson.parseUpdate(m.readTree("{\"update\":{\"sessionUpdate\":\"plan_removed\"}}"))
+                        .kind());
+        assertEquals(
+                AcpJson.UpdateKind.OTHER,
+                AcpJson.parseUpdate(m.readTree("{\"update\":{\"sessionUpdate\":\"subagent_update\"}}"))
+                        .kind());
+        AcpJson.Update noText = AcpJson.parseUpdate(
+                m.readTree("{\"update\":{\"sessionUpdate\":\"agent_message_chunk\",\"content\":{}}}"));
+        assertEquals("", noText.text());
+        AcpJson.Update noContent =
+                AcpJson.parseUpdate(m.readTree("{\"update\":{\"sessionUpdate\":\"agent_thought_chunk\"}}"));
+        assertEquals(AcpJson.UpdateKind.AGENT_THOUGHT, noContent.kind());
+        assertEquals("", noContent.text());
+        assertEquals("", AcpJson.contentText(null));
+        // A tool call with no title is labelled by its kind.
+        AcpJson.Update untitled = AcpJson.parseUpdate(
+                m.readTree(
+                        "{\"update\":{\"sessionUpdate\":\"tool_call\",\"toolCallId\":\"t\",\"title\":\"\",\"kind\":\"read\"}}"));
+        assertEquals("read", untitled.text());
+    }
+
+    @Test
+    void aToolCallsInputIsAFingerprintOnlyWhenItSaysSomething() throws Exception {
+        assertNull(AcpJson.inputOf(m.readTree("{}")));
+        assertNull(AcpJson.inputOf(m.readTree("{\"rawInput\":null}")));
+        assertNull(AcpJson.inputOf(m.readTree("{\"rawInput\":{}}")));
+        assertNull(AcpJson.inputOf(m.readTree("{\"rawInput\":[]}")));
+        String a = AcpJson.inputOf(m.readTree("{\"rawInput\":{\"path\":\"/a\"}}"));
+        assertEquals(a, AcpJson.inputOf(m.readTree("{\"rawInput\":{\"path\":\"/a\"}}")));
+        assertFalse(a.equals(AcpJson.inputOf(m.readTree("{\"rawInput\":{\"path\":\"/b\"}}"))));
+        assertNotNull(AcpJson.inputOf(m.readTree("{\"rawInput\":\"ls\"}")), "a scalar input");
+    }
+
+    @Test
+    void permissionsAndCommandsSkipEntriesWithNoId() throws Exception {
+        assertEquals(List.of(), AcpJson.parsePermissionOptions(null));
+        assertEquals(List.of(), AcpJson.parsePermissionOptions(m.readTree("{\"options\":{}}")));
+        assertEquals(
+                List.of(new AcpJson.PermissionOption("ok", "", "")),
+                AcpJson.parsePermissionOptions(m.readTree("{\"options\":[{\"name\":\"x\"},{\"optionId\":\"ok\"}]}")));
+        assertEquals("", AcpJson.permissionTitle(null));
+        assertEquals(List.of(), AcpJson.parseAvailableCommands(null));
+        assertEquals(List.of(), AcpJson.parseAvailableCommands(m.readTree("{\"availableCommands\":{}}")));
+        assertEquals(
+                List.of(new AcpJson.AvailableCommand("review", "", null)),
+                AcpJson.parseAvailableCommands(m.readTree(
+                        "{\"availableCommands\":[{\"name\":\" \"},{\"description\":\"d\"},{\"name\":\"review\"}]}")));
+    }
+
+    @Test
+    void catalogsThatAreNotListsAreEmpty() throws Exception {
+        AcpJson.SessionInfo info = AcpJson.parseSessionInfo(m.readTree("""
+                {"sessionId":"s","models":{"currentModelId":"a","availableModels":{}},
+                 "modes":{"currentModeId":"b","availableModes":"x"},
+                 "configOptions":{}}
+                """));
+        assertEquals("a", info.currentModelId());
+        assertEquals(List.of(), info.models());
+        assertEquals("b", info.currentModeId());
+        assertEquals(List.of(), info.modes());
+    }
+
+    @Test
+    void aConfigOptionWithABlankIdIsNotOffered() throws Exception {
+        JsonNode result = m.readTree("""
+                {"configOptions":[
+                  {"id":" ","category":"model","type":"select"},
+                  {"id":7,"category":"model","type":"select"},
+                  {"id":"m","category":"model","type":"boolean"},
+                  {"id":"m2","category":"model","type":"select","currentValue":"x",
+                   "options":[{"name":"no value"},{"value":"x","name":"X"},{"group":"g","options":{}}]}]}
+                """);
+        assertEquals("m2", AcpJson.configOption(result, "model").path("id").asText());
+        AcpJson.SessionInfo info = AcpJson.parseSessionInfo(result);
+        assertEquals(List.of(new AcpJson.ModelInfo("x", "X", "")), info.models());
+    }
+
+    @Test
+    void aConfigAnswerReplacesTheOptionsAndKeepsTheRest() throws Exception {
+        JsonNode state = m.readTree("{\"models\":{\"currentModelId\":\"a\"},\"configOptions\":[{\"id\":\"old\"}]}");
+        ObjectNode after = AcpJson.withConfigAnswer(state, m.readTree("{\"configOptions\":[{\"id\":\"new\"}]}"));
+        assertEquals("new", after.path("configOptions").path(0).path("id").asText());
+        assertEquals("a", after.path("models").path("currentModelId").asText());
+        assertEquals("old", state.path("configOptions").path(0).path("id").asText(), "the state is not changed");
+        assertEquals(state, AcpJson.withConfigAnswer(state, m.readTree("{\"configOptions\":{}}")));
+        assertEquals(m.createObjectNode(), AcpJson.withConfigAnswer(null, m.readTree("{}")));
+    }
+
+    @Test
+    void theCurrentModeOrModelMovesInItsCatalogAndItsOption() throws Exception {
+        JsonNode state = m.readTree("""
+                {"modes":{"currentModeId":"plan"},"models":{"currentModelId":"a"},
+                 "configOptions":[
+                   {"id":"e","type":"select","category":"thought_level","currentValue":"low"},
+                   {"id":"t","type":"boolean","category":"mode","currentValue":"x"},
+                   {"id":"pm","type":"select","category":"mode","currentValue":"plan"},
+                   {"id":"pm2","type":"select","category":"mode","currentValue":"plan"}]}
+                """);
+        ObjectNode mode = AcpJson.withCurrent(state, "mode", "build");
+        assertEquals("build", mode.path("modes").path("currentModeId").asText());
+        assertEquals("a", mode.path("models").path("currentModelId").asText());
+        assertEquals(
+                "low", mode.path("configOptions").path(0).path("currentValue").asText());
+        assertEquals(
+                "x", mode.path("configOptions").path(1).path("currentValue").asText());
+        assertEquals(
+                "build", mode.path("configOptions").path(2).path("currentValue").asText());
+        assertEquals(
+                "plan", mode.path("configOptions").path(3).path("currentValue").asText(), "the first only");
+        ObjectNode model = AcpJson.withCurrent(state, "model", "b");
+        assertEquals("b", model.path("models").path("currentModelId").asText());
+        ObjectNode none = AcpJson.withCurrent(null, "model", "b");
+        assertFalse(none.has("models"), "no catalog to move");
+        ObjectNode noOptions = AcpJson.withCurrent(m.readTree("{\"configOptions\":5}"), "mode", "b");
+        assertEquals(5, noOptions.path("configOptions").asInt());
+    }
+
+    private static final String PNG =
+            "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAAC0lEQVR42mNkYAAAAAYAAjCB0C8AAAAASUVORK5CYII=";
+
+    @Test
+    void aToolCallReadsItsFilesDiffsPicturesAndOutputDefensively() throws Exception {
+        StringBuilder content = new StringBuilder("[");
+        content.append("{\"type\":\"diff\",\"newText\":\"x\"},"); // no path: skipped
+        content.append("{\"type\":\"diff\",\"path\":\"/p/A.java\",\"newText\":\"x\"},"); // known
+        content.append("{\"type\":\"diff\",\"path\":\"/p/B.java\"},"); // no new text: no preview
+        for (int i = 0; i < AcpJson.MAX_DIFFS + 1; i++) {
+            content.append("{\"type\":\"diff\",\"path\":\"/p/D").append(i).append(".java\",\"newText\":\"y\"},");
+        }
+        content.append("{\"type\":\"content\",\"content\":{\"type\":\"image\",\"mimeType\":\"image/png\",")
+                .append("\"data\":\"")
+                .append(PNG)
+                .append("\",\"uri\":\"file:///p/shot.png\"}},");
+        content.append("{\"type\":\"image\",\"mimeType\":\"image/png\",\"data\":\"")
+                .append(PNG)
+                .append("\",\"uri\":\"bare.png\"},");
+        content.append("{\"type\":\"image\",\"mimeType\":\"image/png\",\"data\":\"")
+                .append(PNG)
+                .append("\"},");
+        content.append("{\"type\":\"image\",\"mimeType\":\"image/tiff\",\"data\":\"")
+                .append(PNG)
+                .append("\"},");
+        content.append("{\"type\":\"content\",\"content\":{\"type\":\"text\",\"text\":\"\"}},");
+        content.append("{\"type\":\"terminal\",\"terminalId\":\"t\"},");
+        content.append("{\"type\":\"content\",\"content\":{\"type\":\"text\",\"text\":\"one\"}},");
+        content.append("{\"type\":\"content\",\"content\":{\"type\":\"text\",\"text\":\"two\"}}]");
+        AcpJson.ToolCall call = AcpJson.toolCall(m.readTree("{\"toolCallId\":\"t\",\"locations\":["
+                + "{\"path\":\"/p/A.java\",\"line\":\"x\"},{\"path\":\"\"},{\"line\":3},{\"path\":\"/p/C.java\",\"line\":9}],"
+                + "\"_meta\":{\"editora\":{\"errors\":2}},"
+                + "\"rawInput\":{\"command\":[\"git\",\"status\"]},\"content\":" + content + "}"));
+        assertNotNull(call);
+        assertEquals(new AcpJson.Location("/p/A.java", null), call.locations().get(0), "a line that is no number");
+        assertEquals(new AcpJson.Location("/p/C.java", 9), call.locations().get(1));
+        assertEquals(new AcpJson.Location("/p/B.java", null), call.locations().get(2), "a diff's file is a location");
+        assertEquals(3 + AcpJson.MAX_DIFFS + 1, call.locations().size(), "each file once");
+        assertEquals(AcpJson.MAX_DIFFS, call.diffs().size());
+        assertEquals("/p/A.java", call.diffs().getFirst().path());
+        assertEquals(
+                List.of("shot.png", "bare.png", ""),
+                call.images().stream().map(TranscriptImage::name).toList());
+        assertEquals("one\ntwo", call.output());
+        assertNull(call.problems(), "errors without warnings is no count");
+        assertEquals("git status", call.command());
+    }
+
+    @Test
+    void aToolCallsOutputStopsAtItsCapAcrossBlocks() throws Exception {
+        String big = "x".repeat(AcpJson.MAX_TOOL_OUTPUT_CHARS - 2);
+        AcpJson.ToolCall call = AcpJson.toolCall(m.readTree("{\"toolCallId\":\"t\",\"locations\":{},\"content\":["
+                + "{\"type\":\"content\",\"content\":{\"type\":\"text\",\"text\":\"" + big + "\"}},"
+                + "{\"type\":\"content\",\"content\":{\"type\":\"text\",\"text\":\"abcdef\"}},"
+                + "{\"type\":\"content\",\"content\":{\"type\":\"text\",\"text\":\"more\"}}]}"));
+        assertEquals(AcpJson.MAX_TOOL_OUTPUT_CHARS + 1, call.output().length());
+        assertTrue(call.output().endsWith("\na…"), "cut at the cap");
+        // A switch_mode call's plan input shows only when it has no output of its own.
+        AcpJson.ToolCall withOutput = AcpJson.toolCall(m.readTree("""
+                {"toolCallId":"t","kind":"switch_mode","rawInput":{"plan":"the plan"},
+                 "content":[{"type":"content","content":{"type":"text","text":"own"}}]}
+                """));
+        assertEquals("own", withOutput.output());
+        AcpJson.ToolCall notText = AcpJson.toolCall(
+                m.readTree("{\"toolCallId\":\"t\",\"kind\":\"switch_mode\",\"rawInput\":{\"plan\":{}}}"));
+        assertEquals("", notText.output());
+        AcpJson.ToolCall otherKind = AcpJson.toolCall(
+                m.readTree("{\"toolCallId\":\"t\",\"kind\":\"edit\",\"rawInput\":{\"plan\":\"p\",\"command\":5}}"));
+        assertEquals("", otherKind.output());
+        assertNull(otherKind.command(), "a command that is no text or list");
+    }
+
+    @Test
+    void aFilePlanIsNamedByTheLastPartOfItsPath() throws Exception {
+        assertEquals("[plan.md](file:///p/plan.md)", planText("file:///p/plan.md"));
+        assertEquals("[docs](file:///p/docs/)", planText("file:///p/docs/"));
+        assertEquals("[plan](plan)", planText("plan"));
+        assertEquals("[/](/)", planText("/"));
+        assertEquals("[a\\]b.md](a]b.md)", planText("a]b.md"));
+        AcpJson.Update blank = AcpJson.parseUpdate(
+                m.readTree(
+                        "{\"update\":{\"sessionUpdate\":\"plan_update\",\"plan\":{\"planId\":\"p\",\"type\":\"file\",\"uri\":\" \"}}}"));
+        assertEquals(AcpJson.UpdateKind.OTHER, blank.kind());
+    }
+
+    private String planText(String uri) throws Exception {
+        ObjectNode params = m.createObjectNode();
+        ObjectNode update = params.putObject("update");
+        update.put("sessionUpdate", "plan_update");
+        update.putObject("plan").put("planId", "p").put("type", "file").put("uri", uri);
+        AcpJson.Update u = AcpJson.parseUpdate(params);
+        assertEquals(AcpJson.UpdateKind.PLAN_TEXT, u.kind());
+        return u.text();
+    }
+
+    @Test
+    void aTaskListKeepsOnlyEntriesWithText() throws Exception {
+        AcpJson.Update items = AcpJson.parseUpdate(m.readTree("""
+                {"update":{"sessionUpdate":"plan_update","plan":{"planId":"p","type":"items","entries":[
+                  {"content":"","status":"pending"},{"status":"pending"},{"content":"one","status":"pending"},
+                  {"content":"two","status":"completed"}]}}}
+                """));
+        assertEquals("one\ntwo", items.text());
+        assertEquals(4, items.planEntries().size(), "the task list keeps every entry");
+        AcpJson.Update none =
+                AcpJson.parseUpdate(m.readTree("{\"update\":{\"sessionUpdate\":\"plan\",\"entries\":{}}}"));
+        assertEquals("", none.text());
+        assertEquals(List.of(), none.planEntries());
+    }
 }

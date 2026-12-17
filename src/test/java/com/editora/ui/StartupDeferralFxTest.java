@@ -40,6 +40,7 @@ class StartupDeferralFxTest {
     @AfterEach
     void tearDown() throws Exception {
         AfterFirstPaint.release(); // never leave the process-wide gate held for the next test
+        FxTestSupport.runOnFx(StartupFocus::resetStageFocusForTest); // nor this test's focus history
         if (fx != null) {
             fx.dispose();
             fx = null;
@@ -78,6 +79,13 @@ class StartupDeferralFxTest {
         CountDownLatch statted = new CountDownLatch(1);
         workflows.beforeExternalStatForTest = statted::countDown;
 
+        // As in a full test run: the previous test's window closed and this one took the focus within the
+        // transfer window, so the process-wide focus history reads "focus moved between Editora's windows".
+        FxTestSupport.runOnFx(() -> {
+            StartupFocus.noteStageFocusLost();
+            StartupFocus.noteStageFocusGained();
+        });
+
         // As right after show(): the startup focus has not arrived, and no tab switch computed the repo state.
         // Whether the focus started a check is seen in the same FX turn, with no wait: a check marks its buffer.
         boolean started = FxTestSupport.callOnFx(() -> {
@@ -91,7 +99,12 @@ class StartupDeferralFxTest {
                 controller.startupFocus.isRepositoryStateComputed(),
                 "and it computed the repository state the startup path had not");
 
-        FxTestSupport.runOnFx(controller::onWindowFocusGained); // a real regain
+        // A real regain: Editora comes back from another program. Said in the process-wide focus history too, or
+        // the gain reads as the same one again (the window's real focus never went away in between).
+        FxTestSupport.runOnFx(() -> {
+            StartupFocus.resetStageFocusForTest();
+            controller.onWindowFocusGained();
+        });
         assertTrue(statted.await(10, TimeUnit.SECONDS), "the next focus gain re-checks the file on disk");
     }
 

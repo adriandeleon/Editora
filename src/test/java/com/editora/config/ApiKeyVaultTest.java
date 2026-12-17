@@ -346,6 +346,7 @@ class ApiKeyVaultTest {
         FakeSecretStore store = new FakeSecretStore();
         Settings s = json.readValue("{\"agentApiKey\":\"ds-FAKE\"}", Settings.class);
         ApiKeyVault vault = ApiKeyVault.open(store, file(), s);
+        assertTrue(vault.awaitWrites());
         assertEquals(
                 "ds-FAKE", store.items.get("ai-api-key.agent.deepseek"), "a hand-edited key moves to the keychain");
         assertEquals("ds-FAKE", s.getAgentApiKey());
@@ -400,6 +401,58 @@ class ApiKeyVaultTest {
             }
             assertFalse(store.items.containsKey("ai-api-key.agent"), "the old slot is emptied: " + c);
             assertEquals(c.key(), store.items.get("ai-api-key.agent." + c.owner()), c.toString());
+        }
+    }
+
+    /**
+     * An old {@code settings.json}'s {@code agentApiKey} is read into the old shared slot, not filed under the
+     * provider Jackson had read so far (DeepSeek by default, or an {@code agentProvider} written before it): the
+     * move then sends it to the provider it was entered for, whatever the order of the two fields.
+     */
+    @Test
+    void anOldSettingsFilesAgentKeyIsReadIntoTheOldSlot() throws Exception {
+        record Case(String file, String selected, String key, String owner) {}
+        List<Case> cases = new java.util.ArrayList<>();
+        for (String provider : List.of("deepseek", "openrouter", "lmstudio", "custom")) {
+            for (String[] keyOwner : List.of(
+                    new String[] {"sk-or-v1-FAKE0123456789", "openrouter"},
+                    new String[] {"sk-0123456789abcdef0123456789abcdef", "deepseek"},
+                    new String[] {"other-FAKE-key", provider.equals("openrouter") ? "deepseek" : provider})) {
+                String key = keyOwner[0];
+                String owner = keyOwner[1];
+                cases.add(new Case(
+                        "{\"agentProvider\":\"" + provider + "\",\"agentApiKey\":\"" + key + "\"}",
+                        provider,
+                        key,
+                        owner));
+                cases.add(new Case(
+                        "{\"agentApiKey\":\"" + key + "\",\"agentProvider\":\"" + provider + "\"}",
+                        provider,
+                        key,
+                        owner));
+            }
+        }
+        for (Case c : cases) {
+            Settings s = json.readValue(c.file(), Settings.class);
+            assertEquals(c.key(), s.rawApiKey(KeySlot.AGENT), "read into the old slot: " + c);
+            assertEquals(c.key(), s.getAgentApiKey(c.owner()), "no vault: " + c);
+            for (String p : List.of("deepseek", "openrouter", "lmstudio", "custom")) {
+                assertEquals(p.equals(c.owner()) ? c.key() : "", s.getAgentApiKey(p), c + ": " + p);
+            }
+            assertEquals(c.selected(), s.getAgentProvider(), c.toString());
+
+            FakeSecretStore store = new FakeSecretStore();
+            Settings read = json.readValue(c.file(), Settings.class);
+            ApiKeyVault vault = ApiKeyVault.open(store, file(), read);
+            assertTrue(vault.awaitWrites());
+            assertEquals(c.key(), store.items.get("ai-api-key.agent." + c.owner()), "vault: " + c);
+            for (String p : List.of("deepseek", "openrouter", "lmstudio", "custom")) {
+                if (!p.equals(c.owner())) {
+                    assertNull(store.items.get("ai-api-key.agent." + p), "vault: " + c + ": " + p);
+                }
+            }
+            assertFalse(store.items.containsKey("ai-api-key.agent"), "the old slot is emptied: " + c);
+            assertEquals("", read.rawApiKey(KeySlot.AGENT), c.toString());
         }
     }
 }
