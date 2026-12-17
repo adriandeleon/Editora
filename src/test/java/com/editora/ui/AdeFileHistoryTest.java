@@ -185,8 +185,9 @@ class AdeFileHistoryTest {
 
     @Test
     void theAgentIsToldWhichVersionTheFileIsBackToNamedFromTheFolder() {
-        Path root = Path.of("/p");
-        Path file = Path.of("/p/src/a.txt");
+        // Absolute on every OS: "/p" alone has no drive on Windows, so it is no root a file sits under.
+        Path root = Path.of("/p").toAbsolutePath();
+        Path file = root.resolve("src").resolve("a.txt");
         String name = Path.of("src", "a.txt").toString();
         assertEquals(
                 tr("ade.fileHistory.agent.before", name, 2),

@@ -40,7 +40,7 @@ class McpCodeCallsTest {
                 List.of("0a", "1b", "2d", "1c"),
                 walk.out.stream().map(i -> i.depth() + i.name()).toList());
         McpBridge.HierarchyItem first = walk.out.getFirst();
-        assertEquals("/p/a.java", first.path());
+        assertEquals(Path.of("/p/a.java").toString(), first.path(), "the OS's own separators");
         assertEquals(3, first.line(), "1-based");
         assertEquals(5, first.column(), "1-based");
         assertEquals("method", first.kind());
