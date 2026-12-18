@@ -772,6 +772,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   the session's own debugger, and the Debug pane's **Debug App** takes it. An npm run configuration you saved now
   debugs there too, instead of opening an IDE window. The new string in the ten other languages is
   machine-made and waits for a native speaker's review.
+- **CSV: Align Columns lines up a row with a quote inside a field.** A row such as `12" pizza,9.99`, two cells in
+  the grid, was read as one field from the `"` to the end of the line: that row stayed unaligned and every other
+  row's first column was padded to its whole width. A quote that does not start a field is now text, as in the grid.
 - **The ADE's start screen no longer loses a prompt it cannot start.** In a repository with no commit yet, **New
   worktree** had nothing to cut a branch from: Send cleared the prompt, no session started, and the reason showed only
   in the status bar. The worktree chip now says **In the folder · no commit yet** there, and the session starts in the

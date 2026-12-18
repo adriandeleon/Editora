@@ -481,6 +481,18 @@ public final class ClaudeCli {
     }
 
     /**
+     * Turns on the CLI's task tools for a chat ({@code TaskCreate}, {@code TaskUpdate}, …): {@code claude -p} leaves
+     * them out unless {@value #TODO_TOOLS} is set, and without them the agent has no task list to keep, so the Plan
+     * pane and the plan card never show one (it writes its plan to a file instead). A value the user set is kept.
+     */
+    public static void taskTools(Map<String, String> env) {
+        env.putIfAbsent(TODO_TOOLS, "1");
+    }
+
+    /** The environment variable that gives {@code claude -p} its task tools. */
+    static final String TODO_TOOLS = "CLAUDE_CODE_ENABLE_TODO_TOOLS";
+
+    /**
      * Makes an AI action's {@code claude -p} run without the user's customizations: {@code CLAUDE_CODE_SAFE_MODE=1},
      * what {@code --safe-mode} sets, leaves out CLAUDE.md files and auto-memory, hooks, installed plugins and their
      * skills, MCP servers, custom commands, agents and output styles, while sign-in and the model work as usual

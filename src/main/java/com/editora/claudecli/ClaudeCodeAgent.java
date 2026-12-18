@@ -224,6 +224,7 @@ public final class ClaudeCodeAgent {
         ProcessBuilder pb = new ProcessBuilder(argv).directory(folder.toFile());
         com.editora.process.ProcessRunner.applyUserEnv(pb);
         ClaudeCli.scrub(pb.environment());
+        ClaudeCli.taskTools(pb.environment());
         // An ADE worktree's EDITORA_PORT: the CLI's Bash tool passes it on to every command it runs.
         pb.environment().putAll(com.editora.agent.AgentProcessEnv.forFolder(folder));
         return pb.start();
@@ -602,6 +603,7 @@ public final class ClaudeCodeAgent {
                 c.addDirs = addDirs;
                 if (resumeId != null) {
                     resumeAs(c, ClaudeTranscript.resumeOf(sid, kept));
+                    c.updates.seedTasks(kept); // the CLI resumes with its task list: its updates name these ids
                     if (rewind.isObject()) {
                         // Rewound while its agent was let go: the rewind is the resume's (docs/ade-sessions.md).
                         kept.add(rewound(c, textOrNull(rewind, "resumeAt"), textOrNull(rewind, "prompt")));
