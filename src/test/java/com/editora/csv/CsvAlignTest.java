@@ -71,6 +71,19 @@ class CsvAlignTest {
     }
 
     @Test
+    void aQuoteInsideAFieldIsTextAsInTheGrid() {
+        // The grid (CsvParser.parse) shows `12" pizza,9.99` as two cells; align used to open a quote at the `"`,
+        // read the rest of the line as one field, and pad the whole first column to its width.
+        String in = "item,price\n12\" pizza,9.99\nsoda,1.50";
+        String out = CsvAlign.align(in, ',');
+        assertEquals("item     ,price\n" + "12\" pizza,9.99\n" + "soda     ,1.50", out);
+        assertEquals(in, CsvAlign.shrink(out, ','));
+        assertEquals(List.of("12\" pizza", "9.99"), CsvAlign.splitFieldsRaw("12\" pizza,9.99", ','));
+        // A quote after the padding/spaces that align and shrink trim still opens a quoted field.
+        assertEquals(List.of("a", " \"b,c\""), CsvAlign.splitFieldsRaw("a, \"b,c\"", ','));
+    }
+
+    @Test
     void splitFieldsRawKeepsQuotes() {
         assertEquals(List.of("1", "\"a,b\"", "c"), CsvAlign.splitFieldsRaw("1,\"a,b\",c", ','));
         assertEquals(List.of("\"he said \"\"hi\"\"\""), CsvAlign.splitFieldsRaw("\"he said \"\"hi\"\"\"", ','));
