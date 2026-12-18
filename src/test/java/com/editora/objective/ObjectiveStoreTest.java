@@ -533,4 +533,31 @@ class ObjectiveStoreTest {
                 "that mark alone");
         assertEquals(o.outcome(), damaged.outcome());
     }
+
+    /** The recipe an objective started with survives a restart; a stage with no title is dropped alone (O9). */
+    @Test
+    void theRecipeSurvivesARestart() throws IOException {
+        ObjectiveStore store = new ObjectiveStore(config);
+        Recipe r = Recipe.parse(RecipeTest.BUG_FIX).recipe();
+        Objective o = store.create(
+                null,
+                "/p",
+                new ObjectiveSpec("Fix the parser", "", List.of("signs work"), ObjectivePolicy.DEFAULT)
+                        .withRecipe(new Recipe.Chosen("bugfix.json", Recipe.fingerprint(RecipeTest.BUG_FIX), r)),
+                "chat-1",
+                100);
+        Objective read = new ObjectiveStore(config).find(o.id()).orElseThrow();
+        assertEquals(o, read);
+        assertEquals("Bug fix", read.recipe().name());
+        assertEquals(List.of("c2"), read.recipe().stages().getFirst().criteria());
+
+        Path index = store.directory().resolve(ObjectiveStore.INDEX_FILE_NAME);
+        Files.writeString(index, Files.readString(index).replace("\"title\" : \"Fix the bug\"", "\"title\" : \"\""));
+        Objective damaged = new ObjectiveStore(config).find(o.id()).orElseThrow();
+        assertEquals(
+                List.of("Reproduce the bug in a test", "Verify"),
+                damaged.recipe().stages().stream().map(RecipeUse.Stage::title).toList(),
+                "that stage alone");
+        assertEquals(o.criteria(), damaged.criteria(), "its criteria stay the objective's");
+    }
 }

@@ -85,6 +85,9 @@ final class ObjectiveStoreJson {
         if (o.review().exists() || !o.review().marks().isEmpty()) {
             n.set("review", writeReview(o.review()));
         }
+        if (o.recipe().exists()) {
+            n.set("recipe", writeRecipe(o.recipe()));
+        }
         n.put("revision", o.revision());
         n.put("seq", o.seq());
         n.put("createdAt", o.createdAt());
@@ -310,6 +313,7 @@ final class ObjectiveStoreJson {
                         n.path("base").path("tree").asText("")),
                 readPlan(n.path("plan")),
                 readReview(n.path("review")),
+                readRecipe(n.path("recipe")),
                 Math.max(1, n.path("revision").asInt(1)),
                 Math.max(0, n.path("seq").asLong(0)),
                 n.path("createdAt").asLong(0),
@@ -488,6 +492,49 @@ final class ObjectiveStoreJson {
             }
         }
         return new ObjectiveReview(turns, marks);
+    }
+
+    /** The recipe an objective was started with (O9). */
+    static ObjectNode writeRecipe(RecipeUse recipe) {
+        ObjectNode n = MAPPER.createObjectNode();
+        n.put("file", recipe.file());
+        n.put("fingerprint", recipe.fingerprint());
+        n.put("name", recipe.name());
+        ArrayNode stages = n.putArray("stages");
+        for (RecipeUse.Stage s : recipe.stages()) {
+            ObjectNode sn = stages.addObject();
+            sn.put("title", s.title());
+            if (!s.check().isEmpty()) {
+                sn.put("check", s.check());
+            }
+            if (!s.signOff().isEmpty()) {
+                sn.put("signOff", s.signOff());
+            }
+        }
+        return n;
+    }
+
+    /**
+     * What {@link #writeRecipe} wrote; {@link RecipeUse#NONE} for none or one with no file. A stage with no title is
+     * dropped alone; its criteria stay the objective's.
+     */
+    static RecipeUse readRecipe(JsonNode n) {
+        if (!n.isObject() || n.path("file").asText("").isBlank()) {
+            return RecipeUse.NONE;
+        }
+        List<RecipeUse.Stage> stages = new ArrayList<>();
+        for (JsonNode s : n.path("stages")) {
+            String title = s.path("title").asText("").strip();
+            if (!title.isEmpty()) {
+                stages.add(new RecipeUse.Stage(
+                        title, s.path("check").asText(""), s.path("signOff").asText("")));
+            }
+        }
+        return new RecipeUse(
+                n.path("file").asText(""),
+                n.path("fingerprint").asText(""),
+                n.path("name").asText(""),
+                stages);
     }
 
     /** One event as a log line's JSON. */

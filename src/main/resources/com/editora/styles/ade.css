@@ -1012,6 +1012,10 @@
 .ade-mission-glyph.mission-review-glyph, .ade-mission-glyph.mission-running-glyph { -fx-text-fill: -state-accent; }
 .ade-mission-glyph.mission-needs-you-warn { -fx-text-fill: -state-amber; }
 .ade-mission-empty { -fx-font-size: 13.5px; -fx-text-fill: -color-fg-muted; -fx-padding: 16; }
+/* O9: the recipe an objective started with, its stages marked as their criteria are met */
+.ade-objective-recipe .ade-objective-stage { -fx-font-size: 12px; -fx-text-fill: -color-fg-default; }
+.ade-objective-recipe .ade-objective-stage.stage-met { -fx-text-fill: -state-accent; }
+.ade-objective-recipe .ade-objective-stage.stage-free { -fx-text-fill: -color-fg-muted; }
 /* O8: the objective's review groups on its card */
 .ade-objective-details-scroll, .ade-objective-details-scroll > .viewport { -fx-background-color: transparent; -fx-padding: 0; }
 .ade-objective-review .review-summary { -fx-font-size: 12px; -fx-text-fill: -color-fg-muted; }

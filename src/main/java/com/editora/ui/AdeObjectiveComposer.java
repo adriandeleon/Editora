@@ -1,7 +1,10 @@
 package com.editora.ui;
 
+import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Objects;
+import java.util.function.Consumer;
 
 import javafx.geometry.Side;
 import javafx.scene.Node;
@@ -23,6 +26,8 @@ import com.editora.editor.ControlNames;
 import com.editora.editor.RowReasons;
 import com.editora.editor.UiZoom;
 import com.editora.objective.ObjectivePolicy;
+import com.editora.objective.Recipe;
+import com.editora.objective.RecipeLoader;
 import org.jspecify.annotations.Nullable;
 
 import static com.editora.i18n.Messages.tr;
@@ -31,27 +36,66 @@ import static com.editora.i18n.Messages.tr;
  * The start screen's objective composer (docs/design/ade/gap-analysis.md §9, O2): an Objective chip that makes the
  * session start for an objective, its prompt the outcome; under the prompt, the acceptance criteria one per line and
  * the constraints; and an autonomy chip. Plan only is offered only for an agent known to have a plan mode, since
- * nothing else would hold it to planning. Made only while objectives are switched on, so a start screen without them
- * loads none of their classes. FX thread.
+ * nothing else would hold it to planning. A Recipe chip offers the project's workflow recipes (O9): one chosen adds its
+ * stages' criteria and constraints, and caps the autonomy. Made only while objectives are switched on, so a start screen
+ * without them loads none of their classes. FX thread.
  */
 final class AdeObjectiveComposer {
 
+    /** What the composer asks of the window for recipes (O9). */
+    interface Recipes {
+        /** Reads {@code folder}'s recipes off the FX thread; {@code then} gets them on it. */
+        void list(Path folder, Consumer<Listing> then);
+
+        /**
+         * Whether {@code entry} of {@code folder} may be used: its folder trusted, and this very file approved, asked
+         * first when it is new or changed. FX thread.
+         */
+        boolean allow(Path folder, RecipeLoader.Entry entry);
+    }
+
+    /** A folder's recipes as read, and whether it was trusted then. */
+    record Listing(boolean trusted, List<RecipeLoader.Entry> entries) {
+
+        static final Listing NONE = new Listing(false, List.of());
+
+        Listing {
+            entries = List.copyOf(entries);
+        }
+    }
+
     final ToggleButton toggle = new ToggleButton(tr("ade.objective.composer.toggle"));
     final MenuButton autonomyChip = new MenuButton();
+    final MenuButton recipeChip = new MenuButton();
     final TextArea criteria = new TextArea();
     final TextField constraints = new TextField();
     private final VBox fields = new VBox();
 
     private ObjectivePolicy.Autonomy autonomy = ObjectivePolicy.DEFAULT.autonomy();
 
+    private final @Nullable Recipes recipes;
+
+    /** The project the session starts in, whose recipes are offered; null while none is chosen. */
+    private @Nullable Path folder;
+
+    /** Its recipes as last read. */
+    private Listing listing = Listing.NONE;
+
+    /** The recipe chosen, as it was approved; null for none. */
+    private Recipe.@Nullable Chosen recipe;
+
+    /** Counts the readings asked for: an answer to an older one is dropped. */
+    private int readings;
+
     /** Whether the agent chosen has a plan mode; null while not known. */
     private @Nullable Boolean planMode;
 
     /**
      * A composer whose fields start the session on Ctrl+Enter ({@code start}); {@code changed} runs when it is
-     * switched on or off.
+     * switched on or off. {@code recipes} reads and allows the project's recipes; null offers none.
      */
-    AdeObjectiveComposer(Runnable start, Runnable changed) {
+    AdeObjectiveComposer(Runnable start, Runnable changed, @Nullable Recipes recipes) {
+        this.recipes = recipes;
         toggle.getStyleClass().addAll("ade-start-chip", "ade-start-objective");
         toggle.setMinWidth(Region.USE_PREF_SIZE);
         ControlNames.tip(toggle, tr("ade.objective.composer.toggle.tip"));
@@ -60,6 +104,11 @@ final class AdeObjectiveComposer {
         autonomyChip.setPopupSide(Side.BOTTOM);
         autonomyChip.setMinWidth(Region.USE_PREF_SIZE);
         autonomyChip.managedProperty().bind(autonomyChip.visibleProperty());
+        recipeChip.getStyleClass().addAll("ade-composer-chip", "ade-start-chip", "ade-start-recipe");
+        recipeChip.setPopupSide(Side.BOTTOM);
+        recipeChip.setMinWidth(Region.USE_PREF_SIZE);
+        recipeChip.managedProperty().bind(recipeChip.visibleProperty());
+        recipeChip.setOnShowing(e -> read()); // read again as it opens: a file changed since is asked about again
 
         criteria.getStyleClass().addAll("ade-composer-input", "ade-objective-criteria-input");
         criteria.setWrapText(true);
@@ -86,6 +135,7 @@ final class AdeObjectiveComposer {
 
         toggle.selectedProperty().addListener((o, was, now) -> {
             show();
+            read();
             changed.run();
         });
         show();
@@ -106,12 +156,80 @@ final class AdeObjectiveComposer {
         return autonomy;
     }
 
-    /** Chooses {@code value}; plan only falls back to collaborative for an agent known to have no plan mode. */
+    /**
+     * Chooses {@code value}; plan only falls back to collaborative for an agent known to have no plan mode, and the
+     * recipe chosen caps it.
+     */
     void autonomy(ObjectivePolicy.Autonomy value) {
-        autonomy = value == ObjectivePolicy.Autonomy.PLAN_ONLY && Boolean.FALSE.equals(planMode)
+        Recipe.Chosen r = recipe;
+        ObjectivePolicy.Autonomy capped =
+                r == null ? value : Recipe.cap(value, r.recipe().autonomy());
+        autonomy = capped == ObjectivePolicy.Autonomy.PLAN_ONLY && Boolean.FALSE.equals(planMode)
                 ? ObjectivePolicy.Autonomy.COLLABORATIVE
-                : value;
+                : capped;
         show();
+    }
+
+    /** The recipe chosen; null for none. */
+    Recipe.@Nullable Chosen recipe() {
+        return recipe;
+    }
+
+    /** The project chosen is {@code value}: its recipes are offered, and one chosen in another goes. */
+    void folder(@Nullable Path value) {
+        if (Objects.equals(folder, value)) {
+            return;
+        }
+        folder = value;
+        recipe = null;
+        listing = Listing.NONE;
+        show();
+        read();
+    }
+
+    /** Reads the project's recipes again, while the composer is on. */
+    void read() {
+        Recipes r = recipes;
+        Path f = folder;
+        if (r == null || f == null || !toggle.isSelected()) {
+            return;
+        }
+        int reading = ++readings;
+        r.list(f, l -> {
+            if (reading == readings && f.equals(folder)) {
+                listed(l);
+            }
+        });
+    }
+
+    /**
+     * The project's recipes were read: the one chosen stays only while its file is there, trusted and as approved; one
+     * changed since is asked about again when chosen again.
+     */
+    void listed(Listing value) {
+        listing = value;
+        Recipe.Chosen r = recipe;
+        if (r != null
+                && !(value.trusted()
+                        && value.entries().stream()
+                                .anyMatch(e -> e.file().equals(r.file())
+                                        && e.fingerprint().equals(r.fingerprint())
+                                        && e.recipe() != null))) {
+            recipe = null;
+        }
+        show();
+    }
+
+    /** Chooses {@code entry} (null: no recipe), once the window allows it. */
+    private void choose(RecipeLoader.@Nullable Entry entry) {
+        Recipes r = recipes;
+        Path f = folder;
+        if (entry == null) {
+            recipe = null;
+        } else if (r != null && f != null && entry.chosen() != null && r.allow(f, entry)) {
+            recipe = entry.chosen();
+        }
+        autonomy(autonomy);
     }
 
     /** The objective typed, its outcome {@code outcome} (the prompt). */
@@ -120,13 +238,15 @@ final class AdeObjectiveComposer {
                 outcome.strip(),
                 List.of(criteria.getText().split("\\R")),
                 constraints.getText().strip(),
-                autonomy);
+                autonomy,
+                recipe);
     }
 
     /** After a start: the next objective's fields start empty, the toggle and the autonomy as they were. */
     void cleared() {
         criteria.clear();
         constraints.clear();
+        read(); // the recipe chosen stays, as the autonomy does, while its file is as approved
     }
 
     /** The agent chosen offers {@code modes} (empty: not known yet): whether Plan only can be offered. */
@@ -157,9 +277,49 @@ final class AdeObjectiveComposer {
             row.setToggleGroup(group);
             row.setSelected(a == autonomy);
             RowReasons.because(row, unheld ? "ade.objective.refused.noPlanMode" : null);
+            Recipe.Chosen chosen = recipe;
+            ObjectivePolicy.Autonomy most =
+                    chosen == null ? null : chosen.recipe().autonomy();
+            if (!unheld && chosen != null && most != null && Recipe.cap(a, most) != a) {
+                RowReasons.set(row, tr("ade.recipe.capped", chosen.recipe().name(), AdeObjectives.autonomyName(most)));
+            }
             row.setOnAction(e -> autonomy(a));
             rows.add(row);
         }
         autonomyChip.getItems().setAll(rows);
+        showRecipes(now);
+    }
+
+    /** The Recipe chip: shown while the project has recipes or one is chosen. */
+    private void showRecipes(boolean on) {
+        Recipe.Chosen chosen = recipe;
+        recipeChip.setVisible(
+                on && recipes != null && (chosen != null || !listing.entries().isEmpty()));
+        String name = chosen == null ? tr("ade.recipe.none") : chosen.recipe().name();
+        recipeChip.setText(chosen == null ? tr("ade.recipe.chip") : tr("ade.recipe.chipChosen", name));
+        ControlNames.tip(recipeChip, tr("ade.recipe.chip.tip", RecipeLoader.FOLDER));
+        recipeChip.setAccessibleText(tr("ade.recipe.accessible", name));
+        recipeChip.setAccessibleHelp(tr("ade.recipe.chip.tip", RecipeLoader.FOLDER));
+        ToggleGroup group = new ToggleGroup();
+        List<MenuItem> rows = new ArrayList<>();
+        RadioMenuItem none = new RadioMenuItem(tr("ade.recipe.none"));
+        none.setToggleGroup(group);
+        none.setSelected(chosen == null);
+        none.setOnAction(e -> choose(null));
+        rows.add(none);
+        for (RecipeLoader.Entry entry : listing.entries()) {
+            Recipe r = entry.recipe();
+            RadioMenuItem row =
+                    new RadioMenuItem(r == null ? entry.file() : tr("ade.recipe.row", r.name(), entry.file()));
+            row.setToggleGroup(group);
+            row.setSelected(chosen != null && chosen.file().equals(entry.file()));
+            row.getProperties().put("editora.recipe.file", entry.file());
+            String reason =
+                    !listing.trusted() ? tr("ade.recipe.untrusted") : r == null ? AdeRecipes.problem(entry) : null;
+            RowReasons.set(row, reason);
+            row.setOnAction(e -> choose(entry));
+            rows.add(row);
+        }
+        recipeChip.getItems().setAll(rows);
     }
 }

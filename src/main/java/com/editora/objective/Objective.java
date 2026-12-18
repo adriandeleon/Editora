@@ -29,6 +29,8 @@ import org.jspecify.annotations.Nullable;
  * @param plan its agent's plan, as steps with ids that last (O6); {@link Plan#NONE} until it sends one
  * @param review the turns that changed its files and what the developer said of their groups (O8); {@link
  *     ObjectiveReview#NONE} until a turn changes a file
+ * @param recipe the workflow recipe it was started with, its stages and the criteria made for them (O9); {@link
+ *     RecipeUse#NONE} for none
  * @param revision 1 when made; one more each time the outcome, constraints or criteria are revised
  * @param seq the sequence number of its last event; its next event is {@code seq + 1}
  * @param createdAt when it was made (epoch ms)
@@ -49,6 +51,7 @@ public record Objective(
         WorkspaceRevision base,
         Plan plan,
         ObjectiveReview review,
+        RecipeUse recipe,
         int revision,
         long seq,
         long createdAt,
@@ -93,6 +96,7 @@ public record Objective(
         Objects.requireNonNull(base, "base");
         Objects.requireNonNull(plan, "plan");
         Objects.requireNonNull(review, "review");
+        Objects.requireNonNull(recipe, "recipe");
         if (criteria.stream().map(Criterion::id).distinct().count() != criteria.size()) {
             throw new IllegalArgumentException("Criterion ids repeat in " + id);
         }
@@ -121,13 +125,25 @@ public record Objective(
 
     /** As {@link #create(String, String, String, List, String, long)}, with {@code spec}'s constraints and policy. */
     public static Objective create(String id, String projectFolder, ObjectiveSpec spec, String runId, long now) {
+        List<Criterion> criteria = numbered(spec.criteria());
+        String constraints = spec.constraints();
+        ObjectivePolicy policy = spec.policy();
+        RecipeUse recipe = RecipeUse.NONE;
+        Recipe.Chosen chosen = spec.recipe();
+        if (chosen != null) { // O9: its criteria after the developer's, its constraints after theirs, autonomy capped
+            RecipeUse.Applied applied = RecipeUse.apply(chosen, criteria, constraints, policy);
+            criteria = applied.criteria();
+            constraints = applied.constraints();
+            policy = applied.policy();
+            recipe = applied.use();
+        }
         return new Objective(
                 id,
                 projectFolder,
                 spec.outcome(),
-                spec.constraints(),
-                numbered(spec.criteria()),
-                spec.policy(),
+                constraints,
+                criteria,
+                policy,
                 ObjectiveState.READY,
                 null,
                 List.of(runId),
@@ -136,6 +152,7 @@ public record Objective(
                 WorkspaceRevision.UNKNOWN,
                 Plan.NONE,
                 ObjectiveReview.NONE,
+                recipe,
                 1,
                 0,
                 now,
@@ -194,6 +211,7 @@ public record Objective(
                 base,
                 plan,
                 review,
+                recipe,
                 revision,
                 seq,
                 createdAt,
@@ -216,6 +234,7 @@ public record Objective(
                 base,
                 plan,
                 review,
+                recipe,
                 revision,
                 seq,
                 createdAt,
@@ -241,6 +260,7 @@ public record Objective(
                 plan.withoutCriteria(
                         newCriteria.stream().map(Criterion::id).collect(java.util.stream.Collectors.toSet())),
                 review,
+                recipe,
                 revision + 1,
                 seq,
                 createdAt,
@@ -263,6 +283,7 @@ public record Objective(
                 base,
                 plan,
                 review,
+                recipe,
                 revision,
                 seq,
                 createdAt,
@@ -285,6 +306,7 @@ public record Objective(
                 base,
                 plan,
                 review,
+                recipe,
                 revision,
                 seq,
                 createdAt,
@@ -307,6 +329,7 @@ public record Objective(
                 value,
                 plan,
                 review,
+                recipe,
                 revision,
                 seq,
                 createdAt,
@@ -329,6 +352,7 @@ public record Objective(
                 base,
                 value,
                 review,
+                recipe,
                 revision,
                 seq,
                 createdAt,
@@ -351,6 +375,7 @@ public record Objective(
                 base,
                 plan,
                 value,
+                recipe,
                 revision,
                 seq,
                 createdAt,
@@ -378,6 +403,7 @@ public record Objective(
                 base,
                 plan,
                 review,
+                recipe,
                 revision,
                 value,
                 createdAt,

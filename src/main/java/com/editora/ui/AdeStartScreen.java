@@ -104,6 +104,11 @@ final class AdeStartScreen extends VBox {
         default boolean objectives() {
             return false;
         }
+
+        /** The projects' workflow recipes, for the objective composer (O9); null offers none. */
+        default AdeObjectiveComposer.@Nullable Recipes recipes() {
+            return null;
+        }
     }
 
     private final Host host;
@@ -232,9 +237,11 @@ final class AdeStartScreen extends VBox {
         FlowPane chips = new FlowPane(UiZoom.px(4), UiZoom.px(4));
         chips.getStyleClass().add("ade-start-chips");
         chips.getChildren().addAll(project, branch, worktree, agent, modelChip, modeChip);
-        objective = host.objectives() ? new AdeObjectiveComposer(this::start, this::objectiveSwitched) : null;
+        objective = host.objectives()
+                ? new AdeObjectiveComposer(this::start, this::objectiveSwitched, host.recipes())
+                : null;
         if (objective != null) {
-            chips.getChildren().addAll(objective.toggle, objective.autonomyChip);
+            chips.getChildren().addAll(objective.toggle, objective.autonomyChip, objective.recipeChip);
         }
         chips.setMinWidth(0);
         chips.setPrefWrapLength(UiZoom.px(480));
@@ -438,6 +445,10 @@ final class AdeStartScreen extends VBox {
     private void showModel() {
         AdeNewSessionDialog.Choice chosen = model.chosen();
         Path folder = chosen.folder();
+        AdeObjectiveComposer composer = objective;
+        if (composer != null) {
+            composer.folder(folder); // its recipes (O9)
+        }
         // A project by its name; another folder by its last name, not its whole path (the tooltip and menu say it).
         project.setText(
                 chosen.project() || folder == null ? chosen.name() : AdeSessionList.folderName(folder.toString()));

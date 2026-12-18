@@ -194,12 +194,22 @@ final class AdeObjectives implements AdeChatLifecycle.ObjectiveHooks, AdeSession
 
     /**
      * What the developer typed in the composer, the Make and the Edit dialogs: the outcome, the criteria one per line,
-     * the constraints and the autonomy.
+     * the constraints and the autonomy; and, from the composer, the recipe chosen (O9), null for none.
      */
-    record Draft(String outcome, List<String> criteria, String constraints, ObjectivePolicy.Autonomy autonomy) {
+    record Draft(
+            String outcome,
+            List<String> criteria,
+            String constraints,
+            ObjectivePolicy.Autonomy autonomy,
+            com.editora.objective.Recipe.@Nullable Chosen recipe) {
 
         Draft {
             criteria = List.copyOf(criteria);
+        }
+
+        /** With no recipe: the Make and Edit dialogs'. */
+        Draft(String outcome, List<String> criteria, String constraints, ObjectivePolicy.Autonomy autonomy) {
+            this(outcome, criteria, constraints, autonomy, null);
         }
 
         /** An outcome and criteria, no constraints, collaborative. */
@@ -209,7 +219,7 @@ final class AdeObjectives implements AdeChatLifecycle.ObjectiveHooks, AdeSession
 
         /** As the store takes it. */
         ObjectiveSpec spec() {
-            return new ObjectiveSpec(outcome, constraints, criteria, new ObjectivePolicy(autonomy));
+            return new ObjectiveSpec(outcome, constraints, criteria, new ObjectivePolicy(autonomy), recipe);
         }
 
         /** Whether its first turn plans, its plan waiting for the developer: all but autonomous. */

@@ -3,6 +3,7 @@ package com.editora.ui;
 import java.time.Instant;
 import java.time.ZoneId;
 import java.time.format.DateTimeFormatter;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
 
@@ -102,6 +103,9 @@ final class AdeObjectiveCard extends VBox {
     /** The objective's views, each the pane that shows it (O7). */
     private final AdeObjectiveWorkspace workspace;
 
+    /** The recipe it started with and its stages, each marked once its criteria are met (O9). */
+    private final VBox recipe = new VBox();
+
     /** The changes to review, by step or criterion (O8). */
     private final AdeObjectiveReview review;
 
@@ -161,6 +165,9 @@ final class AdeObjectiveCard extends VBox {
         evidence.getStyleClass().add("ade-objective-evidence");
         planHeading.getStyleClass().add("ade-objective-heading");
         plan.getStyleClass().add("ade-objective-plan");
+        recipe.getStyleClass().add("ade-objective-recipe");
+        recipe.managedProperty().bind(recipe.visibleProperty());
+        UiZoom.spacing(recipe, 2);
         UiZoom.spacing(plan, 2);
         workspace = new AdeObjectiveWorkspace(v -> act(o -> objectives.showView(o, v)));
         review = new AdeObjectiveReview(objectives);
@@ -168,6 +175,7 @@ final class AdeObjectiveCard extends VBox {
                 .addAll(
                         workspace,
                         policy,
+                        recipe,
                         criteria,
                         planHeading,
                         plan,
@@ -238,6 +246,7 @@ final class AdeObjectiveCard extends VBox {
                         ? tr("ade.objective.policy", autonomy)
                         : tr("ade.objective.policyConstrained", autonomy, o.constraints()));
         ControlNames.tip(policy, AdeObjectives.autonomyHint(o.policy().autonomy()));
+        fillRecipe(o);
         boolean open = objectives.expanded(o.id());
         workspace.show(o);
         toggle.setText(open ? "▾" : "▸");
@@ -338,6 +347,61 @@ final class AdeObjectiveCard extends VBox {
     /** The opened details' height on screen (tests). */
     double detailsHeight() {
         return detailsScroll.getHeight();
+    }
+
+    /** The recipe's lines: its heading, then a line per stage (tests). */
+    List<String> recipeLines() {
+        return recipe.getChildren().stream()
+                .map(n -> n instanceof Label l ? l.getText() : "")
+                .toList();
+    }
+
+    /** Shows {@code o}'s recipe, if it has one: its name and how many stages are met, then each stage. */
+    private void fillRecipe(Objective o) {
+        com.editora.objective.RecipeUse use = o.recipe();
+        recipe.setVisible(use.exists());
+        if (!use.exists()) {
+            recipe.getChildren().clear();
+            return;
+        }
+        List<com.editora.objective.RecipeUse.Stage> checked =
+                use.stages().stream().filter(s -> !s.criteria().isEmpty()).toList();
+        long met = checked.stream().filter(s -> s.met(o)).count();
+        Label heading = new Label(tr("ade.objective.recipe", use.name(), met, checked.size()));
+        heading.getStyleClass().add("ade-objective-heading");
+        heading.setWrapText(true);
+        ControlNames.tip(
+                heading, tr("ade.objective.recipe.tip", com.editora.objective.RecipeLoader.FOLDER + "/" + use.file()));
+        List<javafx.scene.Node> rows = new ArrayList<>();
+        rows.add(heading);
+        int n = 0;
+        for (com.editora.objective.RecipeUse.Stage s : use.stages()) {
+            n++;
+            boolean free = s.criteria().isEmpty();
+            boolean done = !free && s.met(o);
+            Label row = new Label((free ? "·" : done ? "✓" : "○") + "  " + n + ". " + s.title());
+            row.getStyleClass().addAll("ade-objective-stage", done ? "stage-met" : free ? "stage-free" : "stage-open");
+            row.setWrapText(true);
+            row.setMinHeight(Region.USE_PREF_SIZE);
+            List<String> what = new ArrayList<>();
+            if (!s.check().isEmpty()) {
+                what.add(tr("ade.objective.recipe.check", s.check()));
+            }
+            if (!s.signOff().isEmpty()) {
+                what.add(tr("ade.objective.recipe.signOff", s.signOff()));
+            }
+            String state = tr(
+                    free
+                            ? "ade.objective.recipe.free"
+                            : done ? "ade.objective.recipe.met" : "ade.objective.recipe.open");
+            row.setAccessibleText(
+                    n + ". " + s.title() + ", " + state + (what.isEmpty() ? "" : ", " + String.join(", ", what)));
+            if (!what.isEmpty()) {
+                ControlNames.tip(row, String.join("\n", what));
+            }
+            rows.add(row);
+        }
+        recipe.getChildren().setAll(rows);
     }
 
     /** The review section (tests). */

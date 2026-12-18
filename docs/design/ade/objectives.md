@@ -1,7 +1,7 @@
-# Objectives in the ADE: as built (O1–O8)
+# Objectives in the ADE: as built (O1–O9)
 
-Status: **experiment on `exp/ade-objectives`: O1 built 2026-12-16, O2–O8 2026-12-17; O1–O7 pushed for review,
-O8 local; not merged.**
+Status: **experiment on `exp/ade-objectives`: O1 built 2026-12-16, O2–O9 2026-12-17; O1–O8 pushed for review,
+O9 local; not merged.**
 Plan and reasoning:
 [gap-analysis.md](gap-analysis.md) (sections 7 and 8). Where the two differ, this page says what was built and why.
 
@@ -493,6 +493,73 @@ alone, the objective kept.
 - **Turns before O8**, and turns of a run in another folder than the newest run's: their files are named under the
   folder they ran in and read under the newest run's.
 
+## O9: workflow recipes
+
+**A recipe** is a project's `.editora/workflows/<name>.json` (JSON, as the rest of `.editora/`: decision D5), version
+1:
+
+```json
+{
+  "version": 1,
+  "name": "Bug fix",
+  "description": "Reproduce, fix, verify",
+  "autonomy": "collaborative",
+  "constraints": "Keep the public API",
+  "stages": [
+    {"title": "Reproduce the bug in a test", "check": "A test fails on the bug", "evidence": "test",
+     "tests": "ParserTest"},
+    {"title": "Fix the bug"},
+    {"title": "Verify", "check": "The fix is reviewed", "signOff": "The developer approved the fix"}
+  ]
+}
+```
+
+One to 12 stages, in order. A stage's `check` becomes an acceptance criterion, met by tests (`"evidence": "test"`,
+O4: an observed run of `tests`, or of every test of the folder) or by the developer (`manual`, the default); its
+`signOff` becomes a criterion only the developer ticks: the *gate* the blueprint asks for, a stage's end the developer
+signs. A stage with neither is a step in words. `objective.Recipe` reads and checks a file (pure); `RecipeLoader`
+lists a project's, at most 50, each with its fingerprint (SHA-256 of the text, line ends aside, as for
+`worktree.json`) or why it cannot be used.
+
+**It can only narrow.** A recipe has no field for the agent's permissions, its mode, its tools or commands, and a field
+it does not know refuses the whole file, at the top or in a stage: `"permissions"`, `"mode"`, `"tools"` and the like
+are refused, not ignored. Its `autonomy` caps the one the developer picked (`Recipe.cap`): a recipe that says
+*autonomous* leaves *plan only* as it is; one that says *collaborative* turns *autonomous* into *collaborative*. Its
+constraints are added after the developer's. Nothing in it runs: its words go to the objective and, through the brief,
+to the agent's prompt. That is why it is asked about before it is used.
+
+**Trust.** A recipe is offered only in a trusted folder, and used only as the developer approved it: the composer's
+**Recipe** chip lists the project's recipes (read off the FX thread when the composer is switched on, its project
+changes, the chip opens, or a session starts); in a folder not trusted every row is unavailable, saying so; a file
+with a problem says what it is. Choosing one the first time, or once its file changed, shows every word it would add
+(stages, checks and how each is met, sign-offs, constraints, the autonomy cap) and asks **Use Recipe**; declined, none
+is chosen. The approval (project, file, fingerprint) is kept in `objectives/recipes.json` (`RecipeApprovals`), not in
+the trust file: a new field there would bump its schema, and an older build sets aside a trust file of a newer shape,
+and with it every folder's trust. A folder no longer trusted offers no recipe, whatever was approved. A tampered file
+(its fingerprint changed) drops the choice when it is read again, and choosing it asks again; what a session starts
+with is the text approved, never one read since.
+
+**The objective** gets, when made: the recipe's criteria after the developer's, numbered on; its constraints after
+theirs (`; `); the autonomy capped; and the recipe (`RecipeUse`: file, fingerprint, name, and each stage with the ids
+of the criteria made for it). The brief lists the stages with what checks each, asks the agent to make them its plan's
+first steps, in order, and says the recipe changes nothing of its permissions. The card shows *Recipe Bug fix · stages
+met: 1 of 2*, then a line a stage: ✓ once its criteria are met, ○ while not, · for one nothing checks. Edit Objective
+keeps the recipe; a criterion edited away leaves its stage not met.
+
+**Compatibility.** `SCHEMA_VERSION` is 7, pinned again. An O8 build reads the index and ignores the recipe (the
+criteria and constraints it made stay, as plain ones); if it writes the index, the recipe's stages are gone. A stage
+that cannot be read is dropped alone.
+
+**What O9 left out.**
+
+- **Permitted tools and required artifacts** per stage (blueprint §13): a recipe can say what checks a stage, not
+  which tools it may use; narrowing the agent's tools needs the agent's own permission settings.
+- **Enforced order.** Editora does not stop a stage from starting before the one before it is met; the brief asks the
+  agent, the plan shows it, and Accept asks about criteria not met as before.
+- **Other evidence kinds** (build, diagnostics, coverage, review): refused, as nothing records them yet (O4).
+- **Agents, policies and `project.yaml`** of the blueprint's layout, and YAML.
+- **Settings to revoke an approval**: none; changing the file, or removing `objectives/recipes.json`, asks again.
+
 ## Not built in O1 (from the plan)
 
 - The **side pane**. `AdeWindowState.PANES` is a static list read by menus, commands, keymaps and saved state; a
@@ -538,8 +605,21 @@ alone, the objective kept.
 | `ReviewGroupTest` (6) | O8 groups: by step, whole files of every turn on it, a turn on two steps in both, the rest apart, a step with no file no group; by criterion through the steps that check it, the rest what none checks; Accept is metadata (state and plan unmoved), a changed file or one that joined makes it to review again, a file not read yet counts as unchanged; a revision kept with its note, revised once its files change, replaced by a later word; a turn kept only with files, once, the oldest past 100 dropped; a bad key refused; the steps a turn worked on |
 | `ObjectiveStoreTest` review case (1) | Turns and marks survive a restart, the note and file names kept out of the log; an unreadable turn or mark dropped alone |
 | `AdeObjectiveReviewFxTest` (1) | O8 end to end in a real repository, the fake agent writing files on disk past Editora: each turn kept with what its checkpoints saw and the steps it worked on (the plan taken as the turn began); the card's groups and files; Accept leaves the files, index and status as they were, and the keyboard stays on the group; a file edited by hand makes the group changed when the card opens; Request Revision records the note and sends it as the next prompt, and the agent's revision makes the group revised; a file opens the Diff pane; by criterion |
+| `RecipeTest` (7) | O9: a recipe read with its stages, checks, sign-offs and cap; a field it does not know (permissions, mode, tools, commands, env, MCP servers), at the top or in a stage, refuses the whole file; a wrong file says what is wrong; the autonomy capped, never raised, for every pair; the fingerprint of the text, line ends aside; an objective made with one gets its criteria numbered on, a test check with its class, the sign-off, the constraints joined, the autonomy capped, the stages kept, and the brief its stages; a stage met once its criteria are; an edit keeps the recipe |
+| `RecipeLoaderTest` (4) | A project's recipes by name, each with its recipe or why not (a permission field, too big, not UTF-8, a link out of the project); at most 50; untrusted never used, trusted asked until this very file is approved, and again once changed; approvals kept per project and read after a restart, an unreadable file approving nothing |
+| `ObjectiveStoreTest` recipe case (1) | The recipe survives a restart; a stage that cannot be read is dropped alone, the criteria kept |
+| `AdeObjectiveRecipeFxTest` (1) | O9 end to end: an untrusted folder offers no recipe; trusted, the good one offered and the one naming a permission refused with why; the first use shows every word and asks once, then is used with no question; the autonomy picked is capped and the higher rows say why; the approval kept; a changed file drops the choice and asks again, declined chooses none, the text approved again asks nothing; the objective gets the criteria, constraints, capped autonomy and recipe, the agent's first prompt the stages, the card its stage lines |
 | `AdeClassesNotLoadedTest` | `com.editora.objective` and `ui.AdeObjective*` not loaded on an IDE-only launch |
 | `StoreShapeGuardTest` | The index shape's pin |
+
+O9 checked by hand on Linux (Xvfb, scratch config, the fake agent, a trusted project in Git with two recipes): the
+composer's Recipe chip listed *Bug fix (bugfix.json)* and, unavailable, `wide.json`, which names a permission; choosing
+Bug fix showed every stage, check, sign-off, the constraints and *Autonomy: at most Collaborative*, and Use Recipe
+chose it; the objective started with it had c2 *By ParserTest*, c3 and c4 by hand after the developer's c1, *Keep the
+public API* in its constraints, and the card's *Recipe Bug fix · stages met: 0 of 2*; ticking c3 and c4 marked stage 3
+✓; the agent's first prompt carried the stages; the approval was in `objectives/recipes.json`. After the file was
+changed, opening the chip dropped the choice and choosing it again asked, saying it changed; Cancel chose none. After a
+restart the card showed the recipe as before.
 
 O8 checked by hand on Linux (Xvfb, scratch config, the fake agent writing files on disk, a project in Git): an
 objective's first turn wrote two files past Editora and its card's Review showed one group, s1 with both; Accept said
@@ -604,6 +684,11 @@ restart showing the card on the read-only view, Edit to revision 2 with the new 
 with criteria unmet through the confirm.
 
 ## Size
+
+**O9:** about 410 lines of production Java changed (+408 −19, much of it Javadoc) and 770 in five new classes, 40
+strings in each of 11 catalogs, 3 CSS rules, 710 lines of tests. No hot path touched: with the switch off nothing of it
+loads. With it on, the composer reads `.editora/workflows/` (at most 50 files of 64 KB) on a virtual thread when it is
+switched on, its project changes, the chip opens, or a session starts; an objective's card draws a line a stage.
 
 **O8:** about 530 lines of production Java (+532 −7, much of it Javadoc) and 730 in five new classes, 30 strings in
 each of 11 catalogs, 10 CSS rules, 620 lines of tests. No hot path touched: with the switch off nothing of it loads.

@@ -394,6 +394,9 @@ final class AdeSessions implements AdeWindow.Content, AdeChatOwner.Events {
      */
     private final @Nullable AdeObjectives objectives;
 
+    /** The projects' workflow recipes for the objective composer (O9); null while objectives are switched off. */
+    private final @Nullable AdeRecipes recipes;
+
     AdeSessions(WindowManager windows, SharedConfig shared, KeymapManager keymap, Supplier<@Nullable Path> project) {
         this.windowProject = project;
         this.windows = windows;
@@ -520,6 +523,12 @@ final class AdeSessions implements AdeWindow.Content, AdeChatOwner.Events {
         // a compaction goes with the next prompt; the Plan pane lists them.
         this.decisions = AdeDecisions.of(shared);
         this.objectives = AdeObjectives.ifEnabled(shared, objectivesHost());
+        this.recipes = objectives == null
+                ? null
+                : new AdeRecipes(com.editora.objective.RecipeApprovals.of(shared), () -> {
+                    javafx.scene.Scene scene = list.getScene();
+                    return scene == null ? null : scene.getWindow();
+                });
         AdeObjectives briefed = objectives;
         if (briefed == null) {
             logs.setOnLive(decisions::heard);
@@ -2558,6 +2567,11 @@ final class AdeSessions implements AdeWindow.Content, AdeChatOwner.Events {
             @Override
             public boolean objectives() {
                 return objectives != null;
+            }
+
+            @Override
+            public AdeObjectiveComposer.@Nullable Recipes recipes() {
+                return recipes;
             }
 
             @Override

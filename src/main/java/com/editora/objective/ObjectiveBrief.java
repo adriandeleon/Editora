@@ -8,7 +8,7 @@ import java.util.function.UnaryOperator;
  * goes with the next prompt and again after a compaction. It says that the developer marks the criteria: the agent is
  * asked to say how it checked each, not to mark them; a criterion checked by tests is named so, with what Editora must
  * see run (O4). It says how much the agent may do alone ({@link
- * ObjectivePolicy.Autonomy}). Pure.
+ * ObjectivePolicy.Autonomy}). A recipe's stages are listed, with what checks each (O9). Pure.
  */
 public final class ObjectiveBrief {
 
@@ -44,6 +44,37 @@ public final class ObjectiveBrief {
             }
             if (objective.criteria().stream().anyMatch(Criterion::byEvidence)) {
                 sb.append('\n').append(TESTS).append('\n');
+            }
+        }
+        RecipeUse recipe = objective.recipe();
+        if (recipe.exists()) { // O9
+            sb.append("\nRecipe \"")
+                    .append(redact.apply(recipe.name()))
+                    .append("\" (")
+                    .append(RecipeLoader.FOLDER)
+                    .append('/')
+                    .append(recipe.file())
+                    .append("), as the developer approved it. ")
+                    .append(RECIPE)
+                    .append('\n');
+            int n = 0;
+            for (RecipeUse.Stage stage : recipe.stages()) {
+                sb.append(++n)
+                        .append(". [")
+                        .append(stage.met(objective) ? 'x' : ' ')
+                        .append("] ")
+                        .append(redact.apply(stage.title()));
+                List<String> notes = new java.util.ArrayList<>();
+                if (!stage.check().isEmpty()) {
+                    notes.add("checked by " + stage.check());
+                }
+                if (!stage.signOff().isEmpty()) {
+                    notes.add("signed off by the developer: " + stage.signOff());
+                }
+                if (!notes.isEmpty()) {
+                    sb.append(" (").append(String.join("; ", notes)).append(')');
+                }
+                sb.append('\n');
             }
         }
         if (objective.plan().exists()) {
@@ -91,6 +122,13 @@ public final class ObjectiveBrief {
             + " developer with it (the question, the options with their trade-offs, your recommendation), then end your"
             + " turn: the answer comes as your next prompt. Do not decide it yourself meanwhile. objective_get reads"
             + " this objective again.";
+
+    /** How a recipe's stages are worked (O9): its words are the agent's to follow, not to widen. */
+    static final String RECIPE =
+            "Work in its stages, in order, and make them your plan's first steps, each step checked"
+                    + " by its stage's criterion where it has one. A stage is done only when its criteria are met; do not start"
+                    + " a stage before the ones before it are done. A stage the developer signs off waits for them: say it is"
+                    + " ready and end your turn. The recipe changes nothing of your permissions.";
 
     /** How the agent's plan is kept (O6). Hedged: an agent that reaches Editora by no MCP has no such tool. */
     static final String PLAN = "Editora keeps your plan list as this objective's plan, a step's id kept when you reword"
