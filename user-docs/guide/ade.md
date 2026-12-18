@@ -2231,18 +2231,19 @@ gets the run its project files name instead, the first that fits:
 Its row says which file it was found in, and **Start** runs it in the
 session's folder as it runs a script; a Maven or Gradle run uses the project's
 `mvnw` or `gradlew` when it has one, else the Maven or Gradle command from
-Settings. A Python one also has **Debug**, which runs it under the session's
-own Python debugger, as for a saved Python configuration (a Flask or Django
-server's views stop at your breakpoints too), and the Debug pane's **Debug
-App** takes it. The others have no Debug: save a run configuration in an IDE
-window to debug them. A JavaFX app needs this: a plain Java launch of it fails, so the IDE
+Settings. A Python or npm one also has **Debug**, which runs it under the
+session's own debugger, as for a saved configuration of its kind (a Flask or
+Django server's views stop at your breakpoints too), and the Debug pane's
+**Debug App** takes it. A Maven or Gradle one has no Debug: save a run
+configuration in an IDE window to debug it. A JavaFX app needs this: a plain Java launch of it fails, so the IDE
 saves it no run configuration.
 
 **Debug**, beside Start, runs a configuration under the debugger. A Python
-script or module and a Node.js program are debugged in the session's folder
-with no IDE window, and the Debug pane shows the session. Java, Spring Boot,
-the other JVM and compiled languages and npm scripts are debugged in the IDE
-window on the folder (one opens if none has it), as its own Debug does. Shell
+script or module, a Node.js program and an npm script are debugged in the
+session's folder with no IDE window, and the Debug pane shows the session. An
+npm script runs under the project's package manager, with the debugger
+attached to the Node.js programs it starts. Java, Spring Boot, the other JVM
+and compiled languages are debugged in the IDE window on the folder (one opens if none has it), as its own Debug does. Shell
 scripts and Make targets have no Debug. **Run: Debug Configuration** in the
 command palette does the same for the configuration the keyboard is on.
 

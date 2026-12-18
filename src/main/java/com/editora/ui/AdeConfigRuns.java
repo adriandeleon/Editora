@@ -225,11 +225,13 @@ final class AdeConfigRuns {
 
     /**
      * Whether the folder's own debugger launches {@code cfg} with no IDE window (docs/ade-debugger.md §2f, decision
-     * 5): a Python script or module, or a Node.js program, that the ADE also starts. Pure.
+     * 5): a Python script or module, a Node.js program, or an npm script, that the ADE also starts. Pure.
      */
     static boolean debugsHere(RunConfiguration cfg) {
         return ideOnly(cfg) == null
-                && (ScriptRunCommand.isPython(cfg.type()) || ScriptRunCommand.NODE.equals(cfg.type()));
+                && (ScriptRunCommand.isPython(cfg.type())
+                        || ScriptRunCommand.NODE.equals(cfg.type())
+                        || ScriptRunCommand.NPM.equals(cfg.type()));
     }
 
     /**

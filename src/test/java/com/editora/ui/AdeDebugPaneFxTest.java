@@ -416,7 +416,7 @@ class AdeDebugPaneFxTest {
 
     /**
      * A project that saved no configuration: Debug App debugs the Python run its files name (Django's {@code
-     * runserver}, a Flask app, a main file), as the Run pane's Debug does; an npm one it leaves to an IDE window.
+     * runserver}, a Flask app, a main file), or the npm script they name, as the Run pane's Debug does; a Maven goal has none.
      */
     @Test
     void debugAppTakesThePythonRunTheProjectsFilesName() throws Exception {
@@ -458,9 +458,20 @@ class AdeDebugPaneFxTest {
         FxTestSupport.runOnFx(() -> panes.follow(chat, tmp));
         FxTestSupport.drainFx();
         FxTestSupport.runOnFx(() -> panes.follow(chat, root));
+        await("Debug App for the npm script", () -> pane.debugAppButton().isVisible());
+        FxTestSupport.runOnFx(() -> assertTrue(pane.debugApp()));
+        assertEquals(List.of("flask run in work", "npm run dev in work"), host.debugStarts);
+
+        host.projectRun = new AdeConfigRuns.Found(
+                new com.editora.config.RunConfiguration(
+                        "mvn javafx:run", "maven", "javafx:run", "", "", "", "", "", "", "", "", "", "", false, ""),
+                "pom.xml");
+        FxTestSupport.runOnFx(() -> panes.follow(chat, tmp));
+        FxTestSupport.drainFx();
+        FxTestSupport.runOnFx(() -> panes.follow(chat, root));
         FxTestSupport.drainFx();
         FxTestSupport.drainFx();
-        assertFalse(FxTestSupport.callOnFx(() -> pane.debugAppButton().isVisible()), "an npm script: no Debug App");
+        assertFalse(FxTestSupport.callOnFx(() -> pane.debugAppButton().isVisible()), "a Maven goal: no Debug App");
     }
 
     /** The pane's words: each state and stop reason, a variable row of each shape, a frame with no file or line. */

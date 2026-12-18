@@ -22,7 +22,6 @@ import javafx.scene.layout.VBox;
 
 import com.editora.config.RunConfiguration;
 import com.editora.editor.UiZoom;
-import com.editora.run.ScriptRunCommand;
 import org.jspecify.annotations.Nullable;
 
 import static com.editora.i18n.Messages.tr;
@@ -37,7 +36,7 @@ import static com.editora.i18n.Messages.tr;
  * prompt ({@link AdeRunNotes}). A configuration that names nothing to run yet offers only Show in IDE. A project that
  * saved none, or a folder that is no IDE project (configurations belong to projects), gets the app run its project files
  * name, when they name one ({@link AdeConfigRuns#detect}: {@code mvn javafx:run}, {@code gradle run}, {@code npm run
- * dev}, {@code python manage.py runserver}, …), which the ADE starts as it starts a script; of these only a Python
+ * dev}, {@code python manage.py runserver}, …), which the ADE starts as it starts a script; of these a Python or npm
  * one has Debug ({@link #foundDebugs}). Else the section hides. The list is read off the FX
  * thread each time the pane shows the folder and after each Start. FX thread.
  */
@@ -145,13 +144,13 @@ final class AdeConfigSection {
     }
 
     /**
-     * Whether {@code found}, a run read off the project's files ({@link AdeConfigRuns#detect}), has Debug: a Python
-     * one, which the folder's own Python debugger launches as it launches a saved one (a script with its arguments, a
-     * {@code -m} module such as {@code flask} or {@code uvicorn}). The others have none: an npm script debugs only in
-     * an IDE window, and a Maven goal or Gradle task in none. Pure.
+     * Whether {@code found}, a run read off the project's files ({@link AdeConfigRuns#detect}), has Debug: a Python or
+     * npm one, which the folder's own debugger launches as it launches a saved one (a Python script with its
+     * arguments, a {@code -m} module such as {@code flask} or {@code uvicorn}, the package manager's {@code run
+     * <script>} under js-debug). A Maven goal or Gradle task has none. Pure.
      */
     static boolean foundDebugs(RunConfiguration found) {
-        return ScriptRunCommand.isPython(found.type()) && AdeConfigRuns.debugsHere(found);
+        return AdeConfigRuns.debugsHere(found);
     }
 
     /** Whether {@code config} is a run read off the project's files that has no Debug ({@link #foundDebugs}). */

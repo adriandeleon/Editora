@@ -40,7 +40,7 @@ class AdeConfigRunsTest {
 
     /**
      * Debug in the Run pane (docs/ade-debugger.md §2f): a Python or Node.js program the ADE starts debugs on the
-     * folder's own debugger; Java, the JVM languages, npm and the compiled languages debug in an IDE window; a shell
+     * folder's own debugger, and an npm script too; Java, the JVM languages and the compiled languages debug in an IDE window; a shell
      * script or a Make target has no debugger.
      */
     @Test
@@ -49,7 +49,9 @@ class AdeConfigRunsTest {
         assertTrue(AdeConfigRuns.debugsHere(config("Mod", "python-module", "app")));
         assertTrue(AdeConfigRuns.debugsHere(config("Js", "node", "index.js")));
         assertFalse(AdeConfigRuns.debugsHere(config("App", "java", "")), "Java debugs in an IDE window");
-        assertFalse(AdeConfigRuns.debugsHere(config("Npm", "npm", "start")), "an npm script too");
+        assertTrue(
+                AdeConfigRuns.debugsHere(config("Npm", "npm", "start")),
+                "an npm script: the package manager under js-debug, as the IDE window runs it");
         for (String type : List.of("python", "node", "java", "npm")) {
             assertTrue(AdeConfigRuns.debuggable(config("X", type, "x")), type);
         }

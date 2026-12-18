@@ -300,21 +300,26 @@ class AdeConfigSectionFxTest {
                         .isVisible()),
                 "no debugger runs a Maven goal");
 
-        // An npm script read off package.json has none either: it debugs only in an IDE window.
+        // An npm script read off package.json debugs on the folder's own debugger too (js-debug, as the IDE runs it).
         host.projectRun = new AdeConfigRuns.Found(config("npm run dev", "npm", "dev"), "package.json");
         FxTestSupport.runOnFx(section::read);
         FxTestSupport.drainFx();
         FxTestSupport.runOnFx(() -> {
-            assertFalse(java.util.Objects.requireNonNull(section.debugButton("npm run dev"))
+            assertTrue(java.util.Objects.requireNonNull(section.debugButton("npm run dev"))
                     .isVisible());
             assertEquals(
-                    1,
+                    2,
                     java.util.Objects.requireNonNull(section.menuOf("npm run dev"))
                             .getItems()
-                            .size());
-            assertFalse(section.debugConfig(section.target()), "nor from the keyboard");
-            assertEquals(null, section.firstDebuggable());
+                            .size(),
+                    "Start and Debug");
+            assertTrue(section.debugConfig(section.target()), "and from the keyboard");
+            assertEquals(
+                    "npm run dev",
+                    java.util.Objects.requireNonNull(section.firstDebuggable()).name());
         });
+        assertEquals(List.of("npm run dev in brisa"), host.debugged);
+        host.debugged.clear();
 
         // A Python app read off its files debugs on the folder's own debugger, as a saved Python configuration does.
         host.projectRun = new AdeConfigRuns.Found(

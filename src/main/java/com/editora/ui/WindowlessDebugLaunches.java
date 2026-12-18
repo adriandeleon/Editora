@@ -333,6 +333,9 @@ final class WindowlessDebugLaunches {
         if (ScriptRunCommand.NODE.equals(cfg.type())) {
             return nodeConfig(root, s, cfg, args, options);
         }
+        if (ScriptRunCommand.NPM.equals(cfg.type())) {
+            return npmConfig(root, s, cfg, args);
+        }
         throw new IllegalStateException(tr("ade.debugStart.configInIde", AdeConfigRuns.kindName(cfg.type())));
     }
 
@@ -398,6 +401,72 @@ final class WindowlessDebugLaunches {
                     } else {
                         dap.startPythonScript(anchor, args, cwd);
                     }
+                });
+                return null;
+            }
+        };
+    }
+
+    /**
+     * An npm script under vscode-js-debug, as the IDE window's Debug launches one ({@code NodeDebugLaunch}): the
+     * folder's package manager runs {@code run <script>} with js-debug attached to the Node.js processes it starts.
+     * The ADE's chat folder is trusted (a session opens only on one), so npm's own trust gate is not asked again, as
+     * the Run pane's Start does not ask it.
+     */
+    static DebugLaunch npmConfig(Path root, Settings s, RunConfiguration cfg, List<String> args) {
+        if (cfg.target().isBlank()) {
+            throw new IllegalStateException(tr("status.run.configNeedsTarget", cfg.name()));
+        }
+        DebugPlanning.NodeRead read = DebugPlanning.readNode(cfg, root);
+        Path cwd = read.cwd();
+        if (cwd == null) {
+            throw new IllegalStateException(tr("status.run.configNeedsWorkingDir", cfg.name()));
+        }
+        if (!Files.isDirectory(cwd)) {
+            throw new IllegalStateException(tr("status.run.workingDirMissing", cfg.name(), cwd.toString()));
+        }
+        RuntimeException envError = read.envError();
+        if (envError != null) {
+            throw new IllegalStateException(String.valueOf(envError.getMessage()));
+        }
+        com.editora.build.NpmPackageManager.Detection detected = read.npm();
+        if (detected == null) { // a folder on another host: js-debug runs here
+            throw new IllegalStateException(
+                    tr("status.debug.nodeConfigRemote", tr("settings.runConfig.type." + cfg.type())));
+        }
+        String override = s.getNpmCommand();
+        List<String> manager = com.editora.build.BuildExecutable.resolve(
+                List.of(),
+                com.editora.build.NpmPackageManager.overrideApplies(override, detected.manager()) ? override : "",
+                detected.manager());
+        Map<String, String> env = new java.util.LinkedHashMap<>(NpmRunSupport.environment(System.getenv("NO_COLOR")));
+        env.putAll(read.env());
+        DapManager.JsProgram program =
+                NodeDebugConfigs.forPackageManager(ScriptRunCommand.npm(manager, cfg.target(), args), cwd, env);
+        if (program == null) {
+            throw new IllegalStateException(
+                    tr("status.debug.configTypeUnsupported", tr("settings.runConfig.type." + cfg.type())));
+        }
+        Path anchor = cwd.resolve("package.json");
+        String label = cfg.name().isBlank() ? cfg.target().strip() : cfg.name();
+        return new DebugLaunch() {
+            @Override
+            public String label() {
+                return label;
+            }
+
+            @Override
+            public @Nullable Runnable start(DapManager dap, Consumer<String> failed) {
+                dap.detectJs(found -> {
+                    if (!found) {
+                        failed.accept(tr("ade.debugStart.noJsDebug"));
+                        return;
+                    }
+                    dap.setProgramArgs(List.of());
+                    dap.setJsProjectRoot(root);
+                    dap.setJsNodeArgs(List.of());
+                    dap.setJsProgram(program);
+                    dap.startLaunch(anchor, "javascript", (choices, chosen) -> chosen.accept(null), "", null);
                 });
                 return null;
             }

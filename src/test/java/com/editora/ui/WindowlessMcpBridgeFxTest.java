@@ -412,6 +412,12 @@ class WindowlessMcpBridgeFxTest {
                 "Mod",
                 WindowlessDebugLaunches.configuration(services, s, cfg("Mod", "python-module", "app", "", "", "", ""))
                         .label());
+        file("package.json", "{\"scripts\": {\"dev\": \"node index.js\"}}\n");
+        assertEquals(
+                "npm run dev",
+                WindowlessDebugLaunches.configuration(services, s, cfg("npm run dev", "npm", "dev", "", "", "", ""))
+                        .label(),
+                "an npm script: the package manager under js-debug");
         try {
             assertEquals(
                     "Js",
@@ -430,6 +436,8 @@ class WindowlessMcpBridgeFxTest {
                 cfg("Options", "python", "app.py", "", "", "", "'open"),
                 cfg("GoneJs", "node", "gone.js", "", "", "", ""),
                 cfg("NoDirJs", "node", "index.js", "", "no/such/dir", "", ""),
+                cfg("NoScript", "npm", "", "", "", "", ""),
+                cfg("NoDirNpm", "npm", "dev", "", "no/such/dir", "", ""),
                 cfg("App", "java", "", "", "", "", ""))) {
             IllegalStateException e = assertThrows(
                     IllegalStateException.class,
