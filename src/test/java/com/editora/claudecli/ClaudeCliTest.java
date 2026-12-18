@@ -189,6 +189,20 @@ class ClaudeCliTest {
         assertEquals(Set.of("CLAUDE_CONFIG_DIR", "PATH", "HOME"), env.keySet());
     }
 
+    /**
+     * claude -p offers no task tools unless CLAUDE_CODE_ENABLE_TODO_TOOLS is set (Claude Code 2.1.346), so a chat's
+     * agent had no task list to send and the Plan pane stayed empty. A chat turns them on; a value the user set stays.
+     */
+    @Test
+    void aChatHasTheClisTaskToolsUnlessTheUserTurnedThemOff() {
+        Map<String, String> env = new HashMap<>(Map.of("PATH", "/usr/bin"));
+        ClaudeCli.taskTools(env);
+        assertEquals("1", env.get("CLAUDE_CODE_ENABLE_TODO_TOOLS"));
+        Map<String, String> off = new HashMap<>(Map.of("CLAUDE_CODE_ENABLE_TODO_TOOLS", "0"));
+        ClaudeCli.taskTools(off);
+        assertEquals("0", off.get("CLAUDE_CODE_ENABLE_TODO_TOOLS"));
+    }
+
     @Test
     void modesMapToTheClisPermissionModes() {
         assertEquals("default", ClaudeCli.Mode.ASK.cliMode);
