@@ -55,7 +55,7 @@ final class AdeMissionControl extends VBox {
         /** The name of the project {@code o} works in: its sidebar heading's, else its folder's. */
         String projectOf(Objective o);
 
-        /** The branch {@code o}'s newest run works on, or empty. */
+        /** The branch {@code o}'s lead works on, or empty: never a role's (O10). */
         String branchOf(Objective o);
 
         /** Shows {@code o}: its run's session, its card open. */

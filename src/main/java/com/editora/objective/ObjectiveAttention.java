@@ -106,7 +106,7 @@ public final class ObjectiveAttention {
      * @param key what makes it the same notification as one posted before: the objective and the decision, or the
      *     objective and the change that made it ready for review
      * @param decisionId the decision it tells of; empty for {@link NoticeKind#REVIEW}
-     * @param runId the run that asked, or the objective's newest run
+     * @param runId the run that asked, or the objective's lead run
      */
     public record Notice(NoticeKind kind, String objectiveId, String key, String decisionId, String runId) {}
 
@@ -140,15 +140,25 @@ public final class ObjectiveAttention {
             if (o.state() == ObjectiveState.REVIEW_READY && then.state() != ObjectiveState.REVIEW_READY) {
                 String key = o.id() + "/review/" + o.seq();
                 if (told.add(key)) {
-                    out.add(new Notice(NoticeKind.REVIEW, o.id(), key, "", newestRun(o)));
+                    out.add(new Notice(NoticeKind.REVIEW, o.id(), key, "", leadRun(o)));
                 }
             }
         }
         return out;
     }
 
-    /** {@code o}'s newest run, or empty when it has none. */
-    public static String newestRun(Objective o) {
-        return o.runIds().isEmpty() ? "" : o.runIds().getLast();
+    /**
+     * The run that leads {@code o}: its newest run that is no role, or empty when it has none. Where the developer is
+     * sent and a revision goes: a role's run is newer than the lead's once one is added (O10), but a tester or a held
+     * reviewer is not who answers for the objective.
+     */
+    public static String leadRun(Objective o) {
+        List<String> runs = o.runIds();
+        for (int i = runs.size() - 1; i >= 0; i--) {
+            if (o.role(runs.get(i)).isEmpty()) {
+                return runs.get(i);
+            }
+        }
+        return "";
     }
 }

@@ -2520,7 +2520,7 @@ final class AdeSessions implements AdeWindow.Content, AdeChatOwner.Events {
 
             @Override
             public String branchOf(com.editora.objective.Objective o) {
-                String run = com.editora.objective.ObjectiveAttention.newestRun(o);
+                String run = com.editora.objective.ObjectiveAttention.leadRun(o);
                 String branch = run.isEmpty()
                         ? null
                         : record(run).map(SessionRecord::branch).orElse(null);

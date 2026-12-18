@@ -490,7 +490,7 @@ final class AdeObjectives implements AdeChatLifecycle.ObjectiveHooks, AdeSession
 
     /**
      * Opens objective {@code id} (O7: Mission Control, the jump palette, a notification): the session of the run that
-     * asked {@code decisionId}, else its newest run, with its card open and the keyboard where {@code focus} says.
+     * asked {@code decisionId}, else its lead's, with its card open and the keyboard where {@code focus} says.
      */
     void open(String id, Focus focus, String decisionId) {
         Objective o = find(id);
@@ -498,8 +498,8 @@ final class AdeObjectives implements AdeChatLifecycle.ObjectiveHooks, AdeSession
             return;
         }
         String run = focus == Focus.DECISION
-                ? o.decision(decisionId).map(Decision::runId).orElse(ObjectiveAttention.newestRun(o))
-                : ObjectiveAttention.newestRun(o);
+                ? o.decision(decisionId).map(Decision::runId).orElse(ObjectiveAttention.leadRun(o))
+                : ObjectiveAttention.leadRun(o);
         if (run.isEmpty() || !host.showRun(run)) {
             host.echo().say(tr("ade.mission.noRun", o.outcome()));
             return;
@@ -1026,9 +1026,9 @@ final class AdeObjectives implements AdeChatLifecycle.ObjectiveHooks, AdeSession
         }
     }
 
-    /** The folder {@code o}'s review files are named under: its newest run's, else its project's (O8). */
+    /** The folder {@code o}'s review files are named under: its lead's, else its project's (O8). */
     Path reviewFolder(Objective o) {
-        return host.record(ObjectiveAttention.newestRun(o))
+        return host.record(ObjectiveAttention.leadRun(o))
                 .map(AdeChat::folderOf)
                 .orElseGet(() -> Path.of(o.projectFolder()));
     }
@@ -1100,7 +1100,7 @@ final class AdeObjectives implements AdeChatLifecycle.ObjectiveHooks, AdeSession
 
     /**
      * The developer asks for group {@code g} of {@code o} to be revised, saying {@code note} (O8): recorded first, with
-     * its files' fingerprints now, then sent to the objective's newest run as its next prompt.
+     * its files' fingerprints now, then sent to the objective's lead as its next prompt: never a role's run (O10).
      */
     void askRevision(Objective o, ReviewGroup g, String note) {
         String said = note.strip();
@@ -1114,7 +1114,7 @@ final class AdeObjectives implements AdeChatLifecycle.ObjectiveHooks, AdeSession
                     result -> {
                         said(result);
                         if (result instanceof ObjectiveTransitions.Changed) {
-                            String run = ObjectiveAttention.newestRun(o);
+                            String run = ObjectiveAttention.leadRun(o);
                             if (!run.isEmpty() && host.prompt(run, revisionPrompt(o, g, said))) {
                                 host.echo().say(tr("ade.objective.review.sent"));
                             } else {
@@ -1252,11 +1252,13 @@ final class AdeObjectives implements AdeChatLifecycle.ObjectiveHooks, AdeSession
         return failBeforeRunner;
     }
 
-    /** The folder {@code o}'s newest run works in, as the catalog has it; null when none of its runs is known. */
+    /** The folder {@code o}'s newest lead run works in, as the catalog has it; null when none of them is known. */
     private @Nullable Path openFolderOf(Objective o) {
         List<String> runs = o.runIds();
         for (int i = runs.size() - 1; i >= 0; i--) {
-            SessionRecord r = host.record(runs.get(i)).orElse(null);
+            SessionRecord r = o.role(runs.get(i)).isPresent()
+                    ? null
+                    : host.record(runs.get(i)).orElse(null);
             if (r != null) {
                 return AdeChat.folderOf(r);
             }

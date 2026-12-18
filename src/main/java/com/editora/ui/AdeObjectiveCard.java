@@ -66,8 +66,14 @@ final class AdeObjectiveCard extends VBox {
     /** The most of the window's height the opened details take before they scroll. */
     static final double DETAILS_SHARE = 0.45;
 
-    /** The details, scrolled past {@link #DETAILS_SHARE} of the window's height. */
-    private final javafx.scene.control.ScrollPane detailsScroll = new javafx.scene.control.ScrollPane(details);
+    /** The open decisions over the details: what {@link #detailsScroll} scrolls. */
+    private final VBox body = new VBox();
+
+    /**
+     * The open decisions and the details, scrolled past {@link #DETAILS_SHARE} of the window's height together: a
+     * decision outside it pushed the card past a small window, the menu bar and this card's toggle off it.
+     */
+    private final javafx.scene.control.ScrollPane detailsScroll = new javafx.scene.control.ScrollPane(body);
 
     private final VBox criteria = new VBox();
     private final VBox events = new VBox();
@@ -216,8 +222,9 @@ final class AdeObjectiveCard extends VBox {
         UiZoom.spacing(details, 6);
         decisions.getStyleClass().add("ade-objective-decisions");
         UiZoom.spacing(decisions, 8);
-        // Opened, the details scroll past a part of the window's height (a long plan, the review's groups, O8): the
-        // card sits over the session, and a taller one would push the window past the screen.
+        // Opened, the details scroll past a part of the window's height (a long plan, the review's groups, O8), and
+        // a waiting decision with them: the card sits over the session, and a taller one would push the window's
+        // content past its edges.
         detailsScroll.getStyleClass().addAll("ade-objective-details-scroll", "edge-to-edge");
         detailsScroll.setFitToWidth(true);
         detailsScroll.setHbarPolicy(javafx.scene.control.ScrollPane.ScrollBarPolicy.NEVER);
@@ -227,7 +234,8 @@ final class AdeObjectiveCard extends VBox {
                 detailsScroll.maxHeightProperty().bind(scene.heightProperty().multiply(DETAILS_SHARE));
             }
         });
-        getChildren().addAll(line, decisions, detailsScroll);
+        body.getChildren().addAll(decisions, details);
+        getChildren().addAll(line, detailsScroll);
     }
 
     private void act(java.util.function.Consumer<Objective> action) {
@@ -279,8 +287,8 @@ final class AdeObjectiveCard extends VBox {
         boolean open = objectives.expanded(o.id());
         workspace.show(o);
         toggle.setText(open ? "▾" : "▸");
-        detailsScroll.setVisible(open);
-        detailsScroll.setManaged(open);
+        details.setVisible(open);
+        details.setManaged(open);
         boolean ended = o.state().terminal();
         actions.setVisible(!ended);
         actions.setManaged(!ended);
@@ -351,6 +359,8 @@ final class AdeObjectiveCard extends VBox {
         }
         decisions.setVisible(!list.isEmpty());
         decisions.setManaged(!list.isEmpty());
+        detailsScroll.setVisible(open || !list.isEmpty());
+        detailsScroll.setManaged(open || !list.isEmpty());
     }
 
     /** The objective whose decisions {@link #decisions} shows. */

@@ -347,6 +347,73 @@ class AdeObjectiveDecisionsFxTest {
         Await.until(() -> find(oid).state() == ObjectiveState.REVIEW_READY, "the resumed run worked on the answer");
     }
 
+    /**
+     * Regression (blueprint comparison 2026-12-18): with a decision waiting and the card open, the card was laid out
+     * taller than a 1280×800 window and the window's content cut at both ends: the menu bar and the card's own toggle
+     * were off the window, so the card could not be closed. The decision and the details share the part of the window
+     * the card may take, and scroll past it.
+     */
+    @Test
+    void anOpenCardWithADecisionWaitingFitsASmallWindowMenuBarAndToggleOnIt() throws Exception {
+        start(true);
+        AdeSessions sessions = openAde();
+        String id = startChat(sessions, "look around #echo");
+        awaitTurn(sessions, id, "look around #echo");
+        FxTestSupport.runOnFx(() -> {
+            sessions.objectives().ask = (draft, making) -> Optional.of(new AdeObjectives.Draft(
+                    "Add payment retries",
+                    List.of(
+                            "A failed charge is retried three times",
+                            "The delay doubles between tries",
+                            "RetryPolicyTest passes",
+                            "PaymentServiceTest passes",
+                            "No charge is made twice",
+                            "The docs say how retries work")));
+            fx.ade().registry().run(AdeObjectives.MAKE);
+        });
+        Await.until(() -> onFx(() -> sessions.objectiveCard() != null), "the card shows over the transcript");
+        String oid =
+                FxTestSupport.callOnFx(() -> sessions.objectives().openFor(id).id());
+        McpChats.DecisionAsk ask = new McpChats.DecisionAsk(
+                "Where should a retry wait between tries?",
+                "A retry must survive a restart of the service, and the payments team runs one database already.",
+                List.of(
+                        new McpChats.DecisionOption("Database", "durable, one more table, polled"),
+                        new McpChats.DecisionOption("Redis", "fast, another service to run, lost on a flush"),
+                        new McpChats.DecisionOption("Message broker", "delayed delivery built in, the most to run")),
+                0,
+                "a retry lost on a restart charges nobody, and the customer is never told");
+        assertEquals("d1", tools(sessions, id).requestDecision(ask).value());
+        Await.until(() -> onFx(() -> shownDecisions(sessions).size() == 1), "the card shows the decision");
+        FxTestSupport.runOnFx(() -> {
+            fx.ade().stage().setWidth(1280);
+            fx.ade().stage().setHeight(800);
+            sessions.objectives().setExpanded(oid, true);
+        });
+        FxTestSupport.drainFx();
+        Await.until(() -> onFx(() -> sessions.objectiveCard().detailsHeight() > 0), "the details laid out");
+        FxTestSupport.runOnFx(() -> {
+            javafx.scene.Scene scene = fx.ade().stage().getScene();
+            scene.getRoot().applyCss();
+            scene.getRoot().layout();
+            double height = scene.getHeight();
+            Node menuBar = scene.lookup(".menu-bar");
+            assertNotNull(menuBar);
+            javafx.geometry.Bounds bar = menuBar.localToScene(menuBar.getBoundsInLocal());
+            assertTrue(bar.getMinY() >= 0, "the menu bar on the window: " + bar);
+            AdeObjectiveCard card = sessions.objectiveCard();
+            Node toggle = card.lookup(".ade-objective-toggle");
+            assertNotNull(toggle);
+            javafx.geometry.Bounds t = toggle.localToScene(toggle.getBoundsInLocal());
+            assertTrue(t.getMinY() >= 0 && t.getMaxY() <= height, "the card's toggle on the window: " + t);
+            javafx.geometry.Bounds c = card.localToScene(card.getBoundsInLocal());
+            assertTrue(c.getMaxY() <= height, "the card ends on the window: " + c + " in " + height);
+            assertTrue(
+                    c.getHeight() <= height * (AdeObjectiveCard.DETAILS_SHARE + 0.15),
+                    "the card takes its part of the window, the session keeps the rest: " + c + " in " + height);
+        });
+    }
+
     @Test
     void theObjectiveToolsRefuseAChatWithNoObjective() throws Exception {
         start(true);

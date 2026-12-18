@@ -340,4 +340,81 @@ class AdeObjectiveRolesFxTest {
         assertEquals(0.42, spent.budget().cost(), 1e-9);
         assertEquals(lead, spent.budget().costs().getFirst().runId());
     }
+
+    /**
+     * Regression (blueprint comparison 2026-12-18): a role's run is the objective's newest (O10), and opening the
+     * objective showed the reviewer's session, and Request Revision sent the revision to the reviewer, held in Plan
+     * mode. Both go to the lead.
+     */
+    @Test
+    void openingTheObjectiveAndARevisionGoToTheLeadNotTheRoleAddedLast() throws Exception {
+        AdeSessions sessions = openAde();
+        FxTestSupport.runOnFx(() -> {
+            fx.ade().registry().run(AdeSessions.NEW_SESSION);
+            AdeStartScreen screen = sessions.startScreen();
+            AdeObjectiveComposer composer = screen.objective;
+            assertNotNull(composer);
+            composer.toggle.fire();
+            composer.criteria.setText("Signs parse");
+            screen.input.setText("Fix the parser");
+            Event.fireEvent(screen.input, enter());
+        });
+        Await.until(
+                () -> onFx(() -> sessions.shownId() != null && sessions.chat(sessions.shownId()) != null),
+                "the lead started and shows");
+        String lead = FxTestSupport.callOnFx(sessions::shownId);
+        awaitReply(sessions, lead, r -> r.endsWith("Fix the parser]]"));
+        String id =
+                FxTestSupport.callOnFx(() -> sessions.objectives().openFor(lead).id());
+        Await.until(() -> onFx(() -> sessions.objectiveCard() != null), "the card shows");
+        FxTestSupport.runOnFx(() -> sessions.objectives().setExpanded(id, true));
+        FxTestSupport.runOnFx(
+                () -> addRow(sessions.objectiveCard(), Role.Kind.REVIEWER, "").fire());
+        Await.until(() -> onFx(() -> childOf(sessions, lead, List.of()).isPresent()), "the reviewer started");
+        String reviewer =
+                FxTestSupport.callOnFx(() -> childOf(sessions, lead, List.of()).orElseThrow());
+        awaitReply(sessions, reviewer, r -> r.contains("## Your role: reviewer"));
+        assertEquals(
+                List.of(lead, reviewer),
+                objective(id, x -> x.roles().size() == 1, "the role kept").runIds());
+        Await.until(
+                () -> onFx(() -> sessions.chat(lead).transcript().entries().stream()
+                                .anyMatch(e -> e instanceof TranscriptEvent.SideNote n
+                                        && n.childId().equals(reviewer))
+                        && !sessions.chat(lead).transcript().busy()
+                        && !sessions.chat(reviewer).transcript().busy()),
+                "the reviewer's note reached the lead, and both are idle");
+
+        // Opened from the reviewer's session (as Mission Control, the jump palette or Done would): the lead's shows.
+        FxTestSupport.runOnFx(() -> assertTrue(sessions.list().select(reviewer)));
+        Await.until(() -> onFx(() -> reviewer.equals(sessions.shownId())), "the reviewer shows");
+        FxTestSupport.runOnFx(() -> sessions.objectives().open(id, AdeObjectives.Focus.OVERVIEW, ""));
+        Await.until(() -> onFx(() -> lead.equals(sessions.shownId())), "the lead's session shows, not the reviewer's");
+
+        // A revision of the lead's work goes to the lead as its next prompt; the reviewer is told nothing.
+        ObjectiveStore store = ObjectiveStores.of(fx.shared).open().get(10, TimeUnit.SECONDS);
+        long now = System.currentTimeMillis();
+        store.apply(
+                id,
+                new com.editora.objective.ObjectiveCommand.RecordTurn(
+                        new com.editora.objective.TurnRecord(lead, 1, now, List.of("src/Parser.java"), List.of())),
+                now);
+        Objective turned = objective(id, x -> !x.review().turns().isEmpty(), "the lead's turn kept for review");
+        com.editora.objective.ReviewGroup group = com.editora.objective.ReviewGroup.of(
+                        turned, com.editora.objective.ReviewGroup.By.STEP)
+                .getFirst();
+        String note = "Keep the minus sign";
+        int reviewerEntries = FxTestSupport.callOnFx(
+                () -> sessions.chat(reviewer).transcript().entries().size());
+        FxTestSupport.runOnFx(() -> sessions.objectives().askRevision(turned, group, note));
+        awaitReply(sessions, lead, r -> r.contains(note));
+        assertEquals(
+                tr("ade.objective.review.sent"),
+                FxTestSupport.callOnFx(() -> fx.ade().echoText()));
+        assertEquals(
+                reviewerEntries,
+                FxTestSupport.callOnFx(
+                        () -> sessions.chat(reviewer).transcript().entries().size()),
+                "nothing sent to the reviewer");
+    }
 }

@@ -142,4 +142,26 @@ class ObjectiveAttentionTest {
         Objective cancelled = apply(again, new ObjectiveCommand.Cancel(), 10);
         assertEquals(List.of(), ObjectiveAttention.notices(List.of(again), List.of(cancelled), told), "ended: nothing");
     }
+
+    /**
+     * Regression (blueprint comparison 2026-12-18): a role's run is the newest once one is added (O10), and Mission
+     * Control, the Done notification and Request Revision went to the role. They go to the lead.
+     */
+    @Test
+    void theLeadIsTheNewestRunThatIsNoRoleNeverATesterOrReviewerAddedAfterIt() {
+        Objective o = made("o-r", "Fix the parser", 1);
+        assertEquals("chat-o-r", ObjectiveAttention.leadRun(o));
+        Objective roles = apply(
+                apply(o, new ObjectiveCommand.AddRole(new Role("tester-1", Role.Kind.TESTER, "", 2)), 2),
+                new ObjectiveCommand.AddRole(new Role("reviewer-1", Role.Kind.REVIEWER, "m2", 3)),
+                3);
+        assertEquals(List.of("chat-o-r", "tester-1", "reviewer-1"), roles.runIds());
+        assertEquals("chat-o-r", ObjectiveAttention.leadRun(roles), "the lead, not the reviewer added last");
+
+        List<ObjectiveAttention.Notice> ready =
+                ObjectiveAttention.notices(List.of(roles), List.of(done(roles, 4)), new HashSet<>());
+        assertEquals(1, ready.size());
+        assertEquals(ObjectiveAttention.NoticeKind.REVIEW, ready.getFirst().kind());
+        assertEquals("chat-o-r", ready.getFirst().runId(), "Done opens the lead's session");
+    }
 }

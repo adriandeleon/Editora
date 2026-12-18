@@ -398,7 +398,7 @@ one listed), Ctrl+F goes back to the search, Esc goes back. The filter buttons (
 Ended, each with its count) and *Dense* (one line a row) are on the Tab order. Mission Control has no chord of its
 own: a default one would go in all nine keymaps, for an experiment behind a switch (left to adl).
 
-**Opening an objective** shows its newest run's session as its sidebar row does (the session Mission Control covered
+**Opening an objective** shows its lead's session (its newest run that is no role, O10) as its sidebar row does (the session Mission Control covered
 comes back as it was when it is that one), opens its card and puts the keyboard on it. A run this window does not list
 is said in the status line.
 
@@ -468,7 +468,7 @@ shell wrote shows too), and **Accept** and **Request Revision…**.
   only**: no file, hunk, index or status is touched, and the objective's state does not move; accepting the objective
   is still Accept on the card.
 - **Request Revision…** opens a field for what should change; Enter sends it (Esc closes it). The note is recorded with
-  the fingerprints, then sent to the objective's newest run as its next prompt, naming the step or criterion and the
+  the fingerprints, then sent to the objective's lead (never a role) as its next prompt, naming the step or criterion and the
   group's files. The objective works again as for any prompt.
 - **Re-review**: a group's files are fingerprinted again when the card shows a change of its review, plan or criteria,
   and when it is opened. A group accepted whose files changed since, or that a new file joined, says *Changed since
@@ -490,8 +490,8 @@ alone, the objective kept.
 - **References and diagnostics** of a group's code, through the language servers: the Diff pane and the IDE window
   have them for a file.
 - **Accept with groups not reviewed**: Accept on the card does not ask; a group's review stays its own.
-- **Turns before O8**, and turns of a run in another folder than the newest run's: their files are named under the
-  folder they ran in and read under the newest run's.
+- **Turns before O8**, and turns of a run in another folder than the lead's: their files are named under the
+  folder they ran in and read under the lead's.
 
 ## O9: workflow recipes
 
