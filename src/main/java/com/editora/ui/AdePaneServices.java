@@ -276,6 +276,16 @@ final class AdePaneServices implements AdePaneHost {
     }
 
     @Override
+    public AdeConfigRuns.@Nullable Found projectRun(Path folder) {
+        Settings settings = shared.getSettings();
+        return AdeConfigRuns.detect(
+                folder.toAbsolutePath().normalize(),
+                AdeConfigRuns::readBuildFile,
+                settings.getMavenCommand(),
+                settings.getGradleCommand());
+    }
+
+    @Override
     public void startConfiguration(
             com.editora.config.RunConfiguration config,
             Path project,

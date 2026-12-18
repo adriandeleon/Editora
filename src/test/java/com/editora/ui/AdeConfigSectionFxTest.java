@@ -43,6 +43,7 @@ class AdeConfigSectionFxTest {
 
     private static final class Host implements AdePaneHost {
         List<RunConfiguration> configs = List.of();
+        AdeConfigRuns.@Nullable Found projectRun;
         final List<String> started = new ArrayList<>();
         final List<String> shown = new ArrayList<>();
         boolean ide;
@@ -53,6 +54,11 @@ class AdeConfigSectionFxTest {
         @Override
         public List<RunConfiguration> runConfigurations(Path project) {
             return configs;
+        }
+
+        @Override
+        public AdeConfigRuns.@Nullable Found projectRun(Path folder) {
+            return projectRun;
         }
 
         @Override
@@ -246,5 +252,49 @@ class AdeConfigSectionFxTest {
             runApp.fire();
         });
         assertEquals(List.of("Serve in app", "App in third"), host.started);
+    }
+
+    /**
+     * A JavaFX project gets no saved run configuration (a plain main-class launch of it fails), so the Run pane had
+     * nothing to start: no row and no Run App, though the agent ran it with {@code mvn javafx:run}. The run its pom
+     * names is offered then, and Start and Run App start it in the chat's folder.
+     */
+    @Test
+    void aProjectWithNoConfigurationOffersTheRunItsBuildFileNames() throws Exception {
+        Host host = new Host();
+        host.projectRun =
+                new AdeConfigRuns.Found(config("mvn javafx:run", AdeConfigRuns.MAVEN, "javafx:run"), "pom.xml");
+        Path folder = Path.of("/w/brisa");
+        AdeRunTestPane pane = FxTestSupport.callOnFx(() -> {
+            AdeRunTestPane p = new AdeRunTestPane(host);
+            p.follow(new com.editora.session.TranscriptModel(), folder);
+            return p;
+        });
+        FxTestSupport.drainFx();
+        AdeConfigSection section = pane.configs();
+        assertEquals(
+                List.of("mvn javafx:run | " + tr("ade.configs.found", "Maven", "pom.xml") + " | "
+                        + tr("ade.configs.start")),
+                FxTestSupport.callOnFx(section::rowsText));
+        assertTrue(FxTestSupport.callOnFx(() -> section.view.isVisible()), "the section shows");
+        FxTestSupport.runOnFx(() -> {
+            Button runApp = pane.nextActions().get(1);
+            assertTrue(runApp.isVisible(), "Run App starts it");
+            runApp.fire();
+        });
+        assertEquals(List.of("mvn javafx:run in brisa"), host.started);
+        FxTestSupport.runOnFx(() -> java.util.Objects.requireNonNull(section.button("mvn javafx:run"))
+                .fire());
+        assertEquals(List.of("mvn javafx:run in brisa", "mvn javafx:run in brisa"), host.started, "and its Start");
+        assertFalse(
+                FxTestSupport.callOnFx(() -> java.util.Objects.requireNonNull(section.debugButton("mvn javafx:run"))
+                        .isVisible()),
+                "no debugger runs a Maven goal");
+
+        // A saved configuration is the project's own choice: the build file's run is not added beside it.
+        host.configs = List.of(config("Serve", "shell", "serve.sh"));
+        FxTestSupport.runOnFx(section::read);
+        FxTestSupport.drainFx();
+        assertEquals(1, FxTestSupport.callOnFx(section::rowsText).size());
     }
 }

@@ -46,6 +46,70 @@ import static com.editora.i18n.Messages.tr;
  */
 final class AdeConfigRuns {
 
+    /**
+     * The kind of a run the Run pane reads off the folder's {@code pom.xml} ({@link #detect}): a Maven goal, its target,
+     * run by the folder's {@code mvnw}, else Maven ({@code interpreter}: the Settings command, blank for {@code mvn}).
+     * Never saved: the run-configuration model has no Maven goal kind.
+     */
+    static final String MAVEN = "maven";
+
+    /** As {@link #MAVEN}, a Gradle task read off {@code build.gradle(.kts)}, run by {@code gradlew}, else Gradle. */
+    static final String GRADLE = "gradle";
+
+    /** The run the folder's build file names ({@link #detect}): it, and the file it was read from. */
+    record Found(RunConfiguration config, String file) {}
+
+    /** {@code plugins { application }}, {@code id 'application'}, {@code apply plugin: 'application'}. */
+    private static final java.util.regex.Pattern GRADLE_APPLICATION = java.util.regex.Pattern.compile(
+            "(?m)^\\s*(?:id\\s*\\(?\\s*[\"']application[\"']\\s*\\)?|application\\s*(?:\\{.*)?"
+                    + "|apply\\s+plugin\\s*:\\s*[\"']application[\"'])\\s*$");
+
+    /**
+     * The app run {@code folder}'s build file names, for a project that saved no run configuration: the JavaFX or
+     * Spring Boot Maven plugin's {@code javafx:run} / {@code spring-boot:run}, or Gradle's {@code bootRun} (the Spring
+     * Boot plugin) or {@code run} (the {@code application} or JavaFX plugin). A JavaFX app has no other way to start
+     * from the Run pane: a plain main-class launch of it fails, so the IDE saves it no configuration. {@code read}
+     * gives a file's text, null when there is none; {@code mavenCommand} and {@code gradleCommand} are the Settings
+     * overrides (blank: none). Null when the folder names none. Pure but for {@code read}.
+     */
+    static @Nullable Found detect(
+            Path folder, Function<Path, @Nullable String> read, String mavenCommand, String gradleCommand) {
+        String goal = com.editora.maven.GeneratedProject.mavenRunGoal(read.apply(folder.resolve("pom.xml")));
+        if (goal != null) {
+            return new Found(detected("mvn " + goal, MAVEN, goal, mavenCommand), "pom.xml");
+        }
+        for (String file : List.of("build.gradle.kts", "build.gradle")) {
+            String text = read.apply(folder.resolve(file));
+            if (text == null) {
+                continue;
+            }
+            String task = text.contains("org.springframework.boot")
+                    ? "bootRun"
+                    : text.contains("org.openjfx.javafxplugin")
+                                    || GRADLE_APPLICATION.matcher(text).find()
+                            ? "run"
+                            : null;
+            return task == null ? null : new Found(detected("gradle " + task, GRADLE, task, gradleCommand), file);
+        }
+        return null;
+    }
+
+    private static RunConfiguration detected(String name, String type, String target, String command) {
+        return new RunConfiguration(name, type, target, "", "", "", "", "", "", "", "", command.strip(), "", false, "");
+    }
+
+    /** {@code file}'s text for {@link #detect}, null when it is missing, too large or unreadable. Blocking. */
+    static @Nullable String readBuildFile(Path file) {
+        try {
+            if (!Files.isRegularFile(file) || Files.size(file) > 1_000_000) {
+                return null;
+            }
+            return Files.readString(file, StandardCharsets.UTF_8);
+        } catch (IOException | RuntimeException e) {
+            return null;
+        }
+    }
+
     /** One run started here: its configuration's name, the folder it runs for, its process and log, and when. */
     record Run(String name, Path folder, Process process, Path log, Instant started) {}
 
@@ -115,7 +179,9 @@ final class AdeConfigRuns {
 
     /** Whether the ADE starts configurations of {@code type}. Pure. */
     static boolean startsHere(String type) {
-        return ScriptRunCommand.SHELL.equals(type)
+        return MAVEN.equals(type)
+                || GRADLE.equals(type)
+                || ScriptRunCommand.SHELL.equals(type)
                 || ScriptRunCommand.MAKE.equals(type)
                 || ScriptRunCommand.NPM.equals(type)
                 || ScriptRunCommand.NODE.equals(type)
@@ -211,6 +277,25 @@ final class AdeConfigRuns {
                     argv.addAll(List.of("cmd.exe", "/c")); // npm, yarn and pnpm are .cmd scripts there
                 }
                 argv.addAll(npm);
+            }
+            case MAVEN, GRADLE -> {
+                boolean maven = MAVEN.equals(here.type());
+                Path wrapper = folder.resolve(
+                        maven
+                                ? (machine.windows() ? "mvnw.cmd" : "mvnw")
+                                : (machine.windows() ? "gradlew.bat" : "gradlew"));
+                if (machine.windows()) {
+                    argv.addAll(List.of("cmd.exe", "/c")); // mvn and gradle are .cmd/.bat scripts there
+                }
+                if (machine.isFile().test(wrapper)) {
+                    argv.add(wrapper.toString()); // the version the project pins
+                } else if (!here.interpreter().isBlank()) {
+                    argv.addAll(ProgramArgs.parse(here.interpreter()));
+                } else {
+                    argv.add(maven ? "mvn" : "gradle");
+                }
+                argv.add(target);
+                argv.addAll(args);
             }
             case ScriptRunCommand.NODE -> {
                 argv.add(

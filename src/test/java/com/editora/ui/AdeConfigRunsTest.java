@@ -234,4 +234,120 @@ class AdeConfigRunsTest {
             return "";
         }
     }
+
+    /**
+     * A project that saved no run configuration gets the run its build file names: a JavaFX or Spring Boot pom's goal,
+     * a Gradle build's {@code bootRun} or {@code run}; a build that names none gets nothing.
+     */
+    @Test
+    void theRunABuildFileNamesIsFound() {
+        Path folder = tmp.resolve("brisa");
+        Map<Path, String> files = new java.util.HashMap<>();
+        java.util.function.Function<Path, String> read = files::get;
+        assertNull(AdeConfigRuns.detect(folder, read, "", ""), "no build file");
+
+        files.put(folder.resolve("pom.xml"), pom("org.openjfx", "javafx-maven-plugin"));
+        AdeConfigRuns.Found fx = AdeConfigRuns.detect(folder, read, "", "");
+        assertNotNull(fx);
+        assertEquals("pom.xml", fx.file());
+        assertEquals("mvn javafx:run", fx.config().name());
+        assertEquals(AdeConfigRuns.MAVEN, fx.config().type());
+        assertEquals("javafx:run", fx.config().target());
+        assertNull(AdeConfigRuns.ideOnly(fx.config()), "the ADE starts it itself");
+        assertFalse(AdeConfigRuns.debuggable(fx.config()));
+        assertEquals("Maven", AdeConfigRuns.kindName(fx.config().type()));
+
+        files.put(folder.resolve("pom.xml"), pom("org.springframework.boot", "spring-boot-maven-plugin"));
+        assertEquals(
+                "spring-boot:run",
+                java.util.Objects.requireNonNull(AdeConfigRuns.detect(folder, read, "/opt/mvn/bin/mvn", ""))
+                        .config()
+                        .target());
+        files.put(folder.resolve("pom.xml"), pom("org.apache.maven.plugins", "maven-jar-plugin"));
+        assertNull(AdeConfigRuns.detect(folder, read, "", ""), "a library: nothing to run");
+        files.remove(folder.resolve("pom.xml"));
+
+        files.put(folder.resolve("build.gradle.kts"), "plugins {\n    application\n}\n");
+        AdeConfigRuns.Found app = AdeConfigRuns.detect(folder, read, "", "");
+        assertNotNull(app);
+        assertEquals("gradle run", app.config().name());
+        assertEquals("build.gradle.kts", app.file());
+        files.put(
+                folder.resolve("build.gradle.kts"), "plugins { id(\"org.openjfx.javafxplugin\") version \"0.1.0\" }\n");
+        assertEquals(
+                "run",
+                java.util.Objects.requireNonNull(AdeConfigRuns.detect(folder, read, "", ""))
+                        .config()
+                        .target());
+        files.remove(folder.resolve("build.gradle.kts"));
+        files.put(folder.resolve("build.gradle"), "plugins {\n  id 'org.springframework.boot' version '3.5.0'\n}\n");
+        assertEquals(
+                "bootRun",
+                java.util.Objects.requireNonNull(AdeConfigRuns.detect(folder, read, "", ""))
+                        .config()
+                        .target());
+        files.put(folder.resolve("build.gradle"), "apply plugin: 'application'\n");
+        assertEquals(
+                "run",
+                java.util.Objects.requireNonNull(AdeConfigRuns.detect(folder, read, "", ""))
+                        .config()
+                        .target());
+        files.put(folder.resolve("build.gradle"), "plugins { id 'java-library' }\n");
+        assertNull(AdeConfigRuns.detect(folder, read, "", ""), "a Gradle library: nothing to run");
+    }
+
+    /** A found Maven or Gradle run starts with the project's wrapper, else the Settings command, else the tool. */
+    @Test
+    void aFoundRunStartsWithTheWrapperElseTheTool() {
+        Path folder = tmp.resolve("brisa");
+        AdeConfigRuns.Machine none = new AdeConfigRuns.Machine(p -> false, p -> null, false);
+        RunConfiguration fx = mavenRun("");
+        assertEquals(
+                List.of("mvn", "javafx:run"),
+                AdeConfigRuns.plan(fx, folder, folder, none).argv());
+        assertEquals(folder, AdeConfigRuns.plan(fx, folder, folder, none).dir());
+        assertEquals(
+                List.of("/opt/maven/bin/mvn", "-q", "javafx:run"),
+                AdeConfigRuns.plan(mavenRun("/opt/maven/bin/mvn -q"), folder, folder, none)
+                        .argv(),
+                "the Settings command");
+        Path worktree = tmp.resolve("brisa-wt");
+        AdeConfigRuns.Machine wrapped =
+                new AdeConfigRuns.Machine(p -> p.equals(worktree.resolve("mvnw")), p -> null, false);
+        assertEquals(
+                List.of(worktree.resolve("mvnw").toString(), "javafx:run"),
+                AdeConfigRuns.plan(fx, folder, worktree, wrapped).argv(),
+                "the worktree's own wrapper, in the worktree");
+        AdeConfigRuns.Machine windows = new AdeConfigRuns.Machine(p -> false, p -> null, true);
+        RunConfiguration gradle = new RunConfiguration(
+                "gradle run", AdeConfigRuns.GRADLE, "run", "", "", "", "", "", "", "", "", "", "", false, "");
+        assertEquals(
+                List.of("cmd.exe", "/c", "gradle", "run"),
+                AdeConfigRuns.plan(gradle, folder, folder, windows).argv());
+    }
+
+    private static RunConfiguration mavenRun(String command) {
+        return new RunConfiguration(
+                "mvn javafx:run",
+                AdeConfigRuns.MAVEN,
+                "javafx:run",
+                "",
+                "",
+                "",
+                "",
+                "",
+                "",
+                "",
+                "",
+                command,
+                "",
+                false,
+                "");
+    }
+
+    private static String pom(String group, String artifact) {
+        return "<project><modelVersion>4.0.0</modelVersion><groupId>x</groupId><artifactId>brisa</artifactId>"
+                + "<version>1</version><build><plugins><plugin><groupId>" + group + "</groupId><artifactId>"
+                + artifact + "</artifactId><version>1.0</version></plugin></plugins></build></project>";
+    }
 }

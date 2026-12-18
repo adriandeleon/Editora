@@ -33,8 +33,10 @@ import static com.editora.i18n.Messages.tr;
  * kind that needs an IDE window (Java, Spring Boot, a before-launch step, …) starts in the Run console of the IDE window
  * on the folder, which opens when none has it, and shows under Running from the IDE once its program runs; its row says
  * so, and its menu also offers <b>Show in IDE</b>. Either way the chats in the folder tell their agents with their next
- * prompt ({@link AdeRunNotes}). A configuration that names nothing to run yet offers only Show in IDE. A folder that
- * is no IDE project has no configurations (they belong to projects), and the section hides. The list is read off the FX
+ * prompt ({@link AdeRunNotes}). A configuration that names nothing to run yet offers only Show in IDE. A project that
+ * saved none, or a folder that is no IDE project (configurations belong to projects), gets the app run its build file
+ * names, when it names one ({@link AdeConfigRuns#detect}: {@code mvn javafx:run}, {@code gradle run}, …), which the
+ * ADE starts as it starts a script; else the section hides. The list is read off the FX
  * thread each time the pane shows the folder and after each Start. FX thread.
  */
 final class AdeConfigSection {
@@ -180,6 +182,7 @@ final class AdeConfigSection {
     /** Reads the project's configurations again, off the FX thread. */
     void read() {
         Path p = project;
+        Path f = folder;
         if (p == null) {
             return;
         }
@@ -192,10 +195,19 @@ final class AdeConfigSection {
                 } catch (RuntimeException e) {
                     found = List.of();
                 }
+                AdeConfigRuns.Found run = null;
+                if (found.isEmpty() && f != null) {
+                    try {
+                        run = host.projectRun(f);
+                    } catch (RuntimeException e) {
+                        run = null;
+                    }
+                }
                 List<RunConfiguration> result = found;
+                AdeConfigRuns.Found detected = run;
                 Platform.runLater(() -> {
                     if (gen == generation) {
-                        draw(result);
+                        draw(result, detected);
                     }
                 });
             });
@@ -204,18 +216,23 @@ final class AdeConfigSection {
         }
     }
 
-    private void draw(List<RunConfiguration> configs) {
+    private void draw(List<RunConfiguration> configs, AdeConfigRuns.@Nullable Found detected) {
         Path f = folder;
         ideOpen = f != null && host.ideWindowOn(f);
         shown.clear();
         List<Node> boxes = new ArrayList<>();
         for (RunConfiguration c : configs) {
-            Row row = new Row(c);
+            Row row = new Row(c, null);
+            shown.add(row);
+            boxes.add(row.box);
+        }
+        if (detected != null) {
+            Row row = new Row(detected.config(), detected.file());
             shown.add(row);
             boxes.add(row.box);
         }
         rows.getChildren().setAll(boxes);
-        AdeFolderPane.shown(view, !configs.isEmpty());
+        AdeFolderPane.shown(view, !boxes.isEmpty());
         startable.set(first() != null);
     }
 
@@ -335,7 +352,8 @@ final class AdeConfigSection {
         /** Debug, for a configuration a debugger runs ({@link AdeConfigRuns#debuggable}). */
         final Button debug = new Button();
 
-        Row(RunConfiguration config) {
+        /** {@code foundIn}: the build file a run the project saved no configuration for was read from, else null. */
+        Row(RunConfiguration config, @Nullable String foundIn) {
             this.config = config;
             String why = AdeConfigRuns.ideOnly(config);
             boolean start = hasStart(config);
@@ -346,11 +364,13 @@ final class AdeConfigSection {
             name.setAccessibleRole(AccessibleRole.TEXT);
             name.setMinWidth(0);
             detail.setText(
-                    why == null
-                            ? kind
-                            : !start
-                                    ? tr("ade.configs.needsIde", kind, tr("ade.configs.ideOnly.incomplete"))
-                                    : tr(ideOpen ? "ade.configs.inIde" : "ade.configs.opensIde", kind, why));
+                    foundIn != null
+                            ? tr("ade.configs.found", kind, foundIn)
+                            : why == null
+                                    ? kind
+                                    : !start
+                                            ? tr("ade.configs.needsIde", kind, tr("ade.configs.ideOnly.incomplete"))
+                                            : tr(ideOpen ? "ade.configs.inIde" : "ade.configs.opensIde", kind, why));
             detail.getStyleClass().add("ade-placeholder");
             detail.setWrapText(true);
             detail.setMinWidth(0);

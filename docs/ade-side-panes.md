@@ -928,7 +928,17 @@ loop, detaches from the transcript and drops a scan still under way. Nothing of 
 Between Running and the last test run (G13, `AdeConfigSection`): the run configurations the IDE saved for the chat's
 project, read from its windows' store (`<config>/projects/<id>.json`, `WorkspaceState.runConfigurations`, through
 `ProjectManager.find`; `AdePaneHost.runConfigurations`) off the FX thread each time the pane shows the folder. A folder
-that is no IDE project has none (run configurations belong to projects, adl 2026-10-16), and the section hides.
+that is no IDE project has none (run configurations belong to projects, adl 2026-10-16).
+
+With none saved, the section offers the run the folder's build file names (`AdeConfigRuns.detect`,
+`AdePaneHost.projectRun`): `mvn javafx:run` / `mvn spring-boot:run` from a pom with the JavaFX or Spring Boot Maven
+plugin (`GeneratedProject.mavenRunGoal`), else `gradle bootRun` / `gradle run` from `build.gradle(.kts)` with the
+Spring Boot, `application` or JavaFX plugin. It is a synthetic configuration of kind `maven` / `gradle`
+(`AdeConfigRuns.MAVEN` / `GRADLE`, never saved: the configuration model has no Maven goal kind), its row saying the
+file it was found in (`ade.configs.found`), and the ADE starts it as a script: the folder's `mvnw` / `gradlew`, else the
+Settings Maven or Gradle command, else `mvn` / `gradle` (through `cmd.exe /c` on Windows). It has no Debug. A JavaFX
+project needs it: a plain main-class launch of one fails, so the IDE's wizards save it no configuration, and the Run
+pane had nothing to start. With no configuration and no such build file, the section hides.
 
 **Start** (`ade.run.startConfig`) starts one in the chat's folder with no IDE window (`AdeConfigRuns`): the command line
 the IDE's script runner builds for it (`ShellCommand` for a shell script's shebang or interpreter, `make <target>`, the

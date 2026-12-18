@@ -182,6 +182,14 @@ interface AdePaneHost {
     }
 
     /**
+     * The app run {@code folder}'s build file names ({@link AdeConfigRuns#detect}): what the Run pane offers when the
+     * project saved no run configuration. Null when it names none. Blocking: called off the FX thread. None by default.
+     */
+    default AdeConfigRuns.@Nullable Found projectRun(Path folder) {
+        return null;
+    }
+
+    /**
      * Starts {@code config} of the project at {@code project} in {@code folder}: with no IDE window ({@link
      * AdeConfigRuns}), or, for a kind that needs one ({@link AdeConfigRuns#ideOnly}), in the Run console of the IDE
      * window on the folder (one opens there when none is). {@code done} hears null once it started, else why not, on
