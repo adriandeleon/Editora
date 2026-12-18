@@ -762,12 +762,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   ([docs/ade-lsp-memory-2026-12.md](docs/ade-lsp-memory-2026-12.md#g1-for-jdtls-measured-2026-12-09)).
 ### Fixed
 
-- **The ADE's Run pane can start a JavaFX app.** A JavaFX project has no run configuration (a plain Java launch of
-  it fails), so the Run pane offered only Run Tests, though the agent could run it. A project with no saved run
-  configuration now gets the run its build file names: `mvn javafx:run` or `mvn spring-boot:run` from its `pom.xml`,
-  `gradle run` or `gradle bootRun` from a Gradle build. **Start** and **Run App** run it in the session's folder,
-  with the project's `mvnw` or `gradlew` when it has one; it shows under Running with its log and Stop. The new
-  string in the ten other languages is machine-made and waits for a native speaker's review.
+- **The ADE's Run pane can start a project that has no run configuration.** A JavaFX project never gets one (a
+  plain Java launch of it fails), so the Run pane offered only Run Tests, though the agent could run it; a Node.js
+  or Python project the agent made had none either. The pane now offers the run the project's files name:
+  `mvn javafx:run` or `mvn spring-boot:run` from its `pom.xml`, `gradle run` or `gradle bootRun` from a Gradle
+  build, the `dev` (else `start`) script of `package.json`, Django's `manage.py runserver`, or a `main.py`,
+  `app.py`, `run.py` or `server.py` (a Flask or FastAPI app is served). **Start** and **Run App** run it in the
+  session's folder, and it shows under Running with its log and Stop. The new string in the ten other languages is
+  machine-made and waits for a native speaker's review.
 - **The ADE's start screen no longer loses a prompt it cannot start.** In a repository with no commit yet, **New
   worktree** had nothing to cut a branch from: Send cleared the prompt, no session started, and the reason showed only
   in the status bar. The worktree chip now says **In the folder · no commit yet** there, and the session starts in the

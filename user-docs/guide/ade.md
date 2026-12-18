@@ -1861,7 +1861,7 @@ first). Widen the window and it sits beside the transcript again.
 
 A pane with nothing in it yet offers what to do next: the Run pane, before any
 run, has **Run Tests** and, when the project has a run configuration the ADE
-can start (or an IDE window on the folder can), or a build file that names how
+can start (or an IDE window on the folder can), or project files that name how
 it runs, **Run App**; the PR pane offers **Open PR…** once the session's
 branch has commits; Preview puts the keys in its address field and offers the
 address of an app that runs from the folder.
@@ -2212,14 +2212,28 @@ Its menu also has **Show in IDE**. A configuration that names nothing to run
 yet offers only **Show in IDE**, to complete it there.
 
 A project with no saved run configuration, or a folder that is no IDE project,
-gets the run its build file names instead, when it names one: `mvn javafx:run`
-or `mvn spring-boot:run` from a `pom.xml` with the JavaFX or Spring Boot plugin,
-`gradle bootRun` or `gradle run` from a Gradle build with the Spring Boot,
-`application` or JavaFX plugin. Its row says which file it was found in, and
-**Start** runs it in the session's folder as it runs a script, with the
-project's `mvnw` or `gradlew` when it has one, else the Maven or Gradle command
-from Settings. A JavaFX app needs this: a plain Java launch of it fails, so
-the IDE saves it no run configuration.
+gets the run its project files name instead, the first that fits:
+
+- `mvn javafx:run` or `mvn spring-boot:run`, from a `pom.xml` with the JavaFX
+  or Spring Boot plugin;
+- `gradle bootRun` or `gradle run`, from a Gradle build with the Spring Boot,
+  `application` or JavaFX plugin;
+- the `dev` script of `package.json`, else its `start` script, run by the
+  package manager its lock file names (`npm`, `yarn`, `pnpm` or `bun`). `dev`
+  comes first because it is what runs while you develop: the `start` of a
+  Next.js app serves a build you have to make first;
+- `python manage.py runserver` for a Django project, else the first of
+  `main.py`, `app.py`, `run.py` and `server.py`: a Flask or FastAPI app is
+  served as Run File serves it (`flask run`, `uvicorn app:app`), any other file
+  runs as a script. Python is the folder's `.venv` or `venv` one, else
+  `python3`.
+
+Its row says which file it was found in, and **Start** runs it in the
+session's folder as it runs a script; a Maven or Gradle run uses the project's
+`mvnw` or `gradlew` when it has one, else the Maven or Gradle command from
+Settings. It has no **Debug**: save a run configuration in an IDE window to
+debug it. A JavaFX app needs this: a plain Java launch of it fails, so the IDE
+saves it no run configuration.
 
 **Debug**, beside Start, runs a configuration under the debugger. A Python
 script or module and a Node.js program are debugged in the session's folder

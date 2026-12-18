@@ -244,10 +244,10 @@ class AdeConfigRunsTest {
         Path folder = tmp.resolve("brisa");
         Map<Path, String> files = new java.util.HashMap<>();
         java.util.function.Function<Path, String> read = files::get;
-        assertNull(AdeConfigRuns.detect(folder, read, "", ""), "no build file");
+        assertNull(AdeConfigRuns.detect(folder, files::containsKey, read, "", ""), "no build file");
 
         files.put(folder.resolve("pom.xml"), pom("org.openjfx", "javafx-maven-plugin"));
-        AdeConfigRuns.Found fx = AdeConfigRuns.detect(folder, read, "", "");
+        AdeConfigRuns.Found fx = AdeConfigRuns.detect(folder, files::containsKey, read, "", "");
         assertNotNull(fx);
         assertEquals("pom.xml", fx.file());
         assertEquals("mvn javafx:run", fx.config().name());
@@ -260,15 +260,16 @@ class AdeConfigRunsTest {
         files.put(folder.resolve("pom.xml"), pom("org.springframework.boot", "spring-boot-maven-plugin"));
         assertEquals(
                 "spring-boot:run",
-                java.util.Objects.requireNonNull(AdeConfigRuns.detect(folder, read, "/opt/mvn/bin/mvn", ""))
+                java.util.Objects.requireNonNull(
+                                AdeConfigRuns.detect(folder, files::containsKey, read, "/opt/mvn/bin/mvn", ""))
                         .config()
                         .target());
         files.put(folder.resolve("pom.xml"), pom("org.apache.maven.plugins", "maven-jar-plugin"));
-        assertNull(AdeConfigRuns.detect(folder, read, "", ""), "a library: nothing to run");
+        assertNull(AdeConfigRuns.detect(folder, files::containsKey, read, "", ""), "a library: nothing to run");
         files.remove(folder.resolve("pom.xml"));
 
         files.put(folder.resolve("build.gradle.kts"), "plugins {\n    application\n}\n");
-        AdeConfigRuns.Found app = AdeConfigRuns.detect(folder, read, "", "");
+        AdeConfigRuns.Found app = AdeConfigRuns.detect(folder, files::containsKey, read, "", "");
         assertNotNull(app);
         assertEquals("gradle run", app.config().name());
         assertEquals("build.gradle.kts", app.file());
@@ -276,24 +277,111 @@ class AdeConfigRunsTest {
                 folder.resolve("build.gradle.kts"), "plugins { id(\"org.openjfx.javafxplugin\") version \"0.1.0\" }\n");
         assertEquals(
                 "run",
-                java.util.Objects.requireNonNull(AdeConfigRuns.detect(folder, read, "", ""))
+                java.util.Objects.requireNonNull(AdeConfigRuns.detect(folder, files::containsKey, read, "", ""))
                         .config()
                         .target());
         files.remove(folder.resolve("build.gradle.kts"));
         files.put(folder.resolve("build.gradle"), "plugins {\n  id 'org.springframework.boot' version '3.5.0'\n}\n");
         assertEquals(
                 "bootRun",
-                java.util.Objects.requireNonNull(AdeConfigRuns.detect(folder, read, "", ""))
+                java.util.Objects.requireNonNull(AdeConfigRuns.detect(folder, files::containsKey, read, "", ""))
                         .config()
                         .target());
         files.put(folder.resolve("build.gradle"), "apply plugin: 'application'\n");
         assertEquals(
                 "run",
-                java.util.Objects.requireNonNull(AdeConfigRuns.detect(folder, read, "", ""))
+                java.util.Objects.requireNonNull(AdeConfigRuns.detect(folder, files::containsKey, read, "", ""))
                         .config()
                         .target());
         files.put(folder.resolve("build.gradle"), "plugins { id 'java-library' }\n");
-        assertNull(AdeConfigRuns.detect(folder, read, "", ""), "a Gradle library: nothing to run");
+        assertNull(AdeConfigRuns.detect(folder, files::containsKey, read, "", ""), "a Gradle library: nothing to run");
+    }
+
+    /**
+     * A Node.js or Python project that saved no run configuration gets its run too: the {@code dev} script, else
+     * {@code start}, by the folder's package manager; Django's {@code runserver}; a Flask or FastAPI app served; any
+     * other main file run as a script.
+     */
+    @Test
+    void aNodeOrPythonProjectsRunIsFound() {
+        Path folder = tmp.resolve("web");
+        Map<Path, String> files = new java.util.HashMap<>();
+        java.util.function.Function<Path, String> read = files::get;
+
+        files.put(folder.resolve("package.json"), "{\"scripts\": {\"start\": \"node server.js\", \"test\": \"jest\"}}");
+        AdeConfigRuns.Found start = AdeConfigRuns.detect(folder, files::containsKey, read, "", "");
+        assertNotNull(start);
+        assertEquals("npm run start", start.config().name());
+        assertEquals("start", start.config().target());
+        assertEquals("package.json", start.file());
+        assertNull(AdeConfigRuns.ideOnly(start.config()), "the ADE starts it itself");
+        assertEquals(
+                List.of("npm", "run", "start"),
+                AdeConfigRuns.plan(
+                                start.config(), folder, folder, new AdeConfigRuns.Machine(p -> false, p -> null, false))
+                        .argv());
+
+        files.put(
+                folder.resolve("package.json"),
+                "{\"scripts\": {\"start\": \"next start\", \"dev\": \"next dev\", \"build\": \"next build\"}}");
+        files.put(folder.resolve("pnpm-lock.yaml"), "");
+        AdeConfigRuns.Found dev = AdeConfigRuns.detect(folder, files::containsKey, read, "", "");
+        assertNotNull(dev);
+        assertEquals("pnpm run dev", dev.config().name(), "dev before start, by the folder's package manager");
+        files.put(folder.resolve("package.json"), "{\"scripts\": {\"build\": \"tsc\"}}");
+        assertNull(AdeConfigRuns.detect(folder, files::containsKey, read, "", ""), "a library: nothing to run");
+        files.put(folder.resolve("package.json"), "{ not json");
+        assertNull(AdeConfigRuns.detect(folder, files::containsKey, read, "", ""), "malformed: nothing");
+        files.clear();
+
+        files.put(
+                folder.resolve("manage.py"),
+                "import django\nfrom django.core.management import execute_from_command_line\n");
+        files.put(folder.resolve("main.py"), "print('hi')\n");
+        AdeConfigRuns.Found django = AdeConfigRuns.detect(folder, files::containsKey, read, "", "");
+        assertNotNull(django);
+        assertEquals("python manage.py runserver", django.config().name());
+        assertEquals("manage.py", django.file());
+        AdeConfigRuns.Machine venv =
+                new AdeConfigRuns.Machine(p -> p.equals(folder.resolve(".venv/bin/python")), p -> null, false);
+        assertEquals(
+                List.of(
+                        folder.resolve(".venv/bin/python").toString(),
+                        folder.resolve("manage.py").toString(),
+                        "runserver"),
+                AdeConfigRuns.plan(django.config(), folder, folder, venv).argv(),
+                "the folder's virtual environment");
+        files.remove(folder.resolve("manage.py"));
+
+        AdeConfigRuns.Found script = AdeConfigRuns.detect(folder, files::containsKey, read, "", "");
+        assertNotNull(script);
+        assertEquals("python main.py", script.config().name());
+        files.remove(folder.resolve("main.py"));
+
+        files.put(folder.resolve("app.py"), "from flask import Flask\napp = Flask(__name__)\n");
+        AdeConfigRuns.Found flask = AdeConfigRuns.detect(folder, files::containsKey, read, "", "");
+        assertNotNull(flask);
+        assertEquals("flask run", flask.config().name());
+        assertEquals(
+                List.of("python3", "-m", "flask", "--app", "app:app", "run", "--reload"),
+                AdeConfigRuns.plan(
+                                flask.config(), folder, folder, new AdeConfigRuns.Machine(p -> false, p -> null, false))
+                        .argv(),
+                "served as Run File serves it");
+        files.put(folder.resolve("app.py"), "from fastapi import FastAPI\napi = FastAPI()\n");
+        assertEquals(
+                "uvicorn app:api",
+                java.util.Objects.requireNonNull(AdeConfigRuns.detect(folder, files::containsKey, read, "", ""))
+                        .config()
+                        .name());
+
+        files.put(folder.resolve("pom.xml"), pom("org.openjfx", "javafx-maven-plugin"));
+        assertEquals(
+                "mvn javafx:run",
+                java.util.Objects.requireNonNull(AdeConfigRuns.detect(folder, files::containsKey, read, "", ""))
+                        .config()
+                        .name(),
+                "the build tool's run comes first");
     }
 
     /** A found Maven or Gradle run starts with the project's wrapper, else the Settings command, else the tool. */

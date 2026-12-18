@@ -930,15 +930,27 @@ project, read from its windows' store (`<config>/projects/<id>.json`, `Workspace
 `ProjectManager.find`; `AdePaneHost.runConfigurations`) off the FX thread each time the pane shows the folder. A folder
 that is no IDE project has none (run configurations belong to projects, adl 2026-10-16).
 
-With none saved, the section offers the run the folder's build file names (`AdeConfigRuns.detect`,
-`AdePaneHost.projectRun`): `mvn javafx:run` / `mvn spring-boot:run` from a pom with the JavaFX or Spring Boot Maven
-plugin (`GeneratedProject.mavenRunGoal`), else `gradle bootRun` / `gradle run` from `build.gradle(.kts)` with the
-Spring Boot, `application` or JavaFX plugin. It is a synthetic configuration of kind `maven` / `gradle`
-(`AdeConfigRuns.MAVEN` / `GRADLE`, never saved: the configuration model has no Maven goal kind), its row saying the
-file it was found in (`ade.configs.found`), and the ADE starts it as a script: the folder's `mvnw` / `gradlew`, else the
-Settings Maven or Gradle command, else `mvn` / `gradle` (through `cmd.exe /c` on Windows). It has no Debug. A JavaFX
-project needs it: a plain main-class launch of one fails, so the IDE's wizards save it no configuration, and the Run
-pane had nothing to start. With no configuration and no such build file, the section hides.
+With none saved, the section offers the run the folder's project files name (`AdeConfigRuns.detect`,
+`AdePaneHost.projectRun`), the first that fits:
+
+- `mvn javafx:run` / `mvn spring-boot:run` from a pom with the JavaFX or Spring Boot Maven plugin
+  (`GeneratedProject.mavenRunGoal`): kind `maven` (`AdeConfigRuns.MAVEN`), never saved, as the configuration model has
+  no Maven goal kind;
+- `gradle bootRun` / `gradle run` from `build.gradle(.kts)` with the Spring Boot, `application` or JavaFX plugin: kind
+  `gradle` (`GRADLE`). Both run the folder's `mvnw` / `gradlew`, else the Settings Maven or Gradle command, else `mvn` /
+  `gradle` (through `cmd.exe /c` on Windows);
+- `package.json`'s `dev` script, else `start`, as an `npm` configuration (the lock file's package manager). `dev`
+  first: Next.js's `start` (and Vite's `preview`) serve a build made first;
+- Django's `manage.py runserver`, else the first of `main.py`, `app.py`, `run.py`, `server.py`
+  (`AdeConfigRuns.PYTHON_MAINS`): a Flask or FastAPI app file as Run File serves it (`PythonWebApps.serve`: `python -m
+  flask --app app:app run --reload`, `python -m uvicorn app:app --reload`), any other as a `python` script; the folder's
+  virtual environment's Python.
+
+Its row says the file it was found in (`ade.configs.found`), and the ADE starts it as it starts a saved configuration of
+its kind. It has no Debug (the button, the row menu, the keyboard's Debug and `firstDebuggable` leave it out): the
+debuggers take saved configurations. A JavaFX project needs it: a plain main-class launch of one fails, so the IDE's
+wizards save it no configuration, and the Run pane had nothing to start. With no configuration and nothing found, the
+section hides.
 
 **Start** (`ade.run.startConfig`) starts one in the chat's folder with no IDE window (`AdeConfigRuns`): the command line
 the IDE's script runner builds for it (`ShellCommand` for a shell script's shebang or interpreter, `make <target>`, the

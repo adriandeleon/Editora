@@ -291,6 +291,22 @@ class AdeConfigSectionFxTest {
                         .isVisible()),
                 "no debugger runs a Maven goal");
 
+        // A Python app read off its files has no Debug either: the debuggers take saved configurations.
+        host.projectRun = new AdeConfigRuns.Found(config("python main.py", "python", "main.py"), "main.py");
+        FxTestSupport.runOnFx(section::read);
+        FxTestSupport.drainFx();
+        FxTestSupport.runOnFx(() -> {
+            assertFalse(java.util.Objects.requireNonNull(section.debugButton("python main.py"))
+                    .isVisible());
+            assertEquals(
+                    1,
+                    java.util.Objects.requireNonNull(section.menuOf("python main.py"))
+                            .getItems()
+                            .size());
+            assertFalse(section.debugConfig(section.target()), "nor from the keyboard");
+            assertEquals(null, section.firstDebuggable());
+        });
+
         // A saved configuration is the project's own choice: the build file's run is not added beside it.
         host.configs = List.of(config("Serve", "shell", "serve.sh"));
         FxTestSupport.runOnFx(section::read);

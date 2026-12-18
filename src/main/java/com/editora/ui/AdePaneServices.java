@@ -280,6 +280,7 @@ final class AdePaneServices implements AdePaneHost {
         Settings settings = shared.getSettings();
         return AdeConfigRuns.detect(
                 folder.toAbsolutePath().normalize(),
+                java.nio.file.Files::isRegularFile,
                 AdeConfigRuns::readBuildFile,
                 settings.getMavenCommand(),
                 settings.getGradleCommand());

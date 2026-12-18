@@ -56,7 +56,7 @@ final class AdeConfigRuns {
     /** As {@link #MAVEN}, a Gradle task read off {@code build.gradle(.kts)}, run by {@code gradlew}, else Gradle. */
     static final String GRADLE = "gradle";
 
-    /** The run the folder's build file names ({@link #detect}): it, and the file it was read from. */
+    /** The run the folder's project files name ({@link #detect}): it, and the file it was read from. */
     record Found(RunConfiguration config, String file) {}
 
     /** {@code plugins { application }}, {@code id 'application'}, {@code apply plugin: 'application'}. */
@@ -64,19 +64,36 @@ final class AdeConfigRuns {
             "(?m)^\\s*(?:id\\s*\\(?\\s*[\"']application[\"']\\s*\\)?|application\\s*(?:\\{.*)?"
                     + "|apply\\s+plugin\\s*:\\s*[\"']application[\"'])\\s*$");
 
+    /** Where a Python project's app starts, after a Django {@code manage.py}: the first of these that is there. */
+    static final List<String> PYTHON_MAINS = List.of("main.py", "app.py", "run.py", "server.py");
+
     /**
-     * The app run {@code folder}'s build file names, for a project that saved no run configuration: the JavaFX or
-     * Spring Boot Maven plugin's {@code javafx:run} / {@code spring-boot:run}, or Gradle's {@code bootRun} (the Spring
-     * Boot plugin) or {@code run} (the {@code application} or JavaFX plugin). A JavaFX app has no other way to start
-     * from the Run pane: a plain main-class launch of it fails, so the IDE saves it no configuration. {@code read}
-     * gives a file's text, null when there is none; {@code mavenCommand} and {@code gradleCommand} are the Settings
-     * overrides (blank: none). Null when the folder names none. Pure but for {@code read}.
+     * The app run {@code folder}'s project files name, for a project that saved no run configuration, the first of:
+     * <ul>
+     *   <li>the JavaFX or Spring Boot Maven plugin's {@code javafx:run} / {@code spring-boot:run} in {@code pom.xml};
+     *   <li>Gradle's {@code bootRun} (the Spring Boot plugin) or {@code run} (the {@code application} or JavaFX
+     *       plugin) in {@code build.gradle(.kts)};
+     *   <li>the {@code dev} script of {@code package.json}, else its {@code start}: {@code dev} is what runs while
+     *       developing ({@code start} of Next.js or {@code preview} of Vite serve a build made first), run by the
+     *       folder's package manager;
+     *   <li>a Django {@code manage.py}'s {@code runserver}, else the first of {@link #PYTHON_MAINS}: a Flask or
+     *       FastAPI app's file served as Run File serves it ({@code flask run}, {@code uvicorn module:app}), any
+     *       other run as a script, by the folder's virtual environment's Python.
+     * </ul>
+     * A JavaFX app has no other way to start from the Run pane: a plain main-class launch of it fails, so the IDE
+     * saves it no configuration. {@code isFile} says whether a file is there and {@code read} gives a file's text, null
+     * when there is none; {@code mavenCommand} and {@code gradleCommand} are the Settings overrides (blank: none). Null
+     * when the folder names none. Pure but for {@code isFile} and {@code read}.
      */
     static @Nullable Found detect(
-            Path folder, Function<Path, @Nullable String> read, String mavenCommand, String gradleCommand) {
+            Path folder,
+            Predicate<Path> isFile,
+            Function<Path, @Nullable String> read,
+            String mavenCommand,
+            String gradleCommand) {
         String goal = com.editora.maven.GeneratedProject.mavenRunGoal(read.apply(folder.resolve("pom.xml")));
         if (goal != null) {
-            return new Found(detected("mvn " + goal, MAVEN, goal, mavenCommand), "pom.xml");
+            return new Found(detected("mvn " + goal, MAVEN, goal, "", mavenCommand), "pom.xml");
         }
         for (String file : List.of("build.gradle.kts", "build.gradle")) {
             String text = read.apply(folder.resolve(file));
@@ -89,13 +106,70 @@ final class AdeConfigRuns {
                                     || GRADLE_APPLICATION.matcher(text).find()
                             ? "run"
                             : null;
-            return task == null ? null : new Found(detected("gradle " + task, GRADLE, task, gradleCommand), file);
+            if (task != null) {
+                return new Found(detected("gradle " + task, GRADLE, task, "", gradleCommand), file);
+            }
+            break; // a Gradle build that runs nothing: build.gradle beside a .kts is not read
+        }
+        Found npm = npmRun(folder, isFile, read);
+        return npm != null ? npm : pythonRun(folder, isFile, read);
+    }
+
+    private static @Nullable Found npmRun(Path folder, Predicate<Path> isFile, Function<Path, @Nullable String> read) {
+        String json = read.apply(folder.resolve("package.json"));
+        if (json == null) {
+            return null;
+        }
+        List<String> scripts;
+        try {
+            scripts = com.editora.build.NpmProject.parse(json).scripts();
+        } catch (RuntimeException e) {
+            return null; // malformed: nothing to name
+        }
+        String script = scripts.contains("dev") ? "dev" : scripts.contains("start") ? "start" : null;
+        if (script == null) {
+            return null;
+        }
+        String manager = NpmPackageManager.detect(
+                "",
+                isFile.test(folder.resolve("package-lock.json")),
+                isFile.test(folder.resolve("yarn.lock")),
+                isFile.test(folder.resolve("pnpm-lock.yaml")),
+                isFile.test(folder.resolve("bun.lockb")) || isFile.test(folder.resolve("bun.lock")));
+        return new Found(detected(manager + " run " + script, ScriptRunCommand.NPM, script, "", ""), "package.json");
+    }
+
+    private static @Nullable Found pythonRun(
+            Path folder, Predicate<Path> isFile, Function<Path, @Nullable String> read) {
+        String manage = read.apply(folder.resolve("manage.py"));
+        if (com.editora.run.PythonWebApps.framework("manage.py", manage) != null) {
+            return new Found(
+                    detected("python manage.py runserver", ScriptRunCommand.PYTHON, "manage.py", "runserver", ""),
+                    "manage.py");
+        }
+        for (String file : PYTHON_MAINS) {
+            String text = read.apply(folder.resolve(file));
+            if (text == null) {
+                continue;
+            }
+            com.editora.run.PythonWebApps.Server server = com.editora.run.PythonWebApps.serve(
+                    folder.resolve(file), text, List.of(), dir -> isFile.test(dir.resolve("__init__.py")));
+            String module = server == null ? null : server.module();
+            if (server != null && module != null && server.folder().equals(folder)) {
+                String args = String.join(" ", server.args());
+                String name = "flask".equals(module)
+                        ? "flask run"
+                        : module + " " + server.args().getFirst();
+                return new Found(detected(name, ScriptRunCommand.PYTHON_MODULE, module, args, ""), file);
+            }
+            return new Found(detected("python " + file, ScriptRunCommand.PYTHON, file, "", ""), file);
         }
         return null;
     }
 
-    private static RunConfiguration detected(String name, String type, String target, String command) {
-        return new RunConfiguration(name, type, target, "", "", "", "", "", "", "", "", command.strip(), "", false, "");
+    private static RunConfiguration detected(String name, String type, String target, String args, String command) {
+        return new RunConfiguration(
+                name, type, target, "", "", args, "", "", "", "", "", command.strip(), "", false, "");
     }
 
     /** {@code file}'s text for {@link #detect}, null when it is missing, too large or unreadable. Blocking. */
