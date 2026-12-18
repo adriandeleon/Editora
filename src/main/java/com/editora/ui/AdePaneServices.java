@@ -276,6 +276,17 @@ final class AdePaneServices implements AdePaneHost {
     }
 
     @Override
+    public AdeConfigRuns.@Nullable Found projectRun(Path folder) {
+        Settings settings = shared.getSettings();
+        return AdeConfigRuns.detect(
+                folder.toAbsolutePath().normalize(),
+                java.nio.file.Files::isRegularFile,
+                AdeConfigRuns::readBuildFile,
+                settings.getMavenCommand(),
+                settings.getGradleCommand());
+    }
+
+    @Override
     public void startConfiguration(
             com.editora.config.RunConfiguration config,
             Path project,
@@ -403,6 +414,17 @@ final class AdePaneServices implements AdePaneHost {
         Path where = folder.toAbsolutePath().normalize();
         com.editora.config.RunConfiguration cfg =
                 AdeConfigRuns.rebased(config, project.toAbsolutePath().normalize(), where);
+        if (AdeConfigRuns.debugsBuildRun(config)) {
+            // A Maven goal or Gradle task: no IDE window debugs one, so the folder's own debugger does, open window or
+            // not.
+            Path from = project.toAbsolutePath().normalize();
+            startHere(
+                    where,
+                    set -> WindowlessDebugLaunches.buildRun(
+                            set, shared.getSettings(), cfg, port -> configRuns.startDebug(cfg, from, where, port)),
+                    done);
+            return;
+        }
         boolean windowOpen = windows.windowBridgeOn(where) != null;
         if (AdeConfigRuns.debugsHere(config) && (!windowOpen || adeDebugs(where))) {
             startHere(where, set -> WindowlessDebugLaunches.configuration(set, shared.getSettings(), cfg), done);

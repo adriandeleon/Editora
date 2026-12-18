@@ -46,6 +46,144 @@ import static com.editora.i18n.Messages.tr;
  */
 final class AdeConfigRuns {
 
+    /**
+     * The kind of a run the Run pane reads off the folder's {@code pom.xml} ({@link #detect}): a Maven goal, its target,
+     * run by the folder's {@code mvnw}, else Maven ({@code interpreter}: the Settings command, blank for {@code mvn}).
+     * Never saved: the run-configuration model has no Maven goal kind.
+     */
+    static final String MAVEN = "maven";
+
+    /** As {@link #MAVEN}, a Gradle task read off {@code build.gradle(.kts)}, run by {@code gradlew}, else Gradle. */
+    static final String GRADLE = "gradle";
+
+    /** The run the folder's project files name ({@link #detect}): it, and the file it was read from. */
+    record Found(RunConfiguration config, String file) {}
+
+    /** {@code plugins { application }}, {@code id 'application'}, {@code apply plugin: 'application'}. */
+    private static final java.util.regex.Pattern GRADLE_APPLICATION = java.util.regex.Pattern.compile(
+            "(?m)^\\s*(?:id\\s*\\(?\\s*[\"']application[\"']\\s*\\)?|application\\s*(?:\\{.*)?"
+                    + "|apply\\s+plugin\\s*:\\s*[\"']application[\"'])\\s*$");
+
+    /** Where a Python project's app starts, after a Django {@code manage.py}: the first of these that is there. */
+    static final List<String> PYTHON_MAINS = List.of("main.py", "app.py", "run.py", "server.py");
+
+    /**
+     * The app run {@code folder}'s project files name, for a project that saved no run configuration, the first of:
+     * <ul>
+     *   <li>the JavaFX or Spring Boot Maven plugin's {@code javafx:run} / {@code spring-boot:run} in {@code pom.xml};
+     *   <li>Gradle's {@code bootRun} (the Spring Boot plugin) or {@code run} (the {@code application} or JavaFX
+     *       plugin) in {@code build.gradle(.kts)};
+     *   <li>the {@code dev} script of {@code package.json}, else its {@code start}: {@code dev} is what runs while
+     *       developing ({@code start} of Next.js or {@code preview} of Vite serve a build made first), run by the
+     *       folder's package manager;
+     *   <li>a Django {@code manage.py}'s {@code runserver}, else the first of {@link #PYTHON_MAINS}: a Flask or
+     *       FastAPI app's file served as Run File serves it ({@code flask run}, {@code uvicorn module:app}), any
+     *       other run as a script, by the folder's virtual environment's Python.
+     * </ul>
+     * A JavaFX app has no other way to start from the Run pane: a plain main-class launch of it fails, so the IDE
+     * saves it no configuration. {@code isFile} says whether a file is there and {@code read} gives a file's text, null
+     * when there is none; {@code mavenCommand} and {@code gradleCommand} are the Settings overrides (blank: none). Null
+     * when the folder names none. Pure but for {@code isFile} and {@code read}.
+     */
+    static @Nullable Found detect(
+            Path folder,
+            Predicate<Path> isFile,
+            Function<Path, @Nullable String> read,
+            String mavenCommand,
+            String gradleCommand) {
+        String goal = com.editora.maven.GeneratedProject.mavenRunGoal(read.apply(folder.resolve("pom.xml")));
+        if (goal != null) {
+            return new Found(detected("mvn " + goal, MAVEN, goal, "", mavenCommand), "pom.xml");
+        }
+        for (String file : List.of("build.gradle.kts", "build.gradle")) {
+            String text = read.apply(folder.resolve(file));
+            if (text == null) {
+                continue;
+            }
+            String task = text.contains("org.springframework.boot")
+                    ? "bootRun"
+                    : text.contains("org.openjfx.javafxplugin")
+                                    || GRADLE_APPLICATION.matcher(text).find()
+                            ? "run"
+                            : null;
+            if (task != null) {
+                return new Found(detected("gradle " + task, GRADLE, task, "", gradleCommand), file);
+            }
+            break; // a Gradle build that runs nothing: build.gradle beside a .kts is not read
+        }
+        Found npm = npmRun(folder, isFile, read);
+        return npm != null ? npm : pythonRun(folder, isFile, read);
+    }
+
+    private static @Nullable Found npmRun(Path folder, Predicate<Path> isFile, Function<Path, @Nullable String> read) {
+        String json = read.apply(folder.resolve("package.json"));
+        if (json == null) {
+            return null;
+        }
+        List<String> scripts;
+        try {
+            scripts = com.editora.build.NpmProject.parse(json).scripts();
+        } catch (RuntimeException e) {
+            return null; // malformed: nothing to name
+        }
+        String script = scripts.contains("dev") ? "dev" : scripts.contains("start") ? "start" : null;
+        if (script == null) {
+            return null;
+        }
+        String manager = NpmPackageManager.detect(
+                "",
+                isFile.test(folder.resolve("package-lock.json")),
+                isFile.test(folder.resolve("yarn.lock")),
+                isFile.test(folder.resolve("pnpm-lock.yaml")),
+                isFile.test(folder.resolve("bun.lockb")) || isFile.test(folder.resolve("bun.lock")));
+        return new Found(detected(manager + " run " + script, ScriptRunCommand.NPM, script, "", ""), "package.json");
+    }
+
+    private static @Nullable Found pythonRun(
+            Path folder, Predicate<Path> isFile, Function<Path, @Nullable String> read) {
+        String manage = read.apply(folder.resolve("manage.py"));
+        if (com.editora.run.PythonWebApps.framework("manage.py", manage) != null) {
+            return new Found(
+                    detected("python manage.py runserver", ScriptRunCommand.PYTHON, "manage.py", "runserver", ""),
+                    "manage.py");
+        }
+        for (String file : PYTHON_MAINS) {
+            String text = read.apply(folder.resolve(file));
+            if (text == null) {
+                continue;
+            }
+            com.editora.run.PythonWebApps.Server server = com.editora.run.PythonWebApps.serve(
+                    folder.resolve(file), text, List.of(), dir -> isFile.test(dir.resolve("__init__.py")));
+            String module = server == null ? null : server.module();
+            if (server != null && module != null && server.folder().equals(folder)) {
+                String args = String.join(" ", server.args());
+                String name = "flask".equals(module)
+                        ? "flask run"
+                        : module + " " + server.args().getFirst();
+                return new Found(detected(name, ScriptRunCommand.PYTHON_MODULE, module, args, ""), file);
+            }
+            return new Found(detected("python " + file, ScriptRunCommand.PYTHON, file, "", ""), file);
+        }
+        return null;
+    }
+
+    private static RunConfiguration detected(String name, String type, String target, String args, String command) {
+        return new RunConfiguration(
+                name, type, target, "", "", args, "", "", "", "", "", command.strip(), "", false, "");
+    }
+
+    /** {@code file}'s text for {@link #detect}, null when it is missing, too large or unreadable. Blocking. */
+    static @Nullable String readBuildFile(Path file) {
+        try {
+            if (!Files.isRegularFile(file) || Files.size(file) > 1_000_000) {
+                return null;
+            }
+            return Files.readString(file, StandardCharsets.UTF_8);
+        } catch (IOException | RuntimeException e) {
+            return null;
+        }
+    }
+
     /** One run started here: its configuration's name, the folder it runs for, its process and log, and when. */
     record Run(String name, Path folder, Process process, Path log, Instant started) {}
 
@@ -87,11 +225,88 @@ final class AdeConfigRuns {
 
     /**
      * Whether the folder's own debugger launches {@code cfg} with no IDE window (docs/ade-debugger.md §2f, decision
-     * 5): a Python script or module, or a Node.js program, that the ADE also starts. Pure.
+     * 5): a Python script or module, a Node.js program, or an npm script, that the ADE also starts; or a Maven or
+     * Gradle run read off the project's files whose JVM it can make wait for the debugger ({@link #debugsBuildRun}).
+     * Pure.
      */
     static boolean debugsHere(RunConfiguration cfg) {
         return ideOnly(cfg) == null
-                && (ScriptRunCommand.isPython(cfg.type()) || ScriptRunCommand.NODE.equals(cfg.type()));
+                && (ScriptRunCommand.isPython(cfg.type())
+                        || ScriptRunCommand.NODE.equals(cfg.type())
+                        || ScriptRunCommand.NPM.equals(cfg.type())
+                        || debugsBuildRun(cfg));
+    }
+
+    /**
+     * Whether {@code cfg} is a Maven or Gradle run whose app JVM the ADE starts waiting for the debugger ({@link
+     * #debugPlan}): {@code javafx:run} and {@code spring-boot:run}, and a Gradle task ({@code run}, {@code bootRun}:
+     * {@code --debug-jvm}). Pure.
+     */
+    static boolean debugsBuildRun(RunConfiguration cfg) {
+        String goal = cfg.target().strip();
+        return MAVEN.equals(cfg.type()) && (JAVAFX_RUN.equals(goal) || SPRING_BOOT_RUN.equals(goal))
+                || GRADLE.equals(cfg.type()) && !goal.isEmpty();
+    }
+
+    private static final String JAVAFX_RUN = "javafx:run";
+    private static final String SPRING_BOOT_RUN = "spring-boot:run";
+
+    /** The agent that makes a JVM wait for a debugger on {@code port} of the loopback interface. */
+    static String jdwpAgent(int port) {
+        return "-agentlib:jdwp=transport=dt_socket,server=y,suspend=y,address=127.0.0.1:" + port;
+    }
+
+    /**
+     * How a Maven or Gradle run ({@link #debugsBuildRun}) starts under the debugger: its {@link #plan}, with the JVM
+     * the build forks for the app waiting for one. {@code javafx:run} takes no JVM option from the command line, so its
+     * {@code javafx.executable} is {@code javaWrapper}, a script that runs {@code java} with the agent ({@link
+     * #javaWrapperScript}); {@code spring-boot:run} takes the agent in {@code spring-boot.run.jvmArguments}; both on
+     * {@code port}. A Gradle task gets {@code --debug-jvm}, and the port is the one its JVM's banner names. Pure but for
+     * {@code machine}.
+     *
+     * @throws IllegalArgumentException when {@code cfg} is no such run
+     */
+    static Plan debugPlan(
+            RunConfiguration cfg, Path project, Path folder, Machine machine, int port, @Nullable Path javaWrapper) {
+        if (!debugsBuildRun(cfg)) {
+            throw new IllegalArgumentException(tr("ade.debugStart.configInIde", kindName(cfg.type())));
+        }
+        Plan plan = plan(cfg, project, folder, machine);
+        List<String> argv = new ArrayList<>(plan.argv());
+        String goal = cfg.target().strip();
+        int at = argv.indexOf(goal);
+        if (GRADLE.equals(cfg.type())) {
+            argv.add(at + 1, "--debug-jvm");
+        } else if (JAVAFX_RUN.equals(goal)) {
+            if (javaWrapper == null) {
+                throw new IllegalArgumentException("javafx:run is debugged through a java wrapper");
+            }
+            argv.add(at, "-Djavafx.executable=" + javaWrapper);
+        } else {
+            argv.add(at, "-Dspring-boot.run.jvmArguments=" + jdwpAgent(port));
+        }
+        return new Plan(List.copyOf(argv), plan.dir(), plan.env());
+    }
+
+    /**
+     * The script {@code javafx:run} runs in place of {@code java} under the debugger ({@link #debugPlan}): the Java
+     * Maven itself runs on ({@code JAVA_HOME}'s, else the one on the PATH), with the agent on {@code port} before the
+     * plugin's own arguments. Pure.
+     */
+    static String javaWrapperScript(int port, boolean windows) {
+        String agent = jdwpAgent(port);
+        if (windows) {
+            return "@echo off\r\n"
+                    + "set \"EDITORA_JAVA=java\"\r\n"
+                    + "if defined JAVA_HOME if exist \"%JAVA_HOME%\\bin\\java.exe\" set"
+                    + " \"EDITORA_JAVA=%JAVA_HOME%\\bin\\java.exe\"\r\n"
+                    + "\"%EDITORA_JAVA%\" " + agent + " %*\r\n";
+        }
+        return "#!/bin/sh\n"
+                + "# Editora: javafx:run's java under the debugger.\n"
+                + "if [ -n \"$JAVA_HOME\" ] && [ -x \"$JAVA_HOME/bin/java\" ]; then JAVA=\"$JAVA_HOME/bin/java\"; else JAVA=java;"
+                + " fi\n"
+                + "exec \"$JAVA\" " + agent + " \"$@\"\n";
     }
 
     /**
@@ -115,7 +330,9 @@ final class AdeConfigRuns {
 
     /** Whether the ADE starts configurations of {@code type}. Pure. */
     static boolean startsHere(String type) {
-        return ScriptRunCommand.SHELL.equals(type)
+        return MAVEN.equals(type)
+                || GRADLE.equals(type)
+                || ScriptRunCommand.SHELL.equals(type)
                 || ScriptRunCommand.MAKE.equals(type)
                 || ScriptRunCommand.NPM.equals(type)
                 || ScriptRunCommand.NODE.equals(type)
@@ -211,6 +428,25 @@ final class AdeConfigRuns {
                     argv.addAll(List.of("cmd.exe", "/c")); // npm, yarn and pnpm are .cmd scripts there
                 }
                 argv.addAll(npm);
+            }
+            case MAVEN, GRADLE -> {
+                boolean maven = MAVEN.equals(here.type());
+                Path wrapper = folder.resolve(
+                        maven
+                                ? (machine.windows() ? "mvnw.cmd" : "mvnw")
+                                : (machine.windows() ? "gradlew.bat" : "gradlew"));
+                if (machine.windows()) {
+                    argv.addAll(List.of("cmd.exe", "/c")); // mvn and gradle are .cmd/.bat scripts there
+                }
+                if (machine.isFile().test(wrapper)) {
+                    argv.add(wrapper.toString()); // the version the project pins
+                } else if (!here.interpreter().isBlank()) {
+                    argv.addAll(ProgramArgs.parse(here.interpreter()));
+                } else {
+                    argv.add(maven ? "mvn" : "gradle");
+                }
+                argv.add(target);
+                argv.addAll(args);
             }
             case ScriptRunCommand.NODE -> {
                 argv.add(
@@ -313,6 +549,31 @@ final class AdeConfigRuns {
         // A worktree session's port (docs/ade-worktrees.md, "Worktree setup"): the app it runs listens there, unless
         // the
         // configuration sets EDITORA_PORT itself.
+        Map<String, String> env = new LinkedHashMap<>(AdeWorktreeSetup.env(AdeWorktreeSetup.PORTS.leased(folder)));
+        env.putAll(plan.env());
+        return launch(cfg.name(), plan.argv(), plan.dir(), env, folder);
+    }
+
+    /**
+     * Starts {@code cfg}, a Maven or Gradle run ({@link #debugsBuildRun}), with its app's JVM waiting for the debugger
+     * on {@code port} (Maven; Gradle's names its own), as {@link #start} starts it: logged, tracked, listed under
+     * Running. {@code javafx:run}'s {@code java} script is written beside the logs. Blocking.
+     *
+     * @throws IOException when the script or the log cannot be written or the build not started
+     */
+    Run startDebug(RunConfiguration cfg, Path project, Path folder, int port) throws IOException {
+        Machine machine = Machine.here();
+        Path wrapper = null;
+        if (MAVEN.equals(cfg.type()) && JAVAFX_RUN.equals(cfg.target().strip())) {
+            Files.createDirectories(logs);
+            wrapper = logs.resolve(logName(folder, "javafx-debug-java").replaceFirst("\\.log$", "")
+                    + (machine.windows() ? ".cmd" : ".sh"));
+            Files.writeString(wrapper, javaWrapperScript(port, machine.windows()), StandardCharsets.UTF_8);
+            if (!machine.windows() && !wrapper.toFile().setExecutable(true, true)) {
+                throw new IOException("cannot make " + wrapper + " executable");
+            }
+        }
+        Plan plan = debugPlan(cfg, project, folder, machine, port, wrapper);
         Map<String, String> env = new LinkedHashMap<>(AdeWorktreeSetup.env(AdeWorktreeSetup.PORTS.leased(folder)));
         env.putAll(plan.env());
         return launch(cfg.name(), plan.argv(), plan.dir(), env, folder);

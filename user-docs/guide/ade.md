@@ -1861,7 +1861,8 @@ first). Widen the window and it sits beside the transcript again.
 
 A pane with nothing in it yet offers what to do next: the Run pane, before any
 run, has **Run Tests** and, when the project has a run configuration the ADE
-can start (or an IDE window on the folder can), **Run App**; the PR pane offers **Open PR…** once the session's
+can start (or an IDE window on the folder can), or project files that name how
+it runs, **Run App**; the PR pane offers **Open PR…** once the session's
 branch has commits; Preview puts the keys in its address field and offers the
 address of an app that runs from the folder.
 
@@ -2210,11 +2211,47 @@ program at a time, so a Start while it runs something says to stop that first.
 Its menu also has **Show in IDE**. A configuration that names nothing to run
 yet offers only **Show in IDE**, to complete it there.
 
+A project with no saved run configuration, or a folder that is no IDE project,
+gets the run its project files name instead, the first that fits:
+
+- `mvn javafx:run` or `mvn spring-boot:run`, from a `pom.xml` with the JavaFX
+  or Spring Boot plugin;
+- `gradle bootRun` or `gradle run`, from a Gradle build with the Spring Boot,
+  `application` or JavaFX plugin;
+- the `dev` script of `package.json`, else its `start` script, run by the
+  package manager its lock file names (`npm`, `yarn`, `pnpm` or `bun`). `dev`
+  comes first because it is what runs while you develop: the `start` of a
+  Next.js app serves a build you have to make first;
+- `python manage.py runserver` for a Django project, else the first of
+  `main.py`, `app.py`, `run.py` and `server.py`: a Flask or FastAPI app is
+  served as Run File serves it (`flask run`, `uvicorn app:app`), any other file
+  runs as a script. Python is the folder's `.venv` or `venv` one, else
+  `python3`.
+
+Its row says which file it was found in, and **Start** runs it in the
+session's folder as it runs a script; a Maven or Gradle run uses the project's
+`mvnw` or `gradlew` when it has one, else the Maven or Gradle command from
+Settings. It also has **Debug**, on the session's own debugger, and the Debug
+pane's **Debug App** takes it:
+
+- a Python or npm one runs as a saved configuration of its kind does under
+  the debugger (a Flask or Django server's views stop at your breakpoints
+  too);
+- a Maven or Gradle one starts as Start starts it, under Running with its log
+  and Stop, but with the app's Java waiting for the debugger, which attaches
+  once the build has started it: `javafx:run` runs it through a small script
+  that adds the debugger's agent, `spring-boot:run` gets the agent in its JVM
+  arguments, and a Gradle task gets `--debug-jvm`. The debugger attaches through
+  the Java language server, so the project needs a Java file under
+  `src/main/java`. Ending the debug session stops the run. A JavaFX app needs this: a plain Java launch of it fails, so the IDE
+saves it no run configuration.
+
 **Debug**, beside Start, runs a configuration under the debugger. A Python
-script or module and a Node.js program are debugged in the session's folder
-with no IDE window, and the Debug pane shows the session. Java, Spring Boot,
-the other JVM and compiled languages and npm scripts are debugged in the IDE
-window on the folder (one opens if none has it), as its own Debug does. Shell
+script or module, a Node.js program and an npm script are debugged in the
+session's folder with no IDE window, and the Debug pane shows the session. An
+npm script runs under the project's package manager, with the debugger
+attached to the Node.js programs it starts. Java, Spring Boot, the other JVM
+and compiled languages are debugged in the IDE window on the folder (one opens if none has it), as its own Debug does. Shell
 scripts and Make targets have no Debug. **Run: Debug Configuration** in the
 command palette does the same for the configuration the keyboard is on.
 

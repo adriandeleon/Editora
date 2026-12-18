@@ -86,6 +86,7 @@ class AdeDebugPaneFxTest {
         boolean ideWindow;
         McpBridge.@Nullable DebugState windowState;
         List<com.editora.config.RunConfiguration> configs = List.of();
+        AdeConfigRuns.@Nullable Found projectRun;
         final List<String> debugStarts = new CopyOnWriteArrayList<>();
 
         @Nullable
@@ -94,6 +95,11 @@ class AdeDebugPaneFxTest {
         @Override
         public List<com.editora.config.RunConfiguration> runConfigurations(Path project) {
             return configs;
+        }
+
+        @Override
+        public AdeConfigRuns.@Nullable Found projectRun(Path folder) {
+            return projectRun;
         }
 
         @Override
@@ -406,6 +412,68 @@ class AdeDebugPaneFxTest {
             panes.follow(chat, tmp);
             assertFalse(model.viewed(), "another folder: no longer looked at");
         });
+    }
+
+    /**
+     * A project that saved no configuration: Debug App debugs the Python run its files name (Django's {@code
+     * runserver}, a Flask app, a main file), the npm script or the Maven or Gradle run they name, as the Run pane's Debug does; a Maven goal it cannot make wait for the debugger has none.
+     */
+    @Test
+    void debugAppTakesThePythonRunTheProjectsFilesName() throws Exception {
+        host.projectRun = new AdeConfigRuns.Found(
+                new com.editora.config.RunConfiguration(
+                        "flask run",
+                        "python-module",
+                        "flask",
+                        "",
+                        "",
+                        "--app app:app run --reload",
+                        "",
+                        "",
+                        "",
+                        "",
+                        "",
+                        "",
+                        "",
+                        false,
+                        ""),
+                "app.py");
+        AdePanes panes = panes();
+        TranscriptModel chat = new TranscriptModel();
+        FxTestSupport.runOnFx(() -> {
+            panes.follow(chat, root);
+            panes.show("debug");
+        });
+        AdeDebugPane pane = (AdeDebugPane) FxTestSupport.callOnFx(() -> panes.pane("debug"));
+        await(
+                "Debug App, once the project's files are read",
+                () -> pane.debugAppButton().isVisible());
+        FxTestSupport.runOnFx(() -> assertTrue(pane.debugApp()));
+        assertEquals(List.of("flask run in work"), host.debugStarts);
+
+        host.projectRun = new AdeConfigRuns.Found(
+                new com.editora.config.RunConfiguration(
+                        "npm run dev", "npm", "dev", "", "", "", "", "", "", "", "", "", "", false, ""),
+                "package.json");
+        FxTestSupport.runOnFx(() -> panes.follow(chat, tmp));
+        FxTestSupport.drainFx();
+        FxTestSupport.runOnFx(() -> panes.follow(chat, root));
+        await("Debug App for the npm script", () -> pane.debugAppButton().isVisible());
+        FxTestSupport.runOnFx(() -> assertTrue(pane.debugApp()));
+        assertEquals(List.of("flask run in work", "npm run dev in work"), host.debugStarts);
+
+        host.projectRun = new AdeConfigRuns.Found(
+                new com.editora.config.RunConfiguration(
+                        "mvn exec:java", "maven", "exec:java", "", "", "", "", "", "", "", "", "", "", false, ""),
+                "pom.xml");
+        FxTestSupport.runOnFx(() -> panes.follow(chat, tmp));
+        FxTestSupport.drainFx();
+        FxTestSupport.runOnFx(() -> panes.follow(chat, root));
+        FxTestSupport.drainFx();
+        FxTestSupport.drainFx();
+        assertFalse(
+                FxTestSupport.callOnFx(() -> pane.debugAppButton().isVisible()),
+                "a Maven goal it cannot debug: no Debug App");
     }
 
     /** The pane's words: each state and stop reason, a variable row of each shape, a frame with no file or line. */

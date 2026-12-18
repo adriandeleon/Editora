@@ -345,7 +345,13 @@ final class AdeDebugPane extends AdeFolderPane {
             host.io().execute(() -> {
                 RunConfiguration found;
                 try {
-                    found = AdeConfigSection.firstDebuggable(host.runConfigurations(p));
+                    List<RunConfiguration> saved = host.runConfigurations(p);
+                    found = AdeConfigSection.firstDebuggable(saved);
+                    if (saved.isEmpty()) {
+                        // None saved: the Python run the project's files name, as the Run pane offers it.
+                        AdeConfigRuns.Found run = host.projectRun(f);
+                        found = run != null && AdeConfigSection.foundDebugs(run.config()) ? run.config() : null;
+                    }
                 } catch (RuntimeException e) {
                     found = null;
                 }

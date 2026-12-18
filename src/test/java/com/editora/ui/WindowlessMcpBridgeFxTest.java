@@ -412,6 +412,12 @@ class WindowlessMcpBridgeFxTest {
                 "Mod",
                 WindowlessDebugLaunches.configuration(services, s, cfg("Mod", "python-module", "app", "", "", "", ""))
                         .label());
+        file("package.json", "{\"scripts\": {\"dev\": \"node index.js\"}}\n");
+        assertEquals(
+                "npm run dev",
+                WindowlessDebugLaunches.configuration(services, s, cfg("npm run dev", "npm", "dev", "", "", "", ""))
+                        .label(),
+                "an npm script: the package manager under js-debug");
         try {
             assertEquals(
                     "Js",
@@ -430,6 +436,8 @@ class WindowlessMcpBridgeFxTest {
                 cfg("Options", "python", "app.py", "", "", "", "'open"),
                 cfg("GoneJs", "node", "gone.js", "", "", "", ""),
                 cfg("NoDirJs", "node", "index.js", "", "no/such/dir", "", ""),
+                cfg("NoScript", "npm", "", "", "", "", ""),
+                cfg("NoDirNpm", "npm", "dev", "", "no/such/dir", "", ""),
                 cfg("App", "java", "", "", "", "", ""))) {
             IllegalStateException e = assertThrows(
                     IllegalStateException.class,
@@ -440,6 +448,35 @@ class WindowlessMcpBridgeFxTest {
         }
         assertEquals(tr("ade.debugStart.configInIde", "Java"), refusals.getLast(), "Java debugs in an IDE window");
         assertTrue(refusals.get(1).contains("gone.py"), refusals.get(1));
+
+        IllegalStateException noJava = assertThrows(
+                IllegalStateException.class,
+                () -> WindowlessDebugLaunches.buildRun(
+                        services, s, cfg("mvn javafx:run", "maven", "javafx:run", "", "", "", ""), port -> {
+                            throw new java.io.IOException("not reached");
+                        }));
+        assertEquals(tr("ade.debugStart.noJavaSource"), noJava.getMessage(), "no Java file to attach through");
+        file("src/main/java/app/Main.java", "package app;\nclass Main { public static void main(String[] a) {} }\n");
+        assertEquals(root.resolve("src/main/java/app/Main.java"), WindowlessDebugLaunches.firstJavaSource(root));
+        assertEquals(
+                "mvn javafx:run",
+                WindowlessDebugLaunches.buildRun(
+                                services, s, cfg("mvn javafx:run", "maven", "javafx:run", "", "", "", ""), port -> {
+                                    throw new java.io.IOException("planned only");
+                                })
+                        .label());
+        assertEquals(
+                tr("ade.debugStart.configInIde", "Maven"),
+                assertThrows(
+                                IllegalStateException.class,
+                                () -> WindowlessDebugLaunches.buildRun(
+                                        services,
+                                        s,
+                                        cfg("mvn exec:java", "maven", "exec:java", "", "", "", ""),
+                                        port -> {
+                                            throw new java.io.IOException("not reached");
+                                        }))
+                        .getMessage());
 
         assertNull(WindowlessDebugLaunches.firstJavaTest(root), "no test folder");
         IllegalStateException none =

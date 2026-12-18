@@ -928,7 +928,44 @@ loop, detaches from the transcript and drops a scan still under way. Nothing of 
 Between Running and the last test run (G13, `AdeConfigSection`): the run configurations the IDE saved for the chat's
 project, read from its windows' store (`<config>/projects/<id>.json`, `WorkspaceState.runConfigurations`, through
 `ProjectManager.find`; `AdePaneHost.runConfigurations`) off the FX thread each time the pane shows the folder. A folder
-that is no IDE project has none (run configurations belong to projects, adl 2026-10-16), and the section hides.
+that is no IDE project has none (run configurations belong to projects, adl 2026-10-16).
+
+With none saved, the section offers the run the folder's project files name (`AdeConfigRuns.detect`,
+`AdePaneHost.projectRun`), the first that fits:
+
+- `mvn javafx:run` / `mvn spring-boot:run` from a pom with the JavaFX or Spring Boot Maven plugin
+  (`GeneratedProject.mavenRunGoal`): kind `maven` (`AdeConfigRuns.MAVEN`), never saved, as the configuration model has
+  no Maven goal kind;
+- `gradle bootRun` / `gradle run` from `build.gradle(.kts)` with the Spring Boot, `application` or JavaFX plugin: kind
+  `gradle` (`GRADLE`). Both run the folder's `mvnw` / `gradlew`, else the Settings Maven or Gradle command, else `mvn` /
+  `gradle` (through `cmd.exe /c` on Windows);
+- `package.json`'s `dev` script, else `start`, as an `npm` configuration (the lock file's package manager). `dev`
+  first: Next.js's `start` (and Vite's `preview`) serve a build made first;
+- Django's `manage.py runserver`, else the first of `main.py`, `app.py`, `run.py`, `server.py`
+  (`AdeConfigRuns.PYTHON_MAINS`): a Flask or FastAPI app file as Run File serves it (`PythonWebApps.serve`: `python -m
+  flask --app app:app run --reload`, `python -m uvicorn app:app --reload`), any other as a `python` script; the folder's
+  virtual environment's Python.
+
+Its row says the file it was found in (`ade.configs.found`), and the ADE starts it as it starts a saved configuration of
+its kind. It has Debug (`AdeConfigSection.foundDebugs` = `AdeConfigRuns.debugsHere`), on the folder's own debugger, and
+the Debug pane's Debug App takes it when the project saved none (`AdeDebugPane.readConfigs`):
+
+- Python and npm as a saved configuration of the kind (`WindowlessDebugLaunches.configuration`: a relative Python target
+  is the folder's, `-m flask` / `-m uvicorn` follow the reloader's child; an npm script is the package manager's `run
+  <script>` under js-debug, as `NodeDebugLaunch` launches it in an IDE window);
+- Maven `javafx:run` / `spring-boot:run` and a Gradle task (`AdeConfigRuns.debugsBuildRun`) through
+  `WindowlessDebugLaunches.buildRun`, open IDE window or not (none debugs one): `AdeConfigRuns.startDebug` starts it as
+  Start does (under Running, its log, Stop) with the app's JVM waiting (`suspend=y`) via `debugPlan`. `javafx:run` takes
+  no JVM option on the command line, so `-Djavafx.executable=` names a script written beside the logs that runs `java`
+  (`JAVA_HOME`'s, else the PATH's) with `-agentlib:jdwp` on a port chosen here (`javaWrapperScript`);
+  `spring-boot:run` gets the agent in `-Dspring-boot.run.jvmArguments`; a Gradle task gets `--debug-jvm` and the port is
+  read off the JVM's banner in the log (`bannerPort`). Once the port accepts (`JdwpAttachRetry.probe`: the agent keeps
+  listening after a probe's dropped connection) and the folder's jdtls serves the build's first `src/main/java` file
+  (`firstJavaSource`, else its first test file), `startAttach` attaches, as Debug Tests does; it gives up when the run
+  ends first or after 10 minutes (`BUILD_RUN_DEADLINE_MS`: a first build downloads), and ending the session stops the
+  run. Another Maven goal has no Debug. A JavaFX project needs it: a plain main-class launch of one fails, so the IDE's
+wizards save it no configuration, and the Run pane had nothing to start. With no configuration and nothing found, the
+section hides.
 
 **Start** (`ade.run.startConfig`) starts one in the chat's folder with no IDE window (`AdeConfigRuns`): the command line
 the IDE's script runner builds for it (`ShellCommand` for a shell script's shebang or interpreter, `make <target>`, the

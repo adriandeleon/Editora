@@ -266,6 +266,7 @@ final class FxWindowFixture implements AutoCloseable {
             quietLanguageServers(shared, fresh);
             isolateExports(shared);
             beforeWindows.accept(shared);
+            appTheme(shared);
             // What the launch's prefetch looks at for the first window (FirstWindowPrep): which servers run
             // Editora's own copy. Done here, in the fixture's own set-up, so the window applies its support at once.
             LspServerCommands.prepareOwnCopies(shared.getSettings(), bootstrap.getConfigDir());
@@ -283,6 +284,16 @@ final class FxWindowFixture implements AutoCloseable {
             MainController controller = wm.buildWindowForTest();
             return new FxWindowFixture(dir, shared, wm, controller);
         });
+    }
+
+    /**
+     * Applies the app theme of {@code shared}'s settings, as {@code App.start} does before the first window: the theme
+     * is app-wide (the user-agent stylesheet), so without this a window took whichever theme an earlier test in the JVM
+     * left (SettingsModifiedFxTest picks Editora Dark in its Settings window), and AdeVisualSystemFxTest's light
+     * transcript came out dark on the CI shard that ran the two together. FX thread.
+     */
+    static void appTheme(SharedConfig shared) {
+        Themes.applyAppTheme(shared.getSettings().getTheme());
     }
 
     /**
@@ -311,6 +322,7 @@ final class FxWindowFixture implements AutoCloseable {
             quietRemoteExecution(shared);
             quietLanguageServers(shared, !savesLanguageServers(dir));
             isolateExports(shared);
+            appTheme(shared);
             KeymapManager keymap = new KeymapManager();
             keymap.loadNamed(shared.getSettings().getKeymap());
             keymap.applyOverrides(UserKeys.overrides(shared.getSettings()));
@@ -451,6 +463,13 @@ final class FxWindowFixture implements AutoCloseable {
                     } catch (RuntimeException e) {
                         cleanupFailure = combineRuntime(cleanupFailure, e);
                     }
+                }
+                try {
+                    // The app theme is app-wide too: a theme this window's Settings applied must not reach the next
+                    // test, which may make its window without this fixture.
+                    Themes.applyAppTheme(Themes.DEFAULT);
+                } catch (RuntimeException e) {
+                    cleanupFailure = combineRuntime(cleanupFailure, e);
                 }
                 try {
                     // An MCP server no window owns (the ADE's) is app-wide state: it must not reach the next test.
