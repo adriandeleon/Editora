@@ -1405,6 +1405,14 @@ final class AdeNewSessionDialog {
             return c != null && c.folder() && c.git();
         }
 
+        /**
+         * The chosen folder is a Git repository with no commit yet, as its branch read found: no worktree can be cut
+         * from it, so the session works in the folder whatever the worktree chip was left at.
+         */
+        boolean noCommit() {
+            return git() && !branches.commits();
+        }
+
         /** The chosen folder's check has answered (or it has none: no project). */
         boolean checked() {
             return checked != null || chosen.folder() == null;
@@ -1429,7 +1437,8 @@ final class AdeNewSessionDialog {
             FolderCheck c = checked;
             Path picked = f == null ? null : c != null ? (c.folder() ? f : null) : folderOf(f.toString());
             boolean git = picked != null && (c != null ? c.git() : AdeWorktrees.inGitRepo(picked));
-            return requestFor(picked, git, agent, prompt, worktree, branchName, base, model, mode, List.of(), null);
+            boolean tree = worktree && !noCommit();
+            return requestFor(picked, git, agent, prompt, tree, branchName, base, model, mode, List.of(), null);
         }
     }
 

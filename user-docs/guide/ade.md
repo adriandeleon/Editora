@@ -223,7 +223,9 @@ it:
   worktree is on.
 - **New worktree** / **In the folder**: whether the session gets a Git
   worktree of its own (see [Worktrees](#worktrees)). It shows only for a folder
-  in a Git repository, and it starts as you left it in that folder.
+  in a Git repository, and it starts as you left it in that folder. In a
+  repository with no commit yet it says **In the folder · no commit yet**:
+  there is nothing to cut a worktree from until you commit once.
 - **The agent**: one of the agents set up in **Settings → AI Agent**; one not
   found on this computer says so.
 - **Model** and **mode**: they show once the agent has offered some.
