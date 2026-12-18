@@ -92,6 +92,9 @@ final class AdeObjectiveCard extends VBox {
     /** The plan's steps, in its order, and what its last revision changed when it changed the scope (O6). */
     private final VBox plan = new VBox();
 
+    /** The objective's views, each the pane that shows it (O7). */
+    private final AdeObjectiveWorkspace workspace;
+
     /** What {@link AdeObjectives#failBeforeState} said when the criteria were last filled (O5). */
     private String failBeforeShown = "";
 
@@ -146,8 +149,19 @@ final class AdeObjectiveCard extends VBox {
         planHeading.getStyleClass().add("ade-objective-heading");
         plan.getStyleClass().add("ade-objective-plan");
         UiZoom.spacing(plan, 2);
+        workspace = new AdeObjectiveWorkspace(v -> act(o -> objectives.showView(o, v)));
         details.getChildren()
-                .addAll(policy, criteria, planHeading, plan, evidenceHeading, evidence, actions, recent, events);
+                .addAll(
+                        workspace,
+                        policy,
+                        criteria,
+                        planHeading,
+                        plan,
+                        evidenceHeading,
+                        evidence,
+                        actions,
+                        recent,
+                        events);
         details.getStyleClass().add("ade-objective-details");
         UiZoom.spacing(details, 6);
         decisions.getStyleClass().add("ade-objective-decisions");
@@ -199,6 +213,7 @@ final class AdeObjectiveCard extends VBox {
                         : tr("ade.objective.policyConstrained", autonomy, o.constraints()));
         ControlNames.tip(policy, AdeObjectives.autonomyHint(o.policy().autonomy()));
         boolean open = objectives.expanded(o.id());
+        workspace.show(o);
         toggle.setText(open ? "▾" : "▸");
         details.setVisible(open);
         details.setManaged(open);
@@ -262,6 +277,41 @@ final class AdeObjectiveCard extends VBox {
 
     /** The objective whose decisions {@link #decisions} shows. */
     private @org.jspecify.annotations.Nullable String decisionsOf;
+
+    /**
+     * Puts the keyboard where {@code focus} says (O7: Mission Control and a notification's link): a decision's answer,
+     * Accept when it can be pressed, else the card's details toggle.
+     */
+    void focus(AdeObjectives.Focus focus, String decisionId) {
+        if (focus == AdeObjectives.Focus.DECISION) {
+            for (AdeObjectiveDecision d : decisionViews()) {
+                if (d.decisionId.equals(decisionId)) {
+                    d.focusAnswer();
+                    return;
+                }
+            }
+        }
+        if (focus == AdeObjectives.Focus.REVIEW && accept.isVisible() && !accept.isDisabled()) {
+            accept.requestFocus();
+            return;
+        }
+        toggle.requestFocus();
+    }
+
+    /** The views' bar (tests). */
+    AdeObjectiveWorkspace workspace() {
+        return workspace;
+    }
+
+    /** Accept (tests). */
+    Button acceptButton() {
+        return accept;
+    }
+
+    /** The details toggle (tests). */
+    Button detailsToggle() {
+        return toggle;
+    }
 
     /** The decision views shown (tests). */
     java.util.List<AdeObjectiveDecision> decisionViews() {

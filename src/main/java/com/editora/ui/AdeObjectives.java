@@ -39,6 +39,7 @@ import com.editora.objective.Criterion;
 import com.editora.objective.Decision;
 import com.editora.objective.Evidence;
 import com.editora.objective.Objective;
+import com.editora.objective.ObjectiveAttention;
 import com.editora.objective.ObjectiveBrief;
 import com.editora.objective.ObjectiveCommand;
 import com.editora.objective.ObjectiveEvent;
@@ -77,6 +78,14 @@ final class AdeObjectives implements AdeChatLifecycle.ObjectiveHooks, AdeSession
     static final String ACCEPT = "ade.acceptObjective";
     static final String CANCEL = "ade.cancelObjective";
     static final String GIVE_UP = "ade.giveUpObjective";
+    static final String MISSION_CONTROL = "ade.missionControl";
+
+    /** Where the keyboard goes when an objective is opened (O7): its card, a decision of it, or its Accept. */
+    enum Focus {
+        OVERVIEW,
+        DECISION,
+        REVIEW
+    }
 
     private static final Logger LOG = Logger.getLogger(AdeObjectives.class.getName());
 
@@ -140,6 +149,41 @@ final class AdeObjectives implements AdeChatLifecycle.ObjectiveHooks, AdeSession
         default @Nullable AdeFailBefore failBefore() {
             return null;
         }
+
+        /** Shows Mission Control over the focused side (O7). */
+        default void missionControl() {}
+
+        /**
+         * Shows chat {@code id} in the focused side, as its sidebar row does, Mission Control or the start screen put
+         * away (O7). False when the window lists no such chat.
+         */
+        default boolean showRun(String id) {
+            return false;
+        }
+
+        /** Puts the keyboard on the focused side's card, where {@code focus} says (O7). */
+        default void focusCard(Focus focus, String decisionId) {}
+
+        /** Shows side pane {@code pane}, or closes the side pane for null (O7: an objective's view). */
+        default void showPane(@Nullable String pane) {}
+
+        /** The name of the project or folder {@code folder} is listed under: its sidebar heading's, else its own. */
+        default String placeName(String folder) {
+            Path p = Path.of(folder).getFileName();
+            return p == null ? folder : p.toString();
+        }
+
+        /** Whether chat {@code id}'s agent runs in this window: only that window tells of its objective (O7). */
+        default boolean runsHere(String id) {
+            return false;
+        }
+
+        /**
+         * A desktop notification for chat {@code id}'s objective, as Settings say for a wait on the developer
+         * ({@code needsYou}) or a finished turn, unless the developer looks at the chat; {@code clicked} runs on the
+         * FX thread once the window came forward (O7).
+         */
+        default void notify(String id, boolean needsYou, String title, String body, Runnable clicked) {}
     }
 
     /**
@@ -333,15 +377,114 @@ final class AdeObjectives implements AdeChatLifecycle.ObjectiveHooks, AdeSession
         }
     }
 
+    /** The notifications told, by {@link ObjectiveAttention.Notice#key}: each once (O7). */
+    private final Set<String> told = new HashSet<>();
+
+    /**
+     * Posts {@code notice} when its run's agent runs in this window (one window tells it, not each that lists it): a
+     * click opens the objective at the decision, or at Accept (O7).
+     */
+    private void tell(ObjectiveAttention.Notice notice) {
+        Objective o = find(notice.objectiveId());
+        if (o == null || !host.runsHere(notice.runId())) {
+            return;
+        }
+        String title = tr("ade.objective.notify.title", o.outcome());
+        if (notice.kind() == ObjectiveAttention.NoticeKind.DECISION) {
+            String question =
+                    o.decision(notice.decisionId()).map(Decision::question).orElse("");
+            host.notify(
+                    notice.runId(),
+                    true,
+                    title,
+                    tr("ade.objective.notify.decision", question),
+                    () -> open(notice.objectiveId(), Focus.DECISION, notice.decisionId()));
+        } else {
+            host.notify(
+                    notice.runId(),
+                    false,
+                    title,
+                    tr("ade.objective.notify.review"),
+                    () -> open(notice.objectiveId(), Focus.REVIEW, ""));
+        }
+    }
+
+    /** Objective {@code id} as the store last said, or null. */
+    private @Nullable Objective find(String id) {
+        for (Objective o : all) {
+            if (o.id().equals(id)) {
+                return o;
+            }
+        }
+        return null;
+    }
+
+    /** Every objective, as the store last said (O7: Mission Control lists them). */
+    List<Objective> every() {
+        return all;
+    }
+
+    /**
+     * Opens objective {@code id} (O7: Mission Control, the jump palette, a notification): the session of the run that
+     * asked {@code decisionId}, else its newest run, with its card open and the keyboard where {@code focus} says.
+     */
+    void open(String id, Focus focus, String decisionId) {
+        Objective o = find(id);
+        if (o == null) {
+            return;
+        }
+        String run = focus == Focus.DECISION
+                ? o.decision(decisionId).map(Decision::runId).orElse(ObjectiveAttention.newestRun(o))
+                : ObjectiveAttention.newestRun(o);
+        if (run.isEmpty() || !host.showRun(run)) {
+            host.echo().say(tr("ade.mission.noRun", o.outcome()));
+            return;
+        }
+        setExpanded(o.id(), true);
+        host.focusCard(focus, decisionId);
+    }
+
+    /** Shows view {@code v} of objective {@code o}'s workspace: its pane, or the card alone for Overview (O7). */
+    void showView(Objective o, AdeObjectiveWorkspace.View v) {
+        if (v == AdeObjectiveWorkspace.View.OVERVIEW) {
+            setExpanded(o.id(), true);
+        }
+        host.showPane(v.pane);
+    }
+
+    /**
+     * The open objectives as the jump palette lists them (Ctrl+K, O7): what needs the developer first, each naming its
+     * state and project; choosing one opens it.
+     */
+    List<PaletteJump.Row> jumpRows() {
+        List<PaletteJump.Row> out = new ArrayList<>();
+        for (Objective o : ObjectiveAttention.sorted(all)) {
+            if (o.state().terminal()) {
+                continue;
+            }
+            String detail = tr("ade.mission.jump", AdeObjectiveCard.stateText(o), host.placeName(o.projectFolder()));
+            out.add(PaletteJump.Row.of(
+                    PaletteJump.Kind.SESSION,
+                    "jump.objective." + o.id(),
+                    o.outcome(),
+                    detail,
+                    false,
+                    () -> open(o.id(), Focus.OVERVIEW, "")));
+        }
+        return out;
+    }
+
     /** The store's objectives changed. FX thread. */
     private void heard(List<Objective> list) {
         if (disposed) {
             return;
         }
+        List<ObjectiveAttention.Notice> notices = ObjectiveAttention.notices(all, list, told);
         all = list;
         for (Objective o : list) {
             composed.remove(o.id());
         }
+        notices.forEach(this::tell);
         planOnlyChanged();
         reconcile();
         followFolders();
@@ -1106,11 +1249,15 @@ final class AdeObjectives implements AdeChatLifecycle.ObjectiveHooks, AdeSession
         registry.register(Command.of(ACCEPT, () -> withShown(this::accept)));
         registry.register(Command.of(CANCEL, () -> withShown(o -> send(o, new ObjectiveCommand.Cancel()))));
         registry.register(Command.of(GIVE_UP, () -> withShown(o -> send(o, new ObjectiveCommand.GiveUp()))));
+        registry.register(Command.of(MISSION_CONTROL, host::missionControl));
+        for (AdeObjectiveWorkspace.View v : AdeObjectiveWorkspace.View.values()) {
+            registry.register(Command.of(v.command(), () -> withShown(o -> showView(o, v))));
+        }
     }
 
     /** The commands, for the Session menu. */
     static List<String> menuRows() {
-        return List.of(MAKE, EDIT, ACCEPT, CANCEL, GIVE_UP);
+        return List.of(MISSION_CONTROL, MAKE, EDIT, ACCEPT, CANCEL, GIVE_UP);
     }
 
     private void withShown(Consumer<Objective> action) {

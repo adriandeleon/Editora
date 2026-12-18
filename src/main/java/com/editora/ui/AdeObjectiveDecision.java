@@ -42,12 +42,19 @@ final class AdeObjectiveDecision extends VBox {
     final Button reject = new Button(tr("ade.objective.decision.reject"));
     final Button defer = new Button(tr("ade.objective.decision.defer"));
 
+    /** The decision it shows. */
+    final String decisionId;
+
+    /** What the keyboard goes to when a notification opens it: the recommended option, else the first, else Answer. */
+    private javafx.scene.control.@org.jspecify.annotations.Nullable Control first;
+
     /**
      * {@code d}, answered through {@code answered} (the status and the text: the option's label, the developer's own
      * words, or the reason).
      */
     AdeObjectiveDecision(Decision d, BiConsumer<Decision.Status, String> answered) {
         getStyleClass().add(STYLE);
+        decisionId = d.id();
         if (d.pending()) {
             getStyleClass().add("needs-you"); // it holds the objective: amber, as a wait on you is
         }
@@ -77,6 +84,9 @@ final class AdeObjectiveDecision extends VBox {
             boolean recommended = i == d.recommended();
             Button choose = new Button(option.label());
             choose.getStyleClass().add("ade-objective-decision-option");
+            if (first == null || recommended) {
+                first = choose;
+            }
             if (recommended) {
                 choose.getStyleClass().add("accent");
             }
@@ -135,5 +145,11 @@ final class AdeObjectiveDecision extends VBox {
         getChildren().add(bar);
         UiZoom.spacing(this, 4);
         setAccessibleText(tr("ade.objective.decision.heading", d.id(), when) + ": " + d.question());
+    }
+
+    /** Puts the keyboard on its recommended option, else its first, else its own answer (a notification's link, O7). */
+    void focusAnswer() {
+        javafx.scene.control.Control target = first != null ? first : own;
+        target.requestFocus();
     }
 }

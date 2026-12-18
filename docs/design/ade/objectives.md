@@ -1,7 +1,7 @@
-# Objectives in the ADE: as built (O1–O6)
+# Objectives in the ADE: as built (O1–O7)
 
-Status: **experiment on `exp/ade-objectives`: O1 built 2026-12-16, O2–O6 2026-12-17; O1–O5 pushed for review,
-O6 local; not merged.**
+Status: **experiment on `exp/ade-objectives`: O1 built 2026-12-16, O2–O7 2026-12-17; O1–O6 pushed for review,
+O7 local; not merged.**
 Plan and reasoning:
 [gap-analysis.md](gap-analysis.md) (sections 7 and 8). Where the two differ, this page says what was built and why.
 
@@ -375,6 +375,67 @@ plan that cannot be read is dropped and its objective kept.
 - **A step's own evidence.** A step is checked only through a criterion; a step that names a test of its own is O8's
   or later.
 
+## O7: Mission Control and the objective workspace
+
+**Mission Control** (`ui.AdeMissionControl`; Session ▸ Mission Control, or Ctrl+K and its name) covers the focused
+side's middle column as the start screen does, and Esc or *Back* puts back what it covered. It lists every objective
+of every project the store holds, in one list (D6: a sorted list, not columns), sorted by what needs the developer
+first (`objective.ObjectiveAttention`, pure):
+
+1. **Needs you**: a decision waits, or it was paused (the app quit while it worked);
+2. **Review**: its run is done and it waits to be accepted;
+3. **Running**: it works, or is about to;
+4. **Ended**: completed, failed or cancelled;
+
+and within each, the latest changed first. Its heading counts each group. Each row says the outcome, then its state,
+project, its run's branch, the plan's steps done (O6), the criteria met, the decisions waiting, the test runs observed
+(O4) and when it last changed: what it can show, each only when it has one, and **never a percentage**. A row's mark
+(●, ◉, ◎, ○) goes with the words, amber for Needs you.
+
+**From the keyboard.** The search has the keyboard when it shows; it matches every word typed in the outcome, the
+criteria, the id, the project or the branch. ↓ goes into the list, Enter opens the objective (from the search, the first
+one listed), Ctrl+F goes back to the search, Esc goes back. The filter buttons (All, Needs you, Review, Running,
+Ended, each with its count) and *Dense* (one line a row) are on the Tab order. Mission Control has no chord of its
+own: a default one would go in all nine keymaps, for an experiment behind a switch (left to adl).
+
+**Opening an objective** shows its newest run's session as its sidebar row does (the session Mission Control covered
+comes back as it was when it is that one), opens its card and puts the keyboard on it. A run this window does not list
+is said in the status line.
+
+**The jump palette** (Ctrl+K) lists the open objectives before the sessions, by the same order, each saying
+*Objective · state · project*; choosing one opens it. They are session rows (`#` narrows to them too): an objective
+wraps its sessions (D1), and a new row kind would have touched the palette's ranking for little.
+
+**The workspace** (`ui.AdeObjectiveWorkspace`) is a bar on the card, opened: *Overview · Plan · Changes · Tests ·
+Activity*, the roadmap's names for panes the ADE has: Overview is the card with the side pane closed; Plan is the Plan
+pane; Changes, the Diff pane; Tests, the Run pane; Activity, the History pane, each for the objective's run, the
+session the card is on. Plan counts the plan's steps done (*Plan 3/5*) and Tests the runs observed (*Tests (2)*). The
+commands `ade.objective.view.*` choose one from the keyboard (Ctrl+K). The blueprint's three regions are the window's
+own: the sidebar (and Mission Control) to navigate, the middle column with the card to follow the work, the side pane
+to supervise.
+
+**Notifications link to the decision or the review.** A change of the store that makes a decision wait, or makes an
+objective ready for review, posts one desktop notification (`ObjectiveAttention.notices`): a decision as *Needs you*
+says in Settings, ready for review as *Done* says, and neither while the developer looks at the run. Each is posted
+once (keyed by the objective and the decision, or by the change that made it ready), by the one window whose agent
+runs the objective (another ADE window lists it, but does not tell it), and never for what an objective already
+waited on when the window first read the store (after a restart). A click brings the window forward on the run, the
+card open, the keyboard on the decision's recommended option (else its first, else its own answer), or on Accept. A
+turn of a chat working on an open objective no longer posts its own *finished* notification: its objective's says
+what the end of the turn means. Permission requests, failures and *looks stuck* still post their own (O3: permissions
+stay apart).
+
+**What O7 left out.**
+
+- **A chord for Mission Control**, and Mission Control as the ADE's landing page (the blueprint's): the start screen
+  stays the landing page; both are adl's call.
+- **Changed files** on a row: no objective records its files; the Diff pane counts them for its run.
+- **Panel sizes and the selection across restarts** for Mission Control: the dense switch and the filter last as long
+  as the window. The side pane per session is already remembered (P7).
+- **Pause and Steer** in the workspace: the composer and Stop are there, under the card.
+- **A Plan view of the objective's own plan**: Plan shows the Plan pane, which lists each turn's list (O6 left it so);
+  the objective's plan is on the card.
+
 ## Not built in O1 (from the plan)
 
 - The **side pane**. `AdeWindowState.PANES` is a static list read by menus, commands, keymaps and saved state; a
@@ -414,8 +475,19 @@ plan that cannot be read is dropped and its objective kept.
 | `ObjectiveBriefTest` plan case (1) | The brief lists the plan by ids with what each waits for and checks, through the redaction, and names the tool hedged |
 | `McpChatsTest` plan case (1 more, 1 changed) | `objective_plan` is offered only with objectives on, takes `steps`; one line each, pending by default, a bare text a step; refuses no steps, a step with no text, a bad status, a `dependsOn` that is not a list, more than 30; a bad call never reaches the window |
 | `AdeObjectivePlanFxTest` (1) | O6 end to end with the fake agent's plan lists: kept as the plan, the card's heading and rows; a rewording keeps the id; a step not done dropped is said, shown in amber and logged `scope`; the log holds ids only; `objective_plan` through the chat's tools sets dependencies and a check, its step shown as done by its word until c1 is met (for a screen reader too), an unknown criterion refused with what to fix, and the agent's list after changes nothing |
+| `ObjectiveAttentionTest` (4) | O7 order and notices: a decision, then a pause, then review, then work, then ended, the latest changed first; every group counted; a search matches each word in the outcome, criteria, id, project or branch; a new decision and ready for review are told once (not again when another change keeps it ready), nothing an objective waited on before the window saw it, ready again after more work told again, nothing once ended |
+| `AdeObjectiveNoticesFxTest` (1) | O7 with two windows over one store: only the window whose agent runs the objective tells of it, each thing once, though both hear every change |
+| `AdeMissionControlFxTest` (1) | O7 end to end with the fake agent: ready for review posts the objective's notification and not the turn's own; a decision posts one with the question; Mission Control over a session, the keyboard in its search, counts, A (decision) before B (review), no percentage, search, no match, filter, dense; Esc puts the session back; ↓ and Enter open A with its card open and the keyboard on it; Changes, Tests (by command) and Overview show and close the panes; the jump palette lists the objectives first and opens one; the decision's notification opens A on its recommended option, the review's opens B on Accept; nothing told twice; with Needs you off in Settings a decision posts nothing; a folder that is no project is named by its own name, not its path |
 | `AdeClassesNotLoadedTest` | `com.editora.objective` and `ui.AdeObjective*` not loaded on an IDE-only launch |
 | `StoreShapeGuardTest` | The index shape's pin |
+
+O7 checked by hand on Linux (Xvfb, scratch config, the fake agent, a project in Git): two objectives made from the
+start screen, the workspace bar on the card (Plan 1/3 with the plan's count); Session: Mission Control from Ctrl+K
+covers the session with its Back link and the keyboard in the search; counts, both rows Ready for review with the plan
+and criteria counts and no percentage; a click on a row opened its session with the card open, Changes opened the
+Diff pane beside it; after a restart both were listed again; "retry steps" left one row, Dense put each on one line,
+Esc went back to the session it covered; no exception in either log. Found by hand and fixed, with its test: a folder
+that is no project showed its sidebar heading, the whole path, where its name belongs.
 
 O6 checked by hand on Linux (Xvfb, scratch config, the fake agent's `#steps[...]` plan lists, a project in Git): an
 objective started from the start screen with its first list became revision 1 with s1–s3 on the card (✓, ▸, ○); a
@@ -461,6 +533,12 @@ restart showing the card on the read-only view, Edit to revision 2 with the new 
 with criteria unmet through the confirm.
 
 ## Size
+
+**O7:** about 1,130 lines of production Java (+1,132 −13, much of it Javadoc), 12 command titles and 36 strings in each
+of 11 catalogs, 15 CSS rules, 675 lines of new tests. No hot path touched: with the switch off nothing of it loads.
+With it on, each store change a window hears is compared with the one before (the open objectives, a few dozen at
+most) for new decisions and new reviews; Mission Control is built the first time it is opened and refreshed only on a
+store change while it is open; the jump palette adds the open objectives' rows when it opens.
 
 **O6:** see the commit; no hot path touched: with the switch off nothing of it loads. With it on, each plan update a
 chat sends while its objective is open is matched (a few dozen short strings) and written to the index on the

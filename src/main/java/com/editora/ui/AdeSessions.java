@@ -529,6 +529,7 @@ final class AdeSessions implements AdeWindow.Content, AdeChatOwner.Events {
                 briefed.heard(id, event); // a compaction: the objective's brief goes again
             });
             lifecycle.objectiveHooks(briefed);
+            attention.objectiveTells = id -> briefed.openFor(id) != null; // its objective tells of its turn's end (O7)
         }
         lifecycle.decisions(decisions);
         chatActions.continuity(decisions);
@@ -1087,6 +1088,12 @@ final class AdeSessions implements AdeWindow.Content, AdeChatOwner.Events {
             @Override
             public List<SessionRecord> records() {
                 return records.all();
+            }
+
+            @Override
+            public List<PaletteJump.Row> objectives() {
+                AdeObjectives watched = objectives;
+                return watched == null ? List.of() : watched.jumpRows();
             }
 
             @Override
@@ -2437,6 +2444,92 @@ final class AdeSessions implements AdeWindow.Content, AdeChatOwner.Events {
         idle.changed();
     }
 
+    /** Each side's Mission Control, by the side's middle column: made the first time it shows, kept after (O7). */
+    private final Map<BorderPane, AdeMissionControl> missionControls = new java.util.IdentityHashMap<>();
+
+    /** The focused side's Mission Control, or null while objectives are off or it never showed (tests). */
+    @Nullable
+    AdeMissionControl missionControl() {
+        return missionControls.get(sides.focused.center);
+    }
+
+    /**
+     * Mission Control (O7) over the focused side: it covers the session or the start screen shown there until an
+     * objective is opened or Esc puts it back. The keyboard goes to its search.
+     */
+    void showMissionControl() {
+        AdeObjectives watched = objectives;
+        if (watched == null || disposed()) {
+            return;
+        }
+        closeReview(); // review mode hides the middle column it would cover (P8): it gives way
+        BorderPane side = sides.focused.center;
+        AdeMissionControl mission =
+                missionControls.computeIfAbsent(side, s -> new AdeMissionControl(missionHost(watched)));
+        if (side.getCenter() != mission) {
+            AdeStartScreen start = startScreens.get(side);
+            if (start != null && side.getCenter() == start && start.covering()) {
+                start.goBack(); // the start screen over a session: that session is what Mission Control covers
+            }
+            String shown = sides.focused.shownId;
+            String title = shown == null
+                    ? null
+                    : record(shown).map(AdeSessionList::titleOf).orElse(tr("ade.session.untitled"));
+            AdeComposer composer = sides.focused.composer;
+            mission.cover(side, title, () -> {
+                if (side.getBottom() == composer) {
+                    composer.focusInput();
+                }
+            });
+        } else {
+            mission.refresh();
+        }
+        mission.focusSearch();
+    }
+
+    /** The objectives changed: each Mission Control shown lists them again (O7). */
+    private void missionControlsChanged() {
+        for (AdeMissionControl mission : missionControls.values()) {
+            if (mission.getScene() != null) {
+                mission.refresh();
+            }
+        }
+    }
+
+    /** What Mission Control asks of the window (O7). */
+    private AdeMissionControl.Host missionHost(AdeObjectives watched) {
+        return new AdeMissionControl.Host() {
+            @Override
+            public List<com.editora.objective.Objective> objectives() {
+                return watched.every();
+            }
+
+            @Override
+            public String projectOf(com.editora.objective.Objective o) {
+                return placeName(o.projectFolder());
+            }
+
+            @Override
+            public String branchOf(com.editora.objective.Objective o) {
+                String run = com.editora.objective.ObjectiveAttention.newestRun(o);
+                String branch = run.isEmpty()
+                        ? null
+                        : record(run).map(SessionRecord::branch).orElse(null);
+                return branch == null ? "" : branch;
+            }
+
+            @Override
+            public void open(com.editora.objective.Objective o) {
+                watched.open(o.id(), AdeObjectives.Focus.OVERVIEW, "");
+            }
+
+            @Override
+            public long now() {
+                return System.currentTimeMillis();
+            }
+        };
+    }
+
     /** Each side's start screen, by the side's middle column: made the first time it shows, kept after (P5). */
     private final Map<BorderPane, AdeStartScreen> startScreens = new java.util.IdentityHashMap<>();
 
@@ -3597,16 +3690,7 @@ final class AdeSessions implements AdeWindow.Content, AdeChatOwner.Events {
 
             @Override
             public void showPane(String pane) {
-                CommandRegistry commands = registry;
-                if (commands == null || pane.equals(panes.shown())) {
-                    return;
-                }
-                javafx.scene.Scene scene = list.getScene();
-                javafx.scene.Node keys = scene == null ? null : scene.getFocusOwner();
-                commands.run(AdeWindow.paneCommand(pane));
-                if (keys != null && keys.getScene() == scene) {
-                    keys.requestFocus(); // the pane's command focuses it: the keyboard goes back to where it was
-                }
+                showSidePane(pane);
             }
 
             @Override
@@ -3722,6 +3806,31 @@ final class AdeSessions implements AdeWindow.Content, AdeChatOwner.Events {
         }
     }
 
+    /** Shows side pane {@code pane}, the keyboard left where it was; nothing when it shows already. */
+    private void showSidePane(String pane) {
+        CommandRegistry commands = registry;
+        if (commands == null || pane.equals(panes.shown())) {
+            return;
+        }
+        javafx.scene.Scene scene = list.getScene();
+        javafx.scene.Node keys = scene == null ? null : scene.getFocusOwner();
+        commands.run(AdeWindow.paneCommand(pane));
+        if (keys != null && keys.getScene() == scene) {
+            keys.requestFocus(); // the pane's command focuses it: the keyboard goes back to where it was
+        }
+    }
+
+    /** The name of the project {@code folder} is, else the folder's own name (O7). */
+    private String placeName(String folder) {
+        for (AdeSessionList.Group g : list.headings()) {
+            if (g.kind() == AdeSessionList.Kind.PROJECT && g.folder().equals(folder)) {
+                return g.name(); // a project's name; a folder heading's is its whole path
+            }
+        }
+        Path name = Path.of(folder).getFileName();
+        return name == null ? folder : name.toString();
+    }
+
     /** What the window's objectives ask of it. */
     private AdeObjectives.Host objectivesHost() {
         java.util.function.UnaryOperator<String> redact = AdeChatLogs.redactor(shared.getSettings());
@@ -3750,6 +3859,7 @@ final class AdeSessions implements AdeWindow.Content, AdeChatOwner.Events {
             public void changed() {
                 if (!disposed()) {
                     objectiveCards();
+                    missionControlsChanged();
                 }
             }
 
@@ -3795,6 +3905,84 @@ final class AdeSessions implements AdeWindow.Content, AdeChatOwner.Events {
                         com.editora.project.TestRunTracker::buildService,
                         shared::getSettings,
                         Path.of(System.getProperty("java.io.tmpdir")));
+            }
+
+            @Override
+            public void missionControl() {
+                showMissionControl();
+            }
+
+            @Override
+            public boolean showRun(String id) {
+                Optional<SessionRecord> run = record(id);
+                if (run.isEmpty() || disposed()) {
+                    return false;
+                }
+                AdeMissionControl mission = missionControls.get(sides.focused.center);
+                if (mission != null && mission.covering()) {
+                    if (id.equals(sides.focused.shownId)) {
+                        mission.goBack(); // the session it covers: put back as it was
+                        attention.focusChat();
+                        return true;
+                    }
+                    mission.forget();
+                }
+                openFromStart(run.get());
+                return true;
+            }
+
+            @Override
+            public void focusCard(AdeObjectives.Focus focus, String decisionId) {
+                // The card fills on the next change; its controls take the keyboard once it is laid out.
+                Platform.runLater(() -> {
+                    AdeObjectiveCard card = sides.focused.objective;
+                    if (card != null && card.getScene() != null) {
+                        card.focus(focus, decisionId);
+                    }
+                });
+            }
+
+            @Override
+            public void showPane(@Nullable String pane) {
+                if (pane != null) {
+                    showSidePane(pane);
+                    return;
+                }
+                panes.hide(); // as the column's hide button does (W21)
+            }
+
+            @Override
+            public String placeName(String folder) {
+                return AdeSessions.this.placeName(folder);
+            }
+
+            @Override
+            public boolean runsHere(String id) {
+                AdeChat chat = chat(id);
+                return chat != null && chat.session != null;
+            }
+
+            @Override
+            public void notify(String id, boolean needsYou, String title, String body, Runnable clicked) {
+                if (disposed()) {
+                    return;
+                }
+                Settings settings = shared.getSettings();
+                AgentAttention.Mode mode = AgentAttention.Mode.of(
+                        needsYou ? settings.getAdeNotifyNeedsYou() : settings.getAdeNotifyDone());
+                if (!AgentAttention.posts(mode, attention.viewing(id))) {
+                    return;
+                }
+                AdeAttention.poster.post(
+                        title,
+                        body,
+                        tr("ade.notify.open"),
+                        () -> Platform.runLater(() -> {
+                            if (!disposed()) {
+                                attention.toFront();
+                                clicked.run();
+                            }
+                        }));
             }
 
             @Override

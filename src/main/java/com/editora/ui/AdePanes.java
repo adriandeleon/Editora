@@ -396,6 +396,13 @@ final class AdePanes implements AdeWindow.Panes {
         this.onHide = hide;
     }
 
+    /** Hides the column, as its hide button does; nothing while it is hidden (O7: an objective's Overview). */
+    void hide() {
+        if (shown != null) {
+            onHide.run();
+        }
+    }
+
     /** The hide button's tooltip and name: Hide, with the shown pane's key, which hides it from inside it (W21). */
     private void nameHide() {
         String pane = shown;

@@ -55,6 +55,12 @@ final class AdeAttention {
     private final Supplier<@Nullable Window> window;
     /** Saves the settings and applies them everywhere: after auto-advance is turned off from its message. */
     private final Runnable settingsChanged;
+    /**
+     * Whether chat {@code id} works on an open objective, which tells of its turn's end itself (a decision asked, or
+     * ready for review): then a finished turn posts nothing of its own (O7). None, until the window says.
+     */
+    java.util.function.Predicate<String> objectiveTells = id -> false;
+
     /** How many sessions wait on you, as last listed. */
     private final ReadOnlyIntegerWrapper waiting = new ReadOnlyIntegerWrapper();
 
@@ -251,6 +257,9 @@ final class AdeAttention {
         if (notice == AgentAttention.Notice.DONE && m != AgentAttention.Mode.ALWAYS && !asks) {
             return; // a turn that ended without a question waits in the list, not on the desktop
         }
+        if (notice == AgentAttention.Notice.DONE && objectiveTells.test(chat.id)) {
+            return; // its objective tells what the end of the turn means: a decision, or ready for review (O7)
+        }
         // The record may not have heard the chat's first title yet (catalog writes land a moment later).
         String title = record.apply(chat.id)
                 .map(SessionRecord::title)
@@ -282,6 +291,11 @@ final class AdeAttention {
             return;
         }
         record.apply(id).ifPresent(this::bringForward);
+        toFront();
+    }
+
+    /** Brings the window forward, out of the dock when it was minimised. */
+    void toFront() {
         if (window.get() instanceof Stage stage && stage.isShowing()) {
             if (stage.isIconified()) {
                 stage.setIconified(false);

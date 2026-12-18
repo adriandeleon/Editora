@@ -1,0 +1,431 @@
+package com.editora.ui;
+
+import java.util.ArrayList;
+import java.util.EnumMap;
+import java.util.List;
+import java.util.Locale;
+import java.util.Map;
+
+import javafx.geometry.Pos;
+import javafx.scene.AccessibleRole;
+import javafx.scene.Node;
+import javafx.scene.control.Hyperlink;
+import javafx.scene.control.Label;
+import javafx.scene.control.ListCell;
+import javafx.scene.control.ListView;
+import javafx.scene.control.TextField;
+import javafx.scene.control.ToggleButton;
+import javafx.scene.control.ToggleGroup;
+import javafx.scene.input.KeyCode;
+import javafx.scene.input.KeyEvent;
+import javafx.scene.layout.BorderPane;
+import javafx.scene.layout.HBox;
+import javafx.scene.layout.Priority;
+import javafx.scene.layout.Region;
+import javafx.scene.layout.VBox;
+
+import com.editora.editor.ControlNames;
+import com.editora.editor.UiZoom;
+import com.editora.objective.Objective;
+import com.editora.objective.ObjectiveAttention;
+import com.editora.objective.Plan;
+import org.jspecify.annotations.Nullable;
+
+import static com.editora.i18n.Messages.tr;
+
+/**
+ * Mission Control (O7; docs/design/ade/objectives.md): every objective, of every project, in one list sorted by what
+ * needs the developer first (a decision, then review, then what works, then what ended), each with what it can show
+ * done (steps, criteria, decisions waiting, test runs observed), its project, its run's branch and when it last
+ * changed; never a percentage. A search over outcomes, criteria, projects and branches, a filter by group, and a dense
+ * list of one line per objective. All of it from the keyboard: the search has the keyboard when it shows, ↓ goes into
+ * the list, Enter (or a click) opens the objective (its run's session, its card open), Esc goes back to the session it
+ * covers.
+ *
+ * <p>It covers the focused side's middle column as the start screen does, and puts back what it covered. It reads the
+ * window's objectives each time it shows or they change; it holds none. FX thread.
+ */
+final class AdeMissionControl extends VBox {
+
+    /** What it asks of the window. */
+    interface Host {
+        /** Every objective, as the store last said. */
+        List<Objective> objectives();
+
+        /** The name of the project {@code o} works in: its sidebar heading's, else its folder's. */
+        String projectOf(Objective o);
+
+        /** The branch {@code o}'s newest run works on, or empty. */
+        String branchOf(Objective o);
+
+        /** Shows {@code o}: its run's session, its card open. */
+        void open(Objective o);
+
+        /** The clock (epoch ms). */
+        long now();
+    }
+
+    /** What the filter shows: every objective, or one group's. */
+    enum Filter {
+        ALL,
+        NEEDS_YOU,
+        REVIEW,
+        RUNNING,
+        ENDED;
+
+        /** The group it shows, or null for {@link #ALL}. */
+        ObjectiveAttention.@Nullable Group group() {
+            return this == ALL ? null : ObjectiveAttention.Group.valueOf(name());
+        }
+    }
+
+    private final Host host;
+    private final Label title = new Label(tr("ade.mission.title"));
+    private final Label summary = new Label();
+    private final Hyperlink back = new Hyperlink();
+    private final TextField search = new TextField();
+    private final Map<Filter, ToggleButton> filters = new EnumMap<>(Filter.class);
+    private final ToggleGroup filterGroup = new ToggleGroup();
+    private final ToggleButton dense = new ToggleButton(tr("ade.mission.dense"));
+    private final ListView<Objective> list = new ListView<>();
+    private final Label empty = new Label();
+    private @Nullable Runnable goBack;
+
+    AdeMissionControl(Host host) {
+        this.host = host;
+        getStyleClass().addAll("ade-empty-column", "ade-mission");
+        setAccessibleRole(AccessibleRole.NODE);
+        title.getStyleClass().addAll("ade-empty-title", "ade-mission-title");
+        summary.getStyleClass().add("ade-mission-summary");
+        back.getStyleClass().addAll("ade-start-back", "ade-mission-back");
+        back.setVisible(false);
+        back.managedProperty().bind(back.visibleProperty());
+        back.setOnAction(e -> goBack());
+
+        search.setPromptText(tr("ade.mission.search"));
+        search.setAccessibleText(tr("ade.mission.search"));
+        search.getStyleClass().add("ade-mission-search");
+        HBox.setHgrow(search, Priority.ALWAYS);
+        search.textProperty().addListener((o, was, now) -> refresh());
+        search.addEventFilter(KeyEvent.KEY_PRESSED, e -> {
+            if (e.getCode() == KeyCode.DOWN && !list.getItems().isEmpty()) {
+                e.consume();
+                list.requestFocus();
+                if (list.getSelectionModel().isEmpty()) {
+                    list.getSelectionModel().selectFirst();
+                }
+            } else if (e.getCode() == KeyCode.ENTER && !list.getItems().isEmpty()) {
+                e.consume();
+                Objective o = list.getSelectionModel().getSelectedItem();
+                host.open(o != null ? o : list.getItems().getFirst());
+            }
+        });
+
+        HBox filterRow = UiZoom.spacing(new HBox(), 4);
+        filterRow.setAlignment(Pos.CENTER_LEFT);
+        filterRow.getStyleClass().add("ade-mission-filters");
+        for (Filter f : Filter.values()) {
+            ToggleButton b = new ToggleButton();
+            b.setToggleGroup(filterGroup);
+            b.getStyleClass().addAll("flat", "ade-mission-filter");
+            b.setUserData(f);
+            filters.put(f, b);
+            filterRow.getChildren().add(b);
+        }
+        filterButton(Filter.ALL).setSelected(true);
+        filterGroup.selectedToggleProperty().addListener((o, was, now) -> {
+            if (now == null) {
+                was.setSelected(true); // one filter is always chosen
+            } else {
+                refresh();
+            }
+        });
+        Region gap = new Region();
+        HBox.setHgrow(gap, Priority.ALWAYS);
+        dense.getStyleClass().addAll("flat", "ade-mission-dense");
+        ControlNames.tip(dense, tr("ade.mission.dense.tip"));
+        dense.selectedProperty().addListener((o, was, now) -> {
+            pseudoClassStateChanged(DENSE, now);
+            list.refresh();
+        });
+        filterRow.getChildren().addAll(gap, dense);
+
+        list.getStyleClass().addAll("ade-mission-list", "edge-to-edge");
+        list.setAccessibleText(tr("ade.mission.title"));
+        list.setCellFactory(v -> new Row());
+        list.setOnKeyPressed(e -> {
+            Objective o = list.getSelectionModel().getSelectedItem();
+            if (e.getCode() == KeyCode.ENTER && o != null) {
+                e.consume();
+                host.open(o);
+            }
+        });
+        list.setPlaceholder(empty);
+        empty.getStyleClass().add("ade-mission-empty");
+        empty.setWrapText(true);
+        VBox.setVgrow(list, Priority.ALWAYS);
+
+        VBox head = UiZoom.spacing(new VBox(back, title, summary, search, filterRow), 8);
+        head.getStyleClass().add("ade-mission-head");
+        UiZoom.padding(head, 16);
+        getChildren().addAll(head, list);
+        addEventFilter(KeyEvent.KEY_PRESSED, e -> {
+            if (e.getCode() == KeyCode.ESCAPE && goBack != null && !e.isShortcutDown() && !e.isAltDown()) {
+                e.consume();
+                goBack();
+            } else if (e.getCode() == KeyCode.F && e.isShortcutDown() && !e.isAltDown()) {
+                e.consume();
+                focusSearch();
+            }
+        });
+        refresh();
+    }
+
+    private static final javafx.css.PseudoClass DENSE = javafx.css.PseudoClass.getPseudoClass("dense");
+
+    /** Lists the objectives again, as the store and the search say now. */
+    void refresh() {
+        List<Objective> every = host.objectives();
+        Map<ObjectiveAttention.Group, Integer> counts = ObjectiveAttention.counts(every);
+        summary.setText(tr(
+                "ade.mission.summary",
+                counts.get(ObjectiveAttention.Group.NEEDS_YOU),
+                counts.get(ObjectiveAttention.Group.REVIEW),
+                counts.get(ObjectiveAttention.Group.RUNNING),
+                counts.get(ObjectiveAttention.Group.ENDED)));
+        for (Map.Entry<Filter, ToggleButton> e : filters.entrySet()) {
+            ObjectiveAttention.Group g = e.getKey().group();
+            int n = g == null ? every.size() : counts.getOrDefault(g, 0);
+            e.getValue().setText(tr("ade.mission.filter." + e.getKey().name(), n));
+        }
+        Filter filter = filter();
+        String query = search.getText() == null ? "" : search.getText();
+        List<Objective> shown = new ArrayList<>();
+        for (Objective o : ObjectiveAttention.sorted(every)) {
+            if ((filter.group() == null || ObjectiveAttention.group(o) == filter.group())
+                    && ObjectiveAttention.matches(o, query, host.projectOf(o), host.branchOf(o))) {
+                shown.add(o);
+            }
+        }
+        Objective selected = list.getSelectionModel().getSelectedItem();
+        list.getItems().setAll(shown);
+        if (selected != null) {
+            for (Objective o : shown) {
+                if (o.id().equals(selected.id())) {
+                    list.getSelectionModel().select(o);
+                    break;
+                }
+            }
+        }
+        empty.setText(
+                every.isEmpty()
+                        ? tr("ade.mission.none")
+                        : query.isBlank() ? tr("ade.mission.noneHere") : tr("ade.mission.noMatch", query.strip()));
+    }
+
+    /** The filter chosen. */
+    Filter filter() {
+        return filterGroup.getSelectedToggle() != null
+                        && filterGroup.getSelectedToggle().getUserData() instanceof Filter f
+                ? f
+                : Filter.ALL;
+    }
+
+    /** Chooses filter {@code f}. */
+    void choose(Filter f) {
+        filterButton(f).setSelected(true);
+    }
+
+    /**
+     * What a row says after the outcome: its state, project, branch, the plan's steps done, the criteria met, the
+     * decisions waiting, the test runs observed and when it last changed, each only when it has one. Never a
+     * percentage. Pure but for the catalog's language.
+     */
+    static String detail(Objective o, String project, String branch, long now) {
+        List<String> parts = new ArrayList<>();
+        parts.add(AdeObjectiveCard.stateText(o));
+        if (!project.isBlank()) {
+            parts.add(project);
+        }
+        if (!branch.isBlank()) {
+            parts.add(branch);
+        }
+        if (o.plan().exists()) {
+            parts.add(tr("ade.mission.steps", Plan.doneCount(o), o.plan().live().size()));
+        }
+        if (!o.criteria().isEmpty()) {
+            parts.add(tr("ade.mission.criteria", o.metCount(), o.criteria().size()));
+        }
+        int waiting = o.pendingDecisions().size();
+        if (waiting > 0) {
+            parts.add(tr("ade.mission.decisions", waiting));
+        }
+        int runs = AdeObjectiveWorkspace.testRuns(o);
+        if (runs > 0) {
+            parts.add(tr("ade.mission.tests", runs));
+        }
+        parts.add(AgentCoordinator.relativeTimeLabel(o.updatedAt() / 1000, now / 1000));
+        return String.join(" · ", parts);
+    }
+
+    private final class Row extends ListCell<Objective> {
+        private final Label outcome = new Label();
+        private final Label meta = new Label();
+        private final Label glyph = new Label();
+        private final VBox text = new VBox(outcome, meta);
+        private final HBox box = new HBox(glyph, text);
+
+        Row() {
+            getStyleClass().add("ade-mission-row");
+            outcome.getStyleClass().add("ade-mission-outcome");
+            meta.getStyleClass().add("ade-mission-meta");
+            glyph.getStyleClass().add("ade-mission-glyph");
+            outcome.setMinWidth(0);
+            meta.setMinWidth(0);
+            text.setMinWidth(0);
+            HBox.setHgrow(text, Priority.ALWAYS);
+            box.setAlignment(Pos.TOP_LEFT);
+            UiZoom.spacing(box, 8);
+            setOnMouseClicked(e -> {
+                Objective o = getItem();
+                if (o != null && !isEmpty() && e.getButton() == javafx.scene.input.MouseButton.PRIMARY) {
+                    host.open(o); // a click opens it, as Enter does
+                }
+            });
+        }
+
+        @Override
+        protected void updateItem(@Nullable Objective o, boolean blank) {
+            super.updateItem(o, blank);
+            if (blank || o == null) {
+                setGraphic(null);
+                setText(null);
+                setAccessibleText(null);
+                return;
+            }
+            ObjectiveAttention.Group g = ObjectiveAttention.group(o);
+            glyph.setText(glyphOf(g));
+            glyph.getStyleClass().removeIf(c -> c.startsWith("mission-"));
+            glyph.getStyleClass()
+                    .add("mission-" + g.name().toLowerCase(Locale.ROOT).replace('_', '-') + "-glyph");
+            if (g == ObjectiveAttention.Group.NEEDS_YOU) {
+                glyph.getStyleClass().add("mission-needs-you-warn"); // waits on the developer: amber
+            }
+            outcome.setText(o.outcome());
+            String detail = detail(o, host.projectOf(o), host.branchOf(o), host.now());
+            meta.setText(detail);
+            boolean oneLine = dense.isSelected();
+            text.getChildren().setAll(oneLine ? List.<Node>of(line(outcome, meta)) : List.<Node>of(outcome, meta));
+            setText(null);
+            setGraphic(box);
+            setAccessibleText(tr("ade.mission.row", o.outcome(), detail));
+        }
+
+        private HBox line(Label a, Label b) {
+            HBox h = UiZoom.spacing(new HBox(a, b), 8);
+            h.setAlignment(Pos.BASELINE_LEFT);
+            HBox.setHgrow(b, Priority.ALWAYS);
+            return h;
+        }
+    }
+
+    /** The mark of a group, beside the words that say it. */
+    static String glyphOf(ObjectiveAttention.Group g) {
+        return switch (g) {
+            case NEEDS_YOU -> "●";
+            case REVIEW -> "◉";
+            case RUNNING -> "◎";
+            case ENDED -> "○";
+        };
+    }
+
+    /**
+     * Covers {@code side}'s middle column, keeping its top, middle and bottom to put back (Esc, Back);
+     * {@code sessionTitle} names the session it covers, and {@code then} runs once it is put back. Over nothing
+     * ({@code sessionTitle} null) there is nothing to go back to.
+     */
+    void cover(BorderPane side, @Nullable String sessionTitle, Runnable then) {
+        if (side.getCenter() == this) {
+            return;
+        }
+        Node top = side.getTop();
+        Node centre = side.getCenter();
+        Node bottom = side.getBottom();
+        side.setTop(null);
+        side.setBottom(null);
+        side.setCenter(this);
+        back.setText(sessionTitle == null ? tr("ade.mission.backToStart") : tr("ade.start.back", sessionTitle));
+        back.setVisible(true);
+        goBack = () -> {
+            if (side.getCenter() == this) {
+                side.setTop(top);
+                side.setCenter(centre);
+                side.setBottom(bottom);
+                then.run();
+            }
+        };
+        refresh();
+    }
+
+    /** Puts back what it covers. */
+    void goBack() {
+        Runnable r = goBack;
+        goBack = null;
+        back.setVisible(false);
+        if (r != null) {
+            r.run();
+        }
+    }
+
+    /** Drops what it covers without putting it back: the side shows something else now. */
+    void forget() {
+        goBack = null;
+        back.setVisible(false);
+    }
+
+    /** Whether it covers a side's middle column. */
+    boolean covering() {
+        return goBack != null;
+    }
+
+    /** Puts the keyboard in the search. */
+    void focusSearch() {
+        search.requestFocus();
+        search.selectAll();
+    }
+
+    /** The search (tests). */
+    TextField search() {
+        return search;
+    }
+
+    /** The list (tests). */
+    ListView<Objective> list() {
+        return list;
+    }
+
+    /** The heading's counts (tests). */
+    String summaryText() {
+        return summary.getText();
+    }
+
+    /** The dense switch (tests). */
+    ToggleButton denseSwitch() {
+        return dense;
+    }
+
+    /** Filter {@code f}'s button (tests). */
+    ToggleButton filterButton(Filter f) {
+        return java.util.Objects.requireNonNull(filters.get(f));
+    }
+
+    /** The Back link (tests). */
+    Hyperlink backLink() {
+        return back;
+    }
+
+    /** What the list says when it lists none (tests). */
+    String emptyText() {
+        return empty.getText();
+    }
+}

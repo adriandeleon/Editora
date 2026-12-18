@@ -996,6 +996,22 @@
 .ade-objective .ade-objective-step-note.step-claimed-warn { -fx-text-fill: -state-amber; }
 .ade-objective .ade-objective-plan-scope { -fx-font-size: 12px; -fx-padding: 0 0 4 0; }
 .ade-objective .ade-objective-plan-scope.plan-scope-warn { -fx-text-fill: -state-amber; }
+/* O7: the objective's workspace views on its card, and Mission Control */
+.ade-objective .ade-objective-workspace { -fx-padding: 0 0 4 0; }
+.ade-objective .ade-objective-view { -fx-font-size: 12px; -fx-padding: 2 8 2 8; -fx-text-fill: -color-fg-muted; }
+.ade-mission-title { -fx-font-size: 15px; -fx-font-weight: bold; -fx-text-fill: -color-fg-default; }
+.ade-mission-summary { -fx-font-size: 12px; -fx-text-fill: -color-fg-muted; }
+.ade-mission-search { -fx-font-size: 13.5px; }
+.ade-mission-filter, .ade-mission-dense { -fx-font-size: 12px; -fx-padding: 2 8 2 8; }
+.ade-mission-row { -fx-padding: 8 16 8 16; }
+.ade-mission:dense .ade-mission-row { -fx-padding: 4 16 4 16; }
+.ade-mission-outcome { -fx-font-size: 13.5px; -fx-text-fill: -color-fg-default; }
+.ade-mission-meta { -fx-font-size: 12px; -fx-text-fill: -color-fg-muted; }
+.ade-mission-row:selected .ade-mission-outcome, .ade-mission-row:selected .ade-mission-meta { -fx-text-fill: -color-fg-default; }
+.ade-mission-glyph { -fx-font-size: 13.5px; -fx-text-fill: -color-fg-muted; }
+.ade-mission-glyph.mission-review-glyph, .ade-mission-glyph.mission-running-glyph { -fx-text-fill: -state-accent; }
+.ade-mission-glyph.mission-needs-you-warn { -fx-text-fill: -state-amber; }
+.ade-mission-empty { -fx-font-size: 13.5px; -fx-text-fill: -color-fg-muted; -fx-padding: 16; }
 .ade-objective .ade-objective-check { -fx-font-size: 12px; -fx-padding: 0 4 0 4; }
 .ade-objective .ade-objective-check-class { -fx-pref-column-count: 24; -fx-max-width: 28em; }
 .ade-objective .ade-objective-evidence-row { -fx-text-fill: -color-fg-default; -fx-font-size: 12px; }
