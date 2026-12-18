@@ -953,6 +953,24 @@ public final class FakeAcpAgent {
                             .put("status", kv.length == 2 ? kv[1].strip() : "pending");
                 }
             });
+            if (text.contains("#disk[")) {
+                // O8: files written to the folder as the agent's own shell would, past Editora's change sets:
+                // "#disk[src/A.java=two|notes.txt=one]" writes each file's text and a newline.
+                int at = text.indexOf("#disk[") + "#disk[".length();
+                int end = text.indexOf(']', at);
+                for (String part : (end < 0 ? "" : text.substring(at, end)).split("\\|")) {
+                    String[] kv = part.split("=", 2);
+                    if (kv.length == 2) {
+                        Path file = workDir.resolve(kv[0].strip());
+                        try {
+                            Files.createDirectories(file.getParent());
+                        } catch (java.io.IOException e) {
+                            throw new java.io.UncheckedIOException(e);
+                        }
+                        writeQuietly(file, kv[1].strip() + "\n");
+                    }
+                }
+            }
             chunk(session, "PROMPT[[" + text.replace("\n", "⏎") + "]]");
         } else if (text.contains("#plan")) {
             update(session, "plan", u -> {

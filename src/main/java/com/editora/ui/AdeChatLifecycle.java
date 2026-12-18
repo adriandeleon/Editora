@@ -184,6 +184,13 @@ final class AdeChatLifecycle {
          * agent acts), or null where none is taken (O5: an objective's base). FX thread.
          */
         default void turnBegan(String id, java.util.concurrent.@Nullable CompletableFuture<@Nullable String> start) {}
+
+        /**
+         * Chat {@code id}'s turn ended: {@code trees} its checkpoints, {@code changed} the files its agent wrote through
+         * Editora, each null when there are none (O8: what review groups are made of). FX thread.
+         */
+        default void turnFinished(
+                String id, AgentSession.@Nullable TurnTrees trees, AgentChangeSets.@Nullable Turn changed) {}
     }
 
     /** The window's objectives; null while they are switched off. */
@@ -1497,7 +1504,11 @@ final class AdeChatLifecycle {
                 .whenComplete((stopReason, error) -> Platform.runLater(() -> {
                     session.drainInbox(); // what the agent wrote before the turn ended is shown before its end
                     session.busy(false);
-                    session.endTurn(); // the turn's summary, when it changed files
+                    AgentChangeSets.Turn changed = session.endTurn(); // the turn's summary, when it changed files
+                    ObjectiveHooks hooks = objectiveHooks;
+                    if (hooks != null) {
+                        hooks.turnFinished(chat.id, session.lastTurn(), changed); // review's record of it (O8)
+                    }
                     boolean givenUp = chats.get(chat.id) != chat
                             || (error != null
                                     && AgentCoordinator.rootCause(error) instanceof AgentCoordinator.Abandoned);

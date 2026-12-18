@@ -471,4 +471,66 @@ class ObjectiveStoreTest {
         assertEquals(Plan.NONE, read.plan(), "its agent's next list makes it again");
         assertEquals(o.outcome(), read.outcome());
     }
+
+    @Test
+    void theReviewSurvivesARestartItsNoteKeptOutOfTheLogAndAnUnreadablePartDroppedAlone() throws IOException {
+        ObjectiveStore store = new ObjectiveStore(config);
+        Objective o = make(store, "chat-1");
+        store.apply(
+                o.id(),
+                new ObjectiveCommand.RecordTurn(
+                        new TurnRecord("chat-1", 1, 150, List.of("src/Retry.java", "notes.txt"), List.of("s1"))),
+                200);
+        store.apply(
+                o.id(),
+                new ObjectiveCommand.RecordTurn(new TurnRecord("chat-1", 2, 250, List.of("README.md"), List.of())),
+                260);
+        store.apply(
+                o.id(),
+                new ObjectiveCommand.MarkGroup(
+                        "step:s1",
+                        GroupReview.Status.REVISION,
+                        "Use a backoff, not a loop",
+                        java.util.Map.of("notes.txt", "aa", "src/Retry.java", "bb")),
+                300);
+        store.apply(
+                o.id(),
+                new ObjectiveCommand.MarkGroup(
+                        "step:-", GroupReview.Status.ACCEPTED, "", java.util.Map.of("README.md", "cc")),
+                310);
+
+        Objective read = new ObjectiveStore(config).find(o.id()).orElseThrow();
+        assertEquals(store.find(o.id()).orElseThrow(), read);
+        assertEquals(
+                List.of("chat-1#1", "chat-1#2"),
+                read.review().turns().stream().map(TurnRecord::key).toList());
+        assertEquals(List.of("s1"), read.review().turns().getFirst().steps());
+        GroupReview asked = read.review().mark("step:s1").orElseThrow();
+        assertEquals("Use a backoff, not a loop", asked.note());
+        assertEquals(java.util.Map.of("notes.txt", "aa", "src/Retry.java", "bb"), asked.fingerprints());
+        for (ObjectiveEvent e : store.events(o.id())) {
+            assertFalse(e.detail().contains("backoff"), "the note stays out of the log: " + e);
+            assertFalse(e.detail().contains("Retry.java"), "file names stay out of the log: " + e);
+        }
+        assertTrue(store.events(o.id()).stream()
+                .anyMatch(e ->
+                        e.kind() == ObjectiveEvent.Kind.REVIEW && e.detail().equals("step:s1=revision")));
+
+        Path index = store.directory().resolve(ObjectiveStore.INDEX_FILE_NAME);
+        Files.writeString(
+                index,
+                Files.readString(index)
+                        .replace("\"runId\" : \"chat-1\",\n        \"turn\" : 2", "\"turn\" : 2")
+                        .replace("\"status\" : \"ACCEPTED\"", "\"status\" : \"LATER\""));
+        Objective damaged = new ObjectiveStore(config).find(o.id()).orElseThrow();
+        assertEquals(
+                List.of("chat-1#1"),
+                damaged.review().turns().stream().map(TurnRecord::key).toList(),
+                "turn 2 alone");
+        assertEquals(
+                List.of("step:s1"),
+                damaged.review().marks().stream().map(GroupReview::key).toList(),
+                "that mark alone");
+        assertEquals(o.outcome(), damaged.outcome());
+    }
 }

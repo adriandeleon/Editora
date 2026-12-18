@@ -1,7 +1,7 @@
-# Objectives in the ADE: as built (O1–O7)
+# Objectives in the ADE: as built (O1–O8)
 
-Status: **experiment on `exp/ade-objectives`: O1 built 2026-12-16, O2–O7 2026-12-17; O1–O6 pushed for review,
-O7 local; not merged.**
+Status: **experiment on `exp/ade-objectives`: O1 built 2026-12-16, O2–O8 2026-12-17; O1–O7 pushed for review,
+O8 local; not merged.**
 Plan and reasoning:
 [gap-analysis.md](gap-analysis.md) (sections 7 and 8). Where the two differ, this page says what was built and why.
 
@@ -436,6 +436,63 @@ stay apart).
 - **A Plan view of the objective's own plan**: Plan shows the Plan pane, which lists each turn's list (O6 left it so);
   the objective's plan is on the card.
 
+## O8: semantic review
+
+**What is reviewed.** When a turn of an objective's run ends, the files it changed are kept with the objective
+(`objective.TurnRecord`), named under the run's folder: those its start and end checkpoints differ by (H4, whatever
+wrote them: the agent's edits, its shell, a codemod), and those its agent wrote through Editora (the change sets, for a
+folder that is not in Git). With them go the plan steps the turn worked on (`ReviewGroup.stepsWorked`): those in
+progress as it began or as it ended, and those whose status it changed. This is the roadmap's *turn → step mapping*,
+recorded, not read back from the `STEP` events' times. A turn that changed no file is not kept; at most 100 turns and
+200 files a turn are.
+
+**Groups** (`objective.ReviewGroup`, pure) are made of whole files, every file of every turn in them:
+
+- **By step**, the default: one group for each plan step a turn worked on, then *Not in any step* for the turns that
+  worked on none (no plan yet, or a turn between steps). A turn that worked on two steps is in both, whole.
+- **By criterion**: one group for each criterion, gathering the steps that check it (a step's check, set with
+  `objective_plan`, O6), then *Not checked by a criterion* for the files no such step changed. An agent's plan list
+  names no check, so its objective's changes are all in that last group until the agent uses the tool.
+
+A file is never split between groups: a change and what depends on it in the same turn move together (the roadmap's
+*dependent hunks move together*); a group never holds part of a file. Hunk-level grouping is left out.
+
+**Review** (`ui.AdeObjectiveReview`) is a section of the card, opened, below the plan, once a turn changed a file: a
+heading counting the groups to review, accepted and with a revision asked; *By step* and *By criterion*; and a row a
+group: where it stands, its step's or criterion's id and words, its files (each a link that opens its change in the
+Diff pane: the Branch scope when the run has one, else the folder against its last commit, where a file the agent's
+shell wrote shows too), and **Accept** and **Request Revision…**.
+
+- **Accept** records, with the objective (`GroupReview`, `MarkGroup`), that the developer accepted the group, with each
+  of its files' fingerprint now (`AdeReviewed.fingerprint`, as Mark as Reviewed takes it). It is **review metadata
+  only**: no file, hunk, index or status is touched, and the objective's state does not move; accepting the objective
+  is still Accept on the card.
+- **Request Revision…** opens a field for what should change; Enter sends it (Esc closes it). The note is recorded with
+  the fingerprints, then sent to the objective's newest run as its next prompt, naming the step or criterion and the
+  group's files. The objective works again as for any prompt.
+- **Re-review**: a group's files are fingerprinted again when the card shows a change of its review, plan or criteria,
+  and when it is opened. A group accepted whose files changed since, or that a new file joined, says *Changed since
+  accepted*; one whose revision was asked says *Revised: review again* once its files changed, in amber both.
+  Accepting it again takes the fingerprints anew.
+
+The log holds `TURN <run>#<turn>=<files>` and `REVIEW <key>=accepted|revision`: no file name and no note. The index
+holds the turns and the marks (`review`), schema 6.
+
+**Compatibility.** `SCHEMA_VERSION` is 6, pinned again. An O7 build reads the index and ignores the review; if it
+writes the index, the review is gone and the next turn starts it again. A turn or a mark that cannot be read is dropped
+alone, the objective kept.
+
+**What O8 left out.**
+
+- **Hunks.** Groups are of whole files; a file two steps changed is in both.
+- **Grouping by intent or by agent** (the blueprint's): by intent needs the agent's words for each change; by agent
+  waits for roles (O10).
+- **References and diagnostics** of a group's code, through the language servers: the Diff pane and the IDE window
+  have them for a file.
+- **Accept with groups not reviewed**: Accept on the card does not ask; a group's review stays its own.
+- **Turns before O8**, and turns of a run in another folder than the newest run's: their files are named under the
+  folder they ran in and read under the newest run's.
+
 ## Not built in O1 (from the plan)
 
 - The **side pane**. `AdeWindowState.PANES` is a static list read by menus, commands, keymaps and saved state; a
@@ -478,8 +535,22 @@ stay apart).
 | `ObjectiveAttentionTest` (4) | O7 order and notices: a decision, then a pause, then review, then work, then ended, the latest changed first; every group counted; a search matches each word in the outcome, criteria, id, project or branch; a new decision and ready for review are told once (not again when another change keeps it ready), nothing an objective waited on before the window saw it, ready again after more work told again, nothing once ended |
 | `AdeObjectiveNoticesFxTest` (1) | O7 with two windows over one store: only the window whose agent runs the objective tells of it, each thing once, though both hear every change |
 | `AdeMissionControlFxTest` (1) | O7 end to end with the fake agent: ready for review posts the objective's notification and not the turn's own; a decision posts one with the question; Mission Control over a session, the keyboard in its search, counts, A (decision) before B (review), no percentage, search, no match, filter, dense; Esc puts the session back; ↓ and Enter open A with its card open and the keyboard on it; Changes, Tests (by command) and Overview show and close the panes; the jump palette lists the objectives first and opens one; the decision's notification opens A on its recommended option, the review's opens B on Accept; nothing told twice; with Needs you off in Settings a decision posts nothing; a folder that is no project is named by its own name, not its path |
+| `ReviewGroupTest` (6) | O8 groups: by step, whole files of every turn on it, a turn on two steps in both, the rest apart, a step with no file no group; by criterion through the steps that check it, the rest what none checks; Accept is metadata (state and plan unmoved), a changed file or one that joined makes it to review again, a file not read yet counts as unchanged; a revision kept with its note, revised once its files change, replaced by a later word; a turn kept only with files, once, the oldest past 100 dropped; a bad key refused; the steps a turn worked on |
+| `ObjectiveStoreTest` review case (1) | Turns and marks survive a restart, the note and file names kept out of the log; an unreadable turn or mark dropped alone |
+| `AdeObjectiveReviewFxTest` (1) | O8 end to end in a real repository, the fake agent writing files on disk past Editora: each turn kept with what its checkpoints saw and the steps it worked on (the plan taken as the turn began); the card's groups and files; Accept leaves the files, index and status as they were, and the keyboard stays on the group; a file edited by hand makes the group changed when the card opens; Request Revision records the note and sends it as the next prompt, and the agent's revision makes the group revised; a file opens the Diff pane; by criterion |
 | `AdeClassesNotLoadedTest` | `com.editora.objective` and `ui.AdeObjective*` not loaded on an IDE-only launch |
 | `StoreShapeGuardTest` | The index shape's pin |
+
+O8 checked by hand on Linux (Xvfb, scratch config, the fake agent writing files on disk, a project in Git): an
+objective's first turn wrote two files past Editora and its card's Review showed one group, s1 with both; Accept said
+*Group accepted. No file was changed*, left `git status` and the index as they were, and the keyboard on Request
+Revision; a file link opened the Diff pane on Uncommitted with both files; Request Revision… from the keyboard sent the
+note as the next prompt, the agent's revision rewrote the file, s1 then said *Revised: review again* and the new turn
+went to s2, the step it worked on; after a restart all of it was there. Found by hand and fixed, each with its test:
+a narrow card cut the review's labels and buttons (now they keep their width, the title wraps); an opened card taller
+than the window pushed the window past the screen (its details now scroll past 45 % of the window's height). Found by
+the FX test and fixed: the plan a turn began with was taken when the transcript's Busy was heard, which the log can
+hand on after a quick turn ended; it is now taken as the turn begins.
 
 O7 checked by hand on Linux (Xvfb, scratch config, the fake agent, a project in Git): two objectives made from the
 start screen, the workspace bar on the card (Plan 1/3 with the plan's count); Session: Mission Control from Ctrl+K
@@ -533,6 +604,12 @@ restart showing the card on the read-only view, Edit to revision 2 with the new 
 with criteria unmet through the confirm.
 
 ## Size
+
+**O8:** about 530 lines of production Java (+532 −7, much of it Javadoc) and 730 in five new classes, 30 strings in
+each of 11 catalogs, 10 CSS rules, 620 lines of tests. No hot path touched: with the switch off nothing of it loads.
+With it on, a turn's end costs a hook call; for a turn of an open objective, the files its checkpoints differ by are
+read on a virtual thread (`git diff-tree` of two trees already written) and one index write follows. The card reads
+the review's files' fingerprints on a virtual thread when its review changes or it is opened.
 
 **O7:** about 1,130 lines of production Java (+1,132 −13, much of it Javadoc), 12 command titles and 36 strings in each
 of 11 catalogs, 15 CSS rules, 675 lines of new tests. No hot path touched: with the switch off nothing of it loads.

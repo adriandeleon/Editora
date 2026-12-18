@@ -82,6 +82,9 @@ final class ObjectiveStoreJson {
         if (o.plan().exists()) {
             n.set("plan", writePlan(o.plan()));
         }
+        if (o.review().exists() || !o.review().marks().isEmpty()) {
+            n.set("review", writeReview(o.review()));
+        }
         n.put("revision", o.revision());
         n.put("seq", o.seq());
         n.put("createdAt", o.createdAt());
@@ -306,6 +309,7 @@ final class ObjectiveStoreJson {
                         n.path("base").path("head").asText(""),
                         n.path("base").path("tree").asText("")),
                 readPlan(n.path("plan")),
+                readReview(n.path("review")),
                 Math.max(1, n.path("revision").asInt(1)),
                 Math.max(0, n.path("seq").asLong(0)),
                 n.path("createdAt").asLong(0),
@@ -397,6 +401,93 @@ final class ObjectiveStoreJson {
         } catch (RuntimeException unreadable) {
             return Plan.NONE; // the objective is kept; its agent's next plan list makes one again
         }
+    }
+
+    /** What review knows of an objective (O8): its turns' files and steps, and what was said of its groups. */
+    static ObjectNode writeReview(ObjectiveReview review) {
+        ObjectNode n = MAPPER.createObjectNode();
+        ArrayNode turns = n.putArray("turns");
+        for (TurnRecord t : review.turns()) {
+            ObjectNode tn = turns.addObject();
+            tn.put("runId", t.runId());
+            tn.put("turn", t.turn());
+            tn.put("endedAt", t.endedAt());
+            ArrayNode files = tn.putArray("files");
+            t.files().forEach(files::add);
+            ArrayNode steps = tn.putArray("steps");
+            t.steps().forEach(steps::add);
+        }
+        ArrayNode marks = n.putArray("marks");
+        for (GroupReview m : review.marks()) {
+            ObjectNode mn = marks.addObject();
+            mn.put("key", m.key());
+            mn.put("status", m.status().name());
+            if (!m.note().isEmpty()) {
+                mn.put("note", m.note());
+            }
+            ObjectNode prints = mn.putObject("fingerprints");
+            m.fingerprints().forEach(prints::put);
+            mn.put("at", m.at());
+        }
+        return n;
+    }
+
+    /**
+     * What {@link #writeReview} wrote; {@link ObjectiveReview#NONE} for none. A turn or mark that cannot be read is
+     * dropped alone: the rest is kept, and the objective with it.
+     */
+    static ObjectiveReview readReview(JsonNode n) {
+        if (!n.isObject()) {
+            return ObjectiveReview.NONE;
+        }
+        List<TurnRecord> turns = new ArrayList<>();
+        java.util.Set<String> turnKeys = new java.util.HashSet<>();
+        for (JsonNode t : n.path("turns")) {
+            try {
+                List<String> files = new ArrayList<>();
+                t.path("files").forEach(f -> files.add(f.asText()));
+                List<String> steps = new ArrayList<>();
+                t.path("steps").forEach(f -> steps.add(f.asText()));
+                int number = t.path("turn").asInt(0);
+                if (number <= 0) {
+                    continue;
+                }
+                TurnRecord read = new TurnRecord(
+                        required(t, "runId"), number, t.path("endedAt").asLong(0), files, steps);
+                if (!read.files().isEmpty() && turnKeys.add(read.key())) {
+                    turns.add(read);
+                }
+            } catch (RuntimeException unreadable) {
+                // dropped alone: its files are not grouped
+            }
+        }
+        while (turns.size() > ObjectiveReview.MAX_TURNS) {
+            turns.removeFirst();
+        }
+        List<GroupReview> marks = new ArrayList<>();
+        java.util.Set<String> markKeys = new java.util.HashSet<>();
+        for (JsonNode m : n.path("marks")) {
+            try {
+                String key = required(m, "key");
+                GroupReview.Status status = GroupReview.Status.parse(text(m, "status"));
+                if (status == null || !ReviewGroup.validKey(key) || !markKeys.add(key)) {
+                    continue;
+                }
+                java.util.Map<String, String> prints = new java.util.TreeMap<>();
+                m.path("fingerprints")
+                        .properties()
+                        .forEach(e -> prints.put(e.getKey(), e.getValue().asText()));
+                marks.add(new GroupReview(
+                        key,
+                        status,
+                        m.path("note").asText(""),
+                        prints,
+                        m.path("at").asLong(0)));
+            } catch (RuntimeException unreadable) {
+                // dropped alone: its group is to be reviewed again
+            }
+        }
+        return new ObjectiveReview(turns, marks);
     }
 
     /** One event as a log line's JSON. */

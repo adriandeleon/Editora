@@ -3952,6 +3952,11 @@ final class AdeSessions implements AdeWindow.Content, AdeChatOwner.Events {
             }
 
             @Override
+            public void showChange(Path file) {
+                panes.reviewObjectiveFile(file); // O8: a review group's file
+            }
+
+            @Override
             public String placeName(String folder) {
                 return AdeSessions.this.placeName(folder);
             }

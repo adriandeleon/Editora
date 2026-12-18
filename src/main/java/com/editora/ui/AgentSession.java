@@ -603,6 +603,28 @@ final class AgentSession implements AcpClient.Host {
     /** The prompt turn whose checkpoint was taken last as it began; 0 for none (H4). */
     private int checkpointTurn;
 
+    /** The prompt turn under way, by the transcript's count; 0 before the first (O8). */
+    private int promptTurn;
+
+    /**
+     * A finished turn's trees (O8): its number in the transcript, and its start and end checkpoints when the chat's
+     * folder is in Git ({@code checkpoints} null otherwise). The end completes after the start, on the same thread.
+     */
+    record TurnTrees(
+            int turn,
+            @Nullable AdeTurnCheckpoints checkpoints,
+            @Nullable CompletableFuture<@Nullable String> start,
+            @Nullable CompletableFuture<@Nullable String> end) {}
+
+    /** The last finished turn's trees; null before one ended (O8). */
+    private @Nullable TurnTrees lastTurn;
+
+    /** The last finished turn's trees: what review records of it (O8). FX thread. */
+    @Nullable
+    TurnTrees lastTurn() {
+        return lastTurn;
+    }
+
     /** The running turn's start checkpoint, still being written or done; null when none was asked (H4). */
     private volatile @Nullable CompletableFuture<@Nullable String> turnCheckpoint;
 
@@ -617,6 +639,7 @@ final class AgentSession implements AcpClient.Host {
             announced.clear(); // a call the last turn never finished is not this turn's
         }
         ownWorktree = ops.ownWorktree();
+        promptTurn = transcript.turn();
         if (c != null) {
             rewinds.begin(transcript.turn(), c.beginTurn(agent().displayName()));
         }
@@ -656,9 +679,12 @@ final class AgentSession implements AcpClient.Host {
      */
     AgentChangeSets.@Nullable Turn endTurn() {
         AdeTurnCheckpoints checkpoints = ops.turnCheckpoints();
+        CompletableFuture<@Nullable String> started = turnCheckpoint;
+        CompletableFuture<@Nullable String> ended = null;
         if (checkpoints != null && checkpointTurn > 0) {
-            checkpoints.snapshotLater(checkpointTurn, true); // the turn's end, for the Diff pane's turn scope
+            ended = checkpoints.snapshotLater(checkpointTurn, true); // the turn's end, for the Diff pane's turn scope
         }
+        lastTurn = new TurnTrees(promptTurn, ended == null ? null : checkpoints, started, ended);
         turnCheckpoint = null;
         AgentChangeSets c = changes;
         if (c == null) {

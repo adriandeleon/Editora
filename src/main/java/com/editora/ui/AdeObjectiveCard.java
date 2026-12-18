@@ -58,6 +58,13 @@ final class AdeObjectiveCard extends VBox {
     private final Label count = new Label();
     private final Button toggle = new Button();
     private final VBox details = new VBox();
+
+    /** The most of the window's height the opened details take before they scroll. */
+    static final double DETAILS_SHARE = 0.45;
+
+    /** The details, scrolled past {@link #DETAILS_SHARE} of the window's height. */
+    private final javafx.scene.control.ScrollPane detailsScroll = new javafx.scene.control.ScrollPane(details);
+
     private final VBox criteria = new VBox();
     private final VBox events = new VBox();
 
@@ -94,6 +101,12 @@ final class AdeObjectiveCard extends VBox {
 
     /** The objective's views, each the pane that shows it (O7). */
     private final AdeObjectiveWorkspace workspace;
+
+    /** The changes to review, by step or criterion (O8). */
+    private final AdeObjectiveReview review;
+
+    /** Whether the details were open when last shown: opening them reads the review's files again (O8). */
+    private boolean shownOpen;
 
     /** What {@link AdeObjectives#failBeforeState} said when the criteria were last filled (O5). */
     private String failBeforeShown = "";
@@ -150,6 +163,7 @@ final class AdeObjectiveCard extends VBox {
         plan.getStyleClass().add("ade-objective-plan");
         UiZoom.spacing(plan, 2);
         workspace = new AdeObjectiveWorkspace(v -> act(o -> objectives.showView(o, v)));
+        review = new AdeObjectiveReview(objectives);
         details.getChildren()
                 .addAll(
                         workspace,
@@ -157,6 +171,7 @@ final class AdeObjectiveCard extends VBox {
                         criteria,
                         planHeading,
                         plan,
+                        review,
                         evidenceHeading,
                         evidence,
                         actions,
@@ -166,7 +181,18 @@ final class AdeObjectiveCard extends VBox {
         UiZoom.spacing(details, 6);
         decisions.getStyleClass().add("ade-objective-decisions");
         UiZoom.spacing(decisions, 8);
-        getChildren().addAll(line, decisions, details);
+        // Opened, the details scroll past a part of the window's height (a long plan, the review's groups, O8): the
+        // card sits over the session, and a taller one would push the window past the screen.
+        detailsScroll.getStyleClass().addAll("ade-objective-details-scroll", "edge-to-edge");
+        detailsScroll.setFitToWidth(true);
+        detailsScroll.setHbarPolicy(javafx.scene.control.ScrollPane.ScrollBarPolicy.NEVER);
+        sceneProperty().addListener((o, was, scene) -> {
+            detailsScroll.maxHeightProperty().unbind();
+            if (scene != null) {
+                detailsScroll.maxHeightProperty().bind(scene.heightProperty().multiply(DETAILS_SHARE));
+            }
+        });
+        getChildren().addAll(line, decisions, detailsScroll);
     }
 
     private void act(java.util.function.Consumer<Objective> action) {
@@ -215,8 +241,8 @@ final class AdeObjectiveCard extends VBox {
         boolean open = objectives.expanded(o.id());
         workspace.show(o);
         toggle.setText(open ? "▾" : "▸");
-        details.setVisible(open);
-        details.setManaged(open);
+        detailsScroll.setVisible(open);
+        detailsScroll.setManaged(open);
         boolean ended = o.state().terminal();
         actions.setVisible(!ended);
         actions.setManaged(!ended);
@@ -241,6 +267,17 @@ final class AdeObjectiveCard extends VBox {
                 || !was.criteria().equals(o.criteria())) {
             fillPlan(o);
         }
+        if (was == null
+                || !was.id().equals(o.id())
+                || !was.review().equals(o.review())
+                || !was.plan().equals(o.plan())
+                || !was.criteria().equals(o.criteria())
+                || was.state().terminal() != ended) {
+            review.show(o);
+        } else if (open && !shownOpen) {
+            review.refresh(); // opened: files may have changed by hand since
+        }
+        shownOpen = open;
         showDecisions(o, open, ended);
         if (open && (was == null || was.seq() != o.seq() || events.getChildren().isEmpty())) {
             objectives.events(o.id(), list -> {
@@ -296,6 +333,16 @@ final class AdeObjectiveCard extends VBox {
             return;
         }
         toggle.requestFocus();
+    }
+
+    /** The opened details' height on screen (tests). */
+    double detailsHeight() {
+        return detailsScroll.getHeight();
+    }
+
+    /** The review section (tests). */
+    AdeObjectiveReview review() {
+        return review;
     }
 
     /** The views' bar (tests). */
@@ -715,6 +762,20 @@ final class AdeObjectiveCard extends VBox {
                 String[] parts = e.detail().split("=", 2);
                 PlanStep.Status status = PlanStep.Status.parse(parts.length == 2 ? parts[1] : null);
                 yield tr("ade.objective.event.step." + status.name(), parts[0]);
+            }
+            case TURN -> {
+                String[] parts = e.detail().split("=", 2);
+                yield tr("ade.objective.event.turn", parts.length == 2 ? parts[1] : "?");
+            }
+            case REVIEW -> {
+                String[] parts = e.detail().split("=", 2);
+                String key = parts[0];
+                String ref = key.substring(key.indexOf(':') + 1);
+                yield tr(
+                        "revision".equals(parts.length == 2 ? parts[1] : "")
+                                ? "ade.objective.event.review.revision"
+                                : "ade.objective.event.review.accepted",
+                        "-".equals(ref) ? tr("ade.objective.review.rest") : ref);
             }
             case BRIEF_SENT -> tr("ade.objective.event.briefSent");
             case DECISION_ASKED -> tr("ade.objective.event.decisionAsked", e.detail());

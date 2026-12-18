@@ -38,6 +38,7 @@ import com.editora.mcp.McpChats;
 import com.editora.objective.Criterion;
 import com.editora.objective.Decision;
 import com.editora.objective.Evidence;
+import com.editora.objective.GroupReview;
 import com.editora.objective.Objective;
 import com.editora.objective.ObjectiveAttention;
 import com.editora.objective.ObjectiveBrief;
@@ -52,7 +53,9 @@ import com.editora.objective.ObjectiveTransitions;
 import com.editora.objective.Plan;
 import com.editora.objective.PlanMatcher;
 import com.editora.objective.PlanStep;
+import com.editora.objective.ReviewGroup;
 import com.editora.objective.RunStatus;
+import com.editora.objective.TurnRecord;
 import com.editora.objective.WorkspaceRevision;
 import com.editora.project.ProjectServicesRegistry;
 import com.editora.session.SessionRecord;
@@ -167,6 +170,9 @@ final class AdeObjectives implements AdeChatLifecycle.ObjectiveHooks, AdeSession
         /** Shows side pane {@code pane}, or closes the side pane for null (O7: an objective's view). */
         default void showPane(@Nullable String pane) {}
 
+        /** Shows {@code file}'s change in the Diff pane, its row selected (O8: a review group's file). */
+        default void showChange(Path file) {}
+
         /** The name of the project or folder {@code folder} is listed under: its sidebar heading's, else its own. */
         default String placeName(String folder) {
             Path p = Path.of(folder).getFileName();
@@ -277,6 +283,12 @@ final class AdeObjectives implements AdeChatLifecycle.ObjectiveHooks, AdeSession
 
     /** When each such chat's turn started (epoch ms). */
     private final Map<String, Long> turnStarted = new HashMap<>();
+
+    /**
+     * Per chat, its objective's plan as its running turn began ({@link #turnBegan}): the steps it works on are read
+     * against it (O8).
+     */
+    private final Map<String, Plan> turnPlan = new HashMap<>();
 
     private boolean disposed;
 
@@ -827,10 +839,17 @@ final class AdeObjectives implements AdeChatLifecycle.ObjectiveHooks, AdeSession
 
     /**
      * Chat {@code chatId}'s turn began, {@code start} its start checkpoint: the files before it. The first such turn of
-     * an objective gives its base, kept in the repository under a ref of its own, then stored (O5). FX thread.
+     * an objective gives its base, kept in the repository under a ref of its own, then stored (O5). Its objective's plan
+     * now is what the turn's steps are read against when it ends (O8). FX thread.
      */
     @Override
     public void turnBegan(String chatId, java.util.concurrent.@Nullable CompletableFuture<@Nullable String> start) {
+        Objective open = openFor(chatId);
+        if (open != null) {
+            // The plan as the turn begins (O8), taken here: the transcript's Busy is heard when the log hands it on,
+            // which can be after a quick turn ended.
+            turnPlan.put(chatId, open.plan());
+        }
         String id = baseDue.remove(chatId);
         if (id == null || start == null) {
             return;
@@ -854,6 +873,194 @@ final class AdeObjectives implements AdeChatLifecycle.ObjectiveHooks, AdeSession
                         .ifPresent(o -> send(o, new ObjectiveCommand.SetBase(kept)));
             });
         }));
+    }
+
+    /**
+     * Chat {@code chatId}'s turn ended (O8): the files it changed, read off the FX thread from its checkpoints and from
+     * what its agent wrote through Editora, and the plan steps it worked on are kept for review. A turn of no open
+     * objective, or one that changed nothing, is not.
+     */
+    @Override
+    public void turnFinished(
+            String chatId, AgentSession.@Nullable TurnTrees trees, AgentChangeSets.@Nullable Turn changed) {
+        Plan before = turnPlan.remove(chatId);
+        Objective o = openFor(chatId);
+        SessionRecord record = host.record(chatId).orElse(null);
+        Path folder = record == null ? null : AdeChat.folderOf(record);
+        if (o == null || folder == null || trees == null || trees.turn() <= 0) {
+            return;
+        }
+        String id = o.id();
+        long ended = clock.getAsLong();
+        java.util.Set<Path> written = changed == null
+                ? java.util.Set.of()
+                : java.util.Set.copyOf(changed.before().keySet());
+        Thread.ofVirtual().name("ade-objective-turn").start(() -> {
+            java.util.Set<String> files = new java.util.TreeSet<>();
+            written.forEach(f -> files.add(AdeReviewed.key(folder, f)));
+            files.addAll(checkpointFiles(trees, folder));
+            Platform.runLater(() -> {
+                Objective now = disposed ? null : find(id);
+                if (now == null || now.state().terminal()) {
+                    return;
+                }
+                List<String> steps = ReviewGroup.stepsWorked(before == null ? Plan.NONE : before, now.plan());
+                send(
+                        now,
+                        new ObjectiveCommand.RecordTurn(
+                                new TurnRecord(chatId, trees.turn(), ended, List.copyOf(files), steps)));
+            });
+        });
+    }
+
+    /** What the turn's checkpoints say it changed, as keys under {@code folder}; none where they cannot say. */
+    private static List<String> checkpointFiles(AgentSession.TurnTrees trees, Path folder) {
+        AdeTurnCheckpoints checkpoints = trees.checkpoints();
+        if (checkpoints == null || trees.start() == null || trees.end() == null) {
+            return List.of();
+        }
+        try {
+            String start = trees.start().get(60, java.util.concurrent.TimeUnit.SECONDS);
+            String end = trees.end().get(60, java.util.concurrent.TimeUnit.SECONDS);
+            if (start == null || end == null) {
+                return List.of();
+            }
+            return checkpoints.changes(start, end).stream()
+                    .map(c -> AdeReviewed.key(folder, c.file()))
+                    .toList();
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+            return List.of();
+        } catch (java.util.concurrent.ExecutionException | java.util.concurrent.TimeoutException | RuntimeException e) {
+            LOG.log(Level.FINE, "A turn's checkpoints could not be read", e);
+            return List.of();
+        }
+    }
+
+    /** The folder {@code o}'s review files are named under: its newest run's, else its project's (O8). */
+    Path reviewFolder(Objective o) {
+        return host.record(ObjectiveAttention.newestRun(o))
+                .map(AdeChat::folderOf)
+                .orElseGet(() -> Path.of(o.projectFolder()));
+    }
+
+    /** {@code file}, as review names it, as a path: under {@code folder} unless it is absolute. */
+    static Path reviewPath(Path folder, String file) {
+        Path p = Path.of(file);
+        return p.isAbsolute() ? p : folder.resolve(file).normalize();
+    }
+
+    /**
+     * Reads the fingerprints of {@code files} of {@code o} as they are now, off the FX thread, and gives them to
+     * {@code then} on it (O8: whether a group changed since it was reviewed). A file not there is {@link
+     * AdeReviewed#GONE}.
+     */
+    void fingerprints(Objective o, List<String> files, Consumer<Map<String, String>> then) {
+        Path folder = reviewFolder(o);
+        List<String> wanted = List.copyOf(files);
+        Thread.ofVirtual().name("ade-objective-fingerprints").start(() -> {
+            Map<String, String> out = new HashMap<>();
+            for (String f : wanted) {
+                out.put(f, AdeReviewed.fingerprint(readText(reviewPath(folder, f))));
+            }
+            Platform.runLater(() -> {
+                if (!disposed) {
+                    then.accept(Map.copyOf(out));
+                }
+            });
+        });
+    }
+
+    /** {@code file}'s text, bytes that are not UTF-8 read one char each; null when it is not there. */
+    private static @Nullable String readText(Path file) {
+        try {
+            byte[] bytes = java.nio.file.Files.readAllBytes(file);
+            try {
+                return java.nio.charset.StandardCharsets.UTF_8
+                        .newDecoder()
+                        .decode(java.nio.ByteBuffer.wrap(bytes))
+                        .toString();
+            } catch (java.nio.charset.CharacterCodingException binary) {
+                return new String(bytes, java.nio.charset.StandardCharsets.ISO_8859_1);
+            }
+        } catch (java.io.IOException gone) {
+            return null;
+        }
+    }
+
+    /**
+     * The developer accepts group {@code g} of {@code o} (O8): its files' fingerprints now are recorded with it. Review
+     * metadata only: no file, hunk or index is touched.
+     */
+    void acceptGroup(Objective o, ReviewGroup g) {
+        fingerprints(o, g.files(), prints -> {
+            long now = clock.getAsLong();
+            call(
+                    s -> s.apply(
+                            o.id(),
+                            new ObjectiveCommand.MarkGroup(g.key(), GroupReview.Status.ACCEPTED, "", prints),
+                            now),
+                    result -> {
+                        said(result);
+                        if (result instanceof ObjectiveTransitions.Changed) {
+                            host.echo().say(tr("ade.objective.review.accepted"));
+                        }
+                    });
+        });
+    }
+
+    /**
+     * The developer asks for group {@code g} of {@code o} to be revised, saying {@code note} (O8): recorded first, with
+     * its files' fingerprints now, then sent to the objective's newest run as its next prompt.
+     */
+    void askRevision(Objective o, ReviewGroup g, String note) {
+        String said = note.strip();
+        fingerprints(o, g.files(), prints -> {
+            long now = clock.getAsLong();
+            call(
+                    s -> s.apply(
+                            o.id(),
+                            new ObjectiveCommand.MarkGroup(g.key(), GroupReview.Status.REVISION, said, prints),
+                            now),
+                    result -> {
+                        said(result);
+                        if (result instanceof ObjectiveTransitions.Changed) {
+                            String run = ObjectiveAttention.newestRun(o);
+                            if (!run.isEmpty() && host.prompt(run, revisionPrompt(o, g, said))) {
+                                host.echo().say(tr("ade.objective.review.sent"));
+                            } else {
+                                host.echo().error(tr("ade.objective.review.notSent"));
+                            }
+                        }
+                    });
+        });
+    }
+
+    /** Shows {@code file} of {@code o}'s review in the Diff pane (O8). */
+    void showReviewFile(Objective o, String file) {
+        host.showChange(reviewPath(reviewFolder(o), file));
+    }
+
+    /** What the run is told of a revision asked of group {@code g}: its next prompt. English, as the brief. */
+    static String revisionPrompt(Objective o, ReviewGroup g, String note) {
+        String what = switch (g.kind()) {
+            case STEP ->
+                "plan step " + g.ref()
+                        + o.plan()
+                                .step(g.ref())
+                                .map(s -> " (\"" + s.text() + "\")")
+                                .orElse("");
+            case CRITERION ->
+                "criterion " + g.ref()
+                        + o.criterion(g.ref())
+                                .map(c -> " (\"" + c.text() + "\")")
+                                .orElse("");
+            case OTHER -> "the changes in no plan step";
+        };
+        return "Review of " + what + ": the developer asks for a revision of "
+                + String.join(", ", g.files()) + "."
+                + (note.isEmpty() ? "" : " Their note: " + note)
+                + " Revise these files accordingly, then end your turn.";
     }
 
     /**

@@ -95,4 +95,22 @@ public sealed interface ObjectiveCommand {
             steps = java.util.List.copyOf(steps);
         }
     }
+
+    /**
+     * A run's turn ended having changed {@code turn}'s files (O8): kept for review, in place of the same turn recorded
+     * before. A turn that changed no file is not kept.
+     */
+    record RecordTurn(TurnRecord turn) implements ObjectiveCommand {}
+
+    /**
+     * The developer accepted review group {@code key}, or asked its agent to revise it with {@code note} (O8), its
+     * files' fingerprints being {@code fingerprints}: review metadata, in place of what was said of the group before.
+     * It changes no file.
+     */
+    record MarkGroup(String key, GroupReview.Status status, String note, java.util.Map<String, String> fingerprints)
+            implements ObjectiveCommand {
+        public MarkGroup {
+            fingerprints = java.util.Map.copyOf(fingerprints);
+        }
+    }
 }

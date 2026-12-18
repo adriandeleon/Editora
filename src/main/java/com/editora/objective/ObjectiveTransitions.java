@@ -152,6 +152,8 @@ public final class ObjectiveTransitions {
             case ObjectiveCommand.FilesRead f -> filesRead(objective, f, now);
             case ObjectiveCommand.SetBase b -> setBase(objective, b.revision(), now);
             case ObjectiveCommand.UpdatePlan u -> updatePlan(objective, u, now);
+            case ObjectiveCommand.RecordTurn t -> recordTurn(objective, t.turn(), now);
+            case ObjectiveCommand.MarkGroup m -> markGroup(objective, m, now);
         };
     }
 
@@ -376,6 +378,39 @@ public final class ObjectiveTransitions {
             events.add(ObjectiveEvent.of(now, ObjectiveEvent.Kind.EVIDENCE_STALE, String.join(",", staled)));
         }
         return derived(objective.withEvidence(list, now), events, now);
+    }
+
+    private static Result recordTurn(Objective objective, TurnRecord turn, long now) {
+        if (turn.files().isEmpty()) {
+            return UNCHANGED; // a turn that changed nothing has nothing to review
+        }
+        boolean known = objective.review().turns().stream()
+                .anyMatch(t -> t.key().equals(turn.key())
+                        && t.files().equals(turn.files())
+                        && t.steps().equals(turn.steps()));
+        if (known) {
+            return UNCHANGED; // the same turn told again
+        }
+        ObjectiveReview next = objective.review().withTurn(turn);
+        return numbered(
+                objective.withReview(next, now),
+                List.of(ObjectiveEvent.of(
+                        now,
+                        ObjectiveEvent.Kind.TURN,
+                        turn.key() + "=" + turn.files().size())));
+    }
+
+    private static Result markGroup(Objective objective, ObjectiveCommand.MarkGroup mark, long now) {
+        if (!ReviewGroup.validKey(mark.key())) {
+            return new Refused("noGroup");
+        }
+        GroupReview said = new GroupReview(mark.key(), mark.status(), mark.note(), mark.fingerprints(), now);
+        return numbered(
+                objective.withReview(objective.review().withMark(said), now),
+                List.of(ObjectiveEvent.of(
+                        now,
+                        ObjectiveEvent.Kind.REVIEW,
+                        mark.key() + "=" + mark.status().name().toLowerCase(java.util.Locale.ROOT))));
     }
 
     private static Result setBase(Objective objective, WorkspaceRevision base, long now) {

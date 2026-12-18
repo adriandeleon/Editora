@@ -27,6 +27,8 @@ import org.jspecify.annotations.Nullable;
  * @param base the files before its first turn, kept as a Git tree: the code a test should fail on (O5); {@link
  *     WorkspaceRevision#UNKNOWN} until that turn began, or where no checkpoint was taken
  * @param plan its agent's plan, as steps with ids that last (O6); {@link Plan#NONE} until it sends one
+ * @param review the turns that changed its files and what the developer said of their groups (O8); {@link
+ *     ObjectiveReview#NONE} until a turn changes a file
  * @param revision 1 when made; one more each time the outcome, constraints or criteria are revised
  * @param seq the sequence number of its last event; its next event is {@code seq + 1}
  * @param createdAt when it was made (epoch ms)
@@ -46,6 +48,7 @@ public record Objective(
         List<Evidence> evidence,
         WorkspaceRevision base,
         Plan plan,
+        ObjectiveReview review,
         int revision,
         long seq,
         long createdAt,
@@ -89,6 +92,7 @@ public record Objective(
         evidence = List.copyOf(evidence);
         Objects.requireNonNull(base, "base");
         Objects.requireNonNull(plan, "plan");
+        Objects.requireNonNull(review, "review");
         if (criteria.stream().map(Criterion::id).distinct().count() != criteria.size()) {
             throw new IllegalArgumentException("Criterion ids repeat in " + id);
         }
@@ -131,6 +135,7 @@ public record Objective(
                 List.of(),
                 WorkspaceRevision.UNKNOWN,
                 Plan.NONE,
+                ObjectiveReview.NONE,
                 1,
                 0,
                 now,
@@ -188,6 +193,7 @@ public record Objective(
                 evidence,
                 base,
                 plan,
+                review,
                 revision,
                 seq,
                 createdAt,
@@ -209,6 +215,7 @@ public record Objective(
                 evidence,
                 base,
                 plan,
+                review,
                 revision,
                 seq,
                 createdAt,
@@ -233,6 +240,7 @@ public record Objective(
                 // A step checked by a criterion revised away checks nothing now (O6).
                 plan.withoutCriteria(
                         newCriteria.stream().map(Criterion::id).collect(java.util.stream.Collectors.toSet())),
+                review,
                 revision + 1,
                 seq,
                 createdAt,
@@ -254,6 +262,7 @@ public record Objective(
                 evidence,
                 base,
                 plan,
+                review,
                 revision,
                 seq,
                 createdAt,
@@ -275,6 +284,7 @@ public record Objective(
                 value,
                 base,
                 plan,
+                review,
                 revision,
                 seq,
                 createdAt,
@@ -296,6 +306,7 @@ public record Objective(
                 evidence,
                 value,
                 plan,
+                review,
                 revision,
                 seq,
                 createdAt,
@@ -316,6 +327,29 @@ public record Objective(
                 decisions,
                 evidence,
                 base,
+                value,
+                review,
+                revision,
+                seq,
+                createdAt,
+                at);
+    }
+
+    Objective withReview(ObjectiveReview value, long at) {
+        return new Objective(
+                id,
+                projectFolder,
+                outcome,
+                constraints,
+                criteria,
+                policy,
+                state,
+                stateReason,
+                runIds,
+                decisions,
+                evidence,
+                base,
+                plan,
                 value,
                 revision,
                 seq,
@@ -343,6 +377,7 @@ public record Objective(
                 evidence,
                 base,
                 plan,
+                review,
                 revision,
                 value,
                 createdAt,

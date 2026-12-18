@@ -847,6 +847,24 @@ final class AdeDiffPane implements AdePane, TranscriptView {
         list.requestFocus();
     }
 
+    /**
+     * Shows {@code file}'s change as an objective's review sees it (O8): in the Branch scope when the chat has one, else
+     * against the last commit, where a file its agent's shell wrote shows too; the agent's changes when neither is
+     * offered.
+     */
+    void reviewObjectiveFile(Path file) {
+        wantedFile = file.toAbsolutePath().normalize();
+        wantedLine = 0;
+        java.util.Set<Kind> kinds = java.util.EnumSet.noneOf(Kind.class);
+        offered().forEach(s -> kinds.add(s.kind()));
+        scopes(
+                kinds.contains(Kind.BRANCH)
+                        ? Kind.BRANCH
+                        : kinds.contains(Kind.UNCOMMITTED) ? Kind.UNCOMMITTED : Kind.AGENT,
+                0);
+        list.requestFocus();
+    }
+
     // --- A file's history by turn (T3 of docs/ade-ide-tools.md) ----------------------------------------------------
 
     /**

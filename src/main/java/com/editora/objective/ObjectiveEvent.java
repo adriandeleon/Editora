@@ -60,6 +60,13 @@ public record ObjectiveEvent(
         PLAN,
         /** A plan step's status changed; {@code detail} is {@code <step id>=<status>} (O6). */
         STEP,
+        /** A turn that changed files was recorded for review; {@code detail} is {@code <run>#<turn>=<files>} (O8). */
+        TURN,
+        /**
+         * The developer accepted a review group or asked for its revision; {@code detail} is {@code <key>=<status>}, the
+         * note kept out of the log (O8).
+         */
+        REVIEW,
         /** A newer build's event. */
         OTHER;
 
