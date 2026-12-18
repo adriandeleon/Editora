@@ -176,6 +176,17 @@ final class AdeChatLifecycle {
         /** Chat {@code id}, in project {@code projectFolder}, starts for {@code draft}: before its first prompt. */
         void started(String id, String projectFolder, AdeObjectives.Draft draft);
 
+        /**
+         * Side session {@code id} of chat {@code parentId} starts, before its agent does: a role of an objective claims
+         * it, a reviewer held in Plan mode from its start by {@link #planOnly} (O10).
+         */
+        default void roleStarting(String id, String parentId) {}
+
+        /** Why chat {@code id}'s prompts wait in the composer, its objective's budget spent (O10); null when they go. */
+        default @Nullable String holds(String id) {
+            return null;
+        }
+
         /** Whether chat {@code id}'s objective is plan only. Any thread. */
         boolean planOnly(String id);
 
@@ -895,6 +906,24 @@ final class AdeChatLifecycle {
         done.accept(started(startIn(request, null, parentId, title, SessionRecord.StartedBy.AGENT, true)));
     }
 
+    /**
+     * Starts a role of an objective (O10): side session {@code request} of chat {@code parentId}, titled {@code
+     * title}, started by the user and not shown, in the folder the request names. Its record, or null when it did not
+     * start.
+     */
+    @Nullable
+    SessionRecord startRole(AdeNewSessionDialog.Request request, String parentId, String title) {
+        if (disposed) {
+            return null;
+        }
+        firstRun.refresh();
+        if (!firstRun.isOn()) {
+            aiOff();
+            return null;
+        }
+        return startIn(request, null, parentId, title, SessionRecord.StartedBy.USER, true);
+    }
+
     private static AdeSessionTools.Outcome started(@Nullable SessionRecord record) {
         return record == null
                 ? new AdeSessionTools.Outcome(null, "the ADE window closed, or its chats are not read")
@@ -1007,6 +1036,9 @@ final class AdeChatLifecycle {
         AdeChat chat = chat(record.id(), folder, request.agent(), request.model(), request.mode());
         AdeObjectives.Draft objective = request.objective();
         ObjectiveHooks hooks = objectiveHooks;
+        if (parentId != null && hooks != null) {
+            hooks.roleStarting(record.id(), parentId); // an objective's role (O10); a reviewer starts plan-locked
+        }
         if (objective != null && hooks != null && chat.session != null) {
             // Composed as an objective (O2): made before the first prompt, which carries its brief. Gated, the chat
             // starts in the agent's plan mode, and an approved plan is implemented in the mode picked.
@@ -1339,6 +1371,10 @@ final class AdeChatLifecycle {
             side.userPrompted(chat.id); // the user is back: notes may start turns again
         }
         String held = headerActions.holdsPrompts(chat.id);
+        ObjectiveHooks budgets = objectiveHooks;
+        if (held == null && budgets != null) {
+            held = budgets.holds(chat.id); // its objective's budget is spent (O10)
+        }
         if (byAutofix && held == null && chat.ide != null) {
             // An IDE window's agent runs it: the turn runs there, through the same path as the composer's.
             SessionRecord running = records.record(chat.id).orElse(null);

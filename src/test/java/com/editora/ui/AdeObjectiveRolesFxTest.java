@@ -1,0 +1,343 @@
+package com.editora.ui;
+
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Optional;
+import java.util.concurrent.Callable;
+import java.util.concurrent.TimeUnit;
+import java.util.function.Predicate;
+
+import javafx.event.Event;
+import javafx.scene.control.Menu;
+import javafx.scene.control.MenuItem;
+import javafx.scene.input.KeyCode;
+import javafx.scene.input.KeyEvent;
+
+import com.editora.ade.AdeController;
+import com.editora.agent.AcpAgentRegistry;
+import com.editora.agent.FakeAcpAgent;
+import com.editora.objective.Budget;
+import com.editora.objective.Objective;
+import com.editora.objective.ObjectiveEvent;
+import com.editora.objective.ObjectivePolicy;
+import com.editora.objective.ObjectiveState;
+import com.editora.objective.ObjectiveStore;
+import com.editora.objective.ObjectiveStores;
+import com.editora.objective.Role;
+import com.editora.session.SessionCatalog;
+import com.editora.session.SessionRecord;
+import com.editora.session.TranscriptEvent;
+import com.editora.testkit.Await;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeAll;
+import org.junit.jupiter.api.Tag;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
+
+import static com.editora.i18n.Messages.tr;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+/**
+ * Roles and budgets end to end (O10, docs/design/ade/objectives.md), with the fake ACP agent: a tester and a reviewer
+ * are added from the objective's card, each a side session of the lead told its role with the brief, the reviewer in
+ * Plan mode; their turns reach the lead as notes; a spent budget holds the lead's prompt in the composer until it is
+ * raised, and a minute limit stops a running turn and says why.
+ */
+@Tag("fx")
+class AdeObjectiveRolesFxTest {
+
+    @TempDir
+    Path dir;
+
+    private FxWindowFixture fx;
+
+    @BeforeAll
+    static void boot() throws Exception {
+        FxTestSupport.bootToolkit();
+    }
+
+    @AfterEach
+    void tearDown() throws Exception {
+        System.clearProperty(ObjectiveStores.SWITCH);
+        if (fx != null) {
+            FxTestSupport.runOnFx(() -> {
+                AdeController ade = fx.ade();
+                if (ade != null) {
+                    ade.saveForQuit();
+                    ade.stage().close();
+                }
+            });
+            fx.dispose();
+        }
+    }
+
+    private AdeSessions openAde() throws Exception {
+        System.setProperty(ObjectiveStores.SWITCH, "true");
+        Path project = Files.createDirectories(dir.resolve("project"));
+        fx = FxWindowFixture.create(dir.resolve("config"), shared -> {
+            var s = shared.getSettings();
+            s.setKeymap("cua");
+            s.setAiEnabled(true);
+            s.setAgentSupport(true);
+            s.setAgentCommand(FakeAcpAgent.commandLine("plan"));
+            Map<String, String> modes = new LinkedHashMap<>();
+            modes.put("ask", "Ask");
+            modes.put("code", "Code");
+            modes.put("plan", "Plan");
+            s.getAdeKnownModes().put(AcpAgentRegistry.AgentDef.CLAUDE.id(), modes);
+            s.getAdeStartModes().put(AcpAgentRegistry.AgentDef.CLAUDE.id(), "ask");
+        });
+        FxTestSupport.runOnFx(() -> {
+            fx.shared.getTrustStore().trust(project); // trusted: the first prompt asks nothing
+            com.editora.config.TrustStore.publish(fx.shared.getTrustStore());
+            fx.windowManager.openAde(project);
+        });
+        Await.until(
+                () -> onFx(() -> {
+                    AdeController ade = fx.ade();
+                    return ade != null
+                            && ade.isBuilt()
+                            && ade.content() instanceof AdeSessions s
+                            && s.catalog() != null;
+                }),
+                "the ADE window built and its session list read");
+        return FxTestSupport.callOnFx(() -> (AdeSessions) fx.ade().content());
+    }
+
+    private static boolean onFx(Callable<Boolean> check) {
+        try {
+            return FxTestSupport.callOnFx(check);
+        } catch (Exception e) {
+            return false;
+        }
+    }
+
+    private static KeyEvent enter() {
+        return new KeyEvent(KeyEvent.KEY_PRESSED, "", "", KeyCode.ENTER, false, false, false, false);
+    }
+
+    /** Objective {@code id} once {@code accept} takes it, as the store has it. */
+    private Objective objective(String id, Predicate<Objective> accept, String what) throws Exception {
+        ObjectiveStore store = ObjectiveStores.of(fx.shared).open().get(10, TimeUnit.SECONDS);
+        try {
+            Await.until(() -> store.find(id).filter(accept).isPresent(), what);
+        } catch (AssertionError e) {
+            throw new AssertionError(what + "; the store has " + store.find(id).map(Objective::budget), e);
+        }
+        return store.find(id).orElseThrow();
+    }
+
+    /** Waits until chat {@code id}'s turn is done with a reply {@code accept} takes; returns it. */
+    private static String awaitReply(AdeSessions sessions, String id, Predicate<String> accept) throws Exception {
+        Await.until(
+                () -> onFx(() -> {
+                    SessionCatalog catalog = sessions.catalog();
+                    SessionRecord r = catalog == null ? null : catalog.find(id).orElse(null);
+                    AdeChat chat = sessions.chat(id);
+                    String reply = chat == null ? null : chat.transcript().lastReply();
+                    return r != null
+                            && r.status() != SessionRecord.Status.WORKING
+                            && chat != null
+                            && !chat.transcript().busy()
+                            && reply != null
+                            && accept.test(reply);
+                }),
+                "the turn of " + id + " is done");
+        return FxTestSupport.callOnFx(() -> sessions.chat(id).transcript().lastReply());
+    }
+
+    /** The card's Add Role row for {@code kind}, read as the menu opens: its first, the lead's model, or {@code model}. */
+    private static MenuItem addRow(AdeObjectiveCard card, Role.Kind kind, String model) {
+        card.addRoleMenu().getOnShowing().handle(null);
+        Menu menu = (Menu) card.addRoleMenu().getItems().stream()
+                .filter(i -> i.getText().equals(AdeObjectiveCard.roleName(kind)))
+                .findFirst()
+                .orElseThrow();
+        return model.isEmpty()
+                ? menu.getItems().getFirst()
+                : menu.getItems().stream()
+                        .filter(i -> model.equals(i.getProperties().get("editora.model")))
+                        .findFirst()
+                        .orElseThrow();
+    }
+
+    /** The side session of {@code lead} the window has, other than {@code not}. */
+    private static Optional<String> childOf(AdeSessions sessions, String lead, List<String> not) {
+        SessionCatalog catalog = sessions.catalog();
+        if (catalog == null) {
+            return Optional.empty();
+        }
+        return catalog.family(lead).stream()
+                .filter(r -> lead.equals(r.parentId()) && !not.contains(r.id()))
+                .map(SessionRecord::id)
+                .findFirst();
+    }
+
+    @Test
+    void twoRolesWorkOnOneObjectiveAndASpentBudgetHoldsPromptsAndStopsATurn() throws Exception {
+        AdeSessions sessions = openAde();
+        FxTestSupport.runOnFx(() -> {
+            fx.ade().registry().run(AdeSessions.NEW_SESSION);
+            AdeStartScreen screen = sessions.startScreen();
+            AdeObjectiveComposer composer = screen.objective;
+            assertNotNull(composer);
+            composer.toggle.fire();
+            composer.autonomy(ObjectivePolicy.Autonomy.AUTONOMOUS);
+            composer.criteria.setText("Signs parse");
+            screen.input.setText("Fix the parser");
+            Event.fireEvent(screen.input, enter());
+        });
+        Await.until(
+                () -> onFx(() -> sessions.shownId() != null && sessions.chat(sessions.shownId()) != null),
+                "the lead started and shows");
+        String lead = FxTestSupport.callOnFx(sessions::shownId);
+        awaitReply(sessions, lead, r -> r.endsWith("Fix the parser]]"));
+        String id =
+                FxTestSupport.callOnFx(() -> sessions.objectives().openFor(lead).id());
+        Await.until(() -> onFx(() -> sessions.objectiveCard() != null), "the card shows");
+        FxTestSupport.runOnFx(() -> sessions.objectives().setExpanded(id, true));
+
+        // A tester, with the lead's model: a side session of the lead, told its role with the brief.
+        FxTestSupport.runOnFx(
+                () -> addRow(sessions.objectiveCard(), Role.Kind.TESTER, "").fire());
+        Await.until(() -> onFx(() -> childOf(sessions, lead, List.of()).isPresent()), "the tester started");
+        String tester =
+                FxTestSupport.callOnFx(() -> childOf(sessions, lead, List.of()).orElseThrow());
+        String testerReply = awaitReply(sessions, tester, r -> r.contains("## Your role: tester"));
+        assertTrue(testerReply.startsWith("MODE[ask]"), "the tester in the lead's mode: " + testerReply);
+        assertTrue(testerReply.contains("Outcome: Fix the parser"), "with the brief: " + testerReply);
+        assertTrue(testerReply.endsWith("as the brief above says.]]"), testerReply);
+
+        // A reviewer, with another model the lead's agent offers: held in Plan mode from its first prompt.
+        FxTestSupport.runOnFx(
+                () -> addRow(sessions.objectiveCard(), Role.Kind.REVIEWER, "m2").fire());
+        Await.until(() -> onFx(() -> childOf(sessions, lead, List.of(tester)).isPresent()), "the reviewer started");
+        String reviewer = FxTestSupport.callOnFx(
+                () -> childOf(sessions, lead, List.of(tester)).orElseThrow());
+        String reviewerReply = awaitReply(sessions, reviewer, r -> r.contains("## Your role: reviewer"));
+        assertTrue(reviewerReply.startsWith("MODE[plan]"), "the reviewer reads: " + reviewerReply);
+        assertTrue(FxTestSupport.callOnFx(() -> sessions.objectives().planOnly(reviewer)));
+        assertFalse(FxTestSupport.callOnFx(() -> sessions.objectives().planOnly(tester)));
+
+        Objective o = objective(id, x -> x.roles().size() == 2, "both roles kept");
+        assertEquals(List.of(lead, tester, reviewer), o.runIds());
+        assertEquals(Role.Kind.TESTER, o.role(tester).orElseThrow().kind());
+        assertEquals("m2", o.role(reviewer).orElseThrow().model());
+        Await.until(() -> onFx(() -> sessions.objectiveCard().roleLines().size() == 3), "the card lists the roles");
+        List<String> lines =
+                FxTestSupport.callOnFx(() -> sessions.objectiveCard().roleLines());
+        assertEquals(tr("ade.objective.roles"), lines.getFirst());
+        assertEquals(
+                tr("ade.objective.role.row", tr("ade.objective.role.kind.reviewer"), "Model Two"),
+                lines.get(2),
+                "the model by the name its agent gives it");
+
+        // Coordination: each role's turn reached the lead as a note.
+        for (String child : List.of(tester, reviewer)) {
+            Await.until(
+                    () -> onFx(() -> sessions.chat(lead).transcript().entries().stream()
+                            .anyMatch(e -> e instanceof TranscriptEvent.SideNote n
+                                    && n.childId().equals(child))),
+                    "the lead got a note from " + child);
+        }
+
+        // Every turn counted, the lead's woken by the notes too: a budget of that many turns is spent, and the lead's
+        // prompt waits for it.
+        Await.until(
+                () -> onFx(() -> List.of(lead, tester, reviewer).stream()
+                        .noneMatch(c -> sessions.chat(c).transcript().busy())),
+                "all three idle");
+        int turns = objective(id, x -> x.budget().turns() >= 3, "a turn of each counted")
+                .budget()
+                .turns();
+        FxTestSupport.runOnFx(() -> {
+            sessions.objectives().askBudget = b -> Optional.of(new double[] {turns, 0, 0});
+            sessions.objectives().editBudget(sessions.objectives().openFor(lead));
+        });
+        objective(id, x -> Budget.TURNS.equals(x.budget().overrun()), "the budget is spent");
+        String held = tr("ade.objective.budget.held", AdeObjectives.limitName(Budget.TURNS));
+        FxTestSupport.runOnFx(() -> {
+            assertTrue(sessions.list().select(lead));
+            sessions.send("Keep going");
+            assertEquals(held, fx.ade().echoText());
+            assertEquals("Keep going", sessions.composer().text(), "the prompt waits in the composer");
+            assertFalse(sessions.chat(lead).transcript().busy());
+            assertTrue(sessions.objectiveCard().addRoleMenu().isDisable(), "no role while it is spent");
+            assertEquals(
+                    tr(
+                            "ade.objective.budget.spentLine",
+                            AdeObjectives.limitName(Budget.TURNS),
+                            tr("ade.objective.budget.part.turns", turns, turns)),
+                    sessions.objectiveCard().budgetText());
+        });
+
+        // Raised, with a minute limit: the prompt goes; a turn that runs past the minute is stopped, and said so.
+        FxTestSupport.runOnFx(() -> {
+            sessions.objectives().askBudget = b -> Optional.of(new double[] {turns + 10, 1, 0});
+            sessions.objectives().editBudget(sessions.objectives().openFor(lead));
+        });
+        objective(id, x -> x.budget().overrun() == null, "raised");
+        FxTestSupport.runOnFx(() -> {
+            sessions.composer().setText("");
+            sessions.send("#hang");
+        });
+        Await.until(
+                () -> onFx(() -> sessions.chat(lead).transcript().busy()
+                        && sessions.objectives().budgetTimed()),
+                "the turn runs, timed");
+        long[] later = {System.currentTimeMillis() + 61_000};
+        FxTestSupport.runOnFx(() -> {
+            sessions.objectives().clock = () -> later[0];
+            sessions.objectives().budgetTick();
+        });
+        Objective stopped = objective(id, x -> Budget.MINUTES.equals(x.budget().overrun()), "the minutes spent");
+        Await.until(() -> onFx(() -> !sessions.chat(lead).transcript().busy()), "the turn was stopped");
+        Await.until(
+                () -> onFx(() -> tr("ade.objective.budget.stopped", AdeObjectives.limitName(Budget.MINUTES))
+                        .equals(fx.ade().echoText())),
+                "said why");
+        Objective paused = objective(
+                id,
+                x -> x.state() == ObjectiveState.PAUSED && Objective.Reasons.BUDGET.equals(x.stateReason()),
+                "paused for its budget");
+        assertTrue(paused.budget().workedMs() >= 60_000, "the running turn's time counted: " + paused.budget());
+        List<ObjectiveEvent> events = FxTestSupport.callOnFx(() -> {
+            List<ObjectiveEvent> out = new java.util.concurrent.CopyOnWriteArrayList<>();
+            sessions.objectives().events(id, out::addAll);
+            return out;
+        });
+        Await.until(() -> !events.isEmpty(), "the events read");
+        assertTrue(
+                events.stream()
+                        .anyMatch(e -> e.kind() == ObjectiveEvent.Kind.BUDGET
+                                && e.detail().equals(Budget.MINUTES)),
+                events.toString());
+        assertTrue(
+                events.stream()
+                                .filter(e -> e.kind() == ObjectiveEvent.Kind.ROLE)
+                                .count()
+                        == 2,
+                events.toString());
+        assertEquals(stopped.id(), paused.id());
+
+        // A cost limit: what the agent reports it cost ($0.42 here) spends one of $0.40.
+        FxTestSupport.runOnFx(() -> {
+            sessions.objectives().askBudget = b -> Optional.of(new double[] {0, 0, 0.40});
+            sessions.objectives().editBudget(sessions.objectives().openFor(lead));
+        });
+        objective(id, x -> x.budget().maxCost() == 0.40 && x.budget().overrun() == null, "a cost limit alone");
+        FxTestSupport.runOnFx(() -> {
+            sessions.composer().setText("");
+            sessions.send("#usage");
+        });
+        Objective spent = objective(id, x -> Budget.COST.equals(x.budget().overrun()), "the reported cost spent it");
+        assertEquals(0.42, spent.budget().cost(), 1e-9);
+        assertEquals(lead, spent.budget().costs().getFirst().runId());
+    }
+}

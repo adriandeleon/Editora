@@ -1,7 +1,7 @@
 # Objective-centric ADE: gap analysis, architecture and first slice
 
-Status: **adl took D1–D10 as recommended on 2026-12-16; O1 built the same day, O2–O9 on 2026-12-17 (O1–O8
-pushed for review, no PR). As built: [objectives.md](objectives.md), which wins where the two differ.** Branch `exp/ade-objectives` (worktree
+Status: **adl took D1–D10 as recommended on 2026-12-16; O1 built the same day, O2–O9 on 2026-12-17, O10 on
+2026-12-18 (O1–O9 pushed for review, no PR). As built: [objectives.md](objectives.md), which wins where the two differ.** Branch `exp/ade-objectives` (worktree
 `../Editora-worktrees/ade-objectives`, cut from `origin/master` at `ff3afb797`). It is an experiment: it may never
 merge. Input: [BLUEPRINT.md](BLUEPRINT.md) and its mock-ups in [assets/](assets/).
 
@@ -315,7 +315,7 @@ Each step is one PR on `exp/ade-objectives` (or a branch off it), never `master`
 | **O7** Mission Control + workspace (built 2026-12-17: no chord, not the landing page; views are the existing panes) | A centre state like `AdeStartScreen`: objectives sorted by attention (decisions, review-ready, running, done), dense list, search, Ctrl+K. An objective workspace groups existing panes (Overview, Plan, Diff = Changes, Run / Test = Tests, History = Activity) | `AdeMissionControl`, `AdeObjectiveWorkspace` | Keyboard only; no percentages; deep links from notifications |
 | **O8** Semantic review (built 2026-12-17: whole files, not hunks; the turn → step mapping recorded at each turn's end, from its checkpoints) | Review groups by criterion and plan step, from turn → step mapping and `AgentChangeSets` turns; accept / request revision as persisted metadata; re-review when `AdeReviewed` fingerprints change | `objective.ReviewGroup`, `AdeObjectiveReview` | Accepting a group applies nothing; dependent hunks move together |
 | **O9** Recipes (built 2026-12-17: approvals in `objectives/recipes.json`, not the trust file; a stage's gate is a sign-off criterion) | `.editora/workflows/*.json` (or YAML, D5): stages, required evidence kinds, gates. Trust: folder trust **and** per-file SHA-256 approval like `worktree.json`. A recipe can never widen permissions | `objective.Recipe`, `RecipeLoader` | A tampered recipe asks again; no permission escalation (test) |
-| **O10** Orchestration and budgets | Roles as side sessions with a role and a model; reviewer in Plan mode; budgets (time, turns, tokens where reported) that stop the turn for external agents and cap the Editora Agent | `objective.Role`, `objective.Budget` | Two roles coordinate on one objective; budget overrun stops and records |
+| **O10** Orchestration and budgets (built 2026-12-18: cost, not tokens, as agents report no spent tokens; roles coordinate through side-session notes) | Roles as side sessions with a role and a model; reviewer in Plan mode; budgets (time, turns, tokens where reported) that stop the turn for external agents and cap the Editora Agent | `objective.Role`, `objective.Budget` | Two roles coordinate on one objective; budget overrun stops and records |
 | Later | Hybrid perspective, Take Over, Conflict Radar, checkpoint compare, alternative implementations | — | After the ADE dogfood verdict (ADR 0023) |
 
 The blueprint's own phases map onto this as: phase 1 = O1–O2, phase 2 = O3 plus what worktrees, checkpoints and

@@ -363,14 +363,14 @@ class AdeObjectiveEvidenceFxTest {
                 List.of());
         int[] held = {-1};
         FxTestSupport.runOnFx(() -> {
-            objectives.heard(chat, new TranscriptEvent.Busy(true));
+            objectives.turnBegan(chat, null); // as the lifecycle says it
             AcpJson.ToolCall running = new AcpJson.ToolCall(
                     "t2", "Run ls", "execute", "in_progress", List.of(), "", "ls", List.of(), null, List.of());
             objectives.heard(chat, new TranscriptEvent.ToolCall(running));
             objectives.heard(chat, new TranscriptEvent.ToolCall(mvn));
             held[0] = objectives.callsHeld(chat);
             objectives.heard(chat, new TranscriptEvent.AgentText("All tests pass.", 5));
-            objectives.heard(chat, new TranscriptEvent.Busy(false));
+            objectives.turnFinished(chat, null, null);
         });
         Await.until(() -> call(() -> evidenceCount() == 1), "the report is kept");
         assertEquals(1, held[0], "a finished call is read and let go; only the one in flight is held");

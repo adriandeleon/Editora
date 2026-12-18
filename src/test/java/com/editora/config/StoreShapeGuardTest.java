@@ -130,7 +130,7 @@ class StoreShapeGuardTest {
      * ConfigSchema} store, and an older build keeps a copy of a newer index ({@code ObjectiveStore.keepNewer}) only
      * when the schema version says it is newer.
      */
-    private static final String OBJECTIVE_INDEX_PINNED = "7:6d63bb3de24f4ad7";
+    private static final String OBJECTIVE_INDEX_PINNED = "8:a1bae6840f33ffc1";
 
     @Test
     void theObjectiveIndexChangesShapeOnlyWithItsSchemaVersion() throws Exception {

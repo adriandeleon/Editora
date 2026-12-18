@@ -560,4 +560,31 @@ class ObjectiveStoreTest {
                 "that stage alone");
         assertEquals(o.criteria(), damaged.criteria(), "its criteria stay the objective's");
     }
+
+    @Test
+    void rolesAndTheBudgetSurviveARestartAndAnUnknownRoleIsDropped() throws IOException {
+        ObjectiveStore store = new ObjectiveStore(config);
+        Objective o = store.create("/p", "Fix the parser", List.of("signs work"), "lead", 100);
+        store.apply(o.id(), new ObjectiveCommand.AddRole(new Role("tester-1", Role.Kind.TESTER, "m2", 110)), 110);
+        store.apply(o.id(), new ObjectiveCommand.AddRole(new Role("reviewer-1", Role.Kind.REVIEWER, "", 120)), 120);
+        store.apply(o.id(), new ObjectiveCommand.SetBudget(10, 30, 2.5), 130);
+        store.apply(o.id(), new ObjectiveCommand.Spend("lead", 1, 45_000, 0.40), 140);
+        store.apply(o.id(), new ObjectiveCommand.Spend("tester-1", 1, 15_000, 0.10), 150);
+        Objective kept = store.find(o.id()).orElseThrow();
+
+        Objective read = new ObjectiveStore(config).find(o.id()).orElseThrow();
+        assertEquals(kept, read);
+        assertEquals(List.of("lead", "tester-1", "reviewer-1"), read.runIds());
+        assertEquals("m2", read.role("tester-1").orElseThrow().model());
+        assertEquals(2, read.budget().turns());
+        assertEquals(60_000, read.budget().workedMs());
+        assertEquals(0.50, read.budget().cost(), 1e-9);
+
+        Path index = store.directory().resolve(ObjectiveStore.INDEX_FILE_NAME);
+        Files.writeString(index, Files.readString(index).replace("\"kind\" : \"reviewer\"", "\"kind\" : \"pilot\""));
+        Objective newer = new ObjectiveStore(config).find(o.id()).orElseThrow();
+        assertEquals(
+                List.of("tester-1"), newer.roles().stream().map(Role::runId).toList(), "a newer build's role");
+        assertEquals(kept.runIds(), newer.runIds(), "its run stays the objective's");
+    }
 }

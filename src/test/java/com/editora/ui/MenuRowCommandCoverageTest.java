@@ -110,9 +110,10 @@ class MenuRowCommandCoverageTest {
                             + " same); a worktree chat's Merge and Remove Worktree act on its branch and folder"),
             allow(
                     "AdeObjectiveCard",
-                    4,
+                    6,
                     "who checks one criterion of one objective's card (you, every test, a test class): a picker; Check"
-                            + " it fails before runs that criterion's own class on that objective's base"),
+                            + " it fails before runs that criterion's own class on that objective's base; Add Role's"
+                            + " model rows (one menu a role) pick the model of a role of that objective"),
             allow("BufferSpell", 3, "two disabled placeholders; a suggestion names a word (spell.correctWord)"),
             allow("SnippetSession", 1, "the choice list of a snippet placeholder: a picker"),
             allow(

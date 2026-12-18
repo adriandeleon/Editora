@@ -3,16 +3,50 @@ package com.editora.objective;
 import java.util.List;
 import java.util.function.UnaryOperator;
 
+import org.jspecify.annotations.Nullable;
+
 /**
  * The objective as its agent is told it: the outcome, the constraints and the criteria, in a short Markdown block that
  * goes with the next prompt and again after a compaction. It says that the developer marks the criteria: the agent is
  * asked to say how it checked each, not to mark them; a criterion checked by tests is named so, with what Editora must
  * see run (O4). It says how much the agent may do alone ({@link
- * ObjectivePolicy.Autonomy}). A recipe's stages are listed, with what checks each (O9). Pure.
+ * ObjectivePolicy.Autonomy}). A recipe's stages are listed, with what checks each (O9). A role's run is told its role,
+ * and the lead the roles beside it and the budget (O10). Pure.
  */
 public final class ObjectiveBrief {
 
     private ObjectiveBrief() {}
+
+    /**
+     * The brief run {@code runId} of {@code objective} is told: {@link #of(Objective, UnaryOperator)}, and for a role's
+     * run its role last, over what the brief asks of the lead (O10).
+     */
+    public static String of(Objective objective, String runId, UnaryOperator<String> redact) {
+        return of(objective, objective.role(runId).map(Role::kind).orElse(null), redact);
+    }
+
+    /** The brief a run of role {@code kind} is told; the lead's for null (O10). */
+    public static String of(Objective objective, Role.@Nullable Kind kind, UnaryOperator<String> redact) {
+        String brief = of(objective, redact);
+        return kind == null ? brief : brief + "\n" + role(kind) + "\n";
+    }
+
+    /** What a role's run is asked, in place of the lead's work (O10). English, as the brief. */
+    static String role(Role.Kind kind) {
+        return switch (kind) {
+            case TESTER ->
+                "## Your role: tester\n\nYou are this objective's tester, a side session of the run that"
+                        + " leads it, in the same folder. Write and run the tests that check its criteria, those checked by"
+                        + " tests first; do not change the production code, which is the lead's. End each turn with what you"
+                        + " ran and what it showed: it reaches the lead as a note.";
+            case REVIEWER ->
+                "## Your role: reviewer\n\nYou are this objective's reviewer, a side session of the run"
+                        + " that leads it, in the same folder. Editora holds you in Plan mode: you read, you do not edit."
+                        + " Review the lead's changes against the outcome, the constraints and the criteria. End each turn"
+                        + " with your findings, each with its file and line, and which criteria you believe met and why: it"
+                        + " reaches the lead as a note.";
+        };
+    }
 
     /** The brief for {@code objective}, its texts through {@code redact}. */
     public static String of(Objective objective, UnaryOperator<String> redact) {
@@ -102,6 +136,36 @@ public final class ObjectiveBrief {
                 }
                 sb.append('\n');
             }
+        }
+        if (!objective.roles().isEmpty()) { // O10
+            List<String> kinds = new java.util.ArrayList<>();
+            objective.roles().forEach(r -> kinds.add("a " + r.kind().key()));
+            sb.append("\nBeside the run that leads it, side sessions work on it: ")
+                    .append(String.join(", ", kinds))
+                    .append(". What each reports reaches the lead as a note before its next prompt.\n");
+        }
+        Budget budget = objective.budget();
+        if (budget.limited()) { // O10
+            List<String> limits = new java.util.ArrayList<>();
+            if (budget.maxTurns() > 0) {
+                limits.add(budget.maxTurns() + " turns");
+            }
+            if (budget.maxMinutes() > 0) {
+                limits.add(budget.maxMinutes() + " minutes of run time");
+            }
+            if (budget.maxCost() > 0) {
+                limits.add(String.format(java.util.Locale.ROOT, "$%.2f", budget.maxCost()));
+            }
+            sb.append("\nBudget, for all its runs together: ")
+                    .append(String.join(", ", limits))
+                    .append(String.format(
+                            java.util.Locale.ROOT,
+                            "; spent so far: %d turns, %d minutes, $%.2f.",
+                            budget.turns(),
+                            budget.workedMs() / 60_000,
+                            budget.cost()))
+                    .append(" Editora stops the runs when it is spent; leave the work where the developer can pick it")
+                    .append(" up.\n");
         }
         sb.append('\n').append(autonomy(objective.policy().autonomy())).append('\n');
         if (objective.policy().autonomy() != ObjectivePolicy.Autonomy.AUTONOMOUS) {

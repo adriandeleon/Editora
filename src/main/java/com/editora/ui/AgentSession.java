@@ -2133,7 +2133,7 @@ final class AgentSession implements AcpClient.Host {
     public void onUsage(String updatedSessionId, AcpJson.Usage usage) {
         post((Runnable) () -> {
             if (Objects.equals(sessionId, updatedSessionId)) {
-                transcript.add(new TranscriptEvent.Usage(usageText(usage)));
+                transcript.add(new TranscriptEvent.Usage(usageText(usage), usage.costAmount()));
                 transcript.add(new TranscriptEvent.ContextUse(usage.used(), usage.size(), usage.parts()));
             }
         });

@@ -31,6 +31,8 @@ import org.jspecify.annotations.Nullable;
  *     ObjectiveReview#NONE} until a turn changes a file
  * @param recipe the workflow recipe it was started with, its stages and the criteria made for them (O9); {@link
  *     RecipeUse#NONE} for none
+ * @param roles the runs that work on it beside its lead, each a side session of the lead's chat, oldest first (O10)
+ * @param budget what its runs may spend and have spent (O10); {@link Budget#NONE} for no limit
  * @param revision 1 when made; one more each time the outcome, constraints or criteria are revised
  * @param seq the sequence number of its last event; its next event is {@code seq + 1}
  * @param createdAt when it was made (epoch ms)
@@ -52,6 +54,8 @@ public record Objective(
         Plan plan,
         ObjectiveReview review,
         RecipeUse recipe,
+        List<Role> roles,
+        Budget budget,
         int revision,
         long seq,
         long createdAt,
@@ -71,6 +75,8 @@ public record Objective(
         public static final String ACCEPTED_UNMET = "acceptedUnmet";
         /** A decision the agent put to the developer waits for an answer (O3). */
         public static final String DECISION = "decision";
+        /** Its budget is spent: its runs were stopped, and its prompts wait until the developer raises it (O10). */
+        public static final String BUDGET = "budget";
 
         private Reasons() {}
     }
@@ -97,6 +103,8 @@ public record Objective(
         Objects.requireNonNull(plan, "plan");
         Objects.requireNonNull(review, "review");
         Objects.requireNonNull(recipe, "recipe");
+        roles = List.copyOf(roles);
+        Objects.requireNonNull(budget, "budget");
         if (criteria.stream().map(Criterion::id).distinct().count() != criteria.size()) {
             throw new IllegalArgumentException("Criterion ids repeat in " + id);
         }
@@ -153,6 +161,8 @@ public record Objective(
                 Plan.NONE,
                 ObjectiveReview.NONE,
                 recipe,
+                List.of(),
+                Budget.NONE,
                 1,
                 0,
                 now,
@@ -190,6 +200,67 @@ public record Objective(
         return (int) criteria.stream().filter(Criterion::met).count();
     }
 
+    /** Run {@code runId}'s role, if it is one (O10); a run with none is a lead. */
+    public Optional<Role> role(String runId) {
+        return roles.stream().filter(r -> r.runId().equals(runId)).findFirst();
+    }
+
+    /** {@code role} added: a run of it from now (O10). */
+    Objective withRole(Role role, long at) {
+        List<Role> nextRoles = new ArrayList<>(roles);
+        nextRoles.add(role);
+        List<String> nextRuns = new ArrayList<>(runIds);
+        nextRuns.add(role.runId());
+        return new Objective(
+                id,
+                projectFolder,
+                outcome,
+                constraints,
+                criteria,
+                policy,
+                state,
+                stateReason,
+                nextRuns,
+                decisions,
+                evidence,
+                base,
+                plan,
+                review,
+                recipe,
+                nextRoles,
+                budget,
+                revision,
+                seq,
+                createdAt,
+                at);
+    }
+
+    /** {@code value} as its budget (O10). */
+    Objective withBudget(Budget value, long at) {
+        return new Objective(
+                id,
+                projectFolder,
+                outcome,
+                constraints,
+                criteria,
+                policy,
+                state,
+                stateReason,
+                runIds,
+                decisions,
+                evidence,
+                base,
+                plan,
+                review,
+                recipe,
+                roles,
+                value,
+                revision,
+                seq,
+                createdAt,
+                at);
+    }
+
     /** Whether every criterion is met (true with none). */
     public boolean allMet() {
         return metCount() == criteria.size();
@@ -212,6 +283,8 @@ public record Objective(
                 plan,
                 review,
                 recipe,
+                roles,
+                budget,
                 revision,
                 seq,
                 createdAt,
@@ -235,6 +308,8 @@ public record Objective(
                 plan,
                 review,
                 recipe,
+                roles,
+                budget,
                 revision,
                 seq,
                 createdAt,
@@ -261,6 +336,8 @@ public record Objective(
                         newCriteria.stream().map(Criterion::id).collect(java.util.stream.Collectors.toSet())),
                 review,
                 recipe,
+                roles,
+                budget,
                 revision + 1,
                 seq,
                 createdAt,
@@ -284,6 +361,8 @@ public record Objective(
                 plan,
                 review,
                 recipe,
+                roles,
+                budget,
                 revision,
                 seq,
                 createdAt,
@@ -307,6 +386,8 @@ public record Objective(
                 plan,
                 review,
                 recipe,
+                roles,
+                budget,
                 revision,
                 seq,
                 createdAt,
@@ -330,6 +411,8 @@ public record Objective(
                 plan,
                 review,
                 recipe,
+                roles,
+                budget,
                 revision,
                 seq,
                 createdAt,
@@ -353,6 +436,8 @@ public record Objective(
                 value,
                 review,
                 recipe,
+                roles,
+                budget,
                 revision,
                 seq,
                 createdAt,
@@ -376,6 +461,8 @@ public record Objective(
                 plan,
                 value,
                 recipe,
+                roles,
+                budget,
                 revision,
                 seq,
                 createdAt,
@@ -404,6 +491,8 @@ public record Objective(
                 plan,
                 review,
                 recipe,
+                roles,
+                budget,
                 revision,
                 value,
                 createdAt,

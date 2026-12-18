@@ -64,7 +64,7 @@ public final class ObjectiveTransitions {
      *     {@code notNow}, {@code unknownCriterion}, {@code blankOutcome}, {@code blankQuestion}, {@code
      *     tooManyDecisions}, {@code unknownDecision}, {@code answered}, {@code byEvidence}, {@code kindNotYet}, or for a plan set by
      *     {@code objective_plan} {@code emptyPlan}, {@code tooManySteps}, {@code blankStep}, {@code badDependency},
-     *     {@code planCycle} or {@code unknownCriterion}
+     *     {@code planCycle} or {@code unknownCriterion}, or for a role (O10) {@code knownRun} or {@code tooManyRoles}
      */
     public record Refused(String reason) implements Result {}
 
@@ -109,7 +109,10 @@ public final class ObjectiveTransitions {
             return command instanceof ObjectiveCommand.BriefSent ? UNCHANGED : new Refused("ended");
         }
         return switch (command) {
-            case ObjectiveCommand.RunWorking w -> byRun(objective, ObjectiveState.RUNNING, null, now, RUN_MAY_MOVE);
+            case ObjectiveCommand.RunWorking w ->
+                pausedBySpentBudget(objective) // a run still listed as working is being stopped (O10)
+                        ? UNCHANGED
+                        : byRun(objective, ObjectiveState.RUNNING, null, now, RUN_MAY_MOVE);
             case ObjectiveCommand.RunWaiting w ->
                 byRun(objective, ObjectiveState.WAITING_FOR_DECISION, Objective.Reasons.ASKED, now, RUN_MAY_MOVE);
             case ObjectiveCommand.RunFailed f ->
@@ -131,7 +134,15 @@ public final class ObjectiveTransitions {
                         EnumSet.of( // not READY: a run done before the objective was made has not worked on it
                                 ObjectiveState.RUNNING, ObjectiveState.WAITING_FOR_DECISION, ObjectiveState.VERIFYING));
             case ObjectiveCommand.RunStopped s ->
-                busy(objective) ? move(objective, ObjectiveState.PAUSED, Objective.Reasons.STOPPED, now) : UNCHANGED;
+                busy(objective)
+                        ? move(
+                                objective,
+                                ObjectiveState.PAUSED,
+                                objective.budget().overrun() != null // stopped for it (O10)
+                                        ? Objective.Reasons.BUDGET
+                                        : Objective.Reasons.STOPPED,
+                                now)
+                        : UNCHANGED;
             case ObjectiveCommand.Interrupted i ->
                 busy(objective)
                         ? move(objective, ObjectiveState.PAUSED, Objective.Reasons.INTERRUPTED, now)
@@ -154,6 +165,9 @@ public final class ObjectiveTransitions {
             case ObjectiveCommand.UpdatePlan u -> updatePlan(objective, u, now);
             case ObjectiveCommand.RecordTurn t -> recordTurn(objective, t.turn(), now);
             case ObjectiveCommand.MarkGroup m -> markGroup(objective, m, now);
+            case ObjectiveCommand.AddRole a -> addRole(objective, a.role(), now);
+            case ObjectiveCommand.SetBudget b -> setBudget(objective, b, now);
+            case ObjectiveCommand.Spend s -> spend(objective, s, now);
         };
     }
 
@@ -398,6 +412,70 @@ public final class ObjectiveTransitions {
                         now,
                         ObjectiveEvent.Kind.TURN,
                         turn.key() + "=" + turn.files().size())));
+    }
+
+    /** Whether {@code objective} waits on a budget that is still spent: only a raise and a prompt move it (O10). */
+    private static boolean pausedBySpentBudget(Objective objective) {
+        return objective.state() == ObjectiveState.PAUSED
+                && Objective.Reasons.BUDGET.equals(objective.stateReason())
+                && objective.budget().overrun() != null;
+    }
+
+    private static Result addRole(Objective objective, Role role, long now) {
+        if (objective.runIds().contains(role.runId())) {
+            return new Refused("knownRun");
+        }
+        if (objective.roles().size() >= Role.MAX) {
+            return new Refused("tooManyRoles");
+        }
+        return numbered(
+                objective.withRole(role, now),
+                List.of(ObjectiveEvent.of(
+                        now,
+                        ObjectiveEvent.Kind.ROLE,
+                        role.runId() + "=" + role.kind().key())));
+    }
+
+    private static Result setBudget(Objective objective, ObjectiveCommand.SetBudget limits, long now) {
+        Budget was = objective.budget();
+        Budget next = was.limits(limits.maxTurns(), limits.maxMinutes(), limits.maxCost());
+        if (next.equals(was)) {
+            return UNCHANGED;
+        }
+        String detail = next.maxTurns() + "/" + next.maxMinutes() + "/" + next.maxCost();
+        // Still paused once raised: the developer's next prompt makes it run again.
+        List<ObjectiveEvent> events = new ArrayList<>();
+        events.add(ObjectiveEvent.of(now, ObjectiveEvent.Kind.BUDGET_SET, detail));
+        // A limit already spent as it is set: said and stopped as one a turn spends.
+        return numbered(spentNow(objective, objective.withBudget(next, now), was, events, now), events);
+    }
+
+    /**
+     * {@code after}, its budget newly spent ({@code was} not): the limit said in {@code events}, and a working
+     * objective paused for it, its runs stopped by the window (O10). As it is otherwise.
+     */
+    private static Objective spentNow(
+            Objective objective, Objective after, Budget was, List<ObjectiveEvent> events, long now) {
+        String over = after.budget().overrun();
+        if (over == null || was.overrun() != null) {
+            return after; // within it, or spent before: said once, when it was spent
+        }
+        events.add(ObjectiveEvent.of(now, ObjectiveEvent.Kind.BUDGET, over));
+        if (!busy(objective)) {
+            return after;
+        }
+        events.add(ObjectiveEvent.state(now, objective.state(), ObjectiveState.PAUSED, Objective.Reasons.BUDGET));
+        return after.withState(ObjectiveState.PAUSED, Objective.Reasons.BUDGET, now);
+    }
+
+    private static Result spend(Objective objective, ObjectiveCommand.Spend spent, long now) {
+        Budget was = objective.budget();
+        Budget next = was.spent(spent.runId(), spent.turns(), spent.ms(), spent.reported());
+        if (next.equals(was)) {
+            return UNCHANGED;
+        }
+        List<ObjectiveEvent> events = new ArrayList<>();
+        return numbered(spentNow(objective, objective.withBudget(next, now), was, events, now), events);
     }
 
     private static Result markGroup(Objective objective, ObjectiveCommand.MarkGroup mark, long now) {

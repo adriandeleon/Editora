@@ -35,6 +35,7 @@ import com.editora.command.TextInputKeymap;
 import com.editora.config.SharedConfig;
 import com.editora.editor.UiZoom;
 import com.editora.mcp.McpChats;
+import com.editora.objective.Budget;
 import com.editora.objective.Criterion;
 import com.editora.objective.Decision;
 import com.editora.objective.Evidence;
@@ -54,6 +55,7 @@ import com.editora.objective.Plan;
 import com.editora.objective.PlanMatcher;
 import com.editora.objective.PlanStep;
 import com.editora.objective.ReviewGroup;
+import com.editora.objective.Role;
 import com.editora.objective.RunStatus;
 import com.editora.objective.TurnRecord;
 import com.editora.objective.WorkspaceRevision;
@@ -190,6 +192,22 @@ final class AdeObjectives implements AdeChatLifecycle.ObjectiveHooks, AdeSession
          * FX thread once the window came forward (O7).
          */
         default void notify(String id, boolean needsYou, String title, String body, Runnable clicked) {}
+
+        /**
+         * Starts role {@code request} as a side session of chat {@code parentId}, titled {@code title}, not shown
+         * (O10): its record, or null when it did not start.
+         */
+        default @Nullable SessionRecord startRole(AdeNewSessionDialog.Request request, String parentId, String title) {
+            return null;
+        }
+
+        /** Stops chat {@code id}'s running turn, as Stop does: its queue waits (O10). */
+        default void stopTurn(String id) {}
+
+        /** The models chat {@code id}'s live agent offers; empty while it is not live in this window (O10). */
+        default List<com.editora.agent.AcpJson.ModelInfo> models(String id) {
+            return List.of();
+        }
     }
 
     /**
@@ -261,8 +279,32 @@ final class AdeObjectives implements AdeChatLifecycle.ObjectiveHooks, AdeSession
     /** Whether the first look after the store and the catalog were both read has run (restart reconciliation). */
     private boolean firstLookDone;
 
-    /** The objectives whose brief goes with their run's next prompt, by id. */
+    /**
+     * The objectives whose brief goes with their lead's next prompt, by objective id, and the runs whose brief goes with
+     * their own next prompt (a compaction, a role's first prompt), by run id (O10).
+     */
     private final Set<String> briefDue = new HashSet<>();
+
+    /** A role being started: the lead it starts under, claimed by its chat before its first prompt (O10). */
+    private record PendingRole(String objectiveId, String leadId, Role.Kind kind) {}
+
+    /** The role started now, claimed by its chat as it starts ({@link #roleStarting}); null otherwise. */
+    private @Nullable PendingRole nextRole;
+
+    /** Roles started, by run, until the store lists them: their first prompt goes before it does (O10). */
+    private final Map<String, PendingRole> pendingRoles = new HashMap<>();
+
+    /** The reviewers' runs, held in Plan mode; read from any thread (O10). */
+    private volatile Set<String> reviewerRuns = Set.of();
+
+    /** The objectives whose spent budget stopped their runs: once, until it is raised (O10). */
+    private final Set<String> budgetStopped = new HashSet<>();
+
+    /** Fires when the running turns of an objective with a minute limit would spend it; null while none runs (O10). */
+    private javafx.animation.@Nullable PauseTransition budgetTimer;
+
+    /** Asks for a budget's limits, {@code [turns, minutes, cost]}; empty when cancelled. A test replaces it (O10). */
+    Function<Budget, Optional<double[]>> askBudget = this::budgetDialog;
 
     /**
      * A chat that sent a prompt, with its record as it was then: until the catalog writes it anew, that record is the
@@ -507,7 +549,11 @@ final class AdeObjectives implements AdeChatLifecycle.ObjectiveHooks, AdeSession
             composed.remove(o.id());
         }
         notices.forEach(this::tell);
+        for (Objective o : list) {
+            pendingRoles.keySet().removeIf(id -> o.runIds().contains(id)); // listed: the store has it now (O10)
+        }
         planOnlyChanged();
+        budgetChanged();
         reconcile();
         followFolders();
         host.changed();
@@ -519,6 +565,22 @@ final class AdeObjectives implements AdeChatLifecycle.ObjectiveHooks, AdeSession
         for (Objective o : openObjectives()) {
             if (o.policy().autonomy() == ObjectivePolicy.Autonomy.PLAN_ONLY) {
                 runs.addAll(o.runIds());
+            }
+        }
+        Set<String> reviewers = new HashSet<>();
+        for (Objective o : openObjectives()) {
+            o.roles().stream().filter(r -> r.kind() == Role.Kind.REVIEWER).forEach(r -> reviewers.add(r.runId()));
+        }
+        pendingRoles.forEach((id, p) -> {
+            if (p.kind() == Role.Kind.REVIEWER) {
+                reviewers.add(id);
+            }
+        });
+        Set<String> wasReviewer = reviewerRuns;
+        reviewerRuns = Set.copyOf(reviewers);
+        for (String id : reviewers) {
+            if (!wasReviewer.contains(id) && !runs.contains(id)) {
+                host.holdPlan(id); // O10: a reviewer reads
             }
         }
         Set<String> before = planOnlyRuns;
@@ -544,7 +606,7 @@ final class AdeObjectives implements AdeChatLifecycle.ObjectiveHooks, AdeSession
 
     @Override
     public boolean planOnly(String id) {
-        return planOnlyRuns.contains(id);
+        return planOnlyRuns.contains(id) || reviewerRuns.contains(id);
     }
 
     /**
@@ -723,7 +785,9 @@ final class AdeObjectives implements AdeChatLifecycle.ObjectiveHooks, AdeSession
                 return o;
             }
         }
-        return null;
+        PendingRole pending = pendingRoles.get(chatId); // a role whose start the store has not listed yet (O10)
+        Objective o = pending == null ? null : find(pending.objectiveId());
+        return o == null || o.state().terminal() ? null : o;
     }
 
     /** What chat {@code chatId}'s card shows: its open objective, else its latest ended one; null for none. */
@@ -747,22 +811,21 @@ final class AdeObjectives implements AdeChatLifecycle.ObjectiveHooks, AdeSession
             planListed(chatId, plan.entries());
         }
         if (event instanceof TranscriptEvent.Compacted) {
-            Objective o = openFor(chatId);
-            if (o != null) {
-                briefDue.add(o.id());
+            if (openFor(chatId) != null) {
+                briefDue.add(chatId); // this run's agent may have lost the brief; another's has not (O10)
             }
         }
-        if (event instanceof TranscriptEvent.Busy busy) {
-            if (busy.busy()) {
-                if (openFor(chatId) != null) {
-                    turnCalls.put(chatId, new java.util.LinkedHashMap<>());
-                    turnCheck.remove(chatId);
-                    turnStarted.put(chatId, clock.getAsLong());
-                }
-            } else {
-                turnEnded(chatId);
+        if (event instanceof TranscriptEvent.Usage usage && usage.cost() != null) {
+            Objective o = openFor(chatId);
+            Double cost = usage.cost();
+            if (o != null && all.contains(o)) {
+                long now = clock.getAsLong();
+                stores.run(s -> s.apply(o.id(), new ObjectiveCommand.Spend(chatId, 0, 0, cost), now));
             }
-        } else if (event instanceof TranscriptEvent.ToolCall call) {
+        }
+        // A turn's start and end come from the lifecycle (turnBegan, turnFinished): the chats' logs never pass a Busy
+        // on.
+        if (event instanceof TranscriptEvent.ToolCall call) {
             Map<String, com.editora.agent.AcpJson.ToolCall> calls = turnCalls.get(chatId);
             if (calls != null) {
                 com.editora.agent.AcpJson.ToolCall merged =
@@ -789,7 +852,16 @@ final class AdeObjectives implements AdeChatLifecycle.ObjectiveHooks, AdeSession
         long started = turnStarted.getOrDefault(chatId, 0L);
         turnStarted.remove(chatId);
         Objective o = openFor(chatId);
-        if (o == null || !all.contains(o)) {
+        rescheduleBudget();
+        if (o == null) {
+            return;
+        }
+        long ended = clock.getAsLong();
+        long worked = started == 0 ? 0 : Math.max(0, ended - started);
+        // O10: by id, after its creation on the store's chain, though the store may not have listed it yet.
+        String objectiveId = o.id();
+        stores.run(s -> s.apply(objectiveId, new ObjectiveCommand.Spend(chatId, 1, worked, null), ended));
+        if (!all.contains(o)) {
             return;
         }
         // run_tests and test_results read the folder's runs, which are observed: only a shell's check is reported.
@@ -837,14 +909,16 @@ final class AdeObjectives implements AdeChatLifecycle.ObjectiveHooks, AdeSession
         if (!o.base().known()) {
             baseDue.put(chatId, o.id()); // the turn this prompt begins: its start checkpoint is the base (O5)
         }
-        boolean due = briefDue.remove(o.id());
+        Role.Kind role = roleOf(o, chatId);
+        boolean ownDue = briefDue.remove(chatId);
+        boolean due = (role == null && briefDue.remove(o.id())) || ownDue; // a role is told its own brief (O10)
         stores.run(s -> {
             if (due) {
                 s.apply(o.id(), new ObjectiveCommand.BriefSent(chatId), now);
             }
             s.apply(o.id(), new ObjectiveCommand.RunWorking(), now);
         });
-        return due ? ObjectiveBrief.of(o, host.redact()) : null;
+        return due ? ObjectiveBrief.of(o, role, host.redact()) : null;
     }
 
     /**
@@ -856,8 +930,12 @@ final class AdeObjectives implements AdeChatLifecycle.ObjectiveHooks, AdeSession
     public void turnBegan(String chatId, java.util.concurrent.@Nullable CompletableFuture<@Nullable String> start) {
         Objective open = openFor(chatId);
         if (open != null) {
-            // The plan as the turn begins (O8), taken here: the transcript's Busy is heard when the log hands it on,
-            // which can be after a quick turn ended.
+            // Its tool calls are read for a check (O4), its time counted against the budget (O10).
+            turnCalls.put(chatId, new java.util.LinkedHashMap<>());
+            turnCheck.remove(chatId);
+            turnStarted.put(chatId, clock.getAsLong());
+            rescheduleBudget();
+            // The plan as the turn begins (O8): what the turn's steps are read against when it ends.
             turnPlan.put(chatId, open.plan());
         }
         String id = baseDue.remove(chatId);
@@ -893,6 +971,7 @@ final class AdeObjectives implements AdeChatLifecycle.ObjectiveHooks, AdeSession
     @Override
     public void turnFinished(
             String chatId, AgentSession.@Nullable TurnTrees trees, AgentChangeSets.@Nullable Turn changed) {
+        turnEnded(chatId); // the check it ran (O4), the turn and its time spent (O10)
         Plan before = turnPlan.remove(chatId);
         Objective o = openFor(chatId);
         SessionRecord record = host.record(chatId).orElse(null);
@@ -1457,6 +1536,330 @@ final class AdeObjectives implements AdeChatLifecycle.ObjectiveHooks, AdeSession
                         + " work, or end your turn.";
             case PENDING -> head + "still waiting.";
         };
+    }
+
+    // --- roles and budgets (O10) ------------------------------------------------------------------------------
+
+    /** Run {@code runId}'s role in {@code o}, stored or being started; null for a lead. */
+    private Role.@Nullable Kind roleOf(Objective o, String runId) {
+        Role stored = o.role(runId).orElse(null);
+        if (stored != null) {
+            return stored.kind();
+        }
+        PendingRole pending = pendingRoles.get(runId);
+        return pending != null && pending.objectiveId().equals(o.id()) ? pending.kind() : null;
+    }
+
+    @Override
+    public void roleStarting(String id, String parentId) {
+        PendingRole role = nextRole;
+        if (role == null || !role.leadId().equals(parentId)) {
+            return;
+        }
+        nextRole = null;
+        pendingRoles.put(id, role);
+        briefDue.add(id); // its first prompt carries the brief, its role last
+        if (role.kind() == Role.Kind.REVIEWER) {
+            Set<String> reviewers = new HashSet<>(reviewerRuns);
+            reviewers.add(id);
+            reviewerRuns = Set.copyOf(reviewers); // locked before its agent starts: it starts in its plan mode
+        }
+    }
+
+    @Override
+    public @Nullable String holds(String id) {
+        Objective o = openFor(id);
+        String over = o == null ? null : o.budget().overrun();
+        return over == null ? null : tr("ade.objective.budget.held", limitName(over));
+    }
+
+    /** Limit {@code key} ({@link Budget#TURNS}, …) in words. */
+    static String limitName(String key) {
+        return tr("ade.objective.budget.limit." + AdeObjectiveCard.budgetKey(key));
+    }
+
+    /** Why a role cannot be added to {@code o} now, as a message key; null when it can. */
+    @Nullable
+    String roleRefusal(Objective o) {
+        if (o.state().terminal()) {
+            return "ade.objective.role.ended";
+        }
+        long starting = pendingRoles.values().stream()
+                .filter(p -> p.objectiveId().equals(o.id()))
+                .count();
+        if (o.roles().size() + starting >= Role.MAX) {
+            return "ade.objective.role.tooMany";
+        }
+        if (lead(o) == null) {
+            return "ade.objective.role.noLead";
+        }
+        if (o.budget().overrun() != null) {
+            return "ade.objective.role.spent";
+        }
+        return null;
+    }
+
+    /** The record of the run that leads {@code o}: its first run that is no role and that the window knows. */
+    private @Nullable SessionRecord lead(Objective o) {
+        for (String id : o.runIds()) {
+            if (roleOf(o, id) == null) {
+                SessionRecord r = host.record(id).orElse(null);
+                if (r != null) {
+                    return r;
+                }
+            }
+        }
+        return null;
+    }
+
+    /** The models the lead of {@code o} offers, for Add Role; empty while its agent is not live here. */
+    List<com.editora.agent.AcpJson.ModelInfo> roleModels(Objective o) {
+        SessionRecord lead = lead(o);
+        return lead == null ? List.of() : host.models(lead.id());
+    }
+
+    /** The model {@code o}'s lead was started with; empty for its agent's own. */
+    String leadModel(Objective o) {
+        SessionRecord lead = lead(o);
+        String model = lead == null ? null : lead.model();
+        return model == null ? "" : model;
+    }
+
+    /**
+     * Adds a role of {@code kind} to {@code o}: a side session of its lead, in the lead's folder, with the lead's agent
+     * and mode and {@code model} (null: the lead's), its first prompt carrying the objective's brief and its role. A reviewer
+     * starts held in Plan mode. Its turns end as notes to the lead, as a side session's do. FX thread.
+     */
+    void addRole(Objective o, Role.Kind kind, @Nullable String model) {
+        String why = roleRefusal(o);
+        if (why != null) {
+            host.echo().error(tr(why));
+            return;
+        }
+        SessionRecord lead = java.util.Objects.requireNonNull(lead(o));
+        String chosen = model != null && !model.isBlank() ? model : lead.model();
+        String prompt = switch (kind) { // English: the agent's words, as the brief
+            case TESTER -> "Work on this objective as its tester, as the brief above says.";
+            case REVIEWER -> "Review the lead's work on this objective, as the brief above says.";
+        };
+        AdeNewSessionDialog.Request request = new AdeNewSessionDialog.Request(
+                AdeChat.folderOf(lead),
+                com.editora.agent.AcpAgentRegistry.from(lead.agentId()),
+                prompt,
+                false,
+                "",
+                "",
+                chosen,
+                lead.mode(), // never a mode the lead is not in: a side session's rule (a reviewer is then held in Plan)
+                List.of(),
+                null);
+        String title = tr("ade.objective.role.title." + kind.key(), o.outcome());
+        nextRole = new PendingRole(o.id(), lead.id(), kind);
+        SessionRecord started;
+        try {
+            started = host.startRole(request, lead.id(), title);
+        } finally {
+            nextRole = null;
+        }
+        if (started == null) {
+            pendingRoles.values().removeIf(p -> p.objectiveId().equals(o.id()) && p.kind() == kind);
+            host.echo().error(tr("ade.objective.role.notStarted"));
+            return;
+        }
+        if (!pendingRoles.containsKey(started.id())) { // started, yet not as a side session of the lead
+            pendingRoles.put(started.id(), new PendingRole(o.id(), lead.id(), kind));
+        }
+        planOnlyChanged();
+        Role role = new Role(started.id(), kind, chosen == null ? "" : chosen, clock.getAsLong());
+        send(o, new ObjectiveCommand.AddRole(role));
+        host.echo().say(tr("ade.objective.role.started." + kind.key()));
+    }
+
+    /** Shows role run {@code id}: its chat, opened when it is closed. */
+    void showRun(String id) {
+        host.showRun(id);
+    }
+
+    /** Asks for {@code o}'s budget and sets it. FX thread. */
+    void editBudget(Objective o) {
+        askBudget
+                .apply(o.budget())
+                .ifPresent(v ->
+                        send(o, new ObjectiveCommand.SetBudget((int) Math.round(v[0]), (int) Math.round(v[1]), v[2])));
+    }
+
+    /** The developer's limits for {@code now}'s budget: turns, minutes and cost, blank or 0 for none. */
+    private Optional<double[]> budgetDialog(Budget now) {
+        Dialog<ButtonType> dialog = new Dialog<>();
+        dialog.setTitle(tr("ade.objective.budget.title"));
+        dialog.setHeaderText(tr("ade.objective.budget.header"));
+        if (host.window() != null) {
+            dialog.initOwner(host.window());
+        }
+        TextField turns = new TextField(now.maxTurns() == 0 ? "" : Integer.toString(now.maxTurns()));
+        TextField minutes = new TextField(now.maxMinutes() == 0 ? "" : Integer.toString(now.maxMinutes()));
+        TextField cost =
+                new TextField(now.maxCost() == 0 ? "" : String.format(java.util.Locale.ROOT, "%.2f", now.maxCost()));
+        GridPane grid = new GridPane();
+        grid.setHgap(UiZoom.px(10));
+        grid.setVgap(UiZoom.px(8));
+        int row = 0;
+        for (var pair : List.of(
+                Map.entry(tr("ade.objective.budget.turns"), turns),
+                Map.entry(tr("ade.objective.budget.minutes"), minutes),
+                Map.entry(tr("ade.objective.budget.cost"), cost))) {
+            Label label = new Label(pair.getKey());
+            label.setLabelFor(pair.getValue());
+            pair.getValue().setPromptText(tr("ade.objective.budget.none"));
+            pair.getValue().setAccessibleText(pair.getKey());
+            grid.addRow(row++, label, pair.getValue());
+        }
+        Label note = new Label(tr("ade.objective.budget.note"));
+        note.setWrapText(true);
+        note.setMaxWidth(UiZoom.px(380));
+        grid.add(note, 0, row, 2, 1);
+        dialog.getDialogPane().setContent(grid);
+        dialog.getDialogPane().getButtonTypes().addAll(ButtonType.OK, ButtonType.CANCEL);
+        javafx.scene.Node ok = dialog.getDialogPane().lookupButton(ButtonType.OK);
+        Runnable check = () -> ok.setDisable(limit(turns.getText(), Budget.MOST_TURNS) == null
+                || limit(minutes.getText(), Budget.MOST_MINUTES) == null
+                || limit(cost.getText(), Budget.MOST_COST) == null);
+        for (TextField f : List.of(turns, minutes, cost)) {
+            f.textProperty().addListener((obs, was, text) -> check.run());
+        }
+        check.run();
+        Platform.runLater(turns::requestFocus);
+        return Dialogs.showAndWait(dialog).filter(b -> b == ButtonType.OK).map(b -> new double[] {
+            java.util.Objects.requireNonNull(limit(turns.getText(), Budget.MOST_TURNS)),
+            java.util.Objects.requireNonNull(limit(minutes.getText(), Budget.MOST_MINUTES)),
+            java.util.Objects.requireNonNull(limit(cost.getText(), Budget.MOST_COST))
+        });
+    }
+
+    /** {@code text} as a limit, blank for 0; null when it is no number from 0 to {@code most}. */
+    static @Nullable Double limit(String text, double most) {
+        String t = text.strip().replace(',', '.');
+        if (t.startsWith("$")) {
+            t = t.substring(1).strip();
+        }
+        if (t.isEmpty()) {
+            return 0.0;
+        }
+        try {
+            double v = Double.parseDouble(t);
+            return Double.isFinite(v) && v >= 0 && v <= most ? v : null;
+        } catch (NumberFormatException e) {
+            return null;
+        }
+    }
+
+    /**
+     * Stops the running turns of each open objective whose budget was just spent, once until it is raised, and times
+     * the next minute limit. FX thread.
+     */
+    private void budgetChanged() {
+        for (Objective o : openObjectives()) {
+            String over = o.budget().overrun();
+            if (over == null) {
+                budgetStopped.remove(o.id());
+                continue;
+            }
+            if (budgetStopped.add(o.id())) {
+                List<String> running = runningTurns(o);
+                running.forEach(host::stopTurn);
+                if (!running.isEmpty()) {
+                    host.echo().say(tr("ade.objective.budget.stopped", limitName(over)));
+                }
+            }
+        }
+        rescheduleBudget();
+    }
+
+    /** {@code o}'s runs whose turn runs now, as their transcripts said. */
+    private List<String> runningTurns(Objective o) {
+        List<String> out = new ArrayList<>();
+        for (String id : o.runIds()) {
+            if (turnStarted.containsKey(id)) {
+                out.add(id);
+            }
+        }
+        pendingRoles.forEach((id, p) -> {
+            if (p.objectiveId().equals(o.id()) && turnStarted.containsKey(id) && !out.contains(id)) {
+                out.add(id);
+            }
+        });
+        return out;
+    }
+
+    /** Times the next minute limit a running turn could spend; none while no turn of such an objective runs. */
+    private void rescheduleBudget() {
+        javafx.animation.PauseTransition was = budgetTimer;
+        if (was != null) {
+            was.stop();
+            budgetTimer = null;
+        }
+        if (disposed) {
+            return;
+        }
+        long now = clock.getAsLong();
+        long soonest = Long.MAX_VALUE;
+        for (Objective o : openObjectives()) {
+            Budget b = o.budget();
+            List<String> running = runningTurns(o);
+            if (b.maxMinutes() == 0 || b.overrun() != null || running.isEmpty()) {
+                continue;
+            }
+            long left = b.maxMinutes() * 60_000L - liveWorked(b, running, now);
+            soonest = Math.min(soonest, Math.max(0, left / running.size()));
+        }
+        if (soonest == Long.MAX_VALUE) {
+            return;
+        }
+        javafx.animation.PauseTransition timer = new javafx.animation.PauseTransition(
+                javafx.util.Duration.millis((double) (Math.min(soonest, 3_600_000L) + 50)));
+        timer.setOnFinished(e -> budgetTick());
+        budgetTimer = timer;
+        timer.play();
+    }
+
+    /** What {@code b}'s runs worked, with the turns {@code running} have run so far. */
+    private long liveWorked(Budget b, List<String> running, long now) {
+        long live = b.workedMs();
+        for (String id : running) {
+            live += Math.max(0, now - turnStarted.getOrDefault(id, now));
+        }
+        return live;
+    }
+
+    /** Whether the minute timer is set (tests). */
+    boolean budgetTimed() {
+        return budgetTimer != null;
+    }
+
+    /**
+     * The minute timer fired: each objective whose running turns have spent its minutes is told what they worked so
+     * far, which spends it, and its runs are then stopped ({@link #budgetChanged}). FX thread; tests call it.
+     */
+    void budgetTick() {
+        budgetTimer = null;
+        long now = clock.getAsLong();
+        for (Objective o : openObjectives()) {
+            Budget b = o.budget();
+            List<String> running = runningTurns(o);
+            if (b.maxMinutes() == 0 || b.overrun() != null || running.isEmpty() || !all.contains(o)) {
+                continue;
+            }
+            if (b.overrun(liveWorked(b, running, now)) == null) {
+                continue;
+            }
+            String id = o.id();
+            for (String run : running) {
+                long ms = Math.max(0, now - turnStarted.getOrDefault(run, now));
+                turnStarted.put(run, now); // its turn's end counts only what is after this
+                stores.run(s -> s.apply(id, new ObjectiveCommand.Spend(run, 0, ms, null), now));
+            }
+        }
+        rescheduleBudget();
     }
 
     /** Registers the objective commands; they act on the chat the focused side shows. */

@@ -3982,6 +3982,28 @@ final class AdeSessions implements AdeWindow.Content, AdeChatOwner.Events {
             }
 
             @Override
+            public @Nullable SessionRecord startRole(
+                    AdeNewSessionDialog.Request request, String parentId, String title) {
+                return lifecycle.startRole(request, parentId, title); // O10
+            }
+
+            @Override
+            public void stopTurn(String id) {
+                AdeChat chat = chat(id);
+                if (chat != null) {
+                    chatActions.pause(chat.id); // as Stop does: a queue waits rather than going on
+                    lifecycle.stop(chat);
+                }
+            }
+
+            @Override
+            public List<com.editora.agent.AcpJson.ModelInfo> models(String id) {
+                AdeChat chat = chat(id);
+                AgentSession live = chat == null ? null : chat.session;
+                return live == null ? List.of() : live.models();
+            }
+
+            @Override
             public void notify(String id, boolean needsYou, String title, String body, Runnable clicked) {
                 if (disposed()) {
                     return;

@@ -12,6 +12,7 @@ import javafx.scene.AccessibleRole;
 import javafx.scene.control.Button;
 import javafx.scene.control.CheckBox;
 import javafx.scene.control.Label;
+import javafx.scene.control.Labeled;
 import javafx.scene.control.MenuButton;
 import javafx.scene.control.MenuItem;
 import javafx.scene.control.TextField;
@@ -22,6 +23,7 @@ import javafx.scene.layout.VBox;
 
 import com.editora.editor.ControlNames;
 import com.editora.editor.UiZoom;
+import com.editora.objective.Budget;
 import com.editora.objective.Criterion;
 import com.editora.objective.Decision;
 import com.editora.objective.Evidence;
@@ -34,6 +36,7 @@ import com.editora.objective.ObjectiveState;
 import com.editora.objective.ObjectiveTransitions;
 import com.editora.objective.Plan;
 import com.editora.objective.PlanStep;
+import com.editora.objective.Role;
 import org.jspecify.annotations.Nullable;
 
 import static com.editora.i18n.Messages.tr;
@@ -106,6 +109,16 @@ final class AdeObjectiveCard extends VBox {
     /** The recipe it started with and its stages, each marked once its criteria are met (O9). */
     private final VBox recipe = new VBox();
 
+    /** Its roles, each a link to its run, and its budget, what it may spend and what its runs spent (O10). */
+    private final VBox roles = new VBox();
+
+    private final Label budget = new Label();
+
+    /** Adds a tester or a reviewer, each with the lead's model or another its agent offers (O10). */
+    private final MenuButton addRole = new MenuButton(tr("ade.objective.role.add"));
+
+    private final Button budgetButton = new Button(tr("ade.objective.budget.edit"));
+
     /** The changes to review, by step or criterion (O8). */
     private final AdeObjectiveReview review;
 
@@ -153,7 +166,13 @@ final class AdeObjectiveCard extends VBox {
         edit.setOnAction(e -> act(objectives::edit));
         cancel.setOnAction(e -> act(o -> objectives.send(o, new ObjectiveCommand.Cancel())));
         giveUp.setOnAction(e -> act(o -> objectives.send(o, new ObjectiveCommand.GiveUp())));
-        actions = UiZoom.spacing(new HBox(accept, edit, cancel, giveUp), 6);
+        addRole.getStyleClass().add("ade-objective-action");
+        budgetButton.getStyleClass().add("ade-objective-action");
+        ControlNames.tip(addRole, tr("ade.objective.role.add.tip"));
+        ControlNames.tip(budgetButton, tr("ade.objective.budget.tip"));
+        addRole.setOnShowing(e -> act(this::fillAddRole));
+        budgetButton.setOnAction(e -> act(objectives::editBudget));
+        actions = UiZoom.spacing(new HBox(accept, edit, cancel, giveUp, addRole, budgetButton), 6);
         actions.setAlignment(Pos.CENTER_LEFT);
         Label recent = new Label(tr("ade.objective.recent"));
         recent.getStyleClass().add("ade-objective-heading");
@@ -167,6 +186,12 @@ final class AdeObjectiveCard extends VBox {
         plan.getStyleClass().add("ade-objective-plan");
         recipe.getStyleClass().add("ade-objective-recipe");
         recipe.managedProperty().bind(recipe.visibleProperty());
+        roles.getStyleClass().add("ade-objective-roles");
+        roles.managedProperty().bind(roles.visibleProperty());
+        UiZoom.spacing(roles, 2);
+        budget.getStyleClass().add("ade-objective-budget");
+        budget.setWrapText(true);
+        budget.managedProperty().bind(budget.visibleProperty());
         UiZoom.spacing(recipe, 2);
         UiZoom.spacing(plan, 2);
         workspace = new AdeObjectiveWorkspace(v -> act(o -> objectives.showView(o, v)));
@@ -175,7 +200,9 @@ final class AdeObjectiveCard extends VBox {
                 .addAll(
                         workspace,
                         policy,
+                        budget,
                         recipe,
+                        roles,
                         criteria,
                         planHeading,
                         plan,
@@ -247,6 +274,8 @@ final class AdeObjectiveCard extends VBox {
                         : tr("ade.objective.policyConstrained", autonomy, o.constraints()));
         ControlNames.tip(policy, AdeObjectives.autonomyHint(o.policy().autonomy()));
         fillRecipe(o);
+        fillRoles(o);
+        fillBudget(o);
         boolean open = objectives.expanded(o.id());
         workspace.show(o);
         toggle.setText(open ? "▾" : "▸");
@@ -259,6 +288,9 @@ final class AdeObjectiveCard extends VBox {
         accept.setDisable(busy || !o.pendingDecisions().isEmpty()); // refused while a decision waits (O3)
         cancel.setDisable(busy);
         giveUp.setDisable(busy);
+        String noRole = objectives.roleRefusal(o);
+        addRole.setDisable(noRole != null);
+        ControlNames.tip(addRole, tr(noRole == null ? "ade.objective.role.add.tip" : noRole));
         String failBefore = objectives.failBeforeState(o); // O5: its base kept, its runs on it going
         if (was == null
                 || !was.id().equals(o.id())
@@ -347,6 +379,122 @@ final class AdeObjectiveCard extends VBox {
     /** The opened details' height on screen (tests). */
     double detailsHeight() {
         return detailsScroll.getHeight();
+    }
+
+    /** The roles' lines: the heading, then a line per role (tests). */
+    List<String> roleLines() {
+        return roles.getChildren().stream()
+                .map(n -> n instanceof Labeled l ? l.getText() : "")
+                .toList();
+    }
+
+    /** The budget's line; empty when it has no limit (tests). */
+    String budgetText() {
+        return budget.isVisible() ? budget.getText() : "";
+    }
+
+    /** The Add Role menu (tests). */
+    MenuButton addRoleMenu() {
+        return addRole;
+    }
+
+    /** Shows {@code o}'s roles, if it has any: a heading, then each role, a link that shows its run. */
+    private void fillRoles(Objective o) {
+        roles.setVisible(!o.roles().isEmpty());
+        if (o.roles().isEmpty()) {
+            roles.getChildren().clear();
+            return;
+        }
+        Label heading = new Label(tr("ade.objective.roles"));
+        heading.getStyleClass().add("ade-objective-heading");
+        List<javafx.scene.Node> rows = new ArrayList<>();
+        rows.add(heading);
+        List<com.editora.agent.AcpJson.ModelInfo> offered = objectives.roleModels(o);
+        for (Role r : o.roles()) {
+            String model = r.model().isEmpty() ? tr("ade.objective.role.agentModel") : modelName(offered, r.model());
+            javafx.scene.control.Hyperlink row =
+                    new javafx.scene.control.Hyperlink(tr("ade.objective.role.row", roleName(r.kind()), model));
+            row.getStyleClass().add("ade-objective-role");
+            ControlNames.tip(row, tr("ade.objective.role.tip." + r.kind().key()));
+            row.setOnAction(e -> objectives.showRun(r.runId()));
+            rows.add(row);
+        }
+        roles.getChildren().setAll(rows);
+    }
+
+    /** Role {@code kind}'s name. */
+    static String roleName(Role.Kind kind) {
+        return tr("ade.objective.role.kind." + kind.key());
+    }
+
+    /** Shows {@code o}'s budget when it has a limit: what was spent of each, and that it is spent when it is. */
+    private void fillBudget(Objective o) {
+        Budget b = o.budget();
+        budget.setVisible(b.limited());
+        if (!b.limited()) {
+            return;
+        }
+        List<String> parts = new ArrayList<>();
+        if (b.maxTurns() > 0) {
+            parts.add(tr("ade.objective.budget.part.turns", b.turns(), b.maxTurns()));
+        }
+        if (b.maxMinutes() > 0) {
+            parts.add(tr("ade.objective.budget.part.minutes", b.workedMs() / 60_000, b.maxMinutes()));
+        }
+        if (b.maxCost() > 0) {
+            parts.add(tr("ade.objective.budget.part.cost", money(b.cost()), money(b.maxCost())));
+        }
+        String spent = String.join(" · ", parts);
+        String over = b.overrun();
+        budget.setText(
+                over == null
+                        ? tr("ade.objective.budget.line", spent)
+                        : tr("ade.objective.budget.spentLine", AdeObjectives.limitName(over), spent));
+        budget.getStyleClass().remove("objective-needs-you");
+        if (over != null) {
+            budget.getStyleClass().add("objective-needs-you");
+        }
+    }
+
+    /** {@code amount} in US dollars, as the agents report it. */
+    static String money(double amount) {
+        return String.format(Locale.ROOT, "$%.2f", amount);
+    }
+
+    /** The Add Role menu's rows, read as it opens: per role, the lead's model, then each other its agent offers. */
+    private void fillAddRole(Objective o) {
+        String leadModel = objectives.leadModel(o);
+        List<com.editora.agent.AcpJson.ModelInfo> models = objectives.roleModels(o);
+        List<javafx.scene.control.MenuItem> items = new ArrayList<>();
+        for (Role.Kind kind : Role.Kind.values()) {
+            javafx.scene.control.Menu menu = new javafx.scene.control.Menu(roleName(kind));
+            javafx.scene.control.MenuItem same = new javafx.scene.control.MenuItem(
+                    leadModel.isEmpty()
+                            ? tr("ade.objective.role.sameModel")
+                            : tr("ade.objective.role.sameModelNamed", modelName(models, leadModel)));
+            same.setOnAction(e -> act(x -> objectives.addRole(x, kind, null)));
+            menu.getItems().add(same);
+            for (com.editora.agent.AcpJson.ModelInfo m : models) {
+                if (m.modelId().equals(leadModel)) {
+                    continue;
+                }
+                javafx.scene.control.MenuItem item = new javafx.scene.control.MenuItem(m.name());
+                item.getProperties().put("editora.model", m.modelId());
+                item.setOnAction(e -> act(x -> objectives.addRole(x, kind, m.modelId())));
+                menu.getItems().add(item);
+            }
+            items.add(menu);
+        }
+        addRole.getItems().setAll(items);
+    }
+
+    /** Model {@code id}'s name among {@code models}; the id itself when it is not there (its agent not live). */
+    private static String modelName(List<com.editora.agent.AcpJson.ModelInfo> models, String id) {
+        return models.stream()
+                .filter(m -> m.modelId().equals(id) && !m.name().isBlank())
+                .map(com.editora.agent.AcpJson.ModelInfo::name)
+                .findFirst()
+                .orElse(id);
     }
 
     /** The recipe's lines: its heading, then a line per stage (tests). */
@@ -851,7 +999,22 @@ final class AdeObjectiveCard extends VBox {
                         parts[0],
                         status.isEmpty() ? "" : tr("ade.objective.decision.status." + status));
             }
+            case ROLE -> {
+                String[] parts = e.detail().split("=", 2);
+                Role.Kind kind = Role.Kind.parse(parts.length == 2 ? parts[1] : null);
+                yield kind == null ? "…" : tr("ade.objective.event.role." + kind.key());
+            }
+            case BUDGET_SET -> tr("ade.objective.event.budgetSet");
+            case BUDGET -> tr("ade.objective.event.budget." + budgetKey(e.detail()));
             case OTHER -> "…";
+        };
+    }
+
+    /** {@code key} when it names a limit, else {@link Budget#TURNS}: a newer build's limit is said as one. */
+    static String budgetKey(String key) {
+        return switch (key) {
+            case Budget.MINUTES, Budget.COST -> key;
+            default -> Budget.TURNS;
         };
     }
 }

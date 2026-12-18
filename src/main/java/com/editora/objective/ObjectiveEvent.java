@@ -67,6 +67,12 @@ public record ObjectiveEvent(
          * note kept out of the log (O8).
          */
         REVIEW,
+        /** A role was added; {@code detail} is {@code <run id>=<role>} (O10). */
+        ROLE,
+        /** The budget's limits were set; {@code detail} is {@code <turns>/<minutes>/<cost>}, 0 for none (O10). */
+        BUDGET_SET,
+        /** The budget was spent; {@code detail} is the limit: {@code turns}, {@code minutes} or {@code cost} (O10). */
+        BUDGET,
         /** A newer build's event. */
         OTHER;
 

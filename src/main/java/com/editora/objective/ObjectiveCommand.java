@@ -113,4 +113,20 @@ public sealed interface ObjectiveCommand {
             fingerprints = java.util.Map.copyOf(fingerprints);
         }
     }
+
+    /** The developer added {@code role}: its run works on the objective beside the lead from now (O10). */
+    record AddRole(Role role) implements ObjectiveCommand {}
+
+    /** The developer set the budget's limits; 0 is no limit (O10). What was spent is kept. */
+    record SetBudget(int maxTurns, int maxMinutes, double maxCost) implements ObjectiveCommand {}
+
+    /**
+     * Run {@code runId} spent {@code turns} more ended turns and {@code ms} more of its time, and its agent reports it
+     * cost {@code reported} so far (null: no report) (O10).
+     */
+    record Spend(
+            String runId,
+            int turns,
+            long ms,
+            @org.jspecify.annotations.Nullable Double reported) implements ObjectiveCommand {}
 }

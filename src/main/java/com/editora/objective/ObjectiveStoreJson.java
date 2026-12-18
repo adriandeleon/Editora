@@ -85,6 +85,12 @@ final class ObjectiveStoreJson {
         if (o.review().exists() || !o.review().marks().isEmpty()) {
             n.set("review", writeReview(o.review()));
         }
+        if (!o.roles().isEmpty()) {
+            n.set("roles", writeRoles(o.roles()));
+        }
+        if (!o.budget().equals(Budget.NONE)) {
+            n.set("budget", writeBudget(o.budget()));
+        }
         if (o.recipe().exists()) {
             n.set("recipe", writeRecipe(o.recipe()));
         }
@@ -314,6 +320,8 @@ final class ObjectiveStoreJson {
                 readPlan(n.path("plan")),
                 readReview(n.path("review")),
                 readRecipe(n.path("recipe")),
+                readRoles(n.path("roles")),
+                readBudget(n.path("budget")),
                 Math.max(1, n.path("revision").asInt(1)),
                 Math.max(0, n.path("seq").asLong(0)),
                 n.path("createdAt").asLong(0),
@@ -492,6 +500,74 @@ final class ObjectiveStoreJson {
             }
         }
         return new ObjectiveReview(turns, marks);
+    }
+
+    /** The runs that work beside the lead (O10). */
+    static ArrayNode writeRoles(List<Role> roles) {
+        ArrayNode a = MAPPER.createArrayNode();
+        for (Role r : roles) {
+            ObjectNode n = a.addObject();
+            n.put("runId", r.runId());
+            n.put("kind", r.kind().key());
+            if (!r.model().isEmpty()) {
+                n.put("model", r.model());
+            }
+            n.put("addedAt", r.addedAt());
+        }
+        return a;
+    }
+
+    /** What {@link #writeRoles} wrote; a role of a kind this build does not know, or with no run, is dropped. */
+    static List<Role> readRoles(JsonNode a) {
+        List<Role> out = new ArrayList<>();
+        for (JsonNode n : a) {
+            Role.Kind kind = Role.Kind.parse(n.path("kind").asText(""));
+            String run = n.path("runId").asText("");
+            if (kind != null
+                    && !run.isBlank()
+                    && out.stream().noneMatch(r -> r.runId().equals(run))) {
+                out.add(new Role(
+                        run, kind, n.path("model").asText(""), n.path("addedAt").asLong(0)));
+            }
+        }
+        return out;
+    }
+
+    /** Its limits and what was spent (O10). */
+    static ObjectNode writeBudget(Budget b) {
+        ObjectNode n = MAPPER.createObjectNode();
+        n.put("maxTurns", b.maxTurns());
+        n.put("maxMinutes", b.maxMinutes());
+        n.put("maxCost", b.maxCost());
+        n.put("turns", b.turns());
+        n.put("workedMs", b.workedMs());
+        ArrayNode costs = n.putArray("costs");
+        for (Budget.RunCost c : b.costs()) {
+            costs.addObject().put("runId", c.runId()).put("total", c.total()).put("last", c.last());
+        }
+        return n;
+    }
+
+    /** What {@link #writeBudget} wrote; {@link Budget#NONE} for none. */
+    static Budget readBudget(JsonNode n) {
+        if (!n.isObject()) {
+            return Budget.NONE;
+        }
+        List<Budget.RunCost> costs = new ArrayList<>();
+        for (JsonNode c : n.path("costs")) {
+            String run = c.path("runId").asText("");
+            if (!run.isBlank()) {
+                costs.add(new Budget.RunCost(
+                        run, c.path("total").asDouble(0), c.path("last").asDouble(0)));
+            }
+        }
+        return new Budget(
+                n.path("maxTurns").asInt(0),
+                n.path("maxMinutes").asInt(0),
+                n.path("maxCost").asDouble(0),
+                n.path("turns").asInt(0),
+                n.path("workedMs").asLong(0),
+                costs);
     }
 
     /** The recipe an objective was started with (O9). */

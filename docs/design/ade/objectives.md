@@ -1,7 +1,7 @@
-# Objectives in the ADE: as built (O1–O9)
+# Objectives in the ADE: as built (O1–O10)
 
-Status: **experiment on `exp/ade-objectives`: O1 built 2026-12-16, O2–O9 2026-12-17; O1–O8 pushed for review,
-O9 local; not merged.**
+Status: **experiment on `exp/ade-objectives`: O1 built 2026-12-16, O2–O9 2026-12-17, O10 2026-12-18; O1–O9
+pushed for review, O10 local; not merged.**
 Plan and reasoning:
 [gap-analysis.md](gap-analysis.md) (sections 7 and 8). Where the two differ, this page says what was built and why.
 
@@ -560,6 +560,59 @@ that cannot be read is dropped alone.
 - **Agents, policies and `project.yaml`** of the blueprint's layout, and YAML.
 - **Settings to revoke an approval**: none; changing the file, or removing `objectives/recipes.json`, asks again.
 
+## O10: roles and budgets
+
+**A role** is a run that works on an objective beside its lead: a *tester* or a *reviewer* (`objective.Role`). The
+card's **Add Role** menu starts one, with the lead's model or another its agent offers: a side session of the lead's
+chat (docs/ade-side-sessions.md), started by the developer and not shown, in the lead's folder, with the lead's agent
+and the lead's mode, never one the lead is not in. Its first prompt carries the objective's brief, then its role: the
+tester writes and runs the tests that check the criteria and leaves the production code to the lead; the reviewer is
+held in Plan mode (`planOnly`, as a plan-only objective's runs are, and started in it), reads the lead's changes and
+reports findings with their files and lines. An objective has at most four roles; none is added once it ended or while
+its budget is spent.
+
+**They coordinate through what is already there.** A role is a run of the objective: its state moves the objective as
+the lead's does, its test runs in the shared folder are evidence (O4), `objective_get` and `request_decision` answer it
+as they do the lead. Its turn ends as a note to the lead, as any side session's does, and the note may wake the lead
+for a turn of its own within the side sessions' limit on turns in a row; the lead's brief says which roles work beside
+it and that their reports reach it so. The card lists the roles, each a link to its run, with its model by the name its agent gives it (the id while that
+agent is not live, after a restart until its next prompt).
+
+**A budget** (`objective.Budget`) limits the turns, the run time and the cost of all the objective's runs together;
+each limit is optional, set with **Budget…** on the card, kept in the index. Turns count each ended turn of any run;
+minutes are run time added up across runs, so two runs at once spend twice as fast; cost is what the agents report
+(`usage_update`, each run's own running total added up, a total lower than the last one read as a new agent process
+counting again). Tokens are not a limit: agents report how full the context is, which a compaction lowers, not what was
+spent. The lead's brief says the budget and what was spent.
+
+**Spent**, it is said once (`BUDGET` event, the limit named), and a working objective is paused for it
+(`budget`): every running turn of its runs is stopped, as Stop does; the developer's prompts to its runs, and the notes
+that would wake them, wait in the composer saying why; the card shows *Budget spent (turns): 10 of 10 turns. Raise it
+to go on.* A run still listed as working while it is being stopped does not take the pause away, and a stop then keeps
+the budget as the reason. Raising the budget keeps the objective paused until the developer's next prompt. A minute
+limit is timed while a turn runs: a timer set for when the running turns would spend it, read again at each turn's
+start and end, so no turn runs more than a moment past it; nothing is timed while no such turn runs. A turn limit
+stops the next turn, not the one that spent it; a cost limit stops the turn whose report spent it. A limit already
+spent when it is set is said and stops the runs the same way.
+
+**Turns are heard from the lifecycle.** O4 read a turn's start and end from the transcript's `Busy`, but the chats'
+logs never pass a `Busy` on to what hears them live, so the check an agent ran in its own shell was never kept in the
+app (`AdeObjectiveEvidenceFxTest` fed `Busy` straight in). Turn start and end now come from the lifecycle's
+`turnBegan` and `turnFinished`, which every turn goes through; the O10 FX test fails without it.
+
+**Compatibility.** `SCHEMA_VERSION` is 8, pinned again. An O9 build reads the index and ignores roles and budget (the
+role runs stay runs of the objective); if it writes the index, they are gone. A role of a kind this build does not
+know is dropped, its run kept. `TranscriptEvent.Usage` carries the reported cost beside its text.
+
+**What O10 left out.**
+
+- **The Editora Agent's own cap.** Its turns are stopped like any agent's; its `maxSteps` per turn is not lowered to
+  what the budget leaves.
+- **Ownership** of files or steps per role, a coordinator agent, roles started by the agent (`start_session` stays a
+  side session with no role), and roles of an IDE window's run.
+- **A role's own budget**: one budget covers all the objective's runs.
+- **Roles in `objective_get`'s view** and in Mission Control's rows.
+
 ## Not built in O1 (from the plan)
 
 - The **side pane**. `AdeWindowState.PANES` is a static list read by menus, commands, keymaps and saved state; a
@@ -608,6 +661,9 @@ that cannot be read is dropped alone.
 | `RecipeTest` (7) | O9: a recipe read with its stages, checks, sign-offs and cap; a field it does not know (permissions, mode, tools, commands, env, MCP servers), at the top or in a stage, refuses the whole file; a wrong file says what is wrong; the autonomy capped, never raised, for every pair; the fingerprint of the text, line ends aside; an objective made with one gets its criteria numbered on, a test check with its class, the sign-off, the constraints joined, the autonomy capped, the stages kept, and the brief its stages; a stage met once its criteria are; an edit keeps the recipe |
 | `RecipeLoaderTest` (4) | A project's recipes by name, each with its recipe or why not (a permission field, too big, not UTF-8, a link out of the project); at most 50; untrusted never used, trusted asked until this very file is approved, and again once changed; approvals kept per project and read after a restart, an unreadable file approving nothing |
 | `ObjectiveStoreTest` recipe case (1) | The recipe survives a restart; a stage that cannot be read is dropped alone, the criteria kept |
+| `RoleBudgetTest` (6) | O10: a role adds a run once, never the lead's or a known one, at most four, not once ended; limits clamped, the first spent named, turns before minutes before cost; each run's reported cost added up, a fresh count all new, no number nothing; spending is said once, pauses a working objective, a run still listed working and a stop keep the budget's reason, a raise keeps it paused until a prompt; a limit already spent when set is said once and pauses a working objective; the brief tells a role its role after the whole brief, the lead its roles and budget |
+| `ObjectiveStoreTest` roles case (1) | Roles and the budget survive a restart, costs per run; a role of an unknown kind is dropped, its run kept |
+| `AdeObjectiveRolesFxTest` (1) | O10 end to end with the fake agent: Add Role starts a tester in the lead's mode and a reviewer, with another model, in Plan mode, each a side session of the lead told its role with the brief; both kept as runs and listed on the card, a model by its name; each turn reaches the lead as a note; a spent turn budget holds the lead's prompt in the composer and disables Add Role, the card saying so; raised with a minute limit, a running turn past it is stopped and said, the objective paused for its budget with the time counted; a reported cost spends a cost limit |
 | `AdeObjectiveRecipeFxTest` (1) | O9 end to end: an untrusted folder offers no recipe; trusted, the good one offered and the one naming a permission refused with why; the first use shows every word and asks once, then is used with no question; the autonomy picked is capped and the higher rows say why; the approval kept; a changed file drops the choice and asks again, declined chooses none, the text approved again asks nothing; the objective gets the criteria, constraints, capped autonomy and recipe, the agent's first prompt the stages, the card its stage lines |
 | `AdeClassesNotLoadedTest` | `com.editora.objective` and `ui.AdeObjective*` not loaded on an IDE-only launch |
 | `StoreShapeGuardTest` | The index shape's pin |
@@ -620,6 +676,17 @@ public API* in its constraints, and the card's *Recipe Bug fix · stages met: 0 
 ✓; the agent's first prompt carried the stages; the approval was in `objectives/recipes.json`. After the file was
 changed, opening the chip dropped the choice and choosing it again asked, saying it changed; Cancel chose none. After a
 restart the card showed the recipe as before.
+
+O10 checked by hand on Linux (Xvfb, scratch config, the fake agent's plan scenario, a project in Git, the lead in a new
+worktree): an autonomous objective's card offered **Add Role** and **Budget…**; Add Role ▸ Tester listed *Lead’s model
+(Model One)*, *Model Two* and *Broken*. The tester started as a side session of the lead in the lead's worktree and
+mode (Ask), its prompt the brief and its role; its turn reached the lead as a note and woke it. The reviewer, on Model
+Two, started in Plan mode, the status line saying so. The card listed both roles as links; one opened the reviewer's
+run. Budget… with *x* in Turns kept OK disabled; 3 turns, with 5 spent, showed *Budget spent (turns): 5 of 3 turns* in
+amber and disabled Add Role; a prompt to the lead stayed in the composer, the status line saying why. Raised to 20, the
+same prompt went. After a restart the card showed the budget (6 of 20) and both roles; the index was schema 8. No
+exception in either log. The minute and cost stops were not checked by hand (the FX test covers both). Setting a limit
+already spent showed the line but recorded no *Budget spent* event: fixed, with a test (above).
 
 O8 checked by hand on Linux (Xvfb, scratch config, the fake agent writing files on disk, a project in Git): an
 objective's first turn wrote two files past Editora and its card's Review showed one group, s1 with both; Accept said
@@ -684,6 +751,13 @@ restart showing the card on the read-only view, Edit to revision 2 with the new 
 with criteria unmet through the confirm.
 
 ## Size
+
+**O10:** about 990 lines of production Java (+991 −30, much of it Javadoc; 190 in the two new records), 48 strings in
+each of 11 catalogs, 3 CSS rules, 610 lines of tests. With the switch off nothing of it loads; the only shared change
+is that `TranscriptEvent.Usage` carries the reported cost beside its text. With it on: one store write per turn end of
+an objective's run (its turn counted) and one per usage report that carries a cost; a side session's start asks one
+hook; a prompt asks one hook whether it waits; a `PauseTransition` runs only while a turn of an objective with a minute
+limit runs. Turns are now heard from the lifecycle's own hooks, not the transcript, so nothing new runs per event.
 
 **O9:** about 410 lines of production Java changed (+408 −19, much of it Javadoc) and 770 in five new classes, 40
 strings in each of 11 catalogs, 3 CSS rules, 710 lines of tests. No hot path touched: with the switch off nothing of it
