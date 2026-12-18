@@ -768,8 +768,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `mvn javafx:run` or `mvn spring-boot:run` from its `pom.xml`, `gradle run` or `gradle bootRun` from a Gradle
   build, the `dev` (else `start`) script of `package.json`, Django's `manage.py runserver`, or a `main.py`,
   `app.py`, `run.py` or `server.py` (a Flask or FastAPI app is served). **Start** and **Run App** run it in the
-  session's folder, and it shows under Running with its log and Stop. A Python or npm one also has **Debug**, on
-  the session's own debugger, and the Debug pane's **Debug App** takes it. An npm run configuration you saved now
+  session's folder, and it shows under Running with its log and Stop. It also has **Debug**, on the session's own
+  debugger, and the Debug pane's **Debug App** takes it: a Maven or Gradle app starts with its Java waiting for the
+  debugger, which attaches once the build has started it. An npm run configuration you saved now
   debugs there too, instead of opening an IDE window. The new string in the ten other languages is
   machine-made and waits for a native speaker's review.
 - **CSV: Align Columns lines up a row with a quote inside a field.** A row such as `12" pizza,9.99`, two cells in

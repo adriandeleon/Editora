@@ -256,7 +256,7 @@ class AdeConfigRunsTest {
         assertEquals(AdeConfigRuns.MAVEN, fx.config().type());
         assertEquals("javafx:run", fx.config().target());
         assertNull(AdeConfigRuns.ideOnly(fx.config()), "the ADE starts it itself");
-        assertFalse(AdeConfigRuns.debuggable(fx.config()));
+        assertTrue(AdeConfigRuns.debuggable(fx.config()), "its JVM can wait for the debugger");
         assertEquals("Maven", AdeConfigRuns.kindName(fx.config().type()));
 
         files.put(folder.resolve("pom.xml"), pom("org.springframework.boot", "spring-boot-maven-plugin"));
@@ -439,5 +439,115 @@ class AdeConfigRunsTest {
         return "<project><modelVersion>4.0.0</modelVersion><groupId>x</groupId><artifactId>brisa</artifactId>"
                 + "<version>1</version><build><plugins><plugin><groupId>" + group + "</groupId><artifactId>"
                 + artifact + "</artifactId><version>1.0</version></plugin></plugins></build></project>";
+    }
+
+    /**
+     * A Maven or Gradle run read off the project's files debugs with its app's JVM waiting for the debugger:
+     * javafx:run through a java script with the agent (it takes no JVM option on the command line), spring-boot:run
+     * with the agent in its jvmArguments, a Gradle task with --debug-jvm. Another Maven goal has no Debug.
+     */
+    @Test
+    void aFoundMavenOrGradleRunDebugsWithItsJvmWaiting() {
+        Path folder = tmp.resolve("brisa");
+        AdeConfigRuns.Machine none = new AdeConfigRuns.Machine(p -> false, p -> null, false);
+        Path script = tmp.resolve("java-debug.sh");
+        RunConfiguration fx = mavenRun("");
+        assertTrue(AdeConfigRuns.debugsBuildRun(fx));
+        assertTrue(AdeConfigRuns.debugsHere(fx), "on the folder's own debugger");
+        assertTrue(AdeConfigRuns.debuggable(fx));
+        assertEquals(
+                List.of("mvn", "-Djavafx.executable=" + script, "javafx:run"),
+                AdeConfigRuns.debugPlan(fx, folder, folder, none, 40123, script).argv());
+
+        RunConfiguration boot = new RunConfiguration(
+                "mvn spring-boot:run",
+                AdeConfigRuns.MAVEN,
+                "spring-boot:run",
+                "",
+                "",
+                "",
+                "",
+                "",
+                "",
+                "",
+                "",
+                "",
+                "",
+                false,
+                "");
+        assertEquals(
+                List.of(
+                        "mvn",
+                        "-Dspring-boot.run.jvmArguments=-agentlib:jdwp=transport=dt_socket,server=y,suspend=y,"
+                                + "address=127.0.0.1:40123",
+                        "spring-boot:run"),
+                AdeConfigRuns.debugPlan(boot, folder, folder, none, 40123, null).argv());
+
+        RunConfiguration gradle = new RunConfiguration(
+                "gradle bootRun", AdeConfigRuns.GRADLE, "bootRun", "", "", "", "", "", "", "", "", "", "", false, "");
+        AdeConfigRuns.Machine wrapped =
+                new AdeConfigRuns.Machine(p -> p.equals(folder.resolve("gradlew")), p -> null, false);
+        assertEquals(
+                List.of(folder.resolve("gradlew").toString(), "bootRun", "--debug-jvm"),
+                AdeConfigRuns.debugPlan(gradle, folder, folder, wrapped, -1, null)
+                        .argv(),
+                "Gradle's own debug option; the port is the one its JVM names");
+
+        RunConfiguration exec = new RunConfiguration(
+                "mvn exec:java", AdeConfigRuns.MAVEN, "exec:java", "", "", "", "", "", "", "", "", "", "", false, "");
+        assertFalse(AdeConfigRuns.debugsBuildRun(exec));
+        assertFalse(AdeConfigRuns.debuggable(exec), "no Debug for a goal whose JVM the ADE cannot make wait");
+        assertThrows(
+                IllegalArgumentException.class, () -> AdeConfigRuns.debugPlan(exec, folder, folder, none, 1, null));
+        assertThrows(
+                IllegalArgumentException.class,
+                () -> AdeConfigRuns.debugPlan(fx, folder, folder, none, 1, null),
+                "javafx:run needs its java script");
+    }
+
+    /** The java script javafx:run runs under the debugger: the agent on the port, then the plugin's arguments. */
+    @Test
+    void theJavaScriptCarriesTheAgentAndTheArguments() {
+        String sh = AdeConfigRuns.javaWrapperScript(40123, false);
+        assertTrue(sh.startsWith("#!/bin/sh\n"), sh);
+        assertTrue(sh.contains("$JAVA_HOME/bin/java"), "the Java Maven runs on");
+        assertTrue(
+                sh.contains(
+                        "exec \"$JAVA\" -agentlib:jdwp=transport=dt_socket,server=y,suspend=y,address=127.0.0.1:40123"
+                                + " \"$@\""),
+                sh);
+        String cmd = AdeConfigRuns.javaWrapperScript(40123, true);
+        assertTrue(cmd.contains("address=127.0.0.1:40123 %*"), cmd);
+        assertTrue(cmd.contains("%JAVA_HOME%\\bin\\java.exe"), cmd);
+    }
+
+    /**
+     * A real javafx:run under the debugger, without Maven: the script the ADE writes runs java with the agent, and the
+     * JVM waits on the port (as a JavaFX app's JVM would before its window).
+     */
+    @Test
+    @DisabledOnOs(OS.WINDOWS)
+    void theJavaScriptStartsAJvmThatWaitsForTheDebugger() throws Exception {
+        int port = com.editora.test.JdwpAttachRetry.freeLoopbackPort();
+        Path script = tmp.resolve("java-debug.sh");
+        Files.writeString(script, AdeConfigRuns.javaWrapperScript(port, false));
+        assertTrue(script.toFile().setExecutable(true, true));
+        Path log = tmp.resolve("out.log");
+        ProcessBuilder pb = new ProcessBuilder(script.toString(), "-version");
+        pb.redirectErrorStream(true);
+        pb.redirectOutput(log.toFile());
+        Process p = pb.start();
+        try {
+            Await.until(
+                    () -> com.editora.test.JdwpAttachRetry.probe("127.0.0.1", port, 200)
+                            == com.editora.test.JdwpAttachRetry.Probe.ACCEPTING,
+                    "the JVM listens for the debugger on " + port);
+            assertTrue(p.isAlive(), "and waits there: suspend=y");
+            assertEquals(port, WindowlessDebugLaunches.bannerPort(log), "its banner names the port");
+        } finally {
+            p.descendants().forEach(ProcessHandle::destroyForcibly);
+            p.destroyForcibly();
+            p.waitFor(10, TimeUnit.SECONDS);
+        }
     }
 }

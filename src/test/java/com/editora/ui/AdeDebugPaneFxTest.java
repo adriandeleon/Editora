@@ -416,7 +416,7 @@ class AdeDebugPaneFxTest {
 
     /**
      * A project that saved no configuration: Debug App debugs the Python run its files name (Django's {@code
-     * runserver}, a Flask app, a main file), or the npm script they name, as the Run pane's Debug does; a Maven goal has none.
+     * runserver}, a Flask app, a main file), the npm script or the Maven or Gradle run they name, as the Run pane's Debug does; a Maven goal it cannot make wait for the debugger has none.
      */
     @Test
     void debugAppTakesThePythonRunTheProjectsFilesName() throws Exception {
@@ -464,14 +464,16 @@ class AdeDebugPaneFxTest {
 
         host.projectRun = new AdeConfigRuns.Found(
                 new com.editora.config.RunConfiguration(
-                        "mvn javafx:run", "maven", "javafx:run", "", "", "", "", "", "", "", "", "", "", false, ""),
+                        "mvn exec:java", "maven", "exec:java", "", "", "", "", "", "", "", "", "", "", false, ""),
                 "pom.xml");
         FxTestSupport.runOnFx(() -> panes.follow(chat, tmp));
         FxTestSupport.drainFx();
         FxTestSupport.runOnFx(() -> panes.follow(chat, root));
         FxTestSupport.drainFx();
         FxTestSupport.drainFx();
-        assertFalse(FxTestSupport.callOnFx(() -> pane.debugAppButton().isVisible()), "a Maven goal: no Debug App");
+        assertFalse(
+                FxTestSupport.callOnFx(() -> pane.debugAppButton().isVisible()),
+                "a Maven goal it cannot debug: no Debug App");
     }
 
     /** The pane's words: each state and stop reason, a variable row of each shape, a frame with no file or line. */

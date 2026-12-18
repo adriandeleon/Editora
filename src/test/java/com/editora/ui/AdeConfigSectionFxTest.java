@@ -295,10 +295,28 @@ class AdeConfigSectionFxTest {
         FxTestSupport.runOnFx(() -> java.util.Objects.requireNonNull(section.button("mvn javafx:run"))
                 .fire());
         assertEquals(List.of("mvn javafx:run in brisa", "mvn javafx:run in brisa"), host.started, "and its Start");
-        assertFalse(
-                FxTestSupport.callOnFx(() -> java.util.Objects.requireNonNull(section.debugButton("mvn javafx:run"))
-                        .isVisible()),
-                "no debugger runs a Maven goal");
+        FxTestSupport.runOnFx(() -> {
+            Button debug = java.util.Objects.requireNonNull(section.debugButton("mvn javafx:run"));
+            assertTrue(debug.isVisible(), "javafx:run starts with its app's JVM waiting for the debugger");
+            debug.fire();
+        });
+        assertEquals(List.of("mvn javafx:run in brisa"), host.debugged);
+        assertEquals(
+                tr("ade.configs.debugStarted", "mvn javafx:run"),
+                FxTestSupport.callOnFx(section::noteText),
+                "debugged in the folder, IDE window or not");
+        host.debugged.clear();
+
+        // A Maven goal the ADE cannot make wait for the debugger has none.
+        host.projectRun = new AdeConfigRuns.Found(config("mvn exec:java", AdeConfigRuns.MAVEN, "exec:java"), "pom.xml");
+        FxTestSupport.runOnFx(section::read);
+        FxTestSupport.drainFx();
+        FxTestSupport.runOnFx(() -> {
+            assertFalse(java.util.Objects.requireNonNull(section.debugButton("mvn exec:java"))
+                    .isVisible());
+            assertFalse(section.debugConfig(section.target()));
+        });
+        assertEquals(List.of(), host.debugged);
 
         // An npm script read off package.json debugs on the folder's own debugger too (js-debug, as the IDE runs it).
         host.projectRun = new AdeConfigRuns.Found(config("npm run dev", "npm", "dev"), "package.json");

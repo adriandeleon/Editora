@@ -225,13 +225,88 @@ final class AdeConfigRuns {
 
     /**
      * Whether the folder's own debugger launches {@code cfg} with no IDE window (docs/ade-debugger.md §2f, decision
-     * 5): a Python script or module, a Node.js program, or an npm script, that the ADE also starts. Pure.
+     * 5): a Python script or module, a Node.js program, or an npm script, that the ADE also starts; or a Maven or
+     * Gradle run read off the project's files whose JVM it can make wait for the debugger ({@link #debugsBuildRun}).
+     * Pure.
      */
     static boolean debugsHere(RunConfiguration cfg) {
         return ideOnly(cfg) == null
                 && (ScriptRunCommand.isPython(cfg.type())
                         || ScriptRunCommand.NODE.equals(cfg.type())
-                        || ScriptRunCommand.NPM.equals(cfg.type()));
+                        || ScriptRunCommand.NPM.equals(cfg.type())
+                        || debugsBuildRun(cfg));
+    }
+
+    /**
+     * Whether {@code cfg} is a Maven or Gradle run whose app JVM the ADE starts waiting for the debugger ({@link
+     * #debugPlan}): {@code javafx:run} and {@code spring-boot:run}, and a Gradle task ({@code run}, {@code bootRun}:
+     * {@code --debug-jvm}). Pure.
+     */
+    static boolean debugsBuildRun(RunConfiguration cfg) {
+        String goal = cfg.target().strip();
+        return MAVEN.equals(cfg.type()) && (JAVAFX_RUN.equals(goal) || SPRING_BOOT_RUN.equals(goal))
+                || GRADLE.equals(cfg.type()) && !goal.isEmpty();
+    }
+
+    private static final String JAVAFX_RUN = "javafx:run";
+    private static final String SPRING_BOOT_RUN = "spring-boot:run";
+
+    /** The agent that makes a JVM wait for a debugger on {@code port} of the loopback interface. */
+    static String jdwpAgent(int port) {
+        return "-agentlib:jdwp=transport=dt_socket,server=y,suspend=y,address=127.0.0.1:" + port;
+    }
+
+    /**
+     * How a Maven or Gradle run ({@link #debugsBuildRun}) starts under the debugger: its {@link #plan}, with the JVM
+     * the build forks for the app waiting for one. {@code javafx:run} takes no JVM option from the command line, so its
+     * {@code javafx.executable} is {@code javaWrapper}, a script that runs {@code java} with the agent ({@link
+     * #javaWrapperScript}); {@code spring-boot:run} takes the agent in {@code spring-boot.run.jvmArguments}; both on
+     * {@code port}. A Gradle task gets {@code --debug-jvm}, and the port is the one its JVM's banner names. Pure but for
+     * {@code machine}.
+     *
+     * @throws IllegalArgumentException when {@code cfg} is no such run
+     */
+    static Plan debugPlan(
+            RunConfiguration cfg, Path project, Path folder, Machine machine, int port, @Nullable Path javaWrapper) {
+        if (!debugsBuildRun(cfg)) {
+            throw new IllegalArgumentException(tr("ade.debugStart.configInIde", kindName(cfg.type())));
+        }
+        Plan plan = plan(cfg, project, folder, machine);
+        List<String> argv = new ArrayList<>(plan.argv());
+        String goal = cfg.target().strip();
+        int at = argv.indexOf(goal);
+        if (GRADLE.equals(cfg.type())) {
+            argv.add(at + 1, "--debug-jvm");
+        } else if (JAVAFX_RUN.equals(goal)) {
+            if (javaWrapper == null) {
+                throw new IllegalArgumentException("javafx:run is debugged through a java wrapper");
+            }
+            argv.add(at, "-Djavafx.executable=" + javaWrapper);
+        } else {
+            argv.add(at, "-Dspring-boot.run.jvmArguments=" + jdwpAgent(port));
+        }
+        return new Plan(List.copyOf(argv), plan.dir(), plan.env());
+    }
+
+    /**
+     * The script {@code javafx:run} runs in place of {@code java} under the debugger ({@link #debugPlan}): the Java
+     * Maven itself runs on ({@code JAVA_HOME}'s, else the one on the PATH), with the agent on {@code port} before the
+     * plugin's own arguments. Pure.
+     */
+    static String javaWrapperScript(int port, boolean windows) {
+        String agent = jdwpAgent(port);
+        if (windows) {
+            return "@echo off\r\n"
+                    + "set \"EDITORA_JAVA=java\"\r\n"
+                    + "if defined JAVA_HOME if exist \"%JAVA_HOME%\\bin\\java.exe\" set"
+                    + " \"EDITORA_JAVA=%JAVA_HOME%\\bin\\java.exe\"\r\n"
+                    + "\"%EDITORA_JAVA%\" " + agent + " %*\r\n";
+        }
+        return "#!/bin/sh\n"
+                + "# Editora: javafx:run's java under the debugger.\n"
+                + "if [ -n \"$JAVA_HOME\" ] && [ -x \"$JAVA_HOME/bin/java\" ]; then JAVA=\"$JAVA_HOME/bin/java\"; else JAVA=java;"
+                + " fi\n"
+                + "exec \"$JAVA\" " + agent + " \"$@\"\n";
     }
 
     /**
@@ -474,6 +549,31 @@ final class AdeConfigRuns {
         // A worktree session's port (docs/ade-worktrees.md, "Worktree setup"): the app it runs listens there, unless
         // the
         // configuration sets EDITORA_PORT itself.
+        Map<String, String> env = new LinkedHashMap<>(AdeWorktreeSetup.env(AdeWorktreeSetup.PORTS.leased(folder)));
+        env.putAll(plan.env());
+        return launch(cfg.name(), plan.argv(), plan.dir(), env, folder);
+    }
+
+    /**
+     * Starts {@code cfg}, a Maven or Gradle run ({@link #debugsBuildRun}), with its app's JVM waiting for the debugger
+     * on {@code port} (Maven; Gradle's names its own), as {@link #start} starts it: logged, tracked, listed under
+     * Running. {@code javafx:run}'s {@code java} script is written beside the logs. Blocking.
+     *
+     * @throws IOException when the script or the log cannot be written or the build not started
+     */
+    Run startDebug(RunConfiguration cfg, Path project, Path folder, int port) throws IOException {
+        Machine machine = Machine.here();
+        Path wrapper = null;
+        if (MAVEN.equals(cfg.type()) && JAVAFX_RUN.equals(cfg.target().strip())) {
+            Files.createDirectories(logs);
+            wrapper = logs.resolve(logName(folder, "javafx-debug-java").replaceFirst("\\.log$", "")
+                    + (machine.windows() ? ".cmd" : ".sh"));
+            Files.writeString(wrapper, javaWrapperScript(port, machine.windows()), StandardCharsets.UTF_8);
+            if (!machine.windows() && !wrapper.toFile().setExecutable(true, true)) {
+                throw new IOException("cannot make " + wrapper + " executable");
+            }
+        }
+        Plan plan = debugPlan(cfg, project, folder, machine, port, wrapper);
         Map<String, String> env = new LinkedHashMap<>(AdeWorktreeSetup.env(AdeWorktreeSetup.PORTS.leased(folder)));
         env.putAll(plan.env());
         return launch(cfg.name(), plan.argv(), plan.dir(), env, folder);

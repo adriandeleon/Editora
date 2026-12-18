@@ -2231,11 +2231,19 @@ gets the run its project files name instead, the first that fits:
 Its row says which file it was found in, and **Start** runs it in the
 session's folder as it runs a script; a Maven or Gradle run uses the project's
 `mvnw` or `gradlew` when it has one, else the Maven or Gradle command from
-Settings. A Python or npm one also has **Debug**, which runs it under the
-session's own debugger, as for a saved configuration of its kind (a Flask or
-Django server's views stop at your breakpoints too), and the Debug pane's
-**Debug App** takes it. A Maven or Gradle one has no Debug: save a run
-configuration in an IDE window to debug it. A JavaFX app needs this: a plain Java launch of it fails, so the IDE
+Settings. It also has **Debug**, on the session's own debugger, and the Debug
+pane's **Debug App** takes it:
+
+- a Python or npm one runs as a saved configuration of its kind does under
+  the debugger (a Flask or Django server's views stop at your breakpoints
+  too);
+- a Maven or Gradle one starts as Start starts it, under Running with its log
+  and Stop, but with the app's Java waiting for the debugger, which attaches
+  once the build has started it: `javafx:run` runs it through a small script
+  that adds the debugger's agent, `spring-boot:run` gets the agent in its JVM
+  arguments, and a Gradle task gets `--debug-jvm`. The debugger attaches through
+  the Java language server, so the project needs a Java file under
+  `src/main/java`. Ending the debug session stops the run. A JavaFX app needs this: a plain Java launch of it fails, so the IDE
 saves it no run configuration.
 
 **Debug**, beside Start, runs a configuration under the debugger. A Python

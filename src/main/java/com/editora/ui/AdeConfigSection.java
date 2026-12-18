@@ -36,8 +36,8 @@ import static com.editora.i18n.Messages.tr;
  * prompt ({@link AdeRunNotes}). A configuration that names nothing to run yet offers only Show in IDE. A project that
  * saved none, or a folder that is no IDE project (configurations belong to projects), gets the app run its project files
  * name, when they name one ({@link AdeConfigRuns#detect}: {@code mvn javafx:run}, {@code gradle run}, {@code npm run
- * dev}, {@code python manage.py runserver}, …), which the ADE starts as it starts a script; of these a Python or npm
- * one has Debug ({@link #foundDebugs}). Else the section hides. The list is read off the FX
+ * dev}, {@code python manage.py runserver}, …), which the ADE starts as it starts a script; of these all but a Maven
+ * goal other than {@code javafx:run} / {@code spring-boot:run} have Debug ({@link #foundDebugs}). Else the section hides. The list is read off the FX
  * thread each time the pane shows the folder and after each Start. FX thread.
  */
 final class AdeConfigSection {
@@ -122,7 +122,7 @@ final class AdeConfigSection {
                 return;
             }
             showNote(tr(
-                    AdeConfigRuns.debugsHere(config) && !ideOpen
+                    AdeConfigRuns.debugsHere(config) && (!ideOpen || AdeConfigRuns.debugsBuildRun(config))
                             ? "ade.configs.debugStarted"
                             : "ade.configs.debugInIde",
                     config.name()));
@@ -144,10 +144,10 @@ final class AdeConfigSection {
     }
 
     /**
-     * Whether {@code found}, a run read off the project's files ({@link AdeConfigRuns#detect}), has Debug: a Python or
-     * npm one, which the folder's own debugger launches as it launches a saved one (a Python script with its
-     * arguments, a {@code -m} module such as {@code flask} or {@code uvicorn}, the package manager's {@code run
-     * <script>} under js-debug). A Maven goal or Gradle task has none. Pure.
+     * Whether {@code found}, a run read off the project's files ({@link AdeConfigRuns#detect}), has Debug: the folder's
+     * own debugger launches it, as it launches a saved one (a Python script with its arguments, a {@code -m} module such
+     * as {@code flask} or {@code uvicorn}, the package manager's {@code run <script>} under js-debug), or, a Maven or
+     * Gradle run, starts it with its app's JVM waiting for the debugger ({@link AdeConfigRuns#debugsBuildRun}). Pure.
      */
     static boolean foundDebugs(RunConfiguration found) {
         return AdeConfigRuns.debugsHere(found);
