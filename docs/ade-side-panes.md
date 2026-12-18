@@ -947,8 +947,11 @@ With none saved, the section offers the run the folder's project files name (`Ad
   virtual environment's Python.
 
 Its row says the file it was found in (`ade.configs.found`), and the ADE starts it as it starts a saved configuration of
-its kind. It has no Debug (the button, the row menu, the keyboard's Debug and `firstDebuggable` leave it out): the
-debuggers take saved configurations. A JavaFX project needs it: a plain main-class launch of one fails, so the IDE's
+its kind. Only a Python one has Debug (`AdeConfigSection.foundDebugs`): the folder's own debugger launches it as a
+saved Python configuration (`WindowlessDebugLaunches.configuration`: a relative target is the folder's, `-m flask` /
+`-m uvicorn` follow the reloader's child), and the Debug pane's Debug App takes it when the project saved none
+(`AdeDebugPane.readConfigs`). The others have none (the button, the row menu, the keyboard's Debug and `firstDebuggable`
+leave them out): an npm script debugs only in an IDE window, a Maven goal or Gradle task in none. A JavaFX project needs it: a plain main-class launch of one fails, so the IDE's
 wizards save it no configuration, and the Run pane had nothing to start. With no configuration and nothing found, the
 section hides.
 

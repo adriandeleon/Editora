@@ -22,6 +22,7 @@ import javafx.scene.layout.VBox;
 
 import com.editora.config.RunConfiguration;
 import com.editora.editor.UiZoom;
+import com.editora.run.ScriptRunCommand;
 import org.jspecify.annotations.Nullable;
 
 import static com.editora.i18n.Messages.tr;
@@ -36,8 +37,8 @@ import static com.editora.i18n.Messages.tr;
  * prompt ({@link AdeRunNotes}). A configuration that names nothing to run yet offers only Show in IDE. A project that
  * saved none, or a folder that is no IDE project (configurations belong to projects), gets the app run its project files
  * name, when they name one ({@link AdeConfigRuns#detect}: {@code mvn javafx:run}, {@code gradle run}, {@code npm run
- * dev}, {@code python manage.py runserver}, …), which the ADE starts as it starts a script, with no Debug; else the
- * section hides. The list is read off the FX
+ * dev}, {@code python manage.py runserver}, …), which the ADE starts as it starts a script; of these only a Python
+ * one has Debug ({@link #foundDebugs}). Else the section hides. The list is read off the FX
  * thread each time the pane shows the folder and after each Start. FX thread.
  */
 final class AdeConfigSection {
@@ -104,7 +105,7 @@ final class AdeConfigSection {
     boolean debugConfig(@Nullable RunConfiguration config) {
         Path p = project;
         Path f = folder;
-        if (config == null || p == null || f == null || !AdeConfigRuns.debuggable(config) || found(config)) {
+        if (config == null || p == null || f == null || !AdeConfigRuns.debuggable(config) || undebuggable(config)) {
             return false;
         }
         if (!hasStart(config)) {
@@ -137,14 +138,26 @@ final class AdeConfigSection {
      */
     @Nullable
     RunConfiguration firstDebuggable() {
-        return firstDebuggable(
-                shown.stream().filter(r -> !r.found).map(r -> r.config).toList());
+        return firstDebuggable(shown.stream()
+                .filter(r -> !r.found || foundDebugs(r.config))
+                .map(r -> r.config)
+                .toList());
     }
 
-    /** Whether {@code config} is the run read off the project's files: it has no Debug. */
-    private boolean found(RunConfiguration config) {
+    /**
+     * Whether {@code found}, a run read off the project's files ({@link AdeConfigRuns#detect}), has Debug: a Python
+     * one, which the folder's own Python debugger launches as it launches a saved one (a script with its arguments, a
+     * {@code -m} module such as {@code flask} or {@code uvicorn}). The others have none: an npm script debugs only in
+     * an IDE window, and a Maven goal or Gradle task in none. Pure.
+     */
+    static boolean foundDebugs(RunConfiguration found) {
+        return ScriptRunCommand.isPython(found.type()) && AdeConfigRuns.debugsHere(found);
+    }
+
+    /** Whether {@code config} is a run read off the project's files that has no Debug ({@link #foundDebugs}). */
+    private boolean undebuggable(RunConfiguration config) {
         for (Row row : shown) {
-            if (row.found && row.config.equals(config)) {
+            if (row.found && !foundDebugs(row.config) && row.config.equals(config)) {
                 return true;
             }
         }
@@ -421,8 +434,9 @@ final class AdeConfigSection {
             debug.setMinWidth(Region.USE_PREF_SIZE);
             CommandTips.name(debug, DEBUG, () -> tr("ade.configs.debugTip", name.getText()));
             debug.setOnAction(e -> debugConfig(config));
-            // A run read off the project's files has no Debug: the debuggers take saved configurations.
-            AdeFolderPane.shown(debug, start && foundIn == null && AdeConfigRuns.debuggable(config));
+            // A run read off the project's files has Debug only when it is Python (foundDebugs).
+            AdeFolderPane.shown(
+                    debug, start && (foundIn == null || foundDebugs(config)) && AdeConfigRuns.debuggable(config));
             box = UiZoom.spacing(new HBox(text, debug, action), 6);
             box.setAlignment(Pos.CENTER_LEFT);
             box.getStyleClass().add("ade-running-row");
@@ -436,7 +450,7 @@ final class AdeConfigSection {
             List<MenuItem> items = new ArrayList<>();
             if (hasStart(config)) {
                 items.add(RowMenus.row(START, Icons.run(), () -> startConfig(config)));
-                if (!found && AdeConfigRuns.debuggable(config)) {
+                if ((!found || foundDebugs(config)) && AdeConfigRuns.debuggable(config)) {
                     items.add(RowMenus.row(DEBUG, Icons.debug(), () -> debugConfig(config)));
                 }
             }

@@ -768,7 +768,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `mvn javafx:run` or `mvn spring-boot:run` from its `pom.xml`, `gradle run` or `gradle bootRun` from a Gradle
   build, the `dev` (else `start`) script of `package.json`, Django's `manage.py runserver`, or a `main.py`,
   `app.py`, `run.py` or `server.py` (a Flask or FastAPI app is served). **Start** and **Run App** run it in the
-  session's folder, and it shows under Running with its log and Stop. The new string in the ten other languages is
+  session's folder, and it shows under Running with its log and Stop. A Python one also has **Debug**, on the
+  session's own Python debugger, and the Debug pane's **Debug App** takes it. The new string in the ten other languages is
   machine-made and waits for a native speaker's review.
 - **The ADE's start screen no longer loses a prompt it cannot start.** In a repository with no commit yet, **New
   worktree** had nothing to cut a branch from: Send cleared the prompt, no session started, and the reason showed only

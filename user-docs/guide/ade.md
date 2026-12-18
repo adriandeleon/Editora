@@ -2231,8 +2231,11 @@ gets the run its project files name instead, the first that fits:
 Its row says which file it was found in, and **Start** runs it in the
 session's folder as it runs a script; a Maven or Gradle run uses the project's
 `mvnw` or `gradlew` when it has one, else the Maven or Gradle command from
-Settings. It has no **Debug**: save a run configuration in an IDE window to
-debug it. A JavaFX app needs this: a plain Java launch of it fails, so the IDE
+Settings. A Python one also has **Debug**, which runs it under the session's
+own Python debugger, as for a saved Python configuration (a Flask or Django
+server's views stop at your breakpoints too), and the Debug pane's **Debug
+App** takes it. The others have no Debug: save a run configuration in an IDE
+window to debug them. A JavaFX app needs this: a plain Java launch of it fails, so the IDE
 saves it no run configuration.
 
 **Debug**, beside Start, runs a configuration under the debugger. A Python
