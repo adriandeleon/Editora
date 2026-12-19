@@ -15,19 +15,33 @@ import org.jspecify.annotations.Nullable;
  * @param policy how it may run
  * @param recipe the workflow recipe it starts with (O9), applied when it is made; null for none, and ignored by a
  *     revision: an objective keeps the recipe it was made with
+ * @param limits the budget's limits it starts with (C3: the composer's Budget chip), nothing spent; {@link Budget#NONE}
+ *     for none. Applied when it is made, ignored by a revision: the card's Budget… changes it after
  */
 public record ObjectiveSpec(
         String outcome,
         String constraints,
         List<String> criteria,
         ObjectivePolicy policy,
-        Recipe.@Nullable Chosen recipe) {
+        Recipe.@Nullable Chosen recipe,
+        Budget limits) {
 
     public ObjectiveSpec {
         outcome = outcome.strip();
         constraints = constraints.strip();
         criteria = List.copyOf(criteria);
         Objects.requireNonNull(policy, "policy");
+        limits = Budget.NONE.limits(limits.maxTurns(), limits.maxMinutes(), limits.maxCost());
+    }
+
+    /** No budget limits. */
+    public ObjectiveSpec(
+            String outcome,
+            String constraints,
+            List<String> criteria,
+            ObjectivePolicy policy,
+            Recipe.@Nullable Chosen recipe) {
+        this(outcome, constraints, criteria, policy, recipe, Budget.NONE);
     }
 
     /** An objective with no recipe. */
@@ -37,7 +51,7 @@ public record ObjectiveSpec(
 
     /** This spec with {@code chosen} as its recipe. */
     public ObjectiveSpec withRecipe(Recipe.@Nullable Chosen chosen) {
-        return new ObjectiveSpec(outcome, constraints, criteria, policy, chosen);
+        return new ObjectiveSpec(outcome, constraints, criteria, policy, chosen, limits);
     }
 
     /** An outcome and criteria, no constraints, the default policy. */

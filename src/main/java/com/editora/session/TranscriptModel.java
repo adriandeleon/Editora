@@ -504,6 +504,17 @@ public final class TranscriptModel {
         return true;
     }
 
+    /**
+     * How full the context is, 0 to 100, as the agent last said; -1 when it has not said, or did not give the context's
+     * size (docs/design/ade/objectives.md, C3: the objective card's glance).
+     */
+    public int contextPercent() {
+        if (state.get(TranscriptEvent.ContextUse.class) instanceof TranscriptEvent.ContextUse c && c.size() > 0) {
+            return (int) Math.round(100.0 * Math.min(c.used(), c.size()) / c.size());
+        }
+        return -1;
+    }
+
     /** Whether a plan the turn ended with waits for the user: the agent must not be released meanwhile. */
     public boolean planWaits() {
         return waitingPlan >= 0;

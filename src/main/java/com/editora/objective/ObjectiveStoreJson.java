@@ -94,6 +94,10 @@ final class ObjectiveStoreJson {
         if (o.recipe().exists()) {
             n.set("recipe", writeRecipe(o.recipe()));
         }
+        if (!o.suggested().isEmpty()) {
+            ArrayNode suggested = n.putArray("suggested");
+            o.suggested().forEach(suggested::add);
+        }
         n.put("revision", o.revision());
         n.put("seq", o.seq());
         n.put("createdAt", o.createdAt());
@@ -322,10 +326,24 @@ final class ObjectiveStoreJson {
                 readRecipe(n.path("recipe")),
                 readRoles(n.path("roles")),
                 readBudget(n.path("budget")),
+                readSuggested(n.path("suggested")),
                 Math.max(1, n.path("revision").asInt(1)),
                 Math.max(0, n.path("seq").asLong(0)),
                 n.path("createdAt").asLong(0),
                 n.path("updatedAt").asLong(0));
+    }
+
+    /** Suggested criteria (C3): texts, anything else skipped; none when absent (an index older than schema 9). */
+    static List<String> readSuggested(JsonNode n) {
+        List<String> out = new ArrayList<>();
+        if (n.isArray()) {
+            for (JsonNode t : n) {
+                if (t.isTextual()) {
+                    out.add(t.asText());
+                }
+            }
+        }
+        return out;
     }
 
     /** An objective's plan (O6). */

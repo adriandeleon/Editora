@@ -233,7 +233,7 @@ class ObjectiveTransitionsTest {
         o = changed(o, new ObjectiveCommand.SetCriterion("c1", Criterion.Status.MET));
         Objective accepted = changed(o, new ObjectiveCommand.Accept(false));
         assertEquals(ObjectiveState.COMPLETED, accepted.state());
-        assertNull(accepted.stateReason());
+        assertEquals(Objective.Reasons.ACCEPTED, accepted.stateReason(), "how it ended, said (C3)");
     }
 
     @Test

@@ -68,6 +68,7 @@ public final class McpSessionTools {
                 case "objective_get" -> objectiveGet();
                 case "request_decision" -> requestDecision(args);
                 case "objective_plan" -> objectivePlan(args);
+                case "suggest_criteria" -> suggestCriteria(args);
                 default -> list();
             };
         } catch (InterruptedException e) {
@@ -371,6 +372,45 @@ public final class McpSessionTools {
                 "note",
                 "Kept. Send the whole plan again with each step's id when it changes; your plan list no longer changes"
                         + " it. A step that names a criterion is done only when that criterion is met.");
+        return text(r);
+    }
+
+    /** The most criteria {@code suggest_criteria} takes at once (C3). */
+    static final int MAX_SUGGESTED = 8;
+
+    /** The longest suggested criterion {@code suggest_criteria} keeps; a longer one is cut there. */
+    static final int MAX_SUGGESTION = 300;
+
+    private ObjectNode suggestCriteria(@Nullable JsonNode args) throws InterruptedException {
+        JsonNode given = args == null ? null : args.get("criteria");
+        if (given == null || !given.isArray() || given.isEmpty()) {
+            return error("suggest_criteria requires 'criteria': a JSON array of acceptance criteria, each one"
+                    + " checkable statement.");
+        }
+        if (given.size() > MAX_SUGGESTED) {
+            return error("suggest_criteria takes at most " + MAX_SUGGESTED + " criteria; give the strongest.");
+        }
+        List<String> criteria = new java.util.ArrayList<>();
+        for (JsonNode c : given) {
+            String text = oneLine(c.isTextual() ? c.asText() : "", MAX_SUGGESTION);
+            if (text.isEmpty()) {
+                return error("suggest_criteria: each criterion is a non-empty string.");
+            }
+            criteria.add(text);
+        }
+        McpChats.Reply<Integer> reply = sessions.suggestCriteria(criteria);
+        Integer added = reply.value();
+        if (added == null) {
+            return error(refusal(reply));
+        }
+        ObjectNode r = m.createObjectNode();
+        r.put("suggested", added);
+        r.put(
+                "next",
+                added == 0
+                        ? "Nothing new: each is already a criterion or waits as a suggestion."
+                        : "They wait on the developer's objective card, to be added or dropped. Go on with the work;"
+                                + " objective_get lists the criteria as they are.");
         return text(r);
     }
 

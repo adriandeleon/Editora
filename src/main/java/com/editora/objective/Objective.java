@@ -33,6 +33,8 @@ import org.jspecify.annotations.Nullable;
  *     RecipeUse#NONE} for none
  * @param roles the runs that work on it beside its lead, each a side session of the lead's chat, oldest first (O10)
  * @param budget what its runs may spend and have spent (O10); {@link Budget#NONE} for no limit
+ * @param suggested acceptance criteria its lead's agent suggested, waiting for the developer to add or drop each (C3);
+ *     stripped, none blank, none twice, at most {@link #MAX_SUGGESTED}
  * @param revision 1 when made; one more each time the outcome, constraints or criteria are revised
  * @param seq the sequence number of its last event; its next event is {@code seq + 1}
  * @param createdAt when it was made (epoch ms)
@@ -56,6 +58,7 @@ public record Objective(
         RecipeUse recipe,
         List<Role> roles,
         Budget budget,
+        List<String> suggested,
         int revision,
         long seq,
         long createdAt,
@@ -85,12 +88,28 @@ public record Objective(
         public static final String COMMIT = "commit";
         /** Integrating: accepted, to be opened as a pull request (C2). */
         public static final String PR = "pr";
+        /** Completed: accepted with every criterion met (C3: how it ended). */
+        public static final String ACCEPTED = "accepted";
+        /** Completed: accepted and committed, every criterion met (C3). */
+        public static final String COMMITTED = "committed";
+        /** Completed: accepted and committed while criteria were not met (C3). */
+        public static final String COMMITTED_UNMET = "committedUnmet";
+        /** Completed: accepted and opened as a pull request, every criterion met (C3). */
+        public static final String PR_OPENED = "prOpened";
+        /** Completed: accepted and opened as a pull request while criteria were not met (C3). */
+        public static final String PR_OPENED_UNMET = "prOpenedUnmet";
 
         private Reasons() {}
     }
 
     /** Most evidence kept per objective: the oldest goes first. */
     public static final int MAX_EVIDENCE = 20;
+
+    /** Most suggested criteria waiting at once (C3). */
+    public static final int MAX_SUGGESTED = 8;
+
+    /** The longest suggested criterion kept; a longer one is cut there (C3). */
+    public static final int MAX_SUGGESTION = 300;
 
     /** As {@code SessionRecord}'s ids: safe as a file name everywhere. */
     private static final Pattern ID = Pattern.compile("[A-Za-z0-9_-][A-Za-z0-9._-]{0,127}");
@@ -113,6 +132,7 @@ public record Objective(
         Objects.requireNonNull(recipe, "recipe");
         roles = List.copyOf(roles);
         Objects.requireNonNull(budget, "budget");
+        suggested = suggestions(suggested);
         if (criteria.stream().map(Criterion::id).distinct().count() != criteria.size()) {
             throw new IllegalArgumentException("Criterion ids repeat in " + id);
         }
@@ -170,7 +190,8 @@ public record Objective(
                 ObjectiveReview.NONE,
                 recipe,
                 List.of(),
-                Budget.NONE,
+                spec.limits(),
+                List.of(),
                 1,
                 0,
                 now,
@@ -201,6 +222,7 @@ public record Objective(
                 made.recipe,
                 made.roles,
                 made.budget,
+                made.suggested,
                 made.revision,
                 made.seq,
                 made.createdAt,
@@ -230,6 +252,7 @@ public record Objective(
                 recipe,
                 roles,
                 budget,
+                suggested,
                 revision,
                 seq,
                 createdAt,
@@ -296,6 +319,52 @@ public record Objective(
                 recipe,
                 nextRoles,
                 budget,
+                suggested,
+                revision,
+                seq,
+                createdAt,
+                at);
+    }
+
+    /**
+     * {@code texts} as suggested criteria: each stripped and cut to {@link #MAX_SUGGESTION}, blank ones and repeats
+     * dropped, the first {@link #MAX_SUGGESTED} kept.
+     */
+    static List<String> suggestions(List<String> texts) {
+        java.util.LinkedHashSet<String> kept = new java.util.LinkedHashSet<>();
+        for (String text : texts) {
+            String t = text.strip();
+            if (t.length() > MAX_SUGGESTION) {
+                t = t.substring(0, MAX_SUGGESTION).strip();
+            }
+            if (!t.isEmpty() && kept.size() < MAX_SUGGESTED) {
+                kept.add(t);
+            }
+        }
+        return List.copyOf(kept);
+    }
+
+    /** {@code value} as its suggested criteria (C3). */
+    Objective withSuggested(List<String> value, long at) {
+        return new Objective(
+                id,
+                projectFolder,
+                outcome,
+                constraints,
+                criteria,
+                policy,
+                state,
+                stateReason,
+                runIds,
+                decisions,
+                evidence,
+                base,
+                plan,
+                review,
+                recipe,
+                roles,
+                budget,
+                value,
                 revision,
                 seq,
                 createdAt,
@@ -322,6 +391,7 @@ public record Objective(
                 recipe,
                 roles,
                 value,
+                suggested,
                 revision,
                 seq,
                 createdAt,
@@ -352,6 +422,7 @@ public record Objective(
                 recipe,
                 roles,
                 budget,
+                suggested,
                 revision,
                 seq,
                 createdAt,
@@ -377,6 +448,7 @@ public record Objective(
                 recipe,
                 roles,
                 budget,
+                suggested,
                 revision,
                 seq,
                 createdAt,
@@ -405,6 +477,7 @@ public record Objective(
                 recipe,
                 roles,
                 budget,
+                suggested,
                 revision + 1,
                 seq,
                 createdAt,
@@ -430,6 +503,7 @@ public record Objective(
                 recipe,
                 roles,
                 budget,
+                suggested,
                 revision,
                 seq,
                 createdAt,
@@ -455,6 +529,7 @@ public record Objective(
                 recipe,
                 roles,
                 budget,
+                suggested,
                 revision,
                 seq,
                 createdAt,
@@ -480,6 +555,7 @@ public record Objective(
                 recipe,
                 roles,
                 budget,
+                suggested,
                 revision,
                 seq,
                 createdAt,
@@ -505,6 +581,7 @@ public record Objective(
                 recipe,
                 roles,
                 budget,
+                suggested,
                 revision,
                 seq,
                 createdAt,
@@ -530,6 +607,7 @@ public record Objective(
                 recipe,
                 roles,
                 budget,
+                suggested,
                 revision,
                 seq,
                 createdAt,
@@ -560,6 +638,7 @@ public record Objective(
                 recipe,
                 roles,
                 budget,
+                suggested,
                 revision,
                 value,
                 createdAt,

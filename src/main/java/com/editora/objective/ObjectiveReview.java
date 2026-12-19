@@ -29,6 +29,13 @@ public record ObjectiveReview(List<TurnRecord> turns, List<GroupReview> marks) {
         }
     }
 
+    /** The files its turns changed, each once, sorted (C3: what the card and Mission Control count). */
+    public List<String> files() {
+        java.util.TreeSet<String> files = new java.util.TreeSet<>();
+        turns.forEach(t -> files.addAll(t.files()));
+        return List.copyOf(files);
+    }
+
     /** Whether any turn changed a file. */
     public boolean exists() {
         return !turns.isEmpty();

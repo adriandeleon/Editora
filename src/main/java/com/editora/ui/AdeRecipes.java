@@ -2,6 +2,7 @@ package com.editora.ui;
 
 import java.nio.file.Path;
 import java.util.List;
+import java.util.function.BiConsumer;
 import java.util.function.Consumer;
 import java.util.function.Supplier;
 
@@ -27,9 +28,45 @@ final class AdeRecipes implements AdeObjectiveComposer.Recipes {
     private final RecipeApprovals approvals;
     private final Supplier<@Nullable Window> window;
 
+    /** Opens a file of a project folder to be edited (C3: a starter recipe just written). */
+    private final BiConsumer<Path, Path> open;
+
+    /** Says what happened in the window's echo line. */
+    private final Consumer<String> say;
+
     AdeRecipes(RecipeApprovals approvals, Supplier<@Nullable Window> window) {
+        this(approvals, window, (folder, file) -> {}, text -> {});
+    }
+
+    AdeRecipes(
+            RecipeApprovals approvals,
+            Supplier<@Nullable Window> window,
+            BiConsumer<Path, Path> open,
+            Consumer<String> say) {
         this.approvals = approvals;
         this.window = window;
+        this.open = open;
+        this.say = say;
+    }
+
+    @Override
+    public void create(Path folder, Runnable then) {
+        Thread.ofVirtual().name("recipes-create").start(() -> {
+            Path file;
+            try {
+                file = RecipeLoader.createStarter(folder);
+            } catch (java.io.IOException | RuntimeException e) {
+                String why = String.valueOf(e.getMessage());
+                Platform.runLater(() -> say.accept(tr("ade.recipe.createFailed", why)));
+                return;
+            }
+            Path written = file;
+            Platform.runLater(() -> {
+                say.accept(tr("ade.recipe.created", RecipeLoader.FOLDER + "/" + written.getFileName()));
+                open.accept(folder, written);
+                then.run();
+            });
+        });
     }
 
     @Override

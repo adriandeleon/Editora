@@ -689,6 +689,21 @@ final class McpToolCatalog {
         steps.set("items", stepSchema);
         ObjectNode plan = obj();
         plan.set("steps", steps);
+        ObjectNode suggested = m.createObjectNode();
+        suggested.put("type", "array");
+        suggested.put(
+                "description",
+                "At most 8 acceptance criteria, each one statement that a test or the developer can check.");
+        suggested.putObject("items").put("type", "string");
+        ObjectNode suggest = obj();
+        suggest.set("criteria", suggested);
+        tools.add(toolReq(
+                "suggest_criteria",
+                "Suggest acceptance criteria for this session's objective when its own do not say how to tell the"
+                        + " outcome is reached; best in your first turn. Each waits on the developer's card, to be"
+                        + " added or dropped: a suggestion is not a criterion until they add it. Lead session only.",
+                suggest,
+                "criteria"));
         tools.add(toolReq(
                 "objective_plan",
                 "Keep this session's objective's plan as steps with ids that last: send the whole plan, in order,"
@@ -762,6 +777,7 @@ final class McpToolCatalog {
             case "objective_get" -> new Info("Get Objective", Kind.READ);
             case "request_decision" -> new Info("Request Decision", Kind.VIEW);
             case "objective_plan" -> new Info("Set Objective Plan", Kind.VIEW);
+            case "suggest_criteria" -> new Info("Suggest Criteria", Kind.VIEW);
             case McpTerminals.TOOL -> new Info("Read Terminal", Kind.READ);
             default -> throw new IllegalStateException("No annotations for tool " + name);
         };

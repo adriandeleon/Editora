@@ -1496,6 +1496,21 @@
 .toggle-button.ade-start-worktree:hover, .toggle-button.ade-start-objective:hover { -fx-background-color: -color-bg-inset; -fx-text-fill: -color-fg-default; }
 .toggle-button.ade-start-worktree:selected, .toggle-button.ade-start-objective:selected { -fx-background-color: -color-accent-subtle; -fx-text-fill: -color-accent-fg; }
 .toggle-button.ade-start-worktree:focus-visible, .toggle-button.ade-start-objective:focus-visible { -fx-border-color: -focus-ring; }
+/* The composer's Budget chip (C3): a button drawn as the chips beside it, a pill, muted until set. */
+.button.ade-start-budget {
+    -fx-background-color: -ade-frame;
+    -fx-background-insets: 0;
+    -fx-background-radius: 1em;
+    -fx-border-color: transparent;
+    -fx-border-radius: 1em;
+    -fx-padding: 4 12 4 12;
+    -fx-font-size: 12px;
+    -fx-text-fill: -color-fg-muted;
+    -fx-effect: null;
+}
+.button.ade-start-budget:hover { -fx-background-color: -color-bg-inset; -fx-text-fill: -color-fg-default; }
+.button.ade-start-budget.ade-start-budget-set { -fx-background-color: -color-accent-subtle; -fx-text-fill: -color-accent-fg; }
+.button.ade-start-budget:focus-visible { -fx-border-color: -focus-ring; }
 /* The objective composer (O2): criteria and constraints under the outcome, set off by a hairline, borderless as the
    prompt is. */
 .ade-start-card .ade-objective-fields {

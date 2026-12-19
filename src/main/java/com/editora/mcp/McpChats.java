@@ -45,13 +45,15 @@ public final class McpChats {
             "coverage_of_changes",
             "objective_get",
             "request_decision",
-            "objective_plan");
+            "objective_plan",
+            "suggest_criteria");
 
     /**
      * The objective tools of {@link #TOOLS} (docs/design/ade/objectives.md, O3): offered only to a chat whose window has
      * objectives switched on ({@link Sessions#objectives}).
      */
-    public static final List<String> OBJECTIVE_TOOLS = List.of("objective_get", "request_decision", "objective_plan");
+    public static final List<String> OBJECTIVE_TOOLS =
+            List.of("objective_get", "request_decision", "objective_plan", "suggest_criteria");
 
     /** The panes {@code show_pane} names, in the stripe's order. */
     public static final List<String> PANES =
@@ -185,6 +187,14 @@ public final class McpChats {
          * returns the plan as kept, with the steps' ids. Refused by default.
          */
         default Reply<ObjectiveView> setPlan(List<PlanStepAsk> steps) throws InterruptedException {
+            return Reply.refused(NO_WINDOW);
+        }
+
+        /**
+         * {@code suggest_criteria}: suggests {@code criteria} for the caller's objective, its lead's only (C3); each
+         * waits on the card for the developer to add or drop it. Returns how many were new. Refused by default.
+         */
+        default Reply<Integer> suggestCriteria(List<String> criteria) throws InterruptedException {
             return Reply.refused(NO_WINDOW);
         }
     }

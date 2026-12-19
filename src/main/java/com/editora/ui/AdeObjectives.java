@@ -234,6 +234,11 @@ final class AdeObjectives implements AdeChatLifecycle.ObjectiveHooks, AdeSession
         /** The start screen, filled with draft {@code o}: its Send starts it (C2). */
         default void startDraft(Objective o) {}
 
+        /** How full chat {@code id}'s context is, 0 to 100; -1 when its agent has not said (C3). */
+        default int contextPercent(String id) {
+            return -1;
+        }
+
         /** The models chat {@code id}'s live agent offers; empty while it is not live in this window (O10). */
         default List<com.editora.agent.AcpJson.ModelInfo> models(String id) {
             return List.of();
@@ -250,10 +255,22 @@ final class AdeObjectives implements AdeChatLifecycle.ObjectiveHooks, AdeSession
             String constraints,
             ObjectivePolicy.Autonomy autonomy,
             com.editora.objective.Recipe.@Nullable Chosen recipe,
-            String draftId) {
+            String draftId,
+            Budget limits) {
 
         Draft {
             criteria = List.copyOf(criteria);
+        }
+
+        /** No budget limits. */
+        Draft(
+                String outcome,
+                List<String> criteria,
+                String constraints,
+                ObjectivePolicy.Autonomy autonomy,
+                com.editora.objective.Recipe.@Nullable Chosen recipe,
+                String draftId) {
+            this(outcome, criteria, constraints, autonomy, recipe, draftId, Budget.NONE);
         }
 
         /** Not a saved draft's. */
@@ -268,7 +285,7 @@ final class AdeObjectives implements AdeChatLifecycle.ObjectiveHooks, AdeSession
 
         /** Starting saved draft {@code id} (C2); empty for a new objective. */
         Draft withDraftId(String id) {
-            return new Draft(outcome, criteria, constraints, autonomy, recipe, id);
+            return new Draft(outcome, criteria, constraints, autonomy, recipe, id, limits);
         }
 
         /** With no recipe: the Make and Edit dialogs'. */
@@ -283,7 +300,7 @@ final class AdeObjectives implements AdeChatLifecycle.ObjectiveHooks, AdeSession
 
         /** As the store takes it. */
         ObjectiveSpec spec() {
-            return new ObjectiveSpec(outcome, constraints, criteria, new ObjectivePolicy(autonomy), recipe);
+            return new ObjectiveSpec(outcome, constraints, criteria, new ObjectivePolicy(autonomy), recipe, limits);
         }
 
         /** Whether its first turn plans, its plan waiting for the developer: all but autonomous. */
@@ -726,10 +743,16 @@ final class AdeObjectives implements AdeChatLifecycle.ObjectiveHooks, AdeSession
         String id = saved.id();
         ObjectiveSpec spec = draft.spec();
         ObjectiveCommand revise = new ObjectiveCommand.Revise(spec);
+        Budget limits = draft.limits();
+        ObjectiveCommand budget =
+                new ObjectiveCommand.SetBudget(limits.maxTurns(), limits.maxMinutes(), limits.maxCost());
         ObjectiveCommand start = new ObjectiveCommand.Start(chatId);
         Objective local = saved;
         if (ObjectiveTransitions.apply(local, revise, now) instanceof ObjectiveTransitions.Changed c) {
             local = c.objective();
+        }
+        if (ObjectiveTransitions.apply(local, budget, now) instanceof ObjectiveTransitions.Changed c) {
+            local = c.objective(); // C3: the Budget chip as the start screen left it
         }
         if (!(ObjectiveTransitions.apply(local, start, now) instanceof ObjectiveTransitions.Changed began)) {
             return;
@@ -741,6 +764,7 @@ final class AdeObjectives implements AdeChatLifecycle.ObjectiveHooks, AdeSession
         call(
                 s -> {
                     s.apply(id, revise, now);
+                    s.apply(id, budget, now);
                     return s.apply(id, start, now);
                 },
                 result -> {
@@ -1788,6 +1812,131 @@ final class AdeObjectives implements AdeChatLifecycle.ObjectiveHooks, AdeSession
         return reply;
     }
 
+    @Override
+    public CompletableFuture<McpChats.Reply<Integer>> suggestCriteria(String chatId, List<String> criteria) {
+        CompletableFuture<McpChats.Reply<Integer>> reply = new CompletableFuture<>();
+        Objective o = openFor(chatId);
+        if (o == null) {
+            reply.complete(McpChats.Reply.refused(NO_OBJECTIVE));
+            return reply;
+        }
+        if (!ObjectiveAttention.leadRun(o).equals(chatId)) {
+            reply.complete(McpChats.Reply.refused(
+                    "Only the objective's lead session suggests its criteria; say yours to the lead instead."));
+            return reply;
+        }
+        long now = clock.getAsLong();
+        String id = o.id();
+        int before = o.suggested().size();
+        stores.run(s -> {
+                    ObjectiveTransitions.Result result = s.apply(id, new ObjectiveCommand.Suggest(criteria), now);
+                    if (result instanceof ObjectiveTransitions.Refused refused) {
+                        reply.complete(McpChats.Reply.refused(suggestRefusal(refused.reason())));
+                    } else if (result instanceof ObjectiveTransitions.Changed changed) {
+                        reply.complete(McpChats.Reply.ok(
+                                changed.objective().suggested().size() - before));
+                        Platform.runLater(() -> {
+                            if (!disposed) {
+                                openCard(id);
+                                host.changed();
+                            }
+                        });
+                    } else {
+                        reply.complete(McpChats.Reply.ok(0));
+                    }
+                })
+                .exceptionally(failure -> {
+                    reply.complete(McpChats.Reply.refused("Editora could not keep the suggestions."));
+                    return null;
+                });
+        return reply;
+    }
+
+    /** A refused suggestion's reason, in the words its agent reads (C3). */
+    static String suggestRefusal(String reason) {
+        return switch (reason) {
+            case "tooManySuggestions" ->
+                Objective.MAX_SUGGESTED
+                        + " suggested criteria already wait on the developer: go on with the work, and suggest more"
+                        + " once they have added or dropped some.";
+            case "ended" -> "The objective has ended: its criteria are kept as they were.";
+            default -> "Refused (" + reason + ").";
+        };
+    }
+
+    /**
+     * Adds suggested criterion {@code text} to {@code o} (C3): a revision, as an edit is, so its agent's next prompt
+     * carries the brief again.
+     */
+    void addSuggestion(Objective o, String text) {
+        long now = clock.getAsLong();
+        call(s -> s.apply(o.id(), new ObjectiveCommand.AddSuggestion(text), now), result -> {
+            if (result instanceof ObjectiveTransitions.Changed) {
+                briefDue.add(o.id());
+            }
+            said(result);
+        });
+    }
+
+    /** Drops suggested criterion {@code text} of {@code o} (C3). */
+    void dropSuggestion(Objective o, String text) {
+        send(o, new ObjectiveCommand.DropSuggestion(text));
+    }
+
+    /** The branch {@code o}'s lead works on, or empty: never a role's (O10). */
+    String branchOf(Objective o) {
+        String run = ObjectiveAttention.leadRun(o);
+        String branch = run.isEmpty()
+                ? null
+                : host.record(run).map(SessionRecord::branch).orElse(null);
+        return branch == null ? "" : branch;
+    }
+
+    /**
+     * What a glance at {@code o}'s card tells beside its status line (C3, the workspace mockup's right column): its
+     * lead's branch, the files its turns changed, and how full its lead's context is, each only when known.
+     */
+    String glance(Objective o) {
+        List<String> parts = new ArrayList<>();
+        String branch = branchOf(o);
+        if (!branch.isEmpty()) {
+            parts.add(branch);
+        }
+        int files = o.review().files().size();
+        if (files > 0) {
+            parts.add(tr("ade.objective.changes.files", files));
+        }
+        String lead = ObjectiveAttention.leadRun(o);
+        int context = lead.isEmpty() || o.state().terminal() ? -1 : host.contextPercent(lead);
+        if (context >= 0) {
+            parts.add(tr("ade.objective.glance.context", context));
+        }
+        return String.join(" · ", parts);
+    }
+
+    /**
+     * How {@code o} ended past its state's words (C3, Mission Control): its lead's branch merged back into its base
+     * from the ADE, else the pull request it opened; empty when there is nothing more to say.
+     */
+    String ending(Objective o) {
+        if (o.state() != ObjectiveState.COMPLETED) {
+            return "";
+        }
+        String run = ObjectiveAttention.leadRun(o);
+        SessionRecord r = run.isEmpty() ? null : host.record(run).orElse(null);
+        if (r == null) {
+            return "";
+        }
+        SessionRecord.WayBack way = r.wayBack();
+        String base = r.baseBranch();
+        if (way != null && base != null && !base.isBlank()) {
+            return tr("ade.header.merged." + way.name().toLowerCase(java.util.Locale.ROOT), base);
+        }
+        boolean opened = Objective.Reasons.PR_OPENED.equals(o.stateReason())
+                || Objective.Reasons.PR_OPENED_UNMET.equals(o.stateReason());
+        return opened && r.prNumber() > 0 ? tr("ade.mission.pr", r.prNumber()) : "";
+    }
+
     /** A refused decision's reason, in the words its agent reads. */
     static String decisionRefusal(String reason) {
         return switch (reason) {
@@ -1988,11 +2137,16 @@ final class AdeObjectives implements AdeChatLifecycle.ObjectiveHooks, AdeSession
 
     /** The developer's limits for {@code now}'s budget: turns, minutes and cost, blank or 0 for none. */
     private Optional<double[]> budgetDialog(Budget now) {
+        return budgetDialog(host.window(), now);
+    }
+
+    /** As {@link #budgetDialog(Budget)}, over {@code owner} (C3: the composer's Budget chip too). */
+    static Optional<double[]> budgetDialog(javafx.stage.@Nullable Window owner, Budget now) {
         Dialog<ButtonType> dialog = new Dialog<>();
         dialog.setTitle(tr("ade.objective.budget.title"));
         dialog.setHeaderText(tr("ade.objective.budget.header"));
-        if (host.window() != null) {
-            dialog.initOwner(host.window());
+        if (owner != null) {
+            dialog.initOwner(owner);
         }
         TextField turns = new TextField(now.maxTurns() == 0 ? "" : Integer.toString(now.maxTurns()));
         TextField minutes = new TextField(now.maxMinutes() == 0 ? "" : Integer.toString(now.maxMinutes()));

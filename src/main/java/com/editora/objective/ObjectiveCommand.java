@@ -177,6 +177,22 @@ public sealed interface ObjectiveCommand {
     record SetBudget(int maxTurns, int maxMinutes, double maxCost) implements ObjectiveCommand {}
 
     /**
+     * Its lead's agent suggests acceptance criteria (C3, {@code suggest_criteria}): each waits for the developer to add
+     * or drop it. Texts already among its criteria or its suggestions are skipped.
+     */
+    record Suggest(java.util.List<String> texts) implements ObjectiveCommand {
+        public Suggest {
+            texts = java.util.List.copyOf(texts);
+        }
+    }
+
+    /** The developer adds suggested criterion {@code text}: a new manual criterion, a revision (C3). */
+    record AddSuggestion(String text) implements ObjectiveCommand {}
+
+    /** The developer drops suggested criterion {@code text} (C3). */
+    record DropSuggestion(String text) implements ObjectiveCommand {}
+
+    /**
      * Run {@code runId} spent {@code turns} more ended turns and {@code ms} more of its time, and its agent reports it
      * cost {@code reported} so far (null: no report) (O10).
      */

@@ -250,8 +250,8 @@ class AdeMissionControlFxTest {
         Await.until(() -> listed(mission).equals(List.of("Retry payments", "Tidy the docs")), "A, then B");
         // The rows' cells are made at the next layout pulse.
         Await.until(
-                () -> labels(mission).stream().anyMatch(t -> t.contains(tr("ade.mission.decisions", 1))),
-                "A's row says a decision waits");
+                () -> labels(mission).stream().anyMatch(t -> t.contains(tr("ade.mission.decision", "Keep the cache?"))),
+                "A's row says what decision waits (C3: its question)");
         List<String> texts = labels(mission);
         assertTrue(texts.stream().noneMatch(t -> t.contains("%")), "no percentages: " + texts);
         // A folder that is no project is named by its own name, not by its sidebar heading's whole path.

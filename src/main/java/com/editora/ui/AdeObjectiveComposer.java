@@ -26,6 +26,7 @@ import com.editora.command.TextInputKeymap;
 import com.editora.editor.ControlNames;
 import com.editora.editor.RowReasons;
 import com.editora.editor.UiZoom;
+import com.editora.objective.Budget;
 import com.editora.objective.ObjectivePolicy;
 import com.editora.objective.Recipe;
 import com.editora.objective.RecipeLoader;
@@ -53,6 +54,12 @@ final class AdeObjectiveComposer {
          * first when it is new or changed. FX thread.
          */
         boolean allow(Path folder, RecipeLoader.Entry entry);
+
+        /**
+         * Writes a starter recipe in {@code folder}'s {@link RecipeLoader#FOLDER} and opens it to be edited (C3: the
+         * chip's row when the project has none). FX thread.
+         */
+        default void create(Path folder, Runnable then) {}
     }
 
     /** A folder's recipes as read, and whether it was trusted then. */
@@ -68,6 +75,9 @@ final class AdeObjectiveComposer {
     final ToggleButton toggle = new ToggleButton(tr("ade.objective.composer.toggle"));
     final MenuButton autonomyChip = new MenuButton();
     final MenuButton recipeChip = new MenuButton();
+    /** What the objective's runs may spend, set before it starts (C3); none by default. */
+    final Button budgetChip = new Button();
+
     final TextArea criteria = new TextArea();
     final TextField constraints = new TextField();
     /** Saves the objective typed as a draft, with no run until it is started (C2). */
@@ -94,6 +104,13 @@ final class AdeObjectiveComposer {
     /** The saved draft these fields were filled from, which Send starts (C2); empty for a new objective. */
     private String draftId = "";
 
+    /** The budget's limits chosen with {@link #budgetChip}, nothing spent; {@link Budget#NONE} for none (C3). */
+    private Budget limits = Budget.NONE;
+
+    /** Asks for a budget's limits, {@code [turns, minutes, cost]}; empty when cancelled. A test replaces it (C3). */
+    java.util.function.Function<Budget, java.util.Optional<double[]>> askBudget = b -> AdeObjectives.budgetDialog(
+            budgetChip.getScene() == null ? null : budgetChip.getScene().getWindow(), b);
+
     /** Whether the agent chosen has a plan mode; null while not known. */
     private @Nullable Boolean planMode;
 
@@ -116,6 +133,13 @@ final class AdeObjectiveComposer {
         recipeChip.setMinWidth(Region.USE_PREF_SIZE);
         recipeChip.managedProperty().bind(recipeChip.visibleProperty());
         recipeChip.setOnShowing(e -> read()); // read again as it opens: a file changed since is asked about again
+        budgetChip.getStyleClass().addAll("ade-composer-chip", "ade-start-chip", "ade-start-budget");
+        budgetChip.setMinWidth(Region.USE_PREF_SIZE);
+        budgetChip.managedProperty().bind(budgetChip.visibleProperty());
+        budgetChip.setOnAction(e -> askBudget.apply(limits).ifPresent(v -> {
+            limits = Budget.NONE.limits((int) Math.round(v[0]), (int) Math.round(v[1]), v[2]);
+            show();
+        }));
 
         criteria.getStyleClass().addAll("ade-composer-input", "ade-objective-criteria-input");
         criteria.setWrapText(true);
@@ -249,7 +273,13 @@ final class AdeObjectiveComposer {
                 constraints.getText().strip(),
                 autonomy,
                 recipe,
-                draftId);
+                draftId,
+                limits);
+    }
+
+    /** The budget's limits chosen (C3; tests). */
+    Budget limits() {
+        return limits;
     }
 
     /**
@@ -264,7 +294,10 @@ final class AdeObjectiveComposer {
                 o.criteria().stream().map(com.editora.objective.Criterion::text).toList()));
         constraints.setText(o.constraints());
         autonomy(o.policy().autonomy());
+        Budget b = o.budget();
+        limits = Budget.NONE.limits(b.maxTurns(), b.maxMinutes(), b.maxCost());
         draftId = o.id();
+        show();
     }
 
     /** The draft the fields were filled from (C2); empty for none. */
@@ -277,6 +310,8 @@ final class AdeObjectiveComposer {
         criteria.clear();
         constraints.clear();
         draftId = "";
+        limits = Budget.NONE; // a budget is the objective's own, not the next one's
+        show();
         read(); // the recipe chosen stays, as the autonomy does, while its file is as approved
     }
 
@@ -319,13 +354,41 @@ final class AdeObjectiveComposer {
         }
         autonomyChip.getItems().setAll(rows);
         showRecipes(now);
+        showBudget(now);
     }
 
-    /** The Recipe chip: shown while the project has recipes or one is chosen. */
+    /** The Budget chip (C3): its limits in short once some are set. */
+    private void showBudget(boolean on) {
+        budgetChip.setVisible(on);
+        List<String> parts = new ArrayList<>();
+        if (limits.maxTurns() > 0) {
+            parts.add(tr("ade.objective.budget.chip.turns", limits.maxTurns()));
+        }
+        if (limits.maxMinutes() > 0) {
+            parts.add(tr("ade.objective.budget.chip.minutes", limits.maxMinutes()));
+        }
+        if (limits.maxCost() > 0) {
+            parts.add(AdeObjectiveCard.money(limits.maxCost()));
+        }
+        String set = String.join(" · ", parts);
+        budgetChip.setText(set.isEmpty() ? tr("ade.objective.budget.chip") : tr("ade.objective.budget.chipSet", set));
+        budgetChip.getStyleClass().remove("ade-start-budget-set");
+        if (!set.isEmpty()) {
+            budgetChip.getStyleClass().add("ade-start-budget-set"); // set: drawn as a chosen chip is
+        }
+        ControlNames.tip(budgetChip, tr("ade.objective.budget.chip.tip"));
+        budgetChip.setAccessibleText(
+                set.isEmpty() ? tr("ade.objective.budget.chip") : tr("ade.objective.budget.chipSet", set));
+        budgetChip.setAccessibleHelp(tr("ade.objective.budget.chip.tip"));
+    }
+
+    /**
+     * The Recipe chip, shown whenever the composer is on (C3): the project's recipes, or a row that creates one when it
+     * has none.
+     */
     private void showRecipes(boolean on) {
         Recipe.Chosen chosen = recipe;
-        recipeChip.setVisible(
-                on && recipes != null && (chosen != null || !listing.entries().isEmpty()));
+        recipeChip.setVisible(on && recipes != null);
         String name = chosen == null ? tr("ade.recipe.none") : chosen.recipe().name();
         recipeChip.setText(chosen == null ? tr("ade.recipe.chip") : tr("ade.recipe.chipChosen", name));
         ControlNames.tip(recipeChip, tr("ade.recipe.chip.tip", RecipeLoader.FOLDER));
@@ -350,6 +413,19 @@ final class AdeObjectiveComposer {
             RowReasons.set(row, reason);
             row.setOnAction(e -> choose(entry));
             rows.add(row);
+        }
+        Recipes r = recipes;
+        Path f = folder;
+        if (listing.entries().isEmpty() && r != null) {
+            MenuItem create = new MenuItem(tr("ade.recipe.createOne"));
+            create.getProperties().put("editora.recipe.create", Boolean.TRUE);
+            RowReasons.set(create, f == null ? tr("ade.recipe.createOne.noFolder") : null);
+            create.setOnAction(e -> {
+                if (f != null) {
+                    r.create(f, this::read);
+                }
+            });
+            rows.add(create);
         }
         recipeChip.getItems().setAll(rows);
     }

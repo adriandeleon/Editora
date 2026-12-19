@@ -441,6 +441,14 @@ class McpChatsTest {
             return McpChats.Reply.ok("d" + asked.size());
         }
 
+        final List<List<String>> suggested = new CopyOnWriteArrayList<>();
+
+        @Override
+        public McpChats.Reply<Integer> suggestCriteria(List<String> criteria) {
+            suggested.add(criteria);
+            return McpChats.Reply.ok(criteria.size());
+        }
+
         final List<List<McpChats.PlanStepAsk>> plans = new ArrayList<>();
 
         @Override
@@ -508,7 +516,8 @@ class McpChatsTest {
                 Map.of(
                         "objective_get", List.of(),
                         "request_decision", List.of("question", "context", "options", "recommended", "risk"),
-                        "objective_plan", List.of("steps")),
+                        "objective_plan", List.of("steps"),
+                        "suggest_criteria", List.of("criteria")),
                 params);
 
         JsonNode view = M.readTree(text(call("objective_get", "{}", headers)));
@@ -516,6 +525,37 @@ class McpChatsTest {
         assertEquals("MET", view.path("criteria").path(0).path("status").asText());
         assertEquals("PENDING", view.path("decisions").path(0).path("status").asText());
         assertFalse(view.has("constraints"), "none given, none said");
+    }
+
+    @Test
+    void suggestCriteriaTakesStringsOnOneLineAndAtMostEight() throws Exception {
+        start();
+        ObjectiveSessions chat = new ObjectiveSessions(true);
+        Map<String, String> headers = Map.of(McpChats.TOKEN_HEADER, register(chat));
+        JsonNode said = M.readTree(text(call(
+                "suggest_criteria",
+                "{\"criteria\":[\"  Retries are\\nlogged \",\"A failed retry is reported\"]}",
+                headers)));
+        assertEquals(2, said.path("suggested").asInt());
+        assertTrue(said.path("next").asText().contains("developer"), said.toString());
+        assertEquals(List.of(List.of("Retries are logged", "A failed retry is reported")), chat.suggested, "one line");
+
+        assertTrue(text(call("suggest_criteria", "{}", headers)).contains("requires 'criteria'"));
+        assertTrue(
+                text(call("suggest_criteria", "{\"criteria\":\"x\"}", headers)).contains("requires 'criteria'"));
+        assertTrue(text(call("suggest_criteria", "{\"criteria\":[\" \"]}", headers))
+                .contains("non-empty string"));
+        assertTrue(text(call("suggest_criteria", "{\"criteria\":[1]}", headers)).contains("non-empty string"));
+        String nine = "[\"1\",\"2\",\"3\",\"4\",\"5\",\"6\",\"7\",\"8\",\"9\"]";
+        assertTrue(text(call("suggest_criteria", "{\"criteria\":" + nine + "}", headers))
+                .contains("at most 8"));
+        assertEquals(1, chat.suggested.size(), "a bad call never reaches the chat");
+        String longOne = "c".repeat(McpSessionTools.MAX_SUGGESTION + 50);
+        call("suggest_criteria", "{\"criteria\":[\"" + longOne + "\"]}", headers);
+        assertEquals(
+                McpSessionTools.MAX_SUGGESTION,
+                chat.suggested.getLast().getFirst().length(),
+                "cut");
     }
 
     @Test

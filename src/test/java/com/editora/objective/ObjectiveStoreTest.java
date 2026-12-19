@@ -144,12 +144,12 @@ class ObjectiveStoreTest {
         make(store, "chat-1");
         Path index = store.directory().resolve(ObjectiveStore.INDEX_FILE_NAME);
         String newer = Files.readString(index)
-                .replace("\"schemaVersion\" : " + ObjectiveStore.SCHEMA_VERSION, "\"schemaVersion\" : 9");
+                .replace("\"schemaVersion\" : " + ObjectiveStore.SCHEMA_VERSION, "\"schemaVersion\" : 99");
         Files.writeString(index, newer);
 
         ObjectiveStore older = new ObjectiveStore(config);
         assertEquals(1, older.list().size(), "a newer index's objectives still read");
-        assertTrue(Files.isRegularFile(store.directory().resolve("index.json.v9.bak")));
+        assertTrue(Files.isRegularFile(store.directory().resolve("index.json.v99.bak")));
     }
 
     @Test

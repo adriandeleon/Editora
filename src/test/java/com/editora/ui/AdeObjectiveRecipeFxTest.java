@@ -192,7 +192,13 @@ class AdeObjectiveRecipeFxTest {
         });
 
         // Untrusted: listed, but none can be chosen, and choosing asks nothing.
-        Await.until(() -> onFx(() -> composer.recipeChip.isVisible()), "the project's recipes listed");
+        // C3: the chip shows as soon as the composer is on; the rows come once the project's recipes are read.
+        Await.until(
+                () -> onFx(() -> composer.recipeChip.isVisible()
+                        && composer.recipeChip.getItems().stream()
+                                .anyMatch(i ->
+                                        "bugfix.json".equals(i.getProperties().get("editora.recipe.file")))),
+                "the project's recipes listed");
         FxTestSupport.runOnFx(() -> {
             MenuItem bugfix = row(composer, "bugfix.json");
             assertEquals(tr("ade.recipe.untrusted"), RowReasons.reasonOf(bugfix));

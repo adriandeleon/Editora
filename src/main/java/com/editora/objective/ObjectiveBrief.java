@@ -80,6 +80,12 @@ public final class ObjectiveBrief {
                 sb.append('\n').append(TESTS).append('\n');
             }
         }
+        if (!objective.suggested().isEmpty()) { // C3
+            sb.append("\nCriteria you suggested, waiting for the developer to add or drop (not criteria yet):\n");
+            for (String text : objective.suggested()) {
+                sb.append("- ").append(redact.apply(text)).append('\n');
+            }
+        }
         RecipeUse recipe = objective.recipe();
         if (recipe.exists()) { // O9
             sb.append("\nRecipe \"")
@@ -172,6 +178,7 @@ public final class ObjectiveBrief {
             sb.append('\n').append(DECISIONS).append('\n');
         }
         sb.append('\n').append(PLAN).append('\n');
+        sb.append('\n').append(SUGGEST).append('\n');
         sb.append("\nWork toward this outcome. When you finish, say for each criterion whether you believe it is met")
                 .append(" and how you checked it (the command you ran and what it showed). Do not claim a check you")
                 .append(" did not run.\n");
@@ -186,6 +193,14 @@ public final class ObjectiveBrief {
             + " developer with it (the question, the options with their trade-offs, your recommendation), then end your"
             + " turn: the answer comes as your next prompt. Do not decide it yourself meanwhile. objective_get reads"
             + " this objective again.";
+
+    /**
+     * How the lead suggests criteria (C3). Hedged: an agent that reaches Editora by no MCP has no such tool, and only
+     * the lead's is taken.
+     */
+    static final String SUGGEST = "If you lead this objective, have Editora's suggest_criteria tool, and the"
+            + " criteria above do not say how to tell the outcome is reached, suggest some, best in your first turn:"
+            + " each waits for the developer to add or drop it, and only an added one is a criterion.";
 
     /** How a recipe's stages are worked (O9): its words are the agent's to follow, not to widen. */
     static final String RECIPE =

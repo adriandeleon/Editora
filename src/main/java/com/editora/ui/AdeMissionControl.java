@@ -58,6 +58,11 @@ final class AdeMissionControl extends VBox {
         /** The branch {@code o}'s lead works on, or empty: never a role's (O10). */
         String branchOf(Objective o);
 
+        /** How {@code o} ended past its state's words: merged, its pull request (C3); empty for nothing more. */
+        default String endingOf(Objective o) {
+            return "";
+        }
+
         /** Shows {@code o}: its run's session, its card open. */
         void open(Objective o);
 
@@ -267,14 +272,25 @@ final class AdeMissionControl extends VBox {
         filterButton(f).setSelected(true);
     }
 
+    /** The longest a row quotes a waiting decision's question; past it the question is cut with an ellipsis (C3). */
+    static final int QUESTION_CHARS = 60;
+
     /**
-     * What a row says after the outcome: its state, project, branch, the plan's steps done, the criteria met, the
-     * decisions waiting, the test runs observed and when it last changed, each only when it has one. Never a
-     * percentage. Pure but for the catalog's language.
+     * What a row says after the outcome: its state and how it ended, project, branch, the plan's steps done, the files
+     * changed, the criteria met, the decision waiting (its question, short), the test runs observed and when it last
+     * changed, each only when it has one. Never a percentage. Pure but for the catalog's language.
      */
     static String detail(Objective o, String project, String branch, long now) {
+        return detail(o, project, branch, "", now);
+    }
+
+    /** As {@link #detail(Objective, String, String, long)}, with {@code ending} after the state (C3). */
+    static String detail(Objective o, String project, String branch, String ending, long now) {
         List<String> parts = new ArrayList<>();
         parts.add(AdeObjectiveCard.stateText(o));
+        if (!ending.isBlank()) {
+            parts.add(ending);
+        }
         if (!project.isBlank()) {
             parts.add(project);
         }
@@ -284,12 +300,20 @@ final class AdeMissionControl extends VBox {
         if (o.plan().exists()) {
             parts.add(tr("ade.mission.steps", Plan.doneCount(o), o.plan().live().size()));
         }
+        int files = o.review().files().size();
+        if (files > 0) {
+            parts.add(tr("ade.objective.changes.files", files));
+        }
         if (!o.criteria().isEmpty()) {
             parts.add(tr("ade.mission.criteria", o.metCount(), o.criteria().size()));
         }
-        int waiting = o.pendingDecisions().size();
-        if (waiting > 0) {
-            parts.add(tr("ade.mission.decisions", waiting));
+        List<com.editora.objective.Decision> waiting = o.pendingDecisions();
+        if (!waiting.isEmpty()) {
+            String question = shortQuestion(waiting.getFirst().question());
+            parts.add(
+                    waiting.size() == 1
+                            ? tr("ade.mission.decision", question)
+                            : tr("ade.mission.decisionMore", question, waiting.size() - 1));
         }
         int runs = AdeObjectiveWorkspace.testRuns(o);
         if (runs > 0) {
@@ -297,6 +321,19 @@ final class AdeMissionControl extends VBox {
         }
         parts.add(AgentCoordinator.relativeTimeLabel(o.updatedAt() / 1000, now / 1000));
         return String.join(" · ", parts);
+    }
+
+    /** What {@code o}'s row says after its outcome, as the window tells it now (C3; tests). */
+    String detailOf(Objective o) {
+        return detail(o, host.projectOf(o), host.branchOf(o), host.endingOf(o), host.now());
+    }
+
+    /** {@code question} on one line, cut at {@link #QUESTION_CHARS} with an ellipsis. */
+    static String shortQuestion(String question) {
+        String q = question.strip().replaceAll("\\s+", " ");
+        return q.length() <= QUESTION_CHARS
+                ? q
+                : q.substring(0, QUESTION_CHARS - 1).strip() + "…";
     }
 
     private final class Row extends ListCell<Objective> {
@@ -315,6 +352,11 @@ final class AdeMissionControl extends VBox {
             meta.setMinWidth(0);
             text.setMinWidth(0);
             HBox.setHgrow(text, Priority.ALWAYS);
+            // Sized by the list, never by its text: a long row (C3: a decision's question, the files) made the whole
+            // list wider than the window, scrolled sideways. The detail wraps; Dense keeps one line, cut.
+            setPrefWidth(0);
+            meta.setWrapText(true);
+            glyph.setMinWidth(Region.USE_PREF_SIZE); // never squeezed to an ellipsis by a long detail
             box.setAlignment(Pos.TOP_LEFT);
             UiZoom.spacing(box, 8);
             setOnMouseClicked(e -> {
@@ -343,13 +385,28 @@ final class AdeMissionControl extends VBox {
                 glyph.getStyleClass().add("mission-needs-you-warn"); // waits on the developer: amber
             }
             outcome.setText(o.outcome());
-            String detail = detail(o, host.projectOf(o), host.branchOf(o), host.now());
+            String detail = detail(o, host.projectOf(o), host.branchOf(o), host.endingOf(o), host.now());
             meta.setText(detail);
             boolean oneLine = dense.isSelected();
+            meta.setWrapText(!oneLine);
             text.getChildren().setAll(oneLine ? List.<Node>of(line(outcome, meta)) : List.<Node>of(outcome, meta));
             setText(null);
             setGraphic(box);
             setAccessibleText(tr("ade.mission.row", o.outcome(), detail));
+        }
+
+        /**
+         * As tall as its row at {@code width}: the cell's own measure takes its graphic's height with no width, so a
+         * detail that wraps would be cut to one line.
+         */
+        @Override
+        protected double computePrefHeight(double width) {
+            double w = width > 0 ? width : getWidth();
+            if (w <= 0 || getGraphic() != box) {
+                return super.computePrefHeight(width);
+            }
+            javafx.geometry.Insets in = getInsets();
+            return in.getTop() + in.getBottom() + box.prefHeight(Math.max(0, w - in.getLeft() - in.getRight()));
         }
 
         private HBox line(Label a, Label b) {

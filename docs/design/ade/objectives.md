@@ -690,6 +690,44 @@ and a pause that would never end while a plan waits.
 No schema change: the states were stored by name since O1, the new reasons are strings, the `STARTED` event reads as
 `OTHER` in an older build, and a draft's empty run list read by an older build is an objective with no run.
 
+## C3: what a glance should tell
+
+From the [plan](comparison-plan.md) (§3, §4, the workspace and Mission Control mockups):
+
+- **The card's glance**: first on its status line, the lead's **branch**, the **files** its turns changed (the Changes
+  view's count: `ObjectiveReview.files`, each file once, no Git call) and how full the lead's **context** is (the last
+  context use its agent reported, `TranscriptModel.contextPercent`; left out until it says, and once the objective
+  ended). Each only when known.
+- **Mission Control's rows**: the files changed; the decision that waits, by its question (one line, cut at 60
+  characters, *and n more* when several wait) in place of a count; and **how it ended**. Accept now completes it
+  *accepted* (or *accepted with criteria unmet*), and Accept and… *committed* or *pull request opened*, each with its
+  unmet variant: the reason the store keeps, so an older build reads a string. After the state, the row says *Merged
+  into develop* when the lead's branch went back from the ADE (the header's words), else *Pull request #12*. Whether a
+  pull request merged on its forge is not known offline: the row names it, the PR pane says its state.
+- **The composer**: a **Budget** chip beside Recipe asks for the limits (the card's Budget… dialog) before the start;
+  set, it says them (*Budget: Turns: 20 · $5.00*). They go with the objective as it is made (`ObjectiveSpec.limits`,
+  a `BUDGET_SET` event after `CREATED`), with a draft too, and the next objective starts with none. The **Recipe** chip
+  shows whenever the composer is on; with no recipe in the project its row **No recipes: create one** writes a
+  starter (`.editora/workflows/feature.json`, never over a file: `feature-2.json` and on) and opens it in the IDE. It
+  is listed once written; using it still asks, as any recipe does.
+- **Suggested criteria** (E5: the objective's own agent): a new objective tool, **`suggest_criteria`** (at most 8,
+  each one line of at most 300 characters), lead only: a role's call is refused. The brief says when to use it (its
+  criteria do not say how to tell the outcome is reached, best in the first turn) and lists those waiting. Each waits on
+  the card under the decisions, open or not, with **Add** and **Drop**. Add makes it a manual criterion after the
+  others (a revision, as an edit is: the brief goes again); Drop forgets it. A text already a criterion or waiting is
+  skipped; past 8 waiting the call is refused; an edit that types one in takes it off the list.
+
+C3 checked by hand on Linux (Xvfb, scratch config, launched with `--harness`): the card's glance with the lead's
+branch; Mission Control's rows with the files and the waiting decision's question; the composer's Budget chip, its
+dialog and *Budget: Turns: 20 · $5.00*; the Recipe chip's *No recipes: create one* writing `feature.json` and opening
+it. Two bugs found there, each fixed with a test that failed before: a long row made Mission Control's list wider than
+the window (scrolled sideways: a row is now sized by the list and its detail wraps), and the starter opened an IDE
+window but not the file when no IDE window was open (the file is now opened on its project's window, as a side pane's
+*open in the IDE* is, once that window is built).
+
+Schema 9: the suggestions are kept on the objective (`suggested`), which an older build would drop on its next write;
+it copies the index aside first, as for every bump. The new reasons are strings and the new events read as `OTHER`.
+
 ## Not built in O1 (from the plan)
 
 - The **side pane**. `AdeWindowState.PANES` is a static list read by menus, commands, keymaps and saved state; a
@@ -743,6 +781,8 @@ No schema change: the states were stored by name since O1, the new reasons are s
 | `AdeObjectiveRolesFxTest` (1) | O10 end to end with the fake agent: Add Role starts a tester in the lead's mode and a reviewer, with another model, in Plan mode, each a side session of the lead told its role with the brief; both kept as runs and listed on the card, a model by its name; each turn reaches the lead as a note; a spent turn budget holds the lead's prompt in the composer and disables Add Role, the card saying so; raised with a minute limit, a running turn past it is stopped and said, the objective paused for its budget with the time counted; a reported cost spends a cost limit |
 | `AdeObjectiveViewsFxTest` (2) | C1 end to end in a real repository: each of the four views, chosen on the card's bar, shows its pane with the objective's part at its top naming the objective; the Plan view lists the steps, Tests the criteria, Activity the events newest first; the Changes header counts 2 files and +2 −1 since the base (a new untracked file counted), the group the same; the card holds no criterion, step, review, event or evidence, and one status line; a session with no objective shows no part; the open card, Mission Control's filter and its dense list written to `view.json` and read back by a new window |
 | `ObjectiveLifecycleTest` (7) | C2: a draft has no run, is edited as a draft, refuses Accept and Pause, and Start gives it its lead once (STARTED); planning while a gated lead is in plan mode and while its plan waits, then running, never for autonomous; Pause is pausing, run activity ignored, paused when the turn ends, stopped or failed; done runs verify while a test runs or a test criterion is stale, a manual one never; Integrate refuses unmet unless overridden, integrating until Integrated (completed, unmet recorded) or back to review; the reconciler's planning, plan-waits and tests-running; a draft stored, read back with no run and started through the store |
+| `ObjectiveGlanceTest` (9) | C3: suggestions stripped, a criterion, blank or repeat skipped, added as the next manual criterion (a revision, SUGGESTION_ADDED then REVISED), dropped, taken off by an edit that types one in, capped at 8 and refused past it, cut at 300, refused once ended; Accept says *accepted* or *accepted unmet*, Integrated *committed* or *pull request opened*, each with its unmet variant; a spec's budget limits on the objective and the draft from the start (BUDGET_SET after CREATED, nothing spent); the files changed, each once, sorted; suggestions stored, schema 9, none from an older index; the brief lists them and says how to suggest; a transcript's context share (none said, no size, never past full); the starter recipe written, never over a file, and read as a recipe |
+| `AdeObjectiveGlanceFxTest` (4) | C3 end to end with the fake agent: the card's glance names the lead's branch, counts the file a turn wrote, and says the context share the agent reported (90%); the lead's `suggest_criteria` puts two on the card (a repeat skipped, nothing new the second time), Add makes one criterion c1 (revision +1) that the next brief carries, Drop forgets the other; the composer's Recipe chip shows with no recipe, its create row writes `feature.json` and lists it, the Budget chip sets 20 turns and $5 that the started objective has (BUDGET_SET), the next starting with none; Mission Control's row counts a file and quotes the waiting decision cut short, and another says *Completed · pull request opened · Pull request #12*, and at 900 pixels the list never scrolls sideways; with no IDE window open and a new window's session read on a thread, the starter still opens in an IDE tab |
 | `AdeObjectiveLifecycleFxTest` (4) | C2 end to end with the fake agent: Pause on the card and Stop on the session are pausing until the hanging turn ends, then paused, and Resume asks the lead to go on (running, then ready for review); Save as Draft stores a draft with no session, Mission Control's open fills the start screen and Send starts that draft with its brief; Accept and Commit integrating, back to review when the commit dialog is cancelled, completed when the commit is made (a commit in the worktree), and a pull request on the session completes Accept and Open PR; **two objectives run at once in two worktrees** (both running together, one ending while the other runs, each review holding only its own file, the project untouched) |
 | `ObjectiveViewStateTest` (3) | C1: nothing kept is the defaults; what is kept is read back by a new instance; an unreadable file is the defaults, a blank filter All, only text ids kept |
 | `AdeObjectiveRecipeFxTest` (1) | O9 end to end: an untrusted folder offers no recipe; trusted, the good one offered and the one naming a permission refused with why; the first use shows every word and asks once, then is used with no question; the autonomy picked is capped and the higher rows say why; the approval kept; a changed file drops the choice and asks again, declined chooses none, the text approved again asks nothing; the objective gets the criteria, constraints, capped autonomy and recipe, the agent's first prompt the stages, the card its stage lines |
@@ -832,6 +872,11 @@ restart showing the card on the read-only view, Edit to revision 2 with the new 
 with criteria unmet through the confirm.
 
 ## Size
+
+**C3:** about 860 lines of production Java changed (+855 −44), a 14-line starter recipe, 15 lines of CSS, 27 strings in each of 11
+catalogs (one removed: Mission Control's decision count), about 715 lines of tests. No hot path: the glance reads the
+lead's last context use and the review's files when the card is shown; Mission Control's rows the same per row, no Git
+call.
 
 **C2:** about 860 lines of production Java changed (+860 −54, much of it Javadoc), 30 strings in each of 11 catalogs,
 about 745 lines of tests. No hot path: with the switch off nothing of it loads. With it on, a turn's start and end and a mode change

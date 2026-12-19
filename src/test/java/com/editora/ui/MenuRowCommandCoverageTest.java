@@ -141,10 +141,12 @@ class MenuRowCommandCoverageTest {
                             + " keys"),
             allow(
                     "AdeObjectiveComposer",
-                    3,
+                    4,
                     "the objective composer's autonomy and recipe chips (O2, O9, switched on by"
                             + " -Deditora.adeObjectives only): a row per autonomy, No recipe, and a row per recipe file"
-                            + " of the project, values of the objective about to start as the mode chip's rows are"),
+                            + " of the project, values of the objective about to start as the mode chip's rows are;"
+                            + " and No recipes: create one (C3), which writes a starter file into the project shown"
+                            + " in that chip, not a command of the window"),
             allow("TerminalView", 1, "the menu's row helper: the window ties each row (setRowTagger)"),
             allow(
                     "DebugEvaluateWindow",

@@ -3,6 +3,7 @@ package com.editora.objective;
 import java.util.ArrayList;
 import java.util.EnumSet;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -113,7 +114,7 @@ public final class ObjectiveTransitions {
         if (made.outcome().isEmpty()) {
             throw new IllegalArgumentException("An objective needs an outcome");
         }
-        return numbered(made, List.of(ObjectiveEvent.of(now, ObjectiveEvent.Kind.CREATED, runId)));
+        return numbered(made, madeEvents(made, runId, now));
     }
 
     /** A new draft as {@code spec} asks, with its first event (C2): no run until it is started. */
@@ -122,7 +123,19 @@ public final class ObjectiveTransitions {
         if (made.outcome().isEmpty()) {
             throw new IllegalArgumentException("An objective needs an outcome");
         }
-        return numbered(made, List.of(ObjectiveEvent.of(now, ObjectiveEvent.Kind.CREATED, "")));
+        return numbered(made, madeEvents(made, "", now));
+    }
+
+    /** A new objective's events: made, and its budget's limits when it starts with some (C3). */
+    private static List<ObjectiveEvent> madeEvents(Objective made, String runId, long now) {
+        List<ObjectiveEvent> events = new ArrayList<>();
+        events.add(ObjectiveEvent.of(now, ObjectiveEvent.Kind.CREATED, runId));
+        Budget b = made.budget();
+        if (b.maxTurns() > 0 || b.maxMinutes() > 0 || b.maxCost() > 0) {
+            events.add(ObjectiveEvent.of(
+                    now, ObjectiveEvent.Kind.BUDGET_SET, b.maxTurns() + "/" + b.maxMinutes() + "/" + b.maxCost()));
+        }
+        return events;
     }
 
     /** {@code command} applied to {@code objective} at {@code now} (epoch ms). */
@@ -179,11 +192,7 @@ public final class ObjectiveTransitions {
             case ObjectiveCommand.Integrate in -> integrate(objective, in, now);
             case ObjectiveCommand.Integrated in ->
                 objective.state() == ObjectiveState.INTEGRATING
-                        ? move(
-                                objective,
-                                ObjectiveState.COMPLETED,
-                                objective.allMet() ? null : Objective.Reasons.ACCEPTED_UNMET,
-                                now)
+                        ? move(objective, ObjectiveState.COMPLETED, ending(objective), now)
                         : UNCHANGED;
             case ObjectiveCommand.StopIntegrating st ->
                 objective.state() == ObjectiveState.INTEGRATING
@@ -208,6 +217,9 @@ public final class ObjectiveTransitions {
             case ObjectiveCommand.MarkGroup m -> markGroup(objective, m, now);
             case ObjectiveCommand.AddRole a -> addRole(objective, a.role(), now);
             case ObjectiveCommand.SetBudget b -> setBudget(objective, b, now);
+            case ObjectiveCommand.Suggest sg -> suggest(objective, sg.texts(), now);
+            case ObjectiveCommand.AddSuggestion add -> addSuggestion(objective, add.text(), now);
+            case ObjectiveCommand.DropSuggestion drop -> dropSuggestion(objective, drop.text(), now);
             case ObjectiveCommand.Spend s -> spend(objective, s, now);
         };
     }
@@ -416,7 +428,95 @@ public final class ObjectiveTransitions {
             return refused;
         }
         boolean met = objective.allMet();
-        return move(objective, ObjectiveState.COMPLETED, met ? null : Objective.Reasons.ACCEPTED_UNMET, now);
+        return move(
+                objective,
+                ObjectiveState.COMPLETED,
+                met ? Objective.Reasons.ACCEPTED : Objective.Reasons.ACCEPTED_UNMET,
+                now);
+    }
+
+    /**
+     * How an integrating objective ended (C3): committed or its pull request opened, as it was integrating, and whether
+     * every criterion was met then.
+     */
+    private static String ending(Objective objective) {
+        boolean met = objective.allMet();
+        if (Objective.Reasons.PR.equals(objective.stateReason())) {
+            return met ? Objective.Reasons.PR_OPENED : Objective.Reasons.PR_OPENED_UNMET;
+        }
+        return met ? Objective.Reasons.COMMITTED : Objective.Reasons.COMMITTED_UNMET;
+    }
+
+    /**
+     * Its lead's agent suggests {@code texts} as criteria (C3): those not already a criterion or a suggestion wait for
+     * the developer, up to {@link Objective#MAX_SUGGESTED}. Refused when it has no room left for any.
+     */
+    private static Result suggest(Objective objective, List<String> texts, long now) {
+        Set<String> known = new HashSet<>(objective.suggested());
+        objective.criteria().forEach(c -> known.add(c.text()));
+        List<String> next = new ArrayList<>(objective.suggested());
+        int added = 0;
+        boolean full = false;
+        for (String text : Objective.suggestions(texts)) {
+            if (known.contains(text)) {
+                continue;
+            }
+            if (next.size() >= Objective.MAX_SUGGESTED) {
+                full = true;
+                break;
+            }
+            known.add(text);
+            next.add(text);
+            added++;
+        }
+        if (added == 0) {
+            return full ? new Refused("tooManySuggestions") : UNCHANGED;
+        }
+        return numbered(
+                objective.withSuggested(next, now),
+                List.of(ObjectiveEvent.of(now, ObjectiveEvent.Kind.SUGGESTED, Integer.toString(added))));
+    }
+
+    /**
+     * The developer adds suggested criterion {@code text} (C3): a new manual criterion after the others, a revision as
+     * an edit is, so the brief goes to its agent again. Refused while it is integrating, or for a text not suggested.
+     */
+    private static Result addSuggestion(Objective objective, String text, long now) {
+        String t = text.strip();
+        if (!objective.suggested().contains(t)) {
+            return new Refused("unknownSuggestion");
+        }
+        if (objective.state() == ObjectiveState.INTEGRATING) {
+            return new Refused("notNow");
+        }
+        int next = 0;
+        for (Criterion c : objective.criteria()) {
+            next = Math.max(next, number(c.id()));
+        }
+        String id = "c" + (next + 1);
+        List<Criterion> criteria = new ArrayList<>(objective.criteria());
+        criteria.add(Criterion.manual(id, t));
+        List<String> left = new ArrayList<>(objective.suggested());
+        left.remove(t);
+        Objective revised = objective
+                .revised(objective.outcome(), objective.constraints(), criteria, objective.policy(), now)
+                .withSuggested(left, now);
+        return numbered(
+                revised,
+                List.of(
+                        ObjectiveEvent.of(now, ObjectiveEvent.Kind.SUGGESTION_ADDED, id),
+                        ObjectiveEvent.of(now, ObjectiveEvent.Kind.REVISED, Integer.toString(revised.revision()))));
+    }
+
+    /** The developer drops suggested criterion {@code text} (C3); unchanged when it was not suggested. */
+    private static Result dropSuggestion(Objective objective, String text, long now) {
+        List<String> left = new ArrayList<>(objective.suggested());
+        if (!left.remove(text.strip())) {
+            return UNCHANGED;
+        }
+        return numbered(
+                objective.withSuggested(left, now),
+                List.of(ObjectiveEvent.of(now, ObjectiveEvent.Kind.SUGGESTION_DROPPED, Integer.toString(left.size()))));
     }
 
     private static Result setCriterion(Objective objective, ObjectiveCommand.SetCriterion set, long now) {
@@ -468,6 +568,12 @@ public final class ObjectiveTransitions {
             return UNCHANGED;
         }
         Objective revised = objective.revised(outcome, spec.constraints(), criteria, spec.policy(), now);
+        Set<String> texts = new HashSet<>();
+        criteria.forEach(c -> texts.add(c.text()));
+        if (revised.suggested().stream().anyMatch(texts::contains)) { // a suggestion typed in by hand (C3)
+            revised = revised.withSuggested(
+                    revised.suggested().stream().filter(t -> !texts.contains(t)).toList(), now);
+        }
         return numbered(
                 revised,
                 List.of(ObjectiveEvent.of(now, ObjectiveEvent.Kind.REVISED, Integer.toString(revised.revision()))));

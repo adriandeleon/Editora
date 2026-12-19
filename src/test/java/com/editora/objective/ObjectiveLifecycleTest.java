@@ -215,7 +215,7 @@ class ObjectiveLifecycleTest {
 
         Objective done = changed(committing, new ObjectiveCommand.Integrated());
         assertEquals(ObjectiveState.COMPLETED, done.state());
-        assertEquals(Objective.Reasons.ACCEPTED_UNMET, done.stateReason(), "accepted unmet, recorded so");
+        assertEquals(Objective.Reasons.COMMITTED_UNMET, done.stateReason(), "committed unmet, recorded so (C3)");
         Objective back = changed(committing, new ObjectiveCommand.StopIntegrating());
         assertEquals(ObjectiveState.REVIEW_READY, back.state(), "back to review, nothing undone");
         unchanged(back, new ObjectiveCommand.Integrated());
@@ -227,7 +227,7 @@ class ObjectiveLifecycleTest {
         assertEquals(Objective.Reasons.PR, pr.stateReason());
         Objective completed = changed(pr, new ObjectiveCommand.Integrated());
         assertEquals(ObjectiveState.COMPLETED, completed.state());
-        assertEquals(null, completed.stateReason(), "every criterion met");
+        assertEquals(Objective.Reasons.PR_OPENED, completed.stateReason(), "its pull request opened, all met (C3)");
     }
 
     @Test

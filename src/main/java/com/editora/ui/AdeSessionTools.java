@@ -192,6 +192,9 @@ final class AdeSessionTools {
         /** Sets chat {@code chatId}'s open objective's plan (O6): the objective as kept after, or why not. */
         CompletableFuture<McpChats.Reply<McpChats.ObjectiveView>> setPlan(
                 String chatId, List<McpChats.PlanStepAsk> steps);
+
+        /** Suggests {@code criteria} for chat {@code chatId}'s objective (C3): how many were new, or why not. */
+        CompletableFuture<McpChats.Reply<Integer>> suggestCriteria(String chatId, List<String> criteria);
     }
 
     /** Set once the window's objectives exist (switched on); null while they do not. */
@@ -315,6 +318,11 @@ final class AdeSessionTools {
                     throws InterruptedException {
                 return AdeSessionTools.this.setPlan(chatId, steps);
             }
+
+            @Override
+            public McpChats.Reply<Integer> suggestCriteria(List<String> criteria) throws InterruptedException {
+                return AdeSessionTools.this.suggestCriteria(chatId, criteria);
+            }
         };
     }
 
@@ -347,6 +355,37 @@ final class AdeSessionTools {
             return McpChats.Reply.refused("Editora is busy; try again in a moment.");
         } catch (ExecutionException e) {
             return McpChats.Reply.refused("Editora could not keep the plan.");
+        }
+    }
+
+    /**
+     * {@code suggest_criteria} for chat {@code chatId} (C3): put to its objective on the FX thread, then waited for here
+     * until the store has it.
+     */
+    McpChats.Reply<Integer> suggestCriteria(String chatId, List<String> criteria) throws InterruptedException {
+        CompletableFuture<McpChats.Reply<Integer>> stored = new CompletableFuture<>();
+        McpChats.Reply<String> asked = onFx(() -> {
+            Why refusal = callerRefusal(chatId);
+            ObjectiveTools tools = objectiveTools;
+            if (refusal != null || tools == null) {
+                return refusal != null ? refused(refusal) : McpChats.Reply.refused(NO_OBJECTIVES);
+            }
+            tools.suggestCriteria(chatId, criteria)
+                    .whenComplete((reply, failure) -> stored.complete(
+                            failure != null || reply == null
+                                    ? McpChats.Reply.refused("Editora could not keep the suggestions.")
+                                    : reply));
+            return McpChats.Reply.ok("sent");
+        });
+        if (asked.value() == null) {
+            return McpChats.Reply.refused(String.valueOf(asked.refusal()));
+        }
+        try {
+            return stored.get(FX_WAIT_MILLIS, TimeUnit.MILLISECONDS);
+        } catch (TimeoutException e) {
+            return McpChats.Reply.refused("Editora is busy; try again in a moment.");
+        } catch (ExecutionException e) {
+            return McpChats.Reply.refused("Editora could not keep the suggestions.");
         }
     }
 

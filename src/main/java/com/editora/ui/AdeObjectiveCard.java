@@ -113,6 +113,15 @@ final class AdeObjectiveCard extends VBox {
     /** What its budget may spend and what its runs spent (O10). */
     private final Label budget = new Label();
 
+    /** Its lead's branch, the files changed, its lead's context (C3); first on the status line. */
+    private final Label glance = new Label();
+
+    /** The criteria its lead's agent suggested, each to add or drop (C3): shown while one waits, open or not. */
+    private final VBox suggestions = new VBox();
+
+    /** The suggestions {@link #suggestions} shows, to fill it again only when they change. */
+    private List<String> suggestionsShown = List.of();
+
     /** Adds a tester or a reviewer, each with the lead's model or another its agent offers (O10). */
     private final MenuButton addRole = new MenuButton(tr("ade.objective.role.add"));
 
@@ -191,6 +200,10 @@ final class AdeObjectiveCard extends VBox {
         UiZoom.spacing(statusBox, 2);
         budget.getStyleClass().add("ade-objective-budget");
         budget.managedProperty().bind(budget.visibleProperty());
+        glance.getStyleClass().add("ade-objective-glance");
+        glance.managedProperty().bind(glance.visibleProperty());
+        suggestions.getStyleClass().add("ade-objective-suggestions");
+        UiZoom.spacing(suggestions, 4);
         recipe.getStyleClass().add("ade-objective-recipe-line");
         recipe.managedProperty().bind(recipe.visibleProperty());
         status.getStyleClass().add("ade-objective-status");
@@ -214,7 +227,7 @@ final class AdeObjectiveCard extends VBox {
                 detailsScroll.maxHeightProperty().bind(scene.heightProperty().multiply(DETAILS_SHARE));
             }
         });
-        body.getChildren().addAll(decisions, details);
+        body.getChildren().addAll(decisions, suggestions, details);
         getChildren().addAll(line, detailsScroll);
     }
 
@@ -263,7 +276,10 @@ final class AdeObjectiveCard extends VBox {
         fillRecipe(o);
         fillRoles(o);
         fillBudget(o);
-        List<javafx.scene.Node> line = new ArrayList<>(List.of(budget, recipe));
+        String glanced = objectives.glance(o);
+        glance.setText(glanced);
+        glance.setVisible(!glanced.isEmpty());
+        List<javafx.scene.Node> line = new ArrayList<>(List.of(glance, budget, recipe));
         line.addAll(roleLinks);
         status.getChildren().setAll(line);
         boolean open = objectives.expanded(o.id());
@@ -339,8 +355,57 @@ final class AdeObjectiveCard extends VBox {
         }
         decisions.setVisible(!list.isEmpty());
         decisions.setManaged(!list.isEmpty());
-        detailsScroll.setVisible(open || !list.isEmpty());
-        detailsScroll.setManaged(open || !list.isEmpty());
+        List<String> suggested = ended ? List.of() : o.suggested();
+        if (!suggested.equals(suggestionsShown)) {
+            suggestionsShown = suggested;
+            suggestions.getChildren().clear();
+            if (!suggested.isEmpty()) {
+                Label title = new Label(tr("ade.objective.suggested.title"));
+                title.getStyleClass().add("ade-objective-suggested-title");
+                ControlNames.tip(title, tr("ade.objective.suggested.tip"));
+                suggestions.getChildren().add(title);
+            }
+            for (String text : suggested) {
+                Label words = new Label(text);
+                words.setWrapText(true);
+                words.setMinWidth(0);
+                words.setMaxWidth(Double.MAX_VALUE);
+                HBox.setHgrow(words, Priority.ALWAYS);
+                Button add = new Button(tr("ade.objective.suggested.add"));
+                Button drop = new Button(tr("ade.objective.suggested.drop"));
+                add.getStyleClass().add("ade-objective-action");
+                drop.getStyleClass().add("ade-objective-action");
+                add.setAccessibleText(tr("ade.objective.suggested.add.accessible", text));
+                drop.setAccessibleText(tr("ade.objective.suggested.drop.accessible", text));
+                add.setMinWidth(Region.USE_PREF_SIZE);
+                drop.setMinWidth(Region.USE_PREF_SIZE);
+                add.setOnAction(e -> act(now -> objectives.addSuggestion(now, text)));
+                drop.setOnAction(e -> act(now -> objectives.dropSuggestion(now, text)));
+                HBox row = UiZoom.spacing(new HBox(words, add, drop), 6);
+                row.setAlignment(Pos.CENTER_LEFT);
+                row.getStyleClass().add("ade-objective-suggestion");
+                suggestions.getChildren().add(row);
+            }
+        }
+        boolean suggesting = !suggested.isEmpty();
+        suggestions.setVisible(suggesting);
+        suggestions.setManaged(suggesting);
+        boolean body = open || !list.isEmpty() || suggesting;
+        detailsScroll.setVisible(body);
+        detailsScroll.setManaged(body);
+    }
+
+    /** The suggested criteria's rows, each its text, Add and Drop (C3; tests). */
+    List<HBox> suggestionRows() {
+        return suggestions.getChildren().stream()
+                .filter(HBox.class::isInstance)
+                .map(HBox.class::cast)
+                .toList();
+    }
+
+    /** The status line's glance: branch, files, context (C3; tests). */
+    String glanceText() {
+        return glance.isVisible() ? glance.getText() : "";
     }
 
     /** The objective whose decisions {@link #decisions} shows. */
@@ -534,6 +599,9 @@ final class AdeObjectiveCard extends VBox {
         return switch (e.kind()) {
             case CREATED -> tr("ade.objective.event.created");
             case STARTED -> tr("ade.objective.event.started");
+            case SUGGESTED -> tr("ade.objective.event.suggested", e.detail());
+            case SUGGESTION_ADDED -> tr("ade.objective.event.suggestionAdded", e.detail());
+            case SUGGESTION_DROPPED -> tr("ade.objective.event.suggestionDropped");
             case STATE -> {
                 ObjectiveState to = e.to();
                 String text = to == null ? "" : tr("ade.objective.state." + to.name());

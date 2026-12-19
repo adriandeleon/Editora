@@ -23,6 +23,35 @@ public final class RecipeLoader {
     /** Where a project keeps its recipes. */
     public static final String FOLDER = ".editora/workflows";
 
+    /** The resource a starter recipe is copied from (C3: the composer's "No recipes: create one"). */
+    static final String STARTER = "starter-recipe.json";
+
+    /**
+     * Writes a starter recipe in {@code project}'s {@link #FOLDER}, never over a file: {@code feature.json}, else
+     * {@code feature-2.json} and on. Returns the file written. Blocks: off the FX thread.
+     */
+    public static Path createStarter(Path project) throws java.io.IOException {
+        Path dir = project.resolve(FOLDER);
+        Files.createDirectories(dir);
+        byte[] text;
+        try (java.io.InputStream in = RecipeLoader.class.getResourceAsStream(STARTER)) {
+            if (in == null) {
+                throw new java.io.IOException("The starter recipe is missing from this build");
+            }
+            text = in.readAllBytes();
+        }
+        for (int n = 1; n < 100; n++) {
+            Path file = dir.resolve(n == 1 ? "feature.json" : "feature-" + n + ".json");
+            try {
+                Files.write(file, text, java.nio.file.StandardOpenOption.CREATE_NEW);
+                return file;
+            } catch (java.nio.file.FileAlreadyExistsException taken) {
+                // the next name
+            }
+        }
+        throw new java.io.IOException("Too many feature recipes in " + dir);
+    }
+
     /** Most files read from one project; the rest are left out, the first by name kept. */
     public static final int MAX_FILES = 50;
 

@@ -75,6 +75,12 @@ public record ObjectiveEvent(
         BUDGET,
         /** A draft was started; {@code detail} is its lead run's id (C2). */
         STARTED,
+        /** Its lead's agent suggested criteria; {@code detail} is how many were new (C3). */
+        SUGGESTED,
+        /** The developer added a suggested criterion; {@code detail} is its new id (C3). */
+        SUGGESTION_ADDED,
+        /** The developer dropped a suggested criterion; {@code detail} is how many still wait (C3). */
+        SUGGESTION_DROPPED,
         /** A newer build's event. */
         OTHER;
 

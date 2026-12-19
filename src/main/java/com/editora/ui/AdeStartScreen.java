@@ -245,7 +245,8 @@ final class AdeStartScreen extends VBox {
                 : null;
         if (objective != null) {
             objective.saveDraft.setOnAction(e -> saveDraft());
-            chips.getChildren().addAll(objective.toggle, objective.autonomyChip, objective.recipeChip);
+            chips.getChildren()
+                    .addAll(objective.toggle, objective.autonomyChip, objective.recipeChip, objective.budgetChip);
         }
         chips.setMinWidth(0);
         chips.setPrefWrapLength(UiZoom.px(480));

@@ -525,10 +525,15 @@ final class AdeSessions implements AdeWindow.Content, AdeChatOwner.Events {
         this.objectives = AdeObjectives.ifEnabled(shared, objectivesHost());
         this.recipes = objectives == null
                 ? null
-                : new AdeRecipes(com.editora.objective.RecipeApprovals.of(shared), () -> {
-                    javafx.scene.Scene scene = list.getScene();
-                    return scene == null ? null : scene.getWindow();
-                });
+                : new AdeRecipes(
+                        com.editora.objective.RecipeApprovals.of(shared),
+                        () -> {
+                            javafx.scene.Scene scene = list.getScene();
+                            return scene == null ? null : scene.getWindow();
+                        },
+                        // on the project's window, as a side pane's "open in the IDE": the file alone found no window
+                        (folder, file) -> windows.inIdeOn(folder, c -> c.openAndNavigate(file, 1)),
+                        text -> echo.say(text));
         AdeObjectives briefed = objectives;
         if (briefed == null) {
             logs.setOnLive(decisions::heard);
@@ -2527,11 +2532,12 @@ final class AdeSessions implements AdeWindow.Content, AdeChatOwner.Events {
 
             @Override
             public String branchOf(com.editora.objective.Objective o) {
-                String run = com.editora.objective.ObjectiveAttention.leadRun(o);
-                String branch = run.isEmpty()
-                        ? null
-                        : record(run).map(SessionRecord::branch).orElse(null);
-                return branch == null ? "" : branch;
+                return watched.branchOf(o);
+            }
+
+            @Override
+            public String endingOf(com.editora.objective.Objective o) {
+                return watched.ending(o);
             }
 
             @Override
@@ -4054,6 +4060,12 @@ final class AdeSessions implements AdeWindow.Content, AdeChatOwner.Events {
             public boolean planWaits(String id) {
                 AdeChat chat = chat(id);
                 return chat != null && chat.transcript().planWaits();
+            }
+
+            @Override
+            public int contextPercent(String id) {
+                AdeChat chat = chat(id);
+                return chat == null ? -1 : chat.transcript().contextPercent();
             }
 
             @Override
