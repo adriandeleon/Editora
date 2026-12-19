@@ -8,6 +8,7 @@ import java.util.function.Consumer;
 
 import javafx.geometry.Side;
 import javafx.scene.Node;
+import javafx.scene.control.Button;
 import javafx.scene.control.MenuButton;
 import javafx.scene.control.MenuItem;
 import javafx.scene.control.RadioMenuItem;
@@ -69,6 +70,9 @@ final class AdeObjectiveComposer {
     final MenuButton recipeChip = new MenuButton();
     final TextArea criteria = new TextArea();
     final TextField constraints = new TextField();
+    /** Saves the objective typed as a draft, with no run until it is started (C2). */
+    final Button saveDraft = new Button(tr("ade.objective.composer.saveDraft"));
+
     private final VBox fields = new VBox();
 
     private ObjectivePolicy.Autonomy autonomy = ObjectivePolicy.DEFAULT.autonomy();
@@ -86,6 +90,9 @@ final class AdeObjectiveComposer {
 
     /** Counts the readings asked for: an answer to an older one is dropped. */
     private int readings;
+
+    /** The saved draft these fields were filled from, which Send starts (C2); empty for a new objective. */
+    private String draftId = "";
 
     /** Whether the agent chosen has a plan mode; null while not known. */
     private @Nullable Boolean planMode;
@@ -129,7 +136,9 @@ final class AdeObjectiveComposer {
         });
         constraints.setOnAction(e -> start.run());
         fields.getStyleClass().add("ade-objective-fields");
-        fields.getChildren().addAll(criteria, constraints);
+        saveDraft.getStyleClass().add("ade-objective-save-draft");
+        ControlNames.tip(saveDraft, tr("ade.objective.composer.saveDraft.tip"));
+        fields.getChildren().addAll(criteria, constraints, saveDraft);
         UiZoom.spacing(fields, 4);
         fields.managedProperty().bind(fields.visibleProperty());
 
@@ -239,13 +248,35 @@ final class AdeObjectiveComposer {
                 List.of(criteria.getText().split("\\R")),
                 constraints.getText().strip(),
                 autonomy,
-                recipe);
+                recipe,
+                draftId);
+    }
+
+    /**
+     * Fills the fields from draft {@code o} (C2), switched on: Send starts it. Its criteria and constraints are the
+     * stored ones, a recipe's included, so no recipe is chosen again.
+     */
+    void fill(com.editora.objective.Objective o) {
+        toggle.setSelected(true);
+        recipe = null;
+        criteria.setText(String.join(
+                "\n",
+                o.criteria().stream().map(com.editora.objective.Criterion::text).toList()));
+        constraints.setText(o.constraints());
+        autonomy(o.policy().autonomy());
+        draftId = o.id();
+    }
+
+    /** The draft the fields were filled from (C2); empty for none. */
+    String draftId() {
+        return draftId;
     }
 
     /** After a start: the next objective's fields start empty, the toggle and the autonomy as they were. */
     void cleared() {
         criteria.clear();
         constraints.clear();
+        draftId = "";
         read(); // the recipe chosen stays, as the autonomy does, while its file is as approved
     }
 

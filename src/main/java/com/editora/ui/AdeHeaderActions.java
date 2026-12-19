@@ -291,9 +291,18 @@ final class AdeHeaderActions {
      * and the agent's last answer (null). The same refusals and the same dialog as the header's Commit.
      */
     void commit(@Nullable String message) {
+        commit(message, made -> {});
+    }
+
+    /**
+     * As {@link #commit(String)}; {@code outcome} hears on the FX thread whether a commit was made: false when it was
+     * refused, cancelled or failed (C2: an objective integrating by a commit).
+     */
+    void commit(@Nullable String message, java.util.function.Consumer<Boolean> outcome) {
         String why = whyNot(AdeSessions.COMMIT);
         if (why != null) {
             host.echo().say(why);
+            outcome.accept(false);
             return;
         }
         AdeChat chat = java.util.Objects.requireNonNull(chats.get(sides.focused.shownId));
@@ -301,9 +310,19 @@ final class AdeHeaderActions {
         Path folder = chat.context(r).folder();
         if (folder == null) {
             host.echo().say(tr("ade.header.noFolder"));
+            outcome.accept(false);
             return;
         }
         String reply = chat.transcript().lastReply();
+        // The flow says it is finished before it hands on the commit: the outcome waits for both, said once.
+        boolean[] made = {false};
+        boolean[] said = {false};
+        Runnable say = () -> {
+            if (!said[0]) {
+                said[0] = true;
+                outcome.accept(made[0]);
+            }
+        };
         goingBack = chat.id; // a prompt sent meanwhile waits, as during a way back (W1)
         com.editora.git.GitService.ChangesBase from = AdeLeftBehind.baseOf(r); // Left behind's count (T8): from Git
         waysBack.commit(
@@ -324,6 +343,8 @@ final class AdeHeaderActions {
                 },
                 () -> chat.transcript().busy() ? tr("ade.back.turnRunning") : null,
                 done -> {
+                    made[0] = true;
+                    say.run();
                     // The commit's line in the transcript: the PR pane links the commit to this session by its hash
                     // (T10 of docs/ade-ide-tools.md).
                     for (String hash : AdePrCommits.committed(done.output())) {
@@ -344,6 +365,7 @@ final class AdeHeaderActions {
                     if (chat.id.equals(goingBack)) {
                         goingBack = null;
                     }
+                    javafx.application.Platform.runLater(say); // after a commit handed on in the same call
                 });
     }
 

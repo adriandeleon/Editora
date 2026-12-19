@@ -2597,6 +2597,14 @@ final class AdeSessions implements AdeWindow.Content, AdeChatOwner.Events {
             }
 
             @Override
+            public void saveDraft(Path folder, AdeObjectives.Draft draft) {
+                AdeObjectives o = objectives;
+                if (o != null) {
+                    o.saveDraft(folder.toString(), draft); // C2
+                }
+            }
+
+            @Override
             public void start(AdeNewSessionDialog.Request request) {
                 AdeSessions.this.start(request);
             }
@@ -3850,6 +3858,10 @@ final class AdeSessions implements AdeWindow.Content, AdeChatOwner.Events {
                 side.objective = card;
             }
             card.show(shown);
+            if (side.center.getCenter() instanceof AdeStartScreen
+                    || side.center.getCenter() instanceof AdeMissionControl) {
+                continue; // covered: the card comes back with what the screen puts back (a draft saved there, C2)
+            }
             // A live chat's side shows its header box, where the card goes under the header; a closed chat's
             // read-only view has its own header and no box over it, so the card is the side's top alone.
             boolean closed = side.center.getTop() != side.top;
@@ -4029,6 +4041,51 @@ final class AdeSessions implements AdeWindow.Content, AdeChatOwner.Events {
             public @Nullable SessionRecord startRole(
                     AdeNewSessionDialog.Request request, String parentId, String title) {
                 return lifecycle.startRole(request, parentId, title); // O10
+            }
+
+            @Override
+            public boolean inPlanMode(String id) {
+                AdeChat chat = chat(id);
+                AgentSession session = chat == null ? null : chat.session;
+                return session != null && AdePlanApproval.planMode(session.modes(), session.modeId()) != null;
+            }
+
+            @Override
+            public boolean planWaits(String id) {
+                AdeChat chat = chat(id);
+                return chat != null && chat.transcript().planWaits();
+            }
+
+            @Override
+            public void commit(String id, Consumer<Boolean> done) {
+                if (!showRun(id)) {
+                    done.accept(false);
+                    return;
+                }
+                headerActions.commit(null, done); // C2: the header's Commit, on the lead shown
+            }
+
+            @Override
+            public void openPr(String id) {
+                if (showRun(id)) {
+                    pr.openShown(); // C2: the catalog's PR number completes the objective
+                }
+            }
+
+            @Override
+            public void startDraft(com.editora.objective.Objective o) {
+                Path folder = Path.of(o.projectFolder());
+                AdeNewSessionDialog.Places p = places(null, false);
+                AdeNewSessionDialog.Choice chosen = p.choices().stream()
+                        .filter(c -> c.is(folder))
+                        .findFirst()
+                        .orElse(AdeNewSessionDialog.Choice.folder(folder));
+                AdeMissionControl mission = missionControls.get(sides.focused.center);
+                if (mission != null && mission.covering()) {
+                    mission.forget();
+                }
+                showStart(new AdeNewSessionDialog.Places(p.choices(), chosen, true));
+                startScreen().fillDraft(o); // C2: Send starts it
             }
 
             @Override
@@ -5115,6 +5172,10 @@ final class AdeSessions implements AdeWindow.Content, AdeChatOwner.Events {
         }
         session.startWith(session.modelId(), session.modeId());
         startChoicesChanged(chat);
+        AdeObjectives o = objectives;
+        if (o != null) {
+            o.modeChanged(); // C2: a plan approved takes a gated objective out of planning
+        }
     }
 
     @Override

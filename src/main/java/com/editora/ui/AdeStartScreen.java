@@ -105,6 +105,9 @@ final class AdeStartScreen extends VBox {
             return false;
         }
 
+        /** Saves {@code draft} as a draft of {@code folder} (C2, the composer's Save as Draft). */
+        default void saveDraft(Path folder, AdeObjectives.Draft draft) {}
+
         /** The projects' workflow recipes, for the objective composer (O9); null offers none. */
         default AdeObjectiveComposer.@Nullable Recipes recipes() {
             return null;
@@ -241,6 +244,7 @@ final class AdeStartScreen extends VBox {
                 ? new AdeObjectiveComposer(this::start, this::objectiveSwitched, host.recipes())
                 : null;
         if (objective != null) {
+            objective.saveDraft.setOnAction(e -> saveDraft());
             chips.getChildren().addAll(objective.toggle, objective.autonomyChip, objective.recipeChip);
         }
         chips.setMinWidth(0);
@@ -405,6 +409,33 @@ final class AdeStartScreen extends VBox {
         assist.clearMentions();
         model.branchName("");
         host.start(request);
+    }
+
+    /**
+     * Save as Draft (C2): the objective typed is kept as a draft of the chosen project, with no session until it is
+     * started from Mission Control. Nothing without an outcome or a folder.
+     */
+    void saveDraft() {
+        AdeObjectiveComposer composer = objective;
+        Path folder = model.chosen().folder();
+        String text = input.getText();
+        if (composer == null || !composer.on() || folder == null || text == null || text.isBlank()) {
+            return;
+        }
+        host.saveDraft(folder, composer.draft(text));
+        composer.cleared();
+        input.clear();
+    }
+
+    /** Fills the screen from saved draft {@code o} (C2): its outcome as the prompt, the composer on with the rest. */
+    void fillDraft(com.editora.objective.Objective o) {
+        AdeObjectiveComposer composer = objective;
+        if (composer == null) {
+            return;
+        }
+        composer.fill(o);
+        input.setText(o.outcome());
+        input.positionCaret(input.getLength());
     }
 
     /**

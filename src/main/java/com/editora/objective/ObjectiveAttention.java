@@ -42,8 +42,11 @@ public final class ObjectiveAttention {
             return Group.NEEDS_YOU;
         }
         return switch (o.state()) {
-            case WAITING_FOR_DECISION, PAUSED -> Group.NEEDS_YOU;
-            case REVIEW_READY -> Group.REVIEW;
+            case WAITING_FOR_DECISION, PAUSED, DRAFT -> Group.NEEDS_YOU; // a draft waits for them to start it (C2)
+            case PLANNING -> Objective.Reasons.ASKED.equals(o.stateReason()) ? Group.NEEDS_YOU : Group.RUNNING;
+            case REVIEW_READY, INTEGRATING -> Group.REVIEW;
+            // Verifying on stale evidence waits for a test run someone starts; one that runs is work going on (C2).
+            case VERIFYING -> Objective.Reasons.STALE.equals(o.stateReason()) ? Group.REVIEW : Group.RUNNING;
             default -> Group.RUNNING;
         };
     }

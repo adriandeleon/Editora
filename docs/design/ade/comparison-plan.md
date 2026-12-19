@@ -1,6 +1,6 @@
 # Closing the blueprint comparison: plan (C1–C14)
 
-Status: plan, 2026-12-18; E1–E8 taken as recommended; C1 built (see [objectives.md](objectives.md#c1-the-objectives-own-views)). Source: [blueprint-comparison.md](blueprint-comparison.md) at `6ebfdfc2e`.
+Status: plan, 2026-12-18; E1–E8 taken as recommended; C1 and C2 built (see [objectives.md](objectives.md#c1-the-objectives-own-views)). Source: [blueprint-comparison.md](blueprint-comparison.md) at `6ebfdfc2e`.
 Problems 1 and 2 are fixed (`73800b670`). This plan covers everything else the comparison lists: problem 3, every
 **Partly** and **Not built** row of the section table, the phase gates not met, and each mockup gap.
 
@@ -35,7 +35,7 @@ no paid agent in tests, push only on your word). Rough size: O-steps averaged ab
 - The card keeps the header, a waiting decision, the bar, one line (autonomy · budget · recipe · roles) and actions.
 - Kept across restarts: which card is open, the Mission Control filter and Dense.
 
-### C2. The lifecycle the blueprint draws (§15, E3, phase 2 gate)
+### C2. The lifecycle the blueprint draws (§15, E3, phase 2 gate) — done
 
 - DRAFT: *Save as draft* in the composer; a draft has no run until Start.
 - PLANNING: Collaborative or Plan only, while the plan waits for approval.

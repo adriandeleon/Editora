@@ -77,6 +77,14 @@ public record Objective(
         public static final String DECISION = "decision";
         /** Its budget is spent: its runs were stopped, and its prompts wait until the developer raises it (O10). */
         public static final String BUDGET = "budget";
+        /** Verifying: a test run is going in one of its runs' folders (C2). */
+        public static final String TESTS_RUNNING = "testsRunning";
+        /** Verifying: a criterion checked by tests rests on evidence older than the files (C2). */
+        public static final String STALE = "stale";
+        /** Integrating: accepted, to be committed (C2). */
+        public static final String COMMIT = "commit";
+        /** Integrating: accepted, to be opened as a pull request (C2). */
+        public static final String PR = "pr";
 
         private Reasons() {}
     }
@@ -167,6 +175,65 @@ public record Objective(
                 0,
                 now,
                 now);
+    }
+
+    /**
+     * A draft (C2): as {@link #create(String, String, ObjectiveSpec, String, long)} makes one, but {@link
+     * ObjectiveState#DRAFT} and with no run until it is started.
+     */
+    public static Objective draft(String id, String projectFolder, ObjectiveSpec spec, long now) {
+        Objective made = create(id, projectFolder, spec, "", now);
+        return new Objective(
+                made.id,
+                made.projectFolder,
+                made.outcome,
+                made.constraints,
+                made.criteria,
+                made.policy,
+                ObjectiveState.DRAFT,
+                null,
+                List.of(),
+                made.decisions,
+                made.evidence,
+                made.base,
+                made.plan,
+                made.review,
+                made.recipe,
+                made.roles,
+                made.budget,
+                made.revision,
+                made.seq,
+                made.createdAt,
+                made.updatedAt);
+    }
+
+    /** Run {@code runId} its lead, the first of its runs: a draft started (C2). */
+    Objective withLead(String runId, long at) {
+        List<String> nextRuns = new ArrayList<>();
+        nextRuns.add(runId);
+        nextRuns.addAll(runIds);
+        return new Objective(
+                id,
+                projectFolder,
+                outcome,
+                constraints,
+                criteria,
+                policy,
+                state,
+                stateReason,
+                nextRuns,
+                decisions,
+                evidence,
+                base,
+                plan,
+                review,
+                recipe,
+                roles,
+                budget,
+                revision,
+                seq,
+                createdAt,
+                at);
     }
 
     /** {@code texts}, blank ones dropped, as manual criteria {@code c1}, {@code c2}, …. */

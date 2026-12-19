@@ -54,6 +54,9 @@ final class AdeEvidenceRecorder {
 
         /** {@code folder}'s files were read afresh as {@code revision}. FX thread. */
         void filesRead(String folder, WorkspaceRevision revision);
+
+        /** A test run started or ended in a followed folder ({@link #testing}). FX thread. */
+        default void testsChanged() {}
     }
 
     /** One followed folder. */
@@ -101,6 +104,9 @@ final class AdeEvidenceRecorder {
     private final AdeWorkspaceRevisions revisions;
     private final ExecutorService looks;
     private final Map<String, Followed> followed = new HashMap<>();
+    /** The keys of the followed folders where a test run is going, as last looked at (C2). Any thread. */
+    private final Set<String> testing = java.util.concurrent.ConcurrentHashMap.newKeySet();
+
     private boolean disposed;
 
     AdeEvidenceRecorder(Host host, AdeWorktrees.Git git) {
@@ -113,6 +119,11 @@ final class AdeEvidenceRecorder {
     /** The key a folder's evidence carries: the registry's key (its real path), as a string. */
     static String key(Path folder) {
         return ProjectServicesRegistry.key(folder).toString();
+    }
+
+    /** Whether a test run is going in the followed folder keyed {@code key}, as last looked at (C2). Any thread. */
+    boolean testing(String key) {
+        return testing.contains(key);
     }
 
     /** Follows the test runs of {@code folders}, and no others. FX thread. */
@@ -211,6 +222,7 @@ final class AdeEvidenceRecorder {
             return;
         }
         f.stopped = true;
+        testing.remove(f.key); // no longer followed: nothing of it is known to run
         Runnable unwatch = f.unwatch;
         if (unwatch != null) {
             unwatch.run();
@@ -250,6 +262,13 @@ final class AdeEvidenceRecorder {
         Snapshot s = runs == null ? null : runs.read(AdeEvidenceRecorder::snapshot);
         if (s == null) {
             return;
+        }
+        if (s.running() ? testing.add(f.key) : testing.remove(f.key)) {
+            Platform.runLater(() -> {
+                if (!disposed && !f.stopped) {
+                    host.testsChanged();
+                }
+            });
         }
         if (s.start() != f.seenStart) {
             f.seenStart = s.start();

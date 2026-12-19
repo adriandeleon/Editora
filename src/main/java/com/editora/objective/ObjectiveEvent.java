@@ -73,6 +73,8 @@ public record ObjectiveEvent(
         BUDGET_SET,
         /** The budget was spent; {@code detail} is the limit: {@code turns}, {@code minutes} or {@code cost} (O10). */
         BUDGET,
+        /** A draft was started; {@code detail} is its lead run's id (C2). */
+        STARTED,
         /** A newer build's event. */
         OTHER;
 

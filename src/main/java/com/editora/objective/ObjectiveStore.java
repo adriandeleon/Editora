@@ -167,6 +167,33 @@ public final class ObjectiveStore {
     }
 
     /**
+     * Makes draft {@code id} (null: a new id) as {@code spec} asks (C2): no run until it is started.
+     *
+     * @throws IllegalArgumentException when the outcome is blank
+     * @throws IllegalStateException when {@code id} is taken
+     */
+    public Objective createDraft(@Nullable String id, String projectFolder, ObjectiveSpec spec, long now) {
+        List<Objective> snapshot;
+        ObjectiveTransitions.Changed made;
+        synchronized (this) {
+            if (id != null && objectives.containsKey(id)) {
+                throw new IllegalStateException("Objective " + id + " exists");
+            }
+            String given = id;
+            if (given == null) {
+                do {
+                    given = Objective.newId(now);
+                } while (objectives.containsKey(given));
+            }
+            made = ObjectiveTransitions.createDraft(given, projectFolder, spec, now);
+            objectives.put(given, made.objective());
+            snapshot = saveAndSnapshot(made);
+        }
+        notifyListeners(snapshot);
+        return made.objective();
+    }
+
+    /**
      * Applies {@code command} to objective {@code id} at {@code now}, and writes the index and logs the events when it
      * changed anything.
      *

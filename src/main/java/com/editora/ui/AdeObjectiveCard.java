@@ -71,6 +71,14 @@ final class AdeObjectiveCard extends VBox {
     private final Button edit = new Button(tr("ade.objective.edit"));
     private final Button cancel = new Button(tr("ade.objective.cancel"));
     private final Button giveUp = new Button(tr("ade.objective.giveUp"));
+    /** Pause while a run works or asks; Resume once paused (C2). */
+    private final Button pause = new Button(tr("ade.objective.pause"));
+
+    private final Button resume = new Button(tr("ade.objective.resume"));
+    /** Accept and Commit, Accept and Open PR (C2): integrating until the commit or the pull request exists. */
+    private final MenuButton acceptAnd = new MenuButton(tr("ade.objective.acceptAnd"));
+    /** Integrating: back to review, nothing undone (C2). */
+    private final Button backToReview = new Button(tr("ade.objective.backToReview"));
 
     private @Nullable Objective shown;
 
@@ -140,9 +148,23 @@ final class AdeObjectiveCard extends VBox {
         line.setAlignment(Pos.CENTER_LEFT);
         line.getStyleClass().add("ade-objective-line");
 
-        for (Button b : List.of(accept, edit, cancel, giveUp)) {
+        for (Button b : List.of(accept, edit, cancel, giveUp, pause, resume, backToReview)) {
             b.getStyleClass().add("ade-objective-action");
         }
+        acceptAnd.getStyleClass().add("ade-objective-action");
+        javafx.scene.control.MenuItem commit = com.editora.editor.MenuChords.tag(
+                new javafx.scene.control.MenuItem(tr("ade.objective.integrate.commit")), AdeObjectives.ACCEPT_COMMIT);
+        commit.setOnAction(e -> act(o -> objectives.integrate(o, ObjectiveCommand.Integration.COMMIT)));
+        javafx.scene.control.MenuItem pr = com.editora.editor.MenuChords.tag(
+                new javafx.scene.control.MenuItem(tr("ade.objective.integrate.pr")), AdeObjectives.ACCEPT_PR);
+        pr.setOnAction(e -> act(o -> objectives.integrate(o, ObjectiveCommand.Integration.PR)));
+        acceptAnd.getItems().setAll(commit, pr);
+        ControlNames.tip(pause, tr("ade.objective.pause.tip"));
+        ControlNames.tip(resume, tr("ade.objective.resume.tip"));
+        ControlNames.tip(backToReview, tr("ade.objective.backToReview.tip"));
+        pause.setOnAction(e -> act(objectives::pause));
+        resume.setOnAction(e -> act(objectives::resume));
+        backToReview.setOnAction(e -> act(o -> objectives.send(o, new ObjectiveCommand.StopIntegrating())));
         accept.getStyleClass().add("accent");
         accept.setOnAction(e -> act(objectives::accept));
         edit.setOnAction(e -> act(objectives::edit));
@@ -154,7 +176,8 @@ final class AdeObjectiveCard extends VBox {
         ControlNames.tip(budgetButton, tr("ade.objective.budget.tip"));
         addRole.setOnShowing(e -> act(this::fillAddRole));
         budgetButton.setOnAction(e -> act(objectives::editBudget));
-        actions.getChildren().addAll(accept, edit, cancel, giveUp, addRole, budgetButton);
+        actions.getChildren()
+                .addAll(pause, resume, accept, acceptAnd, backToReview, edit, cancel, giveUp, addRole, budgetButton);
         actions.setHgap(UiZoom.px(6));
         actions.setVgap(UiZoom.px(6));
         actions.setAlignment(Pos.CENTER_LEFT);
@@ -252,13 +275,46 @@ final class AdeObjectiveCard extends VBox {
         actions.setVisible(!ended);
         actions.setManaged(!ended);
         boolean busy = ObjectiveTransitions.busy(o);
+        boolean integrating = o.state() == ObjectiveState.INTEGRATING;
         accept.setDisable(busy || !o.pendingDecisions().isEmpty()); // refused while a decision waits (O3)
-        cancel.setDisable(busy);
-        giveUp.setDisable(busy);
+        acceptAnd.setDisable(accept.isDisabled());
+        shown(accept, !integrating);
+        shown(acceptAnd, !integrating);
+        shown(backToReview, integrating);
+        shown(pause, busy); // C2: Pause while a run works or asks, Resume once paused
+        pause.setDisable(o.state() == ObjectiveState.PAUSING);
+        shown(resume, o.state() == ObjectiveState.PAUSED);
+        cancel.setDisable(busy || integrating);
+        giveUp.setDisable(busy || integrating);
         String noRole = objectives.roleRefusal(o);
         addRole.setDisable(noRole != null);
         ControlNames.tip(addRole, tr(noRole == null ? "ade.objective.role.add.tip" : noRole));
         showDecisions(o, open, ended);
+    }
+
+    private static void shown(javafx.scene.Node node, boolean on) {
+        node.setVisible(on);
+        node.setManaged(on);
+    }
+
+    /** Pause, shown while a run works or asks (C2; tests). */
+    Button pauseButton() {
+        return pause;
+    }
+
+    /** Resume, shown while paused (C2; tests). */
+    Button resumeButton() {
+        return resume;
+    }
+
+    /** Accept and…, its rows Commit and Open PR (C2; tests). */
+    MenuButton acceptAndMenu() {
+        return acceptAnd;
+    }
+
+    /** Back to Review, shown while integrating (C2; tests). */
+    Button backToReviewButton() {
+        return backToReview;
     }
 
     /** The open decisions (O3): a pending one always, a deferred one with the details; none once it has ended. */
@@ -477,6 +533,7 @@ final class AdeObjectiveCard extends VBox {
     static String eventText(ObjectiveEvent e) {
         return switch (e.kind()) {
             case CREATED -> tr("ade.objective.event.created");
+            case STARTED -> tr("ade.objective.event.started");
             case STATE -> {
                 ObjectiveState to = e.to();
                 String text = to == null ? "" : tr("ade.objective.state." + to.name());

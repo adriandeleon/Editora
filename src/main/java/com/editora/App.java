@@ -999,6 +999,7 @@ public class App extends Application {
                   --resume              Reopen the project's last AI Agent chat (implies --agent)
                   --ade                 Open the ADE, the agent sessions window (alpha), instead of the
                                         IDE; with --project, on that project. Files given open in the IDE
+                  --harness             Another name for --ade
                   --disable-plugins     Start with every plugin switched off (session only): a way out
                                         of a plugin that hangs or breaks Editora at startup
                   --report              Write a problem report (system details and the last two session
@@ -1160,9 +1161,16 @@ public class App extends Application {
         return out;
     }
 
-    /** {@code --ade}: open the ADE window instead of the IDE (docs/ade-launch.md). */
+    /**
+     * {@code --ade}, or its other name {@code --harness} (BLUEPRINT.md §1): open the ADE window instead of the IDE
+     * (docs/ade-launch.md).
+     */
     static boolean adeFlag(List<String> args) {
-        return args != null && options(args).contains("--ade");
+        if (args == null) {
+            return false;
+        }
+        List<String> given = options(args);
+        return given.contains("--ade") || given.contains("--harness");
     }
 
     /**
@@ -1480,6 +1488,7 @@ public class App extends Application {
             "--agent",
             "--resume",
             "--ade",
+            "--harness",
             "--disable-plugins",
             "--diff-ui",
             "--no-session",

@@ -644,12 +644,58 @@ Diff pane with the card.
 index, which an older build reads. An unreadable file is the defaults; ids the store no longer lists are let go as the
 file is next written. Every way a card opens (the toggle, making, an edit, a decision, Mission Control) keeps it.
 
+## C2: the lifecycle the blueprint draws
+
+From the [plan](comparison-plan.md) (E3). The five states that were named but never entered now are, each by the
+state machine (`ObjectiveTransitions`), so the rules stay in one pure place:
+
+- **DRAFT**: *Save as Draft* under the composer's constraints keeps the objective typed with **no run**
+  (`ObjectiveStore.createDraft`). Mission Control lists it with what needs you; opening it fills the start screen
+  (outcome, criteria, constraints, autonomy, its project chosen) and Send starts that draft: revised to what the screen
+  then says, then `Start` makes the new session its lead (a `STARTED` event) and it is READY, its brief going with the
+  first prompt. The draft is held as composed meanwhile, as a composed objective is.
+- **PLANNING**: a gated objective (collaborative or plan only) whose lead's agent is in its plan mode while a turn runs
+  (`RunWorking(planning)`), and while its plan waits: an approval asked in Plan mode, or the plan the turn left waiting
+  to be implemented (`RunWaiting(planning)`, reason *the agent asks*, with what needs you). Leaving the plan mode, or
+  implementing the plan, makes it RUNNING. Autonomous objectives never plan.
+- **PAUSING**: **Pause** on the card or in the palette, or **Stop** pressed on the lead's session, while a run works or
+  asks. Pause stops every running turn of the objective; Stop the lead's. The runs' activity no longer moves it, and
+  once their turns end (done, stopped or failed) it is PAUSED, the budget's reason kept when that was why. A quit
+  while pausing is a pause by the quit, as before. **Resume** asks a paused objective's lead to go on (one prompt); a
+  spent budget is raised first.
+- **VERIFYING**: runs that are done, with a test run going in one of their folders (`RunDone(testsRunning)`, from the
+  evidence recorder, which now knows which folders run tests) or a criterion checked by tests whose evidence is stale.
+  It leaves when the run ends or the evidence is fresh: then ready for review. A test run started, or evidence gone
+  stale, after the review began sends it back. Stale, it waits for someone to run the tests: Mission Control lists it
+  with the reviews; it can be accepted with the criterion unmet, as before.
+- **INTEGRATING**: **Accept and… Commit** or **Open PR** on the card or in the palette: accepted as Accept is (refused
+  while busy, with criteria unmet unless confirmed), then integrating while the header's Commit… or Open PR… runs on
+  the lead. A commit made completes it; a commit cancelled or refused puts it back to review (*Back to Review* on the
+  card does too, nothing undone). The session's pull request, once the catalog has it, completes it.
+
+**Review** in the palette opens the objective for review (the Diff pane, Accept focused). **`--harness`** is another
+name for `--ade` (BLUEPRINT.md §1).
+
+Pause with no turn running (its plan or question waits, its turn ended) pauses at once: no turn will end to finish a
+pausing. A plan still waiting does not take back a pause the developer chose. While the start screen or Mission
+Control covers a side, the side's card stays under it (a draft saved there brought it back over the screen).
+
+C2 checked by hand on Linux (Xvfb, scratch config, fake agent's plan scenario, launched with `--harness`): the card's
+Accept and… beside Accept, disabled while a decision waits; the Session menu's five new rows; Save as Draft and its echo
+line; Mission Control's draft under Needs you; its row filling the start screen; Send starting it, *Planning · the
+agent asks* with its plan waiting and Pause offered; a restart pausing it (interrupted); Resume sending its prompt, then
+*Ready for review*. Two bugs found there, each fixed with a test that failed before: the card over the start screen,
+and a pause that would never end while a plan waits.
+
+No schema change: the states were stored by name since O1, the new reasons are strings, the `STARTED` event reads as
+`OTHER` in an older build, and a draft's empty run list read by an older build is an objective with no run.
+
 ## Not built in O1 (from the plan)
 
 - The **side pane**. `AdeWindowState.PANES` is a static list read by menus, commands, keymaps and saved state; a
   pane that exists only with the switch on would leak into switch-off behaviour. The card replaces it.
 - The **row mark** in the session list.
-- Command ids (replaced by idempotency by effect, above). DRAFT (Make goes straight to READY).
+- Command ids (replaced by idempotency by effect, above). DRAFT (Make goes straight to READY; drafts came in C2).
 - Evidence, verification, MCP tools, Mission Control, roles: later steps (gap-analysis.md section 9).
 
 ## Tests
@@ -696,6 +742,8 @@ file is next written. Every way a card opens (the toggle, making, an edit, a dec
 | `ObjectiveStoreTest` roles case (1) | Roles and the budget survive a restart, costs per run; a role of an unknown kind is dropped, its run kept |
 | `AdeObjectiveRolesFxTest` (1) | O10 end to end with the fake agent: Add Role starts a tester in the lead's mode and a reviewer, with another model, in Plan mode, each a side session of the lead told its role with the brief; both kept as runs and listed on the card, a model by its name; each turn reaches the lead as a note; a spent turn budget holds the lead's prompt in the composer and disables Add Role, the card saying so; raised with a minute limit, a running turn past it is stopped and said, the objective paused for its budget with the time counted; a reported cost spends a cost limit |
 | `AdeObjectiveViewsFxTest` (2) | C1 end to end in a real repository: each of the four views, chosen on the card's bar, shows its pane with the objective's part at its top naming the objective; the Plan view lists the steps, Tests the criteria, Activity the events newest first; the Changes header counts 2 files and +2 −1 since the base (a new untracked file counted), the group the same; the card holds no criterion, step, review, event or evidence, and one status line; a session with no objective shows no part; the open card, Mission Control's filter and its dense list written to `view.json` and read back by a new window |
+| `ObjectiveLifecycleTest` (7) | C2: a draft has no run, is edited as a draft, refuses Accept and Pause, and Start gives it its lead once (STARTED); planning while a gated lead is in plan mode and while its plan waits, then running, never for autonomous; Pause is pausing, run activity ignored, paused when the turn ends, stopped or failed; done runs verify while a test runs or a test criterion is stale, a manual one never; Integrate refuses unmet unless overridden, integrating until Integrated (completed, unmet recorded) or back to review; the reconciler's planning, plan-waits and tests-running; a draft stored, read back with no run and started through the store |
+| `AdeObjectiveLifecycleFxTest` (4) | C2 end to end with the fake agent: Pause on the card and Stop on the session are pausing until the hanging turn ends, then paused, and Resume asks the lead to go on (running, then ready for review); Save as Draft stores a draft with no session, Mission Control's open fills the start screen and Send starts that draft with its brief; Accept and Commit integrating, back to review when the commit dialog is cancelled, completed when the commit is made (a commit in the worktree), and a pull request on the session completes Accept and Open PR; **two objectives run at once in two worktrees** (both running together, one ending while the other runs, each review holding only its own file, the project untouched) |
 | `ObjectiveViewStateTest` (3) | C1: nothing kept is the defaults; what is kept is read back by a new instance; an unreadable file is the defaults, a blank filter All, only text ids kept |
 | `AdeObjectiveRecipeFxTest` (1) | O9 end to end: an untrusted folder offers no recipe; trusted, the good one offered and the one naming a permission refused with why; the first use shows every word and asks once, then is used with no question; the autonomy picked is capped and the higher rows say why; the approval kept; a changed file drops the choice and asks again, declined chooses none, the text approved again asks nothing; the objective gets the criteria, constraints, capped autonomy and recipe, the agent's first prompt the stages, the card its stage lines |
 | `AdeClassesNotLoadedTest` | `com.editora.objective` and `ui.AdeObjective*` not loaded on an IDE-only launch |
@@ -784,6 +832,11 @@ restart showing the card on the read-only view, Edit to revision 2 with the new 
 with criteria unmet through the confirm.
 
 ## Size
+
+**C2:** about 860 lines of production Java changed (+860 −54, much of it Javadoc), 30 strings in each of 11 catalogs,
+about 745 lines of tests. No hot path: with the switch off nothing of it loads. With it on, a turn's start and end and a mode change
+each run one reconcile (a few map lookups per open objective; an unchanged command writes nothing), and the evidence
+recorder notes a run's start and end on its own thread.
 
 **O10:** about 990 lines of production Java (+991 −30, much of it Javadoc; 190 in the two new records), 48 strings in
 each of 11 catalogs, 3 CSS rules, 610 lines of tests. With the switch off nothing of it loads; the only shared change

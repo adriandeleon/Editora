@@ -48,6 +48,7 @@ import com.editora.objective.ObjectiveEvent;
 import com.editora.objective.ObjectivePolicy;
 import com.editora.objective.ObjectiveReconciler;
 import com.editora.objective.ObjectiveSpec;
+import com.editora.objective.ObjectiveState;
 import com.editora.objective.ObjectiveStore;
 import com.editora.objective.ObjectiveStores;
 import com.editora.objective.ObjectiveTransitions;
@@ -84,6 +85,11 @@ final class AdeObjectives implements AdeChatLifecycle.ObjectiveHooks, AdeSession
     static final String CANCEL = "ade.cancelObjective";
     static final String GIVE_UP = "ade.giveUpObjective";
     static final String MISSION_CONTROL = "ade.missionControl";
+    static final String PAUSE = "ade.pauseObjective";
+    static final String RESUME = "ade.resumeObjective";
+    static final String REVIEW = "ade.reviewObjective";
+    static final String ACCEPT_COMMIT = "ade.acceptObjectiveCommit";
+    static final String ACCEPT_PR = "ade.acceptObjectivePr";
 
     /** Where the keyboard goes when an objective is opened (O7): its card, a decision of it, or its Accept. */
     enum Focus {
@@ -204,6 +210,30 @@ final class AdeObjectives implements AdeChatLifecycle.ObjectiveHooks, AdeSession
         /** Stops chat {@code id}'s running turn, as Stop does: its queue waits (O10). */
         default void stopTurn(String id) {}
 
+        /** Whether chat {@code id}'s live agent is in its plan mode: a gated objective plans (C2). */
+        default boolean inPlanMode(String id) {
+            return false;
+        }
+
+        /** Whether chat {@code id}'s plan waits for the developer to implement it: still planning (C2). */
+        default boolean planWaits(String id) {
+            return false;
+        }
+
+        /**
+         * Commit… for chat {@code id}, shown first, as the header's Commit (C2: an objective accepted to be committed);
+         * {@code done} hears on the FX thread whether a commit was made.
+         */
+        default void commit(String id, Consumer<Boolean> done) {
+            done.accept(false);
+        }
+
+        /** Open PR for chat {@code id}, shown first, as the header's Open PR (C2). */
+        default void openPr(String id) {}
+
+        /** The start screen, filled with draft {@code o}: its Send starts it (C2). */
+        default void startDraft(Objective o) {}
+
         /** The models chat {@code id}'s live agent offers; empty while it is not live in this window (O10). */
         default List<com.editora.agent.AcpJson.ModelInfo> models(String id) {
             return List.of();
@@ -219,10 +249,26 @@ final class AdeObjectives implements AdeChatLifecycle.ObjectiveHooks, AdeSession
             List<String> criteria,
             String constraints,
             ObjectivePolicy.Autonomy autonomy,
-            com.editora.objective.Recipe.@Nullable Chosen recipe) {
+            com.editora.objective.Recipe.@Nullable Chosen recipe,
+            String draftId) {
 
         Draft {
             criteria = List.copyOf(criteria);
+        }
+
+        /** Not a saved draft's. */
+        Draft(
+                String outcome,
+                List<String> criteria,
+                String constraints,
+                ObjectivePolicy.Autonomy autonomy,
+                com.editora.objective.Recipe.@Nullable Chosen recipe) {
+            this(outcome, criteria, constraints, autonomy, recipe, "");
+        }
+
+        /** Starting saved draft {@code id} (C2); empty for a new objective. */
+        Draft withDraftId(String id) {
+            return new Draft(outcome, criteria, constraints, autonomy, recipe, id);
         }
 
         /** With no recipe: the Make and Edit dialogs'. */
@@ -375,6 +421,11 @@ final class AdeObjectives implements AdeChatLifecycle.ObjectiveHooks, AdeSession
                     }
 
                     @Override
+                    public void testsChanged() {
+                        reconcile(); // C2: a run that starts or ends moves a done objective in or out of verifying
+                    }
+
+                    @Override
                     public void filesRead(String folder, WorkspaceRevision revision) {
                         AdeObjectives.this.filesRead(folder, revision);
                     }
@@ -511,6 +562,10 @@ final class AdeObjectives implements AdeChatLifecycle.ObjectiveHooks, AdeSession
         if (o == null) {
             return;
         }
+        if (o.state() == ObjectiveState.DRAFT) {
+            host.startDraft(o); // C2: a draft has no run to show until it is started
+            return;
+        }
         String run = focus == Focus.DECISION
                 ? o.decision(decisionId).map(Decision::runId).orElse(ObjectiveAttention.leadRun(o))
                 : ObjectiveAttention.leadRun(o);
@@ -563,7 +618,10 @@ final class AdeObjectives implements AdeChatLifecycle.ObjectiveHooks, AdeSession
         List<ObjectiveAttention.Notice> notices = ObjectiveAttention.notices(all, list, told);
         all = list;
         for (Objective o : list) {
-            composed.remove(o.id());
+            // A draft being started stays composed until the store has its start (C2).
+            composed.computeIfPresent(
+                    o.id(),
+                    (k, c) -> o.state() == ObjectiveState.DRAFT && c.state() != ObjectiveState.DRAFT ? c : null);
         }
         notices.forEach(this::tell);
         for (Objective o : list) {
@@ -613,7 +671,7 @@ final class AdeObjectives implements AdeChatLifecycle.ObjectiveHooks, AdeSession
     private List<Objective> openObjectives() {
         List<Objective> out = new ArrayList<>();
         for (Objective o : all) {
-            if (!o.state().terminal()) {
+            if (!o.state().terminal() && !composed.containsKey(o.id())) {
                 out.add(o);
             }
         }
@@ -635,6 +693,11 @@ final class AdeObjectives implements AdeChatLifecycle.ObjectiveHooks, AdeSession
         if (draft.outcome().isBlank() || openFor(chatId) != null) {
             return;
         }
+        Objective saved = draft.draftId().isEmpty() ? null : find(draft.draftId());
+        if (saved != null && saved.state() == ObjectiveState.DRAFT) {
+            startDraft(chatId, saved, draft);
+            return;
+        }
         long now = clock.getAsLong();
         String id = Objective.newId(now);
         ObjectiveSpec spec = draft.spec();
@@ -651,6 +714,70 @@ final class AdeObjectives implements AdeChatLifecycle.ObjectiveHooks, AdeSession
             host.changed();
         });
         host.changed();
+    }
+
+    /**
+     * Chat {@code chatId} starts saved draft {@code saved} as {@code draft} now has it (C2): revised when the start
+     * screen changed it, then started with that chat its lead. Held as composed meanwhile, so the chat's first prompt
+     * carries its brief.
+     */
+    private void startDraft(String chatId, Objective saved, Draft draft) {
+        long now = clock.getAsLong();
+        String id = saved.id();
+        ObjectiveSpec spec = draft.spec();
+        ObjectiveCommand revise = new ObjectiveCommand.Revise(spec);
+        ObjectiveCommand start = new ObjectiveCommand.Start(chatId);
+        Objective local = saved;
+        if (ObjectiveTransitions.apply(local, revise, now) instanceof ObjectiveTransitions.Changed c) {
+            local = c.objective();
+        }
+        if (!(ObjectiveTransitions.apply(local, start, now) instanceof ObjectiveTransitions.Changed began)) {
+            return;
+        }
+        composed.put(id, began.objective());
+        briefDue.add(id);
+        openCard(id);
+        planOnlyChanged();
+        call(
+                s -> {
+                    s.apply(id, revise, now);
+                    return s.apply(id, start, now);
+                },
+                result -> {
+                    if (!(result instanceof ObjectiveTransitions.Changed)) {
+                        composed.remove(id);
+                        briefDue.remove(id);
+                        said(result);
+                    }
+                    host.changed();
+                },
+                () -> {
+                    composed.remove(id); // never written: the chat goes on without it
+                    briefDue.remove(id);
+                    planOnlyChanged();
+                    host.changed();
+                });
+        host.changed();
+    }
+
+    /**
+     * Saves {@code draft} as a draft of project {@code projectFolder} (C2, the composer's Save as Draft): it has no run
+     * until it is started from Mission Control.
+     */
+    void saveDraft(String projectFolder, Draft draft) {
+        if (draft.outcome().isBlank()) {
+            return;
+        }
+        if (store == null) {
+            host.echo().say(tr("ade.objective.notReady"));
+            return;
+        }
+        long now = clock.getAsLong();
+        ObjectiveSpec spec = draft.spec();
+        call(s -> s.createDraft(null, projectFolder, spec, now), made -> {
+            host.echo().say(tr("ade.objective.draft.saved"));
+            host.changed();
+        });
     }
 
     /** The catalog listed its chats anew. FX thread. */
@@ -767,9 +894,34 @@ final class AdeObjectives implements AdeChatLifecycle.ObjectiveHooks, AdeSession
             for (String id : o.runIds()) {
                 host.record(id).ifPresent(r -> runs.add(runStatus(id, r)));
             }
-            ObjectiveReconciler.commandFor(o, runs, first)
+            String lead = ObjectiveAttention.leadRun(o);
+            boolean planning = !lead.isEmpty() && host.inPlanMode(lead); // C2
+            boolean planWaits = !lead.isEmpty() && host.planWaits(lead);
+            ObjectiveReconciler.commandFor(o, runs, first, planning, planWaits, testsRunning(o))
                     .ifPresent(command -> stores.run(s -> s.apply(o.id(), command, now)));
+            if (o.state() == ObjectiveState.INTEGRATING
+                    && Objective.Reasons.PR.equals(o.stateReason())
+                    && host.record(lead).map(r -> r.prNumber() > 0).orElse(false)) {
+                // C2: the pull request it was accepted to open exists
+                stores.run(s -> s.apply(o.id(), new ObjectiveCommand.Integrated(), now));
+            }
         }
+    }
+
+    /** Whether a test run is going in a folder one of {@code o}'s runs works in (C2: it is verified first). */
+    private boolean testsRunning(Objective o) {
+        for (String id : o.runIds()) {
+            Path folder = host.record(id).map(AdeChat::folderOf).orElse(null);
+            if (folder != null && recorder.testing(AdeEvidenceRecorder.key(folder))) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    /** A chat's agent changed its mode (C2): a plan approved takes a gated objective out of planning. FX thread. */
+    void modeChanged() {
+        reconcile();
     }
 
     /** Run {@code id}'s status as {@code record} says, but working while the record is the one from before its prompt. */
@@ -927,13 +1079,15 @@ final class AdeObjectives implements AdeChatLifecycle.ObjectiveHooks, AdeSession
             baseDue.put(chatId, o.id()); // the turn this prompt begins: its start checkpoint is the base (O5)
         }
         Role.Kind role = roleOf(o, chatId);
+        // C2: a gated objective's lead in its plan mode plans
+        boolean planning = ObjectiveAttention.leadRun(o).equals(chatId) && host.inPlanMode(chatId);
         boolean ownDue = briefDue.remove(chatId);
         boolean due = (role == null && briefDue.remove(o.id())) || ownDue; // a role is told its own brief (O10)
         stores.run(s -> {
             if (due) {
                 s.apply(o.id(), new ObjectiveCommand.BriefSent(chatId), now);
             }
-            s.apply(o.id(), new ObjectiveCommand.RunWorking(), now);
+            s.apply(o.id(), new ObjectiveCommand.RunWorking(planning), now);
         });
         return due ? ObjectiveBrief.of(o, role, host.redact()) : null;
     }
@@ -945,6 +1099,7 @@ final class AdeObjectives implements AdeChatLifecycle.ObjectiveHooks, AdeSession
      */
     @Override
     public void turnBegan(String chatId, java.util.concurrent.@Nullable CompletableFuture<@Nullable String> start) {
+        reconcile(); // C2: its agent is up, its mode known: a gated objective's lead in its plan mode plans
         Objective open = openFor(chatId);
         if (open != null) {
             // Its tool calls are read for a check (O4), its time counted against the budget (O10).
@@ -989,6 +1144,11 @@ final class AdeObjectives implements AdeChatLifecycle.ObjectiveHooks, AdeSession
     public void turnFinished(
             String chatId, AgentSession.@Nullable TurnTrees trees, AgentChangeSets.@Nullable Turn changed) {
         turnEnded(chatId); // the check it ran (O4), the turn and its time spent (O10)
+        Platform.runLater(() -> {
+            if (!disposed) {
+                reconcile(); // C2: a plan the turn left waiting keeps a gated objective planning
+            }
+        });
         Plan before = turnPlan.remove(chatId);
         Objective o = openFor(chatId);
         SessionRecord record = host.record(chatId).orElse(null);
@@ -2008,6 +2168,12 @@ final class AdeObjectives implements AdeChatLifecycle.ObjectiveHooks, AdeSession
         registry.register(Command.of(CANCEL, () -> withShown(o -> send(o, new ObjectiveCommand.Cancel()))));
         registry.register(Command.of(GIVE_UP, () -> withShown(o -> send(o, new ObjectiveCommand.GiveUp()))));
         registry.register(Command.of(MISSION_CONTROL, host::missionControl));
+        registry.register(Command.of(PAUSE, () -> withShown(this::pause)));
+        registry.register(Command.of(RESUME, () -> withShown(this::resume)));
+        registry.register(Command.of(REVIEW, () -> withShown(o -> open(o.id(), Focus.REVIEW, ""))));
+        registry.register(Command.of(
+                ACCEPT_COMMIT, () -> withShown(o -> integrate(o, ObjectiveCommand.Integration.COMMIT))));
+        registry.register(Command.of(ACCEPT_PR, () -> withShown(o -> integrate(o, ObjectiveCommand.Integration.PR))));
         for (AdeObjectiveWorkspace.View v : AdeObjectiveWorkspace.View.values()) {
             registry.register(Command.of(v.command(), () -> withShown(o -> showView(o, v))));
         }
@@ -2015,7 +2181,8 @@ final class AdeObjectives implements AdeChatLifecycle.ObjectiveHooks, AdeSession
 
     /** The commands, for the Session menu. */
     static List<String> menuRows() {
-        return List.of(MISSION_CONTROL, MAKE, EDIT, ACCEPT, CANCEL, GIVE_UP);
+        return List.of(
+                MISSION_CONTROL, MAKE, EDIT, PAUSE, RESUME, REVIEW, ACCEPT, ACCEPT_COMMIT, ACCEPT_PR, CANCEL, GIVE_UP);
     }
 
     private void withShown(Consumer<Objective> action) {
@@ -2087,6 +2254,98 @@ final class AdeObjectives implements AdeChatLifecycle.ObjectiveHooks, AdeSession
             return true;
         }
         return false;
+    }
+
+    /**
+     * Pause (C2): {@code o} is pausing, and its running turns are stopped; it is paused once they end. Refused when no
+     * run works or asks.
+     */
+    void pause(Objective o) {
+        if (o.state() == ObjectiveState.PAUSING || o.state() == ObjectiveState.PAUSED) {
+            return;
+        }
+        if (!ObjectiveTransitions.busy(o)) {
+            host.echo().say(tr("ade.objective.refused.notNow"));
+            return;
+        }
+        List<String> running = runningTurns(o);
+        send(o, new ObjectiveCommand.Pause(!running.isEmpty()));
+        running.forEach(host::stopTurn);
+    }
+
+    /**
+     * Stop was pressed on chat {@code chatId} (C2): the objective it leads is pausing until its turn ends. Its roles'
+     * runs stop alone.
+     */
+    @Override
+    public void stopping(String chatId) {
+        Objective o = openFor(chatId);
+        if (o != null
+                && ObjectiveTransitions.busy(o)
+                && o.state() != ObjectiveState.PAUSING
+                && ObjectiveAttention.leadRun(o).equals(chatId)) {
+            send(o, new ObjectiveCommand.Pause());
+        }
+    }
+
+    /** Resume (C2): a paused objective's lead is asked to go on. */
+    void resume(Objective o) {
+        if (o.state() != ObjectiveState.PAUSED) {
+            host.echo().say(tr("ade.objective.resume.notPaused"));
+            return;
+        }
+        if (o.budget().overrun() != null) {
+            host.echo().say(tr("ade.objective.resume.budget"));
+            return;
+        }
+        String lead = ObjectiveAttention.leadRun(o);
+        if (lead.isEmpty() || !host.prompt(lead, tr("ade.objective.resume.prompt"))) {
+            host.echo().say(tr("ade.mission.noRun", o.outcome()));
+        }
+    }
+
+    /**
+     * Accept and Commit or Accept and Open PR (C2): {@code o} is accepted as {@link #accept} does, then integrating
+     * while the commit or the pull request is made; completed once it exists, back to review when the commit is not
+     * made.
+     */
+    void integrate(Objective o, ObjectiveCommand.Integration how) {
+        if (ObjectiveTransitions.busy(o)) {
+            host.echo().error(tr("ade.objective.refused.busy"));
+            return;
+        }
+        readFiles(o, () -> {
+            Objective now =
+                    all.stream().filter(x -> x.id().equals(o.id())).findFirst().orElse(o);
+            if (now.state().terminal()) {
+                return;
+            }
+            boolean override = false;
+            if (!now.allMet()) {
+                if (!Boolean.TRUE.equals(confirmUnmet.apply(now))) {
+                    return;
+                }
+                override = true;
+            }
+            long at = clock.getAsLong();
+            ObjectiveCommand integrate = new ObjectiveCommand.Integrate(how, override);
+            call(s -> s.apply(now.id(), integrate, at), result -> {
+                if (!(result instanceof ObjectiveTransitions.Changed)) {
+                    said(result);
+                    return;
+                }
+                String lead = ObjectiveAttention.leadRun(now);
+                if (how == ObjectiveCommand.Integration.PR) {
+                    host.openPr(lead); // the catalog's PR number completes it (reconcile)
+                } else {
+                    host.commit(
+                            lead,
+                            made -> send(
+                                    now,
+                                    made ? new ObjectiveCommand.Integrated() : new ObjectiveCommand.StopIntegrating()));
+                }
+            });
+        });
     }
 
     /**

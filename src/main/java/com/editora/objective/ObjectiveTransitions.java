@@ -25,7 +25,12 @@ import org.jspecify.annotations.Nullable;
  *   <li>Runs that finish make it {@link ObjectiveState#REVIEW_READY}, or {@link ObjectiveState#WAITING_FOR_DECISION}
  *       while a decision its agent asked waits for an answer. A finished turn never completes it.
  *   <li>A decision an agent asks waits until the developer answers it: no time, restart or later turn answers it.
- *   <li>A stop or a quit while working or asking makes it {@link ObjectiveState#PAUSED}, with the reason.
+ *   <li>A stop or a quit while working or asking makes it {@link ObjectiveState#PAUSED}, with the reason. A Pause or a
+ *       Stop pressed makes it {@link ObjectiveState#PAUSING} first, until its runs' turns end (C2).
+ *   <li>A draft ({@link ObjectiveState#DRAFT}) has no run until Start gives it its lead (C2). A gated objective whose
+ *       lead's agent is in its plan mode is {@link ObjectiveState#PLANNING}. Runs done while a test runs, or while a
+ *       criterion checked by tests rests on stale evidence, make it {@link ObjectiveState#VERIFYING}. Accepted to be
+ *       committed or opened as a pull request, it is {@link ObjectiveState#INTEGRATING} until that exists (C2).
  *   <li>A criterion checked by tests is met only by a test run Editora observed at the current files, never by
  *       anyone's word: its status follows the evidence ({@link EvidenceRules}), and the developer cannot set it.
  *       Evidence goes stale when its folder's files are read again and differ.
@@ -81,6 +86,16 @@ public final class ObjectiveTransitions {
             ObjectiveState.VERIFYING,
             ObjectiveState.REVIEW_READY);
 
+    /** As {@link #RUN_MAY_MOVE}, but not while pausing: its runs still work until their turns end (C2). */
+    private static final Set<ObjectiveState> RUN_MAY_MOVE_UNLESS_PAUSING = EnumSet.of(
+            ObjectiveState.PLANNING,
+            ObjectiveState.READY,
+            ObjectiveState.RUNNING,
+            ObjectiveState.WAITING_FOR_DECISION,
+            ObjectiveState.PAUSED,
+            ObjectiveState.VERIFYING,
+            ObjectiveState.REVIEW_READY);
+
     /** At most this many decisions of one objective wait on the developer at once. */
     public static final int MAX_PENDING_DECISIONS = 3;
 
@@ -101,6 +116,15 @@ public final class ObjectiveTransitions {
         return numbered(made, List.of(ObjectiveEvent.of(now, ObjectiveEvent.Kind.CREATED, runId)));
     }
 
+    /** A new draft as {@code spec} asks, with its first event (C2): no run until it is started. */
+    public static Changed createDraft(String id, String projectFolder, ObjectiveSpec spec, long now) {
+        Objective made = Objective.draft(id, projectFolder, spec, now);
+        if (made.outcome().isEmpty()) {
+            throw new IllegalArgumentException("An objective needs an outcome");
+        }
+        return numbered(made, List.of(ObjectiveEvent.of(now, ObjectiveEvent.Kind.CREATED, "")));
+    }
+
     /** {@code command} applied to {@code objective} at {@code now} (epoch ms). */
     public static Result apply(Objective objective, ObjectiveCommand command, long now) {
         Objects.requireNonNull(command, "command");
@@ -112,42 +136,59 @@ public final class ObjectiveTransitions {
             case ObjectiveCommand.RunWorking w ->
                 pausedBySpentBudget(objective) // a run still listed as working is being stopped (O10)
                         ? UNCHANGED
-                        : byRun(objective, ObjectiveState.RUNNING, null, now, RUN_MAY_MOVE);
-            case ObjectiveCommand.RunWaiting w ->
-                byRun(objective, ObjectiveState.WAITING_FOR_DECISION, Objective.Reasons.ASKED, now, RUN_MAY_MOVE);
-            case ObjectiveCommand.RunFailed f ->
-                byRun(
-                        objective,
-                        ObjectiveState.WAITING_FOR_DECISION,
-                        Objective.Reasons.RUN_FAILED,
-                        now,
-                        EnumSet.of( // not READY: a run done before the objective was made has not worked on it
-                                ObjectiveState.RUNNING, ObjectiveState.WAITING_FOR_DECISION, ObjectiveState.VERIFYING));
-            case ObjectiveCommand.RunDone d ->
-                byRun(
-                        objective,
-                        objective.pendingDecisions().isEmpty()
-                                ? ObjectiveState.REVIEW_READY
-                                : ObjectiveState.WAITING_FOR_DECISION,
-                        objective.pendingDecisions().isEmpty() ? null : Objective.Reasons.DECISION,
-                        now,
-                        EnumSet.of( // not READY: a run done before the objective was made has not worked on it
-                                ObjectiveState.RUNNING, ObjectiveState.WAITING_FOR_DECISION, ObjectiveState.VERIFYING));
-            case ObjectiveCommand.RunStopped s ->
-                busy(objective)
-                        ? move(
+                        : byRun(
                                 objective,
-                                ObjectiveState.PAUSED,
-                                objective.budget().overrun() != null // stopped for it (O10)
-                                        ? Objective.Reasons.BUDGET
-                                        : Objective.Reasons.STOPPED,
-                                now)
-                        : UNCHANGED;
+                                w.planning() && objective.policy().autonomy() != ObjectivePolicy.Autonomy.AUTONOMOUS
+                                        ? ObjectiveState.PLANNING // C2: a gated objective's agent in its plan mode
+                                        : ObjectiveState.RUNNING,
+                                null,
+                                now,
+                                RUN_MAY_MOVE_UNLESS_PAUSING);
+            case ObjectiveCommand.RunWaiting w ->
+                byRun(
+                        objective,
+                        w.planning() && objective.policy().autonomy() != ObjectivePolicy.Autonomy.AUTONOMOUS
+                                ? ObjectiveState.PLANNING // C2: its plan waits for approval
+                                : ObjectiveState.WAITING_FOR_DECISION,
+                        Objective.Reasons.ASKED,
+                        now,
+                        RUN_MAY_MOVE_UNLESS_PAUSING);
+            case ObjectiveCommand.RunFailed f ->
+                objective.state() == ObjectiveState.PAUSING
+                        ? move(objective, ObjectiveState.PAUSED, pausedReason(objective), now) // C2: its turn ended
+                        : byRun(
+                                objective,
+                                ObjectiveState.WAITING_FOR_DECISION,
+                                Objective.Reasons.RUN_FAILED,
+                                now,
+                                EnumSet.of( // not READY: a run done before the objective was made has not worked on it
+                                        ObjectiveState.PLANNING,
+                                        ObjectiveState.RUNNING,
+                                        ObjectiveState.WAITING_FOR_DECISION,
+                                        ObjectiveState.VERIFYING));
+            case ObjectiveCommand.RunDone d -> runDone(objective, d.testsRunning(), now);
+            case ObjectiveCommand.RunStopped s ->
+                busy(objective) ? move(objective, ObjectiveState.PAUSED, pausedReason(objective), now) : UNCHANGED;
             case ObjectiveCommand.Interrupted i ->
                 busy(objective)
                         ? move(objective, ObjectiveState.PAUSED, Objective.Reasons.INTERRUPTED, now)
                         : UNCHANGED;
             case ObjectiveCommand.Accept a -> accept(objective, a.overrideUnmet(), now);
+            case ObjectiveCommand.Start st -> start(objective, st.runId(), now);
+            case ObjectiveCommand.Pause p -> pause(objective, p.turnsRunning(), now);
+            case ObjectiveCommand.Integrate in -> integrate(objective, in, now);
+            case ObjectiveCommand.Integrated in ->
+                objective.state() == ObjectiveState.INTEGRATING
+                        ? move(
+                                objective,
+                                ObjectiveState.COMPLETED,
+                                objective.allMet() ? null : Objective.Reasons.ACCEPTED_UNMET,
+                                now)
+                        : UNCHANGED;
+            case ObjectiveCommand.StopIntegrating st ->
+                objective.state() == ObjectiveState.INTEGRATING
+                        ? move(objective, ObjectiveState.REVIEW_READY, null, now)
+                        : UNCHANGED;
             case ObjectiveCommand.Cancel c ->
                 busy(objective) ? new Refused("busy") : move(objective, ObjectiveState.CANCELLED, null, now);
             case ObjectiveCommand.GiveUp g ->
@@ -242,6 +283,7 @@ public final class ObjectiveTransitions {
      */
     public static boolean busy(Objective objective) {
         return objective.state() == ObjectiveState.RUNNING
+                || objective.state() == ObjectiveState.PLANNING
                 || objective.state() == ObjectiveState.PAUSING
                 || (objective.state() == ObjectiveState.WAITING_FOR_DECISION
                         && Objective.Reasons.ASKED.equals(objective.stateReason()));
@@ -264,21 +306,116 @@ public final class ObjectiveTransitions {
                 List.of(ObjectiveEvent.state(now, objective.state(), to, reason)));
     }
 
-    private static Result accept(Objective objective, boolean overrideUnmet, long now) {
+    /**
+     * Every run finished its turn: waiting while a decision waits; else verifying while a test runs or a test
+     * criterion's evidence is stale; else ready for review. Pausing, it is paused now (C2).
+     */
+    private static Result runDone(Objective objective, boolean testsRunning, long now) {
+        ObjectiveState state = objective.state();
+        if (state == ObjectiveState.PAUSING) {
+            return move(objective, ObjectiveState.PAUSED, pausedReason(objective), now);
+        }
+        if (state != ObjectiveState.PLANNING
+                && state != ObjectiveState.RUNNING
+                && state != ObjectiveState.WAITING_FOR_DECISION
+                && state != ObjectiveState.VERIFYING
+                && state != ObjectiveState.REVIEW_READY) {
+            // Not READY: a run done before the objective was made has not worked on it. REVIEW_READY: a test run
+            // started
+            // or evidence gone stale since sends it back to verifying (C2).
+            return UNCHANGED;
+        }
+        if (!objective.pendingDecisions().isEmpty()) {
+            return move(objective, ObjectiveState.WAITING_FOR_DECISION, Objective.Reasons.DECISION, now);
+        }
+        String verifying = verifying(objective, testsRunning);
+        return verifying == null
+                ? move(objective, ObjectiveState.REVIEW_READY, null, now)
+                : move(objective, ObjectiveState.VERIFYING, verifying, now);
+    }
+
+    /**
+     * Why its runs being done does not make it ready for review yet (C2): a test run going ({@link
+     * Objective.Reasons#TESTS_RUNNING}), or a criterion checked by tests whose evidence is older than the files
+     * ({@link Objective.Reasons#STALE}); null for neither.
+     */
+    public static @Nullable String verifying(Objective objective, boolean testsRunning) {
+        if (testsRunning) {
+            return Objective.Reasons.TESTS_RUNNING;
+        }
+        for (Criterion c : objective.criteria()) {
+            if (c.byEvidence() && c.status() == Criterion.Status.STALE) {
+                return Objective.Reasons.STALE;
+            }
+        }
+        return null;
+    }
+
+    /** A draft started on run {@code runId} (C2): ready, with that run its lead. */
+    private static Result start(Objective objective, String runId, long now) {
+        if (objective.state() != ObjectiveState.DRAFT) {
+            return objective.runIds().contains(runId) ? UNCHANGED : new Refused("notNow");
+        }
+        if (runId.isBlank()) {
+            return new Refused("notNow");
+        }
+        Objective after = objective.withLead(runId, now).withState(ObjectiveState.READY, null, now);
+        return numbered(
+                after,
+                List.of(
+                        ObjectiveEvent.of(now, ObjectiveEvent.Kind.STARTED, runId),
+                        ObjectiveEvent.state(now, ObjectiveState.DRAFT, ObjectiveState.READY, null)));
+    }
+
+    /**
+     * Pausing while a run works or asks (C2): its runs are stopped, and it is paused once their turns end; paused at
+     * once when no turn runs, since none will end.
+     */
+    private static Result pause(Objective objective, boolean turnsRunning, long now) {
+        ObjectiveState state = objective.state();
+        if (state == ObjectiveState.PAUSING || state == ObjectiveState.PAUSED) {
+            return UNCHANGED;
+        }
+        if (!busy(objective)) {
+            return new Refused("notNow");
+        }
+        return turnsRunning
+                ? move(objective, ObjectiveState.PAUSING, null, now)
+                : move(objective, ObjectiveState.PAUSED, Objective.Reasons.STOPPED, now);
+    }
+
+    /** Accepted to be committed or opened as a pull request (C2): integrating, as {@link #accept} allows. */
+    private static Result integrate(Objective objective, ObjectiveCommand.Integrate integrate, long now) {
+        Result allowed = acceptable(objective, integrate.overrideUnmet());
+        if (allowed != null) {
+            return allowed;
+        }
+        return move(objective, ObjectiveState.INTEGRATING, integrate.how().reason(), now);
+    }
+
+    /** Why it cannot be accepted now, or null when it can (C2: Accept and Integrate alike). */
+    private static @Nullable Result acceptable(Objective objective, boolean overrideUnmet) {
         if (busy(objective)) {
             return new Refused("busy");
         }
         ObjectiveState state = objective.state();
         if (state == ObjectiveState.DRAFT
-                || state == ObjectiveState.PLANNING
                 || state == ObjectiveState.INTEGRATING
                 || state == ObjectiveState.WAITING_FOR_DECISION) {
             return new Refused("notNow");
         }
-        boolean met = objective.allMet();
-        if (!met && !overrideUnmet) {
+        if (!objective.allMet() && !overrideUnmet) {
             return new Refused("unmet");
         }
+        return null;
+    }
+
+    private static Result accept(Objective objective, boolean overrideUnmet, long now) {
+        Result refused = acceptable(objective, overrideUnmet);
+        if (refused != null) {
+            return refused;
+        }
+        boolean met = objective.allMet();
         return move(objective, ObjectiveState.COMPLETED, met ? null : Objective.Reasons.ACCEPTED_UNMET, now);
     }
 
@@ -412,6 +549,11 @@ public final class ObjectiveTransitions {
                         now,
                         ObjectiveEvent.Kind.TURN,
                         turn.key() + "=" + turn.files().size())));
+    }
+
+    /** Why a stopped objective is paused: its budget spent, the runs stopped for it (O10), or the developer's stop. */
+    private static String pausedReason(Objective objective) {
+        return objective.budget().overrun() != null ? Objective.Reasons.BUDGET : Objective.Reasons.STOPPED;
     }
 
     /** Whether {@code objective} waits on a budget that is still spent: only a raise and a prompt move it (O10). */

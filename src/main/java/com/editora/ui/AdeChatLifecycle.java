@@ -187,6 +187,9 @@ final class AdeChatLifecycle {
             return null;
         }
 
+        /** Stop was pressed on chat {@code id} while its turn ran (C2: its objective is pausing). FX thread. */
+        default void stopping(String id) {}
+
         /** Whether chat {@code id}'s objective is plan only. Any thread. */
         boolean planOnly(String id);
 
@@ -1754,6 +1757,10 @@ final class AdeChatLifecycle {
     void stop(AdeChat chat) {
         if (chat.transcript().busy()) {
             attentionStats().add(AttentionStats.Kind.STOPPED); // an interruption (H12)
+        }
+        ObjectiveHooks objectives = objectiveHooks;
+        if (objectives != null && chat.transcript().busy()) {
+            objectives.stopping(chat.id); // C2: its objective pauses once the turn ends
         }
         if (chat.ide != null) {
             chat.ide.stopTurn();

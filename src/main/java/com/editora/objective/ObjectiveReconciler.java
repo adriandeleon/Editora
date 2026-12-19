@@ -23,6 +23,35 @@ public final class ObjectiveReconciler {
      */
     public static Optional<ObjectiveCommand> commandFor(
             Objective objective, Collection<RunStatus> runs, boolean firstSinceLaunch) {
+        return commandFor(objective, runs, firstSinceLaunch, false, false);
+    }
+
+    /**
+     * As {@link #commandFor(Objective, Collection, boolean)}, knowing more (C2).
+     *
+     * @param planning whether its lead's agent is in its plan mode: a gated objective plans
+     * @param testsRunning whether a test run is going in one of its runs' folders: done runs are verified first
+     */
+    public static Optional<ObjectiveCommand> commandFor(
+            Objective objective,
+            Collection<RunStatus> runs,
+            boolean firstSinceLaunch,
+            boolean planning,
+            boolean testsRunning) {
+        return commandFor(objective, runs, firstSinceLaunch, planning, false, testsRunning);
+    }
+
+    /**
+     * As {@link #commandFor(Objective, Collection, boolean, boolean, boolean)}; {@code planWaits}: its lead's plan
+     * waits for the developer to implement it, so runs that are done wait on them, planning (C2).
+     */
+    public static Optional<ObjectiveCommand> commandFor(
+            Objective objective,
+            Collection<RunStatus> runs,
+            boolean firstSinceLaunch,
+            boolean planning,
+            boolean planWaits,
+            boolean testsRunning) {
         if (objective.state().terminal() || runs.isEmpty()) {
             return Optional.empty();
         }
@@ -35,10 +64,14 @@ public final class ObjectiveReconciler {
         }
         return Optional.of(
                 switch (now) {
-                    case NEEDS_YOU -> new ObjectiveCommand.RunWaiting();
-                    case WORKING -> new ObjectiveCommand.RunWorking();
+                    case NEEDS_YOU -> new ObjectiveCommand.RunWaiting(planning);
+                    case WORKING -> new ObjectiveCommand.RunWorking(planning);
                     case FAILED -> new ObjectiveCommand.RunFailed();
-                    case DONE -> new ObjectiveCommand.RunDone();
+                    case DONE ->
+                        // a plan left waiting does not take back a pause the developer chose
+                        planWaits && objective.state() != ObjectiveState.PAUSED
+                                ? new ObjectiveCommand.RunWaiting(true)
+                                : new ObjectiveCommand.RunDone(testsRunning);
                     case IDLE -> new ObjectiveCommand.RunStopped();
                 });
     }

@@ -212,6 +212,14 @@ class AdeObjectiveComposerFxTest {
         return FxTestSupport.callOnFx(() -> sessions.chat(id).session.modeId());
     }
 
+    private ObjectiveStore store() {
+        try {
+            return ObjectiveStores.of(fx.shared).open().get(10, TimeUnit.SECONDS);
+        } catch (Exception e) {
+            throw new IllegalStateException(e);
+        }
+    }
+
     private Objective objectiveOf(String chatId) {
         try {
             ObjectiveStore store = ObjectiveStores.of(fx.shared).open().get(10, TimeUnit.SECONDS);
@@ -319,6 +327,20 @@ class AdeObjectiveComposerFxTest {
         Await.until(
                 () -> onFx(() -> sessions.chat(collaborative).transcript().planWaits()),
                 "its plan waits for the developer");
+        // C2: planning while its plan waits for approval, a wait on the developer.
+        Await.until(
+                () -> {
+                    Objective o = store().openFor(collaborative).orElse(null);
+                    return o != null
+                            && o.state() == ObjectiveState.PLANNING
+                            && Objective.Reasons.ASKED.equals(o.stateReason());
+                },
+                "the objective is planning while its plan waits");
+        assertTrue(
+                store().events(store().openFor(collaborative).orElseThrow().id()).stream()
+                        .anyMatch(e ->
+                                e.to() == ObjectiveState.PLANNING && e.detail().isEmpty()),
+                "it planned while its lead worked in Plan mode");
         FxTestSupport.runOnFx(() -> {
             TranscriptModel t = sessions.chat(collaborative).transcript();
             TranscriptEvent.PlanWait waiting = t.entries().stream()

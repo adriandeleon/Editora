@@ -8,23 +8,79 @@ package com.editora.objective;
  */
 public sealed interface ObjectiveCommand {
 
-    /** A run started a turn. */
-    record RunWorking() implements ObjectiveCommand {}
+    /**
+     * A run started a turn; {@code planning}: the lead's agent is in its plan mode, so a gated objective plans (C2).
+     */
+    record RunWorking(boolean planning) implements ObjectiveCommand {
+        public RunWorking() {
+            this(false);
+        }
+    }
 
-    /** A run waits on the developer: a permission, a question or a plan. */
-    record RunWaiting() implements ObjectiveCommand {}
+    /**
+     * A run waits on the developer: a permission, a question or a plan; {@code planning}: the lead's agent is in its
+     * plan mode, so a gated objective's plan waits for approval (C2).
+     */
+    record RunWaiting(boolean planning) implements ObjectiveCommand {
+        public RunWaiting() {
+            this(false);
+        }
+    }
 
     /** A run's turn ended in an error. */
     record RunFailed() implements ObjectiveCommand {}
 
-    /** Every run finished its turn. */
-    record RunDone() implements ObjectiveCommand {}
+    /**
+     * Every run finished its turn; {@code testsRunning}: a test run is going in one of its runs' folders, so it is
+     * verified first (C2).
+     */
+    record RunDone(boolean testsRunning) implements ObjectiveCommand {
+        public RunDone() {
+            this(false);
+        }
+    }
 
     /** The runs went idle with no turn finished: the developer stopped them. */
     record RunStopped() implements ObjectiveCommand {}
 
     /** The app quit while a run worked or waited on a question; its agent and its question are gone. */
     record Interrupted() implements ObjectiveCommand {}
+
+    /** The developer starts draft's lead run {@code runId} (C2): the draft is ready, its brief due to that run. */
+    record Start(String runId) implements ObjectiveCommand {}
+
+    /**
+     * The developer pauses it (C2): its runs are stopped, and it is pausing until their turns end; paused at once when
+     * no turn runs ({@code turnsRunning} false: a plan or a question waits with its turn ended).
+     */
+    record Pause(boolean turnsRunning) implements ObjectiveCommand {
+        public Pause() {
+            this(true);
+        }
+    }
+
+    /** How an accepted objective is integrated (C2). */
+    enum Integration {
+        COMMIT,
+        PR;
+
+        /** Its state reason ({@link Objective.Reasons}). */
+        public String reason() {
+            return this == COMMIT ? Objective.Reasons.COMMIT : Objective.Reasons.PR;
+        }
+    }
+
+    /**
+     * The developer accepts the result to be committed or opened as a pull request (C2), {@code overrideUnmet} as for
+     * {@link Accept}: it is integrating until that exists.
+     */
+    record Integrate(Integration how, boolean overrideUnmet) implements ObjectiveCommand {}
+
+    /** The commit or pull request it was integrating into exists (C2): completed. */
+    record Integrated() implements ObjectiveCommand {}
+
+    /** The developer stops integrating it (C2): back to review, nothing undone. */
+    record StopIntegrating() implements ObjectiveCommand {}
 
     /** The developer accepts the result; {@code overrideUnmet} accepts it with criteria not met, recorded so. */
     record Accept(boolean overrideUnmet) implements ObjectiveCommand {}
