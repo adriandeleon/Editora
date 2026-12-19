@@ -415,6 +415,25 @@ class AdeObjectiveDecisionsFxTest {
                     "the card takes its part of the window, the session keeps the rest: " + c + " in " + height);
         });
 
+        // Seen in the app: the card kept room under its buttons for rows it did not have, as if it were 400 px wide.
+        tools(sessions, id).requestDecision(new McpChats.DecisionAsk("Ship it?", "", List.of(), 0, ""));
+        FxTestSupport.runOnFx(() -> sessions.objectives()
+                .answer(
+                        sessions.objectiveCard().shown(),
+                        sessions.objectiveCard().shown().decision("d1").orElseThrow(),
+                        com.editora.objective.Decision.Status.CHOSEN,
+                        "Redis"));
+        Await.until(
+                () -> onFx(() -> shownDecisions(sessions).size() == 1
+                        && "d2".equals(shownDecisions(sessions).getFirst().decisionId)),
+                "the short one is left");
+        FxTestSupport.drainFx();
+        FxTestSupport.runOnFx(() -> {
+            fx.ade().stage().getScene().getRoot().applyCss();
+            fx.ade().stage().getScene().getRoot().layout();
+            assertEquals(0, sessions.objectiveCard().emptyUnderDetails(), 3, "no empty strip under the buttons");
+        });
+
         // A side pane open narrows the middle column (C1: the views are the panes): the card's actions wrap and the
         // decision's field narrows; no button is cut, none runs past the card.
         FxTestSupport.runOnFx(() ->

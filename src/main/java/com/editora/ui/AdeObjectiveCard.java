@@ -62,7 +62,21 @@ final class AdeObjectiveCard extends VBox {
      * The open decisions and the details, scrolled past {@link #DETAILS_SHARE} of the window's height together: a
      * decision outside it pushed the card past a small window, the menu bar and this card's toggle off it.
      */
-    private final javafx.scene.control.ScrollPane detailsScroll = new javafx.scene.control.ScrollPane(body);
+    private final javafx.scene.control.ScrollPane detailsScroll = new javafx.scene.control.ScrollPane(body) {
+        @Override
+        public javafx.geometry.Orientation getContentBias() {
+            return javafx.geometry.Orientation.HORIZONTAL; // what it holds wraps: its height is the one at its width
+        }
+
+        @Override
+        protected double computePrefHeight(double width) {
+            return width <= 0
+                    ? super.computePrefHeight(width)
+                    : snappedTopInset()
+                            + body.prefHeight(width - snappedLeftInset() - snappedRightInset())
+                            + snappedBottomInset();
+        }
+    };
 
     /** Accept and the rest; a narrow column (a side pane open) wraps them, never cuts them. */
     private final FlowPane actions = new FlowPane();
@@ -448,6 +462,11 @@ final class AdeObjectiveCard extends VBox {
     /** The opened details' height on screen (tests). */
     double detailsHeight() {
         return detailsScroll.getHeight();
+    }
+
+    /** The room the opened details have and do not fill, under what they hold (tests). */
+    double emptyUnderDetails() {
+        return detailsScroll.getHeight() - body.prefHeight(body.getWidth());
     }
 
     /** The status line's words: autonomy, budget, recipe, then each role (tests). */
