@@ -158,6 +158,23 @@ public sealed interface ObjectiveCommand {
     }
 
     /**
+     * The developer changes the plan (C5): {@code kind} on step {@code stepId}. {@code value}: for INSERT the new step's
+     * text, {@code stepId} being the step it goes after, empty for first; for MOVE {@code up} or {@code down}; for
+     * REASSIGN the run that does it, a role's, empty for the lead; else empty. Each is a revision, told to the lead.
+     */
+    record EditPlan(PlanEdit.Kind kind, String stepId, String value) implements ObjectiveCommand {}
+
+    /** Its lead was told of the developer's changes to the plan, those up to plan revision {@code revision} (C5). */
+    record PlanTold(int revision) implements ObjectiveCommand {}
+
+    /** The turn that completed plan steps {@code steps} ended, its files kept as {@code checkpoint} (C5). */
+    record KeepCheckpoint(PlanStep.Checkpoint checkpoint, java.util.List<String> steps) implements ObjectiveCommand {
+        public KeepCheckpoint {
+            steps = java.util.List.copyOf(steps);
+        }
+    }
+
+    /**
      * A run's turn ended having changed {@code turn}'s files (O8): kept for review, in place of the same turn recorded
      * before. A turn that changed no file is not kept.
      */

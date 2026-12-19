@@ -29,6 +29,7 @@ public final class PlanMatcher {
      * @param dependsOn the 1-based places in the same list of the steps it waits for; null when not given (its agent's
      *     plan list gives none: the step keeps those it had)
      * @param criterion the criterion that checks it; null when not given (kept as it was)
+     * @param owner the run that does it, empty for the lead; null when not given (kept as it was) (C5)
      */
     public record Input(
             String id,
@@ -36,7 +37,19 @@ public final class PlanMatcher {
             PlanStep.Status status,
             String priority,
             @Nullable List<Integer> dependsOn,
-            @Nullable String criterion) {
+            @Nullable String criterion,
+            @Nullable String owner) {
+
+        /** A step whose owner is not given. */
+        public Input(
+                String id,
+                String text,
+                PlanStep.Status status,
+                String priority,
+                @Nullable List<Integer> dependsOn,
+                @Nullable String criterion) {
+            this(id, text, status, priority, dependsOn, criterion, null);
+        }
 
         /** A step of an agent's plan list: no id, dependencies or check. */
         public static Input listed(String text, String status, String priority) {
@@ -65,7 +78,10 @@ public final class PlanMatcher {
 
     /** {@code inputs} matched to {@code current}'s steps at {@code now}. */
     public static Matched match(Plan current, List<Input> inputs, long now) {
-        List<PlanStep> old = current.steps();
+        // A step the developer cancelled is no one's: what reads like it is a new step (C5).
+        List<PlanStep> old = current.steps().stream()
+                .filter(s -> s.mark() != PlanStep.Mark.CANCELLED)
+                .toList();
         List<PlanStep> oldLive = current.live();
         int n = inputs.size();
         PlanStep[] matched = new PlanStep[n];
@@ -140,8 +156,21 @@ public final class PlanMatcher {
             PlanStep was = matched[i];
             List<String> deps = dependencies(in, i, ids, was);
             String criterion = in.criterion() != null ? in.criterion() : was == null ? "" : was.criterion();
+            String givenOwner = in.owner();
+            String owner = givenOwner != null ? givenOwner : was == null ? "" : was.owner();
             if (was == null) {
-                out.add(new PlanStep(ids[i], in.text(), in.status(), in.priority(), deps, criterion, false, now));
+                out.add(new PlanStep(
+                        ids[i],
+                        in.text(),
+                        in.status(),
+                        in.priority(),
+                        deps,
+                        criterion,
+                        false,
+                        now,
+                        owner,
+                        PlanStep.Mark.NONE,
+                        null));
                 added++;
             } else {
                 if (was.dropped()) {
@@ -149,13 +178,29 @@ public final class PlanMatcher {
                 } else if (!PlanStep.oneLine(in.text()).equals(was.text())) {
                     reworded++;
                 }
-                out.add(was.with(in.text(), in.status(), in.priority(), deps, criterion, now));
+                out.add(was.with(in.text(), in.status(), in.priority(), deps, criterion, owner, now));
+            }
+        }
+        // A step the developer added and not sent stays, after the step it followed (C5).
+        String previous = "";
+        for (PlanStep s : oldLive) {
+            if (s.mark() == PlanStep.Mark.ADDED && used.add(s.id())) {
+                int at = 0;
+                for (int i = 0; i < out.size(); i++) {
+                    if (out.get(i).id().equals(previous)) {
+                        at = i + 1;
+                    }
+                }
+                out.add(at, s);
+            }
+            if (used.contains(s.id())) {
+                previous = s.id();
             }
         }
         // Live steps not sent are dropped; dropped ones stay so, oldest first, and the oldest go past the cap.
         int dropped = 0;
         List<PlanStep> gone = new ArrayList<>();
-        for (PlanStep s : old) {
+        for (PlanStep s : current.steps()) {
             if (!used.contains(s.id()) && s.dropped()) {
                 gone.add(s);
             }
@@ -172,9 +217,7 @@ public final class PlanMatcher {
         out.addAll(gone);
         // A dependency on a step no longer live is gone.
         Set<String> live = new HashSet<>();
-        for (int i = 0; i < n; i++) {
-            live.add(ids[i]);
-        }
+        out.stream().filter(s -> !s.dropped()).forEach(s -> live.add(s.id()));
         out.replaceAll(s -> s.dependsOn().stream().allMatch(live::contains)
                 ? s
                 : s.withDependsOn(s.dependsOn().stream().filter(live::contains).toList()));

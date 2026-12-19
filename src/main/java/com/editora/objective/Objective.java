@@ -295,6 +295,37 @@ public record Objective(
         return roles.stream().filter(r -> r.runId().equals(runId)).findFirst();
     }
 
+    /**
+     * The name of the run a plan step's {@code owner} is, as agents read and write it (C5): {@code lead}, or its role's
+     * key, numbered from the second of its kind: {@code tester}, {@code tester2}.
+     */
+    public String ownerName(String owner) {
+        Role own = role(owner).orElse(null);
+        if (own == null) {
+            return "lead";
+        }
+        int n = 0;
+        for (Role r : roles) {
+            if (r.kind() == own.kind()) {
+                n++;
+            }
+            if (r.equals(own)) {
+                break;
+            }
+        }
+        return own.kind().key() + (n > 1 ? n : "");
+    }
+
+    /** The run {@code name} ({@link #ownerName}) is: empty text for the lead, nothing when there is none such. */
+    public Optional<String> ownerNamed(String name) {
+        return name.equalsIgnoreCase("lead")
+                ? Optional.of("")
+                : roles.stream()
+                        .map(Role::runId)
+                        .filter(id -> ownerName(id).equalsIgnoreCase(name))
+                        .findFirst();
+    }
+
     /** {@code role} added: a run of it from now (O10). */
     Objective withRole(Role role, long at) {
         List<Role> nextRoles = new ArrayList<>(roles);

@@ -191,6 +191,9 @@ final class AdeObjectives implements AdeChatLifecycle.ObjectiveHooks, AdeSession
         /** Shows {@code file}'s change in the Diff pane, its row selected (O8: a review group's file). */
         default void showChange(Path file) {}
 
+        /** Shows what turn {@code turn} of chat {@code id} changed, in the Diff pane, the chat shown first (C5). */
+        default void showTurn(String id, int turn) {}
+
         /** The name of the project or folder {@code folder} is listed under: its sidebar heading's, else its own. */
         default String placeName(String folder) {
             Path p = Path.of(folder).getFileName();
@@ -1292,13 +1295,19 @@ final class AdeObjectives implements AdeChatLifecycle.ObjectiveHooks, AdeSession
         boolean planning = ObjectiveAttention.leadRun(o).equals(chatId) && host.inPlanMode(chatId);
         boolean ownDue = briefDue.remove(chatId);
         boolean due = (role == null && briefDue.remove(o.id())) || ownDue; // a role is told its own brief (O10)
+        // C5: the lead hears of the developer's changes to the plan with its next prompt
+        String changed = role == null ? ObjectiveBrief.planChanged(o, host.redact()) : null;
+        int heard = o.plan().revision();
         stores.run(s -> {
             if (due) {
                 s.apply(o.id(), new ObjectiveCommand.BriefSent(chatId), now);
             }
+            if (changed != null) {
+                s.apply(o.id(), new ObjectiveCommand.PlanTold(heard), now);
+            }
             s.apply(o.id(), new ObjectiveCommand.RunWorking(planning), now);
         });
-        return due ? ObjectiveBrief.of(o, role, host.redact()) : null;
+        return AdeChatLifecycle.joined(due ? ObjectiveBrief.of(o, role, host.redact()) : null, changed);
     }
 
     /**
@@ -1371,6 +1380,7 @@ final class AdeObjectives implements AdeChatLifecycle.ObjectiveHooks, AdeSession
                 ? java.util.Set.of()
                 : java.util.Set.copyOf(changed.before().keySet());
         Thread.ofVirtual().name("ade-objective-turn").start(() -> {
+            String tree = endTree(trees); // kept for the steps it completes (C5)
             java.util.Set<String> files = new java.util.TreeSet<>();
             written.forEach(f -> files.add(AdeReviewed.key(folder, f)));
             files.addAll(checkpointFiles(trees, folder));
@@ -1379,13 +1389,34 @@ final class AdeObjectives implements AdeChatLifecycle.ObjectiveHooks, AdeSession
                 if (now == null || now.state().terminal()) {
                     return;
                 }
-                List<String> steps = ReviewGroup.stepsWorked(before == null ? Plan.NONE : before, now.plan());
+                Plan then = before == null ? Plan.NONE : before;
+                List<String> steps = ReviewGroup.stepsWorked(then, now.plan(), chatId, roleOf(now, chatId) != null);
+                List<String> completed = Plan.completed(then, now.plan());
+                if (tree != null && !completed.isEmpty()) {
+                    send(
+                            now,
+                            new ObjectiveCommand.KeepCheckpoint(
+                                    new PlanStep.Checkpoint(chatId, trees.turn(), tree), completed));
+                }
                 send(
                         now,
                         new ObjectiveCommand.RecordTurn(
                                 new TurnRecord(chatId, trees.turn(), ended, List.copyOf(files), steps)));
             });
         });
+    }
+
+    /** The files as the turn left them, as a tree; null where none was kept. Off the FX thread. */
+    private static @Nullable String endTree(AgentSession.TurnTrees trees) {
+        try {
+            return trees.end() == null ? null : trees.end().get(60, java.util.concurrent.TimeUnit.SECONDS);
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+            return null;
+        } catch (java.util.concurrent.ExecutionException | java.util.concurrent.TimeoutException | RuntimeException e) {
+            LOG.log(Level.FINE, "A turn's end checkpoint could not be read", e);
+            return null;
+        }
     }
 
     /** What the turn's checkpoints say it changed, as keys under {@code folder}; none where they cannot say. */
@@ -1855,9 +1886,15 @@ final class AdeObjectives implements AdeChatLifecycle.ObjectiveHooks, AdeSession
                     step.id(),
                     redact.apply(step.text()),
                     step.status().name(),
-                    Plan.verified(step, o) ? "yes" : Plan.claimed(step, o) ? "claimed" : "no",
+                    switch (Plan.state(step, o)) {
+                        case DONE -> "yes";
+                        case CLAIMED -> "claimed";
+                        case EXPECTED_FAILURE -> "fails_as_expected"; // C5
+                        case PENDING, IN_PROGRESS -> "no";
+                    },
                     step.dependsOn(),
-                    step.criterion()));
+                    step.criterion(),
+                    o.ownerName(step.owner())));
         }
         return new McpChats.ObjectiveView(
                 o.id(),
@@ -1878,11 +1915,12 @@ final class AdeObjectives implements AdeChatLifecycle.ObjectiveHooks, AdeSession
 
     /**
      * Chat {@code chatId}'s agent sent its plan list (O6): matched to its objective's steps, so a reworded step keeps
-     * its id; nothing when its agent set the plan with {@code objective_plan}.
+     * its id; nothing when its agent set the plan with {@code objective_plan}. A role's list is its own, shown in its
+     * transcript: the plan is the lead's.
      */
     private void planListed(String chatId, List<com.editora.agent.AcpJson.PlanEntry> entries) {
         Objective o = openFor(chatId);
-        if (o == null || entries.isEmpty() || o.plan().source() == Plan.Source.TOOL) {
+        if (o == null || entries.isEmpty() || o.plan().source() == Plan.Source.TOOL || roleOf(o, chatId) != null) {
             return;
         }
         List<PlanMatcher.Input> steps = new ArrayList<>();
@@ -1918,10 +1956,30 @@ final class AdeObjectives implements AdeChatLifecycle.ObjectiveHooks, AdeSession
             reply.complete(McpChats.Reply.refused(NO_OBJECTIVE));
             return reply;
         }
+        if (roleOf(o, chatId) != null) {
+            reply.complete(McpChats.Reply.refused(
+                    "Only the objective's lead session keeps its plan; say what should change in it to the lead."));
+            return reply;
+        }
         List<PlanMatcher.Input> steps = new ArrayList<>();
         for (McpChats.PlanStepAsk a : asked) {
+            String owner = null; // not given: as it was (C5)
+            if (!a.owner().isEmpty()) {
+                owner = o.ownerNamed(a.owner()).orElse(null);
+                if (owner == null) {
+                    reply.complete(McpChats.Reply.refused("objective_plan: there is no \"" + a.owner()
+                            + "\" here; a step's 'owner' is one of: " + String.join(", ", ownerNames(o)) + "."));
+                    return reply;
+                }
+            }
             steps.add(new PlanMatcher.Input(
-                    a.id(), a.text(), PlanStep.Status.parse(a.status()), a.priority(), a.dependsOn(), a.criterion()));
+                    a.id(),
+                    a.text(),
+                    PlanStep.Status.parse(a.status()),
+                    a.priority(),
+                    a.dependsOn(),
+                    a.criterion(),
+                    owner));
         }
         long now = clock.getAsLong();
         String id = o.id();
@@ -1929,7 +1987,15 @@ final class AdeObjectives implements AdeChatLifecycle.ObjectiveHooks, AdeSession
                     ObjectiveTransitions.Result result =
                             s.apply(id, new ObjectiveCommand.UpdatePlan(Plan.Source.TOOL, steps), now);
                     Objective after = s.find(id).orElse(null);
-                    if (result instanceof ObjectiveTransitions.Refused refused) {
+                    if (result instanceof ObjectiveTransitions.Refused refused
+                            && "planChanged".equals(refused.reason())
+                            && after != null) {
+                        // C5: the lead hears of the developer's changes here, in place of its next prompt
+                        String changed = ObjectiveBrief.planChanged(after, host.redact());
+                        s.apply(id, new ObjectiveCommand.PlanTold(after.plan().revision()), now);
+                        reply.complete(McpChats.Reply.refused("Not kept: the developer changed the plan since you"
+                                + " last read it. Send it again with their changes in it.\n\n" + changed));
+                    } else if (result instanceof ObjectiveTransitions.Refused refused) {
                         reply.complete(McpChats.Reply.refused(planRefusal(refused.reason())));
                     } else if (after == null) {
                         reply.complete(McpChats.Reply.refused("Editora could not keep the plan."));
@@ -1950,12 +2016,49 @@ final class AdeObjectives implements AdeChatLifecycle.ObjectiveHooks, AdeSession
         return reply;
     }
 
+    /** Who a step of {@code o}'s plan can be given to, as its agent names them: the lead, then each role. */
+    private static List<String> ownerNames(Objective o) {
+        List<String> names = new ArrayList<>(List.of("lead"));
+        o.roles().forEach(r -> names.add(o.ownerName(r.runId())));
+        return names;
+    }
+
+    /** The developer changes {@code o}'s plan (C5): kept at once, its lead told with its next prompt. */
+    void editPlan(Objective o, com.editora.objective.PlanEdit.Kind kind, String stepId, String value) {
+        long now = clock.getAsLong();
+        call(s -> s.apply(o.id(), new ObjectiveCommand.EditPlan(kind, stepId, value), now), result -> {
+            said(result);
+            if (result instanceof ObjectiveTransitions.Changed
+                    && kind == com.editora.objective.PlanEdit.Kind.REASSIGN
+                    && !value.isEmpty()) {
+                briefDue.add(value); // the role reads which steps are its own with its next prompt
+            }
+        });
+    }
+
+    /** Has {@code o}'s lead hear of the developer's changes to the plan now, and go on by it (C5): its next prompt. */
+    void tellPlan(Objective o) {
+        String run = ObjectiveAttention.leadRun(o);
+        if (!run.isEmpty() && host.prompt(run, ObjectiveBrief.PLAN_GO_ON)) {
+            host.echo().say(tr("ade.objective.plan.told"));
+        } else {
+            host.echo().error(tr("ade.objective.plan.notTold"));
+        }
+    }
+
+    /** Shows what turn {@code turn} of run {@code runId} changed (C5: the turn that completed a step). */
+    void showTurn(String runId, int turn) {
+        host.showTurn(runId, turn);
+    }
+
     /** A refused plan's reason, in the words its agent reads. */
     static String planRefusal(String reason) {
         return switch (reason) {
             case "emptyPlan" -> "objective_plan requires at least one step.";
             case "tooManySteps" -> "objective_plan takes at most " + Plan.MAX_LIVE + " steps; group the smaller ones.";
             case "blankStep" -> "objective_plan: each step needs a 'text'.";
+            case "cancelledStep" ->
+                "objective_plan: the developer cancelled one of these steps; leave it out, or ask them.";
             case "badDependency" ->
                 "objective_plan: 'dependsOn' names the 1-based places of other steps in 'steps', never the step"
                         + " itself.";

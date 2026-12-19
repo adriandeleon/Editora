@@ -416,4 +416,61 @@ class AdeObjectiveRolesFxTest {
                         () -> sessions.chat(reviewer).transcript().entries().size()),
                 "nothing sent to the reviewer");
     }
+
+    /**
+     * Regression (C5): a role's own to-do list was matched to the objective's plan as the lead's is, so a tester's first
+     * list dropped the lead's steps; and a role could set the plan with the tool. The plan is the lead's.
+     */
+    @Test
+    void aRolesOwnListAndToolNeverChangeTheLeadsPlan() throws Exception {
+        AdeSessions sessions = openAde();
+        FxTestSupport.runOnFx(() -> {
+            fx.ade().registry().run(AdeSessions.NEW_SESSION);
+            AdeStartScreen screen = sessions.startScreen();
+            AdeObjectiveComposer composer = screen.objective;
+            assertNotNull(composer);
+            composer.toggle.fire();
+            composer.autonomy(ObjectivePolicy.Autonomy.AUTONOMOUS);
+            screen.input.setText("Fix the parser #steps[Read the code=completed|Fix it=in_progress]");
+            Event.fireEvent(screen.input, enter());
+        });
+        Await.until(
+                () -> onFx(() -> sessions.shownId() != null && sessions.chat(sessions.shownId()) != null),
+                "the lead started and shows");
+        String lead = FxTestSupport.callOnFx(sessions::shownId);
+        awaitReply(sessions, lead, r -> r.contains("Fix the parser"));
+        String id =
+                FxTestSupport.callOnFx(() -> sessions.objectives().openFor(lead).id());
+        Objective planned = objective(id, x -> x.plan().live().size() == 2, "the lead's list is the plan");
+        FxTestSupport.runOnFx(() -> sessions.objectives().setExpanded(id, true));
+        FxTestSupport.runOnFx(
+                () -> addRow(sessions.objectiveCard(), Role.Kind.TESTER, "").fire());
+        Await.until(() -> onFx(() -> childOf(sessions, lead, List.of()).isPresent()), "the tester started");
+        String tester =
+                FxTestSupport.callOnFx(() -> childOf(sessions, lead, List.of()).orElseThrow());
+        awaitReply(sessions, tester, r -> r.contains("## Your role: tester"));
+        objective(id, x -> x.roles().size() == 1, "the role kept");
+
+        FxTestSupport.runOnFx(() -> {
+            assertTrue(sessions.list().select(tester));
+            sessions.send("cases #steps[List the cases=in_progress|Write the tests]");
+        });
+        awaitReply(sessions, tester, r -> r.contains("cases #steps"));
+        int turns = planned.budget().turns();
+        Objective after = objective(id, x -> x.budget().turns() >= turns + 2, "the tester's turn heard to its end");
+        assertEquals(
+                List.of("Read the code", "Fix it"),
+                after.plan().live().stream()
+                        .map(com.editora.objective.PlanStep::text)
+                        .toList());
+        assertEquals(1, after.plan().revision(), "no revision by the tester's list");
+
+        com.editora.mcp.McpChats.Reply<com.editora.mcp.McpChats.ObjectiveView> set = FxTestSupport.callOnFx(
+                        () -> sessions.sessionTools(tester))
+                .setPlan(List.of(
+                        new com.editora.mcp.McpChats.PlanStepAsk("", "Write the tests", "pending", "", List.of(), "")));
+        assertNotNull(set.refusal(), "the tool's plan is the lead's too");
+        assertTrue(set.refusal().contains("lead"), set.refusal());
+        assertEquals(1, objective(id, x -> true, "still there").plan().revision());
+    }
 }

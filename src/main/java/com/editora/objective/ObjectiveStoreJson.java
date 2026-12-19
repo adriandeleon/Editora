@@ -412,6 +412,19 @@ final class ObjectiveStoreJson {
                 step.put("dropped", true);
             }
             step.put("changedAt", s.changedAt());
+            if (!s.owner().isEmpty()) { // C5
+                step.put("owner", s.owner());
+            }
+            if (s.mark() != PlanStep.Mark.NONE) {
+                step.put("mark", s.mark().name());
+            }
+            PlanStep.Checkpoint kept = s.checkpoint();
+            if (kept != null) {
+                step.putObject("checkpoint")
+                        .put("runId", kept.runId())
+                        .put("turn", kept.turn())
+                        .put("tree", kept.tree());
+            }
         }
         Plan.Change c = plan.change();
         if (c != null) {
@@ -421,9 +434,28 @@ final class ObjectiveStoreJson {
                     .put("dropped", c.dropped())
                     .put("reworded", c.reworded())
                     .put("material", c.material())
-                    .put("at", c.at());
+                    .put("at", c.at())
+                    .put("byYou", c.byYou());
+        }
+        if (!plan.untold().isEmpty()) { // C5
+            ArrayNode untold = n.putArray("untold");
+            for (PlanEdit e : plan.untold()) {
+                untold.addObject()
+                        .put("revision", e.revision())
+                        .put("kind", e.kind().name())
+                        .put("step", e.stepId())
+                        .put("value", e.value());
+            }
         }
         return n;
+    }
+
+    private static PlanStep.@Nullable Checkpoint readCheckpoint(JsonNode n) {
+        String tree = n.path("tree").asText("");
+        return tree.isEmpty()
+                ? null
+                : new PlanStep.Checkpoint(
+                        n.path("runId").asText(""), n.path("turn").asInt(0), tree);
     }
 
     /** A plan as {@link #writePlan} wrote it; {@link Plan#NONE} for none, or one that cannot be read. */
@@ -446,7 +478,10 @@ final class ObjectiveStoreJson {
                         deps,
                         s.path("criterion").asText(""),
                         s.path("dropped").asBoolean(false),
-                        s.path("changedAt").asLong(0)));
+                        s.path("changedAt").asLong(0),
+                        s.path("owner").asText(""),
+                        PlanStep.Mark.parse(text(s, "mark")),
+                        readCheckpoint(s.path("checkpoint"))));
             }
             JsonNode c = n.path("change");
             Plan.Change change = c.isObject()
@@ -456,8 +491,20 @@ final class ObjectiveStoreJson {
                             c.path("dropped").asInt(0),
                             c.path("reworded").asInt(0),
                             c.path("material").asBoolean(false),
-                            c.path("at").asLong(0))
+                            c.path("at").asLong(0),
+                            c.path("byYou").asBoolean(false))
                     : null;
+            List<PlanEdit> untold = new ArrayList<>();
+            for (JsonNode e : n.path("untold")) {
+                PlanEdit.Kind kind = PlanEdit.Kind.parse(text(e, "kind"));
+                if (kind != null) {
+                    untold.add(new PlanEdit(
+                            e.path("revision").asInt(0),
+                            kind,
+                            e.path("step").asText(""),
+                            e.path("value").asText("")));
+                }
+            }
             int revision = n.path("revision").asInt(0);
             if (revision <= 0) {
                 return Plan.NONE;
@@ -467,7 +514,8 @@ final class ObjectiveStoreJson {
                     Plan.Source.parse(text(n, "source")),
                     steps,
                     Math.max(0, n.path("next").asInt(0)),
-                    change);
+                    change,
+                    untold);
         } catch (RuntimeException unreadable) {
             return Plan.NONE; // the objective is kept; its agent's next plan list makes one again
         }

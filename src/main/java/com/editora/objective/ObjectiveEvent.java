@@ -58,6 +58,10 @@ public record ObjectiveEvent(
          * r<revision> +<added> -<dropped> ~<reworded>}, and {@code scope} after when it changed the scope.
          */
         PLAN,
+        /** The developer changed the plan; {@code detail} is {@code r<revision> <kind> <step id>} (C5). */
+        PLAN_EDIT,
+        /** A turn's files were kept for the steps it completed; {@code detail} is {@code <ids, commas>=<turn>} (C5). */
+        CHECKPOINT,
         /** A plan step's status changed; {@code detail} is {@code <step id>=<status>} (O6). */
         STEP,
         /** A turn that changed files was recorded for review; {@code detail} is {@code <run>#<turn>=<files>} (O8). */

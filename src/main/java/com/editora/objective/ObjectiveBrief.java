@@ -37,7 +37,7 @@ public final class ObjectiveBrief {
             case TESTER ->
                 "## Your role: tester\n\nYou are this objective's tester, a side session of the run that"
                         + " leads it, in the same folder. Write and run the tests that check its criteria, those checked by"
-                        + " tests first; do not change the production code, which is the lead's. End each turn with what you"
+                        + " tests first, and the plan's steps marked for you; do not change the production code, which is the lead's. End each turn with what you"
                         + " ran and what it showed: it reaches the lead as a note.";
             case REVIEWER ->
                 "## Your role: reviewer\n\nYou are this objective's reviewer, a side session of the run"
@@ -121,29 +121,7 @@ public final class ObjectiveBrief {
         }
         if (objective.plan().exists()) {
             sb.append("\nPlan (revision ").append(objective.plan().revision()).append("):\n");
-            for (PlanStep step : objective.plan().live()) {
-                sb.append("- [")
-                        .append(Plan.verified(step, objective) ? 'x' : ' ')
-                        .append("] ")
-                        .append(step.id())
-                        .append(": ")
-                        .append(redact.apply(step.text()));
-                List<String> notes = new java.util.ArrayList<>();
-                if (step.status() == PlanStep.Status.IN_PROGRESS) {
-                    notes.add("in progress");
-                }
-                if (!step.dependsOn().isEmpty()) {
-                    notes.add("after " + String.join(", ", step.dependsOn()));
-                }
-                if (!step.criterion().isEmpty()) {
-                    notes.add("done when " + step.criterion() + " is met"
-                            + (Plan.claimed(step, objective) ? "; not yet" : ""));
-                }
-                if (!notes.isEmpty()) {
-                    sb.append(" (").append(String.join("; ", notes)).append(')');
-                }
-                sb.append('\n');
-            }
+            planSteps(sb, objective, redact);
         }
         if (!objective.roles().isEmpty()) { // O10
             List<String> kinds = new java.util.ArrayList<>();
@@ -187,6 +165,94 @@ public final class ObjectiveBrief {
         return sb.toString();
     }
 
+    /** {@code objective}'s plan, a line a step: its id, whether it is done, who does it and what it waits for. */
+    private static void planSteps(StringBuilder sb, Objective objective, UnaryOperator<String> redact) {
+        for (PlanStep step : objective.plan().live()) {
+            Plan.StepState state = Plan.state(step, objective);
+            sb.append("- [")
+                    .append(state == Plan.StepState.DONE ? 'x' : ' ')
+                    .append("] ")
+                    .append(step.id())
+                    .append(": ")
+                    .append(redact.apply(step.text()));
+            List<String> notes = new java.util.ArrayList<>();
+            if (step.status() == PlanStep.Status.IN_PROGRESS) {
+                notes.add("in progress");
+            }
+            if (!step.owner().isEmpty()) { // C5
+                notes.add("for the " + objective.ownerName(step.owner()));
+            }
+            if (!step.dependsOn().isEmpty()) {
+                notes.add("after " + String.join(", ", step.dependsOn()));
+            }
+            if (!step.criterion().isEmpty()) {
+                notes.add("done when " + step.criterion() + " is met"
+                        + switch (state) {
+                            case CLAIMED -> "; not yet";
+                            case EXPECTED_FAILURE -> "; its test fails as expected until the change is made";
+                            default -> "";
+                        });
+            }
+            if (!notes.isEmpty()) {
+                sb.append(" (").append(String.join("; ", notes)).append(')');
+            }
+            sb.append('\n');
+        }
+    }
+
+    /**
+     * What {@code objective}'s lead is told of the developer's changes to the plan it has not heard of (C5): each in a
+     * line, then the plan as it is now; null when there is none. English, as the brief.
+     */
+    public static @Nullable String planChanged(Objective objective, UnaryOperator<String> redact) {
+        Plan plan = objective.plan();
+        if (plan.untold().isEmpty()) {
+            return null;
+        }
+        StringBuilder sb = new StringBuilder(PLAN_CHANGED)
+                .append(" (now revision ")
+                .append(plan.revision())
+                .append(")\n\n");
+        for (PlanEdit e : plan.untold()) {
+            String step = e.stepId()
+                    + plan.step(e.stepId())
+                            .map(s -> " \"" + redact.apply(s.text()) + "\"")
+                            .orElse("");
+            String place = e.value().isEmpty() ? "first" : "after " + e.value();
+            sb.append("- ")
+                    .append(
+                            switch (e.kind()) {
+                                case INSERT -> "Added step " + step + ", " + place + ".";
+                                case MOVE -> "Moved step " + step + ": " + place + ".";
+                                case RETRY -> "Step " + step + " is to be done again.";
+                                case CANCEL -> "Cancelled step " + step + ": do not do it.";
+                                case REASSIGN ->
+                                    "Step " + step + " is now for the " + objective.ownerName(e.value())
+                                            + (e.value().isEmpty()
+                                                    ? ": yours."
+                                                    : " (session " + e.value() + "): leave it to that session; if you"
+                                                            + " have Editora's send_to_session tool, hand it over.");
+                            })
+                    .append('\n');
+        }
+        sb.append("\nThe plan now:\n");
+        planSteps(sb, objective, redact);
+        return sb.append(
+                        "\nWork by it, and keep your own plan in line with it. What the developer changed stands: do not")
+                .append(" undo it, ask when you disagree.\n")
+                .toString();
+    }
+
+    private static final String PLAN_CHANGED = "## The developer changed this objective's plan";
+
+    /** Whether {@code told}, what went with a prompt, is {@link #planChanged}'s text alone, with no brief before it. */
+    public static boolean onlyPlanChanged(String told) {
+        return told.startsWith(PLAN_CHANGED);
+    }
+
+    /** The prompt that has an idle lead hear of the changes now (C5); {@link #planChanged} goes before it. */
+    public static final String PLAN_GO_ON = "Go on with the objective by the plan as it is now.";
+
     /**
      * How the agent puts a major decision to the developer (O3), for an autonomy that gates decisions. Hedged: an agent
      * that reaches Editora by no MCP has no such tool.
@@ -214,7 +280,9 @@ public final class ObjectiveBrief {
     /** How the agent's plan is kept (O6). Hedged: an agent that reaches Editora by no MCP has no such tool. */
     static final String PLAN = "Editora keeps your plan list as this objective's plan, a step's id kept when you reword"
             + " it. If you have Editora's objective_plan tool, you may keep it there instead, with the steps each waits"
-            + " for and the criterion that checks each; a step that names a criterion is done only when it is met.";
+            + " for and the criterion that checks each; a step that names a criterion is done only when it is met."
+            + " The plan is the lead's: a side session's own list does not change it. The developer may change it too;"
+            + " you are told, and what they changed stands.";
 
     /**
      * How a criterion checked by tests is met (O4). Hedged: an agent may have no tool that runs tests through Editora.

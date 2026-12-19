@@ -679,6 +679,10 @@ final class McpToolCatalog {
                 "criterion",
                 strProp("Optional: the id of the acceptance criterion that checks this step (c1, c2,"
                         + " …); the step is done only when that criterion is met."));
+        step.set(
+                "owner",
+                strProp("Optional: who does the step, lead (the default) or one of the objective's roles, such as"
+                        + " tester. Left out, it stays whose it was."));
         ObjectNode stepSchema = m.createObjectNode();
         stepSchema.put("type", "object");
         stepSchema.set("properties", step);
@@ -709,7 +713,8 @@ final class McpToolCatalog {
                 "Keep this session's objective's plan as steps with ids that last: send the whole plan, in order,"
                         + " each time it changes, with each step's id, the steps it waits for and the criterion that"
                         + " checks it. Once set this way, your own plan list no longer changes it. Returns the plan"
-                        + " as kept. Refused when the session has no objective.",
+                        + " as kept. Lead session only. Refused when the session has no objective, or when the"
+                        + " developer changed the plan since you read it: the refusal then says what they changed.",
                 plan,
                 "steps"));
     }

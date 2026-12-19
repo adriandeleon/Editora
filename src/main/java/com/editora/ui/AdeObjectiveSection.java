@@ -35,8 +35,6 @@ import com.editora.objective.EvidenceRules;
 import com.editora.objective.FailBefore;
 import com.editora.objective.Objective;
 import com.editora.objective.ObjectiveEvent;
-import com.editora.objective.Plan;
-import com.editora.objective.PlanStep;
 import org.jspecify.annotations.Nullable;
 
 import static com.editora.i18n.Messages.tr;
@@ -73,6 +71,9 @@ final class AdeObjectiveSection extends VBox {
 
     /** The review's groups (Changes). */
     private final @Nullable AdeObjectiveReview review;
+
+    /** The plan (Plan). */
+    private final AdeObjectivePlan plan;
 
     /** The Changes view's header line. */
     private final Label changes = new Label();
@@ -136,6 +137,7 @@ final class AdeObjectiveSection extends VBox {
                 }
             }
         });
+        plan = new AdeObjectivePlan(objectives);
         review = view == AdeObjectiveWorkspace.View.CHANGES ? new AdeObjectiveReview(objectives) : null;
         changes.getStyleClass().add("ade-objective-changes");
         changes.setWrapText(true);
@@ -197,8 +199,10 @@ final class AdeObjectiveSection extends VBox {
                         || !was.plan().equals(o.plan())
                         || !was.criteria().equals(o.criteria())
                         || !was.recipe().equals(o.recipe())
-                        || !was.evidence().equals(o.evidence())) {
-                    body.getChildren().setAll(planRows(o));
+                        || !was.evidence().equals(o.evidence())
+                        || !was.roles().equals(o.roles())
+                        || was.state().terminal() != o.state().terminal()) {
+                    body.getChildren().setAll(planRows(o, plan));
                 }
             }
             case CHANGES -> fillChanges(o, was, other, reread);
@@ -236,76 +240,11 @@ final class AdeObjectiveSection extends VBox {
 
     // ---- Plan ----
 
-    /** The plan's heading, what changed its scope, its steps; then the recipe's stages. */
-    private List<Node> planRows(Objective o) {
-        List<Node> rows = new ArrayList<>();
-        Plan p = o.plan();
-        if (!p.exists()) {
-            rows.add(note(tr("ade.objective.plan.none")));
-        } else {
-            List<PlanStep> live = p.live();
-            Label heading = heading(tr("ade.objective.plan.heading", p.revision(), Plan.doneCount(o), live.size()));
-            heading.getStyleClass().add("ade-objective-plan-heading");
-            rows.add(heading);
-            Plan.Change change = p.change();
-            if (change != null && change.material() && change.revision() == p.revision()) {
-                Label scope =
-                        new Label(tr("ade.objective.plan.scope", change.revision(), change.added(), change.dropped()));
-                scope.setWrapText(true);
-                scope.getStyleClass().addAll("ade-objective-plan-scope", "plan-scope-warn");
-                rows.add(scope);
-            }
-            VBox steps = UiZoom.spacing(new VBox(), 2);
-            steps.getStyleClass().add("ade-objective-plan");
-            for (PlanStep step : live) {
-                steps.getChildren().add(stepRow(o, step));
-            }
-            rows.add(steps);
-        }
+    /** The plan (C5: {@link AdeObjectivePlan}); then the recipe's stages. */
+    private List<Node> planRows(Objective o, AdeObjectivePlan plan) {
+        plan.show(o);
         VBox recipe = recipeRows(o);
-        if (!recipe.getChildren().isEmpty()) {
-            rows.add(recipe);
-        }
-        return rows;
-    }
-
-    /** One step: its mark, id and text, and under it what it waits for and what checks it. */
-    static VBox stepRow(Objective o, PlanStep step) {
-        boolean done = Plan.verified(step, o);
-        boolean claimed = Plan.claimed(step, o);
-        String mark = done ? "✓" : step.status() == PlanStep.Status.IN_PROGRESS ? "▸" : "○";
-        Label text = new Label(mark + "  " + step.id() + "  " + step.text());
-        text.setWrapText(true);
-        text.getStyleClass().add("ade-objective-step");
-        if (done) {
-            text.getStyleClass().add("step-done");
-        }
-        VBox row = new VBox(text);
-        row.getStyleClass().add("ade-objective-step-row");
-        List<String> notes = new ArrayList<>();
-        if (!step.dependsOn().isEmpty()) {
-            notes.add(tr("ade.objective.plan.after", String.join(", ", step.dependsOn())));
-        }
-        if (claimed) {
-            notes.add(tr("ade.objective.plan.claimed", step.criterion()));
-        } else if (!step.criterion().isEmpty()) {
-            notes.add(tr("ade.objective.plan.checks", step.criterion()));
-        }
-        if (!notes.isEmpty()) {
-            Label under = new Label(String.join(" · ", notes));
-            under.setWrapText(true);
-            under.getStyleClass().add("ade-objective-step-note");
-            if (claimed) {
-                under.getStyleClass().add("step-claimed-warn");
-            }
-            row.getChildren().add(under);
-        }
-        row.setAccessibleRole(AccessibleRole.TEXT);
-        row.setAccessibleText(step.id() + ", " + step.text() + ", "
-                + tr("ade.objective.plan.status."
-                        + (claimed ? "CLAIMED" : step.status().name()))
-                + (notes.isEmpty() ? "" : ", " + String.join(", ", notes)));
-        return row;
+        return recipe.getChildren().isEmpty() ? List.of(plan) : List.of(plan, recipe);
     }
 
     /** The recipe it started with, if any: its name and how many stages are met, then each stage (O9). */
@@ -693,30 +632,16 @@ final class AdeObjectiveSection extends VBox {
         if (objectives.failBeforeRunning(o, c.id())) {
             return tr("ade.objective.failBefore.runningShort");
         }
-        FailBefore newest = newestFailBefore(o, c.check());
+        FailBefore newest = FailBefore.newest(o.evidence(), c.check());
         return newest == null ? null : failBeforeText(newest);
     }
 
     /** The style of that line: amber when the run on the base shows nothing sure about the change. */
     private static String failBeforeStyle(Objective o, Criterion c) {
-        FailBefore newest = newestFailBefore(o, c.check());
+        FailBefore newest = FailBefore.newest(o.evidence(), c.check());
         return newest != null && newest.result() != FailBefore.Result.FAILS_ASSERTION
                 ? "fail-before-warn" // amber: the test does not show the bug, or not surely
                 : "fail-before-shown";
-    }
-
-    /** The newest run on the base of the class {@code check} names; null for none. */
-    static @Nullable FailBefore newestFailBefore(Objective o, String check) {
-        FailBefore newest = null;
-        long at = Long.MIN_VALUE;
-        for (Evidence e : o.evidence()) {
-            FailBefore fb = e.failBefore();
-            if (fb != null && fb.ran(check) && e.finishedAt() >= at) {
-                newest = fb;
-                at = e.finishedAt();
-            }
-        }
-        return newest;
     }
 
     /** What a run on the base showed, in words (O5). */
@@ -933,6 +858,11 @@ final class AdeObjectiveSection extends VBox {
     /** The Changes header's text. */
     String changesText() {
         return changes.getText();
+    }
+
+    /** The plan's part (Plan). */
+    AdeObjectivePlan plan() {
+        return plan;
     }
 
     /** The plan's step rows shown (Plan). */

@@ -865,6 +865,21 @@ final class AdeDiffPane implements AdePane, TranscriptView {
         list.requestFocus();
     }
 
+    /**
+     * Shows what turn {@code turn} changed (C5: the turn that completed a plan step). A turn with nothing to show leaves
+     * the first scope offered, and that is said: its changes are not that turn's.
+     */
+    void reviewTurn(int turn) {
+        wantedFile = null;
+        wantedLine = 0;
+        scopes(Kind.TURN, turn);
+        Scope now = current;
+        if (now == null || now.kind() != Kind.TURN || now.turn() != turn) {
+            host.echo().say(tr("ade.objective.plan.turnNone", turn));
+        }
+        list.requestFocus();
+    }
+
     // --- A file's history by turn (T3 of docs/ade-ide-tools.md) ----------------------------------------------------
 
     /**

@@ -214,6 +214,9 @@ public final class ObjectiveTransitions {
             case ObjectiveCommand.FilesRead f -> filesRead(objective, f, now);
             case ObjectiveCommand.SetBase b -> setBase(objective, b.revision(), now);
             case ObjectiveCommand.UpdatePlan u -> updatePlan(objective, u, now);
+            case ObjectiveCommand.EditPlan e -> editPlan(objective, e, now);
+            case ObjectiveCommand.PlanTold t -> planTold(objective, t.revision(), now);
+            case ObjectiveCommand.KeepCheckpoint k -> keepCheckpoint(objective, k, now);
             case ObjectiveCommand.RecordTurn t -> recordTurn(objective, t.turn(), now);
             case ObjectiveCommand.MarkGroup m -> markGroup(objective, m, now);
             case ObjectiveCommand.AddRole a -> addRole(objective, a.role(), now);
@@ -834,7 +837,7 @@ public final class ObjectiveTransitions {
                     return UNCHANGED; // the agent keeps the plan it set with the tool through the tool
                 }
                 for (PlanMatcher.Input in : update.steps()) {
-                    if (!in.text().isBlank() && steps.size() < Plan.MAX_LIVE) {
+                    if (!in.text().isBlank() && steps.size() < Plan.MAX_LIVE && !cancelled(current, in)) {
                         steps.add(new PlanMatcher.Input("", in.text(), in.status(), in.priority(), null, null));
                     }
                 }
@@ -843,6 +846,9 @@ public final class ObjectiveTransitions {
                 }
             }
             case TOOL -> {
+                if (!current.untold().isEmpty()) {
+                    return new Refused("planChanged"); // the developer changed it: its lead hears first (C5)
+                }
                 steps.addAll(update.steps());
                 String wrong = wrongPlan(objective, steps);
                 if (wrong != null) {
@@ -854,6 +860,7 @@ public final class ObjectiveTransitions {
             }
         }
         PlanMatcher.Matched m = PlanMatcher.match(current, steps, now);
+        List<PlanStep> held = PlanEdits.held(current, m.steps());
         boolean revised =
                 !current.exists() || current.source() != update.source() || m.added() + m.dropped() + m.reworded() > 0;
         int revision = revised ? current.revision() + 1 : current.revision();
@@ -863,10 +870,10 @@ public final class ObjectiveTransitions {
                         m.added(),
                         m.dropped(),
                         m.reworded(),
-                        current.exists() && scopeChanged(current, m.steps()),
+                        current.exists() && scopeChanged(current, held),
                         now)
                 : current.change();
-        Plan after = new Plan(revision, update.source(), m.steps(), m.next(), change);
+        Plan after = new Plan(revision, update.source(), held, m.next(), change, current.untold());
         if (after.equals(current)) {
             return UNCHANGED;
         }
@@ -888,6 +895,78 @@ public final class ObjectiveTransitions {
         return numbered(objective.withPlan(after, now), events);
     }
 
+    /** Whether {@code in} names a step the developer cancelled, and reads as no step the plan has (C5). */
+    private static boolean cancelled(Plan plan, PlanMatcher.Input in) {
+        String key = PlanMatcher.normal(in.text());
+        boolean gone = false;
+        for (PlanStep s : plan.steps()) {
+            boolean names = s.id().equals(in.id().strip())
+                    || PlanMatcher.normal(s.text()).equals(key);
+            if (names && !s.dropped()) {
+                return false;
+            }
+            gone |= names && s.mark() == PlanStep.Mark.CANCELLED;
+        }
+        return gone;
+    }
+
+    /** The developer's change to the plan (C5): a revision of theirs, kept to be told to the lead. */
+    private static Result editPlan(Objective objective, ObjectiveCommand.EditPlan command, long now) {
+        PlanEdits.Outcome out = PlanEdits.apply(objective, command, now);
+        Plan after = out.plan();
+        PlanEdit edit = out.edit();
+        if (after == null || edit == null) {
+            return out.refusal().isEmpty() ? UNCHANGED : new Refused(out.refusal());
+        }
+        return numbered(
+                objective.withPlan(after, now),
+                List.of(ObjectiveEvent.of(
+                        now,
+                        ObjectiveEvent.Kind.PLAN_EDIT,
+                        "r" + after.revision() + " " + edit.kind().name() + " " + edit.stepId())));
+    }
+
+    private static Result planTold(Objective objective, int revision, long now) {
+        Plan plan = objective.plan();
+        List<PlanEdit> left =
+                plan.untold().stream().filter(e -> e.revision() > revision).toList();
+        if (left.size() == plan.untold().size()) {
+            return UNCHANGED;
+        }
+        return numbered(
+                objective.withPlan(
+                        new Plan(plan.revision(), plan.source(), plan.steps(), plan.next(), plan.change(), left), now),
+                List.of());
+    }
+
+    private static Result keepCheckpoint(Objective objective, ObjectiveCommand.KeepCheckpoint keep, long now) {
+        Plan plan = objective.plan();
+        List<String> kept = new ArrayList<>();
+        List<PlanStep> steps = new ArrayList<>();
+        for (PlanStep s : plan.steps()) {
+            boolean its = !s.dropped()
+                    && s.status() == PlanStep.Status.DONE
+                    && keep.steps().contains(s.id());
+            if (its && !keep.checkpoint().equals(s.checkpoint())) {
+                kept.add(s.id());
+                steps.add(s.withCheckpoint(keep.checkpoint()));
+            } else {
+                steps.add(s);
+            }
+        }
+        if (kept.isEmpty()) {
+            return UNCHANGED;
+        }
+        return numbered(
+                objective.withPlan(
+                        new Plan(plan.revision(), plan.source(), steps, plan.next(), plan.change(), plan.untold()),
+                        now),
+                List.of(ObjectiveEvent.of(
+                        now,
+                        ObjectiveEvent.Kind.CHECKPOINT,
+                        String.join(",", kept) + "=" + keep.checkpoint().turn())));
+    }
+
     /** Why a plan {@code objective_plan} sent cannot be taken; null when it can. */
     private static @Nullable String wrongPlan(Objective objective, List<PlanMatcher.Input> steps) {
         if (steps.isEmpty()) {
@@ -900,6 +979,9 @@ public final class ObjectiveTransitions {
             PlanMatcher.Input in = steps.get(i);
             if (in.text().isBlank()) {
                 return "blankStep";
+            }
+            if (cancelled(objective.plan(), in)) {
+                return "cancelledStep";
             }
             String criterion = in.criterion();
             if (criterion != null

@@ -20,6 +20,9 @@ import org.jspecify.annotations.Nullable;
  * @param dropped whether the plan no longer has it: kept so its id is never given to another step and history can
  *     name it
  * @param changedAt when its text or status last changed (epoch ms)
+ * @param owner the run that does it: a role's id, or empty for the lead (C5)
+ * @param mark what the developer did to it that its lead's list must not undo (C5)
+ * @param checkpoint the files as the turn that completed it left them; null until then, or with no Git (C5)
  */
 public record PlanStep(
         String id,
@@ -29,7 +32,56 @@ public record PlanStep(
         List<String> dependsOn,
         String criterion,
         boolean dropped,
-        long changedAt) {
+        long changedAt,
+        String owner,
+        Mark mark,
+        @Nullable Checkpoint checkpoint) {
+
+    /** A step of the lead's, as its agent gave it: no mark, no checkpoint. */
+    public PlanStep(
+            String id,
+            String text,
+            Status status,
+            String priority,
+            List<String> dependsOn,
+            String criterion,
+            boolean dropped,
+            long changedAt) {
+        this(id, text, status, priority, dependsOn, criterion, dropped, changedAt, "", Mark.NONE, null);
+    }
+
+    /** What the developer did to a step, held against its lead's list (C5). */
+    public enum Mark {
+        /** Nothing. */
+        NONE,
+        /** Added it: it stays until the lead's plan lists it. */
+        ADDED,
+        /** Cancelled it: the lead's plan never brings it back. */
+        CANCELLED;
+
+        static Mark parse(@Nullable String name) {
+            for (Mark m : values()) {
+                if (m.name().equals(name)) {
+                    return m;
+                }
+            }
+            return NONE;
+        }
+    }
+
+    /**
+     * The files as a turn left them, kept as a Git tree under the turn's own ref (C5).
+     *
+     * @param runId the chat whose turn it was
+     * @param turn the turn's number in that chat
+     * @param tree the tree
+     */
+    public record Checkpoint(String runId, int turn, String tree) {
+        public Checkpoint {
+            Objects.requireNonNull(runId, "runId");
+            Objects.requireNonNull(tree, "tree");
+        }
+    }
 
     /** The longest step text kept; a longer one is cut there. */
     public static final int MAX_TEXT = 300;
@@ -58,6 +110,8 @@ public record PlanStep(
 
     public PlanStep {
         Objects.requireNonNull(status, "status");
+        Objects.requireNonNull(mark, "mark");
+        owner = owner.strip();
         text = oneLine(text);
         priority = switch (priority.strip().toLowerCase(Locale.ROOT)) {
             case "high", "medium", "low" -> priority.strip().toLowerCase(Locale.ROOT);
@@ -75,21 +129,83 @@ public record PlanStep(
                 : folded.substring(0, MAX_TEXT).stripTrailing();
     }
 
-    PlanStep with(String newText, Status newStatus, String newPriority, List<String> deps, String crit, long now) {
+    /** As its lead's plan lists it now: a step the developer added is the plan's as any other from here. */
+    PlanStep with(
+            String newText,
+            Status newStatus,
+            String newPriority,
+            List<String> deps,
+            String crit,
+            String newOwner,
+            long now) {
         String t = oneLine(newText);
         boolean moved = !t.equals(text) || newStatus != status || dropped;
-        return new PlanStep(id, t, newStatus, newPriority, deps, crit, false, moved ? now : changedAt);
+        return new PlanStep(
+                id,
+                t,
+                newStatus,
+                newPriority,
+                deps,
+                crit,
+                false,
+                moved ? now : changedAt,
+                newOwner,
+                Mark.NONE,
+                newStatus == Status.DONE ? checkpoint : null);
     }
 
     PlanStep drop() {
-        return dropped ? this : new PlanStep(id, text, status, priority, List.of(), criterion, true, changedAt);
+        return dropped
+                ? this
+                : new PlanStep(
+                        id,
+                        text,
+                        status,
+                        priority,
+                        List.of(),
+                        criterion,
+                        true,
+                        changedAt,
+                        owner,
+                        Mark.NONE,
+                        checkpoint);
+    }
+
+    /** Cancelled by the developer. */
+    PlanStep cancel(long now) {
+        return new PlanStep(
+                id, text, status, priority, List.of(), criterion, true, now, owner, Mark.CANCELLED, checkpoint);
+    }
+
+    PlanStep withStatus(Status value, long at) {
+        return new PlanStep(
+                id,
+                text,
+                value,
+                priority,
+                dependsOn,
+                criterion,
+                dropped,
+                at,
+                owner,
+                mark,
+                value == Status.DONE ? checkpoint : null);
+    }
+
+    PlanStep withOwner(String runId) {
+        return new PlanStep(
+                id, text, status, priority, dependsOn, criterion, dropped, changedAt, runId, mark, checkpoint);
+    }
+
+    PlanStep withCheckpoint(Checkpoint value) {
+        return new PlanStep(id, text, status, priority, dependsOn, criterion, dropped, changedAt, owner, mark, value);
     }
 
     PlanStep withoutCriterion() {
-        return new PlanStep(id, text, status, priority, dependsOn, "", dropped, changedAt);
+        return new PlanStep(id, text, status, priority, dependsOn, "", dropped, changedAt, owner, mark, checkpoint);
     }
 
     PlanStep withDependsOn(List<String> deps) {
-        return new PlanStep(id, text, status, priority, deps, criterion, dropped, changedAt);
+        return new PlanStep(id, text, status, priority, deps, criterion, dropped, changedAt, owner, mark, checkpoint);
     }
 }

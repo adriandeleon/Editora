@@ -1094,6 +1094,17 @@ final class AdePanes implements AdeWindow.Panes {
         }
     }
 
+    /** Shows what turn {@code turn} of the chat shown changed, in the Diff pane (C5). */
+    void reviewObjectiveTurn(int turn) {
+        CommandRegistry commands = registry;
+        if (!"diff".equals(shown) && commands != null) {
+            commands.run(AdeWindow.paneCommand("diff"));
+        }
+        if (shownPane() instanceof AdeDiffPane diff) {
+            diff.reviewTurn(turn);
+        }
+    }
+
     /**
      * Shows the Diff pane on the chat's agent changes with {@code file} selected (a file link in the transcript, ADE
      * UI/UX review 2026-12-11, C4), through the window's own command, as {@link #review} does.

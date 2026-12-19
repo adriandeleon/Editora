@@ -456,6 +456,50 @@ class ObjectiveStoreTest {
         }
     }
 
+    /** C5: owners, the developer's changes not told yet, what they cancelled and added, and checkpoints. */
+    @Test
+    void theDevelopersChangesToThePlanSurviveARestart() throws IOException {
+        ObjectiveStore store = new ObjectiveStore(config);
+        Objective o = make(store, "chat-1");
+        store.apply(o.id(), new ObjectiveCommand.AddRole(new Role("chat-2", Role.Kind.TESTER, "", 150)), 150);
+        store.apply(
+                o.id(),
+                new ObjectiveCommand.UpdatePlan(
+                        Plan.Source.AGENT_LIST,
+                        List.of(
+                                PlanMatcher.Input.listed("Read the code", "completed", ""),
+                                PlanMatcher.Input.listed("Write the test", "pending", ""),
+                                PlanMatcher.Input.listed("Write the docs", "pending", ""))),
+                200);
+        store.apply(
+                o.id(),
+                new ObjectiveCommand.KeepCheckpoint(new PlanStep.Checkpoint("chat-1", 4, "abc123"), List.of("s1")),
+                210);
+        store.apply(o.id(), new ObjectiveCommand.EditPlan(PlanEdit.Kind.REASSIGN, "s2", "chat-2"), 220);
+        store.apply(o.id(), new ObjectiveCommand.EditPlan(PlanEdit.Kind.CANCEL, "s3", ""), 230);
+        store.apply(o.id(), new ObjectiveCommand.EditPlan(PlanEdit.Kind.INSERT, "s2", "Tag retryable"), 240);
+
+        Objective read = new ObjectiveStore(config).find(o.id()).orElseThrow();
+        assertEquals(store.find(o.id()).orElseThrow(), read);
+        Plan plan = read.plan();
+        assertEquals(
+                new PlanStep.Checkpoint("chat-1", 4, "abc123"),
+                plan.step("s1").orElseThrow().checkpoint());
+        assertEquals("chat-2", plan.step("s2").orElseThrow().owner());
+        assertEquals(PlanStep.Mark.CANCELLED, plan.step("s3").orElseThrow().mark());
+        assertEquals(PlanStep.Mark.ADDED, plan.step("s4").orElseThrow().mark());
+        assertTrue(plan.change().byYou());
+        assertEquals(
+                List.of(
+                        new PlanEdit(2, PlanEdit.Kind.REASSIGN, "s2", "chat-2"),
+                        new PlanEdit(3, PlanEdit.Kind.CANCEL, "s3", ""),
+                        new PlanEdit(4, PlanEdit.Kind.INSERT, "s4", "s2")),
+                plan.untold());
+        for (ObjectiveEvent e : store.events(o.id())) {
+            assertFalse(e.detail().contains("retryable"), "the step's words stay out of the log: " + e);
+        }
+    }
+
     @Test
     void anUnreadablePlanIsDroppedAndItsObjectiveKept() throws IOException {
         ObjectiveStore store = new ObjectiveStore(config);

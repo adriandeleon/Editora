@@ -202,24 +202,50 @@ public final class McpChats {
     /**
      * One step {@code objective_plan} sends (O6): the id it had ({@code ""} for a new step), its text, status ({@code
      * pending}, {@code in_progress}, {@code completed}), priority ({@code ""} for none), the 1-based places in the same
-     * list of the steps it waits for, and the criterion that checks it ({@code ""} for none). Texts already cut.
+     * list of the steps it waits for, the criterion that checks it ({@code ""} for none), and who does it ({@code
+     * lead}, a role's name, {@code ""} when not given: C5). Texts already cut.
      */
     public record PlanStepAsk(
-            String id, String text, String status, String priority, List<Integer> dependsOn, String criterion) {
+            String id,
+            String text,
+            String status,
+            String priority,
+            List<Integer> dependsOn,
+            String criterion,
+            String owner) {
         public PlanStepAsk {
             dependsOn = List.copyOf(dependsOn);
+        }
+
+        /** A step whose owner is not given. */
+        public PlanStepAsk(
+                String id, String text, String status, String priority, List<Integer> dependsOn, String criterion) {
+            this(id, text, status, priority, dependsOn, criterion, "");
         }
     }
 
     /**
      * A step of an {@link ObjectiveView}'s plan: its id, text and status as its agent gave it, whether it is done
-     * ({@code done}: {@code yes}, {@code no}, or {@code claimed} when its criterion is not met), the steps it waits for
-     * and the criterion that checks it ({@code ""} for none).
+     * ({@code done}: {@code yes}, {@code no}, {@code claimed} when its criterion is not met, or {@code
+     * fails_as_expected} when its test failed on the code before the change, as it should, and work is left: C5), the
+     * steps it waits for, the criterion that checks it ({@code ""} for none) and who does it ({@code lead} or a role).
      */
     public record PlanStepView(
-            String id, String text, String status, String done, List<String> dependsOn, String criterion) {
+            String id,
+            String text,
+            String status,
+            String done,
+            List<String> dependsOn,
+            String criterion,
+            String owner) {
         public PlanStepView {
             dependsOn = List.copyOf(dependsOn);
+        }
+
+        /** A step of the lead's. */
+        public PlanStepView(
+                String id, String text, String status, String done, List<String> dependsOn, String criterion) {
+            this(id, text, status, done, dependsOn, criterion, "lead");
         }
     }
 

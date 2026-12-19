@@ -310,6 +310,9 @@ public final class McpSessionTools {
                 s.dependsOn().forEach(deps::add);
             }
             putNullable(o, "criterion", s.criterion());
+            if (!s.owner().equals("lead")) { // C5
+                o.put("owner", s.owner());
+            }
         }
     }
 
@@ -359,7 +362,8 @@ public final class McpSessionTools {
                     status.isEmpty() ? "pending" : status,
                     oneLine(s.isTextual() ? "" : text(s, "priority"), 10),
                     deps,
-                    oneLine(s.isTextual() ? "" : text(s, "criterion"), 20)));
+                    oneLine(s.isTextual() ? "" : text(s, "criterion"), 20),
+                    oneLine(s.isTextual() ? "" : text(s, "owner"), 20)));
         }
         McpChats.Reply<McpChats.ObjectiveView> reply = sessions.setPlan(steps);
         McpChats.ObjectiveView v = reply.value();

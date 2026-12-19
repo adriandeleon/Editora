@@ -996,6 +996,31 @@
 .ade-objective .ade-objective-step-note.step-claimed-warn { -fx-text-fill: -state-amber; }
 .ade-objective .ade-objective-plan-scope { -fx-font-size: 12px; -fx-padding: 0 0 4 0; }
 .ade-objective .ade-objective-plan-scope.plan-scope-warn { -fx-text-fill: -state-amber; }
+/* C5: what the lead has not heard of, a step's menu, and the plan as a graph: the step now in the accent, as running is;
+   one done by its agent's word only in amber. */
+.ade-objective .ade-objective-plan-untold { -fx-font-size: 12px; -fx-text-fill: -color-fg-default; }
+/* The theme pads a menu button's own label: without this each step's row was as tall as a button. */
+.ade-objective .ade-objective-step-menu { -fx-padding: 0 4 0 4; -fx-text-fill: -color-fg-muted; }
+.ade-objective .ade-objective-step-menu > .label { -fx-padding: 0; }
+.ade-objective .ade-objective-plan-add { -fx-font-size: 12px; -fx-padding: 0 4 0 4; -fx-text-fill: -state-accent; }
+.ade-objective .ade-objective-plan-view .review-by { -fx-font-size: 12px; -fx-padding: 2 8 2 8; }
+.ade-objective-graph .ade-objective-graph-box {
+    -fx-font-size: 12px;
+    -fx-padding: 4 8 4 8;
+    -fx-alignment: center;
+    -fx-text-alignment: center;
+    -fx-background-color: -color-bg-default;
+    -fx-text-fill: -color-fg-default;
+    -fx-border-color: -color-border-default;
+    -fx-border-radius: 8;
+    -fx-background-radius: 8;
+}
+.ade-objective-graph .ade-objective-graph-box.step-done { -fx-text-fill: -color-fg-muted; }
+.ade-objective-graph .ade-objective-graph-box.step-now { -fx-border-color: -state-accent; }
+.ade-objective-graph .ade-objective-graph-box.step-claimed-warn { -fx-border-color: -state-amber; }
+.ade-objective-graph .ade-objective-graph-box:focused { -fx-border-color: -color-accent-emphasis; -fx-border-width: 2; -fx-border-insets: -1; }
+.ade-objective-graph .ade-objective-graph-line { -fx-stroke: -color-fg-subtle; -fx-fill: transparent; }
+.ade-objective-graph .ade-objective-graph-head { -fx-fill: -color-fg-subtle; }
 /* O7: the objective's workspace views on its card, and Mission Control */
 .ade-objective .ade-objective-workspace { -fx-padding: 0 0 4 0; }
 .ade-objective .ade-objective-view { -fx-font-size: 12px; -fx-padding: 2 8 2 8; -fx-text-fill: -color-fg-muted; }

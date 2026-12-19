@@ -363,8 +363,7 @@ plan that cannot be read is dropped and its objective kept.
 
 **What O6 left out.**
 
-- **Owners.** The blueprint's steps have owners; with one run per objective until O10's roles, every step's owner is
-  that run.
+- **Owners.** Built in [C5](#c5-plan-control).
 - **Turns to steps.** Which turn worked on which step (for O8's review groups) can be read from the `STEP` events'
   times, not recorded as such.
 - **The Plan pane** still shows each turn's list as sent, under the objective's plan (C1 moved the plan there from
@@ -609,7 +608,7 @@ know is dropped, its run kept. `TranscriptEvent.Usage` carries the reported cost
 
 - **The Editora Agent's own cap.** Its turns are stopped like any agent's; its `maxSteps` per turn is not lowered to
   what the budget leaves.
-- **Ownership** of files or steps per role, a coordinator agent, roles started by the agent (`start_session` stays a
+- **Ownership** of files per role (a step's owner is C5's), a coordinator agent, roles started by the agent (`start_session` stays a
   side session with no role), and roles of an IDE window's run.
 - **A role's own budget**: one budget covers all the objective's runs.
 - **Roles in `objective_get`'s view** and in Mission Control's rows.
@@ -782,6 +781,78 @@ it read back; Maven `compile` run in an IDE window on the project is evidence an
 output opened at its first line, not its end (a test that failed before); a long file name squeezed the criterion's own
 words (the same); the field's hint went as soon as it had the keyboard (CSS).
 
+## C5: plan control
+
+From the [plan](comparison-plan.md) (§5, the plan mockup). The Plan pane's objective part is now the developer's to
+change, not only to read.
+
+**A step's menu** (`⋯` on its row, or the box in the graph):
+
+| Row | What it does |
+| --- | --- |
+| Add Step After… | A field opens under the step; Enter adds it, Escape closes it. *Add Step…* under the list adds at the end |
+| Move Up, Move Down | Its place in the plan. Never ahead of a step it waits for |
+| Do Again | A done step is to be done once more |
+| Cancel Step | Out of the plan. Steps that waited for it now wait for what it waited for |
+| Give To | The lead or one of the objective's roles |
+| Show Changes of Turn N | The Diff pane on the turn that completed the step |
+
+A row that cannot be used says why.
+
+**Each change is a revision, with source *you*.** The heading says *revision 4, yours*. The log holds it by ids
+(`PLAN_EDIT r4 INSERT s6`), never the step's words.
+
+**The lead is told.** Changes wait on the plan (`Plan.untold`) until one of these, and the list says how many wait:
+
+- *Tell the Lead* sends them now, and the lead goes on with the plan.
+- The lead's next prompt carries them, whatever it is about.
+- A call of `objective_plan` made without knowing them is refused, and the refusal carries them.
+
+The note names each change and lists the plan as it is now. Two moves of one step are one line, and a step added and
+cancelled before the lead heard of it is not mentioned.
+
+**Until told, the lead's own list undoes nothing.** An agent in the middle of a turn sends its list again and again.
+
+- An added step stays until the lead lists it, told or not.
+- A cancelled step never comes back by the lead's list, and `objective_plan` is refused if it names one.
+- A step to be done again stays not done, and moved steps keep their order, until the lead is told. After that its
+  word counts again.
+
+**Owners.** A step belongs to the lead or to one role (`tester`, `tester2`). The agent names it in `objective_plan`
+(`owner`); a plain to-do list leaves owners alone. A step given to a role goes into that role's brief, sent again with
+its next prompt. Nothing starts the role by itself: the lead hands the work over with `send_to_session`, or you prompt
+the role.
+
+**Checkpoints.** When a turn ends, each step it completed keeps that turn and the tree of its files
+(`PlanStep.Checkpoint`), in a Git folder. The row says *files kept at turn 3*. Undoing to it is the turn's own undo, as
+before. A step to be done again loses it.
+
+***Expected failure*.** A step checked by a test criterion, said to be done, whose test failed an assertion on the old
+code (O5), while another step is still to be done: its test is expected to fail until the change is made. It shows its
+own sign and words, and is not counted as done. Once every other step is done it is amber again, as any claim.
+
+**The graph.** *List* and *Graph* show over a plan with dependencies. Each step is a box under the last step it waits
+for, with an arrow from each step to those that wait for it. The box has the same menu and says the same to a screen
+reader, dependencies included. `PlanGraph` lays out the rows with no node; `AdePlanGraph` draws them.
+
+**A bug found and fixed.** Since O10 a role's own to-do list replaced the objective's plan, and a role could set it
+with `objective_plan`. The plan is the lead's: a role's list now stays its own, and the tool refuses a role.
+
+**What C5 leaves out.** Dragging steps or drawing arrows; editing a step's words, dependencies or check from the menu;
+starting a role when a step is given to it; that a role's brief is due is not kept over a restart (the lead's
+untold changes are).
+
+**Compatibility.** Schema 11 (`owner`, `mark`, `checkpoint` on a step; `untold` on the plan; `byYou` on its change). An
+older build copies the index aside first, as for every bump.
+
+C5 checked by hand on Linux (Xvfb, scratch config, the fake agent, a Git project): an index of schema 10 read; a plan of
+five steps, the two its turn completed with *files kept at turn 2*; a step added after another and told to the lead by
+the button, its line in the transcript; a tester added and a step given to it; a quit, the stored plan given
+dependencies and a run on the base by hand (the fake agent sends neither), and a relaunch: the expected failure, the
+owner and the graph with its fork and join, and a box's menu. Found there and fixed, each with a check that failed
+before: every step's row was as tall as a button, its `⋯` below its line; *Show Changes of Turn 2* showed the
+uncommitted changes with no word when that turn had none to show.
+
 ## Not built in O1 (from the plan)
 
 - The **side pane**. `AdeWindowState.PANES` is a static list read by menus, commands, keymaps and saved state; a
@@ -847,6 +918,10 @@ words (the same); the field's hint went as soon as it had the keyboard (CSS).
 | `AdeObjectiveRecipeFxTest` (1) | O9 end to end: an untrusted folder offers no recipe; trusted, the good one offered and the one naming a permission refused with why; the first use shows every word and asks once, then is used with no question; the autonomy picked is capped and the higher rows say why; the approval kept; a changed file drops the choice and asks again, declined chooses none, the text approved again asks nothing; the objective gets the criteria, constraints, capped autonomy and recipe, the agent's first prompt the stages, the card its stage lines |
 | `AdeClassesNotLoadedTest` | `com.editora.objective` and `ui.AdeObjective*` not loaded on an IDE-only launch |
 | `StoreShapeGuardTest` | The index shape's pin |
+| `PlanEditsTest` (12) | C5 rules: each change a revision of the developer's, logged by ids and told once; refusals with their reason; a cancelled step's waiters wait for what it waited for; a list sent without knowing undoes nothing, and what the lead says once told counts; the tool refused until told, and for a cancelled step; owners by name; the note's words, secrets out; checkpoints kept and dropped; an expected failure told from one that is not |
+| `PlanGraphTest` (3) | C5: a plan that forks and joins as rows; a step under the last it waits for and near those above it; a circle read from disk is cut |
+| `AdeObjectivePlanEditsFxTest` (1) | C5 end to end with the fake agent in a Git folder: added, moved and cancelled from the menu, what is typed and the keyboard kept as the plan changes under it; Tell the Lead says all of it in one prompt; `objective_plan` refused with what changed, then taken; a completed step keeps its turn, shown in the Diff pane; the graph's boxes, arrows and menus; the log |
+| `AdeObjectiveRolesFxTest` second case, `ObjectiveStoreTest` C5 case | A role's own list and tool never change the lead's plan (failed before the fix); owners, marks, checkpoints and untold changes survive a restart |
 
 O9 checked by hand on Linux (Xvfb, scratch config, the fake agent, a trusted project in Git with two recipes): the
 composer's Recipe chip listed *Bug fix (bugfix.json)* and, unavailable, `wide.json`, which names a permission; choosing
@@ -931,6 +1006,11 @@ restart showing the card on the read-only view, Edit to revision 2 with the new 
 with criteria unmet through the confirm.
 
 ## Size
+
+**C5:** about 1,840 lines of production Java (+1,840 −155, five new classes, much of it Javadoc), 43 strings in
+each of 11 catalogs, about 980 lines of tests. No hot path touched: the plan is read when the agent sends its list
+or the developer changes it, and the view is filled only while the Plan pane shows it; a turn's end that completed a
+step waits, on the virtual thread O4 already uses, for the tree the turn's own checkpoint took.
 
 **C4:** about 1,410 lines of production Java changed (+1,407 −207) and 1,020 in seven new classes, 70 strings in each of
 11 catalogs (1 removed, 7 reworded), 5 CSS rules, about 1,000 lines of tests. Hot path: with nobody listening a build's or

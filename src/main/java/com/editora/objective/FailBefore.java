@@ -71,6 +71,20 @@ public record FailBefore(Result result, String reason, String base, String test)
         return test.equals(check) || test.endsWith("." + check) || check.endsWith("." + test);
     }
 
+    /** The newest run on the base of the test {@code check} names among {@code evidence}; null for none. */
+    public static @Nullable FailBefore newest(List<Evidence> evidence, String check) {
+        FailBefore newest = null;
+        long at = Long.MIN_VALUE;
+        for (Evidence e : evidence) {
+            FailBefore before = e.failBefore();
+            if (before != null && !check.isEmpty() && before.ran(check) && e.finishedAt() >= at) {
+                newest = before;
+                at = e.finishedAt();
+            }
+        }
+        return newest;
+    }
+
     /** {@code name}'s result, read back: an unknown one is {@link Result#NOT_RUN}. */
     public static Result result(@Nullable String name) {
         return Result.parse(name);

@@ -184,8 +184,20 @@ public record ReviewGroup(String key, Kind kind, String ref, List<String> files,
      * order. Dropped steps are left out.
      */
     public static List<String> stepsWorked(Plan before, Plan after) {
+        return stepsWorked(before, after, "", false);
+    }
+
+    /**
+     * As {@link #stepsWorked(Plan, Plan)}, for a turn of {@code runId}: with owners (C5), a role's turn worked on its
+     * own steps when it has any, and the lead's on those no role owns.
+     */
+    public static List<String> stepsWorked(Plan before, Plan after, String runId, boolean role) {
+        boolean owns = role && after.live().stream().anyMatch(s -> s.owner().equals(runId));
         List<String> out = new ArrayList<>();
         for (PlanStep s : after.live()) {
+            if (role ? owns && !s.owner().equals(runId) : !s.owner().isEmpty()) {
+                continue;
+            }
             PlanStep.Status was = before.step(s.id())
                     .filter(p -> !p.dropped())
                     .map(PlanStep::status)

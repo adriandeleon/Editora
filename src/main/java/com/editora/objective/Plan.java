@@ -17,13 +17,20 @@ import org.jspecify.annotations.Nullable;
  * @param steps in the plan's order, dropped ones after; ids unique
  * @param next the number of the last id given: the next new step is {@code s<next + 1>}
  * @param change what its last revision did; null with no plan
+ * @param untold the developer's changes its lead was not told of yet, oldest first (C5)
  */
 public record Plan(
         int revision,
         Source source,
         List<PlanStep> steps,
         int next,
-        @Nullable Change change) {
+        @Nullable Change change,
+        List<PlanEdit> untold) {
+
+    /** A plan whose lead knows all of it. */
+    public Plan(int revision, Source source, List<PlanStep> steps, int next, @Nullable Change change) {
+        this(revision, source, steps, next, change, List.of());
+    }
 
     /** Where a plan's steps came from. */
     public enum Source {
@@ -57,8 +64,32 @@ public record Plan(
      * @param material whether it changed the scope: a step not done was dropped, or the steps not done grew by more
      *     than half (and by at least {@link #MATERIAL_GROWTH}); never for the first plan
      * @param at when (epoch ms)
+     * @param byYou whether the developer made it, not the agent (C5)
      */
-    public record Change(int revision, int added, int dropped, int reworded, boolean material, long at) {}
+    public record Change(int revision, int added, int dropped, int reworded, boolean material, long at, boolean byYou) {
+
+        /** The agent's. */
+        public Change(int revision, int added, int dropped, int reworded, boolean material, long at) {
+            this(revision, added, dropped, reworded, material, at, false);
+        }
+    }
+
+    /** Where a step stands: what its agent says of it, held against what was observed (C5). */
+    public enum StepState {
+        /** Not started. */
+        PENDING,
+        /** Being done now. */
+        IN_PROGRESS,
+        /**
+         * Its test was seen to fail on an assertion on the code before the change, is not met yet, and other steps are
+         * still to be done: the failure a regression test owes, not one to look into.
+         */
+        EXPECTED_FAILURE,
+        /** Done by its agent's word only: its criterion is not met. */
+        CLAIMED,
+        /** Done. */
+        DONE
+    }
 
     /** No plan yet. */
     public static final Plan NONE = new Plan(0, Source.NONE, List.of(), 0, null);
@@ -75,6 +106,7 @@ public record Plan(
     public Plan {
         Objects.requireNonNull(source, "source");
         steps = List.copyOf(steps);
+        untold = List.copyOf(untold);
         if (steps.stream().map(PlanStep::id).distinct().count() != steps.size()) {
             throw new IllegalArgumentException("Plan step ids repeat");
         }
@@ -112,6 +144,51 @@ public record Plan(
         return step.status() == PlanStep.Status.DONE && !verified(step, objective);
     }
 
+    /** Where {@code step} of {@code objective}'s plan stands. */
+    public static StepState state(PlanStep step, Objective objective) {
+        if (verified(step, objective)) {
+            return StepState.DONE;
+        }
+        if (failsAsExpected(step, objective)) {
+            return StepState.EXPECTED_FAILURE;
+        }
+        return switch (step.status()) {
+            case PENDING -> StepState.PENDING;
+            case IN_PROGRESS -> StepState.IN_PROGRESS;
+            case DONE -> StepState.CLAIMED;
+        };
+    }
+
+    private static boolean failsAsExpected(PlanStep step, Objective objective) {
+        Criterion c = objective.criterion(step.criterion()).orElse(null);
+        if (step.status() == PlanStep.Status.PENDING || c == null || c.met() || c.kind() != Criterion.Kind.TEST) {
+            return false;
+        }
+        FailBefore before = FailBefore.newest(objective.evidence(), c.check());
+        return before != null
+                && before.result() == FailBefore.Result.FAILS_ASSERTION
+                && objective.plan().live().stream()
+                        .anyMatch(s -> !s.id().equals(step.id()) && s.status() != PlanStep.Status.DONE);
+    }
+
+    /** Whether the developer may move {@code step} one place up, or down: there is a place, and no step it waits for. */
+    public boolean canMove(PlanStep step, boolean up) {
+        List<PlanStep> live = live();
+        int at = live.indexOf(step);
+        return at >= 0 && PlanEdits.canSwap(live, up ? at - 1 : at);
+    }
+
+    /** The ids of the steps done in {@code after} that were not in {@code before}: those a turn completed (C5). */
+    public static List<String> completed(Plan before, Plan after) {
+        return after.live().stream()
+                .filter(s -> s.status() == PlanStep.Status.DONE)
+                .filter(s -> before.step(s.id())
+                        .filter(b -> !b.dropped() && b.status() == PlanStep.Status.DONE)
+                        .isEmpty())
+                .map(PlanStep::id)
+                .toList();
+    }
+
     /** How many steps of the plan are done, as {@link #verified} counts them. */
     public static int doneCount(Objective objective) {
         return (int) objective.plan().live().stream()
@@ -130,6 +207,7 @@ public record Plan(
                         .map(s -> s.criterion().isEmpty() || kept.contains(s.criterion()) ? s : s.withoutCriterion())
                         .toList(),
                 next,
-                change);
+                change,
+                untold);
     }
 }

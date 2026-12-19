@@ -4049,6 +4049,13 @@ final class AdeSessions implements AdeWindow.Content, AdeChatOwner.Events {
             }
 
             @Override
+            public void showTurn(String id, int turn) {
+                if (id.equals(sides.focused.shownId) || showRun(id)) {
+                    panes.reviewObjectiveTurn(turn);
+                }
+            }
+
+            @Override
             public String placeName(String folder) {
                 return AdeSessions.this.placeName(folder);
             }

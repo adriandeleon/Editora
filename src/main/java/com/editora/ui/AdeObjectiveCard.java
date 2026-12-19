@@ -594,6 +594,11 @@ final class AdeObjectiveCard extends VBox {
         return reason == null ? text : text + " · " + tr("ade.objective.reason." + reason);
     }
 
+    /** The developer's changes to a plan that have words (C5); a newer build's has none. */
+    private static final List<String> PLAN_EDITS = java.util.Arrays.stream(com.editora.objective.PlanEdit.Kind.values())
+            .map(Enum::name)
+            .toList();
+
     /** One event in words. */
     static String eventText(ObjectiveEvent e) {
         return switch (e.kind()) {
@@ -652,6 +657,19 @@ final class AdeObjectiveCard extends VBox {
                 yield tr(
                         e.detail().endsWith(" scope") ? "ade.objective.event.planScope" : "ade.objective.event.plan",
                         revision);
+            }
+            case PLAN_EDIT -> {
+                String[] parts = e.detail().split(" ", 3);
+                yield parts.length < 3 || !PLAN_EDITS.contains(parts[1])
+                        ? "…"
+                        : tr("ade.objective.event.planEdit." + parts[1], parts[2]);
+            }
+            case CHECKPOINT -> {
+                String[] parts = e.detail().split("=", 2);
+                yield tr(
+                        "ade.objective.event.checkpoint",
+                        parts[0].replace(",", ", "),
+                        parts.length == 2 ? parts[1] : "?");
             }
             case STEP -> {
                 String[] parts = e.detail().split("=", 2);

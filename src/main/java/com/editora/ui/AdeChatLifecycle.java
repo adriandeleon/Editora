@@ -1490,7 +1490,10 @@ final class AdeChatLifecycle {
             attachedNote = attachedNote.isEmpty() ? sent : attachedNote + "\n" + sent;
         }
         if (briefed != null) {
-            String sent = tr("ade.objective.briefSent");
+            String sent = tr(
+                    com.editora.objective.ObjectiveBrief.onlyPlanChanged(briefed)
+                            ? "ade.objective.planSent"
+                            : "ade.objective.briefSent");
             attachedNote = attachedNote.isEmpty() ? sent : attachedNote + "\n" + sent;
         }
         if (notes != null) { // the reports are the note cards above: under the prompt, only how many went with it

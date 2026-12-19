@@ -118,6 +118,12 @@ class MenuRowCommandCoverageTest {
                     "what checks one criterion of one objective, in the Run pane's objective part (you, tests, a build,"
                             + " static analysis, diagnostics, a file): a picker; Check it fails before runs that criterion's own class on that"
                             + " objective's base"),
+            allow(
+                    "AdeObjectivePlan",
+                    3,
+                    "a step's menu in the Plan pane's objective part (C5): add one after it, move it, do it again,"
+                            + " cancel it, give it to a run, show the changes of the turn that completed it; each acts"
+                            + " on that step of that objective's plan"),
             allow("BufferSpell", 3, "two disabled placeholders; a suggestion names a word (spell.correctWord)"),
             allow("SnippetSession", 1, "the choice list of a snippet placeholder: a picker"),
             allow(

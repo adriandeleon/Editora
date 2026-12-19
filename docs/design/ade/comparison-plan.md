@@ -1,6 +1,6 @@
 # Closing the blueprint comparison: plan (C1–C14)
 
-Status: plan, 2026-12-18; E1–E8 taken as recommended; C1 to C4 built (see [objectives.md](objectives.md#c1-the-objectives-own-views)). Source: [blueprint-comparison.md](blueprint-comparison.md) at `6ebfdfc2e`.
+Status: plan, 2026-12-18; E1–E8 taken as recommended; C1 to C5 built (see [objectives.md](objectives.md#c1-the-objectives-own-views)). Source: [blueprint-comparison.md](blueprint-comparison.md) at `6ebfdfc2e`.
 Problems 1 and 2 are fixed (`73800b670`). This plan covers everything else the comparison lists: problem 3, every
 **Partly** and **Not built** row of the section table, the phase gates not met, and each mockup gap.
 
@@ -64,7 +64,7 @@ no paid agent in tests, push only on your word). Rough size: O-steps averaged ab
 - Runs started in the IDE window recorded too.
 - A criterion checked by a test method (`RetryPolicyTest#shouldLimitRetries`), not only a class.
 
-### C5. Plan control (§5, plan mockup)
+### C5. Plan control (§5, plan mockup) — done
 
 - An owner per step (lead or a role) and a checkpoint per completed step.
 - Your edits: insert, reorder, retry, cancel, reassign; each a plan revision with source *you*, told to the lead.
