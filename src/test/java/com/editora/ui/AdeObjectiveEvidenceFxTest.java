@@ -381,9 +381,9 @@ class AdeObjectiveEvidenceFxTest {
         assertEquals(chat, e.runId());
         assertEquals(Criterion.Status.UNVERIFIED, status("c1"), "a claim alone never meets a criterion");
         assertTrue(
-                AdeObjectiveCard.evidenceText(e)
+                AdeObjectiveSection.evidenceText(e)
                         .contains(com.editora.i18n.Messages.tr("ade.objective.evidence.reported.passed", "mvn test")),
-                "the card says who saw it");
+                "the Tests view says who saw it");
     }
 
     @Test
@@ -394,9 +394,9 @@ class AdeObjectiveEvidenceFxTest {
         List<javafx.scene.control.MenuButton> menus = new ArrayList<>();
         List<javafx.scene.Node> marks = new ArrayList<>();
         FxTestSupport.runOnFx(() -> {
-            AdeObjectiveCard card = new AdeObjectiveCard(objectives);
-            card.show(o);
+            AdeObjectiveSection card = new AdeObjectiveSection(AdeObjectiveWorkspace.View.TESTS, objectives);
             javafx.scene.Scene scene = new javafx.scene.Scene(card, 700, 400);
+            card.show(o); // in a scene: its pane is on screen, so it fills
             card.applyCss();
             card.layout();
             for (javafx.scene.Node n : card.lookupAll(".ade-objective-check")) {

@@ -21,7 +21,8 @@ import static com.editora.i18n.Messages.tr;
 /**
  * An objective's workspace (O7; docs/design/ade/objectives.md): its views named as the objective's, each the ADE's
  * pane that already shows it for the objective's run. Overview is the card itself, the side pane closed; Plan is the
- * Plan pane; Changes, the Diff pane; Tests, the Run pane; Activity, the History pane. The bar on the card lists them,
+ * Plan pane; Changes, the Diff pane; Tests, the Run pane; Activity, the History pane, each with the objective's part at
+ * its top ({@link AdeObjectiveSection}, C1). The bar on the card lists them,
  * with what each can count (the plan's steps done, the test runs observed) and never a percentage; the commands
  * {@code ade.objective.view.*} choose one from the keyboard. FX thread.
  */

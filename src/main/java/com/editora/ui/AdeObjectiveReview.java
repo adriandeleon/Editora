@@ -31,7 +31,7 @@ import org.jspecify.annotations.Nullable;
 import static com.editora.i18n.Messages.tr;
 
 /**
- * The objective card's review (O8, docs/design/ade/objectives.md): the changes its turns made, grouped by plan step or
+ * The objective's review, in the Diff pane's objective part (O8, C1, docs/design/ade/objectives.md): the changes its turns made, grouped by plan step or
  * by criterion, each group with its files, where it stands, and Accept and Request Revision. Accepting is review
  * metadata, recorded with the files' fingerprints: it applies, keeps or undoes nothing. A group whose files changed
  * since is to be reviewed again. Each file opens its change in the Diff pane. Keyboard: every control is a button or a
@@ -54,6 +54,9 @@ final class AdeObjectiveReview extends VBox {
     private @Nullable String asking;
     private final Map<String, Row> shownRows = new HashMap<>();
     private boolean ended;
+
+    /** The lines added and deleted per file since the base, as last counted (C1); empty until counted. */
+    private Map<String, com.editora.git.GitNumstat.Counts> lines = Map.of();
 
     AdeObjectiveReview(AdeObjectives objectives) {
         this.objectives = objectives;
@@ -103,6 +106,7 @@ final class AdeObjectiveReview extends VBox {
         ended = o.state().terminal();
         if (other) {
             now = Map.of();
+            lines = Map.of();
             asking = null;
         }
         boolean any = o.review().exists();
@@ -129,6 +133,14 @@ final class AdeObjectiveReview extends VBox {
                 fill();
             }
         });
+    }
+
+    /** The lines counted per file since the base (C1): each group says its own. */
+    void setLines(Map<String, com.editora.git.GitNumstat.Counts> counted) {
+        if (!counted.equals(lines)) {
+            lines = Map.copyOf(counted);
+            fill();
+        }
     }
 
     private void fill() {
@@ -183,6 +195,7 @@ final class AdeObjectiveReview extends VBox {
         final Button accept = new Button(tr("ade.objective.review.accept"));
         final Button revise = new Button(tr("ade.objective.review.revise"));
         final List<Hyperlink> fileLinks = new ArrayList<>();
+        final Label count;
 
         @Nullable
         TextField note;
@@ -207,7 +220,11 @@ final class AdeObjectiveReview extends VBox {
             Label title = new Label(title(o, g));
             title.getStyleClass().add("review-title");
             title.setWrapText(true);
-            Label count = new Label(tr("ade.objective.review.files", g.files().size()));
+            int[] sum = AdeObjectiveSection.sum(g.files(), lines);
+            count = new Label(
+                    sum == null
+                            ? tr("ade.objective.review.files", g.files().size())
+                            : tr("ade.objective.review.filesLines", g.files().size(), sum[0], sum[1]));
             count.getStyleClass().add("review-count");
             accept.getStyleClass().add("small");
             revise.getStyleClass().add("small");
@@ -356,6 +373,11 @@ final class AdeObjectiveReview extends VBox {
     /** The grouping button for {@code b}. */
     ToggleButton byButton(ReviewGroup.By b) {
         return Objects.requireNonNull(byButtons.get(b));
+    }
+
+    /** Group {@code key}'s count of files, and of lines once counted. */
+    String countText(String key) {
+        return Objects.requireNonNull(shownRows.get(key)).count.getText();
     }
 
     /** The summary line. */

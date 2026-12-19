@@ -179,7 +179,8 @@ class AdeObjectiveReviewFxTest {
     }
 
     private static AdeObjectiveReview review(AdeSessions sessions) {
-        return sessions.objectiveCard().review();
+        return java.util.Objects.requireNonNull(
+                sessions.objectiveView(AdeObjectiveWorkspace.View.CHANGES).review());
     }
 
     private static List<String> turns(Objective o) {
@@ -237,11 +238,11 @@ class AdeObjectiveReviewFxTest {
                 tr("ade.objective.review.summary", 2, 0, 0),
                 fxGet(() -> review(sessions).summaryText()));
         double sceneHeight = fxGet(() -> fx.ade().stage().getScene().getHeight());
-        Await.until(() -> onFx(() -> sessions.objectiveCard().detailsHeight() > 0), "the details laid out");
+        AdeObjectiveSection changes = fxGet(() -> sessions.objectiveView(AdeObjectiveWorkspace.View.CHANGES));
+        Await.until(() -> onFx(() -> changes.bodyHeight() > 0), "the Changes view laid out");
         assertTrue(
-                fxGet(() -> sessions.objectiveCard().detailsHeight())
-                        <= sceneHeight * AdeObjectiveCard.DETAILS_SHARE + 1,
-                "the opened details scroll past their share of the window: they never push it past the screen");
+                fxGet(changes::bodyHeight) <= sceneHeight * AdeObjectiveSection.BODY_SHARE + 1,
+                "the Changes view scrolls past its share of the window: it never pushes it past the screen");
         assertEquals(sceneHeight, fxGet(() -> fx.ade().stage().getScene().getHeight()), "the window kept its height");
 
         // Accept: review metadata, nothing applied.
@@ -271,11 +272,12 @@ class AdeObjectiveReviewFxTest {
                 fxGet(() -> fx.ade().stage().getScene().getFocusOwner()),
                 "rebuilt: the keyboard stays on the group, on Request Revision");
 
-        // Changed by hand: to review again, seen when the card opens.
+        // Changed by hand: to review again, seen when the Changes view comes on screen again (C1).
         Files.writeString(project.resolve("README.md"), "docs, edited by hand\n", StandardCharsets.UTF_8);
         FxTestSupport.runOnFx(() -> {
-            sessions.objectives().setExpanded(oid, false);
-            sessions.objectives().setExpanded(oid, true);
+            Objective o = sessions.objectiveCard().shown();
+            sessions.objectives().showView(o, AdeObjectiveWorkspace.View.OVERVIEW); // the side pane closed
+            sessions.objectives().showView(o, AdeObjectiveWorkspace.View.CHANGES);
         });
         Await.until(
                 () -> onFx(() -> tr("ade.objective.review.status.CHANGED")

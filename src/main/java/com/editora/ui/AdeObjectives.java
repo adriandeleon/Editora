@@ -410,6 +410,20 @@ final class AdeObjectives implements AdeChatLifecycle.ObjectiveHooks, AdeSession
     private void adopt(ObjectiveStore opened) {
         store = opened;
         unobserve = opened.observe(list -> Platform.runLater(() -> heard(list)));
+        // C1: the cards open at the quit open again, Mission Control as it was left; read off the FX thread.
+        stores.run(s -> {
+            com.editora.objective.ObjectiveViewState.View kept = stores.view().get();
+            Platform.runLater(() -> {
+                if (disposed) {
+                    return;
+                }
+                boolean more = expanded.addAll(kept.open());
+                view = kept.withOpen(Set.copyOf(expanded)); // a card opened before this was read stays open
+                if (more) {
+                    host.changed();
+                }
+            });
+        });
         // A brief not sent yet (made or revised, then the app quit) is due: read from the logs, off the FX thread.
         stores.run(s -> {
             List<String> due = new ArrayList<>();
@@ -505,6 +519,9 @@ final class AdeObjectives implements AdeChatLifecycle.ObjectiveHooks, AdeSession
             return;
         }
         setExpanded(o.id(), true);
+        if (focus == Focus.REVIEW) {
+            host.showPane(AdeObjectiveWorkspace.View.CHANGES.pane); // C1: its review is the Diff pane's objective part
+        }
         host.focusCard(focus, decisionId);
     }
 
@@ -625,7 +642,7 @@ final class AdeObjectives implements AdeChatLifecycle.ObjectiveHooks, AdeSession
                 .objective();
         composed.put(id, made);
         briefDue.add(id);
-        expanded.add(id);
+        openCard(id);
         planOnlyChanged();
         call(s -> s.create(id, projectFolder, spec, chatId, now), stored -> host.changed(), () -> {
             composed.remove(id); // never written: the chat goes on without it
@@ -1060,6 +1077,70 @@ final class AdeObjectives implements AdeChatLifecycle.ObjectiveHooks, AdeSession
         });
     }
 
+    /**
+     * The lines added and deleted in each of {@code files} of {@code o} since its base (C1: the Changes view), read off
+     * the FX thread and given to {@code then} on it: {@code git diff --numstat} against the base's tree, and a new
+     * file Git does not track yet counted as all added. Empty when the objective has no base, or Git cannot tell.
+     */
+    void lineCounts(Objective o, List<String> files, Consumer<Map<String, com.editora.git.GitNumstat.Counts>> then) {
+        String tree = o.base().tree();
+        if (tree.isEmpty() || files.isEmpty()) {
+            then.accept(Map.of());
+            return;
+        }
+        Path folder = reviewFolder(o);
+        List<String> wanted = List.copyOf(files);
+        AdeWorktrees.Git git = host.git();
+        Thread.ofVirtual().name("ade-objective-line-counts").start(() -> {
+            Map<String, com.editora.git.GitNumstat.Counts> out = countLines(git, folder, tree, wanted);
+            Platform.runLater(() -> {
+                if (!disposed) {
+                    then.accept(out);
+                }
+            });
+        });
+    }
+
+    /** {@link #lineCounts}'s reading, on the calling thread. */
+    static Map<String, com.editora.git.GitNumstat.Counts> countLines(
+            AdeWorktrees.Git git, Path folder, String tree, List<String> files) {
+        com.editora.process.ProcessRunner.Result diff =
+                git.run(folder, false, "diff", "--numstat", "-z", "--relative", tree, "--");
+        if (!diff.ok()) {
+            return Map.of();
+        }
+        Map<String, com.editora.git.GitNumstat.Counts> all = com.editora.git.GitNumstat.parse(diff.out());
+        Map<String, com.editora.git.GitNumstat.Counts> out = new HashMap<>();
+        List<String> missing = new ArrayList<>();
+        for (String f : files) {
+            com.editora.git.GitNumstat.Counts c = all.get(f);
+            if (c != null) {
+                out.put(f, c);
+            } else {
+                missing.add(f);
+            }
+        }
+        if (!missing.isEmpty()) {
+            List<String> args = new ArrayList<>(List.of("ls-files", "--others", "--exclude-standard", "-z", "--"));
+            args.addAll(missing);
+            com.editora.process.ProcessRunner.Result others = git.run(folder, false, args.toArray(String[]::new));
+            if (others.ok()) {
+                for (String f : others.out().split("\0")) {
+                    if (!f.isEmpty() && missing.contains(f)) {
+                        String text = readText(reviewPath(folder, f));
+                        if (text != null) {
+                            out.put(
+                                    f,
+                                    new com.editora.git.GitNumstat.Counts(
+                                            (int) text.lines().count(), 0, false));
+                        }
+                    }
+                }
+            }
+        }
+        return Map.copyOf(out);
+    }
+
     /** {@code file}'s text, bytes that are not UTF-8 read one char each; null when it is not there. */
     private static @Nullable String readText(Path file) {
         try {
@@ -1271,14 +1352,69 @@ final class AdeObjectives implements AdeChatLifecycle.ObjectiveHooks, AdeSession
         return expanded.contains(id);
     }
 
-    /** Shows or hides objective {@code id}'s details on its card. */
+    /** Opens objective {@code id}'s card, kept across restarts (C1); its window shows it at the next change. */
+    private void openCard(String id) {
+        if (expanded.add(id)) {
+            keepView(view.withOpen(openKept(view.open(), id, true)));
+        }
+    }
+
+    /** Shows or hides objective {@code id}'s details on its card; kept across restarts (C1). */
     void setExpanded(String id, boolean value) {
         if (value ? expanded.add(id) : expanded.remove(id)) {
+            keepView(view.withOpen(openKept(view.open(), id, value)));
             host.changed();
             if (value) {
                 all.stream().filter(o -> o.id().equals(id)).findFirst().ifPresent(o -> readFiles(o, () -> {}));
             }
         }
+    }
+
+    /**
+     * The cards kept open: {@code was} with {@code id} added or taken out, and the ids of objectives the store no
+     * longer lists let go (another window's open card stays: its objective is listed).
+     */
+    private Set<String> openKept(Set<String> was, String id, boolean open) {
+        Set<String> listed = new HashSet<>();
+        all.forEach(o -> listed.add(o.id()));
+        Set<String> next = new java.util.TreeSet<>();
+        for (String w : was) {
+            if (listed.isEmpty() || listed.contains(w)) {
+                next.add(w);
+            }
+        }
+        if (open) {
+            next.add(id);
+        } else {
+            next.remove(id);
+        }
+        return next;
+    }
+
+    /** How the developer left the views, as last read or kept (C1). */
+    private com.editora.objective.ObjectiveViewState.View view = com.editora.objective.ObjectiveViewState.View.DEFAULT;
+
+    /** Keeps {@code next}, off the FX thread. */
+    private void keepView(com.editora.objective.ObjectiveViewState.View next) {
+        view = next;
+        if (!disposed) {
+            stores.view().set(next);
+        }
+    }
+
+    /** Mission Control's filter as it was left, by name (C1). */
+    String missionFilter() {
+        return view.filter();
+    }
+
+    /** Whether Mission Control's list was left dense (C1). */
+    boolean missionDense() {
+        return view.dense();
+    }
+
+    /** Mission Control's filter or dense list changed: kept across restarts (C1). */
+    void keepMission(String filter, boolean dense) {
+        keepView(view.withMission(filter, dense));
     }
 
     /** Objective {@code id}'s events, oldest first, given to {@code then} on the FX thread. */
@@ -1379,7 +1515,7 @@ final class AdeObjectives implements AdeChatLifecycle.ObjectiveHooks, AdeSession
                 && changed.events().stream()
                         .anyMatch(e -> e.kind() == ObjectiveEvent.Kind.PLAN
                                 && e.detail().endsWith(" scope"))) {
-            expanded.add(changed.objective().id());
+            openCard(changed.objective().id());
             host.echo()
                     .say(tr(
                             "ade.objective.plan.scopeSaid",
@@ -1478,7 +1614,7 @@ final class AdeObjectives implements AdeChatLifecycle.ObjectiveHooks, AdeSession
                         reply.complete(McpChats.Reply.ok(d.id()));
                         Platform.runLater(() -> {
                             if (!disposed && fresh) {
-                                expanded.add(id);
+                                openCard(id);
                                 host.decisionAsked(chatId, d.question());
                                 host.changed();
                             }
@@ -1915,7 +2051,7 @@ final class AdeObjectives implements AdeChatLifecycle.ObjectiveHooks, AdeSession
         long now = clock.getAsLong();
         call(s -> s.create(null, record.projectFolder(), draft.spec(), shown, now), made -> {
             briefDue.add(made.id());
-            expanded.add(made.id());
+            openCard(made.id());
             host.echo().say(tr("ade.objective.made"));
             host.changed();
         });

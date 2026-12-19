@@ -235,10 +235,10 @@ class AdeObjectivesFxTest {
                 "once: the next prompt goes alone"));
         Await.until(() -> find(oid).state() == ObjectiveState.REVIEW_READY, "and back to Ready for review");
 
-        // A criterion is marked on the card; made, the card is open.
+        // A criterion is marked in the Tests view, the Run pane's objective part (C1).
         FxTestSupport.runOnFx(() -> {
-            AdeObjectiveCard card = sessions.objectiveCard();
-            List<Node> boxes = List.copyOf(card.lookupAll(".ade-objective-criterion"));
+            AdeObjectiveSection tests = sessions.objectiveView(AdeObjectiveWorkspace.View.TESTS);
+            List<Node> boxes = List.copyOf(tests.lookupAll(".ade-objective-criterion"));
             assertEquals(2, boxes.size());
             CheckBox first = (CheckBox) boxes.getFirst();
             assertTrue(first.isVisible() && first.getText().contains("tests pass"));

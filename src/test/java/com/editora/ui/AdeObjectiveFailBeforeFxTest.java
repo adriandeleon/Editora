@@ -283,12 +283,12 @@ class AdeObjectiveFailBeforeFxTest {
                 Criterion.Status.UNVERIFIED,
                 find(oid).criterion("c1").orElseThrow().status(),
                 "it ran old code");
-        String shown = AdeObjectiveCard.failBeforeText(fb);
+        String shown = AdeObjectiveSection.failBeforeText(fb);
         Await.until(
-                () -> onFx(() -> sessions.objectiveCard().lookupAll(".ade-objective-fail-before").stream()
+                () -> onFx(() -> tests(sessions).lookupAll(".ade-objective-fail-before").stream()
                         .anyMatch(n -> n instanceof javafx.scene.control.Label l
                                 && l.getText().equals(shown))),
-                "the card shows why it failed before");
+                "the Tests view shows why it failed before");
         String real = project.toRealPath().toString();
         assertEquals(
                 "",
@@ -300,9 +300,14 @@ class AdeObjectiveFailBeforeFxTest {
                 "no scratch worktree is left");
     }
 
+    /** The Run pane's objective part, the pane shown (C1: the criteria are the Tests view's). */
+    private static AdeObjectiveSection tests(AdeSessions sessions) {
+        return sessions.objectiveView(AdeObjectiveWorkspace.View.TESTS);
+    }
+
     private static MenuItem runItem(AdeSessions sessions) {
-        AdeObjectiveCard card = sessions.objectiveCard();
-        if (card == null) {
+        AdeObjectiveSection card = tests(sessions);
+        if (card.getScene() == null) {
             return null;
         }
         for (javafx.scene.Node n : card.lookupAll(".ade-objective-check")) {

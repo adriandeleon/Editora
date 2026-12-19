@@ -539,6 +539,13 @@ final class AdeSessions implements AdeWindow.Content, AdeChatOwner.Events {
             });
             lifecycle.objectiveHooks(briefed);
             attention.objectiveTells = id -> briefed.openFor(id) != null; // its objective tells of its turn's end (O7)
+            // C1: the objective's views are the Plan, Diff, Run and History panes' objective parts
+            for (AdeObjectiveWorkspace.View v : AdeObjectiveWorkspace.View.values()) {
+                if (v.pane != null) {
+                    objectiveSections.put(v.pane, new AdeObjectiveSection(v, briefed));
+                }
+            }
+            panes.setObjectiveParts(objectiveSections::get);
         }
         lifecycle.decisions(decisions);
         chatActions.continuity(decisions);
@@ -2536,6 +2543,21 @@ final class AdeSessions implements AdeWindow.Content, AdeChatOwner.Events {
             public long now() {
                 return System.currentTimeMillis();
             }
+
+            @Override
+            public String keptFilter() {
+                return watched.missionFilter();
+            }
+
+            @Override
+            public boolean keptDense() {
+                return watched.missionDense();
+            }
+
+            @Override
+            public void keep(AdeMissionControl.Filter filter, boolean dense) {
+                watched.keepMission(filter.name(), dense);
+            }
         };
     }
 
@@ -2987,6 +3009,25 @@ final class AdeSessions implements AdeWindow.Content, AdeChatOwner.Events {
     @Nullable
     AdeObjectives objectives() {
         return objectives;
+    }
+
+    /** The side panes' objective parts, by pane (C1): empty while objectives are switched off. */
+    private final Map<String, AdeObjectiveSection> objectiveSections = new java.util.HashMap<>();
+
+    /** View {@code v}'s objective part, in its side pane (tests). */
+    AdeObjectiveSection objectiveSection(AdeObjectiveWorkspace.View v) {
+        return java.util.Objects.requireNonNull(objectiveSections.get(java.util.Objects.requireNonNull(v.pane)));
+    }
+
+    /** View {@code v}'s objective part, its pane shown first when the session shown has an objective (tests). */
+    AdeObjectiveSection objectiveView(AdeObjectiveWorkspace.View v) {
+        AdeObjectiveSection part = objectiveSection(v);
+        com.editora.objective.Objective o = part.shown();
+        AdeObjectives watched = objectives;
+        if (part.getScene() == null && o != null && watched != null) {
+            watched.showView(o, v);
+        }
+        return part;
     }
 
     /** The focused side's objective card while it shows one, else null (tests). */
@@ -3788,6 +3829,9 @@ final class AdeSessions implements AdeWindow.Content, AdeChatOwner.Events {
         if (watched == null) {
             return;
         }
+        String focusedId = sides.focused.shownId;
+        com.editora.objective.Objective focusedObjective = focusedId == null ? null : watched.shownFor(focusedId);
+        objectiveSections.values().forEach(s -> s.show(focusedObjective)); // the panes follow the focused side (C1)
         for (AdeChatSide side : List.of(sides.focused, sides.parked)) {
             String id = side.shownId;
             com.editora.objective.Objective shown = id == null ? null : watched.shownFor(id);

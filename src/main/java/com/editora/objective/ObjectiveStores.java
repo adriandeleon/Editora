@@ -29,6 +29,9 @@ public final class ObjectiveStores {
 
     private final Path configDir;
 
+    /** How the developer left the objectives' views: kept with the store, one per config (C1). */
+    private final ObjectiveViewState view;
+
     /** The store once opened, else {@code null}; guarded by {@code this}. */
     private @Nullable ObjectiveStore store;
 
@@ -40,7 +43,13 @@ public final class ObjectiveStores {
 
     private ObjectiveStores(SharedConfig shared) {
         this.configDir = shared.getConfigDir();
+        this.view = new ObjectiveViewState(configDir);
         shared.awaitAtQuit(this::awaitWrites);
+    }
+
+    /** How the developer left the objectives' views (C1): which cards were open, Mission Control's filter. */
+    public ObjectiveViewState view() {
+        return view;
     }
 
     /** Whether objectives are switched on: {@code -Deditora.adeObjectives=true}. */

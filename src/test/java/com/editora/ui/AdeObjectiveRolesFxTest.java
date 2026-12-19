@@ -229,13 +229,12 @@ class AdeObjectiveRolesFxTest {
         assertEquals(List.of(lead, tester, reviewer), o.runIds());
         assertEquals(Role.Kind.TESTER, o.role(tester).orElseThrow().kind());
         assertEquals("m2", o.role(reviewer).orElseThrow().model());
-        Await.until(() -> onFx(() -> sessions.objectiveCard().roleLines().size() == 3), "the card lists the roles");
+        Await.until(() -> onFx(() -> sessions.objectiveCard().roleLines().size() == 2), "the card lists the roles");
         List<String> lines =
                 FxTestSupport.callOnFx(() -> sessions.objectiveCard().roleLines());
-        assertEquals(tr("ade.objective.roles"), lines.getFirst());
         assertEquals(
                 tr("ade.objective.role.row", tr("ade.objective.role.kind.reviewer"), "Model Two"),
-                lines.get(2),
+                lines.get(1),
                 "the model by the name its agent gives it");
 
         // Coordination: each role's turn reached the lead as a note.

@@ -1,6 +1,7 @@
 package com.editora.ui;
 
 import java.nio.file.Path;
+import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -546,7 +547,7 @@ final class AdePanes implements AdeWindow.Panes {
         heading.setText(paneTitle(pane));
         column.setAccessibleText(paneTitle(pane));
         nameHide();
-        column.setCenter(now.view());
+        column.setCenter(withPart(pane, now.view()));
         now.followChat(chat);
     }
 
@@ -802,6 +803,42 @@ final class AdePanes implements AdeWindow.Panes {
         if (built.get("plan") instanceof AdePlanPane plan) {
             plan.setDecisions(kept);
         }
+    }
+
+    /**
+     * What a pane shows of the shown session's objective, at its top (C1, docs/design/ade/comparison-plan.md): the
+     * Plan, Diff, Run and History panes' objective part, or null for a pane that has none.
+     */
+    interface ObjectiveParts {
+        @Nullable
+        Region part(String pane);
+    }
+
+    private @Nullable ObjectiveParts objectiveParts;
+
+    /** Each pane's view under its objective part, by pane: made the first time it shows. */
+    private final Map<String, BorderPane> withParts = new HashMap<>();
+
+    /** Gives the panes their objective parts (C1); none until then. */
+    void setObjectiveParts(ObjectiveParts parts) {
+        this.objectiveParts = parts;
+    }
+
+    /** Pane {@code pane}'s {@code view}, under its objective part when it has one. */
+    private Region withPart(String pane, Region view) {
+        ObjectiveParts parts = objectiveParts;
+        Region part = parts == null ? null : parts.part(pane);
+        if (part == null) {
+            return view;
+        }
+        BorderPane box = withParts.computeIfAbsent(pane, p -> {
+            BorderPane b = new BorderPane();
+            b.getStyleClass().add("ade-pane-with-objective");
+            return b;
+        });
+        box.setTop(part); // the part's own visibility says whether the session has an objective
+        box.setCenter(view);
+        return box;
     }
 
     /** Sets where a comment written on the Plan pane goes (the chat shown's agent, as a prompt). */

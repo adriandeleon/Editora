@@ -370,7 +370,8 @@ plan that cannot be read is dropped and its objective kept.
   that run.
 - **Turns to steps.** Which turn worked on which step (for O8's review groups) can be read from the `STEP` events'
   times, not recorded as such.
-- **The Plan pane** still shows each turn's list as sent; the objective's plan is on the card only.
+- **The Plan pane** still shows each turn's list as sent, under the objective's plan (C1 moved the plan there from
+  the card).
 - **Markdown plans** (Plan mode's written plan, `PlanText`) are not read into steps.
 - **A step's own evidence.** A step is checked only through a criterion; a step that names a test of its own is O8's
   or later.
@@ -409,7 +410,7 @@ wraps its sessions (D1), and a new row kind would have touched the palette's ran
 **The workspace** (`ui.AdeObjectiveWorkspace`) is a bar on the card, opened: *Overview · Plan · Changes · Tests ·
 Activity*, the roadmap's names for panes the ADE has: Overview is the card with the side pane closed; Plan is the Plan
 pane; Changes, the Diff pane; Tests, the Run pane; Activity, the History pane, each for the objective's run, the
-session the card is on. Plan counts the plan's steps done (*Plan 3/5*) and Tests the runs observed (*Tests (2)*). The
+session the card is on. Since C1 each of those panes shows the objective's own part at its top (below). Plan counts the plan's steps done (*Plan 3/5*) and Tests the runs observed (*Tests (2)*). The
 commands `ade.objective.view.*` choose one from the keyboard (Ctrl+K). The blueprint's three regions are the window's
 own: the sidebar (and Mission Control) to navigate, the middle column with the card to follow the work, the side pane
 to supervise.
@@ -457,7 +458,8 @@ recorded, not read back from the `STEP` events' times. A turn that changed no fi
 A file is never split between groups: a change and what depends on it in the same turn move together (the roadmap's
 *dependent hunks move together*); a group never holds part of a file. Hunk-level grouping is left out.
 
-**Review** (`ui.AdeObjectiveReview`) is a section of the card, opened, below the plan, once a turn changed a file: a
+**Review** (`ui.AdeObjectiveReview`) is a section of the card, opened, below the plan (since C1: of the Diff pane's
+objective part), once a turn changed a file: a
 heading counting the groups to review, accepted and with a revision asked; *By step* and *By criterion*; and a row a
 group: where it stands, its step's or criterion's id and words, its files (each a link that opens its change in the
 Diff pane: the Branch scope when the run has one, else the folder against its last commit, where a file the agent's
@@ -613,6 +615,35 @@ know is dropped, its run kept. `TranscriptEvent.Usage` carries the reported cost
 - **A role's own budget**: one budget covers all the objective's runs.
 - **Roles in `objective_get`'s view** and in Mission Control's rows.
 
+## C1: the objective's own views
+
+From the [comparison](blueprint-comparison.md)'s problem 3 and [plan](comparison-plan.md) (E1). The card had grown
+into the objective's whole page: plan, criteria, evidence, review, recipe stages, roles and events in one scrolled
+box over the transcript. Now each view lives where the workspace bar always said it did:
+
+- **Plan** (Plan pane): the plan's heading, the scope change, the steps with what they wait for and what checks them,
+  then the recipe's stages. With no plan yet it says so. It works for a closed session too: it reads the store, not
+  the session.
+- **Changes** (Diff pane): a header of the files its turns changed, the lines added and deleted since the base
+  (`git diff --numstat` against the base's tree, a new file Git does not track counted as all added) and the newest
+  test run observed; then the review's groups, each with its own *+n −m*.
+- **Tests** (Run pane): the criteria, each with how it is checked, its evidence and its fail-before; then the newest
+  evidence.
+- **Activity** (History pane): the objective's events, newest first, the newest 50 (it says how many there are).
+
+Each part (`ui.AdeObjectiveSection`) sits at its pane's top over what the pane shows of the session, shows only while
+the focused side's session belongs to an objective (a lead's or a role's), folds away by its heading, and scrolls past
+45 % of the window's height. It is filled only while its pane is on screen, and read again as the pane comes on (the
+review's fingerprints, the line counts, the events). The card keeps its line (outcome, state, criteria met), a waiting
+decision, and opened: the views bar, **one status line** (autonomy and constraints · budget · recipe and its stages met
+· each role, a link to its run) and the actions. Mission Control's Review link and the review notification open the
+Diff pane with the card.
+
+**Kept across restarts**: which cards are open, Mission Control's filter and its dense list, in
+`objectives/view.json` beside the index (`ObjectiveViewState`, one per config): no part of an objective, so not in the
+index, which an older build reads. An unreadable file is the defaults; ids the store no longer lists are let go as the
+file is next written. Every way a card opens (the toggle, making, an edit, a decision, Mission Control) keeps it.
+
 ## Not built in O1 (from the plan)
 
 - The **side pane**. `AdeWindowState.PANES` is a static list read by menus, commands, keymaps and saved state; a
@@ -664,6 +695,8 @@ know is dropped, its run kept. `TranscriptEvent.Usage` carries the reported cost
 | `RoleBudgetTest` (6) | O10: a role adds a run once, never the lead's or a known one, at most four, not once ended; limits clamped, the first spent named, turns before minutes before cost; each run's reported cost added up, a fresh count all new, no number nothing; spending is said once, pauses a working objective, a run still listed working and a stop keep the budget's reason, a raise keeps it paused until a prompt; a limit already spent when set is said once and pauses a working objective; the brief tells a role its role after the whole brief, the lead its roles and budget |
 | `ObjectiveStoreTest` roles case (1) | Roles and the budget survive a restart, costs per run; a role of an unknown kind is dropped, its run kept |
 | `AdeObjectiveRolesFxTest` (1) | O10 end to end with the fake agent: Add Role starts a tester in the lead's mode and a reviewer, with another model, in Plan mode, each a side session of the lead told its role with the brief; both kept as runs and listed on the card, a model by its name; each turn reaches the lead as a note; a spent turn budget holds the lead's prompt in the composer and disables Add Role, the card saying so; raised with a minute limit, a running turn past it is stopped and said, the objective paused for its budget with the time counted; a reported cost spends a cost limit |
+| `AdeObjectiveViewsFxTest` (2) | C1 end to end in a real repository: each of the four views, chosen on the card's bar, shows its pane with the objective's part at its top naming the objective; the Plan view lists the steps, Tests the criteria, Activity the events newest first; the Changes header counts 2 files and +2 −1 since the base (a new untracked file counted), the group the same; the card holds no criterion, step, review, event or evidence, and one status line; a session with no objective shows no part; the open card, Mission Control's filter and its dense list written to `view.json` and read back by a new window |
+| `ObjectiveViewStateTest` (3) | C1: nothing kept is the defaults; what is kept is read back by a new instance; an unreadable file is the defaults, a blank filter All, only text ids kept |
 | `AdeObjectiveRecipeFxTest` (1) | O9 end to end: an untrusted folder offers no recipe; trusted, the good one offered and the one naming a permission refused with why; the first use shows every word and asks once, then is used with no question; the autonomy picked is capped and the higher rows say why; the approval kept; a changed file drops the choice and asks again, declined chooses none, the text approved again asks nothing; the objective gets the criteria, constraints, capped autonomy and recipe, the agent's first prompt the stages, the card its stage lines |
 | `AdeClassesNotLoadedTest` | `com.editora.objective` and `ui.AdeObjective*` not loaded on an IDE-only launch |
 | `StoreShapeGuardTest` | The index shape's pin |

@@ -162,7 +162,7 @@ class AdeObjectivePlanFxTest {
     }
 
     private static List<String> rows(AdeSessions sessions) {
-        return sessions.objectiveCard().stepRows().stream()
+        return sessions.objectiveView(AdeObjectiveWorkspace.View.PLAN).stepRows().stream()
                 .map(r -> ((Label) r.getChildren().getFirst()).getText())
                 .toList();
     }
@@ -182,7 +182,11 @@ class AdeObjectivePlanFxTest {
         String oid =
                 FxTestSupport.callOnFx(() -> sessions.objectives().openFor(id).id());
         FxTestSupport.runOnFx(() -> sessions.objectives().setExpanded(oid, true));
-        assertEquals("", FxTestSupport.callOnFx(() -> sessions.objectiveCard().planHeadingText()), "no plan yet");
+        assertEquals(
+                "",
+                FxTestSupport.callOnFx(() ->
+                        sessions.objectiveView(AdeObjectiveWorkspace.View.PLAN).planHeadingText()),
+                "no plan yet");
 
         turn(
                 sessions,
@@ -194,8 +198,9 @@ class AdeObjectivePlanFxTest {
                 live(find(oid)));
         Await.until(
                 () -> onFx(() -> tr("ade.objective.plan.heading", 1, 1, 3)
-                        .equals(sessions.objectiveCard().planHeadingText())),
-                "the card's heading: revision 1, 1 of 3 done");
+                        .equals(sessions.objectiveView(AdeObjectiveWorkspace.View.PLAN)
+                                .planHeadingText())),
+                "the Plan view's heading: revision 1, 1 of 3 done");
         assertEquals(
                 List.of("✓  s1  Read the code", "▸  s2  Add a retry to the payment client", "○  s3  Write the docs"),
                 FxTestSupport.callOnFx(() -> rows(sessions)));
@@ -223,9 +228,11 @@ class AdeObjectivePlanFxTest {
                 "the change of scope is said");
         String scope = tr("ade.objective.plan.scope", 3, 0, 1);
         Await.until(
-                () -> onFx(() -> sessions.objectiveCard().lookupAll(".plan-scope-warn").stream()
-                        .anyMatch(n -> n instanceof Label l && l.getText().equals(scope))),
-                "the card says what changed, in amber");
+                () -> onFx(() ->
+                        sessions.objectiveView(AdeObjectiveWorkspace.View.PLAN).lookupAll(".plan-scope-warn").stream()
+                                .anyMatch(
+                                        n -> n instanceof Label l && l.getText().equals(scope))),
+                "the Plan view says what changed, in amber");
         List<String> logged = store().events(oid).stream()
                 .filter(e -> e.kind() == ObjectiveEvent.Kind.PLAN || e.kind() == ObjectiveEvent.Kind.STEP)
                 .map(e -> e.kind() + " " + e.detail())
@@ -260,20 +267,22 @@ class AdeObjectivePlanFxTest {
                 .refusal()
                 .contains("objective_get lists"));
         Await.until(
-                () -> onFx(() -> sessions.objectiveCard().lookupAll(".step-claimed-warn").stream()
-                        .anyMatch(n -> n instanceof Label l
-                                && l.getText()
-                                        .equals(tr("ade.objective.plan.after", "s1") + " · "
-                                                + tr("ade.objective.plan.claimed", "c1")))),
-                "the card says s2 waits for c1");
+                () -> onFx(() ->
+                        sessions.objectiveView(AdeObjectiveWorkspace.View.PLAN).lookupAll(".step-claimed-warn").stream()
+                                .anyMatch(n -> n instanceof Label l
+                                        && l.getText()
+                                                .equals(tr("ade.objective.plan.after", "s1") + " · "
+                                                        + tr("ade.objective.plan.claimed", "c1")))),
+                "the Plan view says s2 waits for c1");
 
         turn(sessions, id, "list #steps[Something else entirely]");
         Plan kept = find(oid).plan();
         assertEquals(4, kept.revision(), "the agent's list after the tool changes nothing");
         assertEquals(Plan.Source.TOOL, kept.source());
         assertEquals(PlanStep.Status.DONE, kept.step("s2").orElseThrow().status());
-        VBox row =
-                FxTestSupport.callOnFx(() -> sessions.objectiveCard().stepRows().get(1));
+        VBox row = FxTestSupport.callOnFx(() -> sessions.objectiveView(AdeObjectiveWorkspace.View.PLAN)
+                .stepRows()
+                .get(1));
         assertTrue(
                 FxTestSupport.callOnFx(row::getAccessibleText).contains(tr("ade.objective.plan.status.CLAIMED")),
                 "a screen reader hears it too");

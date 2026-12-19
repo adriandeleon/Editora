@@ -121,6 +121,8 @@ final class AdeObjectiveDecision extends VBox {
         own.setAccessibleText(tr("ade.objective.decision.ownAnswer"));
         own.getStyleClass().add("ade-objective-decision-own");
         HBox.setHgrow(own, Priority.ALWAYS);
+        own.setMinWidth(UiZoom.px(80)); // a narrow column (a side pane open) narrows the field, never cuts Defer off
+        own.setPrefColumnCount(8);
         answer.disableProperty().bind(own.textProperty().isEmpty());
         answer.setOnAction(e -> answered.accept(Decision.Status.ANSWERED, own.getText()));
         own.setOnKeyPressed(e -> {

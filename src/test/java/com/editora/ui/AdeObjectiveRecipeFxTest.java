@@ -325,14 +325,19 @@ class AdeObjectiveRecipeFxTest {
                 sessions.objectives().setExpanded(o.id(), true);
             }
         });
-        Await.until(() -> onFx(() -> !sessions.objectiveCard().recipeLines().isEmpty()), "the card shows the recipe");
+        Await.until(
+                () -> onFx(() -> !sessions.objectiveView(AdeObjectiveWorkspace.View.PLAN)
+                        .recipeLines()
+                        .isEmpty()),
+                "the Plan view shows the recipe");
         assertEquals(
                 List.of(
                         tr("ade.objective.recipe", "Bug fix", 0, 2),
                         "○  1. Reproduce the bug in a test",
                         "·  2. Fix the bug",
                         "○  3. Verify"),
-                FxTestSupport.callOnFx(() -> sessions.objectiveCard().recipeLines()));
+                FxTestSupport.callOnFx(() ->
+                        sessions.objectiveView(AdeObjectiveWorkspace.View.PLAN).recipeLines()));
     }
 
     /** Waits until chat {@code id}'s turn is done with a reply {@code accept} takes; returns it. */

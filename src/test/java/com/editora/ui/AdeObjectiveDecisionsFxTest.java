@@ -368,7 +368,9 @@ class AdeObjectiveDecisionsFxTest {
                             "RetryPolicyTest passes",
                             "PaymentServiceTest passes",
                             "No charge is made twice",
-                            "The docs say how retries work")));
+                            "The docs say how retries work"),
+                    "Retry transient failures only; keep the public API as it is", // a long status line
+                    com.editora.objective.ObjectivePolicy.DEFAULT.autonomy()));
             fx.ade().registry().run(AdeObjectives.MAKE);
         });
         Await.until(() -> onFx(() -> sessions.objectiveCard() != null), "the card shows over the transcript");
@@ -411,6 +413,44 @@ class AdeObjectiveDecisionsFxTest {
             assertTrue(
                     c.getHeight() <= height * (AdeObjectiveCard.DETAILS_SHARE + 0.15),
                     "the card takes its part of the window, the session keeps the rest: " + c + " in " + height);
+        });
+
+        // A side pane open narrows the middle column (C1: the views are the panes): the card's actions wrap and the
+        // decision's field narrows; no button is cut, none runs past the card.
+        FxTestSupport.runOnFx(() ->
+                sessions.objectives().showView(sessions.objectiveCard().shown(), AdeObjectiveWorkspace.View.PLAN));
+        Await.until(() -> onFx(() -> "plan".equals(sessions.sidePanes().shown())), "the Plan pane shows");
+        FxTestSupport.drainFx();
+        FxTestSupport.runOnFx(() -> {
+            javafx.scene.Scene scene = fx.ade().stage().getScene();
+            scene.getRoot().applyCss();
+            scene.getRoot().layout();
+            AdeObjectiveCard card = sessions.objectiveCard();
+            AdeObjectiveSection pane = sessions.objectiveSection(AdeObjectiveWorkspace.View.PLAN);
+            double paneLeft = pane.localToScene(pane.getLayoutBounds()).getMinX(); // the side pane's left edge
+            List<javafx.scene.control.ButtonBase> buttons = new java.util.ArrayList<>();
+            for (String style : List.of(".button", ".menu-button")) {
+                for (Node n : card.lookupAll(style)) {
+                    if (n instanceof javafx.scene.control.ButtonBase b
+                            && b.isVisible()
+                            && b.getParent() != null
+                            && b.getParent().isVisible()
+                            && b.isManaged()) {
+                        buttons.add(b);
+                    }
+                }
+            }
+            assertTrue(buttons.stream().anyMatch(b -> b.getText().equals(tr("ade.objective.decision.defer"))));
+            assertTrue(buttons.stream().anyMatch(b -> b.getText().equals(tr("ade.objective.accept"))));
+            for (javafx.scene.control.ButtonBase b : buttons) {
+                javafx.geometry.Bounds bb = b.localToScene(b.getBoundsInLocal());
+                assertTrue(
+                        b.getWidth() + 0.5 >= b.prefWidth(-1),
+                        "'" + b.getText() + "' is cut: " + b.getWidth() + " of " + b.prefWidth(-1));
+                assertTrue(
+                        bb.getMaxX() <= paneLeft + 0.5,
+                        "'" + b.getText() + "' runs under the side pane: " + bb + ", the pane at " + paneLeft);
+            }
         });
     }
 

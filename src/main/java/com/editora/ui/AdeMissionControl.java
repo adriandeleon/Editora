@@ -63,6 +63,19 @@ final class AdeMissionControl extends VBox {
 
         /** The clock (epoch ms). */
         long now();
+
+        /** The filter it was left with, by name (C1); every objective's by default. */
+        default String keptFilter() {
+            return Filter.ALL.name();
+        }
+
+        /** Whether its list was left dense (C1). */
+        default boolean keptDense() {
+            return false;
+        }
+
+        /** Its filter or dense list changed: kept across restarts (C1). */
+        default void keep(Filter filter, boolean dense) {}
     }
 
     /** What the filter shows: every objective, or one group's. */
@@ -138,6 +151,7 @@ final class AdeMissionControl extends VBox {
                 was.setSelected(true); // one filter is always chosen
             } else {
                 refresh();
+                host.keep(filter(), dense.isSelected());
             }
         });
         Region gap = new Region();
@@ -147,6 +161,7 @@ final class AdeMissionControl extends VBox {
         dense.selectedProperty().addListener((o, was, now) -> {
             pseudoClassStateChanged(DENSE, now);
             list.refresh();
+            host.keep(filter(), now);
         });
         filterRow.getChildren().addAll(gap, dense);
 
@@ -178,7 +193,23 @@ final class AdeMissionControl extends VBox {
                 focusSearch();
             }
         });
+        // As it was left (C1), both read first: choosing the one keeps it with the other as it is now. A filter
+        // this build does not know is All.
+        Filter keptFilter = parseFilter(host.keptFilter());
+        boolean keptDense = host.keptDense();
+        dense.setSelected(keptDense);
+        filterButton(keptFilter).setSelected(true);
         refresh();
+    }
+
+    /** The filter named {@code name}; {@link Filter#ALL} for one this build does not know. */
+    static Filter parseFilter(String name) {
+        for (Filter f : Filter.values()) {
+            if (f.name().equals(name)) {
+                return f;
+            }
+        }
+        return Filter.ALL;
     }
 
     private static final javafx.css.PseudoClass DENSE = javafx.css.PseudoClass.getPseudoClass("dense");
