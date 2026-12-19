@@ -30,6 +30,8 @@ public final class PlanMatcher {
      *     plan list gives none: the step keeps those it had)
      * @param criterion the criterion that checks it; null when not given (kept as it was)
      * @param owner the run that does it, empty for the lead; null when not given (kept as it was) (C5)
+     * @param intent what it is for; null when not given (kept as it was) (C7)
+     * @param why why it is done this way; null when not given (kept as it was) (C7)
      */
     public record Input(
             String id,
@@ -38,7 +40,21 @@ public final class PlanMatcher {
             String priority,
             @Nullable List<Integer> dependsOn,
             @Nullable String criterion,
-            @Nullable String owner) {
+            @Nullable String owner,
+            @Nullable String intent,
+            @Nullable String why) {
+
+        /** A step whose intent and reason are not given. */
+        public Input(
+                String id,
+                String text,
+                PlanStep.Status status,
+                String priority,
+                @Nullable List<Integer> dependsOn,
+                @Nullable String criterion,
+                @Nullable String owner) {
+            this(id, text, status, priority, dependsOn, criterion, owner, null, null);
+        }
 
         /** A step whose owner is not given. */
         public Input(
@@ -158,6 +174,8 @@ public final class PlanMatcher {
             String criterion = in.criterion() != null ? in.criterion() : was == null ? "" : was.criterion();
             String givenOwner = in.owner();
             String owner = givenOwner != null ? givenOwner : was == null ? "" : was.owner();
+            String intent = kept(in.intent(), was == null ? "" : was.intent());
+            String why = kept(in.why(), was == null ? "" : was.why());
             if (was == null) {
                 out.add(new PlanStep(
                         ids[i],
@@ -170,7 +188,9 @@ public final class PlanMatcher {
                         now,
                         owner,
                         PlanStep.Mark.NONE,
-                        null));
+                        null,
+                        intent,
+                        why));
                 added++;
             } else {
                 if (was.dropped()) {
@@ -178,7 +198,7 @@ public final class PlanMatcher {
                 } else if (!PlanStep.oneLine(in.text()).equals(was.text())) {
                     reworded++;
                 }
-                out.add(was.with(in.text(), in.status(), in.priority(), deps, criterion, owner, now));
+                out.add(was.with(in.text(), in.status(), in.priority(), deps, criterion, owner, intent, why, now));
             }
         }
         // A step the developer added and not sent stays, after the step it followed (C5).
@@ -222,6 +242,10 @@ public final class PlanMatcher {
                 ? s
                 : s.withDependsOn(s.dependsOn().stream().filter(live::contains).toList()));
         return new Matched(out, next, added, dropped, reworded);
+    }
+
+    private static String kept(@Nullable String given, String was) {
+        return given == null ? was : given;
     }
 
     private static List<String> dependencies(Input in, int place, String[] ids, @Nullable PlanStep was) {

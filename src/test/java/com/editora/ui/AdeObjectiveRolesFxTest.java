@@ -405,7 +405,8 @@ class AdeObjectiveRolesFxTest {
         String note = "Keep the minus sign";
         int reviewerEntries = FxTestSupport.callOnFx(
                 () -> sessions.chat(reviewer).transcript().entries().size());
-        FxTestSupport.runOnFx(() -> sessions.objectives().askRevision(turned, group, note));
+        FxTestSupport.runOnFx(
+                () -> sessions.objectives().askRevision(turned, group, note, AdeReviewHunks.Changes.NONE, List.of()));
         awaitReply(sessions, lead, r -> r.contains(note));
         assertEquals(
                 tr("ade.objective.review.sent"),

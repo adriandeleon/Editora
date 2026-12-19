@@ -698,6 +698,15 @@ final class McpToolCatalog {
                 "owner",
                 strProp("Optional: who does the step, lead (the default) or one of the objective's roles, such as"
                         + " tester. Left out, it stays whose it was."));
+        step.set(
+                "intent",
+                strProp("What the step is for, in two or three words several steps can share, such as Retry policy or"
+                        + " Regression coverage: the developer reviews the changes grouped by it. Left out, it stays as"
+                        + " it was."));
+        step.set(
+                "why",
+                strProp("Optional: why you do it this way, in a sentence or two; shown beside the step's changes in"
+                        + " review. Left out, it stays as it was."));
         ObjectNode stepSchema = m.createObjectNode();
         stepSchema.put("type", "object");
         stepSchema.set("properties", step);

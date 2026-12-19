@@ -716,22 +716,22 @@
 .ade-diff-hunk-line { -fx-text-fill: -color-fg-muted; -fx-font-size: 12px; }
 .ade-diff-kept { -fx-text-fill: -color-fg-muted; -fx-font-size: 12px; -fx-font-weight: bold; }
 /* A hunk is a card of the frame's tone on the pane's paper, no border; the one selected is ringed in the accent. */
-.ade-diff-pane .agent-diff {
+.ade-objective-review .agent-diff, .ade-diff-pane .agent-diff {
     -fx-border-color: transparent;
     -fx-border-radius: 8;
     -fx-background-color: -ade-frame;
     -fx-background-radius: 8;
 }
-.ade-diff-pane .agent-diff-line {
+.ade-objective-review .agent-diff-line, .ade-diff-pane .agent-diff-line {
     -fx-font-family: "JetBrains Mono";
     -fx-font-size: 12px;
     -fx-padding: 0 8 0 8;
     -fx-text-fill: -color-fg-default;
 }
-.ade-diff-pane .agent-diff-line.added { -fx-background-color: -state-green-bg; }
+.ade-objective-review .agent-diff-line.added, .ade-diff-pane .agent-diff-line.added { -fx-background-color: -state-green-bg; }
 /* A removed line is not "broken": neutral, as in the diff viewer (ICON-18). */
-.ade-diff-pane .agent-diff-line.removed { -fx-background-color: -color-neutral-subtle; }
-.ade-diff-pane .agent-diff-more { -fx-text-fill: -color-fg-muted; -fx-padding: 2 8 2 8; }
+.ade-objective-review .agent-diff-line.removed, .ade-diff-pane .agent-diff-line.removed { -fx-background-color: -color-neutral-subtle; }
+.ade-objective-review .agent-diff-more, .ade-diff-pane .agent-diff-more { -fx-text-fill: -color-fg-muted; -fx-padding: 2 8 2 8; }
 /* Untested changes (T2): an added line no test ran gets a red bar in its gutter, the IDE's coverage-missed mark. */
 .ade-diff-pane .agent-diff-line.coverage-missed {
     -fx-border-color: transparent transparent transparent -state-red-emphasis;
@@ -1022,7 +1022,7 @@
 .ade-objective-graph .ade-objective-graph-box.step-blocked-warn { -fx-border-color: -state-amber; }
 .ade-objective-graph .ade-objective-graph-box:focused { -fx-border-color: -color-accent-emphasis; -fx-border-width: 2; -fx-border-insets: -1; }
 .ade-objective-graph .ade-objective-graph-line { -fx-stroke: -color-fg-subtle; -fx-fill: transparent; }
-.ade-objective-graph .ade-objective-graph-head { -fx-fill: -color-fg-subtle; }
+.ade-objective-graph .ade-objective-graph-head { -fx-fill: -color-fg-muted; }
 /* O7: the objective's workspace views on its card, and Mission Control */
 .ade-objective .ade-objective-workspace { -fx-padding: 0 0 4 0; }
 .ade-objective .ade-objective-view { -fx-font-size: 12px; -fx-padding: 2 8 2 8; -fx-text-fill: -color-fg-muted; }
@@ -1064,6 +1064,18 @@
 .ade-objective-review .review-title { -fx-font-size: 13.5px; -fx-text-fill: -color-fg-default; }
 .ade-objective-review .review-count { -fx-font-size: 12px; -fx-text-fill: -color-fg-muted; }
 .ade-objective-review .review-file { -fx-font-size: 12px; -fx-padding: 0 2 0 2; }
+/* C7: a group's reason, what it hangs together with, and its changes line by line */
+.ade-objective-review .review-about, .ade-objective-review .review-why, .ade-objective-review .review-together,
+.ade-objective-review .review-hunk-note { -fx-font-size: 12px; -fx-text-fill: -color-fg-muted; }
+.ade-objective-review .review-why { -fx-text-fill: -color-fg-default; }
+.ade-objective-review .review-unfold { -fx-font-size: 12px; -fx-padding: 0 4 0 4; -fx-text-fill: -state-accent; }
+.ade-objective-review .agent-diff-added { -fx-text-fill: -state-green; -fx-font-size: 12px; }
+.ade-objective-review .agent-diff-removed { -fx-text-fill: -color-fg-muted; -fx-font-size: 12px; }
+.ade-objective-review .review-hunk > .review-hunk-note, .ade-objective-review .review-linked { -fx-padding: 0 8 2 8; }
+.ade-objective-review .review-hunks { -fx-padding: 2 0 4 8; }
+.ade-objective-review .review-hunk .button.small { -fx-font-size: 12px; -fx-padding: 0 4 0 4; }
+.ade-objective-review .review-hunk .review-problem-error { -fx-text-fill: -state-red; }
+.ade-objective-review .review-hunk .review-problem-warning { -fx-text-fill: -state-amber; }
 .ade-objective .ade-objective-check { -fx-font-size: 12px; -fx-padding: 0 4 0 4; }
 .ade-objective .ade-objective-check-class { -fx-pref-column-count: 24; -fx-max-width: 28em; }
 .ade-objective .ade-objective-evidence-row { -fx-text-fill: -color-fg-default; -fx-font-size: 12px; }

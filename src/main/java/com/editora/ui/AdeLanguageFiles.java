@@ -10,9 +10,10 @@ import org.jspecify.annotations.Nullable;
 
 /**
  * A folder's files on its own language servers, for a diagnostics check (C4): a windowless bridge on a lease of the
- * folder's services, so a server starts only for the check and goes idle after it. Off the FX thread.
+ * folder's services, so a server starts only for the check and goes idle after it. A hunk under review asks it too, for
+ * what it declares and who uses that (C7). Off the FX thread.
  */
-final class AdeLanguageFiles implements AdeDiagnosticsCheck.Files {
+final class AdeLanguageFiles implements AdeHunkInspector.Files {
 
     private final ProjectServicesRegistry.Lease lease;
     private final WindowlessMcpBridge bridge;
@@ -39,6 +40,16 @@ final class AdeLanguageFiles implements AdeDiagnosticsCheck.Files {
     @Override
     public List<McpBridge.Diagnostic> problems(Path file) {
         return bridge.getDiagnostics(file.toString());
+    }
+
+    @Override
+    public List<McpBridge.Symbol> symbols(Path file) {
+        return bridge.documentSymbols(file.toString());
+    }
+
+    @Override
+    public List<McpBridge.Location> references(Path file, int line, int column) {
+        return bridge.navigate(file.toString(), line, column, true);
     }
 
     @Override

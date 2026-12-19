@@ -30,6 +30,28 @@ class PlanMatcherTest {
         return plan.live().stream().map(PlanStep::id).toList();
     }
 
+    /** C7: what a step is for and why, as given; left out, as they were, through the agent's list and a rewording. */
+    @Test
+    void aStepKeepsItsIntentAndItsReasonUntilOthersAreGiven() {
+        Plan p = send(
+                Plan.NONE,
+                1,
+                new PlanMatcher.Input(
+                        "", "Fix it", PlanStep.Status.PENDING, "", List.of(), "", "", "Retry  policy", "It\nfails"));
+        PlanStep first = p.live().getFirst();
+        assertEquals("Retry policy", first.intent(), "on one line");
+        assertEquals("It fails", first.why());
+        p = send(p, 2, step("Fix it", "completed"));
+        assertEquals("Retry policy", p.live().getFirst().intent());
+        assertEquals("It fails", p.live().getFirst().why());
+        p = send(
+                p,
+                3,
+                new PlanMatcher.Input("s1", "Fix it", PlanStep.Status.DONE, "", List.of(), "", null, "Parser", null));
+        assertEquals("Parser", p.live().getFirst().intent());
+        assertEquals("It fails", p.live().getFirst().why());
+    }
+
     @Test
     void theFirstPlansStepsAreNumberedInOrder() {
         Plan p = send(Plan.NONE, 1, step("Read the code"), step("Fix the parser"), step("Add a test"));

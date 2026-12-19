@@ -2321,13 +2321,16 @@ public class WindowManager {
                 break;
             }
         }
-        showIde(project);
-        MainController target = lastFocused != null && findHolderOf(lastFocused) != null
-                ? lastFocused
-                : windows.isEmpty() ? null : windows.get(windows.size() - 1).controller();
-        if (target != null) {
-            target.openAndNavigate(file, Math.max(1, line));
-        }
+        // Once the window is on screen: one that opens for it is not there yet, and the one used last is another's.
+        openInIdeOn(project, file, line);
+    }
+
+    /**
+     * Opens {@code file} in the IDE window on {@code folder} as {@link #inIdeOn} finds it, at {@code line}: 1-based, as
+     * the ADE counts them all, where {@link MainController#openAndNavigate} counts from 0. Its top for 0. FX thread.
+     */
+    void openInIdeOn(@Nullable Path folder, Path file, int line) {
+        inIdeOn(folder, c -> c.openAndNavigate(file, Math.max(0, line - 1)));
     }
 
     /**
@@ -2536,7 +2539,7 @@ public class WindowManager {
         String template = com.editora.i18n.Messages.tr("ade.instructions.template");
         Thread.ofVirtual().name("ade-instructions").start(() -> {
             createIfMissing(file, template);
-            Platform.runLater(() -> inIdeOn(null, mc -> mc.openAndNavigate(file, 1)));
+            Platform.runLater(() -> openInIdeOn(null, file, 0));
         });
     }
 

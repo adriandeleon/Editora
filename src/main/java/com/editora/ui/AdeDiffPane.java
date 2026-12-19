@@ -850,11 +850,11 @@ final class AdeDiffPane implements AdePane, TranscriptView {
     /**
      * Shows {@code file}'s change as an objective's review sees it (O8): in the Branch scope when the chat has one, else
      * against the last commit, where a file its agent's shell wrote shows too; the agent's changes when neither is
-     * offered.
+     * offered. The hunk at {@code line} is selected, its file for 0.
      */
-    void reviewObjectiveFile(Path file) {
+    void reviewObjectiveFile(Path file, int line) {
         wantedFile = file.toAbsolutePath().normalize();
-        wantedLine = 0;
+        wantedLine = line;
         java.util.Set<Kind> kinds = java.util.EnumSet.noneOf(Kind.class);
         offered().forEach(s -> kinds.add(s.kind()));
         scopes(

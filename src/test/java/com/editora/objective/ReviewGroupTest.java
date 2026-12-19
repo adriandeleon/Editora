@@ -67,6 +67,70 @@ class ReviewGroupTest {
                 "a turn on two steps is in both, every file of it: none split; s3 changed nothing, so no group");
     }
 
+    private static PlanMatcher.Input step(String text, String criterion, String intent) {
+        return new PlanMatcher.Input("", text, PlanStep.Status.PENDING, "", List.of(), criterion, "", intent, "");
+    }
+
+    @Test
+    void groupsByIntentGatherTheStepsThatShareOneCaseAsideAndTheRestIsWhatHasNone() {
+        Objective o = apply(
+                made(),
+                new ObjectiveCommand.UpdatePlan(
+                        Plan.Source.TOOL,
+                        List.of(
+                                step("Add a policy", "c1", "Retry policy"),
+                                step("Write the docs", "c2", "Docs"),
+                                step("Use the policy", "", "retry Policy"),
+                                step("Tidy up", "", ""),
+                                step("Say nothing", "", "-"))));
+        assertTrue(ReviewGroup.hasIntents(o));
+        assertFalse(ReviewGroup.hasIntents(planned()));
+        o = turn(o, 1, List.of("Policy.java"), "s1");
+        o = turn(o, 2, List.of("Client.java", "README.md"), "s3", "s2");
+        o = turn(o, 3, List.of("build.log"), "s4");
+        o = turn(o, 4, List.of("more.log"), "s5");
+        o = turn(o, 5, List.of("loose.txt"));
+        List<ReviewGroup> groups = ReviewGroup.of(o, ReviewGroup.By.INTENT);
+        assertEquals(
+                List.of(
+                        "intent:retry policy [Client.java, Policy.java, README.md] 2",
+                        "intent:docs [Client.java, README.md] 1",
+                        "intent:- [build.log, loose.txt, more.log] 3"),
+                shape(groups),
+                "in the plan's order; a turn on two intents is in both");
+        assertEquals("Retry policy", groups.getFirst().ref(), "as its first step has it");
+        assertEquals(
+                List.of("s1", "s3"),
+                ReviewGroup.steps(o, groups.getFirst()).stream()
+                        .map(PlanStep::id)
+                        .toList());
+        assertEquals(
+                List.of("s4"),
+                ReviewGroup.steps(o, groups.getLast()).stream()
+                        .map(PlanStep::id)
+                        .toList());
+        for (ReviewGroup g : groups) {
+            assertTrue(ReviewGroup.validKey(g.key()), g.key());
+        }
+        assertFalse(ReviewGroup.validKey("intent:"));
+        assertFalse(ReviewGroup.validKey("intent:a\nb"));
+    }
+
+    @Test
+    void groupsByAgentAreTheLeadsThenEachRolesInTheirOrder() {
+        Objective o = planned();
+        o = apply(o, new ObjectiveCommand.AddRole(new Role("chat-9", Role.Kind.TESTER, "", T0)));
+        o = apply(
+                o,
+                new ObjectiveCommand.RecordTurn(
+                        new TurnRecord("chat-9", 1, T0, List.of("RetryTest.java"), List.of("s1"))));
+        o = turn(o, 1, List.of("Retry.java"), "s1");
+        List<ReviewGroup> groups = ReviewGroup.of(o, ReviewGroup.By.AGENT);
+        assertEquals(List.of("agent:chat-1 [Retry.java] 1", "agent:chat-9 [RetryTest.java] 1"), shape(groups));
+        assertEquals(List.of("chat-1#1"), groups.getFirst().made());
+        assertTrue(ReviewGroup.validKey("agent:" + java.util.UUID.randomUUID()));
+    }
+
     @Test
     void groupsByCriterionGoThroughTheStepsThatCheckItAndTheRestIsWhatNoneChecks() {
         Objective o = planned();

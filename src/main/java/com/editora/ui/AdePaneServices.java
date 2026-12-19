@@ -93,7 +93,7 @@ final class AdePaneServices implements AdePaneHost {
 
     @Override
     public void openInIde(Path folder, Path file, int line) {
-        windows.inIdeOn(folder, c -> c.openAndNavigate(file, Math.max(1, line)));
+        windows.openInIdeOn(folder, file, line);
     }
 
     @Override

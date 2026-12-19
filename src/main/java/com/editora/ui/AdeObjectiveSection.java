@@ -872,7 +872,7 @@ final class AdeObjectiveSection extends VBox {
         for (int i = list.size() - 1; i >= from; i--) {
             ObjectiveEvent e = list.get(i);
             Label row = new Label(TIME.format(Instant.ofEpochMilli(e.at()).atZone(ZoneId.systemDefault())) + "  "
-                    + AdeObjectiveCard.eventText(e));
+                    + AdeObjectiveCard.eventText(e, o));
             row.getStyleClass().add("ade-objective-event");
             row.setWrapText(true);
             box.getChildren().add(row);

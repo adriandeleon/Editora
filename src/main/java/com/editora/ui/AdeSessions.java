@@ -532,7 +532,7 @@ final class AdeSessions implements AdeWindow.Content, AdeChatOwner.Events {
                             return scene == null ? null : scene.getWindow();
                         },
                         // on the project's window, as a side pane's "open in the IDE": the file alone found no window
-                        (folder, file) -> windows.inIdeOn(folder, c -> c.openAndNavigate(file, 1)),
+                        (folder, file) -> windows.openInIdeOn(folder, file, 0),
                         text -> echo.say(text));
         AdeObjectives briefed = objectives;
         if (briefed == null) {
@@ -4084,7 +4084,22 @@ final class AdeSessions implements AdeWindow.Content, AdeChatOwner.Events {
 
             @Override
             public void showChange(Path file) {
-                panes.reviewObjectiveFile(file); // O8: a review group's file
+                panes.reviewObjectiveFile(file, 0); // O8: a review group's file
+            }
+
+            @Override
+            public void showChange(Path file, int line) {
+                panes.reviewObjectiveFile(file, line); // C7: a hunk of it
+            }
+
+            @Override
+            public void openInEditor(Path folder, Path file, int line) {
+                windows.openInIdeOn(folder, file, line);
+            }
+
+            @Override
+            public AdeHunkInspector.@Nullable Files languageFiles(Path folder) {
+                return AdeLanguageFiles.of(windows, shared, folder);
             }
 
             @Override

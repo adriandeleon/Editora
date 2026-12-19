@@ -1083,14 +1083,14 @@ final class AdePanes implements AdeWindow.Panes {
         }
     }
 
-    /** Opens the Diff pane on {@code file} as an objective's review sees it (O8). */
-    void reviewObjectiveFile(Path file) {
+    /** Opens the Diff pane on {@code file} as an objective's review sees it (O8), at {@code line}'s hunk, 0 for none. */
+    void reviewObjectiveFile(Path file, int line) {
         CommandRegistry commands = registry;
         if (!"diff".equals(shown) && commands != null) {
             commands.run(AdeWindow.paneCommand("diff"));
         }
         if (shownPane() instanceof AdeDiffPane diff) {
-            diff.reviewObjectiveFile(file);
+            diff.reviewObjectiveFile(file, line);
         }
     }
 

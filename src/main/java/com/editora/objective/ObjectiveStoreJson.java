@@ -440,6 +440,12 @@ final class ObjectiveStoreJson {
             if (s.mark() != PlanStep.Mark.NONE) {
                 step.put("mark", s.mark().name());
             }
+            if (!s.intent().isEmpty()) { // C7
+                step.put("intent", s.intent());
+            }
+            if (!s.why().isEmpty()) {
+                step.put("why", s.why());
+            }
             PlanStep.Checkpoint kept = s.checkpoint();
             if (kept != null) {
                 step.putObject("checkpoint")
@@ -503,7 +509,9 @@ final class ObjectiveStoreJson {
                         s.path("changedAt").asLong(0),
                         s.path("owner").asText(""),
                         PlanStep.Mark.parse(text(s, "mark")),
-                        readCheckpoint(s.path("checkpoint"))));
+                        readCheckpoint(s.path("checkpoint")),
+                        s.path("intent").asText(""),
+                        s.path("why").asText("")));
             }
             JsonNode c = n.path("change");
             Plan.Change change = c.isObject()
@@ -556,6 +564,11 @@ final class ObjectiveStoreJson {
             t.files().forEach(files::add);
             ArrayNode steps = tn.putArray("steps");
             t.steps().forEach(steps::add);
+            if (t.hasTrees()) { // C7
+                tn.put("startedAt", t.startedAt());
+                tn.put("startTree", t.startTree());
+                tn.put("endTree", t.endTree());
+            }
         }
         ArrayNode marks = n.putArray("marks");
         for (GroupReview m : review.marks()) {
@@ -593,7 +606,14 @@ final class ObjectiveStoreJson {
                     continue;
                 }
                 TurnRecord read = new TurnRecord(
-                        required(t, "runId"), number, t.path("endedAt").asLong(0), files, steps);
+                        required(t, "runId"),
+                        number,
+                        t.path("endedAt").asLong(0),
+                        files,
+                        steps,
+                        t.path("startedAt").asLong(0),
+                        t.path("startTree").asText(""),
+                        t.path("endTree").asText(""));
                 if (!read.files().isEmpty() && turnKeys.add(read.key())) {
                     turns.add(read);
                 }

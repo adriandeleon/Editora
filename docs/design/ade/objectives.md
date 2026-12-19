@@ -451,7 +451,7 @@ recorded, not read back from the `STEP` events' times. A turn that changed no fi
   names no check, so its objective's changes are all in that last group until the agent uses the tool.
 
 A file is never split between groups: a change and what depends on it in the same turn move together (the roadmap's
-*dependent hunks move together*); a group never holds part of a file. Hunk-level grouping is left out.
+*dependent hunks move together*); a group never holds part of a file. Its changes are shown hunk by hunk since C7.
 
 **Review** (`ui.AdeObjectiveReview`) is a section of the card, opened, below the plan (since C1: of the Diff pane's
 objective part), once a turn changed a file: a
@@ -481,11 +481,7 @@ alone, the objective kept.
 
 **What O8 left out.**
 
-- **Hunks.** Groups are of whole files; a file two steps changed is in both.
-- **Grouping by intent or by agent** (the blueprint's): by intent needs the agent's words for each change; by agent
-  waits for roles (O10).
-- **References and diagnostics** of a group's code, through the language servers: the Diff pane and the IDE window
-  have them for a file.
+- **Hunks**, **grouping by intent or by agent**, **references and diagnostics**: came with [C7](#c7-review-hunk-by-hunk).
 - **Accept with groups not reviewed**: Accept on the card does not ask; a group's review stays its own.
 - **Turns before O8**, and turns of a run in another folder than the lead's: their files are named under the
   folder they ran in and read under the lead's.
@@ -922,6 +918,72 @@ there and fixed, each with a check that failed before:
 - Any change of the covered session's record, such as its turn's end, put Mission Control away (since O7), and the start
   screen with the prompt being typed in it (the same code is on master).
 
+## C7: review hunk by hunk
+
+From the [plan](comparison-plan.md) (§8, the review mockup).
+
+**What the agent says.** A step of `objective_plan` takes two more arguments, each optional: `intent`, what it is for in
+a few words (at most 60 signs, shared by the steps that serve one purpose), and `why`, its reason (at most 500). Left
+out, a step keeps those it had. The brief asks for both, and `objective_get` gives them back.
+
+**Two more groupings.** *By intent* gathers the steps that share an intent, upper and lower case aside, and leaves the
+rest under *No intent given*. *By agent* has the lead's changes, then each role's. The review opens by intent when the
+plan has intents and you chose nothing. Each group says its steps, its criteria and each *Why*.
+
+**Show Changes** unfolds a group's changes since the objective began, hunk by hunk, only those its turns made. Each hunk
+says its lines, which agent made it in which turns, and which other groups it is part of.
+
+| Case | What is shown |
+| --- | --- |
+| Two groups changed the same lines | The hunk, whole, in both; each names the other |
+| Changed while no turn ran, by you for one | *Changed outside this objective's turns*, in each group that has the file |
+| A turn from before C7, or with no checkpoint | *Turn not known*, in each group that has the file |
+| Binary, too large, or past the limits (60 files, 1M characters) | Said so, with the file's link to the Diff pane |
+
+**How a hunk gets its turns** (`ui.AdeHunkOrigins`, pure). A turn's record keeps the trees of its start and end
+checkpoints. A file is followed line by line through those trees in the order of time, so a line keeps its turn when
+others move it. What changed between two trees belongs to the turns that ran then; with none, to nobody. Two agents that
+ran at once share what changed while both did: Git cannot tell them apart.
+
+**What belongs together.** Two groups hang together when they share a hunk, or when one adds a name that a changed line
+of the other uses (a name of code only, shared by 2 to 8 hunks). The group then says *Review together with*, and each
+hunk links to the others. Accept marks its own group only, and names the ones still to review with it. Request Revision
+tells the lead the lines, and which changes to keep working.
+
+**Per hunk.** *Open in Editor* opens the file at the line in the IDE window. *Inspect* asks the language server, started
+for the folder as C4's diagnostics check does, for:
+
+- the errors and warnings on those lines;
+- what they declare, or what they are in, and who refers to it, each a link to the Diff pane or the IDE.
+
+Nothing is asked until you press it. Each thing the server did not say is said to be unsaid, never shown as none. The
+answer goes when a file changes, and the asking stops when the pane is hidden.
+
+**What C7 leaves out.**
+
+- A file accepted is still compared whole: a change elsewhere in it asks for another look.
+- No accept or revert per hunk; the Diff pane has revert.
+- Names link hunks by their text, not by the language server: a name two things share may link them.
+- Folders with no Git have no hunks.
+
+**Compatibility.** Schema 13 (`intent`, `why` on a step; `startedAt`, `startTree`, `endTree` on a turn). Older turns
+show as *Turn not known*.
+
+C7 checked by hand on Linux (Xvfb, scratch config, a Git project; the turns and their trees put in the stored index by
+hand): the review by intent with its reasons, a group's changes unfolded, a line two agents changed shown in both groups,
+a change by hand shown as nobody's, Inspect answered by the real Java language server and the server stopped after,
+Accept naming the group still to review, by agent, a hunk opened in the IDE. Found while building it and fixed, each with
+a check that failed before:
+
+- The words of a revision's note being typed were lost when the review was filled again (since O8).
+- The activity list cut a review's event at the first `=` and would have shown an agent's id.
+- A file opened in the IDE from the ADE with no IDE window on its project yet was not opened (also on master).
+- Every file the ADE opened in the IDE at a line had the caret one line below it (also on master).
+- The plan graph's column names were in an ink too faint to read (since C5).
+- The Budget dialog was built without the shared dialog styling (since O10).
+- A hover card asked for while the window had yet to settle opened in the wrong place and closed itself (also on
+  master; found as a flaky test of the Files viewer).
+
 ## Not built in O1 (from the plan)
 
 - The **side pane**. `AdeWindowState.PANES` is a static list read by menus, commands, keymaps and saved state; a
@@ -995,6 +1057,11 @@ there and fixed, each with a check that failed before:
 | `DecisionRecordTest` (5) | C6: the first in `docs/adr`, the next numbered after it, never over a file; the project's own folder and its numbers' width; no writing through a link out of the project; what a record says, secrets out; file names |
 | `ObjectiveStoreTest`, `McpChatsTest` C6 cases (1 each) | The new fields survive a restart; the new arguments read, and a bad one refused before it reaches the window |
 | `AdeDecisionInboxFxTest` (6) | C6 end to end with the fake agent: *Needs you* lists two objectives' decisions in order, the keyboard through them, one answered there with its words kept through a refresh; kept blocked prompts nobody, a limit that passes is said (with the session closed too) and approves nothing, Resume does not go past it; an answer being typed stays when another is asked or the limit passes; answered for a closed session, Mission Control stays; a change of the covered session puts neither Mission Control nor the start screen away; a decision saved as an ADR from Activity, its link shown in Files |
+| `AdeHunkOriginsTest` (6) | C7: each hunk the turns that wrote its lines, wherever they moved; written over, or taken away after, both's; changed while no turn ran, nobody's; turns at once share only what changed while both ran; new, deleted and taken back |
+| `AdeReviewHunksTest` (6) | C7 on a real repository's trees, the project in a folder of it: a group has its turns' hunks, not the whole file; a shared hunk whole in both; a new name links hunks across files; binary, outside the folder and unknown turns said, never hidden; a review's event names its group |
+| `AdeHunkInspectorTest` (6) | C7: the lines' problems and the users of what they declare, itself left out; no server, not finished and not said each told apart; stopped, nothing; many references counted |
+| `ReviewGroupTest` (2), `PlanMatcherTest`, `ObjectiveStoreTest` C7 cases | By intent and by agent, the rest, the keys; intent and why kept until others are given; they and the turns' trees survive a restart |
+| `AdeObjectiveReviewFxTest` C7 cases (2) | A file opened in the IDE is in its project's window, at its line, also when that window opens with it; C7 end to end with the fake agent: by intent of itself, *Why*, a group unfolded with the keyboard kept, its own hunk only, what it hangs together with, Inspect with a server that says what it is given, a hunk opened in the IDE, a note being typed kept as a file changes, a change by hand shown as nobody's, what the agent is told; by agent |
 
 O9 checked by hand on Linux (Xvfb, scratch config, the fake agent, a trusted project in Git with two recipes): the
 composer's Recipe chip listed *Bug fix (bugfix.json)* and, unavailable, `wide.json`, which names a permission; choosing
@@ -1079,6 +1146,10 @@ restart showing the card on the read-only view, Edit to revision 2 with the new 
 with criteria unmet through the confirm.
 
 ## Size
+
+**C7:** about 1,990 lines of production Java (+844 −131, and 1,150 in four new classes), 44 strings in each of 11
+catalogs, about 15 CSS rules, about 860 lines of tests. No hot path touched: the trees are read off the JavaFX thread and only
+once a group is unfolded; a language server is asked only on *Inspect*.
 
 **C6:** about 1,440 lines of production Java (+942 −95, and 493 in two new classes), 31 new strings in each of 11
 catalogs (2 reworded), about 1,070 lines of tests. No hot path touched: the limit is watched by one sleeping task, only

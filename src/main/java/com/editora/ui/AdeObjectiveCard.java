@@ -634,6 +634,11 @@ final class AdeObjectiveCard extends VBox {
 
     /** One event in words. */
     static String eventText(ObjectiveEvent e) {
+        return eventText(e, null);
+    }
+
+    /** One event of {@code o} in words: its agents by their names (C7). */
+    static String eventText(ObjectiveEvent e, @Nullable Objective o) {
         return switch (e.kind()) {
             case CREATED -> tr("ade.objective.event.created");
             case STARTED -> tr("ade.objective.event.started");
@@ -714,14 +719,25 @@ final class AdeObjectiveCard extends VBox {
                 yield tr("ade.objective.event.turn", parts.length == 2 ? parts[1] : "?");
             }
             case REVIEW -> {
-                String[] parts = e.detail().split("=", 2);
-                String key = parts[0];
+                int eq = e.detail().lastIndexOf('='); // an intent may have one too (C7)
+                String key = eq < 0 ? e.detail() : e.detail().substring(0, eq);
                 String ref = key.substring(key.indexOf(':') + 1);
+                String name = ref.equals("-")
+                        ? AdeObjectiveReview.restTitle(key)
+                        : o == null
+                                ? ref
+                                : key.startsWith("agent:")
+                                        ? AdeObjectivePlan.ownerText(o, ref)
+                                        : o.plan().live().stream() // an intent as its step words it
+                                                .map(PlanStep::intent)
+                                                .filter(i -> key.startsWith("intent:") && i.equalsIgnoreCase(ref))
+                                                .findFirst()
+                                                .orElse(ref);
                 yield tr(
-                        "revision".equals(parts.length == 2 ? parts[1] : "")
+                        "revision".equals(e.detail().substring(eq + 1))
                                 ? "ade.objective.event.review.revision"
                                 : "ade.objective.event.review.accepted",
-                        "-".equals(ref) ? tr("ade.objective.review.rest") : ref);
+                        name);
             }
             case BRIEF_SENT -> tr("ade.objective.event.briefSent");
             case DECISION_ASKED -> tr("ade.objective.event.decisionAsked", e.detail());

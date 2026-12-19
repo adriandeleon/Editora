@@ -557,8 +557,15 @@ class ObjectiveStoreTest {
         Objective o = make(store, "chat-1");
         store.apply(
                 o.id(),
-                new ObjectiveCommand.RecordTurn(
-                        new TurnRecord("chat-1", 1, 150, List.of("src/Retry.java", "notes.txt"), List.of("s1"))),
+                new ObjectiveCommand.RecordTurn(new TurnRecord(
+                        "chat-1",
+                        1,
+                        150,
+                        List.of("src/Retry.java", "notes.txt"),
+                        List.of("s1"),
+                        120,
+                        "aaa111",
+                        "bbb222")),
                 200);
         store.apply(
                 o.id(),
@@ -584,6 +591,8 @@ class ObjectiveStoreTest {
                 List.of("chat-1#1", "chat-1#2"),
                 read.review().turns().stream().map(TurnRecord::key).toList());
         assertEquals(List.of("s1"), read.review().turns().getFirst().steps());
+        assertTrue(read.review().turns().getFirst().hasTrees(), "its files before and after (C7)");
+        assertFalse(read.review().turns().getLast().hasTrees());
         GroupReview asked = read.review().mark("step:s1").orElseThrow();
         assertEquals("Use a backoff, not a loop", asked.note());
         assertEquals(java.util.Map.of("notes.txt", "aa", "src/Retry.java", "bb"), asked.fingerprints());
@@ -611,6 +620,45 @@ class ObjectiveStoreTest {
                 damaged.review().marks().stream().map(GroupReview::key).toList(),
                 "that mark alone");
         assertEquals(o.outcome(), damaged.outcome());
+    }
+
+    /** A step's intent and reason survive a restart, and so does a group marked by an intent with any sign in it (C7). */
+    @Test
+    void aStepsIntentAndReasonSurviveARestart() throws IOException {
+        ObjectiveStore store = new ObjectiveStore(config);
+        Objective o = make(store, "chat-1");
+        store.apply(
+                o.id(),
+                new ObjectiveCommand.UpdatePlan(
+                        Plan.Source.TOOL,
+                        List.of(new PlanMatcher.Input(
+                                "",
+                                "Back off",
+                                PlanStep.Status.PENDING,
+                                "",
+                                List.of(),
+                                "",
+                                "",
+                                "Retry = policy: §1",
+                                "One slow answer is no failure"))),
+                200);
+        store.apply(
+                o.id(),
+                new ObjectiveCommand.RecordTurn(new TurnRecord("chat-1", 1, 210, List.of("a.txt"), List.of("s1"))),
+                210);
+        ReviewGroup g = ReviewGroup.of(store.find(o.id()).orElseThrow(), ReviewGroup.By.INTENT)
+                .getFirst();
+        store.apply(
+                o.id(),
+                new ObjectiveCommand.MarkGroup(
+                        g.key(), GroupReview.Status.ACCEPTED, "", java.util.Map.of("a.txt", "aa")),
+                220);
+        Objective read = new ObjectiveStore(config).find(o.id()).orElseThrow();
+        assertEquals(store.find(o.id()).orElseThrow(), read);
+        assertEquals("Retry = policy: §1", read.plan().live().getFirst().intent());
+        assertEquals(
+                "One slow answer is no failure", read.plan().live().getFirst().why());
+        assertTrue(read.review().mark("intent:retry = policy: §1").isPresent());
     }
 
     /** The recipe an objective started with survives a restart; a stage with no title is dropped alone (O9). */

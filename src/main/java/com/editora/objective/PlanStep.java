@@ -23,6 +23,9 @@ import org.jspecify.annotations.Nullable;
  * @param owner the run that does it: a role's id, or empty for the lead (C5)
  * @param mark what the developer did to it that its lead's list must not undo (C5)
  * @param checkpoint the files as the turn that completed it left them; null until then, or with no Git (C5)
+ * @param intent what it is for, in a few words several steps may share (C7: review groups its changes by it); empty for
+ *     none; at most {@link #MAX_INTENT} characters
+ * @param why why it is done this way, as its agent says; empty for none; at most {@link #MAX_WHY} characters (C7)
  */
 public record PlanStep(
         String id,
@@ -35,7 +38,25 @@ public record PlanStep(
         long changedAt,
         String owner,
         Mark mark,
-        @Nullable Checkpoint checkpoint) {
+        @Nullable Checkpoint checkpoint,
+        String intent,
+        String why) {
+
+    /** A step its agent gave no intent and no reason for. */
+    public PlanStep(
+            String id,
+            String text,
+            Status status,
+            String priority,
+            List<String> dependsOn,
+            String criterion,
+            boolean dropped,
+            long changedAt,
+            String owner,
+            Mark mark,
+            @Nullable Checkpoint checkpoint) {
+        this(id, text, status, priority, dependsOn, criterion, dropped, changedAt, owner, mark, checkpoint, "", "");
+    }
 
     /** A step of the lead's, as its agent gave it: no mark, no checkpoint. */
     public PlanStep(
@@ -86,6 +107,12 @@ public record PlanStep(
     /** The longest step text kept; a longer one is cut there. */
     public static final int MAX_TEXT = 300;
 
+    /** The longest intent kept; a longer one is cut there. */
+    public static final int MAX_INTENT = 60;
+
+    /** The longest reason kept; a longer one is cut there. */
+    public static final int MAX_WHY = 500;
+
     /** What its agent says of a step. */
     public enum Status {
         /** Not started. */
@@ -119,14 +146,18 @@ public record PlanStep(
         };
         dependsOn = List.copyOf(dependsOn);
         criterion = criterion.strip();
+        intent = oneLine(intent, MAX_INTENT);
+        why = oneLine(why, MAX_WHY);
     }
 
     /** {@code s} on one line, white space folded, cut at {@link #MAX_TEXT}. */
     static String oneLine(String s) {
+        return oneLine(s, MAX_TEXT);
+    }
+
+    private static String oneLine(String s, int most) {
         String folded = s.strip().replaceAll("\\s+", " ");
-        return folded.length() <= MAX_TEXT
-                ? folded
-                : folded.substring(0, MAX_TEXT).stripTrailing();
+        return folded.length() <= most ? folded : folded.substring(0, most).stripTrailing();
     }
 
     /** As its lead's plan lists it now: a step the developer added is the plan's as any other from here. */
@@ -137,6 +168,8 @@ public record PlanStep(
             List<String> deps,
             String crit,
             String newOwner,
+            String newIntent,
+            String newWhy,
             long now) {
         String t = oneLine(newText);
         boolean moved = !t.equals(text) || newStatus != status || dropped;
@@ -151,7 +184,9 @@ public record PlanStep(
                 moved ? now : changedAt,
                 newOwner,
                 Mark.NONE,
-                newStatus == Status.DONE ? checkpoint : null);
+                newStatus == Status.DONE ? checkpoint : null,
+                newIntent,
+                newWhy);
     }
 
     PlanStep drop() {
@@ -168,13 +203,27 @@ public record PlanStep(
                         changedAt,
                         owner,
                         Mark.NONE,
-                        checkpoint);
+                        checkpoint,
+                        intent,
+                        why);
     }
 
     /** Cancelled by the developer. */
     PlanStep cancel(long now) {
         return new PlanStep(
-                id, text, status, priority, List.of(), criterion, true, now, owner, Mark.CANCELLED, checkpoint);
+                id,
+                text,
+                status,
+                priority,
+                List.of(),
+                criterion,
+                true,
+                now,
+                owner,
+                Mark.CANCELLED,
+                checkpoint,
+                intent,
+                why);
     }
 
     PlanStep withStatus(Status value, long at) {
@@ -189,23 +238,40 @@ public record PlanStep(
                 at,
                 owner,
                 mark,
-                value == Status.DONE ? checkpoint : null);
+                value == Status.DONE ? checkpoint : null,
+                intent,
+                why);
     }
 
     PlanStep withOwner(String runId) {
         return new PlanStep(
-                id, text, status, priority, dependsOn, criterion, dropped, changedAt, runId, mark, checkpoint);
+                id,
+                text,
+                status,
+                priority,
+                dependsOn,
+                criterion,
+                dropped,
+                changedAt,
+                runId,
+                mark,
+                checkpoint,
+                intent,
+                why);
     }
 
     PlanStep withCheckpoint(Checkpoint value) {
-        return new PlanStep(id, text, status, priority, dependsOn, criterion, dropped, changedAt, owner, mark, value);
+        return new PlanStep(
+                id, text, status, priority, dependsOn, criterion, dropped, changedAt, owner, mark, value, intent, why);
     }
 
     PlanStep withoutCriterion() {
-        return new PlanStep(id, text, status, priority, dependsOn, "", dropped, changedAt, owner, mark, checkpoint);
+        return new PlanStep(
+                id, text, status, priority, dependsOn, "", dropped, changedAt, owner, mark, checkpoint, intent, why);
     }
 
     PlanStep withDependsOn(List<String> deps) {
-        return new PlanStep(id, text, status, priority, deps, criterion, dropped, changedAt, owner, mark, checkpoint);
+        return new PlanStep(
+                id, text, status, priority, deps, criterion, dropped, changedAt, owner, mark, checkpoint, intent, why);
     }
 }

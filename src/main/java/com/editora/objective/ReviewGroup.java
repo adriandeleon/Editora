@@ -15,16 +15,19 @@ import java.util.regex.Pattern;
  * of every turn in it: a change and what depends on it in that turn are reviewed together, never split. A file two
  * steps touched is in both groups, whole. Pure.
  *
- * @param key {@code step:<id>}, {@code criterion:<id>}, or {@code step:-} and {@code criterion:-} for the rest
- * @param kind a step's, a criterion's, or the rest
- * @param ref the step's or criterion's id; empty for the rest
+ * @param key {@code step:<id>}, {@code criterion:<id>}, {@code intent:<words>}, {@code agent:<run>}, or one of the
+ *     first three with {@code -} for the rest
+ * @param kind a step's, a criterion's, an intent's, an agent's, or the rest
+ * @param ref the step's or criterion's id, the intent as its first step has it, the run's id; empty for the rest
  * @param files its files, as {@link TurnRecord#files} names them, sorted
- * @param turns how many turns changed them
+ * @param made the turns that changed them ({@link TurnRecord#key}), oldest first
  */
-public record ReviewGroup(String key, Kind kind, String ref, List<String> files, int turns) {
+public record ReviewGroup(String key, Kind kind, String ref, List<String> files, List<String> made) {
 
     /** Which ids a group can be keyed by. */
-    private static final Pattern KEY = Pattern.compile("(step|criterion):([A-Za-z0-9_-]{1,32}|-)");
+    private static final Pattern KEY = Pattern.compile(
+            "(step|criterion):([A-Za-z0-9_-]{1,32}|-)" + "|agent:[A-Za-z0-9._-]{1,100}|intent:[^\\p{Cntrl}]{1,"
+                    + 2 * PlanStep.MAX_INTENT + "}"); // lower case may be longer
 
     /** What a group gathers. */
     public enum Kind {
@@ -32,16 +35,24 @@ public record ReviewGroup(String key, Kind kind, String ref, List<String> files,
         STEP,
         /** The turns that worked on the steps a criterion checks. */
         CRITERION,
+        /** The turns that worked on the steps of one intent (C7). */
+        INTENT,
+        /** The turns of one run (C7). */
+        AGENT,
         /** The turns, or files, in no group of the other kind. */
         OTHER
     }
 
     /** How the groups are made. */
     public enum By {
+        /** One group per intent its agent gave the steps, and the turns that worked on a step with none, or on none. */
+        INTENT,
         /** One group per plan step, and the turns that worked on none. */
         STEP,
         /** One group per criterion, through the steps it checks, and the files no criterion checks. */
-        CRITERION
+        CRITERION,
+        /** One group per run: the lead's, then each role's. */
+        AGENT
     }
 
     /** Where a group stands in review. */
@@ -61,6 +72,12 @@ public record ReviewGroup(String key, Kind kind, String ref, List<String> files,
     public ReviewGroup {
         Objects.requireNonNull(kind, "kind");
         files = List.copyOf(files);
+        made = List.copyOf(made);
+    }
+
+    /** How many turns changed its files. */
+    public int turns() {
+        return made.size();
     }
 
     /** Whether {@code key} names a group: a step's, a criterion's or the rest, by its form. */
@@ -69,11 +86,81 @@ public record ReviewGroup(String key, Kind kind, String ref, List<String> files,
     }
 
     /**
-     * {@code o}'s groups, made {@code by} steps or criteria: in the plan's or the criteria's order, then the rest;
-     * groups with no file left out.
+     * {@code o}'s groups, made {@code by} intents, steps, criteria or runs: in the plan's, the criteria's or the runs'
+     * order, then the rest; groups with no file left out.
      */
     public static List<ReviewGroup> of(Objective o, By by) {
-        return by == By.STEP ? bySteps(o) : byCriteria(o);
+        return switch (by) {
+            case INTENT -> byIntents(o);
+            case STEP -> bySteps(o);
+            case CRITERION -> byCriteria(o);
+            case AGENT -> byAgents(o);
+        };
+    }
+
+    /** Whether {@code o}'s agent gave any of its steps an intent: only then do groups by intent say something. */
+    public static boolean hasIntents(Objective o) {
+        return o.plan().live().stream().anyMatch(s -> !s.intent().isEmpty());
+    }
+
+    /** {@code intent} as two steps' are compared: case aside. Empty for none. */
+    private static String intentKey(String intent) {
+        return intent.equals("-") ? "" : intent.toLowerCase(java.util.Locale.ROOT); // "-" is the rest's key
+    }
+
+    private static List<ReviewGroup> byIntents(Objective o) {
+        Map<String, Gather> intents = new LinkedHashMap<>();
+        Map<String, String> names = new LinkedHashMap<>();
+        Map<String, String> stepIntent = new LinkedHashMap<>();
+        for (PlanStep s : o.plan().steps()) {
+            String key = intentKey(s.intent());
+            stepIntent.put(s.id(), key);
+            if (!key.isEmpty()) {
+                intents.putIfAbsent(key, new Gather());
+                names.putIfAbsent(key, s.intent());
+            }
+        }
+        Gather rest = new Gather();
+        for (TurnRecord t : o.review().turns()) {
+            Set<String> of = new java.util.LinkedHashSet<>();
+            t.steps().forEach(id -> of.add(stepIntent.getOrDefault(id, "")));
+            if (of.isEmpty()) {
+                of.add("");
+            }
+            of.forEach(key -> intents.getOrDefault(key, rest).add(t));
+        }
+        List<ReviewGroup> out = new ArrayList<>();
+        intents.forEach((key, g) -> g.into(out, "intent:" + key, Kind.INTENT, names.getOrDefault(key, key)));
+        rest.into(out, "intent:-", Kind.OTHER, "");
+        return out;
+    }
+
+    private static List<ReviewGroup> byAgents(Objective o) {
+        Map<String, Gather> runs = new LinkedHashMap<>();
+        runs.put(ObjectiveAttention.leadRun(o), new Gather());
+        o.roles().forEach(r -> runs.putIfAbsent(r.runId(), new Gather()));
+        for (TurnRecord t : o.review().turns()) {
+            runs.computeIfAbsent(t.runId(), id -> new Gather()).add(t);
+        }
+        List<ReviewGroup> out = new ArrayList<>();
+        runs.forEach((id, g) -> g.into(out, "agent:" + id, Kind.AGENT, id));
+        return out;
+    }
+
+    /** The plan steps of {@code o} whose changes group {@code g} holds, in the plan's order. */
+    public static List<PlanStep> steps(Objective o, ReviewGroup g) {
+        Set<String> worked = new java.util.HashSet<>();
+        o.review().turns().stream().filter(t -> g.made().contains(t.key())).forEach(t -> worked.addAll(t.steps()));
+        return o.plan().steps().stream()
+                .filter(s -> worked.contains(s.id()))
+                .filter(s -> switch (g.kind()) {
+                    case STEP -> s.id().equals(g.ref());
+                    case CRITERION -> s.criterion().equals(g.ref());
+                    case INTENT -> intentKey(s.intent()).equals(intentKey(g.ref()));
+                    case AGENT -> true;
+                    case OTHER -> g.key().startsWith("intent:") && s.intent().isEmpty();
+                })
+                .toList();
     }
 
     private static List<ReviewGroup> bySteps(Objective o) {
@@ -107,7 +194,7 @@ public record ReviewGroup(String key, Kind kind, String ref, List<String> files,
             if (g.kind() == Kind.STEP) {
                 Gather files = new Gather();
                 files.files.addAll(g.files());
-                files.turns = g.turns();
+                files.made.addAll(g.made());
                 stepFiles.put(g.ref(), files);
             }
         }
@@ -119,7 +206,7 @@ public record ReviewGroup(String key, Kind kind, String ref, List<String> files,
                 Gather of = stepFiles.get(s.id());
                 if (of != null && s.criterion().equals(c.id())) {
                     g.files.addAll(of.files);
-                    g.turns += of.turns;
+                    g.made.addAll(of.made);
                 }
             }
             covered.addAll(g.files);
@@ -128,7 +215,7 @@ public record ReviewGroup(String key, Kind kind, String ref, List<String> files,
         Gather rest = new Gather();
         for (TurnRecord t : o.review().turns()) {
             if (!covered.containsAll(t.files())) {
-                rest.turns++;
+                rest.made.add(t.key());
                 t.files().stream().filter(f -> !covered.contains(f)).forEach(rest.files::add);
             }
         }
@@ -139,16 +226,16 @@ public record ReviewGroup(String key, Kind kind, String ref, List<String> files,
     /** The files and turns gathered for one group. */
     private static final class Gather {
         final Set<String> files = new TreeSet<>();
-        int turns;
+        final Set<String> made = new java.util.LinkedHashSet<>();
 
         void add(TurnRecord t) {
             files.addAll(t.files());
-            turns++;
+            made.add(t.key());
         }
 
         void into(List<ReviewGroup> out, String key, Kind kind, String ref) {
             if (!files.isEmpty()) {
-                out.add(new ReviewGroup(key, kind, ref, List.copyOf(files), turns));
+                out.add(new ReviewGroup(key, kind, ref, List.copyOf(files), List.copyOf(made)));
             }
         }
     }

@@ -659,13 +659,22 @@ class McpChatsTest {
                 "objective_plan",
                 "{\"steps\":[{\"text\":\" Read the\\ncode \",\"status\":\"completed\"},"
                         + "{\"id\":\"s7\",\"text\":\"Fix the parser\",\"dependsOn\":[1],\"criterion\":\"c1\","
-                        + "\"priority\":\"high\",\"owner\":\"tester\"},\"Ship it\"]}",
+                        + "\"priority\":\"high\",\"owner\":\"tester\",\"intent\":\" Parser\\nfix \",\"why\":\"It reads\\none token too many\"},\"Ship it\"]}",
                 headers)));
         List<McpChats.PlanStepAsk> sent = chat.plans.getFirst();
         assertEquals(
                 List.of(
                         new McpChats.PlanStepAsk("", "Read the code", "completed", "", List.of(), ""),
-                        new McpChats.PlanStepAsk("s7", "Fix the parser", "pending", "high", List.of(1), "c1", "tester"),
+                        new McpChats.PlanStepAsk(
+                                "s7",
+                                "Fix the parser",
+                                "pending",
+                                "high",
+                                List.of(1),
+                                "c1",
+                                "tester",
+                                "Parser fix",
+                                "It reads one token too many"),
                         new McpChats.PlanStepAsk("", "Ship it", "pending", "", List.of(), "")),
                 sent,
                 "one line each, pending by default, a bare text a step");

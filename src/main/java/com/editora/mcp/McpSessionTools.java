@@ -322,6 +322,12 @@ public final class McpSessionTools {
             if (!s.owner().equals("lead")) { // C5
                 o.put("owner", s.owner());
             }
+            if (!s.intent().isEmpty()) { // C7
+                o.put("intent", s.intent());
+            }
+            if (!s.why().isEmpty()) {
+                o.put("why", s.why());
+            }
         }
     }
 
@@ -330,6 +336,11 @@ public final class McpSessionTools {
 
     /** The longest step text {@code objective_plan} keeps. */
     static final int MAX_STEP = 300;
+
+    /** The longest intent and reason of a step {@code objective_plan} keeps (C7). */
+    static final int MAX_INTENT = 60;
+
+    static final int MAX_WHY = 500;
 
     private ObjectNode objectivePlan(@Nullable JsonNode args) throws InterruptedException {
         JsonNode given = args == null ? null : args.get("steps");
@@ -372,7 +383,9 @@ public final class McpSessionTools {
                     oneLine(s.isTextual() ? "" : text(s, "priority"), 10),
                     deps,
                     oneLine(s.isTextual() ? "" : text(s, "criterion"), 20),
-                    oneLine(s.isTextual() ? "" : text(s, "owner"), 20)));
+                    oneLine(s.isTextual() ? "" : text(s, "owner"), 20),
+                    oneLine(s.isTextual() ? "" : text(s, "intent"), MAX_INTENT),
+                    oneLine(s.isTextual() ? "" : text(s, "why"), MAX_WHY)));
         }
         McpChats.Reply<McpChats.ObjectiveView> reply = sessions.setPlan(steps);
         McpChats.ObjectiveView v = reply.value();

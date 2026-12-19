@@ -191,6 +191,22 @@ final class AdeObjectives implements AdeChatLifecycle.ObjectiveHooks, AdeSession
         /** Shows {@code file}'s change in the Diff pane, its row selected (O8: a review group's file). */
         default void showChange(Path file) {}
 
+        /** As {@link #showChange(Path)}, the hunk at {@code line} (1-based, 0 for none) selected (C7). */
+        default void showChange(Path file, int line) {
+            showChange(file);
+        }
+
+        /** Opens {@code file} at {@code line} (1-based) in the IDE window on {@code folder} (C7: a hunk under review). */
+        default void openInEditor(Path folder, Path file, int line) {}
+
+        /**
+         * {@code folder}'s files on its own language servers (C7: a hunk under review asks them); null, the default,
+         * where Settings have them off. Off the FX thread.
+         */
+        default AdeHunkInspector.@Nullable Files languageFiles(Path folder) {
+            return null;
+        }
+
         /** Shows {@code file} in the Files pane, chat {@code id} shown first (C6: a decision's record). */
         default void showFile(String id, Path file) {}
 
@@ -328,6 +344,9 @@ final class AdeObjectives implements AdeChatLifecycle.ObjectiveHooks, AdeSession
     /** Asks for an objective's outcome and criteria; empty when cancelled. A test replaces it. */
     BiFunction<Draft, Boolean, Optional<Draft>> ask = this::askDialog;
 
+    /** A folder's files on its language servers, for a hunk under review (C7). A test replaces it. */
+    Function<Path, AdeHunkInspector.@Nullable Files> languageFiles = this::hostLanguageFiles;
+
     /** Asks whether to accept with criteria unmet; a test replaces it. */
     Function<Objective, Boolean> confirmUnmet = this::confirmUnmetDialog;
 
@@ -414,6 +433,9 @@ final class AdeObjectives implements AdeChatLifecycle.ObjectiveHooks, AdeSession
 
     /** When each such chat's turn started (epoch ms). */
     private final Map<String, Long> turnStarted = new HashMap<>();
+
+    /** When each chat's running turn began, for its record (C7); the budget's {@link #turnStarted} moves on as it counts. */
+    private final Map<String, Long> turnBeganAt = new HashMap<>();
 
     /**
      * Per chat, its objective's plan as its running turn began ({@link #turnBegan}): the steps it works on are read
@@ -1328,6 +1350,7 @@ final class AdeObjectives implements AdeChatLifecycle.ObjectiveHooks, AdeSession
             turnCalls.put(chatId, new java.util.LinkedHashMap<>());
             turnCheck.remove(chatId);
             turnStarted.put(chatId, clock.getAsLong());
+            turnBeganAt.put(chatId, clock.getAsLong());
             rescheduleBudget();
             // The plan as the turn begins (O8): what the turn's steps are read against when it ends.
             turnPlan.put(chatId, open.plan());
@@ -1372,6 +1395,7 @@ final class AdeObjectives implements AdeChatLifecycle.ObjectiveHooks, AdeSession
             }
         });
         Plan before = turnPlan.remove(chatId);
+        Long began = turnBeganAt.remove(chatId);
         Objective o = openFor(chatId);
         SessionRecord record = host.record(chatId).orElse(null);
         Path folder = record == null ? null : AdeChat.folderOf(record);
@@ -1384,7 +1408,8 @@ final class AdeObjectives implements AdeChatLifecycle.ObjectiveHooks, AdeSession
                 ? java.util.Set.of()
                 : java.util.Set.copyOf(changed.before().keySet());
         Thread.ofVirtual().name("ade-objective-turn").start(() -> {
-            String tree = endTree(trees); // kept for the steps it completes (C5)
+            String tree = tree(trees.end()); // kept for the steps it completes (C5)
+            String startTree = tree(trees.start()); // with it, the lines the turn changed (C7)
             java.util.Set<String> files = new java.util.TreeSet<>();
             written.forEach(f -> files.add(AdeReviewed.key(folder, f)));
             files.addAll(checkpointFiles(trees, folder));
@@ -1404,21 +1429,28 @@ final class AdeObjectives implements AdeChatLifecycle.ObjectiveHooks, AdeSession
                 }
                 send(
                         now,
-                        new ObjectiveCommand.RecordTurn(
-                                new TurnRecord(chatId, trees.turn(), ended, List.copyOf(files), steps)));
+                        new ObjectiveCommand.RecordTurn(new TurnRecord(
+                                chatId,
+                                trees.turn(),
+                                ended,
+                                List.copyOf(files),
+                                steps,
+                                began == null ? 0 : began,
+                                startTree == null ? "" : startTree,
+                                tree == null ? "" : tree)));
             });
         });
     }
 
-    /** The files as the turn left them, as a tree; null where none was kept. Off the FX thread. */
-    private static @Nullable String endTree(AgentSession.TurnTrees trees) {
+    /** The files as a turn found or left them, as a tree; null where none was kept. Off the FX thread. */
+    private static @Nullable String tree(java.util.concurrent.@Nullable CompletableFuture<@Nullable String> kept) {
         try {
-            return trees.end() == null ? null : trees.end().get(60, java.util.concurrent.TimeUnit.SECONDS);
+            return kept == null ? null : kept.get(60, java.util.concurrent.TimeUnit.SECONDS);
         } catch (InterruptedException e) {
             Thread.currentThread().interrupt();
             return null;
         } catch (java.util.concurrent.ExecutionException | java.util.concurrent.TimeoutException | RuntimeException e) {
-            LOG.log(Level.FINE, "A turn's end checkpoint could not be read", e);
+            LOG.log(Level.FINE, "A turn's checkpoint could not be read", e);
             return null;
         }
     }
@@ -1564,9 +1596,10 @@ final class AdeObjectives implements AdeChatLifecycle.ObjectiveHooks, AdeSession
 
     /**
      * The developer accepts group {@code g} of {@code o} (O8): its files' fingerprints now are recorded with it. Review
-     * metadata only: no file, hunk or index is touched.
+     * metadata only: no file, hunk or index is touched. {@code together} names the groups whose changes hang together
+     * with its own and are not accepted yet (C7): said, never accepted for the developer.
      */
-    void acceptGroup(Objective o, ReviewGroup g) {
+    void acceptGroup(Objective o, ReviewGroup g, List<String> together) {
         fingerprints(o, g.files(), prints -> {
             long now = clock.getAsLong();
             call(
@@ -1577,7 +1610,13 @@ final class AdeObjectives implements AdeChatLifecycle.ObjectiveHooks, AdeSession
                     result -> {
                         said(result);
                         if (result instanceof ObjectiveTransitions.Changed) {
-                            host.echo().say(tr("ade.objective.review.accepted"));
+                            host.echo()
+                                    .say(
+                                            together.isEmpty()
+                                                    ? tr("ade.objective.review.accepted")
+                                                    : tr(
+                                                            "ade.objective.review.accepted.together",
+                                                            String.join(", ", together)));
                         }
                     });
         });
@@ -1585,9 +1624,11 @@ final class AdeObjectives implements AdeChatLifecycle.ObjectiveHooks, AdeSession
 
     /**
      * The developer asks for group {@code g} of {@code o} to be revised, saying {@code note} (O8): recorded first, with
-     * its files' fingerprints now, then sent to the objective's lead as its next prompt: never a role's run (O10).
+     * its files' fingerprints now, then sent to the objective's lead as its next prompt: never a role's run (O10). The
+     * prompt names the lines of {@code changes}, as read, and the groups {@code together} with it (C7).
      */
-    void askRevision(Objective o, ReviewGroup g, String note) {
+    void askRevision(
+            Objective o, ReviewGroup g, String note, AdeReviewHunks.Changes changes, List<ReviewGroup> together) {
         String said = note.strip();
         fingerprints(o, g.files(), prints -> {
             long now = clock.getAsLong();
@@ -1600,7 +1641,7 @@ final class AdeObjectives implements AdeChatLifecycle.ObjectiveHooks, AdeSession
                         said(result);
                         if (result instanceof ObjectiveTransitions.Changed) {
                             String run = ObjectiveAttention.leadRun(o);
-                            if (!run.isEmpty() && host.prompt(run, revisionPrompt(o, g, said))) {
+                            if (!run.isEmpty() && host.prompt(run, revisionPrompt(o, g, said, changes, together))) {
                                 host.echo().say(tr("ade.objective.review.sent"));
                             } else {
                                 host.echo().error(tr("ade.objective.review.notSent"));
@@ -1615,9 +1656,108 @@ final class AdeObjectives implements AdeChatLifecycle.ObjectiveHooks, AdeSession
         host.showChange(reviewPath(reviewFolder(o), file));
     }
 
-    /** What the run is told of a revision asked of group {@code g}: its next prompt. English, as the brief. */
+    /** Shows the change at {@code line} of {@code file} of {@code o}'s review in the Diff pane (C7). */
+    void showReviewFile(Objective o, String file, int line) {
+        host.showChange(reviewPath(reviewFolder(o), file), line);
+    }
+
+    private AdeHunkInspector.@Nullable Files hostLanguageFiles(Path folder) {
+        return host.languageFiles(folder);
+    }
+
+    /** Opens {@code file} of {@code o}'s review, or of a reference in it, at {@code line} in the IDE (C7). */
+    void openReviewFile(Objective o, String file, int line) {
+        Path folder = reviewFolder(o);
+        host.openInEditor(folder, reviewPath(folder, file), line);
+    }
+
+    /** Reads the changes of {@code files} of {@code o} hunk by hunk, off the FX thread, for {@code then} on it (C7). */
+    void changes(Objective o, List<String> files, Consumer<AdeReviewHunks.Changes> then) {
+        Path folder = reviewFolder(o);
+        AdeWorktrees.Git git = host.git();
+        Thread.ofVirtual().name("ade-objective-hunks").start(() -> {
+            AdeReviewHunks.Changes read =
+                    AdeReviewHunks.read(git, folder, o, files, (in, file) -> readText(reviewPath(in, file)));
+            Platform.runLater(() -> {
+                if (!disposed) {
+                    then.accept(read);
+                }
+            });
+        });
+    }
+
+    /**
+     * Asks {@code file}'s language server about lines {@code from} to {@code to} (C7), off the FX thread; {@code then}
+     * hears on it what it found, null when Settings have language servers off, and nothing once {@code stopped}.
+     */
+    void inspect(
+            Objective o,
+            String file,
+            int from,
+            int to,
+            java.util.function.BooleanSupplier stopped,
+            Consumer<AdeHunkInspector.@Nullable Found> then) {
+        Path folder = reviewFolder(o);
+        Path path = reviewPath(folder, file);
+        Thread.ofVirtual().name("ade-objective-inspect").start(() -> {
+            AdeHunkInspector.Found found = null;
+            boolean off = false;
+            try (AdeHunkInspector.Files files = languageFiles.apply(folder)) {
+                String text = readText(path);
+                off = files == null;
+                if (files != null) {
+                    found = inspector.run(files, path, text == null ? "" : text, from, to, stopped);
+                }
+            } catch (RuntimeException e) {
+                LOG.log(Level.FINE, "A hunk could not be inspected", e);
+                found = new AdeHunkInspector.Found(false, true, List.of(), "", List.of(), 0);
+            }
+            AdeHunkInspector.Found told = found;
+            boolean nothing = off;
+            Platform.runLater(() -> {
+                if (!disposed && !stopped.getAsBoolean() && (told != null || nothing)) {
+                    then.accept(told);
+                }
+            });
+        });
+    }
+
+    private final AdeHunkInspector inspector = new AdeHunkInspector();
+
+    /** {@link #revisionPrompt(Objective, ReviewGroup, String, AdeReviewHunks.Changes, List)}, its lines not read. */
     static String revisionPrompt(Objective o, ReviewGroup g, String note) {
-        String what = switch (g.kind()) {
+        return revisionPrompt(o, g, note, AdeReviewHunks.Changes.NONE, List.of());
+    }
+
+    /** What the run is told of a revision asked of group {@code g}: its next prompt. English, as the brief. */
+    static String revisionPrompt(
+            Objective o, ReviewGroup g, String note, AdeReviewHunks.Changes changes, List<ReviewGroup> together) {
+        List<String> files = new ArrayList<>();
+        for (String f : g.files()) {
+            List<String> lines = changes.of(g, f).stream()
+                    .limit(12)
+                    .map(i -> String.valueOf(i.line()))
+                    .toList();
+            files.add(lines.isEmpty() ? f : f + " (changes at lines " + String.join(", ", lines) + ")");
+        }
+        return "Review of " + groupWords(o, g) + ": the developer asks for a revision of "
+                + String.join(", ", files) + "."
+                + (note.isEmpty() ? "" : " Their note: " + note)
+                + (together.isEmpty()
+                        ? ""
+                        : " These changes hang together with "
+                                + String.join(
+                                        ", ",
+                                        together.stream()
+                                                .map(t -> groupWords(o, t))
+                                                .toList())
+                                + ": keep those working too.")
+                + " Revise these files accordingly, then end your turn.";
+    }
+
+    /** What group {@code g} is, as its agent is told of it. */
+    private static String groupWords(Objective o, ReviewGroup g) {
+        return switch (g.kind()) {
             case STEP ->
                 "plan step " + g.ref()
                         + o.plan()
@@ -1629,12 +1769,11 @@ final class AdeObjectives implements AdeChatLifecycle.ObjectiveHooks, AdeSession
                         + o.criterion(g.ref())
                                 .map(c -> " (\"" + c.text() + "\")")
                                 .orElse("");
-            case OTHER -> "the changes in no plan step";
+            case INTENT -> "the changes for \"" + g.ref() + "\"";
+            case AGENT -> "the changes the " + o.ownerName(g.ref()) + " made";
+            case OTHER ->
+                g.key().startsWith("intent:") ? "the changes of no stated intent" : "the changes in no plan step";
         };
-        return "Review of " + what + ": the developer asks for a revision of "
-                + String.join(", ", g.files()) + "."
-                + (note.isEmpty() ? "" : " Their note: " + note)
-                + " Revise these files accordingly, then end your turn.";
     }
 
     /**
@@ -1899,7 +2038,9 @@ final class AdeObjectives implements AdeChatLifecycle.ObjectiveHooks, AdeSession
                     },
                     step.dependsOn(),
                     step.criterion(),
-                    o.ownerName(step.owner())));
+                    o.ownerName(step.owner()),
+                    redact.apply(step.intent()),
+                    redact.apply(step.why())));
         }
         return new McpChats.ObjectiveView(
                 o.id(),
@@ -1984,7 +2125,9 @@ final class AdeObjectives implements AdeChatLifecycle.ObjectiveHooks, AdeSession
                     a.priority(),
                     a.dependsOn(),
                     a.criterion(),
-                    owner));
+                    owner,
+                    a.intent().isEmpty() ? null : a.intent(), // not given: as it was (C7)
+                    a.why().isEmpty() ? null : a.why()));
         }
         long now = clock.getAsLong();
         String id = o.id();
@@ -2613,7 +2756,7 @@ final class AdeObjectives implements AdeChatLifecycle.ObjectiveHooks, AdeSession
 
     /** As {@link #budgetDialog(Budget)}, over {@code owner} (C3: the composer's Budget chip too). */
     static Optional<double[]> budgetDialog(javafx.stage.@Nullable Window owner, Budget now) {
-        Dialog<ButtonType> dialog = new Dialog<>();
+        Dialog<ButtonType> dialog = Dialogs.styled(new Dialog<>());
         dialog.setTitle(tr("ade.objective.budget.title"));
         dialog.setHeaderText(tr("ade.objective.budget.header"));
         if (owner != null) {

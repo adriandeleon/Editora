@@ -283,7 +283,9 @@ public final class ObjectiveBrief {
     /** How the agent's plan is kept (O6). Hedged: an agent that reaches Editora by no MCP has no such tool. */
     static final String PLAN = "Editora keeps your plan list as this objective's plan, a step's id kept when you reword"
             + " it. If you have Editora's objective_plan tool, you may keep it there instead, with the steps each waits"
-            + " for and the criterion that checks each; a step that names a criterion is done only when it is met."
+            + " for and the criterion that checks each; a step that names a criterion is done only when it is met. Give"
+            + " each step its intent and why there: the developer reviews your changes grouped by intent, with your"
+            + " reason beside them."
             + " The plan is the lead's: a side session's own list does not change it. The developer may change it too;"
             + " you are told, and what they changed stands.";
 
