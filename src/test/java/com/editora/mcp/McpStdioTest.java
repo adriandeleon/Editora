@@ -77,11 +77,17 @@ class McpStdioTest {
             thread = Thread.ofVirtual().start(() -> relay.run(in, out));
         }
 
+        /** Sends {@code json} and returns its answer; what the relay tells the client on its own is passed over. */
         JsonNode call(String json) throws Exception {
             send(json);
-            String line = lines.poll(30, TimeUnit.SECONDS);
-            assertNotNull(line, "no answer to " + json);
-            return mapper.readTree(line);
+            while (true) {
+                String line = lines.poll(30, TimeUnit.SECONDS);
+                assertNotNull(line, "no answer to " + json);
+                JsonNode n = mapper.readTree(line);
+                if (n.has("id") || !n.has("method")) {
+                    return n;
+                }
+            }
         }
 
         /** The next line the relay writes, or null when none comes within {@code millis}. */
@@ -140,6 +146,10 @@ class McpStdioTest {
             server.start();
             McpServer.awaitEndpointFileForTest();
             assertFalse(server.token().equals(oldToken), "a new token");
+            // The relay's notification stream finds the editor again by itself and says its lists changed: waited for,
+            // as
+            // on a slow machine it came before the next answer and was taken for it.
+            Await.until(() -> !relay.lines.isEmpty(), "the relay says the editor is back");
             JsonNode again = relay.call(toolCall(4, "list_open_files"));
             assertFalse(again.at("/result/isError").asBoolean(), again.toString());
             assertTrue(again.at("/result/content/0/text").asText().contains("/tmp/a.java"));
