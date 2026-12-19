@@ -38,7 +38,7 @@ public final class ObjectiveAttention {
         if (o.state().terminal()) {
             return Group.ENDED;
         }
-        if (!o.pendingDecisions().isEmpty()) {
+        if (!o.holdingDecisions().isEmpty()) {
             return Group.NEEDS_YOU;
         }
         return switch (o.state()) {
@@ -60,6 +60,40 @@ public final class ObjectiveAttention {
         return out;
     }
 
+    /** One decision the developer can answer, with the objective it is of (C6). */
+    public record Waiting(Objective objective, Decision decision) {
+
+        /** What tells it from every other: a decision's id is its objective's own. */
+        public String key() {
+            return objective.id() + "/" + decision.id();
+        }
+    }
+
+    /**
+     * Every decision of {@code objectives} that something waits for (C6, Mission Control's inbox): the pending first,
+     * the one whose time limit passes soonest on top, then the longest asked; then the expired; then those kept
+     * blocked. One the agent went on without is not among them, nor any of an objective that has ended.
+     */
+    public static List<Waiting> inbox(Collection<Objective> objectives) {
+        List<Waiting> out = new ArrayList<>();
+        for (Objective o : objectives) {
+            if (!o.state().terminal()) {
+                o.holdingDecisions().forEach(d -> out.add(new Waiting(o, d)));
+            }
+        }
+        out.sort(Comparator.<Waiting>comparingInt(w -> switch (w.decision().status()) {
+                    case PENDING -> 0;
+                    case EXPIRED -> 1;
+                    default -> 2;
+                })
+                .thenComparingLong(w -> w.decision().expiresAt() == 0
+                        ? Long.MAX_VALUE
+                        : w.decision().expiresAt())
+                .thenComparingLong(w -> w.decision().askedAt())
+                .thenComparing(Waiting::key));
+        return out;
+    }
+
     /** How many objectives each group has, every group present (zero when it has none). */
     public static Map<Group, Integer> counts(Collection<Objective> objectives) {
         Map<Group, Integer> out = new EnumMap<>(Group.class);
@@ -74,7 +108,7 @@ public final class ObjectiveAttention {
 
     /**
      * Whether {@code o} matches {@code query}: each of its words, case ignored, is in its outcome, its id, a
-     * criterion's text, or one of {@code also} (its project's name, its run's branch). A blank query matches all.
+     * criterion's text, the question of a decision it waits for (C6), or one of {@code also} (its project's name, its run's branch). A blank query matches all.
      */
     public static boolean matches(Objective o, String query, String... also) {
         String q = query.strip().toLowerCase(Locale.ROOT);
@@ -84,6 +118,9 @@ public final class ObjectiveAttention {
         StringBuilder text = new StringBuilder(o.outcome()).append('\n').append(o.id());
         for (Criterion c : o.criteria()) {
             text.append('\n').append(c.text());
+        }
+        for (Decision d : o.holdingDecisions()) {
+            text.append('\n').append(d.question());
         }
         for (String a : also) {
             text.append('\n').append(a);
@@ -135,7 +172,7 @@ public final class ObjectiveAttention {
                 waited.add(d.id());
             }
             for (Decision d : o.pendingDecisions()) {
-                String key = o.id() + "/decision/" + d.id();
+                String key = o.id() + "/decision/" + d.id() + "/" + d.askedAt(); // asked again once expired: told again
                 if (!waited.contains(d.id()) && told.add(key)) {
                     out.add(new Notice(NoticeKind.DECISION, o.id(), key, d.id(), d.runId()));
                 }

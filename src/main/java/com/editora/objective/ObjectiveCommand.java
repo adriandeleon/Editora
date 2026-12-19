@@ -115,6 +115,15 @@ public sealed interface ObjectiveCommand {
      */
     record AnswerDecision(String decisionId, Decision.Status status, String text) implements ObjectiveCommand {}
 
+    /** The time limits passed by now (C6): each pending decision past its own expires; none is approved by it. */
+    record ExpireDecisions() implements ObjectiveCommand {}
+
+    /**
+     * Decision {@code decisionId} was written as an architecture decision record to {@code file}, under the folder its
+     * run works in (C6). Taken after the objective has ended too: the record is written when it suits the developer.
+     */
+    record RecordAdr(String decisionId, String file) implements ObjectiveCommand {}
+
     /**
      * The developer sets how criterion {@code criterionId} is checked (O4): by hand ({@link Criterion.Kind#MANUAL}) or
      * by tests ({@link Criterion.Kind#TEST}, {@code check} naming a test class, empty for every test of the folder).

@@ -292,7 +292,7 @@ final class AdeObjectiveCard extends VBox {
         actions.setManaged(!ended);
         boolean busy = ObjectiveTransitions.busy(o);
         boolean integrating = o.state() == ObjectiveState.INTEGRATING;
-        accept.setDisable(busy || !o.pendingDecisions().isEmpty()); // refused while a decision waits (O3)
+        accept.setDisable(busy || !o.holdingDecisions().isEmpty()); // refused while a decision waits (O3, C6)
         acceptAnd.setDisable(accept.isDisabled());
         shown(accept, !integrating);
         shown(acceptAnd, !integrating);
@@ -333,14 +333,21 @@ final class AdeObjectiveCard extends VBox {
         return backToReview;
     }
 
-    /** The open decisions (O3): a pending one always, a deferred one with the details; none once it has ended. */
+    /**
+     * The open decisions (O3): a pending or expired one always, one set aside (kept blocked or not, C6) with the
+     * details; none once it has ended.
+     */
     private void showDecisions(Objective o, boolean open, boolean ended) {
         java.util.List<Decision> list = ended
                 ? java.util.List.of()
                 : o.decisions().stream()
-                        .filter(d -> d.pending() || (open && d.open()))
+                        .filter(d -> d.pending() || d.status() == Decision.Status.EXPIRED || (open && d.open()))
                         .toList();
         if (!list.equals(decisionsShown) || !o.id().equals(decisionsOf)) {
+            java.util.Map<String, AdeObjectiveDecision.Typed> typed = new java.util.HashMap<>();
+            if (o.id().equals(decisionsOf)) { // another decision asked or answered never drops an answer being typed
+                decisionViews().forEach(v -> typed.put(v.decisionId, v.typed()));
+            }
             decisionsShown = list;
             decisionsOf = o.id();
             decisions.getChildren().clear();
@@ -348,10 +355,17 @@ final class AdeObjectiveCard extends VBox {
                 decisions
                         .getChildren()
                         .add(new AdeObjectiveDecision(
+                                o,
                                 d,
                                 (status, text) -> act(now -> now.decision(d.id())
                                         .ifPresent(current -> objectives.answer(now, current, status, text)))));
             }
+            decisionViews().forEach(v -> {
+                AdeObjectiveDecision.Typed was = typed.get(v.decisionId);
+                if (was != null) {
+                    v.goOnWith(was);
+                }
+            });
         }
         decisions.setVisible(!list.isEmpty());
         decisions.setManaged(!list.isEmpty());
@@ -700,6 +714,8 @@ final class AdeObjectiveCard extends VBox {
                         parts[0],
                         status.isEmpty() ? "" : tr("ade.objective.decision.status." + status));
             }
+            case DECISION_EXPIRED -> tr("ade.objective.event.decisionExpired", e.detail());
+            case DECISION_RECORDED -> tr("ade.objective.event.decisionRecorded", e.detail());
             case ROLE -> {
                 String[] parts = e.detail().split("=", 2);
                 Role.Kind kind = Role.Kind.parse(parts.length == 2 ? parts[1] : null);

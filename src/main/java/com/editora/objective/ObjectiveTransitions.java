@@ -26,6 +26,7 @@ import org.jspecify.annotations.Nullable;
  *   <li>Runs that finish make it {@link ObjectiveState#REVIEW_READY}, or {@link ObjectiveState#WAITING_FOR_DECISION}
  *       while a decision its agent asked waits for an answer. A finished turn never completes it.
  *   <li>A decision an agent asks waits until the developer answers it: no time, restart or later turn answers it.
+ *       When every one it waits for has passed its time limit it is paused, and says so (C6).
  *   <li>A stop or a quit while working or asking makes it {@link ObjectiveState#PAUSED}, with the reason. A Pause or a
  *       Stop pressed makes it {@link ObjectiveState#PAUSING} first, until its runs' turns end (C2).
  *   <li>A draft ({@link ObjectiveState#DRAFT}) has no run until Start gives it its lead (C2). A gated objective whose
@@ -68,7 +69,7 @@ public final class ObjectiveTransitions {
      *
      * @param reason a short key ({@code ade.objective.refused.<key>}): {@code ended}, {@code busy}, {@code unmet},
      *     {@code notNow}, {@code unknownCriterion}, {@code blankOutcome}, {@code blankQuestion}, {@code
-     *     tooManyDecisions}, {@code unknownDecision}, {@code answered}, {@code byEvidence}, {@code kindNotYet}, {@code checkMissing}, or for a plan set by
+     *     tooManyDecisions}, {@code unknownBlocked}, {@code unknownDecision}, {@code answered}, {@code decisionWaits}, {@code byEvidence}, {@code kindNotYet}, {@code checkMissing}, or for a plan set by
      *     {@code objective_plan} {@code emptyPlan}, {@code tooManySteps}, {@code blankStep}, {@code badDependency},
      *     {@code planCycle} or {@code unknownCriterion}, or for a role (O10) {@code knownRun} or {@code tooManyRoles}
      */
@@ -143,6 +144,9 @@ public final class ObjectiveTransitions {
         Objects.requireNonNull(command, "command");
         ObjectiveState state = objective.state();
         if (state.terminal()) {
+            if (command instanceof ObjectiveCommand.RecordAdr r) {
+                return recordAdr(objective, r, now);
+            }
             return command instanceof ObjectiveCommand.BriefSent ? UNCHANGED : new Refused("ended");
         }
         return switch (command) {
@@ -208,6 +212,8 @@ public final class ObjectiveTransitions {
                 numbered(objective, List.of(ObjectiveEvent.of(now, ObjectiveEvent.Kind.BRIEF_SENT, b.runId())));
             case ObjectiveCommand.RequestDecision r -> requestDecision(objective, r.ask(), now);
             case ObjectiveCommand.AnswerDecision a -> answerDecision(objective, a, now);
+            case ObjectiveCommand.ExpireDecisions e -> expireDecisions(objective, now);
+            case ObjectiveCommand.RecordAdr r -> recordAdr(objective, r, now);
             case ObjectiveCommand.SetCheck c -> setCheck(objective, c, now);
             case ObjectiveCommand.RecordEvidence r ->
                 recordEvidence(objective, r.evidence().withOutput(!r.output().isBlank()), now);
@@ -240,15 +246,27 @@ public final class ObjectiveTransitions {
         if (ask.question().isEmpty()) {
             return new Refused("blankQuestion");
         }
-        if (sameDecision(objective, ask).isPresent()) {
+        for (String step : ask.blocks()) {
+            if (objective.plan().step(step).filter(s -> !s.dropped()).isEmpty()) {
+                return new Refused("unknownBlocked");
+            }
+        }
+        Decision same = sameDecision(objective, ask).orElse(null);
+        if (same != null && same.status() != Decision.Status.EXPIRED) {
             return UNCHANGED;
         }
         if (objective.pendingDecisions().size() >= MAX_PENDING_DECISIONS) {
             return new Refused("tooManyDecisions");
         }
-        Decision asked = Decision.asked("d" + (objective.decisions().size() + 1), ask, now);
         List<Decision> decisions = new ArrayList<>(objective.decisions());
-        decisions.add(asked);
+        Decision asked;
+        if (same != null) { // asked again once expired: the same decision, waiting again with its new limit (C6)
+            asked = Decision.asked(same.id(), ask, now);
+            decisions.replaceAll(d -> d.id().equals(asked.id()) ? asked : d);
+        } else {
+            asked = Decision.asked("d" + (objective.decisions().size() + 1), ask, now);
+            decisions.add(asked);
+        }
         Objective after = objective.withDecisions(decisions, now);
         List<ObjectiveEvent> events = new ArrayList<>();
         events.add(ObjectiveEvent.of(now, ObjectiveEvent.Kind.DECISION_ASKED, asked.id()));
@@ -266,14 +284,14 @@ public final class ObjectiveTransitions {
 
     private static Result answerDecision(Objective objective, ObjectiveCommand.AnswerDecision answer, long now) {
         Decision d = objective.decision(answer.decisionId()).orElse(null);
-        if (d == null || answer.status() == Decision.Status.PENDING) {
+        if (d == null || answer.status() == Decision.Status.PENDING || answer.status() == Decision.Status.EXPIRED) {
             return new Refused("unknownDecision");
         }
         if (d.status() == answer.status() && d.answer().equals(answer.text().strip())) {
             return UNCHANGED;
         }
-        if (!d.open()) {
-            return new Refused("answered");
+        if (!d.open() || (answer.status() == Decision.Status.HELD && !d.holds())) {
+            return new Refused("answered"); // one the agent went on without is not blocked again
         }
         List<Decision> decisions = new ArrayList<>(objective.decisions());
         decisions.replaceAll(x -> x.id().equals(d.id()) ? x.answered(answer.status(), answer.text(), now) : x);
@@ -283,14 +301,73 @@ public final class ObjectiveTransitions {
                 now,
                 ObjectiveEvent.Kind.DECISION_ANSWERED,
                 d.id() + "=" + answer.status().name()));
-        if (after.pendingDecisions().isEmpty()
-                && objective.state() == ObjectiveState.WAITING_FOR_DECISION
-                && Objective.Reasons.DECISION.equals(objective.stateReason())) {
-            // Nothing holds it now; the answer's prompt makes it run again.
-            after = after.withState(ObjectiveState.REVIEW_READY, null, now);
-            events.add(ObjectiveEvent.state(now, objective.state(), ObjectiveState.REVIEW_READY, null));
+        return numbered(settled(after, events, now), events);
+    }
+
+    /**
+     * {@code after}, its decisions just changed, in the state they leave it (C6): while it waits for decisions, or is
+     * paused because they expired, it waits as long as one can still be answered in time, is paused once every one it
+     * waits for has expired, and is ready for review when none holds it (the answer's prompt makes it run again). Any
+     * other state stays: a turn's end looks at them.
+     */
+    private static Objective settled(Objective after, List<ObjectiveEvent> events, long now) {
+        ObjectiveState state = after.state();
+        boolean waits =
+                state == ObjectiveState.WAITING_FOR_DECISION && Objective.Reasons.DECISION.equals(after.stateReason());
+        boolean expired =
+                state == ObjectiveState.PAUSED && Objective.Reasons.DECISION_EXPIRED.equals(after.stateReason());
+        if (!waits && !expired) {
+            return after;
         }
-        return numbered(after, events);
+        ObjectiveState to = ObjectiveState.REVIEW_READY;
+        String reason = null;
+        if (!after.holdingDecisions().isEmpty()) {
+            to = allExpired(after) ? ObjectiveState.PAUSED : ObjectiveState.WAITING_FOR_DECISION;
+            reason = allExpired(after) ? Objective.Reasons.DECISION_EXPIRED : Objective.Reasons.DECISION;
+        }
+        if (to == state) {
+            return after;
+        }
+        events.add(ObjectiveEvent.state(now, state, to, reason));
+        return after.withState(to, reason, now);
+    }
+
+    /** Whether every decision {@code objective} waits for passed its time limit (C6). */
+    private static boolean allExpired(Objective objective) {
+        return objective.holdingDecisions().stream().allMatch(d -> d.status() == Decision.Status.EXPIRED);
+    }
+
+    /** Each pending decision past its time limit expires (C6): said, its blocks kept, nothing approved. */
+    private static Result expireDecisions(Objective objective, long now) {
+        List<ObjectiveEvent> events = new ArrayList<>();
+        List<Decision> decisions = new ArrayList<>(objective.decisions());
+        decisions.replaceAll(d -> {
+            if (!d.overdue(now)) {
+                return d;
+            }
+            events.add(ObjectiveEvent.of(now, ObjectiveEvent.Kind.DECISION_EXPIRED, d.id()));
+            return d.answered(Decision.Status.EXPIRED, "", 0);
+        });
+        if (events.isEmpty()) {
+            return UNCHANGED;
+        }
+        return numbered(settled(objective.withDecisions(decisions, now), events, now), events);
+    }
+
+    /** A decision made was written to a file as a record of it (C6). */
+    private static Result recordAdr(Objective objective, ObjectiveCommand.RecordAdr record, long now) {
+        Decision d = objective.decision(record.decisionId()).orElse(null);
+        if (d == null || !d.decided()) {
+            return new Refused("unknownDecision");
+        }
+        if (d.adr().equals(record.file().strip())) {
+            return UNCHANGED;
+        }
+        List<Decision> decisions = new ArrayList<>(objective.decisions());
+        decisions.replaceAll(x -> x.id().equals(d.id()) ? x.withAdr(record.file()) : x);
+        return numbered(
+                objective.withDecisions(decisions, now),
+                List.of(ObjectiveEvent.of(now, ObjectiveEvent.Kind.DECISION_RECORDED, d.id())));
     }
 
     /**
@@ -323,7 +400,7 @@ public final class ObjectiveTransitions {
     }
 
     /**
-     * Every run finished its turn: waiting while a decision waits; else verifying while a test runs or a test
+     * Every run finished its turn: waiting while a decision waits (paused when all it waits for expired, C6); else verifying while a test runs or a test
      * criterion's evidence is stale; else ready for review. Pausing, it is paused now (C2).
      */
     private static Result runDone(Objective objective, boolean testsRunning, long now) {
@@ -341,8 +418,10 @@ public final class ObjectiveTransitions {
             // or evidence gone stale since sends it back to verifying (C2).
             return UNCHANGED;
         }
-        if (!objective.pendingDecisions().isEmpty()) {
-            return move(objective, ObjectiveState.WAITING_FOR_DECISION, Objective.Reasons.DECISION, now);
+        if (!objective.holdingDecisions().isEmpty()) {
+            return allExpired(objective)
+                    ? move(objective, ObjectiveState.PAUSED, Objective.Reasons.DECISION_EXPIRED, now)
+                    : move(objective, ObjectiveState.WAITING_FOR_DECISION, Objective.Reasons.DECISION, now);
         }
         String verifying = verifying(objective, testsRunning);
         return verifying == null
@@ -413,6 +492,9 @@ public final class ObjectiveTransitions {
     private static @Nullable Result acceptable(Objective objective, boolean overrideUnmet) {
         if (busy(objective)) {
             return new Refused("busy");
+        }
+        if (!objective.holdingDecisions().isEmpty()) {
+            return new Refused("decisionWaits"); // C6: stopped or not, what waits for an answer is not accepted over it
         }
         ObjectiveState state = objective.state();
         if (state == ObjectiveState.DRAFT

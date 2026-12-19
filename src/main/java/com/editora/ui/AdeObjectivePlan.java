@@ -264,6 +264,8 @@ final class AdeObjectivePlan extends VBox {
             under.getStyleClass().add("ade-objective-step-note");
             if (state == Plan.StepState.CLAIMED) {
                 under.getStyleClass().add("step-claimed-warn");
+            } else if (state == Plan.StepState.BLOCKED) {
+                under.getStyleClass().add("step-blocked-warn"); // it waits on the developer: amber (C6)
             }
             row.getChildren().add(under);
         }
@@ -283,6 +285,7 @@ final class AdeObjectivePlan extends VBox {
             case DONE -> "✓";
             case IN_PROGRESS -> "▸";
             case EXPECTED_FAILURE -> "✗";
+            case BLOCKED -> "◆";
             case PENDING, CLAIMED -> "○";
         };
     }
@@ -295,6 +298,7 @@ final class AdeObjectivePlan extends VBox {
         if (!step.dependsOn().isEmpty()) {
             notes.add(tr("ade.objective.plan.after", String.join(", ", step.dependsOn())));
         }
+        Plan.blockedBy(step, o).ifPresent(d -> notes.add(tr("ade.objective.plan.blocked", d.id()))); // C6
         if (state == Plan.StepState.EXPECTED_FAILURE) {
             notes.add(tr("ade.objective.plan.expected", step.criterion()));
         } else if (state == Plan.StepState.CLAIMED) {
@@ -345,6 +349,7 @@ final class AdeObjectivePlan extends VBox {
                             case DONE -> "step-done";
                             case IN_PROGRESS -> "step-now";
                             case CLAIMED -> "step-claimed-warn";
+                            case BLOCKED -> "step-blocked-warn";
                             case PENDING, EXPECTED_FAILURE -> "step-open";
                         });
         ControlNames.tip(box, notes.isEmpty() ? step.text() : step.text() + "\n" + String.join("\n", notes));

@@ -179,6 +179,8 @@ public final class ObjectiveBrief {
             if (step.status() == PlanStep.Status.IN_PROGRESS) {
                 notes.add("in progress");
             }
+            Plan.blockedBy(step, objective) // C6
+                    .ifPresent(d -> notes.add("blocked: decision " + d.id() + " is not answered"));
             if (!step.owner().isEmpty()) { // C5
                 notes.add("for the " + objective.ownerName(step.owner()));
             }
@@ -259,8 +261,9 @@ public final class ObjectiveBrief {
      */
     static final String DECISIONS = "If you have Editora's request_decision tool, put a major decision to the"
             + " developer with it (the question, the options with their trade-offs, your recommendation), then end your"
-            + " turn: the answer comes as your next prompt. Do not decide it yourself meanwhile. objective_get reads"
-            + " this objective again.";
+            + " turn: the answer comes as your next prompt. Do not decide it yourself meanwhile. When only some plan"
+            + " steps wait for it, name them in 'blocks' and go on with the others. A decision that expired or is kept"
+            + " blocked is not approved. objective_get reads this objective again.";
 
     /**
      * How the lead suggests criteria (C3). Hedged: an agent that reaches Editora by no MCP has no such tool, and only

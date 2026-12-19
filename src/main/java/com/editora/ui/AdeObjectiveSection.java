@@ -223,13 +223,13 @@ final class AdeObjectiveSection extends VBox {
                 if (was == null || other || was.seq() != o.seq() || reread) {
                     if (other) {
                         events = List.of();
-                        body.getChildren().setAll(activityRows(events));
+                        body.getChildren().setAll(activityRows(o, events));
                     }
                     objectives.events(o.id(), list -> {
                         Objective now = shown;
                         if (now != null && now.id().equals(o.id())) {
                             events = list;
-                            body.getChildren().setAll(activityRows(list));
+                            body.getChildren().setAll(activityRows(now, list));
                         }
                     });
                 }
@@ -806,9 +806,58 @@ final class AdeObjectiveSection extends VBox {
 
     // ---- Activity ----
 
-    /** The newest {@link #ACTIVITY} events, newest first, and how many there are when not all are listed. */
-    private static List<Node> activityRows(List<ObjectiveEvent> list) {
+    /**
+     * The decisions made (C6), newest first: each its question and answer, and Save as ADR, or the record it was
+     * written to; none when the developer made none.
+     */
+    private List<Node> decisionRows(Objective o) {
         List<Node> rows = new ArrayList<>();
+        for (com.editora.objective.Decision d : o.decisions().reversed()) {
+            if (!d.decided()) {
+                continue;
+            }
+            Label text = new Label(d.id() + "  " + d.question());
+            text.getStyleClass().add("ade-objective-made");
+            text.setWrapText(true);
+            String status =
+                    tr("ade.objective.decision.status." + d.status().name().toLowerCase(java.util.Locale.ROOT));
+            Label said = new Label(d.answer().isEmpty() ? status : status + " · " + d.answer());
+            said.getStyleClass().add("ade-objective-step-note");
+            said.setWrapText(true);
+            javafx.scene.control.Labeled record;
+            if (d.adr().isEmpty()) {
+                javafx.scene.control.Button save =
+                        new javafx.scene.control.Button(tr("ade.objective.decision.saveAdr"));
+                save.getStyleClass().add("ade-objective-action");
+                com.editora.editor.ControlNames.tip(save, tr("ade.objective.decision.saveAdr.tip"));
+                save.setAccessibleText(tr("ade.objective.decision.saveAdr") + ": " + d.question());
+                save.setOnAction(e -> act(now -> objectives.saveAdr(now, d.id())));
+                record = save;
+            } else {
+                javafx.scene.control.Hyperlink link = new javafx.scene.control.Hyperlink(d.adr());
+                link.getStyleClass().add("ade-objective-adr");
+                link.setWrapText(true);
+                link.setOnAction(e -> act(now -> objectives.openAdr(now, d.id())));
+                record = link;
+            }
+            VBox.setMargin(record, new javafx.geometry.Insets(0, 0, 0, com.editora.editor.UiZoom.px(20)));
+            VBox row = new VBox(text, said, record);
+            row.getStyleClass().add("ade-objective-made-row");
+            com.editora.editor.UiZoom.spacing(row, 4);
+            rows.add(row);
+        }
+        if (!rows.isEmpty()) {
+            rows.addFirst(heading(tr("ade.objective.decision.made")));
+        }
+        return rows;
+    }
+
+    /**
+     * The decisions made, then the newest {@link #ACTIVITY} events, newest first, and how many there are when not all
+     * are listed.
+     */
+    private List<Node> activityRows(Objective o, List<ObjectiveEvent> list) {
+        List<Node> rows = decisionRows(o);
         if (list.isEmpty()) {
             rows.add(note(tr("ade.objective.activity.none")));
             return rows;
@@ -885,6 +934,13 @@ final class AdeObjectiveSection extends VBox {
         return body.lookupAll(".ade-objective-recipe").stream()
                 .flatMap(n -> ((VBox) n).getChildren().stream())
                 .map(n -> n instanceof Label l ? l.getText() : "")
+                .toList();
+    }
+
+    /** Each decision made, its question and answer, then its Save as ADR or its record's link (Activity; C6). */
+    List<VBox> madeRows() {
+        return body.lookupAll(".ade-objective-made-row").stream()
+                .map(VBox.class::cast)
                 .toList();
     }
 

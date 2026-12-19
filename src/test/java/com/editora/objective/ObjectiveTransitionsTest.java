@@ -387,7 +387,8 @@ class ObjectiveTransitionsTest {
         assertEquals(ObjectiveState.WAITING_FOR_DECISION, done.state(), "not Ready for review: a decision waits");
         assertEquals(Objective.Reasons.DECISION, done.stateReason());
         assertFalse(ObjectiveTransitions.busy(done), "the developer's wait: no live agent holds it");
-        assertEquals("notNow", refused(done, new ObjectiveCommand.Accept(true)), "never accepted past a decision");
+        assertEquals(
+                "decisionWaits", refused(done, new ObjectiveCommand.Accept(true)), "never accepted past a decision");
     }
 
     @Test

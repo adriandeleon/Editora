@@ -175,12 +175,11 @@ the agent has it, and to end the turn and wait. An autonomous objective's brief 
 
 - **The Editora Agent** (in-process): its tool parameters are strings, numbers and booleans, and `options` is an array
   of objects. Its tools stay the MCP chat tools minus the objective tools (`EditoraAgentSessionToolsTest.AGENT_TOOLS`).
-- **ADR export** (optional in the plan): writing a draft into `docs/decisions/` from a button is a file write into
-  the project, worth its own step.
+- **ADR export** (optional in the plan): came with [C6](#c6-decisions).
 - **Agent-proposed criteria** (left from O2): a tool like `propose_criteria`, with Accept on the card, would fit the
   same shape. Not built.
-- **Expiry** (in the blueprint's structured request): an expired decision could only be dropped, never approved, and
-  dropping it silently is what the rule forbids; left out.
+- **Expiry** (in the blueprint's structured request): came with [C6](#c6-decisions); it pauses and says so, and
+  approves nothing.
 - Re-asking a **deferred** decision returns its id and does not make it pending again.
 - No notification or sidebar mark for a pending decision: the card and the state pill say it; the session row shows
   the session's own status.
@@ -853,6 +852,76 @@ owner and the graph with its fork and join, and a box's menu. Found there and fi
 before: every step's row was as tall as a button, its `⋯` below its line; *Show Changes of Turn 2* showed the
 uncommitted changes with no word when that turn had none to show.
 
+## C6: decisions
+
+From the [plan](comparison-plan.md) (§6, the decision mockup, E4).
+
+**What a decision says now.** `request_decision` takes three more arguments, each optional:
+
+| Argument | What it is | Shown as |
+| --- | --- | --- |
+| `affects` | Components it touches, at most 8 | *Affects: Schema, tests* |
+| `blocks` | Ids of the plan's steps that wait for it; none when the whole objective waits | *Blocks: s2 Write the store* |
+| `expires_in_minutes` | 1 to 10080 (a week); no limit without it | *Answer by 14:30…* |
+
+A step that is not in the plan is refused. A blocked step shows its own sign, in amber, and the decision it waits for;
+the brief and `objective_get` say so too. The agent is told to go on with the plan's other steps. The answer names the
+steps it frees, and only those.
+
+**Time limits never approve.** Once the limit passes with no answer the decision is *Expired*:
+
+- What it blocks stays blocked, and Accept stays refused.
+- When every decision the objective waits for has expired, the objective is paused with that reason. Resume asks for the
+  answer instead of prompting the agent.
+- The window says so, with a notification as for any wait on you, also when the asking session is closed.
+- You can still answer. The agent may ask again, which is the same decision with a new limit.
+
+The window sleeps at most five minutes at a time toward the limit, without a JavaFX timer: one that runs for hours would
+keep the window drawing.
+
+**Two ways to defer.**
+
+| Button | What waits for it | The agent |
+| --- | --- | --- |
+| Defer, keep blocked | Stays blocked until you answer; a time limit no longer counts | Hears nothing, so it does no work |
+| Defer, go on | Let go | Told to go on with what does not need it |
+
+One kept blocked can be let go later. One the agent went on without is not blocked again.
+
+**Mission Control's *Needs you* lists the decisions themselves**, over its objectives: first the one whose limit passes
+soonest, then the longest asked, then the expired, then those kept blocked. The first is open, as the card shows it, and
+is answered there. What you type stays while the list changes, here and on the card. Mission Control stays after an
+answer, with the next decision open. ↓ from the search goes through the decisions to the objectives, ↑ back. *Open
+Session* goes to where the agent asked. The search finds a decision by its question.
+
+**Save as ADR.** The Activity view lists the decisions made over its events. *Save as ADR* writes one as a Markdown file:
+its context, options, the choice, what it affects and its risk.
+
+- It goes to the first folder that already has numbered records (`docs/adr`, `docs/decisions`, `doc/adr` and others in
+  `DecisionRecord.FOLDERS`), else to `docs/adr`, in the folder the asking session works in.
+- It is numbered after the highest there and never written over a file, nor outside the project through a link.
+- The text goes through the window's redaction. The headings are English, the format's own.
+- The row then links to the file. Nothing is committed.
+
+**What C6 leaves out.** An `.adr-dir` file or a template of the project's own; an index of records updated; the Editora
+Agent's own tool, as in O3; a decision kept blocked is not told to the agent in words (`objective_get` says `HELD`).
+
+**Compatibility.** Schema 12 (`affects`, `blocks`, `expiresAt`, `adr` on a decision; statuses `HELD` and `EXPIRED`). An
+older build copies the index aside first, as for every bump, and reads the new statuses as pending: still held.
+
+C6 checked by hand on Linux (Xvfb, scratch config, the fake agent, a Git project; the decisions put in the stored index
+by hand, as the fake agent asks none): the card with what a decision affects, blocks and its limit; the steps it blocks
+in the Plan pane; an ADR saved, its link shown in Files; a limit that passed while an answer was typed, the words and the
+keyboard kept; both decisions answered from Mission Control with the session closed, and what the agent was told. Found
+there and fixed, each with a check that failed before:
+
+- A decision's row in Mission Control was half a window tall.
+- A limit that passed with the asking session closed was recorded, but nobody was told.
+- An answer being typed was lost when another decision was asked or the limit passed.
+- Answering from Mission Control for a closed session left Mission Control.
+- Any change of the covered session's record, such as its turn's end, put Mission Control away (since O7), and the start
+  screen with the prompt being typed in it (the same code is on master).
+
 ## Not built in O1 (from the plan)
 
 - The **side pane**. `AdeWindowState.PANES` is a static list read by menus, commands, keymaps and saved state; a
@@ -922,6 +991,10 @@ uncommitted changes with no word when that turn had none to show.
 | `PlanGraphTest` (3) | C5: a plan that forks and joins as rows; a step under the last it waits for and near those above it; a circle read from disk is cut |
 | `AdeObjectivePlanEditsFxTest` (1) | C5 end to end with the fake agent in a Git folder: added, moved and cancelled from the menu, what is typed and the keyboard kept as the plan changes under it; Tell the Lead says all of it in one prompt; `objective_plan` refused with what changed, then taken; a completed step keeps its turn, shown in the Diff pane; the graph's boxes, arrows and menus; the log |
 | `AdeObjectiveRolesFxTest` second case, `ObjectiveStoreTest` C5 case | A role's own list and tool never change the lead's plan (failed before the fix); owners, marks, checkpoints and untold changes survive a restart |
+| `DecisionRulesTest` (10) | C6 rules: a limit pauses and approves nothing, also one that passes in a turn; the last to expire pauses; asked again, the same decision; kept blocked holds, go on lets go, not back; only the named steps blocked until answered; only a decision made is recorded, after the end too; the inbox's order; one asked again is told again |
+| `DecisionRecordTest` (5) | C6: the first in `docs/adr`, the next numbered after it, never over a file; the project's own folder and its numbers' width; no writing through a link out of the project; what a record says, secrets out; file names |
+| `ObjectiveStoreTest`, `McpChatsTest` C6 cases (1 each) | The new fields survive a restart; the new arguments read, and a bad one refused before it reaches the window |
+| `AdeDecisionInboxFxTest` (6) | C6 end to end with the fake agent: *Needs you* lists two objectives' decisions in order, the keyboard through them, one answered there with its words kept through a refresh; kept blocked prompts nobody, a limit that passes is said (with the session closed too) and approves nothing, Resume does not go past it; an answer being typed stays when another is asked or the limit passes; answered for a closed session, Mission Control stays; a change of the covered session puts neither Mission Control nor the start screen away; a decision saved as an ADR from Activity, its link shown in Files |
 
 O9 checked by hand on Linux (Xvfb, scratch config, the fake agent, a trusted project in Git with two recipes): the
 composer's Recipe chip listed *Bug fix (bugfix.json)* and, unavailable, `wide.json`, which names a permission; choosing
@@ -1006,6 +1079,11 @@ restart showing the card on the read-only view, Edit to revision 2 with the new 
 with criteria unmet through the confirm.
 
 ## Size
+
+**C6:** about 1,440 lines of production Java (+942 −95, and 493 in two new classes), 31 new strings in each of 11
+catalogs (2 reworded), about 1,070 lines of tests. No hot path touched: the limit is watched by one sleeping task, only
+while a decision has one; the decision list is filled only while Mission Control shows; a change in the session list
+costs one more comparison for the selected row.
 
 **C5:** about 1,840 lines of production Java (+1,840 −155, five new classes, much of it Javadoc), 43 strings in
 each of 11 catalogs, about 980 lines of tests. No hot path touched: the plan is read when the agent sends its list

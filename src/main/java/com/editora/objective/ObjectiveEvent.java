@@ -40,6 +40,10 @@ public record ObjectiveEvent(
         DECISION_ASKED,
         /** The developer answered a decision; {@code detail} is {@code <id>=<status>}. */
         DECISION_ANSWERED,
+        /** A decision's time limit passed with no answer; {@code detail} is its id (C6). */
+        DECISION_EXPIRED,
+        /** A decision was written as an architecture decision record; {@code detail} is its id (C6). */
+        DECISION_RECORDED,
         /** How a criterion is checked changed; {@code detail} is {@code <id>=<kind>} (O4). */
         CHECK,
         /** Evidence was recorded; {@code detail} is its id and source, {@code <id>=<source>} (O4). */

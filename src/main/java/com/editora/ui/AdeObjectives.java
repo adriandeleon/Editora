@@ -191,6 +191,9 @@ final class AdeObjectives implements AdeChatLifecycle.ObjectiveHooks, AdeSession
         /** Shows {@code file}'s change in the Diff pane, its row selected (O8: a review group's file). */
         default void showChange(Path file) {}
 
+        /** Shows {@code file} in the Files pane, chat {@code id} shown first (C6: a decision's record). */
+        default void showFile(String id, Path file) {}
+
         /** Shows what turn {@code turn} of chat {@code id} changed, in the Diff pane, the chat shown first (C5). */
         default void showTurn(String id, int turn) {}
 
@@ -664,6 +667,7 @@ final class AdeObjectives implements AdeChatLifecycle.ObjectiveHooks, AdeSession
         }
         planOnlyChanged();
         budgetChanged();
+        rescheduleDecisions();
         reconcile();
         followFolders();
         host.changed();
@@ -1877,8 +1881,8 @@ final class AdeObjectives implements AdeChatLifecycle.ObjectiveHooks, AdeSession
         }
         List<McpChats.DecisionView> decisions = new ArrayList<>();
         for (Decision d : o.decisions()) {
-            decisions.add(
-                    new McpChats.DecisionView(d.id(), d.question(), d.status().name(), redact.apply(d.answer())));
+            decisions.add(new McpChats.DecisionView(
+                    d.id(), d.question(), d.status().name(), redact.apply(d.answer()), d.blocks()));
         }
         List<McpChats.PlanStepView> plan = new ArrayList<>();
         for (PlanStep step : o.plan().live()) {
@@ -1890,6 +1894,7 @@ final class AdeObjectives implements AdeChatLifecycle.ObjectiveHooks, AdeSession
                         case DONE -> "yes";
                         case CLAIMED -> "claimed";
                         case EXPECTED_FAILURE -> "fails_as_expected"; // C5
+                        case BLOCKED -> "blocked"; // C6
                         case PENDING, IN_PROGRESS -> "no";
                     },
                     step.dependsOn(),
@@ -2083,8 +2088,16 @@ final class AdeObjectives implements AdeChatLifecycle.ObjectiveHooks, AdeSession
         for (McpChats.DecisionOption option : ask.options()) {
             options.add(new Decision.Option(option.label(), option.tradeoffs()));
         }
-        Decision.Ask asked =
-                new Decision.Ask(chatId, ask.question(), ask.context(), options, ask.recommended(), ask.risk());
+        Decision.Ask asked = new Decision.Ask(
+                chatId,
+                ask.question(),
+                ask.context(),
+                options,
+                ask.recommended(),
+                ask.risk(),
+                ask.affects(),
+                ask.blocks(),
+                ask.limitMinutes() * 60_000L);
         long now = clock.getAsLong();
         String id = o.id();
         stores.run(s -> {
@@ -2248,6 +2261,9 @@ final class AdeObjectives implements AdeChatLifecycle.ObjectiveHooks, AdeSession
                 ObjectiveTransitions.MAX_PENDING_DECISIONS
                         + " decisions already wait on the developer: end your turn and wait for their answers.";
             case "blankQuestion" -> "request_decision requires a 'question'.";
+            case "unknownBlocked" ->
+                "request_decision: 'blocks' must name steps of the objective's plan by their ids (objective_get lists"
+                        + " them); leave it out when the whole objective waits.";
             case "ended" -> "The objective has ended: there is no one to decide for it.";
             default -> "Refused (" + reason + ").";
         };
@@ -2256,6 +2272,7 @@ final class AdeObjectives implements AdeChatLifecycle.ObjectiveHooks, AdeSession
     /**
      * The developer answers decision {@code d} of {@code o}: {@code status} and {@code text} (the option's label, their
      * own words, or a reason). Recorded first, then sent to the run that asked, and to no other, as its next prompt.
+     * One kept blocked (C6) is only recorded: its run waits already, and a prompt would have it work.
      */
     void answer(Objective o, Decision d, Decision.Status status, String text) {
         long now = clock.getAsLong();
@@ -2263,7 +2280,9 @@ final class AdeObjectives implements AdeChatLifecycle.ObjectiveHooks, AdeSession
         call(s -> s.apply(o.id(), new ObjectiveCommand.AnswerDecision(d.id(), status, said), now), result -> {
             said(result);
             if (result instanceof ObjectiveTransitions.Changed) {
-                if (host.prompt(d.runId(), answerPrompt(d, status, said))) {
+                if (status == Decision.Status.HELD) {
+                    host.echo().say(tr("ade.objective.decision.heldSaid"));
+                } else if (host.prompt(d.runId(), answerPrompt(d, status, said))) {
                     host.echo().say(tr("ade.objective.decision.sent"));
                 } else {
                     host.echo().error(tr("ade.objective.decision.notSent"));
@@ -2275,18 +2294,166 @@ final class AdeObjectives implements AdeChatLifecycle.ObjectiveHooks, AdeSession
     /** What the run that asked decision {@code d} is told of its answer: its next prompt. English, as the brief. */
     static String answerPrompt(Decision d, Decision.Status status, String text) {
         String head = "Decision " + d.id() + " (\"" + d.question() + "\"): ";
+        String steps = String.join(", ", d.blocks()); // C6: an answer lets go of what it blocked, and of nothing else
+        String freed = steps.isEmpty() ? "" : " Only the steps it blocked may start now: " + steps + ".";
         return switch (status) {
-            case CHOSEN -> head + "the developer chose \"" + text + "\". Go on with the objective accordingly.";
+            case CHOSEN -> head + "the developer chose \"" + text + "\". Go on with the objective accordingly." + freed;
             case REJECTED ->
                 head + "the developer rejected every option"
                         + (text.isEmpty() ? "." : ". Their reason: " + text)
                         + " Take none of them: propose another way, or ask again.";
-            case ANSWERED -> head + "the developer answered: " + text;
+            case ANSWERED -> head + "the developer answered: " + text + (steps.isEmpty() ? "" : "\n\n" + freed.strip());
             case DEFERRED ->
-                head + "the developer deferred it. Do not act on anything that depends on it: go on with other"
-                        + " work, or end your turn.";
-            case PENDING -> head + "still waiting.";
+                head + "the developer deferred it. Do not act on anything that depends on it"
+                        + (steps.isEmpty() ? "" : " (steps " + steps + ")") + ": go on with other work, or end your"
+                        + " turn.";
+            case PENDING, HELD, EXPIRED -> head + "still waiting.";
         };
+    }
+
+    /** When the time limit the timer waits for passes (epoch ms); 0 while none is waited for (C6). */
+    private long decisionsDue;
+
+    /** The longest the timer sleeps at once: a computer that slept meanwhile is at most this late (C6). */
+    private static final long DECISION_NAP_MS = 5 * 60_000L;
+
+    /**
+     * Waits for the soonest time limit of a pending decision (C6). Not a JavaFX timer: one that runs for hours keeps
+     * the window's pulse going for all of them.
+     */
+    private void rescheduleDecisions() {
+        long soonest = 0;
+        for (Objective o : openObjectives()) {
+            for (Decision d : o.pendingDecisions()) {
+                if (d.expiresAt() > 0 && (soonest == 0 || d.expiresAt() < soonest)) {
+                    soonest = d.expiresAt();
+                }
+            }
+        }
+        if (soonest == decisionsDue) {
+            return;
+        }
+        decisionsDue = soonest;
+        nap(soonest);
+    }
+
+    private void nap(long due) {
+        if (due == 0 || disposed) {
+            return;
+        }
+        long left = Math.clamp(due - clock.getAsLong(), 0, DECISION_NAP_MS);
+        CompletableFuture.delayedExecutor(left + 50, java.util.concurrent.TimeUnit.MILLISECONDS)
+                .execute(() -> Platform.runLater(() -> {
+                    if (!disposed && decisionsDue == due) { // else another limit is waited for now
+                        decisionTick();
+                    }
+                }));
+    }
+
+    /** The time limits passed by now expire their decisions, none of them approved (C6). FX thread; tests call it. */
+    void decisionTick() {
+        long now = clock.getAsLong();
+        boolean due = false;
+        for (Objective o : openObjectives()) {
+            if (o.pendingDecisions().stream().anyMatch(d -> d.overdue(now))) {
+                due = true;
+                call(s -> s.apply(o.id(), new ObjectiveCommand.ExpireDecisions(), now), this::expired);
+            }
+        }
+        if (!due) {
+            nap(decisionsDue); // a nap's end, not the limit's
+        }
+    }
+
+    /**
+     * Says which decisions {@code result} expired, here and as a notification. Of the windows that wait for a limit
+     * the store changes for one only, so it is said once, also when no window has the agent live (a closed session).
+     */
+    private void expired(ObjectiveTransitions.Result result) {
+        if (!(result instanceof ObjectiveTransitions.Changed changed)) {
+            return;
+        }
+        Objective o = changed.objective();
+        for (ObjectiveEvent e : changed.events()) {
+            Decision d = e.kind() == ObjectiveEvent.Kind.DECISION_EXPIRED
+                    ? o.decision(e.detail()).orElse(null)
+                    : null;
+            if (d != null) {
+                String text = tr("ade.objective.notify.expired", d.question());
+                host.echo().say(text);
+                host.notify(
+                        d.runId(),
+                        true,
+                        tr("ade.objective.notify.title", o.outcome()),
+                        text,
+                        () -> open(o.id(), Focus.DECISION, d.id()));
+            }
+        }
+    }
+
+    /** The limit the timer waits for; 0 for none (tests). */
+    long decisionsDue() {
+        return decisionsDue;
+    }
+
+    /**
+     * Writes decision {@code decisionId} of {@code o}, one the developer made, as an architecture decision record in
+     * the folder its run works in (C6; {@link com.editora.objective.DecisionRecord}), and says where.
+     */
+    void saveAdr(Objective o, String decisionId) {
+        Path folder = adrFolder(o, decisionId);
+        if (folder == null) {
+            host.echo().error(tr("ade.objective.decision.adrNoFolder"));
+            return;
+        }
+        UnaryOperator<String> redact = host.redact();
+        long now = clock.getAsLong();
+        call(
+                s -> {
+                    Objective current = s.find(o.id()).orElseThrow();
+                    Decision d = current.decision(decisionId).orElseThrow();
+                    if (!d.adr().isEmpty()) {
+                        return d.adr(); // written meanwhile, in another window
+                    }
+                    try {
+                        Path file = com.editora.objective.DecisionRecord.write(folder, current, d, redact);
+                        String name = folder.relativize(file).toString().replace('\\', '/');
+                        s.apply(o.id(), new ObjectiveCommand.RecordAdr(decisionId, name), now);
+                        return name;
+                    } catch (java.io.IOException e) {
+                        throw new java.io.UncheckedIOException(e);
+                    }
+                },
+                name -> host.echo().say(tr("ade.objective.decision.adrSaved", name)),
+                () -> host.echo().error(tr("ade.objective.decision.adrFailed")));
+    }
+
+    /** Shows the record decision {@code decisionId} of {@code o} was written to (C6). */
+    void openAdr(Objective o, String decisionId) {
+        Decision d = o.decision(decisionId).orElse(null);
+        Path folder = adrFolder(o, decisionId);
+        if (d != null && !d.adr().isEmpty() && folder != null) {
+            Path file = folder.resolve(d.adr());
+            if (java.nio.file.Files.isRegularFile(file)) {
+                host.showFile(d.runId(), file);
+                return;
+            }
+        }
+        host.echo().error(tr("ade.objective.decision.adrGone"));
+    }
+
+    /** The folder the run that asked works in, else its lead's; null when neither is there. */
+    private @Nullable Path adrFolder(Objective o, String decisionId) {
+        String asked = o.decision(decisionId).map(Decision::runId).orElse("");
+        for (String run : List.of(asked, ObjectiveAttention.leadRun(o))) {
+            Path folder = run.isEmpty()
+                    ? null
+                    : host.record(run).map(AdeChat::folderOf).orElse(null);
+            if (folder != null && java.nio.file.Files.isDirectory(folder)) {
+                return folder;
+            }
+        }
+        return null;
     }
 
     // --- roles and budgets (O10) ------------------------------------------------------------------------------
@@ -2754,6 +2921,11 @@ final class AdeObjectives implements AdeChatLifecycle.ObjectiveHooks, AdeSession
         }
         if (o.budget().overrun() != null) {
             host.echo().say(tr("ade.objective.resume.budget"));
+            return;
+        }
+        if (Objective.Reasons.DECISION_EXPIRED.equals(o.stateReason())) { // C6: an answer resumes it, nothing else
+            host.echo().say(tr("ade.objective.resume.decision"));
+            host.focusCard(Focus.DECISION, o.holdingDecisions().getFirst().id());
             return;
         }
         String lead = ObjectiveAttention.leadRun(o);

@@ -38,7 +38,8 @@ import static com.editora.i18n.Messages.tr;
  * needs the developer first (a decision, then review, then what works, then what ended), each with what it can show
  * done (steps, criteria, decisions waiting, test runs observed), its project, its run's branch and when it last
  * changed; never a percentage. A search over outcomes, criteria, projects and branches, a filter by group, and a dense
- * list of one line per objective. All of it from the keyboard: the search has the keyboard when it shows, ↓ goes into
+ * list of one line per objective. <em>Needs you</em> lists the decisions themselves over the objectives, answered there
+ * (C6, {@link AdeDecisionInbox}). All of it from the keyboard: the search has the keyboard when it shows, ↓ goes into
  * the list, Enter (or a click) opens the objective (its run's session, its card open), Esc goes back to the session it
  * covers.
  *
@@ -65,6 +66,16 @@ final class AdeMissionControl extends VBox {
 
         /** Shows {@code o}: its run's session, its card open. */
         void open(Objective o);
+
+        /** Shows decision {@code decisionId} of {@code o} where it was asked (C6). */
+        default void openDecision(Objective o, String decisionId) {}
+
+        /** Answers {@code d} of {@code o}, as its card does (C6). */
+        default void answer(
+                Objective o,
+                com.editora.objective.Decision d,
+                com.editora.objective.Decision.Status status,
+                String text) {}
 
         /** The clock (epoch ms). */
         long now();
@@ -107,10 +118,38 @@ final class AdeMissionControl extends VBox {
     private final ToggleButton dense = new ToggleButton(tr("ade.mission.dense"));
     private final ListView<Objective> list = new ListView<>();
     private final Label empty = new Label();
+    private final AdeDecisionInbox inbox;
     private @Nullable Runnable goBack;
 
     AdeMissionControl(Host host) {
         this.host = host;
+        inbox = new AdeDecisionInbox(new AdeDecisionInbox.Host() {
+            @Override
+            public String projectOf(Objective o) {
+                return host.projectOf(o);
+            }
+
+            @Override
+            public void answer(
+                    Objective o,
+                    com.editora.objective.Decision d,
+                    com.editora.objective.Decision.Status status,
+                    String text) {
+                host.answer(o, d, status, text);
+            }
+
+            @Override
+            public void openDecision(Objective o, com.editora.objective.Decision d) {
+                host.openDecision(o, d.id());
+            }
+        });
+        inbox.onPast(up -> {
+            if (up) {
+                focusSearch();
+            } else if (!list.getItems().isEmpty()) {
+                focusList();
+            }
+        });
         getStyleClass().addAll("ade-empty-column", "ade-mission");
         setAccessibleRole(AccessibleRole.NODE);
         title.getStyleClass().addAll("ade-empty-title", "ade-mission-title");
@@ -126,12 +165,11 @@ final class AdeMissionControl extends VBox {
         HBox.setHgrow(search, Priority.ALWAYS);
         search.textProperty().addListener((o, was, now) -> refresh());
         search.addEventFilter(KeyEvent.KEY_PRESSED, e -> {
-            if (e.getCode() == KeyCode.DOWN && !list.getItems().isEmpty()) {
+            if (e.getCode() == KeyCode.DOWN && inbox().focusRow(true)) {
                 e.consume();
-                list.requestFocus();
-                if (list.getSelectionModel().isEmpty()) {
-                    list.getSelectionModel().selectFirst();
-                }
+            } else if (e.getCode() == KeyCode.DOWN && !list.getItems().isEmpty()) {
+                e.consume();
+                focusList();
             } else if (e.getCode() == KeyCode.ENTER && !list.getItems().isEmpty()) {
                 e.consume();
                 Objective o = list.getSelectionModel().getSelectedItem();
@@ -178,6 +216,10 @@ final class AdeMissionControl extends VBox {
             if (e.getCode() == KeyCode.ENTER && o != null) {
                 e.consume();
                 host.open(o);
+            } else if (e.getCode() == KeyCode.UP
+                    && list.getSelectionModel().getSelectedIndex() <= 0
+                    && inbox.focusRow(false)) {
+                e.consume();
             }
         });
         list.setPlaceholder(empty);
@@ -188,7 +230,7 @@ final class AdeMissionControl extends VBox {
         VBox head = UiZoom.spacing(new VBox(back, title, summary, search, filterRow), 8);
         head.getStyleClass().add("ade-mission-head");
         UiZoom.padding(head, 16);
-        getChildren().addAll(head, list);
+        getChildren().addAll(head, inbox, list);
         addEventFilter(KeyEvent.KEY_PRESSED, e -> {
             if (e.getCode() == KeyCode.ESCAPE && goBack != null && !e.isShortcutDown() && !e.isAltDown()) {
                 e.consume();
@@ -243,6 +285,7 @@ final class AdeMissionControl extends VBox {
                 shown.add(o);
             }
         }
+        inbox.show(filter == Filter.NEEDS_YOU ? ObjectiveAttention.inbox(shown) : List.of());
         Objective selected = list.getSelectionModel().getSelectedItem();
         list.getItems().setAll(shown);
         if (selected != null) {
@@ -257,6 +300,18 @@ final class AdeMissionControl extends VBox {
                 every.isEmpty()
                         ? tr("ade.mission.none")
                         : query.isBlank() ? tr("ade.mission.noneHere") : tr("ade.mission.noMatch", query.strip()));
+    }
+
+    private void focusList() {
+        list.requestFocus();
+        if (list.getSelectionModel().isEmpty()) {
+            list.getSelectionModel().selectFirst();
+        }
+    }
+
+    /** The decisions that wait, over the objectives of <em>Needs you</em> (C6). */
+    AdeDecisionInbox inbox() {
+        return inbox;
     }
 
     /** The filter chosen. */
@@ -307,7 +362,7 @@ final class AdeMissionControl extends VBox {
         if (!o.criteria().isEmpty()) {
             parts.add(tr("ade.mission.criteria", o.metCount(), o.criteria().size()));
         }
-        List<com.editora.objective.Decision> waiting = o.pendingDecisions();
+        List<com.editora.objective.Decision> waiting = o.holdingDecisions();
         if (!waiting.isEmpty()) {
             String question = shortQuestion(waiting.getFirst().question());
             parts.add(

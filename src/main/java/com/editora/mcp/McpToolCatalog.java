@@ -653,12 +653,27 @@ final class McpToolCatalog {
         decision.set("options", options);
         decision.set("recommended", strProp("The label of the option you recommend."));
         decision.set("risk", strProp("What could go wrong, and what it would affect."));
+        decision.set(
+                "affects",
+                strings("The components it touches, a few words each, at most 8 (for example schema, repository)."));
+        decision.set(
+                "blocks",
+                strings("The ids of the plan's steps that cannot start before it is answered (objective_get lists"
+                        + " them); leave out when the whole objective waits for it."));
+        ObjectNode limit = m.createObjectNode();
+        limit.put("type", "integer");
+        limit.put(
+                "description",
+                "Optional: after this many minutes (at most 10080) with no answer the decision expires. That pauses the"
+                        + " objective and approves nothing; the developer may still answer, and you may ask again.");
+        decision.set("expires_in_minutes", limit);
         tools.add(toolReq(
                 "request_decision",
                 "Put a major decision to the developer: architecture, scope, a trade-off they should own. Not for"
                         + " tool permissions, which are asked as before. Returns at once with its id; end your turn"
                         + " then, and wait: the developer's answer (an option, their own words, a rejection or a"
-                        + " deferral) comes as your next prompt. Nothing answers it while they are away. The same"
+                        + " deferral) comes as your next prompt. With 'blocks', go on with the steps it does not name"
+                        + " first. Nothing answers it while they are away. The same"
                         + " question asked again while it waits changes nothing; at most 3 wait at once.",
                 decision,
                 "question"));
@@ -833,6 +848,13 @@ final class McpToolCatalog {
                         "Only what your ADE session's changes added: TODO, FIXME, XXX, HACK and NOTE comments and skipped"
                                 + " tests (default false). root is then ignored."));
         return props;
+    }
+
+    /** An array of strings. */
+    private ObjectNode strings(String description) {
+        ObjectNode n = m.createObjectNode().put("type", "array").put("description", description);
+        n.putObject("items").put("type", "string");
+        return n;
     }
 
     private ObjectNode strProp(String description) {

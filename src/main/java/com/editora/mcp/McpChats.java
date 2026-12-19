@@ -251,12 +251,29 @@ public final class McpChats {
 
     /**
      * {@code request_decision}'s question (O3): what is to be decided, what the agent knows, the alternatives, the index
-     * of the one it recommends (-1: none) and the risk; texts already cut to their limits.
+     * of the one it recommends (-1: none) and the risk; the components it touches, the ids of the plan's steps that
+     * wait for it (none: the whole objective) and how many minutes the developer has (0: no limit), C6. Texts already
+     * cut to their limits.
      */
     public record DecisionAsk(
-            String question, String context, List<DecisionOption> options, int recommended, String risk) {
+            String question,
+            String context,
+            List<DecisionOption> options,
+            int recommended,
+            String risk,
+            List<String> affects,
+            List<String> blocks,
+            int limitMinutes) {
         public DecisionAsk {
             options = List.copyOf(options);
+            affects = List.copyOf(affects);
+            blocks = List.copyOf(blocks);
+        }
+
+        /** One the whole objective waits for, with no time limit. */
+        public DecisionAsk(
+                String question, String context, List<DecisionOption> options, int recommended, String risk) {
+            this(question, context, options, recommended, risk, List.of(), List.of(), 0);
         }
     }
 
@@ -325,8 +342,20 @@ public final class McpChats {
         }
     }
 
-    /** A decision of an {@link ObjectiveView}: its id, question, status and the developer's answer ("" for none). */
-    public record DecisionView(String id, String question, String status, String answer) {}
+    /**
+     * A decision of an {@link ObjectiveView}: its id, question, status and the developer's answer ("" for none), and
+     * the ids of the plan's steps that wait for it (C6; none: the whole objective does).
+     */
+    public record DecisionView(String id, String question, String status, String answer, List<String> blocks) {
+        public DecisionView {
+            blocks = List.copyOf(blocks);
+        }
+
+        /** One the whole objective waits for. */
+        public DecisionView(String id, String question, String status, String answer) {
+            this(id, question, status, answer, List.of());
+        }
+    }
 
     /**
      * {@code coverage_of_changes}'s answer (T2): the reports read (absolute paths; none: {@code hint} says where one

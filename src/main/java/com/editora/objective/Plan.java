@@ -80,6 +80,8 @@ public record Plan(
         PENDING,
         /** Being done now. */
         IN_PROGRESS,
+        /** Not done, and a decision that names it waits for the developer's answer (C6). */
+        BLOCKED,
         /**
          * Its test was seen to fail on an assertion on the code before the change, is not met yet, and other steps are
          * still to be done: the failure a regression test owes, not one to look into.
@@ -149,6 +151,9 @@ public record Plan(
         if (verified(step, objective)) {
             return StepState.DONE;
         }
+        if (blockedBy(step, objective).isPresent()) {
+            return StepState.BLOCKED;
+        }
         if (failsAsExpected(step, objective)) {
             return StepState.EXPECTED_FAILURE;
         }
@@ -157,6 +162,18 @@ public record Plan(
             case IN_PROGRESS -> StepState.IN_PROGRESS;
             case DONE -> StepState.CLAIMED;
         };
+    }
+
+    /**
+     * The first decision {@code step}, not done yet, waits for (C6): one that names it among the steps it blocks and
+     * has no answer. One that holds the whole objective names none.
+     */
+    public static Optional<Decision> blockedBy(PlanStep step, Objective objective) {
+        return step.status() == PlanStep.Status.DONE
+                ? Optional.empty()
+                : objective.decisions().stream()
+                        .filter(d -> d.holds() && d.blocks().contains(step.id()))
+                        .findFirst();
     }
 
     private static boolean failsAsExpected(PlanStep step, Objective objective) {

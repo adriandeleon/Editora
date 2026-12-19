@@ -1754,6 +1754,15 @@ final class AdeSessions implements AdeWindow.Content, AdeChatOwner.Events {
             }
 
             @Override
+            public void changed(SessionRecord record) {
+                if (covered(sides.focused.center) && record.id().equals(sides.focused.shownId)) {
+                    changedUnderCover.add(record.id()); // the start screen or Mission Control stays over it
+                } else {
+                    show(record);
+                }
+            }
+
+            @Override
             public void open(SessionRecord record) {
                 AdeSessions.this.open(record);
             }
@@ -2465,6 +2474,30 @@ final class AdeSessions implements AdeWindow.Content, AdeChatOwner.Events {
         idle.changed();
     }
 
+    /** The sessions whose record changed while a screen covered them: shown again once it is put back. */
+    private final Set<String> changedUnderCover = new HashSet<>();
+
+    /** Whether {@code side}'s middle column shows the start screen or Mission Control over a session. */
+    private boolean covered(BorderPane side) {
+        AdeStartScreen start = startScreens.get(side);
+        AdeMissionControl mission = missionControls.get(side);
+        return (start != null && start.covering() && side.getCenter() == start)
+                || (mission != null && mission.covering() && side.getCenter() == mission);
+    }
+
+    /** What covered {@code side}'s session {@code id} was put back: the session as it is now, and the keyboard. */
+    private void uncovered(BorderPane side, AdeComposer composer, @Nullable String id) {
+        if (id != null
+                && changedUnderCover.remove(id)
+                && side == sides.focused.center
+                && id.equals(sides.focused.shownId)) {
+            record(id).ifPresent(this::show);
+        }
+        if (side.getBottom() == composer) {
+            composer.focusInput();
+        }
+    }
+
     /** Each side's Mission Control, by the side's middle column: made the first time it shows, kept after (O7). */
     private final Map<BorderPane, AdeMissionControl> missionControls = new java.util.IdentityHashMap<>();
 
@@ -2497,11 +2530,7 @@ final class AdeSessions implements AdeWindow.Content, AdeChatOwner.Events {
                     ? null
                     : record(shown).map(AdeSessionList::titleOf).orElse(tr("ade.session.untitled"));
             AdeComposer composer = sides.focused.composer;
-            mission.cover(side, title, () -> {
-                if (side.getBottom() == composer) {
-                    composer.focusInput();
-                }
-            });
+            mission.cover(side, title, () -> uncovered(side, composer, shown));
         } else {
             mission.refresh();
         }
@@ -2543,6 +2572,20 @@ final class AdeSessions implements AdeWindow.Content, AdeChatOwner.Events {
             @Override
             public void open(com.editora.objective.Objective o) {
                 watched.open(o.id(), AdeObjectives.Focus.OVERVIEW, "");
+            }
+
+            @Override
+            public void openDecision(com.editora.objective.Objective o, String decisionId) {
+                watched.open(o.id(), AdeObjectives.Focus.DECISION, decisionId);
+            }
+
+            @Override
+            public void answer(
+                    com.editora.objective.Objective o,
+                    com.editora.objective.Decision d,
+                    com.editora.objective.Decision.Status status,
+                    String text) {
+                watched.answer(o, d, status, text);
             }
 
             @Override
@@ -2702,11 +2745,7 @@ final class AdeSessions implements AdeWindow.Content, AdeChatOwner.Events {
             String title = record(shown).map(AdeSessionList::titleOf).orElse(tr("ade.session.untitled"));
             screen.sessions(records.all(), System.currentTimeMillis());
             screen.dropRecentProjects(); // the first run's list, from an empty state shown before any session (G18)
-            screen.cover(side, title, () -> {
-                if (side.getBottom() == composer) {
-                    composer.focusInput();
-                }
-            });
+            screen.cover(side, title, () -> uncovered(side, composer, shown));
         }
         screen.choose(places);
         screen.focusInput();
@@ -4049,6 +4088,14 @@ final class AdeSessions implements AdeWindow.Content, AdeChatOwner.Events {
             }
 
             @Override
+            public void showFile(String id, Path file) {
+                if (id.equals(sides.focused.shownId) || showRun(id)) {
+                    showSidePane("files");
+                    panes.revealFile(file, 1);
+                }
+            }
+
+            @Override
             public void showTurn(String id, int turn) {
                 if (id.equals(sides.focused.shownId) || showRun(id)) {
                     panes.reviewObjectiveTurn(turn);
@@ -4178,7 +4225,15 @@ final class AdeSessions implements AdeWindow.Content, AdeChatOwner.Events {
                 if (closed == null || closed.archived()) {
                     return false;
                 }
+                AdeMissionControl mission = missionControls.get(sides.focused.center);
+                if (mission != null && !mission.covering()) {
+                    mission = null;
+                }
                 lifecycle.openThenSend(closed, out); // a closed chat (after a restart): resumed, then the answer goes
+                if (mission != null && sides.focused.center.getCenter() != mission) {
+                    showMissionControl(); // C6: answered from there, with more to answer: opening the chat left it
+                    mission.inbox().focusRow(true);
+                }
                 return true;
             }
 

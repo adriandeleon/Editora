@@ -78,6 +78,8 @@ public record Objective(
         public static final String ACCEPTED_UNMET = "acceptedUnmet";
         /** A decision the agent put to the developer waits for an answer (O3). */
         public static final String DECISION = "decision";
+        /** Paused: every decision it waits for passed its time limit with no answer, which approves nothing (C6). */
+        public static final String DECISION_EXPIRED = "decisionExpired";
         /** Its budget is spent: its runs were stopped, and its prompts wait until the developer raises it (O10). */
         public static final String BUDGET = "budget";
         /** Verifying: a test run is going in one of its runs' folders (C2). */
@@ -280,9 +282,14 @@ public record Objective(
         return decisions.stream().filter(d -> d.id().equals(decisionId)).findFirst();
     }
 
-    /** The decisions that wait on the developer, oldest first. */
+    /** The decisions asked and not answered, set aside or expired, oldest first. */
     public List<Decision> pendingDecisions() {
         return decisions.stream().filter(Decision::pending).toList();
+    }
+
+    /** The decisions it, or some of its steps, waits for (C6): the pending, those kept blocked, the expired. */
+    public List<Decision> holdingDecisions() {
+        return decisions.stream().filter(Decision::holds).toList();
     }
 
     /** How many criteria are met. */

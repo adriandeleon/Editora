@@ -127,6 +127,15 @@ final class ObjectiveStoreJson {
         if (!d.risk().isEmpty()) {
             n.put("risk", d.risk());
         }
+        if (!d.affects().isEmpty()) { // C6
+            d.affects().forEach(n.putArray("affects")::add);
+        }
+        if (!d.blocks().isEmpty()) {
+            d.blocks().forEach(n.putArray("blocks")::add);
+        }
+        if (d.expiresAt() > 0) {
+            n.put("expiresAt", d.expiresAt());
+        }
         n.put("status", d.status().name());
         if (!d.answer().isEmpty()) {
             n.put("answer", d.answer());
@@ -134,6 +143,9 @@ final class ObjectiveStoreJson {
         n.put("askedAt", d.askedAt());
         if (d.answeredAt() > 0) {
             n.put("answeredAt", d.answeredAt());
+        }
+        if (!d.adr().isEmpty()) {
+            n.put("adr", d.adr());
         }
         return n;
     }
@@ -291,10 +303,20 @@ final class ObjectiveStoreJson {
                 options,
                 n.path("recommended").asInt(-1),
                 n.path("risk").asText(""),
+                texts(n.path("affects")),
+                texts(n.path("blocks")),
+                n.path("expiresAt").asLong(0),
                 Decision.Status.parse(text(n, "status")),
                 n.path("answer").asText(""),
                 n.path("askedAt").asLong(0),
-                n.path("answeredAt").asLong(0));
+                n.path("answeredAt").asLong(0),
+                n.path("adr").asText(""));
+    }
+
+    private static List<String> texts(JsonNode array) {
+        List<String> out = new ArrayList<>();
+        array.forEach(t -> out.add(t.asText("")));
+        return out;
     }
 
     static Parsed read(JsonNode root) {

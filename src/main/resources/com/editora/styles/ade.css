@@ -993,7 +993,8 @@
 .ade-objective .ade-objective-step { -fx-font-size: 13.5px; }
 .ade-objective .ade-objective-step.step-done { -fx-text-fill: -color-fg-muted; }
 .ade-objective .ade-objective-step-note { -fx-font-size: 12px; -fx-text-fill: -color-fg-muted; -fx-padding: 0 0 0 20; }
-.ade-objective .ade-objective-step-note.step-claimed-warn { -fx-text-fill: -state-amber; }
+.ade-objective .ade-objective-step-note.step-claimed-warn,
+.ade-objective .ade-objective-step-note.step-blocked-warn { -fx-text-fill: -state-amber; }
 .ade-objective .ade-objective-plan-scope { -fx-font-size: 12px; -fx-padding: 0 0 4 0; }
 .ade-objective .ade-objective-plan-scope.plan-scope-warn { -fx-text-fill: -state-amber; }
 /* C5: what the lead has not heard of, a step's menu, and the plan as a graph: the step now in the accent, as running is;
@@ -1017,7 +1018,8 @@
 }
 .ade-objective-graph .ade-objective-graph-box.step-done { -fx-text-fill: -color-fg-muted; }
 .ade-objective-graph .ade-objective-graph-box.step-now { -fx-border-color: -state-accent; }
-.ade-objective-graph .ade-objective-graph-box.step-claimed-warn { -fx-border-color: -state-amber; }
+.ade-objective-graph .ade-objective-graph-box.step-claimed-warn,
+.ade-objective-graph .ade-objective-graph-box.step-blocked-warn { -fx-border-color: -state-amber; }
 .ade-objective-graph .ade-objective-graph-box:focused { -fx-border-color: -color-accent-emphasis; -fx-border-width: 2; -fx-border-insets: -1; }
 .ade-objective-graph .ade-objective-graph-line { -fx-stroke: -color-fg-subtle; -fx-fill: transparent; }
 .ade-objective-graph .ade-objective-graph-head { -fx-fill: -color-fg-subtle; }
@@ -1094,7 +1096,16 @@
 .ade-objective .ade-objective-decision-question { -fx-text-fill: -color-fg-default; -fx-font-weight: bold; }
 .ade-objective .ade-objective-decision-context,
 .ade-objective .ade-objective-decision-tradeoffs,
+.ade-objective .ade-objective-decision-fact,
 .ade-objective .ade-objective-decision-risk { -fx-text-fill: -color-fg-muted; -fx-font-size: 12px; }
+/* C6: Mission Control's decisions, each row opening the card's decision view under it; and the decisions made */
+.ade-decision-inbox { -fx-background-color: transparent; -fx-border-color: transparent; -fx-padding: 0 16 8 16; }
+.ade-decision-inbox .ade-decision-inbox-title { -fx-font-size: 12px; -fx-font-weight: bold; -fx-text-fill: -color-fg-muted; }
+.ade-decision-inbox .ade-decision-inbox-row { -fx-font-size: 13.5px; -fx-padding: 4 8 0 0; }
+.ade-decision-inbox .ade-decision-inbox-meta { -fx-padding: 0 0 4 20; }
+.ade-objective .ade-objective-made { -fx-font-size: 13.5px; -fx-text-fill: -color-fg-default; }
+.ade-objective .ade-objective-made-row { -fx-padding: 0 0 8 0; }
+.ade-objective .ade-objective-adr { -fx-font-size: 12px; -fx-padding: 0; }
 .ade-pr-banner { -fx-background-color: -ade-frame; }
 .ade-pr-banner-glyph { -fx-font-weight: bold; -fx-text-fill: -color-fg-muted; }
 .ade-pr-banner-fail .ade-pr-banner-glyph { -fx-text-fill: -state-red; }

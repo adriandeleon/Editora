@@ -254,6 +254,12 @@ public final class McpSessionTools {
     /** At most this many options; more is refused, so that none is silently dropped. */
     static final int MAX_OPTIONS = 6;
 
+    /** Most components and steps a decision names, and the longest time limit, a week (C6). */
+    static final int MAX_AFFECTS = 8;
+
+    static final int MAX_BLOCKS = 30;
+    static final int MAX_LIMIT_MINUTES = 7 * 24 * 60;
+
     private ObjectNode objectiveGet() throws InterruptedException {
         McpChats.Reply<McpChats.ObjectiveView> reply = sessions.objective();
         McpChats.ObjectiveView v = reply.value();
@@ -281,6 +287,9 @@ public final class McpSessionTools {
             ObjectNode o = decisions.addObject().put("id", d.id()).put("question", d.question());
             o.put("status", d.status());
             putNullable(o, "answer", d.answer());
+            if (!d.blocks().isEmpty()) { // C6
+                d.blocks().forEach(o.putArray("blocks")::add);
+            }
         }
         putPlan(r, v);
         r.put(
@@ -453,12 +462,30 @@ public final class McpSessionTools {
                 return error("request_decision: 'recommended' must be the label of one of the options.");
             }
         }
+        List<String> affects = names(args, "affects");
+        List<String> blocks = names(args, "blocks");
+        if (affects == null || blocks == null) {
+            return error("request_decision: 'affects' and 'blocks' must be JSON arrays of strings, at most "
+                    + MAX_AFFECTS + " components and " + MAX_BLOCKS + " step ids.");
+        }
+        JsonNode limit = args == null ? null : args.get("expires_in_minutes");
+        int minutes = 0;
+        if (limit != null && !limit.isNull()) {
+            if (!limit.isIntegralNumber() || limit.asLong() < 1 || limit.asLong() > MAX_LIMIT_MINUTES) {
+                return error("request_decision: 'expires_in_minutes' must be a whole number from 1 to "
+                        + MAX_LIMIT_MINUTES + "; leave it out for no time limit.");
+            }
+            minutes = limit.asInt();
+        }
         McpChats.DecisionAsk ask = new McpChats.DecisionAsk(
                 question,
                 cut(text(args, "context"), MAX_CONTEXT),
                 options,
                 recommended,
-                cut(text(args, "risk"), MAX_TRADEOFFS));
+                cut(text(args, "risk"), MAX_TRADEOFFS),
+                affects,
+                blocks,
+                minutes);
         McpChats.Reply<String> reply = sessions.requestDecision(ask);
         String id = reply.value();
         if (id == null) {
@@ -469,9 +496,34 @@ public final class McpSessionTools {
         r.put("status", "pending");
         r.put(
                 "next",
-                "The decision is on the developer's objective card. End your turn now and do not act on it: the"
-                        + " answer comes as your next prompt. Nothing decides it while the developer is away.");
+                blocks.isEmpty()
+                        ? "The decision is on the developer's objective card. End your turn now and do not act on it: the"
+                                + " answer comes as your next prompt. Nothing decides it while the developer is away."
+                        : "The decision is on the developer's objective card. Do not start the steps it blocks ("
+                                + String.join(", ", blocks)
+                                + "); go on with the others that do not wait for them, then end your turn: the answer"
+                                + " comes as your next prompt. Nothing decides it while the developer is away.");
         return text(r);
+    }
+
+    /** The texts of array {@code key}, one line each, none blank; null when it is no array of them or too long. */
+    private static @Nullable List<String> names(@Nullable JsonNode args, String key) {
+        JsonNode given = args == null ? null : args.get(key);
+        if (given == null || given.isNull()) {
+            return List.of();
+        }
+        if (!given.isArray() || given.size() > (key.equals("blocks") ? MAX_BLOCKS : MAX_AFFECTS)) {
+            return null;
+        }
+        List<String> out = new java.util.ArrayList<>();
+        for (JsonNode n : given) {
+            String name = n.isTextual() ? oneLine(n.asText(), MAX_LABEL) : "";
+            if (name.isEmpty()) {
+                return null;
+            }
+            out.add(name);
+        }
+        return out;
     }
 
     /** {@code s} stripped and cut at {@code max} characters, line breaks kept; "" for none. Pure. */

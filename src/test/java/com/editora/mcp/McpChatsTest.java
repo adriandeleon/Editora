@@ -515,7 +515,16 @@ class McpChatsTest {
         assertEquals(
                 Map.of(
                         "objective_get", List.of(),
-                        "request_decision", List.of("question", "context", "options", "recommended", "risk"),
+                        "request_decision",
+                                List.of(
+                                        "question",
+                                        "context",
+                                        "options",
+                                        "recommended",
+                                        "risk",
+                                        "affects",
+                                        "blocks",
+                                        "expires_in_minutes"),
                         "objective_plan", List.of("steps"),
                         "suggest_criteria", List.of("criteria")),
                 params);
@@ -600,6 +609,45 @@ class McpChatsTest {
         assertEquals(
                 McpSessionTools.MAX_QUESTION, chat.asked.getLast().question().length(), "cut at its limit");
         assertEquals(-1, chat.asked.getLast().recommended(), "none named, none recommended");
+    }
+
+    @Test
+    void requestDecisionTakesWhatItTouchesWhatItBlocksAndATimeLimit() throws Exception {
+        start();
+        ObjectiveSessions chat = new ObjectiveSessions(true);
+        Map<String, String> headers = Map.of(McpChats.TOKEN_HEADER, register(chat));
+        JsonNode asked = M.readTree(text(call(
+                "request_decision",
+                "{\"question\":\"q\",\"affects\":[\" Schema \",\"tests\"],\"blocks\":[\"s2\",\"s3\"],"
+                        + "\"expires_in_minutes\":90}",
+                headers)));
+        assertTrue(asked.path("next").asText().contains("(s2, s3)"), asked.toString());
+        assertTrue(asked.path("next").asText().contains("go on with the others"), asked.toString());
+        McpChats.DecisionAsk got = chat.asked.getFirst();
+        assertEquals(List.of("Schema", "tests"), got.affects());
+        assertEquals(List.of("s2", "s3"), got.blocks());
+        assertEquals(90, got.limitMinutes());
+
+        call("request_decision", "{\"question\":\"q\"}", headers);
+        assertEquals(0, chat.asked.getLast().limitMinutes(), "no limit unless one is given");
+        assertEquals(List.of(), chat.asked.getLast().blocks());
+        for (String bad : List.of("0", "-5", "1.5", "\"60\"", "10081")) {
+            assertTrue(
+                    text(call("request_decision", "{\"question\":\"q\",\"expires_in_minutes\":" + bad + "}", headers))
+                            .contains("expires_in_minutes"),
+                    bad);
+        }
+        for (String bad : List.of(
+                "\"affects\":\"schema\"",
+                "\"blocks\":[2]",
+                "\"blocks\":[\" \"]",
+                "\"affects\":[\"1\",\"2\",\"3\",\"4\",\"5\",\"6\",\"7\",\"8\",\"9\"]")) {
+            assertTrue(
+                    text(call("request_decision", "{\"question\":\"q\"," + bad + "}", headers))
+                            .contains(bad.contains("affects") ? "affects" : "blocks"),
+                    bad);
+        }
+        assertEquals(2, chat.asked.size(), "a bad call never reaches the chat");
     }
 
     @Test

@@ -263,6 +263,41 @@ class ObjectiveStoreTest {
     }
 
     @Test
+    void whatADecisionTouchesBlocksItsLimitAndItsRecordSurviveARestart() throws IOException {
+        ObjectiveStore store = new ObjectiveStore(config);
+        Objective o = make(store, "chat-1");
+        store.apply(
+                o.id(),
+                new ObjectiveCommand.UpdatePlan(
+                        Plan.Source.AGENT_LIST, List.of(PlanMatcher.Input.listed("Write the store", "pending", ""))),
+                200);
+        Decision.Ask ask = new Decision.Ask(
+                "chat-1", "Keep?", "", List.of(), -1, "", List.of("Schema", "tests"), List.of("s1"), 1000);
+        store.apply(o.id(), new ObjectiveCommand.RequestDecision(ask), 300);
+        store.apply(o.id(), new ObjectiveCommand.ExpireDecisions(), 1300);
+
+        Objective read = new ObjectiveStore(config).find(o.id()).orElseThrow();
+        Decision d = read.decision("d1").orElseThrow();
+        assertEquals(List.of("Schema", "tests"), d.affects());
+        assertEquals(List.of("s1"), d.blocks());
+        assertEquals(1300, d.expiresAt());
+        assertEquals(Decision.Status.EXPIRED, d.status());
+        assertEquals(ObjectiveState.PAUSED, read.state());
+        assertEquals(store.find(o.id()).orElseThrow(), read);
+
+        store.apply(o.id(), new ObjectiveCommand.AnswerDecision("d1", Decision.Status.ANSWERED, "Yes"), 1400);
+        store.apply(o.id(), new ObjectiveCommand.RecordAdr("d1", "docs/adr/0001-keep.md"), 1500);
+        assertEquals(
+                "docs/adr/0001-keep.md",
+                new ObjectiveStore(config)
+                        .find(o.id())
+                        .orElseThrow()
+                        .decision("d1")
+                        .orElseThrow()
+                        .adr());
+    }
+
+    @Test
     void anUnreadableDecisionSkipsItsObjectiveAsABadCriterionDoes() throws IOException {
         ObjectiveStore store = new ObjectiveStore(config);
         Objective o = make(store, "chat-1");
