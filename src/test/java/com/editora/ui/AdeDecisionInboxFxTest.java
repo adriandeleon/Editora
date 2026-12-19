@@ -397,7 +397,15 @@ class AdeDecisionInboxFxTest {
         McpChats.Sessions tools = fx(() -> sessions.sessionTools(a));
         assertEquals(
                 "d1", tools.requestDecision(ask("Ship today?", List.of(), 60)).value());
-        Await.until(() -> onFx(() -> sessions.objectiveCard().decisionViews().size() == 1), "the card shows it");
+        Await.until(
+                () -> onFx(() -> sessions.objectiveCard().decisionViews().size() == 1
+                        && sessions.objectiveCard()
+                                        .decisionViews()
+                                        .getFirst()
+                                        .own
+                                        .getScene()
+                                != null),
+                "the card shows it, its field in the window: it takes no keyboard before");
         FxTestSupport.runOnFx(() -> {
             AdeObjectiveDecision view = sessions.objectiveCard().decisionViews().getFirst();
             view.own.setText("Only if");
