@@ -1099,6 +1099,7 @@ public class MainController implements McpBridge {
         this.windowProject = project;
         this.projectKey = project == null ? "" : project.id();
         adoptProjectServices(windowManager, project);
+        buildCoordinators.forEach(c -> c.setObservedRuns(windowManager == null ? null : windowManager.observedRuns()));
         recovery.attach(windowManager == null ? null : windowManager.recovery());
         setProjectRoot(project == null ? null : project.rootPath());
         if (containerCoordinator != null) {

@@ -62,6 +62,16 @@ class AdeObjectiveEvidenceFxTest {
     private final Settings settings = new Settings();
     private volatile BuildService.@Nullable Listener build;
     private final AtomicInteger builds = new AtomicInteger();
+
+    /** The build Run Check started, waiting for its end (C4). */
+    private volatile BuildService.@Nullable Listener checking;
+
+    /** The IDE windows' runs (C4). */
+    private final com.editora.project.ObservedRuns ideRuns = new com.editora.project.ObservedRuns();
+
+    /** A second session in the same folder, for the tests that have one. */
+    private volatile @Nullable SessionRecord other;
+
     private final List<String> said = new CopyOnWriteArrayList<>();
     private AdeObjectives.Host host;
 
@@ -113,7 +123,10 @@ class AdeObjectiveEvidenceFxTest {
         host = new AdeObjectives.Host() {
             @Override
             public Optional<SessionRecord> record(String id) {
-                return id.equals(record.id()) ? Optional.of(record) : Optional.empty();
+                SessionRecord second = other;
+                return id.equals(record.id())
+                        ? Optional.of(record)
+                        : second != null && id.equals(second.id()) ? Optional.of(second) : Optional.empty();
             }
 
             @Override
@@ -159,6 +172,32 @@ class AdeObjectiveEvidenceFxTest {
             @Override
             public ProjectServicesRegistry.Lease lease(Path folder) {
                 return registry.acquire(folder, "test");
+            }
+
+            @Override
+            public com.editora.project.ObservedRuns runs() {
+                return ideRuns;
+            }
+
+            @Override
+            public AdeCheckRunner checks() {
+                return new AdeCheckRunner(
+                        AdeWorktrees.SYSTEM,
+                        () -> new TestRunTracker.Builds() {
+                            @Override
+                            public void run(Path d, List<String> argv, BuildService.Listener l) {
+                                checking = l;
+                            }
+
+                            @Override
+                            public void stop() {}
+
+                            @Override
+                            public void shutdown() {}
+                        },
+                        () -> settings,
+                        folder -> null,
+                        new AdeDiagnosticsCheck());
             }
         };
         objectives = FxTestSupport.callOnFx(() -> AdeObjectives.of(stores, host));
@@ -425,6 +464,187 @@ class AdeObjectiveEvidenceFxTest {
                         "the menu's words sit on the criterion's first line");
             }
         });
+    }
+
+    private void checkBy(String criterion, Criterion.Kind kind, String check) throws Exception {
+        Objective o = objective();
+        FxTestSupport.runOnFx(() -> objectives.setCheck(o, criterion, kind, check));
+        Await.until(
+                () -> call(() -> objective().criterion(criterion).orElseThrow().kind() == kind), "its check is set");
+    }
+
+    /** C4: one method of a class is enough, and the run's end is kept to read, its colours taken out. */
+    @Test
+    void oneTestMethodMeetsItsCriterionAndTheRunsOutputIsKept() throws Exception {
+        checkByTests("c1", "ParserTest#passes1");
+        checkByTests("c2", "ParserTest#fails0");
+        runTests(2, 1, 1);
+        Await.until(() -> call(() -> evidenceCount() == 1), "the run is evidence");
+        assertEquals(Criterion.Status.MET, status("c1"));
+        assertEquals(Criterion.Status.NOT_MET, status("c2"));
+        assertFalse(objective().evidence().getFirst().output(), "it printed nothing");
+        assertEquals("a red b", AdeObjectives.shown("a \u001b[31mred\u001b[0m b\r", t -> t));
+    }
+
+    /** C4: a build the developer runs in an IDE window on the folder is evidence; one of a module is not. */
+    @Test
+    void aBuildInAnIdeWindowIsEvidence() throws Exception {
+        checkBy("c1", Criterion.Kind.BUILD, "");
+        com.editora.project.ObservedRuns.Tap module =
+                ideRuns.begin(repo.resolve("src"), com.editora.build.BuildTool.MAVEN, List.of("package"));
+        module.ended(0);
+        com.editora.project.ObservedRuns.Tap tap =
+                ideRuns.begin(repo, com.editora.build.BuildTool.MAVEN, List.of("package"));
+        tap.line("[ERROR] Parser.java broke");
+        tap.ended(1);
+        Await.until(() -> call(() -> status("c1") == Criterion.Status.NOT_MET), "the failed build is seen");
+        assertEquals(1, evidenceCount(), "a module's build says nothing of the folder");
+        Evidence e = objective().evidence().getFirst();
+        assertEquals("Maven package", e.command());
+        assertEquals(
+                new AdeWorkspaceRevisions(AdeWorktrees.SYSTEM).read(repo).tree(),
+                e.revision().tree());
+        List<String> read = new CopyOnWriteArrayList<>();
+        Objective o = objective();
+        FxTestSupport.runOnFx(() -> objectives.output(o, e, read::add));
+        Await.until(() -> !read.isEmpty(), "its output is read");
+        assertEquals("[ERROR] Parser.java broke", read.getFirst());
+
+        com.editora.project.ObservedRuns.Tap stopped =
+                ideRuns.begin(repo, com.editora.build.BuildTool.MAVEN, List.of("package"));
+        stopped.dropped();
+        ideRuns.begin(repo, com.editora.build.BuildTool.MAVEN, List.of("package"))
+                .ended(0);
+        Await.until(() -> call(() -> status("c1") == Criterion.Status.MET), "the next build meets it");
+        assertEquals(2, evidenceCount(), "a stopped one is none");
+    }
+
+    /**
+     * C4: a file's age and which problems are new are measured from the objective that asked, so they say nothing of
+     * another one in the same folder; a build there is evidence for both.
+     */
+    @Test
+    void aFilesEvidenceStaysWithTheObjectiveThatAskedWhileABuildIsForAllInTheFolder() throws Exception {
+        SessionRecord second = SessionRecord.create("claude", repo.toString(), "Package it", 1);
+        other = second;
+        stores.run(s -> s.create(
+                        null,
+                        repo.toString(),
+                        ObjectiveSpec.of("Package it", List.of("The jar is there")),
+                        second.id(),
+                        System.currentTimeMillis() + 600_000))
+                .get(10, TimeUnit.SECONDS);
+        Await.until(() -> onFx(() -> objectives.openFor(second.id()) != null), "the second objective is listed");
+        checkBy("c1", Criterion.Kind.ARTIFACT, "target/app.jar");
+        Files.createDirectories(repo.resolve("target"));
+        Files.writeString(repo.resolve("target/app.jar"), "jar");
+        Objective asking = objective();
+        FxTestSupport.runOnFx(() -> objectives.runCheck(asking, "c1"));
+        Await.until(() -> call(() -> status("c1") == Criterion.Status.MET), "the file meets it");
+        Await.until(() -> onFx(() -> !objectives.checkRunning(asking, "c1")), "it is over");
+        assertEquals(List.of(), evidenceOf(second), "nothing of it for the other");
+
+        ideRuns.begin(repo, com.editora.build.BuildTool.MAVEN, List.of("package"))
+                .ended(0);
+        Await.until(() -> call(() -> evidenceCount() == 2), "the build is evidence here");
+        Await.until(() -> call(() -> evidenceOf(second).size() == 1), "and for the other");
+    }
+
+    private List<Evidence> evidenceOf(SessionRecord session) throws Exception {
+        return stores.run(s -> {})
+                .thenCompose(v -> stores.open())
+                .get(10, TimeUnit.SECONDS)
+                .openFor(session.id())
+                .orElseThrow()
+                .evidence();
+    }
+
+    /** C4: Run Check in the Tests view: its button becomes Stop while it runs, and its result fills the row. */
+    @Test
+    void runCheckRunsTheCriterionsBuildAndShowsItsOutput() throws Exception {
+        checkBy("c1", Criterion.Kind.BUILD, "package");
+        AdeObjectiveSection[] card = new AdeObjectiveSection[1];
+        Objective o = objective();
+        FxTestSupport.runOnFx(() -> {
+            card[0] = new AdeObjectiveSection(AdeObjectiveWorkspace.View.TESTS, objectives);
+            new javafx.scene.Scene(card[0], 700, 500);
+            card[0].show(o);
+            button(card[0], ".ade-objective-check-run").fire();
+        });
+        Await.until(() -> checking != null, "the build starts");
+        String run = com.editora.i18n.Messages.tr("ade.objective.check.run");
+        FxTestSupport.runOnFx(() -> {
+            card[0].show(o);
+            assertTrue(objectives.checkRunning(o, "c1"));
+            assertEquals(
+                    com.editora.i18n.Messages.tr("ade.objective.check.stop"),
+                    button(card[0], ".ade-objective-check-run").getText());
+        });
+        BuildService.Listener l = checking;
+        for (int i = 0; i < 60; i++) {
+            l.onOutput("[INFO] line " + i, false);
+        }
+        l.onOutput("BUILD FAILURE: Parser.java", false);
+        l.onExit(1);
+        Await.until(() -> call(() -> status("c1") == Criterion.Status.NOT_MET), "the failed build is evidence");
+        Await.until(() -> onFx(() -> !objectives.checkRunning(o, "c1")), "it is over");
+        Objective after = objective();
+        FxTestSupport.runOnFx(() -> {
+            card[0].show(after);
+            assertEquals(run, button(card[0], ".ade-objective-check-run").getText());
+            button(card[0], ".ade-objective-output-toggle").fire();
+        });
+        Await.until(
+                () -> onFx(() -> ((javafx.scene.control.TextArea) card[0].lookup(".ade-objective-output"))
+                        .getText()
+                        .endsWith("BUILD FAILURE: Parser.java")),
+                "its output unfolds");
+        FxTestSupport.runOnFx(() -> {
+            card[0].applyCss();
+            card[0].layout();
+            javafx.scene.control.ScrollPane pane = (javafx.scene.control.ScrollPane)
+                    card[0].lookup(".ade-objective-output").lookup(".scroll-pane");
+            assertTrue(
+                    pane.getVvalue() > 0.95 * pane.getVmax(),
+                    "at its end, where a failed build says why: " + pane.getVvalue());
+        });
+    }
+
+    /** C4: a long path in the menu took the room of the criterion's own words; its tooltip says it whole. */
+    @Test
+    void aLongNameIsShortOnTheCriterionsMenu() throws Exception {
+        checkBy("c1", Criterion.Kind.ARTIFACT, "target/classes/com/example/Parser.class");
+        checkBy("c2", Criterion.Kind.TEST, "com.example.payments.RetryPolicyTest#shouldLimitRetries");
+        Objective o = objective();
+        FxTestSupport.runOnFx(() -> {
+            AdeObjectiveSection section = new AdeObjectiveSection(AdeObjectiveWorkspace.View.TESTS, objectives);
+            new javafx.scene.Scene(section, 480, 500);
+            section.show(o);
+            section.applyCss();
+            section.layout();
+            List<javafx.scene.control.MenuButton> menus = section.lookupAll(".ade-objective-check").stream()
+                    .map(javafx.scene.control.MenuButton.class::cast)
+                    .toList();
+            assertEquals(
+                    com.editora.i18n.Messages.tr("ade.objective.check.byFile", "Parser.class"),
+                    menus.get(0).getText());
+            assertTrue(
+                    com.editora.editor.ControlNames.tipText(menus.get(0))
+                            .contains("target/classes/com/example/Parser.class"),
+                    com.editora.editor.ControlNames.tipText(menus.get(0)));
+            assertTrue(
+                    menus.get(1).getText().endsWith("shouldLimitRetries"),
+                    menus.get(1).getText());
+            assertTrue(menus.get(1).getText().length() < 40, menus.get(1).getText());
+        });
+    }
+
+    private static javafx.scene.control.Button button(javafx.scene.Parent in, String style) {
+        in.applyCss();
+        in.layout();
+        javafx.scene.Node found = in.lookup(style);
+        assertTrue(found != null, style + " is shown");
+        return (javafx.scene.control.Button) found;
     }
 
     private static String git(Path dir, String... args) throws Exception {

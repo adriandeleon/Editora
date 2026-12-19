@@ -61,7 +61,7 @@ public record Recipe(
     static final List<String> FIELDS = List.of("version", "name", "description", "autonomy", "constraints", "stages");
 
     /** The fields a stage has; any other refuses its recipe. */
-    static final List<String> STAGE_FIELDS = List.of("title", "check", "evidence", "tests", "signOff");
+    static final List<String> STAGE_FIELDS = List.of("title", "check", "evidence", "tests", "tasks", "file", "signOff");
 
     private static final ObjectMapper JSON = new ObjectMapper();
 
@@ -77,18 +77,19 @@ public record Recipe(
      *
      * @param title what it does, on one line, at most {@link PlanStep#MAX_TEXT} characters
      * @param check the criterion that checks it; empty for none
-     * @param evidence what meets {@link #check}: tests ({@link Criterion.Kind#TEST}) or the developer ({@link
-     *     Criterion.Kind#MANUAL})
-     * @param tests the test class a test check runs ({@code ParserTest}); empty for every test of the folder
+     * @param evidence what meets {@link #check}: the developer ({@link Criterion.Kind#MANUAL}), or a check Editora
+     *     observes: tests, a build, static analysis, diagnostics or an artifact (C4)
+     * @param target what that check names, as {@link Criterion#check} has it: a test class or method ({@code
+     *     ParserTest}), a build's or an analyser's tasks, an artifact's file
      * @param signOff the criterion the developer ticks once the stage is done, in the recipe's words; empty for none
      */
-    public record Stage(String title, String check, Criterion.Kind evidence, String tests, String signOff) {
+    public record Stage(String title, String check, Criterion.Kind evidence, String target, String signOff) {
 
         public Stage {
             title = title.strip();
             check = check.strip();
             Objects.requireNonNull(evidence, "evidence");
-            tests = tests.strip();
+            target = Criterion.cleanCheck(evidence, target);
             signOff = signOff.strip();
         }
     }
@@ -202,17 +203,36 @@ public record Recipe(
         Criterion.Kind evidence = switch (evidenceName.toLowerCase(Locale.ROOT)) {
             case "", "manual" -> Criterion.Kind.MANUAL;
             case "test", "tests" -> Criterion.Kind.TEST;
+            case "build" -> Criterion.Kind.BUILD;
+            case "analysis" -> Criterion.Kind.ANALYSIS;
+            case "diagnostics" -> Criterion.Kind.DIAGNOSTICS;
+            case "artifact" -> Criterion.Kind.ARTIFACT;
             default -> throw new Wrong(Problem.of("evidence", at + ".evidence", evidenceName));
         };
         String tests = text(n, "tests", at + ".tests", Criterion.MAX_CHECK, false);
         if (!tests.isEmpty() && evidence != Criterion.Kind.TEST) {
             throw new Wrong(Problem.of("testsWithoutTest", at + ".tests"));
         }
+        String tasks = text(n, "tasks", at + ".tasks", Criterion.MAX_CHECK, false);
+        if (!tasks.isEmpty() && evidence != Criterion.Kind.BUILD && evidence != Criterion.Kind.ANALYSIS) {
+            throw new Wrong(Problem.of("tasksWithoutBuild", at + ".tasks"));
+        }
+        String file = text(n, "file", at + ".file", Criterion.MAX_CHECK, false);
+        if (!file.isEmpty() && evidence != Criterion.Kind.ARTIFACT) {
+            throw new Wrong(Problem.of("fileWithoutArtifact", at + ".file"));
+        }
+        if (evidence == Criterion.Kind.ANALYSIS && tasks.isEmpty()) {
+            throw new Wrong(Problem.of("missing", at + ".tasks"));
+        }
+        if (evidence == Criterion.Kind.ARTIFACT && file.isEmpty()) {
+            throw new Wrong(Problem.of("missing", at + ".file"));
+        }
         if (check.isEmpty() && (n.has("evidence") || !tests.isEmpty())) {
             throw new Wrong(Problem.of("missing", at + ".check"));
         }
+        String target = evidence == Criterion.Kind.DIAGNOSTICS ? Criterion.NEW_ISSUES : tests + tasks + file;
         String signOff = text(n, "signOff", at + ".signOff", PlanStep.MAX_TEXT, false);
-        return new Stage(title, check, evidence, tests, signOff);
+        return new Stage(title, check, evidence, target, signOff);
     }
 
     /** Refuses a field of {@code n} not in {@code known}, named after {@code prefix}. */

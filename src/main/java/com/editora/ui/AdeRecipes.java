@@ -10,7 +10,6 @@ import javafx.application.Platform;
 import javafx.stage.Window;
 
 import com.editora.config.TrustStore;
-import com.editora.objective.Criterion;
 import com.editora.objective.Recipe;
 import com.editora.objective.RecipeApprovals;
 import com.editora.objective.RecipeLoader;
@@ -123,14 +122,7 @@ final class AdeRecipes implements AdeObjectiveComposer.Recipes {
         for (Recipe.Stage s : r.stages()) {
             what.append("\n  ").append(++n).append(". ").append(s.title());
             if (!s.check().isEmpty()) {
-                what.append("\n     ")
-                        .append(
-                                s.evidence() == Criterion.Kind.TEST
-                                        ? tr(
-                                                "ade.recipe.ask.checkTests",
-                                                s.check(),
-                                                s.tests().isEmpty() ? tr("ade.recipe.ask.allTests") : s.tests())
-                                        : tr("ade.recipe.ask.check", s.check()));
+                what.append("\n     ").append(checkedBy(s));
             }
             if (!s.signOff().isEmpty()) {
                 what.append("\n     ").append(tr("ade.recipe.ask.signOff", s.signOff()));
@@ -153,5 +145,20 @@ final class AdeRecipes implements AdeObjectiveComposer.Recipes {
             return "";
         }
         return tr("ade.recipe.problem." + p.key(), p.args().toArray());
+    }
+
+    /** What checks stage {@code s}, in words: the developer approves the recipe by it, its tasks included (C4). */
+    private static String checkedBy(Recipe.Stage s) {
+        String target = s.target();
+        return switch (s.evidence()) {
+            case TEST ->
+                tr("ade.recipe.ask.checkTests", s.check(), target.isEmpty() ? tr("ade.recipe.ask.allTests") : target);
+            case BUILD ->
+                tr("ade.recipe.ask.checkBuild", s.check(), target.isEmpty() ? tr("ade.recipe.ask.usualBuild") : target);
+            case ANALYSIS -> tr("ade.recipe.ask.checkAnalysis", s.check(), target);
+            case DIAGNOSTICS -> tr("ade.recipe.ask.checkDiagnostics", s.check());
+            case ARTIFACT -> tr("ade.recipe.ask.checkArtifact", s.check(), target);
+            case MANUAL, COVERAGE, REVIEW -> tr("ade.recipe.ask.check", s.check());
+        };
     }
 }

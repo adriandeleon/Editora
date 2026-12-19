@@ -288,6 +288,13 @@ public class WindowManager {
      */
     private final ProjectServicesRegistry projectServices;
 
+    /** The build tools' runs of every IDE window, for the objectives that work in their folders (C4). */
+    private final com.editora.project.ObservedRuns observedRuns = new com.editora.project.ObservedRuns();
+
+    com.editora.project.ObservedRuns observedRuns() {
+        return observedRuns;
+    }
+
     /** The app's {@link ProjectServicesRegistry}. */
     public ProjectServicesRegistry projectServices() {
         return projectServices;

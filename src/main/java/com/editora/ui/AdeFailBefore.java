@@ -40,7 +40,7 @@ import com.editora.test.TestStatus;
 import org.jspecify.annotations.Nullable;
 
 /**
- * Runs a test class on an objective's base (O5, docs/design/ade/objectives.md): does it fail on the code before the
+ * Runs a test class, or one method of it ({@code ParserTest#parses}, C4), on an objective's base (O5, docs/design/ade/objectives.md): does it fail on the code before the
  * change, and why. In a scratch worktree of the folder's repository whose files are the base's (the files before the
  * objective's first turn, kept as a Git tree), with only the test's own file as it is now, Maven or Gradle runs that
  * class; its reports and output say what it showed ({@link FailBefore#classify}).
@@ -61,7 +61,7 @@ final class AdeFailBefore {
     /** The output lines kept to tell a compile error from a test failure: the last ones. */
     static final int OUTPUT_LINES = 400;
 
-    /** What it ran on and for, all known before it starts. */
+    /** What it ran on and for, all known before it starts; {@code testClass} may name one method ({@code A#b}). */
     record Request(Path folder, String testClass, WorkspaceRevision base) {}
 
     /** What a run gave: its evidence, or why it did not run (an {@code ade.objective.failBefore.refused.*} key). */
@@ -104,7 +104,7 @@ final class AdeFailBefore {
             return Outcome.refused("noRepo");
         }
         Path top = Path.of(topRead.out().strip()).toAbsolutePath().normalize();
-        List<Path> sources = testSources(folder, request.testClass());
+        List<Path> sources = testSources(folder, className(request.testClass()));
         if (sources.isEmpty()) {
             return Outcome.refused("testNotFound");
         }
@@ -153,6 +153,12 @@ final class AdeFailBefore {
         }
     }
 
+    /** The class {@code test} names: {@code ParserTest} of {@code ParserTest#parses}. */
+    private static String className(String test) {
+        int hash = test.indexOf('#');
+        return hash < 0 ? test : test.substring(0, hash);
+    }
+
     /** Runs the class in {@code runIn} and reads what it showed. */
     private Outcome ran(
             Request request,
@@ -162,7 +168,9 @@ final class AdeFailBefore {
             Path folder,
             WorkspaceRevision at,
             long startedAt) {
-        List<String> task = TestRunRecognizer.singleTestTask(tool, request.testClass(), null);
+        int hash = request.testClass().indexOf('#');
+        String method = hash < 0 ? null : request.testClass().substring(hash + 1);
+        List<String> task = TestRunRecognizer.singleTestTask(tool, className(request.testClass()), method);
         List<String> argv = new ArrayList<>(tool.executable(runIn, Os.isWindows(), tool.commandIn(settings.get())));
         argv.addAll(task);
         argv = TestRunRecognizer.augmentArgv(tool, argv);

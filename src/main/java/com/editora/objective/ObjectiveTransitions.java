@@ -68,7 +68,7 @@ public final class ObjectiveTransitions {
      *
      * @param reason a short key ({@code ade.objective.refused.<key>}): {@code ended}, {@code busy}, {@code unmet},
      *     {@code notNow}, {@code unknownCriterion}, {@code blankOutcome}, {@code blankQuestion}, {@code
-     *     tooManyDecisions}, {@code unknownDecision}, {@code answered}, {@code byEvidence}, {@code kindNotYet}, or for a plan set by
+     *     tooManyDecisions}, {@code unknownDecision}, {@code answered}, {@code byEvidence}, {@code kindNotYet}, {@code checkMissing}, or for a plan set by
      *     {@code objective_plan} {@code emptyPlan}, {@code tooManySteps}, {@code blankStep}, {@code badDependency},
      *     {@code planCycle} or {@code unknownCriterion}, or for a role (O10) {@code knownRun} or {@code tooManyRoles}
      */
@@ -209,7 +209,8 @@ public final class ObjectiveTransitions {
             case ObjectiveCommand.RequestDecision r -> requestDecision(objective, r.ask(), now);
             case ObjectiveCommand.AnswerDecision a -> answerDecision(objective, a, now);
             case ObjectiveCommand.SetCheck c -> setCheck(objective, c, now);
-            case ObjectiveCommand.RecordEvidence r -> recordEvidence(objective, r.evidence(), now);
+            case ObjectiveCommand.RecordEvidence r ->
+                recordEvidence(objective, r.evidence().withOutput(!r.output().isBlank()), now);
             case ObjectiveCommand.FilesRead f -> filesRead(objective, f, now);
             case ObjectiveCommand.SetBase b -> setBase(objective, b.revision(), now);
             case ObjectiveCommand.UpdatePlan u -> updatePlan(objective, u, now);
@@ -348,7 +349,7 @@ public final class ObjectiveTransitions {
 
     /**
      * Why its runs being done does not make it ready for review yet (C2): a test run going ({@link
-     * Objective.Reasons#TESTS_RUNNING}), or a criterion checked by tests whose evidence is older than the files
+     * Objective.Reasons#TESTS_RUNNING}), or a criterion whose evidence is older than the files
      * ({@link Objective.Reasons#STALE}); null for neither.
      */
     public static @Nullable String verifying(Objective objective, boolean testsRunning) {
@@ -584,10 +585,14 @@ public final class ObjectiveTransitions {
         if (current == null) {
             return new Refused("unknownCriterion");
         }
-        if (set.kind() != Criterion.Kind.MANUAL && set.kind() != Criterion.Kind.TEST) {
+        if (set.kind() != Criterion.Kind.MANUAL && !Criterion.observable(set.kind())) {
             return new Refused("kindNotYet");
         }
         Criterion changed = current.withCheck(set.kind(), set.check(), now);
+        if (changed.check().isEmpty()
+                && (changed.kind() == Criterion.Kind.ANALYSIS || changed.kind() == Criterion.Kind.ARTIFACT)) {
+            return new Refused("checkMissing"); // C4: which analyser, which file
+        }
         if (current.kind() == changed.kind() && current.check().equals(changed.check())) {
             return UNCHANGED;
         }
@@ -614,10 +619,14 @@ public final class ObjectiveTransitions {
                 ? EvidenceRules.staleAt(list, evidence.folder(), evidence.revision())
                 : List.of(); // the run read the folder's files at its start: older runs at other files say nothing now
         list.replaceAll(e -> staled.contains(e.id()) ? e.staled(now) : e);
-        Evidence recorded = evidence.withId("e" + (next + 1));
+        Evidence recorded = evidence.keeping(objective.criteria().stream()
+                        .map(Criterion::check)
+                        .filter(Criterion::namesMethod)
+                        .toList())
+                .withId("e" + (next + 1));
         list.add(recorded);
         while (list.size() > Objective.MAX_EVIDENCE) {
-            list.remove(0);
+            list.remove(oldestUnneeded(objective.criteria(), list));
         }
         List<ObjectiveEvent> events = new ArrayList<>();
         FailBefore before = recorded.failBefore();
@@ -635,6 +644,23 @@ public final class ObjectiveTransitions {
             events.add(ObjectiveEvent.of(now, ObjectiveEvent.Kind.EVIDENCE_STALE, String.join(",", staled)));
         }
         return derived(objective.withEvidence(list, now), events, now);
+    }
+
+    /**
+     * The index of the oldest of {@code evidence} that no criterion rests on (C4): many builds must not push out the
+     * one test run that meets a criterion. The oldest, when each is rested on. Never the newest.
+     */
+    private static int oldestUnneeded(List<Criterion> criteria, List<Evidence> evidence) {
+        Set<String> needed = new HashSet<>();
+        for (Criterion c : criteria) {
+            EvidenceRules.basis(c, evidence).ifPresent(e -> needed.add(e.id()));
+        }
+        for (int i = 0; i < evidence.size() - 1; i++) {
+            if (!needed.contains(evidence.get(i).id())) {
+                return i;
+            }
+        }
+        return 0;
     }
 
     private static Result recordTurn(Objective objective, TurnRecord turn, long now) {

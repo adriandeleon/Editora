@@ -114,9 +114,9 @@ class MenuRowCommandCoverageTest {
                     "Add Role's model rows (one menu a role) pick the model of a role of that objective"),
             allow(
                     "AdeObjectiveSection",
-                    4,
-                    "who checks one criterion of one objective, in the Run pane's objective part (you, every test, a"
-                            + " test class): a picker; Check it fails before runs that criterion's own class on that"
+                    1,
+                    "what checks one criterion of one objective, in the Run pane's objective part (you, tests, a build,"
+                            + " static analysis, diagnostics, a file): a picker; Check it fails before runs that criterion's own class on that"
                             + " objective's base"),
             allow("BufferSpell", 3, "two disabled placeholders; a suggestion names a word (spell.correctWord)"),
             allow("SnippetSession", 1, "the choice list of a snippet placeholder: a picker"),

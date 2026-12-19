@@ -621,8 +621,17 @@ final class AdeObjectiveCard extends VBox {
             }
             case CHECK -> {
                 String[] parts = e.detail().split("=", 2);
-                boolean tests = parts.length == 2 && "TEST".equals(parts[1]);
-                yield tr(tests ? "ade.objective.event.check.tests" : "ade.objective.event.check.manual", parts[0]);
+                String kind = parts.length == 2 ? parts[1] : "";
+                yield tr(
+                        switch (kind) {
+                            case "TEST" -> "ade.objective.event.check.tests";
+                            case "BUILD" -> "ade.objective.event.check.build";
+                            case "ANALYSIS" -> "ade.objective.event.check.analysis";
+                            case "DIAGNOSTICS" -> "ade.objective.event.check.diagnostics";
+                            case "ARTIFACT" -> "ade.objective.event.check.artifact";
+                            default -> "ade.objective.event.check.manual";
+                        },
+                        parts[0]);
             }
             case EVIDENCE -> {
                 String[] parts = e.detail().split("=", 2);

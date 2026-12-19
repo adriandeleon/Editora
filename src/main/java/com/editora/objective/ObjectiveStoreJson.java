@@ -171,6 +171,28 @@ final class ObjectiveStoreJson {
         n.put("passed", e.passed());
         n.put("failed", e.failed());
         n.put("skipped", e.skipped());
+        if (e.kind() != Evidence.Kind.TEST) { // C4
+            n.put("kind", e.kind().name());
+        }
+        if (e.kind() == Evidence.Kind.DIAGNOSTICS) {
+            n.putObject("issues")
+                    .put("errors", e.issues().errors())
+                    .put("warnings", e.issues().warnings())
+                    .put("fresh", e.issues().fresh());
+        }
+        if (!e.methods().isEmpty()) {
+            ArrayNode methods = n.putArray("methods");
+            for (Evidence.MethodResult m : e.methods()) {
+                methods.addObject()
+                        .put("class", m.className())
+                        .put("name", m.method())
+                        .put("passed", m.passed())
+                        .put("failed", m.failed());
+            }
+        }
+        if (e.output()) {
+            n.put("output", true);
+        }
         if (!e.classes().isEmpty()) {
             ArrayNode classes = n.putArray("classes");
             for (Evidence.ClassResult c : e.classes()) {
@@ -205,6 +227,15 @@ final class ObjectiveStoreJson {
                     c.path("passed").asInt(0),
                     c.path("failed").asInt(0)));
         }
+        List<Evidence.MethodResult> methods = new ArrayList<>();
+        for (JsonNode m : n.path("methods")) {
+            methods.add(new Evidence.MethodResult(
+                    m.path("class").asText(""),
+                    m.path("name").asText(""),
+                    m.path("passed").asInt(0),
+                    m.path("failed").asInt(0)));
+        }
+        JsonNode issues = n.path("issues");
         JsonNode rev = n.path("revision");
         JsonNode fb = n.path("failBefore");
         boolean onBase = BASE_SOURCE.equals(text(n, "source"));
@@ -234,7 +265,16 @@ final class ObjectiveStoreJson {
                 n.path("finishedAt").asLong(0),
                 n.path("stale").asBoolean(false),
                 n.path("staleAt").asLong(0),
-                before);
+                before,
+                Evidence.Kind.parse(text(n, "kind")),
+                issues.isObject()
+                        ? new Evidence.Issues(
+                                issues.path("errors").asInt(0),
+                                issues.path("warnings").asInt(0),
+                                issues.path("fresh").asInt(Evidence.Issues.UNKNOWN))
+                        : Evidence.Issues.NONE,
+                methods,
+                n.path("output").asBoolean(false));
     }
 
     static Decision readDecision(JsonNode n) {

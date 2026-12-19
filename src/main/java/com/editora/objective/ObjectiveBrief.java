@@ -59,7 +59,7 @@ public final class ObjectiveBrief {
                     .append('\n');
         }
         if (!objective.criteria().isEmpty()) {
-            sb.append("\nAcceptance criteria (the developer marks them; Editora marks those checked by tests):\n");
+            sb.append("\nAcceptance criteria (the developer marks them; Editora marks those it checks):\n");
             for (Criterion c : objective.criteria()) {
                 sb.append("- [")
                         .append(c.met() ? 'x' : ' ')
@@ -68,16 +68,18 @@ public final class ObjectiveBrief {
                         .append(": ")
                         .append(redact.apply(c.text()));
                 if (c.byEvidence()) {
-                    sb.append(" (checked by tests: ")
-                            .append(c.check().isEmpty() ? "every test of the folder" : redact.apply(c.check()))
-                            .append(" must pass")
+                    sb.append(" (")
+                            .append(how(c, redact))
                             .append(c.status() == Criterion.Status.STALE ? "; the last run is stale" : "")
                             .append(')');
                 }
                 sb.append('\n');
             }
-            if (objective.criteria().stream().anyMatch(Criterion::byEvidence)) {
+            if (objective.criteria().stream().anyMatch(c -> c.kind() == Criterion.Kind.TEST)) {
                 sb.append('\n').append(TESTS).append('\n');
+            }
+            if (objective.criteria().stream().anyMatch(Criterion::runnable)) {
+                sb.append('\n').append(CHECKS).append('\n');
             }
         }
         if (!objective.suggested().isEmpty()) { // C3
@@ -221,6 +223,28 @@ public final class ObjectiveBrief {
             + " current files: run_tests where you have it, or the developer's Run Tests in the Run pane. Tests you run"
             + " in your own shell count as reported, not observed, and do not meet it. Any edit after a run makes it"
             + " stale.";
+
+    /** How a criterion checked by a build, static analysis, diagnostics or a file is met (C4). */
+    static final String CHECKS = "The other criteria Editora checks are met only by a check it runs or observes itself"
+            + " at the current files: the developer starts it. The same command in your own shell counts as reported, so"
+            + " run it to know where you stand, then say the criterion is ready to be checked. Any edit after a check"
+            + " makes it stale.";
+
+    /** How {@code c}, a criterion evidence decides, is checked: what must pass. */
+    static String how(Criterion c, UnaryOperator<String> redact) {
+        String check = redact.apply(c.check());
+        return switch (c.kind()) {
+            case TEST -> "checked by tests: " + (check.isEmpty() ? "every test of the folder" : check) + " must pass";
+            case BUILD -> "checked by a build: " + (check.isEmpty() ? "the project's build" : check) + " must succeed";
+            case ANALYSIS -> "checked by static analysis: " + check + " must pass";
+            case DIAGNOSTICS ->
+                c.check().isEmpty()
+                        ? "checked by the language servers: no errors in the changed files"
+                        : "checked by the language servers: no new problems in the changed files";
+            case ARTIFACT -> "checked by a file: " + check + " must exist, written since the objective began";
+            case MANUAL, COVERAGE, REVIEW -> "checked by the developer";
+        };
+    }
 
     /** What {@code autonomy} lets the agent do, as the brief says it. */
     static String autonomy(ObjectivePolicy.Autonomy autonomy) {

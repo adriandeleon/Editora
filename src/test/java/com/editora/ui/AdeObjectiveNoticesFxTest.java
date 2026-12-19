@@ -41,7 +41,9 @@ class AdeObjectiveNoticesFxTest {
     Path dir;
 
     private ObjectiveStores stores;
-    private SessionRecord record;
+    /** The run's record: each window asks of the objective what it says, so it says what the run does, as a real one. */
+    private volatile SessionRecord record;
+
     private final List<String> told = new CopyOnWriteArrayList<>();
 
     @BeforeAll
@@ -136,6 +138,14 @@ class AdeObjectiveNoticesFxTest {
         stores.run(s -> s.apply(id, c, at)).get(10, TimeUnit.SECONDS);
     }
 
+    /** Has the windows hear what the store said and the store take what they asked of it in return. */
+    private void settle() throws Exception {
+        for (int i = 0; i < 3; i++) {
+            FxTestSupport.drainFx();
+            stores.run(s -> {}).get(10, TimeUnit.SECONDS);
+        }
+    }
+
     @Test
     void onlyTheWindowRunningTheObjectiveTellsAndEachThingOnce() throws Exception {
         AdeObjectives here = window("here", true);
@@ -154,17 +164,25 @@ class AdeObjectiveNoticesFxTest {
                 "both windows list the objective");
         String id = FxTestSupport.callOnFx(() -> here.openFor(record.id()).id());
 
-        apply(id, new ObjectiveCommand.RunWorking(), 11);
-        apply(
-                id,
-                new ObjectiveCommand.RequestDecision(
-                        new Decision.Ask(record.id(), "Keep the cache?", "", List.of(), -1, "")),
-                12);
+        // Both before the windows hear either. With a record left idle they then had it stopped, and it paused: it was
+        // never ready for review (a flake, when the windows were slow to hear the first).
+        record = record.withStatus(SessionRecord.Status.WORKING);
+        stores.run(s -> {
+                    s.apply(id, new ObjectiveCommand.RunWorking(), 11);
+                    s.apply(
+                            id,
+                            new ObjectiveCommand.RequestDecision(
+                                    new Decision.Ask(record.id(), "Keep the cache?", "", List.of(), -1, "")),
+                            12);
+                })
+                .get(10, TimeUnit.SECONDS);
         String decision = "here: needs you | " + tr("ade.objective.notify.title", "Retry payments") + " | "
                 + tr("ade.objective.notify.decision", "Keep the cache?");
         Await.until(() -> told.contains(decision), "the decision is told");
 
         apply(id, new ObjectiveCommand.AnswerDecision("d1", Decision.Status.ANSWERED, "Keep it"), 13);
+        settle(); // the windows reconcile with the run's record before its end is heard
+        record = record.withStatus(SessionRecord.Status.DONE);
         apply(id, new ObjectiveCommand.RunDone(), 14);
         String review = "here: done | " + tr("ade.objective.notify.title", "Retry payments") + " | "
                 + tr("ade.objective.notify.review");

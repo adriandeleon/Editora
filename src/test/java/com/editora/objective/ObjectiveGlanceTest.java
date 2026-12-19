@@ -184,7 +184,7 @@ class ObjectiveGlanceTest {
                 Files.readString(store.directory().resolve(ObjectiveStore.INDEX_FILE_NAME))
                         .contains("\"schemaVersion\" : " + ObjectiveStore.SCHEMA_VERSION),
                 "written as schema " + ObjectiveStore.SCHEMA_VERSION);
-        assertEquals(9, ObjectiveStore.SCHEMA_VERSION, "one more for the suggestions a downgrade would lose");
+        assertTrue(ObjectiveStore.SCHEMA_VERSION >= 9, "9 was one more for the suggestions a downgrade would lose");
         assertEquals(
                 List.of(),
                 ObjectiveStoreJson.readSuggested(com.fasterxml.jackson.databind.node.MissingNode.getInstance()));

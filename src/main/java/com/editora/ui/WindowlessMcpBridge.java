@@ -835,6 +835,30 @@ public final class WindowlessMcpBridge implements McpBridge {
         return file;
     }
 
+    /**
+     * Has {@code file}'s server look at it as it is on disk (C4), opening it as {@link #serve} does; null when no server
+     * checks it. Unlike an edit tool's wait, it says when the server's report is of this text and its work is done.
+     */
+    AdeDiagnosticsCheck.@Nullable Asked askAsOnDisk(Path file) {
+        LspManager lsp = services.lsp();
+        long before = services.diagnostics().version(file);
+        java.util.concurrent.atomic.AtomicBoolean same = new java.util.concurrent.atomic.AtomicBoolean();
+        if (onFx(() -> lsp.isManaged(file))) {
+            String text = readLf(file); // open already, maybe with the text it had before an edit made elsewhere
+            if (!onFx(() -> lsp.changeDocument(file, text, () -> same.set(true)))) {
+                same.set(true);
+            }
+        } else if (serve(file) != null) {
+            return null;
+        }
+        return new AdeDiagnosticsCheck.Asked(
+                () -> {
+                    long now = services.diagnostics().version(file);
+                    return now > before || (same.get() && now > 0);
+                },
+                () -> onFx(() -> lsp.settled(file)));
+    }
+
     @Override
     public @Nullable String openForLanguageServer(String path) {
         try {

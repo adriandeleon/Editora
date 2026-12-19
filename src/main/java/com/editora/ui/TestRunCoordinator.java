@@ -30,6 +30,7 @@ import com.editora.build.GradleDebugInit;
 import com.editora.editor.EditorBuffer;
 import com.editora.maven.PomBuildConfig;
 import com.editora.process.ExecTargets;
+import com.editora.project.ObservedRuns;
 import com.editora.project.TestRunTracker;
 import com.editora.run.StackTraceLinks;
 import com.editora.search.GitignoreFilter;
@@ -309,6 +310,7 @@ final class TestRunCoordinator implements TestRunHook {
             return false;
         }
         stopPolling();
+        dropTap();
         currentTool = null;
         external = driver;
         currentRun = new TestRun(null, workingDir, List.of(label), List.of(), System.currentTimeMillis());
@@ -367,6 +369,7 @@ final class TestRunCoordinator implements TestRunHook {
         if (currentRun != null && currentRun.isRunning() && currentTool != tool) {
             return false;
         }
+        dropTap(); // a run another takes the place of shows no results
         currentTool = tool;
         external = null;
         stoppedByUser = false;
@@ -490,6 +493,22 @@ final class TestRunCoordinator implements TestRunHook {
         mergeAll(l.suites());
     }
 
+    /** Who observes the run in flight (C4); null for nobody. FX thread. */
+    private ObservedRuns.@Nullable Tap tap;
+
+    @Override
+    public void observedBy(ObservedRuns.Tap observer) {
+        tap = observer;
+    }
+
+    private void dropTap() {
+        ObservedRuns.Tap was = tap;
+        tap = null;
+        if (was != null) {
+            was.dropped();
+        }
+    }
+
     @Override
     public void onTestExit(int code) {
         finish(code);
@@ -597,6 +616,12 @@ final class TestRunCoordinator implements TestRunHook {
         }
         run.finish(code, System.currentTimeMillis());
         panel().finishRun(run, code, stoppedByUser);
+        ObservedRuns.Tap observer = tap;
+        if (observer != null && !stoppedByUser) {
+            tap = null;
+            observer.tested(run);
+        }
+        dropTap(); // the user stopped it: what ran says nothing of the rest
         onRunEnd.run();
         // A Maven filter that matches nothing is not an error (the flags a reactor needs see to that), so
         // the build is green and the tree empty. Say so: "0 of 0 tests passed" reads as a pass. A hand-typed

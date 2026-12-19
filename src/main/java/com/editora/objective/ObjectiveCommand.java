@@ -126,7 +126,12 @@ public sealed interface ObjectiveCommand {
      * A check ran for the objective (O4): a test run Editora observed in one of its runs' folders, or a check an agent
      * reported. Recording the same run again changes nothing; its id is given here.
      */
-    record RecordEvidence(Evidence evidence) implements ObjectiveCommand {}
+    record RecordEvidence(Evidence evidence, String output) implements ObjectiveCommand {
+        /** Evidence with no output to keep. */
+        public RecordEvidence(Evidence evidence) {
+            this(evidence, "");
+        }
+    }
 
     /**
      * {@code folder}'s files were read afresh as {@code revision} (O4): observed evidence there at other files goes

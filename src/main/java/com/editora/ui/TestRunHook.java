@@ -4,6 +4,7 @@ import java.nio.file.Path;
 import java.util.List;
 
 import com.editora.build.BuildTool;
+import com.editora.project.ObservedRuns;
 import org.jspecify.annotations.Nullable;
 
 /**
@@ -25,6 +26,11 @@ interface TestRunHook {
      */
     boolean onTestRunStart(
             BuildTool tool, Path workingDir, List<String> taskArgs, List<String> toggleArgs, List<String> resolvedArgv);
+
+    /** The claimed run just started is observed through {@code tap} (C4): its results go there once they are read. */
+    default void observedBy(ObservedRuns.Tap tap) {
+        tap.dropped();
+    }
 
     /** A raw output line of a claimed run (forwarded from {@code BuildService.Listener.onOutput}). */
     void onTestOutput(String line, boolean stderr);

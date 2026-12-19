@@ -156,6 +156,16 @@ final class AdeObjectives implements AdeChatLifecycle.ObjectiveHooks, AdeSession
             return AdeWorktrees.SYSTEM;
         }
 
+        /** The runs of the app's IDE windows, taken as evidence too (C4); null, the default, for none to hear. */
+        default com.editora.project.@Nullable ObservedRuns runs() {
+            return null;
+        }
+
+        /** What runs a criterion's build, analysis, diagnostics or file check (C4); null, the default, where none can. */
+        default @Nullable AdeCheckRunner checks() {
+            return null;
+        }
+
         /** What runs a test on an objective's base (O5); null, the default, where none can: then none is offered. */
         default @Nullable AdeFailBefore failBefore() {
             return null;
@@ -433,8 +443,13 @@ final class AdeObjectives implements AdeChatLifecycle.ObjectiveHooks, AdeSession
                     }
 
                     @Override
-                    public void observed(Evidence evidence) {
-                        AdeObjectives.this.observed(evidence);
+                    public void observed(Evidence evidence, String output) {
+                        AdeObjectives.this.observed(evidence, output, null);
+                    }
+
+                    @Override
+                    public com.editora.project.@Nullable ObservedRuns runs() {
+                        return host.runs();
                     }
 
                     @Override
@@ -847,14 +862,179 @@ final class AdeObjectives implements AdeChatLifecycle.ObjectiveHooks, AdeSession
         return false;
     }
 
-    /** A run was observed in {@code evidence}'s folder: evidence for each open objective working there. FX thread. */
-    private void observed(Evidence evidence) {
+    /**
+     * A run was observed in {@code evidence}'s folder: evidence for each open objective working there, or for the one
+     * of id {@code only} alone, with the end of what it printed, its colours and secrets taken out. FX thread.
+     */
+    private void observed(Evidence evidence, String printed, @Nullable String only) {
         long now = clock.getAsLong();
+        UnaryOperator<String> redact = host.redact();
         for (Objective o : all) {
-            if (!o.state().terminal() && worksIn(o, evidence.folder())) {
-                stores.run(s -> s.apply(o.id(), new ObjectiveCommand.RecordEvidence(evidence), now));
+            if (!o.state().terminal() && (only == null || only.equals(o.id())) && worksIn(o, evidence.folder())) {
+                stores.run(s ->
+                        s.apply(o.id(), new ObjectiveCommand.RecordEvidence(evidence, shown(printed, redact)), now));
             }
         }
+    }
+
+    /** A run's printed text as it is kept (C4): without terminal colours, {@code redact}ed. Off the FX thread. */
+    static String shown(String printed, UnaryOperator<String> redact) {
+        return redact.apply(ANSI.matcher(printed).replaceAll(""));
+    }
+
+    /** A terminal's colour, title and cursor sequences, and the bare controls that would draw as boxes. */
+    private static final java.util.regex.Pattern ANSI = java.util.regex.Pattern.compile(
+            "\u001b\\[[0-9;?]*[ -/]*[@-~]|\u001b\\][^\u0007\u001b]*(\u0007|\u001b\\\\)|[\\x00-\\x08\\x0b-\\x1f]");
+
+    /** What a check an agent reported checks, from its name: a build, an analysis, diagnostics, else tests (C4). */
+    static Evidence.Kind reportedKind(String label) {
+        if (label.equals("get_diagnostics")) {
+            return Evidence.Kind.DIAGNOSTICS;
+        }
+        if (label.startsWith("browser_")) {
+            return Evidence.Kind.OTHER;
+        }
+        if (label.matches("(?i).*\\btests?\\b.*")) {
+            return Evidence.Kind.TEST;
+        }
+        com.editora.build.BuildTaskKind kind = com.editora.build.BuildTaskKind.ofCommand(label);
+        return kind == null
+                ? Evidence.Kind.TEST
+                : kind == com.editora.build.BuildTaskKind.BUILD ? Evidence.Kind.BUILD : Evidence.Kind.ANALYSIS;
+    }
+
+    // --- Run Check (C4) ---------------------------------------------------------------------------------------
+
+    /** What runs the checks: the window's, asked for once; tests set their own. */
+    @Nullable
+    AdeCheckRunner checkRunner;
+
+    private boolean checksAsked;
+
+    /** The checks that run now, as {@code <objective id>/<criterion id>}. */
+    private final Map<String, AdeCheckRunner.Going> checksGoing = new HashMap<>();
+
+    private @Nullable AdeCheckRunner checks() {
+        if (checkRunner == null && !checksAsked) {
+            checksAsked = true;
+            checkRunner = host.checks();
+        }
+        return checkRunner;
+    }
+
+    /** Whether the check of criterion {@code criterionId} of {@code o} runs now. */
+    boolean checkRunning(Objective o, String criterionId) {
+        return checksGoing.containsKey(o.id() + "/" + criterionId);
+    }
+
+    /** Why Run Check cannot run on {@code criterionId} now, as a message key; null when it can. */
+    @Nullable
+    String checkUnavailable(Objective o, String criterionId) {
+        Criterion c = o.criterion(criterionId).orElse(null);
+        if (c == null || !c.runnable() || checks() == null) {
+            return "ade.objective.check.unavailable.kind";
+        }
+        if (o.state().terminal()) {
+            return "ade.objective.failBefore.unavailable.ended";
+        }
+        if (c.kind() == Criterion.Kind.DIAGNOSTICS && !o.base().known()) {
+            return "ade.objective.failBefore.unavailable.noBase";
+        }
+        Path folder = openFolderOf(o);
+        if (folder != null
+                && (c.kind() == Criterion.Kind.BUILD || c.kind() == Criterion.Kind.ANALYSIS)
+                && recorder.testing(AdeEvidenceRecorder.key(folder))) {
+            return "ade.objective.check.unavailable.busy"; // two builds would write the same files
+        }
+        return null;
+    }
+
+    /**
+     * Runs the check of criterion {@code criterionId} of {@code o} in the folder its newest lead run works in, off the
+     * FX thread. A build or an analysis is evidence for each objective working there, as any observed run is; new
+     * problems and a file's age are measured from this objective's own start, so those are evidence for it alone.
+     */
+    void runCheck(Objective o, String criterionId) {
+        AdeCheckRunner runner = checks();
+        Criterion c = o.criterion(criterionId).orElse(null);
+        if (runner == null || c == null || checkRunning(o, criterionId)) {
+            return;
+        }
+        String unavailable = checkUnavailable(o, criterionId);
+        if (unavailable != null) {
+            host.echo().error(tr(unavailable));
+            return;
+        }
+        Path folder = openFolderOf(o);
+        if (folder == null) {
+            host.echo().error(tr("ade.objective.check.refused.noFolder"));
+            return;
+        }
+        String key = o.id() + "/" + criterionId;
+        AdeCheckRunner.Going going = new AdeCheckRunner.Going();
+        checksGoing.put(key, going);
+        String running = tr("ade.objective.check.running", c.id());
+        host.echo().say(running);
+        String folderKey = AdeEvidenceRecorder.key(folder);
+        recorder.going(folderKey, going, true); // the objective is verified meanwhile
+        host.changed();
+        AdeCheckRunner.Request request = new AdeCheckRunner.Request(folder, c, o.base(), o.createdAt());
+        Thread.ofVirtual().name("ade-check").start(() -> {
+            AdeCheckRunner.Outcome outcome;
+            try {
+                outcome = runner.run(request, recorder::filesOf, going);
+            } catch (RuntimeException e) {
+                LOG.log(Level.WARNING, "A criterion's check failed to run", e);
+                outcome = AdeCheckRunner.Outcome.refused("failed");
+            }
+            AdeCheckRunner.Outcome done = outcome;
+            Platform.runLater(() -> {
+                checksGoing.remove(key);
+                if (disposed) {
+                    return;
+                }
+                host.echo().unsay(running);
+                Evidence evidence = done.evidence();
+                if (evidence != null) {
+                    boolean shared = c.kind() == Criterion.Kind.BUILD || c.kind() == Criterion.Kind.ANALYSIS;
+                    observed(
+                            evidence,
+                            done.output(),
+                            shared ? null : o.id()); // before the folder is quiet: never ready on the old evidence
+                }
+                recorder.going(folderKey, going, false);
+                host.changed();
+                if (evidence == null) {
+                    String why = tr("ade.objective.check.refused." + done.refused());
+                    if ("stopped".equals(done.refused())) {
+                        host.echo().say(why);
+                    } else {
+                        host.echo().error(why);
+                    }
+                }
+            });
+        });
+    }
+
+    /** Stops the check of criterion {@code criterionId} of {@code o}, which then gives no evidence. */
+    void stopCheck(Objective o, String criterionId) {
+        AdeCheckRunner.Going going = checksGoing.get(o.id() + "/" + criterionId);
+        if (going != null) {
+            Thread.ofVirtual().name("ade-check-stop").start(going::stop); // it may wait for the process
+        }
+    }
+
+    /** The end of what {@code e} of {@code o} printed, read off the FX thread; {@code then} hears it on it (C4). */
+    void output(Objective o, Evidence e, Consumer<String> then) {
+        call(
+                s -> {
+                    try {
+                        return s.output(o.id(), e.id());
+                    } catch (java.io.IOException unreadable) {
+                        return "";
+                    }
+                },
+                then);
     }
 
     /** {@code folder}'s files were read afresh: evidence there at other files goes stale. FX thread. */
@@ -1080,7 +1260,12 @@ final class AdeObjectives implements AdeChatLifecycle.ObjectiveHooks, AdeSession
                     started,
                     now,
                     false,
-                    0);
+                    0,
+                    null,
+                    reportedKind(reported.label()),
+                    Evidence.Issues.NONE,
+                    List.of(),
+                    false);
             stores.run(s -> s.apply(o.id(), new ObjectiveCommand.RecordEvidence(e), now));
         }
         readFiles(o, () -> {});
@@ -1450,7 +1635,12 @@ final class AdeObjectives implements AdeChatLifecycle.ObjectiveHooks, AdeSession
      */
     String failBeforeState(Objective o) {
         StringBuilder out = new StringBuilder(runner() == null ? "-" : "+");
+        Path folder = openFolderOf(o);
+        out.append(folder != null && recorder.testing(AdeEvidenceRecorder.key(folder)) ? "b" : ""); // Run Check waits
         for (Criterion c : o.criteria()) {
+            if (checkRunning(o, c.id())) {
+                out.append('!').append(c.id()).append(',');
+            }
             if (failBeforeRunning(o, c.id())) {
                 out.append(c.id()).append(',');
             }
@@ -1630,18 +1820,29 @@ final class AdeObjectives implements AdeChatLifecycle.ObjectiveHooks, AdeSession
         return McpChats.Reply.ok(view(o));
     }
 
+    /** What checks {@code c}, as {@code objective_get} says it. */
+    static String checkedBy(Criterion c, UnaryOperator<String> redact) {
+        String check = redact.apply(c.check());
+        return switch (c.kind()) {
+            case TEST -> check.isEmpty() ? "tests" : "tests: " + check;
+            case BUILD -> check.isEmpty() ? "build" : "build: " + check;
+            case ANALYSIS -> "static analysis: " + check;
+            case DIAGNOSTICS ->
+                c.check().isEmpty()
+                        ? "diagnostics: no errors in the changed files"
+                        : "diagnostics: no new problems in the changed files";
+            case ARTIFACT -> "file: " + check;
+            case MANUAL, COVERAGE, REVIEW -> "developer";
+        };
+    }
+
     /** {@code o} as {@code objective_get} gives it, its texts through the window's redaction. FX thread. */
     private McpChats.ObjectiveView view(Objective o) {
         UnaryOperator<String> redact = host.redact();
         List<McpChats.CriterionView> criteria = new ArrayList<>();
         for (Criterion c : o.criteria()) {
             criteria.add(new McpChats.CriterionView(
-                    c.id(),
-                    redact.apply(c.text()),
-                    c.status().name(),
-                    c.byEvidence()
-                            ? (c.check().isEmpty() ? "tests" : "tests: " + redact.apply(c.check()))
-                            : "developer"));
+                    c.id(), redact.apply(c.text()), c.status().name(), checkedBy(c, redact)));
         }
         List<McpChats.DecisionView> decisions = new ArrayList<>();
         for (Decision d : o.decisions()) {
@@ -2533,7 +2734,7 @@ final class AdeObjectives implements AdeChatLifecycle.ObjectiveHooks, AdeSession
         send(o, new ObjectiveCommand.Accept(override));
     }
 
-    /** Sets how criterion {@code criterionId} of objective {@code o} is checked: by hand, or by tests (O4). */
+    /** Sets how criterion {@code criterionId} of objective {@code o} is checked: by hand, or by evidence (O4, C4). */
     void setCheck(Objective o, String criterionId, Criterion.Kind kind, String check) {
         send(o, new ObjectiveCommand.SetCheck(criterionId, kind, check));
     }
@@ -2591,6 +2792,9 @@ final class AdeObjectives implements AdeChatLifecycle.ObjectiveHooks, AdeSession
 
     void dispose() {
         disposed = true;
+        for (AdeCheckRunner.Going going : checksGoing.values()) {
+            Thread.ofVirtual().name("ade-check-stop").start(going::stop);
+        }
         recorder.dispose();
         Runnable stop = unobserve;
         unobserve = null;

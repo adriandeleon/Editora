@@ -109,4 +109,23 @@ class ObjectiveBriefTest {
         assertTrue(brief.contains("- [ ] s2: Use key [redacted] (after s1; done when c1 is met; not yet)"), brief);
         assertTrue(brief.contains("- [ ] s3: Ship it (in progress; after s2)"), brief);
     }
+
+    /** C4: the agent reads what each other kind of check asks, and that its own run of it is only a report. */
+    @Test
+    void theBriefSaysHowTheOtherKindsAreChecked() {
+        Objective o = ObjectiveTransitions.create("o-1", "/p", "Retry", List.of("Builds", "Quiet", "Jar"), "c", 1)
+                .objective();
+        for (ObjectiveCommand c : List.of(
+                new ObjectiveCommand.SetCheck("c1", Criterion.Kind.BUILD, "package"),
+                new ObjectiveCommand.SetCheck("c2", Criterion.Kind.DIAGNOSTICS, Criterion.NEW_ISSUES),
+                new ObjectiveCommand.SetCheck("c3", Criterion.Kind.ARTIFACT, "target/a.jar"))) {
+            o = ((ObjectiveTransitions.Changed) ObjectiveTransitions.apply(o, c, 2)).objective();
+        }
+        String brief = ObjectiveBrief.of(o, t -> t);
+        assertTrue(brief.contains("c1: Builds (checked by a build: package must succeed)"), brief);
+        assertTrue(brief.contains("no new problems in the changed files)"), brief);
+        assertTrue(brief.contains("target/a.jar must exist, written since the objective began)"), brief);
+        assertTrue(brief.contains(ObjectiveBrief.CHECKS), brief);
+        assertFalse(brief.contains(ObjectiveBrief.TESTS), "no test criterion: " + brief);
+    }
 }

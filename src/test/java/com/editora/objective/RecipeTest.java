@@ -55,7 +55,7 @@ class RecipeTest {
         assertEquals(3, r.stages().size());
         Recipe.Stage first = r.stages().getFirst();
         assertEquals(Criterion.Kind.TEST, first.evidence());
-        assertEquals("ParserTest", first.tests());
+        assertEquals("ParserTest", first.target());
         assertEquals(
                 new Recipe.Stage("Fix the bug", "", Criterion.Kind.MANUAL, "", ""),
                 r.stages().get(1));
@@ -233,5 +233,38 @@ class RecipeTest {
                 .objective();
         assertEquals(o.recipe(), edited.recipe());
         assertFalse(edited.recipe().stages().get(2).met(edited));
+    }
+
+    /** C4: a stage's check may be a build, an analysis, diagnostics or a file; each names only its own target. */
+    @Test
+    void aStageMayBeCheckedByABuildAnAnalysisDiagnosticsOrAFile() {
+        Recipe r = Recipe.parse(
+                        recipe(
+                                "",
+                                "[{\"title\": \"A\", \"check\": \"builds\", \"evidence\": \"build\", \"tasks\": \"package  -q\"},"
+                                        + " {\"title\": \"B\", \"check\": \"clean\", \"evidence\": \"analysis\", \"tasks\": \"lint\"},"
+                                        + " {\"title\": \"C\", \"check\": \"quiet\", \"evidence\": \"diagnostics\"},"
+                                        + " {\"title\": \"D\", \"check\": \"jar\", \"evidence\": \"artifact\", \"file\": \"target/a.jar\"}]"))
+                .recipe();
+        assertNotNull(r);
+        assertEquals(
+                List.of(
+                        new Recipe.Stage("A", "builds", Criterion.Kind.BUILD, "package -q", ""),
+                        new Recipe.Stage("B", "clean", Criterion.Kind.ANALYSIS, "lint", ""),
+                        new Recipe.Stage("C", "quiet", Criterion.Kind.DIAGNOSTICS, Criterion.NEW_ISSUES, ""),
+                        new Recipe.Stage("D", "jar", Criterion.Kind.ARTIFACT, "target/a.jar", "")),
+                r.stages());
+        assertEquals(
+                new Recipe.Problem("tasksWithoutBuild", List.of("stages[1].tasks")),
+                problem(recipe("", "[{\"title\": \"T\", \"check\": \"c\", \"tasks\": \"package\"}]")));
+        assertEquals(
+                new Recipe.Problem("fileWithoutArtifact", List.of("stages[1].file")),
+                problem(recipe("", "[{\"title\": \"T\", \"check\": \"c\", \"file\": \"a.jar\"}]")));
+        assertEquals(
+                new Recipe.Problem("missing", List.of("stages[1].tasks")),
+                problem(recipe("", "[{\"title\": \"T\", \"check\": \"c\", \"evidence\": \"analysis\"}]")));
+        assertEquals(
+                new Recipe.Problem("missing", List.of("stages[1].file")),
+                problem(recipe("", "[{\"title\": \"T\", \"check\": \"c\", \"evidence\": \"artifact\"}]")));
     }
 }

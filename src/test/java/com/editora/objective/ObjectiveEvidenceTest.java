@@ -311,7 +311,7 @@ class ObjectiveEvidenceTest {
                 assertInstanceOf(
                                 ObjectiveTransitions.Refused.class,
                                 ObjectiveTransitions.apply(
-                                        manual, new ObjectiveCommand.SetCheck("c1", Criterion.Kind.BUILD, ""), T0))
+                                        manual, new ObjectiveCommand.SetCheck("c1", Criterion.Kind.COVERAGE, ""), T0))
                         .reason());
         assertEquals(
                 "unknownCriterion",
@@ -335,8 +335,10 @@ class ObjectiveEvidenceTest {
 
     @Test
     void aTestClassNameIsOneWordAndBounded() {
-        assertEquals("ParserTest", Criterion.cleanCheck("  ParserTest  more words"));
-        assertEquals(Criterion.MAX_CHECK, Criterion.cleanCheck("x".repeat(500)).length());
+        assertEquals("ParserTest", Criterion.cleanCheck(Criterion.Kind.TEST, "  ParserTest  more words"));
+        assertEquals(
+                Criterion.MAX_CHECK,
+                Criterion.cleanCheck(Criterion.Kind.TEST, "x".repeat(500)).length());
         assertEquals("", new Criterion("c1", "t", Criterion.Kind.MANUAL, "Kept?", Criterion.Status.MET, 0).check());
     }
 

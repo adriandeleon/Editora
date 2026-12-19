@@ -1536,6 +1536,15 @@ public final class LspManager {
         return s != null && !s.isDisposed() && (!s.isInitialized() || s.reportsWork());
     }
 
+    /**
+     * Whether {@code file}'s server has answered and has no work left that could change its report: not starting, not
+     * importing (jdtls before it says it is ready), no progress it began (C4: a check waits for it).
+     */
+    public boolean settled(Path file) {
+        LanguageServerSession s = remote(file) != null ? null : sessionFor(file);
+        return s != null && !s.isDisposed() && s.isInitialized() && !s.busy();
+    }
+
     /** What the status bar says of a file's server (U3). */
     public enum ServerState {
         STARTING,

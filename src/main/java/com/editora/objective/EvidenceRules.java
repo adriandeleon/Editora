@@ -14,6 +14,8 @@ import java.util.Optional;
  *       {@link Criterion.Status#STALE} when the files changed since (or while it ran, or could not be read), {@link
  *       Criterion.Status#UNVERIFIED} with no such run. A reported check never counts, however it went, nor a run on
  *       the objective's base ({@link FailBefore}, O5): it ran other code.
+ *   <li>A criterion checked by a build, static analysis, diagnostics or an artifact (C4) rests the same way on the
+ *       newest observed evidence of its own kind that {@linkplain Evidence#covers covers} what it names.
  *   <li>Observed evidence goes stale when its folder's files are read again and differ from those it ran at.
  * </ul>
  */
@@ -33,7 +35,7 @@ public final class EvidenceRules {
         if (basis.stale() || !basis.atKnownFiles()) {
             return Criterion.Status.STALE;
         }
-        return basis.passed(criterion.check()) ? Criterion.Status.MET : Criterion.Status.NOT_MET;
+        return basis.passed(criterion) ? Criterion.Status.MET : Criterion.Status.NOT_MET;
     }
 
     /** The evidence {@code criterion}'s status rests on: the newest observed run of what it names; empty for none. */
@@ -44,8 +46,7 @@ public final class EvidenceRules {
         Evidence newest = null;
         for (Evidence e : evidence) {
             if (e.source() == Evidence.Source.OBSERVED
-                    && e.testRun() // a run on the base ran other code: it says nothing of the files now
-                    && e.covers(criterion.check())
+                    && e.covers(criterion) // never a run on the base: it ran other code
                     && (newest == null || e.finishedAt() >= newest.finishedAt())) {
                 newest = e;
             }

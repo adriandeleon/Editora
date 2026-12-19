@@ -247,15 +247,12 @@ that any edit after a run makes it stale. `objective_get` gives each criterion's
 
 **What O4 left out.**
 
-- **Builds and diagnostics.** The criterion kinds exist (`BUILD`, `DIAGNOSTICS`, `COVERAGE`, `REVIEW`) but only by hand
-  and by tests can be chosen; `SetCheck` refuses the others (`kindNotYet`). A passing Maven or Gradle test run compiles
-  the code, so *every test* covers a build in practice.
-- **Test runs in an IDE window** (`TestRunCoordinator`): the IDE's runner is shared code, and the plan said to record
-  revisions in the ADE's adapter first (risk R11). Run tests from the ADE's Run pane, or in a folder no IDE window has.
+- **Builds and diagnostics**, and **test runs in an IDE window**: built in [C4](#c4-evidence-beyond-tests). `COVERAGE`
+  and `REVIEW` are still refused (`kindNotYet`).
 - **A `run_tests` tool for outside agents** (Claude Code and the others): they run tests in their own shell, which is
   reported, not observed. Offering the Editora Agent's `run_tests` through the chat token would make their runs
   observed; it is new agent access, so it waits for adl's say.
-- **Method-level checks** (`ParserTest#parses`): a criterion names a test class.
+- **Method-level checks** (`ParserTest#parses`): built in C4.
 - **Watching the files**: they are read at the moments above, not on every save.
 
 **Compatibility.** The index shape changed (`evidence` on each objective, `check` on a criterion):
@@ -517,7 +514,9 @@ alone, the objective kept.
 ```
 
 One to 12 stages, in order. A stage's `check` becomes an acceptance criterion, met by tests (`"evidence": "test"`,
-O4: an observed run of `tests`, or of every test of the folder) or by the developer (`manual`, the default); its
+O4: an observed run of `tests`, or of every test of the folder), by another check Editora observes (C4: `"build"` with
+optional `tasks`, `"analysis"` with `tasks`, `"diagnostics"`, `"artifact"` with `file`) or by the developer (`manual`,
+the default); its
 `signOff` becomes a criterion only the developer ticks: the *gate* the blueprint asks for, a stage's end the developer
 signs. A stage with neither is a step in words. `objective.Recipe` reads and checks a file (pure); `RecipeLoader`
 lists a project's, at most 50, each with its fingerprint (SHA-256 of the text, line ends aside, as for
@@ -558,7 +557,7 @@ that cannot be read is dropped alone.
   which tools it may use; narrowing the agent's tools needs the agent's own permission settings.
 - **Enforced order.** Editora does not stop a stage from starting before the one before it is met; the brief asks the
   agent, the plan shows it, and Accept asks about criteria not met as before.
-- **Other evidence kinds** (build, diagnostics, coverage, review): refused, as nothing records them yet (O4).
+- **Other evidence kinds**: build, analysis, diagnostics and artifact came in C4; coverage and review are refused.
 - **Agents, policies and `project.yaml`** of the blueprint's layout, and YAML.
 - **Settings to revoke an approval**: none; changing the file, or removing `objectives/recipes.json`, asks again.
 
@@ -728,6 +727,61 @@ window but not the file when no IDE window was open (the file is now opened on i
 Schema 9: the suggestions are kept on the objective (`suggested`), which an older build would drop on its next write;
 it copies the index aside first, as for every bump. The new reasons are strings and the new events read as `OTHER`.
 
+## C4: evidence beyond tests
+
+From the [plan](comparison-plan.md) (§9, the verification mockup). A criterion's menu now also offers:
+
+| Checked by | Met when |
+| --- | --- |
+| **A test class or method** (`RetryPolicyTest#shouldLimitRetries`) | That class or method passed in an observed run, whatever else failed |
+| **A build** (its tasks, or the usual build) | A run of those tasks on the folder ended with exit code 0 |
+| **Static analysis** (its tasks: `spotbugs:check`, `lint`) | The same, for an analyser |
+| **No new problems** / **No errors in the changed files** | The language servers answered for every changed file they check, and found none |
+| **A file it makes** (`target/app.jar`) | The file is there and was written since the objective was made |
+
+**Where the evidence comes from.**
+
+- **Run Check** on the criterion's row (the developer's button; it becomes Stop): `AdeCheckRunner` runs the folder's own
+  build tool, asks the language servers or reads the file, on a virtual thread, one at a time per folder, at most 30
+  minutes. The files are read before and after: changed meanwhile, the run meets nothing.
+- **An IDE window's runs.** `ObservedRuns` (one per app) hears the builds and test runs of every IDE window on an open
+  objective's folder. With nobody listening no run is tapped.
+- The ADE's own test runs, as before (O4).
+- The agent's own build in its shell is shown as *reported*, and meets nothing. There is no new tool for the agent.
+
+**What counts.**
+
+- Evidence meets only a criterion of its own kind. A build is no test run, and a test run is no build.
+- A build of one module (`-pl core`, `:app:assemble`) does not meet the folder's build, unless the criterion names that
+  part. Its tests do count for a criterion on a class they ran.
+- A build or an analysis is evidence for every open objective of the folder. New problems and a file's age are measured
+  from one objective's own start, so they are evidence for that one alone.
+- A run that cannot fail says nothing and is not recorded: `-fn`, `--dry-run`, `-Dspotbugs.skip=true`,
+  `failOnViolation=false`, `--if-present`. Neither is a run that was stopped, or a tool that did not start.
+- **New** problem: an error anywhere in a file the change touched, or a warning on a line it added or edited (the diff
+  of the base's tree with the files now). A warning on an old line is counted, not new. At most 100 files.
+- A file no server checks is named and skipped; if none is checked the check is refused, not passed. A file whose
+  server has not answered in 5 minutes makes the check fail.
+
+**The output.** The end of a run's output (120 lines, 8,000 characters) unfolds under its evidence row. It is kept
+beside the index (`objectives/<id>.output/<evidence id>.txt`, for the owner alone), never in it, and goes with its
+evidence. Colours and known secrets are taken out before it is written. Evidence a criterion rests on is no longer
+pushed out by newer runs.
+
+**What C4 leaves out.** Coverage and review as checks; Python and Node test files run by the IDE's file runner, test
+runs with Test Results off, and the Run pane's own run configurations (none of them observed); watching the files.
+
+**Compatibility.** Schema 10 (`kind`, `issues`, `methods`, `output` on evidence; new criterion kinds). An older build
+copies the index aside first, as for every bump.
+
+C4 checked by hand on Linux (Xvfb, scratch config, the fake agent, a small Maven project): *By the build* with a
+compile error (*Verifying · a check is running*, Stop, then *Not met · the build failed, exit code 1* and its output),
+the error fixed and run again (Met, the older run stale); *File Parser.class* with its size and hash; *No new problems*
+with the real jdtls (7 s): an import added and never used is one new warning, Not met; a quit and a relaunch with all of
+it read back; Maven `compile` run in an IDE window on the project is evidence and meets *By the build*. Found there and fixed: the
+output opened at its first line, not its end (a test that failed before); a long file name squeezed the criterion's own
+words (the same); the field's hint went as soon as it had the keyboard (CSS).
+
 ## Not built in O1 (from the plan)
 
 - The **side pane**. `AdeWindowState.PANES` is a static list read by menus, commands, keymaps and saved state; a
@@ -779,6 +833,11 @@ it copies the index aside first, as for every bump. The new reasons are strings 
 | `RoleBudgetTest` (6) | O10: a role adds a run once, never the lead's or a known one, at most four, not once ended; limits clamped, the first spent named, turns before minutes before cost; each run's reported cost added up, a fresh count all new, no number nothing; spending is said once, pauses a working objective, a run still listed working and a stop keep the budget's reason, a raise keeps it paused until a prompt; a limit already spent when set is said once and pauses a working objective; the brief tells a role its role after the whole brief, the lead its roles and budget |
 | `ObjectiveStoreTest` roles case (1) | Roles and the budget survive a restart, costs per run; a role of an unknown kind is dropped, its run kept |
 | `AdeObjectiveRolesFxTest` (1) | O10 end to end with the fake agent: Add Role starts a tester in the lead's mode and a reviewer, with another model, in Plan mode, each a side session of the lead told its role with the brief; both kept as runs and listed on the card, a model by its name; each turn reaches the lead as a note; a spent turn budget holds the lead's prompt in the composer and disables Add Role, the card saying so; raised with a minute limit, a running turn past it is stopped and said, the objective paused for its budget with the time counted; a reported cost spends a cost limit |
+| `EvidenceKindsTest` (10) | C4 rules: each kind meets only its own criterion; a module's build not the folder's; new problems apart from old ones, an unfinished check not met; a file by its path; one method whatever else failed, a large run keeping the methods named and failed; an analysis or file with no name refused; evidence a criterion rests on not pushed out; kinds, methods and issues survive a restart; the output bounded, owner-only, out of the index, gone with its evidence |
+| `BuildTaskKindTest` (5) | C4: builds told from analyses and from the rest, for each tool; a run that cannot fail says nothing; the output's tail bounded |
+| `AdeCheckRunnerTest` (11) | C4 with real Git, a build that only answers and fake servers: exit code, files and output kept; files changed meanwhile said; refusals; a stop, or a tool that does not start, gives no evidence; new problems the change's own; a silent server fails the check; changed lines read whatever their text, below the top too; a file missing, older or fresh |
+| `AdeObjectiveEvidenceFxTest` C4 cases (5) | A long name cut on the menu, whole in its tooltip; a build there is evidence for every objective of the folder, a file only for the one that asked; one method meets its criterion; an IDE window's build is evidence, a module's or a stopped one not; Run Check, its Stop, its result and its output |
+| `BuildCoordinatorFxTest`, `TestRunCoordinatorExitCodeFxTest`, `AdeFailBeforeTest`, `RecipeTest`, `ObjectiveBriefTest` C4 cases (1 each) | An IDE build and test run told with their end, a clean or stopped one not; one method run on the base; the recipe's new kinds and fields; the brief's words for them |
 | `AdeObjectiveViewsFxTest` (2) | C1 end to end in a real repository: each of the four views, chosen on the card's bar, shows its pane with the objective's part at its top naming the objective; the Plan view lists the steps, Tests the criteria, Activity the events newest first; the Changes header counts 2 files and +2 −1 since the base (a new untracked file counted), the group the same; the card holds no criterion, step, review, event or evidence, and one status line; a session with no objective shows no part; the open card, Mission Control's filter and its dense list written to `view.json` and read back by a new window |
 | `ObjectiveLifecycleTest` (7) | C2: a draft has no run, is edited as a draft, refuses Accept and Pause, and Start gives it its lead once (STARTED); planning while a gated lead is in plan mode and while its plan waits, then running, never for autonomous; Pause is pausing, run activity ignored, paused when the turn ends, stopped or failed; done runs verify while a test runs or a test criterion is stale, a manual one never; Integrate refuses unmet unless overridden, integrating until Integrated (completed, unmet recorded) or back to review; the reconciler's planning, plan-waits and tests-running; a draft stored, read back with no run and started through the store |
 | `ObjectiveGlanceTest` (9) | C3: suggestions stripped, a criterion, blank or repeat skipped, added as the next manual criterion (a revision, SUGGESTION_ADDED then REVISED), dropped, taken off by an edit that types one in, capped at 8 and refused past it, cut at 300, refused once ended; Accept says *accepted* or *accepted unmet*, Integrated *committed* or *pull request opened*, each with its unmet variant; a spec's budget limits on the objective and the draft from the start (BUDGET_SET after CREATED, nothing spent); the files changed, each once, sorted; suggestions stored, schema 9, none from an older index; the brief lists them and says how to suggest; a transcript's context share (none said, no size, never past full); the starter recipe written, never over a file, and read as a recipe |
@@ -872,6 +931,11 @@ restart showing the card on the read-only view, Edit to revision 2 with the new 
 with criteria unmet through the confirm.
 
 ## Size
+
+**C4:** about 1,410 lines of production Java changed (+1,407 −207) and 1,020 in seven new classes, 70 strings in each of
+11 catalogs (1 removed, 7 reworded), 5 CSS rules, about 1,000 lines of tests. Hot path: with nobody listening a build's or
+test run's output line costs one null check. With an objective open on the folder, each line is added to a bounded
+tail. Nothing runs on typing, rendering or the transcript's stream.
 
 **C3:** about 860 lines of production Java changed (+855 −44), a 14-line starter recipe, 15 lines of CSS, 27 strings in each of 11
 catalogs (one removed: Mission Control's decision count), about 715 lines of tests. No hot path: the glance reads the

@@ -25,8 +25,9 @@ import org.jspecify.annotations.Nullable;
 
 /**
  * Every objective, kept in {@code <config dir>/objectives/}: the index ({@code index.json}, rewritten whole and
- * atomically on each change) and one event log per objective ({@code <id>.events.jsonl}, appended). The index is what
- * an objective is; the log is how it got there.
+ * atomically on each change), one event log per objective ({@code <id>.events.jsonl}, appended), and the end of its
+ * checks' output ({@code <id>.output/}, {@link ObjectiveOutputs}). The index is what an objective is; the log is how it
+ * got there.
  *
  * <p>It follows the session catalog's rules (docs/ade-sessions.md): reads never wait for a write (a snapshot set
  * under the lock), an index that cannot be read is moved aside and never written over, and an index from a newer
@@ -37,7 +38,7 @@ import org.jspecify.annotations.Nullable;
 public final class ObjectiveStore {
 
     /** The index's shape; one more for each change a downgrade could lose. */
-    public static final int SCHEMA_VERSION = 9;
+    public static final int SCHEMA_VERSION = 10;
 
     public static final String DIRECTORY_NAME = "objectives";
     static final String INDEX_FILE_NAME = "index.json";
@@ -213,6 +214,9 @@ public final class ObjectiveStore {
             }
             objectives.put(id, changed.objective());
             snapshot = saveAndSnapshot(changed);
+            if (command instanceof ObjectiveCommand.RecordEvidence recorded && !readOnly) {
+                keepOutput(changed.objective(), recorded.output());
+            }
         }
         notifyListeners(snapshot);
         return result;
@@ -221,6 +225,37 @@ public final class ObjectiveStore {
     /** Objective {@code id}'s events, oldest first; empty when it has none. Reads the log: off the FX thread. */
     public List<ObjectiveEvent> events(String id) throws IOException {
         return ObjectiveEventLog.read(eventLog(id));
+    }
+
+    /**
+     * The end of the output of objective {@code id}'s evidence {@code evidenceId} (C4), as it was given: redacted and
+     * bounded; empty when none is kept. Reads a file: off the FX thread.
+     */
+    public String output(String id, String evidenceId) throws IOException {
+        return ObjectiveOutputs.read(outputs(id), evidenceId);
+    }
+
+    private Path outputs(String id) {
+        return directory.resolve(id + ".output");
+    }
+
+    /** Under the lock: keeps {@code text} as {@code o}'s newest evidence's output, and no output of evidence gone. */
+    private void keepOutput(Objective o, String text) {
+        try {
+            List<String> kept = new ArrayList<>();
+            for (Evidence e : o.evidence()) {
+                if (e.output()) {
+                    kept.add(e.id());
+                }
+            }
+            Evidence newest = o.evidence().getLast();
+            if (newest.output()) {
+                ObjectiveOutputs.write(outputs(o.id()), newest.id(), text);
+            }
+            ObjectiveOutputs.keepOnly(outputs(o.id()), kept);
+        } catch (IOException e) {
+            saveFailures.accept(e);
+        }
     }
 
     /** Under the lock: writes the index, then logs {@code changed}'s events, then takes the new snapshot. */

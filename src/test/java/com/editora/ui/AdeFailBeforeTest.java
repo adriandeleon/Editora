@@ -313,4 +313,16 @@ class AdeFailBeforeTest {
         }
         return value;
     }
+
+    /** C4: a criterion checked by one method runs that method on the base, and says so. */
+    @Test
+    void oneMethodRunsOnTheBase() throws Exception {
+        AdeFailBefore runner = runner("", in -> report(in, "org.opentest4j.AssertionFailedError"), List.of(), 1);
+        AdeFailBefore.Outcome out = runner.run(new AdeFailBefore.Request(repo, "ParserTest#parses", base));
+        assertNull(out.refused());
+        assertTrue(argvs.getFirst().contains("-Dtest=ParserTest#parses"), argvs.toString());
+        FailBefore fb = nn(nn(out.evidence()).failBefore());
+        assertEquals("ParserTest#parses", fb.test());
+        assertTrue(fb.ran("ParserTest#parses") && !fb.ran("ParserTest#other"));
+    }
 }

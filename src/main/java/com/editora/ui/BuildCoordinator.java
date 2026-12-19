@@ -37,6 +37,7 @@ import com.editora.process.BlockingTasks;
 import com.editora.process.ExecTargets;
 import com.editora.process.ProcessRunner;
 import com.editora.process.ProgramArgs;
+import com.editora.project.ObservedRuns;
 import com.editora.run.RuntimeProbe;
 import com.editora.test.TestRunRecognizer;
 import com.editora.toolchain.JdkToolchain;
@@ -1090,6 +1091,18 @@ final class BuildCoordinator {
         // A test run Test Results did not take (it is off, Simple UI, or busy with another): its end is still told.
         boolean unclaimedTestRun = !claimed && TestRunRecognizer.isTestRun(tool, taskArgs);
         List<String> runArgv = claimed ? augmented : argv;
+        // C4: an objective working in this folder takes the run as evidence; null while nobody listens
+        ObservedRuns runs = observedRuns;
+        ObservedRuns.Tap tap = runs == null ? null : runs.begin(root, tool, taskArgs);
+        if (tap != null && tap.testRun()) {
+            if (claimed && hook != null) {
+                hook.observedBy(tap); // Test Results reads its results, and tells them
+            } else {
+                tap.dropped(); // nobody reads its results
+                tap = null;
+            }
+        }
+        ObservedRuns.Tap observed = tap;
 
         // A claimed test run shows the Test Results window (the hook already opened it); opening the shared
         // console too would displace it — both live on the single-window bottom stripe. The console TAB is
@@ -1169,6 +1182,9 @@ final class BuildCoordinator {
             /** A test run's line is parsed here, on the output's reader thread (PERF-01, Pauta 6.2.0); FX applies it. */
             @Override
             public Runnable prepareOutput(String line, boolean stderr) {
+                if (observed != null) {
+                    observed.line(line);
+                }
                 if (!claimed || hook == null) {
                     return () -> onOutput(line, stderr);
                 }
@@ -1193,6 +1209,13 @@ final class BuildCoordinator {
                 // whatever code the killed tree reported (143 after SIGTERM): not a crash.
                 boolean stopped = stopRequested;
                 stopRequested = false;
+                if (observed != null && !observed.testRun()) {
+                    if (stopped) {
+                        observed.dropped();
+                    } else {
+                        observed.ended(code);
+                    }
+                }
                 if (stopped) {
                     panel.stopped(BuildCoordinator.this);
                 } else {
@@ -1231,6 +1254,9 @@ final class BuildCoordinator {
             public void onError(String message) {
                 outputWatcher = null;
                 stopRequested = false;
+                if (observed != null && !observed.testRun()) {
+                    observed.dropped(); // nothing ran
+                }
                 afterStop = null; // nothing ran, so nothing was stopped: a queued run would start from a failure
                 // "pnpm was not found. This project uses pnpm (package.json)…" in the header too, not the JDK's
                 // "Cannot run program …: error: 2" above the friendly line.
@@ -1262,6 +1288,13 @@ final class BuildCoordinator {
      *  watches for the JDWP banner. Set before {@link #runTask}; auto-cleared on run completion. */
     void setOutputWatcher(BiConsumer<String, Boolean> watcher) {
         this.outputWatcher = watcher;
+    }
+
+    /** Hears this window's builds, analyses and test runs, for the objectives working in their folders (C4). */
+    private @Nullable ObservedRuns observedRuns;
+
+    void setObservedRuns(@Nullable ObservedRuns runs) {
+        this.observedRuns = runs;
     }
 
     /** Told on the FX thread when a test run Test Results did not take ends (the hook's {@code onRunEnd} if it did). */

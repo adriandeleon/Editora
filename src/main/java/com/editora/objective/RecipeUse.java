@@ -66,7 +66,7 @@ public record RecipeUse(String file, String fingerprint, String name, List<Stage
     /**
      * {@code chosen} applied to the developer's {@code criteria}, {@code constraints} and {@code policy}: the recipe's
      * criteria after theirs, numbered on; its constraints after theirs; the autonomy capped ({@link Recipe#cap}), never
-     * raised. A stage's check is met by tests or by hand as the recipe says; its sign-off is the developer's.
+     * raised. A stage's check is met by hand or by what Editora observes, as the recipe says; its sign-off is the developer's.
      */
     public static Applied apply(
             Recipe.Chosen chosen, List<Criterion> criteria, String constraints, ObjectivePolicy policy) {
@@ -82,7 +82,7 @@ public record RecipeUse(String file, String fingerprint, String name, List<Stage
             String signOff = "";
             if (!s.check().isEmpty()) {
                 check = "c" + (++next);
-                out.add(new Criterion(check, s.check(), s.evidence(), s.tests(), Criterion.Status.UNVERIFIED, 0));
+                out.add(new Criterion(check, s.check(), s.evidence(), s.target(), Criterion.Status.UNVERIFIED, 0));
             }
             if (!s.signOff().isEmpty()) {
                 signOff = "c" + (++next);

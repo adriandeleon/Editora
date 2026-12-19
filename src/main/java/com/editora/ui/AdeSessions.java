@@ -3974,6 +3974,22 @@ final class AdeSessions implements AdeWindow.Content, AdeChatOwner.Events {
             }
 
             @Override
+            public com.editora.project.ObservedRuns runs() {
+                return windows.observedRuns(); // C4: the IDE windows' builds, analyses and test runs
+            }
+
+            @Override
+            public AdeCheckRunner checks() {
+                // C4: Run Check, with the folder's build tool and its own language servers
+                return new AdeCheckRunner(
+                        AdeWorktrees.SYSTEM,
+                        com.editora.project.TestRunTracker::buildService,
+                        shared::getSettings,
+                        folder -> AdeLanguageFiles.of(windows, shared, folder),
+                        new AdeDiagnosticsCheck());
+            }
+
+            @Override
             public AdeFailBefore failBefore() {
                 // O5: a test class run on an objective's base, in a scratch worktree under the system's temp folder
                 return new AdeFailBefore(
