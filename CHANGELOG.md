@@ -762,6 +762,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   ([docs/ade-lsp-memory-2026-12.md](docs/ade-lsp-memory-2026-12.md#g1-for-jdtls-measured-2026-12-09)).
 ### Fixed
 
+- **The ADE's start screen stays when the session under it changes.** With **New session** over an open session, that
+  session's turn ending, or any other change of it, put the start screen away and the prompt you were typing with it.
+  It now stays until you send or go back, and **Esc** shows the session as it is by then.
 - **The ADE's Run pane can start a project that has no run configuration.** A JavaFX project never gets one (a
   plain Java launch of it fails), so the Run pane offered only Run Tests, though the agent could run it; a Node.js
   or Python project the agent made had none either. The pane now offers the run the project's files name:

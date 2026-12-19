@@ -7,6 +7,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
 import java.util.concurrent.Callable;
+import java.util.function.Predicate;
 
 import javafx.event.Event;
 import javafx.scene.Node;
@@ -14,8 +15,10 @@ import javafx.scene.Parent;
 import javafx.scene.control.Button;
 import javafx.scene.control.MenuItem;
 import javafx.scene.control.TextArea;
+import javafx.scene.control.TextField;
 import javafx.scene.input.KeyCode;
 import javafx.scene.input.KeyEvent;
+import javafx.scene.layout.BorderPane;
 
 import com.editora.ade.AdeController;
 import com.editora.agent.AcpAgentRegistry;
@@ -511,6 +514,94 @@ class AdeStartScreenFxTest {
             assertTrue(inComposer(sessions), "back in the session's composer: " + focusOwner());
             assertEquals(shown, sessions.shownId());
         });
+    }
+
+    /**
+     * A change of the covered session's record (its turn ended, its title), or its row hidden by the filter and back,
+     * was taken for the session being chosen again: it put the start screen away with the prompt typed in it.
+     */
+    @Test
+    void aChangeOfTheCoveredSessionLeavesTheStartScreenAndItsPrompt() throws Exception {
+        AdeSessions sessions = openAde(false);
+        FxTestSupport.runOnFx(() -> sessions.start(
+                new AdeNewSessionDialog.Request(project, AcpAgentRegistry.AgentDef.CLAUDE, "Explain the cart #echo")));
+        awaitTurnEnded(sessions);
+        String id = java.util.Objects.requireNonNull(FxTestSupport.callOnFx(sessions::shownId));
+        awaitListed(sessions, id, r -> r.status() == SessionRecord.Status.DONE); // the turn's own change is past
+        FxTestSupport.runOnFx(() -> {
+            fx.ade().registry().run(AdeSessions.NEW_SESSION);
+            sessions.startScreen().input.setText("Trim the totals");
+            sessions.update(id, r -> r.withTitle("The cart").withUnread(true));
+        });
+        awaitListed(sessions, id, r -> "The cart".equals(r.title()));
+        FxTestSupport.runOnFx(() -> {
+            assertCovers(sessions, "Trim the totals");
+            TextField filter = (TextField) java.util.Objects.requireNonNull(
+                    find(fx.ade().stage().getScene().getRoot(), "ade-session-filter"));
+            filter.setText("no such session");
+            assertNull(sessions.list().selected(), "the filter hides its row");
+            filter.clear();
+            assertNotNull(sessions.list().selected(), "and its row is back");
+            assertCovers(sessions, "Trim the totals");
+
+            Event.fireEvent(sessions.startScreen().input, press(KeyCode.ESCAPE, false, false));
+            assertNull(sessions.startScreen().getScene(), "Esc: the start screen goes");
+            assertEquals(id, sessions.shownId());
+            assertTrue(inComposer(sessions), "back in the session's composer: " + focusOwner());
+        });
+        awaitListed(sessions, id, r -> !r.unread()); // seen now
+    }
+
+    /** The same over a session that is not running; its read-only view then says what changed under the screen. */
+    @Test
+    void goingBackToAClosedSessionShowsItAsItIsNow() throws Exception {
+        AdeSessions sessions = openAde(false);
+        SessionRecord closed = SessionRecord.create("claude", project.toString(), "Old name", 1_000L);
+        String id = closed.id();
+        java.util.Objects.requireNonNull(sessions.catalog()).add(closed);
+        Await.until(() -> onFx(() -> sessions.list().select(id)), "the closed session listed and selected");
+        FxTestSupport.runOnFx(() -> {
+            assertEquals("Old name", pastShown(sessions).title());
+            fx.ade().registry().run(AdeSessions.NEW_SESSION);
+            sessions.startScreen().input.setText("Trim the totals");
+            sessions.update(id, r -> r.withTitle("New name"));
+        });
+        awaitListed(sessions, id, r -> "New name".equals(r.title()));
+        FxTestSupport.runOnFx(() -> {
+            assertCovers(sessions, "Trim the totals");
+            sessions.startScreen().backLink().fire();
+            assertNull(sessions.startScreen().getScene(), "Back: the start screen goes");
+            assertEquals(id, sessions.shownId());
+            assertEquals("New name", pastShown(sessions).title(), "the session as it is now");
+            assertTrue(inComposer(sessions), "the keyboard in its composer: " + focusOwner());
+        });
+    }
+
+    /** The closed session's record the focused side shows. */
+    private static SessionRecord pastShown(AdeSessions sessions) {
+        for (Node n = sessions.composer(); n != null; n = n.getParent()) {
+            if (n instanceof BorderPane side && side.getCenter() instanceof AdePastChat past) {
+                return past.record();
+            }
+        }
+        throw new AssertionError("no closed session shown");
+    }
+
+    /** The start screen is over the session still, with {@code typed} in its field. */
+    private static void assertCovers(AdeSessions sessions, String typed) {
+        AdeStartScreen screen = sessions.startScreen();
+        assertTrue(screen.covering() && shownUnder(screen, sessions.center()), "the start screen stays");
+        assertEquals(typed, screen.input.getText(), "with the prompt typed in it");
+    }
+
+    /** Waits until the sidebar's selected row is session {@code id} with a record {@code as} accepts. */
+    private static void awaitListed(AdeSessions sessions, String id, Predicate<SessionRecord> as) throws Exception {
+        Await.until(
+                () -> onFx(() -> {
+                    SessionRecord listed = sessions.list().selected();
+                    return listed != null && listed.id().equals(id) && as.test(listed);
+                }),
+                "the sidebar has the changed record");
     }
 
     @Test
