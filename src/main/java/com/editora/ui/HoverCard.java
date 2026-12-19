@@ -174,6 +174,11 @@ final class HoverCard {
             Runnable onHidden,
             javafx.geometry.@Nullable Point2D mouse,
             @Nullable Node footer) {
+        // The whole window settles first, not the editor alone: while the panes around it have yet to be laid out, the
+        // text is elsewhere than it will be, and the card opened there, then closed as if the view had scrolled.
+        if (area.getScene() != null) {
+            area.getScene().getRoot().layout();
+        }
         // In a scroll pane no taller than part of the window: a command's hover from bash-language-server is
         // its whole man page (8 KB for `ls`), which made a popup thousands of pixels tall with most of it
         // off screen and out of reach.

@@ -5,7 +5,10 @@ import java.util.List;
 
 import javafx.scene.Scene;
 import javafx.scene.control.Label;
+import javafx.scene.layout.Priority;
+import javafx.scene.layout.Region;
 import javafx.scene.layout.StackPane;
+import javafx.scene.layout.VBox;
 import javafx.stage.Popup;
 import javafx.stage.Stage;
 
@@ -100,6 +103,43 @@ class HoverCardFxTest {
 
         assertTrue(swing[1] - swing[0] > 1, "the estimate swung on the way (else this tests nothing)");
         assertTrue(FxTestSupport.callOnFx(card::isShowing), "the card outlives a restyle that scrolled nothing");
+        FxTestSupport.runOnFx(card::hide);
+    }
+
+    /**
+     * A card asked for while the panes around the editor had yet to settle took the old view's scroll position, and
+     * closed once they did, as if the view had scrolled: one in four in the ADE's Files viewer just after a reveal.
+     */
+    @Test
+    void aViewStillToBeLaidOutKeepsTheCardAndHasItAtTheTextsPlace() throws Exception {
+        CodeArea area = showArea(FIVE_LINES);
+        Region above = FxTestSupport.callOnFx(() -> {
+            StackPane root = (StackPane) stage.getScene().getRoot();
+            Region r = new Region();
+            r.setMinHeight(580); // room for about a line under it
+            root.getChildren().clear();
+            VBox.setVgrow(area, Priority.ALWAYS);
+            root.getChildren().add(new VBox(r, area));
+            return r;
+        });
+        layout(area);
+        FxTestSupport.runOnFx(() -> area.showParagraphAtTop(2));
+        layout(area);
+        double[] y = {0, 0, 0};
+        Popup card = FxTestSupport.callOnFx(() -> {
+            y[0] = area.getEstimatedScrollY();
+            above.setMinHeight(0); // all five lines fit from the next layout on
+            area.moveTo(2, 3);
+            Popup p = HoverCard.show(area, new Label("The `to` element"), "The `to` element", () -> {});
+            y[1] = p.getY();
+            return p;
+        });
+        layout(area);
+        FxTestSupport.drainFx();
+        assertTrue(y[0] > 1, "scrolled before (else this tests nothing): " + y[0]);
+        assertTrue(FxTestSupport.callOnFx(card::isShowing), "nothing was scrolled");
+        y[2] = FxTestSupport.callOnFx(() -> area.getCaretBounds().orElseThrow().getMaxY());
+        assertTrue(Math.abs(y[1] - y[2]) < 60, "by the caret as it ends up: " + y[1] + " for " + y[2]);
         FxTestSupport.runOnFx(card::hide);
     }
 
