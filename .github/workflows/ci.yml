@@ -62,6 +62,9 @@ jobs:
         with:
           kind: format
 
+      - name: Fall back to a mirror when Maven Central refuses a download
+        uses: ./.github/actions/maven-central-fallback
+
       - name: Check formatting
         run: ./mvnw -B --no-transfer-progress spotless:check
 
@@ -115,6 +118,9 @@ jobs:
         uses: ./.github/actions/maven-cache
         with:
           kind: suite
+
+      - name: Fall back to a mirror when Maven Central refuses a download
+        uses: ./.github/actions/maven-central-fallback
 
       # Tests guarded by a tool on the PATH skip, they do not fail, when the tool is missing. ripgrep
       # backs Find and Replace in Files; without it those tests would be silently skipped here.
@@ -273,6 +279,9 @@ jobs:
           kind: suite
           save: 'false'
 
+      - name: Fall back to a mirror when Maven Central refuses a download
+        uses: ./.github/actions/maven-central-fallback
+
       # Into target/: surefire-reports/ from all seven shards (one file per test class, so they do not
       # collide) and jacoco-shard-N.exec from each.
       - name: Download the shards' reports and coverage data
@@ -362,6 +371,9 @@ jobs:
           kind: suite
           save: 'false'
 
+      - name: Fall back to a mirror when Maven Central refuses a download
+        uses: ./.github/actions/maven-central-fallback
+
       - name: Decide whether the check applies
         id: applies
         env:
@@ -404,6 +416,9 @@ jobs:
         with:
           kind: format
           save: 'false'
+
+      - name: Fall back to a mirror when Maven Central refuses a download
+        uses: ./.github/actions/maven-central-fallback
 
       - name: Check shell syntax
         run: |

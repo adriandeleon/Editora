@@ -1,0 +1,17 @@
+# Maven Central first, then Google's mirror of it when Central refuses a download (settings.xml beside this file
+# says how and why). It replaces the ~/.m2/settings.xml setup-java writes, so it comes after setup-java; every
+# Maven run of the job reads it, the tests' own and the language servers' included.
+#
+# For the test workflows only (ci.yml, full-tests.yml). The release workflow does not use it: a release resolves
+# from Central alone (ReleaseSupplyChainTest checks both).
+name: Maven Central fallback
+description: Let Maven fall back to Google's mirror of Maven Central when Central refuses a download (HTTP 429).
+
+runs:
+  using: composite
+  steps:
+    - name: Use the CI Maven settings
+      shell: bash
+      run: |
+        mkdir -p "$HOME/.m2"
+        cp "$GITHUB_ACTION_PATH/settings.xml" "$HOME/.m2/settings.xml"
