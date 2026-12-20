@@ -1670,3 +1670,5 @@
 /* P8: review mode's file rows and the ship track's steps (their Comfortable values are P8's rules above). */
 .ade-compact .ade-review-files .list-cell { -fx-padding: 2 8 2 8; }
 .ade-compact .button.ade-track-step { -fx-padding: 0 8 0 8; }
+/* C14: what an objective measured, in its Activity section */
+.ade-objective .ade-objective-metrics { -fx-font-size: 12px; -fx-text-fill: -color-fg-muted; -fx-padding: 0 0 8 0; }

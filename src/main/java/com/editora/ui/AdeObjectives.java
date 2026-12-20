@@ -2535,6 +2535,27 @@ final class AdeObjectives implements AdeChatLifecycle.ObjectiveHooks, AdeSession
         });
     }
 
+    /**
+     * Every objective's metrics by id (C14), each from its own log and budget, given to {@code then} on the FX thread.
+     * Reads every log: only when Metrics shows, off the FX thread. A log it cannot read measures nothing for that one.
+     */
+    void metrics(Consumer<java.util.Map<String, com.editora.objective.ObjectiveMetrics>> then) {
+        List<Objective> every = every();
+        stores.run(s -> {
+            java.util.Map<String, com.editora.objective.ObjectiveMetrics> out = new java.util.HashMap<>();
+            long now = System.currentTimeMillis();
+            for (Objective o : every) {
+                try {
+                    out.put(o.id(), com.editora.objective.ObjectiveMetrics.of(o, s.events(o.id()), now));
+                } catch (java.io.IOException e) {
+                    // unreadable: left out, the row says it is being read no longer than the others
+                    out.put(o.id(), com.editora.objective.ObjectiveMetrics.of(o, List.of(), now));
+                }
+            }
+            Platform.runLater(() -> then.accept(out));
+        });
+    }
+
     // --- decisions (O3) ---------------------------------------------------------------------------------------
 
     /** Why an agent's objective tool finds no objective for its chat. */

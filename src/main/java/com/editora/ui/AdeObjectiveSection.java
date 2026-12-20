@@ -983,9 +983,21 @@ final class AdeObjectiveSection extends VBox {
         return rows;
     }
 
-    /** The decisions made, what it leaves to read (C13: {@link AdeArtifactExplorer}), then the timeline (C10: {@link AdeObjectiveTimeline}). */
+    /**
+     * What it measured (C14: {@link AdeObjectiveMetrics}), the decisions made, what it leaves to read (C13: {@link
+     * AdeArtifactExplorer}), then the timeline (C10: {@link AdeObjectiveTimeline}).
+     */
     private List<Node> activityRows(Objective o, List<ObjectiveEvent> list) {
-        List<Node> rows = decisionRows(o);
+        List<Node> rows = new ArrayList<>();
+        if (!list.isEmpty()) { // C14: what it cost the developer and its agents, from the log once it is read
+            Label measured = new Label(AdeObjectiveMetrics.line(
+                    com.editora.objective.ObjectiveMetrics.of(o, list, System.currentTimeMillis())));
+            measured.setWrapText(true);
+            measured.getStyleClass().addAll("ade-objective-line", "ade-objective-metrics");
+            rows.add(heading(tr("ade.metrics.heading")));
+            rows.add(measured);
+        }
+        rows.addAll(decisionRows(o));
         artifacts.show(o);
         rows.add(artifacts);
         timeline.show(o, list);

@@ -1361,6 +1361,51 @@ A test that failed once led to one more: letters typed in a revision's note befo
 
 **Not tried:** a real Claude Code CLI; macOS and Windows.
 
+## C14: metrics
+
+From the [plan](comparison-plan.md) (blueprint §16, E7). Local only: read from each objective's own event log and
+budget on this computer, and nothing is sent. Each metric is a count or a time the log shows, never a score or a
+percentage. `ObjectiveMetrics` reads them:
+
+| Metric | From the log |
+| --- | --- |
+| Interruptions | Decisions asked (`DECISION_ASKED`), and the other questions: each time a run waited on a permission, a question or a plan (a state change into waiting for `asked`) |
+| First review after | From its start (made, or a draft started) to the first time it was ready for review |
+| In review | How long it was ready for review, every time added up, until now while it still is |
+| Revisions asked | Review groups sent back |
+| Criteria met the first time | Of the criteria judged met or not met, how many were met when first judged; a stale mark is no judgement |
+| Turns, worked, cost | Its budget's, limited or not |
+
+**Where it shows.** Mission Control gets a **Metrics** switch beside Dense. On, each row shows its metrics in place of
+its detail, and the filter and search still apply. Over the list, a line says that it is measured on this computer, then
+*the usual*: each metric's median over the objectives that ended (completed, failed or cancelled), with how many. It is
+a baseline, not a target (§16: "establish baseline before setting numerical targets"), so nothing is called good or bad.
+Criteria are added up over the ended objectives (*3 of 4*), not averaged. The logs are read off the JavaFX thread when
+the switch is turned on, and again only when an objective changed since. The objective's Activity view (History pane)
+starts with a *Measured* line, from the log it already reads for the timeline.
+
+**What it leaves out.** The blueprint's other measures: recovery success and escaped regressions are not in the log, and
+a regression found later is not tied back to the objective that let it through. Verification coverage is the criteria
+count Mission Control already shows. The switch is not kept across restarts. Permission requests are not told apart from
+questions and plans: the reconciler sees only that a run waits.
+
+**Compatibility.** No schema change: it only reads what O1–C13 write.
+
+C14 checked by hand on Linux (Xvfb, the scratch config of C1–C13 with six objectives, the fake agent), light and dark:
+Mission Control's Metrics switch, its rows and the usual, with the filters, the search and Dense; the Activity view's
+line. Every number matched the logs read again by a separate script. Found there, and fixed with regression tests:
+
+- With Dense on, the metrics line, longer than the row, cut each outcome to a few letters. The outcome now keeps its
+  words up to half the row.
+- An objective left in review for days read *54 h 3 min*; from a day on it reads in days and hours.
+
+The related window tests found a flake in `AdeObjectiveRolesFxTest` (O10), fixed in the test: it read the turns spent
+when the three sessions were idle, but a role's note not yet heard still woke the lead for one more turn, and a turn that
+ended is counted on the store's chain after. It now waits for every note to be heard and for the chain to pass the
+turns, then sets the limit; five runs in a row passed.
+
+**Not tried:** a real Claude Code CLI, whose permission requests would count as other questions; macOS and Windows.
+
 ## Not built in O1 (from the plan)
 
 - The **side pane**. `AdeWindowState.PANES` is a static list read by menus, commands, keymaps and saved state; a
@@ -1448,6 +1493,9 @@ A test that failed once led to one more: letters typed in a revision's note befo
 | `AdeTakeOverFxTest` (4) | C12 end to end with the fake agent in a Git project: a hanging turn taken over, edits and commands refused, prompts held, the IDE window with the strip, the changes shown, Resume telling the agent; through a restart with Hybrid opening the ADE; the switch leaving turn, tabs and objective alone; no switch with objectives off |
 | `CoordinationTest` (10) | C13 model: which files two objectives or runs share, changed and planned, and what is not compared; attempts scored by evidence; the hand-off, who leads after it and what the next lead is told, the files changed by hand included; the list of artifacts |
 | `AdeCoordinationFxTest` (3) | C13 end to end with the fake agent in a Git project: a lead handed off in the same folder; another attempt in its own worktree, compared, one kept; the files two objectives changed, on the cards, in Mission Control and told once; the artifacts; Explain asked of the lead; a review's title in a narrow pane |
+| `ObjectiveMetricsTest` (8) | C14 model: interruptions as decisions and other questions; time to first review, from a draft's start; time in review added up and open until now; revisions asked; criteria met the first time, stale ignored; what it spent; the baseline's medians, review times over the reviewed only, criteria added up; no baseline with none ended |
+| `AdeMetricsFxTest` (1) | C14 end to end with the fake agent: Mission Control's Metrics switch shows each row's metrics in place of its detail and the usual of the one ended objective; Dense in a narrow window keeps the outcome whole; off, the detail is back; the Activity view's *Measured* line |
+| `AdeObjectiveMetricsTest` (2) | C14: times in minutes, hours or days; each metric on the line, never a percentage; no baseline in its own words |
 | `AdeChatLogsTest` (1) | What a closed session's agent said last, from its log |
 | `GitIndexCopyTest` (4) | A file changed to one as long in the second of the index: read as it is by the timeline, evidence, a turn's checkpoint and its baseline |
 | `ContextTrailTest` (6) | C11: each file once with the turns that read, asked about or changed it, the last named first; failed calls, searches, commands and the folder itself left out; a file elsewhere; what came before the last compaction said and not counted; a rewound turn's changes gone |
@@ -1545,6 +1593,11 @@ restart showing the card on the read-only view, Edit to revision 2 with the new 
 with criteria unmet through the confirm.
 
 ## Size
+
+**C14:** about 420 lines of production Java (+133 −7, and 291 in two new classes), 20 new strings in each of 11
+catalogs, 1 CSS rule, about 460 lines of tests. No hot path touched: the logs are read off the JavaFX thread, only when
+Metrics is turned on or an objective changed while it shows; the Activity line uses the log the timeline already reads.
+With the switch off none of it is made, and an IDE-only launch loads no ADE class.
 
 **C13:** about 2,020 lines of production Java (+722 −90, and 1,300 in six new classes), 68 new strings in each of 11
 catalogs, 10 CSS rules, about 800 lines of tests. No hot path touched: the radar compares again only when an open

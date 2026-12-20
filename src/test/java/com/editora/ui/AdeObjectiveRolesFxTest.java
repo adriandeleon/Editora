@@ -248,10 +248,17 @@ class AdeObjectiveRolesFxTest {
 
         // Every turn counted, the lead's woken by the notes too: a budget of that many turns is spent, and the lead's
         // prompt waits for it.
+        // Settled, not only idle: a note the lead has not heard yet wakes it for one more turn, and a turn that ended
+        // is counted on the store's chain after. Read too early, the limit was one turn short of what was spent, and
+        // the card said 5 of 4 (a flake, 2026-12-20).
         Await.until(
                 () -> onFx(() -> List.of(lead, tester, reviewer).stream()
-                        .noneMatch(c -> sessions.chat(c).transcript().busy())),
-                "all three idle");
+                                .noneMatch(c -> sessions.chat(c).transcript().busy())
+                        && sessions.sideSessions.notesFor(lead) == null),
+                "all three idle, every note heard");
+        java.util.concurrent.CountDownLatch counted = new java.util.concurrent.CountDownLatch(1);
+        FxTestSupport.runOnFx(() -> sessions.objectives().events(id, e -> counted.countDown())); // after the chain
+        assertTrue(counted.await(30, java.util.concurrent.TimeUnit.SECONDS), "the store's chain went past the turns");
         int turns = objective(id, x -> x.budget().turns() >= 3, "a turn of each counted")
                 .budget()
                 .turns();

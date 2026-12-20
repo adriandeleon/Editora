@@ -2620,6 +2620,12 @@ final class AdeSessions implements AdeWindow.Content, AdeChatOwner.Events {
             public void keep(AdeMissionControl.Filter filter, boolean dense) {
                 watched.keepMission(filter.name(), dense);
             }
+
+            @Override
+            public void metrics(
+                    java.util.function.Consumer<java.util.Map<String, com.editora.objective.ObjectiveMetrics>> then) {
+                watched.metrics(then);
+            }
         };
     }
 

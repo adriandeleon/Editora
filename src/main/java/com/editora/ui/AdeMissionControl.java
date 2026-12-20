@@ -28,6 +28,7 @@ import com.editora.editor.ControlNames;
 import com.editora.editor.UiZoom;
 import com.editora.objective.Objective;
 import com.editora.objective.ObjectiveAttention;
+import com.editora.objective.ObjectiveMetrics;
 import com.editora.objective.Plan;
 import org.jspecify.annotations.Nullable;
 
@@ -97,6 +98,12 @@ final class AdeMissionControl extends VBox {
 
         /** Its filter or dense list changed: kept across restarts (C1). */
         default void keep(Filter filter, boolean dense) {}
+
+        /**
+         * Every objective's metrics by id, read from the store's logs off the FX thread and given to {@code then} on it
+         * (C14); none by default.
+         */
+        default void metrics(java.util.function.Consumer<Map<String, ObjectiveMetrics>> then) {}
     }
 
     /** What the filter shows: every objective, or one group's. */
@@ -121,6 +128,14 @@ final class AdeMissionControl extends VBox {
     private final Map<Filter, ToggleButton> filters = new EnumMap<>(Filter.class);
     private final ToggleGroup filterGroup = new ToggleGroup();
     private final ToggleButton dense = new ToggleButton(tr("ade.mission.dense"));
+    private final ToggleButton metrics = new ToggleButton(tr("ade.mission.metrics"));
+    private final Label baseline = new Label();
+    /** The metrics last read (C14), by objective id; read again when an objective changed since. */
+    private Map<String, ObjectiveMetrics> measured = Map.of();
+    /** What {@link #measured} was read for: each objective's id and its log's length. */
+    private String measuredFor = "";
+
+    private boolean measuring;
     private final ListView<Objective> list = new ListView<>();
     private final Label empty = new Label();
     private final AdeDecisionInbox inbox;
@@ -211,7 +226,17 @@ final class AdeMissionControl extends VBox {
             list.refresh();
             host.keep(filter(), now);
         });
-        filterRow.getChildren().addAll(gap, dense);
+        metrics.getStyleClass().addAll("flat", "ade-mission-dense", "ade-mission-metrics");
+        ControlNames.tip(metrics, tr("ade.mission.metrics.tip"));
+        metrics.selectedProperty().addListener((o, was, now) -> {
+            measuredFor = ""; // read afresh each time it is shown
+            refresh();
+        });
+        filterRow.getChildren().addAll(gap, metrics, dense);
+        baseline.getStyleClass().addAll("ade-mission-summary", "ade-mission-baseline");
+        baseline.setWrapText(true);
+        baseline.setVisible(false);
+        baseline.managedProperty().bind(baseline.visibleProperty());
 
         list.getStyleClass().addAll("ade-mission-list", "edge-to-edge");
         list.setAccessibleText(tr("ade.mission.title"));
@@ -232,7 +257,7 @@ final class AdeMissionControl extends VBox {
         empty.setWrapText(true);
         VBox.setVgrow(list, Priority.ALWAYS);
 
-        VBox head = UiZoom.spacing(new VBox(back, title, summary, search, filterRow), 8);
+        VBox head = UiZoom.spacing(new VBox(back, title, summary, search, filterRow, baseline), 8);
         head.getStyleClass().add("ade-mission-head");
         UiZoom.padding(head, 16);
         getChildren().addAll(head, inbox, list);
@@ -301,10 +326,63 @@ final class AdeMissionControl extends VBox {
                 }
             }
         }
+        showMetrics(every);
         empty.setText(
                 every.isEmpty()
                         ? tr("ade.mission.none")
                         : query.isBlank() ? tr("ade.mission.noneHere") : tr("ade.mission.noMatch", query.strip()));
+    }
+
+    /**
+     * With Metrics on (C14): the baseline over the list, from the ended objectives, and each row's metrics; read again
+     * when an objective changed since they were.
+     */
+    private void showMetrics(List<Objective> every) {
+        boolean on = metrics.isSelected();
+        baseline.setVisible(on);
+        if (!on) {
+            return;
+        }
+        StringBuilder key = new StringBuilder();
+        for (Objective o : every) {
+            key.append(o.id()).append(':').append(o.seq()).append(' ');
+        }
+        String now = key.toString();
+        if (!now.equals(measuredFor) && !measuring) {
+            measuring = true;
+            measuredFor = now;
+            host.metrics(read -> {
+                measuring = false;
+                measured = Map.copyOf(read);
+                refresh();
+            });
+        }
+        List<ObjectiveMetrics> ended = new ArrayList<>();
+        for (Objective o : every) {
+            ObjectiveMetrics m = measured.get(o.id());
+            if (m != null && ObjectiveAttention.group(o) == ObjectiveAttention.Group.ENDED) {
+                ended.add(m);
+            }
+        }
+        baseline.setText(
+                tr("ade.metrics.local") + "\n" + AdeObjectiveMetrics.baseline(ObjectiveMetrics.Baseline.of(ended)));
+        list.refresh();
+    }
+
+    /** What {@code o}'s row says with Metrics on (C14; tests): its metrics, or that they are being read. */
+    String metricsOf(Objective o) {
+        ObjectiveMetrics m = measured.get(o.id());
+        return m == null ? tr("ade.metrics.reading") : AdeObjectiveMetrics.line(m);
+    }
+
+    /** The Metrics switch (tests). */
+    ToggleButton metricsSwitch() {
+        return metrics;
+    }
+
+    /** The baseline's words (tests). */
+    String baselineText() {
+        return baseline.getText();
     }
 
     private void focusList() {
@@ -405,7 +483,17 @@ final class AdeMissionControl extends VBox {
     }
 
     private final class Row extends ListCell<Objective> {
-        private final Label outcome = new Label();
+        /**
+         * Dense, the outcome keeps its words up to half the row, and the detail after it gives way first: with Metrics
+         * on (C14) the line is longer than the row, and both were cut alike, the outcome to a few letters.
+         */
+        private final Label outcome = new Label() {
+            @Override
+            protected double computeMinWidth(double height) {
+                return dense.isSelected() ? Math.min(computePrefWidth(height), list.getWidth() / 2) : 0;
+            }
+        };
+
         private final Label meta = new Label();
         private final Label glyph = new Label();
         private final VBox text = new VBox(outcome, meta);
@@ -416,7 +504,6 @@ final class AdeMissionControl extends VBox {
             outcome.getStyleClass().add("ade-mission-outcome");
             meta.getStyleClass().add("ade-mission-meta");
             glyph.getStyleClass().add("ade-mission-glyph");
-            outcome.setMinWidth(0);
             meta.setMinWidth(0);
             text.setMinWidth(0);
             HBox.setHgrow(text, Priority.ALWAYS);
@@ -453,7 +540,7 @@ final class AdeMissionControl extends VBox {
                 glyph.getStyleClass().add("mission-needs-you-warn"); // waits on the developer: amber
             }
             outcome.setText(o.outcome());
-            String detail = detailOf(o);
+            String detail = metrics.isSelected() ? metricsOf(o) : detailOf(o);
             meta.setText(detail);
             boolean oneLine = dense.isSelected();
             meta.setWrapText(!oneLine);
