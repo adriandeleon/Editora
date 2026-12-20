@@ -76,6 +76,18 @@ public final class ObjectiveLimits {
         return null;
     }
 
+    /**
+     * Why a run may not read {@code file}, as it works in {@code folder}, in its agent's words (C11): the developer left
+     * it out of {@code context}; null when it may.
+     */
+    public static @Nullable String readRefusal(ObjectiveContext context, @Nullable Path folder, @Nullable Path file) {
+        String name = context.leftOut().isEmpty() ? null : under(folder, file);
+        return name == null || context.markOf(name) != ObjectiveContext.Mark.LEFT_OUT
+                ? null
+                : "Refused: the developer left " + context.leftBy(name) + " out of this objective, and this would read "
+                        + name + ". Do not read it another way. Say in your reply if you cannot go on without it.";
+    }
+
     /** {@code file} under {@code folder}, with {@code /}; null when either is not known or it is elsewhere. */
     static @Nullable String under(@Nullable Path folder, @Nullable Path file) {
         if (folder == null || file == null) {

@@ -76,6 +76,7 @@ import org.jspecify.annotations.Nullable;
  * {@code clientCapabilities.plan}, writes plan {@code p1} in Markdown twice, as codex-acp streams one ("# Fix\n\n1.
  * Read", then the whole "# Fix\n\n1. Read\n2. Fix the bug"), sends task list {@code t1} as an {@code items} plan,
  * and says {@code Planned.}; to one that does not, it says the plan as its reply ({@code PLAN-AS-REPLY}).
+ * {@code #looks[<file>|…]} reads each file named, says what its context comes to, then echoes the prompt.
  * {@code #modeto <id>} switches the session to mode {@code id} by itself ({@code current_mode_update}), asking nothing.
  * {@code #planremove} takes both back ({@code plan_removed}). Plans whose approval is asked too, the same plan
  * twice: {@code #planthenask}, as Codex does, writes {@link #ASKED_PLAN} as plan {@code p1}, then asks "Implement this
@@ -938,6 +939,42 @@ public final class FakeAcpAgent {
                     "tool_call_update",
                     u -> u.put("toolCallId", "release").put("status", "completed"));
             chunk(session, "released");
+        } else if (text.contains("#looks[")) {
+            // C11: a read of each file named, as "#looks[src/A.java|b.txt]", what the context comes to, then the
+            // prompt echoed as #echo does.
+            int from = text.lastIndexOf("#looks[") + "#looks[".length();
+            int n = 0;
+            for (String file : text.substring(from, text.indexOf(']', from)).split("\\|")) {
+                String call = "look-" + java.util.UUID.randomUUID();
+                update(
+                        session,
+                        "tool_call",
+                        u -> u.put("toolCallId", call)
+                                .put("title", "Read " + file)
+                                .put("kind", "read")
+                                .put("status", "completed")
+                                .putArray("locations")
+                                .addObject()
+                                .put("path", workDir.resolve(file).toString()));
+                n++;
+            }
+            int read = n;
+            update(session, "usage_update", u -> {
+                u.put("used", 60_000).put("size", 200_000);
+                u.putObject("cost").put("amount", 0.42).put("currency", "USD");
+                ArrayNode parts = u.putObject("_meta").putObject("editora").putArray("context");
+                parts.addObject()
+                        .put("id", "system_prompt")
+                        .put("name", "System prompt")
+                        .put("tokens", 10_000);
+                parts.addObject().put("id", "messages").put("name", "Messages").put("tokens", 50_000 + read);
+                parts.addObject()
+                        .put("id", "free_space")
+                        .put("name", "Free space")
+                        .put("tokens", 140_000)
+                        .put("kind", "free");
+            });
+            chunk(session, "PROMPT[[" + text.replace("\n", "⏎") + "]]");
         } else if (text.contains("#steps[")) {
             // O6: the plan list the prompt gives, as "#steps[Read the code=completed|Fix it=in_progress|Test it]",
             // then the prompt echoed as #echo does.

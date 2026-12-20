@@ -742,6 +742,41 @@ class McpChatsTest {
         assertEquals(4, checked.size());
     }
 
+    /**
+     * C11: a file left out of the chat's objective is not read through Editora either: by its path or as the active
+     * one, as a resource, its selection or an earlier revision. A client that is no such chat reads it.
+     */
+    @Test
+    void aFileLeftOutIsNotReadThroughEditora() throws Exception {
+        start();
+        List<String> checked = new CopyOnWriteArrayList<>();
+        ObjectiveSessions chat = new ObjectiveSessions(true) {
+            @Override
+            public String leftOut(java.nio.file.Path folder, java.nio.file.Path file) {
+                checked.add(String.valueOf(file.getFileName()));
+                return "Refused: left out.";
+            }
+        };
+        Map<String, String> headers = Map.of(McpChats.TOKEN_HEADER, register(chat));
+        for (String[] read : List.of(
+                new String[] {"read_buffer", "{\"path\":\"/tmp/a.java\"}"},
+                new String[] {"read_buffer", "{}"},
+                new String[] {"get_selection", "{}"},
+                new String[] {"local_history", "{\"path\":\"/tmp/a.java\",\"revision\":0}"})) {
+            JsonNode r = call(read[0], read[1], headers);
+            assertEquals("Refused: left out.", text(r), read[0] + " " + read[1]);
+            assertTrue(r.path("result").path("isError").asBoolean(), read[0]);
+        }
+        String resource = "{\"jsonrpc\":\"2.0\",\"id\":3,\"method\":\"resources/read\",\"params\":{\"uri\":\""
+                + java.nio.file.Path.of("/tmp/a.java").toUri() + "\"}}";
+        assertEquals(
+                "Refused: left out.",
+                post(resource, headers).path("error").path("message").asText());
+        assertEquals(List.of("a.java", "a.java", "a.java", "a.java", "a.java"), checked);
+        assertFalse(text(call("list_open_files", "{}", headers)).contains("Refused"));
+        assertTrue(text(call("read_buffer", "{}", Map.of())).contains("hello"), "another client reads it");
+    }
+
     /** C9: a step's stage reaches the window as a number; another kind of value is refused. */
     @Test
     void aStepNamesItsRecipesStage() throws Exception {

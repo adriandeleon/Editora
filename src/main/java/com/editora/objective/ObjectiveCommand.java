@@ -305,4 +305,10 @@ public sealed interface ObjectiveCommand {
 
     /** Objective {@code objectiveId} was forked from it at point {@code point} (C10). */
     record Forked(String point, String objectiveId) implements ObjectiveCommand {}
+
+    /** The developer pins {@code path} for its runs, leaves it out, or takes its mark away (C11). */
+    record MarkContext(String path, ObjectiveContext.Mark mark) implements ObjectiveCommand {}
+
+    /** Run {@code runId} was told which files are pinned and left out (C11). */
+    record ContextTold(String runId) implements ObjectiveCommand {}
 }

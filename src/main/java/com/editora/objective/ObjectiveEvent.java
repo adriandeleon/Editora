@@ -117,6 +117,8 @@ public record ObjectiveEvent(
         FORKED,
         /** It is a fork; {@code detail} is {@code <point>=<objective id>}, of the objective it was forked from (C10). */
         FORK_OF,
+        /** The developer pinned a file, left one out or took its mark away; {@code detail} is {@code <mark>=<path>} (C11). */
+        CONTEXT,
         /** A newer build's event. */
         OTHER;
 

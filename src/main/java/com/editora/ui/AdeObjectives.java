@@ -92,6 +92,10 @@ final class AdeObjectives implements AdeChatLifecycle.ObjectiveHooks, AdeSession
     static final String REVIEW = "ade.reviewObjective";
     static final String ACCEPT_COMMIT = "ade.acceptObjectiveCommit";
     static final String ACCEPT_PR = "ade.acceptObjectivePr";
+    /** Pins the Files pane's selected file for the shown session's objective, or unpins it (C11). */
+    static final String PIN_FILE = "ade.pinObjectiveFile";
+    /** Leaves the Files pane's selected file or folder out of the objective, or takes it back in (C11). */
+    static final String LEAVE_OUT_FILE = "ade.leaveOutObjectiveFile";
 
     /** Where the keyboard goes when an objective is opened (O7): its card, a decision of it, or its Accept. */
     enum Focus {
@@ -310,6 +314,16 @@ final class AdeObjectives implements AdeChatLifecycle.ObjectiveHooks, AdeSession
         /** How full chat {@code id}'s context is, 0 to 100; -1 when its agent has not said (C3). */
         default int contextPercent(String id) {
             return -1;
+        }
+
+        /** Chat {@code id}'s transcript; null while it is not open in this window (C11). */
+        default com.editora.session.@Nullable TranscriptModel transcript(String id) {
+            return null;
+        }
+
+        /** The file or folder selected in the Files pane; null for none, or while another pane shows (C11). */
+        default @Nullable Path selectedInFiles() {
+            return null;
         }
 
         /** The models chat {@code id}'s live agent offers; empty while it is not live in this window (O10). */
@@ -597,7 +611,11 @@ final class AdeObjectives implements AdeChatLifecycle.ObjectiveHooks, AdeSession
 
     /** The window's objectives when they are switched on, else null: the window then has none. */
     static @Nullable AdeObjectives ifEnabled(SharedConfig shared, Host host) {
-        return ObjectiveStores.enabled() ? new AdeObjectives(ObjectiveStores.of(shared), host) : null;
+        if (!ObjectiveStores.enabled()) {
+            return null;
+        }
+        com.editora.agent.AgentLimits.holdReads(); // C11: a file left out is not read
+        return new AdeObjectives(ObjectiveStores.of(shared), host);
     }
 
     /** For tests: objectives on {@code stores}, switched on or not. */
@@ -858,6 +876,19 @@ final class AdeObjectives implements AdeChatLifecycle.ObjectiveHooks, AdeSession
             }
         });
         held = Map.copyOf(now);
+        Map<String, com.editora.objective.ObjectiveContext> left = new HashMap<>();
+        for (Objective o : openObjectives()) { // C11
+            if (!o.context().leftOut().isEmpty()) {
+                o.runIds().forEach(run -> left.put(run, o.context()));
+            }
+        }
+        pendingRoles.forEach((id, p) -> {
+            Objective o = find(p.objectiveId());
+            if (o != null && !o.context().leftOut().isEmpty()) {
+                left.put(id, o.context());
+            }
+        });
+        leftOut = Map.copyOf(left);
         signOffSettled();
     }
 
@@ -885,6 +916,101 @@ final class AdeObjectives implements AdeChatLifecycle.ObjectiveHooks, AdeSession
                         tool,
                         AgentPermissionGrants.real(folder),
                         AgentPermissionGrants.real(folder.resolve(file)));
+    }
+
+    /** The files left out per run (C11). Read on any thread. */
+    private volatile Map<String, com.editora.objective.ObjectiveContext> leftOut = Map.of();
+
+    @Override
+    public @Nullable String leftOut(String id, @Nullable Path folder, @Nullable Path file) {
+        com.editora.objective.ObjectiveContext context = leftOut.get(id);
+        if (context == null) {
+            return null;
+        }
+        String why = ObjectiveLimits.readRefusal(context, folder, file);
+        return why != null || folder == null || file == null
+                ? why // and by where a link leads
+                : ObjectiveLimits.readRefusal(
+                        context, AgentPermissionGrants.real(folder), AgentPermissionGrants.real(folder.resolve(file)));
+    }
+
+    /** The developer marks {@code path}, under the project's folder, for {@code o}'s runs (C11). */
+    void markContext(Objective o, String path, com.editora.objective.ObjectiveContext.Mark mark) {
+        long now = clock.getAsLong();
+        call(s -> s.apply(o.id(), new ObjectiveCommand.MarkContext(path, mark), now), result -> {
+            said(result);
+            if (result instanceof ObjectiveTransitions.Changed) {
+                host.echo()
+                        .say(tr(
+                                switch (mark) {
+                                    case PINNED -> "ade.objective.event.pinned";
+                                    case LEFT_OUT -> "ade.objective.event.leftOut";
+                                    case NONE -> "ade.objective.event.unmarked";
+                                },
+                                path));
+            }
+        });
+    }
+
+    /** Marks the Files pane's selected file {@code mark}, or takes that mark away when it has it (C11). */
+    private void markSelected(com.editora.objective.ObjectiveContext.Mark mark) {
+        withShown(o -> {
+            Path file = host.selectedInFiles();
+            String run = host.shownId();
+            SessionRecord r = run == null ? null : record(run);
+            Path folder = r == null ? null : AdeChat.folderOf(r);
+            if (file == null || folder == null) {
+                host.echo().say(tr("ade.objective.context.noFile"));
+                return;
+            }
+            Path root = folder.toAbsolutePath().normalize();
+            Path at = file.toAbsolutePath().normalize();
+            if (!at.startsWith(root) || at.equals(root)) {
+                say(tr("ade.objective.refused.contextPath"));
+                return;
+            }
+            // the tree's rows are there: a folder is told from a file without asking the disk for more than that
+            String path = root.relativize(at).toString().replace('\\', '/')
+                    + (java.nio.file.Files.isDirectory(at) ? "/" : "");
+            com.editora.objective.ObjectiveContext context = o.context();
+            boolean has = mark == com.editora.objective.ObjectiveContext.Mark.PINNED
+                    ? context.pinned().contains(path)
+                    : context.leftOut().contains(path);
+            markContext(o, path, has ? com.editora.objective.ObjectiveContext.Mark.NONE : mark);
+        });
+    }
+
+    /** {@code o}'s run whose session is shown, else its lead's (C11). */
+    String runShown(Objective o) {
+        String id = host.shownId();
+        return id != null && o.runIds().contains(id) ? id : ObjectiveAttention.leadRun(o);
+    }
+
+    com.editora.session.@Nullable TranscriptModel transcript(String run) {
+        return run.isEmpty() ? null : host.transcript(run);
+    }
+
+    @Nullable
+    SessionRecord record(String run) {
+        return run.isEmpty() ? null : host.record(run).orElse(null);
+    }
+
+    int contextPercent(String run) {
+        return host.contextPercent(run);
+    }
+
+    UnaryOperator<String> redaction() {
+        return host.redact();
+    }
+
+    void say(String text) {
+        host.echo().say(text);
+    }
+
+    /** The brief run {@code run} of {@code o} is told, as it would be now. */
+    String briefText(Objective o, String run) {
+        return ObjectiveBrief.of(o, roleOf(o, run), apart(o, run), host.redact())
+                + ObjectiveBrief.profile(profileOf(o, run), host.redact());
     }
 
     /** The developer puts {@code o} in its recipe's stage at {@code place}, from 0 (C9). */
@@ -1607,9 +1733,14 @@ final class AdeObjectives implements AdeChatLifecycle.ObjectiveHooks, AdeSession
         String changed = role == null ? ObjectiveBrief.planChanged(o, host.redact()) : null;
         int heard = o.plan().revision();
         String restored = ObjectiveBrief.restored(o, chatId); // C10: its folder's files were put back
+        String files = due ? null : ObjectiveBrief.contextChanged(o, chatId, host.redact()); // C11: a brief says them
+        boolean filesTold = o.context().untold().contains(chatId);
         stores.run(s -> {
             if (due) {
                 s.apply(o.id(), new ObjectiveCommand.BriefSent(chatId), now);
+            }
+            if (filesTold) {
+                s.apply(o.id(), new ObjectiveCommand.ContextTold(chatId), now);
             }
             if (changed != null) {
                 s.apply(o.id(), new ObjectiveCommand.PlanTold(heard), now);
@@ -1621,14 +1752,11 @@ final class AdeObjectives implements AdeChatLifecycle.ObjectiveHooks, AdeSession
         });
         String said = AdeChatLifecycle.joined(
                 restored, AdeChatLifecycle.joined(changed, roles.noteFor(chatId))); // C8: files merged, or allowed
+        said = AdeChatLifecycle.joined(said, files);
         if (stageDue.remove(chatId) && !due) { // C9: the brief says it too
             said = AdeChatLifecycle.joined(host.redact().apply(ObjectiveBrief.stage(o)), said);
         }
-        String brief = due
-                ? ObjectiveBrief.of(o, role, apart(o, chatId), host.redact())
-                        + ObjectiveBrief.profile(profileOf(o, chatId), host.redact())
-                : null;
-        return AdeChatLifecycle.joined(brief, said);
+        return AdeChatLifecycle.joined(due ? briefText(o, chatId) : null, said);
     }
 
     /**
@@ -3556,6 +3684,9 @@ final class AdeObjectives implements AdeChatLifecycle.ObjectiveHooks, AdeSession
         registry.register(Command.of(REVIEW, () -> withShown(o -> open(o.id(), Focus.REVIEW, ""))));
         registry.register(Command.of(
                 ACCEPT_COMMIT, () -> withShown(o -> integrate(o, ObjectiveCommand.Integration.COMMIT))));
+        registry.register(Command.of(PIN_FILE, () -> markSelected(com.editora.objective.ObjectiveContext.Mark.PINNED)));
+        registry.register(
+                Command.of(LEAVE_OUT_FILE, () -> markSelected(com.editora.objective.ObjectiveContext.Mark.LEFT_OUT)));
         registry.register(Command.of(ACCEPT_PR, () -> withShown(o -> integrate(o, ObjectiveCommand.Integration.PR))));
         for (AdeObjectiveWorkspace.View v : AdeObjectiveWorkspace.View.values()) {
             registry.register(Command.of(v.command(), () -> withShown(o -> showView(o, v))));

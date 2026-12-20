@@ -630,6 +630,43 @@ class EditoraAgentTest {
         }
     }
 
+    /** C11: a file left out of the session's objective is not read; another is. */
+    @Test
+    void aFileLeftOutIsNotRead() throws Exception {
+        java.nio.file.Files.writeString(dir.resolve("a.txt"), "one two\n");
+        java.nio.file.Files.writeString(dir.resolve("keys.txt"), "three four\n");
+        try (FakeModelServer server = new FakeModelServer()) {
+            server.reply(FakeModelServer.Reply.sse(
+                            FakeModelServer.toolCall("c1", "read_file", "{\"path\":\"keys.txt\"}")))
+                    .reply(FakeModelServer.Reply.sse(
+                            FakeModelServer.toolCall("c2", "read_file", "{\"path\":\"a.txt\"}")))
+                    .reply(FakeModelServer.Reply.sse(FakeModelServer.answer("Done.", 1, 1)));
+            AcpClient client = start(toolConfig(server, new FakeBridge(), 40));
+            String session = client.newSession(dir).get(30, TimeUnit.SECONDS).sessionId();
+            try {
+                com.editora.agent.AgentLimits.hold(session, new com.editora.agent.AgentLimits.Rule() {
+                    @Override
+                    public String refusal(com.editora.agent.AgentLimits.Tool tool, java.nio.file.Path file) {
+                        return null;
+                    }
+
+                    @Override
+                    public String readRefusal(java.nio.file.Path file) {
+                        return file.endsWith("keys.txt") ? "Refused: left out." : null;
+                    }
+                });
+                client.prompt(session, "read them").get(30, TimeUnit.SECONDS);
+                String told = server.requests.get(2).toString();
+                assertTrue(told.contains("Refused: left out."), told);
+                assertFalse(told.contains("three four"), told);
+                assertTrue(told.contains("one two"), "another file is read: " + told);
+            } finally {
+                com.editora.agent.AgentLimits.hold(session, null);
+                client.dispose();
+            }
+        }
+    }
+
     /** C9: a tool the session's limits refuse is not offered, and called anyway it changes nothing and asks nothing. */
     @Test
     void aToolTheSessionsLimitsRefuseIsNeitherOfferedNorRun() throws Exception {

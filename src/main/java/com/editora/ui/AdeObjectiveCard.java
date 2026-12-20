@@ -959,6 +959,16 @@ final class AdeObjectiveCard extends VBox {
             case RESTORED -> tr("ade.objective.event.restored", pointName(o, pointOf(e)));
             case FORKED -> tr("ade.objective.event.forked", pointName(o, pointOf(e)));
             case FORK_OF -> tr("ade.objective.event.forkOf", pointName(null, pointOf(e)));
+            case CONTEXT -> {
+                String[] parts = e.detail().split("=", 2);
+                yield tr(
+                        switch (parts[0]) {
+                            case "PINNED" -> "ade.objective.event.pinned";
+                            case "LEFT_OUT" -> "ade.objective.event.leftOut";
+                            default -> "ade.objective.event.unmarked";
+                        },
+                        parts.length == 2 ? parts[1] : "");
+            }
             case OTHER -> "…";
         };
     }

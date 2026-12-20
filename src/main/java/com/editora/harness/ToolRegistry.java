@@ -119,6 +119,9 @@ public final class ToolRegistry {
         com.editora.agent.AgentLimits.Tool does = does(t);
         String limited =
                 does == null ? null : com.editora.agent.AgentLimits.refusal(ctx.sessionId(), does, file(args, ctx));
+        if (limited == null && "read".equals(t.kind())) { // C11: a file left out of its objective
+            limited = com.editora.agent.AgentLimits.readRefusal(ctx.sessionId(), file(args, ctx));
+        }
         if (limited != null) {
             return new Outcome(limited, false, title); // C9: before it runs or asks, in every mode
         }

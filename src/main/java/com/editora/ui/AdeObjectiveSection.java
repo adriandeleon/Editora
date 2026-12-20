@@ -47,7 +47,8 @@ import static com.editora.i18n.Messages.tr;
  * and History panes while the session shown belongs to an objective, over what the pane shows of the session. Plan:
  * the objective's plan and its recipe's stages. Changes: a header of files, lines and the newest test run, then the
  * review's groups (O8). Tests: the criteria with their evidence and fail-before (O4, O5), then the newest evidence.
- * Activity: the decisions made, the roles' reports and the objective's timeline (C10), newest first. Its body scrolls past a part of the window's height and folds away
+ * Activity: the decisions made, the roles' reports and the objective's timeline (C10), newest first. Context: what
+ * fills the context, and the files pinned and left out (C11). Its body scrolls past a part of the window's height and folds away
  * by its heading. It is filled only while its pane is on screen; the card keeps the rest. FX thread.
  */
 final class AdeObjectiveSection extends VBox {
@@ -77,6 +78,9 @@ final class AdeObjectiveSection extends VBox {
 
     /** The timeline (Activity). */
     private final AdeObjectiveTimeline timeline;
+
+    /** The context (Context). */
+    private final AdeObjectiveContext context;
 
     /** The Changes view's header line. */
     private final Label changes = new Label();
@@ -142,6 +146,7 @@ final class AdeObjectiveSection extends VBox {
         });
         plan = new AdeObjectivePlan(objectives);
         timeline = new AdeObjectiveTimeline(objectives);
+        context = new AdeObjectiveContext(objectives);
         review = view == AdeObjectiveWorkspace.View.CHANGES ? new AdeObjectiveReview(objectives) : null;
         changes.getStyleClass().add("ade-objective-changes");
         changes.setWrapText(true);
@@ -237,6 +242,12 @@ final class AdeObjectiveSection extends VBox {
                             body.getChildren().setAll(activityRows(now, list));
                         }
                     });
+                }
+            }
+            case CONTEXT -> { // C11
+                context.show(o, reread || other);
+                if (body.getChildren().isEmpty()) {
+                    body.getChildren().setAll(context);
                 }
             }
             case OVERVIEW -> {}
@@ -1021,7 +1032,7 @@ final class AdeObjectiveSection extends VBox {
     }
 
     /** {@code text} with a button that unfolds what {@code read} gives under it; {@code open} has those unfolded. */
-    private static VBox unfolding(
+    static VBox unfolding(
             Label text,
             java.util.Set<String> open,
             String id,
@@ -1065,13 +1076,13 @@ final class AdeObjectiveSection extends VBox {
 
     // ---- parts ----
 
-    private static Label heading(String text) {
+    static Label heading(String text) {
         Label l = new Label(text);
         l.getStyleClass().add("ade-objective-heading");
         return l;
     }
 
-    private static Label note(String text) {
+    static Label note(String text) {
         Label l = new Label(text);
         l.getStyleClass().add("ade-objective-section-note");
         l.setWrapText(true);
@@ -1134,6 +1145,11 @@ final class AdeObjectiveSection extends VBox {
     /** The timeline (Activity). */
     AdeObjectiveTimeline timeline() {
         return timeline;
+    }
+
+    /** The context (Context). */
+    AdeObjectiveContext context() {
+        return context;
     }
 
     /** The body's folding button. */

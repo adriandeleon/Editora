@@ -325,6 +325,7 @@ class TimelineTest {
         List<ObjectiveEvent> events = again.events(id);
         assertEquals(ObjectiveEvent.Kind.FORKED, events.getLast().kind());
         assertEquals("start=o-fork", events.getLast().detail());
-        assertTrue(Files.readString(dir.resolve("objectives/index.json")).contains("\"schemaVersion\" : 16"));
+        assertTrue(Files.readString(dir.resolve("objectives/index.json"))
+                .contains("\"schemaVersion\" : " + ObjectiveStore.SCHEMA_VERSION));
     }
 }

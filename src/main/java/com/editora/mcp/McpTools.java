@@ -201,6 +201,10 @@ final class McpTools {
             if (b == null) {
                 throw new ResourceNotFound("Not an open file: " + uri + ". Only files open in Editora are resources.");
             }
+            String left = leftOut(b.path());
+            if (left != null) {
+                throw new ResourceNotFound(left);
+            }
             mimeType = mimeType(b.language());
             text = b.text();
         }
@@ -709,6 +713,22 @@ final class McpTools {
     }
 
     /**
+     * Why the calling chat may not see the text of the file at {@code path}, which the window answered with: left out of
+     * its objective (C11); null when it may. Asked of the file found, not of the call's argument: that may name none.
+     */
+    private @Nullable String leftOut(@Nullable String path) {
+        McpChats.Sessions caller = path == null ? null : sessions();
+        if (path == null || caller == null) {
+            return null;
+        }
+        try {
+            return caller.leftOut(chatFolder, Path.of(path));
+        } catch (java.nio.file.InvalidPathException e) {
+            return null; // no file on disk
+        }
+    }
+
+    /**
      * A {@code browser_*} call: run on the calling chat's tab by the browser package's tools ({@code
      * com.editora.browser.BrowserTools}), which load only now. A client that is no ADE chat's agent is offered none,
      * and told so if it calls one anyway.
@@ -833,6 +853,10 @@ final class McpTools {
         McpBridge.BufferContent b = bridge.readBuffer(path);
         if (b == null) {
             return errorResult(path == null ? "No active buffer." : "No open buffer for: " + path);
+        }
+        String left = leftOut(b.path());
+        if (left != null) {
+            return errorResult(left);
         }
         ObjectNode o = m.createObjectNode();
         o.put("path", b.path());
@@ -1158,6 +1182,10 @@ final class McpTools {
         if (s == null) {
             return errorResult("No active buffer.");
         }
+        String left = leftOut(s.path());
+        if (left != null) {
+            return errorResult(left);
+        }
         ObjectNode o = m.createObjectNode();
         o.put("path", s.path());
         o.put("title", s.title());
@@ -1469,6 +1497,10 @@ final class McpTools {
     private ObjectNode localHistoryResult(@Nullable JsonNode args) {
         String path = req(args, "path");
         if (args != null && args.hasNonNull("revision")) {
+            String left = leftOut(path);
+            if (left != null) {
+                return errorResult(left);
+            }
             return textResult(m.createObjectNode()
                     .put("revision", args.get("revision").asInt())
                     .put(

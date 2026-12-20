@@ -39,6 +39,7 @@ import org.jspecify.annotations.Nullable;
  *     most {@link Artifact#MAX} (C8)
  * @param history the times its files were put back, and what it is a fork of (C10); {@link ObjectiveHistory#NONE} for
  *     neither
+ * @param context the files pinned for its runs, and those left out (C11); {@link ObjectiveContext#NONE} for none
  * @param revision 1 when made; one more each time the outcome, constraints or criteria are revised
  * @param seq the sequence number of its last event; its next event is {@code seq + 1}
  * @param createdAt when it was made (epoch ms)
@@ -65,6 +66,7 @@ public record Objective(
         List<String> suggested,
         List<Artifact> artifacts,
         ObjectiveHistory history,
+        ObjectiveContext context,
         int revision,
         long seq,
         long createdAt,
@@ -143,6 +145,7 @@ public record Objective(
         suggested = suggestions(suggested);
         artifacts = List.copyOf(artifacts);
         Objects.requireNonNull(history, "history");
+        Objects.requireNonNull(context, "context");
         if (criteria.stream().map(Criterion::id).distinct().count() != criteria.size()) {
             throw new IllegalArgumentException("Criterion ids repeat in " + id);
         }
@@ -205,6 +208,7 @@ public record Objective(
                 List.of(),
                 List.of(),
                 ObjectiveHistory.NONE,
+                ObjectiveContext.NONE,
                 1,
                 0,
                 now,
@@ -238,6 +242,7 @@ public record Objective(
                 made.suggested,
                 made.artifacts,
                 made.history,
+                made.context,
                 made.revision,
                 made.seq,
                 made.createdAt,
@@ -270,6 +275,7 @@ public record Objective(
                 suggested,
                 artifacts,
                 history,
+                context,
                 revision,
                 seq,
                 createdAt,
@@ -418,6 +424,7 @@ public record Objective(
                 suggested,
                 artifacts,
                 history,
+                context,
                 revision,
                 seq,
                 createdAt,
@@ -465,6 +472,7 @@ public record Objective(
                 value,
                 artifacts,
                 history,
+                context,
                 revision,
                 seq,
                 createdAt,
@@ -494,6 +502,7 @@ public record Objective(
                 suggested,
                 artifacts,
                 history,
+                context,
                 revision,
                 seq,
                 createdAt,
@@ -523,6 +532,7 @@ public record Objective(
                 suggested,
                 value,
                 history,
+                context,
                 revision,
                 seq,
                 createdAt,
@@ -552,6 +562,37 @@ public record Objective(
                 suggested,
                 artifacts,
                 value,
+                context,
+                revision,
+                seq,
+                createdAt,
+                at);
+    }
+
+    /** {@code value} as its pinned and left-out files (C11). */
+    Objective withContext(ObjectiveContext value, long at) {
+        return new Objective(
+                id,
+                projectFolder,
+                outcome,
+                constraints,
+                criteria,
+                policy,
+                state,
+                stateReason,
+                runIds,
+                decisions,
+                evidence,
+                base,
+                plan,
+                review,
+                recipe,
+                roles,
+                budget,
+                suggested,
+                artifacts,
+                history,
+                value,
                 revision,
                 seq,
                 createdAt,
@@ -559,7 +600,7 @@ public record Objective(
     }
 
     /**
-     * A fork of it on chat {@code runId} (C10): the same contract, recipe, limits and base, and
+     * A fork of it on chat {@code runId} (C10): the same contract, recipe, limits, pinned files and base, and
      * the plan as it stood at {@code point}. Nothing observed or said of the other holds: no criterion is met, no
      * evidence, review, decision or role is taken over, and nothing of the budget is spent.
      */
@@ -598,6 +639,7 @@ public record Objective(
                 List.of(),
                 List.of(),
                 new ObjectiveHistory(List.of(), new ObjectiveHistory.Origin(id, point.id())),
+                new ObjectiveContext(context.pinned(), context.leftOut(), List.of()), // its brief tells them
                 1,
                 0,
                 now,
@@ -627,6 +669,7 @@ public record Objective(
                 suggested,
                 artifacts,
                 history,
+                context,
                 revision,
                 seq,
                 createdAt,
@@ -660,6 +703,7 @@ public record Objective(
                 suggested,
                 artifacts,
                 history,
+                context,
                 revision,
                 seq,
                 createdAt,
@@ -688,6 +732,7 @@ public record Objective(
                 suggested,
                 artifacts,
                 history,
+                context,
                 revision,
                 seq,
                 createdAt,
@@ -719,6 +764,7 @@ public record Objective(
                 suggested,
                 artifacts,
                 history,
+                context,
                 revision + 1,
                 seq,
                 createdAt,
@@ -747,6 +793,7 @@ public record Objective(
                 suggested,
                 artifacts,
                 history,
+                context,
                 revision,
                 seq,
                 createdAt,
@@ -775,6 +822,7 @@ public record Objective(
                 suggested,
                 artifacts,
                 history,
+                context,
                 revision,
                 seq,
                 createdAt,
@@ -803,6 +851,7 @@ public record Objective(
                 suggested,
                 artifacts,
                 history,
+                context,
                 revision,
                 seq,
                 createdAt,
@@ -831,6 +880,7 @@ public record Objective(
                 suggested,
                 artifacts,
                 history,
+                context,
                 revision,
                 seq,
                 createdAt,
@@ -859,6 +909,7 @@ public record Objective(
                 suggested,
                 artifacts,
                 history,
+                context,
                 revision,
                 seq,
                 createdAt,
@@ -887,6 +938,7 @@ public record Objective(
                 suggested,
                 artifacts,
                 history,
+                context,
                 revision,
                 seq,
                 createdAt,
@@ -920,6 +972,7 @@ public record Objective(
                 suggested,
                 artifacts,
                 history,
+                context,
                 revision,
                 value,
                 createdAt,

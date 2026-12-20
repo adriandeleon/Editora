@@ -112,6 +112,12 @@ final class ObjectiveStoreJson {
             }
         }
         writeHistory(n, o.history());
+        if (!o.context().equals(ObjectiveContext.NONE)) { // C11
+            ObjectNode c = n.putObject("context");
+            o.context().pinned().forEach(c.putArray("pinned")::add);
+            o.context().leftOut().forEach(c.putArray("leftOut")::add);
+            o.context().untold().forEach(c.putArray("untold")::add);
+        }
         n.put("revision", o.revision());
         n.put("seq", o.seq());
         n.put("createdAt", o.createdAt());
@@ -409,10 +415,25 @@ final class ObjectiveStoreJson {
                 readSuggested(n.path("suggested")),
                 readArtifacts(n.path("artifacts")),
                 readHistory(n.path("history")),
+                readContext(n.path("context")),
                 Math.max(1, n.path("revision").asInt(1)),
                 Math.max(0, n.path("seq").asLong(0)),
                 n.path("createdAt").asLong(0),
                 n.path("updatedAt").asLong(0));
+    }
+
+    /** Its pinned and left-out files (C11): a path this build would not keep is dropped. */
+    static ObjectiveContext readContext(JsonNode n) {
+        ObjectiveContext out = ObjectiveContext.NONE;
+        for (ObjectiveContext.Mark mark : List.of(ObjectiveContext.Mark.PINNED, ObjectiveContext.Mark.LEFT_OUT)) {
+            for (String given : texts(n.path(mark == ObjectiveContext.Mark.PINNED ? "pinned" : "leftOut"))) {
+                String path = ObjectiveContext.normal(given);
+                if (path != null && out.refusal(path, mark) == null) {
+                    out = out.with(path, mark, List.of());
+                }
+            }
+        }
+        return new ObjectiveContext(out.pinned(), out.leftOut(), texts(n.path("untold")));
     }
 
     private static void writeHistory(ObjectNode to, ObjectiveHistory h) { // C10

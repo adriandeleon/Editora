@@ -624,6 +624,7 @@ box over the transcript. Now each view lives where the workspace bar always said
 - **Tests** (Run pane): the criteria, each with how it is checked, its evidence and its fail-before; then the newest
   evidence.
 - **Activity** (History pane): the objective's events, newest first. Since [C10](#c10-the-timeline) a timeline.
+- **Context** (Files pane), since [C11](#c11-the-context-view): what fills the context, and the files pinned or left out.
 
 Each part (`ui.AdeObjectiveSection`) sits at its pane's top over what the pane shows of the session, shows only while
 the focused side's session belongs to an objective (a lead's or a role's), folds away by its heading, and scrolls past
@@ -1178,6 +1179,63 @@ one finished without ever being in progress was not done again; reports hid the 
 
 **Not tried:** a real Claude Code CLI, whose conversation a fork copies.
 
+## C11: the Context view
+
+From the [plan](comparison-plan.md) (blueprint §11).
+
+The card's sixth view, over the Files pane. It is about the session shown, or the lead when that is no run of the
+objective; the other open runs are one line each, with how full they are, and open by a press.
+
+| Part | What it says | Where it comes from |
+| --- | --- | --- |
+| How full | Used and whole, with the agent's own categories | Reported by the agent; with no report it says so |
+| Of its messages | Prompts, replies, the brief, the files read, and the rest | **Estimated**: four characters a token, since the last compaction; the files by their size now |
+| Cost | What the session has cost | The agent's count |
+| Pinned and left out | Those files, and the project's rule files | The objective |
+| Files its tools named | Read, asked about (symbols) or changed, in which turns, newest first; *before the last compaction*, *outside the folder* or *not there now* where it is so | The transcript, and the files |
+| Compactions | Each, with its size before | The transcript |
+| What its agent is told | The brief as it is now | The same text the prompt brings |
+
+**Pin** makes a file one the runs work from: they are told to read it before they go on. **Leave Out** keeps a file or a
+folder away from them. Both are in the view's rows, in the file tree's menu, and as two commands.
+
+- They are the objective's, so every run and role has them, and a fork takes them over. At most 20 pinned, 50 left out.
+- A run hears of a change once, with its next prompt, and in every brief, so again after a compaction. The line under
+  the prompt says it went.
+- What it read before stays in its context. The view says so: nothing here claims to take anything back.
+- The project's rules are never left out: `AGENTS.md`, `CLAUDE.md`, `.editora/`, `.claude/` and the like, also when a
+  folder around them is. A pinned file in a folder left out is pinned.
+- A button that cannot act stays, with its reason as tooltip and on the status line.
+
+**What is refused, not only told.** A left-out file is refused to the file tools: the Editora Agent's, Claude Code's
+`Read` (a hook before each one, there only while objectives are switched on), what Editora's MCP server answers a chat
+with (a buffer, the selection, an open file as a resource, an earlier revision), and an ACP agent's
+`fs/read_text_file`. A link to it is refused too. **Not** stopped: a command the agent runs (`cat`, `grep`) and the lines
+a search finds. The brief tells it not to, and that is all. If Claude Code's hook itself fails, the read goes through. So
+this is a way to keep the context clean, not a wall around a secret.
+
+**Secrets.** A file's row counts the values in it that look like secrets and never shows one; the file's text is not
+kept. Its tooltip says what follows: only the Editora Agent has such values hidden, any other agent that reads the file
+sees them. In the brief shown they are hidden, as they are in the one sent.
+
+**What C11 leaves out.** Unpinning takes nothing out of a context (no agent offers that). Files the developer attached
+to a prompt, the results of searches and what subagents read are not listed as files. Symbol lookups are marked, not
+made: retrieval by symbol is the agent's own choice, through Editora's language-server tools.
+
+**Compatibility.** Schema 17 (`context`: pinned, leftOut, untold). A C10 build reads the index; if it writes it, the
+pins go.
+
+C11 checked by hand on Linux (Xvfb, scratch config, the fake agent, a Git project): an index of schema 16 read; a prompt
+whose agent read three files, then the view: 60k of 200k, the categories, the estimate, the cost, `AGENTS.md` as a rule
+file, the three files with their turn, one with *possible secrets: 1*; one pinned and that one left out, both in the
+index; the tree's menu with both commands; the next prompt told the agent once, and its read of the left-out file came
+back refused with the reason; a compaction listed, the files read before it marked so, the brief sent again with both
+files in it; a restart. Two things found there: the view's headings read as its notes did (now bold), and the view of a
+closed session said that its tools had named no file and that it was not compacted, which it cannot know; it leaves
+both out now, with a regression test.
+
+**Not tried:** a real Claude Code CLI, so its `Read` hook is checked only against an exchange written by hand after the other hooks' ones.
+
 ## Not built in O1 (from the plan)
 
 - The **side pane**. `AdeWindowState.PANES` is a static list read by menus, commands, keymaps and saved state; a
@@ -1260,6 +1318,12 @@ one finished without ever being in progress was not done again; reports hid the 
 | `AdeObjectiveRolesFxTest` C8 case (1) | C8 end to end with the fake agent in a Git project: a tester in its own worktree, the coordinator held in Plan mode giving it a step it begins, a file outside its steps named and allowed, the merge, the lead told, the reports |
 | `RecipeOrderTest` (10) | C9 rules: a stage opens by its gates, by a test seen failing, or by its steps; latched, moved by the developer; a plan out of order refused; limits add up and never widen; protected files; what the agent is told |
 | `AdeObjectiveStagesFxTest` (1) | C9 end to end with the fake agent in a Git project: asked once for each file; an edit refused by MCP and by a write through Editora; a plan approved says the sign-off it lacks and links to it; a change made anyway logged; a stage's file found; the stage signed off, told, sent back; a tester by its file held to its tools |
+| `ObjectiveContextTest` (8) | C11 model: a path kept as one under the folder, others refused; pinned or left out, not both; the rules never left out, nor with their folder; a pinned file in a folder left out; the limits; an ended objective; told once and in every brief; what a read is refused with; schema 17 read back, bad paths dropped; a fork takes them |
+| `ContextTrailTest` (6) | C11: each file once with the turns that read, asked about or changed it, the last named first; failed calls, searches, commands and the folder itself left out; a file elsewhere; what came before the last compaction said and not counted; a rewound turn's changes gone |
+| `AdeContextFilesTest` (3) | C11: size, not there, no text, a folder; secrets counted and not kept, a placeholder not counted; the rule files there |
+| `AgentLimitsTest` (2) | C11: a limit on tools refuses no read; the `Read` hook registered only where objectives are on |
+| `AdeObjectiveContextFxTest` (3) | C11 end to end with the fake agent: the files read with a secret counted and not shown, cost, rules, estimate; pinned and left out from the view; told once with the next prompt; the read refused; the two commands on the tree's selection, a folder, and what they refuse; a closed session’s view claims nothing of its transcript until it opens |
+| `ClaudeCodeAgentTest`, `EditoraAgentTest`, `McpChatsTest` C11 cases | A left-out file refused to the agent's own read tool with the reason, another file read |
 | `TimelineTest` (11) | C10 model: events and points in order under their steps, a turn's point once; points with no log; steps reopened by a restore and done again by going back, still the same turn's work, also for a step never seen in progress; a point that has the work an earlier restore took out; a role's work from its merge; told once; 20 restores kept, no id twice; what a fork takes and leaves; schema 16 read back, an ended objective forked |
 | `AdeTimelineTreesTest` (6) | C10 in real repositories: files put back and back again after a `git gc`, index, HEAD, stash and ignored files left; only the session's folder below the top; no commit yet; a tree no longer kept; a file written meanwhile stops it with nothing written; old kept refs dropped |
 | `AdeObjectiveTimelineFxTest` (1) | C10 end to end with the fake agent in a real repository: a point compared with the files now and with the next turn; the question naming every file, No changing nothing; put back, the step reopened, the lead told once; back again; a fork in its own worktree with the point's files, its brief and base, the link to it; refused with the reason while a session works |
@@ -1350,6 +1414,12 @@ restart showing the card on the read-only view, Edit to revision 2 with the new 
 with criteria unmet through the confirm.
 
 ## Size
+
+**C11:** about 1,650 lines of production Java (+526 −166, and 1,125 in five new classes), 56 new strings in each of 11
+catalogs, 6 CSS rules, about 925 lines of tests. No hot path touched: the view is filled only while the Files pane
+shows it, and only when a turn begins or ends, the agent reports its use, or the objective changes; the files are read
+off the JavaFX thread. With objectives switched on, Claude Code (CLI) asks Editora before each `Read`, one message each
+way and a check in memory; with the switch off that hook is not there.
 
 **C10:** about 1,970 lines of production Java (+771 −93, and 1,197 in five new classes or records), 51 new strings in
 each of 11 catalogs (2 removed), 8 CSS rules, about 940 lines of tests. No hot path touched: the timeline is made only

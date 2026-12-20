@@ -75,7 +75,8 @@ public final class ObjectiveTransitions {
      *     {@code objective_plan} {@code emptyPlan}, {@code tooManySteps}, {@code blankStep}, {@code badDependency},
      *     {@code planCycle}, {@code unknownCriterion}, {@code unknownStage}, {@code noStage} or {@code laterStage} (C9), or for a role (O10, C8) {@code knownRun}, {@code tooManyRoles},
      *     {@code oneCoordinator}, {@code notCoordinator}, {@code noSteps}, {@code unknownStep}, {@code unknownRole} or {@code stepDone},
-     *     or for files put back (C10) {@code unknownPoint}
+     *     or for files put back (C10) {@code unknownPoint}, or for a file pinned or left out (C11) what
+     *     {@link ObjectiveContext#refusal} gives
      */
     public record Refused(String reason) implements Result {}
 
@@ -286,6 +287,13 @@ public final class ObjectiveTransitions {
                         : numbered(objective.withHistory(told, now), List.of());
             }
             case ObjectiveCommand.Forked f -> forked(objective, f, now);
+            case ObjectiveCommand.MarkContext m -> markContext(objective, m, now);
+            case ObjectiveCommand.ContextTold t -> {
+                ObjectiveContext told = objective.context().told(t.runId());
+                yield told.equals(objective.context())
+                        ? UNCHANGED
+                        : numbered(objective.withContext(told, now), List.of());
+            }
         };
     }
 
@@ -1222,6 +1230,21 @@ public final class ObjectiveTransitions {
         return numbered(
                 objective.withRecipe(recipe.movedTo(place, now), now),
                 List.of(ObjectiveEvent.of(now, ObjectiveEvent.Kind.STAGE, (place + 1) + " you")));
+    }
+
+    private static Result markContext(Objective objective, ObjectiveCommand.MarkContext m, long now) {
+        String path = ObjectiveContext.normal(m.path());
+        String refusal = objective.context().refusal(path, m.mark());
+        if (refusal != null || path == null) {
+            return new Refused(refusal == null ? "contextPath" : refusal);
+        }
+        ObjectiveContext next = objective.context().with(path, m.mark(), objective.runIds());
+        return next.equals(objective.context())
+                ? UNCHANGED
+                : numbered(
+                        objective.withContext(next, now),
+                        List.of(ObjectiveEvent.of(
+                                now, ObjectiveEvent.Kind.CONTEXT, m.mark().name() + "=" + path)));
     }
 
     private static Result forked(Objective objective, ObjectiveCommand.Forked fork, long now) {

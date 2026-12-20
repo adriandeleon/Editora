@@ -2550,6 +2550,10 @@ final class AgentSession implements AcpClient.Host {
         if (EncryptedNames.extensionOf(String.valueOf(file.getFileName())) != null) {
             throw new IOException(ENCRYPTED); // ADR 0017: neither the decrypted text nor the ciphertext
         }
+        String left = limits.readRefusal(file); // C11
+        if (left != null) {
+            throw new IOException(left);
+        }
         String text = fxCall(() -> {
             EditorBuffer open = openBuffer(file);
             if (open == null) {

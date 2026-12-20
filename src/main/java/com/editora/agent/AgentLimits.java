@@ -64,7 +64,21 @@ public final class AgentLimits {
          */
         @Nullable
         String refusal(Tool tool, @Nullable Path file);
+
+        /**
+         * Why the session may not read {@code file} now, as its agent is told; null when it may, the default (C11: a file
+         * the developer left out of its objective).
+         */
+        default @Nullable String readRefusal(Path file) {
+            return null;
+        }
     }
+
+    /**
+     * Whether any session may be held from reading a file: only then does the Claude Code CLI ask before a read (C11).
+     * Set once, as objectives are switched on.
+     */
+    private static volatile boolean readsHeld;
 
     private static final Map<String, Rule> HELD = new ConcurrentHashMap<>();
 
@@ -99,8 +113,33 @@ public final class AgentLimits {
         }
     }
 
+    /** From now on a session may be held from reading a file ({@link Rule#readRefusal}). */
+    public static void holdReads() {
+        readsHeld = true;
+    }
+
+    /** Whether {@link #holdReads} was called. */
+    public static boolean readsHeld() {
+        return readsHeld;
+    }
+
+    /** Why agent session {@code sessionId} may not read {@code file}, or null when it may; as {@link #refusal}. */
+    public static @Nullable String readRefusal(@Nullable String sessionId, @Nullable Path file) {
+        Rule rule = sessionId == null || file == null ? null : HELD.get(sessionId);
+        if (rule == null || file == null) {
+            return null;
+        }
+        try {
+            return rule.readRefusal(file);
+        } catch (RuntimeException e) {
+            LOG.log(Level.WARNING, "Checking an agent's limits failed; the read is refused", e);
+            return "Refused: Editora could not check whether this session may read that now.";
+        }
+    }
+
     /** Forgets every rule (tests). */
     static void clear() {
         HELD.clear();
+        readsHeld = false;
     }
 }

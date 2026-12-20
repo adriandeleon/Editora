@@ -1764,6 +1764,9 @@ public final class ClaudeCodeAgent {
                         case ClaudeStream.LIMITS_HOOK ->
                             ClaudeStream.controlSuccess(
                                     m, r.requestId(), ClaudeStream.hookAnswer(m, limited(c, r.request())));
+                        case ClaudeStream.READ_HOOK ->
+                            ClaudeStream.controlSuccess(
+                                    m, r.requestId(), ClaudeStream.hookAnswer(m, readLimited(c, r.request())));
                         default -> ClaudeStream.controlSuccess(m, r.requestId(), ClaudeStream.hookAnswer(m, null));
                     };
                 default -> ClaudeStream.controlError(m, r.requestId(), "Not supported by Editora: " + r.subtype());
@@ -1895,6 +1898,15 @@ public final class ClaudeCodeAgent {
                         ? com.editora.agent.AgentLimits.Tool.WEB
                         : com.editora.agent.AgentLimits.Tool.RUN,
                 null);
+    }
+
+    /** Why the chat's limits refuse the Read of {@code request} (C11), or null. */
+    private @Nullable String readLimited(Chat c, JsonNode request) {
+        String given =
+                request.path("input").path("tool_input").path("file_path").asText("");
+        return given.isBlank()
+                ? null
+                : com.editora.agent.AgentLimits.readRefusal(c.id, local(c.folder, c.realFolder, given));
     }
 
     private void afterWrite(Path file) {

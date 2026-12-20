@@ -990,6 +990,18 @@
 .ade-objective .ade-timeline-inspector .button.unavailable { -fx-text-fill: -color-fg-muted; }
 .ade-objective .ade-timeline-label { -fx-font-size: 12px; -fx-text-fill: -color-fg-muted; }
 .ade-objective .ade-timeline-link { -fx-font-size: 12px; -fx-padding: 0; }
+/* C11: the context: what fills it, then a row for each file with what is known of it and its Pin and Leave Out. */
+.ade-objective .ade-objective-context .label { -fx-font-size: 12px; }
+/* The part's scroll bar lies over its right edge. */
+.ade-objective .ade-objective-context { -fx-padding: 0 8 0 0; }
+.ade-objective .ade-objective-context > .ade-objective-heading {
+    -fx-text-fill: -color-fg-default;
+    -fx-font-weight: bold;
+    -fx-padding: 8 0 0 0;
+}
+.ade-objective .ade-context-file-row { -fx-padding: 2 0 2 0; }
+.ade-objective .ade-context-file-meta { -fx-text-fill: -color-fg-muted; }
+.ade-objective .ade-context-file-row .button.unavailable { -fx-text-fill: -color-fg-muted; }
 /* O4: a criterion checked by tests says its status in words, coloured for what it means; the evidence under it. */
 .ade-objective .ade-objective-criterion-row { -fx-padding: 2 0 2 0; }
 .ade-objective .ade-objective-criterion-status { -fx-font-size: 12px; -fx-text-fill: -color-fg-muted; }

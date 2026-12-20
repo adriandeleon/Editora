@@ -203,6 +203,14 @@ final class AdeChatLifecycle {
         }
 
         /**
+         * Why chat {@code id}'s objective does not let it read {@code file}, as it works in {@code folder}, in its
+         * agent's words (C11); null when it does. Any thread.
+         */
+        default @Nullable String leftOut(String id, @Nullable Path folder, @Nullable Path file) {
+            return null;
+        }
+
+        /**
          * Chat {@code id}'s turn began; {@code start} completes with its start checkpoint's tree (the files before the
          * agent acts), or null where none is taken (O5: an objective's base). FX thread.
          */
@@ -622,9 +630,18 @@ final class AdeChatLifecycle {
             ObjectiveHooks hooks = objectiveHooks;
             return hooks != null && hooks.planOnly(id);
         });
-        session.limits((tool, file) -> {
-            ObjectiveHooks hooks = objectiveHooks;
-            return hooks == null ? null : hooks.limited(id, tool, session.folder(), file);
+        session.limits(new com.editora.agent.AgentLimits.Rule() {
+            @Override
+            public @Nullable String refusal(com.editora.agent.AgentLimits.Tool tool, @Nullable Path file) {
+                ObjectiveHooks hooks = objectiveHooks;
+                return hooks == null ? null : hooks.limited(id, tool, session.folder(), file);
+            }
+
+            @Override
+            public @Nullable String readRefusal(Path file) {
+                ObjectiveHooks hooks = objectiveHooks;
+                return hooks == null ? null : hooks.leftOut(id, session.folder(), file);
+            }
         });
         AdeChat chat = new AdeChat(id, session, place);
         chats.put(id, chat);
@@ -1561,7 +1578,9 @@ final class AdeChatLifecycle {
             String sent = tr(
                     com.editora.objective.ObjectiveBrief.onlyPlanChanged(briefed)
                             ? "ade.objective.planSent"
-                            : "ade.objective.briefSent");
+                            : com.editora.objective.ObjectiveBrief.onlyContextChanged(briefed)
+                                    ? "ade.objective.contextSent"
+                                    : "ade.objective.briefSent");
             attachedNote = attachedNote.isEmpty() ? sent : attachedNote + "\n" + sent;
         }
         if (notes != null) { // the reports are the note cards above: under the prompt, only how many went with it

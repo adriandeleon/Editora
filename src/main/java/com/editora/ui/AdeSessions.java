@@ -4201,6 +4201,17 @@ final class AdeSessions implements AdeWindow.Content, AdeChatOwner.Events {
             }
 
             @Override
+            public @Nullable TranscriptModel transcript(String id) {
+                AdeChat chat = chat(id);
+                return chat == null ? null : chat.transcript();
+            }
+
+            @Override
+            public @Nullable Path selectedInFiles() {
+                return panes.selectedInFiles();
+            }
+
+            @Override
             public int contextPercent(String id) {
                 AdeChat chat = chat(id);
                 return chat == null ? -1 : chat.transcript().contextPercent();

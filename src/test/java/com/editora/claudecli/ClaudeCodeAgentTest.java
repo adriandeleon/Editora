@@ -790,6 +790,41 @@ class ClaudeCodeAgentTest {
         }
     }
 
+    /** C11: a file left out of the chat's objective is not read, in Auto mode too. */
+    @Test
+    void aReadTheChatsLimitsRefuseIsDenied() throws Exception {
+        AcpClient client = start("read-auto.jsonl");
+        String sid = null;
+        List<String> asked = new java.util.concurrent.CopyOnWriteArrayList<>();
+        try {
+            sid = client.newSession(dir).get(60, TimeUnit.SECONDS).sessionId();
+            com.editora.agent.AgentLimits.hold(sid, new com.editora.agent.AgentLimits.Rule() {
+                @Override
+                public String refusal(com.editora.agent.AgentLimits.Tool tool, Path file) {
+                    return null;
+                }
+
+                @Override
+                public String readRefusal(Path file) {
+                    asked.add(String.valueOf(file.getFileName()));
+                    return "Refused: left out.";
+                }
+            });
+            client.setMode(sid, "auto").get(30, TimeUnit.SECONDS);
+            assertEquals("end_turn", client.prompt(sid, "Read the keys").get(60, TimeUnit.SECONDS));
+            JsonNode hook = outwardHookAnswer().path("hookSpecificOutput");
+            assertEquals("deny", hook.path("permissionDecision").asText());
+            assertEquals(
+                    "Refused: left out.", hook.path("permissionDecisionReason").asText());
+            assertEquals(List.of(".env"), asked);
+        } finally {
+            if (sid != null) {
+                com.editora.agent.AgentLimits.hold(sid, null);
+            }
+            client.dispose();
+        }
+    }
+
     @Test
     void stopInterruptsTheCliAndTheTurnEndsCancelled() throws Exception {
         AcpClient client = start("interrupt.jsonl");

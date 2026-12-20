@@ -202,6 +202,11 @@ final class AdeSessionTools {
         /** The text of report {@code id} of chat {@code chatId}'s objective (C8), or why there is none. */
         CompletableFuture<McpChats.Reply<String>> report(String chatId, String id);
 
+        /** {@link AdeChatLifecycle.ObjectiveHooks#leftOut}. */
+        default @Nullable String leftOut(String chatId, @Nullable Path folder, @Nullable Path file) {
+            return null;
+        }
+
         /** {@link AdeChatLifecycle.ObjectiveHooks#limited}. */
         default @Nullable String limited(
                 String chatId, com.editora.agent.AgentLimits.Tool tool, @Nullable Path folder, @Nullable Path file) {
@@ -313,6 +318,12 @@ final class AdeSessionTools {
                     com.editora.agent.AgentLimits.Tool tool, @Nullable Path folder, @Nullable Path file) {
                 ObjectiveTools tools = objectiveTools;
                 return tools == null ? null : tools.limited(chatId, tool, folder, file);
+            }
+
+            @Override
+            public @Nullable String leftOut(@Nullable Path folder, @Nullable Path file) {
+                ObjectiveTools tools = objectiveTools;
+                return tools == null ? null : tools.leftOut(chatId, folder, file);
             }
 
             @Override

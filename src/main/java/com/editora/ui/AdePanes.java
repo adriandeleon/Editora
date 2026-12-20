@@ -824,6 +824,12 @@ final class AdePanes implements AdeWindow.Panes {
         this.objectiveParts = parts;
     }
 
+    /** The file or folder selected in the Files pane; null for none, or while another pane shows (C11). */
+    @Nullable
+    Path selectedInFiles() {
+        return shownPane() instanceof AdeFilesPane files ? files.selectedPath() : null;
+    }
+
     /** Pane {@code pane}'s {@code view}, under its objective part when it has one. */
     private Region withPart(String pane, Region view) {
         ObjectiveParts parts = objectiveParts;
@@ -1289,7 +1295,7 @@ final class AdePanes implements AdeWindow.Panes {
                 yield terminal;
             }
             case "files" -> {
-                AdeFilesPane files = new AdeFilesPane(host);
+                AdeFilesPane files = new AdeFilesPane(host, objectiveParts == null ? null : registry);
                 files.setPreview(this::previewHtml);
                 files.setAsk(this::ask); // Quote in Composer (T4)
                 yield files;

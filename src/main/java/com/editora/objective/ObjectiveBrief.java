@@ -173,6 +173,7 @@ public final class ObjectiveBrief {
             }
         }
         policies(sb, recipe, redact);
+        sb.append(redact.apply(files(objective.context())));
         if (objective.plan().exists()) {
             sb.append("\nPlan (revision ").append(objective.plan().revision()).append("):\n");
             planSteps(sb, objective, redact);
@@ -258,6 +259,46 @@ public final class ObjectiveBrief {
                     .append(String.join("\n", lines))
                     .append('\n');
         }
+    }
+
+    /** The files pinned and left out (C11), each list in a line of its own after a blank one; empty for none. */
+    private static String files(ObjectiveContext context) {
+        StringBuilder sb = new StringBuilder();
+        if (!context.pinned().isEmpty()) {
+            sb.append("\nFiles the developer pinned, to work from: ")
+                    .append(String.join(", ", context.pinned()))
+                    .append(". Read each that you do not have in your context as it is now before you go on.\n");
+        }
+        if (!context.leftOut().isEmpty()) {
+            sb.append("\nFiles and folders the developer left out: ")
+                    .append(String.join(", ", context.leftOut()))
+                    .append(
+                            ". Do not read them by any tool or command, and do not rest your work on what they say; say in"
+                                    + " your reply if you cannot go on without one.\n");
+        }
+        return sb.toString();
+    }
+
+    private static final String CONTEXT_CHANGED = "## The developer changed this objective's files";
+
+    /**
+     * What run {@code runId} is told once the developer pinned files or left some out (C11): all of them as they are
+     * now; null when it heard of the last change.
+     */
+    public static @Nullable String contextChanged(Objective objective, String runId, UnaryOperator<String> redact) {
+        ObjectiveContext context = objective.context();
+        if (!context.untold().contains(runId)) {
+            return null;
+        }
+        return CONTEXT_CHANGED + "\n"
+                + (context.any()
+                        ? redact.apply(files(context))
+                        : "\nNo file is pinned or left out any more: read what you need.\n");
+    }
+
+    /** Whether {@code told}, what went with a prompt, is {@link #contextChanged}'s text alone (C11). */
+    public static boolean onlyContextChanged(String told) {
+        return told.startsWith(CONTEXT_CHANGED);
     }
 
     /**

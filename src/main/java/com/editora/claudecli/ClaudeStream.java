@@ -370,6 +370,9 @@ public final class ClaudeStream {
      */
     public static final String LIMITS_HOOK = "editora_limits";
 
+    /** The id of the PreToolUse hook callback that runs before a Read, while a session may be held from one (C11). */
+    public static final String READ_HOOK = "editora_read";
+
     /** What the {@link #LIMITS_HOOK} matches: the web, other ways to run a command, and any MCP server's tools. */
     static final String LIMITS_TOOLS = "WebFetch|WebSearch|Monitor|PowerShell|mcp__.*";
 
@@ -743,7 +746,8 @@ public final class ClaudeStream {
 
     /**
      * {@code initialize}, registering {@link #BEFORE_WRITE_HOOK} before every {@link #WRITE_TOOLS} call,
-     * {@link #OUTWARD_HOOK} before every Bash call and {@link #LIMITS_HOOK} before {@link #LIMITS_TOOLS}.
+     * {@link #OUTWARD_HOOK} before every Bash call, {@link #LIMITS_HOOK} before {@link #LIMITS_TOOLS} and, while objectives
+     * are switched on, {@link #READ_HOOK} before every Read.
      */
     public static ObjectNode initialize(ObjectMapper m) {
         return initialize(m, false);
@@ -769,6 +773,11 @@ public final class ClaudeStream {
         limits.put("matcher", LIMITS_TOOLS);
         limits.putArray("hookCallbackIds").add(LIMITS_HOOK);
         limits.put("onFailure", "block"); // as the outward hook: what could not be checked is not let through
+        if (com.editora.agent.AgentLimits.readsHeld()) { // C11: a file left out of its objective
+            ObjectNode read = pre.addObject();
+            read.put("matcher", "Read");
+            read.putArray("hookCallbackIds").add(READ_HOOK);
+        }
         if (subagentText) {
             r.put("forwardSubagentText", true);
         }

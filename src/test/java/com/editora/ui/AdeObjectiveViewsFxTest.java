@@ -206,6 +206,7 @@ class AdeObjectiveViewsFxTest {
                 AdeObjectiveWorkspace.View.PLAN,
                 AdeObjectiveWorkspace.View.CHANGES,
                 AdeObjectiveWorkspace.View.TESTS,
+                AdeObjectiveWorkspace.View.CONTEXT,
                 AdeObjectiveWorkspace.View.ACTIVITY)) {
             FxTestSupport.runOnFx(() -> {
                 AdeObjectiveCard card = sessions.objectiveCard();

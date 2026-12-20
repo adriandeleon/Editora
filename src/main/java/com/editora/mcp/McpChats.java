@@ -181,6 +181,14 @@ public final class McpChats {
             return null;
         }
 
+        /**
+         * Why the caller may not read {@code file}, working in {@code folder} (C11: left out of its objective); null when
+         * it may. As {@link #limited} otherwise.
+         */
+        default @Nullable String leftOut(java.nio.file.@Nullable Path folder, java.nio.file.@Nullable Path file) {
+            return null;
+        }
+
         /** {@code objective_get}: the caller's open objective, or why there is none. Refused by default. */
         default Reply<ObjectiveView> objective() throws InterruptedException {
             return Reply.refused(NO_WINDOW);
