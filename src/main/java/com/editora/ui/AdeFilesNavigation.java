@@ -725,9 +725,6 @@ final class AdeFilesNavigation {
                 content = plain;
             }
             hideHover();
-            // The scroll estimate settles first: after a reveal it stays stale (90 px on a five-line file) until the
-            // next layout pass, which the card's own showing ran, and the card closed itself as if scrolled.
-            viewer.layout();
             Popup[] shown = new Popup[1];
             shown[0] = HoverCard.show(
                     viewer,

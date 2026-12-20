@@ -6,6 +6,7 @@ import javafx.application.Platform;
 import javafx.beans.value.ChangeListener;
 import javafx.event.EventHandler;
 import javafx.scene.Node;
+import javafx.scene.Parent;
 import javafx.scene.control.ScrollPane;
 import javafx.scene.input.KeyCode;
 import javafx.scene.input.KeyEvent;
@@ -174,6 +175,7 @@ final class HoverCard {
             Runnable onHidden,
             javafx.geometry.@Nullable Point2D mouse,
             @Nullable Node footer) {
+        settle(area);
         // In a scroll pane no taller than part of the window: a command's hover from bash-language-server is
         // its whole man page (8 KB for `ls`), which made a popup thousands of pixels tall with most of it
         // off screen and out of reach.
@@ -239,6 +241,21 @@ final class HoverCard {
         }
         scroll.setVvalue(0); // from its first line, whatever layout scrolled to
         return popup;
+    }
+
+    /**
+     * Lays out {@code area}'s whole scene as the next pulse would, so the card is placed at, and measures scrolling
+     * from, where the text really is. A file shown and scrolled to a line a moment ago may have had no pulse yet: the
+     * area then has no height, its caret no bounds (the card went to the screen's corner) and its scroll is the one
+     * for that empty view, which the first pulse corrected and the card took for a scroll and closed. Laying out the
+     * area alone is not enough, as its size comes from its parents.
+     */
+    private static void settle(CodeArea area) {
+        if (area.getScene() != null) {
+            Parent root = area.getScene().getRoot();
+            root.applyCss();
+            root.layout();
+        }
     }
 
     /**
