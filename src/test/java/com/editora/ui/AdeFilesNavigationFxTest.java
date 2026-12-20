@@ -280,8 +280,8 @@ class AdeFilesNavigationFxTest {
         });
         Await.until(
                 () -> onFx(() -> nav.hoverPopup() != null && nav.hoverPopup().isShowing()), "the hover card");
-        // And it stays: after a reveal the viewer's scroll estimate is stale until a layout pass, and the card,
-        // measuring from it, closed itself as if the view had scrolled when its own showing ran that pass.
+        // And it stays, also when it showed before the window's first pulse (which a fast run reaches or not by
+        // chance; HoverCardFxTest shows one there every time).
         FxTestSupport.runOnFx(() -> {});
         FxTestSupport.runOnFx(() -> {});
         FxTestSupport.runOnFx(
