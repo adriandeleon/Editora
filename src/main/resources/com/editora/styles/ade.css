@@ -1069,7 +1069,17 @@
 .ade-objective .ade-objective-role-merge > .label { -fx-padding: 0 4 0 4; -fx-text-fill: -state-accent; }
 .ade-objective .ade-objective-outside .label { -fx-font-size: 12px; }
 .ade-objective .ade-objective-outside .objective-needs-you { -fx-text-fill: -state-amber; }
-.ade-objective .ade-objective-reports .label, .ade-objective .ade-objective-report { -fx-font-size: 12px; }
+.ade-objective .ade-objective-report { -fx-font-size: 12px; }
+/* C13: files shared with other work (a plan's, not amber), the attempts beside each other, and what there is to read */
+.ade-objective .ade-objective-outside .ade-objective-radar-planned { -fx-text-fill: -color-fg-muted; }
+.ade-objective .ade-attempts { -fx-padding: 0 0 0.4em 0; }
+.ade-objective .ade-attempt { -fx-padding: 0 0 0 8; -fx-border-color: transparent transparent transparent -color-border-default; -fx-border-width: 0 0 0 2; }
+.ade-objective .ade-attempt.ade-attempt-here { -fx-border-color: transparent transparent transparent -state-accent; }
+.ade-objective .ade-attempt .ade-attempt-title { -fx-font-size: 12px; -fx-text-fill: -color-fg-default; }
+.ade-objective .ade-attempt .ade-attempt-score { -fx-font-size: 12px; -fx-text-fill: -color-fg-muted; }
+.ade-objective .ade-artifacts .label, .ade-objective .ade-artifacts .review-file { -fx-font-size: 12px; }
+.ade-objective .ade-artifacts .review-by { -fx-font-size: 12px; -fx-padding: 2 8 2 8; }
+.ade-objective .ade-artifacts .review-file { -fx-padding: 0 2 0 2; }
 /* C1: the card's one status line, and the side panes' objective parts (they take the card's look too) */
 .ade-objective .ade-objective-status { -fx-padding: 0; }
 .ade-objective .ade-objective-policy, .ade-objective .ade-objective-recipe-line { -fx-font-size: 12px; -fx-text-fill: -color-fg-muted; }

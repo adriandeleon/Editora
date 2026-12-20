@@ -168,6 +168,18 @@ final class AdeObjectiveCard extends VBox {
 
     private final Button budgetButton = new Button(tr("ade.objective.budget.edit"));
 
+    /** Hand Off To, Another Attempt With and its artifacts (C13). */
+    private final MenuButton more = new MenuButton(tr("ade.objective.more"));
+
+    /** Which attempt it is, of how many (C13): opens them beside each other; hidden for a single one. */
+    private final javafx.scene.control.Hyperlink attempt = new javafx.scene.control.Hyperlink();
+
+    /** The files it shares with other work, a line each (C13): what both changed always, a plan's with the details. */
+    private final VBox radar = new VBox();
+
+    /** What {@link #radar} shows, to fill it again only when it changes. */
+    private java.util.Map<com.editora.objective.ConflictRadar.Overlap, String> radarShown = java.util.Map.of();
+
     AdeObjectiveCard(AdeObjectives objectives) {
         this.objectives = objectives;
         getStyleClass().add(STYLE);
@@ -254,6 +266,12 @@ final class AdeObjectiveCard extends VBox {
             objectives.readAgentFiles(o, () -> act(this::fillAddRole)); // C9: read again as it opens
         }));
         budgetButton.setOnAction(e -> act(objectives::editBudget));
+        more.getStyleClass().add("ade-objective-action");
+        ControlNames.tip(more, tr("ade.objective.more.tip"));
+        more.setOnShowing(e -> act(this::fillMore));
+        attempt.getStyleClass().add("ade-objective-role");
+        ControlNames.tip(attempt, tr("ade.attempt.count.tip"));
+        attempt.setOnAction(e -> act(o -> objectives.showView(o, AdeObjectiveWorkspace.View.CHANGES)));
         actions.getChildren()
                 .addAll(
                         pause,
@@ -266,11 +284,12 @@ final class AdeObjectiveCard extends VBox {
                         cancel,
                         giveUp,
                         addRole,
-                        budgetButton);
+                        budgetButton,
+                        more);
         actions.setHgap(UiZoom.px(6));
         actions.setVgap(UiZoom.px(6));
         actions.setAlignment(Pos.CENTER_LEFT);
-        for (javafx.scene.control.Control c : List.of(accept, edit, cancel, giveUp, addRole, budgetButton)) {
+        for (javafx.scene.control.Control c : List.of(accept, edit, cancel, giveUp, addRole, budgetButton, more)) {
             c.setMinWidth(Region.USE_PREF_SIZE);
         }
         policy.getStyleClass().add("ade-objective-policy");
@@ -309,7 +328,9 @@ final class AdeObjectiveCard extends VBox {
         });
         outside.getStyleClass().add("ade-objective-outside");
         UiZoom.spacing(outside, 4);
-        body.getChildren().addAll(handover, decisions, outside, suggestions, details);
+        radar.getStyleClass().addAll("ade-objective-outside", "ade-objective-radar");
+        UiZoom.spacing(radar, 4);
+        body.getChildren().addAll(handover, decisions, outside, radar, suggestions, details);
         getChildren().addAll(line, detailsScroll);
     }
 
@@ -368,6 +389,11 @@ final class AdeObjectiveCard extends VBox {
             if (merge != null) {
                 line.add(merge);
             }
+        }
+        List<Objective> attempts = objectives.coordination().attempts(o);
+        if (attempts.size() > 1) { // C13
+            attempt.setText(tr("ade.attempt.count", AdeCoordination.attemptName(attempts, o), attempts.size()));
+            line.add(attempt);
         }
         status.getChildren().setAll(line);
         boolean open = objectives.expanded(o.id());
@@ -520,7 +546,8 @@ final class AdeObjectiveCard extends VBox {
         suggestions.setVisible(suggesting);
         suggestions.setManaged(suggesting);
         boolean strayed = showOutside(o, ended);
-        boolean body = open || !list.isEmpty() || suggesting || strayed || handover.isVisible();
+        boolean shares = showRadar(o, open, ended);
+        boolean body = open || !list.isEmpty() || suggesting || strayed || shares || handover.isVisible();
         detailsScroll.setVisible(body);
         detailsScroll.setManaged(body);
     }
@@ -539,6 +566,127 @@ final class AdeObjectiveCard extends VBox {
         }
         shown(outside, !list.isEmpty());
         return !list.isEmpty();
+    }
+
+    /** Fills {@link #radar} (C13): what {@code o} shares with other open work. Whether there is some to show. */
+    private boolean showRadar(Objective o, boolean open, boolean ended) {
+        java.util.Map<com.editora.objective.ConflictRadar.Overlap, String> lines = new java.util.LinkedHashMap<>();
+        if (!ended) {
+            objectives.coordination().lines(o).forEach((overlap, text) -> {
+                if (open || overlap.kind() == com.editora.objective.ConflictRadar.Kind.CHANGED) {
+                    lines.put(overlap, text);
+                }
+            });
+        }
+        if (!lines.equals(radarShown)) {
+            radarShown = lines;
+            radar.getChildren().clear();
+            lines.forEach((overlap, text) -> radar.getChildren().add(radarRow(overlap, text)));
+        }
+        shown(radar, !lines.isEmpty());
+        return !lines.isEmpty();
+    }
+
+    private HBox radarRow(com.editora.objective.ConflictRadar.Overlap overlap, String text) {
+        boolean planned = overlap.kind() == com.editora.objective.ConflictRadar.Kind.PLANNED;
+        Label words = new Label(text);
+        words.getStyleClass().add(planned ? "ade-objective-radar-planned" : "objective-needs-you");
+        words.setWrapText(true);
+        words.setMinWidth(0);
+        words.setMaxWidth(Double.MAX_VALUE);
+        HBox.setHgrow(words, Priority.ALWAYS);
+        ControlNames.tip(words, String.join("\n", overlap.files()));
+        HBox row = UiZoom.spacing(new HBox(words), 6);
+        row.setAlignment(Pos.CENTER_LEFT);
+        if (!overlap.within()) {
+            Button show = new Button(tr("ade.radar.show"));
+            show.getStyleClass().add("ade-objective-action");
+            show.setMinWidth(Region.USE_PREF_SIZE);
+            show.setAccessibleText(tr("ade.radar.show") + ": " + text);
+            ControlNames.tip(show, tr("ade.radar.show.tip"));
+            show.setOnAction(e -> objectives.open(overlap.objectiveId(), AdeObjectives.Focus.REVIEW, ""));
+            row.getChildren().add(show);
+        }
+        return row;
+    }
+
+    /** The lines of files shared with other work, each its text and Show for another objective's (C13; tests). */
+    List<HBox> radarRows() {
+        return radar.isVisible()
+                ? radar.getChildren().stream().map(HBox.class::cast).toList()
+                : List.of();
+    }
+
+    /** The More menu's rows, read as it opens (C13). */
+    private void fillMore(Objective o) {
+        AdeCoordination c = objectives.coordination();
+        javafx.scene.control.Menu handOff = new javafx.scene.control.Menu(tr("ade.handOff.menu"));
+        handOff.getItems().setAll(choiceItems(o, true));
+        com.editora.editor.RowReasons.because(handOff, c.handOffUnavailable(o));
+        javafx.scene.control.Menu again = new javafx.scene.control.Menu(tr("ade.attempt.menu"));
+        again.getItems().setAll(choiceItems(o, false));
+        com.editora.editor.RowReasons.because(again, c.attemptUnavailable(o));
+        javafx.scene.control.MenuItem artifacts = com.editora.editor.MenuChords.tag(
+                new javafx.scene.control.MenuItem(tr("ade.artifacts.menu")), AdeObjectives.ARTIFACTS);
+        artifacts.setOnAction(e -> act(objectives::showArtifacts));
+        more.getItems().setAll(handOff, again, new javafx.scene.control.SeparatorMenuItem(), artifacts);
+    }
+
+    /** A row per agent and model: {@code handsOff} hands {@code o} to it, else it makes another attempt. */
+    private List<javafx.scene.control.MenuItem> choiceItems(Objective o, boolean handsOff) {
+        List<javafx.scene.control.MenuItem> items = new ArrayList<>();
+        List<AdeCoordination.Choice> choices = objectives.coordination().choices(o);
+        boolean own = true;
+        for (AdeCoordination.Choice choice : choices) {
+            if (own && choice.agent() != choices.getFirst().agent()) {
+                own = false;
+                items.add(new javafx.scene.control.SeparatorMenuItem()); // the lead's own agent, then the others
+            }
+            javafx.scene.control.MenuItem item = new javafx.scene.control.MenuItem(choice.name());
+            item.setMnemonicParsing(false);
+            item.setOnAction(e -> act(now -> {
+                if (handsOff) {
+                    objectives.coordination().handOff(now, choice.agent(), choice.model());
+                } else {
+                    objectives.coordination().attempt(now, choice.agent(), choice.model());
+                }
+            }));
+            items.add(item);
+        }
+        return items;
+    }
+
+    /** Opens the rows of Hand Off To or Another Attempt With at the More menu, or says why not (C13's commands). */
+    private void chooseAgent(Objective o, boolean handsOff) {
+        AdeCoordination c = objectives.coordination();
+        String why = handsOff ? c.handOffUnavailable(o) : c.attemptUnavailable(o);
+        List<javafx.scene.control.MenuItem> items = why == null ? choiceItems(o, handsOff) : List.of();
+        if (items.isEmpty()) {
+            objectives.say(tr(why == null ? "ade.objective.role.noLead" : why));
+            return;
+        }
+        javafx.scene.Node at = actions.isVisible() && details.isVisible() ? more : toggle;
+        chooser.hide();
+        chooser.getItems().setAll(items);
+        chooser.show(at, javafx.geometry.Side.BOTTOM, 0, 0);
+    }
+
+    /** Where the two commands choose an agent (C13). */
+    private final javafx.scene.control.ContextMenu chooser = new javafx.scene.control.ContextMenu();
+
+    /** The agents the hand-off or attempt command offers now (C13; tests). */
+    javafx.scene.control.ContextMenu chooser() {
+        return chooser;
+    }
+
+    /** The More menu (C13; tests). */
+    MenuButton moreMenu() {
+        return more;
+    }
+
+    /** Which attempt it is, in words; empty for a single one (C13; tests). */
+    String attemptText() {
+        return attempt.getParent() == null ? "" : attempt.getText();
     }
 
     private HBox outsideRow(Objective o, String run, List<String> files) {
@@ -608,6 +756,10 @@ final class AdeObjectiveCard extends VBox {
                     return;
                 }
             }
+        }
+        if (focus == AdeObjectives.Focus.HAND_OFF || focus == AdeObjectives.Focus.ATTEMPT) {
+            act(o -> chooseAgent(o, focus == AdeObjectives.Focus.HAND_OFF)); // C13
+            return;
         }
         if (focus == AdeObjectives.Focus.REVIEW && accept.isVisible() && !accept.isDisabled()) {
             accept.requestFocus();
@@ -791,7 +943,7 @@ final class AdeObjectiveCard extends VBox {
     }
 
     /** Model {@code id}'s name among {@code models}; the id itself when it is not there (its agent not live). */
-    private static String modelName(List<com.editora.agent.AcpJson.ModelInfo> models, String id) {
+    static String modelName(List<com.editora.agent.AcpJson.ModelInfo> models, String id) {
         return models.stream()
                 .filter(m -> m.modelId().equals(id) && !m.name().isBlank())
                 .map(com.editora.agent.AcpJson.ModelInfo::name)
@@ -1037,6 +1189,13 @@ final class AdeObjectiveCard extends VBox {
                 e.detail().isEmpty()
                         ? tr("ade.objective.event.givenBackUnknown")
                         : tr("ade.objective.event.givenBack", Integer.parseInt(e.detail()));
+            case HANDED_OFF -> {
+                String[] parts = e.detail().split("=", 2);
+                yield tr(
+                        "ade.objective.event.handedOff",
+                        com.editora.agent.AcpAgentRegistry.from(parts.length == 2 ? parts[1] : "")
+                                .displayName());
+            }
             case FORKED -> tr("ade.objective.event.forked", pointName(o, pointOf(e)));
             case FORK_OF -> tr("ade.objective.event.forkOf", pointName(null, pointOf(e)));
             case CONTEXT -> {
@@ -1070,7 +1229,7 @@ final class AdeObjectiveCard extends VBox {
         }
         String run = id.substring(0, hash);
         String turn = id.substring(hash + 1);
-        return o == null || o.role(run).isEmpty()
+        return o == null || o.role(run).isEmpty() && !o.ledBefore(run)
                 ? tr("ade.timeline.point.turn", turn)
                 : tr("ade.timeline.point.roleTurn", AdeObjectivePlan.ownerText(o, run), turn);
     }

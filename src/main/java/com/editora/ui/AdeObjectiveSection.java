@@ -79,6 +79,12 @@ final class AdeObjectiveSection extends VBox {
     /** The timeline (Activity). */
     private final AdeObjectiveTimeline timeline;
 
+    /** What it leaves to read (Activity; C13). */
+    private final AdeArtifactExplorer artifacts;
+
+    /** The attempts at it, when there are several (Changes; C13). */
+    private final AdeAttempts attempts;
+
     /** The context (Context). */
     private final AdeObjectiveContext context;
 
@@ -147,6 +153,8 @@ final class AdeObjectiveSection extends VBox {
         plan = new AdeObjectivePlan(objectives);
         timeline = new AdeObjectiveTimeline(objectives);
         context = new AdeObjectiveContext(objectives);
+        artifacts = new AdeArtifactExplorer(objectives);
+        attempts = new AdeAttempts(objectives);
         review = view == AdeObjectiveWorkspace.View.CHANGES ? new AdeObjectiveReview(objectives) : null;
         changes.getStyleClass().add("ade-objective-changes");
         changes.setWrapText(true);
@@ -199,7 +207,6 @@ final class AdeObjectiveSection extends VBox {
         boolean other = was == null || !was.id().equals(o.id());
         if (other) {
             outputsOpen.clear(); // another objective's evidence has the same ids
-            reportsOpen.clear();
         }
         filled = o;
         switch (view) {
@@ -427,8 +434,9 @@ final class AdeObjectiveSection extends VBox {
             groups.refresh(); // its pane shown: files may have changed by hand since
         }
         changes.setText(changesText(o, lines));
+        attempts.show(o); // C13
         if (body.getChildren().isEmpty()) {
-            body.getChildren().setAll(changes, groups);
+            body.getChildren().setAll(attempts, changes, groups);
         }
         if (!o.landed().exists()) {
             changes.setText(tr("ade.objective.changes.none"));
@@ -975,60 +983,14 @@ final class AdeObjectiveSection extends VBox {
         return rows;
     }
 
-    /** The decisions made, the roles' reports, then the timeline (C10: {@link AdeObjectiveTimeline}). */
+    /** The decisions made, what it leaves to read (C13: {@link AdeArtifactExplorer}), then the timeline (C10: {@link AdeObjectiveTimeline}). */
     private List<Node> activityRows(Objective o, List<ObjectiveEvent> list) {
         List<Node> rows = decisionRows(o);
-        rows.addAll(reportRows(o));
+        artifacts.show(o);
+        rows.add(artifacts);
         timeline.show(o, list);
         rows.add(timeline);
         return rows;
-    }
-
-    /** The reports listed at first: the timeline is under them (C10). */
-    static final int REPORTS = 2;
-
-    /** The objective whose reports are all listed; empty for none. */
-    private String reportsAll = "";
-
-    /** The reports whose text is unfolded, by id; of the objective shown (C8). */
-    private final java.util.Set<String> reportsOpen = new java.util.HashSet<>();
-
-    /** What its roles reported, newest first (C8): each the role and its first line, its text unfolded on a press. */
-    private List<Node> reportRows(Objective o) {
-        if (o.artifacts().isEmpty()) {
-            return List.of();
-        }
-        VBox box = UiZoom.spacing(new VBox(), 2);
-        box.getStyleClass().add("ade-objective-reports");
-        boolean fold = !reportsAll.equals(o.id()) && o.artifacts().size() > REPORTS;
-        List<com.editora.objective.Artifact> newest = o.artifacts().reversed();
-        for (com.editora.objective.Artifact a : fold ? newest.subList(0, REPORTS) : newest) {
-            String what = tr("ade.objective.report.row", AdeObjectivePlan.ownerText(o, a.runId()), a.title());
-            box.getChildren()
-                    .add(unfolding(
-                            new Label(TIME.format(Instant.ofEpochMilli(a.at()).atZone(ZoneId.systemDefault())) + "  "
-                                    + what),
-                            reportsOpen,
-                            a.id(),
-                            tr("ade.objective.report.show"),
-                            tr("ade.objective.report.hide"),
-                            tr("ade.objective.report.of", what),
-                            then -> objectives.reportText(
-                                    o,
-                                    a.id(),
-                                    text -> then.accept(text.isBlank() ? tr("ade.objective.report.gone") : text))));
-        }
-        if (fold) {
-            Button older = new Button(tr("ade.timeline.older"));
-            older.getStyleClass().addAll("flat", "ade-objective-output-toggle");
-            older.setAccessibleText(tr("ade.objective.report.heading") + ", " + tr("ade.timeline.older"));
-            older.setOnAction(e -> {
-                reportsAll = o.id();
-                box.getChildren().setAll(((VBox) reportRows(o).getLast()).getChildren());
-            });
-            box.getChildren().add(older);
-        }
-        return List.of(heading(tr("ade.objective.report.heading")), box);
     }
 
     /** {@code text} with a button that unfolds what {@code read} gives under it; {@code open} has those unfolded. */
@@ -1145,6 +1107,16 @@ final class AdeObjectiveSection extends VBox {
     /** The timeline (Activity). */
     AdeObjectiveTimeline timeline() {
         return timeline;
+    }
+
+    /** What it leaves to read (Activity). */
+    AdeArtifactExplorer artifacts() {
+        return artifacts;
+    }
+
+    /** The attempts at it (Changes). */
+    AdeAttempts attempts() {
+        return attempts;
     }
 
     /** The context (Context). */

@@ -284,6 +284,7 @@ final class AdeObjectiveReview extends VBox {
         final Label state = new Label();
         final Button accept = new Button(tr("ade.objective.review.accept"));
         final Button revise = new Button(tr("ade.objective.review.revise"));
+        final Button explain = new Button(tr("ade.explain"));
         final List<Hyperlink> fileLinks = new ArrayList<>();
         final Label count;
         final Button unfold = new Button();
@@ -322,6 +323,17 @@ final class AdeObjectiveReview extends VBox {
             count.getStyleClass().add("review-count");
             accept.getStyleClass().add("small");
             revise.getStyleClass().add("small");
+            explain.getStyleClass().addAll("flat", "review-unfold");
+            explain.setAccessibleText(tr("ade.explain") + ": " + title.getText());
+            explain.setDisable(ended);
+            ControlNames.tip(explain, tr("ade.explain.tip"));
+            explain.setOnAction(e -> {
+                Objective now = shown;
+                if (now != null) {
+                    AdeReviewHunks.Changes read = changes;
+                    objectives.explain(now, group, read == null ? AdeReviewHunks.Changes.NONE : read);
+                }
+            });
             accept.setDisable(ended || status == ReviewGroup.Status.ACCEPTED);
             revise.setDisable(ended);
             ControlNames.tip(accept, tr("ade.objective.review.accept.tip"));
@@ -342,6 +354,7 @@ final class AdeObjectiveReview extends VBox {
                 fill();
                 Row again = shownRows.get(group.key());
                 if (again != null && again.note != null) {
+                    again.applyCss(); // its skin, made after the first letters, would put the caret first
                     again.note.requestFocus();
                 }
             });
@@ -376,6 +389,8 @@ final class AdeObjectiveReview extends VBox {
             if (o.base().known()) { // with no Git there is nothing to compare with
                 files.getChildren().add(unfold);
             }
+            explain.setMinWidth(Region.USE_PREF_SIZE);
+            files.getChildren().add(explain); // C13: on this line, which wraps: the title keeps its room
             List<String> named =
                     g.files().subList(0, Math.min(FILES_SHOWN, g.files().size()));
             for (String f : named) {
@@ -400,6 +415,7 @@ final class AdeObjectiveReview extends VBox {
             getChildren().add(line);
             stops.put("accept|" + g.key(), accept);
             stops.put("revise|" + g.key(), revise);
+            stops.put("explain|" + g.key(), explain);
             stops.put("unfold|" + g.key(), unfold);
             String about = about(o, g);
             if (!about.isEmpty()) {
@@ -606,6 +622,11 @@ final class AdeObjectiveReview extends VBox {
     /** Group {@code key}'s Request Revision button. */
     Button reviseButton(String key) {
         return Objects.requireNonNull(shownRows.get(key)).revise;
+    }
+
+    /** Group {@code key}'s Explain button (C13). */
+    Button explainButton(String key) {
+        return Objects.requireNonNull(shownRows.get(key)).explain;
     }
 
     /** Group {@code key}'s file links. */

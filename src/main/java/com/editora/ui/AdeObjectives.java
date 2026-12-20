@@ -36,6 +36,7 @@ import com.editora.config.SharedConfig;
 import com.editora.editor.UiZoom;
 import com.editora.mcp.McpChats;
 import com.editora.objective.AgentProfile;
+import com.editora.objective.ArtifactIndex;
 import com.editora.objective.Budget;
 import com.editora.objective.Criterion;
 import com.editora.objective.Decision;
@@ -91,6 +92,12 @@ final class AdeObjectives implements AdeChatLifecycle.ObjectiveHooks, AdeSession
 
     /** Takes the files of the shown session's objective over, to edit them by hand (C12). */
     static final String TAKE_OVER = "ade.takeOverObjective";
+    /** Another agent or model leads the objective (C13). */
+    static final String HAND_OFF = "ade.handOffObjective";
+    /** The same objective, tried another way in a worktree of its own (C13). */
+    static final String ATTEMPT = "ade.anotherAttempt";
+    /** What the objective leaves to read (C13). */
+    static final String ARTIFACTS = "ade.showArtifacts";
 
     /** Shows the IDE window on the objective's folder, with its strip (C12). */
     static final String HYBRID = "ade.showHybrid";
@@ -108,7 +115,11 @@ final class AdeObjectives implements AdeChatLifecycle.ObjectiveHooks, AdeSession
     enum Focus {
         OVERVIEW,
         DECISION,
-        REVIEW
+        REVIEW,
+        /** Its Hand Off menu, open (C13). */
+        HAND_OFF,
+        /** Its Another Attempt menu, open (C13). */
+        ATTEMPT
     }
 
     private static final Logger LOG = Logger.getLogger(AdeObjectives.class.getName());
@@ -284,6 +295,32 @@ final class AdeObjectives implements AdeChatLifecycle.ObjectiveHooks, AdeSession
         /** Whether a new worktree in {@code project} would pass its cap (C8). */
         default boolean worktreeCapReached(Path project) {
             return false;
+        }
+
+        /**
+         * Starts the session an objective is handed to (C13), shown, not prompted yet: {@code request} in {@code tree},
+         * the worktree its lead works in, else in the folder it names; {@code plans} starts it in its plan mode. Its
+         * record, or null when it did not start.
+         */
+        default @Nullable SessionRecord handOff(
+                AdeNewSessionDialog.Request request, AdeWorktrees.@Nullable Made tree, String title, boolean plans) {
+            return null;
+        }
+
+        /** Makes sessions {@code ids} the side sessions of chat {@code parentId}: their notes go to it (C13). */
+        default void adopt(List<String> ids, String parentId) {}
+
+        /** Adds line {@code text} to chat {@code id}'s transcript, or to its log when it is not open here (C13). */
+        default void line(String id, String text) {}
+
+        /** What chat {@code id}'s agent said last, read from its log when it is not open here; empty for nothing (C13). */
+        default void lastReply(String id, Consumer<String> then) {
+            then.accept("");
+        }
+
+        /** The names of the agents found on this computer; null while not looked for yet (C13). */
+        default @Nullable List<String> agentsFound() {
+            return null;
         }
 
         /** Shows the IDE window on the folder {@code o}'s lead works in, with {@code o}'s strip over its editor (C12). */
@@ -515,6 +552,8 @@ final class AdeObjectives implements AdeChatLifecycle.ObjectiveHooks, AdeSession
     /** Take Over and Resume (C12). */
     private final AdeTakeOver takeOver;
 
+    private final AdeCoordination coordination;
+
     /** Hybrid, for the shown session's objective; says so when it has none (C12). */
     void hybridOfShown() {
         withShown(this::showHybrid);
@@ -619,6 +658,7 @@ final class AdeObjectives implements AdeChatLifecycle.ObjectiveHooks, AdeSession
         this.roles = new AdeObjectiveRoles(this, host);
         this.timeline = new AdeTimelineActions(this, host);
         this.takeOver = new AdeTakeOver(this, host);
+        this.coordination = new AdeCoordination(this, host);
         this.recorder = new AdeEvidenceRecorder(
                 new AdeEvidenceRecorder.Host() {
                     @Override
@@ -788,7 +828,7 @@ final class AdeObjectives implements AdeChatLifecycle.ObjectiveHooks, AdeSession
             return;
         }
         String run = focus == Focus.DECISION
-                ? o.decision(decisionId).map(Decision::runId).orElse(ObjectiveAttention.leadRun(o))
+                ? o.decision(decisionId).map(d -> asker(o, d)).orElse(ObjectiveAttention.leadRun(o))
                 : ObjectiveAttention.leadRun(o);
         if (run.isEmpty() || !host.showRun(run)) {
             host.echo().say(tr("ade.mission.noRun", o.outcome()));
@@ -842,7 +882,10 @@ final class AdeObjectives implements AdeChatLifecycle.ObjectiveHooks, AdeSession
             // A draft being started stays composed until the store has its start (C2).
             composed.computeIfPresent(
                     o.id(),
-                    (k, c) -> o.state() == ObjectiveState.DRAFT && c.state() != ObjectiveState.DRAFT ? c : null);
+                    (k, c) -> o.state() == ObjectiveState.DRAFT && c.state() != ObjectiveState.DRAFT
+                                    || !o.runIds().containsAll(c.runIds()) // C13: handed on, not listed yet
+                            ? c
+                            : null);
         }
         notices.forEach(this::tell);
         for (Objective o : list) {
@@ -1570,7 +1613,11 @@ final class AdeObjectives implements AdeChatLifecycle.ObjectiveHooks, AdeSession
             }
             List<RunStatus> runs = new ArrayList<>();
             for (String id : o.runIds()) {
-                host.record(id).ifPresent(r -> runs.add(runStatus(id, r)));
+                host.record(id)
+                        .map(r -> runStatus(id, r))
+                        // C13: how an earlier lead's last turn ended says nothing of the objective any more
+                        .filter(s -> s == RunStatus.WORKING || s == RunStatus.NEEDS_YOU || !o.ledBefore(id))
+                        .ifPresent(runs::add);
             }
             String lead = ObjectiveAttention.leadRun(o);
             boolean planning = !lead.isEmpty() && host.inPlanMode(lead); // C2
@@ -1772,12 +1819,14 @@ final class AdeObjectives implements AdeChatLifecycle.ObjectiveHooks, AdeSession
             baseDue.put(chatId, o.id()); // the turn this prompt begins: its start checkpoint is the base (O5)
         }
         Role.Kind role = roleOf(o, chatId);
+        boolean before = o.ledBefore(chatId); // C13: it leads no more, and is told so
         // C2: a gated objective's lead in its plan mode plans
         boolean planning = ObjectiveAttention.leadRun(o).equals(chatId) && host.inPlanMode(chatId);
         boolean ownDue = briefDue.remove(chatId);
-        boolean due = (role == null && briefDue.remove(o.id())) || ownDue; // a role is told its own brief (O10)
+        boolean due =
+                (role == null && !before && briefDue.remove(o.id())) || ownDue; // a role is told its own brief (O10)
         // C5: the lead hears of the developer's changes to the plan with its next prompt
-        String changed = role == null ? ObjectiveBrief.planChanged(o, host.redact()) : null;
+        String changed = role == null && !before ? ObjectiveBrief.planChanged(o, host.redact()) : null;
         int heard = o.plan().revision();
         String restored = ObjectiveBrief.restored(o, chatId); // C10: its folder's files were put back
         String files = due ? null : ObjectiveBrief.contextChanged(o, chatId, host.redact()); // C11: a brief says them
@@ -1807,6 +1856,7 @@ final class AdeObjectives implements AdeChatLifecycle.ObjectiveHooks, AdeSession
         if (stageDue.remove(chatId) && !due) { // C9: the brief says it too
             said = AdeChatLifecycle.joined(host.redact().apply(ObjectiveBrief.stage(o)), said);
         }
+        said = AdeChatLifecycle.joined(said, before ? ObjectiveBrief.LED_BEFORE : coordination.noteFor(o, chatId));
         return AdeChatLifecycle.joined(due ? briefText(o, chatId) : null, said);
     }
 
@@ -2206,6 +2256,24 @@ final class AdeObjectives implements AdeChatLifecycle.ObjectiveHooks, AdeSession
 
     private final AdeHunkInspector inspector = new AdeHunkInspector();
 
+    /** Asks {@code o}'s lead to explain group {@code g} (C13), naming the lines of {@code changes} as read. */
+    void explain(Objective o, ReviewGroup g, AdeReviewHunks.Changes changes) {
+        coordination.explain(o, groupWords(o, g), fileWords(g, changes));
+    }
+
+    /** Asks {@code o}'s lead to explain the change at {@code line} of {@code file} (C13). */
+    void explain(Objective o, String file, int line) {
+        coordination.explain(o, "one change", List.of(file + " (the change at line " + line + ")"));
+    }
+
+    /** Shows {@code o}'s artifacts, in the History pane (C13). */
+    void showArtifacts(Objective o) {
+        host.showPane(AdeObjectiveWorkspace.View.ACTIVITY.pane);
+        if (ArtifactIndex.of(o).isEmpty()) {
+            host.echo().say(tr("ade.artifacts.none"));
+        }
+    }
+
     /** {@link #revisionPrompt(Objective, ReviewGroup, String, AdeReviewHunks.Changes, List)}, its lines not read. */
     static String revisionPrompt(Objective o, ReviewGroup g, String note) {
         return revisionPrompt(o, g, note, AdeReviewHunks.Changes.NONE, List.of());
@@ -2214,14 +2282,7 @@ final class AdeObjectives implements AdeChatLifecycle.ObjectiveHooks, AdeSession
     /** What the run is told of a revision asked of group {@code g}: its next prompt. English, as the brief. */
     static String revisionPrompt(
             Objective o, ReviewGroup g, String note, AdeReviewHunks.Changes changes, List<ReviewGroup> together) {
-        List<String> files = new ArrayList<>();
-        for (String f : g.files()) {
-            List<String> lines = changes.of(g, f).stream()
-                    .limit(12)
-                    .map(i -> String.valueOf(i.line()))
-                    .toList();
-            files.add(lines.isEmpty() ? f : f + " (changes at lines " + String.join(", ", lines) + ")");
-        }
+        List<String> files = fileWords(g, changes);
         return "Review of " + groupWords(o, g) + ": the developer asks for a revision of "
                 + String.join(", ", files) + "."
                 + (note.isEmpty() ? "" : " Their note: " + note)
@@ -2235,6 +2296,19 @@ final class AdeObjectives implements AdeChatLifecycle.ObjectiveHooks, AdeSession
                                                 .toList())
                                 + ": keep those working too.")
                 + " Revise these files accordingly, then end your turn.";
+    }
+
+    /** The files of group {@code g}, each with the lines of its {@code changes}, as its agent is told of them. */
+    private static List<String> fileWords(ReviewGroup g, AdeReviewHunks.Changes changes) {
+        List<String> files = new ArrayList<>();
+        for (String f : g.files()) {
+            List<String> lines = changes.of(g, f).stream()
+                    .limit(12)
+                    .map(i -> String.valueOf(i.line()))
+                    .toList();
+            files.add(lines.isEmpty() ? f : f + " (changes at lines " + String.join(", ", lines) + ")");
+        }
+        return files;
     }
 
     /** What group {@code g} is, as its agent is told of it. */
@@ -2571,7 +2645,11 @@ final class AdeObjectives implements AdeChatLifecycle.ObjectiveHooks, AdeSession
      */
     private void planListed(String chatId, List<com.editora.agent.AcpJson.PlanEntry> entries) {
         Objective o = openFor(chatId);
-        if (o == null || entries.isEmpty() || o.plan().source() == Plan.Source.TOOL || roleOf(o, chatId) != null) {
+        if (o == null
+                || entries.isEmpty()
+                || o.plan().source() == Plan.Source.TOOL
+                || roleOf(o, chatId) != null
+                || o.ledBefore(chatId)) {
             return;
         }
         List<PlanMatcher.Input> steps = new ArrayList<>();
@@ -2607,7 +2685,7 @@ final class AdeObjectives implements AdeChatLifecycle.ObjectiveHooks, AdeSession
             reply.complete(McpChats.Reply.refused(NO_OBJECTIVE));
             return reply;
         }
-        if (roleOf(o, chatId) != null) {
+        if (roleOf(o, chatId) != null || o.ledBefore(chatId)) {
             reply.complete(McpChats.Reply.refused(
                     "Only the objective's lead session keeps its plan; say what should change in it to the lead."));
             return reply;
@@ -2948,7 +3026,7 @@ final class AdeObjectives implements AdeChatLifecycle.ObjectiveHooks, AdeSession
             if (result instanceof ObjectiveTransitions.Changed) {
                 if (status == Decision.Status.HELD) {
                     host.echo().say(tr("ade.objective.decision.heldSaid"));
-                } else if (host.prompt(d.runId(), answerPrompt(d, status, said))) {
+                } else if (host.prompt(asker(o, d), answerPrompt(d, status, said))) {
                     host.echo().say(tr("ade.objective.decision.sent"));
                 } else {
                     host.echo().error(tr("ade.objective.decision.notSent"));
@@ -3108,6 +3186,16 @@ final class AdeObjectives implements AdeChatLifecycle.ObjectiveHooks, AdeSession
         host.echo().error(tr("ade.objective.decision.adrGone"));
     }
 
+    /** Shows {@code file}, a document {@code o}'s runs changed, in the Files pane (C13). */
+    void openDocument(Objective o, String file) {
+        Path at = reviewPath(reviewFolder(o), file);
+        if (java.nio.file.Files.isRegularFile(at)) {
+            host.showFile(ObjectiveAttention.leadRun(o), at);
+        } else {
+            host.echo().error(tr("ade.artifacts.gone", file));
+        }
+    }
+
     /** The folder the run that asked works in, else its lead's; null when neither is there. */
     private @Nullable Path adrFolder(Objective o, String decisionId) {
         String asked = o.decision(decisionId).map(Decision::runId).orElse("");
@@ -3196,9 +3284,9 @@ final class AdeObjectives implements AdeChatLifecycle.ObjectiveHooks, AdeSession
         return null;
     }
 
-    /** The record of the run that leads {@code o}: its first run that is no role and that the window knows. */
+    /** The record of the run that leads {@code o}: its newest run that is no role and that the window knows. */
     private @Nullable SessionRecord lead(Objective o) {
-        for (String id : o.runIds()) {
+        for (String id : o.runIds().reversed()) { // the newest: it may have been handed on (C13)
             if (roleOf(o, id) == null) {
                 SessionRecord r = host.record(id).orElse(null);
                 if (r != null) {
@@ -3207,6 +3295,50 @@ final class AdeObjectives implements AdeChatLifecycle.ObjectiveHooks, AdeSession
             }
         }
         return null;
+    }
+
+    /** The run that hears {@code d}'s answer: the one that asked, or the lead once it handed the objective on (C13). */
+    private static String asker(Objective o, Decision d) {
+        return o.ledBefore(d.runId()) ? ObjectiveAttention.leadRun(o) : d.runId();
+    }
+
+    /** {@code o} handed on, shared files, attempts and explanations (C13). */
+    AdeCoordination coordination() {
+        return coordination;
+    }
+
+    /**
+     * {@code o} is led by {@code next} from now (C13), its agent not prompted yet: held so until the store lists it, so
+     * that its first prompt carries the brief. {@code then} runs once it is stored.
+     */
+    void handedTo(Objective o, SessionRecord next, Runnable then) {
+        long now = clock.getAsLong();
+        ObjectiveCommand command = new ObjectiveCommand.HandOff(next.id(), next.agentId());
+        if (!(ObjectiveTransitions.apply(o, command, now) instanceof ObjectiveTransitions.Changed local)) {
+            return; // asked for while it could be: the store says why not below in no other case
+        }
+        composed.put(o.id(), local.objective());
+        briefDue.add(next.id());
+        planOnlyChanged();
+        Runnable undo = () -> {
+            composed.remove(o.id());
+            briefDue.remove(next.id());
+            planOnlyChanged();
+            host.changed();
+        };
+        change(
+                o,
+                command,
+                result -> {
+                    if (result instanceof ObjectiveTransitions.Changed) {
+                        then.run();
+                    } else {
+                        said(result);
+                        undo.run();
+                    }
+                },
+                undo);
+        host.changed();
     }
 
     /** The models the lead of {@code o} offers, for Add Role; empty while its agent is not live here. */
@@ -3744,6 +3876,9 @@ final class AdeObjectives implements AdeChatLifecycle.ObjectiveHooks, AdeSession
         registry.register(Command.of(RESUME, () -> withShown(this::resume)));
         registry.register(Command.of(TAKE_OVER, () -> withShown(takeOver::take)));
         registry.register(Command.of(HYBRID, this::hybridOfShown));
+        registry.register(Command.of(HAND_OFF, () -> withShown(o -> open(o.id(), Focus.HAND_OFF, ""))));
+        registry.register(Command.of(ATTEMPT, () -> withShown(o -> open(o.id(), Focus.ATTEMPT, ""))));
+        registry.register(Command.of(ARTIFACTS, () -> withShown(this::showArtifacts)));
         registry.register(Command.of(REVIEW, () -> withShown(o -> open(o.id(), Focus.REVIEW, ""))));
         registry.register(Command.of(
                 ACCEPT_COMMIT, () -> withShown(o -> integrate(o, ObjectiveCommand.Integration.COMMIT))));
@@ -3766,6 +3901,9 @@ final class AdeObjectives implements AdeChatLifecycle.ObjectiveHooks, AdeSession
                 RESUME,
                 TAKE_OVER,
                 HYBRID,
+                HAND_OFF,
+                ATTEMPT,
+                ARTIFACTS,
                 REVIEW,
                 ACCEPT,
                 ACCEPT_COMMIT,

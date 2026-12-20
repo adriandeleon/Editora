@@ -497,13 +497,16 @@ class AdeObjectiveReviewFxTest {
         assertEquals("src/Retry.java:10", asked.links.getLast().getText());
 
         // A revision says where, and what it hangs together with; a note being typed outlives the rows.
-        FxTestSupport.runOnFx(() -> review(sessions).reviseButton(policy).fire());
-        TextField first = fxGet(() -> review(sessions).noteField());
-        Await.until(() -> onFx(() -> first.isFocused()), "the keyboard in the note");
-        FxTestSupport.runOnFx(() -> {
-            first.setText("Thrice #echo");
-            first.positionCaret(3);
+        TextField first = fxGet(() -> {
+            review(sessions).reviseButton(policy).fire();
+            TextField typing = review(sessions).noteField();
+            typing.setText("Thrice #echo");
+            typing.positionCaret(3);
+            typing.applyCss(); // the next frame: a skin made only now would put the caret first
+            assertEquals(3, typing.getCaretPosition(), "typed before the first frame");
+            return typing;
         });
+        Await.until(() -> onFx(() -> first.isFocused()), "the keyboard in the note");
         Files.writeString(project.resolve("src/Retry.java"), v2.replace("void b() {}", "void byHand() {}"));
         FxTestSupport.runOnFx(() -> review(sessions).refresh());
         Await.until(

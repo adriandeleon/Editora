@@ -594,6 +594,11 @@ final class AdeChatLifecycle {
             }
 
             @Override
+            public boolean shared(SessionRecord record, Path folder) {
+                return AdeWorktreeCap.shared(record, records.all());
+            }
+
+            @Override
             public List<Path> unsaved(Path folder) {
                 List<Path> out = new ArrayList<>();
                 for (EditorBuffer b : windows.buffersAtOrUnder(folder)) {
@@ -819,13 +824,31 @@ final class AdeChatLifecycle {
      * @param line what its transcript says first
      * @param started hears of its session, not prompted yet, and says whether it plans before it edits; null for a
      *     session that does as its mode says
+     * @param with the agent and model it starts with (C13); null for the parent's
+     * @param prompt its first prompt, sent once its files are there (C13); null for none, the user writes it
      */
     record Fork(
             int turn,
             @Nullable String tree,
             String title,
             String line,
-            java.util.function.@Nullable Predicate<SessionRecord> started) {}
+            java.util.function.@Nullable Predicate<SessionRecord> started,
+            @Nullable With with,
+            @Nullable String prompt) {
+
+        /** With the parent's agent and model, and no prompt yet. */
+        Fork(
+                int turn,
+                @Nullable String tree,
+                String title,
+                String line,
+                java.util.function.@Nullable Predicate<SessionRecord> started) {
+            this(turn, tree, title, line, started, null, null);
+        }
+    }
+
+    /** An agent and one of its models; null for the one it starts with (C13). */
+    record With(AcpAgentRegistry.AgentDef agent, @Nullable String model) {}
 
     /** Starts {@code fork} of {@code parent}: {@link #forkAt}, or from a point of an objective's timeline (C10). */
     void fork(AdeChat parent, Fork fork) {
@@ -852,15 +875,17 @@ final class AdeChatLifecycle {
                 copies || turn == 0 ? "" : AdeForkAt.note(session.transcript().entries(), turn, parentTitle);
         AdeTurnCheckpoints checkpoints = parent.place == null ? null : parent.place.turnCheckpoints();
         Path folder = offer.folder();
+        With with = fork.with();
+        boolean same = with == null || with.agent() == offer.agent(); // another agent has modes of its own
         AdeNewSessionDialog.Request request = new AdeNewSessionDialog.Request(
                 folder,
-                offer.agent(),
+                with == null ? offer.agent() : with.agent(),
                 "",
                 folder != null && AdeWorktrees.inGitRepo(folder),
                 "",
                 offer.base(),
-                session.modelId() != null ? session.modelId() : known.model(),
-                session.modeId() != null ? session.modeId() : known.mode(),
+                with != null ? with.model() : session.modelId() != null ? session.modelId() : known.model(),
+                !same ? null : session.modeId() != null ? session.modeId() : known.mode(),
                 (String) null);
         String title = fork.title();
         ForkStart start = made -> {
@@ -886,6 +911,10 @@ final class AdeChatLifecycle {
             if (fork.started() != null && fork.started().test(record)) {
                 chat.session.startInPlan(); // C10: its objective is gated, as one composed is
                 chat.session.afterPlan(request.mode());
+            }
+            String prompt = fork.prompt();
+            if (prompt != null) {
+                sendTo(chat, new AgentPanel.Outgoing(prompt, List.of(), false)); // C13
             }
             return chat;
         };
@@ -1004,6 +1033,31 @@ final class AdeChatLifecycle {
             return null;
         }
         return startIn(request, tree, parentId, title, SessionRecord.StartedBy.USER, true);
+    }
+
+    /**
+     * Starts the session an objective is handed to (C13): {@code request}, with no prompt yet, shown, in {@code tree},
+     * the worktree its earlier lead works in, else in the folder the request names. {@code plans}: it starts in its
+     * agent's plan mode. Its record, or null when it did not start.
+     */
+    @Nullable
+    SessionRecord startHandedOff(
+            AdeNewSessionDialog.Request request, AdeWorktrees.@Nullable Made tree, String title, boolean plans) {
+        if (disposed) {
+            return null;
+        }
+        firstRun.refresh();
+        if (!firstRun.isOn()) {
+            aiOff();
+            return null;
+        }
+        SessionRecord made = startIn(request, tree, null, title, SessionRecord.StartedBy.USER, false);
+        AdeChat chat = made == null ? null : chats.get(made.id());
+        if (plans && chat != null && chat.session != null) {
+            chat.session.startInPlan();
+            chat.session.afterPlan(request.mode());
+        }
+        return made;
     }
 
     /** Makes the worktree a role works in (C8), as {@link AdeObjectives.Host#roleWorktree} says. */

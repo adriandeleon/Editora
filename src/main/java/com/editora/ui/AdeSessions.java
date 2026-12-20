@@ -2577,6 +2577,12 @@ final class AdeSessions implements AdeWindow.Content, AdeChatOwner.Events {
             }
 
             @Override
+            public int sharedFilesOf(com.editora.objective.Objective o) {
+                return com.editora.objective.ConflictRadar.changed(
+                        watched.coordination().overlaps(o));
+            }
+
+            @Override
             public void open(com.editora.objective.Objective o) {
                 watched.open(o.id(), AdeObjectives.Focus.OVERVIEW, "");
             }
@@ -4241,6 +4247,60 @@ final class AdeSessions implements AdeWindow.Content, AdeChatOwner.Events {
                     String parentId,
                     String title) {
                 return lifecycle.startRole(request, tree, parentId, title); // O10, C8
+            }
+
+            @Override
+            public @Nullable SessionRecord handOff(
+                    AdeNewSessionDialog.Request request,
+                    AdeWorktrees.@Nullable Made tree,
+                    String title,
+                    boolean plans) {
+                return lifecycle.startHandedOff(request, tree, title, plans); // C13
+            }
+
+            @Override
+            public void adopt(List<String> ids, String parentId) {
+                if (ids.isEmpty()) {
+                    return;
+                }
+                SessionCatalogs.of(shared)
+                        .run(
+                                c -> { // after the new lead's own record, on the same chain
+                                    for (String id : ids) {
+                                        try {
+                                            c.update(id, r -> r.withParent(parentId, r.startedBy()));
+                                        } catch (SessionCatalog.FamilyRefused archived) {
+                                            // it stays the earlier lead's: it reports nothing more
+                                        }
+                                    }
+                                });
+            }
+
+            @Override
+            public void line(String id, String text) {
+                TranscriptEvent.Line line = new TranscriptEvent.Line(text);
+                AdeChat chat = chat(id);
+                if (chat != null) {
+                    chat.transcript().add(line);
+                } else {
+                    logs.append(id, line);
+                }
+            }
+
+            @Override
+            public void lastReply(String id, Consumer<String> then) {
+                AdeChat chat = chat(id);
+                if (chat == null) {
+                    logs.lastReply(id, then);
+                    return;
+                }
+                String said = chat.transcript().lastReply();
+                then.accept(said == null ? "" : said);
+            }
+
+            @Override
+            public @Nullable List<String> agentsFound() {
+                return firstRun.found();
             }
 
             @Override

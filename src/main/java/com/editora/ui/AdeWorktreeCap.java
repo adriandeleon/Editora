@@ -37,16 +37,29 @@ final class AdeWorktreeCap {
         List<SessionRecord> holding = records.stream()
                 .filter(r -> hasWorktree(r) && sameFolder(r.projectFolder(), p))
                 .toList();
-        int count = holding.size() + 1;
+        int count = (int) holding.stream()
+                        .map(SessionRecord::worktreeFolder)
+                        .distinct() // C13: an objective handed on has two sessions in one
+                        .count()
+                + 1;
         if (count <= cap) {
             return null;
         }
         List<SessionRecord> offered = holding.stream()
-                .filter(r -> removable(r, live))
+                .filter(r -> removable(r, live) && !shared(r, holding))
                 .sorted(Comparator.comparingLong(SessionRecord::updatedAt).thenComparing(SessionRecord::id))
                 .limit(count - cap)
                 .toList();
         return new Over(count, offered);
+    }
+
+    /** Whether another session of {@code all} that is not archived works in {@code r}'s worktree too (C13). */
+    static boolean shared(SessionRecord r, List<SessionRecord> all) {
+        return hasWorktree(r)
+                && all.stream()
+                        .anyMatch(x -> !x.id().equals(r.id())
+                                && !x.archived()
+                                && java.util.Objects.equals(x.worktreeFolder(), r.worktreeFolder()));
     }
 
     /** Whether {@code r}'s worktree may be offered: not pinned, not running, and archived, idle or done. */

@@ -125,6 +125,8 @@ public record ObjectiveEvent(
          * The developer gave the files back; {@code detail} is how many they changed, empty when not known (C12).
          */
         GIVEN_BACK,
+        /** Another run leads it; {@code detail} is {@code <run id>=<agent id>} (C13). */
+        HANDED_OFF,
         /** A newer build's event. */
         OTHER;
 

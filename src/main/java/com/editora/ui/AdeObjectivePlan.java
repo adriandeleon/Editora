@@ -317,7 +317,7 @@ final class AdeObjectivePlan extends VBox {
     static String ownerText(Objective o, String owner) {
         Role role = o.role(owner).orElse(null);
         if (role == null) {
-            return tr("ade.objective.plan.lead");
+            return tr(o.ledBefore(owner) ? "ade.objective.plan.earlierLead" : "ade.objective.plan.lead");
         }
         String number = o.ownerName(owner).substring(role.kind().key().length());
         return AdeObjectiveCard.roleName(role.kind()) + (number.isEmpty() ? "" : " " + number);

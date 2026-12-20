@@ -95,6 +95,8 @@ public record Objective(
         public static final String BUDGET = "budget";
         /** The developer took its files over: its agents wait until they are given back (C12). */
         public static final String TAKEN_OVER = "takenOver";
+        /** Cancelled: the developer kept another attempt at it (C13). */
+        public static final String OTHER_KEPT = "otherKept";
         /** Verifying: a test run is going in one of its runs' folders (C2). */
         public static final String TESTS_RUNNING = "testsRunning";
         /** Verifying: a criterion checked by tests rests on evidence older than the files (C2). */
@@ -262,6 +264,17 @@ public record Objective(
         List<String> nextRuns = new ArrayList<>();
         nextRuns.add(runId);
         nextRuns.addAll(runIds);
+        return withRuns(nextRuns, at);
+    }
+
+    /** Run {@code runId} leads it from now, the one before it still one of its runs (C13). */
+    Objective handedTo(String runId, long at) {
+        List<String> nextRuns = new ArrayList<>(runIds);
+        nextRuns.add(runId);
+        return withRuns(nextRuns, at);
+    }
+
+    private Objective withRuns(List<String> nextRuns, long at) {
         return new Objective(
                 id,
                 projectFolder,
@@ -339,7 +352,7 @@ public record Objective(
     public String ownerName(String owner) {
         Role own = role(owner).orElse(null);
         if (own == null) {
-            return "lead";
+            return ledBefore(owner) ? "earlier lead" : "lead";
         }
         int n = 0;
         for (Role r : roles) {
@@ -361,6 +374,11 @@ public record Objective(
                         .map(Role::runId)
                         .filter(id -> ownerName(id).equalsIgnoreCase(name))
                         .findFirst();
+    }
+
+    /** Whether run {@code runId} led it until the developer handed it to another (C13). */
+    public boolean ledBefore(String runId) {
+        return runIds.contains(runId) && role(runId).isEmpty() && !runId.equals(ObjectiveAttention.leadRun(this));
     }
 
     /** The role whose own worktree is the folder evidence is keyed {@code key} by (C8); empty for none. */

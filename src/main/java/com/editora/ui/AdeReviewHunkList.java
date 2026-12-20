@@ -148,6 +148,7 @@ final class AdeReviewHunkList extends VBox {
         final AdeReviewHunks.Item item;
         final Button open = new Button(tr("ade.objective.review.hunk.open"));
         final Button inspect = new Button(tr("ade.objective.review.hunk.inspect"));
+        final Button explain = new Button(tr("ade.explain"));
         final List<String> said = new ArrayList<>();
         final List<Hyperlink> links = new ArrayList<>();
 
@@ -169,6 +170,15 @@ final class AdeReviewHunkList extends VBox {
             head.getChildren().add(gap);
             head.setAlignment(Pos.CENTER_LEFT);
             head.getStyleClass().add("ade-diff-hunk-head");
+            if (!o.state().terminal()) { // C13: asked of its lead
+                explain.getStyleClass().addAll("flat", "small");
+                explain.setMinWidth(Region.USE_PREF_SIZE);
+                ControlNames.tip(explain, tr("ade.explain.tip"));
+                explain.setAccessibleText(explain.getText() + ": " + item.file() + ", " + where.getText());
+                explain.setOnAction(e -> objectives.explain(o, item.file(), item.line()));
+                stops.put("explain|" + group.key() + "|" + item.id(), explain);
+                head.getChildren().add(explain);
+            }
             if (!gone) {
                 for (Button b : List.of(open, inspect)) {
                     b.getStyleClass().addAll("flat", "small");

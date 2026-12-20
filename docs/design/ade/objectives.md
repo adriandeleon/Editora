@@ -1300,6 +1300,67 @@ a regression test.
 
 **Not tried:** a real Claude Code CLI; macOS and Windows.
 
+## C13: coordination extras
+
+From the [plan](comparison-plan.md) (blueprint §14). Every agent turn here is a visible session's of the objective, its
+lead's or the new one's, and counts against its budget (E5). Nothing asks an agent in the background.
+
+**Conflict Radar.** `ConflictRadar` compares the open objectives of one project, from what the store has: no Git, no
+disk. It is computed again only when an open objective changed.
+
+| What it finds | Where it is said |
+| --- | --- |
+| Files two objectives both changed, in the same folder or in two | A line on both cards, open or not, amber, with the files and Show; *Shared files: n* in Mission Control; each run is told once, with its next prompt |
+| Files one plans (a step's files, not done) and the other plans or changed | A line on the open card, not amber |
+| Files two runs of one objective changed in different worktrees, not merged yet | A line on its card |
+
+Attempts at the same objective are not compared here, since one of them is kept. Which files a run was told of is kept in
+memory: after a restart it is told once more.
+
+**Hand Off To** (the card's More menu, or a command) has another agent or model lead the objective. A new session starts
+in the folder the lead works in, and its first prompt carries the brief, the files changed so far, the decisions made,
+the roles' reports, the files the developer changed by hand, and what the earlier lead said last, marked as not checked
+(read from its log when its session is not open). It plans first when an objective with gates
+has no plan and no changes yet. The state, plan, evidence, review and budget stay. The roles' notes go to the new lead,
+and so do the answers to decisions the earlier one asked. The earlier session stays open: each prompt tells it that
+another session leads, and its plan is not taken. Refused while an agent works, while the files are taken over, while
+integrating, and once the budget is spent.
+
+Two sessions then share one worktree. The worktree cap counts it once, and neither the cap nor an archive or delete
+offers to remove it while the other session is not archived.
+
+**Another Attempt With** starts the objective again with the same agent or another, in a worktree with the files from
+before the first turn, and sends it to work. The card says *Attempt 2 of 3*. With several attempts the Diff pane's
+objective part lists them: agent and model, state, criteria met, the newest observed test run, files, turns and cost.
+
+- **Compare** shows the differences between two attempts' files in the Diff pane.
+- **Keep This One** asks, then cancels the others that are open. Their sessions, branches and worktrees stay. Refused
+  while one of them works.
+
+**Artifacts** replace the reports in the History pane's objective part: the plan, the roles' reports, the decision
+records, the output of checks and the documents the objective's turns changed (by their ending: Markdown, AsciiDoc, SVG, PDF
+and the like), the newest first, with a filter by kind. Texts unfold there; files open.
+
+**Explain**, on a review group and on each hunk, asks the lead what the change does and why, naming the files and lines.
+It is told to change no file. That is an instruction, not a block: its mode and limits are the session's own.
+
+**Compatibility.** No schema change: a hand-off adds a run to `runIds`, and an event a C12 build reads as unknown. A C12
+build takes the first run as the lead again for some actions.
+
+C13 checked by hand on Linux (Xvfb, scratch config, the fake agent, a Git project), light and dark: an index of C12 read; a lead handed
+off in its worktree, also from a session open only from its log after a restart; the new lead's plan approved; another
+attempt started, compared and shown; one kept and the other cancelled with its reason; the radar's lines and Show;
+Explain on a group and its button on each hunk; the artifacts and their filters; the commands; Mission Control; the
+earlier lead archived, its worktree kept. Found there, and fixed with regression tests:
+
+- Explain squeezed a review group's title to one letter per line in a narrow pane. It is on the line that wraps now.
+- The hand-off left out the files changed by hand, and after a restart what the earlier lead said last.
+- The artifacts command said nothing when there was none yet.
+
+A test that failed once led to one more: letters typed in a revision's note before its first frame lost their caret.
+
+**Not tried:** a real Claude Code CLI; macOS and Windows.
+
 ## Not built in O1 (from the plan)
 
 - The **side pane**. `AdeWindowState.PANES` is a static list read by menus, commands, keymaps and saved state; a
@@ -1385,6 +1446,9 @@ a regression test.
 | `ObjectiveContextTest` (8) | C11 model: a path kept as one under the folder, others refused; pinned or left out, not both; the rules never left out, nor with their folder; a pinned file in a folder left out; the limits; an ended objective; told once and in every brief; what a read is refused with; schema 17 read back, bad paths dropped; a fork takes them |
 | `HandoverTest` (15) | C12 model: taken over while turns run and while none does; ready once they have ended; runs, decisions and budgets leave it paused; given back with files, without, and unknown; who is told, once; ended by Accept or Cancel; the round trip through the store |
 | `AdeTakeOverFxTest` (4) | C12 end to end with the fake agent in a Git project: a hanging turn taken over, edits and commands refused, prompts held, the IDE window with the strip, the changes shown, Resume telling the agent; through a restart with Hybrid opening the ADE; the switch leaving turn, tabs and objective alone; no switch with objectives off |
+| `CoordinationTest` (10) | C13 model: which files two objectives or runs share, changed and planned, and what is not compared; attempts scored by evidence; the hand-off, who leads after it and what the next lead is told, the files changed by hand included; the list of artifacts |
+| `AdeCoordinationFxTest` (3) | C13 end to end with the fake agent in a Git project: a lead handed off in the same folder; another attempt in its own worktree, compared, one kept; the files two objectives changed, on the cards, in Mission Control and told once; the artifacts; Explain asked of the lead; a review's title in a narrow pane |
+| `AdeChatLogsTest` (1) | What a closed session's agent said last, from its log |
 | `GitIndexCopyTest` (4) | A file changed to one as long in the second of the index: read as it is by the timeline, evidence, a turn's checkpoint and its baseline |
 | `ContextTrailTest` (6) | C11: each file once with the turns that read, asked about or changed it, the last named first; failed calls, searches, commands and the folder itself left out; a file elsewhere; what came before the last compaction said and not counted; a rewound turn's changes gone |
 | `AdeContextFilesTest` (3) | C11: size, not there, no text, a folder; secrets counted and not kept, a placeholder not counted; the rule files there |
@@ -1481,6 +1545,12 @@ restart showing the card on the read-only view, Edit to revision 2 with the new 
 with criteria unmet through the confirm.
 
 ## Size
+
+**C13:** about 2,020 lines of production Java (+722 −90, and 1,300 in six new classes), 68 new strings in each of 11
+catalogs, 10 CSS rules, about 800 lines of tests. No hot path touched: the radar compares again only when an open
+objective changed, from what the store has in memory; the attempts and artifacts are filled only while their pane shows
+them; a log is read off the JavaFX thread, and only on a hand-off. With the switch off none of it is made, and an
+IDE-only launch loads no ADE class.
 
 **C12:** about 1,730 lines of production Java (+693 −48, and 1,037 in six new classes or records), 48 new strings in
 each of 11 catalogs, 14 CSS rules, about 815 lines of tests. No hot path touched: the strips follow the objectives when

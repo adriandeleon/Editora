@@ -541,6 +541,104 @@ public final class ObjectiveBrief {
                 .toString();
     }
 
+    /** Most of what the earlier lead said last that the next one reads; the rest is in its session (C13). */
+    static final int LAST_WORDS = 4_000;
+
+    /**
+     * The first prompt of the run {@code objective} was handed to (C13), after its brief: what the one before it left,
+     * as Editora kept it, not from memory: the files changed, the decisions made, the checks and the reports, and
+     * {@code lastWords}, what it said last. English, as the brief.
+     */
+    public static String handedOff(Objective objective, String from, String lastWords, UnaryOperator<String> redact) {
+        StringBuilder sb = new StringBuilder("The developer handed this objective to you from another agent session (")
+                .append(from)
+                .append(
+                        "). You lead it now, in the same folder: what was done so far is in the files, committed or not."
+                                + " You do not have that session's conversation.\n");
+        List<String> files = objective.landed().files();
+        sb.append("\nFiles changed so far: ")
+                .append(files.isEmpty() ? "none" : named(files))
+                .append(".\n");
+        Handover.Returned byHand = objective.handover().returned();
+        if (byHand != null && !byHand.files().isEmpty()) {
+            sb.append("The developer changed these by hand, which you do not undo: ")
+                    .append(named(byHand.files()))
+                    .append(".\n");
+        }
+        List<Decision> made =
+                objective.decisions().stream().filter(Decision::decided).toList();
+        if (!made.isEmpty()) {
+            sb.append("\nDecisions the developer made, which hold for you too:\n");
+            for (Decision d : made) {
+                sb.append("- ")
+                        .append(d.id())
+                        .append(": ")
+                        .append(redact.apply(d.question()))
+                        .append(" → ")
+                        .append(redact.apply(d.answer().isEmpty() ? d.status().name() : d.answer()))
+                        .append('\n');
+            }
+        }
+        if (!objective.artifacts().isEmpty()) {
+            sb.append("\nReports of the roles (objective_report reads one whole, where you have Editora's tools):\n");
+            objective
+                    .artifacts()
+                    .forEach(a -> sb.append("- ")
+                            .append(a.id())
+                            .append(", the ")
+                            .append(objective.ownerName(a.runId()))
+                            .append(": ")
+                            .append(redact.apply(a.title()))
+                            .append('\n'));
+        }
+        String said = lastWords.strip();
+        if (!said.isEmpty()) {
+            sb.append("\nWhat it said last, not checked by Editora:\n\n")
+                    .append(quoted(redact.apply(said)))
+                    .append('\n');
+        }
+        return sb.append(
+                        "\nRead the files as they are now before you change them, see which steps of the plan are done,"
+                                + " then go on with the objective.")
+                .toString();
+    }
+
+    /** {@code text} cut at {@link #LAST_WORDS}, each line marked as another's. */
+    private static String quoted(String text) {
+        String cut = text.length() > LAST_WORDS ? text.substring(0, LAST_WORDS) + "…" : text;
+        return "> " + cut.replace("\n", "\n> ");
+    }
+
+    /** What a run that led the objective before another hears with each prompt (C13). */
+    public static final String LED_BEFORE = "Another session leads this objective now, in this same folder. Answer what"
+            + " the developer asks; do not go on with the plan, and change a file only when they ask for it here.";
+
+    /**
+     * What a run hears once another objective changed files it changed too (C13): {@code outcome}, its {@code files},
+     * and whether it works in the same folder.
+     */
+    public static String shared(String outcome, List<String> files, boolean sameFolder, UnaryOperator<String> redact) {
+        return "Another open objective of this project (\"" + redact.apply(outcome)
+                + "\") changed files you changed too, "
+                + (sameFolder ? "in this same folder: " : "in a folder of its own: ")
+                + named(files)
+                + (sameFolder
+                        ? ". Read them again before you edit them, and leave its changes be."
+                        : ". Keep your changes to those files small and apart from what is not yours to change, so that"
+                                + " both can be merged.");
+    }
+
+    /** The prompt that has the lead explain {@code what}, some lines of it (C13): a question, nothing to change. */
+    public static String explain(String what, List<String> files) {
+        return "The developer reviews " + what + " and asks you to explain it: " + String.join(", ", files)
+                + ". Say what it changes and why, what it rests on or could break, and how it was checked, naming a"
+                + " command only if it was run. Change no file, and end your turn.";
+    }
+
+    /** The prompt another attempt at an objective begins with, after its brief (C13). */
+    public static final String ATTEMPT =
+            "Work on this objective, as the brief above says, your own way: do not look for the other attempt.";
+
     /** The prompt that has an idle lead hear of the changes now (C5); {@link #planChanged} goes before it. */
     public static final String PLAN_GO_ON = "Go on with the objective by the plan as it is now.";
 

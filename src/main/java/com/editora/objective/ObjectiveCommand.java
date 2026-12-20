@@ -85,8 +85,18 @@ public sealed interface ObjectiveCommand {
     /** The developer accepts the result; {@code overrideUnmet} accepts it with criteria not met, recorded so. */
     record Accept(boolean overrideUnmet) implements ObjectiveCommand {}
 
-    /** The developer cancels the objective. */
-    record Cancel() implements ObjectiveCommand {}
+    /** The developer cancels the objective; {@code otherKept}: they kept another attempt at it (C13). */
+    record Cancel(boolean otherKept) implements ObjectiveCommand {
+        public Cancel() {
+            this(false);
+        }
+    }
+
+    /**
+     * The developer hands the objective to another agent or model (C13): run {@code runId}, of agent {@code agent}, leads
+     * it from now. The run that led it stays one of its runs.
+     */
+    record HandOff(String runId, String agent) implements ObjectiveCommand {}
 
     /** The developer gives the objective up. */
     record GiveUp() implements ObjectiveCommand {}

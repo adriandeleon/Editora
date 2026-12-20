@@ -64,6 +64,11 @@ final class AdeMissionControl extends VBox {
             return "";
         }
 
+        /** How many files of {@code o} other open work changed too (C13). */
+        default int sharedFilesOf(Objective o) {
+            return 0;
+        }
+
         /** Shows {@code o}: its run's session, its card open. */
         void open(Objective o);
 
@@ -341,6 +346,11 @@ final class AdeMissionControl extends VBox {
 
     /** As {@link #detail(Objective, String, String, long)}, with {@code ending} after the state (C3). */
     static String detail(Objective o, String project, String branch, String ending, long now) {
+        return detail(o, project, branch, ending, 0, now);
+    }
+
+    /** As above, with how many files other open work changed too after its files (C13). */
+    static String detail(Objective o, String project, String branch, String ending, int shared, long now) {
         List<String> parts = new ArrayList<>();
         parts.add(AdeObjectiveCard.stateText(o));
         if (!ending.isBlank()) {
@@ -358,6 +368,9 @@ final class AdeMissionControl extends VBox {
         int files = o.landed().files().size();
         if (files > 0) {
             parts.add(tr("ade.objective.changes.files", files));
+        }
+        if (shared > 0) {
+            parts.add(tr("ade.radar.count", shared));
         }
         if (!o.criteria().isEmpty()) {
             parts.add(tr("ade.mission.criteria", o.metCount(), o.criteria().size()));
@@ -380,7 +393,7 @@ final class AdeMissionControl extends VBox {
 
     /** What {@code o}'s row says after its outcome, as the window tells it now (C3; tests). */
     String detailOf(Objective o) {
-        return detail(o, host.projectOf(o), host.branchOf(o), host.endingOf(o), host.now());
+        return detail(o, host.projectOf(o), host.branchOf(o), host.endingOf(o), host.sharedFilesOf(o), host.now());
     }
 
     /** {@code question} on one line, cut at {@link #QUESTION_CHARS} with an ellipsis. */
@@ -440,7 +453,7 @@ final class AdeMissionControl extends VBox {
                 glyph.getStyleClass().add("mission-needs-you-warn"); // waits on the developer: amber
             }
             outcome.setText(o.outcome());
-            String detail = detail(o, host.projectOf(o), host.branchOf(o), host.endingOf(o), host.now());
+            String detail = detailOf(o);
             meta.setText(detail);
             boolean oneLine = dense.isSelected();
             meta.setWrapText(!oneLine);

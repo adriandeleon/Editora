@@ -9,6 +9,7 @@ import com.editora.session.SessionRecord;
 import org.junit.jupiter.api.Test;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -46,6 +47,30 @@ class AdeWorktreeCapTest {
         assertEquals(
                 List.of("s0"), over.remove().stream().map(SessionRecord::title).toList(), "the oldest");
         assertEquals(15, AdeWorktreeCap.CAP);
+    }
+
+    /** C13: an objective handed to another agent has two sessions in one worktree: one worktree, and not to go. */
+    @Test
+    void aWorktreeTwoSessionsWorkInCountsOnceAndIsNotOffered() {
+        List<SessionRecord> records = fourteen();
+        SessionRecord next = SessionRecord.create("codex", PROJECT.toString(), "took s0 over", 9000)
+                .withWorktree("/work/project-agent-s0", "agent/s0", "main")
+                .withStatus(SessionRecord.Status.DONE);
+        records.add(next);
+        assertNull(AdeWorktreeCap.over(records, PROJECT, Set.of(), AdeWorktreeCap.CAP), "14 worktrees, 15 sessions");
+
+        records.add(tree("s14", 5000, SessionRecord.Status.IDLE));
+        AdeWorktreeCap.Over over = AdeWorktreeCap.over(records, PROJECT, Set.of(), AdeWorktreeCap.CAP);
+        assertNotNull(over);
+        assertEquals(16, over.count());
+        assertEquals(
+                List.of("s1"),
+                over.remove().stream().map(SessionRecord::title).toList(),
+                "not s0: another session works there");
+
+        assertTrue(AdeWorktreeCap.shared(records.getFirst(), records));
+        records.set(records.indexOf(next), next.withArchived(true));
+        assertFalse(AdeWorktreeCap.shared(records.getFirst(), records), "an archived one works nowhere");
     }
 
     @Test

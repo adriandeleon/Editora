@@ -243,7 +243,14 @@ public final class ObjectiveTransitions {
                         ? move(objective, ObjectiveState.REVIEW_READY, null, now)
                         : UNCHANGED;
             case ObjectiveCommand.Cancel c ->
-                busy(objective) ? new Refused("busy") : move(objective, ObjectiveState.CANCELLED, null, now);
+                busy(objective)
+                        ? new Refused("busy")
+                        : move(
+                                objective,
+                                ObjectiveState.CANCELLED,
+                                c.otherKept() ? Objective.Reasons.OTHER_KEPT : null,
+                                now);
+            case ObjectiveCommand.HandOff h -> handOff(objective, h, now);
             case ObjectiveCommand.GiveUp g ->
                 busy(objective) ? new Refused("busy") : move(objective, ObjectiveState.FAILED, null, now);
             case ObjectiveCommand.SetCriterion s -> setCriterion(objective, s, now);
@@ -944,6 +951,24 @@ public final class ObjectiveTransitions {
         return objective.state() == ObjectiveState.PAUSED
                 && Objective.Reasons.BUDGET.equals(objective.stateReason())
                 && objective.budget().overrun() != null;
+    }
+
+    /** Another run leads it from now (C13): its state, its plan and what was checked stay as they are. */
+    private static Result handOff(Objective objective, ObjectiveCommand.HandOff h, long now) {
+        if (h.runId().isBlank() || objective.runIds().contains(h.runId())) {
+            return new Refused("knownRun");
+        }
+        if (busy(objective)) {
+            return new Refused("busy");
+        }
+        if (objective.state() == ObjectiveState.DRAFT
+                || objective.state() == ObjectiveState.INTEGRATING
+                || objective.handover().on()) {
+            return new Refused("notNow");
+        }
+        return numbered(
+                objective.handedTo(h.runId(), now),
+                List.of(ObjectiveEvent.of(now, ObjectiveEvent.Kind.HANDED_OFF, h.runId() + "=" + h.agent())));
     }
 
     private static Result addRole(Objective objective, Role role, long now) {
