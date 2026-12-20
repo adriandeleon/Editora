@@ -110,7 +110,7 @@
         <errorprone.version>2.53.0</errorprone.version>
         <nullaway.version>0.14.4</nullaway.version>
         <testfx.version>4.0.18</testfx.version>
-        <jpackage.plugin.version>1.8.0</jpackage.plugin.version>
+        <jpackage.plugin.version>1.9.0</jpackage.plugin.version>
         <maven-javadoc-plugin.version>3.12.0</maven-javadoc-plugin.version>
         <jpackage.type>APP_IMAGE</jpackage.type>
         <!-- Where the rendered user guide is picked up from (see the docs-site resource below). Outside
