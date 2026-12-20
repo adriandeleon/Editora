@@ -194,6 +194,15 @@ final class AdeChatLifecycle {
         boolean planOnly(String id);
 
         /**
+         * Why chat {@code id}'s objective does not let it use a tool of class {@code tool} now, on {@code file}, as it
+         * works in {@code folder} (null: not known), in its agent's words (C9); null when it does. Any thread.
+         */
+        default @Nullable String limited(
+                String id, com.editora.agent.AgentLimits.Tool tool, @Nullable Path folder, @Nullable Path file) {
+            return null;
+        }
+
+        /**
          * Chat {@code id}'s turn began; {@code start} completes with its start checkpoint's tree (the files before the
          * agent acts), or null where none is taken (O5: an objective's base). FX thread.
          */
@@ -612,6 +621,10 @@ final class AdeChatLifecycle {
         session.planLock(() -> {
             ObjectiveHooks hooks = objectiveHooks;
             return hooks != null && hooks.planOnly(id);
+        });
+        session.limits((tool, file) -> {
+            ObjectiveHooks hooks = objectiveHooks;
+            return hooks == null ? null : hooks.limited(id, tool, session.folder(), file);
         });
         AdeChat chat = new AdeChat(id, session, place);
         chats.put(id, chat);

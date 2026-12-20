@@ -1761,6 +1761,9 @@ public final class ClaudeCodeAgent {
                             ClaudeStream.controlSuccess(m, r.requestId(), beforeWrite(c, r.request()));
                         case ClaudeStream.OUTWARD_HOOK ->
                             ClaudeStream.controlSuccess(m, r.requestId(), outward(c, r.request()));
+                        case ClaudeStream.LIMITS_HOOK ->
+                            ClaudeStream.controlSuccess(
+                                    m, r.requestId(), ClaudeStream.hookAnswer(m, limited(c, r.request())));
                         default -> ClaudeStream.controlSuccess(m, r.requestId(), ClaudeStream.hookAnswer(m, null));
                     };
                 default -> ClaudeStream.controlError(m, r.requestId(), "Not supported by Editora: " + r.subtype());
@@ -1790,6 +1793,11 @@ public final class ClaudeCodeAgent {
             return ClaudeStream.hookAnswer(m, null);
         }
         Path file = local(c.folder, c.realFolder, given);
+        String limited =
+                com.editora.agent.AgentLimits.refusal(c.id, com.editora.agent.AgentLimits.Tool.EDIT, file); // C9
+        if (limited != null) {
+            return ClaudeStream.hookAnswer(m, limited);
+        }
         String text = readText(file);
         String toolUseId =
                 request.path("tool_use_id").asText(input.path("tool_use_id").asText(""));
@@ -1819,6 +1827,11 @@ public final class ClaudeCodeAgent {
         JsonNode input = request.path("input");
         JsonNode toolInput = input.path("tool_input");
         String command = toolInput.path("command").asText("");
+        String limited =
+                com.editora.agent.AgentLimits.refusal(c.id, com.editora.agent.AgentLimits.Tool.RUN, null); // C9
+        if (limited != null) {
+            return ClaudeStream.hookAnswer(m, limited);
+        }
         com.editora.agent.AgentOutward.Hit hit = com.editora.agent.AgentOutward.asks(c.id, command);
         if (hit == null) {
             return ClaudeStream.hookAnswer(m, null);
@@ -1863,6 +1876,25 @@ public final class ClaudeCodeAgent {
                         false,
                         "The user did not allow this outward action (`" + hit.part()
                                 + "`). Do not try it another way; ask them what to do instead.");
+    }
+
+    /**
+     * Why the chat's limits (C9, {@link com.editora.agent.AgentLimits}) refuse the tool of {@code request}, or null: the
+     * web, another shell, or a tool of an MCP server other than Editora's, which checks its own.
+     */
+    private @Nullable String limited(Chat c, JsonNode request) {
+        String tool = request.path("input")
+                .path("tool_name")
+                .asText(request.path("tool_name").asText(""));
+        if (tool.startsWith("mcp__" + EDITORA_SERVER + "__")) {
+            return null;
+        }
+        return com.editora.agent.AgentLimits.refusal(
+                c.id,
+                tool.startsWith("Web")
+                        ? com.editora.agent.AgentLimits.Tool.WEB
+                        : com.editora.agent.AgentLimits.Tool.RUN,
+                null);
     }
 
     private void afterWrite(Path file) {

@@ -393,7 +393,7 @@ class McpChatsTest {
     }
 
     /** A chat of a window with objectives switched on (O3), or off: records the decisions asked. */
-    static final class ObjectiveSessions implements McpChats.Sessions {
+    static class ObjectiveSessions implements McpChats.Sessions {
         final boolean on;
         final List<McpChats.DecisionAsk> asked = new CopyOnWriteArrayList<>();
 
@@ -715,6 +715,44 @@ class McpChatsTest {
                     bad);
         }
         assertEquals(2, chat.asked.size(), "a bad call never reaches the chat");
+    }
+
+    /** C9: a tool the chat's limits refuse is answered with why; one that only reads is never asked about. */
+    @Test
+    void aToolTheChatsLimitsRefuseIsAnsweredWithWhy() throws Exception {
+        start();
+        List<String> checked = new CopyOnWriteArrayList<>();
+        ObjectiveSessions chat = new ObjectiveSessions(true) {
+            @Override
+            public String limited(
+                    com.editora.agent.AgentLimits.Tool tool, java.nio.file.Path folder, java.nio.file.Path file) {
+                checked.add(tool.key() + (file == null ? "" : " " + file.getFileName()));
+                return "Refused: not yet.";
+            }
+        };
+        Map<String, String> headers = Map.of(McpChats.TOKEN_HEADER, register(chat));
+        for (String tool : List.of("edit_buffer", "execute_command", "browser_navigate", "start_session")) {
+            JsonNode r = call(tool, "{\"path\":\"A.java\"}", headers);
+            assertEquals("Refused: not yet.", text(r), tool);
+            assertTrue(r.path("result").path("isError").asBoolean(), tool);
+        }
+        assertEquals(List.of("edit A.java", "run A.java", "web A.java", "run A.java"), checked);
+        assertFalse(text(call("list_open_files", "{}", headers)).contains("Refused"));
+        assertFalse(text(call("objective_get", "{}", headers)).contains("Refused"));
+        assertEquals(4, checked.size());
+    }
+
+    /** C9: a step's stage reaches the window as a number; another kind of value is refused. */
+    @Test
+    void aStepNamesItsRecipesStage() throws Exception {
+        start();
+        ObjectiveSessions chat = new ObjectiveSessions(true);
+        Map<String, String> headers = Map.of(McpChats.TOKEN_HEADER, register(chat));
+        call("objective_plan", "{\"steps\":[{\"text\":\"a\",\"stage\":2},{\"text\":\"b\"}]}", headers);
+        assertEquals(2, chat.plans.getFirst().getFirst().stage());
+        assertEquals(null, chat.plans.getFirst().getLast().stage());
+        assertTrue(text(call("objective_plan", "{\"steps\":[{\"text\":\"a\",\"stage\":\"build\"}]}", headers))
+                .contains("'stage' is the number"));
     }
 
     @Test

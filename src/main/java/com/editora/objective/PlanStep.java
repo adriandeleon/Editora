@@ -27,6 +27,7 @@ import org.jspecify.annotations.Nullable;
  *     none; at most {@link #MAX_INTENT} characters
  * @param why why it is done this way, as its agent says; empty for none; at most {@link #MAX_WHY} characters (C7)
  * @param files the files it is expected to change ({@link FilePatterns}); empty when not said (C8)
+ * @param stage the recipe's stage it belongs to, from 1; 0 when not said (C9)
  */
 public record PlanStep(
         String id,
@@ -42,7 +43,42 @@ public record PlanStep(
         @Nullable Checkpoint checkpoint,
         String intent,
         String why,
-        List<String> files) {
+        List<String> files,
+        int stage) {
+
+    /** A step of no stage. */
+    public PlanStep(
+            String id,
+            String text,
+            Status status,
+            String priority,
+            List<String> dependsOn,
+            String criterion,
+            boolean dropped,
+            long changedAt,
+            String owner,
+            Mark mark,
+            @Nullable Checkpoint checkpoint,
+            String intent,
+            String why,
+            List<String> files) {
+        this(
+                id,
+                text,
+                status,
+                priority,
+                dependsOn,
+                criterion,
+                dropped,
+                changedAt,
+                owner,
+                mark,
+                checkpoint,
+                intent,
+                why,
+                files,
+                0);
+    }
 
     /** A step that names no files. */
     public PlanStep(
@@ -206,6 +242,7 @@ public record PlanStep(
             String newIntent,
             String newWhy,
             List<String> newFiles,
+            int newStage,
             long now) {
         String t = oneLine(newText);
         boolean moved = !t.equals(text) || newStatus != status || dropped;
@@ -223,7 +260,8 @@ public record PlanStep(
                 newStatus == Status.DONE ? checkpoint : null,
                 newIntent,
                 newWhy,
-                newFiles);
+                newFiles,
+                newStage);
     }
 
     PlanStep drop() {
@@ -243,7 +281,8 @@ public record PlanStep(
                         checkpoint,
                         intent,
                         why,
-                        files);
+                        files,
+                        stage);
     }
 
     /** Cancelled by the developer. */
@@ -262,7 +301,8 @@ public record PlanStep(
                 checkpoint,
                 intent,
                 why,
-                files);
+                files,
+                stage);
     }
 
     PlanStep withStatus(Status value, long at) {
@@ -280,7 +320,8 @@ public record PlanStep(
                 value == Status.DONE ? checkpoint : null,
                 intent,
                 why,
-                files);
+                files,
+                stage);
     }
 
     PlanStep withOwner(String runId) {
@@ -298,13 +339,14 @@ public record PlanStep(
                 checkpoint,
                 intent,
                 why,
-                files);
+                files,
+                stage);
     }
 
     PlanStep withCheckpoint(Checkpoint value) {
         return new PlanStep(
                 id, text, status, priority, dependsOn, criterion, dropped, changedAt, owner, mark, value, intent, why,
-                files);
+                files, stage);
     }
 
     PlanStep withoutCriterion() {
@@ -322,7 +364,8 @@ public record PlanStep(
                 checkpoint,
                 intent,
                 why,
-                files);
+                files,
+                stage);
     }
 
     PlanStep withDependsOn(List<String> deps) {
@@ -340,7 +383,8 @@ public record PlanStep(
                 checkpoint,
                 intent,
                 why,
-                files);
+                files,
+                stage);
     }
 
     PlanStep withFiles(List<String> value) {
@@ -358,6 +402,26 @@ public record PlanStep(
                 checkpoint,
                 intent,
                 why,
+                value,
+                stage);
+    }
+
+    PlanStep withStage(int value) {
+        return new PlanStep(
+                id,
+                text,
+                status,
+                priority,
+                dependsOn,
+                criterion,
+                dropped,
+                changedAt,
+                owner,
+                mark,
+                checkpoint,
+                intent,
+                why,
+                files,
                 value);
     }
 }

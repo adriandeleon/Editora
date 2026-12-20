@@ -72,11 +72,17 @@ class RecipeTest {
     void aFieldItDoesNotKnowRefusesTheWholeFileSoNoPermissionCanBeGiven() {
         for (String field : List.of("permissions", "mode", "tools", "allowedTools", "commands", "env", "mcpServers")) {
             Recipe.Problem p = problem(recipe(", \"" + field + "\": \"bypassPermissions\"", "[{\"title\": \"One\"}]"));
-            assertEquals(new Recipe.Problem("field", List.of(field)), p);
+            assertEquals("field", p.key());
+            assertEquals(field, p.args().getFirst(), "named, then the fields there are");
         }
         assertEquals(
-                new Recipe.Problem("field", List.of("stages[2].tools")),
-                problem(recipe("", "[{\"title\": \"One\"}, {\"title\": \"Two\", \"tools\": [\"Bash\"]}]")));
+                new Recipe.Problem("needsVersion", List.of("stages[2].tools", "2")),
+                problem(recipe("", "[{\"title\": \"One\"}, {\"title\": \"Two\", \"tools\": [\"edit\"]}]")),
+                "a stage's tools only narrow, and only in a recipe worked in order (C9)");
+        assertEquals(
+                new Recipe.Problem("tools", List.of("stages[1].tools", "Bash")),
+                problem("{\"version\": 2, \"name\": \"R\", \"stages\": [{\"title\": \"One\", \"tools\": [\"Bash\"]}]}"),
+                "a class of tools, never one tool by name");
     }
 
     @Test
@@ -85,8 +91,8 @@ class RecipeTest {
         assertEquals("json", problem("[1, 2]").key());
         assertEquals(new Recipe.Problem("missing", List.of("version")), problem("{\"name\": \"R\", \"stages\": []}"));
         assertEquals(
-                new Recipe.Problem("version", List.of("2", "1")),
-                problem("{\"version\": 2, \"name\": \"R\", \"stages\": [{\"title\": \"One\"}]}"));
+                new Recipe.Problem("version", List.of("3", "2")),
+                problem("{\"version\": 3, \"name\": \"R\", \"stages\": [{\"title\": \"One\"}]}"));
         assertEquals(
                 new Recipe.Problem("missing", List.of("name")),
                 problem("{\"version\": 1, \"name\": \" \", \"stages\": [{\"title\": \"One\"}]}"));
@@ -111,6 +117,26 @@ class RecipeTest {
                 new Recipe.Problem("tooLong", List.of("name", "80")),
                 problem("{\"version\": 1, \"name\": \"" + "n".repeat(81) + "\", \"stages\": [{\"title\": \"T\"}]}"));
         assertEquals("size", problem(" ".repeat(Recipe.MAX_BYTES + 1)).key());
+    }
+
+    /** Version 2 (C9): stages held to their order, each with its tools, the files it leaves, a test seen failing. */
+    @Test
+    void aRecipeWorkedInOrderSaysWhatEachStagePermitsAndLeaves() {
+        Recipe r = Recipe.parse(RecipeOrderTest.FEATURE).recipe();
+        assertNotNull(r);
+        assertTrue(r.ordered());
+        assertEquals(List.of("web"), r.stages().get(0).tools().keys());
+        assertTrue(r.stages().get(1).failsFirst());
+        assertFalse(r.stages().get(2).tools().set(), "no tools named: no limit");
+        assertTrue(r.stages().get(3).tools().set(), "an empty list: reading only");
+        assertEquals(List.of("docs/report.md"), r.stages().get(3).artifacts());
+        assertFalse(Recipe.parse(BUG_FIX).recipe().ordered());
+        String out = "{\"version\": 2, \"name\": \"R\", \"stages\": [{\"title\": \"T\", \"artifacts\": [\"../x\"]}]}";
+        assertEquals("path", problem(out).key(), "a file outside the project is none of its");
+        assertEquals(
+                new Recipe.Problem("testsWithoutTest", List.of("stages[1].failsFirst")),
+                problem("{\"version\": 2, \"name\": \"R\", \"stages\": [{\"title\": \"T\", \"check\": \"c\","
+                        + " \"failsFirst\": true}]}"));
     }
 
     /** A recipe's autonomy caps the developer's: it may lower it, never raise it. */

@@ -22,6 +22,7 @@ import org.jspecify.annotations.Nullable;
  *     starts from; empty in the lead's folder (C8)
  * @param mergedAt when its changes were last merged into the lead's folder (epoch ms); 0 for never (C8)
  * @param allowed the files outside its steps the developer let it change (C8), sorted, at most {@link #MAX_ALLOWED}
+ * @param profile the project's agent file it works by (C9); {@link AgentProfile.Use#NONE} for none
  */
 public record Role(
         String runId,
@@ -31,7 +32,21 @@ public record Role(
         String folder,
         String base,
         long mergedAt,
-        List<String> allowed) {
+        List<String> allowed,
+        AgentProfile.Use profile) {
+
+    /** One with no agent file. */
+    public Role(
+            String runId,
+            Kind kind,
+            String model,
+            long addedAt,
+            String folder,
+            String base,
+            long mergedAt,
+            List<String> allowed) {
+        this(runId, kind, model, addedAt, folder, base, mergedAt, allowed, AgentProfile.Use.NONE);
+    }
 
     /** Most roles one objective has. */
     public static final int MAX = 4;
@@ -75,6 +90,7 @@ public record Role(
         model = model.strip();
         folder = folder.strip();
         base = base.strip();
+        Objects.requireNonNull(profile, "profile");
         allowed = new TreeSet<>(allowed).stream().limit(MAX_ALLOWED).toList();
         if (runId.isBlank()) {
             throw new IllegalArgumentException("A role needs a run");
@@ -93,13 +109,13 @@ public record Role(
 
     /** Brought together with the lead's folder at commit {@code commit}; {@code merged}: into the lead's too, now. */
     Role brought(String commit, boolean merged, long at) {
-        return new Role(runId, kind, model, addedAt, folder, commit, merged ? at : mergedAt, allowed);
+        return new Role(runId, kind, model, addedAt, folder, commit, merged ? at : mergedAt, allowed, profile);
     }
 
     /** With {@code files} let it change. */
     Role allowing(List<String> files) {
         TreeSet<String> all = new TreeSet<>(allowed);
         all.addAll(files);
-        return new Role(runId, kind, model, addedAt, folder, base, mergedAt, List.copyOf(all));
+        return new Role(runId, kind, model, addedAt, folder, base, mergedAt, List.copyOf(all), profile);
     }
 }

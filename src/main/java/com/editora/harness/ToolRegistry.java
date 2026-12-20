@@ -116,6 +116,12 @@ public final class ToolRegistry {
         if (problem != null) {
             return new Outcome(problem + "\nExpected: " + schemaText(t), false, title);
         }
+        com.editora.agent.AgentLimits.Tool does = does(t);
+        String limited =
+                does == null ? null : com.editora.agent.AgentLimits.refusal(ctx.sessionId(), does, file(args, ctx));
+        if (limited != null) {
+            return new Outcome(limited, false, title); // C9: before it runs or asks, in every mode
+        }
         try {
             String text = t.run(args, ctx);
             if (redactor == null) {
@@ -129,6 +135,26 @@ public final class ToolRegistry {
         } catch (RuntimeException e) {
             String why = e.getMessage() == null ? e.getClass().getSimpleName() : e.getMessage();
             return new Outcome(name + " failed: " + why, false, title);
+        }
+    }
+
+    /** What {@code t} does, as a session's limits name it (C9); null for a tool they are not about. */
+    static com.editora.agent.AgentLimits.@Nullable Tool does(Tool t) {
+        return switch (t.name()) {
+            case "breakpoints" -> null; // marks lines, changes no file
+            case "start_session", "send_to_session" ->
+                com.editora.agent.AgentLimits.Tool.RUN; // another agent, which these limits do not hold
+            default -> com.editora.agent.AgentLimits.Tool.ofKind(t.kind());
+        };
+    }
+
+    /** The file a call is of, by its {@code path}; null when it names none. */
+    private static java.nio.file.@Nullable Path file(JsonNode args, Tool.Context ctx) {
+        String path = args.path("path").asText("");
+        try {
+            return path.isBlank() ? null : ctx.root().resolve(path);
+        } catch (java.nio.file.InvalidPathException e) {
+            return null; // the tool says so itself
         }
     }
 

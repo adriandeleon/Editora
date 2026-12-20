@@ -216,7 +216,11 @@ class AdeObjectiveRecipeFxTest {
                 "trusted: the recipe offered");
         FxTestSupport.runOnFx(() -> {
             assertEquals(
-                    tr("ade.recipe.problem.field", "permissions"), RowReasons.reasonOf(row(composer, "wide.json")));
+                    tr(
+                            "ade.recipe.problem.field",
+                            "permissions",
+                            "version, name, description, autonomy, constraints, stages"),
+                    RowReasons.reasonOf(row(composer, "wide.json")));
             assertEquals(
                     tr("ade.recipe.row", "Bug fix", "bugfix.json"),
                     row(composer, "bugfix.json").getText());

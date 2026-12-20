@@ -630,6 +630,39 @@ class EditoraAgentTest {
         }
     }
 
+    /** C9: a tool the session's limits refuse is not offered, and called anyway it changes nothing and asks nothing. */
+    @Test
+    void aToolTheSessionsLimitsRefuseIsNeitherOfferedNorRun() throws Exception {
+        java.nio.file.Files.writeString(dir.resolve("a.txt"), "one two\n");
+        try (FakeModelServer server = new FakeModelServer()) {
+            server.reply(FakeModelServer.Reply.sse(FakeModelServer.toolCall(
+                            "c1", "edit_file", "{\"path\":\"a.txt\",\"old_text\":\"one\",\"new_text\":\"1\"}")))
+                    .reply(FakeModelServer.Reply.sse(FakeModelServer.answer("Done.", 1, 1)));
+            AcpClient client = start(toolConfig(server, new FakeBridge(), 40));
+            String session = client.newSession(dir).get(30, TimeUnit.SECONDS).sessionId();
+            try {
+                com.editora.agent.AgentLimits.hold(
+                        session,
+                        (tool, file) -> tool == com.editora.agent.AgentLimits.Tool.EDIT ? "Refused: not yet." : null);
+                client.setMode(session, "ask").get(30, TimeUnit.SECONDS);
+                host.answer = "allow_always";
+                client.prompt(session, "change it").get(30, TimeUnit.SECONDS);
+                List<String> offered = toolNames(server.requests.get(0));
+                assertFalse(offered.contains("edit_file"), offered.toString());
+                assertTrue(offered.contains("run_command"), offered.toString());
+                assertTrue(offered.contains("breakpoints"), "marks lines, changes no file: " + offered);
+                assertTrue(host.asked.isEmpty(), "nothing asked: " + host.asked);
+                assertTrue(
+                        server.requests.get(1).toString().contains("Refused: not yet."),
+                        "the model is told: " + server.requests.get(1));
+                assertEquals("one two\n", java.nio.file.Files.readString(dir.resolve("a.txt")));
+            } finally {
+                com.editora.agent.AgentLimits.hold(session, null);
+                client.dispose();
+            }
+        }
+    }
+
     @Test
     void inAskModeTheUserIsAskedAndAnAllowForTheChatIsRemembered() throws Exception {
         java.nio.file.Files.writeString(dir.resolve("a.txt"), "one two\n");

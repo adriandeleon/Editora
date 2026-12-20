@@ -498,6 +498,44 @@ final class AgentSession implements AcpClient.Host {
         planLock = locked;
     }
 
+    /** What this chat's agent may not use now (C9): asked before each of its tools. None for a chat with no objective. */
+    private volatile com.editora.agent.AgentLimits.Rule limits = (tool, file) -> null;
+
+    /** Holds this chat's agent to {@code rule}, whenever it runs (C9). */
+    void limits(com.editora.agent.AgentLimits.Rule rule) {
+        limits = rule;
+    }
+
+    /** Agent session {@code ended} (null: none had started) is gone: so is what it was held to. */
+    private void gatesEnded(@Nullable String ended) {
+        outward.end(ended);
+        if (ended != null) {
+            com.editora.agent.AgentLimits.hold(ended, null);
+        }
+    }
+
+    /** Why this chat's limits refuse what {@code request} asks for (C9); null when they do not. */
+    private @Nullable String limited(AcpJson.PermissionRequest request) {
+        AcpJson.ToolCall call = request.toolCall();
+        com.editora.agent.AgentLimits.Tool tool =
+                call == null ? null : com.editora.agent.AgentLimits.Tool.ofKind(call.kind());
+        if (call == null || tool == null) {
+            return null;
+        }
+        String why = limits.refusal(tool, null);
+        for (AcpJson.Location at : call.locations()) {
+            if (why != null || tool != com.editora.agent.AgentLimits.Tool.EDIT) {
+                break;
+            }
+            try {
+                why = limits.refusal(tool, Path.of(at.path()));
+            } catch (java.nio.file.InvalidPathException e) {
+                // not a file: nothing protects it
+            }
+        }
+        return why;
+    }
+
     /** Whether this chat is held in a plan mode now. Any thread. */
     boolean planLocked() {
         return planLock.getAsBoolean();
@@ -2005,6 +2043,7 @@ final class AgentSession implements AcpClient.Host {
         agentRewinds = fresh.rewindsConversation(); // known still once its agent is let go (G6)
         sessionId = info.sessionId();
         outward.start(info.sessionId(), gate); // before the first prompt: the agent's own gate reads it (H5)
+        com.editora.agent.AgentLimits.hold(info.sessionId(), limits); // as is what it may not use (C9)
         models = info.models();
         modes = info.modes();
         currentModelId = info.currentModelId();
@@ -2343,7 +2382,7 @@ final class AgentSession implements AcpClient.Host {
             drainInbox(); // the last of what it wrote, before the line that says it stopped
             AcpClient ended = client;
             client = null;
-            outward.end(sessionId);
+            gatesEnded(sessionId);
             sessionId = null;
             sessionFolder = null;
             sessionProject = null;
@@ -2537,6 +2576,10 @@ final class AgentSession implements AcpClient.Host {
         if (EncryptedNames.extensionOf(String.valueOf(file.getFileName())) != null) {
             throw new IOException(ENCRYPTED); // an agent's text would land in an encrypted file's name, unencrypted
         }
+        String limited = limits.refusal(com.editora.agent.AgentLimits.Tool.EDIT, file); // C9
+        if (limited != null) {
+            throw new IOException(limited);
+        }
         String key = PathKeys.key(file);
         String body = content == null ? "" : content;
         // null = no buffer holds the file; "" = applied to its buffer; anything else = why it was refused. The span
@@ -2717,6 +2760,14 @@ final class AgentSession implements AcpClient.Host {
                     return;
                 }
             }
+            if (limited(request) != null) {
+                // C9: the stage, a policy or its agent file does not permit it, whatever rule was kept. The agent gets
+                // the reason from its brief: a refused request carries none.
+                AcpJson.PermissionOption no = AdePlanApproval.rejectOption(request.options());
+                transcript.add(new TranscriptEvent.Line(tr("ade.objective.limits.refused", request.title())));
+                f.complete(no == null ? null : no.optionId());
+                return;
+            }
             Path folder = sessionFolder;
             Path project = sessionProject;
             AgentOutwardCards.Outcome gated = outward.check(request, host.settings(), project);
@@ -2886,7 +2937,7 @@ final class AgentSession implements AcpClient.Host {
         inbox.removeIf(e -> e instanceof AcpJson.Update);
         AcpClient c = client;
         client = null;
-        outward.end(sessionId);
+        gatesEnded(sessionId);
         sessionId = null;
         sessionFolder = null;
         sessionProject = null;

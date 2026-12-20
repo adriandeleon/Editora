@@ -110,14 +110,16 @@ class MenuRowCommandCoverageTest {
                             + " same); a worktree chat's Merge and Remove Worktree act on its branch and folder"),
             allow(
                     "AdeObjectiveCard",
-                    6,
-                    "Add Role's model rows (one menu a role) pick the model of a role of that objective, and In Its Own"
+                    7,
+                    "Add Role's model rows (one menu a role) pick the model of a role of that objective, a row per"
+                            + " agent file of the project what it works by (C9), and In Its Own"
                             + " Worktree where it works; a role's Merge, Update and Show act on that one role's"
                             + " worktree (C8): a role is no command, as a chat is not"),
             allow(
                     "AdeObjectiveSection",
-                    1,
-                    "what checks one criterion of one objective, in the Run pane's objective part (you, tests, a build,"
+                    2,
+                    "the stage the work is in, a row per stage of that objective's recipe (C9): a value, moved by hand"
+                            + " as its Plan part shows it; and what checks one criterion of one objective, in the Run pane's objective part (you, tests, a build,"
                             + " static analysis, diagnostics, a file): a picker; Check it fails before runs that criterion's own class on that"
                             + " objective's base"),
             allow(
@@ -149,8 +151,9 @@ class MenuRowCommandCoverageTest {
                             + " keys"),
             allow(
                     "AdeObjectiveComposer",
-                    4,
-                    "the objective composer's autonomy and recipe chips (O2, O9, switched on by"
+                    7,
+                    "the project's policies, its agent files for the lead and No agent file (C9), rows of the Recipe"
+                            + " chip as the recipes are; the objective composer's autonomy and recipe chips (O2, O9, switched on by"
                             + " -Deditora.adeObjectives only): a row per autonomy, No recipe, and a row per recipe file"
                             + " of the project, values of the objective about to start as the mode chip's rows are;"
                             + " and No recipes: create one (C3), which writes a starter file into the project shown"

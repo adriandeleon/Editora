@@ -2,16 +2,21 @@ package com.editora.ui;
 
 import java.nio.file.Path;
 import java.util.ArrayList;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Objects;
+import java.util.Set;
 import java.util.function.Consumer;
 
 import javafx.geometry.Side;
 import javafx.scene.Node;
 import javafx.scene.control.Button;
+import javafx.scene.control.CheckMenuItem;
+import javafx.scene.control.Menu;
 import javafx.scene.control.MenuButton;
 import javafx.scene.control.MenuItem;
 import javafx.scene.control.RadioMenuItem;
+import javafx.scene.control.SeparatorMenuItem;
 import javafx.scene.control.TextArea;
 import javafx.scene.control.TextField;
 import javafx.scene.control.ToggleButton;
@@ -26,8 +31,11 @@ import com.editora.command.TextInputKeymap;
 import com.editora.editor.ControlNames;
 import com.editora.editor.RowReasons;
 import com.editora.editor.UiZoom;
+import com.editora.objective.AgentProfile;
 import com.editora.objective.Budget;
 import com.editora.objective.ObjectivePolicy;
+import com.editora.objective.Policy;
+import com.editora.objective.ProjectRules;
 import com.editora.objective.Recipe;
 import com.editora.objective.RecipeLoader;
 import org.jspecify.annotations.Nullable;
@@ -55,6 +63,16 @@ final class AdeObjectiveComposer {
          */
         boolean allow(Path folder, RecipeLoader.Entry entry);
 
+        /** {@link #allow} for a policy of {@code folder} (C9). */
+        default boolean allowPolicy(Path folder, RecipeLoader.Found<Policy> file) {
+            return false;
+        }
+
+        /** {@link #allow} for an agent file of {@code folder} (C9). */
+        default boolean allowAgent(Path folder, RecipeLoader.Found<AgentProfile> file) {
+            return false;
+        }
+
         /**
          * Writes a starter recipe in {@code folder}'s {@link RecipeLoader#FOLDER} and opens it to be edited (C3: the
          * chip's row when the project has none). FX thread.
@@ -62,13 +80,29 @@ final class AdeObjectiveComposer {
         default void create(Path folder, Runnable then) {}
     }
 
-    /** A folder's recipes as read, and whether it was trusted then. */
-    record Listing(boolean trusted, List<RecipeLoader.Entry> entries) {
+    /**
+     * A folder's recipes, policies and agent files as read, whether it was trusted then, and the policies approved as they
+     * are, by file name (C9).
+     */
+    record Listing(
+            boolean trusted,
+            List<RecipeLoader.Entry> entries,
+            List<RecipeLoader.Found<Policy>> policies,
+            List<RecipeLoader.Found<AgentProfile>> agents,
+            Set<String> approved) {
 
         static final Listing NONE = new Listing(false, List.of());
 
         Listing {
             entries = List.copyOf(entries);
+            policies = List.copyOf(policies);
+            agents = List.copyOf(agents);
+            approved = Set.copyOf(approved);
+        }
+
+        /** Recipes alone. */
+        Listing(boolean trusted, List<RecipeLoader.Entry> entries) {
+            this(trusted, entries, List.of(), List.of(), Set.of());
         }
     }
 
@@ -97,6 +131,15 @@ final class AdeObjectiveComposer {
 
     /** The recipe chosen, as it was approved; null for none. */
     private Recipe.@Nullable Chosen recipe;
+
+    /** The policies chosen, as they were approved, by file name (C9): the approved ones are, until switched off. */
+    private final java.util.SortedMap<String, Policy.Chosen> policies = new java.util.TreeMap<>();
+
+    /** The policies switched off for this project, by file name: not chosen again by themselves (C9). */
+    private final Set<String> policiesOff = new HashSet<>();
+
+    /** The agent file the lead works by, as it was approved; null for none (C9). */
+    private AgentProfile.@Nullable Chosen lead;
 
     /** Counts the readings asked for: an answer to an older one is dropped. */
     private int readings;
@@ -191,12 +234,10 @@ final class AdeObjectiveComposer {
 
     /**
      * Chooses {@code value}; plan only falls back to collaborative for an agent known to have no plan mode, and the
-     * recipe chosen caps it.
+     * recipe and the policies chosen cap it.
      */
     void autonomy(ObjectivePolicy.Autonomy value) {
-        Recipe.Chosen r = recipe;
-        ObjectivePolicy.Autonomy capped =
-                r == null ? value : Recipe.cap(value, r.recipe().autonomy());
+        ObjectivePolicy.Autonomy capped = Recipe.cap(value, rules().most(recipe));
         autonomy = capped == ObjectivePolicy.Autonomy.PLAN_ONLY && Boolean.FALSE.equals(planMode)
                 ? ObjectivePolicy.Autonomy.COLLABORATIVE
                 : capped;
@@ -208,6 +249,11 @@ final class AdeObjectiveComposer {
         return recipe;
     }
 
+    /** The policies and the lead's agent file chosen (C9). */
+    ProjectRules rules() {
+        return new ProjectRules(List.copyOf(policies.values()), lead);
+    }
+
     /** The project chosen is {@code value}: its recipes are offered, and one chosen in another goes. */
     void folder(@Nullable Path value) {
         if (Objects.equals(folder, value)) {
@@ -215,6 +261,9 @@ final class AdeObjectiveComposer {
         }
         folder = value;
         recipe = null;
+        policies.clear();
+        policiesOff.clear();
+        lead = null;
         listing = Listing.NONE;
         show();
         read();
@@ -250,6 +299,55 @@ final class AdeObjectiveComposer {
                                         && e.recipe() != null))) {
             recipe = null;
         }
+        policies.clear();
+        for (RecipeLoader.Found<Policy> p : value.policies()) { // C9: what the developer approved holds each objective
+            Policy policy = p.value();
+            if (policy != null
+                    && draftId.isEmpty()
+                    && value.approved().contains(p.file())
+                    && !policiesOff.contains(p.file())) {
+                policies.put(p.file(), new Policy.Chosen(p.file(), p.fingerprint(), policy));
+            }
+        }
+        AgentProfile.Chosen l = lead;
+        if (l != null
+                && !(value.trusted()
+                        && value.agents().stream()
+                                .anyMatch(a -> a.file().equals(l.file())
+                                        && a.fingerprint().equals(l.fingerprint())
+                                        && a.value() != null))) {
+            lead = null;
+        }
+        autonomy(autonomy); // a policy may cap it
+    }
+
+    /** Switches policy {@code file} on, once the window allows it, or off (C9). */
+    private void choosePolicy(RecipeLoader.Found<Policy> file, boolean on) {
+        Recipes r = recipes;
+        Path f = folder;
+        Policy p = file.value();
+        if (!on) {
+            policies.remove(file.file());
+            policiesOff.add(file.file());
+        } else if (r != null && f != null && p != null && r.allowPolicy(f, file)) {
+            policiesOff.remove(file.file());
+            policies.put(file.file(), new Policy.Chosen(file.file(), file.fingerprint(), p));
+        }
+        autonomy(autonomy);
+    }
+
+    /** Has the lead work by agent file {@code file} (null: none), once the window allows it (C9). */
+    private void chooseLead(RecipeLoader.@Nullable Found<AgentProfile> file) {
+        Recipes r = recipes;
+        Path f = folder;
+        if (file == null) {
+            lead = null;
+        } else {
+            AgentProfile a = file.value();
+            if (r != null && f != null && a != null && r.allowAgent(f, file)) {
+                lead = new AgentProfile.Chosen(file.file(), file.fingerprint(), a);
+            }
+        }
         show();
     }
 
@@ -274,7 +372,8 @@ final class AdeObjectiveComposer {
                 autonomy,
                 recipe,
                 draftId,
-                limits);
+                limits,
+                rules());
     }
 
     /** The budget's limits chosen (C3; tests). */
@@ -287,8 +386,11 @@ final class AdeObjectiveComposer {
      * stored ones, a recipe's included, so no recipe is chosen again.
      */
     void fill(com.editora.objective.Objective o) {
+        draftId = o.id(); // first: no policy is chosen over the ones it was saved with
         toggle.setSelected(true);
         recipe = null;
+        policies.clear();
+        lead = null;
         criteria.setText(String.join(
                 "\n",
                 o.criteria().stream().map(com.editora.objective.Criterion::text).toList()));
@@ -296,7 +398,6 @@ final class AdeObjectiveComposer {
         autonomy(o.policy().autonomy());
         Budget b = o.budget();
         limits = Budget.NONE.limits(b.maxTurns(), b.maxMinutes(), b.maxCost());
-        draftId = o.id();
         show();
     }
 
@@ -344,10 +445,13 @@ final class AdeObjectiveComposer {
             row.setSelected(a == autonomy);
             RowReasons.because(row, unheld ? "ade.objective.refused.noPlanMode" : null);
             Recipe.Chosen chosen = recipe;
-            ObjectivePolicy.Autonomy most =
-                    chosen == null ? null : chosen.recipe().autonomy();
-            if (!unheld && chosen != null && most != null && Recipe.cap(a, most) != a) {
-                RowReasons.set(row, tr("ade.recipe.capped", chosen.recipe().name(), AdeObjectives.autonomyName(most)));
+            ObjectivePolicy.Autonomy most = rules().most(chosen);
+            if (!unheld && most != null && Recipe.cap(a, most) != a) {
+                RowReasons.set(
+                        row,
+                        chosen != null && chosen.recipe().autonomy() == most
+                                ? tr("ade.recipe.capped", chosen.recipe().name(), AdeObjectives.autonomyName(most))
+                                : tr("ade.recipe.policyCapped", AdeObjectives.autonomyName(most)));
             }
             row.setOnAction(e -> autonomy(a));
             rows.add(row);
@@ -390,9 +494,13 @@ final class AdeObjectiveComposer {
         Recipe.Chosen chosen = recipe;
         recipeChip.setVisible(on && recipes != null);
         String name = chosen == null ? tr("ade.recipe.none") : chosen.recipe().name();
-        recipeChip.setText(chosen == null ? tr("ade.recipe.chip") : tr("ade.recipe.chipChosen", name));
+        String text = chosen == null ? tr("ade.recipe.chip") : tr("ade.recipe.chipChosen", name);
+        recipeChip.setText(policies.isEmpty() ? text : tr("ade.recipe.chipPolicies", text, policies.size()));
         ControlNames.tip(recipeChip, tr("ade.recipe.chip.tip", RecipeLoader.FOLDER));
-        recipeChip.setAccessibleText(tr("ade.recipe.accessible", name));
+        String spoken = tr("ade.recipe.accessible", name);
+        recipeChip.setAccessibleText(
+                policies.isEmpty() ? spoken : tr("ade.recipe.chipPolicies", spoken, policies.size()));
+        String kept = draftId.isEmpty() ? null : tr("ade.recipe.draftKeeps");
         recipeChip.setAccessibleHelp(tr("ade.recipe.chip.tip", RecipeLoader.FOLDER));
         ToggleGroup group = new ToggleGroup();
         List<MenuItem> rows = new ArrayList<>();
@@ -408,8 +516,9 @@ final class AdeObjectiveComposer {
             row.setToggleGroup(group);
             row.setSelected(chosen != null && chosen.file().equals(entry.file()));
             row.getProperties().put("editora.recipe.file", entry.file());
-            String reason =
-                    !listing.trusted() ? tr("ade.recipe.untrusted") : r == null ? AdeRecipes.problem(entry) : null;
+            String reason = kept != null
+                    ? kept
+                    : !listing.trusted() ? tr("ade.recipe.untrusted") : r == null ? AdeRecipes.problem(entry) : null;
             RowReasons.set(row, reason);
             row.setOnAction(e -> choose(entry));
             rows.add(row);
@@ -427,6 +536,60 @@ final class AdeObjectiveComposer {
             });
             rows.add(create);
         }
+        if (!listing.policies().isEmpty()) {
+            Menu menu = new Menu(tr("ade.recipe.policies"));
+            menu.getProperties().put("editora.recipe.policies", Boolean.TRUE);
+            for (RecipeLoader.Found<Policy> p : listing.policies()) {
+                Policy policy = p.value();
+                CheckMenuItem row = new CheckMenuItem(rowName(policy == null ? null : policy.name(), p.file()));
+                row.setSelected(policies.containsKey(p.file()));
+                row.getProperties().put("editora.recipe.file", p.file());
+                RowReasons.set(row, kept != null ? kept : fileReason(p));
+                row.setOnAction(e -> choosePolicy(p, !policies.containsKey(p.file())));
+                menu.getItems().add(row);
+            }
+            rows.add(new SeparatorMenuItem());
+            rows.add(menu);
+        }
+        List<RecipeLoader.Found<AgentProfile>> leads = listing.agents().stream()
+                .filter(a -> {
+                    AgentProfile profile = a.value();
+                    return profile == null || profile.role() == null; // one that cannot be read says why here
+                })
+                .toList();
+        if (!leads.isEmpty()) {
+            Menu menu = new Menu(tr("ade.recipe.lead"));
+            menu.getProperties().put("editora.recipe.leads", Boolean.TRUE);
+            AgentProfile.Chosen now = lead;
+            ToggleGroup byFile = new ToggleGroup();
+            RadioMenuItem noFile = new RadioMenuItem(tr("ade.recipe.lead.none"));
+            noFile.setToggleGroup(byFile);
+            noFile.setSelected(now == null);
+            noFile.setOnAction(e -> chooseLead(null));
+            menu.getItems().add(noFile);
+            for (RecipeLoader.Found<AgentProfile> a : leads) {
+                AgentProfile profile = a.value();
+                RadioMenuItem row = new RadioMenuItem(rowName(profile == null ? null : profile.name(), a.file()));
+                row.setToggleGroup(byFile);
+                row.setSelected(now != null && now.file().equals(a.file()));
+                row.getProperties().put("editora.recipe.file", a.file());
+                RowReasons.set(row, kept != null ? kept : fileReason(a));
+                row.setOnAction(e -> chooseLead(a));
+                menu.getItems().add(row);
+            }
+            rows.add(menu);
+        }
         recipeChip.getItems().setAll(rows);
+    }
+
+    private static String rowName(@Nullable String name, String file) {
+        return name == null ? file : tr("ade.recipe.row", name, file);
+    }
+
+    /** Why policy or agent file {@code file} cannot be chosen; null when it can (C9). */
+    private @Nullable String fileReason(RecipeLoader.Found<?> file) {
+        return !listing.trusted()
+                ? tr("ade.recipe.untrusted")
+                : file.value() == null ? AdeRecipes.problem(file.problem()) : null;
     }
 }

@@ -109,4 +109,42 @@ class RecipeLoaderTest {
         Files.writeString(file, "{ not json");
         assertNull(new RecipeApprovals(config).approved(project, "bugfix.json"), "unreadable: asked again");
     }
+
+    /** Policies and agent files are read, checked and approved as recipes are, under names of their own (C9). */
+    @Test
+    void policiesAndAgentFilesAreReadBesideTheRecipes() throws Exception {
+        Path project = Files.createDirectories(dir.resolve("p"));
+        assertEquals(List.of(), RecipeLoader.policies(project));
+        Path policies = Files.createDirectories(project.resolve(RecipeLoader.POLICIES));
+        Files.writeString(policies.resolve("engineering.json"), RecipeOrderTest.POLICY);
+        Files.writeString(
+                policies.resolve("wide.json"), "{\"version\": 1, \"name\": \"Wide\", \"mode\": \"bypassPermissions\"}");
+        Files.writeString(
+                policies.resolve("out.json"), "{\"version\": 1, \"name\": \"Out\", \"protect\": [\"../other/\"]}");
+        List<RecipeLoader.Found<Policy>> read = RecipeLoader.policies(project);
+        assertEquals(
+                List.of("engineering.json", "out.json", "wide.json"),
+                read.stream().map(RecipeLoader.Found::file).toList());
+        assertEquals(List.of("pom.xml", "src/legal/"), read.getFirst().value().protect());
+        assertEquals(Recipe.fingerprint(RecipeOrderTest.POLICY), read.getFirst().fingerprint());
+        assertEquals("path", read.get(1).problem().key());
+        assertEquals("field", read.get(2).problem().key(), "no mode: it only narrows");
+
+        Path agents = Files.createDirectories(project.resolve(RecipeLoader.AGENTS));
+        Files.writeString(agents.resolve("tester.json"), RecipeOrderTest.TESTER);
+        Files.writeString(
+                agents.resolve("boss.json"),
+                "{\"version\": 1, \"name\": \"Boss\", \"role\": \"boss\", \"instructions\": \"Rule.\"}");
+        Files.writeString(
+                agents.resolve("costly.json"),
+                "{\"version\": 1, \"name\": \"Costly\", \"role\": \"tester\", \"instructions\": \"x\", \"model\": \"opus\"}");
+        List<RecipeLoader.Found<AgentProfile>> found = RecipeLoader.agents(project);
+        assertEquals("role", found.get(0).problem().key());
+        assertEquals("field", found.get(1).problem().key(), "the model is the developer's to choose");
+        assertEquals(Role.Kind.TESTER, found.get(2).value().role());
+
+        assertEquals("policies/a.json", RecipeApprovals.name(RecipeLoader.POLICIES, "a.json"));
+        assertEquals("agents/a.json", RecipeApprovals.name(RecipeLoader.AGENTS, "a.json"));
+        assertEquals("a.json", RecipeApprovals.name(RecipeLoader.FOLDER, "a.json"), "as approved before C9");
+    }
 }

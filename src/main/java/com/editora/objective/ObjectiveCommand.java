@@ -167,6 +167,22 @@ public sealed interface ObjectiveCommand {
     }
 
     /**
+     * The developer puts it in the recipe's stage at {@code place}, from 0, or past them all for the number of stages
+     * (C9): back to work on one again, or on although a gate is not open.
+     */
+    record SetStage(int place) implements ObjectiveCommand {}
+
+    /**
+     * Run {@code runId}'s turn {@code turn} changed {@code files} that its stage, policies or agent file did not let it
+     * change, as its agent asked nobody first (C9): said and logged, nothing is undone.
+     */
+    record NoteBreach(String runId, int turn, java.util.List<String> files) implements ObjectiveCommand {
+        public NoteBreach {
+            files = java.util.List.copyOf(files);
+        }
+    }
+
+    /**
      * The developer changes the plan (C5): {@code kind} on step {@code stepId}. {@code value}: for INSERT the new step's
      * text, {@code stepId} being the step it goes after, empty for first; for MOVE {@code up} or {@code down}; for
      * REASSIGN the run that does it, a role's, empty for the lead; else empty. Each is a revision, told to the lead.

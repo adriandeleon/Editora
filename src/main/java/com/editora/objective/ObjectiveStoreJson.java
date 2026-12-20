@@ -91,7 +91,7 @@ final class ObjectiveStoreJson {
         if (!o.budget().equals(Budget.NONE)) {
             n.set("budget", writeBudget(o.budget()));
         }
-        if (o.recipe().exists()) {
+        if (!o.recipe().equals(RecipeUse.NONE)) {
             n.set("recipe", writeRecipe(o.recipe()));
         }
         if (!o.suggested().isEmpty()) {
@@ -489,6 +489,9 @@ final class ObjectiveStoreJson {
             if (!s.files().isEmpty()) { // C8
                 s.files().forEach(step.putArray("files")::add);
             }
+            if (s.stage() > 0) { // C9
+                step.put("stage", s.stage());
+            }
             PlanStep.Checkpoint kept = s.checkpoint();
             if (kept != null) {
                 step.putObject("checkpoint")
@@ -558,7 +561,8 @@ final class ObjectiveStoreJson {
                         readCheckpoint(s.path("checkpoint")),
                         s.path("intent").asText(""),
                         s.path("why").asText(""),
-                        texts(s.path("files"))));
+                        texts(s.path("files")),
+                        Math.max(0, s.path("stage").asInt(0))));
             }
             JsonNode c = n.path("change");
             Plan.Change change = c.isObject()
@@ -717,6 +721,9 @@ final class ObjectiveStoreJson {
             if (!r.allowed().isEmpty()) {
                 r.allowed().forEach(n.putArray("allowed")::add);
             }
+            if (r.profile().exists()) { // C9
+                n.set("profile", writeProfile(r.profile()));
+            }
         }
         return a;
     }
@@ -738,7 +745,8 @@ final class ObjectiveStoreJson {
                         n.path("folder").asText(""),
                         n.path("base").asText(""),
                         n.path("mergedAt").asLong(0),
-                        texts(n.path("allowed"))));
+                        texts(n.path("allowed")),
+                        readProfile(n.path("profile"))));
             }
         }
         return out;
@@ -797,31 +805,114 @@ final class ObjectiveStoreJson {
             if (!s.signOff().isEmpty()) {
                 sn.put("signOff", s.signOff());
             }
+            putTools(sn, s.tools()); // C9
+            if (!s.artifacts().isEmpty()) {
+                s.artifacts().forEach(sn.putArray("artifacts")::add);
+            }
+            if (s.failsFirst()) {
+                sn.put("failsFirst", true);
+            }
+        }
+        if (recipe.ordered()) {
+            n.put("ordered", true);
+            n.put("at", recipe.at());
+            n.put("since", recipe.since());
+        }
+        if (!recipe.policies().isEmpty()) {
+            ArrayNode policies = n.putArray("policies");
+            for (Policy.Use p : recipe.policies()) {
+                ObjectNode pn = policies.addObject();
+                pn.put("file", p.file());
+                pn.put("fingerprint", p.fingerprint());
+                pn.put("name", p.name());
+                putTools(pn, p.tools());
+                if (!p.protect().isEmpty()) {
+                    p.protect().forEach(pn.putArray("protect")::add);
+                }
+            }
+        }
+        if (recipe.lead().exists()) {
+            n.set("lead", writeProfile(recipe.lead()));
         }
         return n;
     }
 
+    private static void putTools(ObjectNode n, ToolLimit tools) {
+        if (tools.set()) {
+            tools.keys().forEach(n.putArray("tools")::add);
+        }
+    }
+
+    private static ToolLimit readTools(JsonNode n) {
+        return ToolLimit.ofKeys(n.has("tools") ? texts(n.path("tools")) : null);
+    }
+
+    /** The agent file a run works by (C9). */
+    private static ObjectNode writeProfile(AgentProfile.Use p) {
+        ObjectNode n = MAPPER.createObjectNode();
+        n.put("file", p.file());
+        n.put("fingerprint", p.fingerprint());
+        n.put("name", p.name());
+        n.put("instructions", p.instructions());
+        putTools(n, p.tools());
+        return n;
+    }
+
+    private static AgentProfile.Use readProfile(JsonNode n) {
+        String file = n.path("file").asText("");
+        return file.isBlank()
+                ? AgentProfile.Use.NONE
+                : new AgentProfile.Use(
+                        file,
+                        n.path("fingerprint").asText(""),
+                        n.path("name").asText(""),
+                        n.path("instructions").asText(""),
+                        readTools(n));
+    }
+
     /**
-     * What {@link #writeRecipe} wrote; {@link RecipeUse#NONE} for none or one with no file. A stage with no title is
-     * dropped alone; its criteria stay the objective's.
+     * What {@link #writeRecipe} wrote; {@link RecipeUse#NONE} for none. A stage with no title is
+     * dropped alone, its criteria the objective's still; in a recipe held to its order it keeps its place, as the stage
+     * the objective is in is kept by its place.
      */
     static RecipeUse readRecipe(JsonNode n) {
-        if (!n.isObject() || n.path("file").asText("").isBlank()) {
+        if (!n.isObject()) {
             return RecipeUse.NONE;
         }
         List<RecipeUse.Stage> stages = new ArrayList<>();
+        boolean ordered = n.path("ordered").asBoolean(false);
         for (JsonNode s : n.path("stages")) {
-            String title = s.path("title").asText("").strip();
-            if (!title.isEmpty()) {
-                stages.add(new RecipeUse.Stage(
-                        title, s.path("check").asText(""), s.path("signOff").asText("")));
+            if (!ordered && s.path("title").asText("").isBlank()) {
+                continue;
             }
+            stages.add(new RecipeUse.Stage(
+                    s.path("title").asText("").strip(),
+                    s.path("check").asText(""),
+                    s.path("signOff").asText(""),
+                    readTools(s),
+                    texts(s.path("artifacts")),
+                    s.path("failsFirst").asBoolean(false)));
         }
+        List<Policy.Use> policies = new ArrayList<>();
+        for (JsonNode p : n.path("policies")) {
+            policies.add(new Policy.Use(
+                    p.path("file").asText(""),
+                    p.path("fingerprint").asText(""),
+                    p.path("name").asText(""),
+                    readTools(p),
+                    texts(p.path("protect"))));
+        }
+        boolean recipe = !n.path("file").asText("").isBlank();
         return new RecipeUse(
-                n.path("file").asText(""),
+                recipe ? n.path("file").asText("") : "",
                 n.path("fingerprint").asText(""),
                 n.path("name").asText(""),
-                stages);
+                recipe ? stages : List.of(),
+                recipe && ordered,
+                n.path("at").asInt(0),
+                n.path("since").asLong(0),
+                policies,
+                readProfile(n.path("lead")));
     }
 
     /** One event as a log line's JSON. */

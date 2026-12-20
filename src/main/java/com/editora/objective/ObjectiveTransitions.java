@@ -39,6 +39,8 @@ import org.jspecify.annotations.Nullable;
  *   <li>Its agent's plan is kept as steps whose ids last through rewordings ({@link PlanMatcher}); a step added,
  *       dropped or reworded is a revision, a status alone is not. A plan the agent set with its tool is not replaced by
  *       its plan list, and a step that names a criterion is done only when that criterion is met ({@link Plan}).
+ *   <li>A recipe worked in order (C9) has one stage at a time: the next opens once the gate of the one before does, and
+ *       a step of a later stage cannot be begun before ({@link RecipeUse}). Only the developer puts it in another.
  *   <li>Only the developer ends it: Accept (refused while a run works or asks, and while a criterion is unmet unless
  *       they override), Cancel or Give up (refused while a run works or asks).
  *   <li>Nothing changes an ended objective.
@@ -71,7 +73,7 @@ public final class ObjectiveTransitions {
      *     {@code notNow}, {@code unknownCriterion}, {@code blankOutcome}, {@code blankQuestion}, {@code
      *     tooManyDecisions}, {@code unknownBlocked}, {@code unknownDecision}, {@code answered}, {@code decisionWaits}, {@code byEvidence}, {@code kindNotYet}, {@code checkMissing}, or for a plan set by
      *     {@code objective_plan} {@code emptyPlan}, {@code tooManySteps}, {@code blankStep}, {@code badDependency},
-     *     {@code planCycle} or {@code unknownCriterion}, or for a role (O10, C8) {@code knownRun}, {@code tooManyRoles},
+     *     {@code planCycle}, {@code unknownCriterion}, {@code unknownStage}, {@code noStage} or {@code laterStage} (C9), or for a role (O10, C8) {@code knownRun}, {@code tooManyRoles},
      *     {@code oneCoordinator}, {@code notCoordinator}, {@code noSteps}, {@code unknownStep}, {@code unknownRole} or {@code stepDone}
      */
     public record Refused(String reason) implements Result {}
@@ -140,8 +142,31 @@ public final class ObjectiveTransitions {
         return events;
     }
 
-    /** {@code command} applied to {@code objective} at {@code now} (epoch ms). */
+    /**
+     * {@code command} applied to {@code objective} at {@code now} (epoch ms); then, when what it changed opened its
+     * stage's gate, the objective goes on to the next stage of its recipe (C9).
+     */
     public static Result apply(Objective objective, ObjectiveCommand command, long now) {
+        Result result = applied(objective, command, now);
+        if (!(result instanceof Changed c)
+                || command instanceof ObjectiveCommand.SetStage
+                || c.objective().state().terminal()) {
+            return result;
+        }
+        Objective after = c.objective();
+        RecipeUse next = after.recipe().advanced(after);
+        if (next.equals(after.recipe())) {
+            return c;
+        }
+        Changed on = numbered(
+                after.withRecipe(next, now),
+                List.of(ObjectiveEvent.of(now, ObjectiveEvent.Kind.STAGE, String.valueOf(next.at() + 1))));
+        List<ObjectiveEvent> events = new ArrayList<>(c.events());
+        events.addAll(on.events());
+        return new Changed(on.objective(), events);
+    }
+
+    private static Result applied(Objective objective, ObjectiveCommand command, long now) {
         Objects.requireNonNull(command, "command");
         ObjectiveState state = objective.state();
         if (state.terminal()) {
@@ -222,6 +247,17 @@ public final class ObjectiveTransitions {
             case ObjectiveCommand.SetBase b -> setBase(objective, b.revision(), now);
             case ObjectiveCommand.UpdatePlan u -> updatePlan(objective, u, now);
             case ObjectiveCommand.EditPlan e -> editPlan(objective, e, now);
+            case ObjectiveCommand.SetStage g -> setStage(objective, g.place(), now);
+            case ObjectiveCommand.NoteBreach b ->
+                b.files().isEmpty()
+                        ? UNCHANGED
+                        : numbered(
+                                objective,
+                                List.of(ObjectiveEvent.of(
+                                        now,
+                                        ObjectiveEvent.Kind.BREACH,
+                                        b.runId() + "#" + b.turn() + "="
+                                                + b.files().size())));
             case ObjectiveCommand.PlanTold t -> planTold(objective, t.revision(), now);
             case ObjectiveCommand.KeepCheckpoint k -> keepCheckpoint(objective, k, now);
             case ObjectiveCommand.RecordTurn t -> recordTurn(objective, t.turn(), now);
@@ -1095,6 +1131,10 @@ public final class ObjectiveTransitions {
         if (after.equals(current)) {
             return UNCHANGED;
         }
+        String early = update.source() == Plan.Source.TOOL ? outOfOrder(objective, after, now) : null;
+        if (early != null) {
+            return new Refused(early);
+        }
         List<ObjectiveEvent> events = new ArrayList<>();
         if (revised && change != null) {
             events.add(ObjectiveEvent.of(
@@ -1126,6 +1166,48 @@ public final class ObjectiveTransitions {
             gone |= names && s.mark() == PlanStep.Mark.CANCELLED;
         }
         return gone;
+    }
+
+    /**
+     * Why {@code after}, the plan its lead sends, does not fit its recipe's stages (C9), or null when it does: a step
+     * names a stage there is not, or none in a recipe held to its order, or is begun or done in a stage whose gates
+     * before it are not open. A step as it was, begun before the developer sent the work back, is left alone.
+     */
+    private static @Nullable String outOfOrder(Objective objective, Plan after, long now) {
+        RecipeUse recipe = objective.recipe();
+        int reach = recipe.advanced(objective.withPlan(after, now)).at();
+        for (PlanStep s : after.live()) {
+            if (s.stage() < 0 || s.stage() > recipe.stages().size()) {
+                return "unknownStage";
+            }
+            if (!recipe.ordered() || s.mark() == PlanStep.Mark.ADDED) {
+                continue; // a step the developer added may have none
+            }
+            if (s.stage() == 0) {
+                return "noStage";
+            }
+            PlanStep was =
+                    objective.plan().step(s.id()).filter(w -> !w.dropped()).orElse(null);
+            boolean moved = s.status() != PlanStep.Status.PENDING
+                    && (was == null || was.status() != s.status() || was.stage() != s.stage());
+            if (moved && s.stage() - 1 > reach) {
+                return "laterStage";
+            }
+        }
+        return null;
+    }
+
+    private static Result setStage(Objective objective, int place, long now) {
+        RecipeUse recipe = objective.recipe();
+        if (!recipe.ordered() || place < 0 || place > recipe.stages().size()) {
+            return new Refused("unknownStage");
+        }
+        if (place == recipe.at()) {
+            return UNCHANGED;
+        }
+        return numbered(
+                objective.withRecipe(recipe.movedTo(place, now), now),
+                List.of(ObjectiveEvent.of(now, ObjectiveEvent.Kind.STAGE, (place + 1) + " you")));
     }
 
     /** The developer's change to the plan (C5): a revision of theirs, kept to be told to the lead. */

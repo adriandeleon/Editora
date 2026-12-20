@@ -606,6 +606,10 @@ final class McpTools {
         }
         String name = params.get("name").asText();
         JsonNode args = params.get("arguments");
+        String limited = limited(name, args);
+        if (limited != null) {
+            return errorResult(limited);
+        }
         if (name.startsWith(com.editora.browser.BrowserTools.PREFIX)) {
             return browserTool(name, args);
         }
@@ -684,6 +688,24 @@ final class McpTools {
                         () -> done(bridge.resolveReview(req(args, "thread_id"), req(args, "note"), agentName(params))));
             default -> throw new UnknownTool(name);
         };
+    }
+
+    /** Why the calling chat's limits refuse it tool {@code name} (C9); null when they do not, or it has none. */
+    private @Nullable String limited(String name, @Nullable JsonNode args) {
+        com.editora.agent.AgentLimits.Tool does = McpToolCatalog.does(name);
+        McpChats.Sessions caller = does == null ? null : sessions();
+        if (does == null || caller == null) {
+            return null;
+        }
+        String path = args == null ? "" : args.path("path").asText("");
+        Path folder = chatFolder;
+        Path file = null;
+        try {
+            file = path.isBlank() ? null : folder == null ? Path.of(path) : folder.resolve(path);
+        } catch (java.nio.file.InvalidPathException e) {
+            // the tool says so itself
+        }
+        return caller.limited(does, folder, file);
     }
 
     /**

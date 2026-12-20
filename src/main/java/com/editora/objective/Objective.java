@@ -29,8 +29,8 @@ import org.jspecify.annotations.Nullable;
  * @param plan its agent's plan, as steps with ids that last (O6); {@link Plan#NONE} until it sends one
  * @param review the turns that changed its files and what the developer said of their groups (O8); {@link
  *     ObjectiveReview#NONE} until a turn changes a file
- * @param recipe the workflow recipe it was started with, its stages and the criteria made for them (O9); {@link
- *     RecipeUse#NONE} for none
+ * @param recipe the workflow recipe it was started with, its stages, the criteria made for them and the stage it is in
+ *     (O9), and the project's policies and agent file that hold it (C9); {@link RecipeUse#NONE} for none
  * @param roles the runs that work on it beside its lead, each a side session of the lead's chat, oldest first (O10)
  * @param budget what its runs may spend and have spent (O10); {@link Budget#NONE} for no limit
  * @param suggested acceptance criteria its lead's agent suggested, waiting for the developer to add or drop each (C3);
@@ -172,8 +172,9 @@ public record Objective(
         ObjectivePolicy policy = spec.policy();
         RecipeUse recipe = RecipeUse.NONE;
         Recipe.Chosen chosen = spec.recipe();
-        if (chosen != null) { // O9: its criteria after the developer's, its constraints after theirs, autonomy capped
-            RecipeUse.Applied applied = RecipeUse.apply(chosen, criteria, constraints, policy);
+        if (chosen != null || spec.rules().any()) {
+            // O9, C9: its criteria after the developer's, its constraints after theirs, autonomy capped
+            RecipeUse.Applied applied = RecipeUse.apply(chosen, spec.rules(), criteria, constraints, policy);
             criteria = applied.criteria();
             constraints = applied.constraints();
             policy = applied.policy();
@@ -732,6 +733,33 @@ public record Objective(
                 value,
                 review,
                 recipe,
+                roles,
+                budget,
+                suggested,
+                artifacts,
+                revision,
+                seq,
+                createdAt,
+                at);
+    }
+
+    Objective withRecipe(RecipeUse value, long at) {
+        return new Objective(
+                id,
+                projectFolder,
+                outcome,
+                constraints,
+                criteria,
+                policy,
+                state,
+                stateReason,
+                runIds,
+                decisions,
+                evidence,
+                base,
+                plan,
+                review,
+                value,
                 roles,
                 budget,
                 suggested,

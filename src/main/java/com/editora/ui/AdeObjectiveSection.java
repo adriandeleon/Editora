@@ -17,10 +17,12 @@ import javafx.scene.control.CheckBox;
 import javafx.scene.control.Label;
 import javafx.scene.control.MenuButton;
 import javafx.scene.control.MenuItem;
+import javafx.scene.control.RadioMenuItem;
 import javafx.scene.control.ScrollPane;
 import javafx.scene.control.SeparatorMenuItem;
 import javafx.scene.control.TextArea;
 import javafx.scene.control.TextField;
+import javafx.scene.control.ToggleGroup;
 import javafx.scene.layout.HBox;
 import javafx.scene.layout.Priority;
 import javafx.scene.layout.Region;
@@ -35,6 +37,7 @@ import com.editora.objective.EvidenceRules;
 import com.editora.objective.FailBefore;
 import com.editora.objective.Objective;
 import com.editora.objective.ObjectiveEvent;
+import com.editora.objective.RecipeUse;
 import org.jspecify.annotations.Nullable;
 
 import static com.editora.i18n.Messages.tr;
@@ -244,19 +247,64 @@ final class AdeObjectiveSection extends VBox {
     /** The plan (C5: {@link AdeObjectivePlan}); then the recipe's stages. */
     private List<Node> planRows(Objective o, AdeObjectivePlan plan) {
         plan.show(o);
-        VBox recipe = recipeRows(o);
+        VBox recipe = recipeRows(o, place -> objectives.setStage(o, place));
         return recipe.getChildren().isEmpty() ? List.of(plan) : List.of(plan, recipe);
     }
 
-    /** The recipe it started with, if any: its name and how many stages are met, then each stage (O9). */
-    static VBox recipeRows(Objective o) {
-        VBox box = UiZoom.spacing(new VBox(), 2);
+    /**
+     * The recipe it started with, if any: its name and how many stages are met, then each stage (O9). One worked in
+     * order marks the stage it is in and has a menu that puts it in another, by {@code move} (a place from 0, the number
+     * of stages for past them all). Then the project's policies and agent file that hold it (C9).
+     */
+    static VBox recipeRows(Objective o, java.util.function.IntConsumer move) {
+        VBox box = UiZoom.spacing(new VBox(), 4);
         box.getStyleClass().add("ade-objective-recipe");
-        com.editora.objective.RecipeUse use = o.recipe();
-        if (!use.exists()) {
-            return box;
+        RecipeUse use = o.recipe();
+        if (use.exists()) {
+            stageRows(o, use, move, box);
         }
-        List<com.editora.objective.RecipeUse.Stage> checked =
+        if (!use.policies().isEmpty()) {
+            Label row = held(tr(
+                    "ade.objective.recipe.policies",
+                    String.join(", ", use.policies().stream().map(p -> p.name()).toList())));
+            List<String> what = new ArrayList<>();
+            for (com.editora.objective.Policy.Use p : use.policies()) {
+                what.add(com.editora.objective.RecipeLoader.POLICIES + "/" + p.file());
+                if (p.tools().set()) {
+                    what.add(AdeRecipes.tools(p.tools()));
+                }
+                if (!p.protect().isEmpty()) {
+                    what.add(tr("ade.recipe.ask.protect", String.join(", ", p.protect())));
+                }
+            }
+            ControlNames.tip(row, String.join("\n", what));
+            row.setAccessibleHelp(String.join("\n", what));
+            box.getChildren().add(row);
+        }
+        if (use.lead().exists()) {
+            Label row = held(tr("ade.objective.recipe.lead", use.lead().name()));
+            String what =
+                    com.editora.objective.RecipeLoader.AGENTS + "/" + use.lead().file()
+                            + (use.lead().tools().set()
+                                    ? "\n" + AdeRecipes.tools(use.lead().tools())
+                                    : "");
+            ControlNames.tip(row, what);
+            row.setAccessibleHelp(what);
+            box.getChildren().add(row);
+        }
+        return box;
+    }
+
+    private static Label held(String text) {
+        Label row = new Label(text);
+        row.getStyleClass().addAll("ade-objective-stage", "ade-objective-held");
+        row.setWrapText(true);
+        row.setMinHeight(Region.USE_PREF_SIZE);
+        return row;
+    }
+
+    private static void stageRows(Objective o, RecipeUse use, java.util.function.IntConsumer move, VBox box) {
+        List<RecipeUse.Stage> checked =
                 use.stages().stream().filter(s -> !s.criteria().isEmpty()).toList();
         long met = checked.stream().filter(s -> s.met(o)).count();
         Label heading = heading(tr("ade.objective.recipe", use.name(), met, checked.size()));
@@ -264,26 +312,47 @@ final class AdeObjectiveSection extends VBox {
         ControlNames.tip(
                 heading, tr("ade.objective.recipe.tip", com.editora.objective.RecipeLoader.FOLDER + "/" + use.file()));
         box.getChildren().add(heading);
+        if (use.ordered() && !o.state().terminal()) {
+            box.getChildren().add(stageMenu(use, move));
+        }
         int n = 0;
-        for (com.editora.objective.RecipeUse.Stage s : use.stages()) {
-            n++;
+        for (RecipeUse.Stage s : use.stages()) {
+            int place = n++;
             boolean free = s.criteria().isEmpty();
-            boolean done = !free && s.met(o);
-            Label row = new Label((free ? "·" : done ? "✓" : "○") + "  " + n + ". " + s.title());
-            row.getStyleClass().addAll("ade-objective-stage", done ? "stage-met" : free ? "stage-free" : "stage-open");
+            boolean done = use.ordered() ? place < use.at() : !free && s.met(o);
+            boolean now = use.ordered() && place == use.at() && !o.state().terminal();
+            String mark = done ? "✓" : now ? "▸" : free && !use.ordered() ? "·" : "○";
+            Label row = new Label(mark + "  " + n + ". " + s.title());
+            row.getStyleClass()
+                    .addAll(
+                            "ade-objective-stage",
+                            done ? "stage-met" : now ? "stage-now" : free ? "stage-free" : "stage-open");
             row.setWrapText(true);
             row.setMinHeight(Region.USE_PREF_SIZE);
             List<String> what = new ArrayList<>();
             if (!s.check().isEmpty()) {
                 what.add(tr("ade.objective.recipe.check", s.check()));
             }
+            if (s.failsFirst()) { // C9
+                what.add(tr("ade.recipe.ask.failsFirst"));
+            }
+            for (String id : s.artifacts()) {
+                o.criterion(id).ifPresent(c -> what.add(tr("ade.recipe.ask.artifact", c.check())));
+            }
             if (!s.signOff().isEmpty()) {
                 what.add(tr("ade.objective.recipe.signOff", s.signOff()));
             }
+            if (s.tools().set()) {
+                what.add(AdeRecipes.tools(s.tools()));
+            }
             String state = tr(
-                    free
-                            ? "ade.objective.recipe.free"
-                            : done ? "ade.objective.recipe.met" : "ade.objective.recipe.open");
+                    use.ordered()
+                            ? done
+                                    ? "ade.objective.recipe.passed"
+                                    : now ? "ade.objective.recipe.now" : "ade.objective.recipe.later"
+                            : free
+                                    ? "ade.objective.recipe.free"
+                                    : done ? "ade.objective.recipe.met" : "ade.objective.recipe.open");
             row.setAccessibleText(
                     n + ". " + s.title() + ", " + state + (what.isEmpty() ? "" : ", " + String.join(", ", what)));
             if (!what.isEmpty()) {
@@ -291,7 +360,37 @@ final class AdeObjectiveSection extends VBox {
             }
             box.getChildren().add(row);
         }
-        return box;
+    }
+
+    /** The stage the work is in, and the others it may be put in (C9). */
+    private static MenuButton stageMenu(RecipeUse use, java.util.function.IntConsumer move) {
+        int count = use.stages().size();
+        MenuButton menu = new MenuButton(
+                use.at() < count
+                        ? tr("ade.objective.recipe.stageOf", use.at() + 1, count)
+                        : tr("ade.objective.recipe.stagesPassed"));
+        menu.getStyleClass().add("ade-objective-stage-menu");
+        ControlNames.tip(menu, tr("ade.objective.recipe.stageOf.tip"));
+        menu.setAccessibleHelp(tr("ade.objective.recipe.stageOf.tip"));
+        ToggleGroup group = new ToggleGroup();
+        for (int i = 0; i <= count; i++) {
+            int place = i;
+            RadioMenuItem row = new RadioMenuItem(
+                    i < count ? (i + 1) + ". " + use.stages().get(i).title() : tr("ade.objective.recipe.stopHolding"));
+            row.setMnemonicParsing(false);
+            row.setToggleGroup(group);
+            row.setSelected(i == use.at());
+            row.setOnAction(e -> {
+                if (place != use.at()) {
+                    move.accept(place);
+                }
+            });
+            if (i == count) {
+                menu.getItems().add(new SeparatorMenuItem());
+            }
+            menu.getItems().add(row);
+        }
+        return menu;
     }
 
     // ---- Changes ----

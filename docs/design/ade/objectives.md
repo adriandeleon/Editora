@@ -516,6 +516,9 @@ signs. A stage with neither is a step in words. `objective.Recipe` reads and che
 lists a project's, at most 50, each with its fingerprint (SHA-256 of the text, line ends aside, as for
 `worktree.json`) or why it cannot be used.
 
+**Version 2** (C9) holds the agents to the stages' order and adds `tools`, `artifacts` and `failsFirst` to a stage; a
+version 1 file means what it did. See [C9](#c9-stages-in-order-policies-and-agent-files).
+
 **It can only narrow.** A recipe has no field for the agent's permissions, its mode, its tools or commands, and a field
 it does not know refuses the whole file, at the top or in a stage: `"permissions"`, `"mode"`, `"tools"` and the like
 are refused, not ignored. Its `autonomy` caps the one the developer picked (`Recipe.cap`): a recipe that says
@@ -547,12 +550,10 @@ that cannot be read is dropped alone.
 
 **What O9 left out.**
 
-- **Permitted tools and required artifacts** per stage (blueprint §13): a recipe can say what checks a stage, not
-  which tools it may use; narrowing the agent's tools needs the agent's own permission settings.
-- **Enforced order.** Editora does not stop a stage from starting before the one before it is met; the brief asks the
-  agent, the plan shows it, and Accept asks about criteria not met as before.
+- **Permitted tools, required artifacts and enforced order** per stage (blueprint §13): came in C9, for a version 2
+  recipe.
 - **Other evidence kinds**: build, analysis, diagnostics and artifact came in C4; coverage and review are refused.
-- **Agents, policies and `project.yaml`** of the blueprint's layout, and YAML.
+- **`project.yaml`** of the blueprint's layout, and YAML. (Agents and policies came in C9.)
 - **Settings to revoke an approval**: none; changing the file, or removing `objectives/recipes.json`, asks again.
 
 ## O10: roles and budgets
@@ -1042,6 +1043,79 @@ fixed:
 - The grayed *Coordinator* row did not say why, and the new rows were not counted by the menu guard.
 - One step was given with *Do them now*; the merge menu's arrow touched its text.
 
+## C9: stages in order, policies and agent files
+
+From the [plan](comparison-plan.md) (blueprint §13, E6: the files stay JSON).
+
+**A version 2 recipe** is worked in order, and a stage may say more:
+
+```json
+{"title": "Write a test that fails without the change", "check": "A test checks the new behaviour",
+ "evidence": "test", "failsFirst": true, "tools": ["edit", "run"], "artifacts": ["docs/plan.md"]}
+```
+
+| Field | What it does |
+| --- | --- |
+| `tools` | What the agents may do in the stage, beyond reading: any of `edit` (files), `run` (commands, builds, other sessions), `web`. `[]` is reading only; left out, no limit |
+| `artifacts` | Files the stage leaves, each a criterion of its own. Editora looks for them as a turn ends |
+| `failsFirst` | For a stage checked by tests: the next stage opens once that test was seen to **fail**, not once it passes |
+
+In a version 1 file these fields are refused, with a message that names version 2. The starter recipe is version 2.
+
+**The stage the work is in** is kept with the objective. The next one opens when everything the stage asks for is
+settled: its check, its files, its sign-off. A stage that asks for nothing ends when its plan steps are done or a step of
+a later stage begins. It never goes back by itself; the developer moves it with the **Stage** menu in the Plan pane, or
+picks *Stop Holding to Stages*. The agent is told the stage with its first prompt and with the next prompt after a change.
+`objective_plan` takes a step's `stage`; a plan that leaves it out, names one there is not, or begins a step of a later
+stage is refused with the reason, and the plan kept stays as it was.
+
+**Approving the agent's plan is not the sign-off.** A stage's `signOff` is the recipe's wording, so Editora does not mark
+it. When a plan is approved while its stage still waits for one, the status line says so, with a link to the criteria.
+
+**A policy** is `.editora/policies/<name>.json`: an `autonomy` cap, `constraints`, `tools`, and `protect`, the files no
+agent may change (a path, a folder, or a pattern). Any number can be chosen; they hold from the first stage to the last.
+
+**An agent file** is `.editora/agents/<name>.json`: a `role` (`implementer` is the lead), `instructions` and `tools`. The
+lead's is chosen in the composer; the others are rows under their role in **Add Role**. It has no model and no mode.
+
+**Trust** is as for a recipe (O9): a trusted folder only, every word shown and asked about the first time and whenever
+the file changes, approved by SHA-256 of the text. An unknown field refuses the whole file. Approved policies are chosen
+beforehand for a new objective, and can be switched off there. An objective keeps the rules it started with; so does a
+draft.
+
+**Limits only add up.** A run may do what its stage, every policy and its own agent file all permit. None of it answers a
+permission question or changes the agent's mode: what is left still asks as before.
+
+### Where a run is held
+
+| Agent | How |
+| --- | --- |
+| Any | Editora's MCP tools and files written through Editora are refused, with the reason and what opens the next stage. A permission request is refused too, with no reason (a request's answer carries none; the agent was told its limits), and the transcript says so |
+| Claude Code (CLI) | Its own tools too, by a hook before each edit, command, web and MCP call |
+| Editora Agent | Its tools too; the ones not permitted are not offered to the model |
+
+**What this cannot do.**
+
+- An agent allowed to `run` can change files with a command. Editora does not read commands to guess.
+- Another agent's own tools are held only where it asks Editora or writes through it.
+- So each turn's changed files are checked as it ends. A file that was not permitted is named in the status line and in
+  the Activity view. It is said, not undone; the list can include an edit the developer made during the turn.
+
+**What C9 leaves out.** `project.yaml`; a tool list by name (the three classes are what every agent has in common);
+going back a stage by itself when a criterion is lost; a way to list or revoke approvals.
+
+**Compatibility.** Schema 15 (`ordered`, `at`, `since`, `policies`, `lead` and the stage fields on a recipe; `stage` on a
+step; `profile` on a role). A C8 build reads the index and holds no run to a stage; if it writes it, the new fields go.
+
+C9 checked by hand on Linux (Xvfb, scratch config with the MCP server on, the fake agent's plan scenario, a project in
+Git with a recipe, two policies and two agent files): a policy with an unknown field grayed; each question with every
+word; a second objective asked nothing. Through the agent's own relay, `edit_buffer` was refused in stage 1, and
+`objective_plan` with a step begun in stage 3 and one with no stages; a good one was kept, and the stage survived a
+restart. A protected file changed by the fake agent was named. A tester started by its file, in its own worktree. Found while doing it and fixed: approving the plan left
+the agent held with nothing said, and that notice stayed after the sign-off.
+
+**Not tried:** a real Claude Code CLI. Its hook was tested with scripted transcripts only.
+
 ## Not built in O1 (from the plan)
 
 - The **side pane**. `AdeWindowState.PANES` is a static list read by menus, commands, keymaps and saved state; a
@@ -1122,6 +1196,9 @@ fixed:
 | `RoleOwnershipTest` (10) | C8 rules: patterns name a file, a folder or part of a name and nothing else; steps given out all or none, by the coordinator alone, the lead told who did it; files outside a role's steps named until allowed, none guessed at in a shared folder; a role's turns reviewed and its test runs counted once merged; a report a turn, the oldest going first; what each role is told |
 | `AdeRoleTreesTest` (6) | C8 on real repositories: a role starts from uncommitted files; a merge lands uncommitted with the index, branch and commits as they were; a conflict writes nothing and is resolved in the role's worktree; a file either side changes meanwhile is never lost; one ref a role |
 | `AdeObjectiveRolesFxTest` C8 case (1) | C8 end to end with the fake agent in a Git project: a tester in its own worktree, the coordinator held in Plan mode giving it a step it begins, a file outside its steps named and allowed, the merge, the lead told, the reports |
+| `RecipeOrderTest` (10) | C9 rules: a stage opens by its gates, by a test seen failing, or by its steps; latched, moved by the developer; a plan out of order refused; limits add up and never widen; protected files; what the agent is told |
+| `AdeObjectiveStagesFxTest` (1) | C9 end to end with the fake agent in a Git project: asked once for each file; an edit refused by MCP and by a write through Editora; a plan approved says the sign-off it lacks and links to it; a change made anyway logged; a stage's file found; the stage signed off, told, sent back; a tester by its file held to its tools |
+| `ClaudeStreamTest`, `ClaudeCodeAgentTest`, `EditoraAgentTest` C9 cases | The hook asked for and answered from a scripted CLI; a refused tool neither offered to the model nor run |
 | `ObjectiveStoreTest`, `McpChatsTest` C8 cases (2) | All of it survives a restart, names out of the log, a report's text gone with it; `objective_assign`, `files` and `report`, each wrong call refused before the window |
 | `AdeObjectiveReviewFxTest` C7 cases (2) | A file opened in the IDE is in its project's window, at its line, also when that window opens with it; C7 end to end with the fake agent: by intent of itself, *Why*, a group unfolded with the keyboard kept, its own hunk only, what it hangs together with, Inspect with a server that says what it is given, a hunk opened in the IDE, a note being typed kept as a file changes, a change by hand shown as nobody's, what the agent is told; by agent |
 
@@ -1208,6 +1285,12 @@ restart showing the card on the read-only view, Edit to revision 2 with the new 
 with criteria unmet through the confirm.
 
 ## Size
+
+**C9:** about 2,710 lines of production Java (+1,992 −292, and 715 in seven new classes or records), 49 new strings in
+each of 11 catalogs (2 reworded), 4 CSS rules, about 990 lines of tests. No hot path touched: an agent's tool call costs
+one check in memory, and a turn's end compares the files it changed; nothing runs on typing or scrolling. With the
+switch off no run is held. One thing is there for every Claude Code (CLI) session, also with the switch off: its new hook
+asks Editora before each web, PowerShell, Monitor and MCP call, one message each way.
 
 **C8:** about 2,430 lines of production Java (+1,674 −208, and 755 in five new classes), 46 new strings in each of 11
 catalogs (1 reworded), 4 CSS rules, about 850 lines of tests. No hot path touched: Git runs off the JavaFX thread and

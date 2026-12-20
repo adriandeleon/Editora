@@ -301,6 +301,7 @@ public final class McpSessionTools {
                 d.blocks().forEach(o.putArray("blocks")::add);
             }
         }
+        putStages(r, v);
         putPlan(r, v);
         putRoles(r, v);
         r.put(
@@ -333,6 +334,29 @@ public final class McpSessionTools {
         }
     }
 
+    /** The recipe's stages, when the objective is held to their order (C9). */
+    private static void putStages(ObjectNode r, McpChats.ObjectiveView v) {
+        if (v.stages().isEmpty()) {
+            return;
+        }
+        ArrayNode stages = r.putArray("stages");
+        for (McpChats.StageView s : v.stages()) {
+            ObjectNode o = stages.addObject()
+                    .put("number", s.number())
+                    .put("title", s.title())
+                    .put("state", s.state());
+            if (!s.criteria().isEmpty()) {
+                s.criteria().forEach(o.putArray("criteria")::add);
+            }
+            List<String> tools = s.tools();
+            if (tools != null) {
+                ArrayNode list = o.putArray("tools").add("read");
+                tools.forEach(list::add);
+            }
+        }
+        r.put("stageNow", v.stageNow());
+    }
+
     private void putPlan(ObjectNode r, McpChats.ObjectiveView v) {
         if (v.planRevision() <= 0) {
             return;
@@ -363,6 +387,9 @@ public final class McpSessionTools {
             }
             if (!s.files().isEmpty()) { // C8
                 s.files().forEach(o.putArray("files")::add);
+            }
+            if (s.stage() > 0) { // C9
+                o.put("stage", s.stage());
             }
         }
     }
@@ -416,6 +443,10 @@ public final class McpSessionTools {
             if (files == null && s.isObject() && s.hasNonNull("files")) {
                 return error("objective_plan: " + BAD_FILES);
             }
+            JsonNode stage = s.isObject() ? s.get("stage") : null;
+            if (stage != null && !stage.isNull() && !stage.canConvertToInt()) {
+                return error("objective_plan: a step's 'stage' is the number of one of the recipe's stages.");
+            }
             steps.add(new McpChats.PlanStepAsk(
                     oneLine(s.isTextual() ? "" : text(s, "id"), 20),
                     text,
@@ -426,7 +457,8 @@ public final class McpSessionTools {
                     oneLine(s.isTextual() ? "" : text(s, "owner"), 20),
                     oneLine(s.isTextual() ? "" : text(s, "intent"), MAX_INTENT),
                     oneLine(s.isTextual() ? "" : text(s, "why"), MAX_WHY),
-                    files));
+                    files,
+                    stage == null || stage.isNull() ? null : stage.asInt()));
         }
         McpChats.Reply<McpChats.ObjectiveView> reply = sessions.setPlan(steps);
         McpChats.ObjectiveView v = reply.value();
@@ -435,6 +467,9 @@ public final class McpSessionTools {
         }
         ObjectNode r = m.createObjectNode();
         putPlan(r, v);
+        if (!v.stageNow().isEmpty()) { // C9
+            r.put("stageNow", v.stageNow());
+        }
         r.put(
                 "note",
                 "Kept. Send the whole plan again with each step's id when it changes; your plan list no longer changes"

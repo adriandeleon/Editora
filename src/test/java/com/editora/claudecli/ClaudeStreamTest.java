@@ -210,6 +210,18 @@ class ClaudeStreamTest {
                 outward.path("hookCallbackIds").get(0).asText());
         assertEquals("block", outward.path("onFailure").asText(), "a failed callback never lets the command run");
         assertTrue(outward.path("timeout").asInt() >= 3600, "the user's card is waited for");
+        JsonNode limits = init.path("request").path("hooks").path("PreToolUse").get(2);
+        assertEquals(
+                ClaudeStream.LIMITS_HOOK, limits.path("hookCallbackIds").get(0).asText());
+        assertEquals("block", limits.path("onFailure").asText());
+        java.util.regex.Pattern tools =
+                java.util.regex.Pattern.compile(limits.path("matcher").asText());
+        for (String tool : List.of("WebFetch", "WebSearch", "Monitor", "mcp__github__create_issue")) {
+            assertTrue(tools.matcher(tool).matches(), tool + " is checked (C9)");
+        }
+        for (String tool : List.of("Read", "Grep", "Bash", "Edit")) {
+            assertFalse(tools.matcher(tool).matches(), tool + " is not asked about twice, or at all");
+        }
         JsonNode allowed = ClaudeStream.hookDecision(m, true, "ok");
         assertEquals(
                 "allow",

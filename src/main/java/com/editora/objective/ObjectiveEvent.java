@@ -99,6 +99,13 @@ public record ObjectiveEvent(
         ROLE_ALLOWED,
         /** A role's report was kept; {@code detail} is {@code <artifact id>=<run id>} (C8). */
         REPORT,
+        /**
+         * It went on to another stage of its recipe; {@code detail} is the new stage's number, from 1, one past the last
+         * once all are passed; with {@code  you} after when the developer put it there (C9).
+         */
+        STAGE,
+        /** A turn changed files its limits did not permit; {@code detail} is {@code <run>#<turn>=<files>} (C9). */
+        BREACH,
         /** A newer build's event. */
         OTHER;
 

@@ -365,6 +365,15 @@ public final class ClaudeStream {
     static final int OUTWARD_HOOK_SECONDS = 86_400;
 
     /**
+     * The id of the PreToolUse hook callback that runs before the CLI's other tools that a session's limits name
+     * ({@link com.editora.agent.AgentLimits}, C9 of docs/design/ade/objectives.md), in every permission mode.
+     */
+    public static final String LIMITS_HOOK = "editora_limits";
+
+    /** What the {@link #LIMITS_HOOK} matches: the web, other ways to run a command, and any MCP server's tools. */
+    static final String LIMITS_TOOLS = "WebFetch|WebSearch|Monitor|PowerShell|mcp__.*";
+
+    /**
      * The event on {@code line}, or null when it is not a JSON object (a stray line on standard output). Never
      * throws for well-formed JSON of an unknown shape: that is {@link Ignored}.
      */
@@ -733,8 +742,8 @@ public final class ClaudeStream {
     }
 
     /**
-     * {@code initialize}, registering {@link #BEFORE_WRITE_HOOK} before every {@link #WRITE_TOOLS} call and
-     * {@link #OUTWARD_HOOK} before every Bash call.
+     * {@code initialize}, registering {@link #BEFORE_WRITE_HOOK} before every {@link #WRITE_TOOLS} call,
+     * {@link #OUTWARD_HOOK} before every Bash call and {@link #LIMITS_HOOK} before {@link #LIMITS_TOOLS}.
      */
     public static ObjectNode initialize(ObjectMapper m) {
         return initialize(m, false);
@@ -756,6 +765,10 @@ public final class ClaudeStream {
         outward.putArray("hookCallbackIds").add(OUTWARD_HOOK);
         outward.put("timeout", OUTWARD_HOOK_SECONDS);
         outward.put("onFailure", "block"); // a callback that fails or times out never lets the command through
+        ObjectNode limits = pre.addObject();
+        limits.put("matcher", LIMITS_TOOLS);
+        limits.putArray("hookCallbackIds").add(LIMITS_HOOK);
+        limits.put("onFailure", "block"); // as the outward hook: what could not be checked is not let through
         if (subagentText) {
             r.put("forwardSubagentText", true);
         }

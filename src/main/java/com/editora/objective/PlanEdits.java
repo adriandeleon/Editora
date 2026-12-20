@@ -97,7 +97,18 @@ final class PlanEdits {
         int next = plan.next() + 1;
         List<String> waits = !afterId.isEmpty() && PlanGraph.worthwhile(plan) ? List.of(afterId) : List.of();
         PlanStep made = new PlanStep(
-                "s" + next, text, PlanStep.Status.PENDING, "", waits, "", false, now, "", PlanStep.Mark.ADDED, null);
+                        "s" + next,
+                        text,
+                        PlanStep.Status.PENDING,
+                        "",
+                        waits,
+                        "",
+                        false,
+                        now,
+                        "",
+                        PlanStep.Mark.ADDED,
+                        null)
+                .withStage(plan.step(afterId).map(PlanStep::stage).orElse(0)); // C9: beside the step it follows
         List<PlanStep> steps = new ArrayList<>(plan.steps());
         steps.add(afterId.isEmpty() ? 0 : place(steps, afterId) + 1, made);
         steps.stream()

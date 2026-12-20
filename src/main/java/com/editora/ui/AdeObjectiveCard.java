@@ -212,7 +212,10 @@ final class AdeObjectiveCard extends VBox {
         budgetButton.getStyleClass().add("ade-objective-action");
         ControlNames.tip(addRole, tr("ade.objective.role.add.tip"));
         ControlNames.tip(budgetButton, tr("ade.objective.budget.tip"));
-        addRole.setOnShowing(e -> act(this::fillAddRole));
+        addRole.setOnShowing(e -> act(o -> {
+            fillAddRole(o);
+            objectives.readAgentFiles(o, () -> act(this::fillAddRole)); // C9: read again as it opens
+        }));
         budgetButton.setOnAction(e -> act(objectives::editBudget));
         actions.getChildren()
                 .addAll(pause, resume, accept, acceptAnd, backToReview, edit, cancel, giveUp, addRole, budgetButton);
@@ -683,6 +686,23 @@ final class AdeObjectiveCard extends VBox {
                 item.setOnAction(e -> act(x -> objectives.addRole(x, kind, m.modelId(), ownWorktree)));
                 menu.getItems().add(item);
             }
+            List<javafx.scene.control.MenuItem> byFile = new ArrayList<>();
+            for (com.editora.objective.RecipeLoader.Found<com.editora.objective.AgentProfile> file :
+                    objectives.agentFiles(o, kind)) { // C9: the project's agent files for it
+                com.editora.objective.AgentProfile profile = java.util.Objects.requireNonNull(file.value());
+                javafx.scene.control.MenuItem item =
+                        new javafx.scene.control.MenuItem(tr("ade.recipe.row", profile.name(), file.file()));
+                item.setMnemonicParsing(false);
+                item.getProperties().put("editora.recipe.file", file.file());
+                com.editora.editor.RowReasons.because(
+                        item, objectives.agentFilesTrusted(o) ? null : "ade.recipe.untrusted");
+                item.setOnAction(e -> act(x -> objectives.addRoleBy(x, kind, file, ownWorktree)));
+                byFile.add(item);
+            }
+            if (!byFile.isEmpty()) {
+                menu.getItems().add(new javafx.scene.control.SeparatorMenuItem());
+                menu.getItems().addAll(byFile);
+            }
             if (objectives.canWorkApart(o, kind)) { // C8
                 javafx.scene.control.CheckMenuItem own =
                         new javafx.scene.control.CheckMenuItem(tr("ade.objective.role.ownWorktree"));
@@ -714,7 +734,20 @@ final class AdeObjectiveCard extends VBox {
         List<com.editora.objective.RecipeUse.Stage> checked =
                 use.stages().stream().filter(s -> !s.criteria().isEmpty()).toList();
         long met = checked.stream().filter(s -> s.met(o)).count();
-        recipe.setText(tr("ade.objective.recipe", use.name(), met, checked.size()));
+        recipe.setText(
+                !use.ordered()
+                        ? tr("ade.objective.recipe", use.name(), met, checked.size())
+                        : use.current().isPresent() // C9
+                                ? tr(
+                                        "ade.objective.recipe.ordered",
+                                        use.name(),
+                                        use.at() + 1,
+                                        use.stages().size(),
+                                        use.current().get().title())
+                                : tr(
+                                        "ade.objective.recipe.orderedDone",
+                                        use.name(),
+                                        use.stages().size()));
         ControlNames.tip(
                 recipe, tr("ade.objective.recipe.tip", com.editora.objective.RecipeLoader.FOLDER + "/" + use.file()));
     }
@@ -892,6 +925,19 @@ final class AdeObjectiveCard extends VBox {
                         key,
                         o == null ? "…" : AdeObjectivePlan.ownerText(o, parts[0]),
                         parts.length == 2 ? parts[1] : "?");
+            }
+            case STAGE -> { // C9
+                boolean you = e.detail().endsWith(" you");
+                String number = you ? e.detail().substring(0, e.detail().length() - 4) : e.detail();
+                boolean past = o != null
+                        && number.equals(String.valueOf(o.recipe().stages().size() + 1));
+                yield past
+                        ? tr("ade.objective.event.stagesPassed")
+                        : tr(you ? "ade.objective.event.stageYou" : "ade.objective.event.stage", number);
+            }
+            case BREACH -> {
+                String[] parts = e.detail().split("=", 2);
+                yield tr("ade.objective.event.breach", parts.length == 2 ? parts[1] : "?");
             }
             case REPORT -> {
                 String[] parts = e.detail().split("=", 2);

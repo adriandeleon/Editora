@@ -17,6 +17,8 @@ import org.jspecify.annotations.Nullable;
  *     revision: an objective keeps the recipe it was made with
  * @param limits the budget's limits it starts with (C3: the composer's Budget chip), nothing spent; {@link Budget#NONE}
  *     for none. Applied when it is made, ignored by a revision: the card's Budget… changes it after
+ * @param rules the project's policies and the lead's agent file it starts with (C9); applied and ignored as {@code
+ *     recipe} is
  */
 public record ObjectiveSpec(
         String outcome,
@@ -24,7 +26,8 @@ public record ObjectiveSpec(
         List<String> criteria,
         ObjectivePolicy policy,
         Recipe.@Nullable Chosen recipe,
-        Budget limits) {
+        Budget limits,
+        ProjectRules rules) {
 
     public ObjectiveSpec {
         outcome = outcome.strip();
@@ -32,6 +35,18 @@ public record ObjectiveSpec(
         criteria = List.copyOf(criteria);
         Objects.requireNonNull(policy, "policy");
         limits = Budget.NONE.limits(limits.maxTurns(), limits.maxMinutes(), limits.maxCost());
+        Objects.requireNonNull(rules, "rules");
+    }
+
+    /** No policies, no agent file. */
+    public ObjectiveSpec(
+            String outcome,
+            String constraints,
+            List<String> criteria,
+            ObjectivePolicy policy,
+            Recipe.@Nullable Chosen recipe,
+            Budget limits) {
+        this(outcome, constraints, criteria, policy, recipe, limits, ProjectRules.NONE);
     }
 
     /** No budget limits. */
@@ -51,7 +66,12 @@ public record ObjectiveSpec(
 
     /** This spec with {@code chosen} as its recipe. */
     public ObjectiveSpec withRecipe(Recipe.@Nullable Chosen chosen) {
-        return new ObjectiveSpec(outcome, constraints, criteria, policy, chosen, limits);
+        return new ObjectiveSpec(outcome, constraints, criteria, policy, chosen, limits, rules);
+    }
+
+    /** This spec with {@code value} as its project's rules. */
+    public ObjectiveSpec withRules(ProjectRules value) {
+        return new ObjectiveSpec(outcome, constraints, criteria, policy, recipe, limits, value);
     }
 
     /** An outcome and criteria, no constraints, the default policy. */

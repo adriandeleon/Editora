@@ -3951,6 +3951,11 @@ final class AdeSessions implements AdeWindow.Content, AdeChatOwner.Events {
         java.util.function.UnaryOperator<String> redact = AdeChatLogs.redactor(shared.getSettings());
         return new AdeObjectives.Host() {
             @Override
+            public AdeObjectiveComposer.@Nullable Recipes recipes() {
+                return recipes;
+            }
+
+            @Override
             public Optional<SessionRecord> record(String id) {
                 return AdeSessions.this.record(id);
             }

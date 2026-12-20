@@ -23,7 +23,21 @@ public final class ObjectiveBrief {
      */
     public static String of(Objective objective, String runId, UnaryOperator<String> redact) {
         Role role = objective.role(runId).orElse(null);
-        return role == null ? of(objective, redact) : of(objective, role.kind(), role.apart(), redact);
+        String brief = role == null ? of(objective, redact) : of(objective, role.kind(), role.apart(), redact);
+        return brief + profile(role == null ? objective.recipe().lead() : role.profile(), redact);
+    }
+
+    /** What the project's agent file says a run works by (C9), after its brief; empty for none. */
+    public static String profile(AgentProfile.Use profile, UnaryOperator<String> redact) {
+        if (!profile.exists()) {
+            return "";
+        }
+        return "\n## How this project wants you to work\n\nFrom " + RecipeLoader.AGENTS + "/" + profile.file()
+                + " (\"" + redact.apply(profile.name()) + "\"), as the developer approved it. It adds to the above and"
+                + " lifts none of it.\n\n" + redact.apply(profile.instructions()) + "\n"
+                + (profile.tools().set()
+                        ? "\nTools you may use: " + profile.tools().words() + ". " + HELD + "\n"
+                        : "");
     }
 
     /**
@@ -123,7 +137,7 @@ public final class ObjectiveBrief {
                     .append('/')
                     .append(recipe.file())
                     .append("), as the developer approved it. ")
-                    .append(RECIPE)
+                    .append(recipe.ordered() ? ORDERED : RECIPE)
                     .append('\n');
             int n = 0;
             for (RecipeUse.Stage stage : recipe.stages()) {
@@ -139,12 +153,26 @@ public final class ObjectiveBrief {
                 if (!stage.signOff().isEmpty()) {
                     notes.add("signed off by the developer: " + stage.signOff());
                 }
+                if (!stage.artifacts().isEmpty()) { // C9
+                    notes.add("leaves the files of " + String.join(", ", stage.artifacts()));
+                }
+                if (stage.failsFirst()) {
+                    notes.add("its test is to be seen failing first; it passes once the change is made");
+                }
+                if (stage.tools().set()) {
+                    notes.add("tools: " + stage.tools().words());
+                }
                 if (!notes.isEmpty()) {
                     sb.append(" (").append(String.join("; ", notes)).append(')');
                 }
                 sb.append('\n');
             }
+            String now = stage(objective);
+            if (!now.isEmpty()) {
+                sb.append('\n').append(redact.apply(now)).append('\n');
+            }
         }
+        policies(sb, recipe, redact);
         if (objective.plan().exists()) {
             sb.append("\nPlan (revision ").append(objective.plan().revision()).append("):\n");
             planSteps(sb, objective, redact);
@@ -198,6 +226,50 @@ public final class ObjectiveBrief {
         return sb.toString();
     }
 
+    /** The project's policies that hold its runs (C9): their constraints are the objective's, said above. */
+    private static void policies(StringBuilder sb, RecipeUse recipe, UnaryOperator<String> redact) {
+        List<String> lines = new java.util.ArrayList<>();
+        for (Policy.Use p : recipe.policies()) {
+            List<String> says = new java.util.ArrayList<>();
+            if (p.tools().set()) {
+                says.add("tools: " + p.tools().words());
+            }
+            if (!p.protect().isEmpty()) {
+                says.add("no agent changes " + String.join(", ", p.protect()));
+            }
+            if (!says.isEmpty()) {
+                lines.add("- " + redact.apply(p.name() + ": " + String.join("; ", says)));
+            }
+        }
+        if (!lines.isEmpty()) {
+            sb.append("\nThe project's policies, as the developer approved them. ")
+                    .append(HELD)
+                    .append('\n')
+                    .append(String.join("\n", lines))
+                    .append('\n');
+        }
+    }
+
+    /**
+     * Which stage of its recipe {@code objective} is in, what may be used there and what opens the next (C9); empty when
+     * it has no recipe held to its order. Told with the brief, and again with a run's next prompt once it changed.
+     */
+    public static String stage(Objective objective) {
+        RecipeUse recipe = objective.recipe();
+        if (!recipe.ordered()) {
+            return "";
+        }
+        RecipeUse.Stage stage = recipe.current().orElse(null);
+        if (stage == null) {
+            return "Every stage of the recipe is passed: work on as the developer asks.";
+        }
+        return "You are in " + ObjectiveLimits.stageName(recipe) + " now"
+                + (stage.tools().set()
+                        ? "; tools you may use in it: " + stage.tools().words()
+                        : "") + ". "
+                + ObjectiveLimits.opens(objective);
+    }
+
     /** {@code objective}'s plan, a line a step: its id, whether it is done, who does it and what it waits for. */
     private static void planSteps(StringBuilder sb, Objective objective, UnaryOperator<String> redact) {
         for (PlanStep step : objective.plan().live()) {
@@ -216,6 +288,9 @@ public final class ObjectiveBrief {
                     .ifPresent(d -> notes.add("blocked: decision " + d.id() + " is not answered"));
             if (!step.owner().isEmpty()) { // C5
                 notes.add("for the " + objective.ownerName(step.owner()));
+            }
+            if (step.stage() > 0 && objective.recipe().ordered()) { // C9
+                notes.add("stage " + step.stage());
             }
             if (!step.files().isEmpty()) { // C8
                 notes.add("files: " + String.join(", ", step.files()));
@@ -370,6 +445,17 @@ public final class ObjectiveBrief {
                     + " by its stage's criterion where it has one. A stage is done only when its criteria are met; do not start"
                     + " a stage before the ones before it are done. A stage the developer signs off waits for them: say it is"
                     + " ready and end your turn. The recipe changes nothing of your permissions.";
+
+    /** How a recipe held to its order is worked (C9). Hedged: an agent may have no objective_plan. */
+    static final String ORDERED = "Work in its stages, in order. Editora holds you to them: you are in one stage at a"
+            + " time, the next opens once this one's gate does, and a tool the stage does not permit is refused."
+            + " If you have Editora's objective_plan tool, keep your plan with it, each step with its stage's number; a"
+            + " step of a later stage cannot be begun yet. A stage the developer signs off waits for them: say it is"
+            + " ready and end your turn. The recipe gives you no permission you did not have.";
+
+    /** How a limit is kept (C9). */
+    static final String HELD = "Editora refuses what they do not permit; do not look for another way to do it, say what"
+            + " you need instead.";
 
     /** How the agent's plan is kept (O6). Hedged: an agent that reaches Editora by no MCP has no such tool. */
     static final String PLAN = "Editora keeps your plan list as this objective's plan, a step's id kept when you reword"

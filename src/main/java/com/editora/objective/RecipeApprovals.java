@@ -19,7 +19,7 @@ import com.fasterxml.jackson.databind.node.ObjectNode;
 import org.jspecify.annotations.Nullable;
 
 /**
- * The recipes the developer approved (O9): per project, per file, the fingerprint of the text they read before it was
+ * The recipes, policies and agent files the developer approved (O9, C9): per project, per file, the fingerprint of the text they read before it was
  * first used. Kept in {@code objectives/recipes.json} beside the objective store, not in the trust file: an older build
  * would set aside a trust file of a newer shape, and with it every folder's trust. Approval alone uses nothing: a recipe
  * is used only in a trusted folder ({@link RecipeLoader#gate}), so a folder no longer trusted offers none, whatever was
@@ -46,6 +46,14 @@ public final class RecipeApprovals {
     /** {@code shared}'s approvals, one per config. */
     public static RecipeApprovals of(SharedConfig shared) {
         return shared.kept(RecipeApprovals.class, s -> new RecipeApprovals(s.getConfigDir()));
+    }
+
+    /**
+     * The name a file of {@code folder} ({@link RecipeLoader#POLICIES}, {@link RecipeLoader#AGENTS}) is approved under:
+     * {@code policies/engineering.json}, so it is never taken for a recipe of the same name (C9).
+     */
+    public static String name(String folder, String file) {
+        return folder.equals(RecipeLoader.FOLDER) ? file : folder.substring(folder.lastIndexOf('/') + 1) + "/" + file;
     }
 
     /** The fingerprint approved for {@code project}'s recipe {@code name}; null when none is. May block, once. */

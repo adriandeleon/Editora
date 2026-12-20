@@ -715,6 +715,11 @@ final class McpToolCatalog {
                         "Optional: the files the step is to change, at most 20: paths under the project folder, a folder"
                                 + " for all under it, * and ** as wildcards. A role that changes others is shown to the"
                                 + " developer. Left out, they stay as they were."));
+        step.set(
+                "stage",
+                intProp("The number of the recipe's stage the step belongs to, from 1, when the objective has a recipe"
+                        + " worked in order (objective_get lists its stages); a step of a later stage cannot be begun"
+                        + " yet. Left out, it stays as it was."));
         ObjectNode stepSchema = m.createObjectNode();
         stepSchema.put("type", "object");
         stepSchema.set("properties", step);
@@ -773,6 +778,22 @@ final class McpToolCatalog {
                         + " objective's coordinator only.",
                 assign,
                 "steps"));
+    }
+
+    /**
+     * What tool {@code name} does, as a session's limits name it (C9); null for one they are not about: it reads, shows
+     * something, or changes only what Editora keeps of the session.
+     */
+    static com.editora.agent.AgentLimits.@org.jspecify.annotations.Nullable Tool does(String name) {
+        if (name.startsWith(com.editora.browser.BrowserTools.PREFIX)) {
+            return com.editora.agent.AgentLimits.Tool.WEB;
+        }
+        return switch (name) {
+            case "edit_buffer", "propose_edit", "save_buffer" -> com.editora.agent.AgentLimits.Tool.EDIT;
+            case "execute_command", "debug_test", "debug_step", "evaluate", "start_session", "send_to_session" ->
+                com.editora.agent.AgentLimits.Tool.RUN;
+            default -> null;
+        };
     }
 
     /** How a tool behaves, for a client deciding what to ask the user first. */

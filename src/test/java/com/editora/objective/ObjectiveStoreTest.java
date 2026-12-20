@@ -688,6 +688,55 @@ class ObjectiveStoreTest {
         assertEquals(o.criteria(), damaged.criteria(), "its criteria stay the objective's");
     }
 
+    /** The stage, the policies, the agent files and a step's stage survive a restart (C9). */
+    @Test
+    void theStageThePoliciesAndTheAgentFilesSurviveARestart() throws Exception {
+        ObjectiveStore store = new ObjectiveStore(config);
+        Recipe r = Recipe.parse(RecipeOrderTest.FEATURE).recipe();
+        AgentProfile tester = AgentProfile.parse(RecipeOrderTest.TESTER);
+        Objective o = store.create(
+                null,
+                "/p",
+                new ObjectiveSpec("Retry", "", List.of("It retries"), ObjectivePolicy.DEFAULT)
+                        .withRecipe(new Recipe.Chosen("feature.json", "f1", r))
+                        .withRules(new ProjectRules(
+                                List.of(new Policy.Chosen(
+                                        "engineering.json", "f2", Policy.parse(RecipeOrderTest.POLICY))),
+                                new AgentProfile.Chosen("lead.json", "f3", tester))),
+                "lead",
+                100);
+        store.apply(
+                o.id(),
+                new ObjectiveCommand.UpdatePlan(
+                        Plan.Source.TOOL,
+                        List.of(new PlanMatcher.Input(
+                                "", "Build", PlanStep.Status.PENDING, "", List.of(), "", "", "", "", List.of(), 3))),
+                110);
+        store.apply(o.id(), new ObjectiveCommand.SetStage(2), 120);
+        store.apply(o.id(), new ObjectiveCommand.SetStage(1), 130);
+        store.apply(
+                o.id(),
+                new ObjectiveCommand.AddRole(new Role(
+                        "t1",
+                        Role.Kind.TESTER,
+                        "",
+                        140,
+                        "",
+                        "",
+                        0,
+                        List.of(),
+                        AgentProfile.Use.of(new AgentProfile.Chosen("tester.json", "f4", tester)))),
+                140);
+        Objective kept = store.find(o.id()).orElseThrow();
+        Objective read = new ObjectiveStore(config).find(o.id()).orElseThrow();
+        assertEquals(kept, read);
+        assertEquals(1, read.recipe().at());
+        assertEquals(130, read.recipe().since());
+        assertEquals(3, read.plan().live().getFirst().stage());
+        assertEquals(List.of("run"), ObjectiveLimits.tools(read, "t1").keys());
+        assertEquals("Careful tester", read.recipe().lead().name());
+    }
+
     @Test
     void rolesAndTheBudgetSurviveARestartAndAnUnknownRoleIsDropped() throws IOException {
         ObjectiveStore store = new ObjectiveStore(config);

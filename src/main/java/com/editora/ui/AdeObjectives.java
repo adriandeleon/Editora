@@ -35,6 +35,7 @@ import com.editora.command.TextInputKeymap;
 import com.editora.config.SharedConfig;
 import com.editora.editor.UiZoom;
 import com.editora.mcp.McpChats;
+import com.editora.objective.AgentProfile;
 import com.editora.objective.Budget;
 import com.editora.objective.Criterion;
 import com.editora.objective.Decision;
@@ -45,6 +46,7 @@ import com.editora.objective.ObjectiveAttention;
 import com.editora.objective.ObjectiveBrief;
 import com.editora.objective.ObjectiveCommand;
 import com.editora.objective.ObjectiveEvent;
+import com.editora.objective.ObjectiveLimits;
 import com.editora.objective.ObjectivePolicy;
 import com.editora.objective.ObjectiveReconciler;
 import com.editora.objective.ObjectiveSpec;
@@ -110,6 +112,11 @@ final class AdeObjectives implements AdeChatLifecycle.ObjectiveHooks, AdeSession
         String shownId();
 
         AdeWindow.Echo echo();
+
+        /** The projects' recipes, policies and agent files (C9); null offers none. */
+        default AdeObjectiveComposer.@Nullable Recipes recipes() {
+            return null;
+        }
 
         @Nullable
         Window window();
@@ -299,7 +306,8 @@ final class AdeObjectives implements AdeChatLifecycle.ObjectiveHooks, AdeSession
 
     /**
      * What the developer typed in the composer, the Make and the Edit dialogs: the outcome, the criteria one per line,
-     * the constraints and the autonomy; and, from the composer, the recipe chosen (O9), null for none.
+     * the constraints and the autonomy; and, from the composer, the recipe chosen (O9), null for none, and the
+     * project's policies and agent file (C9).
      */
     record Draft(
             String outcome,
@@ -308,10 +316,31 @@ final class AdeObjectives implements AdeChatLifecycle.ObjectiveHooks, AdeSession
             ObjectivePolicy.Autonomy autonomy,
             com.editora.objective.Recipe.@Nullable Chosen recipe,
             String draftId,
-            Budget limits) {
+            Budget limits,
+            com.editora.objective.ProjectRules rules) {
 
         Draft {
             criteria = List.copyOf(criteria);
+        }
+
+        /** With no policies and no agent file. */
+        Draft(
+                String outcome,
+                List<String> criteria,
+                String constraints,
+                ObjectivePolicy.Autonomy autonomy,
+                com.editora.objective.Recipe.@Nullable Chosen recipe,
+                String draftId,
+                Budget limits) {
+            this(
+                    outcome,
+                    criteria,
+                    constraints,
+                    autonomy,
+                    recipe,
+                    draftId,
+                    limits,
+                    com.editora.objective.ProjectRules.NONE);
         }
 
         /** No budget limits. */
@@ -337,7 +366,7 @@ final class AdeObjectives implements AdeChatLifecycle.ObjectiveHooks, AdeSession
 
         /** Starting saved draft {@code id} (C2); empty for a new objective. */
         Draft withDraftId(String id) {
-            return new Draft(outcome, criteria, constraints, autonomy, recipe, id, limits);
+            return new Draft(outcome, criteria, constraints, autonomy, recipe, id, limits, rules);
         }
 
         /** With no recipe: the Make and Edit dialogs'. */
@@ -352,7 +381,8 @@ final class AdeObjectives implements AdeChatLifecycle.ObjectiveHooks, AdeSession
 
         /** As the store takes it. */
         ObjectiveSpec spec() {
-            return new ObjectiveSpec(outcome, constraints, criteria, new ObjectivePolicy(autonomy), recipe, limits);
+            return new ObjectiveSpec(
+                    outcome, constraints, criteria, new ObjectivePolicy(autonomy), recipe, limits, rules);
         }
 
         /** Whether its first turn plans, its plan waiting for the developer: all but autonomous. */
@@ -391,6 +421,26 @@ final class AdeObjectives implements AdeChatLifecycle.ObjectiveHooks, AdeSession
     /** The chats whose open objective is plan only, as of the last change: read from any thread. */
     private volatile Set<String> planOnlyRuns = Set.of();
 
+    /** An open objective that holds a run to something (C9), and the agent file the run works by. */
+    private record Held(Objective objective, AgentProfile.Use profile) {}
+
+    /** What each run is held to, by run id, as of the last change (C9): read from any thread. */
+    private volatile Map<String, Held> held = Map.of();
+
+    /** The stage each open objective was last seen in, by objective id (C9). */
+    private final Map<String, Integer> stageSeen = new HashMap<>();
+
+    /** The sign-off last said to be waited for (C9), taken back once it is given. */
+    private @Nullable SignOffSaid signOffSaid;
+
+    private record SignOffSaid(String objectiveId, String criterionId, String text) {}
+
+    /** The runs that hear with their next prompt which stage their objective is in now (C9). */
+    private final Set<String> stageDue = new HashSet<>();
+
+    /** What each run was held to as its turn began (C9). */
+    private final Map<String, Held> turnHeld = new HashMap<>();
+
     /** Whether the catalog has listed its chats: the runs' statuses are known. */
     private boolean recordsListed;
 
@@ -404,7 +454,8 @@ final class AdeObjectives implements AdeChatLifecycle.ObjectiveHooks, AdeSession
     private final Set<String> briefDue = new HashSet<>();
 
     /** A role being started: the lead it starts under, claimed by its chat before its first prompt (O10). */
-    private record PendingRole(String objectiveId, String leadId, Role.Kind kind, boolean apart) {}
+    private record PendingRole(
+            String objectiveId, String leadId, Role.Kind kind, boolean apart, AgentProfile.Use profile) {}
 
     /** The roles' worktrees, and the steps the coordinator gives them (C8). */
     private final AdeObjectiveRoles roles;
@@ -754,6 +805,143 @@ final class AdeObjectives implements AdeChatLifecycle.ObjectiveHooks, AdeSession
             if (!before.contains(id)) {
                 host.holdPlan(id);
             }
+        }
+        limitsChanged();
+    }
+
+    /**
+     * Recounts what the runs are held to (C9), and has the runs of an objective that went to another stage hear of it
+     * with their next prompt. FX thread.
+     */
+    private void limitsChanged() {
+        Map<String, Held> now = new HashMap<>();
+        for (Objective o : openObjectives()) {
+            for (String run : o.runIds()) {
+                if (o.recipe().holds() || profileOf(o, run).tools().set()) {
+                    now.put(run, new Held(o, profileOf(o, run)));
+                }
+            }
+            if (o.recipe().ordered()) {
+                Integer was = stageSeen.put(o.id(), o.recipe().at());
+                if (was != null && was != o.recipe().at()) {
+                    stageDue.addAll(o.runIds());
+                }
+            }
+        }
+        pendingRoles.forEach((id, p) -> {
+            Objective o = find(p.objectiveId());
+            if (o != null && (o.recipe().holds() || p.profile().tools().set())) {
+                now.put(id, new Held(o, p.profile()));
+            }
+        });
+        held = Map.copyOf(now);
+        signOffSettled();
+    }
+
+    /** The agent file run {@code runId} of {@code o} works by, stored or being started. */
+    private AgentProfile.Use profileOf(Objective o, String runId) {
+        PendingRole pending = o.role(runId).isPresent() ? null : pendingRoles.get(runId);
+        return pending != null && pending.objectiveId().equals(o.id())
+                ? pending.profile()
+                : ObjectiveLimits.profile(o, runId);
+    }
+
+    @Override
+    public @Nullable String limited(
+            String id, com.editora.agent.AgentLimits.Tool tool, @Nullable Path folder, @Nullable Path file) {
+        Held h = held.get(id);
+        if (h == null) {
+            return null;
+        }
+        String why = ObjectiveLimits.refusal(h.objective(), h.profile(), tool, folder, file);
+        return why != null || folder == null || file == null
+                ? why // and by where a link leads, so a protected file is one under any name
+                : ObjectiveLimits.refusal(
+                        h.objective(),
+                        h.profile(),
+                        tool,
+                        AgentPermissionGrants.real(folder),
+                        AgentPermissionGrants.real(folder.resolve(file)));
+    }
+
+    /** The developer puts {@code o} in its recipe's stage at {@code place}, from 0 (C9). */
+    void setStage(Objective o, int place) {
+        send(o, new ObjectiveCommand.SetStage(place));
+    }
+
+    /**
+     * The developer approved chat {@code chatId}'s plan while its stage waits for their sign-off (C9): said, since the
+     * agent stays held to that stage until they mark it. Not marked for them: what they sign off is the recipe's to word.
+     */
+    private void signOffWaits(String chatId) {
+        Objective o = openFor(chatId);
+        if (o == null || roleOf(o, chatId) != null) {
+            return;
+        }
+        o.recipe()
+                .current()
+                .flatMap(stage -> o.criterion(stage.signOff()))
+                .filter(c -> !c.met())
+                .ifPresent(c -> {
+                    String text =
+                            tr("ade.objective.limits.signOffWaits", o.recipe().at() + 1, c.text());
+                    signOffSaid = new SignOffSaid(o.id(), c.id(), text);
+                    host.echo().sayWithAction(text, tr("ade.objective.limits.showCriteria"), () -> {
+                        open(o.id(), Focus.OVERVIEW, "");
+                        host.showPane(AdeObjectiveWorkspace.View.TESTS.pane); // where the criteria are marked (C1)
+                    });
+                });
+    }
+
+    /** Takes back the notice of a sign-off waited for, once it is given or its objective ended. FX thread. */
+    private void signOffSettled() {
+        SignOffSaid said = signOffSaid;
+        if (said == null) {
+            return;
+        }
+        Objective o = find(said.objectiveId());
+        if (o != null
+                && !o.state().terminal()
+                && o.criterion(said.criterionId()).filter(c -> !c.met()).isPresent()) {
+            return;
+        }
+        signOffSaid = null;
+        host.echo().unsay(said.text());
+    }
+
+    /** The stage {@code o} is in asks for files (C9): each not there yet is looked for, as a turn ended. FX thread. */
+    private void checkArtifacts(String chatId) {
+        Objective o = openFor(chatId);
+        if (o == null || apart(o, chatId)) {
+            return;
+        }
+        o.recipe()
+                .current()
+                .ifPresent(stage -> stage.artifacts().stream()
+                        .filter(id -> o.criterion(id)
+                                .filter(c -> c.runnable() && !c.met())
+                                .isPresent())
+                        .filter(id -> checkUnavailable(o, id) == null)
+                        .forEach(id -> runCheck(o, id)));
+    }
+
+    /**
+     * Chat {@code chatId}'s turn {@code turn} changed {@code files}: those it was held not to, as it began and still, are
+     * logged and said (C9): its agent did not ask Editora first. A run that only reads shares the lead's folder, so what
+     * changed there meanwhile is not its own.
+     */
+    private void noteBreach(String chatId, int turn, @Nullable Held began, Objective now, List<String> files) {
+        Role.Kind role = roleOf(now, chatId);
+        if (began == null || role != null && role.reads()) {
+            return;
+        }
+        List<String> still = ObjectiveLimits.breached(now, profileOf(now, chatId), files);
+        List<String> over = ObjectiveLimits.breached(began.objective(), began.profile(), files).stream()
+                .filter(still::contains)
+                .toList();
+        if (!over.isEmpty()) {
+            send(now, new ObjectiveCommand.NoteBreach(chatId, turn, over));
+            host.echo().error(tr("ade.objective.limits.breach", over.size(), AdeWaysBack.named(over)));
         }
     }
 
@@ -1241,6 +1429,11 @@ final class AdeObjectives implements AdeChatLifecycle.ObjectiveHooks, AdeSession
         if (event instanceof TranscriptEvent.Plan plan) {
             planListed(chatId, plan.entries());
         }
+        if (event instanceof TranscriptEvent.PlanAnswered answered
+                && (answered.outcome() == TranscriptEvent.PlanOutcome.IMPLEMENT
+                        || answered.outcome() == TranscriptEvent.PlanOutcome.APPROVE)) {
+            signOffWaits(chatId);
+        }
         if (event instanceof TranscriptEvent.Compacted) {
             if (openFor(chatId) != null) {
                 briefDue.add(chatId); // this run's agent may have lost the brief; another's has not (O10)
@@ -1363,7 +1556,14 @@ final class AdeObjectives implements AdeChatLifecycle.ObjectiveHooks, AdeSession
             s.apply(o.id(), new ObjectiveCommand.RunWorking(planning), now);
         });
         String said = AdeChatLifecycle.joined(changed, roles.noteFor(chatId)); // C8: files merged, or allowed
-        return AdeChatLifecycle.joined(due ? ObjectiveBrief.of(o, role, apart(o, chatId), host.redact()) : null, said);
+        if (stageDue.remove(chatId) && !due) { // C9: the brief says it too
+            said = AdeChatLifecycle.joined(host.redact().apply(ObjectiveBrief.stage(o)), said);
+        }
+        String brief = due
+                ? ObjectiveBrief.of(o, role, apart(o, chatId), host.redact())
+                        + ObjectiveBrief.profile(profileOf(o, chatId), host.redact())
+                : null;
+        return AdeChatLifecycle.joined(brief, said);
     }
 
     /**
@@ -1384,6 +1584,11 @@ final class AdeObjectives implements AdeChatLifecycle.ObjectiveHooks, AdeSession
             rescheduleBudget();
             // The plan as the turn begins (O8): what the turn's steps are read against when it ends.
             turnPlan.put(chatId, open.plan());
+            turnHeld.remove(chatId);
+            Held h = held.get(chatId);
+            if (h != null) {
+                turnHeld.put(chatId, h); // C9
+            }
         }
         String id = baseDue.remove(chatId);
         if (id == null || start == null) {
@@ -1422,10 +1627,12 @@ final class AdeObjectives implements AdeChatLifecycle.ObjectiveHooks, AdeSession
         Platform.runLater(() -> {
             if (!disposed) {
                 reconcile(); // C2: a plan the turn left waiting keeps a gated objective planning
+                checkArtifacts(chatId); // C9: the files its stage asks for
             }
         });
         Plan before = turnPlan.remove(chatId);
         Long began = turnBeganAt.remove(chatId);
+        Held wasHeld = turnHeld.remove(chatId);
         Objective o = openFor(chatId);
         SessionRecord record = host.record(chatId).orElse(null);
         Path folder = record == null ? null : AdeChat.folderOf(record);
@@ -1468,6 +1675,7 @@ final class AdeObjectives implements AdeChatLifecycle.ObjectiveHooks, AdeSession
                                 began == null ? 0 : began,
                                 startTree == null ? "" : startTree,
                                 tree == null ? "" : tree)));
+                noteBreach(chatId, trees.turn(), wasHeld, now, List.copyOf(files));
             });
         });
     }
@@ -2071,7 +2279,20 @@ final class AdeObjectives implements AdeChatLifecycle.ObjectiveHooks, AdeSession
                     o.ownerName(step.owner()),
                     redact.apply(step.intent()),
                     redact.apply(step.why()),
-                    step.files()));
+                    step.files(),
+                    step.stage()));
+        }
+        List<McpChats.StageView> stages = new ArrayList<>();
+        if (o.recipe().ordered()) { // C9
+            for (com.editora.objective.RecipeUse.Stage stage : o.recipe().stages()) {
+                int place = stages.size();
+                stages.add(new McpChats.StageView(
+                        place + 1,
+                        redact.apply(stage.title()),
+                        place < o.recipe().at() ? "passed" : place == o.recipe().at() ? "now" : "later",
+                        stage.criteria(),
+                        stage.tools().set() ? stage.tools().keys() : null));
+            }
         }
         return new McpChats.ObjectiveView(
                 o.id(),
@@ -2092,7 +2313,9 @@ final class AdeObjectives implements AdeChatLifecycle.ObjectiveHooks, AdeSession
                         .toList(),
                 o.artifacts().stream()
                         .map(a -> new McpChats.ReportView(a.id(), o.ownerName(a.runId()), a.title()))
-                        .toList());
+                        .toList(),
+                stages,
+                redact.apply(ObjectiveBrief.stage(o)));
     }
 
     // --- plan (O6) --------------------------------------------------------------------------------------------
@@ -2166,7 +2389,8 @@ final class AdeObjectives implements AdeChatLifecycle.ObjectiveHooks, AdeSession
                     owner,
                     a.intent().isEmpty() ? null : a.intent(), // not given: as it was (C7)
                     a.why().isEmpty() ? null : a.why(),
-                    a.files())); // not given: as they were (C8)
+                    a.files(), // not given: as they were (C8)
+                    a.stage())); // the same (C9)
         }
         long now = clock.getAsLong();
         String id = o.id();
@@ -2183,7 +2407,10 @@ final class AdeObjectives implements AdeChatLifecycle.ObjectiveHooks, AdeSession
                         reply.complete(McpChats.Reply.refused("Not kept: the plan was changed since you last"
                                 + " read it. Send it again with those changes in it.\n\n" + changed));
                     } else if (result instanceof ObjectiveTransitions.Refused refused) {
-                        reply.complete(McpChats.Reply.refused(planRefusal(refused.reason())));
+                        String stage = after != null && "laterStage".equals(refused.reason())
+                                ? " " + host.redact().apply(ObjectiveBrief.stage(after)) // C9
+                                : "";
+                        reply.complete(McpChats.Reply.refused(planRefusal(refused.reason()) + stage));
                     } else if (after == null) {
                         reply.complete(McpChats.Reply.refused("Editora could not keep the plan."));
                     } else {
@@ -2253,6 +2480,15 @@ final class AdeObjectives implements AdeChatLifecycle.ObjectiveHooks, AdeSession
             case "unknownCriterion" ->
                 "objective_plan: a step's 'criterion' must be one of the objective's criteria (objective_get lists"
                         + " their ids).";
+            case "unknownStage" ->
+                "objective_plan: a step's 'stage' is the number of one of the recipe's stages, from 1; objective_get"
+                        + " lists them, and an objective with no recipe has none.";
+            case "noStage" ->
+                "objective_plan: this objective's recipe is worked in order, so each step needs its 'stage', the number"
+                        + " of the recipe's stage it belongs to (objective_get lists them).";
+            case "laterStage" ->
+                "objective_plan: not kept, as a step of a later stage is begun or done there. Send it again with those"
+                        + " steps pending.";
             case "ended" -> "The objective has ended: its plan is kept as it was.";
             default -> "Refused (" + reason + ").";
         };
@@ -2665,6 +2901,7 @@ final class AdeObjectives implements AdeChatLifecycle.ObjectiveHooks, AdeSession
         nextRole = null;
         pendingRoles.put(id, role);
         briefDue.add(id); // its first prompt carries the brief, its role last
+        limitsChanged(); // C9: held before its agent starts
         if (role.kind().reads()) {
             Set<String> reviewers = new HashSet<>(reviewerRuns);
             reviewers.add(id);
@@ -2758,6 +2995,14 @@ final class AdeObjectives implements AdeChatLifecycle.ObjectiveHooks, AdeSession
      * session's do. FX thread.
      */
     void addRole(Objective o, Role.Kind kind, @Nullable String model, boolean apart) {
+        addRole(o, kind, model, apart, AgentProfile.Use.NONE);
+    }
+
+    /**
+     * {@link #addRole(Objective, Role.Kind, String, boolean)}, working by the project's agent file {@code profile},
+     * approved (C9).
+     */
+    void addRole(Objective o, Role.Kind kind, @Nullable String model, boolean apart, AgentProfile.Use profile) {
         String why = roleRefusal(o);
         if (why == null && kind == Role.Kind.COORDINATOR && coordinated(o)) {
             why = "ade.objective.refused.oneCoordinator";
@@ -2770,7 +3015,7 @@ final class AdeObjectives implements AdeChatLifecycle.ObjectiveHooks, AdeSession
         String chosen = model != null && !model.isBlank() ? model : lead.model();
         String title = tr("ade.objective.role.title." + kind.key(), o.outcome());
         if (!apart || !canWorkApart(o, kind)) {
-            startRole(o, lead, kind, chosen, title, null);
+            startRole(o, lead, kind, chosen, title, null, profile);
             return;
         }
         roles.place(o, lead, title, kind.key() + "-" + clock.getAsLong(), place -> {
@@ -2786,8 +3031,67 @@ final class AdeObjectives implements AdeChatLifecycle.ObjectiveHooks, AdeSession
                                 place.made().folder()));
                 return;
             }
-            startRole(now, lead, kind, chosen, title, place);
+            startRole(now, lead, kind, chosen, title, place, profile);
         });
+    }
+
+    /** A project's recipes, policies and agent files as last read for Add Role, by its folder (C9). */
+    private final Map<String, AdeObjectiveComposer.Listing> agentFiles = new HashMap<>();
+
+    /** Reads the agent files of {@code o}'s project off the FX thread, then runs {@code then} when they changed (C9). */
+    void readAgentFiles(Objective o, Runnable then) {
+        AdeObjectiveComposer.Recipes from = host.recipes();
+        if (from == null || o.projectFolder().isBlank()) {
+            return;
+        }
+        from.list(Path.of(o.projectFolder()), listing -> {
+            AdeObjectiveComposer.Listing was = agentFiles.put(o.projectFolder(), listing);
+            if (!disposed
+                    && (was == null
+                            ? !listing.agents().isEmpty()
+                            : was.trusted() != listing.trusted()
+                                    || !was.agents().equals(listing.agents()))) {
+                then.run();
+            }
+        });
+    }
+
+    /** The agent files of {@code o}'s project for a role of {@code kind}, as last read (C9). */
+    List<com.editora.objective.RecipeLoader.Found<AgentProfile>> agentFiles(Objective o, Role.Kind kind) {
+        AdeObjectiveComposer.Listing listing = agentFiles.get(o.projectFolder());
+        return listing == null
+                ? List.of()
+                : listing.agents().stream()
+                        .filter(a -> {
+                            AgentProfile profile = a.value();
+                            return profile != null && profile.role() == kind;
+                        })
+                        .toList();
+    }
+
+    /** Whether {@code o}'s project was trusted when its agent files were read (C9). */
+    boolean agentFilesTrusted(Objective o) {
+        AdeObjectiveComposer.Listing listing = agentFiles.get(o.projectFolder());
+        return listing != null && listing.trusted();
+    }
+
+    /**
+     * Adds a role of {@code kind} that works by agent file {@code file}, with the lead's model, once the developer allows
+     * the file as it is (C9).
+     */
+    void addRoleBy(
+            Objective o, Role.Kind kind, com.editora.objective.RecipeLoader.Found<AgentProfile> file, boolean apart) {
+        AdeObjectiveComposer.Recipes from = host.recipes();
+        AgentProfile profile = file.value();
+        if (from == null || profile == null || !from.allowAgent(Path.of(o.projectFolder()), file)) {
+            return;
+        }
+        addRole(
+                o,
+                kind,
+                null,
+                apart,
+                AgentProfile.Use.of(new AgentProfile.Chosen(file.file(), file.fingerprint(), profile)));
     }
 
     private String refusalOr(Objective o, String other) {
@@ -2802,7 +3106,8 @@ final class AdeObjectives implements AdeChatLifecycle.ObjectiveHooks, AdeSession
             Role.Kind kind,
             @Nullable String model,
             String title,
-            AdeObjectiveRoles.@Nullable Place place) {
+            AdeObjectiveRoles.@Nullable Place place,
+            AgentProfile.Use profile) {
         String prompt = switch (kind) { // English: the agent's words, as the brief
             case COORDINATOR -> "Coordinate the work on this objective, as the brief above says.";
             case TESTER -> "Work on this objective as its tester, as the brief above says.";
@@ -2823,7 +3128,7 @@ final class AdeObjectives implements AdeChatLifecycle.ObjectiveHooks, AdeSession
                 lead.mode(), // never a mode the lead is not in: a side session's rule (a reader is then held in Plan)
                 List.of(),
                 null);
-        PendingRole pending = new PendingRole(o.id(), lead.id(), kind, place != null);
+        PendingRole pending = new PendingRole(o.id(), lead.id(), kind, place != null, profile);
         nextRole = pending;
         SessionRecord started;
         try {
@@ -2850,7 +3155,8 @@ final class AdeObjectives implements AdeChatLifecycle.ObjectiveHooks, AdeSession
                                 : AdeEvidenceRecorder.key(place.made().folder()),
                         place == null ? "" : place.base(),
                         0,
-                        List.of())));
+                        List.of(),
+                        profile)));
         if (place != null) {
             roles.startedIn(o, started.id(), place);
         }
