@@ -35,6 +35,8 @@ import org.jspecify.annotations.Nullable;
  * @param budget what its runs may spend and have spent (O10); {@link Budget#NONE} for no limit
  * @param suggested acceptance criteria its lead's agent suggested, waiting for the developer to add or drop each (C3);
  *     stripped, none blank, none twice, at most {@link #MAX_SUGGESTED}
+ * @param artifacts what its runs made that is kept beside its changes, its roles' reports, oldest first, ids unique, at
+ *     most {@link Artifact#MAX} (C8)
  * @param revision 1 when made; one more each time the outcome, constraints or criteria are revised
  * @param seq the sequence number of its last event; its next event is {@code seq + 1}
  * @param createdAt when it was made (epoch ms)
@@ -59,6 +61,7 @@ public record Objective(
         List<Role> roles,
         Budget budget,
         List<String> suggested,
+        List<Artifact> artifacts,
         int revision,
         long seq,
         long createdAt,
@@ -135,6 +138,7 @@ public record Objective(
         roles = List.copyOf(roles);
         Objects.requireNonNull(budget, "budget");
         suggested = suggestions(suggested);
+        artifacts = List.copyOf(artifacts);
         if (criteria.stream().map(Criterion::id).distinct().count() != criteria.size()) {
             throw new IllegalArgumentException("Criterion ids repeat in " + id);
         }
@@ -194,6 +198,7 @@ public record Objective(
                 List.of(),
                 spec.limits(),
                 List.of(),
+                List.of(),
                 1,
                 0,
                 now,
@@ -225,6 +230,7 @@ public record Objective(
                 made.roles,
                 made.budget,
                 made.suggested,
+                made.artifacts,
                 made.revision,
                 made.seq,
                 made.createdAt,
@@ -255,6 +261,7 @@ public record Objective(
                 roles,
                 budget,
                 suggested,
+                artifacts,
                 revision,
                 seq,
                 createdAt,
@@ -333,6 +340,49 @@ public record Objective(
                         .findFirst();
     }
 
+    /** The role whose own worktree is the folder evidence is keyed {@code key} by (C8); empty for none. */
+    public Optional<Role> roleIn(String key) {
+        return key.isEmpty()
+                ? Optional.empty()
+                : roles.stream().filter(r -> r.folder().equals(key)).findFirst();
+    }
+
+    /**
+     * What there is to review (C8): its turns, but for those of a role in its own worktree that were not merged into
+     * the lead's folder yet. Their changes are not among the files reviewed.
+     */
+    public ObjectiveReview landed() {
+        if (roles.stream().noneMatch(Role::apart)) {
+            return review;
+        }
+        List<TurnRecord> turns = review.turns().stream()
+                .filter(t -> role(t.runId())
+                        .map(r -> !r.apart() || t.endedAt() <= r.mergedAt())
+                        .orElse(true))
+                .toList();
+        return turns.size() == review.turns().size() ? review : new ObjectiveReview(turns, review.marks());
+    }
+
+    /** The files the role of run {@code runId} changed in its own worktree since they were last merged (C8). */
+    public List<String> unmerged(String runId) {
+        Role r = role(runId).orElse(null);
+        if (r == null || !r.apart()) {
+            return List.of();
+        }
+        java.util.TreeSet<String> files = new java.util.TreeSet<>();
+        for (TurnRecord t : review.turns()) {
+            if (t.runId().equals(runId) && t.endedAt() > r.mergedAt()) {
+                files.addAll(t.files());
+            }
+        }
+        return List.copyOf(files);
+    }
+
+    /** Artifact {@code artifactId}, if it is kept (C8). */
+    public Optional<Artifact> artifact(String artifactId) {
+        return artifacts.stream().filter(a -> a.id().equals(artifactId)).findFirst();
+    }
+
     /** {@code role} added: a run of it from now (O10). */
     Objective withRole(Role role, long at) {
         List<Role> nextRoles = new ArrayList<>(roles);
@@ -358,6 +408,7 @@ public record Objective(
                 nextRoles,
                 budget,
                 suggested,
+                artifacts,
                 revision,
                 seq,
                 createdAt,
@@ -403,6 +454,63 @@ public record Objective(
                 roles,
                 budget,
                 value,
+                artifacts,
+                revision,
+                seq,
+                createdAt,
+                at);
+    }
+
+    /** {@code value} as its roles, the same runs (C8). */
+    Objective withRoles(List<Role> value, long at) {
+        return new Objective(
+                id,
+                projectFolder,
+                outcome,
+                constraints,
+                criteria,
+                policy,
+                state,
+                stateReason,
+                runIds,
+                decisions,
+                evidence,
+                base,
+                plan,
+                review,
+                recipe,
+                value,
+                budget,
+                suggested,
+                artifacts,
+                revision,
+                seq,
+                createdAt,
+                at);
+    }
+
+    /** {@code value} as its artifacts (C8). */
+    Objective withArtifacts(List<Artifact> value, long at) {
+        return new Objective(
+                id,
+                projectFolder,
+                outcome,
+                constraints,
+                criteria,
+                policy,
+                state,
+                stateReason,
+                runIds,
+                decisions,
+                evidence,
+                base,
+                plan,
+                review,
+                recipe,
+                roles,
+                budget,
+                suggested,
+                value,
                 revision,
                 seq,
                 createdAt,
@@ -430,6 +538,7 @@ public record Objective(
                 roles,
                 value,
                 suggested,
+                artifacts,
                 revision,
                 seq,
                 createdAt,
@@ -461,6 +570,7 @@ public record Objective(
                 roles,
                 budget,
                 suggested,
+                artifacts,
                 revision,
                 seq,
                 createdAt,
@@ -487,6 +597,7 @@ public record Objective(
                 roles,
                 budget,
                 suggested,
+                artifacts,
                 revision,
                 seq,
                 createdAt,
@@ -516,6 +627,7 @@ public record Objective(
                 roles,
                 budget,
                 suggested,
+                artifacts,
                 revision + 1,
                 seq,
                 createdAt,
@@ -542,6 +654,7 @@ public record Objective(
                 roles,
                 budget,
                 suggested,
+                artifacts,
                 revision,
                 seq,
                 createdAt,
@@ -568,6 +681,7 @@ public record Objective(
                 roles,
                 budget,
                 suggested,
+                artifacts,
                 revision,
                 seq,
                 createdAt,
@@ -594,6 +708,7 @@ public record Objective(
                 roles,
                 budget,
                 suggested,
+                artifacts,
                 revision,
                 seq,
                 createdAt,
@@ -620,6 +735,7 @@ public record Objective(
                 roles,
                 budget,
                 suggested,
+                artifacts,
                 revision,
                 seq,
                 createdAt,
@@ -646,6 +762,7 @@ public record Objective(
                 roles,
                 budget,
                 suggested,
+                artifacts,
                 revision,
                 seq,
                 createdAt,
@@ -677,6 +794,7 @@ public record Objective(
                 roles,
                 budget,
                 suggested,
+                artifacts,
                 revision,
                 value,
                 createdAt,

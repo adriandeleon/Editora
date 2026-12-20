@@ -26,6 +26,7 @@ import org.jspecify.annotations.Nullable;
  * @param intent what it is for, in a few words several steps may share (C7: review groups its changes by it); empty for
  *     none; at most {@link #MAX_INTENT} characters
  * @param why why it is done this way, as its agent says; empty for none; at most {@link #MAX_WHY} characters (C7)
+ * @param files the files it is expected to change ({@link FilePatterns}); empty when not said (C8)
  */
 public record PlanStep(
         String id,
@@ -40,7 +41,40 @@ public record PlanStep(
         Mark mark,
         @Nullable Checkpoint checkpoint,
         String intent,
-        String why) {
+        String why,
+        List<String> files) {
+
+    /** A step that names no files. */
+    public PlanStep(
+            String id,
+            String text,
+            Status status,
+            String priority,
+            List<String> dependsOn,
+            String criterion,
+            boolean dropped,
+            long changedAt,
+            String owner,
+            Mark mark,
+            @Nullable Checkpoint checkpoint,
+            String intent,
+            String why) {
+        this(
+                id,
+                text,
+                status,
+                priority,
+                dependsOn,
+                criterion,
+                dropped,
+                changedAt,
+                owner,
+                mark,
+                checkpoint,
+                intent,
+                why,
+                List.of());
+    }
 
     /** A step its agent gave no intent and no reason for. */
     public PlanStep(
@@ -148,6 +182,7 @@ public record PlanStep(
         criterion = criterion.strip();
         intent = oneLine(intent, MAX_INTENT);
         why = oneLine(why, MAX_WHY);
+        files = FilePatterns.normal(files);
     }
 
     /** {@code s} on one line, white space folded, cut at {@link #MAX_TEXT}. */
@@ -170,6 +205,7 @@ public record PlanStep(
             String newOwner,
             String newIntent,
             String newWhy,
+            List<String> newFiles,
             long now) {
         String t = oneLine(newText);
         boolean moved = !t.equals(text) || newStatus != status || dropped;
@@ -186,7 +222,8 @@ public record PlanStep(
                 Mark.NONE,
                 newStatus == Status.DONE ? checkpoint : null,
                 newIntent,
-                newWhy);
+                newWhy,
+                newFiles);
     }
 
     PlanStep drop() {
@@ -205,7 +242,8 @@ public record PlanStep(
                         Mark.NONE,
                         checkpoint,
                         intent,
-                        why);
+                        why,
+                        files);
     }
 
     /** Cancelled by the developer. */
@@ -223,7 +261,8 @@ public record PlanStep(
                 Mark.CANCELLED,
                 checkpoint,
                 intent,
-                why);
+                why,
+                files);
     }
 
     PlanStep withStatus(Status value, long at) {
@@ -240,7 +279,8 @@ public record PlanStep(
                 mark,
                 value == Status.DONE ? checkpoint : null,
                 intent,
-                why);
+                why,
+                files);
     }
 
     PlanStep withOwner(String runId) {
@@ -257,21 +297,67 @@ public record PlanStep(
                 mark,
                 checkpoint,
                 intent,
-                why);
+                why,
+                files);
     }
 
     PlanStep withCheckpoint(Checkpoint value) {
         return new PlanStep(
-                id, text, status, priority, dependsOn, criterion, dropped, changedAt, owner, mark, value, intent, why);
+                id, text, status, priority, dependsOn, criterion, dropped, changedAt, owner, mark, value, intent, why,
+                files);
     }
 
     PlanStep withoutCriterion() {
         return new PlanStep(
-                id, text, status, priority, dependsOn, "", dropped, changedAt, owner, mark, checkpoint, intent, why);
+                id,
+                text,
+                status,
+                priority,
+                dependsOn,
+                "",
+                dropped,
+                changedAt,
+                owner,
+                mark,
+                checkpoint,
+                intent,
+                why,
+                files);
     }
 
     PlanStep withDependsOn(List<String> deps) {
         return new PlanStep(
-                id, text, status, priority, deps, criterion, dropped, changedAt, owner, mark, checkpoint, intent, why);
+                id,
+                text,
+                status,
+                priority,
+                deps,
+                criterion,
+                dropped,
+                changedAt,
+                owner,
+                mark,
+                checkpoint,
+                intent,
+                why,
+                files);
+    }
+
+    PlanStep withFiles(List<String> value) {
+        return new PlanStep(
+                id,
+                text,
+                status,
+                priority,
+                dependsOn,
+                criterion,
+                dropped,
+                changedAt,
+                owner,
+                mark,
+                checkpoint,
+                intent,
+                why,
+                value);
     }
 }

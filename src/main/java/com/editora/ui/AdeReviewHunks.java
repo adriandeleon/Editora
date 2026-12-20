@@ -164,7 +164,7 @@ final class AdeReviewHunks {
         }
         List<String> read = files.subList(0, Math.min(MAX_FILES, files.size()));
         Set<String> trees = new LinkedHashSet<>(List.of(base));
-        for (TurnRecord t : o.review().turns()) {
+        for (TurnRecord t : o.landed().turns()) {
             if (t.hasTrees() && t.files().stream().anyMatch(read::contains)) {
                 trees.add(t.startTree());
                 trees.add(t.endTree());
@@ -237,7 +237,7 @@ final class AdeReviewHunks {
     private static @Nullable List<AdeHunkOrigins.Snapshot> snapshots(
             Objective o, String file, Map<String, @Nullable Map<String, String>> listed, Blobs blobs) {
         List<AdeHunkOrigins.Snapshot> out = new ArrayList<>();
-        for (TurnRecord t : o.review().turns()) {
+        for (TurnRecord t : o.landed().turns()) {
             if (!t.files().contains(file)) {
                 continue;
             }

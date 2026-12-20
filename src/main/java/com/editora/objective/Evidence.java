@@ -42,6 +42,8 @@ import org.jspecify.annotations.Nullable;
  * @param issues what the language servers said, for {@link Kind#DIAGNOSTICS}; {@link Issues#NONE} for the others
  * @param methods the test methods of the run by name (C4); few are stored: see {@link #keeping}
  * @param output whether the end of its output is kept ({@link ObjectiveStore#output})
+ * @param apart whether it ran in a role's own worktree, at files that are not the objective's yet (C8): it meets nothing
+ *     until the lead's folder has the very files it ran at
  */
 public record Evidence(
         String id,
@@ -65,7 +67,8 @@ public record Evidence(
         Kind kind,
         Issues issues,
         List<MethodResult> methods,
-        boolean output) {
+        boolean output,
+        boolean apart) {
 
     /** Most test classes kept per run. */
     public static final int MAX_CLASSES = 300;
@@ -199,6 +202,56 @@ public record Evidence(
         Objects.requireNonNull(kind, "kind");
         Objects.requireNonNull(issues, "issues");
         methods = List.copyOf(methods.size() > MAX_METHODS ? methods.subList(0, MAX_METHODS) : methods);
+    }
+
+    /** One that ran in the lead's folder. */
+    public Evidence(
+            String id,
+            Source source,
+            String runId,
+            String command,
+            String folder,
+            boolean whole,
+            int exitCode,
+            int passed,
+            int failed,
+            int skipped,
+            List<ClassResult> classes,
+            WorkspaceRevision revision,
+            boolean moved,
+            long startedAt,
+            long finishedAt,
+            boolean stale,
+            long staleAt,
+            @Nullable FailBefore failBefore,
+            Kind kind,
+            Issues issues,
+            List<MethodResult> methods,
+            boolean output) {
+        this(
+                id,
+                source,
+                runId,
+                command,
+                folder,
+                whole,
+                exitCode,
+                passed,
+                failed,
+                skipped,
+                classes,
+                revision,
+                moved,
+                startedAt,
+                finishedAt,
+                stale,
+                staleAt,
+                failBefore,
+                kind,
+                issues,
+                methods,
+                output,
+                false);
     }
 
     /** A run of tests, with no method kept by name and no output. */
@@ -357,6 +410,9 @@ public record Evidence(
      * diagnostics, the changed files; for an artifact, that file.
      */
     public boolean covers(Criterion criterion) {
+        if (apart) {
+            return false; // C8: it ran a role's files, which are not merged
+        }
         String check = criterion.check();
         return switch (criterion.kind()) {
             case TEST -> testRun() && coversTests(check);
@@ -504,14 +560,30 @@ public record Evidence(
         return with(id, stale, staleAt, list, output);
     }
 
+    /** This evidence in folder {@code key}, {@code nowApart} from the objective's files or not (C8). */
+    Evidence in(String key, boolean nowApart) {
+        return with(id, stale, staleAt, methods, output, key, nowApart);
+    }
+
     private Evidence with(
             String newId, boolean nowStale, long nowStaleAt, List<MethodResult> newMethods, boolean hasOutput) {
+        return with(newId, nowStale, nowStaleAt, newMethods, hasOutput, folder, apart);
+    }
+
+    private Evidence with(
+            String newId,
+            boolean nowStale,
+            long nowStaleAt,
+            List<MethodResult> newMethods,
+            boolean hasOutput,
+            String inFolder,
+            boolean nowApart) {
         return new Evidence(
                 newId,
                 source,
                 runId,
                 command,
-                folder,
+                inFolder,
                 whole,
                 exitCode,
                 passed,
@@ -528,6 +600,7 @@ public record Evidence(
                 kind,
                 issues,
                 newMethods,
-                hasOutput);
+                hasOutput,
+                nowApart);
     }
 }

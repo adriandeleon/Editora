@@ -25,13 +25,18 @@ final class ObjectiveOutputs {
 
     /** Keeps the end of {@code text} as evidence {@code id}'s output in {@code folder}. */
     static void write(Path folder, String id, String text) throws IOException {
+        writeWhole(folder, id, end(text));
+    }
+
+    /** Keeps {@code text}, as long as the caller lets it be, as {@code id}'s in {@code folder} (C8: a report). */
+    static void writeWhole(Path folder, String id, String text) throws IOException {
         Files.createDirectories(folder);
         Path file = file(folder, id);
         Files.deleteIfExists(file);
         if (file.getFileSystem().supportedFileAttributeViews().contains("posix")) {
             Files.createFile(file, PosixFilePermissions.asFileAttribute(PosixFilePermissions.fromString("rw-------")));
         }
-        Files.writeString(file, end(text), StandardCharsets.UTF_8);
+        Files.writeString(file, text, StandardCharsets.UTF_8);
     }
 
     /** Evidence {@code id}'s output in {@code folder}; empty when none is there. */

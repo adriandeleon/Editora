@@ -110,8 +110,10 @@ class MenuRowCommandCoverageTest {
                             + " same); a worktree chat's Merge and Remove Worktree act on its branch and folder"),
             allow(
                     "AdeObjectiveCard",
-                    2,
-                    "Add Role's model rows (one menu a role) pick the model of a role of that objective"),
+                    6,
+                    "Add Role's model rows (one menu a role) pick the model of a role of that objective, and In Its Own"
+                            + " Worktree where it works; a role's Merge, Update and Show act on that one role's"
+                            + " worktree (C8): a role is no command, as a chat is not"),
             allow(
                     "AdeObjectiveSection",
                     1,

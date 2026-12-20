@@ -204,6 +204,43 @@ public sealed interface ObjectiveCommand {
     /** The developer added {@code role}: its run works on the objective beside the lead from now (O10). */
     record AddRole(Role role) implements ObjectiveCommand {}
 
+    /**
+     * Its coordinator, run {@code by}, gives plan steps to its runs (C8): each is a change to the plan the lead is told
+     * of, as the developer's are. All of them, or none when one is wrong.
+     */
+    record AssignSteps(String by, java.util.List<Assignment> steps) implements ObjectiveCommand {
+        public AssignSteps {
+            steps = java.util.List.copyOf(steps);
+        }
+
+        /**
+         * One step given.
+         *
+         * @param stepId the step
+         * @param run the run that does it from now, empty for the lead
+         * @param files the files it is to change; null to keep those it has
+         */
+        public record Assignment(
+                String stepId, String run, java.util.@org.jspecify.annotations.Nullable List<String> files) {}
+    }
+
+    /**
+     * Role {@code runId}'s own worktree and the lead's folder were brought together (C8): {@code base} is the commit of
+     * the files both have of each other. {@code merged}: the role's changes are in the lead's folder; else only the
+     * lead's are in the role's.
+     */
+    record RoleBrought(String runId, String base, boolean merged) implements ObjectiveCommand {}
+
+    /** The developer lets role {@code runId} change {@code files}, outside its steps (C8). */
+    record AllowFiles(String runId, java.util.List<String> files) implements ObjectiveCommand {
+        public AllowFiles {
+            files = java.util.List.copyOf(files);
+        }
+    }
+
+    /** Role {@code runId} ended turn {@code turn} saying {@code text}, redacted: kept as its report (C8). */
+    record KeepReport(String runId, int turn, String text) implements ObjectiveCommand {}
+
     /** The developer set the budget's limits; 0 is no limit (O10). What was spent is kept. */
     record SetBudget(int maxTurns, int maxMinutes, double maxCost) implements ObjectiveCommand {}
 

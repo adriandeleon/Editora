@@ -449,6 +449,32 @@ class McpChatsTest {
             return McpChats.Reply.ok(criteria.size());
         }
 
+        final List<List<McpChats.AssignAsk>> assigned = new ArrayList<>();
+
+        @Override
+        public McpChats.Reply<McpChats.ObjectiveView> assign(List<McpChats.AssignAsk> steps) {
+            assigned.add(steps);
+            return McpChats.Reply.ok(new McpChats.ObjectiveView(
+                    "o-1",
+                    "Ship the parser",
+                    "",
+                    "COLLABORATIVE",
+                    "RUNNING",
+                    null,
+                    2,
+                    List.of(),
+                    List.of(),
+                    1,
+                    "TOOL",
+                    List.of(new McpChats.PlanStepView(
+                            "s1", "Test it", "PENDING", "no", List.of(), "", "tester", "", "", List.of("src/test/")))));
+        }
+
+        @Override
+        public McpChats.Reply<String> report(String id) {
+            return id.equals("a1") ? McpChats.Reply.ok("Two tests fail") : McpChats.Reply.refused("no such report");
+        }
+
         final List<List<McpChats.PlanStepAsk>> plans = new ArrayList<>();
 
         @Override
@@ -479,6 +505,46 @@ class McpChatsTest {
                     "TOOL",
                     kept));
         }
+    }
+
+    @Test
+    void stepsAreGivenOutWithTheirFilesAndAReportIsReadWhole() throws Exception {
+        start();
+        ObjectiveSessions chat = new ObjectiveSessions(true);
+        Map<String, String> headers = Map.of(McpChats.TOKEN_HEADER, register(chat));
+        JsonNode kept = M.readTree(text(call(
+                "objective_assign",
+                "{\"steps\":[{\"step\":\"s1\",\"owner\":\"tester\",\"files\":[\"src/test/\"]},"
+                        + "{\"step\":\"s2\",\"owner\":\"lead\"}]}",
+                headers)));
+        assertEquals(
+                List.of(
+                        new McpChats.AssignAsk("s1", "tester", List.of("src/test/")),
+                        new McpChats.AssignAsk("s2", "lead", null)),
+                chat.assigned.getFirst());
+        JsonNode step = kept.path("plan").path("steps").path(0);
+        assertEquals("tester", step.path("owner").asText());
+        assertEquals("src/test/", step.path("files").path(0).asText());
+
+        for (String wrong : List.of(
+                "{}",
+                "{\"steps\":[]}",
+                "{\"steps\":[{\"step\":\"s1\"}]}",
+                "{\"steps\":[{\"owner\":\"lead\"}]}",
+                "{\"steps\":[{\"step\":\"s1\",\"owner\":\"lead\",\"files\":\"src\"}]}",
+                "{\"steps\":[{\"step\":\"s1\",\"owner\":\"lead\",\"files\":[1]}]}")) {
+            assertTrue(text(call("objective_assign", wrong, headers)).contains("objective_assign"), wrong);
+        }
+        assertEquals(1, chat.assigned.size(), "nothing wrong reached the window");
+        assertTrue(text(call("objective_plan", "{\"steps\":[{\"text\":\"a\",\"files\":\"src\"}]}", headers))
+                .contains("'files'"));
+        call("objective_plan", "{\"steps\":[{\"text\":\"a\",\"files\":[\"src/\"]},{\"text\":\"b\"}]}", headers);
+        assertEquals(List.of("src/"), chat.plans.getLast().get(0).files());
+        org.junit.jupiter.api.Assertions.assertNull(chat.plans.getLast().get(1).files(), "not given");
+
+        JsonNode report = M.readTree(text(call("objective_get", "{\"report\":\"a1\"}", headers)));
+        assertEquals("Two tests fail", report.path("text").asText());
+        assertTrue(text(call("objective_get", "{\"report\":\"a7\"}", headers)).contains("no such report"));
     }
 
     @Test
@@ -514,7 +580,7 @@ class McpChatsTest {
         }
         assertEquals(
                 Map.of(
-                        "objective_get", List.of(),
+                        "objective_get", List.of("report"),
                         "request_decision",
                                 List.of(
                                         "question",
@@ -526,7 +592,8 @@ class McpChatsTest {
                                         "blocks",
                                         "expires_in_minutes"),
                         "objective_plan", List.of("steps"),
-                        "suggest_criteria", List.of("criteria")),
+                        "suggest_criteria", List.of("criteria"),
+                        "objective_assign", List.of("steps")),
                 params);
 
         JsonNode view = M.readTree(text(call("objective_get", "{}", headers)));

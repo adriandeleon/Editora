@@ -58,25 +58,28 @@ final class PlanEdits {
                         now);
             }
             case CANCEL -> done ? refused("stepDone") : cancel(plan, step, now);
-            case REASSIGN -> {
-                String run = command.value();
-                if (!run.isEmpty() && objective.role(run).isEmpty()) {
-                    yield refused("unknownRole");
-                }
-                if (done) {
-                    yield refused("stepDone");
-                }
-                yield run.equals(step.owner())
-                        ? NOTHING
-                        : kept(
-                                plan,
-                                replaced(plan.steps(), step.withOwner(run)),
-                                PlanEdit.Kind.REASSIGN,
-                                step.id(),
-                                run,
-                                now);
-            }
+            case REASSIGN -> reassign(objective, plan, step, command.value(), "", now);
         };
+    }
+
+    /** Step {@code step} of {@code plan} given to run {@code run}, empty for the lead, by {@code by} (C8). */
+    static Outcome reassign(Objective objective, Plan plan, PlanStep step, String run, String by, long now) {
+        if (!run.isEmpty() && objective.role(run).isEmpty()) {
+            return refused("unknownRole");
+        }
+        if (step.status() == PlanStep.Status.DONE) {
+            return refused("stepDone");
+        }
+        return run.equals(step.owner())
+                ? NOTHING
+                : kept(
+                        plan,
+                        replaced(plan.steps(), step.withOwner(run)),
+                        PlanEdit.Kind.REASSIGN,
+                        step.id(),
+                        run,
+                        by,
+                        now);
     }
 
     /** A step added after {@code afterId}, first for an empty one; it waits for that step in a plan whose steps wait. */
@@ -171,8 +174,13 @@ final class PlanEdits {
     /** {@code plan} with {@code steps}, revised by the developer, the change waiting to be told. */
     private static Outcome kept(
             Plan plan, List<PlanStep> steps, PlanEdit.Kind kind, String stepId, String value, long now) {
+        return kept(plan, steps, kind, stepId, value, "", now);
+    }
+
+    private static Outcome kept(
+            Plan plan, List<PlanStep> steps, PlanEdit.Kind kind, String stepId, String value, String by, long now) {
         int revision = plan.revision() + 1;
-        PlanEdit edit = new PlanEdit(revision, kind, stepId, value);
+        PlanEdit edit = new PlanEdit(revision, kind, stepId, value, by);
         boolean neverTold = plan.untold().stream()
                 .anyMatch(e -> e.kind() == PlanEdit.Kind.INSERT && e.stepId().equals(stepId));
         List<PlanEdit> untold = new ArrayList<>();
@@ -192,11 +200,11 @@ final class PlanEdits {
                 0,
                 false,
                 now,
-                true);
+                by.isEmpty());
         return new Outcome(new Plan(revision, plan.source(), steps, plan.next(), change, untold), edit, "");
     }
 
-    private static List<PlanStep> replaced(List<PlanStep> steps, PlanStep with) {
+    static List<PlanStep> replaced(List<PlanStep> steps, PlanStep with) {
         return steps.stream().map(s -> s.id().equals(with.id()) ? with : s).toList();
     }
 

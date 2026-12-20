@@ -4130,8 +4130,31 @@ final class AdeSessions implements AdeWindow.Content, AdeChatOwner.Events {
 
             @Override
             public @Nullable SessionRecord startRole(
-                    AdeNewSessionDialog.Request request, String parentId, String title) {
-                return lifecycle.startRole(request, parentId, title); // O10
+                    AdeNewSessionDialog.Request request,
+                    AdeWorktrees.@Nullable Made tree,
+                    String parentId,
+                    String title) {
+                return lifecycle.startRole(request, tree, parentId, title); // O10, C8
+            }
+
+            @Override
+            public void roleWorktree(
+                    Path project,
+                    String title,
+                    String base,
+                    Consumer<AdeWorktrees.Made> made,
+                    Consumer<String> failed) {
+                lifecycle.roleWorktree(project, title, base, made, failed);
+            }
+
+            @Override
+            public boolean worktreeCapReached(Path project) {
+                return lifecycle.worktreeCapReached(project);
+            }
+
+            @Override
+            public int unsavedUnder(Path folder) {
+                return owner.unsavedUnder(folder);
             }
 
             @Override

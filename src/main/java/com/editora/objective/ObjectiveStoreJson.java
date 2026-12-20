@@ -98,6 +98,19 @@ final class ObjectiveStoreJson {
             ArrayNode suggested = n.putArray("suggested");
             o.suggested().forEach(suggested::add);
         }
+        if (!o.artifacts().isEmpty()) { // C8
+            ArrayNode artifacts = n.putArray("artifacts");
+            for (Artifact a : o.artifacts()) {
+                artifacts
+                        .addObject()
+                        .put("id", a.id())
+                        .put("kind", a.kind().name())
+                        .put("runId", a.runId())
+                        .put("turn", a.turn())
+                        .put("title", a.title())
+                        .put("at", a.at());
+            }
+        }
         n.put("revision", o.revision());
         n.put("seq", o.seq());
         n.put("createdAt", o.createdAt());
@@ -228,6 +241,9 @@ final class ObjectiveStoreJson {
             n.put("stale", true);
             n.put("staleAt", e.staleAt());
         }
+        if (e.apart()) { // C8
+            n.put("apart", true);
+        }
         return n;
     }
 
@@ -286,7 +302,8 @@ final class ObjectiveStoreJson {
                                 issues.path("fresh").asInt(Evidence.Issues.UNKNOWN))
                         : Evidence.Issues.NONE,
                 methods,
-                n.path("output").asBoolean(false));
+                n.path("output").asBoolean(false),
+                n.path("apart").asBoolean(false));
     }
 
     static Decision readDecision(JsonNode n) {
@@ -389,10 +406,33 @@ final class ObjectiveStoreJson {
                 readRoles(n.path("roles")),
                 readBudget(n.path("budget")),
                 readSuggested(n.path("suggested")),
+                readArtifacts(n.path("artifacts")),
                 Math.max(1, n.path("revision").asInt(1)),
                 Math.max(0, n.path("seq").asLong(0)),
                 n.path("createdAt").asLong(0),
                 n.path("updatedAt").asLong(0));
+    }
+
+    /** Its artifacts (C8): one of a kind this build does not know, or with no id of its own, is dropped. */
+    static List<Artifact> readArtifacts(JsonNode n) {
+        List<Artifact> out = new ArrayList<>();
+        for (JsonNode a : n) {
+            Artifact.Kind kind = Artifact.Kind.parse(text(a, "kind"));
+            String id = a.path("id").asText("");
+            if (kind != null
+                    && !id.isBlank()
+                    && out.size() < Artifact.MAX
+                    && out.stream().noneMatch(x -> x.id().equals(id))) {
+                out.add(new Artifact(
+                        id,
+                        kind,
+                        a.path("runId").asText(""),
+                        a.path("turn").asInt(0),
+                        a.path("title").asText(""),
+                        a.path("at").asLong(0)));
+            }
+        }
+        return out;
     }
 
     /** Suggested criteria (C3): texts, anything else skipped; none when absent (an index older than schema 9). */
@@ -446,6 +486,9 @@ final class ObjectiveStoreJson {
             if (!s.why().isEmpty()) {
                 step.put("why", s.why());
             }
+            if (!s.files().isEmpty()) { // C8
+                s.files().forEach(step.putArray("files")::add);
+            }
             PlanStep.Checkpoint kept = s.checkpoint();
             if (kept != null) {
                 step.putObject("checkpoint")
@@ -468,11 +511,14 @@ final class ObjectiveStoreJson {
         if (!plan.untold().isEmpty()) { // C5
             ArrayNode untold = n.putArray("untold");
             for (PlanEdit e : plan.untold()) {
-                untold.addObject()
+                ObjectNode edit = untold.addObject()
                         .put("revision", e.revision())
                         .put("kind", e.kind().name())
                         .put("step", e.stepId())
                         .put("value", e.value());
+                if (!e.by().isEmpty()) { // C8
+                    edit.put("by", e.by());
+                }
             }
         }
         return n;
@@ -511,7 +557,8 @@ final class ObjectiveStoreJson {
                         PlanStep.Mark.parse(text(s, "mark")),
                         readCheckpoint(s.path("checkpoint")),
                         s.path("intent").asText(""),
-                        s.path("why").asText("")));
+                        s.path("why").asText(""),
+                        texts(s.path("files"))));
             }
             JsonNode c = n.path("change");
             Plan.Change change = c.isObject()
@@ -532,7 +579,8 @@ final class ObjectiveStoreJson {
                             e.path("revision").asInt(0),
                             kind,
                             e.path("step").asText(""),
-                            e.path("value").asText("")));
+                            e.path("value").asText(""),
+                            e.path("by").asText("")));
                 }
             }
             int revision = n.path("revision").asInt(0);
@@ -661,6 +709,14 @@ final class ObjectiveStoreJson {
                 n.put("model", r.model());
             }
             n.put("addedAt", r.addedAt());
+            if (r.apart()) { // C8
+                n.put("folder", r.folder());
+                n.put("base", r.base());
+                n.put("mergedAt", r.mergedAt());
+            }
+            if (!r.allowed().isEmpty()) {
+                r.allowed().forEach(n.putArray("allowed")::add);
+            }
         }
         return a;
     }
@@ -675,7 +731,14 @@ final class ObjectiveStoreJson {
                     && !run.isBlank()
                     && out.stream().noneMatch(r -> r.runId().equals(run))) {
                 out.add(new Role(
-                        run, kind, n.path("model").asText(""), n.path("addedAt").asLong(0)));
+                        run,
+                        kind,
+                        n.path("model").asText(""),
+                        n.path("addedAt").asLong(0),
+                        n.path("folder").asText(""),
+                        n.path("base").asText(""),
+                        n.path("mergedAt").asLong(0),
+                        texts(n.path("allowed"))));
             }
         }
         return out;

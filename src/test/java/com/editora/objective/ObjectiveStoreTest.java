@@ -714,4 +714,63 @@ class ObjectiveStoreTest {
                 List.of("tester-1"), newer.roles().stream().map(Role::runId).toList(), "a newer build's role");
         assertEquals(kept.runIds(), newer.runIds(), "its run stays the objective's");
     }
+
+    @Test
+    void aRolesWorktreeFilesReportsAndWhoGaveAStepSurviveARestart() throws IOException {
+        ObjectiveStore store = new ObjectiveStore(config);
+        Objective o = store.create("/p", "Fix the parser", List.of("signs work"), "lead", 100);
+        String id = o.id();
+        store.apply(
+                id,
+                new ObjectiveCommand.AddRole(
+                        new Role("tester-1", Role.Kind.TESTER, "m2", 110, "/t", "base0", 0, List.of())),
+                110);
+        store.apply(id, new ObjectiveCommand.AddRole(new Role("coord-1", Role.Kind.COORDINATOR, "", 120)), 120);
+        store.apply(
+                id,
+                new ObjectiveCommand.UpdatePlan(
+                        Plan.Source.TOOL,
+                        List.of(new PlanMatcher.Input(
+                                "", "Test it", PlanStep.Status.PENDING, "", null, null, null, null, null))),
+                130);
+        store.apply(
+                id,
+                new ObjectiveCommand.AssignSteps(
+                        "coord-1",
+                        List.of(new ObjectiveCommand.AssignSteps.Assignment("s1", "tester-1", List.of("src/test/")))),
+                140);
+        store.apply(id, new ObjectiveCommand.AllowFiles("tester-1", List.of("pom.xml")), 150);
+        store.apply(id, new ObjectiveCommand.RoleBrought("tester-1", "base1", true), 160);
+        store.apply(
+                id,
+                new ObjectiveCommand.RecordEvidence(ObjectiveEvidenceTest.observed(
+                        "/t", "t1", 0, true, List.of(new Evidence.ClassResult("com.example.ParserTest", 4, 0)))),
+                165);
+        String text = "Two tests fail\n" + "x".repeat(Artifact.MAX_CHARS);
+        store.apply(id, new ObjectiveCommand.KeepReport("tester-1", 1, text), 170);
+
+        ObjectiveStore later = new ObjectiveStore(config);
+        Objective read = later.find(id).orElseThrow();
+        assertEquals(store.find(id).orElseThrow(), read);
+        assertEquals(
+                new Role("tester-1", Role.Kind.TESTER, "m2", 110, "/t", "base1", 160, List.of("pom.xml")),
+                read.role("tester-1").orElseThrow());
+        assertEquals(List.of("src/test/"), read.plan().step("s1").orElseThrow().files());
+        assertEquals("coord-1", read.plan().untold().getLast().by());
+        assertTrue(read.evidence().getFirst().apart());
+        assertEquals("Two tests fail", read.artifacts().getFirst().title());
+        String kept = later.artifact(id, "a1");
+        assertTrue(kept.startsWith("Two tests fail\nxxx"), "its start is kept");
+        assertEquals(Artifact.MAX_CHARS + 2, kept.length());
+        assertEquals("", later.artifact(id, "a9"));
+        assertEquals("", later.artifact(id, "../" + ObjectiveStore.INDEX_FILE_NAME), "an id is no path");
+        for (ObjectiveEvent e : store.events(id)) {
+            assertFalse(e.detail().contains("pom.xml") || e.detail().contains("Two tests"), "out of the log: " + e);
+        }
+        for (int i = 2; i <= Artifact.MAX + 1; i++) {
+            store.apply(id, new ObjectiveCommand.KeepReport("tester-1", i, "r" + i), 200 + i);
+        }
+        assertEquals("", store.artifact(id, "a1"), "the text of one gone goes too");
+        assertEquals("r2", store.artifact(id, "a2"));
+    }
 }

@@ -71,7 +71,8 @@ public final class ObjectiveTransitions {
      *     {@code notNow}, {@code unknownCriterion}, {@code blankOutcome}, {@code blankQuestion}, {@code
      *     tooManyDecisions}, {@code unknownBlocked}, {@code unknownDecision}, {@code answered}, {@code decisionWaits}, {@code byEvidence}, {@code kindNotYet}, {@code checkMissing}, or for a plan set by
      *     {@code objective_plan} {@code emptyPlan}, {@code tooManySteps}, {@code blankStep}, {@code badDependency},
-     *     {@code planCycle} or {@code unknownCriterion}, or for a role (O10) {@code knownRun} or {@code tooManyRoles}
+     *     {@code planCycle} or {@code unknownCriterion}, or for a role (O10, C8) {@code knownRun}, {@code tooManyRoles},
+     *     {@code oneCoordinator}, {@code notCoordinator}, {@code noSteps}, {@code unknownStep}, {@code unknownRole} or {@code stepDone}
      */
     public record Refused(String reason) implements Result {}
 
@@ -226,6 +227,10 @@ public final class ObjectiveTransitions {
             case ObjectiveCommand.RecordTurn t -> recordTurn(objective, t.turn(), now);
             case ObjectiveCommand.MarkGroup m -> markGroup(objective, m, now);
             case ObjectiveCommand.AddRole a -> addRole(objective, a.role(), now);
+            case ObjectiveCommand.AssignSteps a -> assignSteps(objective, a, now);
+            case ObjectiveCommand.RoleBrought b -> roleBrought(objective, b, now);
+            case ObjectiveCommand.AllowFiles a -> allowFiles(objective, a, now);
+            case ObjectiveCommand.KeepReport r -> keepReport(objective, r, now);
             case ObjectiveCommand.SetBudget b -> setBudget(objective, b, now);
             case ObjectiveCommand.Suggest sg -> suggest(objective, sg.texts(), now);
             case ObjectiveCommand.AddSuggestion add -> addSuggestion(objective, add.text(), now);
@@ -691,7 +696,10 @@ public final class ObjectiveTransitions {
         return derived(objective.withCriteria(criteria, now), events, now);
     }
 
-    private static Result recordEvidence(Objective objective, Evidence evidence, long now) {
+    private static Result recordEvidence(Objective objective, Evidence observed, long now) {
+        // C8: a run in a role's own worktree ran files the objective does not have yet.
+        Evidence evidence =
+                objective.roleIn(observed.folder()).isPresent() ? observed.in(observed.folder(), true) : observed;
         int next = 0;
         for (Evidence e : objective.evidence()) {
             if (e.sameRun(evidence)) {
@@ -787,12 +795,127 @@ public final class ObjectiveTransitions {
         if (objective.roles().size() >= Role.MAX) {
             return new Refused("tooManyRoles");
         }
+        if (role.kind() == Role.Kind.COORDINATOR
+                && objective.roles().stream().anyMatch(r -> r.kind() == Role.Kind.COORDINATOR)) {
+            return new Refused("oneCoordinator"); // two would give the same steps away (C8)
+        }
         return numbered(
                 objective.withRole(role, now),
                 List.of(ObjectiveEvent.of(
                         now,
                         ObjectiveEvent.Kind.ROLE,
                         role.runId() + "=" + role.kind().key())));
+    }
+
+    /** The coordinator's steps given (C8): every one, each a change told to the lead, or none when one is wrong. */
+    private static Result assignSteps(Objective objective, ObjectiveCommand.AssignSteps assign, long now) {
+        if (objective.role(assign.by()).map(Role::kind).orElse(null) != Role.Kind.COORDINATOR) {
+            return new Refused("notCoordinator");
+        }
+        if (assign.steps().isEmpty()) {
+            return new Refused("noSteps");
+        }
+        Plan plan = objective.plan();
+        List<ObjectiveEvent> events = new ArrayList<>();
+        for (ObjectiveCommand.AssignSteps.Assignment a : assign.steps()) {
+            PlanStep step = plan.step(a.stepId()).filter(s -> !s.dropped()).orElse(null);
+            if (step == null) {
+                return new Refused("unknownStep");
+            }
+            List<String> files = a.files();
+            if (files != null && !FilePatterns.normal(files).equals(step.files())) {
+                step = step.withFiles(files);
+                plan = new Plan(
+                        plan.revision(),
+                        plan.source(),
+                        PlanEdits.replaced(plan.steps(), step),
+                        plan.next(),
+                        plan.change(),
+                        plan.untold());
+            }
+            PlanEdits.Outcome out = PlanEdits.reassign(objective, plan, step, a.run(), assign.by(), now);
+            if (!out.refusal().isEmpty()) {
+                return new Refused(out.refusal());
+            }
+            Plan after = out.plan();
+            if (after != null) {
+                plan = after;
+                events.add(ObjectiveEvent.of(
+                        now, ObjectiveEvent.Kind.ASSIGNED, step.id() + "=" + objective.ownerName(a.run())));
+            }
+        }
+        return plan.equals(objective.plan()) ? UNCHANGED : numbered(objective.withPlan(plan, now), events);
+    }
+
+    private static Result roleBrought(Objective objective, ObjectiveCommand.RoleBrought brought, long now) {
+        Role role = objective.role(brought.runId()).filter(Role::apart).orElse(null);
+        if (role == null || brought.base().isBlank()) {
+            return new Refused("unknownRole");
+        }
+        int files = objective.unmerged(role.runId()).size();
+        return numbered(
+                objective.withRoles(
+                        objective.roles().stream()
+                                .map(r -> r.equals(role) ? r.brought(brought.base(), brought.merged(), now) : r)
+                                .toList(),
+                        now),
+                List.of(
+                        brought.merged()
+                                ? ObjectiveEvent.of(now, ObjectiveEvent.Kind.ROLE_MERGED, role.runId() + "=" + files)
+                                : ObjectiveEvent.of(now, ObjectiveEvent.Kind.ROLE_UPDATED, role.runId())));
+    }
+
+    private static Result allowFiles(Objective objective, ObjectiveCommand.AllowFiles allow, long now) {
+        Role role = objective.role(allow.runId()).orElse(null);
+        if (role == null) {
+            return new Refused("unknownRole");
+        }
+        Role after = role.allowing(allow.files());
+        if (after.equals(role)) {
+            return UNCHANGED;
+        }
+        return numbered(
+                objective.withRoles(
+                        objective.roles().stream()
+                                .map(r -> r.equals(role) ? after : r)
+                                .toList(),
+                        now),
+                List.of(ObjectiveEvent.of(
+                        now,
+                        ObjectiveEvent.Kind.ROLE_ALLOWED,
+                        role.runId() + "="
+                                + (after.allowed().size() - role.allowed().size()))));
+    }
+
+    /** A role's report kept (C8), once per turn; the oldest goes past {@link Artifact#MAX}. Its text is the store's. */
+    private static Result keepReport(Objective objective, ObjectiveCommand.KeepReport report, long now) {
+        if (objective.role(report.runId()).isEmpty()) {
+            return new Refused("unknownRole");
+        }
+        boolean known = objective.artifacts().stream()
+                .anyMatch(a -> a.runId().equals(report.runId()) && a.turn() == report.turn());
+        if (known || report.text().isBlank()) {
+            return UNCHANGED;
+        }
+        int next = objective.artifacts().stream()
+                .mapToInt(a -> number(a.id(), 'a'))
+                .max()
+                .orElse(0);
+        Artifact made = new Artifact(
+                "a" + (next + 1),
+                Artifact.Kind.REPORT,
+                report.runId(),
+                report.turn(),
+                Artifact.titleOf(report.text()),
+                now);
+        List<Artifact> list = new ArrayList<>(objective.artifacts());
+        list.add(made);
+        while (list.size() > Artifact.MAX) {
+            list.removeFirst();
+        }
+        return numbered(
+                objective.withArtifacts(list, now),
+                List.of(ObjectiveEvent.of(now, ObjectiveEvent.Kind.REPORT, made.id() + "=" + made.runId())));
     }
 
     private static Result setBudget(Objective objective, ObjectiveCommand.SetBudget limits, long now) {
@@ -861,13 +984,26 @@ public final class ObjectiveTransitions {
 
     private static Result filesRead(Objective objective, ObjectiveCommand.FilesRead read, long now) {
         List<String> staled = EvidenceRules.staleAt(objective.evidence(), read.folder(), read.revision());
-        if (staled.isEmpty()) {
+        // C8: the lead's folder has the very files a role's run in its own worktree ran at: that run counts from now.
+        List<String> landed = objective.roleIn(read.folder()).isPresent()
+                ? List.of()
+                : objective.evidence().stream()
+                        .filter(e -> e.apart()
+                                && !e.stale()
+                                && e.atKnownFiles()
+                                && e.revision().sameFiles(read.revision()))
+                        .map(Evidence::id)
+                        .toList();
+        if (staled.isEmpty() && landed.isEmpty()) {
             return UNCHANGED;
         }
         List<Evidence> list = new ArrayList<>(objective.evidence());
-        list.replaceAll(e -> staled.contains(e.id()) ? e.staled(now) : e);
+        list.replaceAll(e ->
+                staled.contains(e.id()) ? e.staled(now) : landed.contains(e.id()) ? e.in(read.folder(), false) : e);
         List<ObjectiveEvent> events = new ArrayList<>();
-        events.add(ObjectiveEvent.of(now, ObjectiveEvent.Kind.EVIDENCE_STALE, String.join(",", staled)));
+        if (!staled.isEmpty()) {
+            events.add(ObjectiveEvent.of(now, ObjectiveEvent.Kind.EVIDENCE_STALE, String.join(",", staled)));
+        }
         return derived(objective.withEvidence(list, now), events, now);
     }
 

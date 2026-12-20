@@ -474,4 +474,192 @@ class AdeObjectiveRolesFxTest {
         assertTrue(set.refusal().contains("lead"), set.refusal());
         assertEquals(1, objective(id, x -> true, "still there").plan().revision());
     }
+
+    /** An objective led by a chat of its own, its card open: the lead's id and the objective's. */
+    private record Led(String lead, String id) {}
+
+    private Led lead(AdeSessions sessions, String prompt) throws Exception {
+        FxTestSupport.runOnFx(() -> {
+            fx.ade().registry().run(AdeSessions.NEW_SESSION);
+            AdeStartScreen screen = sessions.startScreen();
+            AdeObjectiveComposer composer = screen.objective;
+            assertNotNull(composer);
+            composer.toggle.fire();
+            composer.autonomy(ObjectivePolicy.Autonomy.AUTONOMOUS);
+            screen.input.setText(prompt);
+            Event.fireEvent(screen.input, enter());
+        });
+        Await.until(
+                () -> onFx(() -> sessions.shownId() != null && sessions.chat(sessions.shownId()) != null),
+                "the lead started and shows");
+        String lead = FxTestSupport.callOnFx(sessions::shownId);
+        awaitReply(sessions, lead, r -> r.contains(prompt));
+        String id =
+                FxTestSupport.callOnFx(() -> sessions.objectives().openFor(lead).id());
+        Await.until(() -> onFx(() -> sessions.objectiveCard() != null), "the card shows");
+        FxTestSupport.runOnFx(() -> sessions.objectives().setExpanded(id, true));
+        return new Led(lead, id);
+    }
+
+    /** Adds a role of {@code kind} from the card; its run once its first turn is done. */
+    private static String add(AdeSessions sessions, String lead, Role.Kind kind, List<String> not) throws Exception {
+        FxTestSupport.runOnFx(() -> addRow(sessions.objectiveCard(), kind, "").fire());
+        Await.until(
+                () -> onFx(() -> childOf(sessions, lead, not).isPresent()),
+                "the " + kind.key() + " started; the window says "
+                        + FxTestSupport.callOnFx(() -> String.valueOf(sessions.shownId())));
+        String run = FxTestSupport.callOnFx(() -> childOf(sessions, lead, not).orElseThrow());
+        awaitReply(sessions, run, r -> r.contains("## Your role: " + kind.key()));
+        return run;
+    }
+
+    private static void idle(AdeSessions sessions, String... runs) throws Exception {
+        Await.until(
+                () -> onFx(() -> java.util.Arrays.stream(runs)
+                        .allMatch(r -> !sessions.chat(r).transcript().busy()
+                                && sessions.catalog().find(r).orElseThrow().status() != SessionRecord.Status.WORKING)),
+                "idle: " + List.of(runs));
+    }
+
+    /** The refs that keep roles' files in {@code project}. */
+    private static List<String> roleRefs(Path project) {
+        try {
+            return AdeWaysBackTest.git(project, "for-each-ref", "--format=%(refname)", "refs/editora/objectives")
+                    .lines()
+                    .filter(r -> r.contains("/role-"))
+                    .toList();
+        } catch (Exception e) {
+            throw new AssertionError(e);
+        }
+    }
+
+    private Path gitProject() throws Exception {
+        Path project = Files.createDirectories(dir.resolve("project"));
+        AdeWaysBackTest.git(project, "init", "-q", "-b", "main");
+        AdeWaysBackTest.git(project, "config", "core.autocrlf", "false");
+        AdeWaysBackTest.git(project, "config", "user.email", "editora-test@example.invalid");
+        AdeWaysBackTest.git(project, "config", "user.name", "Editora Test");
+        AdeWaysBackTest.git(project, "config", "commit.gpgsign", "false");
+        Files.writeString(project.resolve("Parser.java"), "class Parser {}\n");
+        AdeWaysBackTest.git(project, "add", ".");
+        AdeWaysBackTest.git(project, "commit", "-q", "-m", "first");
+        return project;
+    }
+
+    /**
+     * C8: a tester works in a worktree of its own, started from the lead's uncommitted files; the coordinator gives it
+     * a step, which it begins; what it changed outside its step is named on the card; merged, its files are the lead's,
+     * uncommitted, and its reports are kept.
+     */
+    @Test
+    void theCoordinatorGivesATesterInItsOwnWorktreeAStepAndItsFilesAreMerged() throws Exception {
+        Path project = gitProject();
+        AdeSessions sessions = openAde();
+        Led led = lead(sessions, "Fix the parser #steps[Fix it=in_progress|Test it]");
+        objective(led.id(), x -> x.plan().live().size() == 2, "the lead's list is the plan");
+        idle(sessions, led.lead());
+        Path work = FxTestSupport.callOnFx(
+                () -> AdeChat.folderOf(sessions.catalog().find(led.lead()).orElseThrow()));
+        assertFalse(work.equals(project), "in a Git project the lead has a worktree too");
+        Files.writeString(work.resolve("Parser.java"), "class Parser { int sign; }\n"); // uncommitted
+
+        String tester = add(sessions, led.lead(), Role.Kind.TESTER, List.of());
+        Objective o = objective(led.id(), x -> x.roles().size() == 1, "the tester kept");
+        assertTrue(o.role(tester).orElseThrow().apart(), "a worktree of its own");
+        Path own = FxTestSupport.callOnFx(
+                () -> AdeChat.folderOf(sessions.catalog().find(tester).orElseThrow()));
+        assertFalse(own.startsWith(project) || own.equals(work), own.toString());
+        assertEquals("class Parser { int sign; }\n", Files.readString(own.resolve("Parser.java")), "uncommitted too");
+        assertEquals(
+                project.toString(),
+                FxTestSupport.callOnFx(
+                        () -> sessions.catalog().find(tester).orElseThrow().projectFolder()),
+                "listed under the project");
+        Await.until(
+                () -> onFx(() -> sessions.objectiveCard().mergeMenu(tester) != null
+                        && tr("ade.objective.role.merge.none")
+                                .equals(sessions.objectiveCard()
+                                        .mergeMenu(tester)
+                                        .getText())),
+                "nothing to merge yet");
+
+        // Regression: the ref its first files were kept under before it had a run stayed for good.
+        String mine = AdeRoleTrees.ref(led.id(), tester);
+        Await.until(
+                () -> roleRefs(project).equals(List.of(mine)), "its first files are kept under its run's name alone");
+
+        String coordinator = add(sessions, led.lead(), Role.Kind.COORDINATOR, List.of(tester));
+        assertTrue(FxTestSupport.callOnFx(() -> sessions.objectives().planOnly(coordinator)), "held in Plan mode");
+        assertTrue(FxTestSupport.callOnFx(() -> {
+            addRow(sessions.objectiveCard(), Role.Kind.TESTER, "");
+            return sessions.objectiveCard().addRoleMenu().getItems().stream()
+                    .filter(i -> i.getText().equals(AdeObjectiveCard.roleName(Role.Kind.COORDINATOR)))
+                    .allMatch(MenuItem::isDisable);
+        }));
+        idle(sessions, led.lead(), tester, coordinator);
+
+        // The tool's call, as the MCP server makes it: the tester begins the step, told its files.
+        Files.writeString(work.resolve("Lexer.java"), "class Lexer {}\n");
+        com.editora.mcp.McpChats.Sessions tools = FxTestSupport.callOnFx(() -> sessions.sessionTools(coordinator));
+        com.editora.mcp.McpChats.Reply<com.editora.mcp.McpChats.ObjectiveView> given =
+                tools.assign(List.of(new com.editora.mcp.McpChats.AssignAsk("s2", "tester", List.of("src/test/"))));
+        assertEquals(null, given.refusal());
+        assertEquals("tester", given.value().plan().get(1).owner());
+        assertNotNull(tools.assign(List.of(new com.editora.mcp.McpChats.AssignAsk("s2", "coordinator", null)))
+                .refusal());
+        assertNotNull(FxTestSupport.callOnFx(() -> sessions.sessionTools(led.lead()))
+                .assign(List.of(new com.editora.mcp.McpChats.AssignAsk("s2", "lead", null)))
+                .refusal());
+        awaitReply(sessions, tester, r -> r.contains("The coordinator gave you this step"));
+        assertTrue(Files.exists(own.resolve("Lexer.java")), "brought up to the lead's files first");
+        idle(sessions, led.lead(), tester, coordinator);
+
+        FxTestSupport.runOnFx(() -> {
+            assertTrue(sessions.list().select(tester));
+            sessions.send("cases #steps[Cases] #disk[src/test/ParserTest.java=test|Lexer.java=lexed]");
+        });
+        Objective worked = objective(led.id(), x -> x.unmerged(tester).size() == 2, "the tester's files to merge");
+        assertEquals(List.of("Lexer.java", "src/test/ParserTest.java"), worked.unmerged(tester));
+        assertFalse(worked.landed().files().contains("src/test/ParserTest.java"), "not the objective's yet");
+        idle(sessions, led.lead(), tester, coordinator);
+        FxTestSupport.runOnFx(() -> assertTrue(sessions.list().select(led.lead())));
+        Await.until(() -> onFx(() -> sessions.objectiveCard().outsideRows().size() == 1), "a file outside its steps");
+        FxTestSupport.runOnFx(() -> {
+            var row = sessions.objectiveCard().outsideRows().getFirst();
+            assertEquals(
+                    tr("ade.objective.role.outside", tr("ade.objective.role.kind.tester"), "Lexer.java"),
+                    ((javafx.scene.control.Label) row.getChildren().getFirst()).getText());
+            ((javafx.scene.control.Button) row.getChildren().getLast()).fire();
+        });
+        Await.until(() -> onFx(() -> sessions.objectiveCard().outsideRows().isEmpty()), "allowed");
+
+        FxTestSupport.runOnFx(() -> {
+            var menu = sessions.objectiveCard().mergeMenu(tester);
+            assertEquals(tr("ade.objective.role.merge.files", 2), menu.getText());
+            menu.getItems().getFirst().fire();
+        });
+        Objective merged = objective(led.id(), x -> x.unmerged(tester).isEmpty(), "merged");
+        assertTrue(merged.landed().files().contains("src/test/ParserTest.java"));
+        assertEquals("lexed\n", Files.readString(work.resolve("Lexer.java")));
+        assertEquals("test\n", Files.readString(work.resolve("src/test/ParserTest.java")));
+        assertEquals(
+                "1", AdeWaysBackTest.git(work, "rev-list", "--count", "HEAD").strip(), "nothing committed");
+        idle(sessions, led.lead(), tester, coordinator);
+        FxTestSupport.runOnFx(() -> sessions.send("Go on"));
+        String next = awaitReply(sessions, led.lead(), r -> r.contains("Go on"));
+        assertTrue(next.contains("merged the tester's changes into your folder"), next);
+
+        // Each role's replies are kept, read whole by the tool.
+        Objective reported = objective(
+                led.id(),
+                x -> x.artifacts().stream().anyMatch(a -> a.runId().equals(coordinator)),
+                "the coordinator's report kept");
+        String report = reported.artifacts().stream()
+                .filter(a -> a.runId().equals(coordinator))
+                .findFirst()
+                .orElseThrow()
+                .id();
+        assertTrue(tools.report(report).value().contains("## Your role: coordinator"));
+        assertNotNull(tools.report("a999").refusal());
+    }
 }

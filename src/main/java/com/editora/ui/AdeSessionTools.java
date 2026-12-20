@@ -195,6 +195,12 @@ final class AdeSessionTools {
 
         /** Suggests {@code criteria} for chat {@code chatId}'s objective (C3): how many were new, or why not. */
         CompletableFuture<McpChats.Reply<Integer>> suggestCriteria(String chatId, List<String> criteria);
+
+        /** Gives {@code steps} of chat {@code chatId}'s objective's plan (C8): the objective as kept, or why not. */
+        CompletableFuture<McpChats.Reply<McpChats.ObjectiveView>> assign(String chatId, List<McpChats.AssignAsk> steps);
+
+        /** The text of report {@code id} of chat {@code chatId}'s objective (C8), or why there is none. */
+        CompletableFuture<McpChats.Reply<String>> report(String chatId, String id);
     }
 
     /** Set once the window's objectives exist (switched on); null while they do not. */
@@ -323,6 +329,17 @@ final class AdeSessionTools {
             public McpChats.Reply<Integer> suggestCriteria(List<String> criteria) throws InterruptedException {
                 return AdeSessionTools.this.suggestCriteria(chatId, criteria);
             }
+
+            @Override
+            public McpChats.Reply<McpChats.ObjectiveView> assign(List<McpChats.AssignAsk> steps)
+                    throws InterruptedException {
+                return stored(chatId, "Editora could not keep the assignments.", t -> t.assign(chatId, steps));
+            }
+
+            @Override
+            public McpChats.Reply<String> report(String id) throws InterruptedException {
+                return stored(chatId, "Editora could not read the report.", t -> t.report(chatId, id));
+            }
         };
     }
 
@@ -332,30 +349,7 @@ final class AdeSessionTools {
      */
     McpChats.Reply<McpChats.ObjectiveView> setPlan(String chatId, List<McpChats.PlanStepAsk> steps)
             throws InterruptedException {
-        CompletableFuture<McpChats.Reply<McpChats.ObjectiveView>> stored = new CompletableFuture<>();
-        McpChats.Reply<String> asked = onFx(() -> {
-            Why refusal = callerRefusal(chatId);
-            ObjectiveTools tools = objectiveTools;
-            if (refusal != null || tools == null) {
-                return refusal != null ? refused(refusal) : McpChats.Reply.refused(NO_OBJECTIVES);
-            }
-            tools.setPlan(chatId, steps)
-                    .whenComplete((reply, failure) -> stored.complete(
-                            failure != null || reply == null
-                                    ? McpChats.Reply.refused("Editora could not keep the plan.")
-                                    : reply));
-            return McpChats.Reply.ok("sent");
-        });
-        if (asked.value() == null) {
-            return McpChats.Reply.refused(String.valueOf(asked.refusal()));
-        }
-        try {
-            return stored.get(FX_WAIT_MILLIS, TimeUnit.MILLISECONDS);
-        } catch (TimeoutException e) {
-            return McpChats.Reply.refused("Editora is busy; try again in a moment.");
-        } catch (ExecutionException e) {
-            return McpChats.Reply.refused("Editora could not keep the plan.");
-        }
+        return stored(chatId, "Editora could not keep the plan.", t -> t.setPlan(chatId, steps));
     }
 
     /**
@@ -363,18 +357,26 @@ final class AdeSessionTools {
      * until the store has it.
      */
     McpChats.Reply<Integer> suggestCriteria(String chatId, List<String> criteria) throws InterruptedException {
-        CompletableFuture<McpChats.Reply<Integer>> stored = new CompletableFuture<>();
+        return stored(chatId, "Editora could not keep the suggestions.", t -> t.suggestCriteria(chatId, criteria));
+    }
+
+    /**
+     * What objective tool {@code call} answers chat {@code chatId}: begun on the FX thread, then waited for here, on the
+     * server's worker thread, until the store has it; {@code failed} is said when it could not be.
+     */
+    private <T> McpChats.Reply<T> stored(
+            String chatId, String failed, Function<ObjectiveTools, CompletableFuture<McpChats.Reply<T>>> call)
+            throws InterruptedException {
+        CompletableFuture<McpChats.Reply<T>> stored = new CompletableFuture<>();
         McpChats.Reply<String> asked = onFx(() -> {
             Why refusal = callerRefusal(chatId);
             ObjectiveTools tools = objectiveTools;
             if (refusal != null || tools == null) {
                 return refusal != null ? refused(refusal) : McpChats.Reply.refused(NO_OBJECTIVES);
             }
-            tools.suggestCriteria(chatId, criteria)
-                    .whenComplete((reply, failure) -> stored.complete(
-                            failure != null || reply == null
-                                    ? McpChats.Reply.refused("Editora could not keep the suggestions.")
-                                    : reply));
+            call.apply(tools)
+                    .whenComplete((reply, failure) ->
+                            stored.complete(failure != null || reply == null ? McpChats.Reply.refused(failed) : reply));
             return McpChats.Reply.ok("sent");
         });
         if (asked.value() == null) {
@@ -385,7 +387,7 @@ final class AdeSessionTools {
         } catch (TimeoutException e) {
             return McpChats.Reply.refused("Editora is busy; try again in a moment.");
         } catch (ExecutionException e) {
-            return McpChats.Reply.refused("Editora could not keep the suggestions.");
+            return McpChats.Reply.refused(failed);
         }
     }
 
@@ -398,30 +400,7 @@ final class AdeSessionTools {
      * keeps.
      */
     McpChats.Reply<String> requestDecision(String chatId, McpChats.DecisionAsk ask) throws InterruptedException {
-        CompletableFuture<McpChats.Reply<String>> stored = new CompletableFuture<>();
-        McpChats.Reply<String> asked = onFx(() -> {
-            Why refusal = callerRefusal(chatId);
-            ObjectiveTools tools = objectiveTools;
-            if (refusal != null || tools == null) {
-                return refusal != null ? refused(refusal) : McpChats.Reply.refused(NO_OBJECTIVES);
-            }
-            tools.requestDecision(chatId, ask)
-                    .whenComplete((reply, failure) -> stored.complete(
-                            failure != null || reply == null
-                                    ? McpChats.Reply.refused("Editora could not record the decision.")
-                                    : reply));
-            return McpChats.Reply.ok("asked");
-        });
-        if (asked.value() == null) {
-            return asked;
-        }
-        try {
-            return stored.get(FX_WAIT_MILLIS, TimeUnit.MILLISECONDS);
-        } catch (TimeoutException e) {
-            return McpChats.Reply.refused("Editora is busy; try again in a moment.");
-        } catch (ExecutionException e) {
-            return McpChats.Reply.refused("Editora could not record the decision.");
-        }
+        return stored(chatId, "Editora could not record the decision.", t -> t.requestDecision(chatId, ask));
     }
 
     /**

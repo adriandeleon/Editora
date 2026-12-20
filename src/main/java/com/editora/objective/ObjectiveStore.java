@@ -26,7 +26,7 @@ import org.jspecify.annotations.Nullable;
 /**
  * Every objective, kept in {@code <config dir>/objectives/}: the index ({@code index.json}, rewritten whole and
  * atomically on each change), one event log per objective ({@code <id>.events.jsonl}, appended), and the end of its
- * checks' output ({@code <id>.output/}, {@link ObjectiveOutputs}). The index is what an objective is; the log is how it
+ * checks' output ({@code <id>.output/}, {@link ObjectiveOutputs}), and its roles' reports ({@code <id>.artifacts/}, C8). The index is what an objective is; the log is how it
  * got there.
  *
  * <p>It follows the session catalog's rules (docs/ade-sessions.md): reads never wait for a write (a snapshot set
@@ -38,7 +38,7 @@ import org.jspecify.annotations.Nullable;
 public final class ObjectiveStore {
 
     /** The index's shape; one more for each change a downgrade could lose. */
-    public static final int SCHEMA_VERSION = 13;
+    public static final int SCHEMA_VERSION = 14;
 
     public static final String DIRECTORY_NAME = "objectives";
     static final String INDEX_FILE_NAME = "index.json";
@@ -217,6 +217,9 @@ public final class ObjectiveStore {
             if (command instanceof ObjectiveCommand.RecordEvidence recorded && !readOnly) {
                 keepOutput(changed.objective(), recorded.output());
             }
+            if (command instanceof ObjectiveCommand.KeepReport report && !readOnly) {
+                keepArtifact(changed.objective(), report.text());
+            }
         }
         notifyListeners(snapshot);
         return result;
@@ -237,6 +240,29 @@ public final class ObjectiveStore {
 
     private Path outputs(String id) {
         return directory.resolve(id + ".output");
+    }
+
+    /** The text of objective {@code id}'s artifact {@code artifactId} (C8); empty when none is kept. Reads a file. */
+    public String artifact(String id, String artifactId) throws IOException {
+        return ObjectiveOutputs.read(artifacts(id), artifactId);
+    }
+
+    private Path artifacts(String id) {
+        return directory.resolve(id + ".artifacts");
+    }
+
+    /** Under the lock: keeps {@code text} as {@code o}'s newest artifact, and no text of an artifact gone (C8). */
+    private void keepArtifact(Objective o, String text) {
+        try {
+            ObjectiveOutputs.writeWhole(
+                    artifacts(o.id()),
+                    o.artifacts().getLast().id(),
+                    text.length() <= Artifact.MAX_CHARS ? text : text.substring(0, Artifact.MAX_CHARS) + "\n…");
+            ObjectiveOutputs.keepOnly(
+                    artifacts(o.id()), o.artifacts().stream().map(Artifact::id).toList());
+        } catch (IOException e) {
+            saveFailures.accept(e);
+        }
     }
 
     /** Under the lock: keeps {@code text} as {@code o}'s newest evidence's output, and no output of evidence gone. */

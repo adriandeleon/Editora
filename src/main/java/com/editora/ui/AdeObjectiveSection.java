@@ -190,6 +190,7 @@ final class AdeObjectiveSection extends VBox {
         boolean other = was == null || !was.id().equals(o.id());
         if (other) {
             outputsOpen.clear(); // another objective's evidence has the same ids
+            reportsOpen.clear();
         }
         filled = o;
         switch (view) {
@@ -305,7 +306,7 @@ final class AdeObjectiveSection extends VBox {
         }
         boolean changed = was == null
                 || other
-                || !was.review().equals(o.review())
+                || !was.landed().equals(o.landed())
                 || !was.plan().equals(o.plan())
                 || !was.criteria().equals(o.criteria())
                 || was.state().terminal() != o.state().terminal();
@@ -318,13 +319,13 @@ final class AdeObjectiveSection extends VBox {
         if (body.getChildren().isEmpty()) {
             body.getChildren().setAll(changes, groups);
         }
-        if (!o.review().exists()) {
+        if (!o.landed().exists()) {
             changes.setText(tr("ade.objective.changes.none"));
             return;
         }
         if (was == null || changed || reread || !was.evidence().equals(o.evidence())) {
             TreeSet<String> files = new TreeSet<>();
-            o.review().turns().forEach(t -> files.addAll(t.files()));
+            o.landed().turns().forEach(t -> files.addAll(t.files()));
             objectives.lineCounts(o, List.copyOf(files), counts -> {
                 Objective now = shown;
                 if (now != null && now.id().equals(o.id())) {
@@ -342,7 +343,7 @@ final class AdeObjectiveSection extends VBox {
      */
     static String changesText(Objective o, Map<String, GitNumstat.Counts> lines) {
         TreeSet<String> files = new TreeSet<>();
-        o.review().turns().forEach(t -> files.addAll(t.files()));
+        o.landed().turns().forEach(t -> files.addAll(t.files()));
         List<String> parts = new ArrayList<>();
         parts.add(tr("ade.objective.changes.files", files.size()));
         int[] sum = sum(files, lines);
@@ -858,6 +859,7 @@ final class AdeObjectiveSection extends VBox {
      */
     private List<Node> activityRows(Objective o, List<ObjectiveEvent> list) {
         List<Node> rows = decisionRows(o);
+        rows.addAll(reportRows(o));
         if (list.isEmpty()) {
             rows.add(note(tr("ade.objective.activity.none")));
             return rows;
@@ -879,6 +881,78 @@ final class AdeObjectiveSection extends VBox {
         }
         rows.add(box);
         return rows;
+    }
+
+    /** The reports whose text is unfolded, by id; of the objective shown (C8). */
+    private final java.util.Set<String> reportsOpen = new java.util.HashSet<>();
+
+    /** What its roles reported, newest first (C8): each the role and its first line, its text unfolded on a press. */
+    private List<Node> reportRows(Objective o) {
+        if (o.artifacts().isEmpty()) {
+            return List.of();
+        }
+        VBox box = UiZoom.spacing(new VBox(), 2);
+        box.getStyleClass().add("ade-objective-reports");
+        for (com.editora.objective.Artifact a : o.artifacts().reversed()) {
+            String what = tr("ade.objective.report.row", AdeObjectivePlan.ownerText(o, a.runId()), a.title());
+            box.getChildren()
+                    .add(unfolding(
+                            new Label(TIME.format(Instant.ofEpochMilli(a.at()).atZone(ZoneId.systemDefault())) + "  "
+                                    + what),
+                            reportsOpen,
+                            a.id(),
+                            tr("ade.objective.report.show"),
+                            tr("ade.objective.report.hide"),
+                            tr("ade.objective.report.of", what),
+                            then -> objectives.reportText(
+                                    o,
+                                    a.id(),
+                                    text -> then.accept(text.isBlank() ? tr("ade.objective.report.gone") : text))));
+        }
+        return List.of(heading(tr("ade.objective.report.heading")), box);
+    }
+
+    /** {@code text} with a button that unfolds what {@code read} gives under it; {@code open} has those unfolded. */
+    private static VBox unfolding(
+            Label text,
+            java.util.Set<String> open,
+            String id,
+            String showText,
+            String hideText,
+            String name,
+            java.util.function.Consumer<java.util.function.Consumer<String>> read) {
+        text.setWrapText(true);
+        text.setMaxWidth(Double.MAX_VALUE);
+        HBox.setHgrow(text, Priority.ALWAYS);
+        Button show = new Button();
+        show.getStyleClass().addAll("flat", "ade-objective-output-toggle");
+        show.setMinWidth(Region.USE_PREF_SIZE);
+        TextArea area = new TextArea();
+        area.getStyleClass().add("ade-objective-report");
+        area.setEditable(false);
+        area.setWrapText(true);
+        area.setPrefRowCount(OUTPUT_ROWS);
+        area.setAccessibleText(name);
+        HBox line = UiZoom.spacing(new HBox(text, show), 6);
+        line.setAlignment(Pos.BASELINE_LEFT);
+        Runnable refresh = () -> {
+            boolean on = open.contains(id);
+            show.setText(on ? hideText : showText);
+            show.setAccessibleText(show.getText() + ": " + name);
+            area.setVisible(on);
+            area.setManaged(on);
+            if (on && area.getText().isEmpty()) {
+                read.accept(area::setText);
+            }
+        };
+        show.setOnAction(e -> {
+            if (!open.remove(id)) {
+                open.add(id);
+            }
+            refresh.run();
+        });
+        refresh.run();
+        return new VBox(line, area);
     }
 
     // ---- parts ----

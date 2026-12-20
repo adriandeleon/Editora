@@ -355,7 +355,7 @@ final class AdeMissionControl extends VBox {
         if (o.plan().exists()) {
             parts.add(tr("ade.mission.steps", Plan.doneCount(o), o.plan().live().size()));
         }
-        int files = o.review().files().size();
+        int files = o.landed().files().size();
         if (files > 0) {
             parts.add(tr("ade.objective.changes.files", files));
         }

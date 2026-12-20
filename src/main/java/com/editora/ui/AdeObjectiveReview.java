@@ -156,7 +156,7 @@ final class AdeObjectiveReview extends VBox {
             by = ReviewGroup.hasIntents(o) ? ReviewGroup.By.INTENT : ReviewGroup.By.STEP;
             Objects.requireNonNull(byButtons.get(by)).setSelected(true);
         }
-        boolean any = o.review().exists();
+        boolean any = o.landed().exists();
         setVisible(any);
         setManaged(any);
         fill();
@@ -168,10 +168,10 @@ final class AdeObjectiveReview extends VBox {
     /** Reads the shown objective's files again: a group whose files changed since it was reviewed says so. */
     void refresh() {
         Objective o = shown;
-        if (o == null || !o.review().exists()) {
+        if (o == null || !o.landed().exists()) {
             return;
         }
-        objectives.fingerprints(o, o.review().files(), prints -> {
+        objectives.fingerprints(o, o.landed().files(), prints -> {
             Objective still = shown;
             if (still != null && still.id().equals(o.id()) && !prints.equals(now)) {
                 now = prints;
@@ -188,7 +188,7 @@ final class AdeObjectiveReview extends VBox {
             return;
         }
         int mine = ++reading;
-        objectives.changes(o, o.review().files(), read -> {
+        objectives.changes(o, o.landed().files(), read -> {
             if (mine == reading && !read.equals(changes)) {
                 changes = read;
                 inspections.clear(); // what was said was of the files as they were
@@ -228,7 +228,7 @@ final class AdeObjectiveReview extends VBox {
         rows.getChildren().clear();
         shownRows.clear();
         stops.clear();
-        if (o == null || !o.review().exists()) {
+        if (o == null || !o.landed().exists()) {
             return;
         }
         groups = ReviewGroup.of(o, by);

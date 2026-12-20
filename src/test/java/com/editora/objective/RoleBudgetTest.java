@@ -225,7 +225,8 @@ class RoleBudgetTest {
         String reviewer = ObjectiveBrief.of(o, "reviewer-1", same);
         assertTrue(reviewer.contains("## Your role: reviewer"), reviewer);
         assertTrue(reviewer.contains("Editora holds you in Plan mode: you read, you do not edit."), reviewer);
-        assertEquals(reviewer, ObjectiveBrief.of(o, Role.Kind.REVIEWER, same), "a role being started, by its kind");
+        assertEquals(
+                reviewer, ObjectiveBrief.of(o, Role.Kind.REVIEWER, false, same), "a role being started, by its kind");
 
         String none = ObjectiveBrief.of(made(), same);
         assertFalse(none.contains("side sessions"), none);

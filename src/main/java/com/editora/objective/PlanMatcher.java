@@ -32,6 +32,7 @@ public final class PlanMatcher {
      * @param owner the run that does it, empty for the lead; null when not given (kept as it was) (C5)
      * @param intent what it is for; null when not given (kept as it was) (C7)
      * @param why why it is done this way; null when not given (kept as it was) (C7)
+     * @param files the files it is expected to change; null when not given (kept as it was) (C8)
      */
     public record Input(
             String id,
@@ -42,7 +43,22 @@ public final class PlanMatcher {
             @Nullable String criterion,
             @Nullable String owner,
             @Nullable String intent,
-            @Nullable String why) {
+            @Nullable String why,
+            @Nullable List<String> files) {
+
+        /** A step whose files are not given. */
+        public Input(
+                String id,
+                String text,
+                PlanStep.Status status,
+                String priority,
+                @Nullable List<Integer> dependsOn,
+                @Nullable String criterion,
+                @Nullable String owner,
+                @Nullable String intent,
+                @Nullable String why) {
+            this(id, text, status, priority, dependsOn, criterion, owner, intent, why, null);
+        }
 
         /** A step whose intent and reason are not given. */
         public Input(
@@ -176,6 +192,8 @@ public final class PlanMatcher {
             String owner = givenOwner != null ? givenOwner : was == null ? "" : was.owner();
             String intent = kept(in.intent(), was == null ? "" : was.intent());
             String why = kept(in.why(), was == null ? "" : was.why());
+            List<String> givenFiles = in.files();
+            List<String> files = givenFiles != null ? givenFiles : was == null ? List.of() : was.files();
             if (was == null) {
                 out.add(new PlanStep(
                         ids[i],
@@ -190,7 +208,8 @@ public final class PlanMatcher {
                         PlanStep.Mark.NONE,
                         null,
                         intent,
-                        why));
+                        why,
+                        files));
                 added++;
             } else {
                 if (was.dropped()) {
@@ -198,7 +217,8 @@ public final class PlanMatcher {
                 } else if (!PlanStep.oneLine(in.text()).equals(was.text())) {
                     reworded++;
                 }
-                out.add(was.with(in.text(), in.status(), in.priority(), deps, criterion, owner, intent, why, now));
+                out.add(was.with(
+                        in.text(), in.status(), in.priority(), deps, criterion, owner, intent, why, files, now));
             }
         }
         // A step the developer added and not sent stays, after the step it followed (C5).

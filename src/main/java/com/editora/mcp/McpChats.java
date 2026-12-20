@@ -46,14 +46,15 @@ public final class McpChats {
             "objective_get",
             "request_decision",
             "objective_plan",
-            "suggest_criteria");
+            "suggest_criteria",
+            "objective_assign");
 
     /**
      * The objective tools of {@link #TOOLS} (docs/design/ade/objectives.md, O3): offered only to a chat whose window has
      * objectives switched on ({@link Sessions#objectives}).
      */
     public static final List<String> OBJECTIVE_TOOLS =
-            List.of("objective_get", "request_decision", "objective_plan", "suggest_criteria");
+            List.of("objective_get", "request_decision", "objective_plan", "suggest_criteria", "objective_assign");
 
     /** The panes {@code show_pane} names, in the stripe's order. */
     public static final List<String> PANES =
@@ -197,6 +198,30 @@ public final class McpChats {
         default Reply<Integer> suggestCriteria(List<String> criteria) throws InterruptedException {
             return Reply.refused(NO_WINDOW);
         }
+
+        /**
+         * {@code objective_assign}: gives steps of the caller's objective's plan to its runs, the coordinator's only
+         * (C8): all of them, or none. Returns the objective as kept. Refused by default.
+         */
+        default Reply<ObjectiveView> assign(List<AssignAsk> steps) throws InterruptedException {
+            return Reply.refused(NO_WINDOW);
+        }
+
+        /** {@code objective_get} with {@code report}: the whole text of one of its roles' reports (C8). */
+        default Reply<String> report(String id) throws InterruptedException {
+            return Reply.refused(NO_WINDOW);
+        }
+    }
+
+    /**
+     * One step {@code objective_assign} gives (C8): its id, who does it ({@code lead} or a role's name), and the files
+     * it is to change (null: those it has).
+     */
+    public record AssignAsk(
+            String step, String owner, @Nullable List<String> files) {
+        public AssignAsk {
+            files = files == null ? null : List.copyOf(files);
+        }
     }
 
     /**
@@ -204,7 +229,7 @@ public final class McpChats {
      * pending}, {@code in_progress}, {@code completed}), priority ({@code ""} for none), the 1-based places in the same
      * list of the steps it waits for, the criterion that checks it ({@code ""} for none), and who does it ({@code
      * lead}, a role's name, {@code ""} when not given: C5), what it is for and why it is done this way ({@code ""} when
-     * not given: C7). Texts already cut.
+     * not given: C7), and the files it is to change (null when not given: C8). Texts already cut.
      */
     public record PlanStepAsk(
             String id,
@@ -215,9 +240,25 @@ public final class McpChats {
             String criterion,
             String owner,
             String intent,
-            String why) {
+            String why,
+            @Nullable List<String> files) {
         public PlanStepAsk {
             dependsOn = List.copyOf(dependsOn);
+            files = files == null ? null : List.copyOf(files);
+        }
+
+        /** A step whose files are not given. */
+        public PlanStepAsk(
+                String id,
+                String text,
+                String status,
+                String priority,
+                List<Integer> dependsOn,
+                String criterion,
+                String owner,
+                String intent,
+                String why) {
+            this(id, text, status, priority, dependsOn, criterion, owner, intent, why, null);
         }
 
         /** A step whose intent and reason are not given. */
@@ -244,7 +285,7 @@ public final class McpChats {
      * ({@code done}: {@code yes}, {@code no}, {@code claimed} when its criterion is not met, or {@code
      * fails_as_expected} when its test failed on the code before the change, as it should, and work is left: C5), the
      * steps it waits for, the criterion that checks it ({@code ""} for none), who does it ({@code lead} or a role), and
-     * its intent and reason ({@code ""} for none: C7).
+     * its intent and reason ({@code ""} for none: C7), and the files it is to change (empty when not said: C8).
      */
     public record PlanStepView(
             String id,
@@ -255,9 +296,25 @@ public final class McpChats {
             String criterion,
             String owner,
             String intent,
-            String why) {
+            String why,
+            List<String> files) {
         public PlanStepView {
             dependsOn = List.copyOf(dependsOn);
+            files = List.copyOf(files);
+        }
+
+        /** A step that names no files. */
+        public PlanStepView(
+                String id,
+                String text,
+                String status,
+                String done,
+                List<String> dependsOn,
+                String criterion,
+                String owner,
+                String intent,
+                String why) {
+            this(id, text, status, done, dependsOn, criterion, owner, intent, why, List.of());
         }
 
         /** A step with no intent and no reason. */
@@ -327,11 +384,46 @@ public final class McpChats {
             List<DecisionView> decisions,
             int planRevision,
             String planSource,
-            List<PlanStepView> plan) {
+            List<PlanStepView> plan,
+            List<RoleView> roles,
+            List<ReportView> reports) {
         public ObjectiveView {
             criteria = List.copyOf(criteria);
             decisions = List.copyOf(decisions);
             plan = List.copyOf(plan);
+            roles = List.copyOf(roles);
+            reports = List.copyOf(reports);
+        }
+
+        /** One with no roles. */
+        public ObjectiveView(
+                String id,
+                String outcome,
+                String constraints,
+                String autonomy,
+                String state,
+                @Nullable String reason,
+                int revision,
+                List<CriterionView> criteria,
+                List<DecisionView> decisions,
+                int planRevision,
+                String planSource,
+                List<PlanStepView> plan) {
+            this(
+                    id,
+                    outcome,
+                    constraints,
+                    autonomy,
+                    state,
+                    reason,
+                    revision,
+                    criteria,
+                    decisions,
+                    planRevision,
+                    planSource,
+                    plan,
+                    List.of(),
+                    List.of());
         }
 
         /** An objective with no plan. */
@@ -360,6 +452,15 @@ public final class McpChats {
                     List.of());
         }
     }
+
+    /**
+     * A role of an {@link ObjectiveView} (C8): its name, as a step's {@code owner} takes it, its kind, and whether it
+     * works in a worktree of its own.
+     */
+    public record RoleView(String name, String kind, boolean ownWorktree) {}
+
+    /** A role's report (C8): its id, the role's name and its first line; {@code objective_get} gives the rest. */
+    public record ReportView(String id, String role, String title) {}
 
     /**
      * A criterion of an {@link ObjectiveView}: its id, text and status, and who marks it ({@code checkedBy}: {@code

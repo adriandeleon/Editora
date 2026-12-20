@@ -603,10 +603,10 @@ know is dropped, its run kept. `TranscriptEvent.Usage` carries the reported cost
 
 - **The Editora Agent's own cap.** Its turns are stopped like any agent's; its `maxSteps` per turn is not lowered to
   what the budget leaves.
-- **Ownership** of files per role (a step's owner is C5's), a coordinator agent, roles started by the agent (`start_session` stays a
+- Ownership of files per role and a coordinator (both C8's now); roles started by the agent (`start_session` stays a
   side session with no role), and roles of an IDE window's run.
 - **A role's own budget**: one budget covers all the objective's runs.
-- **Roles in `objective_get`'s view** and in Mission Control's rows.
+- **Roles** in Mission Control's rows (`objective_get` lists them since C8).
 
 ## C1: the objective's own views
 
@@ -984,6 +984,64 @@ a check that failed before:
 - A hover card asked for while the window had yet to settle opened in the wrong place and closed itself (also on
   master; found as a flaky test of the Files viewer).
 
+## C8: roles with steps, files and reports
+
+From the [plan](comparison-plan.md) (§7, the agents mockup, E8).
+
+**A coordinator** is a fourth kind of role, at most one an objective, started from **Add Role** and held in Plan mode:
+it reads, it does not edit, and the lead stays the one who implements. Its tool `objective_assign` gives steps of the
+plan to the lead or a role, with the files each is to change. All of a call is kept or none: an unknown step or role, a
+step that is done, or a call by anyone else is refused with the reason. A role given a step begins it, also when its
+session was closed; the lead hears who has what with its next prompt, and the plan says who gave it.
+
+**Files of a step.** `objective_plan` and `objective_assign` take `files`: a path, a folder, or a pattern (`*` in one
+folder, `**` in any). A role's edit outside its own steps' files is an amber line on the card with **Show** and
+**Allow**; nothing is blocked. A role whose steps name no files is held off the files of the others' steps only. The
+lead is never named. In a shared folder a file another run changed at the same time is not named: whose edit it was is
+not known.
+
+**A tester in its own worktree.** In a Git project *In Its Own Worktree* is ticked in the Add Role menu. The worktree
+starts from the lead's files as they are, uncommitted ones too. The card says how many files the tester has to merge,
+with a menu:
+
+| Row | What it does |
+| --- | --- |
+| Merge into the Lead’s Files | Merges what it changed into the lead's folder, uncommitted; what was staged stays staged |
+| Update from the Lead’s Files | Brings the lead's files into its worktree, its own changes kept (also done before it begins a step) |
+| Show Its Changes | Opens the Diff pane on its session |
+
+No commit is made on any branch and no stash is used. When both changed the same lines nothing is written, and *Ask the
+Role to Resolve* puts both sides in the tester's worktree and prompts it. A file that changes while a merge runs is
+never overwritten: the merge then stops and says so. Until merged, the tester's changes are not part of the review, its
+test runs meet no criterion (they do once the lead's files are the very ones they ran at), and Accept asks first.
+
+**Reports.** Each role's reply at the end of a turn is kept with the objective, listed in the Activity view and read
+whole by an agent with `objective_get` and the report's id. The lead still gets its note.
+
+**What C8 leaves out.**
+
+- Only a tester works apart; a reviewer and a coordinator only read, in the lead's folder.
+- A role's worktree and branch stay when the objective ends; they are removed as any session's are.
+- An edit outside a role's steps is said after the turn, not stopped before it.
+- The coordinator does not start roles; only the developer does.
+- The folder must be in a Git repository; in others a tester shares the lead's folder, as in O10.
+
+**Compatibility.** Schema 14 (`folder`, `base`, `mergedAt`, `allowed` on a role; `files` on a step; `by` on a plan
+change; `apart` on a test run; `artifacts`). A C7 build reads the index and drops what it does not know, a coordinator
+included, if it writes it.
+
+C8 checked by hand on Linux (Xvfb, scratch config with the MCP server on, the fake agent's plan scenario, a project in
+Git): a tester started in its own worktree with an edit the lead had not committed; after a restart the coordinator's
+own relay command called `objective_assign`: one unknown step kept none, the lead's call was refused, a good one had the
+closed tester resumed and told its step; a file outside its steps in amber, Allow kept after a restart; a merge with the
+same lines changed wrote nothing, *Ask the Role to Resolve* put both sides in its worktree, and merged after with no
+commit and no stash; the reports in Activity; Accept with a file not merged asked first. Found while testing it and
+fixed:
+
+- The ref that kept a role's first files before its session had an id stayed for good (with a test that failed before).
+- The grayed *Coordinator* row did not say why, and the new rows were not counted by the menu guard.
+- One step was given with *Do them now*; the merge menu's arrow touched its text.
+
 ## Not built in O1 (from the plan)
 
 - The **side pane**. `AdeWindowState.PANES` is a static list read by menus, commands, keymaps and saved state; a
@@ -1061,6 +1119,10 @@ a check that failed before:
 | `AdeReviewHunksTest` (6) | C7 on a real repository's trees, the project in a folder of it: a group has its turns' hunks, not the whole file; a shared hunk whole in both; a new name links hunks across files; binary, outside the folder and unknown turns said, never hidden; a review's event names its group |
 | `AdeHunkInspectorTest` (6) | C7: the lines' problems and the users of what they declare, itself left out; no server, not finished and not said each told apart; stopped, nothing; many references counted |
 | `ReviewGroupTest` (2), `PlanMatcherTest`, `ObjectiveStoreTest` C7 cases | By intent and by agent, the rest, the keys; intent and why kept until others are given; they and the turns' trees survive a restart |
+| `RoleOwnershipTest` (10) | C8 rules: patterns name a file, a folder or part of a name and nothing else; steps given out all or none, by the coordinator alone, the lead told who did it; files outside a role's steps named until allowed, none guessed at in a shared folder; a role's turns reviewed and its test runs counted once merged; a report a turn, the oldest going first; what each role is told |
+| `AdeRoleTreesTest` (6) | C8 on real repositories: a role starts from uncommitted files; a merge lands uncommitted with the index, branch and commits as they were; a conflict writes nothing and is resolved in the role's worktree; a file either side changes meanwhile is never lost; one ref a role |
+| `AdeObjectiveRolesFxTest` C8 case (1) | C8 end to end with the fake agent in a Git project: a tester in its own worktree, the coordinator held in Plan mode giving it a step it begins, a file outside its steps named and allowed, the merge, the lead told, the reports |
+| `ObjectiveStoreTest`, `McpChatsTest` C8 cases (2) | All of it survives a restart, names out of the log, a report's text gone with it; `objective_assign`, `files` and `report`, each wrong call refused before the window |
 | `AdeObjectiveReviewFxTest` C7 cases (2) | A file opened in the IDE is in its project's window, at its line, also when that window opens with it; C7 end to end with the fake agent: by intent of itself, *Why*, a group unfolded with the keyboard kept, its own hunk only, what it hangs together with, Inspect with a server that says what it is given, a hunk opened in the IDE, a note being typed kept as a file changes, a change by hand shown as nobody's, what the agent is told; by agent |
 
 O9 checked by hand on Linux (Xvfb, scratch config, the fake agent, a trusted project in Git with two recipes): the
@@ -1146,6 +1208,10 @@ restart showing the card on the read-only view, Edit to revision 2 with the new 
 with criteria unmet through the confirm.
 
 ## Size
+
+**C8:** about 2,430 lines of production Java (+1,674 −208, and 755 in five new classes), 46 new strings in each of 11
+catalogs (1 reworded), 4 CSS rules, about 850 lines of tests. No hot path touched: Git runs off the JavaFX thread and
+only as a role starts, merges or is given a step; a role's turn end costs one more write to the index.
 
 **C7:** about 1,990 lines of production Java (+844 −131, and 1,150 in four new classes), 44 strings in each of 11
 catalogs, about 15 CSS rules, about 860 lines of tests. No hot path touched: the trees are read off the JavaFX thread and only

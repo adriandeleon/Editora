@@ -22,22 +22,48 @@ public final class ObjectiveBrief {
      * run its role last, over what the brief asks of the lead (O10).
      */
     public static String of(Objective objective, String runId, UnaryOperator<String> redact) {
-        return of(objective, objective.role(runId).map(Role::kind).orElse(null), redact);
+        Role role = objective.role(runId).orElse(null);
+        return role == null ? of(objective, redact) : of(objective, role.kind(), role.apart(), redact);
     }
 
-    /** The brief a run of role {@code kind} is told; the lead's for null (O10). */
-    public static String of(Objective objective, Role.@Nullable Kind kind, UnaryOperator<String> redact) {
+    /**
+     * The brief a run of role {@code kind} is told; the lead's for null (O10). {@code apart}: it works in a worktree of
+     * its own (C8).
+     */
+    public static String of(
+            Objective objective, Role.@Nullable Kind kind, boolean apart, UnaryOperator<String> redact) {
         String brief = of(objective, redact);
-        return kind == null ? brief : brief + "\n" + role(kind) + "\n";
+        return kind == null ? brief : brief + "\n" + role(kind, apart) + "\n";
+    }
+
+    /** Where a role's run works, as it and the lead are told (C8). */
+    private static String place(boolean apart) {
+        return apart
+                ? "in a worktree of your own, started from the lead's files as they were. What you change reaches the"
+                        + " lead's folder when the developer merges it, and a test run counts for a criterion once it"
+                        + " is merged"
+                : "in the same folder";
     }
 
     /** What a role's run is asked, in place of the lead's work (O10). English, as the brief. */
-    static String role(Role.Kind kind) {
+    static String role(Role.Kind kind, boolean apart) {
         return switch (kind) {
+            case COORDINATOR ->
+                "## Your role: coordinator\n\nYou are this objective's coordinator, a side session of the run"
+                        + " that leads it, in the same folder. Editora holds you in Plan mode: you read, you do not edit."
+                        + " Decide who does each step of the plan that is not done: the lead, who writes the production"
+                        + " code, or one of the roles beside it. If you have Editora's objective_assign tool, give the"
+                        + " steps with it, each with the files it is to change, so that no two runs change the same"
+                        + " files; objective_get lists the runs, the steps and the roles' reports. Editora has a role"
+                        + " begin the steps you give it. Give a step to a role only when it fits that role. With no such"
+                        + " tool, or no plan yet, say in your last message who should do what: it reaches the lead as a"
+                        + " note. End your turn once the steps are given.";
             case TESTER ->
                 "## Your role: tester\n\nYou are this objective's tester, a side session of the run that"
-                        + " leads it, in the same folder. Write and run the tests that check its criteria, those checked by"
-                        + " tests first, and the plan's steps marked for you; do not change the production code, which is the lead's. End each turn with what you"
+                        + " leads it, " + place(apart)
+                        + ". Write and run the tests that check its criteria, those checked by"
+                        + " tests first, and the plan's steps marked for you; keep to the files those steps name, and do not change the"
+                        + " production code, which is the lead's. End each turn with what you"
                         + " ran and what it showed: it reaches the lead as a note.";
             case REVIEWER ->
                 "## Your role: reviewer\n\nYou are this objective's reviewer, a side session of the run"
@@ -125,10 +151,17 @@ public final class ObjectiveBrief {
         }
         if (!objective.roles().isEmpty()) { // O10
             List<String> kinds = new java.util.ArrayList<>();
-            objective.roles().forEach(r -> kinds.add("a " + r.kind().key()));
+            objective
+                    .roles()
+                    .forEach(r -> kinds.add("a " + r.kind().key() + (r.apart() ? " (in a worktree of its own)" : "")));
             sb.append("\nBeside the run that leads it, side sessions work on it: ")
                     .append(String.join(", ", kinds))
-                    .append(". What each reports reaches the lead as a note before its next prompt.\n");
+                    .append(". What each reports reaches the lead as a note before its next prompt.");
+            if (objective.roles().stream().anyMatch(Role::apart)) { // C8
+                sb.append(" What one changes in a worktree of its own reaches the lead's folder when the developer"
+                        + " merges it.");
+            }
+            sb.append('\n');
         }
         Budget budget = objective.budget();
         if (budget.limited()) { // O10
@@ -184,6 +217,9 @@ public final class ObjectiveBrief {
             if (!step.owner().isEmpty()) { // C5
                 notes.add("for the " + objective.ownerName(step.owner()));
             }
+            if (!step.files().isEmpty()) { // C8
+                notes.add("files: " + String.join(", ", step.files()));
+            }
             if (!step.dependsOn().isEmpty()) {
                 notes.add("after " + String.join(", ", step.dependsOn()));
             }
@@ -211,7 +247,9 @@ public final class ObjectiveBrief {
         if (plan.untold().isEmpty()) {
             return null;
         }
-        StringBuilder sb = new StringBuilder(PLAN_CHANGED)
+        boolean developer = plan.untold().stream().anyMatch(e -> e.by().isEmpty());
+        boolean coordinator = plan.untold().stream().anyMatch(e -> !e.by().isEmpty()); // C8
+        StringBuilder sb = new StringBuilder(developer ? PLAN_CHANGED : PLAN_ASSIGNED)
                 .append(" (now revision ")
                 .append(plan.revision())
                 .append(")\n\n");
@@ -229,27 +267,80 @@ public final class ObjectiveBrief {
                                 case RETRY -> "Step " + step + " is to be done again.";
                                 case CANCEL -> "Cancelled step " + step + ": do not do it.";
                                 case REASSIGN ->
-                                    "Step " + step + " is now for the " + objective.ownerName(e.value())
+                                    (e.by().isEmpty() ? "Step " : "The coordinator: step ") + step + " is now for the "
+                                            + objective.ownerName(e.value())
                                             + (e.value().isEmpty()
                                                     ? ": yours."
-                                                    : " (session " + e.value() + "): leave it to that session; if you"
-                                                            + " have Editora's send_to_session tool, hand it over.");
+                                                    : " (session " + e.value() + "): leave it to that session"
+                                                            + (e.by().isEmpty()
+                                                                    ? "; if you have Editora's send_to_session tool,"
+                                                                            + " hand it over."
+                                                                    : ", which Editora has begin it."));
                             })
                     .append('\n');
         }
         sb.append("\nThe plan now:\n");
         planSteps(sb, objective, redact);
-        return sb.append(
-                        "\nWork by it, and keep your own plan in line with it. What the developer changed stands: do not")
-                .append(" undo it, ask when you disagree.\n")
+        return sb.append("\nWork by it, and keep your own plan in line with it. What the ")
+                .append(developer ? coordinator ? "developer or the coordinator" : "developer" : "coordinator")
+                .append(" changed stands: do not undo it, ask when you disagree.\n")
                 .toString();
     }
+
+    private static final String PLAN_ASSIGNED = "## The coordinator gave out this objective's plan";
 
     private static final String PLAN_CHANGED = "## The developer changed this objective's plan";
 
     /** Whether {@code told}, what went with a prompt, is {@link #planChanged}'s text alone, with no brief before it. */
     public static boolean onlyPlanChanged(String told) {
-        return told.startsWith(PLAN_CHANGED);
+        return told.startsWith(PLAN_CHANGED) || told.startsWith(PLAN_ASSIGNED);
+    }
+
+    /** At most this many files named in one of the notes below. */
+    private static final int NAMED = 30;
+
+    private static String named(List<String> files) {
+        List<String> some = files.subList(0, Math.min(NAMED, files.size()));
+        return String.join(", ", some) + (files.size() > NAMED ? ", and " + (files.size() - NAMED) + " more" : "");
+    }
+
+    /** What the lead hears once role {@code name}'s {@code files} were merged into its folder (C8). */
+    public static String merged(String name, List<String> files) {
+        return "The developer merged the " + name + "'s changes into your folder, uncommitted: " + named(files)
+                + ". Read those files again before you change them.";
+    }
+
+    /** The prompt that has a role resolve {@code files}, in its worktree with both sides in them (C8). */
+    public static String resolve(List<String> files) {
+        return "The lead changed some of the files you changed, and Git could not merge them. Your worktree now has the"
+                + " lead's other changes, and these files with both sides between conflict markers (the first side is"
+                + " yours): " + named(files)
+                + ". Resolve them so that both intents hold, leave no marker, run the tests they affect, then end your"
+                + " turn: the developer merges again.";
+    }
+
+    /** What a role hears once the developer let it change {@code files} outside its steps (C8). */
+    public static String allowed(List<String> files) {
+        return "The developer lets you change these files outside your steps: " + named(files) + ".";
+    }
+
+    /**
+     * The prompt that has a role begin the steps {@code steps} the coordinator gave it (C8): the brief, which has the
+     * plan, goes before it.
+     */
+    public static String assigned(List<PlanStep> steps, UnaryOperator<String> redact) {
+        StringBuilder sb = new StringBuilder("The coordinator gave you ")
+                .append(steps.size() == 1 ? "this step" : "these steps")
+                .append(" of the plan:\n");
+        steps.forEach(s -> sb.append("- ")
+                .append(s.id())
+                .append(": ")
+                .append(redact.apply(s.text()))
+                .append(s.files().isEmpty() ? "" : " (files: " + String.join(", ", s.files()) + ")")
+                .append('\n'));
+        return sb.append(steps.size() == 1 ? "Do it now" : "Do them now")
+                .append(", as your role says, then end your turn.")
+                .toString();
     }
 
     /** The prompt that has an idle lead hear of the changes now (C5); {@link #planChanged} goes before it. */
@@ -284,7 +375,7 @@ public final class ObjectiveBrief {
     static final String PLAN = "Editora keeps your plan list as this objective's plan, a step's id kept when you reword"
             + " it. If you have Editora's objective_plan tool, you may keep it there instead, with the steps each waits"
             + " for and the criterion that checks each; a step that names a criterion is done only when it is met. Give"
-            + " each step its intent and why there: the developer reviews your changes grouped by intent, with your"
+            + " each step its intent and why there, and the files it is to change where you know them: the developer reviews your changes grouped by intent, with your"
             + " reason beside them."
             + " The plan is the lead's: a side session's own list does not change it. The developer may change it too;"
             + " you are told, and what they changed stands.";

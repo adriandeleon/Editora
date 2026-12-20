@@ -121,7 +121,7 @@ public record ReviewGroup(String key, Kind kind, String ref, List<String> files,
             }
         }
         Gather rest = new Gather();
-        for (TurnRecord t : o.review().turns()) {
+        for (TurnRecord t : o.landed().turns()) {
             Set<String> of = new java.util.LinkedHashSet<>();
             t.steps().forEach(id -> of.add(stepIntent.getOrDefault(id, "")));
             if (of.isEmpty()) {
@@ -139,7 +139,7 @@ public record ReviewGroup(String key, Kind kind, String ref, List<String> files,
         Map<String, Gather> runs = new LinkedHashMap<>();
         runs.put(ObjectiveAttention.leadRun(o), new Gather());
         o.roles().forEach(r -> runs.putIfAbsent(r.runId(), new Gather()));
-        for (TurnRecord t : o.review().turns()) {
+        for (TurnRecord t : o.landed().turns()) {
             runs.computeIfAbsent(t.runId(), id -> new Gather()).add(t);
         }
         List<ReviewGroup> out = new ArrayList<>();
@@ -150,7 +150,7 @@ public record ReviewGroup(String key, Kind kind, String ref, List<String> files,
     /** The plan steps of {@code o} whose changes group {@code g} holds, in the plan's order. */
     public static List<PlanStep> steps(Objective o, ReviewGroup g) {
         Set<String> worked = new java.util.HashSet<>();
-        o.review().turns().stream().filter(t -> g.made().contains(t.key())).forEach(t -> worked.addAll(t.steps()));
+        o.landed().turns().stream().filter(t -> g.made().contains(t.key())).forEach(t -> worked.addAll(t.steps()));
         return o.plan().steps().stream()
                 .filter(s -> worked.contains(s.id()))
                 .filter(s -> switch (g.kind()) {
@@ -169,7 +169,7 @@ public record ReviewGroup(String key, Kind kind, String ref, List<String> files,
             steps.put(s.id(), new Gather());
         }
         Gather rest = new Gather();
-        for (TurnRecord t : o.review().turns()) {
+        for (TurnRecord t : o.landed().turns()) {
             boolean placed = false;
             for (String id : t.steps()) {
                 Gather g = steps.get(id);
@@ -213,7 +213,7 @@ public record ReviewGroup(String key, Kind kind, String ref, List<String> files,
             g.into(out, "criterion:" + c.id(), Kind.CRITERION, c.id());
         }
         Gather rest = new Gather();
-        for (TurnRecord t : o.review().turns()) {
+        for (TurnRecord t : o.landed().turns()) {
             if (!covered.containsAll(t.files())) {
                 rest.made.add(t.key());
                 t.files().stream().filter(f -> !covered.contains(f)).forEach(rest.files::add);

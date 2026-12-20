@@ -630,12 +630,14 @@ final class McpToolCatalog {
      * switched on, and acting only on the chat's own objective.
      */
     private void objectiveTools(ArrayNode tools) {
+        ObjectNode about = obj();
+        about.set("report", strProp("Optional: the id of a role's report (a1, a2, …): its whole text alone."));
         tools.add(tool(
                 "objective_get",
                 "This session's objective: the outcome, constraints, acceptance criteria with the developer's marks,"
-                        + " autonomy, state, and the decisions asked with their answers. Refused when the session has"
-                        + " no objective.",
-                obj()));
+                        + " autonomy, state, the plan's steps with who does each, the decisions asked with their answers,"
+                        + " and the objective's roles with their reports. Refused when the session has no objective.",
+                about));
         ObjectNode option = obj();
         option.set("label", strProp("A short name for the alternative."));
         option.set("tradeoffs", strProp("What it costs and gains."));
@@ -707,6 +709,12 @@ final class McpToolCatalog {
                 "why",
                 strProp("Optional: why you do it this way, in a sentence or two; shown beside the step's changes in"
                         + " review. Left out, it stays as it was."));
+        step.set(
+                "files",
+                strings(
+                        "Optional: the files the step is to change, at most 20: paths under the project folder, a folder"
+                                + " for all under it, * and ** as wildcards. A role that changes others is shown to the"
+                                + " developer. Left out, they stay as they were."));
         ObjectNode stepSchema = m.createObjectNode();
         stepSchema.put("type", "object");
         stepSchema.set("properties", step);
@@ -740,6 +748,30 @@ final class McpToolCatalog {
                         + " as kept. Lead session only. Refused when the session has no objective, or when the"
                         + " developer changed the plan since you read it: the refusal then says what they changed.",
                 plan,
+                "steps"));
+        ObjectNode given = obj();
+        given.set("step", strProp("The step's id (s1, s2, …), from objective_get."));
+        given.set("owner", strProp("Who does it from now: lead, or a role's name from objective_get, such as tester."));
+        given.set(
+                "files",
+                strings("Optional: the files it is to change, as objective_plan takes them; keep the runs' files apart."
+                        + " Left out, they stay as they were."));
+        ObjectNode givenSchema = m.createObjectNode();
+        givenSchema.put("type", "object");
+        givenSchema.set("properties", given);
+        givenSchema.putArray("required").add("step").add("owner");
+        ObjectNode givenSteps = m.createObjectNode();
+        givenSteps.put("type", "array");
+        givenSteps.put("description", "The steps to give, at most 30; all are kept, or none when one is wrong.");
+        givenSteps.set("items", givenSchema);
+        ObjectNode assign = obj();
+        assign.set("steps", givenSteps);
+        tools.add(toolReq(
+                "objective_assign",
+                "Give steps of this session's objective's plan to the lead or to its roles. Editora then has each role"
+                        + " begin the steps it was given, and tells the lead. Returns the plan as kept. For the"
+                        + " objective's coordinator only.",
+                assign,
                 "steps"));
     }
 
@@ -807,6 +839,7 @@ final class McpToolCatalog {
             case "request_decision" -> new Info("Request Decision", Kind.VIEW);
             case "objective_plan" -> new Info("Set Objective Plan", Kind.VIEW);
             case "suggest_criteria" -> new Info("Suggest Criteria", Kind.VIEW);
+            case "objective_assign" -> new Info("Assign Objective Steps", Kind.VIEW);
             case McpTerminals.TOOL -> new Info("Read Terminal", Kind.READ);
             default -> throw new IllegalStateException("No annotations for tool " + name);
         };

@@ -233,10 +233,30 @@ final class AdeObjectives implements AdeChatLifecycle.ObjectiveHooks, AdeSession
 
         /**
          * Starts role {@code request} as a side session of chat {@code parentId}, titled {@code title}, not shown
-         * (O10): its record, or null when it did not start.
+         * (O10), in {@code tree} when it has a worktree of its own (C8): its record, or null when it did not start.
          */
-        default @Nullable SessionRecord startRole(AdeNewSessionDialog.Request request, String parentId, String title) {
+        default @Nullable SessionRecord startRole(
+                AdeNewSessionDialog.Request request, AdeWorktrees.@Nullable Made tree, String parentId, String title) {
             return null;
+        }
+
+        /**
+         * Makes a worktree of {@code project} for a role, cut from {@code base} (blank: the branch checked out), its
+         * branch named from {@code title}: {@code made} gets it, {@code failed} why there is none (C8). FX thread.
+         */
+        default void roleWorktree(
+                Path project, String title, String base, Consumer<AdeWorktrees.Made> made, Consumer<String> failed) {
+            failed.accept("");
+        }
+
+        /** Whether a new worktree in {@code project} would pass its cap (C8). */
+        default boolean worktreeCapReached(Path project) {
+            return false;
+        }
+
+        /** How many files IDE windows hold unsaved under {@code folder} (C8). */
+        default int unsavedUnder(Path folder) {
+            return 0;
         }
 
         /** Stops chat {@code id}'s running turn, as Stop does: its queue waits (O10). */
@@ -384,7 +404,14 @@ final class AdeObjectives implements AdeChatLifecycle.ObjectiveHooks, AdeSession
     private final Set<String> briefDue = new HashSet<>();
 
     /** A role being started: the lead it starts under, claimed by its chat before its first prompt (O10). */
-    private record PendingRole(String objectiveId, String leadId, Role.Kind kind) {}
+    private record PendingRole(String objectiveId, String leadId, Role.Kind kind, boolean apart) {}
+
+    /** The roles' worktrees, and the steps the coordinator gives them (C8). */
+    private final AdeObjectiveRoles roles;
+
+    AdeObjectiveRoles roles() {
+        return roles;
+    }
 
     /** The role started now, claimed by its chat as it starts ({@link #roleStarting}); null otherwise. */
     private @Nullable PendingRole nextRole;
@@ -392,7 +419,7 @@ final class AdeObjectives implements AdeChatLifecycle.ObjectiveHooks, AdeSession
     /** Roles started, by run, until the store lists them: their first prompt goes before it does (O10). */
     private final Map<String, PendingRole> pendingRoles = new HashMap<>();
 
-    /** The reviewers' runs, held in Plan mode; read from any thread (O10). */
+    /** The runs of the roles that only read, a reviewer and the coordinator, held in Plan mode; read from any thread (O10). */
     private volatile Set<String> reviewerRuns = Set.of();
 
     /** The objectives whose spent budget stopped their runs: once, until it is raised (O10). */
@@ -463,6 +490,7 @@ final class AdeObjectives implements AdeChatLifecycle.ObjectiveHooks, AdeSession
     private AdeObjectives(ObjectiveStores stores, Host host) {
         this.stores = stores;
         this.host = host;
+        this.roles = new AdeObjectiveRoles(this, host);
         this.recorder = new AdeEvidenceRecorder(
                 new AdeEvidenceRecorder.Host() {
                     @Override
@@ -599,7 +627,8 @@ final class AdeObjectives implements AdeChatLifecycle.ObjectiveHooks, AdeSession
     }
 
     /** Objective {@code id} as the store last said, or null. */
-    private @Nullable Objective find(String id) {
+    @Nullable
+    Objective find(String id) {
         for (Objective o : all) {
             if (o.id().equals(id)) {
                 return o;
@@ -705,10 +734,10 @@ final class AdeObjectives implements AdeChatLifecycle.ObjectiveHooks, AdeSession
         }
         Set<String> reviewers = new HashSet<>();
         for (Objective o : openObjectives()) {
-            o.roles().stream().filter(r -> r.kind() == Role.Kind.REVIEWER).forEach(r -> reviewers.add(r.runId()));
+            o.roles().stream().filter(r -> r.kind().reads()).forEach(r -> reviewers.add(r.runId()));
         }
         pendingRoles.forEach((id, p) -> {
-            if (p.kind() == Role.Kind.REVIEWER) {
+            if (p.kind().reads()) {
                 reviewers.add(id);
             }
         });
@@ -716,7 +745,7 @@ final class AdeObjectives implements AdeChatLifecycle.ObjectiveHooks, AdeSession
         reviewerRuns = Set.copyOf(reviewers);
         for (String id : reviewers) {
             if (!wasReviewer.contains(id) && !runs.contains(id)) {
-                host.holdPlan(id); // O10: a reviewer reads
+                host.holdPlan(id); // O10: a reviewer reads; so does the coordinator (C8)
             }
         }
         Set<String> before = planOnlyRuns;
@@ -1333,7 +1362,8 @@ final class AdeObjectives implements AdeChatLifecycle.ObjectiveHooks, AdeSession
             }
             s.apply(o.id(), new ObjectiveCommand.RunWorking(planning), now);
         });
-        return AdeChatLifecycle.joined(due ? ObjectiveBrief.of(o, role, host.redact()) : null, changed);
+        String said = AdeChatLifecycle.joined(changed, roles.noteFor(chatId)); // C8: files merged, or allowed
+        return AdeChatLifecycle.joined(due ? ObjectiveBrief.of(o, role, apart(o, chatId), host.redact()) : null, said);
     }
 
     /**
@@ -2040,7 +2070,8 @@ final class AdeObjectives implements AdeChatLifecycle.ObjectiveHooks, AdeSession
                     step.criterion(),
                     o.ownerName(step.owner()),
                     redact.apply(step.intent()),
-                    redact.apply(step.why())));
+                    redact.apply(step.why()),
+                    step.files()));
         }
         return new McpChats.ObjectiveView(
                 o.id(),
@@ -2054,7 +2085,14 @@ final class AdeObjectives implements AdeChatLifecycle.ObjectiveHooks, AdeSession
                 decisions,
                 o.plan().revision(),
                 o.plan().source().name(),
-                plan);
+                plan,
+                o.roles().stream()
+                        .map(r -> new McpChats.RoleView(
+                                o.ownerName(r.runId()), r.kind().key(), r.apart()))
+                        .toList(),
+                o.artifacts().stream()
+                        .map(a -> new McpChats.ReportView(a.id(), o.ownerName(a.runId()), a.title()))
+                        .toList());
     }
 
     // --- plan (O6) --------------------------------------------------------------------------------------------
@@ -2127,7 +2165,8 @@ final class AdeObjectives implements AdeChatLifecycle.ObjectiveHooks, AdeSession
                     a.criterion(),
                     owner,
                     a.intent().isEmpty() ? null : a.intent(), // not given: as it was (C7)
-                    a.why().isEmpty() ? null : a.why()));
+                    a.why().isEmpty() ? null : a.why(),
+                    a.files())); // not given: as they were (C8)
         }
         long now = clock.getAsLong();
         String id = o.id();
@@ -2141,8 +2180,8 @@ final class AdeObjectives implements AdeChatLifecycle.ObjectiveHooks, AdeSession
                         // C5: the lead hears of the developer's changes here, in place of its next prompt
                         String changed = ObjectiveBrief.planChanged(after, host.redact());
                         s.apply(id, new ObjectiveCommand.PlanTold(after.plan().revision()), now);
-                        reply.complete(McpChats.Reply.refused("Not kept: the developer changed the plan since you"
-                                + " last read it. Send it again with their changes in it.\n\n" + changed));
+                        reply.complete(McpChats.Reply.refused("Not kept: the plan was changed since you last"
+                                + " read it. Send it again with those changes in it.\n\n" + changed));
                     } else if (result instanceof ObjectiveTransitions.Refused refused) {
                         reply.complete(McpChats.Reply.refused(planRefusal(refused.reason())));
                     } else if (after == null) {
@@ -2362,7 +2401,7 @@ final class AdeObjectives implements AdeChatLifecycle.ObjectiveHooks, AdeSession
         if (!branch.isEmpty()) {
             parts.add(branch);
         }
-        int files = o.review().files().size();
+        int files = o.landed().files().size();
         if (files > 0) {
             parts.add(tr("ade.objective.changes.files", files));
         }
@@ -2611,6 +2650,12 @@ final class AdeObjectives implements AdeChatLifecycle.ObjectiveHooks, AdeSession
         return pending != null && pending.objectiveId().equals(o.id()) ? pending.kind() : null;
     }
 
+    /** Whether run {@code runId} of {@code o} works in a worktree of its own (C8). */
+    private boolean apart(Objective o, String runId) {
+        PendingRole pending = pendingRoles.get(runId);
+        return o.role(runId).map(Role::apart).orElse(pending != null && pending.apart());
+    }
+
     @Override
     public void roleStarting(String id, String parentId) {
         PendingRole role = nextRole;
@@ -2620,7 +2665,7 @@ final class AdeObjectives implements AdeChatLifecycle.ObjectiveHooks, AdeSession
         nextRole = null;
         pendingRoles.put(id, role);
         briefDue.add(id); // its first prompt carries the brief, its role last
-        if (role.kind() == Role.Kind.REVIEWER) {
+        if (role.kind().reads()) {
             Set<String> reviewers = new HashSet<>(reviewerRuns);
             reviewers.add(id);
             reviewerRuns = Set.copyOf(reviewers); // locked before its agent starts: it starts in its plan mode
@@ -2648,7 +2693,7 @@ final class AdeObjectives implements AdeChatLifecycle.ObjectiveHooks, AdeSession
         long starting = pendingRoles.values().stream()
                 .filter(p -> p.objectiveId().equals(o.id()))
                 .count();
-        if (o.roles().size() + starting >= Role.MAX) {
+        if (o.roles().size() + starting + roles.starting(o.id()) >= Role.MAX) {
             return "ade.objective.role.tooMany";
         }
         if (lead(o) == null) {
@@ -2686,39 +2731,103 @@ final class AdeObjectives implements AdeChatLifecycle.ObjectiveHooks, AdeSession
         return model == null ? "" : model;
     }
 
-    /**
-     * Adds a role of {@code kind} to {@code o}: a side session of its lead, in the lead's folder, with the lead's agent
-     * and mode and {@code model} (null: the lead's), its first prompt carrying the objective's brief and its role. A reviewer
-     * starts held in Plan mode. Its turns end as notes to the lead, as a side session's do. FX thread.
-     */
+    /** Whether {@code o} has a coordinator, or one is starting (C8: at most one). */
+    boolean coordinated(Objective o) {
+        return o.roles().stream().anyMatch(r -> r.kind() == Role.Kind.COORDINATOR)
+                || pendingRoles.values().stream()
+                        .anyMatch(p -> p.kind() == Role.Kind.COORDINATOR
+                                && p.objectiveId().equals(o.id()));
+    }
+
+    /** Whether a role of {@code kind} of {@code o} can work in a worktree of its own (C8): it writes, in Git. */
+    boolean canWorkApart(Objective o, Role.Kind kind) {
+        SessionRecord lead = lead(o);
+        return !kind.reads() && lead != null && AdeWorktrees.inGitRepo(AdeChat.folderOf(lead));
+    }
+
+    /** {@link #addRole(Objective, Role.Kind, String, boolean)}, in a worktree of its own where it can work in one. */
     void addRole(Objective o, Role.Kind kind, @Nullable String model) {
+        addRole(o, kind, model, true);
+    }
+
+    /**
+     * Adds a role of {@code kind} to {@code o}: a side session of its lead, with the lead's agent and mode and {@code
+     * model} (null: the lead's), its first prompt carrying the objective's brief and its role. It works in the lead's
+     * folder, or, when {@code apart} and it can ({@link #canWorkApart}), in a worktree of its own started from the
+     * lead's files (C8). One that only reads starts held in Plan mode. Its turns end as notes to the lead, as a side
+     * session's do. FX thread.
+     */
+    void addRole(Objective o, Role.Kind kind, @Nullable String model, boolean apart) {
         String why = roleRefusal(o);
+        if (why == null && kind == Role.Kind.COORDINATOR && coordinated(o)) {
+            why = "ade.objective.refused.oneCoordinator";
+        }
         if (why != null) {
             host.echo().error(tr(why));
             return;
         }
         SessionRecord lead = java.util.Objects.requireNonNull(lead(o));
         String chosen = model != null && !model.isBlank() ? model : lead.model();
+        String title = tr("ade.objective.role.title." + kind.key(), o.outcome());
+        if (!apart || !canWorkApart(o, kind)) {
+            startRole(o, lead, kind, chosen, title, null);
+            return;
+        }
+        roles.place(o, lead, title, kind.key() + "-" + clock.getAsLong(), place -> {
+            Objective now = find(o.id());
+            if (disposed || now == null || roleRefusal(now) != null) { // ended, or its budget spent, meanwhile
+                host.echo()
+                        .error(tr(
+                                "ade.objective.role.filesFailed",
+                                tr(
+                                        now == null
+                                                ? "ade.objective.role.ended"
+                                                : refusalOr(now, "ade.objective.role.ended")),
+                                place.made().folder()));
+                return;
+            }
+            startRole(now, lead, kind, chosen, title, place);
+        });
+    }
+
+    private String refusalOr(Objective o, String other) {
+        String why = roleRefusal(o);
+        return why == null ? other : why;
+    }
+
+    /** Starts the role {@link #addRole} adds, in {@code place}, or in the lead's folder for null. */
+    private void startRole(
+            Objective o,
+            SessionRecord lead,
+            Role.Kind kind,
+            @Nullable String model,
+            String title,
+            AdeObjectiveRoles.@Nullable Place place) {
         String prompt = switch (kind) { // English: the agent's words, as the brief
+            case COORDINATOR -> "Coordinate the work on this objective, as the brief above says.";
             case TESTER -> "Work on this objective as its tester, as the brief above says.";
             case REVIEWER -> "Review the lead's work on this objective, as the brief above says.";
         };
+        Path folder = AdeChat.folderOf(lead);
+        if (place != null && !lead.projectFolder().isBlank()) {
+            folder = Path.of(lead.projectFolder()); // listed under its project; it works in its worktree
+        }
         AdeNewSessionDialog.Request request = new AdeNewSessionDialog.Request(
-                AdeChat.folderOf(lead),
+                folder,
                 com.editora.agent.AcpAgentRegistry.from(lead.agentId()),
                 prompt,
                 false,
                 "",
                 "",
-                chosen,
-                lead.mode(), // never a mode the lead is not in: a side session's rule (a reviewer is then held in Plan)
+                model,
+                lead.mode(), // never a mode the lead is not in: a side session's rule (a reader is then held in Plan)
                 List.of(),
                 null);
-        String title = tr("ade.objective.role.title." + kind.key(), o.outcome());
-        nextRole = new PendingRole(o.id(), lead.id(), kind);
+        PendingRole pending = new PendingRole(o.id(), lead.id(), kind, place != null);
+        nextRole = pending;
         SessionRecord started;
         try {
-            started = host.startRole(request, lead.id(), title);
+            started = host.startRole(request, place == null ? null : place.made(), lead.id(), title);
         } finally {
             nextRole = null;
         }
@@ -2727,18 +2836,153 @@ final class AdeObjectives implements AdeChatLifecycle.ObjectiveHooks, AdeSession
             host.echo().error(tr("ade.objective.role.notStarted"));
             return;
         }
-        if (!pendingRoles.containsKey(started.id())) { // started, yet not as a side session of the lead
-            pendingRoles.put(started.id(), new PendingRole(o.id(), lead.id(), kind));
-        }
+        pendingRoles.putIfAbsent(started.id(), pending); // started, yet not as a side session of the lead
         planOnlyChanged();
-        Role role = new Role(started.id(), kind, chosen == null ? "" : chosen, clock.getAsLong());
-        send(o, new ObjectiveCommand.AddRole(role));
-        host.echo().say(tr("ade.objective.role.started." + kind.key()));
+        send(
+                o,
+                new ObjectiveCommand.AddRole(new Role(
+                        started.id(),
+                        kind,
+                        model == null ? "" : model,
+                        clock.getAsLong(),
+                        place == null
+                                ? ""
+                                : AdeEvidenceRecorder.key(place.made().folder()),
+                        place == null ? "" : place.base(),
+                        0,
+                        List.of())));
+        if (place != null) {
+            roles.startedIn(o, started.id(), place);
+        }
+        host.echo().say(tr("ade.objective.role.started." + kind.key() + (place == null ? "" : ".worktree")));
+    }
+
+    /** Reads the folders keyed {@code folders} afresh: the evidence at other files goes stale, or lands (C8). */
+    void readAfresh(List<String> folders) {
+        recorder.readFiles(folders, () -> {});
+    }
+
+    /** Role {@code chatId}'s turn {@code turn} ended, saying {@code text}: kept as its report (C8). */
+    @Override
+    public void replied(String chatId, int turn, String text) {
+        Objective o = openFor(chatId);
+        if (o != null && roleOf(o, chatId) != null && !text.isBlank()) {
+            send(o, new ObjectiveCommand.KeepReport(chatId, turn, host.redact().apply(text)));
+        }
+    }
+
+    /** The text of report {@code id} of {@code o} (C8), empty when it is gone; {@code then} on the FX thread. */
+    void reportText(Objective o, String id, Consumer<String> then) {
+        call(s -> artifactText(s, o.id(), id), then);
+    }
+
+    private static String artifactText(ObjectiveStore s, String objective, String id) {
+        try {
+            return s.artifact(objective, id);
+        } catch (java.io.IOException unreadable) {
+            return "";
+        }
+    }
+
+    @Override
+    public CompletableFuture<McpChats.Reply<String>> report(String chatId, String id) {
+        Objective o = openFor(chatId);
+        if (o == null) {
+            return CompletableFuture.completedFuture(McpChats.Reply.refused(NO_OBJECTIVE));
+        }
+        CompletableFuture<McpChats.Reply<String>> reply = new CompletableFuture<>();
+        McpChats.Reply<String> none =
+                McpChats.Reply.refused("There is no report \"" + id + "\"; objective_get lists them.");
+        if (o.artifact(id).isEmpty()) {
+            reply.complete(none);
+            return reply;
+        }
+        call(
+                s -> artifactText(s, o.id(), id),
+                text -> reply.complete(text.isBlank() ? none : McpChats.Reply.ok(text)),
+                () -> reply.complete(none));
+        return reply;
+    }
+
+    @Override
+    public CompletableFuture<McpChats.Reply<McpChats.ObjectiveView>> assign(
+            String chatId, List<McpChats.AssignAsk> asked) {
+        CompletableFuture<McpChats.Reply<McpChats.ObjectiveView>> reply = new CompletableFuture<>();
+        Objective o = openFor(chatId);
+        if (o == null) {
+            reply.complete(McpChats.Reply.refused(NO_OBJECTIVE));
+            return reply;
+        }
+        if (roleOf(o, chatId) != Role.Kind.COORDINATOR) {
+            reply.complete(McpChats.Reply.refused(assignRefusal("notCoordinator")));
+            return reply;
+        }
+        List<ObjectiveCommand.AssignSteps.Assignment> steps = new ArrayList<>();
+        for (McpChats.AssignAsk a : asked) {
+            String owner = o.ownerNamed(a.owner()).orElse(null);
+            if (owner == null || owner.equals(chatId)) {
+                reply.complete(McpChats.Reply.refused("objective_assign: a step cannot be given to \"" + a.owner()
+                        + "\"; an 'owner' is one of: "
+                        + String.join(
+                                ", ",
+                                ownerNames(o).stream()
+                                        .filter(n -> !n.equals(o.ownerName(chatId)))
+                                        .toList())
+                        + "."));
+                return reply;
+            }
+            steps.add(new ObjectiveCommand.AssignSteps.Assignment(a.step(), owner, a.files()));
+        }
+        long now = clock.getAsLong();
+        call(
+                s -> s.apply(o.id(), new ObjectiveCommand.AssignSteps(chatId, steps), now),
+                result -> {
+                    if (result instanceof ObjectiveTransitions.Refused refused) {
+                        reply.complete(McpChats.Reply.refused(assignRefusal(refused.reason())));
+                    } else if (result instanceof ObjectiveTransitions.Changed changed) {
+                        reply.complete(McpChats.Reply.ok(view(changed.objective())));
+                        changed.events().stream()
+                                .filter(e -> e.kind() == ObjectiveEvent.Kind.ASSIGNED)
+                                .map(e -> changed.objective()
+                                        .plan()
+                                        .step(e.detail().split("=", 2)[0]))
+                                .forEach(step ->
+                                        step.filter(x -> !x.owner().isEmpty()).ifPresent(x -> briefDue.add(x.owner())));
+                        roles.assigned(changed.objective(), changed.events());
+                    } else {
+                        reply.complete(McpChats.Reply.ok(view(o)));
+                    }
+                },
+                () -> reply.complete(McpChats.Reply.refused("Editora could not keep the assignments.")));
+        return reply;
+    }
+
+    /** A refused assignment's reason, in the words its agent reads (C8). */
+    static String assignRefusal(String reason) {
+        return switch (reason) {
+            case "notCoordinator" ->
+                "Only the objective's coordinator gives its steps out; say who should do what to the lead.";
+            case "noSteps" -> "objective_assign requires at least one step.";
+            case "unknownStep" ->
+                "objective_assign: the plan has no such step, or the developer cancelled it; objective_get lists the"
+                        + " steps. Nothing was kept.";
+            case "unknownRole" -> "objective_assign: one of the roles is gone; objective_get lists them.";
+            case "stepDone" -> "objective_assign: one of the steps is done; leave it out. Nothing was kept.";
+            case "ended" -> "The objective has ended: its plan is kept as it was.";
+            default -> "Refused (" + reason + ").";
+        };
     }
 
     /** Shows role run {@code id}: its chat, opened when it is closed. */
     void showRun(String id) {
         host.showRun(id);
+    }
+
+    /** Shows what role run {@code id} changed (C8): its chat, the Diff pane beside it. */
+    void showRoleChanges(String id) {
+        if (host.showRun(id)) {
+            host.showPane(AdeObjectiveWorkspace.View.CHANGES.pane);
+        }
     }
 
     /** Asks for {@code o}'s budget and sets it. FX thread. */
@@ -3090,7 +3334,7 @@ final class AdeObjectives implements AdeChatLifecycle.ObjectiveHooks, AdeSession
         readFiles(o, () -> {
             Objective now =
                     all.stream().filter(x -> x.id().equals(o.id())).findFirst().orElse(o);
-            if (now.state().terminal()) {
+            if (now.state().terminal() || !withoutUnmerged(now)) {
                 return;
             }
             boolean override = false;
@@ -3137,9 +3381,24 @@ final class AdeObjectives implements AdeChatLifecycle.ObjectiveHooks, AdeSession
         });
     }
 
+    /**
+     * Whether {@code o} may be accepted although a role changed files that are not merged (C8): they would not be part
+     * of what is accepted. True when there are none.
+     */
+    private boolean withoutUnmerged(Objective o) {
+        java.util.TreeSet<String> files = new java.util.TreeSet<>();
+        o.roles().forEach(r -> files.addAll(o.unmerged(r.runId())));
+        return files.isEmpty()
+                || Confirm.ask(
+                        host.window(),
+                        tr("ade.objective.acceptUnmerged.title"),
+                        tr("ade.objective.acceptUnmerged.message", files.size(), AdeWaysBack.named(List.copyOf(files))),
+                        tr("ade.objective.acceptUnmerged.action"));
+    }
+
     /** Accept {@code o} as it stands. */
     private void acceptAsIs(Objective o) {
-        if (o.state().terminal()) {
+        if (o.state().terminal() || !withoutUnmerged(o)) {
             return;
         }
         boolean override = false;

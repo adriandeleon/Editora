@@ -124,6 +124,21 @@ final class AdeObjectiveCard extends VBox {
     /** Its roles, each a link to its run (O10). */
     private final List<javafx.scene.control.Hyperlink> roleLinks = new ArrayList<>();
 
+    /** Per role in a worktree of its own (C8), by run: what it has to merge, and what can be done with it. */
+    private final java.util.Map<String, MenuButton> roleMerges = new java.util.LinkedHashMap<>();
+
+    /** What the roles changed outside their steps, a line per role (C8): shown while there is some, open or not. */
+    private final VBox outside = new VBox();
+
+    /** What {@link #outside} shows, to fill it again only when it changes. */
+    private List<com.editora.objective.Ownership.Outside> outsideShown = List.of();
+
+    /** The objective {@link #outside} is of. */
+    private String outsideOf = "";
+
+    /** Whether a role that writes is added in a worktree of its own (C8), as last ticked in Add Role. */
+    private boolean ownWorktree = true;
+
     /** What its budget may spend and what its runs spent (O10). */
     private final Label budget = new Label();
 
@@ -241,7 +256,9 @@ final class AdeObjectiveCard extends VBox {
                 detailsScroll.maxHeightProperty().bind(scene.heightProperty().multiply(DETAILS_SHARE));
             }
         });
-        body.getChildren().addAll(decisions, suggestions, details);
+        outside.getStyleClass().add("ade-objective-outside");
+        UiZoom.spacing(outside, 4);
+        body.getChildren().addAll(decisions, outside, suggestions, details);
         getChildren().addAll(line, detailsScroll);
     }
 
@@ -294,7 +311,13 @@ final class AdeObjectiveCard extends VBox {
         glance.setText(glanced);
         glance.setVisible(!glanced.isEmpty());
         List<javafx.scene.Node> line = new ArrayList<>(List.of(glance, budget, recipe));
-        line.addAll(roleLinks);
+        for (int i = 0; i < roleLinks.size(); i++) {
+            line.add(roleLinks.get(i));
+            MenuButton merge = roleMerges.get(o.roles().get(i).runId());
+            if (merge != null) {
+                line.add(merge);
+            }
+        }
         status.getChildren().setAll(line);
         boolean open = objectives.expanded(o.id());
         workspace.show(o);
@@ -418,9 +441,65 @@ final class AdeObjectiveCard extends VBox {
         boolean suggesting = !suggested.isEmpty();
         suggestions.setVisible(suggesting);
         suggestions.setManaged(suggesting);
-        boolean body = open || !list.isEmpty() || suggesting;
+        boolean strayed = showOutside(o, ended);
+        boolean body = open || !list.isEmpty() || suggesting || strayed;
         detailsScroll.setVisible(body);
         detailsScroll.setManaged(body);
+    }
+
+    /** Fills {@link #outside}: per role, the files it changed that its steps do not name (C8). Whether there are some. */
+    private boolean showOutside(Objective o, boolean ended) {
+        List<com.editora.objective.Ownership.Outside> list = ended ? List.of() : com.editora.objective.Ownership.of(o);
+        if (!list.equals(outsideShown) || !o.id().equals(outsideOf)) {
+            outsideShown = list;
+            outsideOf = o.id();
+            java.util.Map<String, List<String>> files = new java.util.LinkedHashMap<>();
+            list.forEach(f ->
+                    files.computeIfAbsent(f.runId(), k -> new ArrayList<>()).add(f.file()));
+            outside.getChildren().clear();
+            files.forEach((run, of) -> outside.getChildren().add(outsideRow(o, run, of)));
+        }
+        shown(outside, !list.isEmpty());
+        return !list.isEmpty();
+    }
+
+    private HBox outsideRow(Objective o, String run, List<String> files) {
+        String name = AdeObjectivePlan.ownerText(o, run);
+        String named = AdeWaysBack.named(files);
+        Label words = new Label(tr("ade.objective.role.outside", name, named));
+        words.getStyleClass().add("objective-needs-you");
+        words.setWrapText(true);
+        words.setMinWidth(0);
+        words.setMaxWidth(Double.MAX_VALUE);
+        HBox.setHgrow(words, Priority.ALWAYS);
+        ControlNames.tip(words, tr("ade.objective.role.outside.tip") + "\n" + String.join("\n", files));
+        Button show = new Button(tr("ade.objective.role.outside.show"));
+        Button allow = new Button(tr("ade.objective.role.outside.allow"));
+        show.setAccessibleText(tr("ade.objective.role.outside.show.accessible", name));
+        allow.setAccessibleText(tr("ade.objective.role.outside.allow.accessible", name, named));
+        ControlNames.tip(allow, tr("ade.objective.role.outside.tip"));
+        for (Button b : List.of(show, allow)) {
+            b.getStyleClass().add("ade-objective-action");
+            b.setMinWidth(Region.USE_PREF_SIZE);
+        }
+        show.setOnAction(e -> objectives.showRoleChanges(run));
+        allow.setOnAction(e -> act(now -> objectives.roles().allow(now, run, files)));
+        HBox row = UiZoom.spacing(new HBox(words, show, allow), 6);
+        row.setAlignment(Pos.CENTER_LEFT);
+        return row;
+    }
+
+    /** The lines of files changed outside a role's steps, each its text, Show and Allow (C8; tests). */
+    List<HBox> outsideRows() {
+        return outside.isVisible()
+                ? outside.getChildren().stream().map(HBox.class::cast).toList()
+                : List.of();
+    }
+
+    /** Role {@code run}'s merge menu (C8; tests); null for one in the lead's folder. */
+    @Nullable
+    MenuButton mergeMenu(String run) {
+        return roleMerges.get(run);
     }
 
     /** The suggested criteria's rows, each its text, Add and Drop (C3; tests). */
@@ -496,6 +575,7 @@ final class AdeObjectiveCard extends VBox {
     /** {@code o}'s roles, each a link that shows its run. */
     private void fillRoles(Objective o) {
         roleLinks.clear();
+        roleMerges.keySet().retainAll(o.roles().stream().map(Role::runId).toList());
         List<com.editora.agent.AcpJson.ModelInfo> offered = objectives.roleModels(o);
         for (Role r : o.roles()) {
             String model = r.model().isEmpty() ? tr("ade.objective.role.agentModel") : modelName(offered, r.model());
@@ -505,7 +585,36 @@ final class AdeObjectiveCard extends VBox {
             ControlNames.tip(row, tr("ade.objective.role.tip." + r.kind().key()));
             row.setOnAction(e -> objectives.showRun(r.runId()));
             roleLinks.add(row);
+            if (r.apart() && !o.state().terminal()) {
+                fillMerge(o, r);
+            } else {
+                roleMerges.remove(r.runId());
+            }
         }
+    }
+
+    /** Role {@code r}'s merge menu (C8), kept as the card is shown again, so that an open one stays. */
+    private void fillMerge(Objective o, Role r) {
+        MenuButton menu = roleMerges.computeIfAbsent(r.runId(), run -> {
+            MenuButton made = new MenuButton();
+            made.getStyleClass().addAll("flat", "ade-objective-role-merge");
+            made.setMinWidth(Region.USE_PREF_SIZE);
+            ControlNames.tip(made, tr("ade.objective.role.merge.tip"));
+            javafx.scene.control.MenuItem merge =
+                    new javafx.scene.control.MenuItem(tr("ade.objective.role.merge.action"));
+            javafx.scene.control.MenuItem update =
+                    new javafx.scene.control.MenuItem(tr("ade.objective.role.update.action"));
+            javafx.scene.control.MenuItem show = new javafx.scene.control.MenuItem(tr("ade.objective.role.merge.show"));
+            merge.setOnAction(e -> act(now -> objectives.roles().merge(now, run)));
+            update.setOnAction(e -> act(now -> objectives.roles().update(now, run)));
+            show.setOnAction(e -> objectives.showRoleChanges(run));
+            made.getItems().setAll(merge, update, show);
+            return made;
+        });
+        int files = o.unmerged(r.runId()).size();
+        menu.setText(files == 0 ? tr("ade.objective.role.merge.none") : tr("ade.objective.role.merge.files", files));
+        menu.setAccessibleText(
+                tr("ade.objective.role.merge.accessible", AdeObjectivePlan.ownerText(o, r.runId()), files));
     }
 
     /** Role {@code kind}'s name. */
@@ -554,11 +663,16 @@ final class AdeObjectiveCard extends VBox {
         List<javafx.scene.control.MenuItem> items = new ArrayList<>();
         for (Role.Kind kind : Role.Kind.values()) {
             javafx.scene.control.Menu menu = new javafx.scene.control.Menu(roleName(kind));
+            com.editora.editor.RowReasons.because( // C8: at most one
+                    menu,
+                    kind == Role.Kind.COORDINATOR && objectives.coordinated(o)
+                            ? "ade.objective.refused.oneCoordinator"
+                            : null);
             javafx.scene.control.MenuItem same = new javafx.scene.control.MenuItem(
                     leadModel.isEmpty()
                             ? tr("ade.objective.role.sameModel")
                             : tr("ade.objective.role.sameModelNamed", modelName(models, leadModel)));
-            same.setOnAction(e -> act(x -> objectives.addRole(x, kind, null)));
+            same.setOnAction(e -> act(x -> objectives.addRole(x, kind, null, ownWorktree)));
             menu.getItems().add(same);
             for (com.editora.agent.AcpJson.ModelInfo m : models) {
                 if (m.modelId().equals(leadModel)) {
@@ -566,8 +680,15 @@ final class AdeObjectiveCard extends VBox {
                 }
                 javafx.scene.control.MenuItem item = new javafx.scene.control.MenuItem(m.name());
                 item.getProperties().put("editora.model", m.modelId());
-                item.setOnAction(e -> act(x -> objectives.addRole(x, kind, m.modelId())));
+                item.setOnAction(e -> act(x -> objectives.addRole(x, kind, m.modelId(), ownWorktree)));
                 menu.getItems().add(item);
+            }
+            if (objectives.canWorkApart(o, kind)) { // C8
+                javafx.scene.control.CheckMenuItem own =
+                        new javafx.scene.control.CheckMenuItem(tr("ade.objective.role.ownWorktree"));
+                own.setSelected(ownWorktree);
+                own.setOnAction(e -> ownWorktree = own.isSelected());
+                menu.getItems().addAll(new javafx.scene.control.SeparatorMenuItem(), own);
             }
             items.add(menu);
         }
@@ -756,10 +877,41 @@ final class AdeObjectiveCard extends VBox {
                 Role.Kind kind = Role.Kind.parse(parts.length == 2 ? parts[1] : null);
                 yield kind == null ? "…" : tr("ade.objective.event.role." + kind.key());
             }
+            case ASSIGNED -> {
+                String[] parts = e.detail().split("=", 2);
+                yield tr("ade.objective.event.assigned", parts[0], ownerNamed(o, parts.length == 2 ? parts[1] : ""));
+            }
+            case ROLE_MERGED, ROLE_UPDATED, ROLE_ALLOWED -> {
+                String[] parts = e.detail().split("=", 2);
+                String key = e.kind() == ObjectiveEvent.Kind.ROLE_MERGED
+                        ? "ade.objective.event.roleMerged"
+                        : e.kind() == ObjectiveEvent.Kind.ROLE_UPDATED
+                                ? "ade.objective.event.roleUpdated"
+                                : "ade.objective.event.roleAllowed";
+                yield tr(
+                        key,
+                        o == null ? "…" : AdeObjectivePlan.ownerText(o, parts[0]),
+                        parts.length == 2 ? parts[1] : "?");
+            }
+            case REPORT -> {
+                String[] parts = e.detail().split("=", 2);
+                yield tr(
+                        "ade.objective.event.report",
+                        o == null || parts.length < 2 ? "…" : AdeObjectivePlan.ownerText(o, parts[1]));
+            }
             case BUDGET_SET -> tr("ade.objective.event.budgetSet");
             case BUDGET -> tr("ade.objective.event.budget." + budgetKey(e.detail()));
             case OTHER -> "…";
         };
+    }
+
+    /** The run of {@code o} its agents name {@code name} ({@link Objective#ownerName}), in the app's words. */
+    private static String ownerNamed(@Nullable Objective o, String name) {
+        return o == null
+                ? name
+                : o.ownerNamed(name)
+                        .map(run -> AdeObjectivePlan.ownerText(o, run))
+                        .orElse(name);
     }
 
     /** {@code key} when it names a limit, else {@link Budget#TURNS}: a newer build's limit is said as one. */

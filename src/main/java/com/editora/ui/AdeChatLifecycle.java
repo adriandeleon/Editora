@@ -205,6 +205,9 @@ final class AdeChatLifecycle {
          */
         default void turnFinished(
                 String id, AgentSession.@Nullable TurnTrees trees, AgentChangeSets.@Nullable Turn changed) {}
+
+        /** Chat {@code id}'s turn {@code turn} was done, {@code text} its last reply (C8: a role's report). FX thread. */
+        default void replied(String id, int turn, String text) {}
     }
 
     /** The window's objectives; null while they are switched off. */
@@ -911,11 +914,12 @@ final class AdeChatLifecycle {
 
     /**
      * Starts a role of an objective (O10): side session {@code request} of chat {@code parentId}, titled {@code
-     * title}, started by the user and not shown, in the folder the request names. Its record, or null when it did not
-     * start.
+     * title}, started by the user and not shown, in {@code tree} when one was made for it (C8), else in the folder the
+     * request names. Its record, or null when it did not start.
      */
     @Nullable
-    SessionRecord startRole(AdeNewSessionDialog.Request request, String parentId, String title) {
+    SessionRecord startRole(
+            AdeNewSessionDialog.Request request, AdeWorktrees.@Nullable Made tree, String parentId, String title) {
         if (disposed) {
             return null;
         }
@@ -924,7 +928,13 @@ final class AdeChatLifecycle {
             aiOff();
             return null;
         }
-        return startIn(request, null, parentId, title, SessionRecord.StartedBy.USER, true);
+        return startIn(request, tree, parentId, title, SessionRecord.StartedBy.USER, true);
+    }
+
+    /** Makes the worktree a role works in (C8), as {@link AdeObjectives.Host#roleWorktree} says. */
+    void roleWorktree(
+            Path project, String title, String base, Consumer<AdeWorktrees.Made> made, Consumer<String> failed) {
+        worktrees.create(project, title, null, base, made, failed);
     }
 
     private static AdeSessionTools.Outcome started(@Nullable SessionRecord record) {
@@ -1582,6 +1592,12 @@ final class AdeChatLifecycle {
                     boolean autofixTurn = chat.autofixTurn;
                     chat.autofixTurn = false;
                     autofixEnded.accept(chat.id, autofixTurn ? ended : null);
+                    AgentSession.TurnTrees finished = session.lastTurn();
+                    if (hooks != null && ended == SessionRecord.Status.DONE) {
+                        String reply = transcript.lastReply();
+                        hooks.replied(
+                                chat.id, finished == null ? 0 : finished.turn(), reply == null ? "" : reply); // C8
+                    }
                     AdeSideSessions sides = side;
                     if (sides != null) {
                         // Its parent's note, if it has one; an Auto-fix turn's waits for the user there (D13).

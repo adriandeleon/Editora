@@ -89,6 +89,16 @@ public record ObjectiveEvent(
         SUGGESTION_ADDED,
         /** The developer dropped a suggested criterion; {@code detail} is how many still wait (C3). */
         SUGGESTION_DROPPED,
+        /** Its coordinator gave a step to a run; {@code detail} is {@code <step id>=<owner's name>} (C8). */
+        ASSIGNED,
+        /** A role's changes were merged into the lead's folder; {@code detail} is {@code <run id>=<files>} (C8). */
+        ROLE_MERGED,
+        /** The lead's files were brought into a role's worktree; {@code detail} is the run's id (C8). */
+        ROLE_UPDATED,
+        /** The developer let a role change files outside its steps; {@code detail} is {@code <run id>=<files>} (C8). */
+        ROLE_ALLOWED,
+        /** A role's report was kept; {@code detail} is {@code <artifact id>=<run id>} (C8). */
+        REPORT,
         /** A newer build's event. */
         OTHER;
 

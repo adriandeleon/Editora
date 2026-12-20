@@ -65,10 +65,11 @@ public final class McpSessionTools {
                 case "propose_session" -> propose(args);
                 case "mark_chapter" -> markChapter(args);
                 case "coverage_of_changes" -> coverageOfChanges();
-                case "objective_get" -> objectiveGet();
+                case "objective_get" -> objectiveGet(args);
                 case "request_decision" -> requestDecision(args);
                 case "objective_plan" -> objectivePlan(args);
                 case "suggest_criteria" -> suggestCriteria(args);
+                case "objective_assign" -> objectiveAssign(args);
                 default -> list();
             };
         } catch (InterruptedException e) {
@@ -260,7 +261,16 @@ public final class McpSessionTools {
     static final int MAX_BLOCKS = 30;
     static final int MAX_LIMIT_MINUTES = 7 * 24 * 60;
 
-    private ObjectNode objectiveGet() throws InterruptedException {
+    private ObjectNode objectiveGet(@Nullable JsonNode args) throws InterruptedException {
+        String report = oneLine(args == null ? "" : text(args, "report"), 20);
+        if (!report.isEmpty()) { // C8
+            McpChats.Reply<String> kept = sessions.report(report);
+            String whole = kept.value();
+            if (whole == null) {
+                return error(refusal(kept));
+            }
+            return text(m.createObjectNode().put("id", report).put("text", whole));
+        }
         McpChats.Reply<McpChats.ObjectiveView> reply = sessions.objective();
         McpChats.ObjectiveView v = reply.value();
         if (v == null) {
@@ -292,12 +302,35 @@ public final class McpSessionTools {
             }
         }
         putPlan(r, v);
+        putRoles(r, v);
         r.put(
                 "note",
                 "The developer marks the criteria; one checked by tests is met only by a test run Editora observes at"
                         + " the current files. Say how you checked each, never that you did a check you did not run."
                         + " A plan step that names a criterion is done only when that criterion is met.");
         return text(r);
+    }
+
+    /** The runs beside the lead and what they reported (C8). */
+    private static void putRoles(ObjectNode r, McpChats.ObjectiveView v) {
+        if (!v.roles().isEmpty()) {
+            ArrayNode roles = r.putArray("roles");
+            for (McpChats.RoleView role : v.roles()) {
+                ObjectNode o = roles.addObject().put("name", role.name()).put("kind", role.kind());
+                if (role.ownWorktree()) {
+                    o.put("ownWorktree", true);
+                }
+            }
+        }
+        if (!v.reports().isEmpty()) {
+            ArrayNode reports = r.putArray("reports");
+            for (McpChats.ReportView report : v.reports()) {
+                reports.addObject()
+                        .put("id", report.id())
+                        .put("role", report.role())
+                        .put("title", report.title());
+            }
+        }
     }
 
     private void putPlan(ObjectNode r, McpChats.ObjectiveView v) {
@@ -327,6 +360,9 @@ public final class McpSessionTools {
             }
             if (!s.why().isEmpty()) {
                 o.put("why", s.why());
+            }
+            if (!s.files().isEmpty()) { // C8
+                s.files().forEach(o.putArray("files")::add);
             }
         }
     }
@@ -376,6 +412,10 @@ public final class McpSessionTools {
                     && !List.of("pending", "in_progress", "completed").contains(status)) {
                 return error("objective_plan: a step's 'status' is pending, in_progress or completed.");
             }
+            List<String> files = files(s);
+            if (files == null && s.isObject() && s.hasNonNull("files")) {
+                return error("objective_plan: " + BAD_FILES);
+            }
             steps.add(new McpChats.PlanStepAsk(
                     oneLine(s.isTextual() ? "" : text(s, "id"), 20),
                     text,
@@ -385,7 +425,8 @@ public final class McpSessionTools {
                     oneLine(s.isTextual() ? "" : text(s, "criterion"), 20),
                     oneLine(s.isTextual() ? "" : text(s, "owner"), 20),
                     oneLine(s.isTextual() ? "" : text(s, "intent"), MAX_INTENT),
-                    oneLine(s.isTextual() ? "" : text(s, "why"), MAX_WHY)));
+                    oneLine(s.isTextual() ? "" : text(s, "why"), MAX_WHY),
+                    files));
         }
         McpChats.Reply<McpChats.ObjectiveView> reply = sessions.setPlan(steps);
         McpChats.ObjectiveView v = reply.value();
@@ -398,6 +439,63 @@ public final class McpSessionTools {
                 "note",
                 "Kept. Send the whole plan again with each step's id when it changes; your plan list no longer changes"
                         + " it. A step that names a criterion is done only when that criterion is met.");
+        return text(r);
+    }
+
+    /** The most files one step names (C8); more is refused, so that none is silently dropped. */
+    static final int MAX_FILES = 20;
+
+    private static final String BAD_FILES = "a step's 'files' is a JSON array of at most " + MAX_FILES
+            + " paths under the project folder, such as [\"src/test/java/\"].";
+
+    /** The files {@code step} names; null when it gives none, or not as a list of at most {@link #MAX_FILES}. */
+    private static @Nullable List<String> files(JsonNode step) {
+        JsonNode given = step.isObject() ? step.get("files") : null;
+        if (given == null || !given.isArray() || given.size() > MAX_FILES) {
+            return null;
+        }
+        List<String> files = new java.util.ArrayList<>();
+        for (JsonNode f : given) {
+            String file = f.isTextual() ? f.asText().strip() : "";
+            if (file.isEmpty() || file.length() > 200) {
+                return null;
+            }
+            files.add(file);
+        }
+        return files;
+    }
+
+    private ObjectNode objectiveAssign(@Nullable JsonNode args) throws InterruptedException {
+        JsonNode given = args == null ? null : args.get("steps");
+        if (given == null || !given.isArray() || given.isEmpty() || given.size() > MAX_STEPS) {
+            return error("objective_assign requires 'steps': a JSON array of at most " + MAX_STEPS
+                    + " {\"step\", \"owner\", \"files\"}, such as [{\"step\":\"s2\",\"owner\":\"tester\"}].");
+        }
+        List<McpChats.AssignAsk> steps = new java.util.ArrayList<>();
+        for (JsonNode s : given) {
+            String step = oneLine(text(s, "step"), 20);
+            String owner = oneLine(text(s, "owner"), 20);
+            if (step.isEmpty() || owner.isEmpty()) {
+                return error("objective_assign: each entry needs a 'step' (its id, such as s2) and an 'owner' (lead, or"
+                        + " a role's name from objective_get).");
+            }
+            List<String> files = files(s);
+            if (files == null && s.hasNonNull("files")) {
+                return error("objective_assign: " + BAD_FILES);
+            }
+            steps.add(new McpChats.AssignAsk(step, owner, files));
+        }
+        McpChats.Reply<McpChats.ObjectiveView> reply = sessions.assign(steps);
+        McpChats.ObjectiveView v = reply.value();
+        if (v == null) {
+            return error(refusal(reply));
+        }
+        ObjectNode r = m.createObjectNode();
+        putPlan(r, v);
+        r.put(
+                "note",
+                "Kept. Editora has each role begin the steps it was given; the lead hears of them with its next"
+                        + " prompt.");
         return text(r);
     }
 

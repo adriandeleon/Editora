@@ -1,6 +1,6 @@
 # Closing the blueprint comparison: plan (C1–C14)
 
-Status: plan, 2026-12-18; E1–E8 taken as recommended; C1 to C7 built (see [objectives.md](objectives.md#c1-the-objectives-own-views)). Source: [blueprint-comparison.md](blueprint-comparison.md) at `6ebfdfc2e`.
+Status: plan, 2026-12-18; E1–E8 taken as recommended; C1 to C8 built (see [objectives.md](objectives.md#c1-the-objectives-own-views)). Source: [blueprint-comparison.md](blueprint-comparison.md) at `6ebfdfc2e`.
 Problems 1 and 2 are fixed (`73800b670`). This plan covers everything else the comparison lists: problem 3, every
 **Partly** and **Not built** row of the section table, the phase gates not met, and each mockup gap.
 
@@ -85,7 +85,7 @@ no paid agent in tests, push only on your word). Rough size: O-steps averaged ab
 - Group by intent (an intent per step in `objective_plan`) and by agent (run), beside step and criterion.
 - Dependent hunks together; open in editor, references and diagnostics per hunk.
 
-### C8. Roles (§7, agents mockup, E8)
+### C8. Roles (§7, agents mockup, E8) — done
 
 - COORDINATOR role: assigns steps to roles through the plan's owner field (C5).
 - Ownership: a role's edits outside its steps' files are flagged on the card.
