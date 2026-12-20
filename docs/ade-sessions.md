@@ -1019,8 +1019,10 @@ gone (said under the card) and while AI is off.
 **New Session** (`agent.newSession`, Ctrl+Shift+N in CUA, the sidebar's +, a heading's +, a recent project) shows the
 start screen and puts the keyboard in its field, on the folder it was asked for. Over an open session it covers that
 session's transcript, header and composer, with a link back to it; Esc or the link goes back and the keyboard returns
-to the session's composer. The session stays open (and running) behind it. Each side of the split view has its own
-screen, so a draft survives a rebuild.
+to the session's composer. The session stays open (and running) behind it, and a change of its record (a turn's end, a
+title) leaves the screen where it is: the sidebar reports it as `AdeSessionList.Actions.changed`, not as a selection,
+and going back shows the session as it is now. Each side of the split view has its own screen, so a draft survives a
+rebuild.
 
 Under the card: **Needs you** (the sessions waiting on you) and **Recent sessions** (the others, newest first), up to
 five each, as cards with the title, project, state and age; a click opens the session. **Start from an issue…** (a

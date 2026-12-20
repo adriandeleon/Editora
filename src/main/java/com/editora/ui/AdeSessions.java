@@ -1687,6 +1687,18 @@ final class AdeSessions implements AdeWindow.Content, AdeChatOwner.Events {
             }
 
             @Override
+            public void changed(SessionRecord record) {
+                AdeStartScreen screen = startScreens.get(sides.focused.center);
+                boolean covered = screen != null
+                        && screen.covering()
+                        && sides.focused.center.getCenter() == screen
+                        && record.id().equals(sides.focused.shownId);
+                if (!covered) { // else the start screen stays, with what is typed in it: uncovered shows the change
+                    show(record);
+                }
+            }
+
+            @Override
             public void open(SessionRecord record) {
                 AdeSessions.this.open(record);
             }
@@ -2509,10 +2521,12 @@ final class AdeSessions implements AdeWindow.Content, AdeChatOwner.Events {
         } else {
             BorderPane side = sides.focused.center;
             AdeComposer composer = sides.focused.composer;
-            String title = record(shown).map(AdeSessionList::titleOf).orElse(tr("ade.session.untitled"));
+            SessionRecord covered = record(shown).orElse(null);
+            String title = covered == null ? tr("ade.session.untitled") : AdeSessionList.titleOf(covered);
             screen.sessions(records.all(), System.currentTimeMillis());
             screen.dropRecentProjects(); // the first run's list, from an empty state shown before any session (G18)
             screen.cover(side, title, () -> {
+                uncovered(side, shown, covered);
                 if (side.getBottom() == composer) {
                     composer.focusInput();
                 }
@@ -2520,6 +2534,21 @@ final class AdeSessions implements AdeWindow.Content, AdeChatOwner.Events {
         }
         screen.choose(places);
         screen.focusInput();
+    }
+
+    /**
+     * The start screen over session {@code id} on {@code side} was put back: the session shows as it is now when its
+     * record is no longer {@code before}, the one it was covered with, and what it did meanwhile is seen.
+     */
+    private void uncovered(BorderPane side, String id, @Nullable SessionRecord before) {
+        SessionRecord now = record(id).orElse(null);
+        if (now == null || now.equals(before) || side != sides.focused.center || !id.equals(sides.focused.shownId)) {
+            return;
+        }
+        show(now);
+        if (now.unread() && sides.focused.shownChat != null) { // show leaves it for a chat whose transcript is back
+            update(id, r -> r.withUnread(false));
+        }
     }
 
     @Override

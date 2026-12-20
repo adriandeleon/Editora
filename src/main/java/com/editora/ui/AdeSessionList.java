@@ -86,6 +86,14 @@ final class AdeSessionList extends VBox {
         /** {@code record} is selected: the middle column shows it (or {@code null}: nothing). */
         void selected(@Nullable SessionRecord record);
 
+        /**
+         * The session selected is the same one and nobody chose it again: its record changed (its turn ended, its
+         * title), or its row came back into view.
+         */
+        default void changed(SessionRecord record) {
+            selected(record);
+        }
+
         /** Opens {@code record}: its chat resumes when it is not running. */
         void open(SessionRecord record);
 
@@ -1931,8 +1939,10 @@ final class AdeSessionList extends VBox {
         }
         SessionRecord now = selected();
         boolean restored = keep == null && keepGroup == null && keepId != null && now != null;
-        if (gone || restored || (keep != null && now != null && !now.equals(keep))) {
-            actions.selected(now); // the chat went from the catalog, came back into view, or changed
+        if (gone) {
+            actions.selected(now); // the chat went from the catalog
+        } else if (now != null && (restored || (keep != null && !now.equals(keep)))) {
+            actions.changed(now); // the same chat: it came back into view, or its record changed
         }
     }
 
