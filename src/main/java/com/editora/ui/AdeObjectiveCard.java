@@ -833,7 +833,15 @@ final class AdeObjectiveCard extends VBox {
             case EVIDENCE -> {
                 String[] parts = e.detail().split("=", 2);
                 boolean reported = parts.length == 2 && "REPORTED".equals(parts[1]);
-                yield tr(reported ? "ade.objective.event.evidence.reported" : "ade.objective.event.evidence", parts[0]);
+                String text = tr(
+                        reported ? "ade.objective.event.evidence.reported" : "ade.objective.event.evidence", parts[0]);
+                yield o == null
+                        ? text
+                        : o.evidence().stream() // what it showed, while it is kept (C10: a failure reads as one)
+                                .filter(v -> v.id().equals(parts[0]) && v.failBefore() == null)
+                                .findFirst()
+                                .map(v -> text + " · " + AdeObjectiveSection.foundText(v))
+                                .orElse(text);
             }
             case EVIDENCE_STALE ->
                 tr("ade.objective.event.evidenceStale", e.detail().replace(",", ", "));
@@ -947,8 +955,34 @@ final class AdeObjectiveCard extends VBox {
             }
             case BUDGET_SET -> tr("ade.objective.event.budgetSet");
             case BUDGET -> tr("ade.objective.event.budget." + budgetKey(e.detail()));
+            case PLAN_APPROVED -> tr("ade.objective.event.planApproved");
+            case RESTORED -> tr("ade.objective.event.restored", pointName(o, pointOf(e)));
+            case FORKED -> tr("ade.objective.event.forked", pointName(o, pointOf(e)));
+            case FORK_OF -> tr("ade.objective.event.forkOf", pointName(null, pointOf(e)));
             case OTHER -> "…";
         };
+    }
+
+    /** The point of a timeline {@code e} names (C10). */
+    private static String pointOf(ObjectiveEvent e) {
+        int eq = e.detail().lastIndexOf('=');
+        return eq < 0 ? e.detail() : e.detail().substring(0, eq);
+    }
+
+    /** Point {@code id} of {@code o}'s timeline in words (C10): a role's turn by the role's name. */
+    static String pointName(@Nullable Objective o, String id) {
+        if (id.equals(com.editora.objective.Timeline.START)) {
+            return tr("ade.timeline.point.start");
+        }
+        int hash = id.lastIndexOf('#');
+        if (hash < 0) {
+            return tr("ade.timeline.point.kept", id.replaceFirst("^k", ""));
+        }
+        String run = id.substring(0, hash);
+        String turn = id.substring(hash + 1);
+        return o == null || o.role(run).isEmpty()
+                ? tr("ade.timeline.point.turn", turn)
+                : tr("ade.timeline.point.roleTurn", AdeObjectivePlan.ownerText(o, run), turn);
     }
 
     /** The run of {@code o} its agents name {@code name} ({@link Objective#ownerName}), in the app's words. */

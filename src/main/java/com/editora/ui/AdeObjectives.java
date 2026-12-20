@@ -220,6 +220,20 @@ final class AdeObjectives implements AdeChatLifecycle.ObjectiveHooks, AdeSession
         /** Shows what turn {@code turn} of chat {@code id} changed, in the Diff pane, the chat shown first (C5). */
         default void showTurn(String id, int turn) {}
 
+        /**
+         * Shows in the Diff pane what differs in {@code folder} between trees {@code from} and {@code to} (empty: the
+         * files now), named {@code label}, read-only (C10).
+         */
+        default void showComparison(Path folder, String from, String to, String label) {}
+
+        /** Whether a session works, or waits for an answer, in {@code folder}, above or below it (C10). */
+        default boolean worksIn(Path folder) {
+            return false;
+        }
+
+        /** Starts {@code fork} of chat {@code id}, shown (C10). */
+        default void fork(String id, AdeChatLifecycle.Fork fork) {}
+
         /** The name of the project or folder {@code folder} is listed under: its sidebar heading's, else its own. */
         default String placeName(String folder) {
             Path p = Path.of(folder).getFileName();
@@ -460,6 +474,14 @@ final class AdeObjectives implements AdeChatLifecycle.ObjectiveHooks, AdeSession
     /** The roles' worktrees, and the steps the coordinator gives them (C8). */
     private final AdeObjectiveRoles roles;
 
+    /** What is done with the points of a timeline (C10). */
+    private final AdeTimelineActions timeline;
+
+    AdeTimelineActions timeline() {
+        return timeline;
+    }
+
+    /** What its roles do (C8). */
     AdeObjectiveRoles roles() {
         return roles;
     }
@@ -542,6 +564,7 @@ final class AdeObjectives implements AdeChatLifecycle.ObjectiveHooks, AdeSession
         this.stores = stores;
         this.host = host;
         this.roles = new AdeObjectiveRoles(this, host);
+        this.timeline = new AdeTimelineActions(this, host);
         this.recorder = new AdeEvidenceRecorder(
                 new AdeEvidenceRecorder.Host() {
                     @Override
@@ -995,6 +1018,39 @@ final class AdeObjectives implements AdeChatLifecycle.ObjectiveHooks, AdeSession
     }
 
     /**
+     * Chat {@code chatId} was started as a fork of {@code source} at {@code point} (C10): it leads an objective of its
+     * own from now, held as composed until the store lists it, so that its first prompt carries the brief. Whether it
+     * plans before it edits.
+     */
+    boolean forked(Objective source, com.editora.objective.Timeline.Point point, SessionRecord chat) {
+        long now = clock.getAsLong();
+        String id = Objective.newId(now);
+        Objective made =
+                ObjectiveTransitions.fork(source, id, chat.id(), point, now).objective();
+        composed.put(id, made);
+        briefDue.add(id);
+        openCard(id);
+        planOnlyChanged(); // and what it is held to
+        Path folder = AdeChat.folderOf(chat);
+        call(
+                s -> s.fork(id, source.id(), chat.id(), point, now),
+                stored -> {
+                    if (folder != null && made.base().known()) {
+                        recorder.keepBase(folder, id, made.base().tree(), kept -> {}); // the other's may go with it
+                    }
+                    host.changed();
+                },
+                () -> {
+                    composed.remove(id); // never written: the chat goes on without it
+                    briefDue.remove(id);
+                    planOnlyChanged();
+                    host.changed();
+                });
+        host.changed();
+        return made.policy().autonomy() != ObjectivePolicy.Autonomy.AUTONOMOUS;
+    }
+
+    /**
      * Chat {@code chatId} starts saved draft {@code saved} as {@code draft} now has it (C2): revised when the start
      * screen changed it, then started with that chat its lead. Held as composed meanwhile, so the chat's first prompt
      * carries its brief.
@@ -1432,6 +1488,10 @@ final class AdeObjectives implements AdeChatLifecycle.ObjectiveHooks, AdeSession
         if (event instanceof TranscriptEvent.PlanAnswered answered
                 && (answered.outcome() == TranscriptEvent.PlanOutcome.IMPLEMENT
                         || answered.outcome() == TranscriptEvent.PlanOutcome.APPROVE)) {
+            Objective o = openFor(chatId);
+            if (o != null && roleOf(o, chatId) == null) {
+                send(o, new ObjectiveCommand.PlanApproved()); // C10: on the timeline
+            }
             signOffWaits(chatId);
         }
         if (event instanceof TranscriptEvent.Compacted) {
@@ -1546,6 +1606,7 @@ final class AdeObjectives implements AdeChatLifecycle.ObjectiveHooks, AdeSession
         // C5: the lead hears of the developer's changes to the plan with its next prompt
         String changed = role == null ? ObjectiveBrief.planChanged(o, host.redact()) : null;
         int heard = o.plan().revision();
+        String restored = ObjectiveBrief.restored(o, chatId); // C10: its folder's files were put back
         stores.run(s -> {
             if (due) {
                 s.apply(o.id(), new ObjectiveCommand.BriefSent(chatId), now);
@@ -1553,9 +1614,13 @@ final class AdeObjectives implements AdeChatLifecycle.ObjectiveHooks, AdeSession
             if (changed != null) {
                 s.apply(o.id(), new ObjectiveCommand.PlanTold(heard), now);
             }
+            if (restored != null) {
+                s.apply(o.id(), new ObjectiveCommand.RestoreTold(chatId), now);
+            }
             s.apply(o.id(), new ObjectiveCommand.RunWorking(planning), now);
         });
-        String said = AdeChatLifecycle.joined(changed, roles.noteFor(chatId)); // C8: files merged, or allowed
+        String said = AdeChatLifecycle.joined(
+                restored, AdeChatLifecycle.joined(changed, roles.noteFor(chatId))); // C8: files merged, or allowed
         if (stageDue.remove(chatId) && !due) { // C9: the brief says it too
             said = AdeChatLifecycle.joined(host.redact().apply(ObjectiveBrief.stage(o)), said);
         }

@@ -47,7 +47,7 @@ import static com.editora.i18n.Messages.tr;
  * and History panes while the session shown belongs to an objective, over what the pane shows of the session. Plan:
  * the objective's plan and its recipe's stages. Changes: a header of files, lines and the newest test run, then the
  * review's groups (O8). Tests: the criteria with their evidence and fail-before (O4, O5), then the newest evidence.
- * Activity: the objective's events, newest first. Its body scrolls past a part of the window's height and folds away
+ * Activity: the decisions made, the roles' reports and the objective's timeline (C10), newest first. Its body scrolls past a part of the window's height and folds away
  * by its heading. It is filled only while its pane is on screen; the card keeps the rest. FX thread.
  */
 final class AdeObjectiveSection extends VBox {
@@ -56,9 +56,6 @@ final class AdeObjectiveSection extends VBox {
 
     /** The most of the window's height its body takes before it scrolls. */
     static final double BODY_SHARE = 0.45;
-
-    /** Events the Activity view lists, newest first. */
-    static final int ACTIVITY = 50;
 
     /** Evidence rows the Tests view lists, newest first. */
     static final int RECENT_EVIDENCE = 8;
@@ -77,6 +74,9 @@ final class AdeObjectiveSection extends VBox {
 
     /** The plan (Plan). */
     private final AdeObjectivePlan plan;
+
+    /** The timeline (Activity). */
+    private final AdeObjectiveTimeline timeline;
 
     /** The Changes view's header line. */
     private final Label changes = new Label();
@@ -141,6 +141,7 @@ final class AdeObjectiveSection extends VBox {
             }
         });
         plan = new AdeObjectivePlan(objectives);
+        timeline = new AdeObjectiveTimeline(objectives);
         review = view == AdeObjectiveWorkspace.View.CHANGES ? new AdeObjectiveReview(objectives) : null;
         changes.getStyleClass().add("ade-objective-changes");
         changes.setWrapText(true);
@@ -875,6 +876,17 @@ final class AdeObjectiveSection extends VBox {
         };
     }
 
+    /** What a check showed, by whom it was run aside (C10). */
+    static String foundText(Evidence e) {
+        String command = e.command().isEmpty() ? tr("ade.objective.evidence.tests") : e.command();
+        if (e.source() != Evidence.Source.REPORTED) {
+            return found(e, command);
+        }
+        return e.exitCode() == 0
+                ? tr("ade.objective.evidence.found.passed", command)
+                : tr("ade.objective.evidence.found.failed", command, e.exitCode());
+    }
+
     /** One piece of evidence in words: when, what ran, how it went, and who saw it at which files. */
     static String evidenceText(Evidence e) {
         String when = TIME.format(Instant.ofEpochMilli(e.finishedAt()).atZone(ZoneId.systemDefault()));
@@ -952,35 +964,20 @@ final class AdeObjectiveSection extends VBox {
         return rows;
     }
 
-    /**
-     * The decisions made, then the newest {@link #ACTIVITY} events, newest first, and how many there are when not all
-     * are listed.
-     */
+    /** The decisions made, the roles' reports, then the timeline (C10: {@link AdeObjectiveTimeline}). */
     private List<Node> activityRows(Objective o, List<ObjectiveEvent> list) {
         List<Node> rows = decisionRows(o);
         rows.addAll(reportRows(o));
-        if (list.isEmpty()) {
-            rows.add(note(tr("ade.objective.activity.none")));
-            return rows;
-        }
-        rows.add(heading(
-                list.size() > ACTIVITY
-                        ? tr("ade.objective.activity.some", ACTIVITY, list.size())
-                        : tr("ade.objective.activity.heading")));
-        VBox box = new VBox();
-        box.getStyleClass().add("ade-objective-events");
-        int from = Math.max(0, list.size() - ACTIVITY);
-        for (int i = list.size() - 1; i >= from; i--) {
-            ObjectiveEvent e = list.get(i);
-            Label row = new Label(TIME.format(Instant.ofEpochMilli(e.at()).atZone(ZoneId.systemDefault())) + "  "
-                    + AdeObjectiveCard.eventText(e, o));
-            row.getStyleClass().add("ade-objective-event");
-            row.setWrapText(true);
-            box.getChildren().add(row);
-        }
-        rows.add(box);
+        timeline.show(o, list);
+        rows.add(timeline);
         return rows;
     }
+
+    /** The reports listed at first: the timeline is under them (C10). */
+    static final int REPORTS = 2;
+
+    /** The objective whose reports are all listed; empty for none. */
+    private String reportsAll = "";
 
     /** The reports whose text is unfolded, by id; of the objective shown (C8). */
     private final java.util.Set<String> reportsOpen = new java.util.HashSet<>();
@@ -992,7 +989,9 @@ final class AdeObjectiveSection extends VBox {
         }
         VBox box = UiZoom.spacing(new VBox(), 2);
         box.getStyleClass().add("ade-objective-reports");
-        for (com.editora.objective.Artifact a : o.artifacts().reversed()) {
+        boolean fold = !reportsAll.equals(o.id()) && o.artifacts().size() > REPORTS;
+        List<com.editora.objective.Artifact> newest = o.artifacts().reversed();
+        for (com.editora.objective.Artifact a : fold ? newest.subList(0, REPORTS) : newest) {
             String what = tr("ade.objective.report.row", AdeObjectivePlan.ownerText(o, a.runId()), a.title());
             box.getChildren()
                     .add(unfolding(
@@ -1007,6 +1006,16 @@ final class AdeObjectiveSection extends VBox {
                                     o,
                                     a.id(),
                                     text -> then.accept(text.isBlank() ? tr("ade.objective.report.gone") : text))));
+        }
+        if (fold) {
+            Button older = new Button(tr("ade.timeline.older"));
+            older.getStyleClass().addAll("flat", "ade-objective-output-toggle");
+            older.setAccessibleText(tr("ade.objective.report.heading") + ", " + tr("ade.timeline.older"));
+            older.setOnAction(e -> {
+                reportsAll = o.id();
+                box.getChildren().setAll(((VBox) reportRows(o).getLast()).getChildren());
+            });
+            box.getChildren().add(older);
         }
         return List.of(heading(tr("ade.objective.report.heading")), box);
     }
@@ -1119,9 +1128,12 @@ final class AdeObjectiveSection extends VBox {
 
     /** The events' lines shown (Activity). */
     List<String> eventLines() {
-        return body.lookupAll(".ade-objective-event").stream()
-                .map(n -> ((Label) n).getText())
-                .toList();
+        return timeline.eventLines();
+    }
+
+    /** The timeline (Activity). */
+    AdeObjectiveTimeline timeline() {
+        return timeline;
     }
 
     /** The body's folding button. */

@@ -285,4 +285,24 @@ public sealed interface ObjectiveCommand {
             int turns,
             long ms,
             @org.jspecify.annotations.Nullable Double reported) implements ObjectiveCommand {}
+
+    /** The developer approved its lead's plan (C10): logged, its state follows the run. */
+    record PlanApproved() implements ObjectiveCommand {}
+
+    /**
+     * The developer put the files of the lead's folder back to point {@code target} of its timeline (C10), {@code
+     * files} of them changed; those there before are kept as {@code tree}. {@code runs} work in that folder, and are
+     * told with their next prompt.
+     */
+    record Restored(String target, String tree, int files, java.util.List<String> runs) implements ObjectiveCommand {
+        public Restored {
+            runs = java.util.List.copyOf(runs);
+        }
+    }
+
+    /** Run {@code runId} was told that its files were put back (C10). */
+    record RestoreTold(String runId) implements ObjectiveCommand {}
+
+    /** Objective {@code objectiveId} was forked from it at point {@code point} (C10). */
+    record Forked(String point, String objectiveId) implements ObjectiveCommand {}
 }

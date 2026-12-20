@@ -1012,6 +1012,40 @@ public final class GitService {
         }
         ProcessRunner.Result parent = git(folder, QUICK, "rev-parse", "--verify", "--quiet", hash + "^1^{commit}");
         String base = parent.ok() && !parent.out().isBlank() ? parent.out().strip() : EMPTY_TREE;
+        return between(folder, base, hash);
+    }
+
+    /**
+     * What differs under {@code folder} between trees {@code from} and {@code to}, both kept in its repository, as
+     * {@link #commitChanges} lists a commit's: two points of an objective's timeline. {@code gone} is the error for a
+     * tree Git no longer has. Posts on the FX thread.
+     */
+    public void treeChanges(Path folder, String from, String to, String gone, Consumer<GitChanges.Result> onResult) {
+        boolean queued = submit(exec, () -> {
+            GitChanges.Result result = treeChangesNow(folder, from, to, gone);
+            Platform.runLater(() -> onResult.accept(result));
+        });
+        if (!queued) {
+            Platform.runLater(() -> onResult.accept(GitChanges.Result.UNAVAILABLE));
+        }
+    }
+
+    /** {@link #treeChanges} on the calling thread (a lane). */
+    GitChanges.Result treeChangesNow(@Nullable Path folder, String from, String to, String gone) {
+        if (folder == null || !mayBeRepository(folder) || !gitAvailable(folder)) {
+            return GitChanges.Result.UNAVAILABLE;
+        }
+        for (String tree : List.of(from, to)) {
+            if (!tree.matches("[0-9a-f]{40,64}")
+                    || !git(folder, QUICK, "cat-file", "-e", tree + "^{tree}").ok()) {
+                return new GitChanges.Result(List.of(), false, gone);
+            }
+        }
+        return between(folder, from, to);
+    }
+
+    /** The diff under {@code folder} of two commits or trees named by their hashes. */
+    private GitChanges.Result between(Path folder, String base, String hash) {
         ProcessRunner.Result diff = git(
                 folder,
                 QUICK,

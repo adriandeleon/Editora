@@ -37,6 +37,8 @@ import org.jspecify.annotations.Nullable;
  *     stripped, none blank, none twice, at most {@link #MAX_SUGGESTED}
  * @param artifacts what its runs made that is kept beside its changes, its roles' reports, oldest first, ids unique, at
  *     most {@link Artifact#MAX} (C8)
+ * @param history the times its files were put back, and what it is a fork of (C10); {@link ObjectiveHistory#NONE} for
+ *     neither
  * @param revision 1 when made; one more each time the outcome, constraints or criteria are revised
  * @param seq the sequence number of its last event; its next event is {@code seq + 1}
  * @param createdAt when it was made (epoch ms)
@@ -62,6 +64,7 @@ public record Objective(
         Budget budget,
         List<String> suggested,
         List<Artifact> artifacts,
+        ObjectiveHistory history,
         int revision,
         long seq,
         long createdAt,
@@ -139,6 +142,7 @@ public record Objective(
         Objects.requireNonNull(budget, "budget");
         suggested = suggestions(suggested);
         artifacts = List.copyOf(artifacts);
+        Objects.requireNonNull(history, "history");
         if (criteria.stream().map(Criterion::id).distinct().count() != criteria.size()) {
             throw new IllegalArgumentException("Criterion ids repeat in " + id);
         }
@@ -200,6 +204,7 @@ public record Objective(
                 spec.limits(),
                 List.of(),
                 List.of(),
+                ObjectiveHistory.NONE,
                 1,
                 0,
                 now,
@@ -232,6 +237,7 @@ public record Objective(
                 made.budget,
                 made.suggested,
                 made.artifacts,
+                made.history,
                 made.revision,
                 made.seq,
                 made.createdAt,
@@ -263,6 +269,7 @@ public record Objective(
                 budget,
                 suggested,
                 artifacts,
+                history,
                 revision,
                 seq,
                 createdAt,
@@ -410,6 +417,7 @@ public record Objective(
                 budget,
                 suggested,
                 artifacts,
+                history,
                 revision,
                 seq,
                 createdAt,
@@ -456,6 +464,7 @@ public record Objective(
                 budget,
                 value,
                 artifacts,
+                history,
                 revision,
                 seq,
                 createdAt,
@@ -484,6 +493,7 @@ public record Objective(
                 budget,
                 suggested,
                 artifacts,
+                history,
                 revision,
                 seq,
                 createdAt,
@@ -512,10 +522,86 @@ public record Objective(
                 budget,
                 suggested,
                 value,
+                history,
                 revision,
                 seq,
                 createdAt,
                 at);
+    }
+
+    /** {@code value} as its history (C10). */
+    Objective withHistory(ObjectiveHistory value, long at) {
+        return new Objective(
+                id,
+                projectFolder,
+                outcome,
+                constraints,
+                criteria,
+                policy,
+                state,
+                stateReason,
+                runIds,
+                decisions,
+                evidence,
+                base,
+                plan,
+                review,
+                recipe,
+                roles,
+                budget,
+                suggested,
+                artifacts,
+                value,
+                revision,
+                seq,
+                createdAt,
+                at);
+    }
+
+    /**
+     * A fork of it on chat {@code runId} (C10): the same contract, recipe, limits and base, and
+     * the plan as it stood at {@code point}. Nothing observed or said of the other holds: no criterion is met, no
+     * evidence, review, decision or role is taken over, and nothing of the budget is spent.
+     */
+    Objective fork(String newId, String runId, Timeline.Point point, long now) {
+        List<String> undone = Timeline.undone(this, point);
+        java.util.Set<String> there = Timeline.doneThere(this, point).keySet();
+        List<PlanStep> steps = plan.steps().stream()
+                .map(s -> undone.contains(s.id()) ? s.withStatus(PlanStep.Status.PENDING, now) : s)
+                .map(s -> there.contains(s.id()) ? s.withStatus(PlanStep.Status.DONE, now) : s)
+                .map(s -> s.status() == PlanStep.Status.IN_PROGRESS // nobody is at it yet
+                        ? s.withStatus(PlanStep.Status.PENDING, now)
+                        : s)
+                .map(s -> s.withCheckpoint(null).withOwner(""))
+                .toList();
+        Plan copied = plan.exists() ? new Plan(plan.revision(), plan.source(), steps, plan.next(), null) : Plan.NONE;
+        return new Objective(
+                newId,
+                projectFolder,
+                outcome,
+                constraints,
+                criteria.stream()
+                        .map(c -> c.withStatus(Criterion.Status.UNVERIFIED, 0))
+                        .toList(),
+                policy,
+                ObjectiveState.READY,
+                null,
+                List.of(runId),
+                List.of(),
+                List.of(),
+                base,
+                copied,
+                ObjectiveReview.NONE,
+                recipe,
+                List.of(),
+                new Budget(budget.maxTurns(), budget.maxMinutes(), budget.maxCost(), 0, 0, List.of()),
+                List.of(),
+                List.of(),
+                new ObjectiveHistory(List.of(), new ObjectiveHistory.Origin(id, point.id())),
+                1,
+                0,
+                now,
+                now);
     }
 
     /** {@code value} as its budget (O10). */
@@ -540,6 +626,7 @@ public record Objective(
                 value,
                 suggested,
                 artifacts,
+                history,
                 revision,
                 seq,
                 createdAt,
@@ -572,6 +659,7 @@ public record Objective(
                 budget,
                 suggested,
                 artifacts,
+                history,
                 revision,
                 seq,
                 createdAt,
@@ -599,6 +687,7 @@ public record Objective(
                 budget,
                 suggested,
                 artifacts,
+                history,
                 revision,
                 seq,
                 createdAt,
@@ -629,6 +718,7 @@ public record Objective(
                 budget,
                 suggested,
                 artifacts,
+                history,
                 revision + 1,
                 seq,
                 createdAt,
@@ -656,6 +746,7 @@ public record Objective(
                 budget,
                 suggested,
                 artifacts,
+                history,
                 revision,
                 seq,
                 createdAt,
@@ -683,6 +774,7 @@ public record Objective(
                 budget,
                 suggested,
                 artifacts,
+                history,
                 revision,
                 seq,
                 createdAt,
@@ -710,6 +802,7 @@ public record Objective(
                 budget,
                 suggested,
                 artifacts,
+                history,
                 revision,
                 seq,
                 createdAt,
@@ -737,6 +830,7 @@ public record Objective(
                 budget,
                 suggested,
                 artifacts,
+                history,
                 revision,
                 seq,
                 createdAt,
@@ -764,6 +858,7 @@ public record Objective(
                 budget,
                 suggested,
                 artifacts,
+                history,
                 revision,
                 seq,
                 createdAt,
@@ -791,6 +886,7 @@ public record Objective(
                 budget,
                 suggested,
                 artifacts,
+                history,
                 revision,
                 seq,
                 createdAt,
@@ -823,6 +919,7 @@ public record Objective(
                 budget,
                 suggested,
                 artifacts,
+                history,
                 revision,
                 value,
                 createdAt,

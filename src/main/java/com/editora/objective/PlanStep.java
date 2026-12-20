@@ -343,7 +343,7 @@ public record PlanStep(
                 stage);
     }
 
-    PlanStep withCheckpoint(Checkpoint value) {
+    PlanStep withCheckpoint(@Nullable Checkpoint value) {
         return new PlanStep(
                 id, text, status, priority, dependsOn, criterion, dropped, changedAt, owner, mark, value, intent, why,
                 files, stage);

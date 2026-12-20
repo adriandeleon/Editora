@@ -1105,6 +1105,17 @@ final class AdePanes implements AdeWindow.Panes {
         }
     }
 
+    /** Shows in the Diff pane what differs in {@code folder} between two trees, named {@code label} (C10). */
+    void reviewComparison(Path folder, String from, String to, String label) {
+        CommandRegistry commands = registry;
+        if (!"diff".equals(shown) && commands != null) {
+            commands.run(AdeWindow.paneCommand("diff"));
+        }
+        if (shownPane() instanceof AdeDiffPane diff) {
+            diff.reviewComparison(folder, from, to, label);
+        }
+    }
+
     /**
      * Shows the Diff pane on the chat's agent changes with {@code file} selected (a file link in the transcript, ADE
      * UI/UX review 2026-12-11, C4), through the window's own command, as {@link #review} does.

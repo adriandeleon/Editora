@@ -4123,6 +4123,31 @@ final class AdeSessions implements AdeWindow.Content, AdeChatOwner.Events {
             }
 
             @Override
+            public void showComparison(Path folder, String from, String to, String label) {
+                panes.reviewComparison(folder, from, to, label); // C10
+            }
+
+            @Override
+            public boolean worksIn(Path folder) {
+                Path at = folder.toAbsolutePath().normalize();
+                return records.all().stream()
+                        .filter(r -> r.status() == SessionRecord.Status.WORKING
+                                || r.status() == SessionRecord.Status.NEEDS_YOU)
+                        .map(AdeChat::folderOf)
+                        .filter(java.util.Objects::nonNull)
+                        .map(f -> f.toAbsolutePath().normalize())
+                        .anyMatch(f -> f.startsWith(at) || at.startsWith(f));
+            }
+
+            @Override
+            public void fork(String id, AdeChatLifecycle.Fork fork) {
+                AdeChat chat = chat(id);
+                if (chat != null) {
+                    lifecycle.fork(chat, fork); // C10
+                }
+            }
+
+            @Override
             public String placeName(String folder) {
                 return AdeSessions.this.placeName(folder);
             }
@@ -4955,6 +4980,15 @@ final class AdeSessions implements AdeWindow.Content, AdeChatOwner.Events {
             public void commitChanges(
                     Path folder, String hash, java.util.function.Consumer<com.editora.git.GitChanges.Result> done) {
                 owner.commitChanges(folder, hash, done);
+            }
+
+            @Override
+            public void treeChanges(
+                    Path folder,
+                    String from,
+                    String to,
+                    java.util.function.Consumer<com.editora.git.GitChanges.Result> done) {
+                owner.treeChanges(folder, from, to, done);
             }
 
             @Override

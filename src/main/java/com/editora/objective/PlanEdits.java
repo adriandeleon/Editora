@@ -215,6 +215,30 @@ final class PlanEdits {
         return new Outcome(new Plan(revision, plan.source(), steps, plan.next(), change, untold), edit, "");
     }
 
+    /**
+     * {@code plan} with {@code steps} done as they were (C10: the files that did them are back), each with the files it
+     * was done with; the lead hears no more that they are to be done again.
+     */
+    static Plan doneAgain(Plan plan, java.util.Map<String, PlanStep.Checkpoint> steps, long now) {
+        java.util.Set<String> done = steps.keySet();
+        if (done.isEmpty()) {
+            return plan;
+        }
+        return new Plan(
+                plan.revision() + 1,
+                plan.source(),
+                plan.steps().stream()
+                        .map(s -> done.contains(s.id())
+                                ? s.withStatus(PlanStep.Status.DONE, now).withCheckpoint(steps.get(s.id()))
+                                : s)
+                        .toList(),
+                plan.next(),
+                new Plan.Change(plan.revision() + 1, 0, 0, 0, false, now, true),
+                plan.untold().stream()
+                        .filter(e -> e.kind() != PlanEdit.Kind.RETRY || !done.contains(e.stepId()))
+                        .toList());
+    }
+
     static List<PlanStep> replaced(List<PlanStep> steps, PlanStep with) {
         return steps.stream().map(s -> s.id().equals(with.id()) ? with : s).toList();
     }

@@ -214,6 +214,16 @@ public final class ObjectiveBrief {
                     .append(" Editora stops the runs when it is spent; leave the work where the developer can pick it")
                     .append(" up.\n");
         }
+        ObjectiveHistory.Origin origin = objective.history().origin();
+        if (origin != null) { // C10
+            sb.append("\nThis is another attempt at an objective that was worked on before, in a folder of its own. The"
+                            + " files here are as ")
+                    .append(
+                            origin.point().equals(Timeline.START)
+                                    ? "they were before its first turn"
+                                    : "they were at one point of it")
+                    .append(". Nothing that was checked there counts here, and nothing here changes it.\n");
+        }
         sb.append('\n').append(autonomy(objective.policy().autonomy())).append('\n');
         if (objective.policy().autonomy() != ObjectivePolicy.Autonomy.AUTONOMOUS) {
             sb.append('\n').append(DECISIONS).append('\n');
@@ -311,6 +321,36 @@ public final class ObjectiveBrief {
             }
             sb.append('\n');
         }
+    }
+
+    /** Run {@code runId}'s point {@code id} of a timeline, in words for an agent. */
+    private static String pointWords(Objective objective, String runId, String id) {
+        if (id.equals(Timeline.START)) {
+            return "they were before the objective's first turn";
+        }
+        int hash = id.lastIndexOf('#');
+        if (hash < 0) {
+            return "they were before the developer last put files back";
+        }
+        String run = id.substring(0, hash);
+        return run.equals(runId)
+                ? "your turn " + id.substring(hash + 1) + " left them"
+                : "turn " + id.substring(hash + 1) + " of the " + objective.ownerName(run) + " left them";
+    }
+
+    /**
+     * What run {@code runId} is told once the developer put the files of its folder back (C10); null when it was told
+     * of every time.
+     */
+    public static @Nullable String restored(Objective objective, String runId) {
+        return objective
+                .history()
+                .untold(runId)
+                .map(r -> "The developer put the files of this folder back as "
+                        + pointWords(objective, runId, r.target())
+                        + ". What was changed after that, by you or by anyone, is not in the folder any more. Read a"
+                        + " file again before you edit it, and do not assume that your later changes are there.")
+                .orElse(null);
     }
 
     /**

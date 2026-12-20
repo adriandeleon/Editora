@@ -623,7 +623,7 @@ box over the transcript. Now each view lives where the workspace bar always said
   test run observed; then the review's groups, each with its own *+n −m*.
 - **Tests** (Run pane): the criteria, each with how it is checked, its evidence and its fail-before; then the newest
   evidence.
-- **Activity** (History pane): the objective's events, newest first, the newest 50 (it says how many there are).
+- **Activity** (History pane): the objective's events, newest first. Since [C10](#c10-the-timeline) a timeline.
 
 Each part (`ui.AdeObjectiveSection`) sits at its pane's top over what the pane shows of the session, shows only while
 the focused side's session belongs to an objective (a lead's or a role's), folds away by its heading, and scrolls past
@@ -1116,6 +1116,68 @@ the agent held with nothing said, and that notice stayed after the sign-off.
 
 **Not tried:** a real Claude Code CLI. Its hook was tested with scripted transcripts only.
 
+## C10: the timeline
+
+From the [plan](comparison-plan.md) (blueprint §10).
+
+The **Activity** view is the objective's timeline: its events and the **points** its files are kept at, newest first,
+under the plan step each belongs to. It lists 50 entries, and *Show Older* adds 50. New events: the plan approved, files
+put back, another attempt started. A check's event now says what it found, so a failure reads as one.
+
+| Point | Its files |
+| --- | --- |
+| Start | Those before the first turn (the base, O5) |
+| Turn *n*, or *role* · turn *n* | Those a turn left (H4's checkpoint) |
+| Before restore *n* | Those a restore replaced |
+
+A point opens by a press, one at a time.
+
+**Compare** shows in the Diff pane what differs between it and the files now, the files before that turn, or any other
+point. The older is always on the left. It is read-only, as a commit is there: nothing to keep, undo, mark or comment on.
+
+**Restore…** puts the files of the lead's folder back to the point.
+
+- It asks first: the files that change (12 by name), the steps to be done again, and the roles' merged work it takes back.
+- The files there before are kept as a point, so going back is undone the same way. The newest 20 are kept.
+- Not touched: the index, HEAD, branch, commits and stash; ignored files; and, when the session's folder is below the
+  repository's top, everything outside it. What the work did elsewhere (a database, a service) is not undone, and the
+  question says so.
+- A step whose work goes is to be done again. The restore keeps which turn's files had done it, so going to any point
+  that has that work makes it done as it was. Each run in that folder is told with its next prompt.
+- It waits: not while a session works in that folder (or above or below it), not with unsaved files in an IDE window,
+  not on an ended objective. A file that changes between being read and being written stops it with nothing written.
+- A role's point in a worktree of its own cannot be put back here: what it and the lead have of each other would no
+  longer be true. It can be compared and forked from.
+
+**Fork from Here** starts another attempt, the blueprint's Spring Retry against Resilience4j: a session in a worktree of
+its own with the files of that point, leading an objective of its own. It has the same outcome, constraints, criteria,
+recipe, limits and base, with nothing checked, no decisions, no roles, and the plan as it stood there (no step in
+progress: nobody is at it yet). From a turn of the
+lead's it has the conversation up to that turn too, where the agent can copy one. It waits for the developer's first
+prompt, which brings the brief and says it is another attempt. Each links to the other. An ended objective can be forked;
+its lead session has to be open in the window.
+
+**What C10 leaves out.** Comparing two attempts side by side (C13); putting back single files (the Diff pane undoes a
+hunk); a point made by hand. A step is done or not by the turn that finished it, not by reading its files: one whose work
+was then changed by hand is not noticed.
+
+**Also changed.** The Activity view lists the two newest reports, with *Show Older* for the rest: six of them pushed the
+timeline out of sight. In the Diff pane, what a commit or a comparison is called has a row of its own: beside the count
+and the buttons neither could be read.
+
+**Compatibility.** Schema 16 (`history`: the restores and where a fork came from). A C9 build reads the index; if it
+writes it, the new field goes, and the kept files with it from the timeline (their Git refs stay). A checkpoint goes when
+its session is deleted or archived; its point then says the files are no longer kept.
+
+C10 checked by hand on Linux (Xvfb, scratch config, the fake agent, a project in Git, objectives a C9 build had written):
+the timeline by step, with a tester's points; a turn compared with the files now; files put back to an earlier turn and
+forward again, the index, branch and ignored files left; a fork with that turn's files and the link to it; Fork grayed
+with its reason while the lead session is closed; after the last restore the lead told once, with its next prompt. Found
+while testing it and fixed: a step done again forgot which turn did it, so a later fork had it done without its files;
+one finished without ever being in progress was not done again; reports hid the timeline.
+
+**Not tried:** a real Claude Code CLI, whose conversation a fork copies.
+
 ## Not built in O1 (from the plan)
 
 - The **side pane**. `AdeWindowState.PANES` is a static list read by menus, commands, keymaps and saved state; a
@@ -1198,6 +1260,9 @@ the agent held with nothing said, and that notice stayed after the sign-off.
 | `AdeObjectiveRolesFxTest` C8 case (1) | C8 end to end with the fake agent in a Git project: a tester in its own worktree, the coordinator held in Plan mode giving it a step it begins, a file outside its steps named and allowed, the merge, the lead told, the reports |
 | `RecipeOrderTest` (10) | C9 rules: a stage opens by its gates, by a test seen failing, or by its steps; latched, moved by the developer; a plan out of order refused; limits add up and never widen; protected files; what the agent is told |
 | `AdeObjectiveStagesFxTest` (1) | C9 end to end with the fake agent in a Git project: asked once for each file; an edit refused by MCP and by a write through Editora; a plan approved says the sign-off it lacks and links to it; a change made anyway logged; a stage's file found; the stage signed off, told, sent back; a tester by its file held to its tools |
+| `TimelineTest` (11) | C10 model: events and points in order under their steps, a turn's point once; points with no log; steps reopened by a restore and done again by going back, still the same turn's work, also for a step never seen in progress; a point that has the work an earlier restore took out; a role's work from its merge; told once; 20 restores kept, no id twice; what a fork takes and leaves; schema 16 read back, an ended objective forked |
+| `AdeTimelineTreesTest` (6) | C10 in real repositories: files put back and back again after a `git gc`, index, HEAD, stash and ignored files left; only the session's folder below the top; no commit yet; a tree no longer kept; a file written meanwhile stops it with nothing written; old kept refs dropped |
+| `AdeObjectiveTimelineFxTest` (1) | C10 end to end with the fake agent in a real repository: a point compared with the files now and with the next turn; the question naming every file, No changing nothing; put back, the step reopened, the lead told once; back again; a fork in its own worktree with the point's files, its brief and base, the link to it; refused with the reason while a session works |
 | `ClaudeStreamTest`, `ClaudeCodeAgentTest`, `EditoraAgentTest` C9 cases | The hook asked for and answered from a scripted CLI; a refused tool neither offered to the model nor run |
 | `ObjectiveStoreTest`, `McpChatsTest` C8 cases (2) | All of it survives a restart, names out of the log, a report's text gone with it; `objective_assign`, `files` and `report`, each wrong call refused before the window |
 | `AdeObjectiveReviewFxTest` C7 cases (2) | A file opened in the IDE is in its project's window, at its line, also when that window opens with it; C7 end to end with the fake agent: by intent of itself, *Why*, a group unfolded with the keyboard kept, its own hunk only, what it hangs together with, Inspect with a server that says what it is given, a hunk opened in the IDE, a note being typed kept as a file changes, a change by hand shown as nobody's, what the agent is told; by agent |
@@ -1285,6 +1350,12 @@ restart showing the card on the read-only view, Edit to revision 2 with the new 
 with criteria unmet through the confirm.
 
 ## Size
+
+**C10:** about 1,970 lines of production Java (+771 −93, and 1,197 in five new classes or records), 51 new strings in
+each of 11 catalogs (2 removed), 8 CSS rules, about 940 lines of tests. No hot path touched: the timeline is made only
+while the Activity view shows, from the event log it read already; Git runs off the JavaFX thread and only on Compare,
+Restore and Fork; a prompt costs one more look at the objective in memory. With the switch off none of it is there, but
+for the Diff pane's row for a commit's name.
 
 **C9:** about 2,710 lines of production Java (+1,992 −292, and 715 in seven new classes or records), 49 new strings in
 each of 11 catalogs (2 reworded), 4 CSS rules, about 990 lines of tests. No hot path touched: an agent's tool call costs

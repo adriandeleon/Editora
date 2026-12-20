@@ -106,6 +106,17 @@ public record ObjectiveEvent(
         STAGE,
         /** A turn changed files its limits did not permit; {@code detail} is {@code <run>#<turn>=<files>} (C9). */
         BREACH,
+        /** The developer approved its lead's plan (C10). */
+        PLAN_APPROVED,
+        /**
+         * The developer put its files back to a point of its timeline; {@code detail} is {@code <point>=<restore id>}
+         * (C10).
+         */
+        RESTORED,
+        /** A fork of it was started; {@code detail} is {@code <point>=<objective id>} (C10). */
+        FORKED,
+        /** It is a fork; {@code detail} is {@code <point>=<objective id>}, of the objective it was forked from (C10). */
+        FORK_OF,
         /** A newer build's event. */
         OTHER;
 

@@ -777,9 +777,45 @@ final class AdeChatLifecycle {
      * note with the first prompt. It waits for that prompt, as a new session does. FX thread.
      */
     void forkAt(AdeChat parent, int turn) {
+        SessionRecord known = records.record(parent.id).orElse(null);
+        if (known == null || !canForkAt(parent, turn)) {
+            echo.get().say(tr("ade.fork.why.notYet"));
+            return;
+        }
+        String parentTitle = AdeSessionList.titleOf(known);
+        fork(
+                parent,
+                new Fork(
+                        turn,
+                        null,
+                        tr("ade.fork.title", parentTitle, turn),
+                        tr("ade.fork.line", parentTitle, turn),
+                        null));
+    }
+
+    /**
+     * A fork to start.
+     *
+     * @param turn the prompt turn its agent has the parent's conversation up to; 0 for none of it
+     * @param tree the files it starts with, a Git tree of the parent's repository; null for what turn {@code turn} left
+     * @param title its title
+     * @param line what its transcript says first
+     * @param started hears of its session, not prompted yet, and says whether it plans before it edits; null for a
+     *     session that does as its mode says
+     */
+    record Fork(
+            int turn,
+            @Nullable String tree,
+            String title,
+            String line,
+            java.util.function.@Nullable Predicate<SessionRecord> started) {}
+
+    /** Starts {@code fork} of {@code parent}: {@link #forkAt}, or from a point of an objective's timeline (C10). */
+    void fork(AdeChat parent, Fork fork) {
+        int turn = fork.turn();
         AgentSession session = parent.session;
         SessionRecord known = records.record(parent.id).orElse(null);
-        if (session == null || known == null || !canForkAt(parent, turn)) {
+        if (session == null || known == null || disposed || (turn > 0 && !canForkAt(parent, turn))) {
             echo.get().say(tr("ade.fork.why.notYet"));
             return;
         }
@@ -791,11 +827,12 @@ final class AdeChatLifecycle {
         AdeSideSessions.Offer offer = AdeSideSessions.Offer.of(known);
         String parentTitle = AdeSessionList.titleOf(known);
         // A copy needs the message it ends at: without one it would copy the turns after this one too.
-        String point = session.transcript().endPoint(turn);
+        String point = turn == 0 ? null : session.transcript().endPoint(turn);
         boolean copies = session.forksConversation() && known.acpSessionId() != null && point != null;
         String sid = copies ? known.acpSessionId() : null;
         String at = copies ? point : null;
-        String note = copies ? "" : AdeForkAt.note(session.transcript().entries(), turn, parentTitle);
+        String note =
+                copies || turn == 0 ? "" : AdeForkAt.note(session.transcript().entries(), turn, parentTitle);
         AdeTurnCheckpoints checkpoints = parent.place == null ? null : parent.place.turnCheckpoints();
         Path folder = offer.folder();
         AdeNewSessionDialog.Request request = new AdeNewSessionDialog.Request(
@@ -808,7 +845,7 @@ final class AdeChatLifecycle {
                 session.modelId() != null ? session.modelId() : known.model(),
                 session.modeId() != null ? session.modeId() : known.mode(),
                 (String) null);
-        String title = tr("ade.fork.title", parentTitle, turn);
+        String title = fork.title();
         ForkStart start = made -> {
             SessionRecord record = startIn(request, made, null, title, SessionRecord.StartedBy.USER, false);
             AdeChat chat = record == null ? null : chats.get(record.id());
@@ -817,8 +854,10 @@ final class AdeChatLifecycle {
             }
             chat.session.forkFrom(sid, at);
             TranscriptModel t = chat.session.transcript();
-            t.add(new TranscriptEvent.Line(tr("ade.fork.line", parentTitle, turn)));
-            if (copies) {
+            t.add(new TranscriptEvent.Line(fork.line()));
+            if (turn == 0) {
+                t.add(new TranscriptEvent.Line(tr("ade.timeline.fork.noTalk")));
+            } else if (copies) {
                 t.add(new TranscriptEvent.Line(tr("ade.fork.copied")));
             } else if (!note.isEmpty()) {
                 chat.forkNote = note; // sent with the first prompt, as a rewind's note is
@@ -826,6 +865,10 @@ final class AdeChatLifecycle {
             }
             if (made == null) {
                 t.add(new TranscriptEvent.Line(tr("ade.fork.noWorktree")));
+            }
+            if (fork.started() != null && fork.started().test(record)) {
+                chat.session.startInPlan(); // C10: its objective is gated, as one composed is
+                chat.session.afterPlan(request.mode());
             }
             return chat;
         };
@@ -842,7 +885,7 @@ final class AdeChatLifecycle {
                     title,
                     null,
                     offer.base(),
-                    made -> restoreCheckpoint(made, checkpoints, turn, start),
+                    made -> restoreCheckpoint(made, checkpoints, fork, start),
                     () -> start.in(null));
         };
         AdeWorktreeCap.Over over = AdeWorktreeCap.over(records.all(), folder, liveIds(), AdeWorktreeCap.CAP);
@@ -854,28 +897,30 @@ final class AdeChatLifecycle {
     }
 
     /**
-     * Makes the files of fork worktree {@code made} what the end of prompt turn {@code turn} left (its checkpoint,
+     * Makes the files of fork worktree {@code made} those {@code fork} names, else what its turn left (its checkpoint,
      * else the next turn's start), then starts the fork with {@code start}. With no checkpoint, or when git refuses,
      * the worktree keeps its commit's files and the fork's transcript says so.
      */
     private void restoreCheckpoint(
-            AdeWorktrees.Made made, @Nullable AdeTurnCheckpoints checkpoints, int turn, ForkStart start) {
+            AdeWorktrees.Made made, @Nullable AdeTurnCheckpoints checkpoints, Fork fork, ForkStart start) {
         AdeWorktrees.Git git = worktrees.git;
         com.editora.perf.OffFx.then(
                 FORK_SITE,
                 () -> {
-                    if (checkpoints == null) {
-                        return tr("ade.fork.noCheckpoint");
-                    }
-                    String tree = checkpoints.tree(turn, true);
-                    if (tree == null) {
-                        tree = checkpoints.tree(turn + 1, false);
+                    String tree = fork.tree();
+                    if (tree == null && checkpoints != null) {
+                        tree = checkpoints.tree(fork.turn(), true);
+                        if (tree == null) {
+                            tree = checkpoints.tree(fork.turn() + 1, false);
+                        }
                     }
                     if (tree == null) {
                         return tr("ade.fork.noCheckpoint");
                     }
                     String failed = AdeTurnCheckpoints.restoreInto(git, made.folder(), tree);
-                    return failed == null ? tr("ade.fork.files") : tr("ade.fork.restoreFailed", failed);
+                    return failed == null
+                            ? tr(fork.tree() == null ? "ade.fork.files" : "ade.timeline.fork.files")
+                            : tr("ade.fork.restoreFailed", failed);
                 },
                 answer -> {
                     AdeChat chat = start.in(made);

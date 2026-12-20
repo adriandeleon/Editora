@@ -38,7 +38,7 @@ import org.jspecify.annotations.Nullable;
 public final class ObjectiveStore {
 
     /** The index's shape; one more for each change a downgrade could lose. */
-    public static final int SCHEMA_VERSION = 15;
+    public static final int SCHEMA_VERSION = 16;
 
     public static final String DIRECTORY_NAME = "objectives";
     static final String INDEX_FILE_NAME = "index.json";
@@ -164,6 +164,36 @@ public final class ObjectiveStore {
             snapshot = saveAndSnapshot(made);
         }
         notifyListeners(snapshot);
+        return made.objective();
+    }
+
+    /**
+     * Makes objective {@code id}, a fork on chat {@code runId} of objective {@code sourceId} at {@code point} of its
+     * timeline (C10), and logs it in both.
+     *
+     * @throws IllegalStateException when there is no such objective, the chat already works on one that has not ended,
+     *     or {@code id} is taken
+     */
+    public Objective fork(String id, String sourceId, String runId, Timeline.Point point, long now) {
+        List<Objective> snapshot;
+        ObjectiveTransitions.Changed made;
+        synchronized (this) {
+            Objective source = objectives.get(sourceId);
+            if (source == null) {
+                throw new IllegalStateException("No objective " + sourceId);
+            }
+            if (openFor(runId).isPresent()) {
+                throw new IllegalStateException("Chat " + runId + " already works on an objective");
+            }
+            if (objectives.containsKey(id)) {
+                throw new IllegalStateException("Objective " + id + " exists");
+            }
+            made = ObjectiveTransitions.fork(source, id, runId, point, now);
+            objectives.put(id, made.objective());
+            snapshot = saveAndSnapshot(made);
+        }
+        notifyListeners(snapshot);
+        apply(sourceId, new ObjectiveCommand.Forked(point.id(), id), now);
         return made.objective();
     }
 

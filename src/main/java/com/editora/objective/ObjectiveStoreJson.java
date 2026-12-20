@@ -111,6 +111,7 @@ final class ObjectiveStoreJson {
                         .put("at", a.at());
             }
         }
+        writeHistory(n, o.history());
         n.put("revision", o.revision());
         n.put("seq", o.seq());
         n.put("createdAt", o.createdAt());
@@ -407,10 +408,63 @@ final class ObjectiveStoreJson {
                 readBudget(n.path("budget")),
                 readSuggested(n.path("suggested")),
                 readArtifacts(n.path("artifacts")),
+                readHistory(n.path("history")),
                 Math.max(1, n.path("revision").asInt(1)),
                 Math.max(0, n.path("seq").asLong(0)),
                 n.path("createdAt").asLong(0),
                 n.path("updatedAt").asLong(0));
+    }
+
+    private static void writeHistory(ObjectNode to, ObjectiveHistory h) { // C10
+        if (h.equals(ObjectiveHistory.NONE)) {
+            return;
+        }
+        ObjectNode n = to.putObject("history");
+        ArrayNode restores = n.putArray("restores");
+        for (ObjectiveHistory.Restore r : h.restores()) {
+            ObjectNode one = restores.addObject()
+                    .put("id", r.id())
+                    .put("at", r.at())
+                    .put("target", r.target())
+                    .put("tree", r.tree())
+                    .put("files", r.files());
+            ArrayNode reopened = one.putArray("reopened");
+            r.reopened().forEach(s -> putCheckpoint(reopened.addObject().put("step", s.step()), s.by()));
+            r.untold().forEach(one.putArray("untold")::add);
+        }
+        ObjectiveHistory.Origin origin = h.origin();
+        if (origin != null) {
+            n.putObject("origin").put("objective", origin.objectiveId()).put("point", origin.point());
+        }
+    }
+
+    /** Its history (C10): a restore with no id of this build's kind, or none of its files, is dropped. */
+    static ObjectiveHistory readHistory(JsonNode n) {
+        List<ObjectiveHistory.Restore> restores = new ArrayList<>();
+        for (JsonNode r : n.path("restores")) {
+            String id = r.path("id").asText("");
+            String tree = r.path("tree").asText("");
+            if (id.matches("k[0-9]{1,6}")
+                    && !tree.isBlank()
+                    && restores.size() < ObjectiveHistory.MAX
+                    && restores.stream().noneMatch(x -> x.id().equals(id))) {
+                restores.add(new ObjectiveHistory.Restore(
+                        id,
+                        r.path("at").asLong(0),
+                        r.path("target").asText(""),
+                        tree,
+                        r.path("files").asInt(0),
+                        readReopened(r.path("reopened")),
+                        texts(r.path("untold"))));
+            }
+        }
+        String from = n.path("origin").path("objective").asText("");
+        return new ObjectiveHistory(
+                restores,
+                from.isBlank()
+                        ? null
+                        : new ObjectiveHistory.Origin(
+                                from, n.path("origin").path("point").asText("")));
     }
 
     /** Its artifacts (C8): one of a kind this build does not know, or with no id of its own, is dropped. */
@@ -494,10 +548,7 @@ final class ObjectiveStoreJson {
             }
             PlanStep.Checkpoint kept = s.checkpoint();
             if (kept != null) {
-                step.putObject("checkpoint")
-                        .put("runId", kept.runId())
-                        .put("turn", kept.turn())
-                        .put("tree", kept.tree());
+                putCheckpoint(step, kept);
             }
         }
         Plan.Change c = plan.change();
@@ -525,6 +576,23 @@ final class ObjectiveStoreJson {
             }
         }
         return n;
+    }
+
+    private static void putCheckpoint(ObjectNode to, PlanStep.Checkpoint c) {
+        to.putObject("checkpoint").put("runId", c.runId()).put("turn", c.turn()).put("tree", c.tree());
+    }
+
+    /** The steps a restore reopened (C10); one with no id, or none of its files, is dropped. */
+    private static List<ObjectiveHistory.Reopened> readReopened(JsonNode n) {
+        List<ObjectiveHistory.Reopened> out = new ArrayList<>();
+        for (JsonNode s : n) {
+            String step = s.path("step").asText("");
+            PlanStep.Checkpoint by = readCheckpoint(s.path("checkpoint"));
+            if (!step.isBlank() && by != null) {
+                out.add(new ObjectiveHistory.Reopened(step, by));
+            }
+        }
+        return out;
     }
 
     private static PlanStep.@Nullable Checkpoint readCheckpoint(JsonNode n) {

@@ -74,7 +74,8 @@ public final class ObjectiveTransitions {
      *     tooManyDecisions}, {@code unknownBlocked}, {@code unknownDecision}, {@code answered}, {@code decisionWaits}, {@code byEvidence}, {@code kindNotYet}, {@code checkMissing}, or for a plan set by
      *     {@code objective_plan} {@code emptyPlan}, {@code tooManySteps}, {@code blankStep}, {@code badDependency},
      *     {@code planCycle}, {@code unknownCriterion}, {@code unknownStage}, {@code noStage} or {@code laterStage} (C9), or for a role (O10, C8) {@code knownRun}, {@code tooManyRoles},
-     *     {@code oneCoordinator}, {@code notCoordinator}, {@code noSteps}, {@code unknownStep}, {@code unknownRole} or {@code stepDone}
+     *     {@code oneCoordinator}, {@code notCoordinator}, {@code noSteps}, {@code unknownStep}, {@code unknownRole} or {@code stepDone},
+     *     or for files put back (C10) {@code unknownPoint}
      */
     public record Refused(String reason) implements Result {}
 
@@ -172,6 +173,9 @@ public final class ObjectiveTransitions {
         if (state.terminal()) {
             if (command instanceof ObjectiveCommand.RecordAdr r) {
                 return recordAdr(objective, r, now);
+            }
+            if (command instanceof ObjectiveCommand.Forked f) {
+                return forked(objective, f, now); // C10: one that ended can still be tried another way
             }
             return command instanceof ObjectiveCommand.BriefSent ? UNCHANGED : new Refused("ended");
         }
@@ -272,6 +276,16 @@ public final class ObjectiveTransitions {
             case ObjectiveCommand.AddSuggestion add -> addSuggestion(objective, add.text(), now);
             case ObjectiveCommand.DropSuggestion drop -> dropSuggestion(objective, drop.text(), now);
             case ObjectiveCommand.Spend s -> spend(objective, s, now);
+            case ObjectiveCommand.PlanApproved p ->
+                numbered(objective, List.of(ObjectiveEvent.of(now, ObjectiveEvent.Kind.PLAN_APPROVED, "")));
+            case ObjectiveCommand.Restored r -> restored(objective, r, now);
+            case ObjectiveCommand.RestoreTold t -> {
+                ObjectiveHistory told = objective.history().told(t.runId());
+                yield told.equals(objective.history())
+                        ? UNCHANGED
+                        : numbered(objective.withHistory(told, now), List.of());
+            }
+            case ObjectiveCommand.Forked f -> forked(objective, f, now);
         };
     }
 
@@ -1208,6 +1222,68 @@ public final class ObjectiveTransitions {
         return numbered(
                 objective.withRecipe(recipe.movedTo(place, now), now),
                 List.of(ObjectiveEvent.of(now, ObjectiveEvent.Kind.STAGE, (place + 1) + " you")));
+    }
+
+    private static Result forked(Objective objective, ObjectiveCommand.Forked fork, long now) {
+        return numbered(
+                objective,
+                List.of(ObjectiveEvent.of(now, ObjectiveEvent.Kind.FORKED, fork.point() + "=" + fork.objectiveId())));
+    }
+
+    /**
+     * The files were put back (C10): those before are kept as a point of their own, the steps whose work was taken back
+     * are to be done again, told to the lead as the developer's changes are, and the runs there hear of it. Going to
+     * files that have the work an earlier restore took out makes its steps done as they were.
+     */
+    private static Result restored(Objective objective, ObjectiveCommand.Restored r, long now) {
+        Timeline.Point point = Timeline.point(objective, r.target()).orElse(null);
+        if (point == null) {
+            return new Refused("unknownPoint");
+        }
+        List<String> undone = Timeline.undone(objective, point);
+        ObjectiveHistory history = objective.history();
+        String id = history.nextId();
+        List<ObjectiveEvent> events = new ArrayList<>();
+        events.add(ObjectiveEvent.of(now, ObjectiveEvent.Kind.RESTORED, r.target() + "=" + id));
+        Plan plan = objective.plan();
+        Plan back = PlanEdits.doneAgain(plan, Timeline.doneThere(objective, point), now);
+        back.live().stream()
+                .filter(s -> s.status() == PlanStep.Status.DONE
+                        && plan.step(s.id())
+                                .filter(w -> w.status() != s.status())
+                                .isPresent())
+                .forEach(s -> events.add(
+                        ObjectiveEvent.of(now, ObjectiveEvent.Kind.STEP, s.id() + "=" + PlanStep.Status.DONE.name())));
+        Objective after = objective.withPlan(back, now);
+        List<ObjectiveHistory.Reopened> reopened = new ArrayList<>();
+        for (String step : undone) {
+            plan.step(step)
+                    .map(PlanStep::checkpoint)
+                    .ifPresent(by -> reopened.add(new ObjectiveHistory.Reopened(step, by)));
+            PlanEdits.Outcome out =
+                    PlanEdits.apply(after, new ObjectiveCommand.EditPlan(PlanEdit.Kind.RETRY, step, ""), now);
+            Plan next = out.plan();
+            if (next != null) {
+                after = after.withPlan(next, now);
+                events.add(
+                        ObjectiveEvent.of(now, ObjectiveEvent.Kind.STEP, step + "=" + PlanStep.Status.PENDING.name()));
+            }
+        }
+        ObjectiveHistory kept = history.with(
+                new ObjectiveHistory.Restore(id, now, r.target(), r.tree(), r.files(), reopened, r.runs()));
+        return numbered(after.withHistory(kept, now), events);
+    }
+
+    /** {@code source} forked on chat {@code runId} at {@code point} (C10), with its first events. */
+    public static Changed fork(Objective source, String id, String runId, Timeline.Point point, long now) {
+        Objective made = source.fork(id, runId, point, now);
+        List<ObjectiveEvent> events = madeEvents(made, runId, now);
+        events.add(ObjectiveEvent.of(now, ObjectiveEvent.Kind.FORK_OF, point.id() + "=" + source.id()));
+        if (made.base().known()) {
+            events.add(
+                    ObjectiveEvent.of(now, ObjectiveEvent.Kind.BASE, made.base().shortTree()));
+        }
+        return numbered(made, events);
     }
 
     /** The developer's change to the plan (C5): a revision of theirs, kept to be told to the lead. */

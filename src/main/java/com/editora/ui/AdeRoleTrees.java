@@ -151,6 +151,19 @@ final class AdeRoleTrees {
 
     /** {@code folder}'s files now, all but the ignored, read with an index of their own at {@code index}. */
     private State state(Path folder, Path index) throws IOException {
+        Read read = read(git, folder, index);
+        String head = AdeWaysBack.commit(git, read.top(), "HEAD");
+        if (head == null) {
+            throw new IOException(read.top() + " has no commit");
+        }
+        return new State(read.top(), commit(read.top(), read.tree(), head), index);
+    }
+
+    /** A folder's files as read: its repository's top, the tree that holds them, and the index they were read with. */
+    record Read(Path top, String tree, Path index) {}
+
+    /** {@code folder}'s repository's files now, all but the ignored, read with an index of their own at {@code index}. */
+    static Read read(AdeWorktrees.Git git, Path folder, Path index) throws IOException {
         Path top = AdeWaysBack.top(git, folder);
         if (top == null) {
             throw new IOException(folder + " is not in a Git repository");
@@ -164,12 +177,7 @@ final class AdeRoleTrees {
             ok(git.run(top, false, env(index), "read-tree", "--empty"));
         }
         ok(git.run(top, true, env(index), GitService.guarded(List.of("add", "-A"), ".")));
-        String tree = ok(git.run(top, false, env(index), "write-tree"));
-        String head = AdeWaysBack.commit(git, top, "HEAD");
-        if (head == null) {
-            throw new IOException(top + " has no commit");
-        }
-        return new State(top, commit(top, tree, head), index);
+        return new Read(top, ok(git.run(top, false, env(index), "write-tree")), index);
     }
 
     private String commit(Path top, String tree, String parent) throws IOException {
@@ -182,11 +190,18 @@ final class AdeRoleTrees {
      * one of them is no longer as it was read.
      */
     private int write(State state, String to) throws IOException {
-        String names = git.run(state.top(), false, "diff-tree", "-r", "--name-only", "--no-renames", state.commit(), to)
-                .out();
+        return write(git, state.top(), state.index(), state.commit(), to);
+    }
+
+    /**
+     * Makes the files at {@code top}, read with {@code index} as {@code from}, those of {@code to}: how many were
+     * written. Nothing is written when one of them is no longer as it was read; the folder's own index is left.
+     */
+    static int write(AdeWorktrees.Git git, Path top, Path index, String from, String to) throws IOException {
+        String names = ok(git.run(top, false, "diff-tree", "-r", "--name-only", "--no-renames", from, to));
         int files = (int) names.lines().filter(l -> !l.isBlank()).count();
         if (files > 0) {
-            ok(git.run(state.top(), true, env(state.index()), "read-tree", "-m", "-u", state.commit(), to));
+            ok(git.run(top, true, env(index), "read-tree", "-m", "-u", from, to));
         }
         return files;
     }
@@ -197,13 +212,13 @@ final class AdeRoleTrees {
         return new Outcome(commit, files, List.of(), null);
     }
 
-    private static Map<String, String> env(Path index) {
+    static Map<String, String> env(Path index) {
         Map<String, String> env = new LinkedHashMap<>(AdeWaysBack.SCRATCH_IDENTITY);
         env.put("GIT_INDEX_FILE", index.toAbsolutePath().toString());
         return env;
     }
 
-    private static String ok(ProcessRunner.Result r) throws IOException {
+    static String ok(ProcessRunner.Result r) throws IOException {
         if (!r.ok()) {
             throw new IOException(AdeWaysBack.why(r));
         }
