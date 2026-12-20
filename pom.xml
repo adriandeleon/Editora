@@ -61,7 +61,7 @@
              build-info.properties like the version. -->
         <pauta.version>6.2.0</pauta.version>
         <atlantafx.version>3.0.0</atlantafx.version>
-        <jackson.version>2.23.0</jackson.version>
+        <jackson.version>2.23.1</jackson.version>
         <junit.version>6.1.3</junit.version>
         <archunit.version>1.5.1</archunit.version>
         <tm4e.version>RELEASE260</tm4e.version>
