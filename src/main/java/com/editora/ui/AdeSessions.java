@@ -523,6 +523,8 @@ final class AdeSessions implements AdeWindow.Content, AdeChatOwner.Events {
         // a compaction goes with the next prompt; the Plan pane lists them.
         this.decisions = AdeDecisions.of(shared);
         this.objectives = AdeObjectives.ifEnabled(shared, objectivesHost());
+        AdeObjectives led = objectives;
+        this.hybrid = led == null ? null : new AdeHybrid(windows, led);
         this.recipes = objectives == null
                 ? null
                 : new AdeRecipes(
@@ -1660,6 +1662,10 @@ final class AdeSessions implements AdeWindow.Content, AdeChatOwner.Events {
         }
         steps.run(panes::dispose);
         AdeObjectives watched = objectives;
+        AdeHybrid strips = hybrid;
+        if (strips != null) {
+            steps.run(strips::dispose); // C12: no window keeps the strip of agents that are gone
+        }
         if (watched != null) {
             steps.run(watched::dispose);
         }
@@ -1702,6 +1708,7 @@ final class AdeSessions implements AdeWindow.Content, AdeChatOwner.Events {
         if (disposed()) {
             return;
         }
+        hybridChanged(); // C12: a window opened or closed
         Set<String> open = new HashSet<>();
         for (MainController mc : windows.liveControllers()) {
             if (mc.windowProject != null) {
@@ -3058,6 +3065,58 @@ final class AdeSessions implements AdeWindow.Content, AdeChatOwner.Events {
         return decisions;
     }
 
+    /** The objective strips in the IDE windows (C12); null while objectives are switched off. */
+    private final @Nullable AdeHybrid hybrid;
+
+    /** The title bar's IDE | ADE | Hybrid switch (C12); null until the window is built, and with no objectives. */
+    private @Nullable PerspectiveSwitch perspectives;
+
+    @Override
+    public @Nullable Region perspectives(Runnable showIde) {
+        AdeObjectives watched = objectives;
+        if (watched == null) {
+            return null;
+        }
+        PerspectiveSwitch made = new PerspectiveSwitch(PerspectiveSwitch.View.ADE, view -> {
+            if (view == PerspectiveSwitch.View.IDE) {
+                showIde.run();
+            } else {
+                watched.hybridOfShown();
+            }
+        });
+        perspectives = made;
+        return made;
+    }
+
+    /** {@code ide}'s window asks for the strip of the objective that works in its folder (C12). */
+    void askHybrid(MainController ide) {
+        AdeHybrid strips = hybrid;
+        if (strips != null) {
+            strips.askedIn(ide);
+        }
+    }
+
+    /** The objective strips in the IDE windows (tests). */
+    @Nullable
+    AdeHybrid hybrid() {
+        return hybrid;
+    }
+
+    /** The strips and the switch follow the objectives, the session shown and the IDE windows (C12). */
+    private void hybridChanged() {
+        AdeHybrid strips = hybrid;
+        AdeObjectives watched = objectives;
+        if (strips == null || watched == null) {
+            return;
+        }
+        strips.changed();
+        PerspectiveSwitch views = perspectives;
+        if (views != null) {
+            String shown = sides.focused.shownId;
+            views.hybridUnavailable(shown != null && watched.openFor(shown) != null ? null : tr("ade.objective.none"));
+        }
+    }
+
     /** The window's objectives; null while they are switched off (tests). */
     @Nullable
     AdeObjectives objectives() {
@@ -3882,6 +3941,7 @@ final class AdeSessions implements AdeWindow.Content, AdeChatOwner.Events {
         if (watched == null) {
             return;
         }
+        hybridChanged(); // C12
         String focusedId = sides.focused.shownId;
         com.editora.objective.Objective focusedObjective = focusedId == null ? null : watched.shownFor(focusedId);
         objectiveSections.values().forEach(s -> s.show(focusedObjective)); // the panes follow the focused side (C1)
@@ -3980,6 +4040,22 @@ final class AdeSessions implements AdeWindow.Content, AdeChatOwner.Events {
                 if (!disposed()) {
                     objectiveCards();
                     missionControlsChanged();
+                }
+            }
+
+            @Override
+            public void showHybrid(com.editora.objective.Objective o) {
+                AdeHybrid strips = hybrid;
+                if (strips != null) {
+                    strips.open(o);
+                }
+            }
+
+            @Override
+            public void sayInHybrid(com.editora.objective.Objective o, String text) {
+                AdeHybrid strips = hybrid;
+                if (strips != null) {
+                    strips.say(o, text);
                 }
             }
 

@@ -119,6 +119,12 @@ public record ObjectiveEvent(
         FORK_OF,
         /** The developer pinned a file, left one out or took its mark away; {@code detail} is {@code <mark>=<path>} (C11). */
         CONTEXT,
+        /** The developer took the files over (C12). */
+        TAKEN_OVER,
+        /**
+         * The developer gave the files back; {@code detail} is how many they changed, empty when not known (C12).
+         */
+        GIVEN_BACK,
         /** A newer build's event. */
         OTHER;
 

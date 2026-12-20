@@ -279,6 +279,48 @@ public final class ObjectiveBrief {
         return sb.toString();
     }
 
+    /** Most files named to a run that is told what the developer changed (C12). */
+    private static final int GIVEN_BACK_FILES = 20;
+
+    /**
+     * What run {@code runId} is told once the developer gave the files back (C12): those they changed, and the done
+     * steps whose work is in them; null when there is nothing it has not heard. English, as the brief.
+     */
+    public static @Nullable String givenBack(Objective objective, String runId, UnaryOperator<String> redact) {
+        Handover.Returned r = objective.handover().untold(runId);
+        if (r == null) {
+            return null;
+        }
+        StringBuilder sb = new StringBuilder(
+                "The developer took the files of this folder over, worked in them by hand," + " and gave them back.");
+        if (!r.files().isEmpty()) {
+            List<String> named =
+                    r.files().subList(0, Math.min(GIVEN_BACK_FILES, r.files().size()));
+            sb.append(" They changed:\n");
+            named.forEach(f -> sb.append("- ").append(f).append('\n'));
+            int more = r.count() - named.size();
+            if (more > 0) {
+                sb.append("- and ").append(more).append(more == 1 ? " more file\n" : " more files\n");
+            }
+        }
+        if (!r.known()) {
+            sb.append(r.files().isEmpty() ? " " : "")
+                    .append(
+                            "Editora could not tell every file they changed: check the files before you rely on them.\n");
+        }
+        sb.append("Read a file again before you edit it, keep what the developer did, and do not undo it.");
+        List<String> steps = Handover.touched(objective, r.files());
+        if (!steps.isEmpty()) {
+            sb.append(" Their changes are in files of steps that are done (")
+                    .append(String.join(", ", steps))
+                    .append("): check that each still holds.");
+        }
+        sb.append(
+                " Checks that ran before are out of date: run them again. If the plan no longer fits, change it before"
+                        + " you go on.");
+        return redact.apply(sb.toString());
+    }
+
     private static final String CONTEXT_CHANGED = "## The developer changed this objective's files";
 
     /**

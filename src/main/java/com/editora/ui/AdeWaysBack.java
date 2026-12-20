@@ -710,6 +710,19 @@ final class AdeWaysBack {
     }
 
     /**
+     * Copies Git's index {@code from} to {@code to}, with its time: Git reads a file again when it is as new as the
+     * index, for it may have changed since in the same second to a text as long. A copy newer than its original would
+     * have it take the old text for the file's.
+     */
+    static void copyIndex(Path from, Path to) throws IOException {
+        Files.copy(
+                from,
+                to,
+                java.nio.file.StandardCopyOption.REPLACE_EXISTING,
+                java.nio.file.StandardCopyOption.COPY_ATTRIBUTES);
+    }
+
+    /**
      * A commit of the working tree at {@code top} as it is now, uncommitted and new files included (not ignored ones),
      * on {@code parent}: made through an index of its own, so the worktree, its index and the stash are untouched.
      * Answers its id. Throws, with git's words, when git cannot.

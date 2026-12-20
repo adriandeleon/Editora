@@ -170,7 +170,8 @@ public record Timeline(List<Entry> entries) {
                     }
                     out.add(new Happened(e, "")); // the whole objective's, whichever step was being done
                 }
-                case FORKED, FORK_OF, CONTEXT -> out.add(new Happened(e, "")); // no step's either
+                case FORKED, FORK_OF, CONTEXT, TAKEN_OVER, GIVEN_BACK ->
+                    out.add(new Happened(e, "")); // no step's either
                 default -> {
                     String step = stepOf(o, e);
                     if (e.kind() == ObjectiveEvent.Kind.STEP) {

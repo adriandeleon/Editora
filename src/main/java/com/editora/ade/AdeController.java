@@ -490,12 +490,12 @@ public final class AdeController implements AdeWindow {
         this.menus = bar;
         filled.setOnAvailabilityChanged(bar::refreshEnablement);
         filled.setOnReviewMode(this::reviewMode);
-        HBox header = header();
+        HBox header = header(filled);
         BorderPane root = new BorderPane(over);
         root.setRight(stripe);
         // On Windows and Linux the menu bar is in the title bar (WIN-03); on macOS it is the system's, and the bar
         // node draws nothing in the window.
-        Button showIde = java.util.Objects.requireNonNull(showIdeButton);
+        Node showIde = header.getChildren().getLast(); // the button, or the switch in its place
         root.setTop(
                 stage.getStyle() == StageStyle.EXTENDED
                         ? AdeChrome.titleBar(bar.node(), header, showIde)
@@ -716,7 +716,7 @@ public final class AdeController implements AdeWindow {
      * the one place for the session (P9 of docs/ade-redesign-proposals-2026-12-12.md). The window's own title still
      * names it, for the taskbar.
      */
-    private HBox header() {
+    private HBox header(Content filled) {
         Label title = new Label(tr("ade.title"));
         title.getStyleClass().add("ade-title");
         Label alpha = new Label(tr("settings.alpha"));
@@ -736,7 +736,8 @@ public final class AdeController implements AdeWindow {
         waitingPill.setFocusTraversable(false); // Go to Next Waiting, its menu row and the palette reach it (KBD-15)
         waitingPill.setVisible(false);
         waitingPill.setManaged(false);
-        HBox header = UiZoom.spacing(new HBox(title, alpha, spacer, waitingPill, showIde), 8);
+        Region views = filled.perspectives(() -> registry.run(SHOW_IDE)); // C12 of docs/design/ade/comparison-plan.md
+        HBox header = UiZoom.spacing(new HBox(title, alpha, spacer, waitingPill, views == null ? showIde : views), 8);
         UiZoom.padding(header, 4, 8, 4, 12);
         header.setAlignment(Pos.CENTER_LEFT);
         header.getStyleClass().add("ade-header");

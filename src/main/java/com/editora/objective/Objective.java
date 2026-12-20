@@ -40,6 +40,8 @@ import org.jspecify.annotations.Nullable;
  * @param history the times its files were put back, and what it is a fork of (C10); {@link ObjectiveHistory#NONE} for
  *     neither
  * @param context the files pinned for its runs, and those left out (C11); {@link ObjectiveContext#NONE} for none
+ * @param handover who has its files, its agents or the developer who took them over (C12); {@link Handover#NONE} while
+ *     they never did
  * @param revision 1 when made; one more each time the outcome, constraints or criteria are revised
  * @param seq the sequence number of its last event; its next event is {@code seq + 1}
  * @param createdAt when it was made (epoch ms)
@@ -67,6 +69,7 @@ public record Objective(
         List<Artifact> artifacts,
         ObjectiveHistory history,
         ObjectiveContext context,
+        Handover handover,
         int revision,
         long seq,
         long createdAt,
@@ -90,6 +93,8 @@ public record Objective(
         public static final String DECISION_EXPIRED = "decisionExpired";
         /** Its budget is spent: its runs were stopped, and its prompts wait until the developer raises it (O10). */
         public static final String BUDGET = "budget";
+        /** The developer took its files over: its agents wait until they are given back (C12). */
+        public static final String TAKEN_OVER = "takenOver";
         /** Verifying: a test run is going in one of its runs' folders (C2). */
         public static final String TESTS_RUNNING = "testsRunning";
         /** Verifying: a criterion checked by tests rests on evidence older than the files (C2). */
@@ -146,6 +151,7 @@ public record Objective(
         artifacts = List.copyOf(artifacts);
         Objects.requireNonNull(history, "history");
         Objects.requireNonNull(context, "context");
+        Objects.requireNonNull(handover, "handover");
         if (criteria.stream().map(Criterion::id).distinct().count() != criteria.size()) {
             throw new IllegalArgumentException("Criterion ids repeat in " + id);
         }
@@ -209,6 +215,7 @@ public record Objective(
                 List.of(),
                 ObjectiveHistory.NONE,
                 ObjectiveContext.NONE,
+                Handover.NONE,
                 1,
                 0,
                 now,
@@ -243,6 +250,7 @@ public record Objective(
                 made.artifacts,
                 made.history,
                 made.context,
+                made.handover,
                 made.revision,
                 made.seq,
                 made.createdAt,
@@ -276,6 +284,7 @@ public record Objective(
                 artifacts,
                 history,
                 context,
+                handover,
                 revision,
                 seq,
                 createdAt,
@@ -425,6 +434,7 @@ public record Objective(
                 artifacts,
                 history,
                 context,
+                handover,
                 revision,
                 seq,
                 createdAt,
@@ -473,6 +483,7 @@ public record Objective(
                 artifacts,
                 history,
                 context,
+                handover,
                 revision,
                 seq,
                 createdAt,
@@ -503,6 +514,7 @@ public record Objective(
                 artifacts,
                 history,
                 context,
+                handover,
                 revision,
                 seq,
                 createdAt,
@@ -533,6 +545,7 @@ public record Objective(
                 value,
                 history,
                 context,
+                handover,
                 revision,
                 seq,
                 createdAt,
@@ -563,6 +576,7 @@ public record Objective(
                 artifacts,
                 value,
                 context,
+                handover,
                 revision,
                 seq,
                 createdAt,
@@ -592,6 +606,38 @@ public record Objective(
                 suggested,
                 artifacts,
                 history,
+                value,
+                handover,
+                revision,
+                seq,
+                createdAt,
+                at);
+    }
+
+    /** Its files taken over, given back or told of (C12). */
+    Objective withHandover(Handover value, long at) {
+        return new Objective(
+                id,
+                projectFolder,
+                outcome,
+                constraints,
+                criteria,
+                policy,
+                state,
+                stateReason,
+                runIds,
+                decisions,
+                evidence,
+                base,
+                plan,
+                review,
+                recipe,
+                roles,
+                budget,
+                suggested,
+                artifacts,
+                history,
+                context,
                 value,
                 revision,
                 seq,
@@ -640,6 +686,7 @@ public record Objective(
                 List.of(),
                 new ObjectiveHistory(List.of(), new ObjectiveHistory.Origin(id, point.id())),
                 new ObjectiveContext(context.pinned(), context.leftOut(), List.of()), // its brief tells them
+                Handover.NONE,
                 1,
                 0,
                 now,
@@ -670,6 +717,7 @@ public record Objective(
                 artifacts,
                 history,
                 context,
+                handover,
                 revision,
                 seq,
                 createdAt,
@@ -704,6 +752,7 @@ public record Objective(
                 artifacts,
                 history,
                 context,
+                handover,
                 revision,
                 seq,
                 createdAt,
@@ -733,6 +782,7 @@ public record Objective(
                 artifacts,
                 history,
                 context,
+                handover,
                 revision,
                 seq,
                 createdAt,
@@ -765,6 +815,7 @@ public record Objective(
                 artifacts,
                 history,
                 context,
+                handover,
                 revision + 1,
                 seq,
                 createdAt,
@@ -794,6 +845,7 @@ public record Objective(
                 artifacts,
                 history,
                 context,
+                handover,
                 revision,
                 seq,
                 createdAt,
@@ -823,6 +875,7 @@ public record Objective(
                 artifacts,
                 history,
                 context,
+                handover,
                 revision,
                 seq,
                 createdAt,
@@ -852,6 +905,7 @@ public record Objective(
                 artifacts,
                 history,
                 context,
+                handover,
                 revision,
                 seq,
                 createdAt,
@@ -881,6 +935,7 @@ public record Objective(
                 artifacts,
                 history,
                 context,
+                handover,
                 revision,
                 seq,
                 createdAt,
@@ -910,6 +965,7 @@ public record Objective(
                 artifacts,
                 history,
                 context,
+                handover,
                 revision,
                 seq,
                 createdAt,
@@ -939,6 +995,7 @@ public record Objective(
                 artifacts,
                 history,
                 context,
+                handover,
                 revision,
                 seq,
                 createdAt,
@@ -973,6 +1030,7 @@ public record Objective(
                 artifacts,
                 history,
                 context,
+                handover,
                 revision,
                 value,
                 createdAt,

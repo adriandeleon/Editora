@@ -311,4 +311,28 @@ public sealed interface ObjectiveCommand {
 
     /** Run {@code runId} was told which files are pinned and left out (C11). */
     record ContextTold(String runId) implements ObjectiveCommand {}
+
+    /**
+     * The developer takes the files over (C12): it is paused, or pausing while {@code turnsRunning}, until they give
+     * them back.
+     */
+    record TakeOver(boolean turnsRunning) implements ObjectiveCommand {}
+
+    /** Every turn ended after a Take Over; the repository's files then are {@code tree}, empty when not kept (C12). */
+    record TakenOver(String tree) implements ObjectiveCommand {}
+
+    /**
+     * The developer gives the files back (C12), {@code files} changed, relative to the lead's folder; null when that is
+     * not known. {@code runs} work in that folder, and are told with their next prompt.
+     */
+    record GiveBack(java.util.@org.jspecify.annotations.Nullable List<String> files, java.util.List<String> runs)
+            implements ObjectiveCommand {
+        public GiveBack {
+            files = files == null ? null : java.util.List.copyOf(files);
+            runs = java.util.List.copyOf(runs);
+        }
+    }
+
+    /** Run {@code runId} was told what the developer changed (C12). */
+    record GiveBackTold(String runId) implements ObjectiveCommand {}
 }

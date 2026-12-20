@@ -96,6 +96,14 @@ public interface AdeWindow {
             return new javafx.beans.property.SimpleObjectProperty<>();
         }
 
+        /**
+         * The IDE | ADE | Hybrid switch for the title bar, in place of the Show IDE window button; {@code showIde} is
+         * what its IDE side runs. Null: the window has none, and shows the button.
+         */
+        default @Nullable Region perspectives(Runnable showIde) {
+            return null;
+        }
+
         /** Adds the content's commands to the window's registry; {@code echo} is the window's echo area. */
         void register(CommandRegistry registry, Echo echo);
 

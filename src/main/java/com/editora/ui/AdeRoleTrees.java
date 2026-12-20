@@ -3,7 +3,6 @@ package com.editora.ui;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
-import java.nio.file.StandardCopyOption;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -172,7 +171,7 @@ final class AdeRoleTrees {
         ProcessRunner.Result theirs = git.run(top, false, "rev-parse", "--git-path", "index");
         Path own = theirs.ok() ? top.resolve(theirs.out().strip()) : null;
         if (own != null && Files.isRegularFile(own)) {
-            Files.copy(own, index, StandardCopyOption.REPLACE_EXISTING);
+            AdeWaysBack.copyIndex(own, index);
         } else {
             ok(git.run(top, false, env(index), "read-tree", "--empty"));
         }

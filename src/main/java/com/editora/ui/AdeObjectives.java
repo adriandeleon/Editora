@@ -88,6 +88,13 @@ final class AdeObjectives implements AdeChatLifecycle.ObjectiveHooks, AdeSession
     static final String GIVE_UP = "ade.giveUpObjective";
     static final String MISSION_CONTROL = "ade.missionControl";
     static final String PAUSE = "ade.pauseObjective";
+
+    /** Takes the files of the shown session's objective over, to edit them by hand (C12). */
+    static final String TAKE_OVER = "ade.takeOverObjective";
+
+    /** Shows the IDE window on the objective's folder, with its strip (C12). */
+    static final String HYBRID = "ade.showHybrid";
+
     static final String RESUME = "ade.resumeObjective";
     static final String REVIEW = "ade.reviewObjective";
     static final String ACCEPT_COMMIT = "ade.acceptObjectiveCommit";
@@ -279,6 +286,12 @@ final class AdeObjectives implements AdeChatLifecycle.ObjectiveHooks, AdeSession
             return false;
         }
 
+        /** Shows the IDE window on the folder {@code o}'s lead works in, with {@code o}'s strip over its editor (C12). */
+        default void showHybrid(Objective o) {}
+
+        /** Says {@code text} in each IDE window that shows {@code o}'s strip (C12). */
+        default void sayInHybrid(Objective o, String text) {}
+
         /** How many files IDE windows hold unsaved under {@code folder} (C8). */
         default int unsavedUnder(Path folder) {
             return 0;
@@ -452,6 +465,14 @@ final class AdeObjectives implements AdeChatLifecycle.ObjectiveHooks, AdeSession
     /** An open objective that holds a run to something (C9), and the agent file the run works by. */
     private record Held(Objective objective, AgentProfile.Use profile) {}
 
+    /** The runs of the objectives whose files the developer has, as of the last change (C12): read from any thread. */
+    private volatile Set<String> takenRuns = Set.of();
+
+    /** What its agent is told when it tries to write or run while the developer has its files (C12). */
+    static final String TAKEN =
+            "the developer has taken over this objective's files to edit them. Change nothing and end"
+                    + " your turn: you are asked to go on, and told what changed, once they give them back";
+
     /** What each run is held to, by run id, as of the last change (C9): read from any thread. */
     private volatile Map<String, Held> held = Map.of();
 
@@ -490,6 +511,24 @@ final class AdeObjectives implements AdeChatLifecycle.ObjectiveHooks, AdeSession
 
     /** What is done with the points of a timeline (C10). */
     private final AdeTimelineActions timeline;
+
+    /** Take Over and Resume (C12). */
+    private final AdeTakeOver takeOver;
+
+    /** Hybrid, for the shown session's objective; says so when it has none (C12). */
+    void hybridOfShown() {
+        withShown(this::showHybrid);
+    }
+
+    /** The IDE window on {@code o}'s folder, with its strip (C12). */
+    void showHybrid(Objective o) {
+        host.showHybrid(o);
+    }
+
+    /** Take Over and Resume (C12). */
+    AdeTakeOver takeOver() {
+        return takeOver;
+    }
 
     AdeTimelineActions timeline() {
         return timeline;
@@ -579,6 +618,7 @@ final class AdeObjectives implements AdeChatLifecycle.ObjectiveHooks, AdeSession
         this.host = host;
         this.roles = new AdeObjectiveRoles(this, host);
         this.timeline = new AdeTimelineActions(this, host);
+        this.takeOver = new AdeTakeOver(this, host);
         this.recorder = new AdeEvidenceRecorder(
                 new AdeEvidenceRecorder.Host() {
                     @Override
@@ -889,6 +929,9 @@ final class AdeObjectives implements AdeChatLifecycle.ObjectiveHooks, AdeSession
             }
         });
         leftOut = Map.copyOf(left);
+        Set<String> taken = new HashSet<>();
+        openObjectives().stream().filter(o -> o.handover().on()).forEach(o -> taken.addAll(o.runIds()));
+        takenRuns = Set.copyOf(taken); // C12
         signOffSettled();
     }
 
@@ -903,6 +946,9 @@ final class AdeObjectives implements AdeChatLifecycle.ObjectiveHooks, AdeSession
     @Override
     public @Nullable String limited(
             String id, com.editora.agent.AgentLimits.Tool tool, @Nullable Path folder, @Nullable Path file) {
+        if (tool != com.editora.agent.AgentLimits.Tool.WEB && takenRuns.contains(id)) {
+            return TAKEN;
+        }
         Held h = held.get(id);
         if (h == null) {
             return null;
@@ -1095,7 +1141,7 @@ final class AdeObjectives implements AdeChatLifecycle.ObjectiveHooks, AdeSession
     }
 
     /** The objectives that have not ended: the store's, then those composed that it does not list yet. */
-    private List<Objective> openObjectives() {
+    List<Objective> openObjectives() {
         List<Objective> out = new ArrayList<>();
         for (Objective o : all) {
             if (!o.state().terminal() && !composed.containsKey(o.id())) {
@@ -1538,6 +1584,7 @@ final class AdeObjectives implements AdeChatLifecycle.ObjectiveHooks, AdeSession
                 stores.run(s -> s.apply(o.id(), new ObjectiveCommand.Integrated(), now));
             }
         }
+        takeOver.settle(all); // C12
     }
 
     /** Whether a test run is going in a folder one of {@code o}'s runs works in (C2: it is verified first). */
@@ -1735,6 +1782,7 @@ final class AdeObjectives implements AdeChatLifecycle.ObjectiveHooks, AdeSession
         String restored = ObjectiveBrief.restored(o, chatId); // C10: its folder's files were put back
         String files = due ? null : ObjectiveBrief.contextChanged(o, chatId, host.redact()); // C11: a brief says them
         boolean filesTold = o.context().untold().contains(chatId);
+        String givenBack = ObjectiveBrief.givenBack(o, chatId, host.redact()); // C12: what the developer changed
         stores.run(s -> {
             if (due) {
                 s.apply(o.id(), new ObjectiveCommand.BriefSent(chatId), now);
@@ -1748,11 +1796,14 @@ final class AdeObjectives implements AdeChatLifecycle.ObjectiveHooks, AdeSession
             if (restored != null) {
                 s.apply(o.id(), new ObjectiveCommand.RestoreTold(chatId), now);
             }
+            if (givenBack != null) {
+                s.apply(o.id(), new ObjectiveCommand.GiveBackTold(chatId), now);
+            }
             s.apply(o.id(), new ObjectiveCommand.RunWorking(planning), now);
         });
         String said = AdeChatLifecycle.joined(
                 restored, AdeChatLifecycle.joined(changed, roles.noteFor(chatId))); // C8: files merged, or allowed
-        said = AdeChatLifecycle.joined(said, files);
+        said = AdeChatLifecycle.joined(AdeChatLifecycle.joined(givenBack, said), files);
         if (stageDue.remove(chatId) && !due) { // C9: the brief says it too
             said = AdeChatLifecycle.joined(host.redact().apply(ObjectiveBrief.stage(o)), said);
         }
@@ -2886,6 +2937,10 @@ final class AdeObjectives implements AdeChatLifecycle.ObjectiveHooks, AdeSession
      * One kept blocked (C6) is only recorded: its run waits already, and a prompt would have it work.
      */
     void answer(Objective o, Decision d, Decision.Status status, String text) {
+        if (o.handover().on() && status != Decision.Status.HELD) {
+            host.echo().error(tr("ade.takeOver.first")); // C12: the answer goes to its agent, which waits
+            return;
+        }
         long now = clock.getAsLong();
         String said = text.strip();
         call(s -> s.apply(o.id(), new ObjectiveCommand.AnswerDecision(d.id(), status, said), now), result -> {
@@ -3105,6 +3160,9 @@ final class AdeObjectives implements AdeChatLifecycle.ObjectiveHooks, AdeSession
     @Override
     public @Nullable String holds(String id) {
         Objective o = openFor(id);
+        if (o != null && o.handover().on()) {
+            return tr("ade.takeOver.held"); // C12
+        }
         String over = o == null ? null : o.budget().overrun();
         return over == null ? null : tr("ade.objective.budget.held", limitName(over));
     }
@@ -3128,6 +3186,9 @@ final class AdeObjectives implements AdeChatLifecycle.ObjectiveHooks, AdeSession
         }
         if (lead(o) == null) {
             return "ade.objective.role.noLead";
+        }
+        if (o.handover().on()) {
+            return "ade.takeOver.first"; // C12: it would work in files the developer has
         }
         if (o.budget().overrun() != null) {
             return "ade.objective.role.spent";
@@ -3585,7 +3646,7 @@ final class AdeObjectives implements AdeChatLifecycle.ObjectiveHooks, AdeSession
     }
 
     /** {@code o}'s runs whose turn runs now, as their transcripts said. */
-    private List<String> runningTurns(Objective o) {
+    List<String> runningTurns(Objective o) {
         List<String> out = new ArrayList<>();
         for (String id : o.runIds()) {
             if (turnStarted.containsKey(id)) {
@@ -3681,6 +3742,8 @@ final class AdeObjectives implements AdeChatLifecycle.ObjectiveHooks, AdeSession
         registry.register(Command.of(MISSION_CONTROL, host::missionControl));
         registry.register(Command.of(PAUSE, () -> withShown(this::pause)));
         registry.register(Command.of(RESUME, () -> withShown(this::resume)));
+        registry.register(Command.of(TAKE_OVER, () -> withShown(takeOver::take)));
+        registry.register(Command.of(HYBRID, this::hybridOfShown));
         registry.register(Command.of(REVIEW, () -> withShown(o -> open(o.id(), Focus.REVIEW, ""))));
         registry.register(Command.of(
                 ACCEPT_COMMIT, () -> withShown(o -> integrate(o, ObjectiveCommand.Integration.COMMIT))));
@@ -3696,7 +3759,19 @@ final class AdeObjectives implements AdeChatLifecycle.ObjectiveHooks, AdeSession
     /** The commands, for the Session menu. */
     static List<String> menuRows() {
         return List.of(
-                MISSION_CONTROL, MAKE, EDIT, PAUSE, RESUME, REVIEW, ACCEPT, ACCEPT_COMMIT, ACCEPT_PR, CANCEL, GIVE_UP);
+                MISSION_CONTROL,
+                MAKE,
+                EDIT,
+                PAUSE,
+                RESUME,
+                TAKE_OVER,
+                HYBRID,
+                REVIEW,
+                ACCEPT,
+                ACCEPT_COMMIT,
+                ACCEPT_PR,
+                CANCEL,
+                GIVE_UP);
     }
 
     private void withShown(Consumer<Objective> action) {
@@ -3802,14 +3877,32 @@ final class AdeObjectives implements AdeChatLifecycle.ObjectiveHooks, AdeSession
         }
     }
 
-    /** Resume (C2): a paused objective's lead is asked to go on. */
+    /**
+     * Sends {@code text} to {@code o}'s lead, after its running turn when one runs (C12: the Hybrid strip). False when
+     * it did not go, which is said.
+     */
+    boolean steer(Objective o, String text) {
+        String lead = ObjectiveAttention.leadRun(o);
+        String why = lead.isEmpty() ? tr("ade.mission.noRun", o.outcome()) : holds(lead);
+        if (why == null && !host.prompt(lead, text)) {
+            why = tr("ade.mission.noRun", o.outcome());
+        }
+        takeOver.say(o, why == null ? tr("ade.hybrid.sent") : why, why != null);
+        return why == null;
+    }
+
+    /** Resume (C2): a paused objective's lead is asked to go on; one taken over is given back first (C12). */
     void resume(Objective o) {
+        if (o.handover().on()) {
+            takeOver.giveBack(o);
+            return;
+        }
         if (o.state() != ObjectiveState.PAUSED) {
-            host.echo().say(tr("ade.objective.resume.notPaused"));
+            takeOver.say(o, tr("ade.objective.resume.notPaused"), false);
             return;
         }
         if (o.budget().overrun() != null) {
-            host.echo().say(tr("ade.objective.resume.budget"));
+            takeOver.say(o, tr("ade.objective.resume.budget"), false);
             return;
         }
         if (Objective.Reasons.DECISION_EXPIRED.equals(o.stateReason())) { // C6: an answer resumes it, nothing else
@@ -3932,7 +4025,13 @@ final class AdeObjectives implements AdeChatLifecycle.ObjectiveHooks, AdeSession
         call(s -> s.apply(o.id(), command, now), this::said);
     }
 
-    private void said(ObjectiveTransitions.Result result) {
+    /** Applies {@code command} to {@code o}; {@code then} has the result, {@code failed} runs when it was not (C12). */
+    void change(Objective o, ObjectiveCommand command, Consumer<ObjectiveTransitions.Result> then, Runnable failed) {
+        long now = clock.getAsLong();
+        call(s -> s.apply(o.id(), command, now), then, failed);
+    }
+
+    void said(ObjectiveTransitions.Result result) {
         if (result instanceof ObjectiveTransitions.Refused refused) {
             host.echo().error(tr("ade.objective.refused." + refused.reason()));
         }

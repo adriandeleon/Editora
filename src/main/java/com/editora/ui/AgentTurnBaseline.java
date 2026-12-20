@@ -3,7 +3,6 @@ package com.editora.ui;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
-import java.nio.file.StandardCopyOption;
 import java.util.LinkedHashMap;
 import java.util.Map;
 
@@ -68,7 +67,7 @@ final class AgentTurnBaseline {
             Path index = gitDir.resolve("index");
             if (Files.isRegularFile(index)) {
                 // Its stat cache: the first tree hashes only what changed since the worktree's last git command.
-                Files.copy(index, scratch.resolve("index"), StandardCopyOption.REPLACE_EXISTING);
+                AdeWaysBack.copyIndex(index, scratch.resolve("index"));
             }
             return new AgentTurnBaseline(git, top, scratch);
         } catch (IOException e) {

@@ -288,7 +288,7 @@ final class AdeTurnCheckpoints {
             Files.createDirectories(own.getParent());
             Path source = theirs.ok() ? t.resolve(theirs.out().strip()) : null;
             if (source != null && Files.isRegularFile(source)) {
-                Files.copy(source, own, java.nio.file.StandardCopyOption.REPLACE_EXISTING);
+                AdeWaysBack.copyIndex(source, own);
             } else {
                 ProcessRunner.Result read =
                         git.run(t, false, Map.of("GIT_INDEX_FILE", own.toString()), "read-tree", "--empty");

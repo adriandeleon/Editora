@@ -1236,6 +1236,70 @@ both out now, with a regression test.
 
 **Not tried:** a real Claude Code CLI, so its `Read` hook is checked only against an exchange written by hand after the other hooks' ones.
 
+## C12: perspectives and Take Over
+
+From the [plan](comparison-plan.md) (blueprint §12).
+
+**The switch.** Both windows have *IDE | ADE | Hybrid* in their title bar (in the IDE's toolbar where the system draws
+the title bar). It shows windows and changes nothing else: agents, tabs, terminals and projects stay as they are.
+
+| Side | What it shows |
+| --- | --- |
+| IDE | The IDE window. In an IDE window in Hybrid: the strip goes |
+| ADE | The ADE window |
+| Hybrid | The IDE window on the folder the objective's lead works in, with the objective's strip over the editor |
+
+**The strip** has the outcome, the state, the step its lead is at, the worktree or project, a field that sends to the
+lead, Take Over or Resume, and Show in ADE. A decision that waits is named and answered in the ADE. From an IDE window,
+Hybrid takes the open objective that works in that window's folder, the one changed last when several do; with the ADE
+closed it opens it, since the ADE window runs the agents. The strip goes when the ADE closes, when its window turns to
+another folder, and by its own close button.
+
+**Take Over** gives the developer the files of the lead's folder:
+
+1. The running turns are stopped. The objective is *pausing*, then *paused · you have the files*.
+2. Once every turn has ended, the files are kept as a Git tree under `refs/editora/objectives/<id>/taken`, and the IDE
+   window opens on the folder in Hybrid.
+3. Until Resume, prompts to its sessions are held, and the agents' editing and running tools are refused with the reason.
+   Reading is not. No role starts, and a decision is not answered, since its answer would go to a waiting agent.
+
+**Resume** reads what changed since that tree:
+
+- The runs in that folder hear of it once, with their next prompt: at most 40 files by name, the done steps whose files
+  they are, that checks from before are out of date, and to change the plan when it no longer fits. A role in a worktree
+  of its own hears nothing: its files are not those.
+- The lead is asked to go on when it was at work (or paused) at Take Over. Otherwise the objective goes back to ready,
+  verifying or review, and the note waits for the next prompt.
+- Evidence goes stale as for any change of the files ([O4](#o4-evidence)); done steps are named, not reopened.
+- It is refused while IDE windows hold unsaved files there: the agents would not see them.
+
+**Show My Changes** is that comparison in the Diff pane. Accept stays allowed while the files are the developer's, and
+ends the Take Over. It lasts through a restart; one the quit cut short goes on at the next launch.
+
+**What it cannot stop.** The pause is the end of the turn, with the writing tools refused after it. A program an agent
+left running by itself goes on, as does anything Editora does not see; the card and the strip say so. Where the folder is
+in no Git repository, the changes cannot be told: the agents are told to read the files again.
+
+**The worktree is always named**: on the card's line (*Worktree: …* or *Project: …*, the path in its tooltip), in the
+strip, in the session header's chip and the IDE's title, and as the branch in Mission Control.
+
+**Found on the way.** A copy of Git's index was newer than the index. Git reads a file again only when it is as new as
+the index, so a file changed to one of the same length in the second of the last Git command was taken as unchanged:
+evidence, turn checkpoints, an agent's turn baseline and the timeline could hold the old text. The copies keep the
+index's time now (`GitIndexCopyTest`).
+
+**Compatibility.** Schema 18 (`handover`: taken, returned). A C11 build reads the index; if it writes it, an objective
+taken over is only paused, and its agents are not told what changed.
+
+C12 checked by hand on Linux (Xvfb, scratch config, the fake agent, a Git project), light and dark: an index of schema 17
+read; a running turn of an objective in its own worktree taken over from the card, the IDE window opened on the worktree
+with the strip; a file changed by hand, shown alone in the Diff pane; Resume in the strip, the agent told that file and
+asked to go on; a restart, then Hybrid from the ADE's title bar, a prompt sent from the strip, and back to IDE. One thing
+found there: beside an open pane the card's line cut the outcome to *…* for the worktree's name; it keeps both now, with
+a regression test.
+
+**Not tried:** a real Claude Code CLI; macOS and Windows.
+
 ## Not built in O1 (from the plan)
 
 - The **side pane**. `AdeWindowState.PANES` is a static list read by menus, commands, keymaps and saved state; a
@@ -1319,6 +1383,9 @@ both out now, with a regression test.
 | `RecipeOrderTest` (10) | C9 rules: a stage opens by its gates, by a test seen failing, or by its steps; latched, moved by the developer; a plan out of order refused; limits add up and never widen; protected files; what the agent is told |
 | `AdeObjectiveStagesFxTest` (1) | C9 end to end with the fake agent in a Git project: asked once for each file; an edit refused by MCP and by a write through Editora; a plan approved says the sign-off it lacks and links to it; a change made anyway logged; a stage's file found; the stage signed off, told, sent back; a tester by its file held to its tools |
 | `ObjectiveContextTest` (8) | C11 model: a path kept as one under the folder, others refused; pinned or left out, not both; the rules never left out, nor with their folder; a pinned file in a folder left out; the limits; an ended objective; told once and in every brief; what a read is refused with; schema 17 read back, bad paths dropped; a fork takes them |
+| `HandoverTest` (15) | C12 model: taken over while turns run and while none does; ready once they have ended; runs, decisions and budgets leave it paused; given back with files, without, and unknown; who is told, once; ended by Accept or Cancel; the round trip through the store |
+| `AdeTakeOverFxTest` (4) | C12 end to end with the fake agent in a Git project: a hanging turn taken over, edits and commands refused, prompts held, the IDE window with the strip, the changes shown, Resume telling the agent; through a restart with Hybrid opening the ADE; the switch leaving turn, tabs and objective alone; no switch with objectives off |
+| `GitIndexCopyTest` (4) | A file changed to one as long in the second of the index: read as it is by the timeline, evidence, a turn's checkpoint and its baseline |
 | `ContextTrailTest` (6) | C11: each file once with the turns that read, asked about or changed it, the last named first; failed calls, searches, commands and the folder itself left out; a file elsewhere; what came before the last compaction said and not counted; a rewound turn's changes gone |
 | `AdeContextFilesTest` (3) | C11: size, not there, no text, a folder; secrets counted and not kept, a placeholder not counted; the rule files there |
 | `AgentLimitsTest` (2) | C11: a limit on tools refuses no read; the `Read` hook registered only where objectives are on |
@@ -1414,6 +1481,12 @@ restart showing the card on the read-only view, Edit to revision 2 with the new 
 with criteria unmet through the confirm.
 
 ## Size
+
+**C12:** about 1,730 lines of production Java (+693 −48, and 1,037 in six new classes or records), 48 new strings in
+each of 11 catalogs, 14 CSS rules, about 815 lines of tests. No hot path touched: the strips follow the objectives when
+one changes, not the typing or the agent's text; a refused tool costs one look in a set in memory; Git runs off the
+JavaFX thread, and only on Take Over, Show My Changes and Resume. A copied index makes Git read again the few files of
+the index's own second. With the switch off the windows have no perspectives, and an IDE-only launch loads no ADE class.
 
 **C11:** about 1,650 lines of production Java (+526 −166, and 1,125 in five new classes), 56 new strings in each of 11
 catalogs, 6 CSS rules, about 925 lines of tests. No hot path touched: the view is filled only while the Files pane

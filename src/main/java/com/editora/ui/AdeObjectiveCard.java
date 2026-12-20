@@ -89,6 +89,18 @@ final class AdeObjectiveCard extends VBox {
     private final Button pause = new Button(tr("ade.objective.pause"));
 
     private final Button resume = new Button(tr("ade.objective.resume"));
+    /** Take Over (C12): the developer edits the files by hand while the agents wait. */
+    private final Button takeOver = new Button(tr("ade.takeOver.button"));
+    /** The folder its lead works in, by name, on the card's one line (C12). */
+    private final Label place = new Label();
+    /** Who has the files while they are taken over, with what can be done (C12): open or not. */
+    private final VBox handover = new VBox();
+
+    private final Label handoverWords = new Label();
+    private final Button handoverChanges = new Button(tr("ade.takeOver.changes"));
+    private final Button handoverIde = new Button(tr("ade.hybrid.open"));
+    private final Button handoverResume = new Button(tr("ade.objective.resume"));
+    private final HBox handoverActions = new HBox();
     /** Accept and Commit, Accept and Open PR (C2): integrating until the commit or the pull request exists. */
     private final MenuButton acceptAnd = new MenuButton(tr("ade.objective.acceptAnd"));
     /** Integrating: back to review, nothing undone (C2). */
@@ -165,7 +177,7 @@ final class AdeObjectiveCard extends VBox {
         Label label = new Label(tr("ade.objective.label"));
         label.getStyleClass().add("ade-objective-label");
         outcome.getStyleClass().add("ade-objective-outcome");
-        outcome.setMinWidth(0);
+        outcome.setMinWidth(UiZoom.px(90)); // beside a worktree's long name too
         HBox.setHgrow(outcome, Priority.ALWAYS);
         outcome.setMaxWidth(Double.MAX_VALUE);
         state.getStyleClass().add("ade-objective-state");
@@ -182,10 +194,35 @@ final class AdeObjectiveCard extends VBox {
                 objectives.setExpanded(o.id(), !objectives.expanded(o.id()));
             }
         });
-        HBox line = UiZoom.spacing(new HBox(glyph, label, outcome, state, count, toggle), 8);
+        place.getStyleClass().add("ade-objective-place");
+        place.setMinWidth(0);
+        place.managedProperty().bind(place.visibleProperty());
+        // Narrow (a side pane open), the line keeps what differs: the outcome and the worktree, not the word Objective.
+        label.visibleProperty().bind(widthProperty().greaterThan(UiZoom.px(600)));
+        label.managedProperty().bind(label.visibleProperty());
+        HBox line = UiZoom.spacing(new HBox(glyph, label, outcome, place, state, count, toggle), 8);
         line.setAlignment(Pos.CENTER_LEFT);
         line.getStyleClass().add("ade-objective-line");
 
+        handoverWords.setWrapText(true);
+        handoverWords.setMinWidth(0);
+        handoverWords.getStyleClass().add("objective-needs-you");
+        handoverResume.getStyleClass().add("accent");
+        UiZoom.spacing(handoverActions, 6);
+        handoverActions.getChildren().addAll(handoverResume, handoverIde, handoverChanges);
+        handover.getStyleClass().add("ade-objective-outside");
+        UiZoom.spacing(handover, 4);
+        handover.getChildren().addAll(handoverWords, handoverActions);
+        for (Button b : List.of(handoverResume, handoverIde, handoverChanges, takeOver)) {
+            b.setMinWidth(Region.USE_PREF_SIZE);
+            b.getStyleClass().add("ade-objective-action");
+        }
+        ControlNames.tip(takeOver, tr("ade.takeOver.tip"));
+        ControlNames.tip(handoverResume, tr("ade.takeOver.resume.tip"));
+        takeOver.setOnAction(e -> act(objectives.takeOver()::take));
+        handoverResume.setOnAction(e -> act(objectives::resume));
+        handoverIde.setOnAction(e -> act(objectives::showHybrid));
+        handoverChanges.setOnAction(e -> act(objectives.takeOver()::showChanges));
         for (Button b : List.of(accept, edit, cancel, giveUp, pause, resume, backToReview)) {
             b.getStyleClass().add("ade-objective-action");
         }
@@ -218,7 +255,18 @@ final class AdeObjectiveCard extends VBox {
         }));
         budgetButton.setOnAction(e -> act(objectives::editBudget));
         actions.getChildren()
-                .addAll(pause, resume, accept, acceptAnd, backToReview, edit, cancel, giveUp, addRole, budgetButton);
+                .addAll(
+                        pause,
+                        resume,
+                        takeOver,
+                        accept,
+                        acceptAnd,
+                        backToReview,
+                        edit,
+                        cancel,
+                        giveUp,
+                        addRole,
+                        budgetButton);
         actions.setHgap(UiZoom.px(6));
         actions.setVgap(UiZoom.px(6));
         actions.setAlignment(Pos.CENTER_LEFT);
@@ -261,7 +309,7 @@ final class AdeObjectiveCard extends VBox {
         });
         outside.getStyleClass().add("ade-objective-outside");
         UiZoom.spacing(outside, 4);
-        body.getChildren().addAll(decisions, outside, suggestions, details);
+        body.getChildren().addAll(handover, decisions, outside, suggestions, details);
         getChildren().addAll(line, detailsScroll);
     }
 
@@ -339,7 +387,17 @@ final class AdeObjectiveCard extends VBox {
         shown(backToReview, integrating);
         shown(pause, busy); // C2: Pause while a run works or asks, Resume once paused
         pause.setDisable(o.state() == ObjectiveState.PAUSING);
-        shown(resume, o.state() == ObjectiveState.PAUSED);
+        shown(resume, o.state() == ObjectiveState.PAUSED && !o.handover().on());
+        shown(takeOver, !ended && !integrating && !o.handover().on()); // C12
+        boolean ready = o.handover().ready();
+        shown(handover, o.handover().on() && !ended);
+        handoverWords.setText(tr(ready ? "ade.takeOver.on" : "ade.takeOver.taking"));
+        shown(handoverActions, ready);
+        String at = objectives.takeOver().placeOf(o);
+        java.nio.file.Path folder = objectives.takeOver().folder(o);
+        place.setText(at);
+        place.setVisible(!at.isEmpty());
+        ControlNames.tip(place, folder == null ? null : folder.toString());
         cancel.setDisable(busy || integrating);
         giveUp.setDisable(busy || integrating);
         String noRole = objectives.roleRefusal(o);
@@ -361,6 +419,23 @@ final class AdeObjectiveCard extends VBox {
     /** Resume, shown while paused (C2; tests). */
     Button resumeButton() {
         return resume;
+    }
+
+    /** Take Over (C12; tests). */
+    Button takeOverButton() {
+        return takeOver;
+    }
+
+    /** Resume, Open in the IDE and Show My Changes while the developer has the files (C12; tests); none otherwise. */
+    List<Button> handoverButtons() {
+        return handover.isVisible() && handoverActions.isVisible()
+                ? List.of(handoverResume, handoverIde, handoverChanges)
+                : List.of();
+    }
+
+    /** The folder its lead works in, as the card names it (C12; tests). */
+    String placeText() {
+        return place.isVisible() ? place.getText() : "";
     }
 
     /** Accept and…, its rows Commit and Open PR (C2; tests). */
@@ -445,7 +520,7 @@ final class AdeObjectiveCard extends VBox {
         suggestions.setVisible(suggesting);
         suggestions.setManaged(suggesting);
         boolean strayed = showOutside(o, ended);
-        boolean body = open || !list.isEmpty() || suggesting || strayed;
+        boolean body = open || !list.isEmpty() || suggesting || strayed || handover.isVisible();
         detailsScroll.setVisible(body);
         detailsScroll.setManaged(body);
     }
@@ -957,6 +1032,11 @@ final class AdeObjectiveCard extends VBox {
             case BUDGET -> tr("ade.objective.event.budget." + budgetKey(e.detail()));
             case PLAN_APPROVED -> tr("ade.objective.event.planApproved");
             case RESTORED -> tr("ade.objective.event.restored", pointName(o, pointOf(e)));
+            case TAKEN_OVER -> tr("ade.objective.event.takenOver");
+            case GIVEN_BACK ->
+                e.detail().isEmpty()
+                        ? tr("ade.objective.event.givenBackUnknown")
+                        : tr("ade.objective.event.givenBack", Integer.parseInt(e.detail()));
             case FORKED -> tr("ade.objective.event.forked", pointName(o, pointOf(e)));
             case FORK_OF -> tr("ade.objective.event.forkOf", pointName(null, pointOf(e)));
             case CONTEXT -> {

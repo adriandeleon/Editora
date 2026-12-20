@@ -3,7 +3,6 @@ package com.editora.ui;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
-import java.nio.file.StandardCopyOption;
 import java.util.List;
 import java.util.Map;
 import java.util.logging.Level;
@@ -121,7 +120,7 @@ final class AdeWorkspaceRevisions {
             Files.createDirectories(own.getParent());
             Path source = theirs.ok() ? top.resolve(theirs.out().strip()) : null;
             if (source != null && Files.isRegularFile(source)) {
-                Files.copy(source, own, StandardCopyOption.REPLACE_EXISTING);
+                AdeWaysBack.copyIndex(source, own);
             } else {
                 ProcessRunner.Result read =
                         git.run(top, false, Map.of("GIT_INDEX_FILE", own.toString()), "read-tree", "--empty");

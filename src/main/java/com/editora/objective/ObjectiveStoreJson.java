@@ -118,6 +118,7 @@ final class ObjectiveStoreJson {
             o.context().leftOut().forEach(c.putArray("leftOut")::add);
             o.context().untold().forEach(c.putArray("untold")::add);
         }
+        writeHandover(n, o.handover());
         n.put("revision", o.revision());
         n.put("seq", o.seq());
         n.put("createdAt", o.createdAt());
@@ -416,6 +417,7 @@ final class ObjectiveStoreJson {
                 readArtifacts(n.path("artifacts")),
                 readHistory(n.path("history")),
                 readContext(n.path("context")),
+                readHandover(n.path("handover")),
                 Math.max(1, n.path("revision").asInt(1)),
                 Math.max(0, n.path("seq").asLong(0)),
                 n.path("createdAt").asLong(0),
@@ -434,6 +436,52 @@ final class ObjectiveStoreJson {
             }
         }
         return new ObjectiveContext(out.pinned(), out.leftOut(), texts(n.path("untold")));
+    }
+
+    private static void writeHandover(ObjectNode to, Handover h) { // C12
+        if (h.equals(Handover.NONE)) {
+            return;
+        }
+        ObjectNode n = to.putObject("handover");
+        Handover.Taken t = h.taken();
+        if (t != null) {
+            n.putObject("taken")
+                    .put("at", t.at())
+                    .put("ready", t.ready())
+                    .put("tree", t.tree())
+                    .put("goOn", t.goOn());
+        }
+        Handover.Returned r = h.returned();
+        if (r != null) {
+            ObjectNode one = n.putObject("returned")
+                    .put("at", r.at())
+                    .put("known", r.known())
+                    .put("count", r.count());
+            r.files().forEach(one.putArray("files")::add);
+            r.untold().forEach(one.putArray("untold")::add);
+        }
+    }
+
+    /** Who has its files (C12). */
+    static Handover readHandover(JsonNode n) {
+        JsonNode t = n.path("taken");
+        JsonNode r = n.path("returned");
+        return new Handover(
+                t.isObject()
+                        ? new Handover.Taken(
+                                t.path("at").asLong(0),
+                                t.path("ready").asBoolean(false),
+                                t.path("tree").asText(""),
+                                t.path("goOn").asBoolean(true))
+                        : null,
+                r.isObject()
+                        ? new Handover.Returned(
+                                r.path("at").asLong(0),
+                                r.path("known").asBoolean(false),
+                                Math.max(0, r.path("count").asInt(0)),
+                                texts(r.path("files")),
+                                texts(r.path("untold")))
+                        : null);
     }
 
     private static void writeHistory(ObjectNode to, ObjectiveHistory h) { // C10

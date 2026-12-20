@@ -110,6 +110,33 @@ final class AdeTimelineTrees {
         }
     }
 
+    /** Where the files there as the developer took objective {@code id} over are kept (C12). */
+    private static String taken(String id) {
+        return "refs/editora/objectives/" + AdeTurnCheckpoints.safe(id) + "/taken";
+    }
+
+    /** Keeps {@code folder}'s repository's files now for objective {@code id}, taken over (C12): their tree. */
+    String keepTaken(Path folder, String id) throws IOException {
+        String tree = now(folder);
+        AdeRoleTrees.ok(git.run(folder, false, "update-ref", taken(id), tree));
+        return tree;
+    }
+
+    /** Lets go of what {@link #keepTaken} kept: the files were given back. */
+    void forgetTaken(Path folder, String id) {
+        git.run(folder, false, "update-ref", "-d", taken(id));
+    }
+
+    /** The files of {@code folder} that differ from {@code tree}, relative to {@code folder} (C12). */
+    List<String> changedIn(Path folder, String tree) throws IOException {
+        Path top = Path.of(AdeRoleTrees.ok(git.run(folder, false, "rev-parse", "--show-toplevel")))
+                .toRealPath();
+        String below = top.relativize(folder.toRealPath()).toString().replace('\\', '/');
+        return changes(folder, tree).stream()
+                .map(f -> below.isEmpty() ? f : f.substring(below.length() + 1))
+                .toList();
+    }
+
     /** Forgets the files kept before objective {@code id}'s restores but for {@code trees}. */
     void keepOnly(Path folder, String id, List<String> trees) {
         ProcessRunner.Result all = git.run(folder, false, "for-each-ref", "--format=%(refname)", refs(id));

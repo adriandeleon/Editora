@@ -8,6 +8,7 @@ import javafx.stage.Stage;
 import javafx.stage.StageStyle;
 
 import com.editora.base.Os;
+import com.editora.editor.UiZoom;
 
 /**
  * The window drawn without a system title bar, with the menu bar in its place
@@ -47,6 +48,16 @@ final class ExtendedWindow {
      */
     static boolean enabled(boolean setting, Os.Kind os) {
         return setting && supportedOn(os);
+    }
+
+    /** Puts {@code node} at the right of {@code header} ({@link #header}), where a press is its own, not a drag. */
+    static void addRight(Node header, Node node) {
+        if (header instanceof HeaderBar bar) {
+            HeaderBar.setDragType(node, HeaderDragType.NONE);
+            HeaderBar.setAlignment(node, javafx.geometry.Pos.CENTER);
+            HeaderBar.setMargin(node, new javafx.geometry.Insets(0, UiZoom.px(8), 0, UiZoom.px(8)));
+            bar.setRight(node);
+        }
     }
 
     /**

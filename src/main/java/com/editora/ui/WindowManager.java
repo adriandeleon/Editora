@@ -2125,6 +2125,14 @@ public class WindowManager {
         adeWindows().open(stage, project);
     }
 
+    /**
+     * {@code controller}'s window asks for the strip of the objective that works in its folder (C12): the ADE window,
+     * which runs its agents, is opened first when it is not.
+     */
+    void askHybrid(MainController controller) {
+        adeWindows().askHybrid(controller);
+    }
+
     /** The open ADE window, or {@code null}. */
     public @Nullable AdeWindow ade() {
         AdeWindows a = adeWindows;

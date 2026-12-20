@@ -1,6 +1,6 @@
 # Closing the blueprint comparison: plan (C1–C14)
 
-Status: plan, 2026-12-18; E1–E8 taken as recommended; C1 to C11 built (see [objectives.md](objectives.md#c1-the-objectives-own-views)). Source: [blueprint-comparison.md](blueprint-comparison.md) at `6ebfdfc2e`.
+Status: plan, 2026-12-18; E1–E8 taken as recommended; C1 to C12 built (see [objectives.md](objectives.md#c1-the-objectives-own-views)). Source: [blueprint-comparison.md](blueprint-comparison.md) at `6ebfdfc2e`.
 Problems 1 and 2 are fixed (`73800b670`). This plan covers everything else the comparison lists: problem 3, every
 **Partly** and **Not built** row of the section table, the phase gates not met, and each mockup gap.
 
@@ -108,7 +108,7 @@ no paid agent in tests, push only on your word). Rough size: O-steps averaged ab
 - Per objective: usage by category (brief, files, tools, history), pinned files with where each came from,
   compactions; pin or exclude a file for the next turn; secrets shown as redacted.
 
-### C12. Perspectives and Take Over (§12, perspectives mockup, E2)
+### C12. Perspectives and Take Over (§12, perspectives mockup, E2) — done
 
 - An IDE / ADE / Hybrid switch in the title bar; Hybrid = the IDE editor with the objective strip.
 - Take Over: pause the agent, open its worktree in the IDE window; Resume tells the agent what you changed.

@@ -183,6 +183,7 @@ public final class ObjectiveTransitions {
         return switch (command) {
             case ObjectiveCommand.RunWorking w ->
                 pausedBySpentBudget(objective) // a run still listed as working is being stopped (O10)
+                                || pausedByTakeOver(objective) // C12
                         ? UNCHANGED
                         : byRun(
                                 objective,
@@ -193,14 +194,16 @@ public final class ObjectiveTransitions {
                                 now,
                                 RUN_MAY_MOVE_UNLESS_PAUSING);
             case ObjectiveCommand.RunWaiting w ->
-                byRun(
-                        objective,
-                        w.planning() && objective.policy().autonomy() != ObjectivePolicy.Autonomy.AUTONOMOUS
-                                ? ObjectiveState.PLANNING // C2: its plan waits for approval
-                                : ObjectiveState.WAITING_FOR_DECISION,
-                        Objective.Reasons.ASKED,
-                        now,
-                        RUN_MAY_MOVE_UNLESS_PAUSING);
+                pausedByTakeOver(objective) // C12
+                        ? UNCHANGED
+                        : byRun(
+                                objective,
+                                w.planning() && objective.policy().autonomy() != ObjectivePolicy.Autonomy.AUTONOMOUS
+                                        ? ObjectiveState.PLANNING // C2: its plan waits for approval
+                                        : ObjectiveState.WAITING_FOR_DECISION,
+                                Objective.Reasons.ASKED,
+                                now,
+                                RUN_MAY_MOVE_UNLESS_PAUSING);
             case ObjectiveCommand.RunFailed f ->
                 objective.state() == ObjectiveState.PAUSING
                         ? move(objective, ObjectiveState.PAUSED, pausedReason(objective), now) // C2: its turn ended
@@ -219,7 +222,13 @@ public final class ObjectiveTransitions {
                 busy(objective) ? move(objective, ObjectiveState.PAUSED, pausedReason(objective), now) : UNCHANGED;
             case ObjectiveCommand.Interrupted i ->
                 busy(objective)
-                        ? move(objective, ObjectiveState.PAUSED, Objective.Reasons.INTERRUPTED, now)
+                        ? move(
+                                objective,
+                                ObjectiveState.PAUSED,
+                                objective.handover().on()
+                                        ? Objective.Reasons.TAKEN_OVER
+                                        : Objective.Reasons.INTERRUPTED,
+                                now)
                         : UNCHANGED;
             case ObjectiveCommand.Accept a -> accept(objective, a.overrideUnmet(), now);
             case ObjectiveCommand.Start st -> start(objective, st.runId(), now);
@@ -294,6 +303,20 @@ public final class ObjectiveTransitions {
                         ? UNCHANGED
                         : numbered(objective.withContext(told, now), List.of());
             }
+            case ObjectiveCommand.TakeOver t -> takeOver(objective, t.turnsRunning(), now);
+            case ObjectiveCommand.TakenOver t -> {
+                Handover settled = objective.handover().settled(t.tree());
+                yield settled.equals(objective.handover()) || objective.state() != ObjectiveState.PAUSED
+                        ? UNCHANGED
+                        : numbered(objective.withHandover(settled, now), List.of());
+            }
+            case ObjectiveCommand.GiveBack g -> giveBack(objective, g, now);
+            case ObjectiveCommand.GiveBackTold t -> {
+                Handover told = objective.handover().told(t.runId());
+                yield told.equals(objective.handover())
+                        ? UNCHANGED
+                        : numbered(objective.withHandover(told, now), List.of());
+            }
         };
     }
 
@@ -334,7 +357,8 @@ public final class ObjectiveTransitions {
         List<ObjectiveEvent> events = new ArrayList<>();
         events.add(ObjectiveEvent.of(now, ObjectiveEvent.Kind.DECISION_ASKED, asked.id()));
         ObjectiveState state = objective.state();
-        if (state != ObjectiveState.RUNNING
+        if (!objective.handover().on() // C12: it waits with the rest until the files are given back
+                && state != ObjectiveState.RUNNING
                 && state != ObjectiveState.PAUSING
                 && state != ObjectiveState.WAITING_FOR_DECISION) {
             // Asked outside a turn the window saw: it waits on the developer now. In a turn, its end says so.
@@ -457,9 +481,11 @@ public final class ObjectiveTransitions {
         if (objective.state() == to && Objects.equals(objective.stateReason(), reason)) {
             return UNCHANGED;
         }
-        return numbered(
-                objective.withState(to, reason, now),
-                List.of(ObjectiveEvent.state(now, objective.state(), to, reason)));
+        Objective after = objective.withState(to, reason, now);
+        if (to.terminal() || to == ObjectiveState.INTEGRATING) {
+            after = after.withHandover(Handover.ended(objective, now), now); // C12: taken as the files are
+        }
+        return numbered(after, List.of(ObjectiveEvent.state(now, objective.state(), to, reason)));
     }
 
     /**
@@ -540,6 +566,72 @@ public final class ObjectiveTransitions {
         return turnsRunning
                 ? move(objective, ObjectiveState.PAUSING, null, now)
                 : move(objective, ObjectiveState.PAUSED, Objective.Reasons.STOPPED, now);
+    }
+
+    /**
+     * The developer takes the files over (C12). Its runs' turns are stopped, so it pauses as Pause does; with none
+     * running it is paused now, whatever it waited for. Refused for a draft and while it is integrated.
+     */
+    private static Result takeOver(Objective objective, boolean turnsRunning, long now) {
+        if (objective.handover().on()) {
+            return UNCHANGED;
+        }
+        ObjectiveState state = objective.state();
+        if (state == ObjectiveState.DRAFT || state == ObjectiveState.INTEGRATING) {
+            return new Refused("notNow");
+        }
+        boolean goOn = busy(objective) || state == ObjectiveState.PAUSED;
+        Objective after = objective.withHandover(objective.handover().take(now, goOn), now);
+        List<ObjectiveEvent> events = new ArrayList<>();
+        events.add(ObjectiveEvent.of(now, ObjectiveEvent.Kind.TAKEN_OVER, ""));
+        ObjectiveState to = turnsRunning ? ObjectiveState.PAUSING : ObjectiveState.PAUSED;
+        String reason = turnsRunning ? null : Objective.Reasons.TAKEN_OVER;
+        if (state != to || !Objects.equals(objective.stateReason(), reason)) {
+            events.add(ObjectiveEvent.state(now, state, to, reason));
+            after = after.withState(to, reason, now);
+        }
+        return numbered(after, events);
+    }
+
+    /**
+     * The files are given back (C12): the runs in that folder hear what changed with their next prompt, and it is where
+     * it would be had they not been taken over: waiting for a decision or a spent budget, paused until its lead goes
+     * on, or to be verified or reviewed again.
+     */
+    private static Result giveBack(Objective objective, ObjectiveCommand.GiveBack given, long now) {
+        Handover.Taken taken = objective.handover().taken();
+        if (taken == null) {
+            return UNCHANGED;
+        }
+        if (!taken.ready() || objective.state() != ObjectiveState.PAUSED) {
+            return new Refused("takingOver");
+        }
+        List<String> files = given.files();
+        Objective after = objective.withHandover(objective.handover().giveBack(now, files, given.runs()), now);
+        ObjectiveState to = ObjectiveState.PAUSED;
+        String reason = null;
+        if (!after.holdingDecisions().isEmpty()) {
+            boolean expired = allExpired(after);
+            to = expired ? ObjectiveState.PAUSED : ObjectiveState.WAITING_FOR_DECISION;
+            reason = expired ? Objective.Reasons.DECISION_EXPIRED : Objective.Reasons.DECISION;
+        } else if (after.budget().overrun() != null) {
+            reason = Objective.Reasons.BUDGET;
+        } else if (taken.goOn()) {
+            reason = Objective.Reasons.STOPPED;
+        } else if (after.review().turns().isEmpty() && after.evidence().isEmpty()) {
+            to = ObjectiveState.READY; // nothing was done on it yet
+        } else {
+            reason = verifying(after, false);
+            to = reason == null ? ObjectiveState.REVIEW_READY : ObjectiveState.VERIFYING;
+        }
+        return numbered(
+                after.withState(to, reason, now),
+                List.of(
+                        ObjectiveEvent.of(
+                                now,
+                                ObjectiveEvent.Kind.GIVEN_BACK,
+                                files == null ? "" : Integer.toString(files.size())),
+                        ObjectiveEvent.state(now, objective.state(), to, reason)));
     }
 
     /** Accepted to be committed or opened as a pull request (C2): integrating, as {@link #accept} allows. */
@@ -836,7 +928,15 @@ public final class ObjectiveTransitions {
 
     /** Why a stopped objective is paused: its budget spent, the runs stopped for it (O10), or the developer's stop. */
     private static String pausedReason(Objective objective) {
-        return objective.budget().overrun() != null ? Objective.Reasons.BUDGET : Objective.Reasons.STOPPED;
+        return objective.handover().on()
+                ? Objective.Reasons.TAKEN_OVER
+                : objective.budget().overrun() != null ? Objective.Reasons.BUDGET : Objective.Reasons.STOPPED;
+    }
+
+    /** Whether the developer has {@code objective}'s files (C12): a run still listed as working is being stopped. */
+    private static boolean pausedByTakeOver(Objective objective) {
+        return objective.state() == ObjectiveState.PAUSED
+                && objective.handover().on();
     }
 
     /** Whether {@code objective} waits on a budget that is still spent: only a raise and a prompt move it (O10). */
@@ -1001,7 +1101,7 @@ public final class ObjectiveTransitions {
             return after; // within it, or spent before: said once, when it was spent
         }
         events.add(ObjectiveEvent.of(now, ObjectiveEvent.Kind.BUDGET, over));
-        if (!busy(objective)) {
+        if (!busy(objective) || objective.handover().on()) { // C12: taken over, it is being paused already
             return after;
         }
         events.add(ObjectiveEvent.state(now, objective.state(), ObjectiveState.PAUSED, Objective.Reasons.BUDGET));

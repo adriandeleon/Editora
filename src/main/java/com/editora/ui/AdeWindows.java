@@ -113,6 +113,22 @@ final class AdeWindows {
         }
     }
 
+    /** {@code ide}'s window asks for Hybrid (C12): the ADE window is opened behind it when it is not open. */
+    void askHybrid(MainController ide) {
+        AdeWindow open = window;
+        if (open != null && !open.isClosed() && open.content() instanceof AdeSessions sessions) {
+            sessions.askHybrid(ide);
+            return;
+        }
+        hybridAsked = ide; // the window is filled once its state is read
+        if (!isOpen()) {
+            open(null, ide.windowProjectRoot());
+        }
+    }
+
+    /** The IDE window that asked for Hybrid before the ADE window was filled; null for none. */
+    private @Nullable MainController hybridAsked;
+
     /**
      * An IDE window opened or closed: the sidebar's projects in use (those with an open IDE window) follow at once,
      * not at the ADE's next focus (#2255 review, P7).
@@ -252,6 +268,11 @@ final class AdeWindows {
             AdeSessions sessions = new AdeSessions(windows, shared, keymap, ade::project);
             sessions.setWindow(ade.stage());
             sessions.setOverlay(ade.overlay());
+            MainController asked = hybridAsked;
+            hybridAsked = null;
+            if (asked != null) {
+                sessions.askHybrid(asked);
+            }
             return sessions;
         }
 
