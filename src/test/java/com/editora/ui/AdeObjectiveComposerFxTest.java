@@ -386,6 +386,66 @@ class AdeObjectiveComposerFxTest {
         });
     }
 
+    /**
+     * Before: Send cleared the composer, so a worktree that could not be made (here a base that is not there) put the
+     * outcome back in the field but not the rest: the criteria, constraints and budget typed were gone, and Start
+     * without a worktree started an objective with none. Now they are back too, and go with that start.
+     */
+    @Test
+    void aWorktreeThatCannotBeMadePutsTheObjectiveBack() throws Exception {
+        Path repo = Files.createDirectories(dir.resolve("project"));
+        WindowMcpBridgeFxTest.git(repo, "init", "-q", "-b", "main");
+        WindowMcpBridgeFxTest.git(repo, "config", "user.email", "editora-test@example.invalid");
+        WindowMcpBridgeFxTest.git(repo, "config", "user.name", "Editora Test");
+        WindowMcpBridgeFxTest.git(repo, "config", "commit.gpgsign", "false");
+        Files.writeString(repo.resolve("a.txt"), "a\n");
+        WindowMcpBridgeFxTest.git(repo, "add", "a.txt");
+        WindowMcpBridgeFxTest.git(repo, "commit", "-q", "-m", "first");
+        AdeSessions sessions = openAde(true);
+        FxTestSupport.runOnFx(() -> fx.ade().registry().run(AdeSessions.NEW_SESSION));
+        AdeStartScreen screen = FxTestSupport.callOnFx(sessions::startScreen);
+        Await.until(() -> onFx(() -> screen.model().git()), "the project's check read");
+        FxTestSupport.runOnFx(() -> {
+            AdeObjectiveComposer composer = screen.objective;
+            assertNotNull(composer);
+            if (!composer.on()) {
+                composer.toggle.fire();
+            }
+            assertTrue(screen.worktree.isSelected(), "a Git project: the session asks for a worktree");
+            composer.criteria.setText("Spaces trimmed\nTests pass");
+            composer.constraints.setText("Only the parser");
+            composer.askBudget = was -> java.util.Optional.of(new double[] {20, 0, 5});
+            composer.budgetChip.fire();
+            screen.model().base("no-such-branch");
+            screen.input.setText("Trim the spaces");
+            Event.fireEvent(screen.input, enter());
+        });
+        Await.until(() -> onFx(screen.startWithout::isVisible), "the reason said under the card");
+        FxTestSupport.runOnFx(() -> {
+            AdeObjectiveComposer composer = screen.objective;
+            assertNull(sessions.shownId(), "nothing started");
+            assertEquals("Trim the spaces", screen.input.getText(), "the outcome is back");
+            assertTrue(composer.on(), "the composer still on");
+            assertEquals("Spaces trimmed\nTests pass", composer.criteria.getText(), "the criteria are back");
+            assertEquals("Only the parser", composer.constraints.getText(), "the constraints are back");
+            assertEquals(20, composer.limits().maxTurns(), "the budget is back");
+            screen.startWithout.fire();
+        });
+        Await.until(() -> onFx(() -> sessions.shownId() != null), "the session started without a worktree");
+        String chat = FxTestSupport.callOnFx(sessions::shownId);
+        Objective o = objectiveOf(chat);
+        assertEquals(
+                List.of("Spaces trimmed", "Tests pass"),
+                o.criteria().stream().map(Criterion::text).toList());
+        assertEquals("Only the parser", o.constraints());
+        assertEquals(20, o.budget().maxTurns());
+        FxTestSupport.runOnFx(() -> {
+            assertEquals("", screen.input.getText(), "the outcome went with the session");
+            assertEquals("", screen.objective.criteria.getText(), "the next objective starts empty");
+        });
+        awaitDone0(sessions, chat, r -> !r.isEmpty(), "the first turn answered");
+    }
+
     /** Switched off, the start screen has no composer, and a start makes no objective. */
     @Test
     void switchedOffTheStartScreenHasNoComposer() throws Exception {

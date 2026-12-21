@@ -401,6 +401,27 @@ final class AdeObjectiveComposer {
         show();
     }
 
+    /**
+     * Puts {@code d}, sent with a start that did not happen, back in the fields (a worktree that could not be made):
+     * switched on, its criteria, constraints, budget, recipe, policies and lead as they were sent. Nothing if anything
+     * was typed in them since.
+     */
+    void restore(AdeObjectives.Draft d) {
+        if (!criteria.getText().isEmpty() || !constraints.getText().isEmpty() || !draftId.isEmpty()) {
+            return;
+        }
+        toggle.setSelected(true);
+        draftId = d.draftId();
+        criteria.setText(String.join("\n", d.criteria()));
+        constraints.setText(d.constraints());
+        limits = d.limits();
+        recipe = d.recipe();
+        policies.clear();
+        d.rules().policies().forEach(p -> policies.put(p.file(), p));
+        lead = d.rules().lead();
+        autonomy(d.autonomy());
+    }
+
     /** The draft the fields were filled from (C2); empty for none. */
     String draftId() {
         return draftId;

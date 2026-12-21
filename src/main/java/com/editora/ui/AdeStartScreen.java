@@ -449,11 +449,16 @@ final class AdeStartScreen extends VBox {
             Runnable without) {
         String now = input.getText();
         boolean restored = (now == null || now.isEmpty()) && assist.mentions().isEmpty();
+        AdeObjectiveComposer composer = objective;
+        AdeObjectives.Draft draft = request.objective();
         if (restored) {
             input.setText(typed);
             assist.addMentions(mentions);
             if (model.branchName().isEmpty()) {
                 model.branchName(name);
+            }
+            if (composer != null && draft != null) {
+                composer.restore(draft); // the objective's fields, which Send cleared, are back with its outcome
             }
         }
         refusedWhy = why;
@@ -463,6 +468,9 @@ final class AdeStartScreen extends VBox {
                 input.clear(); // it goes with the session started without one
                 assist.clearMentions();
                 model.branchName("");
+                if (composer != null && draft != null) {
+                    composer.cleared(); // as does the objective, as it was sent
+                }
             }
             clearRefused();
             showModel();
