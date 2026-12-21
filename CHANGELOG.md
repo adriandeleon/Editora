@@ -9,6 +9,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- **The ADE has a tray icon.** While the ADE window is open, Editora's icon in the system tray (the menu bar on a Mac)
+  shows a blue dot while an agent works and an amber badge with the number of sessions waiting on you; its menu opens
+  each waiting session, shows the ADE or quits Editora. With **Closing the ADE window keeps it in the tray** on
+  (Settings → AI Agent → ADE sessions, off at first), closing the window hides it behind the icon and its sessions keep
+  working. The icon is each system's own, with nothing added to the download: a StatusNotifierItem on Linux (KDE, and
+  GNOME with the AppIndicator extension), the notification area on Windows, an `NSStatusItem` on macOS. The Windows and
+  macOS icons have not yet been tried on those systems. The new strings in the ten other languages are machine-made and
+  wait for a native speaker's review.
 - **Move and hide the ADE's side panes.** Drag a button along the ADE's rail to reorder it, or right-click it for
   **Move Up**, **Move Down** and **Hide from Rail**; a hidden pane still opens by its key, **Window → Side Panes** and
   the palette, and the rail's **Rail Buttons** checks bring it back. **Move Side Panes to the Left** puts the pane

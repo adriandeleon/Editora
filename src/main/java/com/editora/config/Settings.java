@@ -61,7 +61,7 @@ public class Settings {
     }
 
     /** Current on-disk schema version of {@code settings.json}; bump when the format changes (+ a migration). */
-    public static final int SCHEMA_VERSION = 222;
+    public static final int SCHEMA_VERSION = 223;
 
     private int schemaVersion = SCHEMA_VERSION;
 
@@ -671,6 +671,16 @@ public class Settings {
      * reduced-motion setting.
      */
     private boolean adeReduceMotion;
+    /**
+     * While the ADE window is open, an icon in the system tray (the menu bar on macOS) says whether its sessions work
+     * or wait on you, and its menu lists those that wait (docs/ade-tray.md). On by default.
+     */
+    private boolean adeTrayIcon = true;
+    /**
+     * Closing the ADE window hides it in the tray instead, and its sessions go on working; the tray icon's Show ADE
+     * brings it back (docs/ade-tray.md). Off by default, and only where the tray icon is shown.
+     */
+    private boolean adeCloseToTray;
     /**
      * How tightly the ADE window is spaced: {@link #ADE_DENSITY_COMFORTABLE} (the default) or {@link
      * #ADE_DENSITY_COMPACT}, tighter rows in the sidebar, the transcript, the header, the composer and the rail
@@ -4392,6 +4402,22 @@ public class Settings {
 
     public void setAdeReduceMotion(boolean adeReduceMotion) {
         this.adeReduceMotion = adeReduceMotion;
+    }
+
+    public boolean isAdeTrayIcon() {
+        return adeTrayIcon;
+    }
+
+    public void setAdeTrayIcon(boolean adeTrayIcon) {
+        this.adeTrayIcon = adeTrayIcon;
+    }
+
+    public boolean isAdeCloseToTray() {
+        return adeCloseToTray;
+    }
+
+    public void setAdeCloseToTray(boolean adeCloseToTray) {
+        this.adeCloseToTray = adeCloseToTray;
     }
 
     /** The ADE's spacing as it always was (the default). */

@@ -364,6 +364,9 @@ public final class AdeController implements AdeWindow {
             }
         }
         if (built && !closed) {
+            if (!stage.isShowing()) {
+                stage.show(); // hidden in the tray (docs/ade-tray.md)
+            }
             if (stage.isIconified()) {
                 stage.setIconified(false);
             }
@@ -554,6 +557,11 @@ public final class AdeController implements AdeWindow {
         showProject();
         place(read);
         stage.setOnCloseRequest(e -> {
+            if (host.hideToTray(this)) {
+                e.consume(); // hidden in the tray: its sessions go on (docs/ade-tray.md)
+                saveState();
+                return;
+            }
             if (!filled.mayClose()) {
                 e.consume(); // the user kept the chats that work
                 return;
@@ -1345,9 +1353,13 @@ public final class AdeController implements AdeWindow {
         }
     }
 
-    /** The window's Close command: saves its state and closes it. */
+    /** The window's Close command: saves its state and closes it, or hides it in the tray as its close button does. */
     public void close() {
         if (closed) {
+            return;
+        }
+        if (built && host.hideToTray(this)) {
+            saveState();
             return;
         }
         Content filled = content;

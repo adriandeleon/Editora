@@ -689,6 +689,8 @@ final class SettingCommands {
                 flag("settings.adeKeepAwake", Settings::isAdeKeepAwake, Settings::setAdeKeepAwake),
                 flag("settings.adeAlwaysExpandWork", Settings::isAdeAlwaysExpandWork, Settings::setAdeAlwaysExpandWork),
                 flag("settings.adeReduceMotion", Settings::isAdeReduceMotion, Settings::setAdeReduceMotion),
+                flag("settings.adeTrayIcon", Settings::isAdeTrayIcon, Settings::setAdeTrayIcon),
+                flag("settings.adeCloseToTray", Settings::isAdeCloseToTray, Settings::setAdeCloseToTray),
                 choice(
                         key("settings.adeDensity"),
                         Settings.ADE_DENSITY_CHOICES,

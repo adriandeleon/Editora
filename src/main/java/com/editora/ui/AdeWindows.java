@@ -210,6 +210,7 @@ final class AdeWindows {
         if (open != null) {
             open.saveForQuit();
         }
+        AdeTray.get().detach(); // the icon goes before the app does (Windows would leave it until hovered)
     }
 
     /** What the ADE window asks of the app. */
@@ -245,6 +246,12 @@ final class AdeWindows {
             Consumer<Stage> then = shown;
             shown = stage -> {};
             then.accept(ade.stage());
+            AdeTray.get().attach(trayOwner(ade), shared.getSettings()); // the tray icon, as Settings say
+        }
+
+        @Override
+        public boolean hideToTray(AdeWindow ade) {
+            return AdeTray.get().hideToTray(ade.stage(), shared.getSettings());
         }
 
         @Override
@@ -280,7 +287,37 @@ final class AdeWindows {
             if (window == ade) {
                 window = null;
             }
+            AdeTray.get().detach();
             windows.adeClosed();
         }
+    }
+
+    /** What the tray icon asks of window {@code ade}: its stage, a session brought forward, the quit. */
+    private AdeTray.Owner trayOwner(AdeWindow ade) {
+        return new AdeTray.Owner() {
+            @Override
+            public Stage stage() {
+                return ade.stage();
+            }
+
+            @Override
+            public void open(String id) {
+                if (!ade.isClosed() && ade.content() instanceof AdeSessions sessions) {
+                    sessions.openFromTray(id);
+                }
+            }
+
+            @Override
+            public void quit() {
+                windows.quitFromAde();
+            }
+
+            @Override
+            public void say(String text) {
+                if (!ade.isClosed() && ade.content() instanceof AdeSessions sessions) {
+                    sessions.say(text);
+                }
+            }
+        };
     }
 }

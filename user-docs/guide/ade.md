@@ -476,6 +476,27 @@ Windows. On a Mac the click is not reported to Editora, so it does nothing.
 A session an IDE window runs notifies from that window, as the AI Agent panel
 always has.
 
+### The tray icon
+
+While the ADE window is open, Editora's icon sits in the system tray (the
+notification area on Windows, the menu bar on a Mac, the panel on Linux). A blue
+dot on it means an agent is working; an amber badge counts the sessions waiting
+on you. Its tooltip says the same in words. Its menu lists the sessions that
+wait on you (choose one and the ADE comes to the front on it), then **Show ADE**
+and **Quit Editora**. Clicking the icon itself shows the ADE.
+
+Turn on **Closing the ADE window keeps it in the tray** in **Settings → AI
+Agent → ADE sessions**, and closing the window hides it behind the icon instead:
+its sessions keep working, and notifications still come. Bring it back from
+the icon, its menu, a notification, or by opening the ADE again. **Quit
+Editora** in the icon's menu quits. Turn **Show an icon in the system tray** off
+and the icon goes, and a hidden window comes back.
+
+On Linux the icon needs a StatusNotifier host: KDE Plasma and most other
+desktops have one; GNOME Shell needs the AppIndicator extension (Ubuntu has it
+on). Where there is none, closing the window closes it, and the ADE's status
+line says so.
+
 ### Since you left
 
 Show a session again after it worked while another was shown, and one line

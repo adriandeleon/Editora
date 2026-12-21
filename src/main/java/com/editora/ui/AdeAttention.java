@@ -111,6 +111,19 @@ final class AdeAttention {
     /** The window's chats were listed again ({@code records}, archived ones included): the waiting count follows. */
     void listed(List<SessionRecord> records) {
         waiting.set(waitingCount(records, this::waits));
+        AdeTray.get().listed(trayRows(records, this::waits)); // the tray icon's count and menu (docs/ade-tray.md)
+    }
+
+    /** Pure: {@code records} not archived, as the tray icon sees them: title, waiting on you ({@code waits}), working. */
+    static List<AdeTray.Row> trayRows(List<SessionRecord> records, Predicate<SessionRecord> waits) {
+        List<AdeTray.Row> rows = new java.util.ArrayList<>();
+        for (SessionRecord r : records) {
+            if (!r.archived()) {
+                rows.add(new AdeTray.Row(
+                        r.id(), AdeSessionList.titleOf(r), waits.test(r), r.status() == SessionRecord.Status.WORKING));
+            }
+        }
+        return rows;
     }
 
     /** Pure: how many of {@code records} are not archived and {@code waits} — Go to Next Waiting's sessions. */
@@ -282,7 +295,10 @@ final class AdeAttention {
             return;
         }
         record.apply(id).ifPresent(this::bringForward);
-        if (window.get() instanceof Stage stage && stage.isShowing()) {
+        if (window.get() instanceof Stage stage) {
+            if (!stage.isShowing()) {
+                stage.show(); // hidden in the tray (docs/ade-tray.md)
+            }
             if (stage.isIconified()) {
                 stage.setIconified(false);
             }

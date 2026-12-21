@@ -472,8 +472,9 @@ UX items 2, 13, 14 and 16 of [ade-ux-comparison-2026-12.md](ade-ux-comparison-20
   platform can: Linux's `notify-send --action=default=… --wait` (libnotify 0.7.10 and later, found from its `--help`
   once), which prints `default` when clicked; Windows's toast, whose PowerShell waits for its `Activated` event. Both
   wait up to ten minutes on a thread of their own. macOS's `osascript`, `gdbus` and an older `notify-send` report no
-  click: the notification is posted as before. A click brings the window forward (deiconified, to the front) on the
-  chat (`AdeAttention.openFromNotification`). The IDE's two-argument `DesktopNotifier.post` is unchanged. A chat an
+  click: the notification is posted as before. A click brings the window forward (shown if hidden in the tray,
+  deiconified, to the front) on the chat (`AdeAttention.openFromNotification`). The tray icon ([ade-tray.md](ade-tray.md))
+  posts none: Pauta's TRAY-09 keeps every notification `DesktopNotifier`'s. The IDE's two-argument `DesktopNotifier.post` is unchanged. A chat an
   IDE window runs is that window's to notify about, as before (`agentNotify`), so nothing is posted twice. Settings ▸
   AI Agent ▸ ADE sessions has the seven rows (the notices, auto-advance, keep-awake, and since G14 the branch prefix
   of a new worktree, `adeBranchPrefix`, and archive on merge, `adeArchiveOnMerge`), and both palettes have

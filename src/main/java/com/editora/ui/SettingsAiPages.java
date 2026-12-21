@@ -496,6 +496,22 @@ final class SettingsAiPages {
                 Settings::isAdeReduceMotion,
                 Settings::setAdeReduceMotion,
                 "ade agentic sessions reduce reduced motion animation animations pulse flash fade accessibility calm");
+        w.switchRow(
+                ade,
+                Category.AGENT,
+                "adeTrayIcon",
+                true,
+                Settings::isAdeTrayIcon,
+                Settings::setAdeTrayIcon,
+                "ade agentic sessions tray system tray menu bar status icon notification area waiting working");
+        w.switchRow(
+                ade,
+                Category.AGENT,
+                "adeCloseToTray",
+                true,
+                Settings::isAdeCloseToTray,
+                Settings::setAdeCloseToTray,
+                "ade agentic sessions close to tray minimize hide background keep running window quit");
         // P12: the window's spacing and the transcript's reading column (docs/ade-ui-design.md, "Density and reading
         // width").
         w.choiceRow(
