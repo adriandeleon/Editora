@@ -2322,13 +2322,17 @@ public class WindowManager {
                 break;
             }
         }
-        showIde(project);
-        MainController target = lastFocused != null && findHolderOf(lastFocused) != null
-                ? lastFocused
-                : windows.isEmpty() ? null : windows.get(windows.size() - 1).controller();
-        if (target != null) {
-            target.openAndNavigate(file, Math.max(1, line));
-        }
+        openInIdeOn(project, file, line);
+    }
+
+    /**
+     * Opens {@code file} in the IDE window on {@code folder}, as {@link #inIdeOn} finds it (opened when none is), with
+     * the caret on {@code line}: 1-based, 0 or less for the top. Every "open in the IDE" of the ADE comes here: a
+     * window that is still being built gets the file once it is on screen, and the 1-based line becomes {@link
+     * MainController#openAndNavigate}'s 0-based one. FX thread.
+     */
+    void openInIdeOn(@Nullable Path folder, Path file, int line) {
+        inIdeOn(folder, mc -> mc.openAndNavigate(file, Math.max(0, line - 1)));
     }
 
     /**
@@ -2537,7 +2541,7 @@ public class WindowManager {
         String template = com.editora.i18n.Messages.tr("ade.instructions.template");
         Thread.ofVirtual().name("ade-instructions").start(() -> {
             createIfMissing(file, template);
-            Platform.runLater(() -> inIdeOn(null, mc -> mc.openAndNavigate(file, 1)));
+            Platform.runLater(() -> openInIdeOn(null, file, 0));
         });
     }
 
