@@ -19,7 +19,8 @@ import static org.junit.jupiter.api.Assertions.assertNotNull;
 /**
  * A file changed to one of the same length within the second its repository's index was written in: Git reads it again
  * because it is as new as the index, and so must each reader that starts from a copy of that index. With a copy newer
- * than the index, the old text was taken for the file's (2026-12-20).
+ * than the index, the old text was taken for the file's (2026-12-20). Hunk staging's private index is in {@link
+ * GitServiceHardeningFxTest}.
  */
 class GitIndexCopyTest {
 

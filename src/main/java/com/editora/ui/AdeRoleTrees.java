@@ -171,7 +171,7 @@ final class AdeRoleTrees {
         ProcessRunner.Result theirs = git.run(top, false, "rev-parse", "--git-path", "index");
         Path own = theirs.ok() ? top.resolve(theirs.out().strip()) : null;
         if (own != null && Files.isRegularFile(own)) {
-            AdeWaysBack.copyIndex(own, index);
+            GitService.copyIndex(own, index);
         } else {
             ok(git.run(top, false, env(index), "read-tree", "--empty"));
         }

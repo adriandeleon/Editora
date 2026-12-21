@@ -66,8 +66,9 @@ final class AgentTurnBaseline {
             Path scratch = Files.createTempDirectory("editora-turn-baseline");
             Path index = gitDir.resolve("index");
             if (Files.isRegularFile(index)) {
-                // Its stat cache: the first tree hashes only what changed since the worktree's last git command.
-                AdeWaysBack.copyIndex(index, scratch.resolve("index"));
+                // Its stat cache: the first tree hashes only what changed since the worktree's last git command. With
+                // its time, or a file changed in the index's second to a text as long keeps its old text.
+                GitService.copyIndex(index, scratch.resolve("index"));
             }
             return new AgentTurnBaseline(git, top, scratch);
         } catch (IOException e) {

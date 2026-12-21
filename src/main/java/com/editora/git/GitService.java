@@ -7,6 +7,7 @@ import java.nio.file.FileSystems;
 import java.nio.file.Files;
 import java.nio.file.LinkOption;
 import java.nio.file.Path;
+import java.nio.file.StandardCopyOption;
 import java.nio.file.StandardOpenOption;
 import java.nio.file.attribute.BasicFileAttributes;
 import java.nio.file.attribute.PosixFileAttributeView;
@@ -4361,6 +4362,15 @@ public final class GitService {
         }
     }
 
+    /**
+     * Copies Git's index {@code from} to {@code to}, replacing it, with the index's time. Git reads a file again when it
+     * is as new as the index, for it may have changed in that second to a text as long; a copy newer than its original
+     * would take such a file's old text for its own ("racy git").
+     */
+    public static void copyIndex(Path from, Path to) throws IOException {
+        Files.copy(from, to, StandardCopyOption.REPLACE_EXISTING, StandardCopyOption.COPY_ATTRIBUTES);
+    }
+
     private ProcessRunner.Result stageBlobNow(Path root, String path, BlobResult expectedBlob, byte @Nullable [] body) {
         if (root == null || path == null || expectedBlob == null) {
             return new ProcessRunner.Result(1, "", "The index changed after this diff was created");
@@ -4403,6 +4413,9 @@ public final class GitService {
             env.put("GIT_INDEX_FILE", ExecTargets.forPath(root).toTargetPath(temporary.toAbsolutePath()));
             if (originalExists) {
                 Files.write(temporary, original, StandardOpenOption.CREATE_NEW);
+                // With the index's time, as for copyIndex: else git takes a file changed in the index's second for
+                // unchanged, and the index published below keeps it so.
+                Files.setLastModifiedTime(temporary, Files.getLastModifiedTime(index));
             } else {
                 ProcessRunner.Result emptyIndex =
                         ProcessRunner.run(root, MUTATION, gitArgv(root, "read-tree", "--empty"), env);

@@ -671,7 +671,7 @@ final class AdeChatPlace implements AgentSession.Place {
 
         @Override
         public void openPathAt(Path file, int line) {
-            owner.openInIde(file, line);
+            owner.openInIde(file, line + 1); // the agent's line is 0-based here; the IDE's open takes it 1-based
         }
 
         @Override

@@ -2329,16 +2329,17 @@ public class WindowManager {
                 break;
             }
         }
-        // Once the window is on screen: one that opens for it is not there yet, and the one used last is another's.
         openInIdeOn(project, file, line);
     }
 
     /**
-     * Opens {@code file} in the IDE window on {@code folder} as {@link #inIdeOn} finds it, at {@code line}: 1-based, as
-     * the ADE counts them all, where {@link MainController#openAndNavigate} counts from 0. Its top for 0. FX thread.
+     * Opens {@code file} in the IDE window on {@code folder}, as {@link #inIdeOn} finds it (opened when none is), with
+     * the caret on {@code line}: 1-based, 0 or less for the top. Every "open in the IDE" of the ADE comes here: a
+     * window that is still being built gets the file once it is on screen, and the 1-based line becomes {@link
+     * MainController#openAndNavigate}'s 0-based one. FX thread.
      */
     void openInIdeOn(@Nullable Path folder, Path file, int line) {
-        inIdeOn(folder, c -> c.openAndNavigate(file, Math.max(0, line - 1)));
+        inIdeOn(folder, mc -> mc.openAndNavigate(file, Math.max(0, line - 1)));
     }
 
     /**

@@ -120,7 +120,7 @@ final class AdeWorkspaceRevisions {
             Files.createDirectories(own.getParent());
             Path source = theirs.ok() ? top.resolve(theirs.out().strip()) : null;
             if (source != null && Files.isRegularFile(source)) {
-                AdeWaysBack.copyIndex(source, own);
+                GitService.copyIndex(source, own);
             } else {
                 ProcessRunner.Result read =
                         git.run(top, false, Map.of("GIT_INDEX_FILE", own.toString()), "read-tree", "--empty");
