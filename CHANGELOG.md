@@ -762,6 +762,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   ([docs/ade-lsp-memory-2026-12.md](docs/ade-lsp-memory-2026-12.md#g1-for-jdtls-measured-2026-12-09)).
 ### Fixed
 
+- **The ADE opens a file in the IDE where you asked.** A chat's file link, an agent's location, or a side pane's or
+  the PR pane's **Open in IDE** opened the file in the IDE window used last when no window was open on its project
+  yet, rather than in the project's window it opened, and put the caret one line below the one asked for (the
+  agent's location on its first line, on the second). The file now opens in its project's window once that window is
+  on screen, on its own line.
 - **A change made in the same second as the last Git command is no longer lost.** Git checks a file again when it is
   as new as the index, since it may have changed in that second without changing size. Staging a hunk, a chat's turn
   checkpoints and an agent turn's record of what it changed each work on a copy of the index, and the copy had a new
