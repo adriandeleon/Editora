@@ -28,6 +28,7 @@ import java.util.function.Supplier;
 import java.util.logging.Level;
 import java.util.logging.Logger;
 
+import com.editora.agent.AcpJson;
 import com.editora.agent.AcpQuestions;
 import com.editora.agent.InProcessAcpTransport;
 import com.fasterxml.jackson.databind.JsonNode;
@@ -223,6 +224,7 @@ public final class ClaudeCodeAgent {
         ProcessBuilder pb = new ProcessBuilder(argv).directory(folder.toFile());
         com.editora.process.ProcessRunner.applyUserEnv(pb);
         ClaudeCli.scrub(pb.environment());
+        ClaudeCli.taskTools(pb.environment());
         // An ADE worktree's EDITORA_PORT: the CLI's Bash tool passes it on to every command it runs.
         pb.environment().putAll(com.editora.agent.AgentProcessEnv.forFolder(folder));
         return pb.start();
@@ -337,6 +339,15 @@ public final class ClaudeCodeAgent {
          * {@code origin}. Stop interrupts it too.
          */
         volatile boolean cliTurn;
+
+        /**
+         * How many background commands the CLI runs for the chat ({@code background_tasks_changed}, subagents left
+         * out): with {@link #cliTurn}, what the client is told ({@link #background}).
+         */
+        volatile int shells;
+
+        /** What the client was last told of {@link #shells} and {@link #cliTurn}. Under {@link #turnLock}. */
+        AcpJson.Background told = AcpJson.Background.NONE;
 
         /** More folders than {@link #folder} the CLI works in, as {@code --add-dir} (G16); set before it starts. */
         volatile List<String> addDirs = List.of();
@@ -592,6 +603,7 @@ public final class ClaudeCodeAgent {
                 c.addDirs = addDirs;
                 if (resumeId != null) {
                     resumeAs(c, ClaudeTranscript.resumeOf(sid, kept));
+                    c.updates.seedTasks(kept); // the CLI resumes with its task list: its updates name these ids
                     if (rewind.isObject()) {
                         // Rewound while its agent was let go: the rewind is the resume's (docs/ade-sessions.md).
                         kept.add(rewound(c, textOrNull(rewind, "resumeAt"), textOrNull(rewind, "prompt")));
@@ -1513,6 +1525,8 @@ public final class ClaudeCodeAgent {
         c.process = null;
         c.stdin = null;
         c.cliTurn = false;
+        c.shells = 0; // its background commands went with it
+        background(c);
         List<ClaudeUpdates.Routed> gone;
         synchronized (c.updates) {
             gone = c.updates.endAll(); // its subagents went with it, background ones too
@@ -1555,6 +1569,7 @@ public final class ClaudeCodeAgent {
             case ClaudeStream.Init i -> {
                 if (c.turn == null) {
                     c.cliTurn = true; // no prompt of ours: the CLI started this turn itself
+                    background(c);
                 }
                 follow(c, i.permissionMode());
             }
@@ -1574,6 +1589,10 @@ public final class ClaudeCodeAgent {
                 }
             }
             case ClaudeStream.RateLimit r -> planUsage.observe(r);
+            case ClaudeStream.BackgroundTasks b -> {
+                c.shells = b.shells();
+                background(c);
+            }
             case ClaudeStream.Result r -> finish(c, r);
             case ClaudeStream.Assistant a
             when a.model().equals("<synthetic>")
@@ -1632,6 +1651,23 @@ public final class ClaudeCodeAgent {
     }
 
     /**
+     * Tells the client what the chat runs with no prompt's turn of its own ({@link AcpJson#BACKGROUND_UPDATE}): its
+     * background commands and a turn the CLI started itself, when that changed since it was last told. A client that
+     * knew of neither would show the chat idle while a background command runs, and let it go (an idle release
+     * stops the CLI and its commands).
+     */
+    private void background(Chat c) {
+        AcpJson.Background now = new AcpJson.Background(c.shells, c.cliTurn);
+        synchronized (c.turnLock) {
+            if (now.equals(c.told)) {
+                return;
+            }
+            c.told = now;
+        }
+        send(c, now.toUpdate(m));
+    }
+
+    /**
      * Tells the client the uuid of the chat's message just shown ({@link ClaudeTranscript#MESSAGE_UPDATE}), kept with
      * the transcript: where a rewind of the conversation may resume. Nothing for a line with none.
      */
@@ -1687,6 +1723,7 @@ public final class ClaudeCodeAgent {
             // The end of a turn the CLI started itself, never a prompt's: a prompt written meanwhile has its own
             // result after it (Claude Code CLI 2.1.332, recorded in subagents-queued.jsonl).
             c.cliTurn = false;
+            background(c);
             if (r.isError() && !r.interrupted()) {
                 String detail = !r.text().isBlank() ? r.text() : String.join("\n", r.errors());
                 send(

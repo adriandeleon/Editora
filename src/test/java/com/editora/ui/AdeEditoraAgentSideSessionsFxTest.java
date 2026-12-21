@@ -261,7 +261,12 @@ class AdeEditoraAgentSideSessionsFxTest {
                 .getFirst()
                 .path("tools")
                 .forEach(t -> offered.add(t.path("function").path("name").asText()));
-        assertTrue(offered.containsAll(McpChats.TOOLS), offered.toString());
+        // Every chat tool but the objective tools, which the Editora Agent is not offered (O3 of
+        // docs/design/ade/objectives.md: their parameters are wider than its tools take).
+        List<String> expected = new ArrayList<>(McpChats.TOOLS);
+        expected.removeAll(McpChats.OBJECTIVE_TOOLS);
+        assertTrue(offered.containsAll(expected), offered.toString());
+        assertTrue(McpChats.OBJECTIVE_TOOLS.stream().noneMatch(offered::contains), offered.toString());
         assertEquals(tr("ade.sideStart.title", "Port the test"), card.request().title());
         assertEquals(
                 List.of(tr("ade.sideStart.start"), tr("ade.sideStart.startAllow"), tr("ade.sideStart.notNow")),

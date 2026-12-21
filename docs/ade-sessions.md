@@ -502,9 +502,10 @@ UX items 2, 13, 14 and 16 of [ade-ux-comparison-2026-12.md](ade-ux-comparison-20
 - **Since you left** (H12): a chat that stops being shown on a side (`AdeSessions.leave`, from `showChat` and
   `detachView`) keeps the prompt turn it was at and whether it ran (`AdeChat.awayTurn`, `awayBusy`). Shown again,
   `AdeSinceYouLeft.since` reads its transcript once: the turns that ended since (the one running when it was left
-  counts once it ends), the distinct files of their `TurnFiles`, the newest finished turn's chip (H6,
-  `AdeTurnEvidence.latest`), a turn still running, and what waits (a permission or question, a plan, Looks stuck, a
-  failed last turn). When any of that is there, one line (`ade-since-you-left`) goes in the side's `top` box under
+  counts once it ends), the distinct files of their `TurnFiles` (a turn whose `TurnFiles` has not landed yet, its
+  files still being read off the FX thread, counts by its `TurnSummary`'s file count), the newest finished turn's
+  chip (H6, `AdeTurnEvidence.latest`), a turn still running, and what waits (a permission or question, a plan, Looks
+  stuck, a failed last turn). When any of that is there, one line (`ade-since-you-left`) goes in the side's `top` box under
   its header; × drops it, and so do the next turn's start (`followBusy`) and leaving the chat. The baseline is
   forgotten once shown, so the line says only what is new.
 - **Attention counts** (H12, D7): `session.AttentionStats`, one per config folder, counts per ISO week how many
@@ -796,6 +797,14 @@ servers' idle eviction (`SessionTable`) is per server and per window.
   FAILED.
 - The delay counts from the last use: a turn beginning or ending (`busyChanged`), a permission request, and the chat
   being shown or leaving the screen (`AdeIdleAgents.seen`).
+- A chat whose agent runs something with no prompt's turn is not releasable either: the Claude Code CLI agent says it
+  with Editora's `_editora_background` update (`AcpJson.Background`: background commands from the CLI's
+  `background_tasks_changed`, subagents left out, and whether the CLI runs a turn it started itself). Released, the CLI
+  would take its background commands with it. While anything runs, the chat's row says WORKING, a prompt's turn that
+  ends meanwhile included (`AdeChatLifecycle.rowStatus`); once nothing does, a row still WORKING says DONE, unread when
+  not shown. The CLI's own turn shows as a turn running (`AgentSession.background`): Stop interrupts it, and its end
+  ends what shows unless a prompt sent meanwhile is on its way. Learned from OpenCode 2.6.0 ("sessions with running
+  background scripts shown as active, not idle").
 - One `PauseTransition` is set for the next chat whose delay runs out, and set again whenever a chat is shown or
   hidden or a turn begins or ends. Nothing runs while no chat is releasable.
 - The cap: at most `LIVE_EXTERNAL_CAP` (6) live external agents per ADE window. The in-process Editora Agent does not
@@ -1010,8 +1019,10 @@ gone (said under the card) and while AI is off.
 **New Session** (`agent.newSession`, Ctrl+Shift+N in CUA, the sidebar's +, a heading's +, a recent project) shows the
 start screen and puts the keyboard in its field, on the folder it was asked for. Over an open session it covers that
 session's transcript, header and composer, with a link back to it; Esc or the link goes back and the keyboard returns
-to the session's composer. The session stays open (and running) behind it. Each side of the split view has its own
-screen, so a draft survives a rebuild.
+to the session's composer. The session stays open (and running) behind it, and a change of its record (a turn's end, a
+title) leaves the screen where it is: the sidebar reports it as `AdeSessionList.Actions.changed`, not as a selection,
+and going back shows the session as it is now. Each side of the split view has its own screen, so a draft survives a
+rebuild.
 
 Under the card: **Needs you** (the sessions waiting on you) and **Recent sessions** (the others, newest first), up to
 five each, as cards with the title, project, state and age; a click opens the session. **Start from an issue…** (a

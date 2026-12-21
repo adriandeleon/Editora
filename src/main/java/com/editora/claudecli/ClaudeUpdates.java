@@ -51,6 +51,9 @@ public final class ClaudeUpdates {
     /** The model's context window in tokens, from the CLI's last {@link #contextUpdate}; 0 before it. */
     private long contextSize;
 
+    /** The chat's task list, sent as its plan. */
+    private final ClaudeTasks tasks;
+
     /** The chat's session id: a child's is this plus {@code /} and the CLI's {@code agent_id}. */
     private final String sessionId;
 
@@ -108,6 +111,12 @@ public final class ClaudeUpdates {
         this.m = m;
         this.sessionId = sessionId;
         this.subagents = subagents;
+        this.tasks = new ClaudeTasks(m);
+    }
+
+    /** Takes up the task list a reopened chat's {@code kept} updates left ({@link ClaudeTasks#seed}). */
+    public void seedTasks(List<ObjectNode> kept) {
+        tasks.seed(kept);
     }
 
     /** What a tool card shows of a call. */
@@ -176,7 +185,10 @@ public final class ClaudeUpdates {
                         when !wasStreamed && !t.text().isEmpty() -> out.add(chunk("agent_message_chunk", t.text()));
                         case ClaudeStream.Thinking t
                         when !wasStreamed && !t.text().isEmpty() -> out.add(chunk("agent_thought_chunk", t.text()));
-                        case ClaudeStream.ToolUse u -> out.add(toolCall(u));
+                        case ClaudeStream.ToolUse u -> {
+                            tasks.call(u); // the chat's own task calls are its plan; a subagent's are not
+                            out.add(toolCall(u));
+                        }
                         default -> {}
                     }
                 }
@@ -281,11 +293,15 @@ public final class ClaudeUpdates {
 
     /**
      * The updates that follow the chat's own tool result {@code result} (of {@code r}): an {@code Agent} call's
-     * result ends the subagent it started, unless it only launched it in the background. Call after the result's
-     * own update.
+     * result ends the subagent it started, unless it only launched it in the background, and a task call's result
+     * sends the task list as the chat's plan ({@link ClaudeTasks}). Call after the result's own update.
      */
     public List<Routed> afterResult(ClaudeStream.ToolResults r, ClaudeStream.ToolResult result) {
         List<Routed> out = new ArrayList<>();
+        ObjectNode plan = tasks.result(result);
+        if (plan != null) {
+            out.add(new Routed(null, plan));
+        }
         String agent = agentOfCall.get(result.toolUseId());
         Child c = agent == null ? null : children.get(agent);
         if (c != null && r.launched()) {

@@ -102,6 +102,47 @@ Plan and Tasks were merged in batch F6 (W19, below): one pane, `tool.adeTasks` k
 | `AdePrFxTest` | Open PR is offered only when the branch has commits |
 | `AdeSidePanesFxTest` | An older build's `ade-state.json` (schema 5, Tasks pane open) opens the kept chat on the Plan pane |
 
+## Moving and hiding
+
+The user arranges the rail and the column; the window keeps it in `ade-state.json` (schema 7, additive: `railOrder`,
+`railHidden`, `railVisible`, `panesLeft`) and the next window lays it out again (TABS-15). `AdeRailLayout` (pure, a
+record) is the whole arrangement: every change makes a new one, `AdeController.arrangeRail` writes it into the state,
+gives it to the stripe (`Panes.arrange`) and moves what moved. A change the stripe makes itself (a drag, a menu row)
+reaches the window through `Panes.setOnArrange`, so there is one path.
+
+- **Order.** A rail button drags along the rail (`AdePanes.dragAlongRail`) with the IDE stripe's feedback, the source
+  dimmed and an accent line on the side it lands (`tool-stripe-button-dragging`, `tool-drop-top`/`-bottom`, TABS-17);
+  a drop on the rail's empty space puts it last. The order arithmetic is the IDE's `ToolWindowDock`. Move Up and Move
+  Down on the button's right-click menu, and `ade.panes.moveButtonUp`/`Down` for the pane on screen, pass the next
+  button shown, never a hidden one. A pane keeps its `Ctrl+Alt+N` chord wherever its button sits: the chords belong to
+  the `tool.ade*` commands, not to places. `AdeWindowState.railOrder` drops an unknown pane and puts a missing one after
+  the pane before it in `PANES`, so a pane a later build adds lands at its default place.
+- **Hidden buttons.** Hide from Rail on the button, a check per pane under Rail Buttons on any of the rail's menus, and
+  `ade.panes.toggleRailButton` for the pane on screen. A hidden button's pane still opens by its key, Window ▸ Side
+  Panes and the palette (TBAR-08), and stays open when its button goes. The echo area says how it is still reached (its
+  chord, else the menu), with Undo (CONF-07). The ADE has no context-driven hide, so TABS-20 has nothing to keep apart.
+- **The rail.** `ade.panes.toggleRail` (and Hide Rail on its menu) takes it out of the window, with Undo; panes still
+  open by key, menu and palette. With every button hidden the rail keeps its minimum width, so its menu brings one back.
+- **The edge.** `ade.panes.moveToOtherSide` (Move Side Panes to the Left/Right on the rail's menus) puts the column and
+  the rail at the window's left edge and the sessions sidebar at its right: the split's items become pane, middle,
+  sidebar, the rail goes in the `BorderPane`'s left, and `AdeController.dividers` mirrors the positions so each column
+  keeps its width. A pane laid over a narrow window aligns left, its shadow falling right (`.ade-panes-left` on the
+  window's root). The region cycle goes left to right as the columns sit.
+- **Reset Layout** (`ade.panes.resetLayout`) is `AdeRailLayout.DEFAULT`: the default order, every button, the rail
+  shown, on the right. Grayed on the menus when there is nothing to reset.
+
+Window ▸ Side Panes lists the eleven panes, then Move to the Other Side, Show or Hide the Pane Rail, Show or Hide the
+Open Pane's Rail Button and Reset Layout. Move Up/Down are in the palette and on the button's menu only. The edge is
+one column and one rail: a pane cannot sit on a second rail, and a button dragged off the rail does nothing (two docks
+at once, as the IDE's stripes, was the larger option and is not built).
+
+| Test | What it covers |
+| --- | --- |
+| `AdeRailLayoutTest` | The default, hiding a button, Move Up/Down past hidden buttons and at the ends, drops, round trip |
+| `AdeWindowStateTest` | The rail fields written and read back; a schema 6 file gives the default rail; a hand-edited order keeps every pane once |
+| `AdeControllerLayoutTest` | Mirrored divider positions with the panes at the left |
+| `AdeRailArrangeFxTest` | In the window: Hide from Rail and Undo, the Rail Buttons checks, a drop, Move Up/Down and their commands, the move to the left (columns, rail, sidebar toggle, a pane opening, the overlay), the region cycle, Hide Rail, Reset Layout, and the next window laying out what was kept |
+
 ## ADE UI/UX review 2026-12-11 (batch F6)
 
 What the review's side-pane findings changed; the sections below describe the panes as they were built, with these
@@ -195,7 +236,8 @@ is loaded only when an ADE window opens (`AdeClassesNotLoadedTest`).
 
 ## The stripe and the menu
 
-The stripe sits at the window's right edge, outside the split, so it stays when the column hides. It reuses the IDE's
+The stripe sits at the window's right edge (or its left, see [Moving and hiding](#moving-and-hiding)), outside the
+split, so it stays when the column hides. It reuses the IDE's
 `tool-stripe` styles. Each button:
 
 - shows the pane's icon, and is marked `:open` while its pane shows;
@@ -886,7 +928,44 @@ loop, detaches from the transcript and drops a scan still under way. Nothing of 
 Between Running and the last test run (G13, `AdeConfigSection`): the run configurations the IDE saved for the chat's
 project, read from its windows' store (`<config>/projects/<id>.json`, `WorkspaceState.runConfigurations`, through
 `ProjectManager.find`; `AdePaneHost.runConfigurations`) off the FX thread each time the pane shows the folder. A folder
-that is no IDE project has none (run configurations belong to projects, adl 2026-10-16), and the section hides.
+that is no IDE project has none (run configurations belong to projects, adl 2026-10-16).
+
+With none saved, the section offers the run the folder's project files name (`AdeConfigRuns.detect`,
+`AdePaneHost.projectRun`), the first that fits:
+
+- `mvn javafx:run` / `mvn spring-boot:run` from a pom with the JavaFX or Spring Boot Maven plugin
+  (`GeneratedProject.mavenRunGoal`): kind `maven` (`AdeConfigRuns.MAVEN`), never saved, as the configuration model has
+  no Maven goal kind;
+- `gradle bootRun` / `gradle run` from `build.gradle(.kts)` with the Spring Boot, `application` or JavaFX plugin: kind
+  `gradle` (`GRADLE`). Both run the folder's `mvnw` / `gradlew`, else the Settings Maven or Gradle command, else `mvn` /
+  `gradle` (through `cmd.exe /c` on Windows);
+- `package.json`'s `dev` script, else `start`, as an `npm` configuration (the lock file's package manager). `dev`
+  first: Next.js's `start` (and Vite's `preview`) serve a build made first;
+- Django's `manage.py runserver`, else the first of `main.py`, `app.py`, `run.py`, `server.py`
+  (`AdeConfigRuns.PYTHON_MAINS`): a Flask or FastAPI app file as Run File serves it (`PythonWebApps.serve`: `python -m
+  flask --app app:app run --reload`, `python -m uvicorn app:app --reload`), any other as a `python` script; the folder's
+  virtual environment's Python.
+
+Its row says the file it was found in (`ade.configs.found`), and the ADE starts it as it starts a saved configuration of
+its kind. It has Debug (`AdeConfigSection.foundDebugs` = `AdeConfigRuns.debugsHere`), on the folder's own debugger, and
+the Debug pane's Debug App takes it when the project saved none (`AdeDebugPane.readConfigs`):
+
+- Python and npm as a saved configuration of the kind (`WindowlessDebugLaunches.configuration`: a relative Python target
+  is the folder's, `-m flask` / `-m uvicorn` follow the reloader's child; an npm script is the package manager's `run
+  <script>` under js-debug, as `NodeDebugLaunch` launches it in an IDE window);
+- Maven `javafx:run` / `spring-boot:run` and a Gradle task (`AdeConfigRuns.debugsBuildRun`) through
+  `WindowlessDebugLaunches.buildRun`, open IDE window or not (none debugs one): `AdeConfigRuns.startDebug` starts it as
+  Start does (under Running, its log, Stop) with the app's JVM waiting (`suspend=y`) via `debugPlan`. `javafx:run` takes
+  no JVM option on the command line, so `-Djavafx.executable=` names a script written beside the logs that runs `java`
+  (`JAVA_HOME`'s, else the PATH's) with `-agentlib:jdwp` on a port chosen here (`javaWrapperScript`);
+  `spring-boot:run` gets the agent in `-Dspring-boot.run.jvmArguments`; a Gradle task gets `--debug-jvm` and the port is
+  read off the JVM's banner in the log (`bannerPort`). Once the port accepts (`JdwpAttachRetry.probe`: the agent keeps
+  listening after a probe's dropped connection) and the folder's jdtls serves the build's first `src/main/java` file
+  (`firstJavaSource`, else its first test file), `startAttach` attaches, as Debug Tests does; it gives up when the run
+  ends first or after 10 minutes (`BUILD_RUN_DEADLINE_MS`: a first build downloads), and ending the session stops the
+  run. Another Maven goal has no Debug. A JavaFX project needs it: a plain main-class launch of one fails, so the IDE's
+wizards save it no configuration, and the Run pane had nothing to start. With no configuration and nothing found, the
+section hides.
 
 **Start** (`ade.run.startConfig`) starts one in the chat's folder with no IDE window (`AdeConfigRuns`): the command line
 the IDE's script runner builds for it (`ShellCommand` for a shell script's shebang or interpreter, `make <target>`, the

@@ -114,6 +114,12 @@ final class AgentSession implements AcpClient.Host {
         /** A turn of {@code session} started or ended. FX thread. */
         default void busyChanged(AgentSession session) {}
 
+        /**
+         * What {@code session}'s agent runs with no prompt's turn ({@link AgentSession#background}) changed from {@code
+         * was}: a background command started or ended, or a turn of the agent's own. FX thread.
+         */
+        default void backgroundChanged(AgentSession session, AcpJson.Background was) {}
+
         /** {@code session} started, or its models or modes changed (the chat list marks it). FX thread. */
         default void started(AgentSession session) {}
 
@@ -212,6 +218,15 @@ final class AgentSession implements AcpClient.Host {
      */
     private final java.util.concurrent.atomic.AtomicInteger dispatch =
             new java.util.concurrent.atomic.AtomicInteger(DISPATCH_NONE);
+
+    /**
+     * What the agent runs with no prompt's turn of ours ({@link AcpJson#BACKGROUND_UPDATE}): background commands, and a
+     * turn of its own. None until the agent says, and again once it is let go. FX thread.
+     */
+    private AcpJson.Background background = AcpJson.Background.NONE;
+
+    /** Whether the transcript shows a turn running for the agent's own turn ({@link #background}). FX thread. */
+    private boolean busyForOwnTurn;
 
     private volatile List<AcpJson.ModelInfo> models = List.of();
     private volatile List<AcpJson.ModeInfo> modes = List.of();
@@ -603,6 +618,34 @@ final class AgentSession implements AcpClient.Host {
             transcript.cancelTurnPermissions();
         }
         place.busyChanged(this);
+    }
+
+    /** What the agent runs with no prompt's turn of ours: background commands, a turn of its own. FX thread. */
+    AcpJson.Background background() {
+        return background;
+    }
+
+    /**
+     * The agent says what it runs with no prompt's turn of ours. A turn of its own shows as a turn running, as a
+     * prompt's does (Stop asks the agent to stop it), unless one already shows; its end ends what shows, unless a
+     * prompt sent meanwhile is on its way (that prompt's turn ends it). FX thread.
+     */
+    private void background(AcpJson.Background now) {
+        AcpJson.Background was = background;
+        if (now.equals(was)) {
+            return;
+        }
+        background = now;
+        if (now.ownTurn() && !was.ownTurn() && !transcript.busy()) {
+            busyForOwnTurn = true;
+            busy(true);
+        } else if (!now.ownTurn() && busyForOwnTurn) {
+            busyForOwnTurn = false;
+            if (dispatch.get() == DISPATCH_NONE) {
+                busy(false);
+            }
+        }
+        place.backgroundChanged(this, was);
     }
 
     /** Pushes the agent, model and mode labels to every view (after a session starts or its lists change). */
@@ -2275,6 +2318,11 @@ final class AgentSession implements AcpClient.Host {
                 }
             }
             case MESSAGE_MARK -> transcript.add(new TranscriptEvent.MessageMark(update.text()));
+            case BACKGROUND -> {
+                if (!replaying) {
+                    background(AcpJson.Background.of(update.text()));
+                }
+            }
             case COMPACTED -> {
                 // The divider (H9); a reopened chat's replay shows it where it was, with no time.
                 AcpJson.Compacted c = AcpJson.Compacted.of(update.text());
@@ -2372,7 +2420,7 @@ final class AgentSession implements AcpClient.Host {
                     MESSAGE_MARK,
                     COMPACTED -> true;
             case USER_MESSAGE -> !update.text().isBlank();
-            case MODE_CHANGED, OTHER -> false;
+            case MODE_CHANGED, BACKGROUND, OTHER -> false;
         };
     }
 
@@ -2934,6 +2982,16 @@ final class AgentSession implements AcpClient.Host {
         agentCommands = List.of();
         resuming = null;
         place.activity(this, null, false);
+        if (background.active()) {
+            // The agent goes, and its background commands with it: nothing will say they ended.
+            AcpJson.Background was = background;
+            background = AcpJson.Background.NONE;
+            if (busyForOwnTurn) {
+                busyForOwnTurn = false;
+                busy(false);
+            }
+            place.backgroundChanged(this, was);
+        }
         generation.incrementAndGet();
         // What the old agent wrote and no drain has applied yet goes with it: a drain already scheduled would add the
         // old reply's tail after a New Session cleared the transcript (ADE review 2026-12, L10). The queued

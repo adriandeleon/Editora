@@ -89,6 +89,38 @@ class McpJsonRpcToolsTest {
             return List.of();
         }
 
+        @Override
+        public List<Location> implementations(String path, int line, int column, boolean typeDefinition) {
+            record((typeDefinition ? "typeDefinition " : "implementations ") + path);
+            return List.of();
+        }
+
+        @Override
+        public List<HierarchyItem> hierarchy(
+                String path, int line, int column, boolean calls, Boolean up, int depth, int cap) {
+            record((calls ? "callHierarchy " : "typeHierarchy ") + path);
+            return List.of();
+        }
+
+        @Override
+        public List<CodeActionInfo> codeActions(
+                String path, int startLine, int startColumn, int endLine, int endColumn, List<String> kinds) {
+            record("codeActions " + path);
+            return List.of();
+        }
+
+        @Override
+        public PlannedChange planRename(String path, int line, int column, String newName) {
+            record("planRename " + path);
+            return new PlannedChange("Rename", String.valueOf(path), List.of(), false, null, "rename");
+        }
+
+        @Override
+        public PlannedChange planFormat(String path, int startLine, int endLine) {
+            record("planFormat " + path);
+            return new PlannedChange("Format", String.valueOf(path), List.of(), false, null, "format");
+        }
+
         List<SpringBean> springBeans = List.of();
         List<SpringMapping> springMappings = List.of();
         SpringLive springLive = new SpringLive("/work", 1, "beans", List.of());
@@ -412,6 +444,14 @@ class McpJsonRpcToolsTest {
                         "lsp_references",
                         "lsp_hover",
                         "workspace_symbols",
+                        "lsp_implementations",
+                        "lsp_type_definition",
+                        "call_hierarchy",
+                        "type_hierarchy",
+                        "code_actions",
+                        "apply_code_action",
+                        "rename_symbol",
+                        "format_buffer",
                         "local_history",
                         "test_results",
                         "debug_state",
@@ -437,6 +477,9 @@ class McpJsonRpcToolsTest {
             if (List.of("debug_test", "debug_step", "evaluate", "debug_stop", "breakpoints")
                     .contains(name)) {
                 continue; // several reads and a wait for the stop: McpDebugToolsTest covers them
+            }
+            if (name.equals("apply_code_action")) {
+                continue; // needs an id code_actions gave out first: McpRefactorToolsTest covers it
             }
             // The least a client can send: every required argument, as a string.
             ObjectNode arguments = mapper.createObjectNode();

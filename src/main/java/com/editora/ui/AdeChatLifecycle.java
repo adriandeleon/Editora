@@ -16,6 +16,7 @@ import javafx.application.Platform;
 import javafx.stage.Window;
 
 import com.editora.agent.AcpAgentRegistry;
+import com.editora.agent.AcpJson;
 import com.editora.config.AgentSessionHistory;
 import com.editora.config.Settings;
 import com.editora.config.SharedConfig;
@@ -715,6 +716,28 @@ final class AdeChatLifecycle {
      * proposal the user started (docs/ade-side-sessions.md, "Proposals") keeps the title its agent gave it.
      */
     void start(AdeNewSessionDialog.Request request, @Nullable String parentId, @Nullable String asked) {
+        start(request, parentId, asked, null);
+    }
+
+    /**
+     * Told that the worktree a new session asked for cannot be made: {@code why}, and {@code without}, which starts
+     * it in the project folder instead (once, however many places offer it).
+     */
+    @FunctionalInterface
+    interface WorktreeRefused {
+        void refused(String why, Runnable without);
+    }
+
+    /**
+     * {@link #start(AdeNewSessionDialog.Request, String, String)}, with {@code refused} told when the worktree cannot be
+     * made (the start screen puts the prompt back and says why under it), besides the echo area's red line and its
+     * "Start without a worktree".
+     */
+    void start(
+            AdeNewSessionDialog.Request request,
+            @Nullable String parentId,
+            @Nullable String asked,
+            @Nullable WorktreeRefused refused) {
         // A session started from an issue is titled after it (round-2 idea 10): its pull request's title too.
         AgentMention issue = AdeIssues.issueOf(request.attachments());
         String title = asked != null ? asked : issue != null ? AdeIssues.titleOf(issue) : null;
@@ -746,6 +769,12 @@ final class AdeChatLifecycle {
             return;
         }
         if (request.worktree() && folder != null) {
+            java.util.concurrent.atomic.AtomicBoolean took = new java.util.concurrent.atomic.AtomicBoolean();
+            Runnable without = () -> {
+                if (took.compareAndSet(false, true)) { // offered by the echo area and the start screen both
+                    startIn(request, null, parentId, title, SessionRecord.StartedBy.USER, false);
+                }
+            };
             Runnable create = () -> {
                 if (!disposed) { // the cap's question may outlive the window (L4)
                     worktrees.create(
@@ -754,7 +783,12 @@ final class AdeChatLifecycle {
                             request.branchName(),
                             request.baseBranch(),
                             made -> startIn(request, made, parentId, title, SessionRecord.StartedBy.USER, false),
-                            () -> startIn(request, null, parentId, title, SessionRecord.StartedBy.USER, false));
+                            why -> {
+                                worktrees.refused(why, without);
+                                if (refused != null) {
+                                    refused.refused(why, without);
+                                }
+                            });
                 }
             };
             AdeWorktreeCap.Over over = AdeWorktreeCap.over(records.all(), folder, liveIds(), AdeWorktreeCap.CAP);
@@ -1716,9 +1750,12 @@ final class AdeChatLifecycle {
                     }
                     countEvidence(transcript);
                     boolean seen = sides.showing(chat.id);
+                    // A background command still running keeps the row working; its end says Done
+                    // (backgroundChanged). The turn's reply is unread all the same.
+                    SessionRecord.Status shown = rowStatus(ended, session.background());
                     records.update(
                             chat.id,
-                            r -> r.withStatus(ended).withUnread(!seen).withUpdatedAt(System.currentTimeMillis()));
+                            r -> r.withStatus(shown).withUnread(!seen).withUpdatedAt(System.currentTimeMillis()));
                     chat.waiting = false;
                     boolean autofixTurn = chat.autofixTurn;
                     chat.autofixTurn = false;
@@ -1747,6 +1784,47 @@ final class AdeChatLifecycle {
                                         : AgentAttention.Notice.DONE);
                     }
                 }));
+    }
+
+    /**
+     * The status a chat's row shows once a prompt's turn ended {@code ended}: Done stays Working while the agent still
+     * runs something in the background ({@code background}). Pure.
+     */
+    static SessionRecord.Status rowStatus(SessionRecord.Status ended, AcpJson.Background background) {
+        return ended == SessionRecord.Status.DONE && background.active() ? SessionRecord.Status.WORKING : ended;
+    }
+
+    /**
+     * What chat {@code chat}'s agent runs with no prompt's turn changed from {@code was} (OpenCode 2.6.0's "sessions with
+     * running background scripts shown as active, not idle"). While a background command or a turn of the agent's own
+     * runs, the row says Working; once nothing does and no prompt's turn runs, a row still Working says Done, unread
+     * when the chat is not shown, and the end of the agent's own turn is noticed as a prompt's turn is. FX thread.
+     */
+    void backgroundChanged(AdeChat chat, AgentSession session, AcpJson.Background was) {
+        AcpJson.Background now = session.background();
+        long at = System.currentTimeMillis();
+        if (now.active()) {
+            records.update(
+                    chat.id,
+                    r -> r.status() == SessionRecord.Status.WORKING || r.status() == SessionRecord.Status.NEEDS_YOU
+                            ? r
+                            : r.withStatus(SessionRecord.Status.WORKING).withUpdatedAt(at));
+            return;
+        }
+        if (!was.active() || session.transcript().busy()) {
+            return; // a prompt's turn runs: its end says how it ended
+        }
+        boolean seen = sides.showing(chat.id);
+        records.update(
+                chat.id,
+                r -> r.status() != SessionRecord.Status.WORKING
+                        ? r
+                        : r.withStatus(SessionRecord.Status.DONE)
+                                .withUnread(!seen)
+                                .withUpdatedAt(at));
+        if (was.ownTurn()) {
+            attention.notice(chat, AgentAttention.Notice.DONE);
+        }
     }
 
     /**

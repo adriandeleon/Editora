@@ -24,8 +24,8 @@ these tools, in four groups:
 
 | Group | Tools |
 | --- | --- |
-| **Reads** | `list_open_files`, `list_tabs`, `read_buffer`, `get_selection`, `get_diagnostics`, `document_symbols`, `lsp_definition`, `lsp_references`, `lsp_hover`, `workspace_symbols`, `local_history`, `test_results`, `debug_state`, `spring_beans`, `spring_mappings`, `spring_live`, `git_status`, `todo_scan`, `find_in_files`, `list_commands` |
-| **Writes** | `edit_buffer` (undoable str-replace edits), `propose_edit` (the same edit, shown to you to accept or reject first), `save_buffer` |
+| **Reads** | `list_open_files`, `list_tabs`, `read_buffer`, `get_selection`, `get_diagnostics`, `document_symbols`, `lsp_definition`, `lsp_references`, `lsp_hover`, `workspace_symbols`, `lsp_implementations`, `lsp_type_definition`, `call_hierarchy`, `type_hierarchy`, `code_actions`, `local_history`, `test_results`, `debug_state`, `spring_beans`, `spring_mappings`, `spring_live`, `git_status`, `todo_scan`, `find_in_files`, `list_commands` |
+| **Writes** | `edit_buffer` (undoable str-replace edits), `propose_edit` (the same edit, shown to you to accept or reject first), `save_buffer`, [`rename_symbol`, `apply_code_action`, `format_buffer`](#changes-by-structure) |
 | **Actions** | `open_file`, `execute_command`, [`debug_test`, `debug_step`, `evaluate`, `debug_stop`, `breakpoints`](#debugging) |
 | **Review** | `list_review_comments`, `add_review_comment`, `reply_to_review_comment`, `resolve_review_comment` |
 
@@ -83,6 +83,44 @@ editor's undo history. Nothing is written to disk until `save_buffer`.
   `old_text` is rejected, never widened to the whole buffer. A whole-buffer
   replacement is also refused when the buffer changed since the agent last read
   it with `read_buffer`; it reads the buffer again and retries.
+
+### Changes by structure
+
+Three tools change code the way the editor's own commands do, through the
+file's language server, instead of an agent editing each place by hand:
+
+- `rename_symbol` renames the symbol at a 1-based `line` and `column` to
+  `new_name`, in every file that uses it, as **Rename Symbol** does. A rename
+  that moves a file (a Java class, say) moves it too.
+- `code_actions` lists the quick fixes and refactorings the server offers at a
+  place or for a range, each with an id, its kind and whether it is the
+  server's preferred fix; `kinds` narrows them (`quickfix`, `refactor`,
+  `source.organizeImports`, …). `apply_code_action` applies one by its id. An
+  id lasts 5 minutes; after a change to the file the agent lists them again.
+  Actions that open a dialog of their own (jdtls's Generate toString() and its
+  kin, the XML binding wizard) are not listed.
+- `format_buffer` formats a file, or the lines from `start_line` to
+  `end_line`, with the server's formatter and the file's indentation, as
+  **Format Document** does. In a window it changes the buffer and saves
+  nothing.
+
+Each first works the change out and then makes it, and each takes
+`dry_run: true` to only describe it: the files, the edits in each, any file
+moved or deleted, and any command the server would also run. While **Ask
+before applying an agent's edits** is on, you see the change before it lands.
+In a window that is the **Preview Refactoring** list, a row per file with its
+edits: untick a file to leave it out, or press Esc to reject the whole change.
+A code action that also runs a command on the server has a row for that
+command; untick it and the change is rejected, since what the command does
+can't be shown. In an ADE chat it is a card in the transcript with each file's
+diff, **Accept** and **Reject**; in **Auto** mode a text change is applied
+without the card, but a change that moves files still asks. Undo Last
+Refactoring (or Undo, for formatting) takes a change back.
+
+In an ADE session's folder, with no IDE window, the change is written to the
+files, with a Local History copy of each. A change that moves files, and a code
+action that runs a command on the server, need an IDE window there and are
+refused with that reason.
 
 ### Proposed edits
 
@@ -167,6 +205,13 @@ These read tools answer as the editor would, for a file open in the window:
   path.
 - `workspace_symbols` finds the project's symbols by part of their name,
   through the active file's language server.
+- `lsp_implementations` lists what implements or overrides the symbol at a
+  place, and `lsp_type_definition` where its type is declared.
+- `call_hierarchy` lists who calls a method (`direction: incoming`, the
+  default) or what it calls (`outgoing`), and `type_hierarchy` a type's
+  supertypes or subtypes, as the Hierarchy window does. `depth` goes further
+  than one level (up to 5); a long answer stops at 50 entries, and an entry
+  says how many of its own were left out.
 - `spring_beans`, `spring_mappings` and `spring_live` answer from the
   [Spring Boot](/docs/spring-boot#for-agents-spring_beans-spring_mappings-spring_live)
   language server: the project's beans and how they are wired, its request

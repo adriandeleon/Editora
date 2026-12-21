@@ -93,6 +93,9 @@ final class AdeChatPlace implements AgentSession.Place {
 
         void busyChanged(AgentSession session);
 
+        /** What {@code session}'s agent runs with no prompt's turn changed ({@link AgentSession.Place#backgroundChanged}). */
+        default void backgroundChanged(AgentSession session, AcpJson.Background was) {}
+
         void started(AgentSession session);
 
         void activity(AgentSession session, @Nullable String text, boolean needsYou);
@@ -332,6 +335,11 @@ final class AdeChatPlace implements AgentSession.Place {
     @Override
     public void busyChanged(AgentSession s) {
         owner.busyChanged(s);
+    }
+
+    @Override
+    public void backgroundChanged(AgentSession s, AcpJson.Background was) {
+        owner.backgroundChanged(s, was);
     }
 
     @Override

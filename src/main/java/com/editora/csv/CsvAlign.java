@@ -105,12 +105,15 @@ public final class CsvAlign {
     /**
      * Splits one record {@code line} into its raw field substrings on unquoted {@code delim}, <b>preserving
      * each field's exact text</b> (including any surrounding quotes and {@code ""} escapes) — unlike
-     * {@link CsvParser#parse}, which unquotes. Always returns at least one element.
+     * {@link CsvParser#parse}, which unquotes. As in {@code parse}, a quote opens a quoted field only at the field's
+     * start (here after any whitespace, which align and shrink trim); a quote inside a field ({@code 12" pizza}) is
+     * text. Always returns at least one element.
      */
     static List<String> splitFieldsRaw(String line, char delim) {
         List<String> out = new ArrayList<>();
         StringBuilder sb = new StringBuilder();
         boolean inQuotes = false;
+        boolean blank = true; // the field so far is only whitespace, so a quote here opens a quoted field
         for (int i = 0; i < line.length(); i++) {
             char c = line.charAt(i);
             if (inQuotes) {
@@ -123,14 +126,17 @@ public final class CsvAlign {
                         inQuotes = false;
                     }
                 }
-            } else if (c == '"') {
+            } else if (c == '"' && blank) {
                 inQuotes = true;
+                blank = false;
                 sb.append(c);
             } else if (c == delim) {
                 out.add(sb.toString());
                 sb.setLength(0);
+                blank = true;
             } else {
                 sb.append(c);
+                blank &= c <= ' ';
             }
         }
         out.add(sb.toString());

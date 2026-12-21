@@ -14,6 +14,7 @@ import javafx.scene.Node;
 import com.editora.ade.AdeController;
 import com.editora.agent.AcpAgentRegistry;
 import com.editora.agent.FakeAcpAgent;
+import com.editora.session.SessionCatalogs;
 import com.editora.session.SessionRecord;
 import com.editora.session.TranscriptEvent;
 import com.editora.session.TranscriptLog;
@@ -96,9 +97,15 @@ class AdeChatLogsFxTest {
         return FxTestSupport.callOnFx(() -> (AdeSessions) fx.ade().content());
     }
 
+    /**
+     * Closes the ADE window and waits until what it handed over is in the logs. Closing hands each chat's last lines to
+     * the catalog's write chain ({@link AdeChatLogs#flushAll}), which writes them off the FX thread after the window is
+     * gone: a log read before that chain ran misses them.
+     */
     private void closeAde() throws Exception {
         FxTestSupport.runOnFx(() -> fx.ade().close());
         Await.until(() -> onFx(() -> fx.ade() == null), "the ADE window closed");
+        awaitWrites();
     }
 
     private static boolean onFx(Callable<Boolean> check) {
@@ -130,10 +137,9 @@ class AdeChatLogsFxTest {
         return ListedChats.recordOf(sessions, id);
     }
 
-    private static void awaitWrites(AdeSessions sessions) throws Exception {
-        CountDownLatch written = new CountDownLatch(1);
-        FxTestSupport.runOnFx(() -> sessions.afterWrites(written::countDown));
-        assertTrue(written.await(10, TimeUnit.SECONDS));
+    /** Waits until every catalog write queued so far has run: the transcript logs' lines among them. */
+    private void awaitWrites() throws Exception {
+        SessionCatalogs.of(fx.shared).run(c -> {}).get(10, TimeUnit.SECONDS);
     }
 
     private Path logOf(String id) {
@@ -166,7 +172,7 @@ class AdeChatLogsFxTest {
         start(scenario);
         AdeSessions first = openAde();
         String id = startDone(first, "remember the walrus #echo");
-        awaitWrites(first);
+        awaitWrites();
         Await.until(
                 () -> {
                     try {

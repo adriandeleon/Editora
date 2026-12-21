@@ -1762,9 +1762,8 @@ final class AdeSessions implements AdeWindow.Content, AdeChatOwner.Events {
 
             @Override
             public void changed(SessionRecord record) {
-                if (covered(sides.focused.center) && record.id().equals(sides.focused.shownId)) {
-                    changedUnderCover.add(record.id()); // the start screen or Mission Control stays over it
-                } else {
+                if (!(covered(sides.focused.center) && record.id().equals(sides.focused.shownId))) {
+                    // else the start screen or Mission Control stays, with what is typed in it: uncovered shows it
                     show(record);
                 }
             }
@@ -2481,28 +2480,12 @@ final class AdeSessions implements AdeWindow.Content, AdeChatOwner.Events {
         idle.changed();
     }
 
-    /** The sessions whose record changed while a screen covered them: shown again once it is put back. */
-    private final Set<String> changedUnderCover = new HashSet<>();
-
     /** Whether {@code side}'s middle column shows the start screen or Mission Control over a session. */
     private boolean covered(BorderPane side) {
         AdeStartScreen start = startScreens.get(side);
         AdeMissionControl mission = missionControls.get(side);
         return (start != null && start.covering() && side.getCenter() == start)
                 || (mission != null && mission.covering() && side.getCenter() == mission);
-    }
-
-    /** What covered {@code side}'s session {@code id} was put back: the session as it is now, and the keyboard. */
-    private void uncovered(BorderPane side, AdeComposer composer, @Nullable String id) {
-        if (id != null
-                && changedUnderCover.remove(id)
-                && side == sides.focused.center
-                && id.equals(sides.focused.shownId)) {
-            record(id).ifPresent(this::show);
-        }
-        if (side.getBottom() == composer) {
-            composer.focusInput();
-        }
     }
 
     /** Each side's Mission Control, by the side's middle column: made the first time it shows, kept after (O7). */
@@ -2537,7 +2520,15 @@ final class AdeSessions implements AdeWindow.Content, AdeChatOwner.Events {
                     ? null
                     : record(shown).map(AdeSessionList::titleOf).orElse(tr("ade.session.untitled"));
             AdeComposer composer = sides.focused.composer;
-            mission.cover(side, title, () -> uncovered(side, composer, shown));
+            SessionRecord before = shown == null ? null : record(shown).orElse(null);
+            mission.cover(side, title, () -> {
+                if (shown != null) {
+                    uncovered(side, shown, before);
+                }
+                if (side.getBottom() == composer) {
+                    composer.focusInput();
+                }
+            });
         } else {
             mission.refresh();
         }
@@ -2672,9 +2663,8 @@ final class AdeSessions implements AdeWindow.Content, AdeChatOwner.Events {
                 }
             }
 
-            @Override
-            public void start(AdeNewSessionDialog.Request request) {
-                AdeSessions.this.start(request);
+            public void start(AdeNewSessionDialog.Request request, AdeChatLifecycle.WorktreeRefused refused) {
+                lifecycle.start(request, null, null, refused);
             }
 
             @Override
@@ -2761,13 +2751,34 @@ final class AdeSessions implements AdeWindow.Content, AdeChatOwner.Events {
         } else {
             BorderPane side = sides.focused.center;
             AdeComposer composer = sides.focused.composer;
-            String title = record(shown).map(AdeSessionList::titleOf).orElse(tr("ade.session.untitled"));
+            SessionRecord covered = record(shown).orElse(null);
+            String title = covered == null ? tr("ade.session.untitled") : AdeSessionList.titleOf(covered);
             screen.sessions(records.all(), System.currentTimeMillis());
             screen.dropRecentProjects(); // the first run's list, from an empty state shown before any session (G18)
-            screen.cover(side, title, () -> uncovered(side, composer, shown));
+            screen.cover(side, title, () -> {
+                uncovered(side, shown, covered);
+                if (side.getBottom() == composer) {
+                    composer.focusInput();
+                }
+            });
         }
         screen.choose(places);
         screen.focusInput();
+    }
+
+    /**
+     * The start screen or Mission Control over session {@code id} on {@code side} was put back: the session shows as it is now when its
+     * record is no longer {@code before}, the one it was covered with, and what it did meanwhile is seen.
+     */
+    private void uncovered(BorderPane side, String id, @Nullable SessionRecord before) {
+        SessionRecord now = record(id).orElse(null);
+        if (now == null || now.equals(before) || side != sides.focused.center || !id.equals(sides.focused.shownId)) {
+            return;
+        }
+        show(now);
+        if (now.unread() && sides.focused.shownChat != null) { // show leaves it for a chat whose transcript is back
+            update(id, r -> r.withUnread(false));
+        }
     }
 
     @Override
@@ -5350,6 +5361,21 @@ final class AdeSessions implements AdeWindow.Content, AdeChatOwner.Events {
             idle.changed();
             looksStuck.turnChanged(chat); // the loop watch starts again; a stuck card goes with the turn (H7)
         }
+    }
+
+    /**
+     * What a chat's agent runs with no prompt's turn changed: the chat's row says it works while a background command
+     * or a turn of the agent's own runs, and the idle release keeps its agent (docs/ade-sessions.md, "Idle release").
+     */
+    @Override
+    public void backgroundChanged(AgentSession session, AcpJson.Background was) {
+        AdeChat chat = lifecycle.chatOf(session);
+        if (chat == null || disposed()) {
+            return;
+        }
+        lifecycle.backgroundChanged(chat, session, was);
+        idle.touch(chat.id);
+        idle.changed();
     }
 
     /** A live tool call update of a chat's turn: the loop watch reads it (H7); the Editora Agent keeps its own. */

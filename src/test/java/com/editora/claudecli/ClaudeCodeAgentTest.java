@@ -927,6 +927,63 @@ class ClaudeCodeAgentTest {
         }
     }
 
+    /**
+     * The Plan pane stayed empty for every Claude Code chat: the CLI keeps its task list with TaskCreate and
+     * TaskUpdate, and the agent showed those as tool cards only, never as the chat's plan. Each change is now sent as
+     * a plan, after its result, and a reopened chat's agent takes the list up again with the ids its CLI resumes with.
+     */
+    @Test
+    void theClisTaskListIsTheChatsPlanAndAReopenedChatKeepsItsIds() throws Exception {
+        transcripts =
+                new ClaudeTranscript(dir.resolve("transcripts"), new com.fasterxml.jackson.databind.ObjectMapper());
+        AcpClient client = start("tasks.jsonl");
+        String sid;
+        try {
+            sid = client.newSession(dir).get(60, TimeUnit.SECONDS).sessionId();
+            assertEquals("end_turn", client.prompt(sid, "Say hello").get(60, TimeUnit.SECONDS));
+            List<AcpJson.Update> plans = host.updates.stream()
+                    .filter(u -> u.kind() == AcpJson.UpdateKind.PLAN)
+                    .toList();
+            assertEquals(3, plans.size(), "one plan per task call: " + plans);
+            assertEquals(
+                    List.of(
+                            new AcpJson.PlanEntry("Sketch the main window", "completed", ""),
+                            new AcpJson.PlanEntry("Package the app", "pending", "")),
+                    plans.getLast().planEntries());
+        } finally {
+            client.dispose();
+        }
+        JsonNode keptPlan = transcripts.read(sid).stream()
+                .filter(n -> n.path("sessionUpdate").asText().equals("plan"))
+                .reduce((a, b) -> b)
+                .orElseThrow();
+        assertEquals(
+                "[\"1\",\"2\"]",
+                keptPlan.path("_meta")
+                        .path("editora")
+                        .path(ClaudeTasks.TASK_IDS)
+                        .toString(),
+                "kept with the CLI's ids: " + keptPlan);
+
+        host.updates.clear();
+        AcpClient again = start("text.jsonl");
+        try {
+            again.resumeSession(sid, dir).get(60, TimeUnit.SECONDS);
+            assertEquals(
+                    List.of(
+                            new AcpJson.PlanEntry("Sketch the main window", "completed", ""),
+                            new AcpJson.PlanEntry("Package the app", "pending", "")),
+                    host.updates.stream()
+                            .filter(u -> u.kind() == AcpJson.UpdateKind.PLAN)
+                            .reduce((a, b) -> b)
+                            .orElseThrow()
+                            .planEntries(),
+                    "a reopened chat shows its plan again");
+        } finally {
+            again.dispose();
+        }
+    }
+
     @Test
     void aReopenedChatShowsWhatItShowedBefore() throws Exception {
         transcripts =

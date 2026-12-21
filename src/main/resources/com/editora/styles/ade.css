@@ -1346,6 +1346,8 @@
 }
 /* Below 1,100 px the pane lies over the transcript from the right: no scrim, a shadow on its edge parts it. */
 .ade-side-pane.ade-pane-overlay { -fx-effect: dropshadow(gaussian, -shadow-card, 16, 0.12, -4, 0); }
+/* With the side panes at the window's left edge, the pane lies over from the left: its shadow falls to the right. */
+.ade-panes-left .ade-side-pane.ade-pane-overlay { -fx-effect: dropshadow(gaussian, -shadow-card, 16, 0.12, 4, 0); }
 /* An empty pane offers its next action (the Run pane's Run Tests and Run App), not a sentence alone. */
 .ade-next-actions { -fx-padding: 8 0 8 0; -fx-spacing: 8; }
 /* ---- P4 composer (docs/ade-ui-design.md, "Composer"): one rounded card on the paper with a hairline ring, 12 px

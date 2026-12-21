@@ -7,6 +7,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
 import java.util.concurrent.Callable;
+import java.util.function.Predicate;
 
 import javafx.event.Event;
 import javafx.scene.Node;
@@ -14,8 +15,10 @@ import javafx.scene.Parent;
 import javafx.scene.control.Button;
 import javafx.scene.control.MenuItem;
 import javafx.scene.control.TextArea;
+import javafx.scene.control.TextField;
 import javafx.scene.input.KeyCode;
 import javafx.scene.input.KeyEvent;
+import javafx.scene.layout.BorderPane;
 
 import com.editora.ade.AdeController;
 import com.editora.agent.AcpAgentRegistry;
@@ -85,6 +88,11 @@ class AdeStartScreenFxTest {
      * {@code dev}); AI on unless {@code aiOff}, the keymap chosen unless {@code firstLaunch}.
      */
     private AdeSessions openAde(boolean git, boolean aiOff, boolean firstLaunch) throws Exception {
+        return openAde(git, aiOff, firstLaunch, true);
+    }
+
+    /** {@link #openAde(boolean, boolean, boolean)}; {@code commit} false: a repository only {@code git init} made. */
+    private AdeSessions openAde(boolean git, boolean aiOff, boolean firstLaunch, boolean commit) throws Exception {
         project = Files.createDirectories(dir.resolve("shop"));
         if (git) {
             git(project, "init", "-q", "-b", "main");
@@ -92,6 +100,8 @@ class AdeStartScreenFxTest {
             git(project, "config", "user.email", "editora-test@example.invalid");
             git(project, "config", "user.name", "Editora Test");
             git(project, "config", "commit.gpgsign", "false");
+        }
+        if (git && commit) {
             Files.writeString(project.resolve("a.txt"), "a\n", StandardCharsets.UTF_8);
             git(project, "add", "a.txt");
             git(project, "commit", "-q", "-m", "first");
@@ -304,6 +314,72 @@ class AdeStartScreenFxTest {
         awaitTurnEnded(sessions);
     }
 
+    /**
+     * Before: in a repository with no commit yet ({@code git init}, nothing committed) the worktree chip said New
+     * worktree, from main; Send cleared the prompt, the worktree could not be cut, and the reason went to the echo
+     * area only: no session, the prompt gone. Now the chip says the session works in the folder, and it starts there.
+     */
+    @Test
+    void aRepositoryWithNoCommitStartsTheSessionInTheFolder() throws Exception {
+        AdeSessions sessions = openAde(true, false, false, false);
+        AdeStartScreen screen = FxTestSupport.callOnFx(sessions::startScreen);
+        Await.until(() -> onFx(() -> screen.model().noCommit()), "the project's check and branches read");
+        FxTestSupport.runOnFx(() -> {
+            assertTrue(screen.worktree.isVisible(), "a Git project: the chip says where the session works");
+            assertFalse(screen.worktree.isSelected());
+            assertTrue(screen.worktree.isDisabled(), "no commit to cut a worktree from");
+            assertEquals(tr("ade.start.noCommit"), screen.worktree.getText());
+            assertFalse(screen.branch.isVisible(), "no base to pick");
+            assertFalse(screen.model().request("x").worktree(), "the request asks for no worktree");
+            typeAndEnter(screen, "Add a README");
+        });
+        Await.until(() -> onFx(() -> sessions.shownId() != null), "the session started");
+        FxTestSupport.runOnFx(() -> {
+            SessionRecord r = record(sessions, sessions.shownId());
+            assertEquals(project.toString(), r.projectFolder());
+            assertNull(r.worktreeFolder(), "in the project folder");
+            assertEquals("", screen.input.getText(), "the prompt went with the session");
+        });
+        awaitTurnEnded(sessions);
+    }
+
+    /**
+     * Before: a worktree that could not be made (here a base that is not there) left the start screen empty: the
+     * prompt was cleared at Send and the reason said only in the echo area. Now the prompt is back in the field, the
+     * reason is under the card, and its Start without a worktree starts the session in the folder.
+     */
+    @Test
+    void aWorktreeThatCannotBeMadePutsThePromptBackAndSaysWhy() throws Exception {
+        AdeSessions sessions = openAde(true);
+        AdeStartScreen screen = FxTestSupport.callOnFx(sessions::startScreen);
+        Await.until(
+                () -> onFx(() -> screen.model().git()
+                        && screen.model().branches().local().contains("dev")),
+                "the project's check and branches read");
+        FxTestSupport.runOnFx(() -> {
+            assertTrue(screen.worktree.isSelected() && !screen.worktree.isDisabled());
+            screen.model().base("no-such-branch");
+            typeAndEnter(screen, "Trim the spaces");
+        });
+        Await.until(() -> onFx(screen.startWithout::isVisible), "the reason said under the card");
+        FxTestSupport.runOnFx(() -> {
+            assertNull(sessions.shownId(), "nothing started");
+            assertEquals("Trim the spaces", screen.input.getText(), "the prompt is back");
+            assertTrue(screen.error.isVisible());
+            assertEquals(tr("ade.worktree.noBase", "no-such-branch"), screen.error.getText());
+            screen.startWithout.fire();
+            assertFalse(screen.startWithout.isVisible());
+            assertFalse(screen.error.isVisible());
+        });
+        Await.until(() -> onFx(() -> sessions.shownId() != null), "the session started without a worktree");
+        FxTestSupport.runOnFx(() -> {
+            SessionRecord r = record(sessions, sessions.shownId());
+            assertNull(r.worktreeFolder(), "in the project folder");
+            assertEquals("", screen.input.getText(), "the prompt went with the session");
+        });
+        awaitTurnEnded(sessions);
+    }
+
     @Test
     void theStartScreenMakesTheRequestTheDialogMakes() throws Exception {
         Path folder = Files.createDirectories(dir.resolve("plain"));
@@ -438,6 +514,94 @@ class AdeStartScreenFxTest {
             assertTrue(inComposer(sessions), "back in the session's composer: " + focusOwner());
             assertEquals(shown, sessions.shownId());
         });
+    }
+
+    /**
+     * A change of the covered session's record (its turn ended, its title), or its row hidden by the filter and back,
+     * was taken for the session being chosen again: it put the start screen away with the prompt typed in it.
+     */
+    @Test
+    void aChangeOfTheCoveredSessionLeavesTheStartScreenAndItsPrompt() throws Exception {
+        AdeSessions sessions = openAde(false);
+        FxTestSupport.runOnFx(() -> sessions.start(
+                new AdeNewSessionDialog.Request(project, AcpAgentRegistry.AgentDef.CLAUDE, "Explain the cart #echo")));
+        awaitTurnEnded(sessions);
+        String id = java.util.Objects.requireNonNull(FxTestSupport.callOnFx(sessions::shownId));
+        awaitListed(sessions, id, r -> r.status() == SessionRecord.Status.DONE); // the turn's own change is past
+        FxTestSupport.runOnFx(() -> {
+            fx.ade().registry().run(AdeSessions.NEW_SESSION);
+            sessions.startScreen().input.setText("Trim the totals");
+            sessions.update(id, r -> r.withTitle("The cart").withUnread(true));
+        });
+        awaitListed(sessions, id, r -> "The cart".equals(r.title()));
+        FxTestSupport.runOnFx(() -> {
+            assertCovers(sessions, "Trim the totals");
+            TextField filter = (TextField) java.util.Objects.requireNonNull(
+                    find(fx.ade().stage().getScene().getRoot(), "ade-session-filter"));
+            filter.setText("no such session");
+            assertNull(sessions.list().selected(), "the filter hides its row");
+            filter.clear();
+            assertNotNull(sessions.list().selected(), "and its row is back");
+            assertCovers(sessions, "Trim the totals");
+
+            Event.fireEvent(sessions.startScreen().input, press(KeyCode.ESCAPE, false, false));
+            assertNull(sessions.startScreen().getScene(), "Esc: the start screen goes");
+            assertEquals(id, sessions.shownId());
+            assertTrue(inComposer(sessions), "back in the session's composer: " + focusOwner());
+        });
+        awaitListed(sessions, id, r -> !r.unread()); // seen now
+    }
+
+    /** The same over a session that is not running; its read-only view then says what changed under the screen. */
+    @Test
+    void goingBackToAClosedSessionShowsItAsItIsNow() throws Exception {
+        AdeSessions sessions = openAde(false);
+        SessionRecord closed = SessionRecord.create("claude", project.toString(), "Old name", 1_000L);
+        String id = closed.id();
+        java.util.Objects.requireNonNull(sessions.catalog()).add(closed);
+        Await.until(() -> onFx(() -> sessions.list().select(id)), "the closed session listed and selected");
+        FxTestSupport.runOnFx(() -> {
+            assertEquals("Old name", pastShown(sessions).title());
+            fx.ade().registry().run(AdeSessions.NEW_SESSION);
+            sessions.startScreen().input.setText("Trim the totals");
+            sessions.update(id, r -> r.withTitle("New name"));
+        });
+        awaitListed(sessions, id, r -> "New name".equals(r.title()));
+        FxTestSupport.runOnFx(() -> {
+            assertCovers(sessions, "Trim the totals");
+            sessions.startScreen().backLink().fire();
+            assertNull(sessions.startScreen().getScene(), "Back: the start screen goes");
+            assertEquals(id, sessions.shownId());
+            assertEquals("New name", pastShown(sessions).title(), "the session as it is now");
+            assertTrue(inComposer(sessions), "the keyboard in its composer: " + focusOwner());
+        });
+    }
+
+    /** The closed session's record the focused side shows. */
+    private static SessionRecord pastShown(AdeSessions sessions) {
+        for (Node n = sessions.composer(); n != null; n = n.getParent()) {
+            if (n instanceof BorderPane side && side.getCenter() instanceof AdePastChat past) {
+                return past.record();
+            }
+        }
+        throw new AssertionError("no closed session shown");
+    }
+
+    /** The start screen is over the session still, with {@code typed} in its field. */
+    private static void assertCovers(AdeSessions sessions, String typed) {
+        AdeStartScreen screen = sessions.startScreen();
+        assertTrue(screen.covering() && shownUnder(screen, sessions.center()), "the start screen stays");
+        assertEquals(typed, screen.input.getText(), "with the prompt typed in it");
+    }
+
+    /** Waits until the sidebar's selected row is session {@code id} with a record {@code as} accepts. */
+    private static void awaitListed(AdeSessions sessions, String id, Predicate<SessionRecord> as) throws Exception {
+        Await.until(
+                () -> onFx(() -> {
+                    SessionRecord listed = sessions.list().selected();
+                    return listed != null && listed.id().equals(id) && as.test(listed);
+                }),
+                "the sidebar has the changed record");
     }
 
     @Test

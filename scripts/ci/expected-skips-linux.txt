@@ -2,7 +2,8 @@
 # is not listed here fails the build. Keep the reason beside each group.
 
 # Opt-in probes: need a real JDT LS, debug adapter, Node, Codex login or a signed-in claude (-Dgroups=probe and friends).
-# (EditoraAgentProbeTest is paid: a real model and EDITORA_AGENT_API_KEY, -Deditora.harness.probe=true.)
+# (EditoraAgentProbeTest is paid: a real model and EDITORA_AGENT_API_KEY, -Deditora.harness.probe=true.
+# RefactorBenchProbeFxTest is paid too: a signed-in claude or that key, and jdtls, -Deditora.refactor.bench=true.)
 # (HistoryIndexWriteProbeTest is a timing probe: -Dhistory.probe=true. PtyZombieAfterExitProbeTest spawns shells
 # until one counts as alive after its onExit: -Dterminal.zombie.probe=true. AdeTranscriptSearchProbeTest times the
 # ADE's jump search over 50 MB of logs: -Dade.jump.probe=true.
@@ -15,6 +16,7 @@ com.editora.terminal.PtyZombieAfterExitProbeTest
 com.editora.ai.CodexAiProbeTest
 com.editora.claudecli.ClaudeCodeAgentProbeTest
 com.editora.harness.EditoraAgentProbeTest
+com.editora.harness.RefactorBenchProbeFxTest
 com.editora.lsp.JavaProjectEditingProbeTest
 com.editora.lsp.JdtlsClientSettingsProbeTest
 com.editora.lsp.JdtlsCompactSourceProbeTest
@@ -180,6 +182,9 @@ com.editora.ui.ScalaRunDebugWindowFxTest
 # Needs vscode-js-debug (Debug Request of HTTP Client scripts), which the runner does not install; it runs on
 # developer machines with js-debug. HttpResponseHandlersFxTest covers the inspector handoff on CI's Node.
 com.editora.dap.DebugScriptsIntegrationTest
+# The same for the ADE's Debug on an npm script: npm run dev under js-debug, stopping in the file it runs.
+# WindowlessMcpBridgeFxTest covers its plan on CI.
+com.editora.ui.WindowlessNpmDebugIntegrationTest
 
 # Self-guarding: skips when the headless window does not grant focus to the Debug panel. Seen once in a
 # full run and not reproduced since; if it starts skipping regularly, the guard has stopped testing anything.

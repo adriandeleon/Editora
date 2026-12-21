@@ -223,7 +223,9 @@ it:
   worktree is on.
 - **New worktree** / **In the folder**: whether the session gets a Git
   worktree of its own (see [Worktrees](#worktrees)). It shows only for a folder
-  in a Git repository, and it starts as you left it in that folder.
+  in a Git repository, and it starts as you left it in that folder. In a
+  repository with no commit yet it says **In the folder · no commit yet**:
+  there is nothing to cut a worktree from until you commit once.
 - **The agent**: one of the agents set up in **Settings → AI Agent**; one not
   found on this computer says so.
 - **Model** and **mode**: they show once the agent has offered some.
@@ -612,10 +614,17 @@ awake while a session works** in **Settings → AI Agent → ADE sessions**.
 
 A session's agent is a program running on your computer, and several of them use
 a lot of memory. So when nobody has used a session for ten minutes — no turn
-running, no permission card, plan or subagent waiting, and it is not on screen — Editora stops
-its agent. The session keeps its transcript and its place in the sidebar, and its
+running, no permission card, plan or subagent waiting, no background command
+running, and it is not on screen — Editora stops its agent. The session keeps its transcript and its place in the sidebar, and its
 state does not change: an idle session is not a failed one. The transcript says
 that the agent was stopped.
+
+A command the agent runs in the background (Claude Code's background `Bash`,
+such as a dev server or a long build) keeps going after its turn ends. While it
+runs, the session shows as working in the sidebar and keeps its agent, since
+stopping the agent would stop the command too. When the command ends, Claude
+Code may start a turn of its own to tell you how it went: it shows as a running
+turn, which you can stop, and the session shows as done when it ends.
 
 Opening the session (**Open**, or Enter in the list) or sending it a prompt
 resumes it. While it resumes, the agent's chip in the composer says
@@ -641,7 +650,7 @@ the session's own total, which says how much it shares besides.
 **Release** stops the session's agent and closes its browser tab now, as an
 [idle session](#idle-sessions) does after ten minutes. The transcript stays,
 and the next prompt resumes it. It is grayed, with the reason in its tooltip,
-while a turn runs or the session waits on you.
+while a turn runs, the session waits on you, or a background command runs.
 
 **Session: Show Activity of All Sessions** (in **Jump To…**, and Session →
 Agent) lists every session of the window by the memory
@@ -1544,7 +1553,9 @@ pick one.
   removed. Ignored files (those in `.gitignore`) are not in the snapshots and
   are left as they are. The snapshots never touch your branch, your staged
   changes or your stash, and they are deleted when you archive or delete the
-  session.
+  session. No snapshots are taken when the repository is your home folder (a
+  dotfiles repository), a folder above it, or the root of the disk: a snapshot
+  there would copy your whole home folder into Git at every turn.
 - The rewound prompts are marked **↶ Rewound**, and the first one goes back
   into the composer, so you can edit it and send it again.
 - If some files could not be put back (one you typed into meanwhile), the
@@ -1804,8 +1815,9 @@ same call five times.
 
 ## Side panes
 
-The rail at the window's right edge has a button per pane, in the order of
-their keys: Diff, Plan, Terminal, Files, Run, Problems, PR, Preview, History
+The rail at the window's right edge has a button per pane (you can reorder,
+hide and move them: [Moving and hiding the side panes](#moving-and-hiding-the-side-panes)),
+by default in the order of their keys: Diff, Plan, Terminal, Files, Run, Problems, PR, Preview, History
 and Git (`Ctrl+Alt+1` … `9`, then `0`), then Debug, which has no key of its
 own. Point at a button to see its pane's name and key. Press
 one to show that pane and move into it; press the
@@ -1843,13 +1855,14 @@ side pane: whether it was open, which pane, and how wide. Switch sessions and
 each comes back as you left it; a new session starts with the pane closed.
 
 In a window narrower than 1,100 pixels the side pane lies over the transcript
-from the right instead of squeezing it. **Esc**, or a click outside it, closes
+from its own edge instead of squeezing it. **Esc**, or a click outside it, closes
 it (in the Terminal and Preview panes, Esc goes to the shell or the page
 first). Widen the window and it sits beside the transcript again.
 
 A pane with nothing in it yet offers what to do next: the Run pane, before any
 run, has **Run Tests** and, when the project has a run configuration the ADE
-can start (or an IDE window on the folder can), **Run App**; the PR pane offers **Open PR…** once the session's
+can start (or an IDE window on the folder can), or project files that name how
+it runs, **Run App**; the PR pane offers **Open PR…** once the session's
 branch has commits; Preview puts the keys in its address field and offers the
 address of an app that runs from the folder.
 
@@ -1870,6 +1883,31 @@ command palette), puts a prompt about that row in the composer: the test with
 its failure and stack, the problem with its file and line, the check with the
 end of its log. Read it, change it if you like, and send it; Editora never
 sends it for you.
+
+### Moving and hiding the side panes
+
+You can arrange the rail and the side panes to suit you, and the ADE keeps the
+arrangement for the next time it opens:
+
+- **Reorder the rail.** Drag a button up or down the rail; an accent line shows
+  where it will land. Or right-click it and choose **Move Up** or **Move Down**.
+  With a pane open, **Side Pane: Move Its Rail Button Up** and **… Down** in the
+  command palette do the same. A pane keeps its key wherever its button sits.
+- **Hide a button.** Right-click it and choose **Hide from Rail**. The pane
+  still opens by its key, **Window → Side Panes** and the command palette; the
+  status bar says so, with **Undo**. To bring a button back, right-click the
+  rail and tick the pane under **Rail Buttons**, or open the pane and choose
+  **Window → Side Panes → Show or Hide the Open Pane's Rail Button**.
+- **Move the side panes to the left.** Right-click the rail and choose **Move
+  Side Panes to the Left**, or **Window → Side Panes → Move Side Panes to the
+  Other Side**. The pane column and its rail go to the window's left edge, and
+  the sessions list moves to the right. Do it again to put them back.
+- **Hide the rail.** Right-click it and choose **Hide Rail**, or **Window → Side
+  Panes → Show or Hide the Pane Rail**, which also brings it back. The panes
+  still open by their keys, the menu and the palette.
+- **Reset Layout** (on the rail's right-click menu, and **Window → Side Panes →
+  Reset Side Pane Layout**) puts every button back in its first order, shows
+  the rail and returns the side panes to the right edge.
 
 ### Plan
 
@@ -2173,11 +2211,47 @@ program at a time, so a Start while it runs something says to stop that first.
 Its menu also has **Show in IDE**. A configuration that names nothing to run
 yet offers only **Show in IDE**, to complete it there.
 
+A project with no saved run configuration, or a folder that is no IDE project,
+gets the run its project files name instead, the first that fits:
+
+- `mvn javafx:run` or `mvn spring-boot:run`, from a `pom.xml` with the JavaFX
+  or Spring Boot plugin;
+- `gradle bootRun` or `gradle run`, from a Gradle build with the Spring Boot,
+  `application` or JavaFX plugin;
+- the `dev` script of `package.json`, else its `start` script, run by the
+  package manager its lock file names (`npm`, `yarn`, `pnpm` or `bun`). `dev`
+  comes first because it is what runs while you develop: the `start` of a
+  Next.js app serves a build you have to make first;
+- `python manage.py runserver` for a Django project, else the first of
+  `main.py`, `app.py`, `run.py` and `server.py`: a Flask or FastAPI app is
+  served as Run File serves it (`flask run`, `uvicorn app:app`), any other file
+  runs as a script. Python is the folder's `.venv` or `venv` one, else
+  `python3`.
+
+Its row says which file it was found in, and **Start** runs it in the
+session's folder as it runs a script; a Maven or Gradle run uses the project's
+`mvnw` or `gradlew` when it has one, else the Maven or Gradle command from
+Settings. It also has **Debug**, on the session's own debugger, and the Debug
+pane's **Debug App** takes it:
+
+- a Python or npm one runs as a saved configuration of its kind does under
+  the debugger (a Flask or Django server's views stop at your breakpoints
+  too);
+- a Maven or Gradle one starts as Start starts it, under Running with its log
+  and Stop, but with the app's Java waiting for the debugger, which attaches
+  once the build has started it: `javafx:run` runs it through a small script
+  that adds the debugger's agent, `spring-boot:run` gets the agent in its JVM
+  arguments, and a Gradle task gets `--debug-jvm`. The debugger attaches through
+  the Java language server, so the project needs a Java file under
+  `src/main/java`. Ending the debug session stops the run. A JavaFX app needs this: a plain Java launch of it fails, so the IDE
+saves it no run configuration.
+
 **Debug**, beside Start, runs a configuration under the debugger. A Python
-script or module and a Node.js program are debugged in the session's folder
-with no IDE window, and the Debug pane shows the session. Java, Spring Boot,
-the other JVM and compiled languages and npm scripts are debugged in the IDE
-window on the folder (one opens if none has it), as its own Debug does. Shell
+script or module, a Node.js program and an npm script are debugged in the
+session's folder with no IDE window, and the Debug pane shows the session. An
+npm script runs under the project's package manager, with the debugger
+attached to the Node.js programs it starts. Java, Spring Boot, the other JVM
+and compiled languages are debugged in the IDE window on the folder (one opens if none has it), as its own Debug does. Shell
 scripts and Make targets have no Debug. **Run: Debug Configuration** in the
 command palette does the same for the configuration the keyboard is on.
 

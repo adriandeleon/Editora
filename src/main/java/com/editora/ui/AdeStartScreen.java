@@ -68,8 +68,11 @@ final class AdeStartScreen extends VBox {
         /** What the project chip offers, and its choice: the sidebar's projects and folders, as the dialog's. */
         AdeNewSessionDialog.Places places();
 
-        /** Starts the session {@code request} asks for, as the dialog's Start does ({@link AdeSessions#start}). */
-        void start(AdeNewSessionDialog.Request request);
+        /**
+         * Starts the session {@code request} asks for, as the dialog's Start does ({@link AdeSessions#start}):
+         * {@code refused} is told when the worktree it asked for cannot be made, and nothing started.
+         */
+        void start(AdeNewSessionDialog.Request request, AdeChatLifecycle.WorktreeRefused refused);
 
         /**
          * More options…: the New session dialog on {@code places} with {@code agent}, First prompt holding {@code draft}
@@ -139,8 +142,19 @@ final class AdeStartScreen extends VBox {
     final MenuButton modelChip = new MenuButton();
     final MenuButton modeChip = new MenuButton();
     final Button send = new Button();
-    /** The chosen folder is gone (L5): said under the card; nothing starts until another is chosen. */
+    /**
+     * The chosen folder is gone (L5): said under the card; nothing starts until another is chosen. Or the worktree a
+     * session asked for could not be made: why, with {@link #startWithout}.
+     */
     final Label error = new Label();
+
+    /** Start without a worktree, under {@link #error} while it says why a worktree could not be made. */
+    final Hyperlink startWithout = new Hyperlink(tr("ade.worktree.startWithout"));
+
+    /** Why the last Send's worktree could not be made, for the folder it was asked in; null when it was. */
+    private @Nullable String refusedWhy;
+
+    private @Nullable Path refusedIn;
 
     /** The setup check (T7): what a session in the chosen folder lacks, said under the card; never blocks Send. */
     final AdeSetupCheck.Line setup;
@@ -273,6 +287,9 @@ final class AdeStartScreen extends VBox {
         error.setWrapText(true);
         error.setVisible(false);
         error.managedProperty().bind(error.visibleProperty());
+        startWithout.getStyleClass().add("ade-start-without");
+        startWithout.setVisible(false);
+        startWithout.managedProperty().bind(startWithout.visibleProperty());
         setup = firstRun.setupLine(false, () -> {});
         moreOptions.getStyleClass().add("ade-start-more");
         moreOptions.setOnAction(e -> {
@@ -315,6 +332,7 @@ final class AdeStartScreen extends VBox {
                         aiSlot,
                         card,
                         error,
+                        startWithout,
                         setup,
                         links,
                         needsYou,
@@ -400,16 +418,66 @@ final class AdeStartScreen extends VBox {
         if (send.isDisabled()) {
             return;
         }
-        AdeNewSessionDialog.Request request = model.request(input.getText()).withAttachments(assist.mentions());
+        String typed = input.getText();
+        List<AgentMention> mentions = assist.mentions();
+        String name = model.branchName();
+        AdeNewSessionDialog.Request request = model.request(typed).withAttachments(mentions);
         AdeObjectiveComposer composer = objective;
         if (composer != null && composer.on()) {
-            request = request.withObjective(composer.draft(input.getText()));
+            request = request.withObjective(composer.draft(typed));
             composer.cleared();
         }
-        input.clear(); // the prompt went with the request: a worktree that cannot be made offers it back (echo area)
+        clearRefused();
+        input.clear(); // the prompt went with the request; a worktree that cannot be made puts it back (refused)
         assist.clearMentions();
         model.branchName("");
-        host.start(request);
+        AdeNewSessionDialog.Request sent = request;
+        host.start(sent, (why, without) -> refused(sent, typed, mentions, name, why, without));
+    }
+
+    /**
+     * The worktree the session asked for could not be made (the repository has no commit yet, a base that is gone, a
+     * name taken), so nothing started: what was sent is back in the field, unless something else was typed since, and
+     * why is said under the card with Start without a worktree, as the echo area says it.
+     */
+    private void refused(
+            AdeNewSessionDialog.Request request,
+            String typed,
+            List<AgentMention> mentions,
+            String name,
+            String why,
+            Runnable without) {
+        String now = input.getText();
+        boolean restored = (now == null || now.isEmpty()) && assist.mentions().isEmpty();
+        if (restored) {
+            input.setText(typed);
+            assist.addMentions(mentions);
+            if (model.branchName().isEmpty()) {
+                model.branchName(name);
+            }
+        }
+        refusedWhy = why;
+        refusedIn = request.folder();
+        startWithout.setOnAction(e -> {
+            if (restored && typed.equals(input.getText())) {
+                input.clear(); // it goes with the session started without one
+                assist.clearMentions();
+                model.branchName("");
+            }
+            clearRefused();
+            showModel();
+            without.run();
+        });
+        showModel();
+        if (restored) {
+            input.end();
+        }
+    }
+
+    private void clearRefused() {
+        refusedWhy = null;
+        refusedIn = null;
+        startWithout.setOnAction(null);
     }
 
     /**
@@ -516,7 +584,7 @@ final class AdeStartScreen extends VBox {
         showWorktree();
 
         AdeWorktreeChoice.Branches known = model.branches();
-        branch.setVisible(git && model.worktree());
+        branch.setVisible(git && model.worktree() && !model.noCommit());
         String from = model.base().isEmpty() ? known.current() : model.base();
         branch.setText(from.isEmpty() ? tr("ade.start.branch.current") : tr("ade.start.branch.from", from));
         String branchTip = tr("ade.start.branch.tip");
@@ -556,9 +624,14 @@ final class AdeStartScreen extends VBox {
 
         showIssueButton(folder, git);
 
-        String why = model.blocked();
+        if (refusedWhy != null && (refusedIn == null || !refusedIn.equals(folder))) {
+            clearRefused(); // said of another folder than the one chosen now
+        }
+        String blocked = model.blocked();
+        String why = blocked != null ? blocked : refusedWhy;
         error.setText(why == null ? "" : why);
         error.setVisible(why != null);
+        startWithout.setVisible(blocked == null && refusedWhy != null);
         setup.check(folder, def); // asked again only for another folder or agent (T7)
         refreshSend();
     }
@@ -569,6 +642,18 @@ final class AdeStartScreen extends VBox {
      */
     private void showWorktree() {
         worktree.setVisible(model.git());
+        if (model.noCommit()) {
+            // Nothing to cut a branch from: the session works in the folder, and the chip says why (was: New worktree,
+            // and Send cleared the prompt while the reason went to the echo area only).
+            worktree.setSelected(false);
+            worktree.setDisable(true);
+            worktree.setText(tr("ade.start.noCommit"));
+            ControlNames.tip(worktree, tr("ade.start.noCommit.tip"));
+            worktree.setAccessibleText(worktree.getText());
+            worktree.setAccessibleHelp(tr("ade.start.noCommit.tip"));
+            return;
+        }
+        worktree.setDisable(false);
         worktree.setSelected(model.worktree());
         String name = model.branchName();
         AgentMention issue = AdeIssues.issueOf(assist.mentions());

@@ -26,7 +26,8 @@ import org.jspecify.annotations.Nullable;
  * <p>Each tree is written through an index of the chat's own ({@code GIT_INDEX_FILE}, in the repository's Git folder,
  * started from a copy of the repository's index so that {@code git add -A} only reads files whose size or time moved).
  * The repository's index, stash, branch and working tree are never touched. Ignored files are not covered. The refs
- * and the index go with the chat ({@link #removeAll}).
+ * and the index go with the chat ({@link #removeAll}). A repository too wide to snapshot at every turn (the file
+ * system's root, the home folder or one above it, or one holding Editora's own data: {@link #tooWide}) gets none.
  *
  * <p>Snapshots run one after another on the chat's own thread ({@link #snapshotLater}); every other method blocks on
  * git and is called off the FX thread.
@@ -58,12 +59,26 @@ final class AdeTurnCheckpoints {
     private @Nullable Path top;
     private @Nullable Path index;
     private boolean noRepo;
+    /** Whether the repository is too wide to snapshot ({@link #tooWide}): null until {@link #writeTree} asks. */
+    private @Nullable Boolean wide;
+    /** The home folder, as {@link #tooWide} reads it; null when the JVM names none. */
+    private final @Nullable Path home;
+    /** The folders Editora keeps its own data in, as {@link #tooWide} reads them. */
+    private final List<Path> dataDirs;
 
     /** The checkpoints of chat {@code chatId}, whose agent works in {@code folder}. */
     AdeTurnCheckpoints(AdeWorktrees.Git git, Path folder, String chatId) {
+        this(git, folder, chatId, userHome(), dataDirs(userHome(), System.getenv("EDITORA_HOME")));
+    }
+
+    /** As above, with the home folder and Editora's data folders named. */
+    private AdeTurnCheckpoints(
+            AdeWorktrees.Git git, Path folder, String chatId, @Nullable Path home, List<Path> dataDirs) {
         this.git = git;
         this.folder = folder.toAbsolutePath().normalize();
         this.key = safe(chatId);
+        this.home = home;
+        this.dataDirs = List.copyOf(dataDirs);
         this.thread = Executors.newSingleThreadExecutor(
                 Thread.ofVirtual().name("ade-turn-checkpoints").factory());
     }
@@ -240,6 +255,60 @@ final class AdeTurnCheckpoints {
         return reset.ok() ? null : reset.err().strip();
     }
 
+    /** The JVM's home folder, or null when it names none. */
+    private static @Nullable Path userHome() {
+        String h = System.getProperty("user.home");
+        return h == null || h.isBlank() ? null : Path.of(h);
+    }
+
+    /**
+     * Where Editora keeps its data with no {@code --config-dir}: {@code ~/.editora}, {@code ~/.editora-dev}, and
+     * {@code EDITORA_HOME} when set (as {@code ConfigManager.resolveConfigDir} picks among them). Pure.
+     */
+    static List<Path> dataDirs(@Nullable Path home, @Nullable String editoraHome) {
+        List<Path> dirs = new ArrayList<>();
+        if (home != null) {
+            dirs.add(home.resolve(".editora"));
+            dirs.add(home.resolve(".editora-dev"));
+        }
+        if (editoraHome != null && !editoraHome.isBlank()) {
+            dirs.add(Path.of(editoraHome.strip()));
+        }
+        return dirs;
+    }
+
+    /**
+     * Whether a repository whose top folder is {@code top} is too wide to snapshot at every turn: the file system's
+     * root, the home folder or a folder above it, or a folder that holds one of Editora's {@code dataDirs}. A home
+     * folder kept in Git (a dotfiles repository) makes every folder in it with no repository of its own a chat in
+     * that one, and {@code git add -A} there would hash the whole home folder (caches, downloads, Editora's own data)
+     * into it at each turn's start and end. Pure but for resolving links in paths that exist.
+     */
+    static boolean tooWide(Path top, @Nullable Path home, List<Path> dataDirs) {
+        Path t = real(top);
+        if (t.getParent() == null) {
+            return true; // the file system's root
+        }
+        if (home != null && real(home).startsWith(t)) {
+            return true; // the home folder, or a folder above it
+        }
+        for (Path d : dataDirs) {
+            if (real(d).startsWith(t)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    /** {@code p} with its links resolved when it exists, else only made absolute and normal. */
+    private static Path real(Path p) {
+        try {
+            return p.toRealPath();
+        } catch (IOException | RuntimeException e) {
+            return p.toAbsolutePath().normalize();
+        }
+    }
+
     /** The repository's top folder, found once; null when the folder is in no repository. */
     private synchronized @Nullable Path top() {
         if (top != null || noRepo) {
@@ -260,7 +329,7 @@ final class AdeTurnCheckpoints {
      */
     private @Nullable String writeTree() {
         Path t = top();
-        if (t == null) {
+        if (t == null || wide(t)) {
             return null;
         }
         Path own = ownIndex(t);
@@ -271,6 +340,20 @@ final class AdeTurnCheckpoints {
         ProcessRunner.Result added = git.run(t, true, env, GitService.guarded(List.of("add", "-A"), "."));
         ProcessRunner.Result tree = added.ok() ? git.run(t, false, env, "write-tree") : added;
         return tree.ok() && !tree.out().isBlank() ? tree.out().strip() : null;
+    }
+
+    /** Whether repository {@code t} is {@link #tooWide}, found once and logged once when it is. */
+    private boolean wide(Path t) {
+        Boolean w = wide;
+        if (w == null) {
+            w = tooWide(t, home, dataDirs);
+            wide = w;
+            if (w) {
+                LOG.info("No turn checkpoints in " + t
+                        + ": too wide (the root, the home folder or above, or Editora's data)");
+            }
+        }
+        return w;
     }
 
     /** The chat's index file, in the repository's Git folder, started from a copy of its index; null on failure. */

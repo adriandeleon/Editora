@@ -59,6 +59,81 @@ class AdeWindowStateTest {
     }
 
     @Test
+    void theRailLayoutIsWrittenAndReadBack() throws Exception {
+        ConfigManager first = new ConfigManager(dir);
+        first.load();
+        AdeWindowState state = new AdeWindowState();
+        state.railOrder = java.util.List.of(
+                "git", "diff", "plan", "terminal", "files", "runTest", "problems", "pr", "preview", "history", "debug");
+        state.railHidden = java.util.List.of("debug", "history");
+        state.railVisible = false;
+        state.panesLeft = true;
+        first.shared().saveAdeState(state);
+        assertTrue(first.shared().shutdown());
+
+        ConfigManager second = new ConfigManager(dir);
+        try {
+            second.load();
+            AdeWindowState read = second.shared().readAdeStateAsync().get();
+            assertEquals(state.railOrder, read.railOrder);
+            assertEquals(java.util.List.of("history", "debug"), read.railHidden, "kept in the panes' own order");
+            assertFalse(read.railVisible);
+            assertTrue(read.panesLeft);
+        } finally {
+            second.shared().shutdown();
+        }
+    }
+
+    @Test
+    void aFileWithoutTheRailGivesTheDefaultRailOnTheRight() throws Exception {
+        Files.writeString(dir.resolve("ade-state.json"), """
+                {"schemaVersion": 6, "pane": "plan"}
+                """);
+        ConfigManager manager = new ConfigManager(dir);
+        try {
+            manager.load();
+            AdeWindowState read = manager.shared().readAdeState();
+            assertEquals(AdeWindowState.PANES, read.railOrder);
+            assertEquals(java.util.List.of(), read.railHidden);
+            assertTrue(read.railVisible);
+            assertFalse(read.panesLeft);
+            assertEquals(AdeWindowState.SCHEMA_VERSION, read.schemaVersion);
+        } finally {
+            manager.shared().shutdown();
+        }
+    }
+
+    @Test
+    void aHandEditedRailKeepsEveryPaneOnce() {
+        AdeWindowState s = new AdeWindowState();
+        // Unknown, repeated and merged panes, and most of them missing.
+        s.railOrder = java.util.Arrays.asList("git", "nope", "tasks", "git", null, "files");
+        s.railHidden = java.util.Arrays.asList("nope", "files", null, "files");
+        s.sanitize();
+        // git, plan (was tasks), files kept in that order; each missing pane goes after the one before it by default.
+        assertEquals(
+                java.util.List.of(
+                        "diff",
+                        "git",
+                        "debug",
+                        "plan",
+                        "terminal",
+                        "files",
+                        "runTest",
+                        "problems",
+                        "pr",
+                        "preview",
+                        "history"),
+                s.railOrder);
+        assertEquals(java.util.List.of("files"), s.railHidden);
+        s.railOrder = null;
+        s.railHidden = null;
+        s.sanitize();
+        assertEquals(AdeWindowState.PANES, s.railOrder);
+        assertEquals(java.util.List.of(), s.railHidden);
+    }
+
+    @Test
     void aMissingFileGivesTheDefaultsAndALoadDoesNotReadIt() throws Exception {
         ConfigManager manager = new ConfigManager(dir);
         try {

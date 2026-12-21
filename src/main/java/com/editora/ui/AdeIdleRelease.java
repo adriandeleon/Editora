@@ -126,8 +126,13 @@ final class AdeIdleRelease {
                         t.busy(),
                         // A plan waiting for Implement needs this agent too (ADE review 2026-12-10, L3), and so does a
                         // subagent still at work after its turn ended (a background one: docs/ade-side-sessions.md).
-                        // A debug session the chat's agent started lives (decision 8): it reads it next turn.
-                        t.pendingPermissions() > 0 || t.planWaits() || t.activeRuns() > 0 || debugging.test(c),
+                        // A debug session the chat's agent started lives (decision 8): it reads it next turn. A
+                        // background command, or a turn the agent started itself, ends with the agent: kept too.
+                        t.pendingPermissions() > 0
+                                || t.planWaits()
+                                || t.activeRuns() > 0
+                                || s.background().active()
+                                || debugging.test(c),
                         sides.showing(c.id)));
             }
         }
@@ -201,6 +206,9 @@ final class AdeIdleRelease {
             }
             if (t.pendingPermissions() > 0 || t.planWaits() || t.activeRuns() > 0) {
                 return tr("ade.activity.release.waiting");
+            }
+            if (s.background().active()) {
+                return tr("ade.activity.release.background"); // its background commands would end with it
             }
             if (chat != null && debugging.test(chat)) {
                 return tr("ade.activity.release.debugging"); // its debug session would end with it

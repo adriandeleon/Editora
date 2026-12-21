@@ -191,10 +191,13 @@ final class AdeWorktreeFlow {
             @Nullable String base,
             Consumer<AdeWorktrees.Made> made,
             Runnable without) {
-        create(folder, task, name, base, made, why -> {
-            echo.get().error(why);
-            echo.get().sayWithAction(why, tr("ade.worktree.startWithout"), without);
-        });
+        create(folder, task, name, base, made, why -> refused(why, without));
+    }
+
+    /** Says why a new chat's worktree cannot be made, in red, with "Start without a worktree" ({@code without}). */
+    void refused(String why, Runnable without) {
+        echo.get().error(why);
+        echo.get().sayWithAction(why, tr("ade.worktree.startWithout"), without);
     }
 
     /**

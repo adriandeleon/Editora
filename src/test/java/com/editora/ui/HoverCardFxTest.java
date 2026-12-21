@@ -20,6 +20,7 @@ import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 
+import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -140,6 +141,34 @@ class HoverCardFxTest {
         assertTrue(FxTestSupport.callOnFx(card::isShowing), "nothing was scrolled");
         y[2] = FxTestSupport.callOnFx(() -> area.getCaretBounds().orElseThrow().getMaxY());
         assertTrue(Math.abs(y[1] - y[2]) < 60, "by the caret as it ends up: " + y[1] + " for " + y[2]);
+        FxTestSupport.runOnFx(card::hide);
+    }
+
+    /**
+     * The card asked for before the pulse that sizes the editor (the Files viewer, a file just revealed at a line): the
+     * view had no height yet, so its scroll was the one for an empty view, and the pulse's correction closed the card.
+     */
+    @Test
+    void aCardShownBeforeTheEditorsFirstLayoutStaysAndIsAtTheCaret() throws Exception {
+        showArea("");
+        CodeArea[] late = new CodeArea[1];
+        Popup card = FxTestSupport.callOnFx(() -> {
+            CodeArea area = new CodeArea(FIVE_LINES);
+            late[0] = area;
+            area.getStyleClass().add("editor-area");
+            ((StackPane) stage.getScene().getRoot()).getChildren().setAll(area);
+            area.moveTo(3, 4);
+            area.requestFollowCaret();
+            area.layout(); // settles the scroll for the height it has now
+            assertEquals(0, area.getHeight(), "no pulse has sized it (else this tests nothing)");
+            Popup shown = HoverCard.show(area, new Label("int"), "int", () -> {});
+            assertEquals(
+                    area.getCaretBounds().orElseThrow().getMinX(), shown.getAnchorX(), 1, "the card is at the caret");
+            return shown;
+        });
+        layout(late[0]);
+
+        assertTrue(FxTestSupport.callOnFx(card::isShowing), "the first layout is no scroll");
         FxTestSupport.runOnFx(card::hide);
     }
 

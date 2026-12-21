@@ -412,6 +412,12 @@ class WindowlessMcpBridgeFxTest {
                 "Mod",
                 WindowlessDebugLaunches.configuration(services, s, cfg("Mod", "python-module", "app", "", "", "", ""))
                         .label());
+        file("package.json", "{\"scripts\": {\"dev\": \"node index.js\"}}\n");
+        assertEquals(
+                "npm run dev",
+                WindowlessDebugLaunches.configuration(services, s, cfg("npm run dev", "npm", "dev", "", "", "", ""))
+                        .label(),
+                "an npm script: the package manager under js-debug");
         try {
             assertEquals(
                     "Js",
@@ -430,6 +436,8 @@ class WindowlessMcpBridgeFxTest {
                 cfg("Options", "python", "app.py", "", "", "", "'open"),
                 cfg("GoneJs", "node", "gone.js", "", "", "", ""),
                 cfg("NoDirJs", "node", "index.js", "", "no/such/dir", "", ""),
+                cfg("NoScript", "npm", "", "", "", "", ""),
+                cfg("NoDirNpm", "npm", "dev", "", "no/such/dir", "", ""),
                 cfg("App", "java", "", "", "", "", ""))) {
             IllegalStateException e = assertThrows(
                     IllegalStateException.class,
@@ -440,6 +448,35 @@ class WindowlessMcpBridgeFxTest {
         }
         assertEquals(tr("ade.debugStart.configInIde", "Java"), refusals.getLast(), "Java debugs in an IDE window");
         assertTrue(refusals.get(1).contains("gone.py"), refusals.get(1));
+
+        IllegalStateException noJava = assertThrows(
+                IllegalStateException.class,
+                () -> WindowlessDebugLaunches.buildRun(
+                        services, s, cfg("mvn javafx:run", "maven", "javafx:run", "", "", "", ""), port -> {
+                            throw new java.io.IOException("not reached");
+                        }));
+        assertEquals(tr("ade.debugStart.noJavaSource"), noJava.getMessage(), "no Java file to attach through");
+        file("src/main/java/app/Main.java", "package app;\nclass Main { public static void main(String[] a) {} }\n");
+        assertEquals(root.resolve("src/main/java/app/Main.java"), WindowlessDebugLaunches.firstJavaSource(root));
+        assertEquals(
+                "mvn javafx:run",
+                WindowlessDebugLaunches.buildRun(
+                                services, s, cfg("mvn javafx:run", "maven", "javafx:run", "", "", "", ""), port -> {
+                                    throw new java.io.IOException("planned only");
+                                })
+                        .label());
+        assertEquals(
+                tr("ade.debugStart.configInIde", "Maven"),
+                assertThrows(
+                                IllegalStateException.class,
+                                () -> WindowlessDebugLaunches.buildRun(
+                                        services,
+                                        s,
+                                        cfg("mvn exec:java", "maven", "exec:java", "", "", "", ""),
+                                        port -> {
+                                            throw new java.io.IOException("not reached");
+                                        }))
+                        .getMessage());
 
         assertNull(WindowlessDebugLaunches.firstJavaTest(root), "no test folder");
         IllegalStateException none =
@@ -561,9 +598,48 @@ class WindowlessMcpBridgeFxTest {
                 LspTestHooks.uri(f),
                 List.of(new org.eclipse.lsp4j.TextEdit(new Range(new Position(0, 8), new Position(0, 12)), "app"))));
         String done = bridge.renameSymbol(f.toString(), 1, 9, "app");
-        assertTrue(done.startsWith("Renamed to app: 1 edits in 1 files."), done);
+        assertTrue(done.startsWith("Rename to app: 1 edit in 1 file."), done);
         assertEquals("package app\n", Files.readString(f));
         Await.until(() -> bridge.localHistory(f.toString()).size() == 1, "its copy", Duration.ofSeconds(10));
+    }
+
+    @Test
+    void aPlannedRenameChangesNothingUntilItIsAppliedAndAMoveIsRefused() throws Exception {
+        Path f = file("main.go", "package main\n");
+        assertNull(bridge.openForLanguageServer(f.toString()));
+        Await.until(() -> servers.size() == 1, "a server", Duration.ofSeconds(10));
+        servers.get(0).renameResponse = new org.eclipse.lsp4j.WorkspaceEdit(Map.of(
+                LspTestHooks.uri(f),
+                List.of(new org.eclipse.lsp4j.TextEdit(new Range(new Position(0, 8), new Position(0, 12)), "app"))));
+        McpBridge.PlannedChange plan = bridge.planRename(f.toString(), 1, 9, "app");
+        assertEquals("package main\n", Files.readString(f), "planned, not applied");
+        assertEquals(1, plan.files().size());
+        assertEquals("package app\n", plan.files().getFirst().after());
+        assertFalse(plan.movesFiles());
+
+        // A rename that moves the file needs an IDE window: refused, and nothing is written.
+        Path moved = root.resolve("app.go");
+        org.eclipse.lsp4j.TextDocumentEdit textEdit = new org.eclipse.lsp4j.TextDocumentEdit(
+                new org.eclipse.lsp4j.VersionedTextDocumentIdentifier(LspTestHooks.uri(f), null),
+                List.of(org.eclipse.lsp4j.jsonrpc.messages.Either.forLeft(
+                        new org.eclipse.lsp4j.TextEdit(new Range(new Position(0, 8), new Position(0, 12)), "app"))));
+        List<
+                        org.eclipse.lsp4j.jsonrpc.messages.Either<
+                                org.eclipse.lsp4j.TextDocumentEdit, org.eclipse.lsp4j.ResourceOperation>>
+                changes = List.of(
+                        org.eclipse.lsp4j.jsonrpc.messages.Either.forLeft(textEdit),
+                        org.eclipse.lsp4j.jsonrpc.messages.Either.forRight(
+                                new org.eclipse.lsp4j.RenameFile(LspTestHooks.uri(f), LspTestHooks.uri(moved))));
+        org.eclipse.lsp4j.WorkspaceEdit moving = new org.eclipse.lsp4j.WorkspaceEdit();
+        moving.setDocumentChanges(changes);
+        servers.get(0).renameResponse = moving;
+        McpBridge.PlannedChange move = bridge.planRename(f.toString(), 1, 9, "app");
+        assertTrue(move.movesFiles());
+        IllegalStateException refused =
+                assertThrows(IllegalStateException.class, () -> bridge.applyChange(move, null, "agent"));
+        assertTrue(refused.getMessage().contains("IDE window"), refused.getMessage());
+        assertEquals("package main\n", Files.readString(f));
+        assertFalse(Files.exists(moved));
     }
 
     @Test

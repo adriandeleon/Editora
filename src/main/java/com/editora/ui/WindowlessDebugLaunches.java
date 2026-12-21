@@ -272,6 +272,177 @@ final class WindowlessDebugLaunches {
         };
     }
 
+    /** Starts a Maven or Gradle run with its app's JVM waiting for the debugger ({@link AdeConfigRuns#startDebug}). */
+    @FunctionalInterface
+    interface BuildRunStarter {
+        /** Starts it; {@code port} is where a Maven run's JVM listens (a Gradle one's names its own). Blocking. */
+        AdeConfigRuns.Run start(int port) throws IOException;
+    }
+
+    /** How long a Maven or Gradle run may build before its app waits for the debugger: a first build downloads. */
+    static final long BUILD_RUN_DEADLINE_MS = 10 * 60_000;
+
+    /**
+     * The launch that debugs {@code cfg}, a Maven or Gradle run read off the project's files ({@link
+     * AdeConfigRuns#debugsBuildRun}): {@code starter} starts it as the Run pane's Start does (under Running, with its
+     * log and Stop), its app's JVM waiting for the debugger, which attaches once it listens through the folder's jdtls,
+     * opened on the build's first Java source file. Ending the session stops the run. Reads the disk: off the FX
+     * thread.
+     *
+     * @throws IllegalStateException with why, when it cannot be debugged here
+     */
+    static DebugLaunch buildRun(ProjectServices services, Settings s, RunConfiguration cfg, BuildRunStarter starter) {
+        if (!s.isDebugSupport()) {
+            throw new IllegalStateException(tr("ade.debugStart.off"));
+        }
+        Path root = services.root();
+        if (!ExecTargets.runsHere(root)) {
+            throw new IllegalStateException(tr("ade.debugStart.remote"));
+        }
+        if (!AdeConfigRuns.debugsBuildRun(cfg)) {
+            throw new IllegalStateException(tr("ade.debugStart.configInIde", AdeConfigRuns.kindName(cfg.type())));
+        }
+        Path file = firstJavaSource(root);
+        if (file == null) {
+            throw new IllegalStateException(tr("ade.debugStart.noJavaSource"));
+        }
+        boolean maven = AdeConfigRuns.MAVEN.equals(cfg.type());
+        int port;
+        try {
+            port = maven ? JdwpAttachRetry.freeLoopbackPort() : -1;
+        } catch (IOException e) {
+            throw new IllegalStateException("No free port for the app's JVM: " + e.getMessage());
+        }
+        LspManager lsp = services.lsp();
+        String text = readLf(file);
+        Path serverRoot = Objects.requireNonNullElse(
+                LspCoordinator.diskRoot(
+                        new LspRootMemo.Key(root, file, LspServerRegistry.JAVA_SERVER_ID, lsp.looseRoot()), text),
+                root);
+        String label = cfg.name();
+        return new DebugLaunch() {
+            @Override
+            public String label() {
+                return label;
+            }
+
+            @Override
+            public @Nullable Runnable start(DapManager dap, Consumer<String> failed) {
+                AtomicBoolean stopped = new AtomicBoolean();
+                AtomicBoolean opened = new AtomicBoolean();
+                java.util.concurrent.atomic.AtomicReference<AdeConfigRuns.@Nullable Run> started =
+                        new java.util.concurrent.atomic.AtomicReference<>();
+                if (!lsp.isManaged(file)) {
+                    lsp.openDocument(file, serverRoot, "java", text); // the attach is routed through it (jdtls)
+                    opened.set(true);
+                }
+                Thread.ofVirtual().name("debug-app-attach").start(() -> {
+                    AdeConfigRuns.Run run;
+                    try {
+                        run = starter.start(port);
+                    } catch (IOException | RuntimeException e) {
+                        failed.accept(tr("ade.configs.startFailed", label, String.valueOf(e.getMessage())));
+                        return;
+                    }
+                    started.set(run);
+                    if (stopped.get()) {
+                        AdeConfigRuns.stop(run); // the session ended while it started
+                        return;
+                    }
+                    attachApp(lsp, dap, file, run, maven ? port : -1, stopped, failed);
+                });
+                return () -> {
+                    stopped.set(true);
+                    AdeConfigRuns.Run run = started.get();
+                    if (run != null && run.process().isAlive()) {
+                        AdeConfigRuns.stop(run); // the build and the app it forked end with the session
+                    }
+                    if (opened.get()) {
+                        Platform.runLater(() -> lsp.closeDocument(file));
+                    }
+                };
+            }
+        };
+    }
+
+    /**
+     * Attaches once {@code run}'s app JVM listens: on {@code port}, else (-1, Gradle) on the port the banner in its log
+     * names. Off the FX thread: it polls the port and the log.
+     */
+    private static void attachApp(
+            LspManager lsp,
+            DapManager dap,
+            Path file,
+            AdeConfigRuns.Run run,
+            int port,
+            AtomicBoolean stopped,
+            Consumer<String> failed) {
+        long deadline = System.currentTimeMillis() + BUILD_RUN_DEADLINE_MS;
+        while (!stopped.get()) {
+            int at = port > 0 ? port : bannerPort(run.log());
+            if (at > 0
+                    && JdwpAttachRetry.probe("127.0.0.1", at, JdwpAttachRetry.PROBE_TIMEOUT_MS)
+                            == JdwpAttachRetry.Probe.ACCEPTING
+                    && served(lsp, file)) {
+                Platform.runLater(() -> {
+                    if (!stopped.get()) {
+                        dap.startAttach(file, "localhost", at);
+                    }
+                });
+                return;
+            }
+            if (!run.process().isAlive()) {
+                failed.accept(
+                        tr("ade.debugStart.appEnded", run.name(), run.log().toString()));
+                return;
+            }
+            if (System.currentTimeMillis() > deadline) {
+                AdeConfigRuns.stop(run);
+                failed.accept(tr(
+                        "ade.debugStart.appNoWait",
+                        run.name(),
+                        BUILD_RUN_DEADLINE_MS / 60_000,
+                        run.log().toString()));
+                return;
+            }
+            sleep(JdwpAttachRetry.INTERVAL_MS);
+        }
+    }
+
+    /** The port the JVM banner in {@code log} names ({@code Listening for transport dt_socket at address: 5005}), else -1. */
+    static int bannerPort(Path log) {
+        try (java.util.stream.Stream<String> lines = Files.lines(log, java.nio.charset.StandardCharsets.UTF_8)) {
+            return lines.mapToInt(TestDebug::jdwpPort)
+                    .filter(p -> p > 0)
+                    .findFirst()
+                    .orElse(-1);
+        } catch (IOException | UncheckedIOException e) {
+            return -1;
+        }
+    }
+
+    /**
+     * The first Java source file of the build under {@code root} ({@code src/main/java}, sorted by path so the same file
+     * routes every time), else its first Java test file; null when there is none.
+     */
+    static @Nullable Path firstJavaSource(Path root) {
+        Path dir = root.resolve("src/main/java");
+        if (Files.isDirectory(dir)) {
+            try (java.util.stream.Stream<Path> walk = Files.walk(dir, TEST_DEPTH)) {
+                Path found = walk.filter(p -> p.toString().endsWith(".java") && Files.isRegularFile(p))
+                        .sorted()
+                        .findFirst()
+                        .orElse(null);
+                if (found != null) {
+                    return found;
+                }
+            } catch (IOException | UncheckedIOException e) {
+                // unreadable: the tests may do
+            }
+        }
+        return firstJavaTest(root);
+    }
+
     /** How deep {@link #firstJavaTest} looks under a test source folder. */
     private static final int TEST_DEPTH = 12;
 
@@ -332,6 +503,9 @@ final class WindowlessDebugLaunches {
         }
         if (ScriptRunCommand.NODE.equals(cfg.type())) {
             return nodeConfig(root, s, cfg, args, options);
+        }
+        if (ScriptRunCommand.NPM.equals(cfg.type())) {
+            return npmConfig(root, s, cfg, args);
         }
         throw new IllegalStateException(tr("ade.debugStart.configInIde", AdeConfigRuns.kindName(cfg.type())));
     }
@@ -398,6 +572,72 @@ final class WindowlessDebugLaunches {
                     } else {
                         dap.startPythonScript(anchor, args, cwd);
                     }
+                });
+                return null;
+            }
+        };
+    }
+
+    /**
+     * An npm script under vscode-js-debug, as the IDE window's Debug launches one ({@code NodeDebugLaunch}): the
+     * folder's package manager runs {@code run <script>} with js-debug attached to the Node.js processes it starts.
+     * The ADE's chat folder is trusted (a session opens only on one), so npm's own trust gate is not asked again, as
+     * the Run pane's Start does not ask it.
+     */
+    static DebugLaunch npmConfig(Path root, Settings s, RunConfiguration cfg, List<String> args) {
+        if (cfg.target().isBlank()) {
+            throw new IllegalStateException(tr("status.run.configNeedsTarget", cfg.name()));
+        }
+        DebugPlanning.NodeRead read = DebugPlanning.readNode(cfg, root);
+        Path cwd = read.cwd();
+        if (cwd == null) {
+            throw new IllegalStateException(tr("status.run.configNeedsWorkingDir", cfg.name()));
+        }
+        if (!Files.isDirectory(cwd)) {
+            throw new IllegalStateException(tr("status.run.workingDirMissing", cfg.name(), cwd.toString()));
+        }
+        RuntimeException envError = read.envError();
+        if (envError != null) {
+            throw new IllegalStateException(String.valueOf(envError.getMessage()));
+        }
+        com.editora.build.NpmPackageManager.Detection detected = read.npm();
+        if (detected == null) { // a folder on another host: js-debug runs here
+            throw new IllegalStateException(
+                    tr("status.debug.nodeConfigRemote", tr("settings.runConfig.type." + cfg.type())));
+        }
+        String override = s.getNpmCommand();
+        List<String> manager = com.editora.build.BuildExecutable.resolve(
+                List.of(),
+                com.editora.build.NpmPackageManager.overrideApplies(override, detected.manager()) ? override : "",
+                detected.manager());
+        Map<String, String> env = new java.util.LinkedHashMap<>(NpmRunSupport.environment(System.getenv("NO_COLOR")));
+        env.putAll(read.env());
+        DapManager.JsProgram program =
+                NodeDebugConfigs.forPackageManager(ScriptRunCommand.npm(manager, cfg.target(), args), cwd, env);
+        if (program == null) {
+            throw new IllegalStateException(
+                    tr("status.debug.configTypeUnsupported", tr("settings.runConfig.type." + cfg.type())));
+        }
+        Path anchor = cwd.resolve("package.json");
+        String label = cfg.name().isBlank() ? cfg.target().strip() : cfg.name();
+        return new DebugLaunch() {
+            @Override
+            public String label() {
+                return label;
+            }
+
+            @Override
+            public @Nullable Runnable start(DapManager dap, Consumer<String> failed) {
+                dap.detectJs(found -> {
+                    if (!found) {
+                        failed.accept(tr("ade.debugStart.noJsDebug"));
+                        return;
+                    }
+                    dap.setProgramArgs(List.of());
+                    dap.setJsProjectRoot(root);
+                    dap.setJsNodeArgs(List.of());
+                    dap.setJsProgram(program);
+                    dap.startLaunch(anchor, "javascript", (choices, chosen) -> chosen.accept(null), "", null);
                 });
                 return null;
             }

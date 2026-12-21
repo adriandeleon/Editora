@@ -30,6 +30,7 @@ import com.editora.command.CommandRegistry;
 import com.editora.command.KeymapManager;
 import com.editora.config.AdeWindowState;
 import com.editora.editor.MenuChords;
+import com.editora.editor.RowReasons;
 import com.editora.editor.UiZoom;
 import com.editora.project.DebugModel;
 import com.editora.project.FolderDebugger;
@@ -121,6 +122,18 @@ final class AdePanes implements AdeWindow.Panes {
 
     /** What hides the column: the window's (W21); nothing until it is set (tests of the panes alone). */
     private Runnable onHide = () -> {};
+
+    /** The rail as the window laid it out last ({@link #arrange}): its order, hidden buttons, edge. */
+    private AdeRailLayout layout = AdeRailLayout.DEFAULT;
+
+    /** Who hears a layout the rail itself changed (a drag, a menu row): the window's; nothing until it is set. */
+    private Consumer<AdeRailLayout> onArrange = changed -> {};
+
+    /** The rail, once the window asked for it ({@link #stripe}). */
+    private @Nullable VBox stripe;
+
+    /** The pane whose rail button is being dragged, or null. */
+    private @Nullable String dragging;
 
     /** Where Attach Selection to Prompt puts terminal text: the shown session's composer (G12); null: nothing taken. */
     private Consumer<@Nullable AgentMention> attachToPrompt = mention -> {};
@@ -272,6 +285,8 @@ final class AdePanes implements AdeWindow.Panes {
         stripe.setAlignment(Pos.TOP_CENTER);
         stripe.setAccessibleRole(AccessibleRole.TOOL_BAR);
         stripe.setAccessibleText(tr("ade.panes.stripe"));
+        // The rail keeps its width with every button hidden, so its right-click menu can bring one back.
+        UiZoom.follow(stripe, () -> stripe.setMinWidth(UiZoom.px(RAIL_MIN_WIDTH)));
         for (String pane : AdeWindowState.PANES) {
             Button button = new Button();
             button.setGraphic(badged(pane, icon(pane)));
@@ -281,10 +296,212 @@ final class AdePanes implements AdeWindow.Panes {
             button.setOnAction(e -> press(pane, press));
             button.setContextMenu(stripeMenu(pane, press));
             button.pseudoClassStateChanged(OPEN, pane.equals(shown));
+            dragAlongRail(pane, button);
             buttons.put(pane, button);
-            stripe.getChildren().add(button);
         }
+        // A right-click on the rail's empty space: which buttons it shows, its edge, hide it, reset it.
+        ContextMenu railMenu = new ContextMenu();
+        railMenu.setOnShowing(e -> railMenu.getItems().setAll(layoutRows()));
+        stripe.setOnContextMenuRequested(e -> {
+            if (!(e.getTarget() instanceof Node n && inButton(n))) {
+                railMenu.getItems().setAll(layoutRows());
+                railMenu.show(stripe, e.getScreenX(), e.getScreenY());
+                e.consume();
+            }
+        });
+        dropOnRailEnd(stripe);
+        this.stripe = stripe;
+        drawLayout();
         return stripe;
+    }
+
+    /** The narrowest the rail gets at 100 %, with no button on it: about one button's width. */
+    private static final double RAIL_MIN_WIDTH = 30;
+
+    @Override
+    public void arrange(AdeRailLayout next) {
+        layout = next;
+        drawLayout();
+    }
+
+    @Override
+    public void setOnArrange(Consumer<AdeRailLayout> changed) {
+        this.onArrange = changed;
+    }
+
+    /** The rail as the window laid it out last (tests). */
+    AdeRailLayout layout() {
+        return layout;
+    }
+
+    /** The rail's buttons in {@link #layout}'s order, without the hidden ones, drawn for its edge. */
+    private void drawLayout() {
+        VBox rail = stripe;
+        if (rail == null) {
+            return;
+        }
+        List<Node> next = new java.util.ArrayList<>();
+        for (String pane : layout.shown()) {
+            Button button = buttons.get(pane);
+            if (button != null) {
+                next.add(button);
+            }
+        }
+        if (!rail.getChildren().equals(next)) {
+            rail.getChildren().setAll(next);
+        }
+        rail.getStyleClass().removeAll("tool-stripe-left", "tool-stripe-right");
+        rail.getStyleClass().add(layout.left() ? "tool-stripe-left" : "tool-stripe-right");
+    }
+
+    /** The rail's buttons top to bottom, as they show now (tests). */
+    List<String> railButtons() {
+        VBox rail = stripe;
+        List<String> out = new java.util.ArrayList<>();
+        if (rail != null) {
+            for (Node n : rail.getChildren()) {
+                for (Map.Entry<String, Button> e : buttons.entrySet()) {
+                    if (e.getValue() == n) {
+                        out.add(e.getKey());
+                    }
+                }
+            }
+        }
+        return out;
+    }
+
+    /** Whether {@code n} is one of the rail's buttons, or inside one. */
+    private boolean inButton(Node n) {
+        for (Node at = n; at != null; at = at.getParent()) {
+            if (at instanceof Button b && buttons.containsValue(b)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    /** Lays the rail out as {@code next} and tells the window, which keeps it: a drag or a menu row. */
+    private void rearrange(AdeRailLayout next) {
+        if (next.equals(layout)) {
+            return;
+        }
+        layout = next;
+        drawLayout();
+        onArrange.accept(next);
+    }
+
+    /**
+     * Pane {@code pane}'s button dropped on {@code target}'s, before it or after ({@code after}): a drag along the
+     * rail. Package-private for tests, which cannot drag.
+     */
+    void dropOnRail(String pane, String target, boolean after) {
+        rearrange(layout.dropped(pane, target, after));
+    }
+
+    /**
+     * Lets {@code button} be dragged along the rail to another place, with the IDE stripe's feedback (TABS-17): the
+     * button dragged dims, and the button under the pointer shows an accent line on the side it would land.
+     */
+    private void dragAlongRail(String pane, Button button) {
+        button.setOnDragDetected(e -> {
+            javafx.scene.input.Dragboard db = button.startDragAndDrop(javafx.scene.input.TransferMode.MOVE);
+            javafx.scene.input.ClipboardContent content = new javafx.scene.input.ClipboardContent();
+            content.putString(RAIL_DRAG + pane);
+            db.setContent(content);
+            javafx.scene.SnapshotParameters params = new javafx.scene.SnapshotParameters();
+            params.setFill(javafx.scene.paint.Color.TRANSPARENT);
+            db.setDragView(button.snapshot(params, null), e.getX(), e.getY());
+            button.getStyleClass().add("tool-stripe-button-dragging");
+            dragging = pane;
+            e.consume();
+        });
+        button.setOnDragOver(e -> {
+            String src = dragged(e.getDragboard());
+            if (src != null && !src.equals(pane)) {
+                e.acceptTransferModes(javafx.scene.input.TransferMode.MOVE);
+                dropMarker(button, e.getY() > button.getHeight() / 2);
+            }
+            e.consume(); // the button offers a place: the rail's own handler (last place) never hears it
+        });
+        button.setOnDragExited(e -> dropMarker(button, null));
+        button.setOnDragDropped(e -> {
+            dropMarker(button, null);
+            String src = dragged(e.getDragboard());
+            boolean ok = false;
+            if (src != null && !src.equals(pane)) {
+                dropOnRail(src, pane, e.getY() > button.getHeight() / 2);
+                ok = true;
+            }
+            e.setDropCompleted(ok);
+            e.consume();
+        });
+        button.setOnDragDone(e -> {
+            button.getStyleClass().remove("tool-stripe-button-dragging");
+            dragging = null;
+            buttons.values().forEach(b -> dropMarker(b, null));
+        });
+    }
+
+    /** A drop on the rail's empty space, below its last button: the button dragged goes last. */
+    private void dropOnRailEnd(VBox rail) {
+        rail.setOnDragOver(e -> {
+            if (dragged(e.getDragboard()) != null) {
+                e.acceptTransferModes(javafx.scene.input.TransferMode.MOVE);
+            }
+            e.consume();
+        });
+        rail.setOnDragDropped(e -> {
+            String src = dragged(e.getDragboard());
+            if (src != null) {
+                rearrange(layout.droppedAtEnd(src));
+            }
+            e.setDropCompleted(src != null);
+            e.consume();
+        });
+    }
+
+    /** What a rail drag carries before the pane's id, so a drag from anywhere else is not taken for one. */
+    private static final String RAIL_DRAG = "editora-ade-rail:";
+
+    /** The pane a drag from this rail carries, or null for any other drag. */
+    private @Nullable String dragged(javafx.scene.input.Dragboard db) {
+        if (!db.hasString() || !db.getString().startsWith(RAIL_DRAG)) {
+            return null;
+        }
+        String pane = db.getString().substring(RAIL_DRAG.length());
+        return pane.equals(dragging) && buttons.containsKey(pane) ? pane : null;
+    }
+
+    /** The accent line on {@code button}'s bottom edge ({@code after}), its top, or none ({@code null}). */
+    private static void dropMarker(Button button, @Nullable Boolean after) {
+        button.getStyleClass().removeAll("tool-drop-top", "tool-drop-bottom");
+        if (after != null) {
+            button.getStyleClass().add(after ? "tool-drop-bottom" : "tool-drop-top");
+        }
+    }
+
+    /**
+     * The layout rows of the rail's right-click menus: a check per pane for its button, the rail's edge, Hide Rail and
+     * Reset Layout. Each row does what its command in Window ▸ Side Panes does, and shows that command's chord.
+     */
+    private List<MenuItem> layoutRows() {
+        javafx.scene.control.Menu each = new javafx.scene.control.Menu(tr("ade.rail.menu.buttons"));
+        for (String pane : layout.order()) {
+            javafx.scene.control.CheckMenuItem check = new javafx.scene.control.CheckMenuItem(paneTitle(pane));
+            check.setSelected(layout.onRail(pane));
+            check.setOnAction(e -> rearrange(layout.withButton(pane, check.isSelected())));
+            each.getItems().add(check);
+        }
+        MenuItem side = MenuChords.tag(
+                new MenuItem(tr(layout.left() ? "ade.rail.menu.moveRight" : "ade.rail.menu.moveLeft")),
+                AdeWindow.PANES_OTHER_SIDE);
+        side.setOnAction(e -> rearrange(layout.withLeft(!layout.left())));
+        MenuItem hideRail = MenuChords.tag(new MenuItem(tr("ade.rail.menu.hideRail")), AdeWindow.TOGGLE_RAIL);
+        hideRail.setOnAction(e -> rearrange(layout.withVisible(false)));
+        MenuItem reset = MenuChords.tag(new MenuItem(tr("ade.rail.menu.reset")), AdeWindow.RESET_PANE_LAYOUT);
+        RowReasons.when(reset, !layout.isDefault(), "ade.rail.isDefault");
+        reset.setOnAction(e -> rearrange(AdeRailLayout.DEFAULT));
+        return List.of(each, new javafx.scene.control.SeparatorMenuItem(), side, hideRail, reset);
     }
 
     /**
@@ -365,16 +582,34 @@ final class AdePanes implements AdeWindow.Panes {
 
     /**
      * A stripe button's right-click menu (TBAR-12): Hide while its pane shows, else Show, with the chord of the pane's
-     * {@code tool.ade*} command. TBAR-12's Open in Split has no place here: the window shows one pane at a time.
+     * {@code tool.ade*} command; then Hide from Rail, Move Up and Move Down for this button, and the rail's own rows
+     * ({@link #layoutRows}). TBAR-12's Open in Split has no place here: the window shows one pane at a time.
      */
     private ContextMenu stripeMenu(String pane, Consumer<String> press) {
         MenuItem toggle = MenuChords.tag(new MenuItem(), AdeWindow.paneCommand(pane));
         toggle.setOnAction(e -> press(pane, press));
+        MenuItem off = new MenuItem(tr("ade.rail.menu.hideButton"));
+        off.setOnAction(e -> rearrange(layout.withButton(pane, false)));
+        MenuItem up = new MenuItem(tr("ade.rail.menu.moveUp"));
+        up.setOnAction(e -> rearrange(layout.moved(pane, -1)));
+        MenuItem down = new MenuItem(tr("ade.rail.menu.moveDown"));
+        down.setOnAction(e -> rearrange(layout.moved(pane, 1)));
         ContextMenu menu = new ContextMenu(toggle);
         menu.setOnShowing(e -> {
             boolean hide = pane.equals(shown);
             toggle.setText(tr(hide ? "toolwindow.hide" : "ade.pane.menu.show"));
             toggle.setGraphic(hide ? Icons.closeSmall() : icon(pane)); // Hide as the pane header's own button draws it
+            RowReasons.set(up, layout.canMove(pane, -1) ? null : tr("ade.rail.alreadyFirst", paneTitle(pane)));
+            RowReasons.set(down, layout.canMove(pane, 1) ? null : tr("ade.rail.alreadyLast", paneTitle(pane)));
+            List<MenuItem> rows = new java.util.ArrayList<>(List.of(
+                    toggle,
+                    new javafx.scene.control.SeparatorMenuItem(),
+                    off,
+                    up,
+                    down,
+                    new javafx.scene.control.SeparatorMenuItem()));
+            rows.addAll(layoutRows());
+            menu.getItems().setAll(rows);
         });
         return menu;
     }

@@ -42,6 +42,7 @@ import com.editora.editor.ControlNames;
 import com.editora.editor.MenuChords;
 import com.editora.editor.UiZoom;
 import com.editora.ui.AdeChrome;
+import com.editora.ui.AdeRailLayout;
 import com.editora.ui.AdeWindow;
 import com.editora.ui.CodeSheets;
 import com.editora.ui.CommandPalette;
@@ -239,6 +240,12 @@ public final class AdeController implements AdeWindow {
     /** The middle column: the content's centre. */
     private @Nullable Region center;
 
+    /** The rail of side pane buttons, at the window's right edge or its left ({@link AdeRailLayout#left}). */
+    private @Nullable Region rail;
+
+    /** The window's frame: the menu and header on top, the columns, the rail at one edge, the status bar. */
+    private @Nullable BorderPane frame;
+
     private @Nullable Panes panes;
 
     /**
@@ -394,7 +401,11 @@ public final class AdeController implements AdeWindow {
         // A hidden column is out of the split: an unmanaged item would still have its slot and its divider.
         Columns split = new Columns(transcript);
         if (read.sidebarVisible) {
-            split.getItems().addFirst(sessions);
+            if (read.panesLeft) {
+                split.getItems().addLast(sessions); // the side panes have the left edge (docs/ade-side-panes.md)
+            } else {
+                split.getItems().addFirst(sessions);
+            }
         }
         // The column starts closed: the transcript gets the width, and each session shows its own pane as it was left
         // (P7; the pane never opens by itself, decision D3).
@@ -450,7 +461,10 @@ public final class AdeController implements AdeWindow {
         this.middle = over;
         Region stripe = sides.stripe(id -> registry.run(AdeWindow.paneCommand(id)));
         sides.setOnHide(this::hidePane); // the column's hide button and the open pane's stripe button (W21)
+        sides.arrange(AdeRailLayout.of(read)); // its order, hidden buttons and edge, as the user left them
+        sides.setOnArrange(this::arrangeRail); // a drag along it, or a row of its right-click menus
         stripe.getStyleClass().add("ade-pane-stripe");
+        this.rail = stripe;
 
         echo.say(tr("ade.echo.ready"));
         echoAction.getStyleClass().add("ade-echo-action");
@@ -492,7 +506,8 @@ public final class AdeController implements AdeWindow {
         filled.setOnReviewMode(this::reviewMode);
         HBox header = header(filled);
         BorderPane root = new BorderPane(over);
-        root.setRight(stripe);
+        this.frame = root;
+        placeRail();
         // On Windows and Linux the menu bar is in the title bar (WIN-03); on macOS it is the system's, and the bar
         // node draws nothing in the window.
         Node showIde = header.getChildren().getLast(); // the button, or the switch in its place
@@ -561,7 +576,9 @@ public final class AdeController implements AdeWindow {
         }
         Region middle = center;
         double centerMin = middle == null ? 0 : Math.max(0, middle.minWidth(-1));
-        split.setDividerPositions(dividers(contentWidth(split), dividerWidth(split), state, centerMin));
+        // A pane laid over the transcript is no column of the split: it has no divider and takes no width there.
+        split.setDividerPositions(
+                dividers(contentWidth(split), dividerWidth(split), state, centerMin, inColumns(sidePane)));
     }
 
     /** {@code split}'s width inside its insets. */
@@ -646,14 +663,38 @@ public final class AdeController implements AdeWindow {
      * wide: the side pane narrows first, then the sidebar, neither below its minimum width (M6 smoke S2). Pure.
      */
     static double[] dividers(double size, double divider, AdeWindowState s, double centerMin) {
+        return dividers(size, divider, s, centerMin, true);
+    }
+
+    /**
+     * As {@link #dividers(double, double, AdeWindowState, double)}, the side pane counted as a column only while it is
+     * {@code docked} in the split: one laid over the transcript (a narrow window) has no divider there. With the side
+     * panes at the left edge its position would otherwise be taken for the sidebar's. Pure.
+     */
+    static double[] dividers(double size, double divider, AdeWindowState s, double centerMin, boolean docked) {
+        double[] right = sidebarLeftDividers(size, divider, s, centerMin, s.paneVisible && docked);
+        if (!s.panesLeft) {
+            return right;
+        }
+        // The side panes at the left edge, the sidebar at the right: the same widths, mirrored.
+        double[] mirrored = new double[right.length];
+        for (int i = 0; i < right.length; i++) {
+            mirrored[i] = 1 - right[right.length - 1 - i];
+        }
+        return mirrored;
+    }
+
+    /** {@link #dividers(double, double, AdeWindowState, double)} with the sidebar at the left, the side pane at the right. */
+    private static double[] sidebarLeftDividers(
+            double size, double divider, AdeWindowState s, double centerMin, boolean paneShown) {
         double w = Math.max(1, size);
         double half = Math.max(0, divider) / 2;
         double sidebarWidth = s.sidebarVisible ? UiZoom.px(s.sidebarWidth) : 0;
-        double paneWidth = s.paneVisible ? UiZoom.px(s.paneWidth) : 0;
-        int dividers = (s.sidebarVisible ? 1 : 0) + (s.paneVisible ? 1 : 0);
+        double paneWidth = paneShown ? UiZoom.px(s.paneWidth) : 0;
+        int dividers = (s.sidebarVisible ? 1 : 0) + (paneShown ? 1 : 0);
         double missing =
                 centerMin <= 0 ? 0 : centerMin + sidebarWidth + paneWidth + dividers * Math.max(0, divider) - w;
-        if (missing > 0 && s.paneVisible) {
+        if (missing > 0 && paneShown) {
             double give = Math.max(0, Math.min(missing, paneWidth - UiZoom.px(AdeWindowState.MIN_PANE_WIDTH)));
             paneWidth -= give;
             missing -= give;
@@ -663,13 +704,13 @@ public final class AdeController implements AdeWindow {
         }
         double left = s.sidebarVisible ? Math.min(0.45, (sidebarWidth + half) / w) : 0;
         double right = Math.min(0.95, Math.max(left + 0.1, 1 - (paneWidth + half) / w));
-        if (s.sidebarVisible && s.paneVisible) {
+        if (s.sidebarVisible && paneShown) {
             return new double[] {left, right};
         }
         if (s.sidebarVisible) {
             return new double[] {left};
         }
-        return s.paneVisible ? new double[] {right} : new double[0];
+        return paneShown ? new double[] {right} : new double[0];
     }
 
     /**
@@ -845,12 +886,21 @@ public final class AdeController implements AdeWindow {
     /** The Side Panes submenu's title: its rows are the panes' {@code tool.ade*} commands (TABS-13). */
     private static final String PANES_MENU = "ade.menu.panes";
 
-    /** One row per side pane, in stripe order; in the submenu each reads as the pane's name. */
+    /**
+     * One row per side pane, in their default order, each reading as the pane's name; then the layout's rows: the other
+     * edge, the rail shown or hidden, the shown pane's rail button, and Reset Layout (docs/ade-side-panes.md, "Moving
+     * and hiding").
+     */
     private static List<@Nullable String> paneRows() {
         List<@Nullable String> rows = new java.util.ArrayList<>();
         for (String pane : AdeWindowState.PANES) {
             rows.add(AdeWindow.paneCommand(pane));
         }
+        rows.add(null);
+        rows.add(AdeWindow.PANES_OTHER_SIDE);
+        rows.add(AdeWindow.TOGGLE_RAIL);
+        rows.add(AdeWindow.TOGGLE_RAIL_BUTTON);
+        rows.add(AdeWindow.RESET_PANE_LAYOUT);
         return rows;
     }
 
@@ -914,6 +964,19 @@ public final class AdeController implements AdeWindow {
         }
         // The Tasks pane is the Plan pane's now (W19): its command stays, so a key a user bound to it still works.
         registry.register(Command.of(AdeWindow.paneCommand(AdeWindowState.OLD_TASKS_PANE), () -> togglePane("plan")));
+        registry.register(Command.of(
+                AdeWindow.PANES_OTHER_SIDE, () -> arrangeRail(railLayout().withLeft(!state.panesLeft))));
+        registry.register(
+                Command.of(AdeWindow.TOGGLE_RAIL, () -> arrangeRail(railLayout().withVisible(!state.railVisible))));
+        registry.register(Command.of(AdeWindow.RESET_PANE_LAYOUT, () -> arrangeRail(AdeRailLayout.DEFAULT)));
+        registry.register(Command.of(
+                AdeWindow.TOGGLE_RAIL_BUTTON,
+                () -> onShownPane(pane -> {
+                    AdeRailLayout now = railLayout();
+                    arrangeRail(now.withButton(pane, !now.onRail(pane)));
+                })));
+        registry.register(Command.of(AdeWindow.RAIL_BUTTON_UP, () -> moveRailButton(-1)));
+        registry.register(Command.of(AdeWindow.RAIL_BUTTON_DOWN, () -> moveRailButton(1)));
     }
 
     /** The ADE's page of the user guide for this build (W7). */
@@ -1251,6 +1314,7 @@ public final class AdeController implements AdeWindow {
         s.paneVisible = reviewing ? before != null : paneOpen(); // review mode is not kept (P8)
         s.sessionPanes = state.sessionPanes == null ? null : new java.util.LinkedHashMap<>(state.sessionPanes);
         s.statusBarVisible = state.statusBarVisible;
+        AdeRailLayout.of(state).writeTo(s);
         s.maximized = stage.isMaximized();
         double zoom = UiZoom.px(1);
         if (s.maximized || !Double.isFinite(stage.getWidth()) || stage.getWidth() <= 0) {
@@ -1424,12 +1488,193 @@ public final class AdeController implements AdeWindow {
         state.paneWidth = shownWidth(sidePane, state.paneWidth);
         boolean show = !split.getItems().contains(left);
         if (show) {
-            split.getItems().addFirst(left);
+            addSidebar(split, left);
         } else {
             split.getItems().remove(left);
         }
         state.sidebarVisible = show;
         applyDividers();
+    }
+
+    /** Puts sidebar {@code left} in {@code split} at the edge the side panes leave it. */
+    private void addSidebar(SplitPane split, Region left) {
+        if (state.panesLeft) {
+            split.getItems().addLast(left);
+        } else {
+            split.getItems().addFirst(left);
+        }
+    }
+
+    /** The side panes' layout now: the rail's order, its hidden buttons, whether it shows, and its edge. */
+    public AdeRailLayout railLayout() {
+        return AdeRailLayout.of(state);
+    }
+
+    /**
+     * Lays the side panes out as {@code next} says and keeps it in {@code ade-state.json}: the rail's buttons, the rail
+     * shown or hidden, and the column and rail moved to the other edge, the sidebar taking the one they leave
+     * (docs/ade-side-panes.md, "Moving and hiding"). Hiding a button or the rail says where the pane is still reached,
+     * with Undo (CONF-07).
+     */
+    void arrangeRail(AdeRailLayout next) {
+        AdeRailLayout was = railLayout();
+        if (next.equals(was)) {
+            return;
+        }
+        next.writeTo(state);
+        Panes sides = panes;
+        if (sides != null) {
+            sides.arrange(next);
+        }
+        if (next.left() != was.left()) {
+            swapEdges();
+        }
+        if (next.visible() != was.visible()) {
+            placeRail();
+        }
+        Runnable undo = () -> arrangeRail(was);
+        if (!next.visible() && was.visible()) {
+            echoArea().sayWithAction(tr("ade.rail.hidden", menuPath(AdeWindow.TOGGLE_RAIL)), tr("ade.undo"), undo);
+            return;
+        }
+        for (String pane : next.hidden()) {
+            if (was.onRail(pane)) {
+                String chord = keymap.displayChord(AdeWindow.paneCommand(pane));
+                echoArea()
+                        .sayWithAction(
+                                tr(
+                                        "ade.rail.buttonHidden",
+                                        paneTitle(pane),
+                                        chord != null ? chord : paneMenuPath(pane)),
+                                tr("ade.undo"),
+                                undo);
+                return;
+            }
+        }
+    }
+
+    /** "Window ▸ Side Panes ▸ Show or Hide Rail": where the menu bar lists command {@code id}. */
+    private static String menuPath(String id) {
+        String title = AdeChrome.ownTitle(id);
+        return tr(
+                "ade.rail.menuPath", tr("menubar.window"), tr(PANES_MENU), title != null ? title : tr("command." + id));
+    }
+
+    /** "Window ▸ Side Panes ▸ Debug": where the menu bar lists side pane {@code pane}. */
+    private static String paneMenuPath(String pane) {
+        return tr("ade.rail.menuPath", tr("menubar.window"), tr(PANES_MENU), paneTitle(pane));
+    }
+
+    /** Side pane {@code pane}'s title, as its rail button and column name it. */
+    private static String paneTitle(String pane) {
+        return tr("ade.pane." + pane);
+    }
+
+    /** Runs {@code act} on the side pane on screen; says to open one first when none is. */
+    private void onShownPane(java.util.function.Consumer<String> act) {
+        String pane = paneShown();
+        if (pane == null) {
+            say(tr("ade.rail.noPane"));
+            return;
+        }
+        act.accept(pane);
+    }
+
+    /** Moves the shown pane's rail button one place up ({@code step} -1) or down (1), saying why it cannot. */
+    private void moveRailButton(int step) {
+        onShownPane(pane -> {
+            AdeRailLayout now = railLayout();
+            if (!now.onRail(pane)) {
+                say(tr("ade.rail.notOnRail", paneTitle(pane)));
+            } else if (!now.canMove(pane, step)) {
+                say(tr(step < 0 ? "ade.rail.alreadyFirst" : "ade.rail.alreadyLast", paneTitle(pane)));
+            } else {
+                arrangeRail(now.moved(pane, step));
+            }
+        });
+    }
+
+    /** Puts the rail at the side panes' edge of the window, or takes it out while it is hidden. */
+    private void placeRail() {
+        BorderPane root = frame;
+        Region stripe = rail;
+        if (root == null || stripe == null) {
+            return;
+        }
+        root.setLeft(null);
+        root.setRight(null);
+        if (state.railVisible) {
+            if (state.panesLeft) {
+                root.setLeft(stripe);
+            } else {
+                root.setRight(stripe);
+            }
+        }
+        root.getStyleClass().removeAll("ade-panes-left");
+        if (state.panesLeft) {
+            root.getStyleClass().add("ade-panes-left"); // a pane laid over the transcript casts its shadow rightwards
+        }
+    }
+
+    /**
+     * The side panes moved to the other edge ({@link AdeWindowState#panesLeft} says which now): the sidebar and the
+     * column change places in the split at the widths they had, a pane laid over the transcript lies over from the
+     * other side, and the rail goes with the column. The focus stays where it was.
+     */
+    private void swapEdges() {
+        SplitPane split = columns;
+        Region left = sidebar;
+        Region column = sidePane;
+        if (split == null || left == null || column == null) {
+            placeRail();
+            return;
+        }
+        state.sidebarWidth = shownWidth(left, state.sidebarWidth);
+        state.paneWidth = shownWidth(column, state.paneWidth);
+        Node focused = focusOwner();
+        boolean sidebarIn = split.getItems().remove(left);
+        boolean columnIn = split.getItems().remove(column);
+        if (sidebarIn) {
+            addSidebar(split, left);
+        }
+        if (columnIn) {
+            if (state.panesLeft) {
+                split.getItems().addFirst(column);
+            } else {
+                split.getItems().addLast(column);
+            }
+        }
+        if (overlaid) {
+            StackPane.setAlignment(column, state.panesLeft ? Pos.CENTER_LEFT : Pos.CENTER_RIGHT);
+        }
+        placeRail();
+        applyDividers();
+        if (focused != null && focused.getScene() != null) {
+            focused.requestFocus(); // a node taken out of the split and put back lost the focus
+        }
+    }
+
+    /** Whether the side panes and their rail are at the window's left edge (tests). */
+    public boolean panesLeft() {
+        return state.panesLeft;
+    }
+
+    /** Whether the rail of side pane buttons shows (tests). */
+    public boolean railShown() {
+        Region stripe = rail;
+        return stripe != null && stripe.getParent() != null;
+    }
+
+    /** The split's columns, left to right: "sidebar", "center", "pane" (tests). */
+    public List<String> columnOrder() {
+        List<String> out = new ArrayList<>();
+        SplitPane split = columns;
+        if (split != null) {
+            for (Node n : split.getItems()) {
+                out.add(n == sidebar ? "sidebar" : n == sidePane ? "pane" : "center");
+            }
+        }
+        return out;
     }
 
     /** Whether the sessions sidebar is shown. */
@@ -1563,12 +1808,16 @@ public final class AdeController implements AdeWindow {
             if (!column.getStyleClass().contains("ade-pane-overlay")) {
                 column.getStyleClass().add("ade-pane-overlay");
             }
-            StackPane.setAlignment(column, Pos.CENTER_RIGHT);
+            StackPane.setAlignment(column, state.panesLeft ? Pos.CENTER_LEFT : Pos.CENTER_RIGHT);
             over.getChildren().add(column);
             sizeOverlay();
         } else {
             overlaid = false;
-            split.getItems().add(column);
+            if (state.panesLeft) {
+                split.getItems().addFirst(column);
+            } else {
+                split.getItems().addLast(column);
+            }
             applyDividers();
         }
     }
@@ -1739,6 +1988,12 @@ public final class AdeController implements AdeWindow {
         candidates.add(sidebar);
         candidates.addAll(middle);
         candidates.add(sidePane);
+        if (state.panesLeft) {
+            candidates.remove(sidebar);
+            candidates.remove(sidePane);
+            candidates.addFirst(sidePane); // left to right, as the columns sit: side pane, middle, sidebar
+            candidates.addLast(sidebar);
+        }
         for (@Nullable Region r : candidates) {
             boolean placed = r == sidebar ? inColumns(r) : r != sidePane || paneOpen();
             if (r != null && r.isVisible() && r.isManaged() && placed) {

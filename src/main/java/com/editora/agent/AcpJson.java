@@ -222,6 +222,15 @@ public final class AcpJson {
      */
     public static final String COMPACTED_UPDATE = "_editora_compacted";
 
+    /**
+     * The {@code sessionUpdate} of Editora's background mark ({@link UpdateKind#BACKGROUND}): what the agent runs with
+     * no prompt's turn of the client's. {@code shells} is how many background commands (a {@code Bash} run in the
+     * background, a monitor) still run, {@code ownTurn} whether the agent runs a turn it started itself (a background
+     * command or subagent ended, and the agent tells the model). Sent when either changes; never kept with the
+     * transcript, so a reopened chat starts with none.
+     */
+    public static final String BACKGROUND_UPDATE = "_editora_background";
+
     /** Editora's method that writes a message to a running turn (the Claude Code CLI agent's). */
     public static final String STEER = "_editora/session/steer";
 
@@ -397,6 +406,11 @@ public final class AcpJson {
          * {@link Compacted#text}: how and from how many tokens ({@link Compacted#of} reads it back).
          */
         COMPACTED,
+        /**
+         * Editora's own ({@code _editora_background}): what the agent runs with no prompt's turn of the client's.
+         * {@code text} is {@link Background#text} ({@link Background#of} reads it back).
+         */
+        BACKGROUND,
         /** Anything unrecognized (forward-compatible: ignored by the UI). */
         OTHER
     }
@@ -488,6 +502,52 @@ public final class AcpJson {
                     .put("sessionUpdate", COMPACTED_UPDATE)
                     .put("trigger", trigger)
                     .put("preTokens", preTokens);
+        }
+    }
+
+    /**
+     * What an agent runs with no prompt's turn of the client's ({@link #BACKGROUND_UPDATE}): {@code shells} background
+     * commands, and a turn of its own when {@code ownTurn}.
+     */
+    public record Background(int shells, boolean ownTurn) {
+        public Background {
+            shells = Math.max(0, shells);
+        }
+
+        /** Nothing running in the background. */
+        public static final Background NONE = new Background(0, false);
+
+        /** Whether anything runs: a background command, or a turn of the agent's own. */
+        public boolean active() {
+            return shells > 0 || ownTurn;
+        }
+
+        /** How it travels as an update's {@code text}: {@code shells:ownTurn}. */
+        public String text() {
+            return shells + ":" + ownTurn;
+        }
+
+        /** Reads {@link #text} back; anything else is {@link #NONE}. Pure. */
+        public static Background of(String text) {
+            int colon = text.indexOf(':');
+            if (colon < 0) {
+                return NONE;
+            }
+            try {
+                return new Background(
+                        Integer.parseInt(text.substring(0, colon).strip()),
+                        Boolean.parseBoolean(text.substring(colon + 1).strip()));
+            } catch (NumberFormatException e) {
+                return NONE;
+            }
+        }
+
+        /** The {@code _editora_background} update that says it. */
+        public ObjectNode toUpdate(ObjectMapper m) {
+            return m.createObjectNode()
+                    .put("sessionUpdate", BACKGROUND_UPDATE)
+                    .put("shells", shells)
+                    .put("ownTurn", ownTurn);
         }
     }
 
@@ -847,6 +907,15 @@ public final class AcpJson {
                         ? new Update(sessionId, UpdateKind.OTHER, "", List.of())
                         : new Update(sessionId, UpdateKind.MESSAGE_MARK, id, List.of());
             }
+            case BACKGROUND_UPDATE ->
+                new Update(
+                        sessionId,
+                        UpdateKind.BACKGROUND,
+                        new Background(
+                                        update.path("shells").asInt(0),
+                                        update.path("ownTurn").asBoolean(false))
+                                .text(),
+                        List.of());
             case COMPACTED_UPDATE ->
                 new Update(
                         sessionId,

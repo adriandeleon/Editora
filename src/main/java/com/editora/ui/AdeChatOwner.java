@@ -52,6 +52,9 @@ final class AdeChatOwner implements AdeChatPlace.Owner {
         /** A live tool call update of {@code session}'s turn: the loop watch reads it (H7). */
         default void toolCall(AgentSession session, AcpJson.Update update) {}
 
+        /** What {@code session}'s agent runs with no prompt's turn changed from {@code was}. */
+        default void backgroundChanged(AgentSession session, AcpJson.Background was) {}
+
         void remember(AgentSession session, String acpSessionId, String cwd, String label, String agentId);
 
         void reviewChanges(AgentSession session, AgentChangeSets.@Nullable Turn turn);
@@ -351,6 +354,11 @@ final class AdeChatOwner implements AdeChatPlace.Owner {
     @Override
     public void toolCall(AgentSession session, AcpJson.Update update) {
         events.toolCall(session, update);
+    }
+
+    @Override
+    public void backgroundChanged(AgentSession session, AcpJson.Background was) {
+        events.backgroundChanged(session, was);
     }
 
     @Override

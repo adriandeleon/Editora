@@ -43,6 +43,7 @@ class AdeConfigSectionFxTest {
 
     private static final class Host implements AdePaneHost {
         List<RunConfiguration> configs = List.of();
+        AdeConfigRuns.@Nullable Found projectRun;
         final List<String> started = new ArrayList<>();
         final List<String> shown = new ArrayList<>();
         boolean ide;
@@ -53,6 +54,20 @@ class AdeConfigSectionFxTest {
         @Override
         public List<RunConfiguration> runConfigurations(Path project) {
             return configs;
+        }
+
+        @Override
+        public AdeConfigRuns.@Nullable Found projectRun(Path folder) {
+            return projectRun;
+        }
+
+        final List<String> debugged = new ArrayList<>();
+
+        @Override
+        public void debugConfiguration(
+                RunConfiguration config, Path project, Path folder, Consumer<@Nullable String> done) {
+            debugged.add(config.name() + " in " + folder.getFileName());
+            done.accept(null);
         }
 
         @Override
@@ -246,5 +261,127 @@ class AdeConfigSectionFxTest {
             runApp.fire();
         });
         assertEquals(List.of("Serve in app", "App in third"), host.started);
+    }
+
+    /**
+     * A JavaFX project gets no saved run configuration (a plain main-class launch of it fails), so the Run pane had
+     * nothing to start: no row and no Run App, though the agent ran it with {@code mvn javafx:run}. The run its pom
+     * names is offered then, and Start and Run App start it in the chat's folder.
+     */
+    @Test
+    void aProjectWithNoConfigurationOffersTheRunItsBuildFileNames() throws Exception {
+        Host host = new Host();
+        host.projectRun =
+                new AdeConfigRuns.Found(config("mvn javafx:run", AdeConfigRuns.MAVEN, "javafx:run"), "pom.xml");
+        Path folder = Path.of("/w/brisa");
+        AdeRunTestPane pane = FxTestSupport.callOnFx(() -> {
+            AdeRunTestPane p = new AdeRunTestPane(host);
+            p.follow(new com.editora.session.TranscriptModel(), folder);
+            return p;
+        });
+        FxTestSupport.drainFx();
+        AdeConfigSection section = pane.configs();
+        assertEquals(
+                List.of("mvn javafx:run | " + tr("ade.configs.found", "Maven", "pom.xml") + " | "
+                        + tr("ade.configs.start")),
+                FxTestSupport.callOnFx(section::rowsText));
+        assertTrue(FxTestSupport.callOnFx(() -> section.view.isVisible()), "the section shows");
+        FxTestSupport.runOnFx(() -> {
+            Button runApp = pane.nextActions().get(1);
+            assertTrue(runApp.isVisible(), "Run App starts it");
+            runApp.fire();
+        });
+        assertEquals(List.of("mvn javafx:run in brisa"), host.started);
+        FxTestSupport.runOnFx(() -> java.util.Objects.requireNonNull(section.button("mvn javafx:run"))
+                .fire());
+        assertEquals(List.of("mvn javafx:run in brisa", "mvn javafx:run in brisa"), host.started, "and its Start");
+        FxTestSupport.runOnFx(() -> {
+            Button debug = java.util.Objects.requireNonNull(section.debugButton("mvn javafx:run"));
+            assertTrue(debug.isVisible(), "javafx:run starts with its app's JVM waiting for the debugger");
+            debug.fire();
+        });
+        assertEquals(List.of("mvn javafx:run in brisa"), host.debugged);
+        assertEquals(
+                tr("ade.configs.debugStarted", "mvn javafx:run"),
+                FxTestSupport.callOnFx(section::noteText),
+                "debugged in the folder, IDE window or not");
+        host.debugged.clear();
+
+        // A Maven goal the ADE cannot make wait for the debugger has none.
+        host.projectRun = new AdeConfigRuns.Found(config("mvn exec:java", AdeConfigRuns.MAVEN, "exec:java"), "pom.xml");
+        FxTestSupport.runOnFx(section::read);
+        FxTestSupport.drainFx();
+        FxTestSupport.runOnFx(() -> {
+            assertFalse(java.util.Objects.requireNonNull(section.debugButton("mvn exec:java"))
+                    .isVisible());
+            assertFalse(section.debugConfig(section.target()));
+        });
+        assertEquals(List.of(), host.debugged);
+
+        // An npm script read off package.json debugs on the folder's own debugger too (js-debug, as the IDE runs it).
+        host.projectRun = new AdeConfigRuns.Found(config("npm run dev", "npm", "dev"), "package.json");
+        FxTestSupport.runOnFx(section::read);
+        FxTestSupport.drainFx();
+        FxTestSupport.runOnFx(() -> {
+            assertTrue(java.util.Objects.requireNonNull(section.debugButton("npm run dev"))
+                    .isVisible());
+            assertEquals(
+                    2,
+                    java.util.Objects.requireNonNull(section.menuOf("npm run dev"))
+                            .getItems()
+                            .size(),
+                    "Start and Debug");
+            assertTrue(section.debugConfig(section.target()), "and from the keyboard");
+            assertEquals(
+                    "npm run dev",
+                    java.util.Objects.requireNonNull(section.firstDebuggable()).name());
+        });
+        assertEquals(List.of("npm run dev in brisa"), host.debugged);
+        host.debugged.clear();
+
+        // A Python app read off its files debugs on the folder's own debugger, as a saved Python configuration does.
+        host.projectRun = new AdeConfigRuns.Found(
+                new RunConfiguration(
+                        "python manage.py runserver",
+                        "python",
+                        "manage.py",
+                        "",
+                        "",
+                        "runserver",
+                        "",
+                        "",
+                        "",
+                        "",
+                        "",
+                        "",
+                        "",
+                        false,
+                        ""),
+                "manage.py");
+        FxTestSupport.runOnFx(section::read);
+        FxTestSupport.drainFx();
+        FxTestSupport.runOnFx(() -> {
+            Button debug = java.util.Objects.requireNonNull(section.debugButton("python manage.py runserver"));
+            assertTrue(debug.isVisible(), "Debug beside Start");
+            assertEquals(
+                    2,
+                    java.util.Objects.requireNonNull(section.menuOf("python manage.py runserver"))
+                            .getItems()
+                            .size(),
+                    "Start and Debug");
+            assertEquals(
+                    "python manage.py runserver",
+                    java.util.Objects.requireNonNull(section.firstDebuggable()).name());
+            debug.fire();
+        });
+        assertEquals(List.of("python manage.py runserver in brisa"), host.debugged);
+        assertTrue(FxTestSupport.callOnFx(() -> section.debugConfig(section.target())), "and from the keyboard");
+        assertEquals(2, host.debugged.size());
+
+        // A saved configuration is the project's own choice: the build file's run is not added beside it.
+        host.configs = List.of(config("Serve", "shell", "serve.sh"));
+        FxTestSupport.runOnFx(section::read);
+        FxTestSupport.drainFx();
+        assertEquals(1, FxTestSupport.callOnFx(section::rowsText).size());
     }
 }

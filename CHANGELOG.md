@@ -9,6 +9,20 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- **Move and hide the ADE's side panes.** Drag a button along the ADE's rail to reorder it, or right-click it for
+  **Move Up**, **Move Down** and **Hide from Rail**; a hidden pane still opens by its key, **Window → Side Panes** and
+  the palette, and the rail's **Rail Buttons** checks bring it back. **Move Side Panes to the Left** puts the pane
+  column and its rail at the window's left edge, with the sessions list at the right; **Hide Rail** takes the rail
+  away; **Reset Layout** puts it all back. The ADE keeps the arrangement for the next window. The new strings in the
+  ten other languages are machine-made and wait for a native speaker's review.
+- **Agents refactor through the language server.** Editora's MCP server has eight more tools, so that an agent
+  renames, fixes and formats code the way the editor's own commands do rather than editing each use by hand:
+  `rename_symbol`, `code_actions` with `apply_code_action`, and `format_buffer` change code; `lsp_implementations`,
+  `lsp_type_definition`, `call_hierarchy` and `type_hierarchy` find it. A change can be described first with
+  `dry_run`, and while Editora asks before applying an agent's edits you see it before it lands: in a window the
+  Preview Refactoring list, where you can leave files out; in an ADE chat a card with each file's diff, which asks in
+  Auto mode too when the change moves files. The Editora Agent has the same tools. Claude Code is told about them.
+  The new string in the ten other languages is machine-made and waits for a native speaker's review.
 - **Fold the Markdown preview's sections.** A ▾ beside each heading of the rendered preview folds its section, up
   to the next heading of its level or a higher one, as the editor folds it; a folded heading keeps a ▸ that unfolds
   it. The preview's right-click menu has **Fold Section**, **Unfold Section**, **Fold All Sections** and **Unfold All
@@ -748,6 +762,37 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   ([docs/ade-lsp-memory-2026-12.md](docs/ade-lsp-memory-2026-12.md#g1-for-jdtls-measured-2026-12-09)).
 ### Fixed
 
+- **The hover card stays open on a file that has only just opened.** In the ADE's Files viewer, documentation asked
+  for right after a file was shown at a line could open in the screen's corner and close at once: the viewer had no
+  size yet, and its first layout counted as a scroll. The card now waits for that layout, in the editor and on the
+  Project Map too.
+- **The ADE's start screen stays when the session under it changes.** With **New session** over an open session, that
+  session's turn ending, or any other change of it, put the start screen away and the prompt you were typing with it.
+  It now stays until you send or go back, and **Esc** shows the session as it is by then.
+- **The ADE's Run pane can start a project that has no run configuration.** A JavaFX project never gets one (a
+  plain Java launch of it fails), so the Run pane offered only Run Tests, though the agent could run it; a Node.js
+  or Python project the agent made had none either. The pane now offers the run the project's files name:
+  `mvn javafx:run` or `mvn spring-boot:run` from its `pom.xml`, `gradle run` or `gradle bootRun` from a Gradle
+  build, the `dev` (else `start`) script of `package.json`, Django's `manage.py runserver`, or a `main.py`,
+  `app.py`, `run.py` or `server.py` (a Flask or FastAPI app is served). **Start** and **Run App** run it in the
+  session's folder, and it shows under Running with its log and Stop. It also has **Debug**, on the session's own
+  debugger, and the Debug pane's **Debug App** takes it: a Maven or Gradle app starts with its Java waiting for the
+  debugger, which attaches once the build has started it. An npm run configuration you saved now
+  debugs there too, instead of opening an IDE window. The new string in the ten other languages is
+  machine-made and waits for a native speaker's review.
+- **CSV: Align Columns lines up a row with a quote inside a field.** A row such as `12" pizza,9.99`, two cells in
+  the grid, was read as one field from the `"` to the end of the line: that row stayed unaligned and every other
+  row's first column was padded to its whole width. A quote that does not start a field is now text, as in the grid.
+- **The ADE's start screen no longer loses a prompt it cannot start.** In a repository with no commit yet, **New
+  worktree** had nothing to cut a branch from: Send cleared the prompt, no session started, and the reason showed only
+  in the status bar. The worktree chip now says **In the folder · no commit yet** there, and the session starts in the
+  project folder. When any other worktree cannot be made (a base branch that is gone, a name taken), the prompt is
+  back in the field, the reason is under it, and **Start without a worktree** starts the session in the folder. The
+  new strings in the ten other languages are machine-made and wait for a native speaker's review.
+
+- **Markdown lint reports an unused link definition inside a quote or list item.** `> [ref]: /u` with nothing
+  using `[ref]` gave no MD053 warning: the `> ` before the `[` made the definition's own line count as a use of
+  it. Only a real use of the label now keeps the definition quiet.
 - **Complete Statement finishes three more declarations as written.** `@SuppressWarnings("x") void f(` got `()`
   and a new line instead of a method body, because the annotation's `(` was read as the parameter list. A Kotlin
   `abstract fun f(` (or `external`, or one in an interface) got a `{ }` body it cannot have; it now gets only the

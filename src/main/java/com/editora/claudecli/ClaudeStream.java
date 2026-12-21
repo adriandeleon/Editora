@@ -264,6 +264,26 @@ public final class ClaudeStream {
      */
     public record TaskEnded(String taskId, String toolUseId, String status, String summary) implements Event {}
 
+    /**
+     * {@code system/background_tasks_changed}: every task the CLI runs in the background now (a {@code Bash} run in the
+     * background is {@code local_bash}, a background subagent {@code local_agent}), sent whole each time one starts or
+     * ends (Claude Code CLI 2.1.346).
+     */
+    public record BackgroundTasks(List<BackgroundTask> tasks) implements Event {
+        public BackgroundTasks {
+            tasks = List.copyOf(tasks);
+        }
+
+        /** How many are not subagents (a subagent is a child session of its own): commands, monitors. */
+        public int shells() {
+            return (int)
+                    tasks.stream().filter(t -> !t.type().equals("local_agent")).count();
+        }
+    }
+
+    /** One background task of {@link BackgroundTasks}: its id, its {@code task_type} and what it does. */
+    public record BackgroundTask(String taskId, String type, String description) {}
+
     /** The CLI asks the host something: {@code can_use_tool}, {@code hook_callback}, … */
     public record ControlRequest(String requestId, String subtype, JsonNode request) implements Event {}
 
@@ -489,6 +509,16 @@ public final class ClaudeStream {
             JsonNode meta = n.path("compact_metadata");
             return new Compacted(
                     meta.path("trigger").asText(""), meta.path("pre_tokens").asLong(0));
+        }
+        if (subtype.equals("background_tasks_changed")) {
+            List<BackgroundTask> tasks = new ArrayList<>();
+            for (JsonNode t : n.path("tasks")) {
+                tasks.add(new BackgroundTask(
+                        t.path("task_id").asText(""),
+                        t.path("task_type").asText(""),
+                        t.path("description").asText("")));
+            }
+            return new BackgroundTasks(tasks);
         }
         String task = n.path("task_id").asText("");
         String toolUse = n.path("tool_use_id").asText("");

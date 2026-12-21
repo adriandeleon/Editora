@@ -54,6 +54,13 @@ class MenuRowCommandCoverageTest {
                             + " the Agent drafts a prompt about that list: a line is no command either (T8 of"
                             + " docs/ade-ide-tools.md)"),
             allow(
+                    "AdePanes",
+                    4,
+                    "a rail button's Hide from Rail, Move Up and Move Down act on the button right-clicked, which need"
+                            + " not be the pane on screen that ade.panes.toggleRailButton and moveButtonUp/Down act on;"
+                            + " the Rail Buttons checks each name one pane, a value as the checks of a list are"
+                            + " (docs/ade-side-panes.md, \"Moving and hiding\")"),
+            allow(
                     "AdeFilesNavigation",
                     1,
                     "the Files viewer's outline rows each name a symbol of the file shown and go to its line, as the"

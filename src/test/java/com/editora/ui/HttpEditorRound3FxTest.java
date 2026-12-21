@@ -173,6 +173,10 @@ class HttpEditorRound3FxTest {
             if (c().startupFocus.startupFocusPending()) {
                 c().startupFocus.onFocusGained(); // the show-time focus, so the next one is a real regain
             }
+            // Away in another program: the focus history all windows share is forgotten. Else, in a full run, this
+            // window's last gain came just after another test's window closed, a move between Editora's own windows,
+            // and the regain below counted as that same gain and read nothing again (a flake, 2026-12-20).
+            StartupFocus.resetStageFocusForTest();
             c().onWindowFocusGained();
         });
         // The read the focus asked for, answered on the FX thread: that answer lists the environments. The marks
