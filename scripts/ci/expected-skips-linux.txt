@@ -124,6 +124,7 @@ com.editora.ui.EvaluationTimeLimitProbeFxTest
 com.editora.ui.ValueFormatsProbeFxTest
 com.editora.ui.GoGoroutinesProbeFxTest
 com.editora.ui.PythonTemplatesProbeFxTest
+com.editora.ui.DebugDuringLoadProbeFxTest
 com.editora.ui.PythonWebProbeFxTest
 com.editora.ui.InstructionBreakpointProbeFxTest
 com.editora.ui.MemoryWriteProbeFxTest
