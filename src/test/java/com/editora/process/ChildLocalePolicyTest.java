@@ -58,6 +58,7 @@ class ChildLocalePolicyTest {
             "dap/PythonSessions.java", // whether debugpy, and pytest for a test, import on a remote host (exit codes)
             "dap/DotnetLaunch.java", // `dotnet build -getProperty:TargetPath`: the assembly to debug
             "dap/LocalProcesses.java", // Windows: Win32_Process command lines, parsed
+            "tray/Autostart.java", // Windows: `reg query/import/delete` of the start-at-login Run value, parsed
             "dap/RustLaunch.java", // Cargo's JSON artifact messages, parsed for the executable to debug
             "diagram/DiagramRenderer.java", // detect(): --version / --help
             "doctor/DoctorProbes.java", // version probes

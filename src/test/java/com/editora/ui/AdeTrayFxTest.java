@@ -49,13 +49,16 @@ class AdeTrayFxTest {
         volatile Tray.@Nullable Events events;
         volatile boolean disposed;
         final AtomicInteger made = new AtomicInteger();
+        /** What the desktop answers: the icon is up, or, with a reason, none comes. */
+        volatile @Nullable String noIconBecause;
 
         @Nullable
         Tray make(Tray.Events e) {
             events = e;
             disposed = false;
             made.incrementAndGet();
-            e.availability(true, "");
+            String reason = noIconBecause;
+            e.availability(reason == null, reason == null ? "" : reason);
             return this;
         }
 
@@ -111,16 +114,22 @@ class AdeTrayFxTest {
     }
 
     private AdeController open() throws Exception {
+        return open(false, true);
+    }
+
+    /** Opens the ADE window, as {@code --minimized} does when {@code minimized}, with the tray icon on or off. */
+    private AdeController open(boolean minimized, boolean icon) throws Exception {
         FxWindowFixture f = FxWindowFixture.create(dir.resolve("config"), shared -> {
             shared.getSettings().setKeymap("cua");
             shared.getSettings().setAdeCloseToTray(true);
+            shared.getSettings().setAdeTrayIcon(icon);
         });
         fx = f;
         FxTestSupport.runOnFx(() -> {
             implicitExit = Platform.isImplicitExit();
             f.windowManager.lastWindowClosed = quits::incrementAndGet;
             AdeTray.factory = tray::make;
-            f.windowManager.openAde(null);
+            f.windowManager.openAde(null, null, minimized);
         });
         Await.until(() -> onFx(() -> f.ade() != null && f.ade().isBuilt()), "the ADE window is built");
         return FxTestSupport.callOnFx(f::ade);
@@ -192,5 +201,48 @@ class AdeTrayFxTest {
             assertFalse(AdeTray.get().hidden());
         });
         assertEquals(1, tray.made.get(), "no icon is made again for a closed window");
+    }
+
+    @Test
+    void aMinimizedStartWaitsBehindTheIconUntilShowAde() throws Exception {
+        // --minimized, what the start-at-login entry runs (Pauta TRAY-05).
+        AdeController ade = open(true, true);
+        Stage stage = FxTestSupport.callOnFx(ade::stage);
+        Await.until(() -> onFx(() -> AdeTray.get().hidden()), "the window hid behind the icon once it was up");
+        FxTestSupport.runOnFx(() -> {
+            assertFalse(stage.isShowing());
+            assertFalse(Platform.isImplicitExit(), "the hidden window does not end the app");
+        });
+        assertEquals(0, quits.get());
+
+        tray.events().chosen(AdeTray.SHOW);
+        Await.until(() -> onFx(stage::isShowing), "Show ADE brings it forward");
+        FxTestSupport.runOnFx(() -> assertFalse(stage.isIconified(), "and no longer minimized"));
+    }
+
+    @Test
+    void aMinimizedStartWhereNoIconComesShowsTheWindowAndSaysWhy() throws Exception {
+        tray.noIconBecause = "no StatusNotifierWatcher on the session bus";
+        AdeController ade = open(true, true);
+        Stage stage = FxTestSupport.callOnFx(ade::stage);
+        Await.until(
+                () -> onFx(() -> stage.isShowing() && !stage.isIconified()),
+                "with no icon the window is shown after all");
+        FxTestSupport.runOnFx(() -> {
+            assertFalse(AdeTray.get().hidden());
+            assertEquals(tr("ade.tray.none", "no StatusNotifierWatcher on the session bus"), ade.echoText());
+        });
+    }
+
+    @Test
+    void aMinimizedStartWithTheIconOffStaysMinimized() throws Exception {
+        AdeController ade = open(true, false);
+        Stage stage = FxTestSupport.callOnFx(ade::stage);
+        FxTestSupport.runOnFx(() -> {
+            assertTrue(stage.isShowing(), "on the taskbar or in the Dock");
+            assertTrue(stage.isIconified(), "minimized: no icon was asked for");
+            assertFalse(AdeTray.get().hidden());
+        });
+        assertEquals(0, tray.made.get(), "no icon is made");
     }
 }

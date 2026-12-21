@@ -32,6 +32,7 @@ import com.editora.config.ConfigManager;
 import com.editora.config.Settings;
 import com.editora.editor.UiZoom;
 import com.editora.process.BlockingTasks;
+import com.editora.tray.Autostart;
 import com.editora.ui.SettingsWindow.Card;
 import com.editora.ui.SettingsWindow.Category;
 import com.editora.ui.SettingsWindow.McpActions;
@@ -48,6 +49,16 @@ final class SettingsAiPages {
 
     private final SettingsWindow w;
     private final ConfigManager config;
+
+    /** The start-at-login entry of this machine; a test swaps it for one over a folder of its own. */
+    static Supplier<Autostart> autostart = Autostart::here;
+
+    /** The start-at-login switch and the note beside it, once built. */
+    private @Nullable CheckBox loginCheck;
+
+    private @Nullable Label loginNote;
+    /** Whether the switch is being set to what the entry says, not changed by the user. */
+    private boolean showingLogin;
 
     SettingsAiPages(SettingsWindow w, ConfigManager config) {
         this.w = w;
@@ -512,6 +523,20 @@ final class SettingsAiPages {
                 Settings::isAdeCloseToTray,
                 Settings::setAdeCloseToTray,
                 "ade agentic sessions close to tray minimize hide background keep running window quit");
+        startAtLoginRow(ade);
+        w.switchRow(
+                ade,
+                Category.AGENT,
+                "adeStartInTray",
+                true,
+                Settings::isAdeStartInTray,
+                (s, v) -> {
+                    if (s.isAdeStartInTray() != v) { // a sync shows the stored value: nothing to write then
+                        s.setAdeStartInTray(v);
+                        loginEntryFollows(v);
+                    }
+                },
+                "ade agentic sessions start login startup boot tray minimized hidden background icon");
         // P12: the window's spacing and the transcript's reading column (docs/ade-ui-design.md, "Density and reading
         // width").
         w.choiceRow(
@@ -1274,6 +1299,85 @@ final class SettingsAiPages {
             syncAiProviderFields();
         } finally {
             w.loading = prev;
+        }
+    }
+
+    /**
+     * "Start the ADE when you log in" (docs/ade-tray.md, "Start at login"; Pauta TRAY-06): the switch shows the OS's
+     * own entry, read off the FX thread whenever the page is shown again, so an entry turned off in the desktop's own
+     * startup list shows off here; turning it on or off writes or removes that entry. A run from source has nothing to
+     * start, and says so (TRAY-07).
+     */
+    private void startAtLoginRow(Card card) {
+        CheckBox check = new CheckBox(tr("settings.adeStartAtLogin"));
+        check.setDisable(true); // until the entry is read
+        Label note = SettingsWindow.note("");
+        note.setManaged(false);
+        note.setVisible(false);
+        HBox box = UiZoom.spacing(new HBox(note, SettingsWindow.switchFor(check)), 8);
+        box.setAlignment(Pos.CENTER_RIGHT);
+        loginCheck = check;
+        loginNote = note;
+        w.controlRow(
+                card,
+                Category.AGENT,
+                tr("settings.adeStartAtLogin"),
+                tr("settings.adeStartAtLogin.desc"),
+                box,
+                "ade agentic sessions start at login startup log in boot autostart launch agent run tray");
+        check.selectedProperty().addListener((o, was, now) -> {
+            if (showingLogin) {
+                return;
+            }
+            boolean minimized = config.getSettings().isAdeStartInTray();
+            check.setDisable(true);
+            CompletableFuture.supplyAsync(() -> autostart.get().set(now, minimized), BlockingTasks.named("autostart"))
+                    .thenAccept(result -> Platform.runLater(() -> showLogin(result, false)));
+        });
+        w.settingSyncs.add(st -> readLogin(false));
+    }
+
+    /** Reads the entry off the FX thread and shows it; {@code keepNote} keeps a failure's note beside it. */
+    private void readLogin(boolean keepNote) {
+        CompletableFuture.supplyAsync(() -> autostart.get().state(), BlockingTasks.named("autostart"))
+                .thenAccept(result -> Platform.runLater(() -> showLogin(result, keepNote)));
+    }
+
+    /** The "start it behind the tray icon" switch changed: an entry that is on is written again with it. */
+    private void loginEntryFollows(boolean minimized) {
+        CompletableFuture.runAsync(() -> autostart.get().refresh(minimized), BlockingTasks.named("autostart"));
+    }
+
+    /** Shows what the entry is: on or off, or why it cannot be (not installed, or the change failed). */
+    private void showLogin(Autostart.Result result, boolean keepNote) {
+        CheckBox check = loginCheck;
+        Label note = loginNote;
+        if (check == null || note == null) {
+            return;
+        }
+        String says = switch (result) {
+            case NOT_INSTALLED -> tr("settings.adeStartAtLogin.notInstalled");
+            case FAILED -> tr("settings.adeStartAtLogin.failed");
+            case ON, OFF -> "";
+        };
+        if (!keepNote) {
+            note.setText(says);
+            note.setManaged(!says.isEmpty());
+            note.setVisible(!says.isEmpty());
+        }
+        showingLogin = true;
+        try {
+            if (result == Autostart.Result.ON || result == Autostart.Result.OFF) {
+                check.setSelected(result == Autostart.Result.ON);
+            } else if (result == Autostart.Result.NOT_INSTALLED) {
+                check.setSelected(false);
+            }
+        } finally {
+            showingLogin = false;
+        }
+        check.setDisable(result == Autostart.Result.NOT_INSTALLED);
+        if (result == Autostart.Result.FAILED) {
+            readLogin(true); // the switch goes back to what the entry is, the failure still said
         }
     }
 }

@@ -497,6 +497,20 @@ desktops have one; GNOME Shell needs the AppIndicator extension (Ubuntu has it
 on). Where there is none, closing the window closes it, and the ADE's status
 line says so.
 
+#### Starting at login
+
+Turn on **Start the ADE when you log in** in the same settings and the ADE
+starts with your desktop session. Editora adds itself to your system's own
+startup list (the autostart folder on Linux, a login item on a Mac, the
+Startup apps on Windows), so you can also turn it off there, and the switch then
+shows it off. With **Start it behind the tray icon** on (the default) the ADE
+comes up behind its icon instead of opening its window; with the icon off, or
+where none comes, it starts minimized. Only an installed Editora can start at
+login: run from source, the switch is grayed.
+
+`editora --minimized` does the same from a terminal: it starts the ADE behind
+its tray icon.
+
 ### Since you left
 
 Show a session again after it worked while another was shown, and one line

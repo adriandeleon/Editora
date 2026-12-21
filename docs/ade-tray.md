@@ -18,7 +18,9 @@ bind each platform's own tray through FFM rather than AWT is [decision 0024](dec
 | The pictures | `tray/TrayImages`: the app icon at the asked size, drawn with Java2D on a `BufferedImage` (which works with AWT headless); working adds a blue dot, waiting an amber badge with the count (9+ past nine, a plain dot under 20 px). macOS gets a black template image. |
 | The FX side | `ui/AdeTray`, one per app: made when the ADE window shows (`AdeWindows` → `attach`), gone when it closes or the app quits (`detach`). `AdeAttention.listed` hands it the chats (`trayRows`) on each relisting. |
 | Close to tray | `AdeWindow.Host.hideToTray`, asked by `AdeController`'s close request and its Close command. |
-| Settings | `adeTrayIcon` (on) and `adeCloseToTray` (off), Settings ▸ AI Agent ▸ ADE sessions and `ade.changeSetting`. Schema 223. |
+| Settings | `adeTrayIcon` (on), `adeCloseToTray` (off) and `adeStartInTray` (on), Settings ▸ AI Agent ▸ ADE sessions and `ade.changeSetting`. Schema 223. Start at login is no setting: the switch shows the OS's entry. |
+| Start at login | `tray/Autostart` and the pure `tray/AutostartSpec`; the switch in `SettingsAiPages.startAtLoginRow`. |
+| A start behind the icon | `--minimized` (`App.minimizedFlag`), `AdeWindows.open(…, minimized)`, `AdeTray.startBehindIcon`. |
 
 ## Linux: StatusNotifierItem over sd-bus
 
@@ -75,15 +77,54 @@ quits, shows a hidden window again. With no icon and the setting on, the ADE's s
 that closing the window closes it (TRAY-02). The agents, their terminals and the ADE's services go on while hidden:
 nothing in the window is torn down.
 
+## `--minimized`
+
+`editora --minimized` starts the ADE with no window in front (Pauta TRAY-05); it implies `--ade`, since the icon is
+the ADE's, and it is what the start-at-login entry runs. The window is built minimized (`Stage.setIconified` before it
+shows, so it lays out and is on the taskbar or in the Dock meanwhile) and `AdeTray.startBehindIcon` waits for the
+tray's first answer:
+
+- the icon came: the window hides behind it, as a close to the tray does (implicit exit off until it shows again);
+- no icon came, or none can be made: the window is shown after all, and its status line says why (TRAY-02);
+- the icon is turned off: nothing is waited for, and the window stays minimized.
+
+A second `--minimized` while Editora runs (a login start with Editora already open) leaves an open ADE where it is; a
+second plain `editora --ade` brings a hidden one forward (TRAY-13).
+
+## Start at login
+
+Settings ▸ AI Agent ▸ ADE sessions ▸ **Start the ADE when you log in** writes the OS's own entry, and nothing else
+(TRAY-06): `~/.config/autostart/editora-ade.desktop` on Linux (a quoted `Exec`, `StartupWMClass=com.editora.App`, the
+installed icon, `X-KDE-autostart-after=panel` so Plasma's tray host is up first), a LaunchAgent
+`~/Library/LaunchAgents/com.editora.ade.autostart.plist` on macOS (`RunAtLoad`, not kept alive; no `launchctl load`,
+which would start a second Editora now), and the `HKCU\…\Run` value `Editora` on Windows (imported from a UTF-16
+`.reg` file, so quoting survives). Each runs the launcher with `--ade`, and `--minimized` while **Start it behind the
+tray icon** (`adeStartInTray`) is on.
+
+- The entry is the one truth: the switch reads it off the FX thread each time Settings is shown, so an entry turned off
+  in GNOME Tweaks (`X-GNOME-Autostart-enabled=false`), KDE's Autostart page (`Hidden=true`) or Task Manager (an odd
+  first byte of its `StartupApproved\Run` value) shows off. Turning it on here clears Task Manager's "disabled".
+- Only an installed Editora writes it (TRAY-07): the launcher is `jpackage.app-path`, or `$APPIMAGE` for an AppImage
+  (whose mount goes with the process). A run from source shows the switch grayed, saying only an installed Editora can
+  start at login. The installers never write it.
+- An entry that runs but names another launcher (Editora moved, a new version elsewhere) is written again when the ADE
+  opens, off the FX thread; one turned off stays off. Changing **Start it behind the tray icon** rewrites an entry
+  that is on.
+
+Torrenta's `Autostart` and `AutostartSpec`, with Editora's names; `AutostartSpecTest` holds each OS's entry byte for
+byte and `AutostartTest` runs it on a home folder of its own (and a stand-in `reg.exe`).
+
 ## Pauta
 
 Editora's tray is native on every OS, where TRAY-01 asks for AWT's `SystemTray` on Windows and macOS and TRAY-14 for
 AWT made headful there. Decision 0024 has the reasons. TRAY-01 is a `pending` entry in `pauta.json` (a MUST cannot
-be a deviation), tracked in [#2511](https://github.com/adriandeleon/Editora/issues/2511); TRAY-14 is a `deviation`. TRAY-05 (`--minimized`), TRAY-06 and TRAY-07 (start at login)
-are not built.
+be a deviation), tracked in [#2511](https://github.com/adriandeleon/Editora/issues/2511); TRAY-14 is a `deviation`.
+TRAY-05 (`--minimized`), TRAY-06 and TRAY-07 (start at login) are met as above.
 
 ## Performance
 
 No hot path changes. The tray's work runs on its own thread (Linux, Windows); the FX thread builds one small
 `TrayView` per relisting of the sessions, which happens per state change, never per streamed chunk, and a view equal to
-the last one goes no further. The pictures are drawn on the tray's thread, from icons read once.
+the last one goes no further. The pictures are drawn on the tray's thread, from icons read once. The start-at-login
+entry is read and written on a virtual thread (`BlockingTasks`), never on the FX thread; a run from source does not
+even start one at the ADE's opening.

@@ -691,6 +691,7 @@ final class SettingCommands {
                 flag("settings.adeReduceMotion", Settings::isAdeReduceMotion, Settings::setAdeReduceMotion),
                 flag("settings.adeTrayIcon", Settings::isAdeTrayIcon, Settings::setAdeTrayIcon),
                 flag("settings.adeCloseToTray", Settings::isAdeCloseToTray, Settings::setAdeCloseToTray),
+                flag("settings.adeStartInTray", Settings::isAdeStartInTray, Settings::setAdeStartInTray),
                 choice(
                         key("settings.adeDensity"),
                         Settings.ADE_DENSITY_CHOICES,

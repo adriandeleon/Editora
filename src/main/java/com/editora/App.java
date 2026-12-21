@@ -310,13 +310,13 @@ public class App extends Application {
         if (diffUi != null) {
             windows.launchDiffUi(stage, diffUi);
             if (open.ade()) {
-                windows.openAde(adeProject(rawArgs)); // --ade --diff-ui: the ADE beside the diff
+                windows.openAde(null, adeProject(rawArgs), minimizedFlag(rawArgs)); // --ade --diff-ui: beside the diff
             }
         } else if (!open.ide()) {
             // The ADE only (--ade, or "Start with" ADE): built on the primary stage once its state is read. No IDE
             // window is built, so none of the IDE's session is read; the ADE's classes load only now.
             windows.onAdeShown(shown -> SaveBackupRecovery.offerAtStartup(shared, shown));
-            windows.openAde(stage, adeProject(rawArgs));
+            windows.openAde(stage, adeProject(rawArgs), minimizedFlag(rawArgs));
         } else {
             // Its session is already parsed (and, for the project window the launch will focus, that
             // project's); neither is re-read on FX.
@@ -335,7 +335,8 @@ public class App extends Application {
             // A save that was killed while overwriting a file in place left the previous bytes in a backup.
             SaveBackupRecovery.offerAtStartup(shared, stage);
             if (open.ade()) {
-                windows.openAde(adeProject(rawArgs)); // "Start with" Both, or --ade with files: beside the IDE
+                // "Start with" Both, or --ade with files: beside the IDE
+                windows.openAde(null, adeProject(rawArgs), minimizedFlag(rawArgs));
             }
         }
         // The bundled families the first frame did not need: parsed on a daemon thread once a frame has
@@ -402,8 +403,9 @@ public class App extends Application {
         if (adeFlag(args)) {
             try {
                 // A second `editora --ade [--project X]`: the ADE window, opened or brought forward (CLI-07). Its
-                // files, if it named any, still open in the IDE; "Start with" is for a start, not a hand-off.
-                windows.openAde(adeProject(args));
+                // files, if it named any, still open in the IDE; "Start with" is for a start, not a hand-off. A
+                // second `--minimized` (a login start while Editora runs) leaves an open ADE where it is.
+                windows.openAde(null, adeProject(args), minimizedFlag(args));
             } catch (RuntimeException e) {
                 LOG.log(Level.WARNING, "Could not open the ADE for a forwarded launch", e);
             }
@@ -999,6 +1001,8 @@ public class App extends Application {
                   --resume              Reopen the project's last AI Agent chat (implies --agent)
                   --ade                 Open the ADE, the agent sessions window (alpha), instead of the
                                         IDE; with --project, on that project. Files given open in the IDE
+                  --minimized           Start the ADE behind its tray icon (minimized when the icon is
+                                        off or none comes); implies --ade. What start at login runs
                   --disable-plugins     Start with every plugin switched off (session only): a way out
                                         of a plugin that hangs or breaks Editora at startup
                   --report              Write a problem report (system details and the last two session
@@ -1132,6 +1136,9 @@ public class App extends Application {
         if (adeFlag(args)) {
             out.add("--ade");
         }
+        if (minimizedFlag(args)) {
+            out.add("--minimized");
+        }
         if (resumeFlag(args)) {
             out.add("--resume");
         }
@@ -1160,9 +1167,17 @@ public class App extends Application {
         return out;
     }
 
-    /** {@code --ade}: open the ADE window instead of the IDE (docs/ade-launch.md). */
+    /** {@code --ade}: open the ADE window instead of the IDE (docs/ade-launch.md); {@code --minimized} implies it. */
     static boolean adeFlag(List<String> args) {
-        return args != null && options(args).contains("--ade");
+        return args != null && (options(args).contains("--ade") || minimizedFlag(args));
+    }
+
+    /**
+     * {@code --minimized}: the ADE starts with no window in front, behind its tray icon, or minimized when the icon is
+     * off or none comes (docs/ade-tray.md; Pauta TRAY-05). What the start-at-login entry runs.
+     */
+    static boolean minimizedFlag(List<String> args) {
+        return args != null && options(args).contains("--minimized");
     }
 
     /**
@@ -1480,6 +1495,7 @@ public class App extends Application {
             "--agent",
             "--resume",
             "--ade",
+            "--minimized",
             "--disable-plugins",
             "--diff-ui",
             "--no-session",

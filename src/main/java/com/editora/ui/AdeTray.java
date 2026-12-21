@@ -85,6 +85,11 @@ final class AdeTray {
     private String unavailableSaid = "";
     /** Whether "keeps it in the tray" is on, as last applied: with no icon, the window then says closing closes it. */
     private boolean closeToTray;
+    /**
+     * Whether the window started minimized for {@code --minimized} and waits for the icon's first answer: hidden behind
+     * the icon when it comes, shown when none does (Pauta TRAY-05).
+     */
+    private boolean startBehind;
 
     private List<Row> rows = List.of();
     private List<String> sessions = List.of();
@@ -104,6 +109,15 @@ final class AdeTray {
         return t;
     }
 
+    /**
+     * The window about to open was started with {@code --minimized}, and is minimized: once the icon is up it hides
+     * behind it; if none comes it is shown, with the reason in its status line; with the icon turned off it stays
+     * minimized. Before {@link #attach}.
+     */
+    void startBehindIcon() {
+        startBehind = true;
+    }
+
     /** The ADE window is on screen: the icon shows, as {@code settings} say. */
     void attach(Owner owner, Settings settings) {
         if (this.owner != null) {
@@ -118,6 +132,7 @@ final class AdeTray {
     void detach() {
         Owner was = owner;
         owner = null;
+        startBehind = false;
         if (was != null) {
             was.stage().showingProperty().removeListener(showing);
         }
@@ -133,6 +148,9 @@ final class AdeTray {
             sayNoIcon(unavailableSaid); // "keeps it in the tray" turned on where no icon came (TRAY-02)
         }
         boolean wanted = settings.isAdeTrayIcon();
+        if (!wanted) {
+            startBehind = false; // no icon was asked for: the window stays minimized (TRAY-05)
+        }
         if (wanted && tray == null && owner != null) {
             start();
         } else if (!wanted && tray != null) {
@@ -158,13 +176,18 @@ final class AdeTray {
         if (!settings.isAdeCloseToTray() || tray == null || !available || owner == null) {
             return false;
         }
+        hide(stage);
+        return true;
+    }
+
+    /** Hides {@code stage} behind the icon; while it is hidden the app does not quit as its last IDE window closes. */
+    private void hide(Stage stage) {
         if (!hidden) {
             implicitExitBefore = Platform.isImplicitExit();
         }
         hidden = true;
         Platform.setImplicitExit(false); // no IDE window open: hiding the last window must not end the app
         stage.hide();
-        return true;
     }
 
     /** Whether the window is hidden in the tray. */
@@ -197,6 +220,9 @@ final class AdeTray {
         tray = made;
         if (made != null) {
             push();
+        } else if (startBehind) {
+            startBehind = false;
+            reveal(); // an icon was asked for and none can be made: the window is what is left (TRAY-05)
         }
     }
 
@@ -224,18 +250,31 @@ final class AdeTray {
             return; // a tray stopped since
         }
         available = shown;
+        boolean starting = startBehind;
+        startBehind = false;
+        Owner o = owner;
         if (shown) {
             unavailableSaid = "";
+            if (starting && o != null) {
+                hide(o.stage()); // --minimized: the window waits behind the icon (TRAY-05)
+            }
             return;
         }
+        boolean said = false;
         if (!reason.equals(unavailableSaid)) {
             unavailableSaid = reason;
             LOG.log(Level.INFO, "No ADE tray icon: " + reason);
             if (closeToTray) {
                 sayNoIcon(reason);
+                said = true;
             }
         }
-        if (hidden) {
+        if (starting) {
+            if (!said) {
+                sayNoIcon(reason); // the icon that was asked for did not come: the window says why (TRAY-02)
+            }
+            reveal();
+        } else if (hidden) {
             reveal(); // the icon went: a window hidden in it comes back, or it could not be reached
         }
     }

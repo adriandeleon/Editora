@@ -11,8 +11,8 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
- * The ADE tray icon's settings (docs/ade-tray.md): the icon on and closing to the tray off by default, both kept across
- * a restart, and a settings file from before them (v222) read with those defaults and the user's other choices kept.
+ * The ADE tray icon's settings (docs/ade-tray.md): the icon on, closing to the tray off and a login start behind the
+ * icon on by default, all kept across a restart, and a settings file from before them (v222) read with those defaults and the user's other choices kept.
  */
 class AdeTraySettingTest {
 
@@ -25,8 +25,10 @@ class AdeTraySettingTest {
         Settings s = first.load();
         assertTrue(s.isAdeTrayIcon(), "the icon is on by default");
         assertFalse(s.isAdeCloseToTray(), "closing the window closes it by default");
+        assertTrue(s.isAdeStartInTray(), "a start at login comes up behind the icon by default");
         s.setAdeTrayIcon(false);
         s.setAdeCloseToTray(true);
+        s.setAdeStartInTray(false);
         assertTrue(first.shared().saveSettings());
         first.shared().shutdown();
 
@@ -35,6 +37,7 @@ class AdeTraySettingTest {
             Settings read = second.load();
             assertFalse(read.isAdeTrayIcon());
             assertTrue(read.isAdeCloseToTray());
+            assertFalse(read.isAdeStartInTray());
         } finally {
             second.shared().shutdown();
         }
@@ -50,6 +53,7 @@ class AdeTraySettingTest {
             Settings read = manager.load();
             assertTrue(read.isAdeTrayIcon());
             assertFalse(read.isAdeCloseToTray());
+            assertTrue(read.isAdeStartInTray());
             assertTrue(read.isAdeReduceMotion(), "the user's other choices are kept");
             assertEquals("emacs", read.getKeymap());
             assertTrue(Settings.SCHEMA_VERSION >= 223);

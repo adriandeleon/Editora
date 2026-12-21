@@ -682,6 +682,11 @@ public class Settings {
      */
     private boolean adeCloseToTray;
     /**
+     * When the ADE starts at login, it comes up behind its tray icon ({@code --minimized} in the login entry, which is
+     * itself the one truth of whether it starts: docs/ade-tray.md, "Start at login"). On by default.
+     */
+    private boolean adeStartInTray = true;
+    /**
      * How tightly the ADE window is spaced: {@link #ADE_DENSITY_COMFORTABLE} (the default) or {@link
      * #ADE_DENSITY_COMPACT}, tighter rows in the sidebar, the transcript, the header, the composer and the rail
      * (docs/ade-ui-design.md, "Density and reading width"; P12 of the ADE redesign).
@@ -4418,6 +4423,14 @@ public class Settings {
 
     public void setAdeCloseToTray(boolean adeCloseToTray) {
         this.adeCloseToTray = adeCloseToTray;
+    }
+
+    public boolean isAdeStartInTray() {
+        return adeStartInTray;
+    }
+
+    public void setAdeStartInTray(boolean adeStartInTray) {
+        this.adeStartInTray = adeStartInTray;
     }
 
     /** The ADE's spacing as it always was (the default). */
