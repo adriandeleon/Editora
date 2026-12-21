@@ -172,12 +172,7 @@ class TypeRenderersProbeFxTest {
             await(language + " debugging available", 120, () -> call(() -> debug.debugEffectiveFor(language)));
             FxTestSupport.runOnFx(() -> b.toggleBreakpoint(line));
             FxTestSupport.runOnFx(() -> ((CommandRegistry) FxTestSupport.field(c, "registry")).run("debug.start"));
-            await(
-                    "a stop on line " + (line + 1),
-                    180,
-                    () -> call(() -> dap.state() == DapManager.State.SUSPENDED
-                            && !debug.panel().callStack().isEmpty()
-                            && debug.panel().callStack().getFirst().line() == line));
+            DebugStopReport.awaitStop(c, debug, dap, line, 180);
             String expected = "go".equals(language) ? "EUR" : "12 EUR";
             String rendered = awaitValue(debug, DebugPanel.Kind.VARIABLE, "total", expected);
 

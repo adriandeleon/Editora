@@ -2223,8 +2223,8 @@ final class DebugCoordinator {
             return;
         }
         forEachSession(
-                () -> { // each live session's: its program was built from the file as on disk
-                    if (dap().isActive()) {
+                () -> { // each live session's, a starting one's too: its program was built from the file as on disk
+                    if (dap().state() != DapManager.State.INACTIVE) {
                         snapshotLaunched(buffer);
                     }
                 });
@@ -2234,10 +2234,27 @@ final class DebugCoordinator {
         if (buffer.applyBreakpoints(stored)) {
             persistBreakpoints(buffer); // self-heal re-anchored indices once
         }
+        forEachSession(() -> sendRestored(buffer, file));
         showBreakpointStates(buffer); // opened during a session: it shows what the adapter already said
         pinnedValues.restore(buffer);
         memberMarks.refresh(buffer);
         reshowFrameIn(buffer);
+    }
+
+    /**
+     * A live session is told the breakpoints {@code buffer} just got from the store, where they differ from what it
+     * was sent for {@code file}: a file whose read landed after the session began had none when the session took
+     * them. A file closed then was sent its stored set at the start, which a reopen does not send again.
+     */
+    private void sendRestored(EditorBuffer buffer, Path file) {
+        if (dap().state() == DapManager.State.INACTIVE) {
+            return; // the next session takes them as it starts
+        }
+        DapModels.FileBreakpoints closed = s().closedBreakpoints.get(key(file));
+        s().sentBreakpoints.putIfAbsent(file, closed != null ? closed : new DapModels.FileBreakpoints(file, List.of()));
+        if (linesKnown(buffer, () -> resendLines(buffer))) {
+            resendLines(buffer);
+        }
     }
 
     /**
@@ -2343,7 +2360,7 @@ final class DebugCoordinator {
 
     /** {@code b}'s breakpoints sent again where its mapping changed them, and their states shown again. */
     private void resendLines(EditorBuffer b) {
-        if (b.getPath() != null && dap().isActive()) {
+        if (b.getPath() != null && dap().state() != DapManager.State.INACTIVE) { // starting too: see updateBreakpoints
             DapModels.FileBreakpoints now = fileBreakpoints(b, b.getPath());
             if (!now.equals(s().sentBreakpoints.put(b.getPath(), now))) {
                 dap().updateBreakpoints(now);
@@ -2352,11 +2369,20 @@ final class DebugCoordinator {
         }
     }
 
-    /** Records every open file's text as the session's launched text (the files were saved for the launch). */
+    /**
+     * Records every open file's text as the session's launched text (the files were saved for the launch). A tab
+     * whose file is still being read has none yet: its empty text taken for the launched one made every breakpoint
+     * of the file look added since the launch, and none was sent. It is recorded once its text lands ({@link
+     * #restoreBreakpoints}).
+     */
     private void snapshotLaunchedLines() {
         s().launchedLines.clear();
         s().changedNoticed.clear();
-        host.forEachBuffer(this::snapshotLaunched);
+        host.forEachBuffer(b -> {
+            if (!b.isLoading()) {
+                snapshotLaunched(b);
+            }
+        });
     }
 
     /** {@code b}'s launched text: its document, or the file on disk when it has unsaved edits. */
