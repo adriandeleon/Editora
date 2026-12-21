@@ -15,7 +15,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   (Settings → AI Agent → ADE sessions, off at first), closing the window hides it behind the icon and its sessions keep
   working. **Start the ADE when you log in** adds Editora to the system's own startup list (the autostart folder,
   a login item, Windows's Startup apps), and with **Start it behind the tray icon** on it comes up behind its icon;
-  `editora --minimized` does the same from a terminal. Only an installed Editora can start at login. The icon is each
+  `editora --minimized` does the same from a terminal. Only an installed Editora can start at login. **Test the tray
+  icon** shows a test icon for ten seconds and says whether the desktop showed it, or why not. The icon is each
   system's own, with nothing added to the download: a StatusNotifierItem on Linux (KDE, and
   GNOME with the AppIndicator extension), the notification area on Windows, an `NSStatusItem` on macOS. The Windows and
   macOS icons have not yet been tried on those systems. The new strings in the ten other languages are machine-made and

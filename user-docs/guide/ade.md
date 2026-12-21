@@ -497,6 +497,10 @@ desktops have one; GNOME Shell needs the AppIndicator extension (Ubuntu has it
 on). Where there is none, closing the window closes it, and the ADE's status
 line says so.
 
+To see whether your desktop shows the icon, click **Test** beside **Test the
+tray icon** in the same settings: a test icon with a waiting badge shows for
+ten seconds, and the row says whether it came, or why not.
+
 #### Starting at login
 
 Turn on **Start the ADE when you log in** in the same settings and the ADE

@@ -60,6 +60,11 @@ final class SettingsAiPages {
     /** Whether the switch is being set to what the entry says, not changed by the user. */
     private boolean showingLogin;
 
+    /** "Test the tray icon": its button and what the last test found, once built. */
+    private @Nullable Button trayTestButton;
+
+    private @Nullable Label trayTestNote;
+
     SettingsAiPages(SettingsWindow w, ConfigManager config) {
         this.w = w;
         this.config = config;
@@ -515,6 +520,7 @@ final class SettingsAiPages {
                 Settings::isAdeTrayIcon,
                 Settings::setAdeTrayIcon,
                 "ade agentic sessions tray system tray menu bar status icon notification area waiting working");
+        trayTestRow(ade);
         w.switchRow(
                 ade,
                 Category.AGENT,
@@ -1379,5 +1385,32 @@ final class SettingsAiPages {
         if (result == Autostart.Result.FAILED) {
             readLogin(true); // the switch goes back to what the entry is, the failure still said
         }
+    }
+
+    /**
+     * "Test the tray icon" (docs/ade-tray.md, "Testing the icon"): Test shows a tray icon of its own for ten seconds,
+     * with a waiting badge, and the row says what the desktop answered: the icon is up, none came and why, or no answer.
+     * The button waits while a test runs.
+     */
+    private void trayTestRow(Card card) {
+        Button test = new Button(tr("settings.adeTrayTest.button"));
+        Label note = SettingsWindow.note("");
+        note.setWrapText(true);
+        UiZoom.maxWidth(note, 260);
+        HBox box = UiZoom.spacing(new HBox(note, test), 8);
+        box.setAlignment(Pos.CENTER_RIGHT);
+        trayTestButton = test;
+        trayTestNote = note;
+        test.setOnAction(e -> {
+            test.setDisable(true);
+            new TrayProbe(note::setText, () -> test.setDisable(false)).start();
+        });
+        w.controlRow(
+                card,
+                Category.AGENT,
+                tr("settings.adeTrayTest"),
+                tr("settings.adeTrayTest.desc"),
+                box,
+                "ade agentic sessions tray test try check system tray menu bar icon appindicator statusnotifier");
     }
 }

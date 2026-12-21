@@ -77,6 +77,15 @@ quits, shows a hidden window again. With no icon and the setting on, the ADE's s
 that closing the window closes it (TRAY-02). The agents, their terminals and the ADE's services go on while hidden:
 nothing in the window is torn down.
 
+## Testing the icon
+
+Settings ▸ AI Agent ▸ ADE sessions ▸ **Test the tray icon** has a **Test** button (`TrayProbe`). It makes a tray icon
+of its own the way the ADE's is made (`AdeTray.factory`), so it gets the answer the ADE would, whether or not the ADE
+window is open: a waiting icon with a badge of one, and a menu with its title and **Remove the test icon**. The row
+says what the desktop answered: the test icon is in the tray; no tray icon, and why (no StatusNotifierWatcher, the
+`editora.tray=off` property, a library that would not bind); or no answer in ten seconds. The icon goes after ten
+seconds or at **Remove**, and the button waits until then. `TrayProbeFxTest` drives it with a fake tray.
+
 ## `--minimized`
 
 `editora --minimized` starts the ADE with no window in front (Pauta TRAY-05); it implies `--ade`, since the icon is
