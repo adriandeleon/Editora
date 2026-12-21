@@ -3,7 +3,9 @@ package com.editora.ui;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.nio.file.attribute.FileTime;
 import java.nio.file.attribute.PosixFilePermissions;
+import java.time.Instant;
 import java.util.List;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.atomic.AtomicReference;
@@ -602,5 +604,49 @@ class GitServiceHardeningFxTest {
                     List.of(new CommitFile('A', "side.txt", null)),
                     call(async, "merge", (Consumer<List<CommitFile>> cb) -> service.commitFiles(repo.root, merge, cb)));
         }
+    }
+
+    // --- Racy git: staging a hunk keeps the index's time -------------------------------------------------
+
+    /**
+     * A file changed to one of the same length within the second the index was written in is read again by Git, for
+     * it is as new as the index. Staging a hunk of another file went through a private copy of the index with a time
+     * of its own, newer than that file: Git took the entry for up to date, the published index kept it so, and the
+     * change no longer showed (2026-12-21).
+     */
+    @Test
+    void stagingAHunkKeepsAFileChangedInTheIndexsSecondChanged(@TempDir Path dir) throws Exception {
+        GitTestRepo repo = GitTestRepo.init(dir);
+        repo.git("config", "core.trustctime", "false"); // a test sets no ctime: the second is the same but for it
+        repo.write("a.txt", "v0\n");
+        repo.write("b.txt", "one\ntwo\n");
+        repo.commitAll("init");
+        FileTime second = FileTime.from(Instant.parse("2026-01-02T03:04:05Z"));
+        Path a = repo.write("a.txt", "v1\n");
+        Files.setLastModifiedTime(a, second);
+        repo.git("add", "a.txt");
+        Files.setLastModifiedTime(repo.root.resolve(".git/index"), second);
+        repo.write("a.txt", "v2\n");
+        Files.setLastModifiedTime(a, second);
+        // diff-files writes no index: it reads the change without marking the entry
+        assertEquals("a.txt\n", repo.git("diff-files", "--name-only").text(), "git itself sees the change");
+
+        GitService service = new GitService();
+        try (AsyncTestScope async = new AsyncTestScope()) {
+            async.onClose(service::shutdown);
+            GitService.BlobResult expected =
+                    new GitService.BlobResult(true, "one\ntwo\n".getBytes(StandardCharsets.UTF_8));
+            ProcessRunner.Result staged = call(
+                    async,
+                    "stage blob",
+                    (Consumer<ProcessRunner.Result> cb) -> service.stageBlob(
+                            repo.root, "b.txt", expected, "ONE\ntwo\n".getBytes(StandardCharsets.UTF_8), cb));
+            assertTrue(staged.ok(), staged.message());
+        }
+        assertEquals("ONE\ntwo\n", repo.git("show", ":b.txt").text(), "the hunk was staged");
+        assertEquals(
+                "a.txt\n",
+                repo.git("diff-files", "--name-only", "--", "a.txt").text(),
+                "the change to a.txt still shows");
     }
 }

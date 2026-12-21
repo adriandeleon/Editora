@@ -1374,6 +1374,9 @@ class LspCoordinatorCommandsFxTest {
         assertTrue(fx.manager.isManaged(b.getPath()), "Restart Language Servers starts it again");
     }
 
+    /** What {@link #aSyncBetweenAServersDeathAndItsReportDoesNotForkItAgain} sees in the death's own FX turn. */
+    private record BeforeReport(boolean managed, int forks) {}
+
     /**
      * A session's death reaches the coordinator a hop later ({@code Platform.runLater}), and a sync can run in that gap:
      * here a detection answer, which on a loaded machine lands whenever its probe ends. It used to open the file on a
@@ -1389,12 +1392,17 @@ class LspCoordinatorCommandsFxTest {
         for (int crash = 1; crash <= 3; crash++) {
             int forks = fx.fakes.size();
             String which = "crash " + crash + ": ";
-            FxTestSupport.runOnFx(() -> {
+            // Seen in the same FX turn as the death: its report is already queued behind this runnable, and the
+            // FX thread runs it the moment the test thread is released, so a look from the test thread afterwards
+            // could find the report's own restart (the flake on a slow macOS runner, run 50703024145).
+            BeforeReport before = FxTestSupport.callOnFx(() -> {
                 LspTestHooks.simulateServerDeath(fx.manager, b.getPath());
                 fx.coordinator.serverDetected("java", true); // a probe's answer, queued before the crash report
+                return new BeforeReport(fx.manager.isManaged(b.getPath()), fx.fakes.size());
             });
-            assertFalse(fx.manager.isManaged(b.getPath()), which + "nothing forks it before the report");
-            assertEquals(forks, fx.fakes.size(), which + "no fork before the report");
+            FxTestSupport.drainFx(); // the report runs before the test thread looks, as on a slow runner
+            assertFalse(before.managed(), which + "nothing forks it before the report");
+            assertEquals(forks, before.forks(), which + "no fork before the report");
             fx.settle();
             if (crash < 3) {
                 assertTrue(fx.manager.isManaged(b.getPath()), which + "the report restarts it");

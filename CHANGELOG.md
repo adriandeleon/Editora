@@ -767,6 +767,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   yet, rather than in the project's window it opened, and put the caret one line below the one asked for (the
   agent's location on its first line, on the second). The file now opens in its project's window once that window is
   on screen, on its own line.
+- **A change made in the same second as the last Git command is no longer lost.** Git checks a file again when it is
+  as new as the index, since it may have changed in that second without changing size. Staging a hunk, a chat's turn
+  checkpoints and an agent turn's record of what it changed each work on a copy of the index, and the copy had a new
+  time: a file changed to a text of the same length in that second was taken as unchanged. Staging a hunk then hid the
+  change from **Git Changes** until the file changed again, and a checkpoint or a turn's diff kept the old text. The
+  copies now keep the index's time.
 - **The hover card stays open on a file that has only just opened.** In the ADE's Files viewer, documentation asked
   for right after a file was shown at a line could open in the screen's corner and close at once: the viewer had no
   size yet, and its first layout counted as a scroll. The card now waits for that layout, in the editor and on the
