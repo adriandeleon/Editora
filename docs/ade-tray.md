@@ -78,7 +78,8 @@ nothing in the window is torn down.
 ## Pauta
 
 Editora's tray is native on every OS, where TRAY-01 asks for AWT's `SystemTray` on Windows and macOS and TRAY-14 for
-AWT made headful there. Decision 0024 has the reasons. TRAY-05 (`--minimized`), TRAY-06 and TRAY-07 (start at login)
+AWT made headful there. Decision 0024 has the reasons. TRAY-01 is a `pending` entry in `pauta.json` (a MUST cannot
+be a deviation), tracked in [#2511](https://github.com/adriandeleon/Editora/issues/2511); TRAY-14 is a `deviation`. TRAY-05 (`--minimized`), TRAY-06 and TRAY-07 (start at login)
 are not built.
 
 ## Performance
