@@ -222,6 +222,32 @@ final class AdeWorktrees {
         return new Outcome(new Made(chat, made, place.branch(), from, Math.max(0, changes)), null, "");
     }
 
+    /**
+     * The repository's top folder {@code top}, as {@code git rev-parse --show-toplevel} names it (its real path), in
+     * {@code folder}'s own spelling: the ancestor of {@code folder} that is {@code top}. Git resolves links, so under a
+     * linked folder (macOS: {@code /var} is {@code /private/var}) its top shares no prefix with the folder as the
+     * window holds it, and a file Git names under it was never under the folder. {@code top} itself when no ancestor
+     * of {@code folder} is it (the link is below the top). Blocking: resolves links.
+     */
+    static Path topAsFolderSpells(Path folder, Path top) {
+        Path given = folder.toAbsolutePath().normalize();
+        Path t = top.toAbsolutePath().normalize();
+        if (given.startsWith(t)) {
+            return t;
+        }
+        Path realTop = real(t);
+        Path realFolder = real(given);
+        if (!realFolder.startsWith(realTop)) {
+            return t;
+        }
+        int below = realFolder.getNameCount() - realTop.getNameCount();
+        Path up = given;
+        for (int i = 0; i < below && up != null; i++) {
+            up = up.getParent();
+        }
+        return up != null && real(up).equals(realTop) ? up : t;
+    }
+
     /** {@code p}'s real path, its missing tail kept; its absolute normal form when even that cannot be resolved. */
     static Path real(Path p) {
         try {

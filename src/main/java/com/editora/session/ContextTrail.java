@@ -70,7 +70,19 @@ public record ContextTrail(
 
     /** What {@code entries}, a transcript's, say of a session that works in {@code folder} (null: not known). */
     public static ContextTrail of(List<TranscriptEvent> entries, @Nullable Path folder) {
-        Path root = folder == null ? null : folder.toAbsolutePath().normalize();
+        return of(entries, folder, null);
+    }
+
+    /**
+     * {@link #of(List, Path)}, with {@code real} the folder's real path (null: not known or the same). An agent names
+     * files from its working folder, which its system gives by the real path: under a linked folder (macOS:
+     * {@code /var} is {@code /private/var}) a file it read there is still under the session's folder.
+     */
+    public static ContextTrail of(List<TranscriptEvent> entries, @Nullable Path folder, @Nullable Path real) {
+        Path given = folder == null ? null : folder.toAbsolutePath().normalize();
+        Path other =
+                real == null || given == null ? null : real.toAbsolutePath().normalize();
+        Roots root = given == null ? null : new Roots(given, given.equals(other) ? null : other);
         Map<String, Seen> seen = new LinkedHashMap<>();
         List<TranscriptEvent.Compacted> compactions = new ArrayList<>();
         long prompts = 0;
@@ -121,7 +133,10 @@ public record ContextTrail(
         }
     }
 
-    private static void call(AcpJson.ToolCall c, int turn, int at, @Nullable Path root, Map<String, Seen> seen) {
+    /** The session's folder as given, and its real path when that is spelled otherwise. */
+    private record Roots(Path given, @Nullable Path real) {}
+
+    private static void call(AcpJson.ToolCall c, int turn, int at, @Nullable Roots root, Map<String, Seen> seen) {
         if ("failed".equals(c.status())) {
             return; // it gave or changed nothing
         }
@@ -153,15 +168,20 @@ public record ContextTrail(
         }
     }
 
-    private static @Nullable Seen named(@Nullable String given, @Nullable Path root, Map<String, Seen> seen) {
+    private static @Nullable Seen named(@Nullable String given, @Nullable Roots roots, Map<String, Seen> seen) {
         if (given == null || given.isBlank()) {
             return null;
         }
         String path = given;
         boolean inside = false;
         try {
-            if (root != null) {
+            if (roots != null) {
+                Path root = roots.given();
                 Path file = root.resolve(given).normalize();
+                Path real = roots.real();
+                if (real != null && !file.startsWith(root) && file.startsWith(real)) {
+                    root = real; // named by the folder's real path
+                }
                 if (file.equals(root)) {
                     return null; // the folder itself
                 }

@@ -103,7 +103,8 @@ final class AdeFailBefore {
         if (!topRead.ok() || topRead.out().isBlank()) {
             return Outcome.refused("noRepo");
         }
-        Path top = Path.of(topRead.out().strip()).toAbsolutePath().normalize();
+        // In the folder's spelling, or the scratch's folders, made relative to it, would climb out of the scratch.
+        Path top = AdeWorktrees.topAsFolderSpells(folder, Path.of(topRead.out().strip()));
         List<Path> sources = testSources(folder, className(request.testClass()));
         if (sources.isEmpty()) {
             return Outcome.refused("testNotFound");
@@ -335,18 +336,24 @@ final class AdeFailBefore {
         if (simple.isEmpty()) {
             return found;
         }
+        // A folder that is itself a link is walked through it (a walk does not go into a link it starts at), its files
+        // still named under the folder.
+        Path start = Files.isSymbolicLink(folder) ? folder.resolve(".") : folder;
         try {
-            Files.walkFileTree(folder, Set.of(), DEPTH, new SimpleFileVisitor<>() {
+            Files.walkFileTree(start, Set.of(), DEPTH, new SimpleFileVisitor<>() {
                 @Override
                 public FileVisitResult preVisitDirectory(Path dir, BasicFileAttributes attrs) {
-                    Path fileName = dir.getFileName();
-                    return !dir.equals(folder) && fileName != null && SKIPPED.contains(fileName.toString())
+                    Path fileName = dir.normalize().getFileName();
+                    return !dir.normalize().equals(folder.normalize())
+                                    && fileName != null
+                                    && SKIPPED.contains(fileName.toString())
                             ? FileVisitResult.SKIP_SUBTREE
                             : FileVisitResult.CONTINUE;
                 }
 
                 @Override
-                public FileVisitResult visitFile(Path file, BasicFileAttributes attrs) {
+                public FileVisitResult visitFile(Path walked, BasicFileAttributes attrs) {
+                    Path file = walked.normalize();
                     String fileName = String.valueOf(file.getFileName());
                     int ext = fileName.lastIndexOf('.');
                     if (ext > 0

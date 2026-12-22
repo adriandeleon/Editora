@@ -128,6 +128,41 @@ class AdeFailBeforeTest {
         }
     }
 
+    /**
+     * Before: Git names its top folder by the real path, so a folder reached through a link (any temporary folder on
+     * macOS) was made relative to it by climbing out of the scratch: the test ran in the folder itself, on the changed
+     * code. Now it runs in the scratch, on the base's.
+     */
+    @Test
+    void aFolderReachedThroughALinkRunsOnTheBasesCodeInTheScratch() throws Exception {
+        Path link = dir.resolve("link");
+        try {
+            Files.createSymbolicLink(link, repo);
+        } catch (java.io.IOException | UnsupportedOperationException e) {
+            org.junit.jupiter.api.Assumptions.assumeTrue(false, "no symbolic links here: " + e);
+        }
+        String before = folderState();
+        AtomicReference<String> seen = new AtomicReference<>();
+        AdeFailBefore runner = runner(
+                "",
+                in -> {
+                    try {
+                        seen.set(Files.readString(in.resolve("src/main/java/demo/Parser.java")));
+                    } catch (Exception e) {
+                        throw new AssertionError(e);
+                    }
+                    report(in, "org.opentest4j.AssertionFailedError");
+                },
+                List.of("[INFO] Tests run: 1, Failures: 1"),
+                1);
+        AdeFailBefore.Outcome out = runner.run(new AdeFailBefore.Request(link, "ParserTest", base));
+        assertNull(out.refused());
+        assertEquals(PARSER_BEFORE, seen.get(), "the base's code");
+        assertEquals(PARSER_AFTER, Files.readString(repo.resolve("src/main/java/demo/Parser.java")), "untouched");
+        assertFalse(ranIn.getFirst().toAbsolutePath().normalize().startsWith(link), "not in the folder: " + ranIn);
+        assertCleanedUp(before);
+    }
+
     @Test
     void theTestRunsOnTheBasesCodeWithItsOwnFileAsItIsNowAndAnAssertionFailureShowsTheChange() throws Exception {
         String before = folderState();

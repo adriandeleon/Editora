@@ -154,6 +154,34 @@ class AdeTurnCheckpointTest {
                 "an unknown tree is refused with git's reason");
     }
 
+    /**
+     * Before: Git names its top folder by the real path, so for a folder reached through a link (any temporary folder
+     * on macOS: {@code /var} is {@code /private/var}) no file a turn changed was under the folder, and the turn
+     * changed nothing: no objective kept it for review. Now the files are under the folder as it is spelled.
+     */
+    @Test
+    void aFolderReachedThroughALinkHasItsChangesUnderItsOwnName() throws Exception {
+        Path repo = repo();
+        Path link = dir.resolve("link");
+        try {
+            Files.createSymbolicLink(link, repo);
+        } catch (java.io.IOException | UnsupportedOperationException e) {
+            org.junit.jupiter.api.Assumptions.assumeTrue(false, "no symbolic links here: " + e);
+        }
+        String from = git(repo, "rev-parse", "HEAD^{tree}").strip();
+        Files.writeString(repo.resolve("A.txt"), "a1\n");
+        git(repo, "add", "-A");
+        String to = git(repo, "write-tree").strip();
+        AdeTurnCheckpoints checkpoints = new AdeTurnCheckpoints(AdeWorktrees.SYSTEM, link, "c6");
+        assertEquals(
+                List.of(new AdeTurnCheckpoints.Change(link.resolve("A.txt"), AdeTurnCheckpoints.Kind.MODIFIED)),
+                checkpoints.changes(from, to));
+        assertEquals(link, AdeWorktrees.topAsFolderSpells(link, repo), "the top in the folder's spelling");
+        assertEquals(
+                link, AdeWorktrees.topAsFolderSpells(link.resolve("sub"), repo), "a folder below it, not there yet");
+        assertEquals(repo, AdeWorktrees.topAsFolderSpells(repo, repo), "already spelled so");
+    }
+
     @Test
     void refNamesAreSafeAndTheDiffIsParsedUnderTheFolder() {
         assertEquals("refs/editora/turns/a_b_c/3-end", AdeTurnCheckpoints.ref("a.b/c", 3, true));

@@ -110,13 +110,33 @@ final class AdeObjectiveContext extends VBox {
         Path folder = folder(run);
         ContextTrail trail = was != null && same && !reread
                 ? was.trail()
-                : transcript == null ? ContextTrail.NONE : ContextTrail.of(transcript.entries(), folder);
+                : transcript == null ? ContextTrail.NONE : ContextTrail.of(transcript.entries(), folder, real(folder));
         Shown now = new Shown(o, run, transcript != null, turn, busy, use, trail);
         shown = now;
         fill(now);
         if (folder != null) {
             readFiles(now, folder);
         }
+    }
+
+    /** The folder {@link #real} last resolved, and its real path. */
+    private @Nullable Path realOf;
+
+    private @Nullable Path real;
+
+    /**
+     * {@code folder}'s real path, which an agent names its files by (macOS: {@code /private/var} for {@code /var}):
+     * resolved once per folder, as the view is filled again at each change of the run.
+     */
+    private @Nullable Path real(@Nullable Path folder) {
+        if (folder == null) {
+            return null;
+        }
+        if (!folder.equals(realOf)) {
+            realOf = folder;
+            real = AdeWorktrees.real(folder);
+        }
+        return real;
     }
 
     private @Nullable Path folder(String run) {

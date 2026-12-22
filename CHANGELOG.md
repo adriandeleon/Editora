@@ -762,6 +762,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   ([docs/ade-lsp-memory-2026-12.md](docs/ade-lsp-memory-2026-12.md#g1-for-jdtls-measured-2026-12-09)).
 ### Fixed
 
+- **The ADE sees what a turn changed in a folder reached through a link.** In a project opened through a symbolic
+  link (or under one, as `/var` is on macOS), a file an agent changed with a command was missing from the turn's
+  **Diff** and from **Rewind**, because Git names the folder by its real path and the two were compared as text.
 - **The ADE opens a file in the IDE where you asked.** A chat's file link, an agent's location, or a side pane's or
   the PR pane's **Open in IDE** opened the file in the IDE window used last when no window was open on its project
   yet, rather than in the project's window it opened, and put the caret one line below the one asked for (the

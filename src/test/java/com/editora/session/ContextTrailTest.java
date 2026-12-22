@@ -54,6 +54,26 @@ class ContextTrailTest {
                 trail().files().stream().map(ContextTrailTest::said).toList());
     }
 
+    /**
+     * Before: an agent names files from its working folder by the real path (macOS: {@code /private/var} for {@code
+     * /var}), so under a linked folder no file it read was the session's, and the Context view listed none.
+     */
+    @Test
+    void aFileNamedByTheFoldersRealPathIsUnderTheFolder() {
+        Path real = Path.of("elsewhere/work").toAbsolutePath();
+        prompt(1, "go");
+        call("read", "Read", "completed", real.resolve("src/Retry.java").toString());
+        call("read", "Read", "completed", real.toString());
+        assertEquals(
+                List.of("src/Retry.java r[1] s[] c[]"),
+                ContextTrail.of(entries, FOLDER, real).files().stream()
+                        .map(ContextTrailTest::said)
+                        .toList(),
+                "inside, by its path in the folder; the folder itself is no file");
+        assertTrue(ContextTrail.of(entries, FOLDER).files().stream()
+                .noneMatch(f -> f.path().equals("src/Retry.java")));
+    }
+
     @Test
     void aCallThatFailedOrSearchedOrNamesTheFolderNamesNoFile() {
         prompt(1, "go");
