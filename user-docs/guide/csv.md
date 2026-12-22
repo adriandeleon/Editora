@@ -19,7 +19,7 @@ CSV/TSV syntax highlighting.
 - **Align / shrink**: *CSV: Align Columns* (`csv.align`) pads fields with spaces
   so the delimiters line up in a monospace editor; *CSV: Shrink Columns*
   (`csv.shrink`) removes that padding. Both are reversible and preserve quoted
-  fields.
+  fields. A quote that follows a space is plain text, so one space stays before it.
 
 ## The CSV Grid
 
