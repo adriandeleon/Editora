@@ -6,7 +6,7 @@ working or waiting on you, and how many wait; its menu lists those waiting chats
 `DesktopNotifier`'s on every OS (Pauta TRAY-09: one notifier, the PowerShell toast on Windows, never the tray's
 balloon); a click on one shows a window hidden in the tray. With **Closing the ADE window keeps it in
 the tray** on, closing the window hides it behind the icon, and the agents go on working. The decision to
-bind each platform's own tray through FFM rather than AWT is [decision 0024](decisions/0024-native-tray-icon.md).
+bind each platform's own tray through FFM rather than AWT is [decision 0025](decisions/0025-native-tray-icon.md).
 
 ## The pieces
 
@@ -126,7 +126,7 @@ byte and `AutostartTest` runs it on a home folder of its own (and a stand-in `re
 ## Pauta
 
 Editora's tray is native on every OS, where TRAY-01 asks for AWT's `SystemTray` on Windows and macOS and TRAY-14 for
-AWT made headful there. Decision 0024 has the reasons. TRAY-01 is a `pending` entry in `pauta.json` (a MUST cannot
+AWT made headful there. Decision 0025 has the reasons. TRAY-01 is a `pending` entry in `pauta.json` (a MUST cannot
 be a deviation), tracked in [#2511](https://github.com/adriandeleon/Editora/issues/2511); TRAY-14 is a `deviation`.
 TRAY-05 (`--minimized`), TRAY-06 and TRAY-07 (start at login) are met as above.
 

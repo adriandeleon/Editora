@@ -1,4 +1,4 @@
-# 0024. The ADE's tray icon: each OS's own tray through FFM, AWT kept headless
+# 0025. The ADE's tray icon: each OS's own tray through FFM, AWT kept headless
 
 **Status:** Accepted (2026-12-20)
 

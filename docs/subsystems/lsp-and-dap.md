@@ -2047,6 +2047,23 @@ drives Terminate Thread (`FakeDebugAdapter.terminateThreads`).
 through `DapManager`: variables, Step Over, goroutines, a test at the caret, and an attach then detach. It also
 drives it through a window: F5 and Debug Test at Caret.
 
+**A session started while a file is still being read.** A file opens off the FX thread (PERF-01): its tab is an
+empty loading shell until the read lands. Three things made that file's breakpoints miss such a session:
+- At STARTING, `DebugCoordinator.snapshotLaunchedLines` took the shell's empty text as the file's launched text (B1).
+  Every breakpoint of the file then mapped to "added since the launch" (`-1`), and the set sent was empty. It now
+  skips a tab still being read; `restoreBreakpoints` records the text once it lands.
+- The breakpoints the read brings from the store were never sent to the session. `restoreBreakpoints` now sends
+  them (`sendRestored`) where they differ from what the session was sent. A file that was closed at the start is
+  compared with its closed-file set, so a reopen sends nothing again.
+- Between a launch taking the window's breakpoints and its `DapClient` being published (the adapter starting, Delve
+  announcing its port), `isActive()` is false. A change made then was dropped. `DapManager.updateBreakpoints` now keeps
+  it (`startingBreakpoints`) and `publishClient` hands it to the client, before `initialized`.
+
+A Go probe in a busy test JVM hit the first one about once in a few hundred stops: Delve was sent an empty
+`setBreakpoints` and the program ran to its end. `DebugDuringLoadFxTest` holds the read
+(`FileWorkflowCoordinator.beforeOpenReadForTest`) against `FakeDebugAdapter`. The opt-in
+`DebugDuringLoadProbeFxTest` holds it against Delve and debugpy.
+
 [`dap/DapClient`](../../src/main/java/com/editora/dap/DapClient.java) (mirrors `LanguageServerSession`)
 runs the handshake over an lsp4j.debug `DSPLauncher`: `initialize` → on the `initialized` event send
 `setBreakpoints`/`setExceptionBreakpoints`, then `configurationDone` once they have been answered (at most

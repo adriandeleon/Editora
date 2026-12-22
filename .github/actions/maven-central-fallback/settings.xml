@@ -1,0 +1,56 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+  CI's Maven settings: Maven Central first, then Google's mirror of it when Central refuses a download.
+  .github/actions/maven-central-fallback copies this over the ~/.m2/settings.xml setup-java writes, in the CI and
+  full-tests jobs only; the release workflow never uses it, so a release resolves from Central alone.
+
+  Central answers HTTP 429 to a runner whose shared IP address others have used up, from the first request on,
+  while the same run's other runners download fine (2026-12-20: three runs, a 75 s retry each time). Resolver
+  tries a project's repositories in order and goes on to the next one when a download fails, so the mirror is
+  asked only for what Central refused. `central` is declared again here, first, so that order is fixed: Central,
+  then the mirror, then the pom's in-project-fork.
+
+  The mirror's checksums are checked (checksumPolicy fail), but they come from the mirror itself, so it is
+  trusted as Central is. An artifact the local repository records as from the mirror counts for no build that does
+  not list the mirror: a release build that restores a cache master saved fetches that artifact from Central again.
+-->
+<settings xmlns="http://maven.apache.org/SETTINGS/1.2.0"
+          xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+          xsi:schemaLocation="http://maven.apache.org/SETTINGS/1.2.0 https://maven.apache.org/xsd/settings-1.2.0.xsd">
+  <profiles>
+    <profile>
+      <id>central-fallback</id>
+      <repositories>
+        <repository>
+          <id>central</id>
+          <url>https://repo.maven.apache.org/maven2</url>
+          <releases><enabled>true</enabled></releases>
+          <snapshots><enabled>false</enabled></snapshots>
+        </repository>
+        <repository>
+          <id>central-google-mirror</id>
+          <url>https://maven-central.storage-download.googleapis.com/maven2</url>
+          <releases><enabled>true</enabled><checksumPolicy>fail</checksumPolicy></releases>
+          <snapshots><enabled>false</enabled></snapshots>
+        </repository>
+      </repositories>
+      <pluginRepositories>
+        <pluginRepository>
+          <id>central</id>
+          <url>https://repo.maven.apache.org/maven2</url>
+          <releases><enabled>true</enabled></releases>
+          <snapshots><enabled>false</enabled></snapshots>
+        </pluginRepository>
+        <pluginRepository>
+          <id>central-google-mirror</id>
+          <url>https://maven-central.storage-download.googleapis.com/maven2</url>
+          <releases><enabled>true</enabled><checksumPolicy>fail</checksumPolicy></releases>
+          <snapshots><enabled>false</enabled></snapshots>
+        </pluginRepository>
+      </pluginRepositories>
+    </profile>
+  </profiles>
+  <activeProfiles>
+    <activeProfile>central-fallback</activeProfile>
+  </activeProfiles>
+</settings>

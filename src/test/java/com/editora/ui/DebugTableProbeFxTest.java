@@ -138,12 +138,7 @@ class DebugTableProbeFxTest {
             await(language + " debugging available", 120, () -> call(() -> debug.debugEffectiveFor(language)));
             FxTestSupport.runOnFx(() -> b.toggleBreakpoint(line));
             FxTestSupport.runOnFx(() -> ((CommandRegistry) FxTestSupport.field(c, "registry")).run("debug.start"));
-            await(
-                    "a stop on line " + (line + 1),
-                    180,
-                    () -> call(() -> dap.state() == DapManager.State.SUSPENDED
-                            && !debug.panel().callStack().isEmpty()
-                            && debug.panel().callStack().getFirst().line() == line));
+            DebugStopReport.awaitStop(c, debug, dap, line, 180);
             await("orders", 60, () -> call(() -> item(debug, "orders") != null));
             FxTestSupport.runOnFx(() -> viewAsTable(debug).fire());
             await(

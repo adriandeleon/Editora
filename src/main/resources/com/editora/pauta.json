@@ -94,7 +94,7 @@
       "url": "https://pauta-project.dev/6.2.0/tray-and-background/#tray-14",
       "kind": "deviation",
       "reason": "The ADE's tray icon is each system's own, reached without AWT, so AWT stays off on every system and the icon needs no restart.",
-      "link": "https://github.com/adriandeleon/Editora/blob/master/docs/decisions/0024-native-tray-icon.md"
+      "link": "https://github.com/adriandeleon/Editora/blob/master/docs/decisions/0025-native-tray-icon.md"
     }
   ]
 }

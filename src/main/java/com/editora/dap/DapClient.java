@@ -2832,7 +2832,11 @@ public final class DapClient implements IDebugProtocolClient {
         return out;
     }
 
-    /** Replaces {@code fb}'s file in the set installed on a session's {@code initialized} event. */
+    /**
+     * Replaces {@code fb}'s file in the set installed on a session's {@code initialized} event. A file with none left is
+     * dropped from it: an adapter that has not been configured has none to clear, and an empty {@code setBreakpoints}
+     * would be sent for every tab told while the session started (a configured session's change is sent at once).
+     */
     private void rememberBreakpoints(DapModels.FileBreakpoints fb) {
         List<DapModels.FileBreakpoints> updated = new ArrayList<>();
         for (DapModels.FileBreakpoints existing : initialBreakpoints) {
@@ -2840,7 +2844,9 @@ public final class DapClient implements IDebugProtocolClient {
                 updated.add(existing);
             }
         }
-        updated.add(fb);
+        if (!fb.breakpoints().isEmpty()) {
+            updated.add(fb);
+        }
         initialBreakpoints = List.copyOf(updated);
     }
 
