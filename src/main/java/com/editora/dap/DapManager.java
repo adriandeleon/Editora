@@ -2464,11 +2464,32 @@ public final class DapManager {
         return c == null ? 0 : c.unansweredBreakpointsForTest();
     }
 
-    /** (Re)sends a file's breakpoints to the live adapter (after the user toggled one while running). */
+    /**
+     * A file's breakpoints changed while a session is starting and has no client yet: the client it gets begins with
+     * them ({@link #publishClient}). The launch took the window's breakpoints before its adapter was there to be told,
+     * and a change made meanwhile was lost: a breakpoint set then, or the ones a file's read brought from the store.
+     * Guarded by {@link #sessionLock}; a new session starts it empty.
+     */
+    private final Map<Path, DapModels.FileBreakpoints> startingBreakpoints = new LinkedHashMap<>();
+
+    /**
+     * (Re)sends a file's breakpoints to the live adapter (after the user toggled one while running). While the session
+     * is still starting, they wait for its client ({@link #startingBreakpoints}).
+     */
     public void updateBreakpoints(DapModels.FileBreakpoints fb) {
-        if (client != null && state != State.INACTIVE) {
-            client.sendSetBreakpoints(javaLaunch.adapterBreakpoint(fb));
+        if (state == State.INACTIVE) {
+            return;
         }
+        DapModels.FileBreakpoints adapter = javaLaunch.adapterBreakpoint(fb);
+        DapClient c;
+        synchronized (sessionLock) {
+            c = client;
+            if (c == null) {
+                startingBreakpoints.put(adapter.file(), adapter);
+                return;
+            }
+        }
+        c.sendSetBreakpoints(adapter);
     }
 
     // --- DAP events (launcher reader thread → FX), reached only through sessionHost(epoch) -------
@@ -2616,6 +2637,7 @@ public final class DapManager {
             epoch = ++sessionEpoch;
             previous = client;
             client = null;
+            startingBreakpoints.clear(); // the last start's: this one takes the window's breakpoints afresh
         }
         tempBreakpointFile = null;
         debuggees.killDebuggee();
@@ -2668,6 +2690,9 @@ public final class DapManager {
                             DapManager::templatesIn));
             candidate.setEvaluationWait(EvaluationLimits.wait(limit));
             candidate.setHexValues(shared.hexValues);
+            // Not configured yet: what changed while the session started joins the set its initialized event sends.
+            startingBreakpoints.values().forEach(candidate::sendSetBreakpoints);
+            startingBreakpoints.clear();
             client = candidate;
             return true;
         }
