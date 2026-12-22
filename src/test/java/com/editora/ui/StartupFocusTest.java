@@ -1,11 +1,22 @@
 package com.editora.ui;
 
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 
 /** The show-time focus repeats nothing the startup path did; every later focus is a regain. */
 class StartupFocusTest {
+
+    /**
+     * The focus history is shared by every window in the JVM. An earlier window test whose last gain was a move
+     * between Editora's own windows leaves it saying so, and each regain below then counted as that same move (a
+     * flake that followed the test order, 2026-12-22).
+     */
+    @BeforeEach
+    void forgetOtherTestsFocusHistory() {
+        StartupFocus.resetStageFocusForTest();
+    }
 
     @Test
     void aWindowOpeningOnWelcomeComputesItsRepositoryStateOnTheShowTimeFocus() {
