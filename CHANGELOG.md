@@ -762,6 +762,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   ([docs/ade-lsp-memory-2026-12.md](docs/ade-lsp-memory-2026-12.md#g1-for-jdtls-measured-2026-12-09)).
 ### Fixed
 
+- **A Python sub-project with its own virtual environment no longer shows false import errors.** With a project and a
+  folder inside it, such as `backend/` with its own `.venv`, both open, the packages installed only in the inner
+  environment could show as "could not be resolved": one Pyright served both folders and checked the inner one's files
+  with the outer interpreter too. The inner folder now has a Pyright of its own, which takes some more memory; Python
+  projects side by side still share one.
 - **The ADE opens a file in the IDE where you asked.** A chat's file link, an agent's location, or a side pane's or
   the PR pane's **Open in IDE** opened the file in the IDE window used last when no window was open on its project
   yet, rather than in the project's window it opened, and put the caret one line below the one asked for (the

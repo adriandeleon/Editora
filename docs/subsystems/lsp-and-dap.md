@@ -203,6 +203,15 @@ joins only an initialised session started trusted, from a trusted root, so no ro
   analysis limits, already one loose-files root), typescript-language-server and astro-ls (TypeScript SDK and tsserver
   from the root's own trusted `node_modules`). typescript-language-server does not advertise folder changes anyway
   (probed 2026-11-30); Pyright and yaml-language-server do. Remote, WSL and container roots are never joined.
+- **Nested Python roots stay apart** (`MultiRootFolders.mayShare`). A `backend/` with its own venv inside a project, or
+  a project around a root already open, gets a Pyright of its own; Python roots side by side share one. Pyright runs a
+  program per workspace folder, the outer folder's takes in the inner one's files as well, and each program that tracks
+  an open file publishes for it: the outer one, with the outer interpreter, published last, so a package only the inner
+  venv has ended as an unresolved import (traced 2026-12-22, pyright 1.1.414). Answering the outer folder's
+  `python.analysis.exclude` with the inner one is no way out: Pyright takes a client's excludes only when the project has
+  no `pyrightconfig.json` or `[tool.pyright]`, and without one the outer program still published last. The cost is a
+  second Pyright process for such a project, as before roots shared servers. With Problems on the whole project the
+  outer server also checks the inner root's files; `LspDiagnostics.checkedByAnInnerRoot` drops what it says of them.
 - **Keys.** The session stays in `sessionsByRoot` once, under the key of the root it started on, so every loop over
   sessions still sees it once. A joined root's key goes into `folderAliases` (key → session); lookups by
   `(serverId, root)` (`hasSession`, `hasLiveSession`, `isRunning`, `startupError`, …) go through `sessionAt`, which
@@ -230,9 +239,9 @@ joins only an initialised session started trusted, from a trusted root, so no ro
   always made; watched-file routing is O(changes × folders) per session. Nothing scales with roots × documents on
   the FX thread.
 - **Tests.** `LspMultiRootFxTest` (fake servers through the real wiring), `MultiRootFoldersTest` (pure), and the
-  opt-in `LspMultiRootNodeProbeFxTest` against the real Pyright (two sibling roots, and a nested sub-project with its
-  own venv: one process, each folder's diagnostics, interpreter and definitions) and typescript-language-server (two
-  processes, both working).
+  opt-in `LspMultiRootNodeProbeFxTest` against the real Pyright (two sibling roots in one process, and a nested
+  sub-project with its own venv in a second: each folder's diagnostics once they have settled, interpreter and
+  definitions) and typescript-language-server (two processes, both working).
 
 ### `LanguageServerSession`: one process over stdio
 

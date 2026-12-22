@@ -13,9 +13,14 @@ import java.util.function.BooleanSupplier;
 import javafx.application.Platform;
 
 import com.editora.testkit.Await;
+import com.editora.text.LspDiagnostic;
 import org.eclipse.lsp4j.ConfigurationItem;
 import org.eclipse.lsp4j.ConfigurationParams;
+import org.eclipse.lsp4j.Diagnostic;
 import org.eclipse.lsp4j.DidChangeWorkspaceFoldersParams;
+import org.eclipse.lsp4j.Position;
+import org.eclipse.lsp4j.PublishDiagnosticsParams;
+import org.eclipse.lsp4j.Range;
 import org.eclipse.lsp4j.Registration;
 import org.eclipse.lsp4j.RegistrationParams;
 import org.eclipse.lsp4j.ServerCapabilities;
@@ -59,6 +64,7 @@ class LspMultiRootFxTest {
     private final List<LanguageServerSession> sessions = new CopyOnWriteArrayList<>();
     private final List<FakeLanguageServer> servers = new CopyOnWriteArrayList<>();
     private final List<Path> crashedRoots = new CopyOnWriteArrayList<>();
+    private final List<List<LspDiagnostic>> shown = new CopyOnWriteArrayList<>();
     private volatile ServerCapabilities caps = multiRootCaps();
 
     static ServerCapabilities multiRootCaps() {
@@ -77,7 +83,7 @@ class LspMultiRootFxTest {
         LanguageServerSession.forgetMultiRootForTest();
         rootA = Files.createDirectories(tmp.resolve("alpha"));
         rootB = Files.createDirectories(tmp.resolve("beta"));
-        manager = new LspManager((f, d) -> {}, (t, m) -> {});
+        manager = new LspManager((f, d) -> shown.add(d), (t, m) -> {});
         manager.setSessionStarterForTest(session -> {
             var fake = new FakeLanguageServer();
             sessions.add(session);
@@ -298,6 +304,75 @@ class LspMultiRootFxTest {
         List<Object> answers = s.configuration(params).get();
         assertEquals("/envs/alpha/bin/python", pythonPathIn(answers.get(0)));
         assertEquals("/envs/beta/bin/python", pythonPathIn(answers.get(1)));
+    }
+
+    /**
+     * A Python root inside another (a {@code backend/} with its own virtual environment) shared the outer root's
+     * Pyright, whose program for the outer folder takes in the inner one's files too: it published for them last, with
+     * the outer interpreter, and a package only the inner environment has was an unresolved import.
+     */
+    @Test
+    void aPythonRootNestedInAnotherKeepsAServerOfItsOwn() throws Exception {
+        Path backend = Files.createDirectories(rootA.resolve("backend"));
+        Path a = file(rootA, "a.py");
+        Path b = file(backend, "b.py");
+        manager.openDocument(a, rootA, "python", "x = 1");
+        assertFalse(manager.isRunning("python", backend), "it has a server of its own to start");
+        manager.openDocument(b, backend, "python", "y = 2");
+
+        assertEquals(2, sessions.size(), "a server each");
+        assertTrue(servers.get(0).workspaceFolderChanges.isEmpty(), "the outer server is not given the inner root");
+        assertEquals(
+                List.of(dirUri(rootA)), uris(sessions.get(0).workspaceFolders().get()));
+        assertEquals(
+                List.of(dirUri(backend)),
+                uris(sessions.get(1).workspaceFolders().get()));
+        assertSame(sessions.get(1), manager.runningSessionFor(b));
+
+        manager.openDocument(file(rootB, "c.py"), rootB, "python", "z = 3");
+        assertEquals(2, sessions.size(), "a root beside them still joins a running server");
+    }
+
+    @Test
+    void aPythonRootAroundOneAlreadyOpenKeepsAServerOfItsOwn() throws Exception {
+        Path backend = Files.createDirectories(rootA.resolve("backend"));
+        manager.openDocument(file(backend, "b.py"), backend, "python", "y = 2");
+        manager.openDocument(file(rootA, "a.py"), rootA, "python", "x = 1");
+
+        assertEquals(2, sessions.size());
+        assertTrue(servers.get(0).workspaceFolderChanges.isEmpty());
+    }
+
+    @Test
+    void theOuterPyrightsWordOnAFileTheInnerOneServesIsNotShown() throws Exception {
+        Path backend = Files.createDirectories(rootA.resolve("backend"));
+        Path b = file(backend, "b.py");
+        manager.openDocument(file(rootA, "a.py"), rootA, "python", "x = 1");
+        manager.openDocument(b, backend, "python", "import betapkg");
+
+        // As with Problems on the whole project, where the outer server checks the inner root's files as well.
+        sessions.get(0).publishDiagnostics(published(b, "Import \"betapkg\" could not be resolved"));
+        sessions.get(1).publishDiagnostics(published(b, "\"undefined_beta\" is not defined"));
+        awaitFx(() -> !shown.isEmpty(), "the inner server's diagnostics");
+        sessions.get(0).publishDiagnostics(published(b, "Import \"betapkg\" could not be resolved"));
+        drainFx();
+
+        assertEquals(1, shown.size(), "the inner server's only: " + shown);
+        assertTrue(shown.get(0).get(0).message().contains("undefined_beta"));
+    }
+
+    private static PublishDiagnosticsParams published(Path file, String message) {
+        var at = new Range(new Position(0, 0), new Position(0, 1));
+        return new PublishDiagnosticsParams(DocumentUris.of(file), List.of(new Diagnostic(at, message)));
+    }
+
+    /** Only Pyright checks a folder's files with that folder's own settings: gopls and the rest share as before. */
+    @Test
+    void anotherServersNestedRootStillJoins() throws Exception {
+        Path inner = Files.createDirectories(rootA.resolve("inner"));
+        manager.openDocument(file(rootA, "a.go"), rootA, "go", "package a");
+        manager.openDocument(file(inner, "b.go"), inner, "go", "package b");
+        assertEquals(1, sessions.size());
     }
 
     private static ConfigurationItem item(Path folder) {
