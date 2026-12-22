@@ -762,6 +762,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   ([docs/ade-lsp-memory-2026-12.md](docs/ade-lsp-memory-2026-12.md#g1-for-jdtls-measured-2026-12-09)).
 ### Fixed
 
+- **The crontab preview treats a day field such as `*/2` as cron does.** Cron applies its day-of-month or
+  day-of-week rule (fire when either matches) only when neither field starts with `*`, so `0 0 */2 * 1` runs on
+  odd-numbered days that are Mondays. The preview counted only a bare `*` and listed every odd day and every Monday
+  as next runs, and said "or" in the description. The next runs and the description now follow cron.
 - **The ADE opens a file in the IDE where you asked.** A chat's file link, an agent's location, or a side pane's or
   the PR pane's **Open in IDE** opened the file in the IDE window used last when no window was open on its project
   yet, rather than in the project's window it opened, and put the caret one line below the one asked for (the

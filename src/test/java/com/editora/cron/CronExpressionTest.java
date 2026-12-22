@@ -63,6 +63,25 @@ class CronExpressionTest {
     }
 
     @Test
+    void aDayFieldStartingWithAStarTurnsTheOrRuleOff() {
+        // Cron decides the OR-rule on the field's first character (cronie and Vixie set DOM_STAR / DOW_STAR
+        // when it is `*`), so `*/2` counts as a star: `0 0 */2 * 1` fires on odd-numbered days that are also
+        // Mondays, not on every odd day and every Monday.
+        assertEquals(
+                List.of(
+                        LocalDateTime.of(2026, 1, 5, 0, 0),
+                        LocalDateTime.of(2026, 1, 19, 0, 0),
+                        LocalDateTime.of(2026, 2, 9, 0, 0)),
+                ok("0 0 */2 * 1").nextRuns(LocalDateTime.of(2026, 1, 1, 0, 0), 3));
+        assertTrue(describe("0 0 */2 * 1").endsWith(" of the month and on Monday"), describe("0 0 */2 * 1"));
+        // The same on the day-of-week side: the 1st, but only on a Sunday, Tuesday, Thursday or Saturday.
+        CronExpression e = ok("0 0 1 * */2");
+        assertTrue(e.matches(LocalDateTime.of(2026, 3, 1, 0, 0))); // the 1st, a Sunday
+        assertFalse(e.matches(LocalDateTime.of(2026, 7, 1, 0, 0))); // the 1st, a Wednesday
+        assertFalse(e.matches(LocalDateTime.of(2026, 7, 4, 0, 0))); // a Saturday, not the 1st
+    }
+
+    @Test
     void acceptsAWeekendRangeThatCrossesTheSundayAlias() {
         // `6-7` (Sat–Sun) is the canonical weekend cron. 7 is an alias for Sunday, but Vixie expands the range
         // over 0-7 FIRST and folds 7 into 0 afterwards; folding first makes it lo=6, hi=0 — rejected as
