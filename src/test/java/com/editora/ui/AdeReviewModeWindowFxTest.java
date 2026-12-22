@@ -377,19 +377,38 @@ class AdeReviewModeWindowFxTest {
         write(tree, "b.txt", "b\n");
         run(AdeSessions.SESSION_REVIEW);
         AdeReviewMode mode = awaitReview(sessions, 1);
+        // The header read its counts when the session was shown, maybe before b.txt was written, and reads again only
+        // when the agent writes or a turn ends: read now, so the track is at Review on every machine.
+        FxTestSupport.runOnFx(() -> sessions.header().refresh());
+        Await.until(
+                () -> onFx(() -> sessions.header().track().step() == AdeShipTrack.Step.REVIEW),
+                "the header counted b.txt: the track says Review");
 
-        FxTestSupport.runOnFx(() -> sessions.chat(r.id()).transcript().add(new TranscriptEvent.Busy(true)));
+        // A turn starts as a prompt starts it (AdeChatLifecycle): the record says Working, the transcript is busy.
+        // The track follows the record's status, as the state pill does; Push and Commit follow the transcript.
+        FxTestSupport.runOnFx(() -> {
+            sessions.update(r.id(), now -> now.withStatus(SessionRecord.Status.WORKING));
+            sessions.chat(r.id()).transcript().add(new TranscriptEvent.Busy(true));
+        });
         FxTestSupport.runOnFx(() -> {
             assertTrue(mode.pushButton().isDisabled(), "no push while a turn runs");
             assertTrue(mode.commitButton().isDisabled(), "no commit while a turn runs");
             assertEquals(tr("ade.back.turnRunning"), mode.whyShown());
-            assertEquals(AdeShipTrack.Step.WORKING, sessions.header().track().step(), "the track says Working");
         });
-        FxTestSupport.runOnFx(() -> sessions.chat(r.id()).transcript().add(new TranscriptEvent.Busy(false)));
+        Await.until(
+                () -> onFx(() -> sessions.header().track().step() == AdeShipTrack.Step.WORKING),
+                "the track says Working");
+        FxTestSupport.runOnFx(() -> {
+            sessions.chat(r.id()).transcript().add(new TranscriptEvent.Busy(false));
+            sessions.update(r.id(), now -> now.withStatus(SessionRecord.Status.DONE));
+        });
         FxTestSupport.runOnFx(() -> {
             assertFalse(mode.pushButton().isDisabled(), "the turn ended: Push can act");
             assertFalse(mode.openPrButton().isDisabled());
         });
+        Await.until(
+                () -> onFx(() -> sessions.header().track().step() == AdeShipTrack.Step.REVIEW),
+                "the turn ended: the track is back at Review");
 
         FxTestSupport.runOnFx(() -> {
             sessions.waysBack.answer = words -> Optional.of(SessionRecord.WayBack.MERGE);
