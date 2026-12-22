@@ -27,16 +27,23 @@ final class CronField {
     private final int min;
     private final int max;
     private final TreeSet<Integer> values;
-    /** True only when the whole field was the literal {@code *} (drives the DOM/DOW OR-rule + "every"). */
+    /** True only when the whole field was the literal {@code *} (drives the day phrases + "every"). */
     private final boolean star;
+    /**
+     * True when the field starts with {@code *} ({@code *}, {@code *}{@code /2}, {@code *,5}): cron's own
+     * DOM_STAR / DOW_STAR test, which decides the DOM/DOW OR-rule.
+     */
+    private final boolean leadingStar;
     /** The step of a pure {@code &#42;/n} / {@code a-b/n} field, else {@code null} (for "every N …"). */
     private final @Nullable Integer step;
 
-    private CronField(int min, int max, TreeSet<Integer> values, boolean star, @Nullable Integer step) {
+    private CronField(
+            int min, int max, TreeSet<Integer> values, boolean star, boolean leadingStar, @Nullable Integer step) {
         this.min = min;
         this.max = max;
         this.values = values;
         this.star = star;
+        this.leadingStar = leadingStar;
         this.step = step;
     }
 
@@ -67,7 +74,7 @@ final class CronField {
         if (out.isEmpty()) {
             throw new ParseException("no matching values in \"" + token + "\"");
         }
-        return new CronField(min, max, out, star, star ? null : fieldStep);
+        return new CronField(min, max, out, star, t.startsWith("*"), star ? null : fieldStep);
     }
 
     /** Expands one comma element into {@code out}; returns the field-level step if this element sets one. */
@@ -147,6 +154,10 @@ final class CronField {
 
     boolean isStar() {
         return star;
+    }
+
+    boolean hasLeadingStar() {
+        return leadingStar;
     }
 
     @Nullable

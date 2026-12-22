@@ -18,9 +18,10 @@ import org.jspecify.annotations.Nullable;
  * ({@link #nextRuns}); {@link #parse} returns a field-level error message rather than throwing, so a
  * preview can red-flag exactly which line (and field) is wrong.
  *
- * <p><b>Day-of-month / day-of-week OR-semantics:</b> when <em>both</em> the DOM and DOW fields are
- * restricted (neither is the literal {@code *}), a time matches if <em>either</em> field matches — the
- * classic Vixie-cron rule. When only one is restricted, it alone gates the day.
+ * <p><b>Day-of-month / day-of-week OR-semantics:</b> when <em>neither</em> the DOM nor the DOW field
+ * starts with {@code *}, a time matches if <em>either</em> field matches — the classic Vixie-cron rule.
+ * Otherwise both must match. Like cron itself, only the first character counts, so {@code *}{@code /2} is a
+ * star here: {@code 0 0 *}{@code /2 * 1} fires on odd-numbered days that are Mondays.
  */
 public final class CronExpression {
 
@@ -144,7 +145,7 @@ public final class CronExpression {
         }
         boolean domOk = f.dom().matches(t.getDayOfMonth());
         boolean dowOk = f.dow().matches(dowIndex(t.getDayOfWeek()));
-        if (!f.dom().isStar() && !f.dow().isStar()) {
+        if (orRule(f.dom(), f.dow())) {
             return domOk || dowOk; // Vixie OR-rule when both restricted
         }
         return domOk && dowOk;
@@ -176,6 +177,14 @@ public final class CronExpression {
             }
         }
         return out;
+    }
+
+    /**
+     * Whether the DOM/DOW OR-rule applies: cron (Vixie, cronie) sets DOM_STAR / DOW_STAR when a field's first
+     * character is {@code *}, so a {@code *}{@code /2} field turns the rule off just as {@code *} does.
+     */
+    private static boolean orRule(CronField dom, CronField dow) {
+        return !dom.hasLeadingStar() && !dow.hasLeadingStar();
     }
 
     private static int dowIndex(DayOfWeek d) {
@@ -240,9 +249,9 @@ public final class CronExpression {
     }
 
     /**
-     * The day part of {@link #describe()}. Both halves gate on {@code isStar()} — the exact predicate
-     * {@link #matches} uses — and join with "or" when both are restricted, because that is the Vixie OR-rule
-     * the matcher implements.
+     * The day part of {@link #describe()}. Both halves gate on {@code isStar()} and join with "or" exactly
+     * when {@link #matches} applies the Vixie OR-rule ({@link #orRule}), else with "and": {@code *}{@code /2}
+     * is not a literal star, so it is described, but it starts with one, so it ANDs with the day of week.
      *
      * <p>Saying "and" inverted the meaning of the most famous cron gotcha: {@code 0 0 13 * 5} was described as
      * "on day 13 of the month and on Friday" — i.e. Friday the 13th — when it fires on every Friday
@@ -257,7 +266,8 @@ public final class CronExpression {
         String domPart = domRestricted ? domPhrase(dom) : "";
         String dowPart = dowRestricted ? dowPhrase(dow) : "";
         if (!domPart.isEmpty() && !dowPart.isEmpty()) {
-            return domPart + " or " + dowPart; // both restricted ⇒ the OR-rule; see matches()
+            // both restricted ⇒ the OR-rule, unless one starts with `*` (`*/2`); see matches()
+            return domPart + (orRule(dom, dow) ? " or " : " and ") + dowPart;
         }
         return domPart.isEmpty() ? dowPart : domPart;
     }
