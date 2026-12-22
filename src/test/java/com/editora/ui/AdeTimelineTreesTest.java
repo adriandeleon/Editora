@@ -123,6 +123,7 @@ class AdeTimelineTreesTest {
     void aRepositoryWithNoCommitYetWorksToo() throws Exception {
         repo = Files.createDirectories(dir.resolve("unborn")).toRealPath();
         git("init", "-q", "-b", "main");
+        git("config", "core.autocrlf", "false"); // Git for Windows' default would restore CRLF
         write("a.txt", "one\n");
         String then = trees.now(repo);
         write("a.txt", "two\n");

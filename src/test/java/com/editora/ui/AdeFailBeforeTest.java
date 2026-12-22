@@ -52,6 +52,7 @@ class AdeFailBeforeTest {
         repo = Files.createDirectories(dir.resolve("repo"));
         scratch = dir.resolve("scratch");
         git(repo, "init", "-q");
+        git(repo, "config", "core.autocrlf", "false"); // Git for Windows' default would check out CRLF
         git(repo, "config", "user.email", "t@example.com");
         git(repo, "config", "user.name", "T");
         git(repo, "config", "commit.gpgsign", "false");

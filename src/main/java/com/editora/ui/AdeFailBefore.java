@@ -336,24 +336,28 @@ final class AdeFailBefore {
         if (simple.isEmpty()) {
             return found;
         }
-        // A folder that is itself a link is walked through it (a walk does not go into a link it starts at), its files
-        // still named under the folder.
-        Path start = Files.isSymbolicLink(folder) ? folder.resolve(".") : folder;
+        // A folder that is itself a link is walked where it leads (a walk does not go into a link it starts at), its
+        // files still named under the folder.
+        Path start;
+        try {
+            start = Files.isSymbolicLink(folder) ? folder.toRealPath() : folder;
+        } catch (IOException e) {
+            return found;
+        }
+        Path walkedFrom = start;
         try {
             Files.walkFileTree(start, Set.of(), DEPTH, new SimpleFileVisitor<>() {
                 @Override
                 public FileVisitResult preVisitDirectory(Path dir, BasicFileAttributes attrs) {
-                    Path fileName = dir.normalize().getFileName();
-                    return !dir.normalize().equals(folder.normalize())
-                                    && fileName != null
-                                    && SKIPPED.contains(fileName.toString())
+                    Path fileName = dir.getFileName();
+                    return !dir.equals(walkedFrom) && fileName != null && SKIPPED.contains(fileName.toString())
                             ? FileVisitResult.SKIP_SUBTREE
                             : FileVisitResult.CONTINUE;
                 }
 
                 @Override
                 public FileVisitResult visitFile(Path walked, BasicFileAttributes attrs) {
-                    Path file = walked.normalize();
+                    Path file = folder.resolve(walkedFrom.relativize(walked).toString());
                     String fileName = String.valueOf(file.getFileName());
                     int ext = fileName.lastIndexOf('.');
                     if (ext > 0

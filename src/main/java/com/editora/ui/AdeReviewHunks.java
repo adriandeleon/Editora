@@ -202,7 +202,7 @@ final class AdeReviewHunks {
             @Nullable String now,
             Map<String, String> before) {
         Map<String, String> inBase = listed.get(baseTree);
-        if (inBase == null || Path.of(file).isAbsolute()) { // outside the folder: in no tree of its
+        if (inBase == null || outside(file)) { // outside the folder: in no tree of its
             return new FileChange(file, State.UNKNOWN, now == null, List.of());
         }
         String blob = inBase.get(file);
@@ -257,6 +257,14 @@ final class AdeReviewHunks {
         return out;
     }
 
+    /**
+     * Whether review name {@code file} is a file outside the folder: an absolute path, kept as it is. A rooted one with
+     * no drive ({@code /else/Where.java}) is one on Windows too, where {@link Path#isAbsolute} says no.
+     */
+    static boolean outside(String file) {
+        return file.startsWith("/") || file.startsWith("\\") || Path.of(file).isAbsolute();
+    }
+
     /** Git's objects, each read once. */
     private static final class Blobs {
         private final AdeWorktrees.Git git;
@@ -272,7 +280,7 @@ final class AdeReviewHunks {
         @Nullable
         Map<String, String> list(String tree, List<String> files) {
             List<String> args = new ArrayList<>(List.of("ls-tree", "-z", tree, "--"));
-            files.stream().filter(f -> !Path.of(f).isAbsolute()).forEach(args::add);
+            files.stream().filter(f -> !outside(f)).forEach(args::add); // one Git refuses fails them all
             Map<String, String> out = new HashMap<>();
             if (args.size() == 4) {
                 return out;

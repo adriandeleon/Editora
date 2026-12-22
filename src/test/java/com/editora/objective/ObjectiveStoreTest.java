@@ -608,7 +608,7 @@ class ObjectiveStoreTest {
         Files.writeString(
                 index,
                 Files.readString(index)
-                        .replace("\"runId\" : \"chat-1\",\n        \"turn\" : 2", "\"turn\" : 2")
+                        .replaceAll("\"runId\" : \"chat-1\",\\R        \"turn\" : 2", "\"turn\" : 2") // \r\n on Windows
                         .replace("\"status\" : \"ACCEPTED\"", "\"status\" : \"LATER\""));
         Objective damaged = new ObjectiveStore(config).find(o.id()).orElseThrow();
         assertEquals(

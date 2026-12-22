@@ -23,6 +23,7 @@ import org.junit.jupiter.api.io.TempDir;
 
 import static com.editora.i18n.Messages.tr;
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -170,6 +171,19 @@ class AdeReviewHunksTest {
                 List.of(),
                 changes.together(policy, ReviewGroup.of(o, ReviewGroup.By.INTENT)),
                 "both in one group: nothing outside it hangs with it");
+    }
+
+    /**
+     * Before: a file outside the folder was told by {@link Path#isAbsolute}, which on Windows says no for a rooted
+     * name with no drive; it went to {@code git ls-tree}, which refused it, and every file of the review read as
+     * unknown (Windows CI, {@link #whatCannotBeToldIsSaidAndNeverHidden}).
+     */
+    @Test
+    void aRootedNameIsOutsideTheFolderOnEverySystem() {
+        assertTrue(AdeReviewHunks.outside("/else/Where.java"));
+        assertTrue(AdeReviewHunks.outside("\\else\\Where.java"));
+        assertTrue(AdeReviewHunks.outside(dir.toAbsolutePath().resolve("x.txt").toString()));
+        assertFalse(AdeReviewHunks.outside("src/Client.java"));
     }
 
     @Test
