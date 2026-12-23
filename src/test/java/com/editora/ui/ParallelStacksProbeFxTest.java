@@ -153,12 +153,7 @@ class ParallelStacksProbeFxTest {
             await(language + " debugging available", 120, () -> call(() -> debug.debugEffectiveFor(language)));
             FxTestSupport.runOnFx(() -> b.toggleBreakpoint(line));
             run(c, "debug.start");
-            await(
-                    "a stop on line " + (line + 1),
-                    180,
-                    () -> call(() -> dap.state() == DapManager.State.SUSPENDED
-                            && !debug.panel().callStack().isEmpty()
-                            && debug.panel().callStack().getFirst().line() == line));
+            DebugStopReport.awaitStop(c, debug, dap, line, 180);
             FxTestSupport.runOnFx(() -> b.toggleBreakpoint(line));
             FxTestSupport.runOnFx(dap::resume);
             await("running", 30, () -> call(dap::state) == DapManager.State.RUNNING);

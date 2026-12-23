@@ -60,3 +60,5 @@ Rejected:
   #2443). Terminal image now also runs every day on master, and `ReleaseSupplyChainTest` checks that every
   system and kind a job restores is saved by a scheduled or master-push job.
 - If Pauta's REL-25 comes to accept a cache with a fallback key, the deviation entry in `pauta.json` goes.
+- What a run still fetches can be refused by a throttled Central: the test workflows fall back to a mirror of it
+  ([0024](0024-maven-central-mirror-fallback.md)).

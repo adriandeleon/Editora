@@ -649,6 +649,9 @@ restores an exact key or nothing: until December 2026 every pom change, and ever
 [0022](decisions/0022-maven-cache-with-a-fallback.md)). What is still fetched is retried: `.mvn/maven.config` gives Maven
 Resolver five tries and adds 500, 502 and 504 to the answers worth retrying (429 and 503 by default); a
 connection reset or closed before an answer is retried already. A transfer cut off mid-body is not.
+When Central still refuses, the Maven jobs of `ci.yml` and `full-tests.yml` take the file from Google's mirror of
+Central (`.github/actions/maven-central-fallback`, decision record
+[0024](decisions/0024-maven-central-mirror-fallback.md)); the release workflow resolves from Central alone.
 
 A plain `mvn verify` still runs everything in one JVM. Two consequences for a test: it must not depend on
 another class having run before it in the same JVM (which classes share a JVM changes whenever a test

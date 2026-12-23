@@ -548,6 +548,59 @@ class ReleaseSupplyChainTest {
         assertEquals(uses, pinned.matcher(action).results().count(), "pin each action to a full commit SHA");
     }
 
+    /**
+     * On 2026-12-20 Maven Central answered HTTP 429 to single runners from their first request on (a shared IP
+     * address others had used up) while the same run's other runners downloaded fine; the five retries in
+     * .mvn/maven.config ran out after 75 s and three CI runs failed. The test workflows' Maven jobs fall back to
+     * Google's mirror of Central for what Central refuses, through CI-only settings that keep Central first. A
+     * release resolves from Central alone.
+     */
+    @Test
+    void theTestWorkflowsFallBackToACentralMirrorAndTheReleaseDoesNot() throws IOException {
+        String fallback = "uses: ./.github/actions/maven-central-fallback\n";
+        List<String> missing = new ArrayList<>();
+        int seen = 0;
+        for (String name : List.of("ci.yml", "full-tests.yml")) {
+            for (var job : jobs(read(WORKFLOWS.resolve(name))).entrySet()) {
+                String body = job.getValue();
+                if (!body.contains("./mvnw ")) {
+                    continue;
+                }
+                seen++;
+                int setup = body.indexOf("uses: actions/setup-java@");
+                int at = body.indexOf(fallback);
+                // setup-java writes ~/.m2/settings.xml; the fallback's copy must come after it to count.
+                if (setup < 0 || at < setup) {
+                    missing.add(name + ":" + job.getKey());
+                }
+            }
+        }
+        assertTrue(seen >= 10, "found only " + seen + " Maven jobs in the test workflows — the scan is broken");
+        assertTrue(
+                missing.isEmpty(),
+                "a test workflow's Maven job falls back to the Central mirror, after setup-java: " + missing);
+
+        assertFalse(
+                read(WORKFLOWS.resolve("release.yml")).contains("maven-central-fallback"),
+                "a release resolves from Maven Central alone, not through the CI mirror");
+
+        String settings = read(REPO.resolve(Path.of(".github", "actions", "maven-central-fallback", "settings.xml")));
+        assertTrue(
+                settings.contains("<activeProfile>central-fallback</activeProfile>"),
+                "the fallback profile must be active");
+        for (String kind : List.of("repositories", "pluginRepositories")) {
+            String list = settings.substring(settings.indexOf("<" + kind + ">"), settings.indexOf("</" + kind + ">"));
+            int central = list.indexOf("<url>https://repo.maven.apache.org/maven2</url>");
+            int mirror = list.indexOf("<url>https://maven-central.storage-download.googleapis.com/maven2</url>");
+            assertTrue(
+                    central >= 0 && mirror > central,
+                    kind + ": Maven Central first, so the mirror is asked only for what Central refused");
+            assertTrue(
+                    list.substring(mirror).contains("<checksumPolicy>fail</checksumPolicy>"),
+                    kind + ": a mirror download whose checksum does not match fails the build");
+        }
+    }
+
     @Test
     void packageManagersPointAtTheWebsite() throws IOException {
         // JReleaser writes project.links.homepage into the Homebrew cask and the winget manifest; it named the

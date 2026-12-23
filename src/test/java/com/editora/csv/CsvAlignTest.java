@@ -84,6 +84,34 @@ class CsvAlignTest {
     }
 
     @Test
+    void aSpaceThatKeepsAQuoteAsTextStays() {
+        // In the grid a quote after a space is text. Trimming that space made it open a quoted field, which took in
+        // the rows below when nothing closed it.
+        for (String in : List.of(
+                "12\" tv, \"big\nsoda,1\nmilk,2",
+                "tv, \"big\nsoda,1",
+                "a, \"b,c\"\nd,e,f",
+                " \"a\nb",
+                "a,\t\"b\nc,d")) {
+            String aligned = CsvAlign.align(in, ',');
+            String shrunk = CsvAlign.shrink(in, ',');
+            assertEquals(cells(in), cells(aligned), "align changed the cells of: " + in);
+            assertEquals(cells(in), cells(shrunk), "shrink changed the cells of: " + in);
+            assertEquals(aligned, CsvAlign.align(aligned, ','), "aligning twice must be a no-op");
+            assertEquals(shrunk, CsvAlign.shrink(aligned, ','));
+        }
+        // Only one space is needed, and only before a quote.
+        assertEquals("a, \"b\",c", CsvAlign.shrink("a,   \"b\"  ,  c", ','));
+    }
+
+    /** The grid's cells of {@code csv}, each without the padding align and shrink may change. */
+    private static List<List<String>> cells(String csv) {
+        return CsvParser.parse(csv, ',').stream()
+                .map(row -> row.stream().map(String::trim).toList())
+                .toList();
+    }
+
+    @Test
     void splitFieldsRawKeepsQuotes() {
         assertEquals(List.of("1", "\"a,b\"", "c"), CsvAlign.splitFieldsRaw("1,\"a,b\",c", ','));
         assertEquals(List.of("\"he said \"\"hi\"\"\""), CsvAlign.splitFieldsRaw("\"he said \"\"hi\"\"\"", ','));

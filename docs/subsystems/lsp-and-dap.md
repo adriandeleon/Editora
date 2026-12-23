@@ -203,6 +203,15 @@ joins only an initialised session started trusted, from a trusted root, so no ro
   analysis limits, already one loose-files root), typescript-language-server and astro-ls (TypeScript SDK and tsserver
   from the root's own trusted `node_modules`). typescript-language-server does not advertise folder changes anyway
   (probed 2026-11-30); Pyright and yaml-language-server do. Remote, WSL and container roots are never joined.
+- **Nested Python roots stay apart** (`MultiRootFolders.mayShare`). A `backend/` with its own venv inside a project, or
+  a project around a root already open, gets a Pyright of its own; Python roots side by side share one. Pyright runs a
+  program per workspace folder, the outer folder's takes in the inner one's files as well, and each program that tracks
+  an open file publishes for it: the outer one, with the outer interpreter, published last, so a package only the inner
+  venv has ended as an unresolved import (traced 2026-12-22, pyright 1.1.414). Answering the outer folder's
+  `python.analysis.exclude` with the inner one is no way out: Pyright takes a client's excludes only when the project has
+  no `pyrightconfig.json` or `[tool.pyright]`, and without one the outer program still published last. The cost is a
+  second Pyright process for such a project, as before roots shared servers. With Problems on the whole project the
+  outer server also checks the inner root's files; `LspDiagnostics.checkedByAnInnerRoot` drops what it says of them.
 - **Keys.** The session stays in `sessionsByRoot` once, under the key of the root it started on, so every loop over
   sessions still sees it once. A joined root's key goes into `folderAliases` (key → session); lookups by
   `(serverId, root)` (`hasSession`, `hasLiveSession`, `isRunning`, `startupError`, …) go through `sessionAt`, which
@@ -230,9 +239,9 @@ joins only an initialised session started trusted, from a trusted root, so no ro
   always made; watched-file routing is O(changes × folders) per session. Nothing scales with roots × documents on
   the FX thread.
 - **Tests.** `LspMultiRootFxTest` (fake servers through the real wiring), `MultiRootFoldersTest` (pure), and the
-  opt-in `LspMultiRootNodeProbeFxTest` against the real Pyright (two sibling roots, and a nested sub-project with its
-  own venv: one process, each folder's diagnostics, interpreter and definitions) and typescript-language-server (two
-  processes, both working).
+  opt-in `LspMultiRootNodeProbeFxTest` against the real Pyright (two sibling roots in one process, and a nested
+  sub-project with its own venv in a second: each folder's diagnostics once they have settled, interpreter and
+  definitions) and typescript-language-server (two processes, both working).
 
 ### `LanguageServerSession`: one process over stdio
 
@@ -2046,6 +2055,23 @@ drives Terminate Thread (`FakeDebugAdapter.terminateThreads`).
 `GoDebugProbeFxTest`, opt-in, runs in CI's integration job with Go and a pinned Delve. It drives the real Delve
 through `DapManager`: variables, Step Over, goroutines, a test at the caret, and an attach then detach. It also
 drives it through a window: F5 and Debug Test at Caret.
+
+**A session started while a file is still being read.** A file opens off the FX thread (PERF-01): its tab is an
+empty loading shell until the read lands. Three things made that file's breakpoints miss such a session:
+- At STARTING, `DebugCoordinator.snapshotLaunchedLines` took the shell's empty text as the file's launched text (B1).
+  Every breakpoint of the file then mapped to "added since the launch" (`-1`), and the set sent was empty. It now
+  skips a tab still being read; `restoreBreakpoints` records the text once it lands.
+- The breakpoints the read brings from the store were never sent to the session. `restoreBreakpoints` now sends
+  them (`sendRestored`) where they differ from what the session was sent. A file that was closed at the start is
+  compared with its closed-file set, so a reopen sends nothing again.
+- Between a launch taking the window's breakpoints and its `DapClient` being published (the adapter starting, Delve
+  announcing its port), `isActive()` is false. A change made then was dropped. `DapManager.updateBreakpoints` now keeps
+  it (`startingBreakpoints`) and `publishClient` hands it to the client, before `initialized`.
+
+A Go probe in a busy test JVM hit the first one about once in a few hundred stops: Delve was sent an empty
+`setBreakpoints` and the program ran to its end. `DebugDuringLoadFxTest` holds the read
+(`FileWorkflowCoordinator.beforeOpenReadForTest`) against `FakeDebugAdapter`. The opt-in
+`DebugDuringLoadProbeFxTest` holds it against Delve and debugpy.
 
 [`dap/DapClient`](../../src/main/java/com/editora/dap/DapClient.java) (mirrors `LanguageServerSession`)
 runs the handshake over an lsp4j.debug `DSPLauncher`: `initialize` → on the `initialized` event send

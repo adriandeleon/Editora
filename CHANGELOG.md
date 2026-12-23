@@ -765,6 +765,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **The ADE sees what a turn changed in a folder reached through a link.** In a project opened through a symbolic
   link (or under one, as `/var` is on macOS), a file an agent changed with a command was missing from the turn's
   **Diff** and from **Rewind**, because Git names the folder by its real path and the two were compared as text.
+- **A Python sub-project with its own virtual environment no longer shows false import errors.** With a project and a
+  folder inside it, such as `backend/` with its own `.venv`, both open, the packages installed only in the inner
+  environment could show as "could not be resolved": one Pyright served both folders and checked the inner one's files
+  with the outer interpreter too. The inner folder now has a Pyright of its own, which takes some more memory; Python
+  projects side by side still share one.
 - **The ADE opens a file in the IDE where you asked.** A chat's file link, an agent's location, or a side pane's or
   the PR pane's **Open in IDE** opened the file in the IDE window used last when no window was open on its project
   yet, rather than in the project's window it opened, and put the caret one line below the one asked for (the
@@ -794,6 +799,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   debugger, which attaches once the build has started it. An npm run configuration you saved now
   debugs there too, instead of opening an IDE window. The new string in the ten other languages is
   machine-made and waits for a native speaker's review.
+- **CSV: Align Columns and Shrink Columns no longer change what a quote means.** Both removed the space before a
+  quote, as in `tv, "big`, where the grid reads the quote as text. Without the space it opened a quoted field, and
+  with nothing to close it the rows below became part of that cell. One space now stays before such a quote.
 - **CSV: Align Columns lines up a row with a quote inside a field.** A row such as `12" pizza,9.99`, two cells in
   the grid, was read as one field from the `"` to the end of the line: that row stayed unaligned and every other
   row's first column was padded to its whole width. A quote that does not start a field is now text, as in the grid.

@@ -12,9 +12,9 @@ import java.util.List;
  * on {@link CsvParser#hasMultilineField}, since padding a wrapped field would split a record across lines).
  *
  * <p>Trimming is the price of reversibility: fields with intentional leading/trailing spaces lose them, the
- * same trade-off Rainbow CSV makes. Widths are measured in characters (monospace); the delimiter follows a
- * field's padding directly, so the last field of a row is never padded. Everything is static/pure — no I/O,
- * no JavaFX — and unit-tested.
+ * same trade-off Rainbow CSV makes (one space stays before a quote, see {@link #trimField}). Widths are
+ * measured in characters (monospace); the delimiter follows a field's padding directly, so the last field of a
+ * row is never padded. Everything is static/pure — no I/O, no JavaFX — and unit-tested.
  */
 public final class CsvAlign {
 
@@ -40,7 +40,7 @@ public final class CsvAlign {
             List<String> raw = splitFieldsRaw(line, delim);
             List<String> trimmed = new ArrayList<>(raw.size());
             for (int c = 0; c < raw.size(); c++) {
-                String v = raw.get(c).trim();
+                String v = trimField(raw.get(c));
                 trimmed.add(v);
                 while (colMax.size() <= c) {
                     colMax.add(0);
@@ -96,10 +96,20 @@ public final class CsvAlign {
                 if (c > 0) {
                     out.append(delim);
                 }
-                out.append(raw.get(c).trim());
+                out.append(trimField(raw.get(c)));
             }
         }
         return out.toString();
+    }
+
+    /**
+     * {@code raw} without its surrounding whitespace, except for one space before a leading quote. To
+     * {@link CsvParser#parse} a quote after a space is text; with the space gone it would open a quoted field, which
+     * could take in the delimiters and the rows after it.
+     */
+    private static String trimField(String raw) {
+        String v = raw.trim();
+        return v.startsWith("\"") && raw.charAt(0) != '"' ? " " + v : v;
     }
 
     /**

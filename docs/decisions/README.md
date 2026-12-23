@@ -32,6 +32,7 @@ rather than rewriting history.
 | [0021](0021-claude-code-cli-agent.md) | The Claude Code CLI as an AI Agent client: drive the program, let it run the loop | Accepted |
 | [0022](0022-maven-cache-with-a-fallback.md) | CI's Maven cache: `actions/cache` with a fallback key, saved only on master | Accepted |
 | [0023](0023-ade-window-profile.md) | The ADE: a second window profile over shared sessions and per-folder services (supersedes "no second shell" in [agent-harness-plan.md](../agent-harness-plan.md), narrowly) | Accepted (in progress on `feat/ade`) |
+| [0024](0024-maven-central-mirror-fallback.md) | CI falls back to Google's mirror of Maven Central when Central refuses a download | Accepted |
 
 ## Writing a new one
 

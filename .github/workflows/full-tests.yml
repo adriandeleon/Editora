@@ -77,6 +77,9 @@ jobs:
         with:
           kind: suite
 
+      - name: Fall back to a mirror when Maven Central refuses a download
+        uses: ./.github/actions/maven-central-fallback
+
       # The background dump fires at 23 minutes, and the step stops at 26, before the job's own 30-minute limit.
       # A job stopped at that limit ends as "cancelled", and on 15 October 2026 GitHub kept no log at all for
       # such a Windows job, so the dump printed into it was lost. A step stopped at its limit is an ordinary
@@ -188,6 +191,9 @@ jobs:
         with:
           kind: suite
 
+      - name: Fall back to a mirror when Maven Central refuses a download
+        uses: ./.github/actions/maven-central-fallback
+
       - name: List this shard's test classes
         run: |
           mkdir -p target
@@ -268,6 +274,9 @@ jobs:
         with:
           kind: suite
 
+      - name: Fall back to a mirror when Maven Central refuses a download
+        uses: ./.github/actions/maven-central-fallback
+
       # As in the pure lane, with more stops below the step's: the dump at 20 minutes, Surefire ends its test
       # JVM at 21 (`-Dsurefire.timeout`), and scripts/ci/watch-test-run.sh stops the whole run at 23. On the
       # first run here a hung test JVM outlived the step's 26-minute limit (the step could not be stopped while
@@ -335,6 +344,9 @@ jobs:
         with:
           kind: suite
           save: 'false'
+
+      - name: Fall back to a mirror when Maven Central refuses a download
+        uses: ./.github/actions/maven-central-fallback
 
       # As remote-probe.yml's dropbear lane: an unprivileged server on a high port, the runner's own account.
       - name: Private dropbear
@@ -422,6 +434,9 @@ jobs:
         with:
           kind: dist
 
+      - name: Fall back to a mirror when Maven Central refuses a download
+        uses: ./.github/actions/maven-central-fallback
+
       # Xvfb and the GTK/GL libraries for the AOT training run and the session; xdotool for the key presses.
       - name: Install a virtual display and xdotool
         run: |
@@ -477,6 +492,9 @@ jobs:
         with:
           kind: suite
           save: 'false'
+
+      - name: Fall back to a mirror when Maven Central refuses a download
+        uses: ./.github/actions/maven-central-fallback
 
       - name: Install JDT LS and Java debug adapter
         run: |
@@ -792,8 +810,10 @@ jobs:
       # their pprof label; Hide Runtime Goroutines off and a label filter change the list in the running session.
       # PythonTemplatesProbeFxTest: on debugpy, a breakpoint on a Jinja template's line (Jinja2 in the requirements) and
       # on a Django template's (a manage.py) stops on it with the template's variables, Template breakpoints Automatic.
+      # DebugDuringLoadProbeFxTest: on Delve and debugpy, Debug started while its file is still being read (the read
+      # held) stops at the file's breakpoint, set on the tab as it was read or stored before.
       - name: Test compact Java language service and debugging
-        run: ./mvnw -B --no-transfer-progress -Dtest=JdtlsCompactSourceProbeTest,RevisionDocumentServersProbeFxTest#java,CompactSourceDebugProbeFxTest,JavaDebugRealAdapterProbeFxTest,JavaCodeChangesProbeFxTest,PlainFolderDebugProbeFxTest,DebugQuickWinsProbeFxTest,MemberBreakpointsProbeFxTest,ThreadsViewProbeFxTest,ExceptionCardProbeFxTest,AttachToProcessProbeFxTest#aJvm*+aPython*,PinnedValuesProbeFxTest,LambdaBreakpointsProbeFxTest,GoDebugProbeFxTest,DelveRemoteProbeFxTest,RustDebugProbeFxTest,NativeDebugProbeFxTest,RemoteNativeAttachProbeFxTest,DisassemblyMemoryProbeFxTest,LaunchJsonProbeFxTest,CsharpDebugProbeFxTest,CsharpTestDebugProbeFxTest,RubyDebugProbeFxTest,RubyAppsProbeFxTest,ElixirDebugProbeFxTest,PowerShellProbeFxTest,RunTestAtCaretProbeFxTest,ToolTestResultsProbeFxTest,PhpDebugProbeFxTest,PhpWebProbeFxTest,BashDebugProbeFxTest,DebugHistoryProbeFxTest#python*+java+javaRecording,SeveralSessionsProbeFxTest,TriggeredBreakpointsProbeFxTest#python+java,LoadedSourcesProbeFxTest#c*+python*,MarkObjectProbeFxTest,DebugSmallWinsProbeFxTest,ThreadDumpProbeFxTest,TypeRenderersProbeFxTest,BreakpointFiltersProbeFxTest,CoreDumpProbeFxTest,DebugTableProbeFxTest,ParallelStacksProbeFxTest,StepBackProbeFxTest,ExceptionBreakpointsProbeFxTest,PythonDataProbeFxTest,StepFiltersProbeFxTest#python+java+go,EvaluationTimeLimitProbeFxTest,WatchSetValueProbeFxTest#python+java+go,ValueFormatsProbeFxTest#java+python+go+gdb+codelldb,GoGoroutinesProbeFxTest,PythonTemplatesProbeFxTest,PythonWebProbeFxTest,InstructionBreakpointProbeFxTest,MemoryWriteProbeFxTest,DartDebugProbeFxTest,CppTestsProbeFxTest -Dgroups=probe -Dlsp.probe=true test
+        run: ./mvnw -B --no-transfer-progress -Dtest=JdtlsCompactSourceProbeTest,RevisionDocumentServersProbeFxTest#java,CompactSourceDebugProbeFxTest,JavaDebugRealAdapterProbeFxTest,JavaCodeChangesProbeFxTest,PlainFolderDebugProbeFxTest,DebugQuickWinsProbeFxTest,MemberBreakpointsProbeFxTest,ThreadsViewProbeFxTest,ExceptionCardProbeFxTest,AttachToProcessProbeFxTest#aJvm*+aPython*,PinnedValuesProbeFxTest,LambdaBreakpointsProbeFxTest,GoDebugProbeFxTest,DelveRemoteProbeFxTest,RustDebugProbeFxTest,NativeDebugProbeFxTest,RemoteNativeAttachProbeFxTest,DisassemblyMemoryProbeFxTest,LaunchJsonProbeFxTest,CsharpDebugProbeFxTest,CsharpTestDebugProbeFxTest,RubyDebugProbeFxTest,RubyAppsProbeFxTest,ElixirDebugProbeFxTest,PowerShellProbeFxTest,RunTestAtCaretProbeFxTest,ToolTestResultsProbeFxTest,PhpDebugProbeFxTest,PhpWebProbeFxTest,BashDebugProbeFxTest,DebugHistoryProbeFxTest#python*+java+javaRecording,SeveralSessionsProbeFxTest,TriggeredBreakpointsProbeFxTest#python+java,LoadedSourcesProbeFxTest#c*+python*,MarkObjectProbeFxTest,DebugSmallWinsProbeFxTest,ThreadDumpProbeFxTest,TypeRenderersProbeFxTest,BreakpointFiltersProbeFxTest,CoreDumpProbeFxTest,DebugTableProbeFxTest,ParallelStacksProbeFxTest,StepBackProbeFxTest,ExceptionBreakpointsProbeFxTest,PythonDataProbeFxTest,StepFiltersProbeFxTest#python+java+go,EvaluationTimeLimitProbeFxTest,WatchSetValueProbeFxTest#python+java+go,ValueFormatsProbeFxTest#java+python+go+gdb+codelldb,GoGoroutinesProbeFxTest,PythonTemplatesProbeFxTest,DebugDuringLoadProbeFxTest,PythonWebProbeFxTest,InstructionBreakpointProbeFxTest,MemoryWriteProbeFxTest,DartDebugProbeFxTest,CppTestsProbeFxTest -Dgroups=probe -Dlsp.probe=true test
 
   # The Node.js tool chain Editora drives but never ships: typescript-language-server with TypeScript, and
   # vscode-js-debug. Both are user-installed, so the default lanes skip their probes — and a TypeScript release
@@ -824,6 +844,9 @@ jobs:
         with:
           kind: suite
           save: 'false'
+
+      - name: Fall back to a mirror when Maven Central refuses a download
+        uses: ./.github/actions/maven-central-fallback
 
       - name: Install typescript-language-server, TypeScript 5.9, Pyright, the HTML/CSS/JSON servers and vscode-js-debug
         env:

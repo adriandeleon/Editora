@@ -403,10 +403,12 @@ diagnostics, completion and navigation.
 **One server process can serve several roots.** A server that takes workspace
 folders as they come and go (Pyright, gopls, rust-analyzer, yaml-language-server
 and others that say so when they start) gets a second root of the same window
-as one more workspace folder instead of a second process: a Python sub-project,
-or a Go file from another repository. Each root keeps its own settings, such as
-a Python sub-project's own `.venv`, and its diagnostics and Go to Definition
-work as before. A root leaves the server's workspace three minutes after its
+as one more workspace folder instead of a second process: a second Python
+sub-project, or a Go file from another repository. Each root keeps its own
+settings, such as a Python sub-project's own `.venv`, and its diagnostics and Go
+to Definition work as before. A Python root inside another one, such as a
+sub-project in its project, does not share that one's Pyright, which would check
+its files with the wrong interpreter. A root leaves the server's workspace three minutes after its
 last file closes, and comes back when you open one again. The Java, XML, Maven,
 HTML, Bash, TypeScript and Astro servers, which start with settings taken from
 their root, still run once per root, as does a server that does not take

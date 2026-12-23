@@ -289,7 +289,8 @@ public final class LspManager {
      * The running session of this window that {@code root} would join as one more workspace folder instead of
      * starting a server of its own, or null: multi-root on, a server that may ({@link MultiRootFolders#eligible}),
      * both roots on this machine and neither the loose-files root, the session initialised and taking
-     * workspace-folder changes — or still starting a server that took them last time. A server that runs the
+     * workspace-folder changes — or still starting a server that took them last time. A Python root nested in one of
+     * its roots, or around one, does not join it ({@link MultiRootFolders#mayShare}). A server that runs the
      * folder's build ({@link UntrustedBuilds#gated}) joins only a session started trusted, from a trusted root, so
      * no root's trust check is skipped. Cheap: a scan of this window's sessions; FX thread.
      */
@@ -310,7 +311,10 @@ public final class LspManager {
             if (!e.getKey().startsWith(prefix)
                     || s.isDisposed()
                     || !ExecTargets.runsHere(s.root())
-                    || isLooseRoot(s.root())) {
+                    || isLooseRoot(s.root())
+                    // the root it started on counts even while it is out of the workspace: it comes back to it
+                    || !MultiRootFolders.mayShare(serverId, List.of(s.root()), root)
+                    || !MultiRootFolders.mayShare(serverId, s.folderRoots(), root)) {
                 continue;
             }
             boolean takesFolders = s.isInitialized()

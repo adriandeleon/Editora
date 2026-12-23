@@ -634,6 +634,9 @@ final class FileWorkflowCoordinator {
         openTextBufferAsync(file, true, true);
     }
 
+    /** Test seam: runs on the worker before {@link #openTextBufferAsync} reads the file its loading tab waits for. */
+    volatile @Nullable Runnable beforeOpenReadForTest;
+
     private void openTextBufferAsync(Path file, boolean classifyBinary, boolean newIfMissing) {
         EditorBuffer buffer = new EditorBuffer();
         buffer.setPath(file);
@@ -644,6 +647,10 @@ final class FileWorkflowCoordinator {
         Tab tab = host.addBuffer(buffer, true, false);
         fileLoadExecutor.execute(() -> {
             try {
+                Runnable hook = beforeOpenReadForTest;
+                if (hook != null) {
+                    hook.run();
+                }
                 PreparedLoad load = prepareLoad(file, classifyBinary).preparedFor(buffer);
                 Platform.runLater(() -> ifWindowOpen(() -> host.finishAsyncOpen(tab, buffer, load)));
             } catch (IOException | RuntimeException e) {

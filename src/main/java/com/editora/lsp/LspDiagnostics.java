@@ -221,6 +221,9 @@ final class LspDiagnostics {
             // A diff revision lent for a question: its "already defined" is no build's error.
             m.builds.captureBuildErrors(source, file, DiagnosticMapper.map(params.getDiagnostics()));
         }
+        if (sourceUri == null && checkedByAnInnerRoot(source, file)) {
+            return;
+        }
         // Looked at here, on the reader thread, for every file not open: the FX thread then answers from memory.
         boolean projectLevel = sourceUri == null && LspManager.projectLevel(file);
         if (sourceUri == null && openDocumentDiagnosticsOnly && !projectLevel) {
@@ -271,6 +274,29 @@ final class LspDiagnostics {
                             ? mapped
                             : m.companions.merge(sourceUri, fromCompanion, mapped));
         });
+    }
+
+    /**
+     * Whether another Pyright of this window serves a root inside {@code source}'s that holds {@code file}
+     * ({@link MultiRootFolders#mayShare} keeps the two apart): with Problems on the whole project the outer one checks
+     * the inner root's files as well, with the wrong interpreter. A look at this window's few sessions, any thread.
+     */
+    private boolean checkedByAnInnerRoot(LanguageServerSession source, Path file) {
+        if (!LspManager.PYTHON_SERVER_ID.equals(source.serverId())) {
+            return false;
+        }
+        Path own = source.folderHolding(file);
+        int depth = own == null ? -1 : own.toAbsolutePath().normalize().getNameCount();
+        for (LanguageServerSession s : m.sessionsByRoot.values()) {
+            if (s == source || s.isDisposed() || !source.serverId().equals(s.serverId())) {
+                continue;
+            }
+            Path inner = s.folderHolding(file);
+            if (inner != null && inner.toAbsolutePath().normalize().getNameCount() > depth) {
+                return true;
+            }
+        }
+        return false;
     }
 
     /** What became of one file's report from a {@code workspace/diagnostic} answer. */
