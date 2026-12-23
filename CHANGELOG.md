@@ -796,6 +796,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   debugger, which attaches once the build has started it. An npm run configuration you saved now
   debugs there too, instead of opening an IDE window. The new string in the ten other languages is
   machine-made and waits for a native speaker's review.
+- **CSV: Align Columns and Shrink Columns no longer change what a quote means.** Both removed the space before a
+  quote, as in `tv, "big`, where the grid reads the quote as text. Without the space it opened a quoted field, and
+  with nothing to close it the rows below became part of that cell. One space now stays before such a quote.
 - **CSV: Align Columns lines up a row with a quote inside a field.** A row such as `12" pizza,9.99`, two cells in
   the grid, was read as one field from the `"` to the end of the line: that row stayed unaligned and every other
   row's first column was padded to its whole width. A quote that does not start a field is now text, as in the grid.
