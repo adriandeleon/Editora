@@ -24,6 +24,8 @@ final class MultiRootFolders {
     /** The JVM system property that turns multi-root sessions off ({@code -Deditora.lsp.multiRoot=false}). */
     static final String KILL_SWITCH = "editora.lsp.multiRoot";
 
+    private static final String PYTHON_SERVER_ID = "python";
+
     /** The method a server registers dynamically to hear workspace-folder changes. */
     static final String DID_CHANGE_FOLDERS = "workspace/didChangeWorkspaceFolders";
 
@@ -55,6 +57,27 @@ final class MultiRootFolders {
     /** Whether {@code serverId} may serve several roots from one process at all (its capability decides the rest). */
     static boolean eligible(@Nullable String serverId) {
         return serverId != null && !ONE_PER_ROOT.contains(serverId);
+    }
+
+    /**
+     * Whether {@code root} may be one more folder of a {@code serverId} server that has {@code folders}. A Python
+     * root inside another, or around one, may not: Pyright runs a program per folder, the outer one's takes in the
+     * inner folder's files too, and both publish for them, so a package only the inner root's virtual environment
+     * has ends as an unresolved import. Its {@code python.analysis.exclude} cannot keep them apart: a project's
+     * {@code pyrightconfig.json} switches it off. Side by side they never share a file. Pure.
+     */
+    static boolean mayShare(String serverId, List<Path> folders, Path root) {
+        if (!PYTHON_SERVER_ID.equals(serverId)) {
+            return true;
+        }
+        Path at = root.toAbsolutePath().normalize();
+        for (Path folder : folders) {
+            Path f = folder.toAbsolutePath().normalize();
+            if (at.startsWith(f) || f.startsWith(at)) {
+                return false;
+            }
+        }
+        return true;
     }
 
     /**

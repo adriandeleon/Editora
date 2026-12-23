@@ -52,6 +52,17 @@ class MultiRootFoldersTest {
     }
 
     @Test
+    void aPythonRootSharesOnlyWithRootsBesideIt() {
+        List<Path> folders = List.of(Path.of("/w/app"), Path.of("/w/tools"));
+        assertFalse(MultiRootFolders.mayShare("python", folders, Path.of("/w/app/backend")), "inside one");
+        assertFalse(MultiRootFolders.mayShare("python", folders, Path.of("/w")), "around them");
+        assertFalse(MultiRootFolders.mayShare("python", folders, Path.of("/w/x/../tools/gen")), "normalized");
+        assertTrue(MultiRootFolders.mayShare("python", folders, Path.of("/w/application")), "not a prefix match");
+        assertTrue(MultiRootFolders.mayShare("python", List.of(), Path.of("/w")));
+        assertTrue(MultiRootFolders.mayShare("go", folders, Path.of("/w/app/backend")), "Pyright's alone");
+    }
+
+    @Test
     void deepestHoldingPicksTheNearestFolderByPathComponents() {
         Path a = Path.of("/w/app");
         Path inner = Path.of("/w/app/backend");

@@ -2,14 +2,17 @@ package com.editora.lsp;
 
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.time.Duration;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.TimeUnit;
+import java.util.function.Predicate;
 
 import javafx.application.Platform;
 
+import com.editora.testkit.Await;
 import com.editora.text.LspDiagnostic;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Tag;
@@ -27,7 +30,8 @@ import static org.junit.jupiter.api.Assumptions.assumeTrue;
 /**
  * Opt-in probe of multi-root {@code workspaceFolders} against the real servers: two roots opened in one window.
  * Pyright takes workspace-folder changes, so the second root joins the first root's process
- * ({@code didChangeWorkspaceFolders}) and both roots' diagnostics and definitions come from that one process.
+ * ({@code didChangeWorkspaceFolders}) and both roots' diagnostics and definitions come from that one process; a root
+ * nested in the first has a Pyright of its own.
  * typescript-language-server does not advertise folder changes (probed 2026-11-30), so each root keeps a server of
  * its own, and both still work.
  *
@@ -48,17 +52,39 @@ class LspMultiRootNodeProbeFxTest {
     @TempDir
     Path work;
 
-    private final Map<Path, CompletableFuture<List<LspDiagnostic>>> diagnostics = new ConcurrentHashMap<>();
+    /** How long a server must have said nothing about a file for its last word on it to stand. */
+    private static final long QUIET_MILLIS = 2_000;
 
-    private CompletableFuture<List<LspDiagnostic>> diagnosticsOf(Path file) {
-        return diagnostics.computeIfAbsent(file, f -> new CompletableFuture<>());
+    private record Published(List<LspDiagnostic> diagnostics, long atNanos) {}
+
+    private final Map<Path, Published> latest = new ConcurrentHashMap<>();
+
+    /**
+     * Waits until {@code file}'s diagnostics are {@code right} and no more came for {@link #QUIET_MILLIS}.
+     * The first publish is not enough: Pyright publishes again as its settings arrive, and a wrong second one was the
+     * bug a test that stopped at the first never saw.
+     */
+    private void settled(Path file, Predicate<List<LspDiagnostic>> right, String what) throws Exception {
+        boolean held = Await.holdsWithin(
+                () -> {
+                    Published p = latest.get(file);
+                    return p != null
+                            && right.test(p.diagnostics())
+                            && System.nanoTime() - p.atNanos() > TimeUnit.MILLISECONDS.toNanos(QUIET_MILLIS);
+                },
+                Duration.ofSeconds(WAIT_SECONDS));
+        assertTrue(held, () -> "waited for " + what + "; last published: " + latest.get(file));
+    }
+
+    private static Predicate<List<LspDiagnostic>> says(String text) {
+        return all -> all.stream().anyMatch(d -> d.message().contains(text));
     }
 
     private LspManager manager() {
         LspManager manager = new LspManager(
                 (f, d) -> {
                     if (d != null && !d.isEmpty()) {
-                        diagnosticsOf(f).complete(d);
+                        latest.put(f, new Published(d, System.nanoTime()));
                     }
                 },
                 (type, message) -> {});
@@ -101,16 +127,19 @@ class LspMultiRootNodeProbeFxTest {
 
     @Test
     void pyrightServesTwoRootsFromOneProcess() throws Exception {
-        pyrightServesBoth(work.resolve("alpha"), work.resolve("beta"));
+        pyrightServesBoth(work.resolve("alpha"), work.resolve("beta"), true);
     }
 
-    /** A Python sub-project ({@code backend/} with its own venv) inside the project: nested workspace folders. */
+    /**
+     * A Python sub-project ({@code backend/} with its own venv) inside the project has a Pyright of its own: in one
+     * process, the outer folder's program checked its files as well, with the outer interpreter.
+     */
     @Test
-    void pyrightServesANestedSubProjectFromOneProcess() throws Exception {
-        pyrightServesBoth(work.resolve("app"), work.resolve("app/backend"));
+    void aNestedPythonSubProjectIsCheckedWithItsOwnInterpreter() throws Exception {
+        pyrightServesBoth(work.resolve("app"), work.resolve("app/backend"), false);
     }
 
-    private void pyrightServesBoth(Path alpha, Path beta) throws Exception {
+    private void pyrightServesBoth(Path alpha, Path beta, boolean oneProcess) throws Exception {
         assumeTrue(Boolean.getBoolean("node.probe"), "opt-in: -Dnode.probe=true");
         assumeTrue(LspManager.available(List.of("pyright-langserver")), "needs pyright-langserver");
         java.time.Instant started = java.time.Instant.now().minusSeconds(1);
@@ -148,32 +177,24 @@ class LspMultiRootNodeProbeFxTest {
         });
         try {
             onFx(() -> m.openDocument(a, rootA, "python", textA));
-            List<LspDiagnostic> gotA = diagnosticsOf(a).get(WAIT_SECONDS, TimeUnit.SECONDS);
-            assertTrue(gotA.stream().anyMatch(d -> d.message().contains("undefined_alpha")), "alpha: " + gotA);
+            settled(a, says("undefined_alpha").and(says("betapkg")), "alpha's diagnostics, without betapkg");
             onFx(() -> m.openDocument(b, rootB, "python", textB));
-            List<LspDiagnostic> gotB = diagnosticsOf(b).get(WAIT_SECONDS, TimeUnit.SECONDS);
-            assertTrue(gotB.stream().anyMatch(d -> d.message().contains("undefined_beta")), "beta: " + gotB);
-            assertTrue(gotA.stream().anyMatch(d -> d.message().contains("betapkg")), "alpha lacks it: " + gotA);
             // beta's interpreter is found off the FX thread and pushed: Pyright re-reads beta's folder settings
-            diagnostics.remove(b);
-            List<LspDiagnostic> settled = gotB;
-            long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(WAIT_SECONDS);
-            while (settled.stream().anyMatch(d -> d.message().contains("betapkg")) && System.nanoTime() < deadline) {
-                settled = diagnosticsOf(b).get(WAIT_SECONDS, TimeUnit.SECONDS);
-                diagnostics.remove(b);
-            }
-            List<LspDiagnostic> finalB = settled;
-            assertTrue(
-                    finalB.stream().noneMatch(d -> d.message().contains("betapkg")),
-                    "beta resolves betapkg from its own venv: " + finalB);
+            settled(b, says("undefined_beta").and(says("betapkg").negate()), "beta to find betapkg in its own venv");
+            settled(a, says("undefined_alpha").and(says("betapkg")), "alpha still lacks betapkg");
             assertEquals(rootB.resolve(".venv/bin/python").toString(), onFxGet(() -> m.pythonPathFor(b)));
 
             LanguageServerSession sa = onFxGet(() -> m.runningSessionFor(a));
             LanguageServerSession sb = onFxGet(() -> m.runningSessionFor(b));
             assertNotNull(sa);
-            assertSame(sa, sb, "beta joined alpha's Pyright");
-            assertEquals(2, sa.workspaceFolders().get().size());
-            assertEquals(1, processesRunning("pyright-langserver", started), "one Pyright process");
+            assertNotNull(sb);
+            if (oneProcess) {
+                assertSame(sa, sb, "beta joined alpha's Pyright");
+                assertEquals(2, sa.workspaceFolders().get().size());
+            } else {
+                assertNotSame(sa, sb, "a nested root's Pyright is its own");
+            }
+            assertEquals(oneProcess ? 1 : 2, processesRunning("pyright-langserver", started), "Pyright processes");
 
             List<LspManager.Target> defB = definition(m, b, 1, 0); // fb(2) → helper_b.py
             assertTrue(defB.stream().anyMatch(t -> rootB.resolve("helper_b.py").equals(t.file())), "beta's: " + defB);
@@ -202,11 +223,9 @@ class LspMultiRootNodeProbeFxTest {
         LspManager m = manager();
         try {
             onFx(() -> m.openDocument(a, rootA, "typescript", text));
-            List<LspDiagnostic> gotA = diagnosticsOf(a).get(WAIT_SECONDS, TimeUnit.SECONDS);
-            assertTrue(gotA.stream().anyMatch(d -> d.message().contains("nope")), "alpha: " + gotA);
+            settled(a, says("nope"), "alpha's diagnostics");
             onFx(() -> m.openDocument(b, rootB, "typescript", text));
-            List<LspDiagnostic> gotB = diagnosticsOf(b).get(WAIT_SECONDS, TimeUnit.SECONDS);
-            assertTrue(gotB.stream().anyMatch(d -> d.message().contains("nope")), "beta: " + gotB);
+            settled(b, says("nope"), "beta's diagnostics");
 
             LanguageServerSession sa = onFxGet(() -> m.runningSessionFor(a));
             LanguageServerSession sb = onFxGet(() -> m.runningSessionFor(b));

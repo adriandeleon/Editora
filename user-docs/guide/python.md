@@ -87,9 +87,11 @@ sub-project: a folder inside the project with its own `pyproject.toml`,
 `setup.py`, `setup.cfg` or `pyrightconfig.json`, such as a `backend/` beside a
 `frontend/`. It is a workspace folder of its own, with its own `.venv`, its own
 `src/` and its own `[tool.pyright]` settings, and the status-bar item on its
-files names that `.venv`. The project and its sub-projects share one Pyright
-process: each sub-project is added to it as a workspace folder (see
-[Workspace roots and lifetime](/docs/lsp#workspace-roots-and-lifetime)). A member of a uv workspace (under a `pyproject.toml` with
+files names that `.venv`. The project's own files have one Pyright process and
+its sub-projects, side by side, share a second (see
+[Workspace roots and lifetime](/docs/lsp#workspace-roots-and-lifetime)): in one
+process, the project's Pyright would check a sub-project's files with the
+project's interpreter as well. A member of a uv workspace (under a `pyproject.toml` with
 `[tool.uv.workspace]`) shares the workspace's server and its one `.venv`.
 Without a project, a uv workspace member still finds the workspace's `.venv`.
 Remote projects keep one server at the project root.
