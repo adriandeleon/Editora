@@ -2948,7 +2948,7 @@ The opt-in `ExceptionCardProbeFxTest` checks a caught then an uncaught exception
 [`dap/RemoteNativeAttach`](../../src/main/java/com/editora/dap/RemoteNativeAttach.java)) attaches to a native program
 under a debug server elsewhere (`gdbserver host:port program`, `lldb-server gdbserver`), with a local copy for its
 symbols: GDB's DAP `attach` with `program` and `target` when C/C++ is set to GDB, else CodeLLDB's `launch` with
-`targetCreateCommands: ["target create <program>"]` and `processCreateCommands: ["gdb-remote host:port"]` (Rust always
+`targetCreateCommands: ["target create <program>"]` and `processCreateCommands: ["script lldb.debugger.SetAsync(False)", "gdb-remote host:port"]` (Rust always
 CodeLLDB). It asks for the address (`RemoteNativeAttach.address`: a port alone is `localhost`) and the program (relative
 to the project; checked off the FX thread), both kept for the next time in the window, and starts beside a running
 session (`sessionForLaunch`). launch.json: a `gdb` attach keeps its `target`, and `cppdbg` with

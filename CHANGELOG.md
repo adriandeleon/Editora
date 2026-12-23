@@ -762,6 +762,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   ([docs/ade-lsp-memory-2026-12.md](docs/ade-lsp-memory-2026-12.md#g1-for-jdtls-measured-2026-12-09)).
 ### Fixed
 
+- **Attach to Remote Program… no longer gives up on a good connection.** With CodeLLDB on a busy machine, the attach
+  could fail at once with "Process is not valid" although the debug server had answered: CodeLLDB looked at the program
+  before LLDB had noted that it was stopped. The connection now waits for that.
 - **A Python sub-project with its own virtual environment no longer shows false import errors.** With a project and a
   folder inside it, such as `backend/` with its own `.venv`, both open, the packages installed only in the inner
   environment could show as "could not be resolved": one Pyright served both folders and checked the inner one's files
