@@ -1,0 +1,7 @@
+{
+  "schemaVersion" : 2,
+  "roots" : {
+    "/home/user/project" : true
+  },
+  "worktreeSetups" : { }
+}
