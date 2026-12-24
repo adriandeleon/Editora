@@ -27,7 +27,8 @@ jobs:
   # can be pushed on any commit, so before this a release could be cut from code whose required checks had
   # failed, or never ran. "Required" is whatever the master branch's ruleset requires, read from the API.
   # CI may still be running when the tag goes up straight after a merge, so on a tag it waits for up to 30
-  # minutes; a failed check stops it at once. A manual dry run only reports.
+  # minutes; a failed check stops it at once. A manual dry run only reports. `Risk review` runs on pull
+  # requests only, so it is read from the pull request that was merged.
   #
   # Last, the Full tests (full-tests.yml: Windows, macOS, the probes against real tools). Pull requests wait
   # only for the fast lane, so this is where those suites gate a release. The tagged commit is usually a fresh
@@ -40,6 +41,7 @@ jobs:
     permissions:
       contents: read
       checks: read   # the check runs on the commit being released
+      pull-requests: read # the pull request merged as that commit, whose Risk review counts
       actions: write # list the Full tests runs on the commit, and start one when there is none
     steps:
       - name: Check out repository
