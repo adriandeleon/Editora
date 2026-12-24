@@ -27,10 +27,22 @@ class RemoteNativeAttachTest {
         assertEquals("lldb", m.get("type"));
         assertEquals("launch", m.get("request"));
         assertEquals(List.of("target create \"/my build/tally\""), m.get("targetCreateCommands"));
-        assertEquals(List.of("gdb-remote 10.0.0.5:2345"), m.get("processCreateCommands"));
+        assertTrue(((List<?>) m.get("processCreateCommands")).contains("gdb-remote 10.0.0.5:2345"));
         assertEquals(List.of("cpp"), m.get("sourceLanguages"));
         assertEquals(
                 List.of("rust"), RemoteNativeAttach.codelldb("/t", "h:1", true).get("sourceLanguages"));
+    }
+
+    /**
+     * Before: {@code gdb-remote} ran in LLDB's async mode, where it returns before the process's stop is taken from the
+     * event queue; CodeLLDB, which looks at the state right after it, now and then still saw "unloaded" and gave a good
+     * connection up with "Process is not valid."
+     */
+    @Test
+    void codelldbWaitsForTheProgramsStopAsItConnects() {
+        assertEquals(
+                List.of("script lldb.debugger.SetAsync(False)", "gdb-remote board:2345"),
+                RemoteNativeAttach.codelldb("/t", "board:2345", false).get("processCreateCommands"));
     }
 
     @Test

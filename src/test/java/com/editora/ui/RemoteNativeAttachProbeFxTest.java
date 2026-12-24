@@ -1,8 +1,7 @@
 package com.editora.ui;
 
 import java.io.IOException;
-import java.net.InetAddress;
-import java.net.ServerSocket;
+import java.io.UncheckedIOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.StandardCopyOption;
@@ -11,6 +10,8 @@ import java.util.List;
 import java.util.concurrent.TimeUnit;
 import java.util.function.BooleanSupplier;
 import java.util.function.Consumer;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 
 import com.editora.command.CommandRegistry;
 import com.editora.config.Settings;
@@ -91,18 +92,43 @@ class RemoteNativeAttachProbeFxTest {
         return new Program(source, binary);
     }
 
-    /** gdbserver on a free port of this machine, holding {@code binary} before its first instruction. */
-    private static Process gdbserver(Path binary, int port) throws Exception {
-        return new ProcessBuilder(
-                        ProcessRunner.resolveExecutable(List.of("gdbserver", "127.0.0.1:" + port, binary.toString())))
+    private record Server(Process process, int port) {}
+
+    private static final Pattern LISTENING = Pattern.compile("Listening on port (\\d+)");
+
+    /**
+     * gdbserver holding {@code binary} before its first instruction, on a port it picks itself. One picked here and
+     * closed for it was now and then another program's by the time it came to bind it: it ended, and the attach
+     * had nothing to connect to.
+     */
+    private static Server gdbserver(Path dir, Path binary) throws Exception {
+        Path out = dir.resolve("gdbserver.out");
+        Process server = new ProcessBuilder(
+                        ProcessRunner.resolveExecutable(List.of("gdbserver", "127.0.0.1:0", binary.toString())))
                 .redirectErrorStream(true)
-                .redirectOutput(ProcessBuilder.Redirect.DISCARD)
+                .redirectOutput(out.toFile())
                 .start();
+        try {
+            await("gdbserver to listen", 30, () -> !server.isAlive() || port(out) > 0);
+            assertTrue(port(out) > 0, () -> "gdbserver listens: " + read(out));
+            return new Server(server, port(out));
+        } catch (Throwable t) {
+            server.destroyForcibly();
+            throw t;
+        }
     }
 
-    private static int freePort() throws IOException {
-        try (var socket = new ServerSocket(0, 1, InetAddress.getLoopbackAddress())) {
-            return socket.getLocalPort();
+    /** The port gdbserver says in {@code out} it listens on; 0 before it does. */
+    private static int port(Path out) {
+        Matcher m = LISTENING.matcher(read(out));
+        return m.find() && m.end() < m.regionEnd() ? Integer.parseInt(m.group(1)) : 0; // the line whole
+    }
+
+    private static String read(Path file) {
+        try {
+            return Files.readString(file);
+        } catch (IOException e) {
+            throw new UncheckedIOException(e);
         }
     }
 
@@ -137,14 +163,13 @@ class RemoteNativeAttachProbeFxTest {
         assumeTrue(Boolean.getBoolean("lsp.probe"), "opt-in: -Dlsp.probe=true");
         assumeTrue(onPath("cc") && onPath("gdbserver") && onPath("gdb"), "needs cc, gdbserver and gdb");
         Program p = build(dir);
-        int port = freePort();
+        Server server = gdbserver(dir, p.binary());
         Path launchJson = Files.createDirectories(p.source().getParent().resolve(".vscode"))
                 .resolve("launch.json");
         Files.writeString(launchJson, """
                 {"configurations": [{"name": "Board", "type": "cppdbg", "request": "launch",
                   "program": "${workspaceFolder}/tally", "miDebuggerServerAddress": "127.0.0.1:%d"}]}
-                """.formatted(port));
-        Process server = gdbserver(p.binary(), port);
+                """.formatted(server.port()));
         FxWindowFixture fx = window(dir, p.source(), s -> s.setCppDebugger("gdb"));
         try {
             Window w = Window.of(fx);
@@ -158,9 +183,9 @@ class RemoteNativeAttachProbeFxTest {
                     parsed.configurations().getFirst(),
                     w.b));
             awaitStop(w, LINE);
-            stopAndAwaitEnd(w, server);
+            stopAndAwaitEnd(w, server.process());
         } finally {
-            server.destroyForcibly();
+            server.process().destroyForcibly();
             fx.dispose();
         }
     }
@@ -178,8 +203,7 @@ class RemoteNativeAttachProbeFxTest {
         Program built = build(dir, mapped ? "there" : "tally");
         Program p =
                 mapped ? copy(built, Files.createDirectory(dir.resolve("here")).toRealPath()) : built;
-        int port = freePort();
-        Process server = gdbserver(built.binary(), port);
+        Server server = gdbserver(dir, built.binary());
         FxWindowFixture fx = window(dir, p.source(), settings);
         try {
             Window w = Window.of(fx);
@@ -191,7 +215,7 @@ class RemoteNativeAttachProbeFxTest {
             FxTestSupport.runOnFx(
                     () -> ((CommandRegistry) FxTestSupport.field(w.c, "registry")).run("debug.attachRemote"));
             await("the address prompt", 30, () -> call(() -> OverlayDriver.showing(w.c)));
-            FxTestSupport.runOnFx(() -> OverlayDriver.answer(w.c, "127.0.0.1:" + port));
+            FxTestSupport.runOnFx(() -> OverlayDriver.answer(w.c, "127.0.0.1:" + server.port()));
             await("the program prompt", 30, () -> call(() -> OverlayDriver.showing(w.c)));
             FxTestSupport.runOnFx(() -> OverlayDriver.answer(w.c, p.binary().toString()));
             await("the folder prompt", 30, () -> call(() -> OverlayDriver.showing(w.c)));
@@ -201,9 +225,9 @@ class RemoteNativeAttachProbeFxTest {
             Path top = call(() -> w.debug.panel().callStack().get(0).file());
             Assertions.assertEquals(
                     p.source(), top == null ? null : top.toRealPath(), "the stop is in the source here");
-            stopAndAwaitEnd(w, server);
+            stopAndAwaitEnd(w, server.process());
         } finally {
-            server.destroyForcibly();
+            server.process().destroyForcibly();
             fx.dispose();
         }
     }

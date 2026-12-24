@@ -47,6 +47,14 @@ public final class RemoteNativeAttach {
     }
 
     /**
+     * Has the {@code gdb-remote} after it wait for the program's stop. CodeLLDB looks at the process's state right after
+     * its commands, and in LLDB's async mode (CodeLLDB's own, which it sets again afterwards) that state is only brought
+     * up to date once its event thread has taken the stop: on a busy machine it could still read "unloaded", and the
+     * launch failed with "Process is not valid." though the connection was good.
+     */
+    private static final String CODELLDB_WAITS = "script lldb.debugger.SetAsync(False)";
+
+    /**
      * CodeLLDB's request for the server at {@code address}: {@code program} made the target, then {@code gdb-remote}
      * connects the process (CodeLLDB's "custom launch").
      */
@@ -61,7 +69,7 @@ public final class RemoteNativeAttach {
         m.put("type", "lldb");
         m.put("request", "launch");
         m.put("targetCreateCommands", List.of("target create " + quoted(program)));
-        m.put("processCreateCommands", List.of("gdb-remote " + address));
+        m.put("processCreateCommands", List.of(CODELLDB_WAITS, "gdb-remote " + address));
         m.put("sourceLanguages", List.of(rust ? "rust" : "cpp"));
         if (!sourceMap.isEmpty()) {
             m.put("sourceMap", sourceMap);
