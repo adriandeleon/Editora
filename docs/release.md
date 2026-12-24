@@ -74,8 +74,10 @@ snapshot), and a tag must be `vX.Y.Z` or `vX.Y.Z-rcN`. An `-rc` tag is cut from 
 line and is checked only for its shape.
 
 The same job then **refuses a commit that CI did not pass**. The build legs run no tests, so it asks
-GitHub which checks the `master` ruleset requires (today `Build & Test (JDK 25)` and `Format (JDK 25)`)
-and requires each to have succeeded on the tagged commit, `-rc` tags included. When CI is still running
+GitHub which checks the `master` ruleset requires (today `Build & Test (JDK 25)`, `Format (JDK 25)` and
+`Risk review`) and requires each to have succeeded on the tagged commit, `-rc` tags included. `Risk review` runs
+on pull requests only, so it is read from the pull request whose merge made the commit: a tag must sit on such a
+merge commit. When CI is still running
 on that commit — a tag pushed right after the merge — it waits for up to 30 minutes, so the build legs
 start once CI is green; a failed check stops it at once. **Tag a commit whose CI has passed**, normally
 the merge commit on `master`. If a required check failed for a reason unrelated to the code, re-run it
