@@ -798,6 +798,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Revoking a folder's trust always revokes it.** A folder reached through a symbolic link (on a Mac, any folder under
   `/tmp` or `/var`; on Windows, one reached by its short name) could be remembered as it was typed, and then stayed
   trusted after you revoked it in Settings or with **Stop Trusting This Folder**. Both now remove it.
+- **A trusted folder on a remote host can be removed in Settings.** Selecting one under **Trusted Folders** and pressing
+  **Remove** did nothing. It is now removed, whether or not the host is connected.
+- **An approved worktree setup is remembered for a project reached through a symbolic link.** The ADE could ask about
+  the same `.editora/worktree.json` again, and skip its teardown commands and its port.
 - **The ADE opens a file in the IDE where you asked.** A chat's file link, an agent's location, or a side pane's or
   the PR pane's **Open in IDE** opened the file in the IDE window used last when no window was open on its project
   yet, rather than in the project's window it opened, and put the caret one line below the one asked for (the
