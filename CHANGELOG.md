@@ -784,6 +784,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- **A diff no longer says "File is not in the repository" for a file that is.** In a repository reached through a
+  symbolic link (on a Mac, any folder under `/tmp` or `/var`), the first Git command on a file could be refused when
+  Editora learned the folder's real path at that very moment. The command now goes through.
 - **Attach to Remote Program… no longer gives up on a good connection.** With CodeLLDB on a busy machine, the attach
   could fail at once with "Process is not valid" although the debug server had answered: CodeLLDB looked at the program
   before LLDB had noted that it was stopped. The connection now waits for that.
