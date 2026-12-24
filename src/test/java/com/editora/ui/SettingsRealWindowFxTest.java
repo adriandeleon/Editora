@@ -125,6 +125,37 @@ class SettingsRealWindowFxTest {
                 "a revoked folder is not trusted again after a restart");
     }
 
+    /**
+     * Regression: a folder on a host is stored as its {@code sftp://} URI, which Revoke read as a local path: the entry
+     * stayed (and on Windows the text is no path at all). The host is not connected here, as it often is not when its
+     * trust is taken back.
+     */
+    @Test
+    void revokingATrustedFolderOnAHostThatIsNotConnectedRevokesIt() throws Exception {
+        String remote = "sftp://ana@build:22/srv/app";
+        String other = "sftp://ana@build:22/srv/app2";
+        open(null);
+        FxTestSupport.runOnFx(() -> {
+            var trust = fx.shared.getTrustStore();
+            trust.roots.put(remote, true);
+            trust.roots.put(other, true);
+            trust.worktreeSetups.put(remote, "sha");
+            window.refreshTrustedFolders();
+            Region advanced = page("ADVANCED");
+            ListView<String> list = FxTestSupport.field(window, "trustedFoldersList");
+            list.getSelectionModel().select(remote);
+            SettingsRig.button(advanced, tr("settings.trustedFolders.revoke")).fire();
+
+            assertEquals(List.of(other), trust.trustedRoots());
+            assertEquals(Map.of(), trust.worktreeSetups, "its approved worktree setup goes with it");
+            assertEquals(List.of(other), list.getItems());
+        });
+        fx.shared.flushWrites();
+        assertFalse(
+                Files.readString(fx.configDir.resolve("trusted-folders.json")).contains("\"" + remote + "\""),
+                "not trusted again after a restart");
+    }
+
     @Test
     void theToolbarPageChangesTheBarOfTheRunningWindow() throws Exception {
         open(null);

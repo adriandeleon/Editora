@@ -152,11 +152,22 @@ public class TrustStore {
      * {@link #isTrusted} resolves that entry as it reads it. Removing only the resolved key left such an entry, and
      * the folder stayed trusted after it was revoked.
      */
-    public void revoke(Path root) {
+    public void revoke(@Nullable Path root) {
         if (root != null) {
             roots.keySet().removeIf(stored -> names(stored, root));
             worktreeSetups.keySet().removeIf(stored -> names(stored, root));
         }
+    }
+
+    /**
+     * {@link #revoke} for an entry as {@link #trustedRoots} lists it. A folder on a host is listed by its
+     * {@code sftp://} URI, which is no path here, and names none at all while the host is not connected: the entry
+     * itself goes either way.
+     */
+    public void revokeStored(String stored) {
+        roots.remove(stored);
+        worktreeSetups.remove(stored);
+        revoke(parse(stored)); // and the same folder's entries under another spelling
     }
 
     /** Whether the {@code stored} key is {@code root} itself (not a folder above it), as spelled or as resolved. */
@@ -177,18 +188,27 @@ public class TrustStore {
 
     /**
      * The fingerprint of the {@code .editora/worktree.json} approved for {@code project}, or null when none is. Only
-     * the project's own entry counts: an approval is of one file, never inherited by a folder inside it.
+     * the project's own entry counts: an approval is of one file, never inherited by a folder inside it. It counts
+     * whichever way the project was spelled when it was approved ({@link #revoke}); of two, the later one does.
      */
     public @Nullable String approvedWorktreeSetup(Path project) {
         if (project == null) {
             return null;
         }
-        return worktreeSetups.get(key(project));
+        String approved = null;
+        for (Map.Entry<String, String> e : worktreeSetups.entrySet()) {
+            if (e.getValue() != null && names(e.getKey(), project)) {
+                approved = e.getValue();
+            }
+        }
+        return approved;
     }
 
     /** Records that the commands of {@code project}'s worktree setup file with {@code fingerprint} may run. */
     public void approveWorktreeSetup(Path project, String fingerprint) {
         if (project != null && fingerprint != null && !fingerprint.isBlank()) {
+            // One entry per project, and the newest last: the last one is what approvedWorktreeSetup answers.
+            worktreeSetups.keySet().removeIf(stored -> names(stored, project));
             worktreeSetups.put(key(project), fingerprint);
         }
     }
