@@ -127,6 +127,47 @@ class TrustStoreTest {
         assertFalse(store.isTrusted(real), "not its parent");
     }
 
+    /**
+     * Regression (AdeWorktreeSessionsFxTest on Windows CI, 2026-12-24: no trust prompt after a revoke): a folder stored
+     * as it was spelled (there {@code RUNNER~1} for {@code runneradmin}) was revoked under its resolved name only, so
+     * the entry stayed and the folder was still trusted.
+     */
+    @Test
+    void revokeDropsAnEntryStoredUnderALinkedSpelling(@TempDir Path dir) throws Exception {
+        Path real = Files.createDirectories(dir.resolve("real/proj"));
+        Path link = dir.resolve("link");
+        try {
+            Files.createSymbolicLink(link, real.getParent());
+        } catch (UnsupportedOperationException | IOException e) {
+            return; // no symlink support (e.g. Windows without privilege) — nothing to assert
+        }
+        Path spelled = link.resolve("proj");
+        for (Path asked : List.of(real, spelled)) { // Settings revokes the stored spelling, the window its project
+            TrustStore store = new TrustStore();
+            store.roots.put(spelled.toString(), true); // what trust() stores on a cold FX thread
+            store.worktreeSetups.put(spelled.toString(), "sha");
+            store.trust(dir.resolve("other"));
+
+            store.revoke(asked);
+
+            assertFalse(store.isTrusted(real), "still trusted after revoking " + asked);
+            assertFalse(store.isTrusted(spelled));
+            assertTrue(store.worktreeSetups.isEmpty(), "its approved worktree setup goes with it");
+            assertEquals(1, store.trustedRoots().size(), "another folder's trust stays");
+        }
+    }
+
+    @Test
+    void revokingAFolderLeavesTheTrustOfTheFolderAboveIt(@TempDir Path dir) throws Exception {
+        Path child = Files.createDirectories(dir.resolve("child"));
+        TrustStore store = new TrustStore();
+        store.trust(dir);
+        store.trust(child);
+        store.revoke(child);
+        assertEquals(1, store.trustedRoots().size());
+        assertTrue(store.isTrusted(child), "inherited still");
+    }
+
     @Test
     void anUnparseableStoredKeyIsIgnoredRatherThanThrowing(@TempDir Path dir) {
         TrustStore store = new TrustStore();
