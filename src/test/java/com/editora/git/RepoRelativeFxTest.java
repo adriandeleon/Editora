@@ -2,6 +2,8 @@ package com.editora.git;
 
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.ArrayList;
+import java.util.List;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicReference;
@@ -69,6 +71,29 @@ class RepoRelativeFxTest {
         OffFx.runnerForTest((name, task) -> {}); // the root's look never lands
 
         assertEquals("new.txt", onFx(() -> GitService.repoRelative(root, file)));
+    }
+
+    /**
+     * Regression ({@code DiffEditableResultIntegrationFxTest} on macOS CI, 2026-12-24: "File is not in the
+     * repository"): neither path was looked at yet, and the root's look landed after the root had been answered as
+     * given. The file was then answered with its real path, both counted as known, and the root as given
+     * ({@code /var/…}) against the file's real path ({@code /private/var/…}) was taken for the final answer.
+     */
+    @Test
+    void aLookThatLandsBetweenTheTwoAnswersDoesNotPutTheFileOutside() throws Exception {
+        Path real = Files.createDirectory(tmp.resolve("real3"));
+        Path root = Files.createSymbolicLink(tmp.resolve("link3"), real);
+        Path file = Files.writeString(root.resolve("new.txt"), "x");
+        List<Runnable> looks = new ArrayList<>();
+        OffFx.runnerForTest((name, task) -> {
+            looks.add(task);
+            if (looks.size() == 2) { // the root's look is held until the file is asked about; then both land
+                looks.forEach(Runnable::run);
+            }
+        });
+
+        assertEquals("new.txt", onFx(() -> GitService.repoRelative(root, file)));
+        assertEquals(2, looks.size(), "the root's look, then the file's");
     }
 
     /** The fallback is for a file not looked at yet: one reached through a link out of the repository stays out. */
