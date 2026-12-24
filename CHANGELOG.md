@@ -774,9 +774,6 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   ([docs/ade-lsp-memory-2026-12.md](docs/ade-lsp-memory-2026-12.md#g1-for-jdtls-measured-2026-12-09)).
 ### Fixed
 
-- **Revoking a folder's trust always revokes it.** A folder reached through a symbolic link (on a Mac, any folder under
-  `/tmp` or `/var`; on Windows, one reached by its short name) could be remembered as it was typed, and then stayed
-  trusted after you revoked it in Settings or with **Stop Trusting This Folder**. Both now remove it.
 - **Attach to Remote Program… no longer gives up on a good connection.** With CodeLLDB on a busy machine, the attach
   could fail at once with "Process is not valid" although the debug server had answered: CodeLLDB looked at the program
   before LLDB had noted that it was stopped. The connection now waits for that.
@@ -785,6 +782,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   environment could show as "could not be resolved": one Pyright served both folders and checked the inner one's files
   with the outer interpreter too. The inner folder now has a Pyright of its own, which takes some more memory; Python
   projects side by side still share one.
+- **Revoking a folder's trust always revokes it.** A folder reached through a symbolic link (on a Mac, any folder under
+  `/tmp` or `/var`; on Windows, one reached by its short name) could be remembered as it was typed, and then stayed
+  trusted after you revoked it in Settings or with **Stop Trusting This Folder**. Both now remove it.
 - **The ADE opens a file in the IDE where you asked.** A chat's file link, an agent's location, or a side pane's or
   the PR pane's **Open in IDE** opened the file in the IDE window used last when no window was open on its project
   yet, rather than in the project's window it opened, and put the caret one line below the one asked for (the
