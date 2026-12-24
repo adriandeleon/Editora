@@ -145,14 +145,28 @@ public class TrustStore {
     }
 
     /**
-     * Drops an explicit entry for {@code root}, and the worktree setup approved for it. Note an ancestor's trust, if
-     * any, still covers it.
+     * Drops every explicit entry for {@code root}, and the worktree setup approved for it, whichever spelling they
+     * are stored under. Note an ancestor's trust, if any, still covers it.
+     *
+     * <p>A folder trusted on the FX thread before its real path was known is stored as it was spelled, and
+     * {@link #isTrusted} resolves that entry as it reads it. Removing only the resolved key left such an entry, and
+     * the folder stayed trusted after it was revoked.
      */
     public void revoke(Path root) {
         if (root != null) {
-            roots.remove(key(root));
-            worktreeSetups.remove(key(root));
+            roots.keySet().removeIf(stored -> names(stored, root));
+            worktreeSetups.keySet().removeIf(stored -> names(stored, root));
         }
+    }
+
+    /** Whether the {@code stored} key is {@code root} itself (not a folder above it), as spelled or as resolved. */
+    private static boolean names(String stored, Path root) {
+        String key = key(root);
+        if (stored.equals(key) || stored.equals(Vfs.toStorableString(root))) {
+            return true;
+        }
+        Path entry = parse(stored);
+        return entry != null && key(entry).equals(key);
     }
 
     /** Drops every entry, and every worktree setup approved. */

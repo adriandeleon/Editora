@@ -774,6 +774,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   ([docs/ade-lsp-memory-2026-12.md](docs/ade-lsp-memory-2026-12.md#g1-for-jdtls-measured-2026-12-09)).
 ### Fixed
 
+- **Revoking a folder's trust always revokes it.** A folder reached through a symbolic link (on a Mac, any folder under
+  `/tmp` or `/var`; on Windows, one reached by its short name) could be remembered as it was typed, and then stayed
+  trusted after you revoked it in Settings or with **Stop Trusting This Folder**. Both now remove it.
 - **Attach to Remote Program… no longer gives up on a good connection.** With CodeLLDB on a busy machine, the attach
   could fail at once with "Process is not valid" although the debug server had answered: CodeLLDB looked at the program
   before LLDB had noted that it was stopped. The connection now waits for that.
