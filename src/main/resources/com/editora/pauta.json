@@ -73,12 +73,28 @@
       "link": "https://github.com/adriandeleon/Editora/issues/1578"
     },
     {
+      "rule": "TRAY-01",
+      "level": "MUST",
+      "url": "https://pauta-project.dev/6.2.0/tray-and-background/#tray-01",
+      "kind": "pending",
+      "reason": "On Windows and macOS the ADE's tray icon is the system's own, reached without AWT, and on macOS it is made on the main thread, which is where the system requires it.",
+      "link": "https://github.com/adriandeleon/Editora/issues/2511"
+    },
+    {
       "rule": "REL-25",
       "level": "SHOULD",
       "url": "https://pauta-project.dev/6.2.0/release/#rel-25",
       "kind": "deviation",
       "reason": "Editora's automated builds cache Maven's downloads with a cache that falls back to the newest one when the build files change, which the JDK setup's own cache cannot do.",
       "link": "https://github.com/adriandeleon/Editora/blob/master/docs/decisions/0022-maven-cache-with-a-fallback.md"
+    },
+    {
+      "rule": "TRAY-14",
+      "level": "SHOULD",
+      "url": "https://pauta-project.dev/6.2.0/tray-and-background/#tray-14",
+      "kind": "deviation",
+      "reason": "The ADE's tray icon is each system's own, reached without AWT, so AWT stays off on every system and the icon needs no restart.",
+      "link": "https://github.com/adriandeleon/Editora/blob/master/docs/decisions/0025-native-tray-icon.md"
     }
   ]
 }

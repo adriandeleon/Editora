@@ -183,6 +183,7 @@ editora --diff-ui LEFT RIGHT
   --expert              Start in Expert mode: like Zen, but keeps the editor view (session only)
   --simple              Start in Simple UI mode (minimal chrome; session only)
   --ade                 Open the ADE, the agent sessions window (alpha), instead of the IDE
+  --minimized           Start the ADE behind its tray icon (implies --ade); what start at login runs
   --disable-plugins     Start with every plugin switched off (session only)
   --report              Write a redacted problem report to the current folder and open a GitHub issue for it
   --version, -v, -V     Print the version and exit

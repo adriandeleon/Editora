@@ -584,7 +584,11 @@ public enum ConfigSchema {
                     // v221→222: + adeDensity ("comfortable") and adeReadingWidth ("normal") — the ADE window's
                     // spacing and its transcript's reading column (ADE redesign P12). Additive: absent is the default,
                     // which is how the window looked before.
-                    Map.entry(221, (Migration) ConfigMigrations::identity)),
+                    Map.entry(221, (Migration) ConfigMigrations::identity),
+                    // v222→223: + adeTrayIcon (on), adeCloseToTray (off) and adeStartInTray (on) — the ADE's icon in
+                    // the system tray, whether closing its window hides it there, and whether a start at login comes up
+                    // behind it (docs/ade-tray.md). Additive: absent is the default.
+                    Map.entry(222, (Migration) ConfigMigrations::identity)),
             // Keys that first appear in a settings file of the given version. Each one sits just after a
             // step that is not safe to repeat (v49→50 TODO keywords, v77→78 AI key split, v80→81 keybinding
             // split, v88→89 Projects on, v100→101 Recent in the toolbar), so a current-shape file without

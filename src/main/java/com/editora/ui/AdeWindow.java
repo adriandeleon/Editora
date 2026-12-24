@@ -47,6 +47,15 @@ public interface AdeWindow {
         /** The window was closed by the user; it has saved its state already. */
         void closed(AdeWindow window);
 
+        /**
+         * The user is closing the window: hides it in the tray instead and returns true when "Closing the ADE window
+         * keeps it in the tray" is on and the tray icon is shown (docs/ade-tray.md); false, doing nothing, when the
+         * window should close.
+         */
+        default boolean hideToTray(AdeWindow window) {
+            return false;
+        }
+
         /** What fills {@code window}'s sessions sidebar and middle column; asked once, as the window is built. */
         Content content(AdeWindow window);
 

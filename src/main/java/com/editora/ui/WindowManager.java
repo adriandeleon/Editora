@@ -2122,7 +2122,15 @@ public class WindowManager {
      * primary stage, as an IDE launch builds its first window there.
      */
     public void openAde(@Nullable Stage stage, @Nullable Path project) {
-        adeWindows().open(stage, project);
+        openAde(stage, project, false);
+    }
+
+    /**
+     * As {@link #openAde(Stage, Path)}; {@code minimized} ({@code --minimized}) starts a new ADE window behind its tray
+     * icon, or minimized when there is none, and leaves an open one where it is (docs/ade-tray.md).
+     */
+    public void openAde(@Nullable Stage stage, @Nullable Path project, boolean minimized) {
+        adeWindows().open(stage, project, minimized);
     }
 
     /**

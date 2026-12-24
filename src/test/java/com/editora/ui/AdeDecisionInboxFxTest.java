@@ -11,6 +11,7 @@ import javafx.scene.Node;
 import javafx.scene.control.Button;
 import javafx.scene.input.KeyCode;
 import javafx.scene.input.KeyEvent;
+import javafx.stage.Stage;
 
 import com.editora.ade.AdeController;
 import com.editora.agent.AcpAgentRegistry;
@@ -24,6 +25,7 @@ import com.editora.objective.ObjectiveStores;
 import com.editora.session.SessionCatalog;
 import com.editora.session.SessionRecord;
 import com.editora.testkit.Await;
+import com.editora.tray.Trays;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.BeforeEach;
@@ -621,6 +623,44 @@ class AdeDecisionInboxFxTest {
                 .getFirst()
                 .getChildren()
                 .getLast();
+    }
+
+    /** The tray (docs/ade-tray.md) hides the window: an objective's notification brings it back, as a session's does. */
+    @Test
+    void aDecisionsNotificationShowsAWindowHiddenInTheTray() throws Exception {
+        AdeTrayFxTest.FakeTray tray = new AdeTrayFxTest.FakeTray();
+        FxTestSupport.runOnFx(() -> AdeTray.factory = tray::make);
+        try {
+            AdeSessions sessions = openAde();
+            String a = startChat(sessions, "look around #echo");
+            make(sessions, a, "Retry payments");
+            Await.until(() -> onFx(() -> AdeTray.get().available()), "the tray icon is up");
+            Stage stage = fx(() -> fx.ade().stage());
+            FxTestSupport.runOnFx(() -> {
+                fx.shared.getSettings().setAdeCloseToTray(true);
+                fx.ade().close();
+                assertFalse(stage.isShowing(), "closed to the tray");
+            });
+            posted.clear();
+            clicks.clear();
+
+            McpChats.Sessions tools = fx(() -> sessions.sessionTools(a));
+            assertEquals(
+                    "d1",
+                    tools.requestDecision(ask("Ship today?", List.of(), 0)).value());
+            Await.until(() -> clicks.size() == 1, "one notification asks for the decision");
+            assertTrue(posted.getFirst().startsWith(tr("ade.objective.notify.title", "Retry payments")));
+
+            clicks.getFirst().run();
+            Await.until(() -> onFx(stage::isShowing), "a click on it brings the window out of the tray");
+            FxTestSupport.runOnFx(() -> assertFalse(AdeTray.get().hidden()));
+        } finally {
+            FxTestSupport.runOnFx(() -> {
+                fx.shared.getSettings().setAdeCloseToTray(false);
+                AdeTray.get().detach();
+                AdeTray.factory = Trays::create;
+            });
+        }
     }
 
     private Node focusOwner(AdeSessions sessions) throws Exception {

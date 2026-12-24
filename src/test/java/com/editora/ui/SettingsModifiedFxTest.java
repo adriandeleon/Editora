@@ -54,6 +54,8 @@ class SettingsModifiedFxTest {
             "zenCheck",
             "expertCheck",
             "mcpCheck",
+            // The OS's own start-at-login entry is the truth, not a setting (docs/ade-tray.md, Pauta TRAY-06).
+            "loginCheck",
             // Project-only save rules: they write the project's .editora/settings.json, never settings.json.
             "trimOnSaveCombo",
             "finalNewlineCombo");
