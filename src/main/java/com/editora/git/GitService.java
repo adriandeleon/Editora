@@ -2739,8 +2739,15 @@ public final class GitService {
         if (root == null || file == null || root.getFileSystem() != file.getFileSystem()) {
             return null; // a path on another file system (a remote tab) is never inside this repository
         }
-        Path r = realPath(root);
-        Path f = realPath(file);
+        Path rGiven = root.toAbsolutePath().normalize();
+        Path fGiven = file.toAbsolutePath().normalize();
+        // Null: not looked at yet when it was asked for. Whether both are known is read from these answers, never asked
+        // afterwards: a look behind landing in between made a root answered as given count as looked at.
+        boolean local = onThisFileSystem(root);
+        Path rReal = local ? REAL_PATHS.get(root) : rGiven;
+        Path fReal = local ? REAL_PATHS.get(file) : fGiven;
+        Path r = rReal != null ? rReal : rGiven;
+        Path f = fReal != null ? fReal : fGiven;
         if (f.startsWith(r)) {
             return r.relativize(f).toString().replace('\\', '/');
         }
@@ -2748,9 +2755,7 @@ public final class GitService {
         // a new file, or a root just learned, under a temp folder on macOS reads /var/… against /private/var/….
         // Then both are compared as given. When both were looked at, the real paths' answer stands (a symbolic link
         // out of the repository).
-        Path rGiven = root.toAbsolutePath().normalize();
-        Path fGiven = file.toAbsolutePath().normalize();
-        boolean bothKnown = !onThisFileSystem(root) || (REAL_PATHS.knows(root) && REAL_PATHS.knows(file));
+        boolean bothKnown = rReal != null && fReal != null;
         if (!bothKnown && fGiven.startsWith(rGiven)) {
             return rGiven.relativize(fGiven).toString().replace('\\', '/');
         }
