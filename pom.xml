@@ -803,6 +803,9 @@
                         <!-- No test puts a count on the developer's dock (AppBadge.PROPERTY); the badge tests build
                              their own. -->
                         <editora.appBadge>off</editora.appBadge>
+                        <!-- No test puts an icon in the developer's system tray (Trays.PROPERTY); the tray tests build
+                             their own, on a bus of their own. -->
+                        <editora.tray>off</editora.tray>
                         <!-- No test reaches the developer's real keychain: AI keys stay in the test's settings.json
                              (SecretStores.PROPERTY). The keychain tests use a fake store. -->
                         <editora.secretStore>none</editora.secretStore>

@@ -1567,6 +1567,18 @@ final class AdeSessions implements AdeWindow.Content, AdeChatOwner.Events {
         return disposed() ? List.of() : panes.busyTerminals(null);
     }
 
+    /** Says {@code text} in the window's status line: the tray icon's word that none came (docs/ade-tray.md). */
+    void say(String text) {
+        echo.say(text);
+    }
+
+    /** The tray icon's menu chose session {@code id}: the window comes forward on it (docs/ade-tray.md). */
+    void openFromTray(String id) {
+        if (!disposed()) {
+            attention.openFromNotification(id);
+        }
+    }
+
     /** How many of the chats run here have a turn running. */
     int working() {
         return lifecycle.working();
@@ -2554,6 +2566,9 @@ final class AdeSessions implements AdeWindow.Content, AdeChatOwner.Events {
     @Override
     public void settingsApplied() {
         AdeMotion.setReduceMotion(shared.getSettings().isAdeReduceMotion()); // "Reduce motion in the ADE" (P11)
+        if (!disposed()) {
+            AdeTray.get().settingsApplied(shared.getSettings()); // "Show an icon in the system tray" turned on or off
+        }
         firstRun.refresh(); // AI turned on or off here or in an IDE window: the empty state's card follows
         CommandTips.refresh(); // the composer chips' chords follow a keymap switch (C19)
         if (!disposed()) {

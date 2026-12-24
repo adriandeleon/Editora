@@ -13,6 +13,7 @@ import com.editora.command.KeymapManager;
 import com.editora.config.SharedConfig;
 import com.editora.io.PathKeys;
 import com.editora.perf.AfterFirstPaint;
+import com.editora.process.BlockingTasks;
 import com.editora.session.SessionCatalog;
 import com.editora.session.SessionCatalogs;
 import com.editora.session.SessionRecord;
@@ -66,12 +67,26 @@ final class AdeWindows {
 
     /** Opens the ADE window on {@code stage} (a new one when {@code null}), or brings the open one forward. */
     void open(@Nullable Stage stage, @Nullable Path project) {
+        open(stage, project, false);
+    }
+
+    /**
+     * As {@link #open(Stage, Path)}; {@code minimized} starts a new window minimized, and hidden behind the tray icon
+     * once the icon is up (Pauta TRAY-05, docs/ade-tray.md), and leaves an open one where it is.
+     */
+    void open(@Nullable Stage stage, @Nullable Path project, boolean minimized) {
         AdeWindow open = window;
         if (open != null && !open.isClosed()) {
-            open.focus(project);
+            if (!minimized) {
+                open.focus(project);
+            }
             return;
         }
         Stage onto = stage != null ? stage : new Stage();
+        if (minimized) {
+            onto.setIconified(true); // on the taskbar or in the Dock until the tray icon answers: never unreachable
+            AdeTray.get().startBehindIcon();
+        }
         // The menu bar in the title bar on Windows and Linux, as the IDE window's (WIN-03); before the stage shows.
         if (!windows.decoratedForTest && AdeChrome.extendedWindow(shared.getSettings())) {
             AdeChrome.extend(onto);
@@ -210,6 +225,7 @@ final class AdeWindows {
         if (open != null) {
             open.saveForQuit();
         }
+        AdeTray.get().detach(); // the icon goes before the app does (Windows would leave it until hovered)
     }
 
     /** What the ADE window asks of the app. */
@@ -245,6 +261,13 @@ final class AdeWindows {
             Consumer<Stage> then = shown;
             shown = stage -> {};
             then.accept(ade.stage());
+            AdeTray.get().attach(trayOwner(ade), shared.getSettings()); // the tray icon, as Settings say
+            refreshLoginEntry(shared.getSettings().isAdeStartInTray());
+        }
+
+        @Override
+        public boolean hideToTray(AdeWindow ade) {
+            return AdeTray.get().hideToTray(ade.stage(), shared.getSettings());
         }
 
         @Override
@@ -280,7 +303,49 @@ final class AdeWindows {
             if (window == ade) {
                 window = null;
             }
+            AdeTray.get().detach();
             windows.adeClosed();
         }
+    }
+
+    /**
+     * An installed Editora's start-at-login entry that runs but names another launcher (Editora moved, or a new
+     * version sits elsewhere) is written again, off the FX thread; one turned off stays off (docs/ade-tray.md).
+     */
+    private static void refreshLoginEntry(boolean minimized) {
+        if (System.getProperty("jpackage.app-path") == null) {
+            return; // a run from source starts nothing at login
+        }
+        BlockingTasks.named("autostart-refresh")
+                .execute(() -> com.editora.tray.Autostart.here().refresh(minimized));
+    }
+
+    /** What the tray icon asks of window {@code ade}: its stage, a session brought forward, the quit. */
+    private AdeTray.Owner trayOwner(AdeWindow ade) {
+        return new AdeTray.Owner() {
+            @Override
+            public Stage stage() {
+                return ade.stage();
+            }
+
+            @Override
+            public void open(String id) {
+                if (!ade.isClosed() && ade.content() instanceof AdeSessions sessions) {
+                    sessions.openFromTray(id);
+                }
+            }
+
+            @Override
+            public void quit() {
+                windows.quitFromAde();
+            }
+
+            @Override
+            public void say(String text) {
+                if (!ade.isClosed() && ade.content() instanceof AdeSessions sessions) {
+                    sessions.say(text);
+                }
+            }
+        };
     }
 }

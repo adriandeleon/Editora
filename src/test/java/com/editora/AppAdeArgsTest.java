@@ -44,6 +44,21 @@ class AppAdeArgsTest {
     }
 
     @Test
+    void minimizedStartsTheAdeBehindItsIconAndIsHandedOnWithIt() {
+        // docs/ade-tray.md, Pauta TRAY-05: what the start-at-login entry runs.
+        assertTrue(App.minimizedFlag(List.of("--minimized")));
+        assertTrue(App.adeFlag(List.of("--minimized")), "--minimized implies --ade: the icon is the ADE's");
+        assertFalse(App.minimizedFlag(List.of("--", "--minimized")), "after -- it is a file");
+        assertNull(App.unknownOption(List.of("--ade", "--minimized")), "CLI-12: --minimized is not refused");
+        assertTrue(App.helpText().contains("--minimized"), "CLI-01: --minimized is in --help");
+        for (String startWith : Settings.START_WITH_CHOICES) {
+            assertEquals(ade(), App.launchWindows(List.of("--minimized"), startWith), startWith);
+        }
+        assertEquals(List.of("--ade", "--minimized"), App.forwardArgs(List.of("--minimized"), cwd));
+        assertEquals(SingleInstance.Needs.ADE, App.forwardNeeds(List.of("--minimized"), false));
+    }
+
+    @Test
     void withoutTheFlagStartWithDecidesTheWindows() {
         List<String> bare = List.of();
         assertEquals(ide(), App.launchWindows(bare, Settings.START_WITH_IDE));

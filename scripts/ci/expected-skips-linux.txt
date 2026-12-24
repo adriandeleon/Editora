@@ -206,6 +206,8 @@ com.editora.terminal.LocalShellWindowsPtyTest
 # Windows only: sends a real file to the Recycle Bin through the shell (the Windows pure lane runs it, and
 # checks that it was not skipped).
 com.editora.io.WindowsRecycleBinTest#onWindowsAFileAndAFolderReallyGoToTheRecycleBin
+# Windows only: the ADE tray icon added to the notification area and removed (the Windows pure lane runs it).
+com.editora.tray.WindowsNotifyIconTest#onWindowsTheIconComesAndGoes
 # macOS only: Activity reads resident memory through proc_pidinfo (the macOS pure lane runs it).
 com.editora.activity.MacMemoryTest
 # Skips where zsh is not installed (a Linux runner may lack it); the macOS lanes always run it.

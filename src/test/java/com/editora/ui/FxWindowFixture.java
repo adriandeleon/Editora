@@ -426,6 +426,9 @@ final class FxWindowFixture implements AutoCloseable {
                     try {
                         closeOwnedWindows(ade.stage());
                         ade.saveForQuit();
+                        // As AdeWindows.saveForQuit does at a quit: the app-wide tray lets go of the window it
+                        // attached to, which otherwise kept this window manager for the rest of the JVM.
+                        AdeTray.get().detach();
                         ade.stage().close();
                     } catch (RuntimeException e) {
                         cleanupFailure = combineRuntime(cleanupFailure, e);

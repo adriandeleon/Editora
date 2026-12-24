@@ -101,6 +101,11 @@ A backlog of planned features and improvements. Unordered within each section.
       worker, dependent requests queued behind its version) so large-file snapshots leave the FX thread.
 
 ## Recently shipped
+- [x] **ADE tray icon (2026-12-20)** — native StatusNotifierItem (sd-bus), Shell_NotifyIconW and NSStatusItem through
+      FFM; idle / working / waiting with the count, a menu of waiting sessions, Show ADE, Quit Editora; close to tray
+      (off by default). docs/ade-tray.md, decision 0025. Left open: try the Windows and macOS icons on real machines;
+      Pauta TRAY-01's AWT clause (pending, #2511); start at login on a real Mac and Windows; native review of the
+      new strings. `--minimized` and start at login (TRAY-05/06/07) built.
 - [x] **Java LSP ninth review (2026-10-26)** — Go to Super Method: findLinks first plus the hierarchy walk for what it
       misses; override-equivalent matches only (no static, private or overloads); fields, initializers, enum constants,
       diamond and project-class anonymous classes, library-tab anonymous classes, `this(...)` chains, switch rules;
