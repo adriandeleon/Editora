@@ -7,6 +7,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+
+- **A review finding's Fix and Dismiss stay in view in the ADE's Diff pane and Review mode.** Under a hunk with a long
+  code line, the finding's card was as wide as that line, so its buttons and the end of its text were off the pane. The
+  card, and Review mode's comment field, are now as wide as what shows, wrap their text, and stay in place while the
+  code scrolls sideways.
+
 ## [0.32.0] - 2026-12-23
 
 ### Added

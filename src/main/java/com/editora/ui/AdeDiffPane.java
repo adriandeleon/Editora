@@ -3018,13 +3018,16 @@ final class AdeDiffPane implements AdePane, TranscriptView {
                 }
                 VBox editor = commentEditor;
                 if (editing && !placed && editor != null && target == commentLine) {
-                    box.getChildren().add(editor);
+                    box.getChildren().add(new InViewCard(list, editor));
                     placed = true;
                 }
             }
         }
 
-        /** An open review thread under its line: who wrote it, its first comment, how many replies, and Sent. */
+        /**
+         * An open review thread under its line: who wrote it, its first comment, how many replies, and Sent. As wide as
+         * what shows, not as the hunk's longest line, and in place while the code scrolls ({@link InViewCard}).
+         */
         private Node bubble(ReviewThread t) {
             com.editora.config.ReviewComment first = t.comments().get(0);
             String name = first.author().kind() == com.editora.config.ReviewAuthor.Kind.USER
@@ -3060,11 +3063,13 @@ final class AdeDiffPane implements AdePane, TranscriptView {
             Region gap = new Region();
             HBox.setHgrow(gap, Priority.ALWAYS);
             Button fixIt = keyButton("ade.aiReview.fix", "ade.aiReview.fix.tip");
+            fixIt.setMinWidth(Button.USE_PREF_SIZE); // in a narrow pane the words give way, not the buttons
             fixIt.getStyleClass().add("ade-review-comment-fix");
             fixIt.setOnAction(e -> fix(t));
             top.getChildren().addAll(gap, fixIt);
             if (t.severity() != null) {
                 Button drop = keyButton("ade.aiReview.dismiss", "ade.aiReview.dismiss.tip");
+                drop.setMinWidth(Button.USE_PREF_SIZE);
                 drop.getStyleClass().add("ade-review-comment-dismiss");
                 drop.setOnAction(e -> dismiss(t));
                 top.getChildren().add(drop);
@@ -3074,7 +3079,7 @@ final class AdeDiffPane implements AdePane, TranscriptView {
             box.getStyleClass().add("ade-review-comment");
             box.setAccessibleRole(javafx.scene.AccessibleRole.TEXT);
             box.setAccessibleText(tr("ade.review.comment.spoken", name, first.body()));
-            return box;
+            return new InViewCard(list, box);
         }
     }
 

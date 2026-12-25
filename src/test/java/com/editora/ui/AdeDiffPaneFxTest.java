@@ -12,8 +12,10 @@ import java.util.function.UnaryOperator;
 import javafx.scene.Node;
 import javafx.scene.Scene;
 import javafx.scene.control.Labeled;
+import javafx.scene.control.ScrollBar;
 import javafx.scene.input.KeyCode;
 import javafx.scene.input.KeyEvent;
+import javafx.scene.layout.Region;
 import javafx.scene.layout.StackPane;
 
 import com.editora.agent.FakeAcpAgent;
@@ -966,6 +968,11 @@ class AdeDiffPaneFxTest {
 
     /** As {@link #styledWorktreePane()}, the pane {@code width} wide. */
     private AdeDiffPane styledWorktreePane(double width) throws Exception {
+        return styledWorktreePane(width, "", false);
+    }
+
+    /** As {@link #styledWorktreePane(double)}, {@code more} added to the changed line; {@code wide}: review mode's. */
+    private AdeDiffPane styledWorktreePane(double width, String more, boolean wide) throws Exception {
         Files.createDirectories(dir.resolve(".git")); // every scope offered
         host.result = new GitChanges.Result(GitChanges.parse("""
                         diff --git a/a.txt b/a.txt
@@ -974,13 +981,13 @@ class AdeDiffPaneFxTest {
                         @@ -1,3 +1,3 @@
                          one
                         -two
-                        +TWO
+                        +TWO%s
                          three
-                        """), false, "");
+                        """.formatted(more)), false, "");
         SessionRecord record =
                 SessionRecord.create("claude", dir.toString(), "x", 1L).withWorktree(dir.toString(), "agent/x", "main");
         AdeDiffPane pane = FxTestSupport.callOnFx(() -> {
-            AdeDiffPane p = new AdeDiffPane(host);
+            AdeDiffPane p = new AdeDiffPane(host, wide);
             Scene scene = new Scene(p.view(), width, 640);
             scene.getStylesheets()
                     .addAll(
@@ -1228,6 +1235,129 @@ class AdeDiffPaneFxTest {
         FxTestSupport.runOnFx(pane::load);
         FxTestSupport.awaitFxCondition(() -> pane.waitingComments() == 1, "still waiting");
         assertEquals(1, host.prompts.size());
+    }
+
+    private static final String FINDING =
+            "The quantity is parsed twice, and the second reading does not strip the spaces"
+                    + " around it, so a padded number still falls back to seven. Parse it once and keep the result.";
+
+    /** An agent's finding on line 2 of a.txt, whose hunk holds a line far wider than the pane. */
+    private AdeDiffPane paneWithAFindingUnderALongLine(double width, boolean wide) throws Exception {
+        host.root = dir;
+        host.threads = new ReviewThreads(() -> clock++)
+                .start(
+                        List.of(),
+                        new ReviewThreads.Start(
+                                "a.txt",
+                                ReviewThread.Side.NEW,
+                                null,
+                                ReviewAnchors.capture(NOW, 1, 1),
+                                ReviewThread.Severity.IMPORTANT,
+                                "correctness"),
+                        ReviewAuthor.agent("Claude"),
+                        FINDING,
+                        null);
+        AdeDiffPane pane = styledWorktreePane(width, " and a long tail".repeat(40), wide);
+        FxTestSupport.awaitFxCondition(
+                () -> {
+                    layOut(pane);
+                    return pane.list().lookup(".ade-review-comment") != null;
+                },
+                "the finding is under its line");
+        return pane;
+    }
+
+    private static void layOut(AdeDiffPane pane) {
+        pane.view().applyCss();
+        pane.view().layout();
+    }
+
+    private static ScrollBar sideways(AdeDiffPane pane) {
+        for (Node n : pane.list().lookupAll(".scroll-bar")) {
+            if (n instanceof ScrollBar b && b.getOrientation() == javafx.geometry.Orientation.HORIZONTAL) {
+                return b;
+            }
+        }
+        throw new AssertionError("no horizontal scroll bar");
+    }
+
+    /** {@code n} lies between the list's left and right edges, and is drawn at its whole preferred width. */
+    private static void assertInView(AdeDiffPane pane, Node n, String what) {
+        javafx.geometry.Bounds at = pane.list().sceneToLocal(n.localToScene(n.getLayoutBounds()));
+        assertTrue(
+                at.getMinX() >= 0 && at.getMaxX() <= pane.list().getWidth() + 0.5,
+                what + " in view: " + at.getMinX() + " to " + at.getMaxX() + " of "
+                        + pane.list().getWidth());
+    }
+
+    /** The finding's card: its buttons whole and in view, its text wrapped in view, nothing under its foot. */
+    private static void assertFindingInView(AdeDiffPane pane, String when) {
+        Region card = (Region) pane.list().lookup(".ade-review-comment");
+        assertInView(pane, card, when + ": the card");
+        for (String style : List.of(".ade-review-comment-fix", ".ade-review-comment-dismiss")) {
+            Labeled button = (Labeled) card.lookup(style);
+            assertInView(pane, button, when + ": " + button.getText());
+            assertTrue(button.getWidth() >= button.prefWidth(-1) - 0.5, when + ": " + button.getText() + " whole");
+        }
+        Labeled body = (Labeled) card.lookup(".ade-review-comment-body");
+        assertInView(pane, body, when + ": the text");
+        assertTrue(
+                body.getHeight() >= body.prefHeight(body.getWidth()) - 0.5,
+                when + ": every line of the text is drawn: " + body.getHeight() + " < "
+                        + body.prefHeight(body.getWidth()));
+        Region holder = (Region) card.getParent();
+        assertEquals(card.getHeight(), holder.getHeight(), 1, when + ": the row is as tall as the card");
+    }
+
+    /**
+     * 0.32.0 screenshots, 2026-12-25: a finding's Fix and Dismiss sat at the right end of the hunk's longest line, off
+     * the pane, and its text ran off with them. The card is the visible width, and stays while the code scrolls.
+     */
+    @Test
+    void aFindingUnderALongLineKeepsItsTextAndButtonsInView() throws Exception {
+        for (boolean wide : List.of(false, true)) {
+            AdeDiffPane pane = paneWithAFindingUnderALongLine(AdeWindowState.DEFAULT_PANE_WIDTH, wide);
+            String which = wide ? "review mode" : "the pane";
+            FxTestSupport.runOnFx(() -> {
+                layOut(pane);
+                assertFindingInView(pane, which);
+                ScrollBar bar = sideways(pane);
+                assertTrue(bar.isVisible() && bar.getMax() > 0, "the code scrolls sideways");
+                bar.setValue(bar.getMax() / 2);
+                layOut(pane);
+                assertFindingInView(pane, which + ", scrolled half way");
+                bar.setValue(bar.getMax());
+                layOut(pane);
+                assertFindingInView(pane, which + ", scrolled to the end");
+                pane.list().refresh(); // a row redrawn while scrolled
+                layOut(pane);
+                assertFindingInView(pane, which + ", redrawn");
+            });
+            for (double width : List.of(AdeWindowState.MIN_PANE_WIDTH, 900.0)) {
+                FxTestSupport.runOnFx(() -> pane.view().resize(width, 640));
+                FxTestSupport.runOnFx(() -> {
+                    layOut(pane);
+                    assertFindingInView(pane, which + " at " + width);
+                });
+            }
+        }
+    }
+
+    /** Review mode's comment field is as wide as what shows, not as the hunk's longest line. */
+    @Test
+    void theCommentFieldUnderALongLineStaysInView() throws Exception {
+        AdeDiffPane pane = paneWithAFindingUnderALongLine(700, true);
+        FxTestSupport.runOnFx(() -> {
+            pane.openComment(file, 2);
+            layOut(pane);
+            ScrollBar bar = sideways(pane);
+            for (double at : List.of(0.0, bar.getMax())) {
+                bar.setValue(at);
+                layOut(pane);
+                assertInView(pane, pane.list().lookup(".ade-review-comment-field"), "the field at " + at);
+                assertInView(pane, pane.list().lookup(".ade-review-comment-add"), "Comment at " + at);
+            }
+        });
     }
 
     /** The window's side, as the pane sees it. FX thread. */
