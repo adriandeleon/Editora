@@ -154,7 +154,7 @@ final class AdePanes implements AdeWindow.Panes {
     /** The number badges of the stripe buttons whose pane counts something ({@link AdePane#count}), once built. */
     private final Map<String, Label> counts = new LinkedHashMap<>();
 
-    /** How wide a one-digit rail badge is at 100 %: a wider one moves left by the rest to stay on the rail. */
+    /** How wide a one-digit rail badge is at 100 %: a wider one goes under its icon ({@link #badged}). */
     private static final double RAIL_BADGE_ONE_DIGIT = 16;
 
     /** The rail's badges for the session shown (P7); null until the window asks for them ({@link #railBadges}). */
@@ -314,8 +314,8 @@ final class AdePanes implements AdeWindow.Panes {
         return stripe;
     }
 
-    /** The narrowest the rail gets at 100 %, with no button on it: about one button's width. */
-    private static final double RAIL_MIN_WIDTH = 30;
+    /** The narrowest the rail gets at 100 %, with no button on it: its width in ade.css, room for a plan's "10/12". */
+    private static final double RAIL_MIN_WIDTH = 44;
 
     @Override
     public void arrange(AdeRailLayout next) {
@@ -505,24 +505,20 @@ final class AdePanes implements AdeWindow.Panes {
 
     /**
      * {@code icon} with a small spinner on its lower-right corner while pane {@code pane} has something under way
-     * (TABS-22, M6 audit P11), laid over the icon so the button keeps its size, as the IDE's stripe does.
+     * (TABS-22, M6 audit P11), laid over the icon so the button keeps its size, as the IDE's stripe does; and its rail
+     * badge, over the icon's top-right corner, or under the icon when it is wider than one digit ("2/4", "12", "↑2").
      */
     private Node badged(String pane, Node icon) {
         StackPane box = new StackPane(icon);
+        // The icon's size whatever a badge says: a wide pill in the box pushed the icon aside.
+        UiZoom.minSize(box, 16, 16);
+        UiZoom.prefSize(box, 16, 16);
+        UiZoom.maxSize(box, 16, 16);
         Label railBadge = new Label();
         railBadge.getStyleClass().add("ade-rail-badge");
         railBadge.setMouseTransparent(true);
         railBadge.setMinSize(Region.USE_PREF_SIZE, Region.USE_PREF_SIZE);
         railBadge.setMaxSize(Region.USE_PREF_SIZE, Region.USE_PREF_SIZE);
-        // Over the icon's top-right corner; a pill wider than one digit's ("3/3", "↑2") moves left by the rest, or the
-        // rail's edge would cut it.
-        Runnable place = () -> railBadge.setTranslateX(
-                UiZoom.px(2) - Math.max(0, railBadge.getWidth() - UiZoom.px(RAIL_BADGE_ONE_DIGIT)));
-        UiZoom.follow(railBadge, () -> {
-            place.run();
-            railBadge.setTranslateY(UiZoom.px(-6));
-        });
-        railBadge.widthProperty().addListener((o, was, now) -> place.run());
         StackPane.setAlignment(railBadge, Pos.TOP_RIGHT);
         railBadge.setVisible(false);
         box.getChildren().add(railBadge);
@@ -533,10 +529,19 @@ final class AdePanes implements AdeWindow.Panes {
         UiZoom.prefSize(badge, 12, 12);
         UiZoom.maxSize(badge, 12, 12);
         badge.setMouseTransparent(true);
-        UiZoom.follow(badge, () -> {
-            badge.setTranslateX(UiZoom.px(5));
-            badge.setTranslateY(UiZoom.px(5));
-        });
+        UiZoom.follow(badge, () -> badge.setTranslateX(UiZoom.px(5)));
+        // A pill wider than one digit's would cover the icon, or run off the rail: the icon moves up and the pill goes
+        // under it, centred, both inside the button. By translation, so the button and the rail keep their layout.
+        Runnable place = () -> {
+            boolean under = railBadge.getWidth() > UiZoom.px(RAIL_BADGE_ONE_DIGIT);
+            double lift = under ? UiZoom.px(-8) : 0;
+            icon.setTranslateY(lift);
+            badge.setTranslateY(UiZoom.px(5) + lift);
+            railBadge.setTranslateX(under ? (railBadge.getWidth() - UiZoom.px(16)) / 2 : UiZoom.px(2));
+            railBadge.setTranslateY(UiZoom.px(under ? 9 : -6));
+        };
+        UiZoom.follow(railBadge, place);
+        railBadge.widthProperty().addListener((o, was, now) -> place.run());
         StackPane.setAlignment(badge, Pos.BOTTOM_RIGHT);
         badge.setManaged(true);
         badge.setVisible(false); // hidden, it stops animating; bound to its pane's busy once the pane is built

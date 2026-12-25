@@ -7,6 +7,7 @@ import java.util.Optional;
 import java.util.concurrent.Callable;
 
 import javafx.event.Event;
+import javafx.geometry.Bounds;
 import javafx.scene.Node;
 import javafx.scene.control.Button;
 import javafx.scene.control.Label;
@@ -260,6 +261,47 @@ class AdeSidePaneRailFxTest {
             });
         } finally {
             lease.close();
+        }
+    }
+
+    /**
+     * 0.32.0 guide pictures, 2026-12-25: the Plan button's "2/4" covered most of its icon and stuck out over the pane's
+     * edge. A pill wider than one digit's goes under the icon, inside the rail; one digit keeps the icon's corner.
+     */
+    @Test
+    void aWideBadgeLeavesTheIconInViewAndStaysOnTheRail() throws Exception {
+        AdeSessions sessions = openAde();
+        String id = startChat(sessions, "plan it");
+        TranscriptModel model = FxTestSupport.callOnFx(() -> sessions.chat(id).transcript());
+        for (int total : List.of(4, 12)) {
+            String text = (total - 2) + "/" + total;
+            List<AcpJson.PlanEntry> plan = new java.util.ArrayList<>();
+            for (int i = 0; i < total; i++) {
+                plan.add(new AcpJson.PlanEntry("task " + i, i < total - 2 ? "completed" : "pending"));
+            }
+            FxTestSupport.runOnFx(() -> model.add(new TranscriptEvent.Plan(plan)));
+            FxTestSupport.awaitFxCondition(
+                    () -> badge(sessions, "plan") != null
+                            && text.equals(badge(sessions, "plan").getText()),
+                    "the Plan badge says " + text);
+            FxTestSupport.runOnFx(() -> {
+                Button button = sessions.sidePanes().button("plan");
+                Label pill = badge(sessions, "plan");
+                button.getScene().getRoot().applyCss();
+                button.getScene().getRoot().layout();
+                Bounds at = pill.localToScene(pill.getLayoutBounds());
+                Node glyph = button.lookup(".toolbar-icon");
+                Bounds icon = glyph.localToScene(glyph.getLayoutBounds());
+                Region rail = (Region) button.getParent();
+                Bounds edge = rail.localToScene(rail.getLayoutBounds());
+                String where = text + " at " + at + ", icon at " + icon + ", rail at " + edge;
+                assertTrue(at.getMinX() >= edge.getMinX() && at.getMaxX() <= edge.getMaxX(), "on the rail: " + where);
+                assertTrue(at.getMinY() >= icon.getMaxY(), "under the icon: " + where);
+                Bounds own = button.localToScene(button.getLayoutBounds());
+                assertTrue(
+                        at.getMaxY() <= own.getMaxY() && icon.getMinY() >= own.getMinY(),
+                        "in its own button, " + own + ": " + where);
+            });
         }
     }
 

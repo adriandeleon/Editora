@@ -288,8 +288,9 @@
 .ade-columns > .split-pane-divider:pressed,
 .ade-split-pane > .split-pane-divider:pressed { -fx-background-color: -color-accent-muted; }
 /* The pane stripe on the frame, no edge line: the tone parts it from the paper beside it. */
-.tool-stripe.ade-pane-stripe { -fx-background-color: -ade-frame; -fx-border-width: 0; -fx-padding: 8 4 8 4; }
-.ade-pane-stripe .ade-pane-button { -fx-background-radius: 8; }
+.tool-stripe.ade-pane-stripe { -fx-background-color: -ade-frame; -fx-border-width: 0; -fx-padding: 8 4 8 4; -fx-pref-width: 44; }
+/* As wide as the rail's room, so a plan's "10/12" under its icon (AdePanes.badged) stays on the rail. */
+.ade-pane-stripe .ade-pane-button { -fx-background-radius: 8; -fx-pref-width: 36; }
 /* The sessions sidebar, the middle column and the composer (docs/ade-sessions.md). */
 /* The list is the sidebar's own ground: no border, no ground of its own (one surface per region). */
 .ade-sessions {
@@ -1129,7 +1130,7 @@
 .ade-rail-badge.ade-rail-warn { -fx-background-color: -state-amber-emphasis; }
 .ade-rail-badge.ade-rail-error { -fx-background-color: -state-red-emphasis; }
 .ade-rail-badge.ade-rail-pass { -fx-background-color: -state-green-emphasis; }
-.ade-rail-badge.ade-rail-muted { -fx-background-color: -color-neutral-muted; -fx-text-fill: -color-fg-default; }
+.ade-rail-badge.ade-rail-muted { -fx-background-color: -color-neutral-muted; -fx-text-fill: -color-fg-default; -fx-padding: 0 2 0 2; }
 .ade-rail-badge.ade-rail-dot {
     -fx-padding: 0;
     -fx-min-width: 8;
