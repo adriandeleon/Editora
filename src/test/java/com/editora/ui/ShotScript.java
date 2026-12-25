@@ -86,6 +86,7 @@ final class ShotScript {
             Map.entry("adeopen", 1),
             Map.entry("adepane", 1),
             Map.entry("adefakepr", 0),
+            Map.entry("adesetupok", 0),
             Map.entry("adepr", 4),
             Map.entry("adeprnumber", 2),
             Map.entry("adestatus", 3),

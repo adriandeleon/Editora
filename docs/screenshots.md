@@ -134,6 +134,7 @@ does); they made P12's pictures (`p12-*.png`).
 | `adeopen <title regex>`, `adepane <pane>` | shows a chat, or a side pane with the focus in it (`diff`, `plan`, `tasks`, …) |
 | `aderun <command.id>` | an ADE window command, not waited for (`aderun agent.newSession` opens its dialog) |
 | `adefakepr` | before `ade`: the ADE's forge is the tests' fake one (`FakePrHost`), which answers what the script sets |
+| `adesetupok` | before `ade`: the setup check of the New session dialog and the start screen finds every tool well, instead of probing this machine from the scratch home (where `gh` is signed in to nothing) |
 | `adepr <OPEN\|DRAFT\|MERGED\|CLOSED> <number> <pass\|fail\|pending\|-> <title regex>` | the fake forge answers that pull request and its check; the chat is shown, so the window's watch reads it and its sidebar row shows it (a merged one is archived, as in the app) |
 | `adeprnumber <number> <title regex>` | the chat's record names that pull request, which the window has not read (its row shows it dashed) |
 | `ademotion pulse <phase 0-1>` or `ademotion flash <ms>` | holds the ADE window's motion clock (P11) still for the next pictures: at that point of the pulse's beat (0.5 is its dimmest), or that long after the newest row's flash began |

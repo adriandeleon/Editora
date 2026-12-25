@@ -9,7 +9,11 @@ set lspInstallPrompts false
 set keymap "cua"
 fakeagent ${fixtures}/fixtures/ade-agent.jsonl
 size 1440 860
+adesetupok
 start
+# Both folders are IDE projects, so the sidebar lists them by name and not under Other folders.
+project ${workspace}/samples/web
+project ${workspace}
 ade ${workspace}
 adestart ${workspace}|yes|shelf-trim|Trim the spaces around item names and quantities in the shelf sample
 adewait DONE ^Trim
@@ -22,21 +26,26 @@ adewait NEEDS_YOU ^Add
 adestart ${workspace}|yes|findbar-wait|Make the FindBar test wait for the highlight pass, not a fixed time
 adewait WORKING ^Make
 adepane plan
-# The stand-in agent answers at once; a real turn takes seconds.
-retext ^Thought for 0\.0 s$ => Thought for 4.1 s
-retext 0\.0 s$ => 1.2 s
+# Long enough for the working session's clock to say something.
+wait 12000
+retext ^Model One$ => Opus
 shot ${out}/docs/ade-window${suffix}.png
 
-# The Diff pane on the finished worktree chat: the first hunk kept (folded), the next one selected.
+# The Diff pane on the finished worktree chat: the first hunk kept (folded) and selected.
 adeopen ^Trim
 adepane diff
+waitfor .ade-diff-hunk-head
 key DOWN M
 key K
-retext ^Worktree on agent/findbar-wait, cut from master\.$
+waittext \b1 kept\b
+# The stand-in agent answers at once; a real turn with a test run takes a while.
+retext ^(Worked )?\d s\b => $148 s
+retext ^Model One$ => Opus
 shot ${out}/docs/ade-diff-pane${suffix}.png
 
 # The New session dialog, with a branch name typed.
 aderun ade.newSessionDialog
-fieldtext Optional: named|readme-badges
-fieldtext Optional: sent|Add the CI and release badges to the README
+fieldtext chat|readme-badges
+waittext ^The branch will be agent/readme-badges\.$
+fieldtext Optional. Enter|Add the CI and release badges to the README
 winshot ${out}/docs/ade-new-session${suffix}.png
