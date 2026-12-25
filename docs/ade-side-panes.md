@@ -438,6 +438,12 @@ gone. History reads only when it opens, after a restore and when a turn ends whi
 
 After a Keep or an Undo the next hunk is selected, so K K K walks the list.
 
+A list's cells are all as wide as its longest code line, so a hunk's head and a file's row are each held by an
+`InViewCard`: as wide as what the list shows, and in place while the code scrolls sideways. A file's path is cut
+before its buttons (`AdeDiffPane.FileHead`); where under 96 px would be left for the path and its counts, the buttons
+take a second line. A commit's rows, which have no buttons, are held the same way, so a file's name and a hunk's line
+number stay in view.
+
 The turn summary's **Undo** in the ADE asks first, and its question says what the Undo does
 (`ade.turn.revertConfirm`): open files become undoable edits, and closed files are written to disk with a Local
 History copy taken first. It said "nothing is saved", which is the IDE's wording for a window where every file is

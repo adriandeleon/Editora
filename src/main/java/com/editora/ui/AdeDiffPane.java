@@ -2777,6 +2777,7 @@ final class AdeDiffPane implements AdePane, TranscriptView {
             }
         }
 
+        /** A file's head, as wide as what shows and in place while the code scrolls ({@link InViewCard}). */
         private Node fileHead(FileRow f) {
             Label name = new Label(f.name());
             name.getStyleClass().add("ade-diff-file");
@@ -2784,26 +2785,26 @@ final class AdeDiffPane implements AdePane, TranscriptView {
             // A deep path gives up its folders first, never its name; the whole path is the tooltip (W22).
             name.setTextOverrun(javafx.scene.control.OverrunStyle.LEADING_ELLIPSIS);
             ControlNames.tip(name, f.file().toString());
-            HBox head = UiZoom.spacing(new HBox(name), 6);
-            head.getChildren().addAll(AgentDiffView.counts(f.added(), f.removed()));
+            FileHead head = new FileHead(name);
+            for (Node count : AgentDiffView.counts(f.added(), f.removed())) {
+                ((Label) count).setMinWidth(Label.USE_PREF_SIZE);
+                head.words.getChildren().add(count);
+            }
             if (!f.detail().isEmpty()) {
                 Label detail = new Label(f.detail());
                 detail.getStyleClass().add("ade-diff-detail");
-                head.getChildren().add(detail);
+                head.words.getChildren().add(detail);
             }
-            Region gap = new Region();
-            HBox.setHgrow(gap, Priority.ALWAYS);
-            head.getChildren().add(gap);
             if (f.reviewed()) {
                 Label done = new Label(tr("ade.diff.reviewed"));
                 done.setGraphic(Icons.check());
                 done.getStyleClass().add("ade-diff-reviewed");
-                head.getChildren().add(done);
+                done.setMinWidth(Label.USE_PREF_SIZE);
+                head.buttons.getChildren().add(done);
             }
             boolean readOnly = current != null && current.kind() == Kind.COMMIT; // a commit (T10): nothing to act on
             if (readOnly) {
-                head.setAlignment(Pos.CENTER_LEFT);
-                return head;
+                return new InViewCard(list, head);
             }
             if (!f.reviewed()) {
                 // The file's own Keep and Undo (W23): K and U on the file row, said in their tooltips.
@@ -2817,7 +2818,7 @@ final class AdeDiffPane implements AdePane, TranscriptView {
                     list.getSelectionModel().select(f);
                     undoSelected();
                 });
-                head.getChildren().addAll(keep, undo);
+                head.buttons.getChildren().addAll(keep, undo);
             }
             if (historied.contains(f.file().toAbsolutePath().normalize())) {
                 // A file's History (T3): its versions by turn, and Restore This File to Here.
@@ -2827,7 +2828,7 @@ final class AdeDiffPane implements AdePane, TranscriptView {
                     list.getSelectionModel().select(f);
                     historyOfSelected();
                 });
-                head.getChildren().add(past);
+                head.buttons.getChildren().add(past);
             }
             Button mark = keyButton(
                     f.reviewed() ? "ade.diff.unmarkReviewed" : "ade.diff.markReviewed", "ade.diff.markReviewed.tip");
@@ -2835,14 +2836,15 @@ final class AdeDiffPane implements AdePane, TranscriptView {
                 list.getSelectionModel().select(f);
                 toggleReviewed();
             });
-            head.getChildren().add(mark);
-            head.setAlignment(Pos.CENTER_LEFT);
+            mark.setMinWidth(Button.USE_COMPUTED_SIZE); // the longest: cut if even a line of its own is too short
+            head.buttons.getChildren().add(mark);
             if (f.reviewed()) {
                 head.getStyleClass().add("ade-diff-file-reviewed");
             }
-            return head;
+            return new InViewCard(list, head);
         }
 
+        /** A hunk: its head, in view as a file's is, then its lines, as wide as the longest. */
         private Node hunk(HunkRow h) {
             Label where = new Label(tr("agent.diff.hunk", h.hunk().firstLine()));
             where.getStyleClass().add("ade-diff-hunk-line");
@@ -2881,7 +2883,7 @@ final class AdeDiffPane implements AdePane, TranscriptView {
             head.getChildren().addAll(keep, undo);
             head.setAlignment(Pos.CENTER_LEFT);
             head.getStyleClass().add("ade-diff-hunk-head");
-            VBox box = new VBox(head);
+            VBox box = new VBox(new InViewCard(list, head));
             box.getStyleClass().add("agent-diff");
             if (!h.kept()) {
                 addLines(box, h.file(), h.hunk());
@@ -2891,12 +2893,13 @@ final class AdeDiffPane implements AdePane, TranscriptView {
 
         /**
          * A row's small flat button, out of Tab (its key in the list does what it does), with a tooltip that names the
-         * key (W23).
+         * key (W23). Never cut: in a narrow pane the words beside it give way.
          */
         private Button keyButton(String text, String tip) {
             Button b = new Button(tr(text));
             b.getStyleClass().addAll("flat", "small");
             b.setFocusTraversable(false);
+            b.setMinWidth(Button.USE_PREF_SIZE);
             // One tooltip per text, shared by every row's button: a cell redraws its buttons on each update, and a
             // Tooltip (a popup window) made per button per redraw would cost the list's scrolling.
             b.setTooltip(keyTips.computeIfAbsent(tip, t -> ControlNames.tooltip(tr(t))));
@@ -3063,13 +3066,11 @@ final class AdeDiffPane implements AdePane, TranscriptView {
             Region gap = new Region();
             HBox.setHgrow(gap, Priority.ALWAYS);
             Button fixIt = keyButton("ade.aiReview.fix", "ade.aiReview.fix.tip");
-            fixIt.setMinWidth(Button.USE_PREF_SIZE); // in a narrow pane the words give way, not the buttons
             fixIt.getStyleClass().add("ade-review-comment-fix");
             fixIt.setOnAction(e -> fix(t));
             top.getChildren().addAll(gap, fixIt);
             if (t.severity() != null) {
                 Button drop = keyButton("ade.aiReview.dismiss", "ade.aiReview.dismiss.tip");
-                drop.setMinWidth(Button.USE_PREF_SIZE);
                 drop.getStyleClass().add("ade-review-comment-dismiss");
                 drop.setOnAction(e -> dismiss(t));
                 top.getChildren().add(drop);
@@ -3080,6 +3081,59 @@ final class AdeDiffPane implements AdePane, TranscriptView {
             box.setAccessibleRole(javafx.scene.AccessibleRole.TEXT);
             box.setAccessibleText(tr("ade.review.comment.spoken", name, first.body()));
             return new InViewCard(list, box);
+        }
+    }
+
+    /**
+     * A file's head: what changed on the left, its buttons at the right end, whole. The path is cut to make room for
+     * them; where less than {@link #LEAST_WORDS} would be left (the pane at its least width) the buttons take a second
+     * line instead.
+     */
+    private static final class FileHead extends Region {
+        private static final double LEAST_WORDS = 96;
+
+        private final HBox words;
+        private final HBox buttons = UiZoom.spacing(new HBox(), 6);
+
+        FileHead(Label name) {
+            words = UiZoom.spacing(new HBox(name), 6);
+            words.setAlignment(Pos.CENTER_LEFT);
+            buttons.setAlignment(Pos.CENTER_RIGHT);
+            getChildren().addAll(words, buttons);
+        }
+
+        private double gap() {
+            return buttons.getChildren().isEmpty() ? 0 : snapSpaceX(UiZoom.px(6));
+        }
+
+        private boolean oneLine(double width) {
+            return width - buttons.prefWidth(-1) - gap() >= Math.min(words.prefWidth(-1), UiZoom.px(LEAST_WORDS));
+        }
+
+        @Override
+        protected double computePrefWidth(double height) {
+            return words.prefWidth(-1) + gap() + buttons.prefWidth(-1);
+        }
+
+        @Override
+        protected double computePrefHeight(double width) {
+            double first = words.prefHeight(-1);
+            double second = buttons.prefHeight(-1);
+            return width < 0 || oneLine(width) ? Math.max(first, second) : first + second;
+        }
+
+        @Override
+        protected void layoutChildren() {
+            double width = getWidth();
+            double wanted = Math.min(width, buttons.prefWidth(-1));
+            if (oneLine(width)) {
+                words.resizeRelocate(0, 0, Math.max(0, width - wanted - gap()), getHeight());
+                buttons.resizeRelocate(width - wanted, 0, wanted, getHeight());
+            } else {
+                double first = words.prefHeight(-1);
+                words.resizeRelocate(0, 0, width, first);
+                buttons.resizeRelocate(width - wanted, first, wanted, Math.max(0, getHeight() - first));
+            }
         }
     }
 
