@@ -1,7 +1,7 @@
 ---
 title: Riga di comando
 description: "Opzioni della riga di comando per aprire file, progetti, cartelle di configurazione e le modalità di concentrazione, ed eseguire file .http dalla riga di comando."
-source: f7ac243d86ef
+source: 073a67f7f622
 ---
 
 Editora accetta alcuni argomenti della riga di comando. Con gli installatori
@@ -57,11 +57,14 @@ di uscita.
 | `--prompt <text>`, `--prompt=<text>` | Invia `<text>` all'agente IA appena la finestra è aperta, come in `editora --agent . --prompt "Fix the failing tests"` (implica `--agent`) |
 | `--resume` | Riapre l'ultima chat dell'agente IA del progetto (implica `--agent`); con `--prompt`, il prompt va a quella chat |
 | `--ade` | Apre l'ADE, la finestra delle sessioni degli agenti (alpha), invece dell'IDE; con `--project <dir>`, su quella cartella. I file indicati insieme si aprono comunque nell'IDE. Impostazioni → Area di lavoro → **Avvia con** sceglie la finestra che apre un avvio semplice |
+| `--minimized` | Avvia l'ADE dietro la sua [icona nell'area di notifica](/docs/ade#the-tray-icon), o ridotto a icona quando l'icona è disattivata o non ne compare nessuna (implica `--ade`). È ciò che esegue l'[avvio all'accesso](/docs/ade#starting-at-login) |
 | `--disable-plugins` | Avvia senza caricare alcun plugin (solo per la sessione) |
 | `--single-window[=project]` | Apre una sola finestra, non l'intero insieme salvato (solo per la sessione) |
 | `--no-session` | Apre solo i file indicati qui; non ripristina la sessione salvata |
 | `--new-instance` | Avvia un processo dell'editor separato invece di passare l'avvio a quello già in esecuzione sulla stessa cartella di configurazione |
 | `--diff-ui LEFT RIGHT` | Apre file o cartelle in uno spazio di lavoro di confronto isolato |
+| `--wait`, `-w` | Termina solo quando i file indicati sono chiusi (vedi [Editora come editor di Git](#editora-as-gits-editor)) |
+| `-` | Legge l'input standard in una nuova scheda (vedi [Inviare l'output di un comando a Editora](#piping-into-editora)) |
 | `--report` | Scrive una segnalazione di problema anonimizzata (dettagli del sistema e gli ultimi due log di sessione) nella cartella corrente e apre una issue su GitHub, senza avviare l'editor (vedi [Segnalare un problema](/docs/troubleshooting#reporting-a-problem)) |
 | `--` | Ogni argomento dopo di esso è un file (vedi [Aprire file](#opening-files)) |
 
@@ -92,6 +95,53 @@ dicano Impostazioni → Plugin, e non salva nulla: è la via d'uscita da un plug
 che si blocca o rompe Editora all'avvio. Impostazioni → Plugin e Doctor dicono
 quando è attiva. Spegni lì il plugin o rimuovilo; **Riavvia ora** riavvia Editora
 senza l'opzione. Vedi [Plugin](/docs/plugins#if-a-plugin-breaks-startup).
+
+## Editora come editor di Git
+
+Con `--wait` (o `-w`) il comando termina solo quando i file che ha aperto sono chiusi,
+che è ciò che Git e altri strumenti si aspettano da un editor:
+
+```bash
+git config --global core.editor "editora --wait"
+export EDITOR="editora --wait"
+```
+
+`git commit` apre allora il messaggio in Editora: scrivilo, salva e chiudi la scheda per
+proseguire. I file si aprono dove si aprono quelli di qualsiasi avvio, nell'editor in
+esecuzione. Se non ce n'è nessuno, ne viene avviato uno, che poi resta aperto. Con più
+file, il comando li aspetta tutti. Anche uscire da Editora mette fine all'attesa.
+
+Con `--diff-ui` aspetta che la finestra del diff venga chiusa, per `git difftool`:
+
+```bash
+git config --global diff.tool editora
+git config --global difftool.editora.cmd 'editora --wait --diff-ui "$LOCAL" "$REMOTE"'
+```
+
+Lo stato di uscita è 0 quando tutto è chiuso, 1 quando l'editor non è riuscito ad avviarsi
+o è terminato senza chiudere i file (per un arresto anomalo, ad esempio) e 2 per un errore
+d'uso, come `--wait` senza nulla da aspettare. Ctrl+C mette fine all'attesa e lascia aperta
+la scheda. `--wait` non si può combinare con `--new-instance` o `--disable-plugins`. Su
+Windows, usa `editora-cli` al posto di `editora`.
+
+## Inviare l'output di un comando a Editora
+
+`-` legge l'input standard:
+
+```bash
+git diff | editora -
+kubectl logs -f deploy/api | editora -
+```
+
+- Quando il comando termina entro un secondo, il suo output si apre in una nuova scheda
+  chiamata *stdin*, da modificare e salvare come qualsiasi testo non salvato.
+- Quando è ancora in esecuzione, o scrive più di 16 MB, la scheda è di sola lettura e lo
+  segue come un [log](/docs/log-viewer): i livelli sono colorati, e il filtro e «Segui»
+  funzionano. Come per ogni flusso di log, di uno molto lungo resta solo la fine.
+  Chiudere la scheda termina il comando.
+
+L'input viene letto come UTF-8. Aggiungi `--wait` perché il comando termini solo quando la
+scheda viene chiusa. Un file che si chiama davvero `-` si apre con `editora ./-`.
 
 ## Eseguire file .http
 
@@ -169,7 +219,7 @@ posizione indicata. Destinazioni di file, `--project` e `--new-file` si
 combinano, così puoi aprire un progetto e saltare in un file con un solo comando.
 
 Ogni argomento dopo `--` è un file, quindi `editora -- -notes.txt` apre un file
-il cui nome inizia con un trattino. Anche un `-` da solo è un nome di file.
+il cui nome inizia con un trattino. Lì anche un `-` da solo è un nome di file.
 
 ## Un editor, non due
 
@@ -185,7 +235,8 @@ ha chiesto l'avvio:
 | `--project <dir>` | Si apre la finestra di quel progetto, o passa in primo piano se è già aperta; i file indicati insieme si aprono come schede in quella finestra |
 | `--new-file` | Il nuovo buffer si apre in una nuova finestra |
 | `--diff-ui LEFT RIGHT` | Il confronto si apre nella sua finestra |
-| `--ade` | La finestra ADE si apre, o viene portata in primo piano se è già aperta |
+| `--ade` | La finestra ADE si apre, o viene portata in primo piano se è già aperta (anche da dietro la sua icona nell'area di notifica) |
+| `--minimized` | La finestra ADE si apre dietro la sua icona nell'area di notifica; una già aperta resta dov'è |
 | Niente da aprire (`editora`, o l'icona dell'applicazione) | La finestra corrente dell'editor viene portata in primo piano |
 
 I file si aprono in una **nuova finestra**, portata in primo piano, con qualsiasi

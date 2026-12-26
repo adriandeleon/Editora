@@ -1,7 +1,7 @@
 ---
 title: Kommandozeile
 description: "Kommandozeilen-Optionen zum Öffnen von Dateien, Projekten, Konfigurationsordnern und den Fokusmodi sowie zum Ausführen von .http-Dateien auf der Kommandozeile."
-source: f7ac243d86ef
+source: 073a67f7f622
 ---
 
 Editora nimmt einige Kommandozeilen-Argumente entgegen. Bei den nativen Installationspaketen
@@ -55,11 +55,14 @@ ausgeben: `editora-cli --version`, `editora-cli --help` und
 | `--prompt <text>`, `--prompt=<text>` | `<text>` an den KI-Agenten senden, sobald das Fenster offen ist, wie in `editora --agent . --prompt "Fix the failing tests"` (impliziert `--agent`) |
 | `--resume` | Den letzten Chat des KI-Agenten im Projekt wieder öffnen (impliziert `--agent`); mit `--prompt` geht der Prompt an diesen Chat |
 | `--ade` | Die ADE, das Fenster für Agent-Sitzungen (Alpha), statt der IDE öffnen; mit `--project <dir>` auf diesem Ordner. Damit genannte Dateien öffnen sich weiterhin in der IDE. Einstellungen → Arbeitsbereich → **Starten mit** wählt das Fenster, das ein einfacher Start öffnet |
+| `--minimized` | Die ADE hinter ihrem [Symbol im Infobereich](/docs/ade#the-tray-icon) starten, oder minimiert, wenn das Symbol ausgeschaltet ist oder keines erscheint (schließt `--ade` ein). Damit läuft der [Start bei der Anmeldung](/docs/ade#starting-at-login) |
 | `--disable-plugins` | Ohne geladenes Plug-in starten (nur für die Sitzung) |
 | `--single-window[=project]` | Nur ein Fenster öffnen, nicht die ganze gespeicherte Gruppe (nur für die Sitzung) |
 | `--no-session` | Nur die hier angegebenen Dateien öffnen; die gespeicherte Sitzung nicht wiederherstellen |
 | `--new-instance` | Einen separaten Editor-Prozess starten, statt den Start an den bereits laufenden mit demselben Konfigurationsordner zu übergeben |
 | `--diff-ui LEFT RIGHT` | Dateien oder Ordner in einem isolierten Vergleichsarbeitsbereich öffnen |
+| `--wait`, `-w` | Erst zurückkehren, wenn die angegebenen Dateien geschlossen sind (siehe [Editora als Editor für Git](#editora-as-gits-editor)) |
+| `-` | Die Standardeingabe in einen neuen Tab einlesen (siehe [Ausgaben an Editora weiterleiten](#piping-into-editora)) |
 | `--report` | Einen geschwärzten Problembericht (Systemdetails und die letzten beiden Sitzungsprotokolle) in den aktuellen Ordner schreiben und ein GitHub-Issue dafür öffnen, ohne den Editor zu starten (siehe [Ein Problem melden](/docs/troubleshooting#reporting-a-problem)) |
 | `--` | Jedes Argument danach ist eine Datei (siehe [Dateien öffnen](#opening-files)) |
 
@@ -89,6 +92,55 @@ nicht durch die geöffneten Dateien ersetzt.
 Start hängen lässt oder kaputt macht. Einstellungen → Plug-ins und Doctor zeigen an, wenn die Option
 aktiv ist. Schalten Sie das Plug-in dort aus oder entfernen Sie es; **Jetzt neu starten** startet
 Editora ohne die Option neu. Siehe [Plug-ins](/docs/plugins#if-a-plugin-breaks-startup).
+
+## Editora als Editor für Git
+
+Mit `--wait` (oder `-w`) kehrt der Befehl erst zurück, wenn die Dateien, die er
+geöffnet hat, geschlossen sind. Das erwarten Git und andere Werkzeuge von einem Editor:
+
+```bash
+git config --global core.editor "editora --wait"
+export EDITOR="editora --wait"
+```
+
+`git commit` öffnet dann die Nachricht in Editora: Schreiben und speichern Sie sie, und
+schließen Sie den Tab, um fortzufahren. Die Dateien öffnen sich dort, wo sie sich bei
+jedem Start öffnen, im laufenden Editor. Läuft keiner, wird einer gestartet, und er
+bleibt danach geöffnet. Bei mehreren Dateien wartet der Befehl auf alle. Auch das Beenden
+von Editora beendet das Warten.
+
+Mit `--diff-ui` wartet er, bis das Diff-Fenster geschlossen ist, für `git difftool`:
+
+```bash
+git config --global diff.tool editora
+git config --global difftool.editora.cmd 'editora --wait --diff-ui "$LOCAL" "$REMOTE"'
+```
+
+Der Exit-Status ist 0, sobald alles geschlossen ist, 1, wenn der Editor nicht starten
+konnte oder endete, ohne die Dateien zu schließen (etwa bei einem Absturz), und 2 bei
+einem Aufruffehler, zum Beispiel `--wait` ohne etwas, worauf gewartet werden kann. Ctrl+C
+beendet das Warten und lässt den Tab geöffnet. `--wait` lässt sich nicht mit
+`--new-instance` oder `--disable-plugins` kombinieren. Verwenden Sie unter Windows
+`editora-cli` anstelle von `editora`.
+
+## Ausgaben an Editora weiterleiten
+
+`-` liest die Standardeingabe:
+
+```bash
+git diff | editora -
+kubectl logs -f deploy/api | editora -
+```
+
+- Endet der Befehl innerhalb einer Sekunde, öffnet sich seine Ausgabe in einem neuen Tab
+  namens *stdin*, den Sie wie jeden ungespeicherten Text bearbeiten und speichern.
+- Läuft er noch oder gibt er mehr als 16 MB aus, ist der Tab schreibgeschützt und folgt ihm
+  als [Log](/docs/log-viewer): Die Level sind eingefärbt, und der Filter und „Folgen“
+  funktionieren. Wie bei jedem Log-Stream bleibt von einem sehr langen nur das Ende
+  erhalten. Das Schließen des Tabs beendet den Befehl.
+
+Die Eingabe wird als UTF-8 gelesen. Mit `--wait` kehrt der Befehl erst zurück, wenn der
+Tab geschlossen ist. Eine Datei, die wirklich `-` heißt, öffnen Sie mit `editora ./-`.
 
 ## .http-Dateien ausführen
 
@@ -163,7 +215,7 @@ Dateiziele, `--project` und `--new-file` lassen sich kombinieren, sodass Sie mit
 Projekt öffnen und in eine Datei springen können.
 
 Jedes Argument nach `--` ist eine Datei, sodass `editora -- -notes.txt` eine Datei öffnet,
-deren Name mit einem Bindestrich beginnt. Ein einzelnes `-` ist ebenfalls ein Dateiname.
+deren Name mit einem Bindestrich beginnt. Dort ist auch ein einzelnes `-` ein Dateiname.
 
 ## Ein Editor, nicht zwei
 
@@ -178,7 +230,8 @@ laufende Editor tut, hängt davon ab, was der Start verlangt hat:
 | `--project <dir>` | Das Fenster dieses Projekts öffnet sich oder kommt nach vorn, wenn es bereits offen ist; zusammen damit genannte Dateien öffnen sich als Tabs in diesem Fenster |
 | `--new-file` | Der neue Puffer öffnet sich in einem neuen Fenster |
 | `--diff-ui LEFT RIGHT` | Der Vergleich öffnet sich in einem eigenen Fenster |
-| `--ade` | Das ADE-Fenster öffnet sich oder kommt nach vorn, wenn es schon geöffnet ist |
+| `--ade` | Das ADE-Fenster öffnet sich oder kommt nach vorn, wenn es schon geöffnet ist (auch hinter seinem Symbol im Infobereich hervor) |
+| `--minimized` | Das ADE-Fenster öffnet sich hinter seinem Symbol im Infobereich; ein schon geöffnetes bleibt, wo es ist |
 | Nichts zu öffnen (`editora` oder das Anwendungssymbol) | Das aktuelle Fenster des Editors wird nach vorn geholt |
 
 Dateien öffnen sich in einem **neuen Fenster**, nach vorn geholt, mit dem Fokusmodus, den Sie

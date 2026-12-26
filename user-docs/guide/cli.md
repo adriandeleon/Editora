@@ -213,7 +213,7 @@ targets, `--project`, and `--new-file` combine, so you can open a project and
 jump into a file in one command.
 
 Every argument after `--` is a file, so `editora -- -notes.txt` opens a file
-whose name starts with a dash. A lone `-` is a file name too.
+whose name starts with a dash. There, a lone `-` is a file name too.
 
 ## One editor, not two
 

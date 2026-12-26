@@ -119,9 +119,34 @@ a launch belongs to. A second JVM on `~/.editora` therefore needs `--new-instanc
 before the first process has published its endpoint, or cannot reach it).
 
 A launch is only handed to a running editor that understands it. The endpoint file says what its process
-handles (`accepts=any`, `opens=newFile,diffUi`), and `SingleInstance.start(…, Needs)` holds back a launch
+handles (`accepts=any`, `opens=newFile,diffUi`, `holds=launches`), and `SingleInstance.start(…, Needs)` holds back a launch
 that needs more: a build from before `--diff-ui` was forwarded, still running across an upgrade, would
 acknowledge the launch and show nothing, so that launch starts its own process as it used to.
+
+### Launches that wait: `--wait` and `-`
+
+`editora --wait FILE`, `editora --wait --diff-ui LEFT RIGHT` and `command | editora -` stay connected to the
+running editor until it answers (`HeldCommand`, run by `App.main` before the toolkit). Such a process never
+becomes the editor. If none runs, it starts one in a process group of its own (`Relaunch.startSeparate`) and tries
+again for up to 60 seconds, so Ctrl+C or closing the terminal ends the wait and not the editor.
+
+- **On the wire** the request's first argument is `--hold`, after the same token check as any launch.
+  `SingleInstance` keeps that connection open and passes a `HeldLaunch` to the listener; every other request is
+  answered and closed as before. After the acknowledgement the client sends its standard input, if it was asked to, and
+  the editor ends with `DONE` or `FAILED`. A connection that drops without either means the editor went away.
+- **An older editor** does not publish `holds=launches` in its endpoint file. The command then says so and exits
+  with status 1. It cannot start a process of its own, as other launches do: it is not an editor.
+- **When it is over** is decided by `ui/LaunchWaits`, on the FX thread: each file (or the diff window) has been
+  seen open and is now open in no window. What has opened is noted at once and what has closed is checked a turn later,
+  so a tab closed in the turn it opened still counts, and one moved between windows does not count as closed.
+- **Standard input** is read by `ui/PipedInput`, off the FX thread. Input that ends within a second and within 16 MB
+  opens as an unsaved buffer; the rest is followed as a log (`LogViewerCoordinator.followInput`).
+- **The answer must arrive.** `HeldLaunch.done` shuts down its output and then reads what the client still sends, for
+  up to 5 seconds, before it closes: closing with unread input would reset the connection and lose the answer.
+
+The exit status is 0 when everything was closed or the editor quit, 1 when the editor could not start or went
+away, and 2 for a usage error. `HeldLaunchTest`, `HeldCommandTest`, `PipedInputTest`, `LaunchWaitsFxTest` and
+`ExternalLaunchWindowFxTest` cover this.
 
 ## Options the command line does not know
 
@@ -130,7 +155,7 @@ handed over: it prints `Editora: unknown option: <option>` and how to get help o
 with status 2 (`App.unknownOption`, pure). One dash or two makes no difference. Ignored, a mistyped
 `--config-dir` would start the editor on the real settings. Three kinds of argument are not unknown options:
 
-- A lone `-`, and every argument after `--`, is a file. Every option scanner reads only what stands before
+- Every argument after `--` is a file, a `-` included; before it, a lone `-` means standard input. Every option scanner reads only what stands before
   `--` (`App.options`), so `editora -- --zen` opens a file called `--zen` and does not enter Zen mode.
 - The JVM options a launcher can leave among the program's arguments (`--add-exports`, `--add-opens`, `-p`,
   `--enable-native-access`) are skipped by name with their value, in both forms (`--add-exports VALUE`,

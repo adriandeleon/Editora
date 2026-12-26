@@ -1,7 +1,7 @@
 ---
 title: Opdrachtregel
 description: "Opdrachtregelopties voor het openen van bestanden, projecten, configuratiemappen en de focusmodi, en het uitvoeren van .http-bestanden vanaf de opdrachtregel."
-source: f7ac243d86ef
+source: 073a67f7f622
 ---
 
 Editora accepteert een paar opdrachtregelargumenten. Bij de native installatieprogramma's neemt het
@@ -55,11 +55,14 @@ iets afdrukken: `editora-cli --version`, `editora-cli --help` en
 | `--prompt <text>`, `--prompt=<text>` | `<text>` naar de AI-agent sturen zodra het venster open is, zoals in `editora --agent . --prompt "Fix the failing tests"` (impliceert `--agent`) |
 | `--resume` | De laatste chat met de AI-agent van het project heropenen (impliceert `--agent`); met `--prompt` gaat de prompt naar die chat |
 | `--ade` | De ADE openen, het venster voor agentsessies (alfa), in plaats van de IDE; met `--project <dir>` op die map. Bestanden die ermee worden genoemd, openen nog steeds in de IDE. Instellingen → Werkruimte → **Starten met** kiest het venster dat een gewone start opent |
+| `--minimized` | De ADE starten achter zijn [systeemvakpictogram](/docs/ade#the-tray-icon), of geminimaliseerd wanneer het pictogram uit staat of er geen verschijnt (houdt `--ade` in). Dit is wat [starten bij het aanmelden](/docs/ade#starting-at-login) uitvoert |
 | `--disable-plugins` | Starten zonder geladen plug-ins (alleen voor deze sessie) |
 | `--single-window[=project]` | Maar één venster openen, niet de hele opgeslagen set (alleen voor deze sessie) |
 | `--no-session` | Alleen de hier opgegeven bestanden openen; de opgeslagen sessie niet herstellen |
 | `--new-instance` | Een apart editorproces starten in plaats van de start over te dragen aan het proces dat al op dezelfde configuratiemap draait |
 | `--diff-ui LEFT RIGHT` | Bestanden of mappen openen in een afgezonderde vergelijkingswerkruimte |
+| `--wait`, `-w` | Pas terugkeren wanneer de opgegeven bestanden gesloten zijn (zie [Editora als editor voor Git](#editora-as-gits-editor)) |
+| `-` | De standaardinvoer in een nieuw tabblad lezen (zie [Uitvoer naar Editora sturen](#piping-into-editora)) |
 | `--report` | Een geredigeerd probleemrapport (systeemgegevens en de laatste twee sessielogs) in de huidige map schrijven en er een GitHub-issue voor openen, zonder de editor te starten (zie [Een probleem melden](/docs/troubleshooting#reporting-a-problem)) |
 | `--` | Elk argument erna is een bestand (zie [Bestanden openen](#opening-files)) |
 
@@ -88,6 +91,55 @@ blijven zoals ze waren en worden niet vervangen door de bestanden die je hebt ge
 bij het opstarten laat hangen of kapotmaakt. Instellingen → Plug-ins en Doctor melden wanneer het aan staat.
 Zet de plug-in daar uit of verwijder hem; **Nu herstarten** start Editora opnieuw
 zonder de optie. Zie [Plug-ins](/docs/plugins#if-a-plugin-breaks-startup).
+
+## Editora als editor voor Git
+
+Met `--wait` (of `-w`) keert de opdracht pas terug wanneer de bestanden die ze heeft
+geopend, gesloten zijn. Dat verwachten Git en andere tools van een editor:
+
+```bash
+git config --global core.editor "editora --wait"
+export EDITOR="editora --wait"
+```
+
+`git commit` opent het bericht dan in Editora: schrijf het, sla het op en sluit het
+tabblad om verder te gaan. De bestanden openen waar die van elke start openen, in de
+draaiende editor. Draait er geen, dan wordt er een gestart, en die blijft daarna open.
+Bij meerdere bestanden wacht de opdracht op allemaal. Ook Editora afsluiten beëindigt het
+wachten.
+
+Met `--diff-ui` wacht ze tot het diffvenster gesloten is, voor `git difftool`:
+
+```bash
+git config --global diff.tool editora
+git config --global difftool.editora.cmd 'editora --wait --diff-ui "$LOCAL" "$REMOTE"'
+```
+
+De afsluitstatus is 0 zodra alles gesloten is, 1 wanneer de editor niet kon starten of
+eindigde zonder de bestanden te sluiten (bijvoorbeeld door een crash), en 2 bij een
+gebruiksfout, zoals `--wait` zonder iets om op te wachten. Ctrl+C beëindigt het wachten en
+laat het tabblad open. `--wait` kan niet worden gecombineerd met `--new-instance` of
+`--disable-plugins`. Gebruik op Windows `editora-cli` in plaats van `editora`.
+
+## Uitvoer naar Editora sturen
+
+`-` leest de standaardinvoer:
+
+```bash
+git diff | editora -
+kubectl logs -f deploy/api | editora -
+```
+
+- Wanneer de opdracht binnen een seconde eindigt, opent de uitvoer in een nieuw tabblad met
+  de naam *stdin*, dat je bewerkt en opslaat zoals elke niet-opgeslagen tekst.
+- Wanneer ze nog loopt, of meer dan 16 MB schrijft, is het tabblad alleen-lezen en volgt het
+  haar als een [log](/docs/log-viewer): niveaus zijn gekleurd, en het filter en ‘Volgen’
+  werken. Zoals bij elke logstream blijft van een heel lange alleen het einde bewaard.
+  Het tabblad sluiten beëindigt de opdracht.
+
+De invoer wordt als UTF-8 gelezen. Voeg `--wait` toe om de opdracht pas te laten
+terugkeren wanneer het tabblad gesloten is. Een bestand dat echt `-` heet, open je met
+`editora ./-`.
 
 ## .http-bestanden uitvoeren
 
@@ -162,7 +214,7 @@ Elk doel opent in een eigen tabblad met focus en springt naar de opgegeven posit
 in één opdracht naar een bestand springen.
 
 Elk argument na `--` is een bestand, dus `editora -- -notes.txt` opent een bestand
-waarvan de naam met een streepje begint. Een losse `-` is ook een bestandsnaam.
+waarvan de naam met een streepje begint. Daar is een losse `-` ook een bestandsnaam.
 
 ## Eén editor, niet twee
 
@@ -177,7 +229,8 @@ draaiende editor doet, hangt af van waar de start om vroeg:
 | `--project <dir>` | Het venster van dat project opent, of komt naar voren als het al open is; bestanden die ermee worden genoemd, openen als tabbladen in dat venster |
 | `--new-file` | De nieuwe buffer opent in een nieuw venster |
 | `--diff-ui LEFT RIGHT` | De vergelijking opent in een eigen venster |
-| `--ade` | Het ADE-venster opent, of komt naar voren als het al open is |
+| `--ade` | Het ADE-venster opent, of komt naar voren als het al open is (ook van achter zijn systeemvakpictogram) |
+| `--minimized` | Het ADE-venster opent achter zijn systeemvakpictogram; een venster dat al open is, blijft waar het is |
 | Niets te openen (`editora`, of het app-pictogram) | Het huidige venster van de editor wordt naar voren gehaald |
 
 Bestanden openen in een **nieuw venster**, naar voren gehaald, met de focusmodus

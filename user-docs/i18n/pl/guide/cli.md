@@ -1,7 +1,7 @@
 ---
 title: Wiersz poleceń
 description: "Flagi wiersza poleceń do otwierania plików, projektów, folderów konfiguracji i trybów skupienia oraz uruchamianie plików .http z wiersza poleceń."
-source: f7ac243d86ef
+source: 073a67f7f622
 ---
 
 Editora przyjmuje kilka argumentów wiersza poleceń. W instalatorach natywnych
@@ -59,11 +59,14 @@ swój kod wyjścia.
 | `--prompt <text>`, `--prompt=<text>` | Wysyła `<text>` do Agenta AI po otwarciu okna, jak w `editora --agent . --prompt "Fix the failing tests"` (implikuje `--agent`) |
 | `--resume` | Ponownie otwiera ostatni czat Agenta AI w projekcie (implikuje `--agent`); z `--prompt` monit trafia do tego czatu |
 | `--ade` | Otwiera ADE, okno sesji agentów (alfa), zamiast IDE; z `--project <dir>` w tym folderze. Pliki podane razem z nim nadal otwierają się w IDE. Ustawienia → Obszar roboczy → **Uruchamiaj z** wybiera okno, które otwiera zwykłe uruchomienie |
+| `--minimized` | Uruchamia ADE za jego [ikoną w zasobniku](/docs/ade#the-tray-icon) albo zminimalizowane, gdy ikona jest wyłączona lub żadna się nie pojawia (oznacza też `--ade`). To właśnie wykonuje [uruchamianie przy logowaniu](/docs/ade#starting-at-login) |
 | `--disable-plugins` | Uruchamia bez załadowanych wtyczek (tylko na tę sesję) |
 | `--single-window[=project]` | Otwiera tylko jedno okno zamiast całego zapisanego zestawu (tylko na tę sesję) |
 | `--no-session` | Otwiera tylko podane tu pliki; nie przywraca zapisanej sesji |
 | `--new-instance` | Uruchamia osobny proces edytora zamiast przekazywać uruchomienie temu, który już działa na tym samym folderze konfiguracji |
 | `--diff-ui LEFT RIGHT` | Otwiera pliki lub foldery w odizolowanym obszarze roboczym porównania |
+| `--wait`, `-w` | Kończy się dopiero, gdy podane pliki zostaną zamknięte (zobacz [Editora jako edytor Gita](#editora-as-gits-editor)) |
+| `-` | Wczytuje standardowe wejście do nowej karty (zobacz [Przekazywanie wyjścia polecenia do Editory](#piping-into-editora)) |
 | `--report` | Zapisuje zanonimizowany raport o problemie (szczegóły systemu i dwa ostatnie dzienniki sesji) w bieżącym folderze i otwiera dla niego zgłoszenie GitHub, bez uruchamiania edytora (zobacz [Zgłaszanie problemu](/docs/troubleshooting#reporting-a-problem)) |
 | `--` | Każdy argument po nim jest plikiem (zobacz [Otwieranie plików](#opening-files)) |
 
@@ -96,6 +99,53 @@ wtyczka zawiesza lub psuje Editorę przy uruchamianiu. Ustawienia → Wtyczki i
 Doctor informują, gdy jest włączone. Wyłącz tam wtyczkę lub ją usuń;
 **Uruchom ponownie teraz** uruchamia Editorę ponownie bez tej flagi. Zobacz
 [Wtyczki](/docs/plugins#if-a-plugin-breaks-startup).
+
+## Editora jako edytor Gita
+
+Z `--wait` (lub `-w`) polecenie kończy się dopiero wtedy, gdy otwarte przez nie pliki
+zostaną zamknięte, a tego Git i inne narzędzia oczekują od edytora:
+
+```bash
+git config --global core.editor "editora --wait"
+export EDITOR="editora --wait"
+```
+
+`git commit` otwiera wtedy komunikat w Editorze: napisz go, zapisz i zamknij kartę, aby
+przejść dalej. Pliki otwierają się tam, gdzie przy każdym uruchomieniu, w działającym
+edytorze. Jeśli żaden nie działa, zostaje uruchomiony i potem pozostaje otwarty. Przy
+kilku plikach polecenie czeka na wszystkie. Zakończenie Editory także kończy czekanie.
+
+Z `--diff-ui` czeka, aż okno porównania zostanie zamknięte, na potrzeby `git difftool`:
+
+```bash
+git config --global diff.tool editora
+git config --global difftool.editora.cmd 'editora --wait --diff-ui "$LOCAL" "$REMOTE"'
+```
+
+Kod wyjścia to 0, gdy wszystko jest zamknięte, 1, gdy edytor nie mógł się uruchomić lub
+zakończył działanie bez zamknięcia plików (na przykład po awarii), i 2 przy błędzie
+użycia, takim jak `--wait` bez niczego, na co można czekać. Ctrl+C kończy czekanie i
+pozostawia kartę otwartą. `--wait` nie można łączyć z `--new-instance` ani z
+`--disable-plugins`. W systemie Windows użyj `editora-cli` zamiast `editora`.
+
+## Przekazywanie wyjścia polecenia do Editory
+
+`-` czyta standardowe wejście:
+
+```bash
+git diff | editora -
+kubectl logs -f deploy/api | editora -
+```
+
+- Gdy polecenie zakończy się w ciągu sekundy, jego wyjście otwiera się w nowej karcie o
+  nazwie *stdin*, którą edytujesz i zapisujesz jak każdy niezapisany tekst.
+- Gdy nadal działa albo wypisze ponad 16 MB, karta jest tylko do odczytu i śledzi je jak
+  [dziennik](/docs/log-viewer): poziomy są pokolorowane, a filtr i „Śledź” działają. Jak przy
+  każdym strumieniu dziennika, z bardzo długiego zostaje tylko koniec. Zamknięcie karty
+  kończy polecenie.
+
+Wejście jest czytane jako UTF-8. Dodaj `--wait`, aby polecenie zakończyło się dopiero po
+zamknięciu karty. Plik, który naprawdę nazywa się `-`, otworzysz przez `editora ./-`.
 
 ## Uruchamianie plików .http
 
@@ -173,7 +223,7 @@ podanej pozycji. Pliki docelowe, `--project` i `--new-file` można łączyć, wi
 jednym poleceniem otworzysz projekt i przejdziesz do pliku.
 
 Każdy argument po `--` jest plikiem, więc `editora -- -notes.txt` otwiera plik,
-którego nazwa zaczyna się od myślnika. Samotny `-` także jest nazwą pliku.
+którego nazwa zaczyna się od myślnika. Tam samotny `-` także jest nazwą pliku.
 
 ## Jeden edytor, nie dwa
 
@@ -189,7 +239,8 @@ prosiło uruchomienie:
 | `--project <dir>` | Otwiera się okno tego projektu albo wysuwa się na wierzch, jeśli jest już otwarte; pliki podane razem z nim otwierają się jako karty w tym oknie |
 | `--new-file` | Nowy bufor otwiera się w nowym oknie |
 | `--diff-ui LEFT RIGHT` | Porównanie otwiera się we własnym oknie |
-| `--ade` | Otwiera się okno ADE albo wysuwa się na wierzch, jeśli jest już otwarte |
+| `--ade` | Otwiera się okno ADE albo wysuwa się na wierzch, jeśli jest już otwarte (także zza swojej ikony w zasobniku) |
+| `--minimized` | Okno ADE otwiera się za swoją ikoną w zasobniku; już otwarte pozostaje tam, gdzie jest |
 | Nic do otwarcia (`editora` lub ikona aplikacji) | Bieżące okno edytora jest wysuwane na wierzch |
 
 Pliki otwierają się w **nowym oknie**, wysuniętym na wierzch, z zastosowanym
