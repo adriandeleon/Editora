@@ -7,6 +7,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- **`editora --wait` works as git's editor.** `--wait` (`-w`) keeps the command running until the files it opened are
+  closed, so `git config --global core.editor "editora --wait"` and `EDITOR="editora --wait"` work; with `--diff-ui`
+  it waits for the diff window, for `git difftool`. When no editor is running, one is started and stays open.
+- **Pipe a command into Editora with `-`.** `git diff | editora -` opens the output in a new tab to edit and save. A
+  command that is still running after a second is followed as a log instead, as in `kubectl logs -f api | editora -`.
+  A file that is really called `-` now opens with `editora ./-`.
+
 ### Fixed
 
 - **The ADE sees what a turn changed in a folder reached through a link.** In a project opened through a symbolic

@@ -32,8 +32,9 @@ final class LogStream {
         void ended(int exit, @Nullable String error);
     }
 
-    private final ExecTarget target;
-    private final ExecSpec spec;
+    /** Reads the whole stream, line by line, and says how it ended. */
+    private final Runnable reader;
+
     private final Sink sink;
     private final StringBuilder pending = new StringBuilder();
     private boolean drainQueued;
@@ -42,19 +43,30 @@ final class LogStream {
     private volatile @Nullable Process process;
 
     LogStream(ExecTarget target, ExecSpec spec, Sink sink) {
-        this.target = target;
-        this.spec = spec;
         this.sink = sink;
+        this.reader = () -> run(target, spec);
+    }
+
+    /**
+     * A stream another process writes ({@code command | editora -}). {@link #stop} leaves it open: the answer to that
+     * process goes over the same connection, and closes it.
+     */
+    LogStream(InputStream in, Sink sink) {
+        this.sink = sink;
+        this.reader = () -> {
+            readLines(in, this::arrived);
+            finished(0);
+        };
     }
 
     /** Starts the command off the FX thread (a remote target may take a while to answer). */
     void start() {
-        Thread starter = new Thread(this::run, "log-stream");
+        Thread starter = new Thread(reader, "log-stream");
         starter.setDaemon(true);
         starter.start();
     }
 
-    private void run() {
+    private void run(ExecTarget target, ExecSpec spec) {
         Process p;
         try {
             p = target.start(spec);
@@ -74,16 +86,19 @@ final class LogStream {
         readLines(p.getInputStream(), this::arrived); // this thread reads stdout
         try {
             err.join();
-            int exit = p.waitFor();
-            Platform.runLater(() -> {
-                drain();
-                if (!stopped) {
-                    sink.ended(exit, null);
-                }
-            });
+            finished(p.waitFor());
         } catch (InterruptedException e) {
             Thread.currentThread().interrupt();
         }
+    }
+
+    private void finished(int exit) {
+        Platform.runLater(() -> {
+            drain();
+            if (!stopped) {
+                sink.ended(exit, null);
+            }
+        });
     }
 
     private static void readLines(InputStream in, Consumer<String> line) {

@@ -2,6 +2,7 @@ package com.editora.ui;
 
 import java.io.File;
 import java.io.IOException;
+import java.io.InputStream;
 import java.io.UncheckedIOException;
 import java.nio.ByteBuffer;
 import java.nio.channels.FileChannel;
@@ -19,7 +20,9 @@ import java.util.Set;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
+import java.util.function.BiConsumer;
 import java.util.function.Consumer;
+import java.util.function.Function;
 import java.util.function.IntFunction;
 
 import javafx.application.Platform;
@@ -374,7 +377,32 @@ final class LogViewerCoordinator {
         host.openTab(buffer);
         ensureControl(buffer);
         String shown = String.join(" ", argv);
-        LogStream stream = new LogStream(target, spec, new LogStream.Sink() {
+        follow(buffer, sink -> new LogStream(target, spec, sink), (exit, error) -> {
+            host.setStatus(
+                    error != null
+                            ? tr("status.log.streamFailed", shown, error)
+                            : tr("status.log.streamEnded", shown, exit));
+        });
+        host.setStatus(tr("status.log.streamStarted", shown));
+    }
+
+    /** Shows in {@code buffer}, read-only, what another process pipes in; {@code ended} runs when there is no more. */
+    void followInput(EditorBuffer buffer, InputStream in, Runnable ended) {
+        buffer.setLogViewForced(true);
+        buffer.setReadOnly(true);
+        ensureControl(buffer);
+        follow(buffer, sink -> new LogStream(in, sink), (exit, error) -> {
+            host.setStatus(tr("status.log.inputEnded"));
+            ended.run();
+        });
+    }
+
+    /** Feeds {@code buffer} from a stream until its tab closes; {@code atEnd} gets the exit code and any error. */
+    private void follow(
+            EditorBuffer buffer,
+            Function<LogStream.Sink, LogStream> open,
+            BiConsumer<Integer, @Nullable String> atEnd) {
+        LogStream stream = open.apply(new LogStream.Sink() {
             @Override
             public void text(String text) {
                 if (streams.containsKey(buffer)) {
@@ -390,17 +418,13 @@ final class LogViewerCoordinator {
                 ended.add(buffer);
                 buffer.setLogFollowing(false);
                 syncBar(buffer);
-                host.setStatus(
-                        error != null
-                                ? tr("status.log.streamFailed", shown, error)
-                                : tr("status.log.streamEnded", shown, exit));
+                atEnd.accept(exit, error);
             }
         });
         streams.put(buffer, stream);
         buffer.setLogFollowing(true);
         syncBar(buffer);
         stream.start();
-        host.setStatus(tr("status.log.streamStarted", shown));
     }
 
     /** Characters of {@code buffer}'s stream held back while paused (tests). */
