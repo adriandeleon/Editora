@@ -17,6 +17,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   sight, a hunk's Keep, Undo and Comment and a file's Keep, Undo, History and Mark as Reviewed were at the right end of
   that line, off the pane. They now stay in place while the code scrolls sideways, a long file path is cut before
   they are, and in a very narrow pane a file's buttons go on a line under its path.
+- **A wide badge no longer covers its icon on the ADE's rail.** The Plan button's *2/4*, and any count of more than one
+  digit, sits under the icon instead of over it. The rail is a little wider, so *10/12* fits on it too.
 
 ## [0.32.0] - 2026-12-23
 

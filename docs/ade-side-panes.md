@@ -76,7 +76,8 @@ S2).
 | Git | Conflicts, a red count; else a merge or rebase in progress, an amber dot; else commits to push, `↑N` in the accent (`↑N↓M` amber when it also has commits to pull, `↓M` quiet when it only has those); nothing when up to date, tracking no branch or detached | one `git status` through the badges' own lease on the shown session's folder (built lazily, so the lease starts nothing; a host without services has no badge), when the session is shown, when a turn or an `execute` tool call ends, and on `AdePanes.filesChanged` / a squash or merge; one at a time, a request during a reading making one more after it. Its words are the Git pane's own (`AdePaneBadges.git`, pure) |
 
 Preview keeps its own count of errors and failed requests (B4). Each badge's words follow the pane's name and chord in
-the button's tooltip and accessible name (`ade.rail.named`), never colour alone (ACC-05).
+the button's tooltip and accessible name (`ade.rail.named`), never colour alone (ACC-05). A dot or one digit lies over
+the icon's top-right corner; a wider pill goes under the icon (`AdePanes.badged`), so both are legible on the rail.
 
 **Cost.** No pane is built to count: the badges follow the shown session with one transcript view, which ignores all
 but tool calls, `Busy`, `Plan` and `Cleared`, and the touched-files reader the Problems pane uses. They start no service

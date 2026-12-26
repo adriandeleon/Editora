@@ -407,12 +407,14 @@ behaviour is in [ade-side-panes.md](ade-side-panes.md#the-rail-and-each-sessions
 - **Closed by default.** A new window and a new session show no pane: the transcript has the width. The pane opens
   on a rail button, its chord or its menu row, and never by itself, not on a file change or any other agent activity
   (D3); the rail's badge says there is something to see.
-- **The rail.** The stripe of pane buttons on the frame. A button's badge, at its top right, says what its closed pane
+- **The rail.** The stripe of pane buttons on the frame. A button's badge says what its closed pane
   has for the session shown: a count in an accent pill (Diff, the files to review), a count in an amber pill, red
   with an error (Problems), done/total in a quiet pill (Plan), a green dot (Run, while the agent runs a command or the
   tests run) or a dot coloured by the pull request's checks (PR: green passing, amber pending, red failing, the
   accent with none). The badge's words are in the button's tooltip and accessible name, after the pane's name and
   chord (ACC-05: never colour alone). A badge changes in place, with no motion; P11 owns motion.
+  A dot or one digit sits at the icon's top right; a wider pill ("2/4", "12", "↑2") would cover the icon, so the
+  icon moves up and the pill goes under it, in the same button. The rail is 44 px wide, room for "10/12" at 12 px.
 - **One pane per session.** Each session keeps its pane open or closed, which pane, and its width; switching sessions
   restores them. `ade-state.json` keeps them (`sessionPanes`, schema 6).
 - **Narrow windows.** Below 1,100 px of window width the pane lies over the transcript from the right, with a shadow on
