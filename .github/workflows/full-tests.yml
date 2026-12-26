@@ -230,8 +230,10 @@ jobs:
 
       # The reports and any dump, also when the job was cancelled, and also when it passed: they are what
       # scripts/ci/test-timings-macos-fx.txt is refreshed from (the commands are in ShardTests.java's comment).
+      # A failed upload does not fail the job: a runner that lost its network turned a shard red whose tests had passed.
       - name: Upload test reports
         if: always()
+        continue-on-error: true
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: surefire-reports-fx-macos-shard-${{ matrix.shard }}
