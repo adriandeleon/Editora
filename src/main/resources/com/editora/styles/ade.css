@@ -717,22 +717,22 @@
 .ade-diff-hunk-line { -fx-text-fill: -color-fg-muted; -fx-font-size: 12px; }
 .ade-diff-kept { -fx-text-fill: -color-fg-muted; -fx-font-size: 12px; -fx-font-weight: bold; }
 /* A hunk is a card of the frame's tone on the pane's paper, no border; the one selected is ringed in the accent. */
-.ade-diff-pane .agent-diff {
+.ade-objective-review .agent-diff, .ade-diff-pane .agent-diff {
     -fx-border-color: transparent;
     -fx-border-radius: 8;
     -fx-background-color: -ade-frame;
     -fx-background-radius: 8;
 }
-.ade-diff-pane .agent-diff-line {
+.ade-objective-review .agent-diff-line, .ade-diff-pane .agent-diff-line {
     -fx-font-family: "JetBrains Mono";
     -fx-font-size: 12px;
     -fx-padding: 0 8 0 8;
     -fx-text-fill: -color-fg-default;
 }
-.ade-diff-pane .agent-diff-line.added { -fx-background-color: -state-green-bg; }
+.ade-objective-review .agent-diff-line.added, .ade-diff-pane .agent-diff-line.added { -fx-background-color: -state-green-bg; }
 /* A removed line is not "broken": neutral, as in the diff viewer (ICON-18). */
-.ade-diff-pane .agent-diff-line.removed { -fx-background-color: -color-neutral-subtle; }
-.ade-diff-pane .agent-diff-more { -fx-text-fill: -color-fg-muted; -fx-padding: 2 8 2 8; }
+.ade-objective-review .agent-diff-line.removed, .ade-diff-pane .agent-diff-line.removed { -fx-background-color: -color-neutral-subtle; }
+.ade-objective-review .agent-diff-more, .ade-diff-pane .agent-diff-more { -fx-text-fill: -color-fg-muted; -fx-padding: 2 8 2 8; }
 /* Untested changes (T2): an added line no test ran gets a red bar in its gutter, the IDE's coverage-missed mark. */
 .ade-diff-pane .agent-diff-line.coverage-missed {
     -fx-border-color: transparent transparent transparent -state-red-emphasis;
@@ -955,6 +955,211 @@
 }
 .ade-since-you-left .ade-since-text { -fx-text-fill: -color-fg-default; }
 .ade-since-you-left .ade-since-close { -fx-padding: 0 0.4em 0 0.4em; }
+/* An objective over the transcript (docs/design/ade/gap-analysis.md §8, O1): one line, opened for criteria and events. */
+.ade-objective {
+    -fx-background-color: -ade-frame;
+    -fx-border-color: transparent transparent -color-border-muted transparent;
+    -fx-padding: 0.35em 0.8em 0.35em 0.8em;
+}
+.ade-objective .ade-objective-glyph { -fx-text-fill: -state-accent; }
+.ade-objective .ade-objective-label { -fx-text-fill: -color-fg-muted; -fx-font-size: 12px; }
+.ade-objective .ade-objective-outcome { -fx-text-fill: -color-fg-default; -fx-font-weight: bold; }
+.ade-objective .ade-objective-count { -fx-text-fill: -color-fg-muted; -fx-font-size: 12px; }
+.ade-objective .ade-objective-place { -fx-text-fill: -color-fg-muted; -fx-font-size: 12px; }
+.ade-objective .ade-objective-toggle { -fx-padding: 0 0.4em 0 0.4em; }
+.ade-objective .ade-objective-state {
+    -fx-background-color: -color-neutral-muted;
+    -fx-background-radius: 1em;
+    -fx-padding: 0 8 0 8;
+    -fx-font-size: 12px;
+    -fx-text-fill: -color-fg-muted;
+}
+/* Ready for review is the agent's word, not verified: the accent, as running is. A wait on you is amber. */
+.ade-objective .ade-objective-state.objective-running,
+.ade-objective .ade-objective-state.objective-verifying,
+.ade-objective .ade-objective-state.objective-review-ready { -fx-background-color: -state-accent-bg; -fx-text-fill: -state-accent; }
+.ade-objective .ade-objective-state.objective-needs-you { -fx-background-color: -state-amber-bg; -fx-text-fill: -state-amber; }
+.ade-objective .ade-objective-state.objective-completed { -fx-background-color: -state-green-bg; -fx-text-fill: -state-green; }
+.ade-objective .ade-objective-state.objective-failed { -fx-background-color: -state-red-bg; -fx-text-fill: -state-red; }
+.ade-objective .ade-objective-details { -fx-padding: 0.4em 0 0.2em 1.6em; }
+.ade-objective .ade-objective-heading { -fx-text-fill: -color-fg-muted; -fx-font-size: 12px; }
+.ade-objective .ade-objective-event { -fx-text-fill: -color-fg-muted; -fx-font-size: 12px; }
+/* C10: the timeline: a step's heading, then its events and the points its files are kept at; an opened point's controls. */
+.ade-objective .ade-timeline-step { -fx-font-size: 12px; -fx-font-weight: bold; -fx-padding: 8 0 0 0; }
+.ade-objective .ade-timeline-point { -fx-font-size: 12px; -fx-text-fill: -state-accent; -fx-padding: 4 4 4 4; }
+.ade-objective .ade-timeline-inspector { -fx-padding: 4 0 8 20; }
+.ade-objective .ade-timeline-flow { -fx-hgap: 8; -fx-vgap: 4; }
+.ade-objective .ade-timeline-inspector .button.unavailable { -fx-text-fill: -color-fg-muted; }
+.ade-objective .ade-timeline-label { -fx-font-size: 12px; -fx-text-fill: -color-fg-muted; }
+.ade-objective .ade-timeline-link { -fx-font-size: 12px; -fx-padding: 0; }
+/* C11: the context: what fills it, then a row for each file with what is known of it and its Pin and Leave Out. */
+.ade-objective .ade-objective-context .label { -fx-font-size: 12px; }
+/* The part's scroll bar lies over its right edge. */
+.ade-objective .ade-objective-context { -fx-padding: 0 8 0 0; }
+.ade-objective .ade-objective-context > .ade-objective-heading {
+    -fx-text-fill: -color-fg-default;
+    -fx-font-weight: bold;
+    -fx-padding: 8 0 0 0;
+}
+.ade-objective .ade-context-file-row { -fx-padding: 2 0 2 0; }
+.ade-objective .ade-context-file-meta { -fx-text-fill: -color-fg-muted; }
+.ade-objective .ade-context-file-row .button.unavailable { -fx-text-fill: -color-fg-muted; }
+/* O4: a criterion checked by tests says its status in words, coloured for what it means; the evidence under it. */
+.ade-objective .ade-objective-criterion-row { -fx-padding: 2 0 2 0; }
+.ade-objective .ade-objective-criterion-status { -fx-font-size: 12px; -fx-text-fill: -color-fg-muted; }
+.ade-objective .ade-objective-criterion-status.criterion-passed { -fx-text-fill: -state-green; }
+.ade-objective .ade-objective-criterion-status.criterion-failed { -fx-text-fill: -state-red; }
+.ade-objective .ade-objective-criterion-status.criterion-stale-warn { -fx-text-fill: -state-amber; }
+.ade-objective .ade-objective-fail-before { -fx-font-size: 12px; -fx-text-fill: -color-fg-muted; }
+.ade-objective .ade-objective-fail-before.fail-before-warn { -fx-text-fill: -state-amber; }
+.ade-objective .ade-objective-step { -fx-font-size: 13.5px; }
+.ade-objective .ade-objective-step.step-done { -fx-text-fill: -color-fg-muted; }
+.ade-objective .ade-objective-step-note { -fx-font-size: 12px; -fx-text-fill: -color-fg-muted; -fx-padding: 0 0 0 20; }
+.ade-objective .ade-objective-step-note.step-claimed-warn,
+.ade-objective .ade-objective-step-note.step-blocked-warn { -fx-text-fill: -state-amber; }
+.ade-objective .ade-objective-plan-scope { -fx-font-size: 12px; -fx-padding: 0 0 4 0; }
+.ade-objective .ade-objective-plan-scope.plan-scope-warn { -fx-text-fill: -state-amber; }
+/* C5: what the lead has not heard of, a step's menu, and the plan as a graph: the step now in the accent, as running is;
+   one done by its agent's word only in amber. */
+.ade-objective .ade-objective-plan-untold { -fx-font-size: 12px; -fx-text-fill: -color-fg-default; }
+/* The theme pads a menu button's own label: without this each step's row was as tall as a button. */
+.ade-objective .ade-objective-step-menu { -fx-padding: 0 4 0 4; -fx-text-fill: -color-fg-muted; }
+.ade-objective .ade-objective-step-menu > .label { -fx-padding: 0; }
+.ade-objective .ade-objective-plan-add { -fx-font-size: 12px; -fx-padding: 0 4 0 4; -fx-text-fill: -state-accent; }
+.ade-objective .ade-objective-plan-view .review-by { -fx-font-size: 12px; -fx-padding: 2 8 2 8; }
+.ade-objective-graph .ade-objective-graph-box {
+    -fx-font-size: 12px;
+    -fx-padding: 4 8 4 8;
+    -fx-alignment: center;
+    -fx-text-alignment: center;
+    -fx-background-color: -color-bg-default;
+    -fx-text-fill: -color-fg-default;
+    -fx-border-color: -color-border-default;
+    -fx-border-radius: 8;
+    -fx-background-radius: 8;
+}
+.ade-objective-graph .ade-objective-graph-box.step-done { -fx-text-fill: -color-fg-muted; }
+.ade-objective-graph .ade-objective-graph-box.step-now { -fx-border-color: -state-accent; }
+.ade-objective-graph .ade-objective-graph-box.step-claimed-warn,
+.ade-objective-graph .ade-objective-graph-box.step-blocked-warn { -fx-border-color: -state-amber; }
+.ade-objective-graph .ade-objective-graph-box:focused { -fx-border-color: -color-accent-emphasis; -fx-border-width: 2; -fx-border-insets: -1; }
+.ade-objective-graph .ade-objective-graph-line { -fx-stroke: -color-fg-subtle; -fx-fill: transparent; }
+.ade-objective-graph .ade-objective-graph-head { -fx-fill: -color-fg-muted; }
+/* O7: the objective's workspace views on its card, and Mission Control */
+.ade-objective .ade-objective-workspace { -fx-padding: 0 0 4 0; }
+.ade-objective .ade-objective-view { -fx-font-size: 12px; -fx-padding: 2 8 2 8; -fx-text-fill: -color-fg-muted; }
+.ade-mission-title { -fx-font-size: 15px; -fx-font-weight: bold; -fx-text-fill: -color-fg-default; }
+.ade-mission-summary { -fx-font-size: 12px; -fx-text-fill: -color-fg-muted; }
+.ade-mission-search { -fx-font-size: 13.5px; }
+.ade-mission-filter, .ade-mission-dense { -fx-font-size: 12px; -fx-padding: 2 8 2 8; }
+.ade-mission-row { -fx-padding: 8 16 8 16; }
+.ade-mission:dense .ade-mission-row { -fx-padding: 4 16 4 16; }
+.ade-mission-outcome { -fx-font-size: 13.5px; -fx-text-fill: -color-fg-default; }
+.ade-mission-meta { -fx-font-size: 12px; -fx-text-fill: -color-fg-muted; }
+.ade-mission-row:selected .ade-mission-outcome, .ade-mission-row:selected .ade-mission-meta { -fx-text-fill: -color-fg-default; }
+.ade-mission-glyph { -fx-font-size: 13.5px; -fx-text-fill: -color-fg-muted; }
+.ade-mission-glyph.mission-review-glyph, .ade-mission-glyph.mission-running-glyph { -fx-text-fill: -state-accent; }
+.ade-mission-glyph.mission-needs-you-warn { -fx-text-fill: -state-amber; }
+.ade-mission-empty { -fx-font-size: 13.5px; -fx-text-fill: -color-fg-muted; -fx-padding: 16; }
+/* O10: the roles beside the lead, each a link to its run, and the budget, amber once spent (it waits on the developer) */
+.ade-objective-roles .ade-objective-role { -fx-font-size: 12px; -fx-padding: 0; }
+.ade-objective .ade-objective-budget { -fx-font-size: 12px; -fx-text-fill: -color-fg-muted; }
+.ade-objective .ade-objective-budget.objective-needs-you { -fx-text-fill: -state-amber; }
+/* C8: what a role in its own worktree has to merge, what it changed outside its steps, and the roles' reports */
+.ade-objective .ade-objective-role-merge { -fx-font-size: 12px; -fx-padding: 0; }
+.ade-objective .ade-objective-role-merge > .label { -fx-padding: 0 4 0 4; -fx-text-fill: -state-accent; }
+.ade-objective .ade-objective-outside .label { -fx-font-size: 12px; }
+.ade-objective .ade-objective-outside .objective-needs-you { -fx-text-fill: -state-amber; }
+.ade-objective .ade-objective-report { -fx-font-size: 12px; }
+/* C13: files shared with other work (a plan's, not amber), the attempts beside each other, and what there is to read */
+.ade-objective .ade-objective-outside .ade-objective-radar-planned { -fx-text-fill: -color-fg-muted; }
+.ade-objective .ade-attempts { -fx-padding: 0 0 0.4em 0; }
+.ade-objective .ade-attempt { -fx-padding: 0 0 0 8; -fx-border-color: transparent transparent transparent -color-border-default; -fx-border-width: 0 0 0 2; }
+.ade-objective .ade-attempt.ade-attempt-here { -fx-border-color: transparent transparent transparent -state-accent; }
+.ade-objective .ade-attempt .ade-attempt-title { -fx-font-size: 12px; -fx-text-fill: -color-fg-default; }
+.ade-objective .ade-attempt .ade-attempt-score { -fx-font-size: 12px; -fx-text-fill: -color-fg-muted; }
+.ade-objective .ade-artifacts .label, .ade-objective .ade-artifacts .review-file { -fx-font-size: 12px; }
+.ade-objective .ade-artifacts .review-by { -fx-font-size: 12px; -fx-padding: 2 8 2 8; }
+.ade-objective .ade-artifacts .review-file { -fx-padding: 0 2 0 2; }
+/* C1: the card's one status line, and the side panes' objective parts (they take the card's look too) */
+.ade-objective .ade-objective-status { -fx-padding: 0; }
+.ade-objective .ade-objective-policy, .ade-objective .ade-objective-recipe-line { -fx-font-size: 12px; -fx-text-fill: -color-fg-muted; }
+.ade-objective-section { -fx-border-color: transparent transparent -color-border-default transparent; }
+.ade-objective-section .ade-objective-section-body { -fx-padding: 0.4em 0 0.3em 1.6em; }
+.ade-objective-section .ade-objective-section-note, .ade-objective-section .ade-objective-changes { -fx-font-size: 12px; -fx-text-fill: -color-fg-muted; }
+/* O9: the recipe an objective started with, its stages marked as their criteria are met */
+.ade-objective-recipe .ade-objective-stage { -fx-font-size: 12px; -fx-text-fill: -color-fg-default; }
+.ade-objective-recipe .ade-objective-stage.stage-met { -fx-text-fill: -state-accent; }
+.ade-objective-recipe .ade-objective-stage.stage-free { -fx-text-fill: -color-fg-muted; }
+/* C9: the stage the work is in, the menu that moves it, and what else holds its agents */
+.ade-objective-recipe .ade-objective-stage.stage-now { -fx-font-weight: bold; }
+.ade-objective-recipe .ade-objective-stage.ade-objective-held { -fx-text-fill: -color-fg-muted; }
+.ade-objective-recipe .ade-objective-stage-menu { -fx-font-size: 12px; }
+/* O8: the objective's review groups on its card */
+.ade-objective-details-scroll, .ade-objective-details-scroll > .viewport { -fx-background-color: transparent; -fx-padding: 0; }
+.ade-objective-review .review-summary { -fx-font-size: 12px; -fx-text-fill: -color-fg-muted; }
+.ade-objective-review .review-by { -fx-font-size: 12px; -fx-padding: 2 8 2 8; }
+.ade-objective-review .review-group { -fx-padding: 4 0 4 0; }
+.ade-objective-review .review-status { -fx-font-size: 12px; -fx-text-fill: -color-fg-muted; }
+.ade-objective-review .review-status.review-accepted { -fx-text-fill: -state-accent; }
+.ade-objective-review .review-status.objective-needs-you { -fx-text-fill: -state-amber; }
+.ade-objective-review .review-title { -fx-font-size: 13.5px; -fx-text-fill: -color-fg-default; }
+.ade-objective-review .review-count { -fx-font-size: 12px; -fx-text-fill: -color-fg-muted; }
+.ade-objective-review .review-file { -fx-font-size: 12px; -fx-padding: 0 2 0 2; }
+/* C7: a group's reason, what it hangs together with, and its changes line by line */
+.ade-objective-review .review-about, .ade-objective-review .review-why, .ade-objective-review .review-together,
+.ade-objective-review .review-hunk-note { -fx-font-size: 12px; -fx-text-fill: -color-fg-muted; }
+.ade-objective-review .review-why { -fx-text-fill: -color-fg-default; }
+.ade-objective-review .review-unfold { -fx-font-size: 12px; -fx-padding: 0 4 0 4; -fx-text-fill: -state-accent; }
+.ade-objective-review .agent-diff-added { -fx-text-fill: -state-green; -fx-font-size: 12px; }
+.ade-objective-review .agent-diff-removed { -fx-text-fill: -color-fg-muted; -fx-font-size: 12px; }
+.ade-objective-review .review-hunk > .review-hunk-note, .ade-objective-review .review-linked { -fx-padding: 0 8 2 8; }
+.ade-objective-review .review-hunks { -fx-padding: 2 0 4 8; }
+.ade-objective-review .review-hunk .button.small { -fx-font-size: 12px; -fx-padding: 0 4 0 4; }
+.ade-objective-review .review-hunk .review-problem-error { -fx-text-fill: -state-red; }
+.ade-objective-review .review-hunk .review-problem-warning { -fx-text-fill: -state-amber; }
+.ade-objective .ade-objective-check { -fx-font-size: 12px; -fx-padding: 0 4 0 4; }
+.ade-objective .ade-objective-check-class { -fx-pref-column-count: 24; -fx-max-width: 28em; }
+.ade-objective .ade-objective-evidence-row { -fx-text-fill: -color-fg-default; -fx-font-size: 12px; }
+.ade-objective .ade-objective-evidence-row.reported { -fx-text-fill: -color-fg-muted; -fx-font-style: italic; }
+/* C4: Run Check beside a criterion's menu, quiet while it cannot run, and the end of a check's output */
+.ade-objective .ade-objective-check-run, .ade-objective .ade-objective-output-toggle { -fx-font-size: 12px; -fx-padding: 0 4 0 4; -fx-text-fill: -state-accent; }
+/* the hint says what an empty field means, so it stays while the field has the keyboard */
+.ade-objective .ade-objective-check-class:focused { -fx-prompt-text-fill: -color-fg-muted; }
+.ade-objective .ade-objective-check-run.unavailable { -fx-text-fill: -color-fg-muted; }
+.ade-objective .ade-objective-output { -fx-font-family: "JetBrains Mono", "monospace"; -fx-font-size: 12px; }
+/* A decision its agent asked (O3): set off from the card by a rule, amber while it waits on you; a deferred one is
+   ink. */
+.ade-objective .ade-objective-decisions { -fx-padding: 0.4em 0 0.2em 1.6em; }
+.ade-objective .ade-objective-decision {
+    -fx-border-color: transparent transparent transparent -color-border-default;
+    -fx-border-width: 0 0 0 2;
+    -fx-padding: 0.2em 0 0.2em 0.6em;
+}
+.ade-objective .ade-objective-decision.needs-you { -fx-border-color: transparent transparent transparent -state-amber; }
+.ade-objective .ade-objective-decision-heading { -fx-text-fill: -color-fg-muted; -fx-font-size: 12px; }
+.ade-objective .ade-objective-decision-deferred,
+.ade-objective .ade-objective-decision-recommended {
+    -fx-background-color: -color-neutral-muted;
+    -fx-background-radius: 1em;
+    -fx-padding: 0 8 0 8;
+    -fx-font-size: 12px;
+    -fx-text-fill: -color-fg-muted;
+}
+.ade-objective .ade-objective-decision-recommended { -fx-background-color: -state-accent-bg; -fx-text-fill: -state-accent; }
+.ade-objective .ade-objective-decision-question { -fx-text-fill: -color-fg-default; -fx-font-weight: bold; }
+.ade-objective .ade-objective-decision-context,
+.ade-objective .ade-objective-decision-tradeoffs,
+.ade-objective .ade-objective-decision-fact,
+.ade-objective .ade-objective-decision-risk { -fx-text-fill: -color-fg-muted; -fx-font-size: 12px; }
+/* C6: Mission Control's decisions, each row opening the card's decision view under it; and the decisions made */
+.ade-decision-inbox { -fx-background-color: transparent; -fx-border-color: transparent; -fx-padding: 0 16 8 16; }
+.ade-decision-inbox .ade-decision-inbox-title { -fx-font-size: 12px; -fx-font-weight: bold; -fx-text-fill: -color-fg-muted; }
+.ade-decision-inbox .ade-decision-inbox-row { -fx-font-size: 13.5px; -fx-padding: 4 8 0 0; }
+.ade-decision-inbox .ade-decision-inbox-meta { -fx-padding: 0 0 4 20; }
+.ade-objective .ade-objective-made { -fx-font-size: 13.5px; -fx-text-fill: -color-fg-default; }
+.ade-objective .ade-objective-made-row { -fx-padding: 0 0 8 0; }
+.ade-objective .ade-objective-adr { -fx-font-size: 12px; -fx-padding: 0; }
 .ade-pr-banner { -fx-background-color: -ade-frame; }
 .ade-pr-banner-glyph { -fx-font-weight: bold; -fx-text-fill: -color-fg-muted; }
 .ade-pr-banner-fail .ade-pr-banner-glyph { -fx-text-fill: -state-red; }
@@ -1375,7 +1580,7 @@
 .ade-start .ade-start-title { -fx-font-size: 15px; -fx-font-weight: bold; -fx-text-fill: -color-fg-default; }
 .ade-start-card { -fx-padding: 12 8 8 12; }
 .ade-start-card .ade-start-input { -fx-font-size: 14.5px; }
-.toggle-button.ade-start-worktree {
+.toggle-button.ade-start-worktree, .toggle-button.ade-start-objective {
     -fx-background-color: -ade-frame;
     -fx-background-insets: 0;
     -fx-background-radius: 1em;
@@ -1386,9 +1591,36 @@
     -fx-text-fill: -color-fg-muted;
     -fx-effect: null;
 }
-.toggle-button.ade-start-worktree:hover { -fx-background-color: -color-bg-inset; -fx-text-fill: -color-fg-default; }
-.toggle-button.ade-start-worktree:selected { -fx-background-color: -color-accent-subtle; -fx-text-fill: -color-accent-fg; }
-.toggle-button.ade-start-worktree:focus-visible { -fx-border-color: -focus-ring; }
+.toggle-button.ade-start-worktree:hover, .toggle-button.ade-start-objective:hover { -fx-background-color: -color-bg-inset; -fx-text-fill: -color-fg-default; }
+.toggle-button.ade-start-worktree:selected, .toggle-button.ade-start-objective:selected { -fx-background-color: -color-accent-subtle; -fx-text-fill: -color-accent-fg; }
+.toggle-button.ade-start-worktree:focus-visible, .toggle-button.ade-start-objective:focus-visible { -fx-border-color: -focus-ring; }
+/* The composer's Budget chip (C3): a button drawn as the chips beside it, a pill, muted until set. */
+.button.ade-start-budget {
+    -fx-background-color: -ade-frame;
+    -fx-background-insets: 0;
+    -fx-background-radius: 1em;
+    -fx-border-color: transparent;
+    -fx-border-radius: 1em;
+    -fx-padding: 4 12 4 12;
+    -fx-font-size: 12px;
+    -fx-text-fill: -color-fg-muted;
+    -fx-effect: null;
+}
+.button.ade-start-budget:hover { -fx-background-color: -color-bg-inset; -fx-text-fill: -color-fg-default; }
+.button.ade-start-budget.ade-start-budget-set { -fx-background-color: -color-accent-subtle; -fx-text-fill: -color-accent-fg; }
+.button.ade-start-budget:focus-visible { -fx-border-color: -focus-ring; }
+/* The objective composer (O2): criteria and constraints under the outcome, set off by a hairline, borderless as the
+   prompt is. */
+.ade-start-card .ade-objective-fields {
+    -fx-border-color: -color-border-muted transparent transparent transparent;
+    -fx-border-width: 1 0 0 0;
+    -fx-padding: 4 0 0 0;
+}
+.ade-start-card .ade-objective-fields .ade-objective-constraints-input {
+    -fx-background-color: transparent;
+    -fx-border-color: transparent;
+    -fx-padding: 4 0 4 0;
+}
 .ade-start-links .hyperlink, .ade-start-back { -fx-font-size: 12px; }
 .ade-start-back { -fx-text-fill: -color-fg-muted; }
 .button.ade-start-issue { -fx-font-size: 12px; -fx-text-fill: -color-fg-muted; -fx-padding: 2 8 2 8; }
@@ -1441,3 +1673,5 @@
 /* P8: review mode's file rows and the ship track's steps (their Comfortable values are P8's rules above). */
 .ade-compact .ade-review-files .list-cell { -fx-padding: 2 8 2 8; }
 .ade-compact .button.ade-track-step { -fx-padding: 0 8 0 8; }
+/* C14: what an objective measured, in its Activity section */
+.ade-objective .ade-objective-metrics { -fx-font-size: 12px; -fx-text-fill: -color-fg-muted; -fx-padding: 0 0 8 0; }

@@ -169,6 +169,11 @@ final class AdeFilesPane extends AdeFolderPane {
     }
 
     AdeFilesPane(AdePaneHost host) {
+        this(host, null);
+    }
+
+    /** {@code objectives}: runs the commands that pin a file for an objective or leave it out (C11); null for none. */
+    AdeFilesPane(AdePaneHost host, com.editora.command.@Nullable CommandRegistry objectives) {
         super(host, tr("ade.filesPane.openTip"));
         summary.getStyleClass().addAll("ade-placeholder", "ade-files-summary");
         summary.setWrapText(true);
@@ -200,16 +205,26 @@ final class AdeFilesPane extends AdeFolderPane {
                 openSelected();
             }
         });
-        RowMenus.install(
-                tree,
-                () -> tree.getSelectionModel().getSelectedItem() != null,
+        List<javafx.scene.control.MenuItem> rows = new ArrayList<>(List.of(
                 RowMenus.row(AdePanes.OPEN_SELECTED, Icons.project(), this::openSelected),
                 ListRowCommands.enabledWhen(
                         RowMenus.row(AdePanes.OPEN_IN_PREVIEW, Icons.open(), this::openInPreview),
                         () -> selectedHtml() != null,
                         "row.unavailable.notHtml"),
-                RowMenus.row(AdePanes.COPY_SELECTED, "edit.copy", Icons.copy(), this::copySelected),
-                RowMenus.row(AdePanes.REFRESH_FILES, Icons.refresh(), this::refresh));
+                RowMenus.row(AdePanes.COPY_SELECTED, "edit.copy", Icons.copy(), this::copySelected)));
+        if (objectives != null) {
+            rows.add(ListRowCommands.enabledWhen(
+                    RowMenus.row(AdeObjectives.PIN_FILE, null, () -> objectives.run(AdeObjectives.PIN_FILE)),
+                    () -> selectedFile() != null,
+                    "ade.objective.refused.contextFolder"));
+            rows.add(RowMenus.row(
+                    AdeObjectives.LEAVE_OUT_FILE, null, () -> objectives.run(AdeObjectives.LEAVE_OUT_FILE)));
+        }
+        rows.add(RowMenus.row(AdePanes.REFRESH_FILES, Icons.refresh(), this::refresh));
+        RowMenus.install(
+                tree,
+                () -> tree.getSelectionModel().getSelectedItem() != null,
+                rows.toArray(javafx.scene.control.MenuItem[]::new));
         RowMenus.onCopyKey(tree, this::copySelected);
         viewerTitle.getStyleClass().add("ade-files-viewer-title");
         viewer.setEditable(false);
@@ -904,6 +919,16 @@ final class AdeFilesPane extends AdeFolderPane {
             return;
         }
         host.openInIde(f, file, file.equals(viewing) ? caretLine() : 0);
+    }
+
+    /** The file or folder selected, in the list of matches or the tree; null for none (C11). */
+    @Nullable
+    Path selectedPath() {
+        if (filtering()) {
+            return matches.getSelectionModel().getSelectedItem();
+        }
+        TreeItem<Path> item = tree.getSelectionModel().getSelectedItem();
+        return item == null ? null : item.getValue();
     }
 
     /** The file selected: in the list of matches while filtering, else in the tree; null for a folder or none. */

@@ -76,6 +76,8 @@ class AdeClassesNotLoadedTest {
                         || line.contains(" com.editora.session.SessionCatalogs")
                         || line.contains(" com.editora.browser.") // the ADE's browser (docs/ade-browser.md)
                         || line.contains(" com.editora.autofix.") // Auto-fix's decisions (docs/ade-autofix.md)
+                        || line.contains(" com.editora.objective.") // objectives (docs/design/ade/gap-analysis.md)
+                        || line.contains(" com.editora.ui.AdeObjective") // AdeObjectives, AdeObjectiveCard
                         || line.contains(" com.editora.github.PrWatch")
                         || line.contains(" com.editora.github.GhPrWatch")
                         || line.contains(" com.editora.github.GlPrWatch"))

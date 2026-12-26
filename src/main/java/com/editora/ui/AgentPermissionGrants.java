@@ -108,7 +108,7 @@ final class AgentPermissionGrants {
      * so it compares with a real root (macOS's /var is /private/var; Windows' RUNNER~1 is the long name). Its absolute
      * normal form when even that cannot be resolved.
      */
-    private static Path real(Path p) {
+    static Path real(Path p) {
         try {
             return PathContainment.realOrNearest(p);
         } catch (IOException | RuntimeException e) {

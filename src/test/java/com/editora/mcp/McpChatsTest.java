@@ -258,7 +258,11 @@ class McpChatsTest {
         FakeSessions chat = new FakeSessions();
         String token = register(chat);
         Map<String, String> headers = Map.of(McpChats.TOKEN_HEADER, token);
-        assertTrue(toolNames(headers).containsAll(McpChats.TOOLS));
+        List<String> offered = toolNames(headers);
+        for (String tool : McpChats.TOOLS) {
+            // the objective tools only for a window with objectives on (theObjectiveToolsAreOffered…)
+            assertEquals(!McpChats.OBJECTIVE_TOOLS.contains(tool), offered.contains(tool), tool);
+        }
 
         JsonNode started = M.readTree(text(call(
                 "start_session",
@@ -386,6 +390,463 @@ class McpChatsTest {
             assertTrue(r.path("result").path("isError").asBoolean(), c[0]);
             assertEquals(McpChats.NO_WINDOW, text(r), c[0]);
         }
+    }
+
+    /** A chat of a window with objectives switched on (O3), or off: records the decisions asked. */
+    static class ObjectiveSessions implements McpChats.Sessions {
+        final boolean on;
+        final List<McpChats.DecisionAsk> asked = new CopyOnWriteArrayList<>();
+
+        ObjectiveSessions(boolean on) {
+            this.on = on;
+        }
+
+        @Override
+        public McpChats.Reply<McpChats.Started> start(McpChats.Start request, BooleanSupplier commit) {
+            return McpChats.Reply.refused("no");
+        }
+
+        @Override
+        public McpChats.Reply<String> send(String session, String message) {
+            return McpChats.Reply.refused("no");
+        }
+
+        @Override
+        public McpChats.Reply<List<McpChats.Member>> list() {
+            return McpChats.Reply.ok(List.of());
+        }
+
+        @Override
+        public boolean objectives() {
+            return on;
+        }
+
+        @Override
+        public McpChats.Reply<McpChats.ObjectiveView> objective() {
+            return McpChats.Reply.ok(new McpChats.ObjectiveView(
+                    "o-1",
+                    "Ship the parser",
+                    "",
+                    "COLLABORATIVE",
+                    "WAITING_FOR_DECISION",
+                    "decision",
+                    2,
+                    List.of(new McpChats.CriterionView("c1", "tests pass", "MET")),
+                    List.of(new McpChats.DecisionView("d1", "Keep the cache?", "PENDING", ""))));
+        }
+
+        @Override
+        public McpChats.Reply<String> requestDecision(McpChats.DecisionAsk ask) {
+            asked.add(ask);
+            return McpChats.Reply.ok("d" + asked.size());
+        }
+
+        final List<List<String>> suggested = new CopyOnWriteArrayList<>();
+
+        @Override
+        public McpChats.Reply<Integer> suggestCriteria(List<String> criteria) {
+            suggested.add(criteria);
+            return McpChats.Reply.ok(criteria.size());
+        }
+
+        final List<List<McpChats.AssignAsk>> assigned = new ArrayList<>();
+
+        @Override
+        public McpChats.Reply<McpChats.ObjectiveView> assign(List<McpChats.AssignAsk> steps) {
+            assigned.add(steps);
+            return McpChats.Reply.ok(new McpChats.ObjectiveView(
+                    "o-1",
+                    "Ship the parser",
+                    "",
+                    "COLLABORATIVE",
+                    "RUNNING",
+                    null,
+                    2,
+                    List.of(),
+                    List.of(),
+                    1,
+                    "TOOL",
+                    List.of(new McpChats.PlanStepView(
+                            "s1", "Test it", "PENDING", "no", List.of(), "", "tester", "", "", List.of("src/test/")))));
+        }
+
+        @Override
+        public McpChats.Reply<String> report(String id) {
+            return id.equals("a1") ? McpChats.Reply.ok("Two tests fail") : McpChats.Reply.refused("no such report");
+        }
+
+        final List<List<McpChats.PlanStepAsk>> plans = new ArrayList<>();
+
+        @Override
+        public McpChats.Reply<McpChats.ObjectiveView> setPlan(List<McpChats.PlanStepAsk> steps) {
+            plans.add(steps);
+            List<McpChats.PlanStepView> kept = new ArrayList<>();
+            for (int i = 0; i < steps.size(); i++) {
+                McpChats.PlanStepAsk a = steps.get(i);
+                kept.add(new McpChats.PlanStepView(
+                        "s" + (i + 1),
+                        a.text(),
+                        a.status().toUpperCase(java.util.Locale.ROOT),
+                        a.criterion().isEmpty() ? "no" : "claimed",
+                        a.dependsOn().stream().map(p -> "s" + p).toList(),
+                        a.criterion()));
+            }
+            return McpChats.Reply.ok(new McpChats.ObjectiveView(
+                    "o-1",
+                    "Ship the parser",
+                    "",
+                    "COLLABORATIVE",
+                    "RUNNING",
+                    null,
+                    2,
+                    List.of(),
+                    List.of(),
+                    1,
+                    "TOOL",
+                    kept));
+        }
+    }
+
+    @Test
+    void stepsAreGivenOutWithTheirFilesAndAReportIsReadWhole() throws Exception {
+        start();
+        ObjectiveSessions chat = new ObjectiveSessions(true);
+        Map<String, String> headers = Map.of(McpChats.TOKEN_HEADER, register(chat));
+        JsonNode kept = M.readTree(text(call(
+                "objective_assign",
+                "{\"steps\":[{\"step\":\"s1\",\"owner\":\"tester\",\"files\":[\"src/test/\"]},"
+                        + "{\"step\":\"s2\",\"owner\":\"lead\"}]}",
+                headers)));
+        assertEquals(
+                List.of(
+                        new McpChats.AssignAsk("s1", "tester", List.of("src/test/")),
+                        new McpChats.AssignAsk("s2", "lead", null)),
+                chat.assigned.getFirst());
+        JsonNode step = kept.path("plan").path("steps").path(0);
+        assertEquals("tester", step.path("owner").asText());
+        assertEquals("src/test/", step.path("files").path(0).asText());
+
+        for (String wrong : List.of(
+                "{}",
+                "{\"steps\":[]}",
+                "{\"steps\":[{\"step\":\"s1\"}]}",
+                "{\"steps\":[{\"owner\":\"lead\"}]}",
+                "{\"steps\":[{\"step\":\"s1\",\"owner\":\"lead\",\"files\":\"src\"}]}",
+                "{\"steps\":[{\"step\":\"s1\",\"owner\":\"lead\",\"files\":[1]}]}")) {
+            assertTrue(text(call("objective_assign", wrong, headers)).contains("objective_assign"), wrong);
+        }
+        assertEquals(1, chat.assigned.size(), "nothing wrong reached the window");
+        assertTrue(text(call("objective_plan", "{\"steps\":[{\"text\":\"a\",\"files\":\"src\"}]}", headers))
+                .contains("'files'"));
+        call("objective_plan", "{\"steps\":[{\"text\":\"a\",\"files\":[\"src/\"]},{\"text\":\"b\"}]}", headers);
+        assertEquals(List.of("src/"), chat.plans.getLast().get(0).files());
+        org.junit.jupiter.api.Assertions.assertNull(chat.plans.getLast().get(1).files(), "not given");
+
+        JsonNode report = M.readTree(text(call("objective_get", "{\"report\":\"a1\"}", headers)));
+        assertEquals("Two tests fail", report.path("text").asText());
+        assertTrue(text(call("objective_get", "{\"report\":\"a7\"}", headers)).contains("no such report"));
+    }
+
+    @Test
+    void theObjectiveToolsAreOfferedOnlyToAChatOfAWindowWithObjectives() throws Exception {
+        start();
+        ObjectiveSessions off = new ObjectiveSessions(false);
+        Map<String, String> offHeaders = Map.of(McpChats.TOKEN_HEADER, register(off));
+        List<String> offered = toolNames(offHeaders);
+        assertTrue(offered.contains("set_title"), offered.toString());
+        for (String tool : McpChats.OBJECTIVE_TOOLS) {
+            assertFalse(offered.contains(tool), tool + " is not offered with objectives off");
+            assertFalse(toolNames(Map.of()).contains(tool), tool + " is never offered without a chat's token");
+            JsonNode refused = call(tool, "{\"question\":\"q\"}", offHeaders);
+            assertTrue(
+                    refused.has("error")
+                            || refused.path("result").path("isError").asBoolean(),
+                    refused.toString());
+        }
+        assertEquals(List.of(), off.asked, "nothing asked through a window with objectives off");
+
+        ObjectiveSessions on = new ObjectiveSessions(true);
+        Map<String, String> headers = Map.of(McpChats.TOKEN_HEADER, register(on));
+        JsonNode listed = post("{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"tools/list\"}", headers);
+        Map<String, List<String>> params = new java.util.LinkedHashMap<>();
+        for (JsonNode t : listed.path("result").path("tools")) {
+            String name = t.path("name").asText();
+            if (McpChats.OBJECTIVE_TOOLS.contains(name)) {
+                List<String> p = new ArrayList<>();
+                t.path("inputSchema").path("properties").fieldNames().forEachRemaining(p::add);
+                params.put(name, p);
+                assertFalse(t.path("description").asText().isBlank(), name + " says when to use it");
+            }
+        }
+        assertEquals(
+                Map.of(
+                        "objective_get", List.of("report"),
+                        "request_decision",
+                                List.of(
+                                        "question",
+                                        "context",
+                                        "options",
+                                        "recommended",
+                                        "risk",
+                                        "affects",
+                                        "blocks",
+                                        "expires_in_minutes"),
+                        "objective_plan", List.of("steps"),
+                        "suggest_criteria", List.of("criteria"),
+                        "objective_assign", List.of("steps")),
+                params);
+
+        JsonNode view = M.readTree(text(call("objective_get", "{}", headers)));
+        assertEquals("Ship the parser", view.path("outcome").asText());
+        assertEquals("MET", view.path("criteria").path(0).path("status").asText());
+        assertEquals("PENDING", view.path("decisions").path(0).path("status").asText());
+        assertFalse(view.has("constraints"), "none given, none said");
+    }
+
+    @Test
+    void suggestCriteriaTakesStringsOnOneLineAndAtMostEight() throws Exception {
+        start();
+        ObjectiveSessions chat = new ObjectiveSessions(true);
+        Map<String, String> headers = Map.of(McpChats.TOKEN_HEADER, register(chat));
+        JsonNode said = M.readTree(text(call(
+                "suggest_criteria",
+                "{\"criteria\":[\"  Retries are\\nlogged \",\"A failed retry is reported\"]}",
+                headers)));
+        assertEquals(2, said.path("suggested").asInt());
+        assertTrue(said.path("next").asText().contains("developer"), said.toString());
+        assertEquals(List.of(List.of("Retries are logged", "A failed retry is reported")), chat.suggested, "one line");
+
+        assertTrue(text(call("suggest_criteria", "{}", headers)).contains("requires 'criteria'"));
+        assertTrue(
+                text(call("suggest_criteria", "{\"criteria\":\"x\"}", headers)).contains("requires 'criteria'"));
+        assertTrue(text(call("suggest_criteria", "{\"criteria\":[\" \"]}", headers))
+                .contains("non-empty string"));
+        assertTrue(text(call("suggest_criteria", "{\"criteria\":[1]}", headers)).contains("non-empty string"));
+        String nine = "[\"1\",\"2\",\"3\",\"4\",\"5\",\"6\",\"7\",\"8\",\"9\"]";
+        assertTrue(text(call("suggest_criteria", "{\"criteria\":" + nine + "}", headers))
+                .contains("at most 8"));
+        assertEquals(1, chat.suggested.size(), "a bad call never reaches the chat");
+        String longOne = "c".repeat(McpSessionTools.MAX_SUGGESTION + 50);
+        call("suggest_criteria", "{\"criteria\":[\"" + longOne + "\"]}", headers);
+        assertEquals(
+                McpSessionTools.MAX_SUGGESTION,
+                chat.suggested.getLast().getFirst().length(),
+                "cut");
+    }
+
+    @Test
+    void requestDecisionReturnsAtOnceAndChecksItsOptions() throws Exception {
+        start();
+        ObjectiveSessions chat = new ObjectiveSessions(true);
+        Map<String, String> headers = Map.of(McpChats.TOKEN_HEADER, register(chat));
+        JsonNode asked = M.readTree(text(call(
+                "request_decision",
+                "{\"question\":\"  Keep the\\ncache? \",\"context\":\"It is 2 GB\",\"options\":["
+                        + "{\"label\":\"Keep\",\"tradeoffs\":\"fast, big\"},\"Drop\"],"
+                        + "\"recommended\":\"drop\",\"risk\":\"cold starts\"}",
+                headers)));
+        assertEquals("d1", asked.path("id").asText());
+        assertEquals("pending", asked.path("status").asText());
+        assertTrue(asked.path("next").asText().contains("End your turn"), asked.toString());
+        McpChats.DecisionAsk got = chat.asked.getFirst();
+        assertEquals("Keep the cache?", got.question(), "one line");
+        assertEquals("It is 2 GB", got.context());
+        assertEquals(
+                List.of(new McpChats.DecisionOption("Keep", "fast, big"), new McpChats.DecisionOption("Drop", "")),
+                got.options(),
+                "an option may be a bare label");
+        assertEquals(1, got.recommended(), "the recommendation by its label, case ignored");
+        assertEquals("cold starts", got.risk());
+
+        assertTrue(
+                text(call("request_decision", "{\"question\":\" \"}", headers)).contains("requires a 'question'"));
+        assertTrue(text(call(
+                        "request_decision", "{\"question\":\"q\",\"options\":[\"a\"],\"recommended\":\"b\"}", headers))
+                .contains("one of the options"));
+        assertTrue(text(call("request_decision", "{\"question\":\"q\",\"options\":\"a\"}", headers))
+                .contains("JSON array"));
+        assertTrue(text(call("request_decision", "{\"question\":\"q\",\"options\":[{\"tradeoffs\":\"t\"}]}", headers))
+                .contains("needs a 'label'"));
+        String seven = "[\"1\",\"2\",\"3\",\"4\",\"5\",\"6\",\"7\"]";
+        assertTrue(text(call("request_decision", "{\"question\":\"q\",\"options\":" + seven + "}", headers))
+                .contains("at most 6"));
+        assertEquals(1, chat.asked.size(), "a bad call never reaches the chat");
+        String longQuestion = "q".repeat(McpSessionTools.MAX_QUESTION + 50);
+        call("request_decision", "{\"question\":\"" + longQuestion + "\"}", headers);
+        assertEquals(
+                McpSessionTools.MAX_QUESTION, chat.asked.getLast().question().length(), "cut at its limit");
+        assertEquals(-1, chat.asked.getLast().recommended(), "none named, none recommended");
+    }
+
+    @Test
+    void requestDecisionTakesWhatItTouchesWhatItBlocksAndATimeLimit() throws Exception {
+        start();
+        ObjectiveSessions chat = new ObjectiveSessions(true);
+        Map<String, String> headers = Map.of(McpChats.TOKEN_HEADER, register(chat));
+        JsonNode asked = M.readTree(text(call(
+                "request_decision",
+                "{\"question\":\"q\",\"affects\":[\" Schema \",\"tests\"],\"blocks\":[\"s2\",\"s3\"],"
+                        + "\"expires_in_minutes\":90}",
+                headers)));
+        assertTrue(asked.path("next").asText().contains("(s2, s3)"), asked.toString());
+        assertTrue(asked.path("next").asText().contains("go on with the others"), asked.toString());
+        McpChats.DecisionAsk got = chat.asked.getFirst();
+        assertEquals(List.of("Schema", "tests"), got.affects());
+        assertEquals(List.of("s2", "s3"), got.blocks());
+        assertEquals(90, got.limitMinutes());
+
+        call("request_decision", "{\"question\":\"q\"}", headers);
+        assertEquals(0, chat.asked.getLast().limitMinutes(), "no limit unless one is given");
+        assertEquals(List.of(), chat.asked.getLast().blocks());
+        for (String bad : List.of("0", "-5", "1.5", "\"60\"", "10081")) {
+            assertTrue(
+                    text(call("request_decision", "{\"question\":\"q\",\"expires_in_minutes\":" + bad + "}", headers))
+                            .contains("expires_in_minutes"),
+                    bad);
+        }
+        for (String bad : List.of(
+                "\"affects\":\"schema\"",
+                "\"blocks\":[2]",
+                "\"blocks\":[\" \"]",
+                "\"affects\":[\"1\",\"2\",\"3\",\"4\",\"5\",\"6\",\"7\",\"8\",\"9\"]")) {
+            assertTrue(
+                    text(call("request_decision", "{\"question\":\"q\"," + bad + "}", headers))
+                            .contains(bad.contains("affects") ? "affects" : "blocks"),
+                    bad);
+        }
+        assertEquals(2, chat.asked.size(), "a bad call never reaches the chat");
+    }
+
+    /** C9: a tool the chat's limits refuse is answered with why; one that only reads is never asked about. */
+    @Test
+    void aToolTheChatsLimitsRefuseIsAnsweredWithWhy() throws Exception {
+        start();
+        List<String> checked = new CopyOnWriteArrayList<>();
+        ObjectiveSessions chat = new ObjectiveSessions(true) {
+            @Override
+            public String limited(
+                    com.editora.agent.AgentLimits.Tool tool, java.nio.file.Path folder, java.nio.file.Path file) {
+                checked.add(tool.key() + (file == null ? "" : " " + file.getFileName()));
+                return "Refused: not yet.";
+            }
+        };
+        Map<String, String> headers = Map.of(McpChats.TOKEN_HEADER, register(chat));
+        for (String tool : List.of("edit_buffer", "execute_command", "browser_navigate", "start_session")) {
+            JsonNode r = call(tool, "{\"path\":\"A.java\"}", headers);
+            assertEquals("Refused: not yet.", text(r), tool);
+            assertTrue(r.path("result").path("isError").asBoolean(), tool);
+        }
+        assertEquals(List.of("edit A.java", "run A.java", "web A.java", "run A.java"), checked);
+        assertFalse(text(call("list_open_files", "{}", headers)).contains("Refused"));
+        assertFalse(text(call("objective_get", "{}", headers)).contains("Refused"));
+        assertEquals(4, checked.size());
+    }
+
+    /**
+     * C11: a file left out of the chat's objective is not read through Editora either: by its path or as the active
+     * one, as a resource, its selection or an earlier revision. A client that is no such chat reads it.
+     */
+    @Test
+    void aFileLeftOutIsNotReadThroughEditora() throws Exception {
+        start();
+        List<String> checked = new CopyOnWriteArrayList<>();
+        ObjectiveSessions chat = new ObjectiveSessions(true) {
+            @Override
+            public String leftOut(java.nio.file.Path folder, java.nio.file.Path file) {
+                checked.add(String.valueOf(file.getFileName()));
+                return "Refused: left out.";
+            }
+        };
+        Map<String, String> headers = Map.of(McpChats.TOKEN_HEADER, register(chat));
+        for (String[] read : List.of(
+                new String[] {"read_buffer", "{\"path\":\"/tmp/a.java\"}"},
+                new String[] {"read_buffer", "{}"},
+                new String[] {"get_selection", "{}"},
+                new String[] {"local_history", "{\"path\":\"/tmp/a.java\",\"revision\":0}"})) {
+            JsonNode r = call(read[0], read[1], headers);
+            assertEquals("Refused: left out.", text(r), read[0] + " " + read[1]);
+            assertTrue(r.path("result").path("isError").asBoolean(), read[0]);
+        }
+        String resource = "{\"jsonrpc\":\"2.0\",\"id\":3,\"method\":\"resources/read\",\"params\":{\"uri\":\""
+                + java.nio.file.Path.of("/tmp/a.java").toUri() + "\"}}";
+        assertEquals(
+                "Refused: left out.",
+                post(resource, headers).path("error").path("message").asText());
+        assertEquals(List.of("a.java", "a.java", "a.java", "a.java", "a.java"), checked);
+        assertFalse(text(call("list_open_files", "{}", headers)).contains("Refused"));
+        assertTrue(text(call("read_buffer", "{}", Map.of())).contains("hello"), "another client reads it");
+    }
+
+    /** C9: a step's stage reaches the window as a number; another kind of value is refused. */
+    @Test
+    void aStepNamesItsRecipesStage() throws Exception {
+        start();
+        ObjectiveSessions chat = new ObjectiveSessions(true);
+        Map<String, String> headers = Map.of(McpChats.TOKEN_HEADER, register(chat));
+        call("objective_plan", "{\"steps\":[{\"text\":\"a\",\"stage\":2},{\"text\":\"b\"}]}", headers);
+        assertEquals(2, chat.plans.getFirst().getFirst().stage());
+        assertEquals(null, chat.plans.getFirst().getLast().stage());
+        assertTrue(text(call("objective_plan", "{\"steps\":[{\"text\":\"a\",\"stage\":\"build\"}]}", headers))
+                .contains("'stage' is the number"));
+    }
+
+    @Test
+    void objectivePlanSendsTheWholePlanChecksItsStepsAndReturnsTheirIds() throws Exception {
+        start();
+        ObjectiveSessions chat = new ObjectiveSessions(true);
+        Map<String, String> headers = Map.of(McpChats.TOKEN_HEADER, register(chat));
+        JsonNode kept = M.readTree(text(call(
+                "objective_plan",
+                "{\"steps\":[{\"text\":\" Read the\\ncode \",\"status\":\"completed\"},"
+                        + "{\"id\":\"s7\",\"text\":\"Fix the parser\",\"dependsOn\":[1],\"criterion\":\"c1\","
+                        + "\"priority\":\"high\",\"owner\":\"tester\",\"intent\":\" Parser\\nfix \",\"why\":\"It reads\\none token too many\"},\"Ship it\"]}",
+                headers)));
+        List<McpChats.PlanStepAsk> sent = chat.plans.getFirst();
+        assertEquals(
+                List.of(
+                        new McpChats.PlanStepAsk("", "Read the code", "completed", "", List.of(), ""),
+                        new McpChats.PlanStepAsk(
+                                "s7",
+                                "Fix the parser",
+                                "pending",
+                                "high",
+                                List.of(1),
+                                "c1",
+                                "tester",
+                                "Parser fix",
+                                "It reads one token too many"),
+                        new McpChats.PlanStepAsk("", "Ship it", "pending", "", List.of(), "")),
+                sent,
+                "one line each, pending by default, a bare text a step");
+        assertEquals(1, kept.path("plan").path("revision").asInt());
+        assertEquals("objective_plan", kept.path("plan").path("source").asText());
+        assertEquals("s2", kept.path("plan").path("steps").path(1).path("id").asText());
+        assertEquals(
+                "claimed", kept.path("plan").path("steps").path(1).path("done").asText());
+        assertEquals(
+                "s1",
+                kept.path("plan")
+                        .path("steps")
+                        .path(1)
+                        .path("dependsOn")
+                        .path(0)
+                        .asText());
+        assertTrue(kept.path("note").asText().contains("with each step's id"), kept.toString());
+
+        assertTrue(text(call("objective_plan", "{}", headers)).contains("requires 'steps'"));
+        assertTrue(text(call("objective_plan", "{\"steps\":[]}", headers)).contains("requires 'steps'"));
+        assertTrue(text(call("objective_plan", "{\"steps\":[{\"status\":\"pending\"}]}", headers))
+                .contains("needs a 'text'"));
+        assertTrue(text(call("objective_plan", "{\"steps\":[{\"text\":\"a\",\"status\":\"half\"}]}", headers))
+                .contains("pending, in_progress or completed"));
+        assertTrue(text(call("objective_plan", "{\"steps\":[{\"text\":\"a\",\"dependsOn\":\"1\"}]}", headers))
+                .contains("1-based places"));
+        StringBuilder many = new StringBuilder("{\"steps\":[");
+        for (int i = 0; i <= McpSessionTools.MAX_STEPS; i++) {
+            many.append(i == 0 ? "" : ",").append("\"step ").append(i).append('"');
+        }
+        assertTrue(text(call("objective_plan", many + "]}", headers)).contains("at most " + McpSessionTools.MAX_STEPS));
+        assertEquals(1, chat.plans.size(), "a bad call never reaches the chat");
     }
 
     @Test

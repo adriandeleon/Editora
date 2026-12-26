@@ -63,7 +63,7 @@ final class McpTools {
         this.chatFolder = null;
         this.listedActions = new ConcurrentHashMap<>();
         Map<String, JsonNode> schemas = new HashMap<>();
-        for (JsonNode tool : new McpToolCatalog(m).listToolsResult(true).get("tools")) {
+        for (JsonNode tool : new McpToolCatalog(m).listToolsResult(true, true).get("tools")) {
             schemas.put(tool.get("name").asText(), tool.get("inputSchema").get("properties"));
         }
         this.argumentSchemas = Map.copyOf(schemas);
@@ -116,7 +116,9 @@ final class McpTools {
     }
 
     ObjectNode listToolsResult() {
-        return new McpToolCatalog(m, chat != null).listToolsResult(sessions() != null);
+        McpChats.Sessions sessions = sessions();
+        return new McpToolCatalog(m, chat != null)
+                .listToolsResult(sessions != null, sessions != null && sessions.objectives());
     }
 
     // --- resources ------------------------------------------------------------------------------
@@ -202,6 +204,10 @@ final class McpTools {
             McpBridge.BufferContent b = bridge.readBuffer(path);
             if (b == null) {
                 throw new ResourceNotFound("Not an open file: " + uri + ". Only files open in Editora are resources.");
+            }
+            String left = leftOut(b.path());
+            if (left != null) {
+                throw new ResourceNotFound(left);
             }
             mimeType = mimeType(b.language());
             text = b.text();
@@ -614,6 +620,10 @@ final class McpTools {
         }
         String name = params.get("name").asText();
         JsonNode args = params.get("arguments");
+        String limited = limited(name, args);
+        if (limited != null) {
+            return errorResult(limited);
+        }
         if (name.startsWith(com.editora.browser.BrowserTools.PREFIX)) {
             return browserTool(name, args);
         }
@@ -627,6 +637,9 @@ final class McpTools {
         McpChats.Sessions sessions = sessions();
         if (McpChats.TOOLS.contains(name) && sessions == null) {
             throw new UnknownTool(name); // offered to an ADE chat's agent only: no other client learns of them
+        }
+        if (McpChats.OBJECTIVE_TOOLS.contains(name) && (sessions == null || !sessions.objectives())) {
+            throw new UnknownTool(name); // a window with objectives switched off offers none (O3)
         }
         String invalid = argumentError(name, args);
         if (invalid != null) {
@@ -707,6 +720,40 @@ final class McpTools {
                         () -> done(bridge.resolveReview(req(args, "thread_id"), req(args, "note"), agentName(params))));
             default -> throw new UnknownTool(name);
         };
+    }
+
+    /** Why the calling chat's limits refuse it tool {@code name} (C9); null when they do not, or it has none. */
+    private @Nullable String limited(String name, @Nullable JsonNode args) {
+        com.editora.agent.AgentLimits.Tool does = McpToolCatalog.does(name);
+        McpChats.Sessions caller = does == null ? null : sessions();
+        if (does == null || caller == null) {
+            return null;
+        }
+        String path = args == null ? "" : args.path("path").asText("");
+        Path folder = chatFolder;
+        Path file = null;
+        try {
+            file = path.isBlank() ? null : folder == null ? Path.of(path) : folder.resolve(path);
+        } catch (java.nio.file.InvalidPathException e) {
+            // the tool says so itself
+        }
+        return caller.limited(does, folder, file);
+    }
+
+    /**
+     * Why the calling chat may not see the text of the file at {@code path}, which the window answered with: left out of
+     * its objective (C11); null when it may. Asked of the file found, not of the call's argument: that may name none.
+     */
+    private @Nullable String leftOut(@Nullable String path) {
+        McpChats.Sessions caller = path == null ? null : sessions();
+        if (path == null || caller == null) {
+            return null;
+        }
+        try {
+            return caller.leftOut(chatFolder, Path.of(path));
+        } catch (java.nio.file.InvalidPathException e) {
+            return null; // no file on disk
+        }
     }
 
     /**
@@ -834,6 +881,10 @@ final class McpTools {
         McpBridge.BufferContent b = bridge.readBuffer(path);
         if (b == null) {
             return errorResult(path == null ? "No active buffer." : "No open buffer for: " + path);
+        }
+        String left = leftOut(b.path());
+        if (left != null) {
+            return errorResult(left);
         }
         ObjectNode o = m.createObjectNode();
         o.put("path", b.path());
@@ -1158,6 +1209,10 @@ final class McpTools {
         McpBridge.Selection s = bridge.getSelection();
         if (s == null) {
             return errorResult("No active buffer.");
+        }
+        String left = leftOut(s.path());
+        if (left != null) {
+            return errorResult(left);
         }
         ObjectNode o = m.createObjectNode();
         o.put("path", s.path());
@@ -1737,6 +1792,10 @@ final class McpTools {
     private ObjectNode localHistoryResult(@Nullable JsonNode args) {
         String path = req(args, "path");
         if (args != null && args.hasNonNull("revision")) {
+            String left = leftOut(path);
+            if (left != null) {
+                return errorResult(left);
+            }
             return textResult(m.createObjectNode()
                     .put("revision", args.get("revision").asInt())
                     .put(

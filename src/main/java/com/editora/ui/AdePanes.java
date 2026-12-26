@@ -1,6 +1,7 @@
 package com.editora.ui;
 
 import java.nio.file.Path;
+import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -636,6 +637,13 @@ final class AdePanes implements AdeWindow.Panes {
         this.onHide = hide;
     }
 
+    /** Hides the column, as its hide button does; nothing while it is hidden (O7: an objective's Overview). */
+    void hide() {
+        if (shown != null) {
+            onHide.run();
+        }
+    }
+
     /** The hide button's tooltip and name: Hide, with the shown pane's key, which hides it from inside it (W21). */
     private void nameHide() {
         String pane = shown;
@@ -779,7 +787,7 @@ final class AdePanes implements AdeWindow.Panes {
         heading.setText(paneTitle(pane));
         column.setAccessibleText(paneTitle(pane));
         nameHide();
-        column.setCenter(now.view());
+        column.setCenter(withPart(pane, now.view()));
         now.followChat(chat);
     }
 
@@ -1037,6 +1045,48 @@ final class AdePanes implements AdeWindow.Panes {
         }
     }
 
+    /**
+     * What a pane shows of the shown session's objective, at its top (C1, docs/design/ade/comparison-plan.md): the
+     * Plan, Diff, Run and History panes' objective part, or null for a pane that has none.
+     */
+    interface ObjectiveParts {
+        @Nullable
+        Region part(String pane);
+    }
+
+    private @Nullable ObjectiveParts objectiveParts;
+
+    /** Each pane's view under its objective part, by pane: made the first time it shows. */
+    private final Map<String, BorderPane> withParts = new HashMap<>();
+
+    /** Gives the panes their objective parts (C1); none until then. */
+    void setObjectiveParts(ObjectiveParts parts) {
+        this.objectiveParts = parts;
+    }
+
+    /** The file or folder selected in the Files pane; null for none, or while another pane shows (C11). */
+    @Nullable
+    Path selectedInFiles() {
+        return shownPane() instanceof AdeFilesPane files ? files.selectedPath() : null;
+    }
+
+    /** Pane {@code pane}'s {@code view}, under its objective part when it has one. */
+    private Region withPart(String pane, Region view) {
+        ObjectiveParts parts = objectiveParts;
+        Region part = parts == null ? null : parts.part(pane);
+        if (part == null) {
+            return view;
+        }
+        BorderPane box = withParts.computeIfAbsent(pane, p -> {
+            BorderPane b = new BorderPane();
+            b.getStyleClass().add("ade-pane-with-objective");
+            return b;
+        });
+        box.setTop(part); // the part's own visibility says whether the session has an objective
+        box.setCenter(view);
+        return box;
+    }
+
     /** Sets where a comment written on the Plan pane goes (the chat shown's agent, as a prompt). */
     void setPlanComments(Consumer<String> comments) {
         this.planComments = comments;
@@ -1279,6 +1329,39 @@ final class AdePanes implements AdeWindow.Panes {
         }
     }
 
+    /** Opens the Diff pane on {@code file} as an objective's review sees it (O8), at {@code line}'s hunk, 0 for none. */
+    void reviewObjectiveFile(Path file, int line) {
+        CommandRegistry commands = registry;
+        if (!"diff".equals(shown) && commands != null) {
+            commands.run(AdeWindow.paneCommand("diff"));
+        }
+        if (shownPane() instanceof AdeDiffPane diff) {
+            diff.reviewObjectiveFile(file, line);
+        }
+    }
+
+    /** Shows what turn {@code turn} of the chat shown changed, in the Diff pane (C5). */
+    void reviewObjectiveTurn(int turn) {
+        CommandRegistry commands = registry;
+        if (!"diff".equals(shown) && commands != null) {
+            commands.run(AdeWindow.paneCommand("diff"));
+        }
+        if (shownPane() instanceof AdeDiffPane diff) {
+            diff.reviewTurn(turn);
+        }
+    }
+
+    /** Shows in the Diff pane what differs in {@code folder} between two trees, named {@code label} (C10). */
+    void reviewComparison(Path folder, String from, String to, String label) {
+        CommandRegistry commands = registry;
+        if (!"diff".equals(shown) && commands != null) {
+            commands.run(AdeWindow.paneCommand("diff"));
+        }
+        if (shownPane() instanceof AdeDiffPane diff) {
+            diff.reviewComparison(folder, from, to, label);
+        }
+    }
+
     /**
      * Shows the Diff pane on the chat's agent changes with {@code file} selected (a file link in the transcript, ADE
      * UI/UX review 2026-12-11, C4), through the window's own command, as {@link #review} does.
@@ -1452,7 +1535,7 @@ final class AdePanes implements AdeWindow.Panes {
                 yield terminal;
             }
             case "files" -> {
-                AdeFilesPane files = new AdeFilesPane(host);
+                AdeFilesPane files = new AdeFilesPane(host, objectiveParts == null ? null : registry);
                 files.setPreview(this::previewHtml);
                 files.setAsk(this::ask); // Quote in Composer (T4)
                 yield files;

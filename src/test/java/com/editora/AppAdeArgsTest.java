@@ -44,6 +44,16 @@ class AppAdeArgsTest {
     }
 
     @Test
+    void harnessIsAnotherNameForTheAdeFlag() {
+        assertTrue(App.adeFlag(List.of("--harness")), "C2, BLUEPRINT.md §1: --harness opens the ADE");
+        assertTrue(App.adeFlag(List.of("--project", "p", "--harness")));
+        assertFalse(App.adeFlag(List.of("--", "--harness")), "after -- it is a file called --harness");
+        assertNull(App.unknownOption(List.of("--harness")), "not refused as an unknown option");
+        assertTrue(App.helpText().contains("--harness"), "in --help");
+        assertTrue(App.fileTargets(List.of("--harness")).isEmpty(), "the flag is not a file to open");
+    }
+
+    @Test
     void minimizedStartsTheAdeBehindItsIconAndIsHandedOnWithIt() {
         // docs/ade-tray.md, Pauta TRAY-05: what the start-at-login entry runs.
         assertTrue(App.minimizedFlag(List.of("--minimized")));

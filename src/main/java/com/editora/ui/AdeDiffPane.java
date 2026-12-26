@@ -116,6 +116,14 @@ final class AdeDiffPane implements AdePane, TranscriptView {
             done.accept(GitChanges.Result.UNAVAILABLE);
         }
 
+        /**
+         * What differs under {@code folder} between trees {@code from} and {@code to}, empty for the files now (C10), on
+         * the FX thread; {@link AdeTimelineTrees#GONE} as the error for one Git no longer has. None by default.
+         */
+        default void treeChanges(Path folder, String from, String to, Consumer<GitChanges.Result> done) {
+            done.accept(GitChanges.Result.UNAVAILABLE);
+        }
+
         /** The window's echo area. */
         AdeWindow.Echo echo();
 
@@ -273,7 +281,9 @@ final class AdeDiffPane implements AdePane, TranscriptView {
         /** A worktree against where its branch left its base. */
         BRANCH,
         /** One commit against its first parent (T10): read-only, and on no segment of the switch. */
-        COMMIT;
+        COMMIT,
+        /** Two points of an objective's timeline, or one and the files now (C10): read-only, as a commit is. */
+        COMPARE;
 
         /** The segment of the switch that shows it. */
         ReviewScope segment() {
@@ -281,7 +291,7 @@ final class AdeDiffPane implements AdePane, TranscriptView {
                 case AGENT -> ReviewScope.SINCE_REVIEW;
                 case TURN -> ReviewScope.LAST_TURN;
                 case UNCOMMITTED -> ReviewScope.UNCOMMITTED;
-                case BRANCH, COMMIT -> ReviewScope.BRANCH; // choose() lights no segment for a commit
+                case BRANCH, COMMIT, COMPARE -> ReviewScope.BRANCH; // choose() lights no segment for a read-only one
             };
         }
 
@@ -289,20 +299,27 @@ final class AdeDiffPane implements AdePane, TranscriptView {
         boolean git() {
             return this == UNCOMMITTED || this == BRANCH;
         }
+
+        /** Whether it is only read: nothing to keep, undo, mark or comment on. */
+        boolean readOnly() {
+            return this == COMMIT || this == COMPARE;
+        }
     }
 
     /**
-     * One scope: all agent changes, one turn's ({@code turn}), the uncommitted changes, the branch, or one commit
-     * ({@code commit}, a full hash, in the repository at {@code folder}).
+     * One scope: all agent changes, one turn's ({@code turn}), the uncommitted changes, the branch, one commit
+     * ({@code commit}, a full hash, in the repository at {@code folder}), or tree {@code commit} there against tree
+     * {@code to}, empty for the files now.
      */
     record Scope(
             Kind kind,
             int turn,
             String label,
             String commit,
-            @Nullable Path folder) {
+            @Nullable Path folder,
+            String to) {
         Scope(Kind kind, int turn, String label) {
-            this(kind, turn, label, "", null);
+            this(kind, turn, label, "", null, "");
         }
     }
 
@@ -551,10 +568,9 @@ final class AdeDiffPane implements AdePane, TranscriptView {
         HBox.setHgrow(gap, Priority.ALWAYS);
         HBox.setHgrow(summary, Priority.ALWAYS);
         // The switch has the top row to itself: at the default pane width it and Send did not fit on one (M6 S4)
-        tools = UiZoom.spacing(
-                new HBox(commitLine, turnBox, summary, gap, filesButton, reviewButton, send, refresh), 6);
+        tools = UiZoom.spacing(new HBox(turnBox, summary, gap, filesButton, reviewButton, send, refresh), 6);
         commitLine.getStyleClass().add("ade-diff-commit");
-        commitLine.setMinWidth(0);
+        commitLine.setMinWidth(0); // on a row of its own: beside the count and buttons neither could be read (C10)
         commitLine.setVisible(false);
         commitLine.setManaged(false);
         tools.setAlignment(Pos.CENTER_LEFT);
@@ -643,7 +659,8 @@ final class AdeDiffPane implements AdePane, TranscriptView {
         Region historyView = history.view();
         VBox.setVgrow(historyView, Priority.ALWAYS);
         AdeFolderPane.shown(historyView, false);
-        root = UiZoom.spacing(UiZoom.padding(new VBox(bar, tools, reviewBar, list, historyView), 0, 12, 12, 12), 8);
+        root = UiZoom.spacing(
+                UiZoom.padding(new VBox(bar, commitLine, tools, reviewBar, list, historyView), 0, 12, 12, 12), 8);
         aiReviews.listen(reviewListener);
         root.getStyleClass().add("ade-diff-pane");
         if (wide) {
@@ -665,6 +682,7 @@ final class AdeDiffPane implements AdePane, TranscriptView {
     private void controls(boolean shown) {
         AdeFolderPane.shown(bar, shown);
         AdeFolderPane.shown(tools, shown);
+        AdeFolderPane.shown(commitLine, shown && !commitLine.getText().isEmpty());
     }
 
     /** Adds the pane's commands to the window's registry: each acts on {@code shown}, the Diff pane while it shows. */
@@ -742,7 +760,7 @@ final class AdeDiffPane implements AdePane, TranscriptView {
         chat = next;
         controls(next != null);
         Scope was0 = current;
-        boolean keepCommit = sameChat && was0 != null && was0.kind() == Kind.COMMIT;
+        boolean keepCommit = sameChat && was0 != null && was0.kind().readOnly();
         if (!sameChat) {
             reads = new Reads();
             closeComment(); // a comment half written was on the chat left behind's file
@@ -808,18 +826,27 @@ final class AdeDiffPane implements AdePane, TranscriptView {
      * {@code folder} changed, read-only: the PR pane's Enter on a commit (T10 of docs/ade-ide-tools.md).
      */
     void reviewCommit(Path folder, String hash, String shortHash, String subject) {
-        choose(new Scope(Kind.COMMIT, 0, tr("ade.diff.scope.commit", shortHash, subject), hash, folder));
+        choose(new Scope(Kind.COMMIT, 0, tr("ade.diff.scope.commit", shortHash, subject), hash, folder, ""));
         list.requestFocus();
     }
 
     /**
-     * Whether the pane shows one commit (T10), where Keep, Undo, Mark as reviewed and comments do not apply; it says
+     * Shows what differs under {@code folder} between trees {@code from} and {@code to}, empty for the files now, named
+     * {@code label}, read-only: two points of an objective's timeline (C10).
+     */
+    void reviewComparison(Path folder, String from, String to, String label) {
+        choose(new Scope(Kind.COMPARE, 0, label, from, folder, to));
+        list.requestFocus();
+    }
+
+    /**
+     * Whether the pane shows one commit (T10) or a comparison (C10), where Keep, Undo, Mark as reviewed and comments do not apply; it says
      * so in the echo area when it does.
      */
     private boolean commitShown() {
         Scope s = current;
-        if (s != null && s.kind() == Kind.COMMIT) {
-            host.echo().say(tr("ade.diff.commitReadOnly"));
+        if (s != null && s.kind().readOnly()) {
+            host.echo().say(tr(s.kind() == Kind.COMMIT ? "ade.diff.commitReadOnly" : "ade.diff.compareReadOnly"));
             return true;
         }
         return false;
@@ -844,6 +871,39 @@ final class AdeDiffPane implements AdePane, TranscriptView {
         wantedLine = line;
         boolean branch = offered().stream().anyMatch(s -> s.kind() == Kind.BRANCH);
         scopes(branch ? Kind.BRANCH : Kind.AGENT, 0);
+        list.requestFocus();
+    }
+
+    /**
+     * Shows {@code file}'s change as an objective's review sees it (O8): in the Branch scope when the chat has one, else
+     * against the last commit, where a file its agent's shell wrote shows too; the agent's changes when neither is
+     * offered. The hunk at {@code line} is selected, its file for 0.
+     */
+    void reviewObjectiveFile(Path file, int line) {
+        wantedFile = file.toAbsolutePath().normalize();
+        wantedLine = line;
+        java.util.Set<Kind> kinds = java.util.EnumSet.noneOf(Kind.class);
+        offered().forEach(s -> kinds.add(s.kind()));
+        scopes(
+                kinds.contains(Kind.BRANCH)
+                        ? Kind.BRANCH
+                        : kinds.contains(Kind.UNCOMMITTED) ? Kind.UNCOMMITTED : Kind.AGENT,
+                0);
+        list.requestFocus();
+    }
+
+    /**
+     * Shows what turn {@code turn} changed (C5: the turn that completed a plan step). A turn with nothing to show leaves
+     * the first scope offered, and that is said: its changes are not that turn's.
+     */
+    void reviewTurn(int turn) {
+        wantedFile = null;
+        wantedLine = 0;
+        scopes(Kind.TURN, turn);
+        Scope now = current;
+        if (now == null || now.kind() != Kind.TURN || now.turn() != turn) {
+            host.echo().say(tr("ade.objective.plan.turnNone", turn));
+        }
         list.requestFocus();
     }
 
@@ -938,7 +998,7 @@ final class AdeDiffPane implements AdePane, TranscriptView {
     /** The lines of {@code file} no test ran, none in the One commit scope (its line numbers are the commit's). */
     private Set<Integer> untestedOf(Path file) {
         Scope s = current;
-        if (untested.isEmpty() || (s != null && s.kind() == Kind.COMMIT)) {
+        if (untested.isEmpty() || (s != null && s.kind().readOnly())) {
             return Set.of();
         }
         return untested.getOrDefault(file.toAbsolutePath().normalize(), Set.of());
@@ -1237,7 +1297,7 @@ final class AdeDiffPane implements AdePane, TranscriptView {
     private void scopes(@Nullable Scope keep) {
         List<Scope> offered = offered();
         offer(offered);
-        boolean kept = keep != null && (offered.contains(keep) || keep.kind() == Kind.COMMIT);
+        boolean kept = keep != null && (offered.contains(keep) || keep.kind().readOnly());
         Scope pick = kept ? keep : offered.isEmpty() ? null : offered.get(0);
         choose(pick);
     }
@@ -1266,7 +1326,7 @@ final class AdeDiffPane implements AdePane, TranscriptView {
     /** Shows {@code s}: the switch's segment, the turn box in the Last turn scope, then reads it. */
     private void choose(@Nullable Scope s) {
         current = s;
-        boolean commit = s != null && s.kind() == Kind.COMMIT;
+        boolean commit = s != null && s.kind().readOnly();
         bar.select(s == null || commit ? null : s.kind().segment());
         commitLine.setText(s != null && commit ? s.label() : "");
         commitLine.setVisible(commit);
@@ -1353,24 +1413,33 @@ final class AdeDiffPane implements AdePane, TranscriptView {
         readings++;
         countComments(c);
         Map<String, String> marks = Map.copyOf(marks(c));
-        if (s.kind() == Kind.COMMIT) {
+        if (s.kind().readOnly()) {
             Path folder = s.folder();
             if (folder == null) {
                 show(List.of(), tr("ade.diff.none"), "");
                 return;
             }
             startReading();
-            host.commitChanges(folder, s.commit(), result -> {
+            boolean compare = s.kind() == Kind.COMPARE;
+            Consumer<GitChanges.Result> read = result -> {
                 if (asked != generation) {
                     return;
                 }
                 if (!result.ok()) {
-                    show(List.of(), tr("ade.diff.gitFailed", result.error()), "");
+                    String why = AdeTimelineTrees.GONE.equals(result.error())
+                            ? tr("ade.timeline.gone")
+                            : tr("ade.diff.gitFailed", result.error());
+                    show(List.of(), why, "");
                     return;
                 }
                 List<Row> rows = commitRows(folder, result);
-                show(rows, tr("ade.diff.commitEmpty"), summaryOf(rows));
-            });
+                show(rows, tr(compare ? "ade.diff.compareEmpty" : "ade.diff.commitEmpty"), summaryOf(rows));
+            };
+            if (compare) {
+                host.treeChanges(folder, s.commit(), s.to(), read);
+            } else {
+                host.commitChanges(folder, s.commit(), read);
+            }
             return;
         }
         if (s.kind().git()) {
@@ -2802,7 +2871,7 @@ final class AdeDiffPane implements AdePane, TranscriptView {
                 done.setMinWidth(Label.USE_PREF_SIZE);
                 head.buttons.getChildren().add(done);
             }
-            boolean readOnly = current != null && current.kind() == Kind.COMMIT; // a commit (T10): nothing to act on
+            boolean readOnly = current != null && current.kind().readOnly(); // a commit (T10): nothing to act on
             if (readOnly) {
                 return new InViewCard(list, head);
             }
@@ -2866,7 +2935,7 @@ final class AdeDiffPane implements AdePane, TranscriptView {
                 kept.getStyleClass().add("ade-diff-kept");
                 head.getChildren().add(kept);
             }
-            if (current != null && current.kind() == Kind.COMMIT) {
+            if (current != null && current.kind().readOnly()) {
                 keep.setVisible(false); // a commit (T10) is read, not kept or undone
                 keep.setManaged(false);
                 undo.setVisible(false);

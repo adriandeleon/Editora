@@ -161,6 +161,9 @@ public final class TranscriptModel {
     }
 
     private final Map<Class<? extends TranscriptEvent>, TranscriptEvent> state = new LinkedHashMap<>();
+    /** The last {@link TranscriptEvent.ContextUse} with parts, or null. */
+    private TranscriptEvent.@Nullable ContextUse contextParts;
+
     private final List<TranscriptView> views = new ArrayList<>();
     /** Permission requests not answered yet, oldest first, with who waits for the answer. */
     private final Map<Long, Consumer<@Nullable String>> pending = new LinkedHashMap<>();
@@ -298,6 +301,9 @@ public final class TranscriptModel {
         }
         if (shown.isState()) {
             state.put(shown.getClass(), shown);
+            if (shown instanceof TranscriptEvent.ContextUse use && !use.parts().isEmpty()) {
+                contextParts = use;
+            }
         } else {
             keep(shown);
         }
@@ -502,6 +508,32 @@ public final class TranscriptModel {
         keep(event);
         broadcast(event);
         return true;
+    }
+
+    /**
+     * How full the context is, 0 to 100, as the agent last said; -1 when it has not said, or did not give the context's
+     * size (docs/design/ade/objectives.md, C3: the objective card's glance).
+     */
+    public int contextPercent() {
+        if (state.get(TranscriptEvent.ContextUse.class) instanceof TranscriptEvent.ContextUse c && c.size() > 0) {
+            return (int) Math.round(100.0 * Math.min(c.used(), c.size()) / c.size());
+        }
+        return -1;
+    }
+
+    /** How much of the context window is used, as the agent last said; null when it has not said. */
+    public TranscriptEvent.@Nullable ContextUse contextUse() {
+        return state.get(TranscriptEvent.ContextUse.class) instanceof TranscriptEvent.ContextUse c ? c : null;
+    }
+
+    /** The last time the agent said what fills its context; null when it has not: during a turn it says the totals only. */
+    public TranscriptEvent.@Nullable ContextUse contextParts() {
+        return contextParts;
+    }
+
+    /** What the session has cost so far, as its agent last said; null when it has not said. */
+    public @Nullable Double cost() {
+        return state.get(TranscriptEvent.Usage.class) instanceof TranscriptEvent.Usage u ? u.cost() : null;
     }
 
     /** Whether a plan the turn ended with waits for the user: the agent must not be released meanwhile. */

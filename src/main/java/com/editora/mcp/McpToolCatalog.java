@@ -187,6 +187,14 @@ final class McpToolCatalog {
      * ({@link McpChats#TOOLS}), which no other client sees.
      */
     ObjectNode listToolsResult(boolean sessions) {
+        return listToolsResult(sessions, false);
+    }
+
+    /**
+     * As {@link #listToolsResult(boolean)}; with {@code objectives} too, the objective tools ({@link
+     * McpChats#OBJECTIVE_TOOLS}) of a chat whose window has objectives switched on (O3).
+     */
+    ObjectNode listToolsResult(boolean sessions, boolean objectives) {
         ArrayNode tools = m.createArrayNode();
         tools.add(tool("list_open_files", "List the editor's open files (path, language, dirty, active).", obj()));
         tools.add(tool(
@@ -584,6 +592,9 @@ final class McpToolCatalog {
         if (sessions) {
             sessionTools(tools);
             windowTools(tools);
+            if (objectives) {
+                objectiveTools(tools);
+            }
         }
         if (browser) {
             tools.add(McpTerminals.schema(m)); // an ADE chat's agent: its folder's terminal, read-only (G12)
@@ -706,6 +717,178 @@ final class McpToolCatalog {
                 obj()));
     }
 
+    /**
+     * The objective tools (docs/design/ade/objectives.md, O3): offered only to a chat of a window with objectives
+     * switched on, and acting only on the chat's own objective.
+     */
+    private void objectiveTools(ArrayNode tools) {
+        ObjectNode about = obj();
+        about.set("report", strProp("Optional: the id of a role's report (a1, a2, …): its whole text alone."));
+        tools.add(tool(
+                "objective_get",
+                "This session's objective: the outcome, constraints, acceptance criteria with the developer's marks,"
+                        + " autonomy, state, the plan's steps with who does each, the decisions asked with their answers,"
+                        + " and the objective's roles with their reports. Refused when the session has no objective.",
+                about));
+        ObjectNode option = obj();
+        option.set("label", strProp("A short name for the alternative."));
+        option.set("tradeoffs", strProp("What it costs and gains."));
+        ObjectNode optionSchema = m.createObjectNode();
+        optionSchema.put("type", "object");
+        optionSchema.set("properties", option);
+        optionSchema.putArray("required").add("label");
+        ObjectNode options = m.createObjectNode();
+        options.put("type", "array");
+        options.put("description", "The alternatives, at most 6; leave out for an open question.");
+        options.set("items", optionSchema);
+        ObjectNode decision = obj();
+        decision.set("question", strProp("What the developer is to decide, in one sentence."));
+        decision.set("context", strProp("What you found that bears on it."));
+        decision.set("options", options);
+        decision.set("recommended", strProp("The label of the option you recommend."));
+        decision.set("risk", strProp("What could go wrong, and what it would affect."));
+        decision.set(
+                "affects",
+                strings("The components it touches, a few words each, at most 8 (for example schema, repository)."));
+        decision.set(
+                "blocks",
+                strings("The ids of the plan's steps that cannot start before it is answered (objective_get lists"
+                        + " them); leave out when the whole objective waits for it."));
+        ObjectNode limit = m.createObjectNode();
+        limit.put("type", "integer");
+        limit.put(
+                "description",
+                "Optional: after this many minutes (at most 10080) with no answer the decision expires. That pauses the"
+                        + " objective and approves nothing; the developer may still answer, and you may ask again.");
+        decision.set("expires_in_minutes", limit);
+        tools.add(toolReq(
+                "request_decision",
+                "Put a major decision to the developer: architecture, scope, a trade-off they should own. Not for"
+                        + " tool permissions, which are asked as before. Returns at once with its id; end your turn"
+                        + " then, and wait: the developer's answer (an option, their own words, a rejection or a"
+                        + " deferral) comes as your next prompt. With 'blocks', go on with the steps it does not name"
+                        + " first. Nothing answers it while they are away. The same"
+                        + " question asked again while it waits changes nothing; at most 3 wait at once.",
+                decision,
+                "question"));
+        ObjectNode step = obj();
+        step.set(
+                "id",
+                strProp("The step's id from objective_get or your last objective_plan (s1, s2, …); leave out"
+                        + " for a new step. A step reworded without its id may still keep it."));
+        step.set("text", strProp("What the step does, in one line."));
+        step.set("status", strProp("pending, in_progress or completed (default pending)."));
+        step.set("priority", strProp("Optional: high, medium or low."));
+        ObjectNode deps = m.createObjectNode();
+        deps.put("type", "array");
+        deps.put("description", "Optional: the 1-based places in 'steps' of the steps this one waits for.");
+        deps.putObject("items").put("type", "integer");
+        step.set("dependsOn", deps);
+        step.set(
+                "criterion",
+                strProp("Optional: the id of the acceptance criterion that checks this step (c1, c2,"
+                        + " …); the step is done only when that criterion is met."));
+        step.set(
+                "owner",
+                strProp("Optional: who does the step, lead (the default) or one of the objective's roles, such as"
+                        + " tester. Left out, it stays whose it was."));
+        step.set(
+                "intent",
+                strProp("What the step is for, in two or three words several steps can share, such as Retry policy or"
+                        + " Regression coverage: the developer reviews the changes grouped by it. Left out, it stays as"
+                        + " it was."));
+        step.set(
+                "why",
+                strProp("Optional: why you do it this way, in a sentence or two; shown beside the step's changes in"
+                        + " review. Left out, it stays as it was."));
+        step.set(
+                "files",
+                strings(
+                        "Optional: the files the step is to change, at most 20: paths under the project folder, a folder"
+                                + " for all under it, * and ** as wildcards. A role that changes others is shown to the"
+                                + " developer. Left out, they stay as they were."));
+        step.set(
+                "stage",
+                intProp("The number of the recipe's stage the step belongs to, from 1, when the objective has a recipe"
+                        + " worked in order (objective_get lists its stages); a step of a later stage cannot be begun"
+                        + " yet. Left out, it stays as it was."));
+        ObjectNode stepSchema = m.createObjectNode();
+        stepSchema.put("type", "object");
+        stepSchema.set("properties", step);
+        stepSchema.putArray("required").add("text");
+        ObjectNode steps = m.createObjectNode();
+        steps.put("type", "array");
+        steps.put("description", "The whole plan, in order, at most 30 steps.");
+        steps.set("items", stepSchema);
+        ObjectNode plan = obj();
+        plan.set("steps", steps);
+        ObjectNode suggested = m.createObjectNode();
+        suggested.put("type", "array");
+        suggested.put(
+                "description",
+                "At most 8 acceptance criteria, each one statement that a test or the developer can check.");
+        suggested.putObject("items").put("type", "string");
+        ObjectNode suggest = obj();
+        suggest.set("criteria", suggested);
+        tools.add(toolReq(
+                "suggest_criteria",
+                "Suggest acceptance criteria for this session's objective when its own do not say how to tell the"
+                        + " outcome is reached; best in your first turn. Each waits on the developer's card, to be"
+                        + " added or dropped: a suggestion is not a criterion until they add it. Lead session only.",
+                suggest,
+                "criteria"));
+        tools.add(toolReq(
+                "objective_plan",
+                "Keep this session's objective's plan as steps with ids that last: send the whole plan, in order,"
+                        + " each time it changes, with each step's id, the steps it waits for and the criterion that"
+                        + " checks it. Once set this way, your own plan list no longer changes it. Returns the plan"
+                        + " as kept. Lead session only. Refused when the session has no objective, or when the"
+                        + " developer changed the plan since you read it: the refusal then says what they changed.",
+                plan,
+                "steps"));
+        ObjectNode given = obj();
+        given.set("step", strProp("The step's id (s1, s2, …), from objective_get."));
+        given.set("owner", strProp("Who does it from now: lead, or a role's name from objective_get, such as tester."));
+        given.set(
+                "files",
+                strings("Optional: the files it is to change, as objective_plan takes them; keep the runs' files apart."
+                        + " Left out, they stay as they were."));
+        ObjectNode givenSchema = m.createObjectNode();
+        givenSchema.put("type", "object");
+        givenSchema.set("properties", given);
+        givenSchema.putArray("required").add("step").add("owner");
+        ObjectNode givenSteps = m.createObjectNode();
+        givenSteps.put("type", "array");
+        givenSteps.put("description", "The steps to give, at most 30; all are kept, or none when one is wrong.");
+        givenSteps.set("items", givenSchema);
+        ObjectNode assign = obj();
+        assign.set("steps", givenSteps);
+        tools.add(toolReq(
+                "objective_assign",
+                "Give steps of this session's objective's plan to the lead or to its roles. Editora then has each role"
+                        + " begin the steps it was given, and tells the lead. Returns the plan as kept. For the"
+                        + " objective's coordinator only.",
+                assign,
+                "steps"));
+    }
+
+    /**
+     * What tool {@code name} does, as a session's limits name it (C9); null for one they are not about: it reads, shows
+     * something, or changes only what Editora keeps of the session.
+     */
+    static com.editora.agent.AgentLimits.@org.jspecify.annotations.Nullable Tool does(String name) {
+        if (name.startsWith(com.editora.browser.BrowserTools.PREFIX)) {
+            return com.editora.agent.AgentLimits.Tool.WEB;
+        }
+        return switch (name) {
+            case "edit_buffer", "propose_edit", "save_buffer", "format_buffer", "rename_symbol", "apply_code_action" ->
+                com.editora.agent.AgentLimits.Tool.EDIT;
+            case "execute_command", "debug_test", "debug_step", "evaluate", "start_session", "send_to_session" ->
+                com.editora.agent.AgentLimits.Tool.RUN;
+            default -> null;
+        };
+    }
+
     /** The {@code dry_run} argument of the change tools. */
     static final String DRY_RUN =
             "Describe the change (files, edit counts, moves, what is lost) without making it (default false).";
@@ -783,6 +966,11 @@ final class McpToolCatalog {
             case "propose_session" -> new Info("Propose Side Session", Kind.VIEW);
             case "mark_chapter" -> new Info("Mark Chapter", Kind.VIEW);
             case "coverage_of_changes" -> new Info("Coverage of Changes", Kind.READ);
+            case "objective_get" -> new Info("Get Objective", Kind.READ);
+            case "request_decision" -> new Info("Request Decision", Kind.VIEW);
+            case "objective_plan" -> new Info("Set Objective Plan", Kind.VIEW);
+            case "suggest_criteria" -> new Info("Suggest Criteria", Kind.VIEW);
+            case "objective_assign" -> new Info("Assign Objective Steps", Kind.VIEW);
             case McpTerminals.TOOL -> new Info("Read Terminal", Kind.READ);
             default -> throw new IllegalStateException("No annotations for tool " + name);
         };
@@ -833,6 +1021,13 @@ final class McpToolCatalog {
                         "Only what your ADE session's changes added: TODO, FIXME, XXX, HACK and NOTE comments and skipped"
                                 + " tests (default false). root is then ignored."));
         return props;
+    }
+
+    /** An array of strings. */
+    private ObjectNode strings(String description) {
+        ObjectNode n = m.createObjectNode().put("type", "array").put("description", description);
+        n.putObject("items").put("type", "string");
+        return n;
     }
 
     private ObjectNode strProp(String description) {

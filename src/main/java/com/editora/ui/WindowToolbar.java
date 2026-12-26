@@ -215,6 +215,13 @@ final class WindowToolbar {
         // group between Save As and Undo (ToolbarCatalog.defaultLayout), not beside the project controls.
         items.addAll(projectToolbarGap, toolbarProjectCombo, mc.openFolderButton);
 
+        // The IDE | ADE | Hybrid switch, where the window has no title bar of its own to hold it (macOS, or the
+        // setting off).
+        WindowPerspective perspective = mc.perspective();
+        if (perspective != null && !(perspective.control().getParent() instanceof javafx.scene.layout.HeaderBar)) {
+            items.addAll(toolbarGap(14), perspective.control());
+        }
+
         // Snapshot badge when the pom carries -SNAPSHOT, i.e. this was built off master between
         // releases rather than from a release tag — so a test build is obvious without opening About.
         if (AppInfo.isSnapshot()) {

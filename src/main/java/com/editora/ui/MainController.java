@@ -43,6 +43,7 @@ import javafx.stage.StageStyle;
 import javafx.stage.Window;
 
 import com.editora.build.BuildTool;
+import com.editora.command.Command;
 import com.editora.command.CommandRegistry;
 import com.editora.command.KeyDispatcher;
 import com.editora.command.KeymapManager;
@@ -1151,6 +1152,7 @@ public class MainController implements McpBridge {
         this.windowProject = project;
         this.projectKey = project == null ? "" : project.id();
         adoptProjectServices(windowManager, project);
+        buildCoordinators.forEach(c -> c.setObservedRuns(windowManager == null ? null : windowManager.observedRuns()));
         recovery.attach(windowManager == null ? null : windowManager.recovery());
         setProjectRoot(project == null ? null : project.rootPath());
         if (containerCoordinator != null) {
@@ -1347,6 +1349,14 @@ public class MainController implements McpBridge {
         return statusBar;
     }
 
+    /** The IDE | ADE | Hybrid switch and the objective strip (C12); null while objectives are switched off. */
+    private @Nullable WindowPerspective perspective;
+
+    @Nullable
+    WindowPerspective perspective() {
+        return perspective;
+    }
+
     BackgroundTasks backgroundTasks() {
         return backgroundTasks;
     }
@@ -1365,12 +1375,21 @@ public class MainController implements McpBridge {
         }
         // An extended window has no system title bar, so the menu bar takes its place; asking the stage
         // rather than re-reading the setting means the two can never disagree for a window already built.
-        topBox.getChildren()
-                .add(
-                        0,
-                        stage != null && stage.getStyle() == StageStyle.EXTENDED
-                                ? ExtendedWindow.header(menuBar.node(), stage)
-                                : menuBar.node());
+        boolean extended = stage != null && stage.getStyle() == StageStyle.EXTENDED;
+        topBox.getChildren().add(0, extended ? ExtendedWindow.header(menuBar.node(), stage) : menuBar.node());
+        if (WindowPerspective.enabled()) {
+            WindowPerspective views = new WindowPerspective(
+                    topBox, () -> registry.run("window.openAde"), () -> registry.run("window.showHybrid"));
+            perspective = views;
+            registry.register(Command.of("window.showHybrid", () -> {
+                if (windowManager != null) {
+                    windowManager.askHybrid(this);
+                }
+            }));
+            if (extended) {
+                ExtendedWindow.addRight(topBox.getChildren().getFirst(), views.control());
+            }
+        }
         toolWindows = new ToolWindowManager(workspace, panels.editorFooter(), config, keymap);
         toolWindows.setStripeCommand(this::runStripeCommand);
         projectDeletes = new ProjectDeleteCoordinator(

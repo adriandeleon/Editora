@@ -532,12 +532,11 @@ final class AdeWaysBack {
     }
 
     /** What {@code git merge-tree --write-tree} answered: the tree, or the conflicting files, or git's error. */
-    private record Merged(
+    record Merged(
             String tree, List<String> conflicts, @Nullable String error) {}
 
     /** Merges {@code ours} and {@code theirs} (over {@code mergeBase}, or their own merge base) in the object store. */
-    private static Merged mergeTree(
-            AdeWorktrees.Git git, Path top, @Nullable String mergeBase, String ours, String theirs) {
+    static Merged mergeTree(AdeWorktrees.Git git, Path top, @Nullable String mergeBase, String ours, String theirs) {
         List<String> args = new ArrayList<>(List.of("merge-tree", "--write-tree", "--name-only", "--no-messages"));
         if (mergeBase != null) {
             args.add("--merge-base=" + mergeBase);
@@ -782,7 +781,7 @@ final class AdeWaysBack {
         return m.isEmpty() ? "git exit " + r.exit() : m;
     }
 
-    private static void deleteQuietly(Path dir) {
+    static void deleteQuietly(Path dir) {
         try (var files = Files.list(dir)) {
             for (Path f : files.toList()) {
                 Files.deleteIfExists(f);

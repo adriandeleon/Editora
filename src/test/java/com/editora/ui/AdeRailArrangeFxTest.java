@@ -193,10 +193,12 @@ class AdeRailArrangeFxTest {
     @Test
     void theSidePanesMoveToTheLeftEdgeAndTheSidebarToTheRight() throws Exception {
         AdeSessions sessions = openAde();
-        FxTestSupport.runOnFx(() -> {
-            ade().stage().setWidth(1400);
-            ade().registry().run(AdeWindow.paneCommand("files"));
-        });
+        FxTestSupport.runOnFx(() -> ade().stage().setWidth(1400));
+        // The scene takes the stage's width once the window system says so, a turn or more later under load: a pane
+        // opened before that opened over the transcript, narrow, and was no column (a flake, 2026-12-20).
+        FxTestSupport.awaitFxCondition(
+                () -> ade().stage().getScene().getWidth() >= 1300, "the window is wide: the pane is a column");
+        FxTestSupport.runOnFx(() -> ade().registry().run(AdeWindow.paneCommand("files")));
         FxTestSupport.runOnFx(() -> {
             assertEquals(List.of("sidebar", "center", "pane"), ade().columnOrder());
             BorderPane frame = (BorderPane) ade().windowRoot();

@@ -1001,6 +1001,7 @@ public class App extends Application {
                   --resume              Reopen the project's last AI Agent chat (implies --agent)
                   --ade                 Open the ADE, the agent sessions window (alpha), instead of the
                                         IDE; with --project, on that project. Files given open in the IDE
+                  --harness             Another name for --ade
                   --minimized           Start the ADE behind its tray icon (minimized when the icon is
                                         off or none comes); implies --ade. What start at login runs
                   --disable-plugins     Start with every plugin switched off (session only): a way out
@@ -1167,9 +1168,16 @@ public class App extends Application {
         return out;
     }
 
-    /** {@code --ade}: open the ADE window instead of the IDE (docs/ade-launch.md); {@code --minimized} implies it. */
+    /**
+     * {@code --ade}, or its other name {@code --harness} (BLUEPRINT.md §1): open the ADE window instead of the IDE
+     * (docs/ade-launch.md); {@code --minimized} implies it.
+     */
     static boolean adeFlag(List<String> args) {
-        return args != null && (options(args).contains("--ade") || minimizedFlag(args));
+        if (args == null) {
+            return false;
+        }
+        List<String> given = options(args);
+        return given.contains("--ade") || given.contains("--harness") || minimizedFlag(args);
     }
 
     /**
@@ -1495,6 +1503,7 @@ public class App extends Application {
             "--agent",
             "--resume",
             "--ade",
+            "--harness",
             "--minimized",
             "--disable-plugins",
             "--diff-ui",

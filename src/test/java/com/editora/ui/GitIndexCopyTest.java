@@ -8,6 +8,7 @@ import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
 
+import com.editora.objective.WorkspaceRevision;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
@@ -70,6 +71,17 @@ class GitIndexCopyTest {
     private void holdsTheFile(String made) throws Exception {
         assertNotNull(made);
         assertEquals("v2", git(tree, "show", made + ":a.txt"));
+    }
+
+    @Test
+    void theTimelineKeepsTheFileAsItIs() throws Exception {
+        holdsTheFile(new AdeTimelineTrees(AdeWorktrees.SYSTEM).now(tree));
+    }
+
+    @Test
+    void evidenceIsOfTheFileAsItIs() throws Exception {
+        WorkspaceRevision read = new AdeWorkspaceRevisions(AdeWorktrees.SYSTEM).read(tree);
+        holdsTheFile(read.tree());
     }
 
     @Test

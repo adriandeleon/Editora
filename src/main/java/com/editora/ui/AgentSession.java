@@ -469,6 +469,113 @@ final class AgentSession implements AcpClient.Host {
         return startModeId;
     }
 
+    /**
+     * Whether this chat is held in a plan mode: its objective is plan only (docs/design/ade/gap-analysis.md §9, O2).
+     * Asked each time, as the objective may change; false for a chat with none. Any thread.
+     */
+    private volatile java.util.function.BooleanSupplier planLock = () -> false;
+
+    /** How many plans a plan lock answered "keep planning" for, to name each one's card. */
+    private int plansKept;
+
+    /**
+     * The mode Implement switches to once a plan is approved, when the developer picked one apart from the plan mode the
+     * chat started in (a collaborative objective, O2); null for {@link AdePlanApproval#implementMode}'s choice.
+     */
+    private @Nullable String afterPlanModeId;
+
+    /** Whether the agent's next start puts it in its plan mode, whatever start mode was kept (O2); then cleared. */
+    private volatile boolean startInPlan;
+
+    /** The agent's next start puts it in its plan mode, when it offers one: a gated objective's first turn plans. */
+    void startInPlan() {
+        startInPlan = true;
+    }
+
+    /** Implement takes {@code modeId} from now on, when the agent offers it and it is no plan mode (null: its own). */
+    void afterPlan(@Nullable String modeId) {
+        afterPlanModeId = modeId;
+    }
+
+    /** The mode an approved plan is implemented in: the one picked ({@link #afterPlan}), else the usual choice. */
+    private AcpJson.@Nullable ModeInfo implementMode() {
+        String picked = afterPlanModeId;
+        for (AcpJson.ModeInfo m : modes) {
+            if (m.id().equals(picked) && !AdePlanApproval.isPlanMode(m)) {
+                return m;
+            }
+        }
+        return AdePlanApproval.implementMode(modes);
+    }
+
+    /** Holds this chat in a plan mode while {@code locked} says so ({@link #holdPlan}). */
+    void planLock(java.util.function.BooleanSupplier locked) {
+        planLock = locked;
+    }
+
+    /** What this chat's agent may not use now (C9): asked before each of its tools. None for a chat with no objective. */
+    private volatile com.editora.agent.AgentLimits.Rule limits = (tool, file) -> null;
+
+    /** Holds this chat's agent to {@code rule}, whenever it runs (C9). */
+    void limits(com.editora.agent.AgentLimits.Rule rule) {
+        limits = rule;
+    }
+
+    /** Agent session {@code ended} (null: none had started) is gone: so is what it was held to. */
+    private void gatesEnded(@Nullable String ended) {
+        outward.end(ended);
+        if (ended != null) {
+            com.editora.agent.AgentLimits.hold(ended, null);
+        }
+    }
+
+    /** Why this chat's limits refuse what {@code request} asks for (C9); null when they do not. */
+    private @Nullable String limited(AcpJson.PermissionRequest request) {
+        AcpJson.ToolCall call = request.toolCall();
+        com.editora.agent.AgentLimits.Tool tool =
+                call == null ? null : com.editora.agent.AgentLimits.Tool.ofKind(call.kind());
+        if (call == null || tool == null) {
+            return null;
+        }
+        String why = limits.refusal(tool, null);
+        for (AcpJson.Location at : call.locations()) {
+            if (why != null || tool != com.editora.agent.AgentLimits.Tool.EDIT) {
+                break;
+            }
+            try {
+                why = limits.refusal(tool, Path.of(at.path()));
+            } catch (java.nio.file.InvalidPathException e) {
+                // not a file: nothing protects it
+            }
+        }
+        return why;
+    }
+
+    /** Whether this chat is held in a plan mode now. Any thread. */
+    boolean planLocked() {
+        return planLock.getAsBoolean();
+    }
+
+    /**
+     * While {@link #planLocked}, puts a live agent that left its plan mode back in it, and says so: the agent switched
+     * by itself, or the objective became plan only. Nothing to do when it is in one, or not live. FX thread.
+     */
+    void holdPlan() {
+        if (!planLocked() || client == null || sessionId == null) {
+            return;
+        }
+        if (AdePlanApproval.planMode(modes, currentModeId) != null) {
+            return;
+        }
+        AcpJson.ModeInfo plan =
+                modes.stream().filter(AdePlanApproval::isPlanMode).findFirst().orElse(null);
+        if (plan == null) {
+            host.setStatus(tr("ade.objective.noPlanMode", agent().displayName()));
+            return;
+        }
+        setMode(plan, () -> transcript.add(new TranscriptEvent.Line(tr("ade.objective.backToPlan"))));
+    }
+
     /** The slash commands the agent offers. FX thread. */
     List<AcpJson.AvailableCommand> agentCommands() {
         return agentCommands;
@@ -577,6 +684,28 @@ final class AgentSession implements AcpClient.Host {
     /** The prompt turn whose checkpoint was taken last as it began; 0 for none (H4). */
     private int checkpointTurn;
 
+    /** The prompt turn under way, by the transcript's count; 0 before the first (O8). */
+    private int promptTurn;
+
+    /**
+     * A finished turn's trees (O8): its number in the transcript, and its start and end checkpoints when the chat's
+     * folder is in Git ({@code checkpoints} null otherwise). The end completes after the start, on the same thread.
+     */
+    record TurnTrees(
+            int turn,
+            @Nullable AdeTurnCheckpoints checkpoints,
+            @Nullable CompletableFuture<@Nullable String> start,
+            @Nullable CompletableFuture<@Nullable String> end) {}
+
+    /** The last finished turn's trees; null before one ended (O8). */
+    private @Nullable TurnTrees lastTurn;
+
+    /** The last finished turn's trees: what review records of it (O8). FX thread. */
+    @Nullable
+    TurnTrees lastTurn() {
+        return lastTurn;
+    }
+
     /** The running turn's start checkpoint, still being written or done; null when none was asked (H4). */
     private volatile @Nullable CompletableFuture<@Nullable String> turnCheckpoint;
 
@@ -591,6 +720,7 @@ final class AgentSession implements AcpClient.Host {
             announced.clear(); // a call the last turn never finished is not this turn's
         }
         ownWorktree = ops.ownWorktree();
+        promptTurn = transcript.turn();
         if (c != null) {
             rewinds.begin(transcript.turn(), c.beginTurn(agent().displayName()));
         }
@@ -602,6 +732,15 @@ final class AgentSession implements AcpClient.Host {
             checkpointTurn = 0;
             turnCheckpoint = null;
         }
+    }
+
+    /**
+     * The running turn's start checkpoint: completes with its tree (null when git failed); null when none was asked.
+     * The prompt waits for it ({@link #checkpointTaken}), so it holds the files before the agent acts.
+     */
+    @Nullable
+    CompletableFuture<@Nullable String> startCheckpoint() {
+        return turnCheckpoint;
     }
 
     /** Completes once the running turn's start checkpoint is written, or after {@link #CHECKPOINT_WAIT_MILLIS}. */
@@ -621,9 +760,12 @@ final class AgentSession implements AcpClient.Host {
      */
     AgentChangeSets.@Nullable Turn endTurn() {
         AdeTurnCheckpoints checkpoints = ops.turnCheckpoints();
+        CompletableFuture<@Nullable String> started = turnCheckpoint;
+        CompletableFuture<@Nullable String> ended = null;
         if (checkpoints != null && checkpointTurn > 0) {
-            checkpoints.snapshotLater(checkpointTurn, true); // the turn's end, for the Diff pane's turn scope
+            ended = checkpoints.snapshotLater(checkpointTurn, true); // the turn's end, for the Diff pane's turn scope
         }
+        lastTurn = new TurnTrees(promptTurn, ended == null ? null : checkpoints, started, ended);
         turnCheckpoint = null;
         AgentChangeSets c = changes;
         if (c == null) {
@@ -1118,15 +1260,15 @@ final class AgentSession implements AcpClient.Host {
      */
     private void planWaitAfterTurn() {
         AcpJson.ModeInfo plan = AdePlanApproval.planMode(modes, currentModeId);
-        if (plan == null) {
-            return;
+        if (plan == null || planLocked()) {
+            return; // a plan-only objective's plan is its result, not one to implement (O2): its reply shows it
         }
         String text = transcript.lastReply();
         text = text == null ? "" : text.strip();
         if (text.length() > PLAN_TEXT_MAX) {
             text = text.substring(0, PLAN_TEXT_MAX);
         }
-        transcript.planWait(plan, AdePlanApproval.implementMode(modes), text);
+        transcript.planWait(plan, implementMode(), text);
     }
 
     /** The agent is in {@link #currentModeId} now: a plan that waits for plan mode to be left no longer waits. */
@@ -1143,6 +1285,11 @@ final class AgentSession implements AcpClient.Host {
 
     /** Switches the running session's mode, then runs {@code then} on the FX thread once the agent took it. */
     void setMode(AcpJson.ModeInfo mode, Runnable then) {
+        if (planLocked() && !AdePlanApproval.isPlanMode(mode)) {
+            // A plan-only objective never leaves its plan mode: not by the mode picker, not by Implement (O2).
+            host.setStatus(tr("ade.objective.planOnlyMode", mode.name()));
+            return;
+        }
         AcpClient c = client;
         String sid = sessionId;
         if (c == null || sid == null) {
@@ -1383,7 +1530,7 @@ final class AgentSession implements AcpClient.Host {
                         null));
             }
         }
-        String mode = startModeId;
+        String mode = startMode(startModeId);
         if (mode != null && !mode.equals(currentModeId)) {
             AcpJson.ModeInfo offered =
                     modes.stream().filter(m -> m.id().equals(mode)).findFirst().orElse(null);
@@ -1401,6 +1548,28 @@ final class AgentSession implements AcpClient.Host {
             }
         }
         return chain.thenApply(v -> sid);
+    }
+
+    /**
+     * The mode the agent starts in: {@code kept}, but a plan mode while the chat is plan only, or once after {@link
+     * #startInPlan} (O2), whatever start mode was kept. Any thread: the lock reads a snapshot.
+     */
+    private @Nullable String startMode(@Nullable String kept) {
+        boolean once = startInPlan;
+        startInPlan = false;
+        if (!once && !planLock.getAsBoolean()) {
+            return kept;
+        }
+        for (AcpJson.ModeInfo m : modes) {
+            if (m.id().equals(kept) && AdePlanApproval.isPlanMode(m)) {
+                return kept;
+            }
+        }
+        return modes.stream()
+                .filter(AdePlanApproval::isPlanMode)
+                .map(AcpJson.ModeInfo::id)
+                .findFirst()
+                .orElse(kept);
     }
 
     /**
@@ -1917,6 +2086,7 @@ final class AgentSession implements AcpClient.Host {
         agentRewinds = fresh.rewindsConversation(); // known still once its agent is let go (G6)
         sessionId = info.sessionId();
         outward.start(info.sessionId(), gate); // before the first prompt: the agent's own gate reads it (H5)
+        com.editora.agent.AgentLimits.hold(info.sessionId(), limits); // as is what it may not use (C9)
         models = info.models();
         modes = info.modes();
         currentModelId = info.currentModelId();
@@ -2045,7 +2215,7 @@ final class AgentSession implements AcpClient.Host {
     public void onUsage(String updatedSessionId, AcpJson.Usage usage) {
         post((Runnable) () -> {
             if (Objects.equals(sessionId, updatedSessionId)) {
-                transcript.add(new TranscriptEvent.Usage(usageText(usage)));
+                transcript.add(new TranscriptEvent.Usage(usageText(usage), usage.costAmount()));
                 transcript.add(new TranscriptEvent.ContextUse(usage.used(), usage.size(), usage.parts()));
             }
         });
@@ -2186,6 +2356,9 @@ final class AgentSession implements AcpClient.Host {
                 transcript.add(new TranscriptEvent.ModeLabel(modeDisplayName(modes, update.text())));
                 place.choicesChanged(this);
                 modeMoved();
+                if (!replaying) {
+                    holdPlan(); // the agent left its plan mode by itself: a plan-only objective puts it back
+                }
             }
             case OTHER -> {
                 // unknown updates are ignored (forward-compatible)
@@ -2257,7 +2430,7 @@ final class AgentSession implements AcpClient.Host {
             drainInbox(); // the last of what it wrote, before the line that says it stopped
             AcpClient ended = client;
             client = null;
-            outward.end(sessionId);
+            gatesEnded(sessionId);
             sessionId = null;
             sessionFolder = null;
             sessionProject = null;
@@ -2425,6 +2598,10 @@ final class AgentSession implements AcpClient.Host {
         if (EncryptedNames.extensionOf(String.valueOf(file.getFileName())) != null) {
             throw new IOException(ENCRYPTED); // ADR 0017: neither the decrypted text nor the ciphertext
         }
+        String left = limits.readRefusal(file); // C11
+        if (left != null) {
+            throw new IOException(left);
+        }
         String text = fxCall(() -> {
             EditorBuffer open = openBuffer(file);
             if (open == null) {
@@ -2450,6 +2627,10 @@ final class AgentSession implements AcpClient.Host {
         Path file = sessionPath(path);
         if (EncryptedNames.extensionOf(String.valueOf(file.getFileName())) != null) {
             throw new IOException(ENCRYPTED); // an agent's text would land in an encrypted file's name, unencrypted
+        }
+        String limited = limits.refusal(com.editora.agent.AgentLimits.Tool.EDIT, file); // C9
+        if (limited != null) {
+            throw new IOException(limited);
         }
         String key = PathKeys.key(file);
         String body = content == null ? "" : content;
@@ -2617,6 +2798,26 @@ final class AgentSession implements AcpClient.Host {
                 // The agent's questions (docs/ade-transcript.md, "Questions"): only the user answers them, whatever
                 // rule or mode is kept, so no grant applies. The chat waits on you meanwhile, as for a permission.
                 card[0] = askOnCard(request, f::complete);
+                return;
+            }
+            if (planLocked() && AdePlanApproval.isPlanRequest(request)) {
+                AcpJson.PermissionOption keep = AdePlanApproval.rejectOption(request.options());
+                if (keep != null) {
+                    // Plan only (O2): the plan shows as written, and the agent is told to keep planning, before any
+                    // kept rule could allow leaving plan mode.
+                    transcript.add(new TranscriptEvent.PlanText(
+                            "plan-only-" + (++plansKept), AdePlanApproval.planText(request)));
+                    transcript.add(new TranscriptEvent.Line(tr("ade.objective.keptPlanning")));
+                    f.complete(keep.optionId());
+                    return;
+                }
+            }
+            if (limited(request) != null) {
+                // C9: the stage, a policy or its agent file does not permit it, whatever rule was kept. The agent gets
+                // the reason from its brief: a refused request carries none.
+                AcpJson.PermissionOption no = AdePlanApproval.rejectOption(request.options());
+                transcript.add(new TranscriptEvent.Line(tr("ade.objective.limits.refused", request.title())));
+                f.complete(no == null ? null : no.optionId());
                 return;
             }
             Path folder = sessionFolder;
@@ -2798,7 +2999,7 @@ final class AgentSession implements AcpClient.Host {
         inbox.removeIf(e -> e instanceof AcpJson.Update);
         AcpClient c = client;
         client = null;
-        outward.end(sessionId);
+        gatesEnded(sessionId);
         sessionId = null;
         sessionFolder = null;
         sessionProject = null;

@@ -78,6 +78,11 @@ final class AdeWorktreeFlow {
             return false;
         }
 
+        /** Whether another session that is not archived works in {@code record}'s worktree at {@code folder} (C13). */
+        default boolean shared(SessionRecord record, Path folder) {
+            return false;
+        }
+
         /** The files under {@code folder} that an IDE window holds with unsaved edits. */
         default List<Path> unsaved(Path folder) {
             return List.of();
@@ -261,6 +266,10 @@ final class AdeWorktreeFlow {
         }
         undone.remove(record.id()); // a fresh offer: an earlier Undo was for an earlier archive
         Path folder = Path.of(folderText);
+        if (uses.shared(record, folder)) {
+            kept.accept(tr("ade.worktree.shared", branch)); // C13: the session it was handed to goes on there
+            return;
+        }
         AdeWorktrees.Git commands = git;
         OffFx.then(SITE, () -> AdeWorktrees.state(commands, folder, branch, record.baseBranch()), answer -> {
             AdeWorktrees.State state = answer.value() == null ? AdeWorktrees.State.UNKNOWN : answer.value();
@@ -422,7 +431,11 @@ final class AdeWorktreeFlow {
         }
         String f = r.worktreeFolder();
         Path folder = f == null || f.isBlank() ? null : Path.of(f);
-        return folder == null || (!uses.back(r, folder) && uses.unsaved(folder).isEmpty() && !uses.ideWindowOn(folder));
+        return folder == null
+                || (!uses.back(r, folder)
+                        && !uses.shared(r, folder)
+                        && uses.unsaved(folder).isEmpty()
+                        && !uses.ideWindowOn(folder));
     }
 
     /** The ids of the sessions whose worktree is being removed or made again now (Clean Up Worktrees…). */

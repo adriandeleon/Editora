@@ -1388,4 +1388,49 @@ class BuildCoordinatorFxTest {
         assertEquals("", host.promptInitial, "no history: an empty field");
         assertEquals(List.of("clean"), ops.remembered, "run in the folder asked for, with no detection");
     }
+
+    private record Heard(com.editora.project.ObservedRuns.Run run, com.editora.project.ObservedRuns.End end) {}
+
+    private static com.editora.project.ObservedRuns listening(List<Heard> ended) {
+        com.editora.project.ObservedRuns runs = new com.editora.project.ObservedRuns();
+        runs.listen(new com.editora.project.ObservedRuns.Listener() {
+            @Override
+            public void started(com.editora.project.ObservedRuns.Run run) {}
+
+            @Override
+            public void ended(com.editora.project.ObservedRuns.Run run, com.editora.project.ObservedRuns.End end) {
+                ended.add(new Heard(run, end));
+            }
+        });
+        return runs;
+    }
+
+    /** C4: a build this window runs is told, with its exit code and the end of its output; a clean checks nothing. */
+    @Test
+    void aBuildIsToldToWhoeverObservesRuns(@TempDir Path dir) throws Exception {
+        FakeHost host = new FakeHost();
+        FakeOps ops = new FakeOps();
+        ops.trusted = true;
+        BuildCoordinator c = detectedWithWrapper(host, ops, dir);
+        boolean windows =
+                System.getProperty("os.name", "").toLowerCase(Locale.ROOT).contains("win");
+        Path wrapper = dir.resolve(windows ? "mvnw.cmd" : "mvnw");
+        Files.writeString(
+                wrapper,
+                windows
+                        ? "@echo off\r\necho Parser.java broke\r\nexit /b 3\r\n"
+                        : "#!/bin/sh\necho Parser.java broke\nexit 3\n");
+        List<Heard> ended = new java.util.concurrent.CopyOnWriteArrayList<>();
+        FxTestSupport.runOnFx(() -> c.setObservedRuns(listening(ended)));
+
+        runToCompletion(c, "clean");
+        assertEquals(List.of(), ended, "a clean says nothing of the project");
+        runToCompletion(c, "package");
+        waitUntil(() -> ended.size() == 1, "the build's end is told");
+        Heard heard = ended.getFirst();
+        assertEquals("Maven package", heard.run().command());
+        assertEquals(com.editora.build.BuildTaskKind.BUILD, heard.run().kind());
+        assertEquals(3, heard.end().exitCode());
+        assertEquals("Parser.java broke", heard.end().output().strip());
+    }
 }

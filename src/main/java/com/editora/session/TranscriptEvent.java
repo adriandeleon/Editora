@@ -515,8 +515,16 @@ public sealed interface TranscriptEvent {
         }
     }
 
-    /** The usage line ("$0.01 · 12k / 128k tokens"), or null for none. */
-    record Usage(@Nullable String text) implements TranscriptEvent {
+    /**
+     * The usage line ("$0.01 · 12k / 128k tokens"), or null for none, and what the session cost so far as its agent
+     * reports it, or null where it does not (an objective's budget, O10).
+     */
+    record Usage(@Nullable String text, @Nullable Double cost) implements TranscriptEvent {
+        /** A usage line with no cost. */
+        public Usage(@Nullable String text) {
+            this(text, null);
+        }
+
         @Override
         public boolean isState() {
             return true;

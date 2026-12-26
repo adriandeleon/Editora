@@ -42,7 +42,19 @@ public final class McpChats {
             "set_title",
             "propose_session",
             "mark_chapter",
-            "coverage_of_changes");
+            "coverage_of_changes",
+            "objective_get",
+            "request_decision",
+            "objective_plan",
+            "suggest_criteria",
+            "objective_assign");
+
+    /**
+     * The objective tools of {@link #TOOLS} (docs/design/ade/objectives.md, O3): offered only to a chat whose window has
+     * objectives switched on ({@link Sessions#objectives}).
+     */
+    public static final List<String> OBJECTIVE_TOOLS =
+            List.of("objective_get", "request_decision", "objective_plan", "suggest_criteria", "objective_assign");
 
     /** The panes {@code show_pane} names, in the stripe's order. */
     public static final List<String> PANES =
@@ -158,6 +170,408 @@ public final class McpChats {
          */
         default Reply<Coverage> coverageOfChanges() throws InterruptedException {
             return Reply.refused(NO_WINDOW);
+        }
+
+        /**
+         * Whether the caller's window has objectives switched on (O3): only then is it offered {@link
+         * #OBJECTIVE_TOOLS}. Read on the server's worker threads; never blocks. False by default.
+         */
+        default boolean objectives() {
+            return false;
+        }
+
+        /**
+         * Why the caller's limits (C9, {@link com.editora.agent.AgentLimits}) refuse it a tool of class {@code tool}, on
+         * {@code file}, the caller working in {@code folder} (null: not known); null when they do not. Read on the
+         * server's worker threads; never waits for the window.
+         */
+        default @Nullable String limited(
+                com.editora.agent.AgentLimits.Tool tool,
+                java.nio.file.@Nullable Path folder,
+                java.nio.file.@Nullable Path file) {
+            return null;
+        }
+
+        /**
+         * Why the caller may not read {@code file}, working in {@code folder} (C11: left out of its objective); null when
+         * it may. As {@link #limited} otherwise.
+         */
+        default @Nullable String leftOut(java.nio.file.@Nullable Path folder, java.nio.file.@Nullable Path file) {
+            return null;
+        }
+
+        /** {@code objective_get}: the caller's open objective, or why there is none. Refused by default. */
+        default Reply<ObjectiveView> objective() throws InterruptedException {
+            return Reply.refused(NO_WINDOW);
+        }
+
+        /**
+         * {@code request_decision}: puts {@code ask} to the developer on the caller's objective and returns at once
+         * with the decision's id; the answer comes later, as the caller's next prompt. Never answered by silence.
+         * Refused by default.
+         */
+        default Reply<String> requestDecision(DecisionAsk ask) throws InterruptedException {
+            return Reply.refused(NO_WINDOW);
+        }
+
+        /**
+         * {@code objective_plan}: sets the caller's objective's plan to {@code steps}, whole and in order (O6), and
+         * returns the plan as kept, with the steps' ids. Refused by default.
+         */
+        default Reply<ObjectiveView> setPlan(List<PlanStepAsk> steps) throws InterruptedException {
+            return Reply.refused(NO_WINDOW);
+        }
+
+        /**
+         * {@code suggest_criteria}: suggests {@code criteria} for the caller's objective, its lead's only (C3); each
+         * waits on the card for the developer to add or drop it. Returns how many were new. Refused by default.
+         */
+        default Reply<Integer> suggestCriteria(List<String> criteria) throws InterruptedException {
+            return Reply.refused(NO_WINDOW);
+        }
+
+        /**
+         * {@code objective_assign}: gives steps of the caller's objective's plan to its runs, the coordinator's only
+         * (C8): all of them, or none. Returns the objective as kept. Refused by default.
+         */
+        default Reply<ObjectiveView> assign(List<AssignAsk> steps) throws InterruptedException {
+            return Reply.refused(NO_WINDOW);
+        }
+
+        /** {@code objective_get} with {@code report}: the whole text of one of its roles' reports (C8). */
+        default Reply<String> report(String id) throws InterruptedException {
+            return Reply.refused(NO_WINDOW);
+        }
+    }
+
+    /**
+     * One step {@code objective_assign} gives (C8): its id, who does it ({@code lead} or a role's name), and the files
+     * it is to change (null: those it has).
+     */
+    public record AssignAsk(
+            String step, String owner, @Nullable List<String> files) {
+        public AssignAsk {
+            files = files == null ? null : List.copyOf(files);
+        }
+    }
+
+    /**
+     * One step {@code objective_plan} sends (O6): the id it had ({@code ""} for a new step), its text, status ({@code
+     * pending}, {@code in_progress}, {@code completed}), priority ({@code ""} for none), the 1-based places in the same
+     * list of the steps it waits for, the criterion that checks it ({@code ""} for none), and who does it ({@code
+     * lead}, a role's name, {@code ""} when not given: C5), what it is for and why it is done this way ({@code ""} when
+     * not given: C7), and the files it is to change (null when not given: C8), and its recipe's stage, from 1
+     * (null when not given: C9). Texts already cut.
+     */
+    public record PlanStepAsk(
+            String id,
+            String text,
+            String status,
+            String priority,
+            List<Integer> dependsOn,
+            String criterion,
+            String owner,
+            String intent,
+            String why,
+            @Nullable List<String> files,
+            @Nullable Integer stage) {
+        public PlanStepAsk {
+            dependsOn = List.copyOf(dependsOn);
+            files = files == null ? null : List.copyOf(files);
+        }
+
+        /** A step whose stage is not given. */
+        public PlanStepAsk(
+                String id,
+                String text,
+                String status,
+                String priority,
+                List<Integer> dependsOn,
+                String criterion,
+                String owner,
+                String intent,
+                String why,
+                @Nullable List<String> files) {
+            this(id, text, status, priority, dependsOn, criterion, owner, intent, why, files, null);
+        }
+
+        /** A step whose files are not given. */
+        public PlanStepAsk(
+                String id,
+                String text,
+                String status,
+                String priority,
+                List<Integer> dependsOn,
+                String criterion,
+                String owner,
+                String intent,
+                String why) {
+            this(id, text, status, priority, dependsOn, criterion, owner, intent, why, null);
+        }
+
+        /** A step whose intent and reason are not given. */
+        public PlanStepAsk(
+                String id,
+                String text,
+                String status,
+                String priority,
+                List<Integer> dependsOn,
+                String criterion,
+                String owner) {
+            this(id, text, status, priority, dependsOn, criterion, owner, "", "");
+        }
+
+        /** A step whose owner is not given. */
+        public PlanStepAsk(
+                String id, String text, String status, String priority, List<Integer> dependsOn, String criterion) {
+            this(id, text, status, priority, dependsOn, criterion, "");
+        }
+    }
+
+    /**
+     * A step of an {@link ObjectiveView}'s plan: its id, text and status as its agent gave it, whether it is done
+     * ({@code done}: {@code yes}, {@code no}, {@code claimed} when its criterion is not met, or {@code
+     * fails_as_expected} when its test failed on the code before the change, as it should, and work is left: C5), the
+     * steps it waits for, the criterion that checks it ({@code ""} for none), who does it ({@code lead} or a role), and
+     * its intent and reason ({@code ""} for none: C7), and the files it is to change (empty when not said: C8),
+     * and its recipe's stage (0 when not said: C9).
+     */
+    public record PlanStepView(
+            String id,
+            String text,
+            String status,
+            String done,
+            List<String> dependsOn,
+            String criterion,
+            String owner,
+            String intent,
+            String why,
+            List<String> files,
+            int stage) {
+        public PlanStepView {
+            dependsOn = List.copyOf(dependsOn);
+            files = List.copyOf(files);
+        }
+
+        /** A step of no stage. */
+        public PlanStepView(
+                String id,
+                String text,
+                String status,
+                String done,
+                List<String> dependsOn,
+                String criterion,
+                String owner,
+                String intent,
+                String why,
+                List<String> files) {
+            this(id, text, status, done, dependsOn, criterion, owner, intent, why, files, 0);
+        }
+
+        /** A step that names no files. */
+        public PlanStepView(
+                String id,
+                String text,
+                String status,
+                String done,
+                List<String> dependsOn,
+                String criterion,
+                String owner,
+                String intent,
+                String why) {
+            this(id, text, status, done, dependsOn, criterion, owner, intent, why, List.of());
+        }
+
+        /** A step with no intent and no reason. */
+        public PlanStepView(
+                String id,
+                String text,
+                String status,
+                String done,
+                List<String> dependsOn,
+                String criterion,
+                String owner) {
+            this(id, text, status, done, dependsOn, criterion, owner, "", "");
+        }
+
+        /** A step of the lead's. */
+        public PlanStepView(
+                String id, String text, String status, String done, List<String> dependsOn, String criterion) {
+            this(id, text, status, done, dependsOn, criterion, "lead");
+        }
+    }
+
+    /**
+     * {@code request_decision}'s question (O3): what is to be decided, what the agent knows, the alternatives, the index
+     * of the one it recommends (-1: none) and the risk; the components it touches, the ids of the plan's steps that
+     * wait for it (none: the whole objective) and how many minutes the developer has (0: no limit), C6. Texts already
+     * cut to their limits.
+     */
+    public record DecisionAsk(
+            String question,
+            String context,
+            List<DecisionOption> options,
+            int recommended,
+            String risk,
+            List<String> affects,
+            List<String> blocks,
+            int limitMinutes) {
+        public DecisionAsk {
+            options = List.copyOf(options);
+            affects = List.copyOf(affects);
+            blocks = List.copyOf(blocks);
+        }
+
+        /** One the whole objective waits for, with no time limit. */
+        public DecisionAsk(
+                String question, String context, List<DecisionOption> options, int recommended, String risk) {
+            this(question, context, options, recommended, risk, List.of(), List.of(), 0);
+        }
+    }
+
+    /** One alternative of a {@link DecisionAsk}: a short label and its trade-offs. */
+    public record DecisionOption(String label, String tradeoffs) {}
+
+    /**
+     * A stage of an {@link ObjectiveView}'s recipe (C9): its number from 1, its title, whether it is {@code passed},
+     * {@code now} or {@code later}, its criteria's ids, and the tools it permits besides reading (null: no limit).
+     */
+    public record StageView(
+            int number,
+            String title,
+            String state,
+            List<String> criteria,
+            @Nullable List<String> tools) {
+        public StageView {
+            criteria = List.copyOf(criteria);
+            tools = tools == null ? null : List.copyOf(tools);
+        }
+    }
+
+    /**
+     * {@code objective_get}'s answer (O3): the caller's open objective as its brief has it, its state, its
+     * decisions with their answers, and its plan (O6: its revision, where it came from, its live steps). Texts already
+     * through the window's redaction. {@code stages}: its recipe's, when it is held to their order, and {@code stageNow}
+     * what is said of the one it is in (C9).
+     */
+    public record ObjectiveView(
+            String id,
+            String outcome,
+            String constraints,
+            String autonomy,
+            String state,
+            @Nullable String reason,
+            int revision,
+            List<CriterionView> criteria,
+            List<DecisionView> decisions,
+            int planRevision,
+            String planSource,
+            List<PlanStepView> plan,
+            List<RoleView> roles,
+            List<ReportView> reports,
+            List<StageView> stages,
+            String stageNow) {
+        public ObjectiveView {
+            stages = List.copyOf(stages);
+            criteria = List.copyOf(criteria);
+            decisions = List.copyOf(decisions);
+            plan = List.copyOf(plan);
+            roles = List.copyOf(roles);
+            reports = List.copyOf(reports);
+        }
+
+        /** One with no roles. */
+        public ObjectiveView(
+                String id,
+                String outcome,
+                String constraints,
+                String autonomy,
+                String state,
+                @Nullable String reason,
+                int revision,
+                List<CriterionView> criteria,
+                List<DecisionView> decisions,
+                int planRevision,
+                String planSource,
+                List<PlanStepView> plan) {
+            this(
+                    id,
+                    outcome,
+                    constraints,
+                    autonomy,
+                    state,
+                    reason,
+                    revision,
+                    criteria,
+                    decisions,
+                    planRevision,
+                    planSource,
+                    plan,
+                    List.of(),
+                    List.of(),
+                    List.of(),
+                    "");
+        }
+
+        /** An objective with no plan. */
+        public ObjectiveView(
+                String id,
+                String outcome,
+                String constraints,
+                String autonomy,
+                String state,
+                @Nullable String reason,
+                int revision,
+                List<CriterionView> criteria,
+                List<DecisionView> decisions) {
+            this(
+                    id,
+                    outcome,
+                    constraints,
+                    autonomy,
+                    state,
+                    reason,
+                    revision,
+                    criteria,
+                    decisions,
+                    0,
+                    "NONE",
+                    List.of());
+        }
+    }
+
+    /**
+     * A role of an {@link ObjectiveView} (C8): its name, as a step's {@code owner} takes it, its kind, and whether it
+     * works in a worktree of its own.
+     */
+    public record RoleView(String name, String kind, boolean ownWorktree) {}
+
+    /** A role's report (C8): its id, the role's name and its first line; {@code objective_get} gives the rest. */
+    public record ReportView(String id, String role, String title) {}
+
+    /**
+     * A criterion of an {@link ObjectiveView}: its id, text and status, and who marks it ({@code checkedBy}: {@code
+     * developer}, or {@code tests} with the test class it names, O4).
+     */
+    public record CriterionView(String id, String text, String status, String checkedBy) {
+        /** A criterion the developer marks. */
+        public CriterionView(String id, String text, String status) {
+            this(id, text, status, "developer");
+        }
+    }
+
+    /**
+     * A decision of an {@link ObjectiveView}: its id, question, status and the developer's answer ("" for none), and
+     * the ids of the plan's steps that wait for it (C6; none: the whole objective does).
+     */
+    public record DecisionView(String id, String question, String status, String answer, List<String> blocks) {
+        public DecisionView {
+            blocks = List.copyOf(blocks);
+        }
+
+        /** One the whole objective waits for. */
+        public DecisionView(String id, String question, String status, String answer) {
+            this(id, question, status, answer, List.of());
         }
     }
 

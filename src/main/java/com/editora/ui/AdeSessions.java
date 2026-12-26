@@ -388,6 +388,15 @@ final class AdeSessions implements AdeWindow.Content, AdeChatOwner.Events {
     /** Each chat's Decisions, kept queue and prompt recall, the app's (H9). */
     private final AdeDecisions decisions;
 
+    /**
+     * The window's objectives (docs/design/ade/gap-analysis.md §8, O1); null unless switched on with
+     * {@code -Deditora.adeObjectives=true}: off, the window reads and writes nothing of them.
+     */
+    private final @Nullable AdeObjectives objectives;
+
+    /** The projects' workflow recipes for the objective composer (O9); null while objectives are switched off. */
+    private final @Nullable AdeRecipes recipes;
+
     AdeSessions(WindowManager windows, SharedConfig shared, KeymapManager keymap, Supplier<@Nullable Path> project) {
         this.windowProject = project;
         this.windows = windows;
@@ -513,12 +522,46 @@ final class AdeSessions implements AdeWindow.Content, AdeChatOwner.Events {
         // after
         // a compaction goes with the next prompt; the Plan pane lists them.
         this.decisions = AdeDecisions.of(shared);
-        logs.setOnLive(decisions::heard);
+        this.objectives = AdeObjectives.ifEnabled(shared, objectivesHost());
+        AdeObjectives led = objectives;
+        this.hybrid = led == null ? null : new AdeHybrid(windows, led);
+        this.recipes = objectives == null
+                ? null
+                : new AdeRecipes(
+                        com.editora.objective.RecipeApprovals.of(shared),
+                        () -> {
+                            javafx.scene.Scene scene = list.getScene();
+                            return scene == null ? null : scene.getWindow();
+                        },
+                        // on the project's window, as a side pane's "open in the IDE": the file alone found no window
+                        (folder, file) -> windows.openInIdeOn(folder, file, 0),
+                        text -> echo.say(text));
+        AdeObjectives briefed = objectives;
+        if (briefed == null) {
+            logs.setOnLive(decisions::heard);
+        } else {
+            logs.setOnLive((id, event) -> {
+                decisions.heard(id, event);
+                briefed.heard(id, event); // a compaction: the objective's brief goes again
+            });
+            lifecycle.objectiveHooks(briefed);
+            attention.objectiveTells = id -> briefed.openFor(id) != null; // its objective tells of its turn's end (O7)
+            // C1: the objective's views are the Plan, Diff, Run and History panes' objective parts
+            for (AdeObjectiveWorkspace.View v : AdeObjectiveWorkspace.View.values()) {
+                if (v.pane != null) {
+                    objectiveSections.put(v.pane, new AdeObjectiveSection(v, briefed));
+                }
+            }
+            panes.setObjectiveParts(objectiveSections::get);
+        }
         lifecycle.decisions(decisions);
         chatActions.continuity(decisions);
         panes.setDecisions(decisions);
         this.proposals = new AdeProposals(proposalsHost());
         this.sessionTools = new AdeSessionTools(sessionToolsHost());
+        if (objectives != null) {
+            sessionTools.objectiveTools(objectives); // O3: objective_get and request_decision for the chats' agents
+        }
         this.export = new AdeTranscriptExport(exportHost());
         this.folders = new AdeSessionFolders(new AdeSessionFoldersHost(this));
         this.mcpServers = new AdeMcpServers(new AdeSessionFoldersHost.Tools(this));
@@ -565,6 +608,10 @@ final class AdeSessions implements AdeWindow.Content, AdeChatOwner.Events {
             side.setAccessibleText(tr("ade.transcript.title"));
         }
         showEmpty();
+        AdeObjectives watched = objectives;
+        if (watched != null) {
+            watched.open();
+        }
         records.open();
     }
 
@@ -704,6 +751,10 @@ final class AdeSessions implements AdeWindow.Content, AdeChatOwner.Events {
             }
         }
         pr.listed(records.all()); // Auto-fix: a switch kept on resumes; archived or deleted chats stop
+        AdeObjectives watched = objectives;
+        if (watched != null) {
+            watched.listed(); // the runs' statuses move their objectives; the cards follow
+        }
         String pending = selectWhenListed;
         if (pending != null && list.selectNew(pending)) { // a filter that hides it is cleared (V4)
             selectWhenListed = null;
@@ -863,6 +914,10 @@ final class AdeSessions implements AdeWindow.Content, AdeChatOwner.Events {
         };
         this.registry = registry;
         switches.register(registry);
+        AdeObjectives watched = objectives;
+        if (watched != null) {
+            watched.register(registry);
+        }
         registry.register(Command.of(NEW_SESSION, this::newSession));
         registry.register(Command.of(NEW_SESSION_DIALOG, this::newSessionDialog));
         registry.register(Command.of(NEW_SIDE_SESSION, () -> sideSessions.newSideSession(shownOrSelected())));
@@ -1056,6 +1111,12 @@ final class AdeSessions implements AdeWindow.Content, AdeChatOwner.Events {
             @Override
             public List<SessionRecord> records() {
                 return records.all();
+            }
+
+            @Override
+            public List<PaletteJump.Row> objectives() {
+                AdeObjectives watched = objectives;
+                return watched == null ? List.of() : watched.jumpRows();
             }
 
             @Override
@@ -1437,6 +1498,10 @@ final class AdeSessions implements AdeWindow.Content, AdeChatOwner.Events {
         rows.add(SHOW_ARCHIVED);
         rows.add(SEARCH_SESSIONS);
         rows.add(null);
+        if (objectives != null) {
+            rows.addAll(AdeObjectives.menuRows());
+            rows.add(null);
+        }
         rows.add(AdeChrome.submenu(BRANCH_MENU));
         rows.add(AdeChrome.submenu(PR_MENU));
         rows.add(AdeChrome.submenu(CARDS_MENU));
@@ -1608,6 +1673,14 @@ final class AdeSessions implements AdeWindow.Content, AdeChatOwner.Events {
             steps.run(shownActivity::hide);
         }
         steps.run(panes::dispose);
+        AdeObjectives watched = objectives;
+        AdeHybrid strips = hybrid;
+        if (strips != null) {
+            steps.run(strips::dispose); // C12: no window keeps the strip of agents that are gone
+        }
+        if (watched != null) {
+            steps.run(watched::dispose);
+        }
         steps.run(diffMemory.aiReviews::stopAll); // a review's agent does not outlive its window
         AdeJump jumped = jump;
         if (jumped != null) {
@@ -1647,6 +1720,7 @@ final class AdeSessions implements AdeWindow.Content, AdeChatOwner.Events {
         if (disposed()) {
             return;
         }
+        hybridChanged(); // C12: a window opened or closed
         Set<String> open = new HashSet<>();
         for (MainController mc : windows.liveControllers()) {
             if (mc.windowProject != null) {
@@ -1700,12 +1774,8 @@ final class AdeSessions implements AdeWindow.Content, AdeChatOwner.Events {
 
             @Override
             public void changed(SessionRecord record) {
-                AdeStartScreen screen = startScreens.get(sides.focused.center);
-                boolean covered = screen != null
-                        && screen.covering()
-                        && sides.focused.center.getCenter() == screen
-                        && record.id().equals(sides.focused.shownId);
-                if (!covered) { // else the start screen stays, with what is typed in it: uncovered shows the change
+                if (!(covered(sides.focused.center) && record.id().equals(sides.focused.shownId))) {
+                    // else the start screen or Mission Control stays, with what is typed in it: uncovered shows it
                     show(record);
                 }
             }
@@ -2071,6 +2141,7 @@ final class AdeSessions implements AdeWindow.Content, AdeChatOwner.Events {
         sides.focused.center.setTop(sides.focused.top);
         sides.focused.center.setCenter(transcript);
         sides.focused.center.setBottom(sides.focused.composer);
+        objectiveCards(); // under the header (O1)
         sides.focused.composer.setDock(transcript.dock()); // what blocks its agent docks on the composer (P3)
         AdePane.Context context = chat.context(record);
         sides.focused.header.show(record, context.folder()); // this side's header
@@ -2138,6 +2209,7 @@ final class AdeSessions implements AdeWindow.Content, AdeChatOwner.Events {
         showChoices(sides.focused.composer, record);
         places.show(sides.focused.composer, null);
         sides.focused.center.setBottom(sides.focused.composer);
+        objectiveCards(); // over the read-only view, which has its own header (O1)
         showInTitle(record);
         chatLineFollows();
         splitTitles();
@@ -2389,6 +2461,7 @@ final class AdeSessions implements AdeWindow.Content, AdeChatOwner.Events {
         keepDraft();
         detachView();
         sides.focused.shows(null);
+        objectiveCards();
         places.show(sides.focused.composer, null);
         Region keymapCard = shared.getSettings().isKeymapChosen()
                 ? null
@@ -2419,6 +2492,146 @@ final class AdeSessions implements AdeWindow.Content, AdeChatOwner.Events {
         idle.changed();
     }
 
+    /** Whether {@code side}'s middle column shows the start screen or Mission Control over a session. */
+    private boolean covered(BorderPane side) {
+        AdeStartScreen start = startScreens.get(side);
+        AdeMissionControl mission = missionControls.get(side);
+        return (start != null && start.covering() && side.getCenter() == start)
+                || (mission != null && mission.covering() && side.getCenter() == mission);
+    }
+
+    /** Each side's Mission Control, by the side's middle column: made the first time it shows, kept after (O7). */
+    private final Map<BorderPane, AdeMissionControl> missionControls = new java.util.IdentityHashMap<>();
+
+    /** The focused side's Mission Control, or null while objectives are off or it never showed (tests). */
+    @Nullable
+    AdeMissionControl missionControl() {
+        return missionControls.get(sides.focused.center);
+    }
+
+    /**
+     * Mission Control (O7) over the focused side: it covers the session or the start screen shown there until an
+     * objective is opened or Esc puts it back. The keyboard goes to its search.
+     */
+    void showMissionControl() {
+        AdeObjectives watched = objectives;
+        if (watched == null || disposed()) {
+            return;
+        }
+        closeReview(); // review mode hides the middle column it would cover (P8): it gives way
+        BorderPane side = sides.focused.center;
+        AdeMissionControl mission =
+                missionControls.computeIfAbsent(side, s -> new AdeMissionControl(missionHost(watched)));
+        if (side.getCenter() != mission) {
+            AdeStartScreen start = startScreens.get(side);
+            if (start != null && side.getCenter() == start && start.covering()) {
+                start.goBack(); // the start screen over a session: that session is what Mission Control covers
+            }
+            String shown = sides.focused.shownId;
+            String title = shown == null
+                    ? null
+                    : record(shown).map(AdeSessionList::titleOf).orElse(tr("ade.session.untitled"));
+            AdeComposer composer = sides.focused.composer;
+            SessionRecord before = shown == null ? null : record(shown).orElse(null);
+            mission.cover(side, title, () -> {
+                if (shown != null) {
+                    uncovered(side, shown, before);
+                }
+                if (side.getBottom() == composer) {
+                    composer.focusInput();
+                }
+            });
+        } else {
+            mission.refresh();
+        }
+        mission.focusSearch();
+    }
+
+    /** The objectives changed: each Mission Control shown lists them again (O7). */
+    private void missionControlsChanged() {
+        for (AdeMissionControl mission : missionControls.values()) {
+            if (mission.getScene() != null) {
+                mission.refresh();
+            }
+        }
+    }
+
+    /** What Mission Control asks of the window (O7). */
+    private AdeMissionControl.Host missionHost(AdeObjectives watched) {
+        return new AdeMissionControl.Host() {
+            @Override
+            public List<com.editora.objective.Objective> objectives() {
+                return watched.every();
+            }
+
+            @Override
+            public String projectOf(com.editora.objective.Objective o) {
+                return placeName(o.projectFolder());
+            }
+
+            @Override
+            public String branchOf(com.editora.objective.Objective o) {
+                return watched.branchOf(o);
+            }
+
+            @Override
+            public String endingOf(com.editora.objective.Objective o) {
+                return watched.ending(o);
+            }
+
+            @Override
+            public int sharedFilesOf(com.editora.objective.Objective o) {
+                return com.editora.objective.ConflictRadar.changed(
+                        watched.coordination().overlaps(o));
+            }
+
+            @Override
+            public void open(com.editora.objective.Objective o) {
+                watched.open(o.id(), AdeObjectives.Focus.OVERVIEW, "");
+            }
+
+            @Override
+            public void openDecision(com.editora.objective.Objective o, String decisionId) {
+                watched.open(o.id(), AdeObjectives.Focus.DECISION, decisionId);
+            }
+
+            @Override
+            public void answer(
+                    com.editora.objective.Objective o,
+                    com.editora.objective.Decision d,
+                    com.editora.objective.Decision.Status status,
+                    String text) {
+                watched.answer(o, d, status, text);
+            }
+
+            @Override
+            public long now() {
+                return System.currentTimeMillis();
+            }
+
+            @Override
+            public String keptFilter() {
+                return watched.missionFilter();
+            }
+
+            @Override
+            public boolean keptDense() {
+                return watched.missionDense();
+            }
+
+            @Override
+            public void keep(AdeMissionControl.Filter filter, boolean dense) {
+                watched.keepMission(filter.name(), dense);
+            }
+
+            @Override
+            public void metrics(
+                    java.util.function.Consumer<java.util.Map<String, com.editora.objective.ObjectiveMetrics>> then) {
+                watched.metrics(then);
+            }
+        };
+    }
+
     /** Each side's start screen, by the side's middle column: made the first time it shows, kept after (P5). */
     private final Map<BorderPane, AdeStartScreen> startScreens = new java.util.IdentityHashMap<>();
 
@@ -2445,6 +2658,23 @@ final class AdeSessions implements AdeWindow.Content, AdeChatOwner.Events {
             }
 
             @Override
+            public boolean objectives() {
+                return objectives != null;
+            }
+
+            @Override
+            public AdeObjectiveComposer.@Nullable Recipes recipes() {
+                return recipes;
+            }
+
+            @Override
+            public void saveDraft(Path folder, AdeObjectives.Draft draft) {
+                AdeObjectives o = objectives;
+                if (o != null) {
+                    o.saveDraft(folder.toString(), draft); // C2
+                }
+            }
+
             public void start(AdeNewSessionDialog.Request request, AdeChatLifecycle.WorktreeRefused refused) {
                 lifecycle.start(request, null, null, refused);
             }
@@ -2549,7 +2779,7 @@ final class AdeSessions implements AdeWindow.Content, AdeChatOwner.Events {
     }
 
     /**
-     * The start screen over session {@code id} on {@code side} was put back: the session shows as it is now when its
+     * The start screen or Mission Control over session {@code id} on {@code side} was put back: the session shows as it is now when its
      * record is no longer {@code before}, the one it was covered with, and what it did meanwhile is seen.
      */
     private void uncovered(BorderPane side, String id, @Nullable SessionRecord before) {
@@ -2871,6 +3101,90 @@ final class AdeSessions implements AdeWindow.Content, AdeChatOwner.Events {
     /** The app's Decisions (tests). */
     AdeDecisions decisions() {
         return decisions;
+    }
+
+    /** The objective strips in the IDE windows (C12); null while objectives are switched off. */
+    private final @Nullable AdeHybrid hybrid;
+
+    /** The title bar's IDE | ADE | Hybrid switch (C12); null until the window is built, and with no objectives. */
+    private @Nullable PerspectiveSwitch perspectives;
+
+    @Override
+    public @Nullable Region perspectives(Runnable showIde) {
+        AdeObjectives watched = objectives;
+        if (watched == null) {
+            return null;
+        }
+        PerspectiveSwitch made = new PerspectiveSwitch(PerspectiveSwitch.View.ADE, view -> {
+            if (view == PerspectiveSwitch.View.IDE) {
+                showIde.run();
+            } else {
+                watched.hybridOfShown();
+            }
+        });
+        perspectives = made;
+        return made;
+    }
+
+    /** {@code ide}'s window asks for the strip of the objective that works in its folder (C12). */
+    void askHybrid(MainController ide) {
+        AdeHybrid strips = hybrid;
+        if (strips != null) {
+            strips.askedIn(ide);
+        }
+    }
+
+    /** The objective strips in the IDE windows (tests). */
+    @Nullable
+    AdeHybrid hybrid() {
+        return hybrid;
+    }
+
+    /** The strips and the switch follow the objectives, the session shown and the IDE windows (C12). */
+    private void hybridChanged() {
+        AdeHybrid strips = hybrid;
+        AdeObjectives watched = objectives;
+        if (strips == null || watched == null) {
+            return;
+        }
+        strips.changed();
+        PerspectiveSwitch views = perspectives;
+        if (views != null) {
+            String shown = sides.focused.shownId;
+            views.hybridUnavailable(shown != null && watched.openFor(shown) != null ? null : tr("ade.objective.none"));
+        }
+    }
+
+    /** The window's objectives; null while they are switched off (tests). */
+    @Nullable
+    AdeObjectives objectives() {
+        return objectives;
+    }
+
+    /** The side panes' objective parts, by pane (C1): empty while objectives are switched off. */
+    private final Map<String, AdeObjectiveSection> objectiveSections = new java.util.HashMap<>();
+
+    /** View {@code v}'s objective part, in its side pane (tests). */
+    AdeObjectiveSection objectiveSection(AdeObjectiveWorkspace.View v) {
+        return java.util.Objects.requireNonNull(objectiveSections.get(java.util.Objects.requireNonNull(v.pane)));
+    }
+
+    /** View {@code v}'s objective part, its pane shown first when the session shown has an objective (tests). */
+    AdeObjectiveSection objectiveView(AdeObjectiveWorkspace.View v) {
+        AdeObjectiveSection part = objectiveSection(v);
+        com.editora.objective.Objective o = part.shown();
+        AdeObjectives watched = objectives;
+        if (part.getScene() == null && o != null && watched != null) {
+            watched.showView(o, v);
+        }
+        return part;
+    }
+
+    /** The focused side's objective card while it shows one, else null (tests). */
+    @Nullable
+    AdeObjectiveCard objectiveCard() {
+        AdeObjectiveCard card = sides.focused.objective;
+        return card != null && card.getScene() != null && card.isVisible() ? card : null;
     }
 
     /** Stops the turn of the chat shown; its queue, if it has one, pauses (decision 1 of the UI/UX review, C14). */
@@ -3581,16 +3895,7 @@ final class AdeSessions implements AdeWindow.Content, AdeChatOwner.Events {
 
             @Override
             public void showPane(String pane) {
-                CommandRegistry commands = registry;
-                if (commands == null || pane.equals(panes.shown())) {
-                    return;
-                }
-                javafx.scene.Scene scene = list.getScene();
-                javafx.scene.Node keys = scene == null ? null : scene.getFocusOwner();
-                commands.run(AdeWindow.paneCommand(pane));
-                if (keys != null && keys.getScene() == scene) {
-                    keys.requestFocus(); // the pane's command focuses it: the keyboard goes back to where it was
-                }
+                showSidePane(pane);
             }
 
             @Override
@@ -3663,6 +3968,530 @@ final class AdeSessions implements AdeWindow.Content, AdeChatOwner.Events {
 
     private Optional<SessionRecord> record(String id) {
         return records.record(id);
+    }
+
+    /**
+     * Each side's objective card: the one its chat works on, under the session header, or none (O1). Updated in
+     * place, so a click on it keeps its focus. FX thread.
+     */
+    private void objectiveCards() {
+        AdeObjectives watched = objectives;
+        if (watched == null) {
+            return;
+        }
+        hybridChanged(); // C12
+        String focusedId = sides.focused.shownId;
+        com.editora.objective.Objective focusedObjective = focusedId == null ? null : watched.shownFor(focusedId);
+        objectiveSections.values().forEach(s -> s.show(focusedObjective)); // the panes follow the focused side (C1)
+        for (AdeChatSide side : List.of(sides.focused, sides.parked)) {
+            String id = side.shownId;
+            com.editora.objective.Objective shown = id == null ? null : watched.shownFor(id);
+            AdeObjectiveCard card = side.objective;
+            if (shown == null) {
+                if (card != null) {
+                    side.top.getChildren().remove(card);
+                    if (side.center.getTop() == card) {
+                        side.center.setTop(null);
+                    }
+                }
+                continue;
+            }
+            if (card == null) {
+                card = new AdeObjectiveCard(watched);
+                side.objective = card;
+            }
+            card.show(shown);
+            if (side.center.getCenter() instanceof AdeStartScreen
+                    || side.center.getCenter() instanceof AdeMissionControl) {
+                continue; // covered: the card comes back with what the screen puts back (a draft saved there, C2)
+            }
+            // A live chat's side shows its header box, where the card goes under the header; a closed chat's
+            // read-only view has its own header and no box over it, so the card is the side's top alone.
+            boolean closed = side.center.getTop() != side.top;
+            if (closed) {
+                side.top.getChildren().remove(card);
+                if (side.center.getTop() != card) {
+                    side.center.setTop(card);
+                }
+            } else if (!side.top.getChildren().contains(card)) {
+                side.top.getChildren().add(Math.min(1, side.top.getChildren().size()), card);
+            }
+        }
+    }
+
+    /** Shows side pane {@code pane}, the keyboard left where it was; nothing when it shows already. */
+    private void showSidePane(String pane) {
+        CommandRegistry commands = registry;
+        if (commands == null || pane.equals(panes.shown())) {
+            return;
+        }
+        javafx.scene.Scene scene = list.getScene();
+        javafx.scene.Node keys = scene == null ? null : scene.getFocusOwner();
+        commands.run(AdeWindow.paneCommand(pane));
+        if (keys != null && keys.getScene() == scene) {
+            keys.requestFocus(); // the pane's command focuses it: the keyboard goes back to where it was
+        }
+    }
+
+    /** The name of the project {@code folder} is, else the folder's own name (O7). */
+    private String placeName(String folder) {
+        for (AdeSessionList.Group g : list.headings()) {
+            if (g.kind() == AdeSessionList.Kind.PROJECT && g.folder().equals(folder)) {
+                return g.name(); // a project's name; a folder heading's is its whole path
+            }
+        }
+        Path name = Path.of(folder).getFileName();
+        return name == null ? folder : name.toString();
+    }
+
+    /** What the window's objectives ask of it. */
+    private AdeObjectives.Host objectivesHost() {
+        java.util.function.UnaryOperator<String> redact = AdeChatLogs.redactor(shared.getSettings());
+        return new AdeObjectives.Host() {
+            @Override
+            public AdeObjectiveComposer.@Nullable Recipes recipes() {
+                return recipes;
+            }
+
+            @Override
+            public Optional<SessionRecord> record(String id) {
+                return AdeSessions.this.record(id);
+            }
+
+            @Override
+            public @Nullable String shownId() {
+                return sides.focused.shownId;
+            }
+
+            @Override
+            public AdeWindow.Echo echo() {
+                return echo;
+            }
+
+            @Override
+            public javafx.stage.@Nullable Window window() {
+                return window;
+            }
+
+            @Override
+            public void changed() {
+                if (!disposed()) {
+                    objectiveCards();
+                    missionControlsChanged();
+                }
+            }
+
+            @Override
+            public void showHybrid(com.editora.objective.Objective o) {
+                AdeHybrid strips = hybrid;
+                if (strips != null) {
+                    strips.open(o);
+                }
+            }
+
+            @Override
+            public void sayInHybrid(com.editora.objective.Objective o, String text) {
+                AdeHybrid strips = hybrid;
+                if (strips != null) {
+                    strips.say(o, text);
+                }
+            }
+
+            @Override
+            public java.util.function.UnaryOperator<String> redact() {
+                return redact;
+            }
+
+            @Override
+            public KeymapManager keymap() {
+                return keymap;
+            }
+
+            @Override
+            public void holdPlan(String id) {
+                AdeChat chat = chat(id);
+                if (chat != null && chat.session != null) {
+                    chat.session.holdPlan();
+                }
+            }
+
+            @Override
+            public @Nullable Boolean hasPlanMode(String id) {
+                AdeChat chat = chat(id);
+                AgentSession session = chat == null ? null : chat.session;
+                if (session == null || session.modes().isEmpty()) {
+                    return null;
+                }
+                return session.modes().stream().anyMatch(AdePlanApproval::isPlanMode);
+            }
+
+            @Override
+            public com.editora.project.ProjectServicesRegistry.@Nullable Lease lease(Path folder) {
+                // O4: the folder's test runs are heard while an open objective works there; a lease builds nothing
+                return windows.projectServices().acquire(folder, "ade-objectives:" + folder);
+            }
+
+            @Override
+            public com.editora.project.ObservedRuns runs() {
+                return windows.observedRuns(); // C4: the IDE windows' builds, analyses and test runs
+            }
+
+            @Override
+            public AdeCheckRunner checks() {
+                // C4: Run Check, with the folder's build tool and its own language servers
+                return new AdeCheckRunner(
+                        AdeWorktrees.SYSTEM,
+                        com.editora.project.TestRunTracker::buildService,
+                        shared::getSettings,
+                        folder -> AdeLanguageFiles.of(windows, shared, folder),
+                        new AdeDiagnosticsCheck());
+            }
+
+            @Override
+            public AdeFailBefore failBefore() {
+                // O5: a test class run on an objective's base, in a scratch worktree under the system's temp folder
+                return new AdeFailBefore(
+                        AdeWorktrees.SYSTEM,
+                        com.editora.project.TestRunTracker::buildService,
+                        shared::getSettings,
+                        Path.of(System.getProperty("java.io.tmpdir")));
+            }
+
+            @Override
+            public void missionControl() {
+                showMissionControl();
+            }
+
+            @Override
+            public boolean showRun(String id) {
+                Optional<SessionRecord> run = record(id);
+                if (run.isEmpty() || disposed()) {
+                    return false;
+                }
+                AdeMissionControl mission = missionControls.get(sides.focused.center);
+                if (mission != null && mission.covering()) {
+                    if (id.equals(sides.focused.shownId)) {
+                        mission.goBack(); // the session it covers: put back as it was
+                        attention.focusChat();
+                        return true;
+                    }
+                    mission.forget();
+                }
+                openFromStart(run.get());
+                return true;
+            }
+
+            @Override
+            public void focusCard(AdeObjectives.Focus focus, String decisionId) {
+                // The card fills on the next change; its controls take the keyboard once it is laid out.
+                Platform.runLater(() -> {
+                    AdeObjectiveCard card = sides.focused.objective;
+                    if (card != null && card.getScene() != null) {
+                        card.focus(focus, decisionId);
+                    }
+                });
+            }
+
+            @Override
+            public void showPane(@Nullable String pane) {
+                if (pane != null) {
+                    showSidePane(pane);
+                    return;
+                }
+                panes.hide(); // as the column's hide button does (W21)
+            }
+
+            @Override
+            public void showChange(Path file) {
+                panes.reviewObjectiveFile(file, 0); // O8: a review group's file
+            }
+
+            @Override
+            public void showChange(Path file, int line) {
+                panes.reviewObjectiveFile(file, line); // C7: a hunk of it
+            }
+
+            @Override
+            public void openInEditor(Path folder, Path file, int line) {
+                windows.openInIdeOn(folder, file, line);
+            }
+
+            @Override
+            public AdeHunkInspector.@Nullable Files languageFiles(Path folder) {
+                return AdeLanguageFiles.of(windows, shared, folder);
+            }
+
+            @Override
+            public void showFile(String id, Path file) {
+                if (id.equals(sides.focused.shownId) || showRun(id)) {
+                    showSidePane("files");
+                    panes.revealFile(file, 1);
+                }
+            }
+
+            @Override
+            public void showTurn(String id, int turn) {
+                if (id.equals(sides.focused.shownId) || showRun(id)) {
+                    panes.reviewObjectiveTurn(turn);
+                }
+            }
+
+            @Override
+            public void showComparison(Path folder, String from, String to, String label) {
+                panes.reviewComparison(folder, from, to, label); // C10
+            }
+
+            @Override
+            public boolean worksIn(Path folder) {
+                Path at = folder.toAbsolutePath().normalize();
+                return records.all().stream()
+                        .filter(r -> r.status() == SessionRecord.Status.WORKING
+                                || r.status() == SessionRecord.Status.NEEDS_YOU)
+                        .map(AdeChat::folderOf)
+                        .filter(java.util.Objects::nonNull)
+                        .map(f -> f.toAbsolutePath().normalize())
+                        .anyMatch(f -> f.startsWith(at) || at.startsWith(f));
+            }
+
+            @Override
+            public void fork(String id, AdeChatLifecycle.Fork fork) {
+                AdeChat chat = chat(id);
+                if (chat != null) {
+                    lifecycle.fork(chat, fork); // C10
+                }
+            }
+
+            @Override
+            public String placeName(String folder) {
+                return AdeSessions.this.placeName(folder);
+            }
+
+            @Override
+            public boolean runsHere(String id) {
+                AdeChat chat = chat(id);
+                return chat != null && chat.session != null;
+            }
+
+            @Override
+            public @Nullable SessionRecord startRole(
+                    AdeNewSessionDialog.Request request,
+                    AdeWorktrees.@Nullable Made tree,
+                    String parentId,
+                    String title) {
+                return lifecycle.startRole(request, tree, parentId, title); // O10, C8
+            }
+
+            @Override
+            public @Nullable SessionRecord handOff(
+                    AdeNewSessionDialog.Request request,
+                    AdeWorktrees.@Nullable Made tree,
+                    String title,
+                    boolean plans) {
+                return lifecycle.startHandedOff(request, tree, title, plans); // C13
+            }
+
+            @Override
+            public void adopt(List<String> ids, String parentId) {
+                if (ids.isEmpty()) {
+                    return;
+                }
+                SessionCatalogs.of(shared)
+                        .run(
+                                c -> { // after the new lead's own record, on the same chain
+                                    for (String id : ids) {
+                                        try {
+                                            c.update(id, r -> r.withParent(parentId, r.startedBy()));
+                                        } catch (SessionCatalog.FamilyRefused archived) {
+                                            // it stays the earlier lead's: it reports nothing more
+                                        }
+                                    }
+                                });
+            }
+
+            @Override
+            public void line(String id, String text) {
+                TranscriptEvent.Line line = new TranscriptEvent.Line(text);
+                AdeChat chat = chat(id);
+                if (chat != null) {
+                    chat.transcript().add(line);
+                } else {
+                    logs.append(id, line);
+                }
+            }
+
+            @Override
+            public void lastReply(String id, Consumer<String> then) {
+                AdeChat chat = chat(id);
+                if (chat == null) {
+                    logs.lastReply(id, then);
+                    return;
+                }
+                String said = chat.transcript().lastReply();
+                then.accept(said == null ? "" : said);
+            }
+
+            @Override
+            public @Nullable List<String> agentsFound() {
+                return firstRun.found();
+            }
+
+            @Override
+            public void roleWorktree(
+                    Path project,
+                    String title,
+                    String base,
+                    Consumer<AdeWorktrees.Made> made,
+                    Consumer<String> failed) {
+                lifecycle.roleWorktree(project, title, base, made, failed);
+            }
+
+            @Override
+            public boolean worktreeCapReached(Path project) {
+                return lifecycle.worktreeCapReached(project);
+            }
+
+            @Override
+            public int unsavedUnder(Path folder) {
+                return owner.unsavedUnder(folder);
+            }
+
+            @Override
+            public boolean inPlanMode(String id) {
+                AdeChat chat = chat(id);
+                AgentSession session = chat == null ? null : chat.session;
+                return session != null && AdePlanApproval.planMode(session.modes(), session.modeId()) != null;
+            }
+
+            @Override
+            public boolean planWaits(String id) {
+                AdeChat chat = chat(id);
+                return chat != null && chat.transcript().planWaits();
+            }
+
+            @Override
+            public @Nullable TranscriptModel transcript(String id) {
+                AdeChat chat = chat(id);
+                return chat == null ? null : chat.transcript();
+            }
+
+            @Override
+            public @Nullable Path selectedInFiles() {
+                return panes.selectedInFiles();
+            }
+
+            @Override
+            public int contextPercent(String id) {
+                AdeChat chat = chat(id);
+                return chat == null ? -1 : chat.transcript().contextPercent();
+            }
+
+            @Override
+            public void commit(String id, Consumer<Boolean> done) {
+                if (!showRun(id)) {
+                    done.accept(false);
+                    return;
+                }
+                headerActions.commit(null, done); // C2: the header's Commit, on the lead shown
+            }
+
+            @Override
+            public void openPr(String id) {
+                if (showRun(id)) {
+                    pr.openShown(); // C2: the catalog's PR number completes the objective
+                }
+            }
+
+            @Override
+            public void startDraft(com.editora.objective.Objective o) {
+                Path folder = Path.of(o.projectFolder());
+                AdeNewSessionDialog.Places p = places(null, false);
+                AdeNewSessionDialog.Choice chosen = p.choices().stream()
+                        .filter(c -> c.is(folder))
+                        .findFirst()
+                        .orElse(AdeNewSessionDialog.Choice.folder(folder));
+                AdeMissionControl mission = missionControls.get(sides.focused.center);
+                if (mission != null && mission.covering()) {
+                    mission.forget();
+                }
+                showStart(new AdeNewSessionDialog.Places(p.choices(), chosen, true));
+                startScreen().fillDraft(o); // C2: Send starts it
+            }
+
+            @Override
+            public void stopTurn(String id) {
+                AdeChat chat = chat(id);
+                if (chat != null) {
+                    chatActions.pause(chat.id); // as Stop does: a queue waits rather than going on
+                    lifecycle.stop(chat);
+                }
+            }
+
+            @Override
+            public List<com.editora.agent.AcpJson.ModelInfo> models(String id) {
+                AdeChat chat = chat(id);
+                AgentSession live = chat == null ? null : chat.session;
+                return live == null ? List.of() : live.models();
+            }
+
+            @Override
+            public void notify(String id, boolean needsYou, String title, String body, Runnable clicked) {
+                if (disposed()) {
+                    return;
+                }
+                Settings settings = shared.getSettings();
+                AgentAttention.Mode mode = AgentAttention.Mode.of(
+                        needsYou ? settings.getAdeNotifyNeedsYou() : settings.getAdeNotifyDone());
+                if (!AgentAttention.posts(mode, attention.viewing(id))) {
+                    return;
+                }
+                AdeAttention.poster.post(
+                        title,
+                        body,
+                        tr("ade.notify.open"),
+                        () -> Platform.runLater(() -> {
+                            if (!disposed()) {
+                                attention.toFront();
+                                clicked.run();
+                            }
+                        }));
+            }
+
+            @Override
+            public boolean prompt(String id, String text) {
+                AgentPanel.Outgoing out = new AgentPanel.Outgoing(text, List.of(), false);
+                AdeChat chat = chat(id);
+                if (chat != null && chat.session != null) {
+                    if (chat.transcript().busy()) {
+                        chatActions.queue(chat, out); // after its running turn, in its queue
+                    } else {
+                        lifecycle.sendTo(chat, out); // a released chat is resumed first
+                    }
+                    return true;
+                }
+                SessionRecord closed = AdeSessions.this.record(id).orElse(null);
+                if (closed == null || closed.archived()) {
+                    return false;
+                }
+                AdeMissionControl mission = missionControls.get(sides.focused.center);
+                if (mission != null && !mission.covering()) {
+                    mission = null;
+                }
+                lifecycle.openThenSend(closed, out); // a closed chat (after a restart): resumed, then the answer goes
+                if (mission != null && sides.focused.center.getCenter() != mission) {
+                    showMissionControl(); // C6: answered from there, with more to answer: opening the chat left it
+                    mission.inbox().focusRow(true);
+                }
+                return true;
+            }
+
+            @Override
+            public void decisionAsked(String id, String question) {
+                AdeChat chat = chat(id);
+                if (chat != null) {
+                    chat.transcript().add(new TranscriptEvent.Line(tr("ade.objective.decision.askedLine", question)));
+                }
+            }
+        };
     }
 
     private static String titleOf(SessionRecord r) {
@@ -4333,6 +5162,15 @@ final class AdeSessions implements AdeWindow.Content, AdeChatOwner.Events {
             }
 
             @Override
+            public void treeChanges(
+                    Path folder,
+                    String from,
+                    String to,
+                    java.util.function.Consumer<com.editora.git.GitChanges.Result> done) {
+                owner.treeChanges(folder, from, to, done);
+            }
+
+            @Override
             public AdeWindow.Echo echo() {
                 return echo;
             }
@@ -4695,6 +5533,10 @@ final class AdeSessions implements AdeWindow.Content, AdeChatOwner.Events {
         }
         session.startWith(session.modelId(), session.modeId());
         startChoicesChanged(chat);
+        AdeObjectives o = objectives;
+        if (o != null) {
+            o.modeChanged(); // C2: a plan approved takes a gated objective out of planning
+        }
     }
 
     @Override

@@ -115,6 +115,28 @@ class MenuRowCommandCoverageTest {
                     5,
                     "a chat's Open, Rename and Delete act on that row (Enter, F2 and Delete on the selected row do the"
                             + " same); a worktree chat's Merge and Remove Worktree act on its branch and folder"),
+            allow(
+                    "AdeObjectiveCard",
+                    8,
+                    "Add Role's model rows (one menu a role) pick the model of a role of that objective, a row per"
+                            + " agent file of the project what it works by (C9), and In Its Own"
+                            + " Worktree where it works; a role's Merge, Update and Show act on that one role's"
+                            + " worktree (C8): a role is no command, as a chat is not; Hand Off To's and Another"
+                            + " Attempt With's rows each pick an agent and model (C13): their commands open the"
+                            + " same rows"),
+            allow(
+                    "AdeObjectiveSection",
+                    2,
+                    "the stage the work is in, a row per stage of that objective's recipe (C9): a value, moved by hand"
+                            + " as its Plan part shows it; and what checks one criterion of one objective, in the Run pane's objective part (you, tests, a build,"
+                            + " static analysis, diagnostics, a file): a picker; Check it fails before runs that criterion's own class on that"
+                            + " objective's base"),
+            allow(
+                    "AdeObjectivePlan",
+                    3,
+                    "a step's menu in the Plan pane's objective part (C5): add one after it, move it, do it again,"
+                            + " cancel it, give it to a run, show the changes of the turn that completed it; each acts"
+                            + " on that step of that objective's plan"),
             allow("BufferSpell", 3, "two disabled placeholders; a suggestion names a word (spell.correctWord)"),
             allow("SnippetSession", 1, "the choice list of a snippet placeholder: a picker"),
             allow(
@@ -136,6 +158,15 @@ class MenuRowCommandCoverageTest {
                             + " base branch per row, an agent, a model and a mode per row (Start from an issue opens"
                             + " a picker, AdeIssuePicker, no menu). ade.newSessionDialog opens all of them from the"
                             + " keys"),
+            allow(
+                    "AdeObjectiveComposer",
+                    7,
+                    "the project's policies, its agent files for the lead and No agent file (C9), rows of the Recipe"
+                            + " chip as the recipes are; the objective composer's autonomy and recipe chips (O2, O9, switched on by"
+                            + " -Deditora.adeObjectives only): a row per autonomy, No recipe, and a row per recipe file"
+                            + " of the project, values of the objective about to start as the mode chip's rows are;"
+                            + " and No recipes: create one (C3), which writes a starter file into the project shown"
+                            + " in that chip, not a command of the window"),
             allow("TerminalView", 1, "the menu's row helper: the window ties each row (setRowTagger)"),
             allow(
                     "DebugEvaluateWindow",

@@ -178,6 +178,50 @@ final class AdeSessionTools {
         }
     }
 
+    /**
+     * The objective tools' side of the window (O3, docs/design/ade/objectives.md), when it has objectives switched on.
+     * FX thread.
+     */
+    interface ObjectiveTools {
+        /** Chat {@code chatId}'s open objective as {@code objective_get} gives it, or why there is none. */
+        McpChats.Reply<McpChats.ObjectiveView> objective(String chatId);
+
+        /** Puts {@code ask} on chat {@code chatId}'s open objective: the decision's id once stored, or why not. */
+        CompletableFuture<McpChats.Reply<String>> requestDecision(String chatId, McpChats.DecisionAsk ask);
+
+        /** Sets chat {@code chatId}'s open objective's plan (O6): the objective as kept after, or why not. */
+        CompletableFuture<McpChats.Reply<McpChats.ObjectiveView>> setPlan(
+                String chatId, List<McpChats.PlanStepAsk> steps);
+
+        /** Suggests {@code criteria} for chat {@code chatId}'s objective (C3): how many were new, or why not. */
+        CompletableFuture<McpChats.Reply<Integer>> suggestCriteria(String chatId, List<String> criteria);
+
+        /** Gives {@code steps} of chat {@code chatId}'s objective's plan (C8): the objective as kept, or why not. */
+        CompletableFuture<McpChats.Reply<McpChats.ObjectiveView>> assign(String chatId, List<McpChats.AssignAsk> steps);
+
+        /** The text of report {@code id} of chat {@code chatId}'s objective (C8), or why there is none. */
+        CompletableFuture<McpChats.Reply<String>> report(String chatId, String id);
+
+        /** {@link AdeChatLifecycle.ObjectiveHooks#leftOut}. */
+        default @Nullable String leftOut(String chatId, @Nullable Path folder, @Nullable Path file) {
+            return null;
+        }
+
+        /** {@link AdeChatLifecycle.ObjectiveHooks#limited}. */
+        default @Nullable String limited(
+                String chatId, com.editora.agent.AgentLimits.Tool tool, @Nullable Path folder, @Nullable Path file) {
+            return null;
+        }
+    }
+
+    /** Set once the window's objectives exist (switched on); null while they do not. */
+    private volatile @Nullable ObjectiveTools objectiveTools;
+
+    /** The window's objective tools: offered to its chats' agents from now on. FX thread. */
+    void objectiveTools(@Nullable ObjectiveTools tools) {
+        objectiveTools = tools;
+    }
+
     /** A start's outcome: the side session's record, or why none started ({@code failure}). */
     record Outcome(
             @Nullable SessionRecord started, @Nullable String failure) {}
@@ -269,7 +313,124 @@ final class AdeSessionTools {
             public @Nullable String mode() {
                 return AdeSessionTools.this.mode(chatId);
             }
+
+            @Override
+            public boolean objectives() {
+                return objectiveTools != null;
+            }
+
+            @Override
+            public @Nullable String limited(
+                    com.editora.agent.AgentLimits.Tool tool, @Nullable Path folder, @Nullable Path file) {
+                ObjectiveTools tools = objectiveTools;
+                return tools == null ? null : tools.limited(chatId, tool, folder, file);
+            }
+
+            @Override
+            public @Nullable String leftOut(@Nullable Path folder, @Nullable Path file) {
+                ObjectiveTools tools = objectiveTools;
+                return tools == null ? null : tools.leftOut(chatId, folder, file);
+            }
+
+            @Override
+            public McpChats.Reply<McpChats.ObjectiveView> objective() throws InterruptedException {
+                return onFx(() -> {
+                    Why refusal = callerRefusal(chatId);
+                    ObjectiveTools tools = objectiveTools;
+                    if (refusal != null || tools == null) {
+                        return refusal != null ? refused(refusal) : McpChats.Reply.refused(NO_OBJECTIVES);
+                    }
+                    return tools.objective(chatId);
+                });
+            }
+
+            @Override
+            public McpChats.Reply<String> requestDecision(McpChats.DecisionAsk ask) throws InterruptedException {
+                return AdeSessionTools.this.requestDecision(chatId, ask);
+            }
+
+            @Override
+            public McpChats.Reply<McpChats.ObjectiveView> setPlan(List<McpChats.PlanStepAsk> steps)
+                    throws InterruptedException {
+                return AdeSessionTools.this.setPlan(chatId, steps);
+            }
+
+            @Override
+            public McpChats.Reply<Integer> suggestCriteria(List<String> criteria) throws InterruptedException {
+                return AdeSessionTools.this.suggestCriteria(chatId, criteria);
+            }
+
+            @Override
+            public McpChats.Reply<McpChats.ObjectiveView> assign(List<McpChats.AssignAsk> steps)
+                    throws InterruptedException {
+                return stored(chatId, "Editora could not keep the assignments.", t -> t.assign(chatId, steps));
+            }
+
+            @Override
+            public McpChats.Reply<String> report(String id) throws InterruptedException {
+                return stored(chatId, "Editora could not read the report.", t -> t.report(chatId, id));
+            }
         };
+    }
+
+    /**
+     * {@code objective_plan} for chat {@code chatId} (O6): put to its objective on the FX thread, then waited for here
+     * until the store has it, so the ids the agent gets are ones a restart keeps.
+     */
+    McpChats.Reply<McpChats.ObjectiveView> setPlan(String chatId, List<McpChats.PlanStepAsk> steps)
+            throws InterruptedException {
+        return stored(chatId, "Editora could not keep the plan.", t -> t.setPlan(chatId, steps));
+    }
+
+    /**
+     * {@code suggest_criteria} for chat {@code chatId} (C3): put to its objective on the FX thread, then waited for here
+     * until the store has it.
+     */
+    McpChats.Reply<Integer> suggestCriteria(String chatId, List<String> criteria) throws InterruptedException {
+        return stored(chatId, "Editora could not keep the suggestions.", t -> t.suggestCriteria(chatId, criteria));
+    }
+
+    /**
+     * What objective tool {@code call} answers chat {@code chatId}: begun on the FX thread, then waited for here, on the
+     * server's worker thread, until the store has it; {@code failed} is said when it could not be.
+     */
+    private <T> McpChats.Reply<T> stored(
+            String chatId, String failed, Function<ObjectiveTools, CompletableFuture<McpChats.Reply<T>>> call)
+            throws InterruptedException {
+        CompletableFuture<McpChats.Reply<T>> stored = new CompletableFuture<>();
+        McpChats.Reply<String> asked = onFx(() -> {
+            Why refusal = callerRefusal(chatId);
+            ObjectiveTools tools = objectiveTools;
+            if (refusal != null || tools == null) {
+                return refusal != null ? refused(refusal) : McpChats.Reply.refused(NO_OBJECTIVES);
+            }
+            call.apply(tools)
+                    .whenComplete((reply, failure) ->
+                            stored.complete(failure != null || reply == null ? McpChats.Reply.refused(failed) : reply));
+            return McpChats.Reply.ok("sent");
+        });
+        if (asked.value() == null) {
+            return McpChats.Reply.refused(String.valueOf(asked.refusal()));
+        }
+        try {
+            return stored.get(FX_WAIT_MILLIS, TimeUnit.MILLISECONDS);
+        } catch (TimeoutException e) {
+            return McpChats.Reply.refused("Editora is busy; try again in a moment.");
+        } catch (ExecutionException e) {
+            return McpChats.Reply.refused(failed);
+        }
+    }
+
+    /** Why a chat of a window with objectives switched off gets no objective tool's answer. */
+    static final String NO_OBJECTIVES = "Objectives are switched off in this Editora window.";
+
+    /**
+     * {@code request_decision} for chat {@code chatId} (O3): checked and put to its objective on the FX thread, then
+     * waited for here, on the server's worker thread, until the store has it: the id the agent gets is one a restart
+     * keeps.
+     */
+    McpChats.Reply<String> requestDecision(String chatId, McpChats.DecisionAsk ask) throws InterruptedException {
+        return stored(chatId, "Editora could not record the decision.", t -> t.requestDecision(chatId, ask));
     }
 
     /**

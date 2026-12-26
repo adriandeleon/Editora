@@ -21,6 +21,7 @@ import java.util.stream.Stream;
 import com.editora.base.Os;
 import com.editora.build.BuildService;
 import com.editora.build.BuildTool;
+import com.editora.build.OutputTail;
 import com.editora.config.Settings;
 import com.editora.maven.PomBuildConfig;
 import com.editora.process.ExecTargets;
@@ -93,6 +94,10 @@ public final class TestRunTracker implements AutoCloseable {
     private final boolean windows;
 
     private @Nullable TestRun last;
+
+    /** The end of {@link #last}'s output. */
+    private OutputTail tail = new OutputTail();
+
     private @Nullable TestResultParser parser;
     private final Map<Path, Long> baseline = new HashMap<>();
     private boolean closed;
@@ -129,6 +134,11 @@ public final class TestRunTracker implements AutoCloseable {
     public synchronized <T> @Nullable T read(Function<TestRun, T> reader) {
         TestRun run = last;
         return run == null ? null : reader.apply(run);
+    }
+
+    /** The end of the last run's output as it was printed, bounded; empty before the first run (C4). */
+    public synchronized String lastOutput() {
+        return tail.text();
     }
 
     /** Sets what hears each change to the last run (see {@link #onChange}). */
@@ -248,8 +258,10 @@ public final class TestRunTracker implements AutoCloseable {
         }
         last = run;
         parser = p;
+        OutputTail end = new OutputTail();
+        tail = end;
         onChange.run();
-        builds.run(root, List.copyOf(argv), new Listener(run, tool, p, fileBased, output));
+        builds.run(root, List.copyOf(argv), new Listener(run, tool, p, fileBased, output, end));
         return null;
     }
 
@@ -337,13 +349,16 @@ public final class TestRunTracker implements AutoCloseable {
         private final TestResultParser parser;
         private final boolean fileBased;
         private final @Nullable Consumer<String> output;
+        private final OutputTail end;
 
         Listener(
                 TestRun run,
                 BuildTool tool,
                 TestResultParser parser,
                 boolean fileBased,
-                @Nullable Consumer<String> output) {
+                @Nullable Consumer<String> output,
+                OutputTail end) {
+            this.end = end;
             this.run = run;
             this.tool = tool;
             this.parser = parser;
@@ -356,6 +371,7 @@ public final class TestRunTracker implements AutoCloseable {
 
         @Override
         public void onOutput(String line, boolean stderr) {
+            end.add(line);
             Consumer<String> tap = output;
             if (tap != null) {
                 tap.accept(line);
@@ -419,6 +435,7 @@ public final class TestRunTracker implements AutoCloseable {
 
         @Override
         public void onError(String message) {
+            end.add(message);
             finish(-1); // the build tool did not start
         }
 

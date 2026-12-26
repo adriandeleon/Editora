@@ -169,4 +169,38 @@ class TestRunCoordinatorExitCodeFxTest {
             FxTestSupport.runOnFx(c::shutdown);
         }
     }
+
+    /** C4: an observed run's results are told once the tree has them; one the user stopped says nothing. */
+    @Test
+    void anObservedRunsResultsAreToldAndAStoppedOnesAreNot(@TempDir Path dir) throws Exception {
+        com.editora.project.ObservedRuns runs = new com.editora.project.ObservedRuns();
+        List<String> told = new java.util.concurrent.CopyOnWriteArrayList<>();
+        runs.listen(new com.editora.project.ObservedRuns.Listener() {
+            @Override
+            public void started(com.editora.project.ObservedRuns.Run run) {}
+
+            @Override
+            public void ended(com.editora.project.ObservedRuns.Run run, com.editora.project.ObservedRuns.End end) {
+                told.add(end == null ? "nothing" : end.tests().counts().passed() + " passed, exit " + end.exitCode());
+            }
+        });
+        for (boolean stop : new boolean[] {false, true}) {
+            TestRunCoordinator coordinator =
+                    FxTestSupport.callOnFx(() -> new TestRunCoordinator(new Host(), new Ops()));
+            FxTestSupport.runOnFx(() -> {
+                List<String> task = List.of("test", "./...");
+                assertTrue(coordinator.onTestRunStart(BuildTool.GO, dir, task, List.of(), List.of("go", "test")));
+                coordinator.observedBy(runs.begin(dir, BuildTool.GO, task));
+                coordinator.onTestOutput(
+                        "{\"Action\":\"pass\",\"Package\":\"demo\",\"Test\":\"TestA\",\"Elapsed\":0.1}", false);
+                if (stop) {
+                    coordinator.onTestStopped(143);
+                } else {
+                    coordinator.onTestExit(0);
+                }
+            });
+            FxTestSupport.drainFx();
+        }
+        assertEquals(List.of("1 passed, exit 0", "nothing"), told);
+    }
 }

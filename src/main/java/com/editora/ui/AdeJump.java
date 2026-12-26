@@ -39,6 +39,11 @@ final class AdeJump implements PaletteJump.Source {
         /** Every session the window lists, archived ones included. */
         List<SessionRecord> records();
 
+        /** The open objectives, listed before the sessions (O7); none where objectives are off. */
+        default List<PaletteJump.Row> objectives() {
+            return List.of();
+        }
+
         /** The title a session is listed under. */
         String titleOf(SessionRecord record);
 
@@ -119,7 +124,7 @@ final class AdeJump implements PaletteJump.Source {
 
     @Override
     public List<PaletteJump.Row> sessions() {
-        List<PaletteJump.Row> out = new ArrayList<>();
+        List<PaletteJump.Row> out = new ArrayList<>(host.objectives());
         for (SessionRecord r : ordered()) {
             String detail = detailOf(r);
             out.add(PaletteJump.Row.of(

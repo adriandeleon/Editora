@@ -288,6 +288,13 @@ public class WindowManager {
      */
     private final ProjectServicesRegistry projectServices;
 
+    /** The build tools' runs of every IDE window, for the objectives that work in their folders (C4). */
+    private final com.editora.project.ObservedRuns observedRuns = new com.editora.project.ObservedRuns();
+
+    com.editora.project.ObservedRuns observedRuns() {
+        return observedRuns;
+    }
+
     /** The app's {@link ProjectServicesRegistry}. */
     public ProjectServicesRegistry projectServices() {
         return projectServices;
@@ -2124,6 +2131,14 @@ public class WindowManager {
      */
     public void openAde(@Nullable Stage stage, @Nullable Path project, boolean minimized) {
         adeWindows().open(stage, project, minimized);
+    }
+
+    /**
+     * {@code controller}'s window asks for the strip of the objective that works in its folder (C12): the ADE window,
+     * which runs its agents, is opened first when it is not.
+     */
+    void askHybrid(MainController controller) {
+        adeWindows().askHybrid(controller);
     }
 
     /** The open ADE window, or {@code null}. */

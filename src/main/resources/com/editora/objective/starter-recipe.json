@@ -1,0 +1,14 @@
+{
+  "version": 2,
+  "name": "Feature",
+  "description": "Plan, test first, build, review",
+  "autonomy": "collaborative",
+  "constraints": "Keep the public API unless the objective says otherwise",
+  "stages": [
+    {"title": "Agree on the plan", "tools": ["run", "web"], "signOff": "The developer approved the plan"},
+    {"title": "Write a test that fails without the change", "check": "A test checks the new behaviour",
+     "evidence": "test", "failsFirst": true, "tools": ["edit", "run"]},
+    {"title": "Build the change"},
+    {"title": "Review", "check": "The change is reviewed", "signOff": "The developer approved the change"}
+  ]
+}

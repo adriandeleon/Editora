@@ -168,6 +168,80 @@ final class AdeChatLifecycle {
         return kept == null ? null : kept.takeNote(id);
     }
 
+    /** What a chat's life asks of the window's objectives (docs/design/ade/gap-analysis.md §8, §9 O2). */
+    interface ObjectiveHooks {
+        /** Chat {@code id} sends a prompt: its objective's brief to go with it, taken so it goes once; null for none. */
+        @Nullable
+        String prompting(String id);
+
+        /** Chat {@code id}, in project {@code projectFolder}, starts for {@code draft}: before its first prompt. */
+        void started(String id, String projectFolder, AdeObjectives.Draft draft);
+
+        /**
+         * Side session {@code id} of chat {@code parentId} starts, before its agent does: a role of an objective claims
+         * it, a reviewer held in Plan mode from its start by {@link #planOnly} (O10).
+         */
+        default void roleStarting(String id, String parentId) {}
+
+        /** Why chat {@code id}'s prompts wait in the composer, its objective's budget spent (O10); null when they go. */
+        default @Nullable String holds(String id) {
+            return null;
+        }
+
+        /** Stop was pressed on chat {@code id} while its turn ran (C2: its objective is pausing). FX thread. */
+        default void stopping(String id) {}
+
+        /** Whether chat {@code id}'s objective is plan only. Any thread. */
+        boolean planOnly(String id);
+
+        /**
+         * Why chat {@code id}'s objective does not let it use a tool of class {@code tool} now, on {@code file}, as it
+         * works in {@code folder} (null: not known), in its agent's words (C9); null when it does. Any thread.
+         */
+        default @Nullable String limited(
+                String id, com.editora.agent.AgentLimits.Tool tool, @Nullable Path folder, @Nullable Path file) {
+            return null;
+        }
+
+        /**
+         * Why chat {@code id}'s objective does not let it read {@code file}, as it works in {@code folder}, in its
+         * agent's words (C11); null when it does. Any thread.
+         */
+        default @Nullable String leftOut(String id, @Nullable Path folder, @Nullable Path file) {
+            return null;
+        }
+
+        /**
+         * Chat {@code id}'s turn began; {@code start} completes with its start checkpoint's tree (the files before the
+         * agent acts), or null where none is taken (O5: an objective's base). FX thread.
+         */
+        default void turnBegan(String id, java.util.concurrent.@Nullable CompletableFuture<@Nullable String> start) {}
+
+        /**
+         * Chat {@code id}'s turn ended: {@code trees} its checkpoints, {@code changed} the files its agent wrote through
+         * Editora, each null when there are none (O8: what review groups are made of). FX thread.
+         */
+        default void turnFinished(
+                String id, AgentSession.@Nullable TurnTrees trees, AgentChangeSets.@Nullable Turn changed) {}
+
+        /** Chat {@code id}'s turn {@code turn} was done, {@code text} its last reply (C8: a role's report). FX thread. */
+        default void replied(String id, int turn, String text) {}
+    }
+
+    /** The window's objectives; null while they are switched off. */
+    private volatile @Nullable ObjectiveHooks objectiveHooks;
+
+    /** Gives the lifecycle the window's objectives. */
+    void objectiveHooks(ObjectiveHooks hooks) {
+        this.objectiveHooks = hooks;
+    }
+
+    /** The objective brief chat {@code id}'s next prompt carries, taken so it goes once; null when none is due. */
+    private @Nullable String objectiveBriefFor(String id) {
+        ObjectiveHooks hooks = objectiveHooks;
+        return hooks == null ? null : hooks.prompting(id);
+    }
+
     /** What the agents are told of the run configurations the Run pane started; null until the window sets it. */
     private @Nullable AdeRunNotes runNotes;
 
@@ -332,6 +406,11 @@ final class AdeChatLifecycle {
      */
     void open(SessionRecord record) {
         open(record, null);
+    }
+
+    /** Opens {@code record} as {@link #open(SessionRecord)} does, then sends {@code prompt} to it (O3: an answer). */
+    void openThenSend(SessionRecord record, AgentPanel.Outgoing prompt) {
+        open(record, prompt);
     }
 
     /** As {@link #open(SessionRecord)}, then sends {@code thenSend} to it when given (a prompt to a closed chat). */
@@ -516,6 +595,11 @@ final class AdeChatLifecycle {
             }
 
             @Override
+            public boolean shared(SessionRecord record, Path folder) {
+                return AdeWorktreeCap.shared(record, records.all());
+            }
+
+            @Override
             public List<Path> unsaved(Path folder) {
                 List<Path> out = new ArrayList<>();
                 for (EditorBuffer b : windows.buffersAtOrUnder(folder)) {
@@ -548,6 +632,23 @@ final class AdeChatLifecycle {
         AgentSession session = place.bind(new AgentSession(place, AtomicFileWrite.systemFileOperations()));
         session.setAgent(agent);
         session.startWith(model, mode);
+        session.planLock(() -> {
+            ObjectiveHooks hooks = objectiveHooks;
+            return hooks != null && hooks.planOnly(id);
+        });
+        session.limits(new com.editora.agent.AgentLimits.Rule() {
+            @Override
+            public @Nullable String refusal(com.editora.agent.AgentLimits.Tool tool, @Nullable Path file) {
+                ObjectiveHooks hooks = objectiveHooks;
+                return hooks == null ? null : hooks.limited(id, tool, session.folder(), file);
+            }
+
+            @Override
+            public @Nullable String readRefusal(Path file) {
+                ObjectiveHooks hooks = objectiveHooks;
+                return hooks == null ? null : hooks.leftOut(id, session.folder(), file);
+            }
+        });
         AdeChat chat = new AdeChat(id, session, place);
         chats.put(id, chat);
         logs.track(id, session.transcript()); // what it shows is written to sessions/<id>.jsonl (U17)
@@ -732,9 +833,63 @@ final class AdeChatLifecycle {
      * note with the first prompt. It waits for that prompt, as a new session does. FX thread.
      */
     void forkAt(AdeChat parent, int turn) {
+        SessionRecord known = records.record(parent.id).orElse(null);
+        if (known == null || !canForkAt(parent, turn)) {
+            echo.get().say(tr("ade.fork.why.notYet"));
+            return;
+        }
+        String parentTitle = AdeSessionList.titleOf(known);
+        fork(
+                parent,
+                new Fork(
+                        turn,
+                        null,
+                        tr("ade.fork.title", parentTitle, turn),
+                        tr("ade.fork.line", parentTitle, turn),
+                        null));
+    }
+
+    /**
+     * A fork to start.
+     *
+     * @param turn the prompt turn its agent has the parent's conversation up to; 0 for none of it
+     * @param tree the files it starts with, a Git tree of the parent's repository; null for what turn {@code turn} left
+     * @param title its title
+     * @param line what its transcript says first
+     * @param started hears of its session, not prompted yet, and says whether it plans before it edits; null for a
+     *     session that does as its mode says
+     * @param with the agent and model it starts with (C13); null for the parent's
+     * @param prompt its first prompt, sent once its files are there (C13); null for none, the user writes it
+     */
+    record Fork(
+            int turn,
+            @Nullable String tree,
+            String title,
+            String line,
+            java.util.function.@Nullable Predicate<SessionRecord> started,
+            @Nullable With with,
+            @Nullable String prompt) {
+
+        /** With the parent's agent and model, and no prompt yet. */
+        Fork(
+                int turn,
+                @Nullable String tree,
+                String title,
+                String line,
+                java.util.function.@Nullable Predicate<SessionRecord> started) {
+            this(turn, tree, title, line, started, null, null);
+        }
+    }
+
+    /** An agent and one of its models; null for the one it starts with (C13). */
+    record With(AcpAgentRegistry.AgentDef agent, @Nullable String model) {}
+
+    /** Starts {@code fork} of {@code parent}: {@link #forkAt}, or from a point of an objective's timeline (C10). */
+    void fork(AdeChat parent, Fork fork) {
+        int turn = fork.turn();
         AgentSession session = parent.session;
         SessionRecord known = records.record(parent.id).orElse(null);
-        if (session == null || known == null || !canForkAt(parent, turn)) {
+        if (session == null || known == null || disposed || (turn > 0 && !canForkAt(parent, turn))) {
             echo.get().say(tr("ade.fork.why.notYet"));
             return;
         }
@@ -746,24 +901,27 @@ final class AdeChatLifecycle {
         AdeSideSessions.Offer offer = AdeSideSessions.Offer.of(known);
         String parentTitle = AdeSessionList.titleOf(known);
         // A copy needs the message it ends at: without one it would copy the turns after this one too.
-        String point = session.transcript().endPoint(turn);
+        String point = turn == 0 ? null : session.transcript().endPoint(turn);
         boolean copies = session.forksConversation() && known.acpSessionId() != null && point != null;
         String sid = copies ? known.acpSessionId() : null;
         String at = copies ? point : null;
-        String note = copies ? "" : AdeForkAt.note(session.transcript().entries(), turn, parentTitle);
+        String note =
+                copies || turn == 0 ? "" : AdeForkAt.note(session.transcript().entries(), turn, parentTitle);
         AdeTurnCheckpoints checkpoints = parent.place == null ? null : parent.place.turnCheckpoints();
         Path folder = offer.folder();
+        With with = fork.with();
+        boolean same = with == null || with.agent() == offer.agent(); // another agent has modes of its own
         AdeNewSessionDialog.Request request = new AdeNewSessionDialog.Request(
                 folder,
-                offer.agent(),
+                with == null ? offer.agent() : with.agent(),
                 "",
                 folder != null && AdeWorktrees.inGitRepo(folder),
                 "",
                 offer.base(),
-                session.modelId() != null ? session.modelId() : known.model(),
-                session.modeId() != null ? session.modeId() : known.mode(),
+                with != null ? with.model() : session.modelId() != null ? session.modelId() : known.model(),
+                !same ? null : session.modeId() != null ? session.modeId() : known.mode(),
                 (String) null);
-        String title = tr("ade.fork.title", parentTitle, turn);
+        String title = fork.title();
         ForkStart start = made -> {
             SessionRecord record = startIn(request, made, null, title, SessionRecord.StartedBy.USER, false);
             AdeChat chat = record == null ? null : chats.get(record.id());
@@ -772,8 +930,10 @@ final class AdeChatLifecycle {
             }
             chat.session.forkFrom(sid, at);
             TranscriptModel t = chat.session.transcript();
-            t.add(new TranscriptEvent.Line(tr("ade.fork.line", parentTitle, turn)));
-            if (copies) {
+            t.add(new TranscriptEvent.Line(fork.line()));
+            if (turn == 0) {
+                t.add(new TranscriptEvent.Line(tr("ade.timeline.fork.noTalk")));
+            } else if (copies) {
                 t.add(new TranscriptEvent.Line(tr("ade.fork.copied")));
             } else if (!note.isEmpty()) {
                 chat.forkNote = note; // sent with the first prompt, as a rewind's note is
@@ -781,6 +941,14 @@ final class AdeChatLifecycle {
             }
             if (made == null) {
                 t.add(new TranscriptEvent.Line(tr("ade.fork.noWorktree")));
+            }
+            if (fork.started() != null && fork.started().test(record)) {
+                chat.session.startInPlan(); // C10: its objective is gated, as one composed is
+                chat.session.afterPlan(request.mode());
+            }
+            String prompt = fork.prompt();
+            if (prompt != null) {
+                sendTo(chat, new AgentPanel.Outgoing(prompt, List.of(), false)); // C13
             }
             return chat;
         };
@@ -797,7 +965,7 @@ final class AdeChatLifecycle {
                     title,
                     null,
                     offer.base(),
-                    made -> restoreCheckpoint(made, checkpoints, turn, start),
+                    made -> restoreCheckpoint(made, checkpoints, fork, start),
                     () -> start.in(null));
         };
         AdeWorktreeCap.Over over = AdeWorktreeCap.over(records.all(), folder, liveIds(), AdeWorktreeCap.CAP);
@@ -809,28 +977,30 @@ final class AdeChatLifecycle {
     }
 
     /**
-     * Makes the files of fork worktree {@code made} what the end of prompt turn {@code turn} left (its checkpoint,
+     * Makes the files of fork worktree {@code made} those {@code fork} names, else what its turn left (its checkpoint,
      * else the next turn's start), then starts the fork with {@code start}. With no checkpoint, or when git refuses,
      * the worktree keeps its commit's files and the fork's transcript says so.
      */
     private void restoreCheckpoint(
-            AdeWorktrees.Made made, @Nullable AdeTurnCheckpoints checkpoints, int turn, ForkStart start) {
+            AdeWorktrees.Made made, @Nullable AdeTurnCheckpoints checkpoints, Fork fork, ForkStart start) {
         AdeWorktrees.Git git = worktrees.git;
         com.editora.perf.OffFx.then(
                 FORK_SITE,
                 () -> {
-                    if (checkpoints == null) {
-                        return tr("ade.fork.noCheckpoint");
-                    }
-                    String tree = checkpoints.tree(turn, true);
-                    if (tree == null) {
-                        tree = checkpoints.tree(turn + 1, false);
+                    String tree = fork.tree();
+                    if (tree == null && checkpoints != null) {
+                        tree = checkpoints.tree(fork.turn(), true);
+                        if (tree == null) {
+                            tree = checkpoints.tree(fork.turn() + 1, false);
+                        }
                     }
                     if (tree == null) {
                         return tr("ade.fork.noCheckpoint");
                     }
                     String failed = AdeTurnCheckpoints.restoreInto(git, made.folder(), tree);
-                    return failed == null ? tr("ade.fork.files") : tr("ade.fork.restoreFailed", failed);
+                    return failed == null
+                            ? tr(fork.tree() == null ? "ade.fork.files" : "ade.timeline.fork.files")
+                            : tr("ade.fork.restoreFailed", failed);
                 },
                 answer -> {
                     AdeChat chat = start.in(made);
@@ -878,6 +1048,56 @@ final class AdeChatLifecycle {
             return;
         }
         done.accept(started(startIn(request, null, parentId, title, SessionRecord.StartedBy.AGENT, true)));
+    }
+
+    /**
+     * Starts a role of an objective (O10): side session {@code request} of chat {@code parentId}, titled {@code
+     * title}, started by the user and not shown, in {@code tree} when one was made for it (C8), else in the folder the
+     * request names. Its record, or null when it did not start.
+     */
+    @Nullable
+    SessionRecord startRole(
+            AdeNewSessionDialog.Request request, AdeWorktrees.@Nullable Made tree, String parentId, String title) {
+        if (disposed) {
+            return null;
+        }
+        firstRun.refresh();
+        if (!firstRun.isOn()) {
+            aiOff();
+            return null;
+        }
+        return startIn(request, tree, parentId, title, SessionRecord.StartedBy.USER, true);
+    }
+
+    /**
+     * Starts the session an objective is handed to (C13): {@code request}, with no prompt yet, shown, in {@code tree},
+     * the worktree its earlier lead works in, else in the folder the request names. {@code plans}: it starts in its
+     * agent's plan mode. Its record, or null when it did not start.
+     */
+    @Nullable
+    SessionRecord startHandedOff(
+            AdeNewSessionDialog.Request request, AdeWorktrees.@Nullable Made tree, String title, boolean plans) {
+        if (disposed) {
+            return null;
+        }
+        firstRun.refresh();
+        if (!firstRun.isOn()) {
+            aiOff();
+            return null;
+        }
+        SessionRecord made = startIn(request, tree, null, title, SessionRecord.StartedBy.USER, false);
+        AdeChat chat = made == null ? null : chats.get(made.id());
+        if (plans && chat != null && chat.session != null) {
+            chat.session.startInPlan();
+            chat.session.afterPlan(request.mode());
+        }
+        return made;
+    }
+
+    /** Makes the worktree a role works in (C8), as {@link AdeObjectives.Host#roleWorktree} says. */
+    void roleWorktree(
+            Path project, String title, String base, Consumer<AdeWorktrees.Made> made, Consumer<String> failed) {
+        worktrees.create(project, title, null, base, made, failed);
     }
 
     private static AdeSessionTools.Outcome started(@Nullable SessionRecord record) {
@@ -990,6 +1210,20 @@ final class AdeChatLifecycle {
             host.selectWhenListed(record.id());
         }
         AdeChat chat = chat(record.id(), folder, request.agent(), request.model(), request.mode());
+        AdeObjectives.Draft objective = request.objective();
+        ObjectiveHooks hooks = objectiveHooks;
+        if (parentId != null && hooks != null) {
+            hooks.roleStarting(record.id(), parentId); // an objective's role (O10); a reviewer starts plan-locked
+        }
+        if (objective != null && hooks != null && chat.session != null) {
+            // Composed as an objective (O2): made before the first prompt, which carries its brief. Gated, the chat
+            // starts in the agent's plan mode, and an approved plan is implemented in the mode picked.
+            hooks.started(record.id(), record.projectFolder(), objective);
+            if (objective.gated()) {
+                chat.session.startInPlan();
+                chat.session.afterPlan(request.mode());
+            }
+        }
         String fork = request.forkFrom();
         if (fork != null && chat.session != null) {
             // Its agent starts as a copy of the parent's conversation, in its own folder (G6).
@@ -1313,6 +1547,10 @@ final class AdeChatLifecycle {
             side.userPrompted(chat.id); // the user is back: notes may start turns again
         }
         String held = headerActions.holdsPrompts(chat.id);
+        ObjectiveHooks budgets = objectiveHooks;
+        if (held == null && budgets != null) {
+            held = budgets.holds(chat.id); // its objective's budget is spent (O10)
+        }
         if (byAutofix && held == null && chat.ide != null) {
             // An IDE window's agent runs it: the turn runs there, through the same path as the composer's.
             SessionRecord running = records.record(chat.id).orElse(null);
@@ -1351,7 +1589,10 @@ final class AdeChatLifecycle {
                 return;
             }
             String note = joined(
-                    joined(notedForIde(chat.id, chat.rewindNote), runNoteFor(chat, known)), decisionsNoteFor(chat.id));
+                    joined(
+                            joined(notedForIde(chat.id, chat.rewindNote), runNoteFor(chat, known)),
+                            decisionsNoteFor(chat.id)),
+                    objectiveBriefFor(chat.id));
             chat.rewindNote = null;
             // The IDE window's agent runs it; both windows show the turn. A rewind's note goes first, as written.
             ide.sendPrompt(note == null ? text : note + "\n\n" + text, prompt.mentions());
@@ -1413,10 +1654,21 @@ final class AdeChatLifecycle {
         chat.forkNote = null;
         // After a compaction, the session's Decisions go once, before the prompt; only a line says so under it (H9).
         String decided = decisionsNoteFor(chat.id);
-        String note = joined(joined(forked, withSideNotes(rewound, notes)), decided);
+        // An objective's brief (O1): once when made or revised, and again after a compaction; a line says so.
+        String briefed = objectiveBriefFor(chat.id);
+        String note = joined(joined(joined(forked, withSideNotes(rewound, notes)), decided), briefed);
         String attachedNote = AgentCoordinator.attachedLine(prompt.mentions()).strip(); // "Attached: Foo.java"
         if (decided != null) {
             String sent = tr("ade.decisions.sent");
+            attachedNote = attachedNote.isEmpty() ? sent : attachedNote + "\n" + sent;
+        }
+        if (briefed != null) {
+            String sent = tr(
+                    com.editora.objective.ObjectiveBrief.onlyPlanChanged(briefed)
+                            ? "ade.objective.planSent"
+                            : com.editora.objective.ObjectiveBrief.onlyContextChanged(briefed)
+                                    ? "ade.objective.contextSent"
+                                    : "ade.objective.briefSent");
             attachedNote = attachedNote.isEmpty() ? sent : attachedNote + "\n" + sent;
         }
         if (notes != null) { // the reports are the note cards above: under the prompt, only how many went with it
@@ -1456,6 +1708,10 @@ final class AdeChatLifecycle {
             });
         }
         session.beginTurn(); // what the agent writes from here on is this turn's, in this chat's own change sets
+        ObjectiveHooks objectives = objectiveHooks;
+        if (objectives != null) {
+            objectives.turnBegan(chat.id, session.startCheckpoint()); // the files before it: an objective's base (O5)
+        }
         session.busy(true);
         chat.autofixTurn = byAutofix;
         if (notes != null && side != null) {
@@ -1465,7 +1721,11 @@ final class AdeChatLifecycle {
                 .whenComplete((stopReason, error) -> Platform.runLater(() -> {
                     session.drainInbox(); // what the agent wrote before the turn ended is shown before its end
                     session.busy(false);
-                    session.endTurn(); // the turn's summary, when it changed files
+                    AgentChangeSets.Turn changed = session.endTurn(); // the turn's summary, when it changed files
+                    ObjectiveHooks hooks = objectiveHooks;
+                    if (hooks != null) {
+                        hooks.turnFinished(chat.id, session.lastTurn(), changed); // review's record of it (O8)
+                    }
                     boolean givenUp = chats.get(chat.id) != chat
                             || (error != null
                                     && AgentCoordinator.rootCause(error) instanceof AgentCoordinator.Abandoned);
@@ -1500,6 +1760,12 @@ final class AdeChatLifecycle {
                     boolean autofixTurn = chat.autofixTurn;
                     chat.autofixTurn = false;
                     autofixEnded.accept(chat.id, autofixTurn ? ended : null);
+                    AgentSession.TurnTrees finished = session.lastTurn();
+                    if (hooks != null && ended == SessionRecord.Status.DONE) {
+                        String reply = transcript.lastReply();
+                        hooks.replied(
+                                chat.id, finished == null ? 0 : finished.turn(), reply == null ? "" : reply); // C8
+                    }
                     AdeSideSessions sides = side;
                     if (sides != null) {
                         // Its parent's note, if it has one; an Auto-fix turn's waits for the user there (D13).
@@ -1719,6 +1985,10 @@ final class AdeChatLifecycle {
     void stop(AdeChat chat) {
         if (chat.transcript().busy()) {
             attentionStats().add(AttentionStats.Kind.STOPPED); // an interruption (H12)
+        }
+        ObjectiveHooks objectives = objectiveHooks;
+        if (objectives != null && chat.transcript().busy()) {
+            objectives.stopping(chat.id); // C2: its objective pauses once the turn ends
         }
         if (chat.ide != null) {
             chat.ide.stopTurn();

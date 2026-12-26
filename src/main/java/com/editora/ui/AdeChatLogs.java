@@ -225,6 +225,32 @@ final class AdeChatLogs {
         return c == null || !SessionRecord.isValidId(id) ? null : c.transcriptFile(id);
     }
 
+    /** What chat {@code id}'s agent said last, from its log, read off the FX thread; empty for nothing (C13). */
+    void lastReply(String id, Consumer<String> then) {
+        Path file = fileOf(id);
+        if (file == null) {
+            then.accept("");
+            return;
+        }
+        OffFx.then(READ_SITE, () -> lastReply(TranscriptLog.read(file)), answer -> {
+            String said = answer.value();
+            then.accept(said == null ? "" : said);
+        });
+    }
+
+    /** The last reply after the newest prompt among {@code entries}, as {@link TranscriptModel#lastReply}; or empty. */
+    static String lastReply(List<Object> entries) {
+        for (Object e : entries.reversed()) {
+            if (e instanceof TranscriptEvent.AgentText t) {
+                return t.text();
+            }
+            if (e instanceof TranscriptEvent.UserPrompt) {
+                break;
+            }
+        }
+        return "";
+    }
+
     /**
      * Reads chat {@code id}'s log off the FX thread and gives what it shows to {@code then} on it (empty: no log, or
      * one that cannot be read). Kept for {@link #fill}.

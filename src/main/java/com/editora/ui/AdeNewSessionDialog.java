@@ -64,7 +64,9 @@ final class AdeNewSessionDialog {
      * What the user asked for: {@code folder} null for a chat with no project (it gets a private folder);
      * {@code worktree} whether the chat gets a worktree of its own, on {@code agent/<branchName>} ({@code branchName}
      * blank: named from the prompt), cut from {@code baseBranch} (blank: the branch the project has checked out);
-     * {@code attachments} what the first prompt attaches (a pasted screenshot, a dropped file: the start screen's).
+     * {@code attachments} what the first prompt attaches (a pasted screenshot, a dropped file: the start screen's);
+     * {@code objective} the objective the chat starts for, its outcome the first prompt (the start screen's composer,
+     * docs/design/ade/gap-analysis.md §9, O2), null for none.
      */
     record Request(
             @Nullable Path folder,
@@ -77,11 +79,57 @@ final class AdeNewSessionDialog {
             @Nullable String mode,
             List<Path> extraFolders,
             @Nullable String forkFrom,
-            List<AgentMention> attachments) {
+            List<AgentMention> attachments,
+            AdeObjectives.@Nullable Draft objective) {
 
         Request {
             extraFolders = List.copyOf(extraFolders);
             attachments = List.copyOf(attachments);
+        }
+
+        /** A chat for no objective. */
+        Request(
+                @Nullable Path folder,
+                AcpAgentRegistry.AgentDef agent,
+                String prompt,
+                boolean worktree,
+                String branchName,
+                String baseBranch,
+                @Nullable String model,
+                @Nullable String mode,
+                List<Path> extraFolders,
+                @Nullable String forkFrom,
+                List<AgentMention> attachments) {
+            this(
+                    folder,
+                    agent,
+                    prompt,
+                    worktree,
+                    branchName,
+                    baseBranch,
+                    model,
+                    mode,
+                    extraFolders,
+                    forkFrom,
+                    attachments,
+                    null);
+        }
+
+        /** This request, the chat starting for {@code draft} (null: for none). */
+        Request withObjective(AdeObjectives.@Nullable Draft draft) {
+            return new Request(
+                    folder,
+                    agent,
+                    prompt,
+                    worktree,
+                    branchName,
+                    baseBranch,
+                    model,
+                    mode,
+                    extraFolders,
+                    forkFrom,
+                    attachments,
+                    draft);
         }
 
         /** A chat whose first prompt attaches nothing. */
@@ -113,7 +161,18 @@ final class AdeNewSessionDialog {
         /** This request, its first prompt attaching {@code more}. */
         Request withAttachments(List<AgentMention> more) {
             return new Request(
-                    folder, agent, prompt, worktree, branchName, baseBranch, model, mode, extraFolders, forkFrom, more);
+                    folder,
+                    agent,
+                    prompt,
+                    worktree,
+                    branchName,
+                    baseBranch,
+                    model,
+                    mode,
+                    extraFolders,
+                    forkFrom,
+                    more,
+                    objective);
         }
 
         /** Whether the first prompt has anything to send: words, or something attached. */

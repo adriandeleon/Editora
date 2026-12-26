@@ -569,6 +569,32 @@ final class AdeChatOwner implements AdeChatPlace.Owner {
         });
     }
 
+    /**
+     * What differs under {@code folder} between trees {@code from} and {@code to}, empty for the files now, read first
+     * (C10): through the folder's own {@code GitService}, as {@link #commitChanges}. FX thread.
+     */
+    void treeChanges(
+            Path folder, String from, String to, java.util.function.Consumer<com.editora.git.GitChanges.Result> done) {
+        if (to.isEmpty()) {
+            com.editora.perf.OffFx.then(
+                    "AdeChatOwner.filesNow", () -> new AdeTimelineTrees(AdeWorktrees.SYSTEM).now(folder), answer -> {
+                        String now = answer.value();
+                        if (now == null) {
+                            done.accept(new com.editora.git.GitChanges.Result(
+                                    List.of(), false, String.valueOf(answer.failure())));
+                        } else {
+                            treeChanges(folder, from, now, done);
+                        }
+                    });
+            return;
+        }
+        ProjectServicesRegistry.Lease lease = windows.projectServices().acquire(folder, "ade:diff");
+        lease.services().git().treeChanges(folder, from, to, AdeTimelineTrees.GONE, result -> {
+            lease.close();
+            done.accept(result);
+        });
+    }
+
     /** The changes in {@code folder} since it left {@code base}, with the folder's own Git, off the FX thread. */
     void folderChanges(
             Path folder,

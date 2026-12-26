@@ -697,7 +697,7 @@ public final class EditoraAgent {
                     result = requestWithRetry(
                             s,
                             turn,
-                            ChatRequests.streaming(m, config.provider(), s.model, request, definitions(s.mode)),
+                            ChatRequests.streaming(m, config.provider(), s.model, request, definitions(s)),
                             new ChatStream.Listener() {
                                 @Override
                                 public void onText(String delta) {
@@ -946,20 +946,28 @@ public final class EditoraAgent {
         }
     }
 
-    /** The tools offered in {@code mode}: Plan mode leaves out the ones that change files. */
-    private ArrayNode definitions(Mode mode) {
-        ArrayNode all = registry.definitions();
-        if (mode != Mode.PLAN) {
-            return all;
-        }
-        ArrayNode readOnly = m.createArrayNode();
-        for (JsonNode d : all) {
+    /**
+     * The tools offered to {@code s}: Plan mode leaves out the ones that change files, and its limits those they do not
+     * permit now (C9).
+     */
+    private ArrayNode definitions(Session s) {
+        ArrayNode offered = m.createArrayNode();
+        java.util.Map<com.editora.agent.AgentLimits.Tool, Boolean> refused = new java.util.HashMap<>();
+        for (JsonNode d : registry.definitions()) {
             Tool t = registry.tool(d.path("function").path("name").asText());
-            if (t != null && !t.kind().equals("edit") && !t.kind().equals("execute")) {
-                readOnly.add(d);
+            if (t == null
+                    || s.mode == Mode.PLAN
+                            && (t.kind().equals("edit") || t.kind().equals("execute"))) {
+                continue;
+            }
+            com.editora.agent.AgentLimits.Tool does = ToolRegistry.does(t);
+            if (does == null
+                    || !refused.computeIfAbsent(
+                            does, k -> com.editora.agent.AgentLimits.refusal(s.id, k, null) != null)) {
+                offered.add(d);
             }
         }
-        return readOnly;
+        return offered;
     }
 
     /** The same failing call this many times in one turn stops it: the ADE's Looks stuck rule (H7) for every agent. */

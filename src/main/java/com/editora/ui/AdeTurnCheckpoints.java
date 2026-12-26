@@ -319,7 +319,8 @@ final class AdeTurnCheckpoints {
             noRepo = true;
             return null;
         }
-        top = Path.of(r.out().strip()).toAbsolutePath().normalize();
+        // In the folder's spelling: the files Git names are compared with the folder's (a linked /var on macOS).
+        top = AdeWorktrees.topAsFolderSpells(folder, Path.of(r.out().strip()));
         return top;
     }
 

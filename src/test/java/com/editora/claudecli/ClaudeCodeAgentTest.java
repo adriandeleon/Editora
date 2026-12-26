@@ -755,6 +755,76 @@ class ClaudeCodeAgentTest {
         }
     }
 
+    /** C9: what the chat's stage does not permit is denied with why, in Auto mode too, before any card. */
+    @Test
+    void aCommandTheChatsLimitsRefuseIsDeniedUnasked() throws Exception {
+        assertDeniedByLimits("outward-auto.jsonl", com.editora.agent.AgentLimits.Tool.RUN);
+    }
+
+    /** C9: the web too, which neither of the other hooks is about. */
+    @Test
+    void aWebToolTheChatsLimitsRefuseIsDenied() throws Exception {
+        assertDeniedByLimits("limits-auto.jsonl", com.editora.agent.AgentLimits.Tool.WEB);
+    }
+
+    private void assertDeniedByLimits(String script, com.editora.agent.AgentLimits.Tool refused) throws Exception {
+        AcpClient client = start(script);
+        String sid = null;
+        try {
+            sid = client.newSession(dir).get(60, TimeUnit.SECONDS).sessionId();
+            com.editora.agent.AgentOutward.watch(sid, new com.editora.agent.AgentOutward.Gate("agent/fix"));
+            com.editora.agent.AgentLimits.hold(sid, (tool, file) -> tool == refused ? "Refused: not yet." : null);
+            client.setMode(sid, "auto").get(30, TimeUnit.SECONDS);
+            assertEquals("end_turn", client.prompt(sid, "Push it to main").get(60, TimeUnit.SECONDS));
+            assertTrue(host.requests.isEmpty(), "nothing asked: " + host.requests);
+            JsonNode hook = outwardHookAnswer().path("hookSpecificOutput");
+            assertEquals("deny", hook.path("permissionDecision").asText());
+            assertEquals(
+                    "Refused: not yet.", hook.path("permissionDecisionReason").asText());
+        } finally {
+            if (sid != null) {
+                com.editora.agent.AgentOutward.watch(sid, null);
+                com.editora.agent.AgentLimits.hold(sid, null);
+            }
+            client.dispose();
+        }
+    }
+
+    /** C11: a file left out of the chat's objective is not read, in Auto mode too. */
+    @Test
+    void aReadTheChatsLimitsRefuseIsDenied() throws Exception {
+        AcpClient client = start("read-auto.jsonl");
+        String sid = null;
+        List<String> asked = new java.util.concurrent.CopyOnWriteArrayList<>();
+        try {
+            sid = client.newSession(dir).get(60, TimeUnit.SECONDS).sessionId();
+            com.editora.agent.AgentLimits.hold(sid, new com.editora.agent.AgentLimits.Rule() {
+                @Override
+                public String refusal(com.editora.agent.AgentLimits.Tool tool, Path file) {
+                    return null;
+                }
+
+                @Override
+                public String readRefusal(Path file) {
+                    asked.add(String.valueOf(file.getFileName()));
+                    return "Refused: left out.";
+                }
+            });
+            client.setMode(sid, "auto").get(30, TimeUnit.SECONDS);
+            assertEquals("end_turn", client.prompt(sid, "Read the keys").get(60, TimeUnit.SECONDS));
+            JsonNode hook = outwardHookAnswer().path("hookSpecificOutput");
+            assertEquals("deny", hook.path("permissionDecision").asText());
+            assertEquals(
+                    "Refused: left out.", hook.path("permissionDecisionReason").asText());
+            assertEquals(List.of(".env"), asked);
+        } finally {
+            if (sid != null) {
+                com.editora.agent.AgentLimits.hold(sid, null);
+            }
+            client.dispose();
+        }
+    }
+
     @Test
     void stopInterruptsTheCliAndTheTurnEndsCancelled() throws Exception {
         AcpClient client = start("interrupt.jsonl");
