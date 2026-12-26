@@ -148,7 +148,7 @@ once you have a session; the start screen is always there.
 
 ## The window
 
-![The ADE window: the Sessions sidebar lists five sessions under Editora and web, one working, one waiting on you and three done; the transcript shows a turn at work, with tool rows, the agent's reply and the task list pinned above the composer; the Plan pane on the right shows the same four tasks, two done](/screenshots/docs/ade-window.png "Five sessions in two projects. The open one is working in its own worktree, with its plan beside it.")
+![The ADE window: the sessions sidebar lists five sessions, one under Needs you, three under Editora and one under web; the open one is working, its header showing its branch and Working 0:14, its task list pinned above the transcript with two of four tasks done, then the prompt, the agent's reply and the step it is on above the composer; the Plan pane on the right shows the same four tasks with their priorities](/screenshots/docs/ade-window.png "Five sessions in two projects. The open one is working in its own worktree, with its plan beside it.")
 
 - **The sessions sidebar** on the left lists your IDE projects, each with its
   sessions.
@@ -279,7 +279,7 @@ for:
   the session; **Shift+Enter** adds a line. **From issue…** under it attaches
   one of your repository's issues (see below).
 
-![The New session dialog: Project folder /home/ada/workspace/Editora, Own worktree switched on with the branch name readme-badges cut from master, Agent Claude Code, a first prompt, and the Cancel and Start buttons](/screenshots/docs/ade-new-session.png "A new session in its own worktree, on agent/readme-badges.")
+![The New session dialog: Project folder Editora, Own worktree switched on with the branch name readme-badges cut from master, Agent Claude Code, Model and Mode at the agent's default, Extra folders, which this agent does not take, a first prompt with From issue… under it, and the Cancel and Start buttons](/screenshots/docs/ade-new-session.png "A new session in its own worktree, on agent/readme-badges.")
 
 Press **Start**. In a folder you have not [trusted](/docs/trusted-folders),
 Editora asks you to trust it first, as the IDE does; nothing starts if you
@@ -1996,7 +1996,7 @@ each hunk shows its lines, in the file's syntax colours.
 An added line that the folder's coverage report says no test ran has a red bar
 in its gutter ([Untested changes](#untested-changes)).
 
-![The Diff pane beside a finished session: agent/shelf-trim against master, 2 files, 3 hunks, 1 kept; the kept hunk at line 23 of Shelf.java is folded to its heading, and the hunks at line 64 of Shelf.java and line 43 of ShelfTest.java show their removed and added lines](/screenshots/docs/ade-diff-pane.png "A worktree session's branch against its base, with one hunk kept.")
+![The Diff pane beside a finished session whose turn is marked Checked: the Branch scope is chosen, with 2 files, 3 hunks, 1 kept; the kept hunk at line 23 of Shelf.java is folded to its heading, and the hunks at line 64 of Shelf.java and line 43 of ShelfTest.java show their removed and added lines](/screenshots/docs/ade-diff-pane.png "A worktree session's branch against its base, with one hunk kept.")
 
 #### Keep and Undo
 

@@ -9,7 +9,7 @@
 {"update": {"sessionUpdate": "tool_call", "toolCallId": "e1", "title": "Edit Shelf.java", "kind": "edit", "status": "completed"}}
 {"edit": "samples/debug/java/src/test/java/com/example/shelf/ShelfTest.java", "replace": [["        assertEquals(3, Shelf.parseQuantity(\"3\"));\n", "        assertEquals(3, Shelf.parseQuantity(\"3\"));\n        assertEquals(3, Shelf.parseQuantity(\" 3 \"));\n"]]}
 {"update": {"sessionUpdate": "tool_call", "toolCallId": "e2", "title": "Edit ShelfTest.java", "kind": "edit", "status": "completed"}}
-{"update": {"sessionUpdate": "tool_call", "toolCallId": "x1", "title": "mvn -q test", "kind": "execute", "status": "completed"}}
+{"update": {"sessionUpdate": "tool_call", "toolCallId": "x1", "title": "mvn -q test", "kind": "execute", "status": "completed", "rawInput": {"command": "mvn -q test"}}}
 {"update": {"sessionUpdate": "agent_message_chunk", "content": {"type": "text", "text": "Done. `Stapler ` lost its trailing space, and `parseQuantity` now strips the text before parsing it. ShelfTest checks a padded quantity, and the tests pass."}}}
 
 {"turn": "Add a Copy Path item"}

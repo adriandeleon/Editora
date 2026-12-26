@@ -551,6 +551,11 @@ public final class Shots {
                         case "adefakepr" -> { // adefakepr: the ADE's forge is a fake one (FakePrHost); before ade
                             AdeSessions.prHostForTest = win -> prHost;
                         }
+                        case "adesetupok" -> { // adesetupok: New session's setup check finds every tool well, whatever
+                            // this machine has (the scratch home is signed in to nothing)
+                            AdeSetupCheck.probeForTest =
+                                    spec -> spec.placeholder().ok("");
+                        }
                         case "adepr" -> { // adepr <OPEN|MERGED|CLOSED|DRAFT> <number> <pass|fail|pending|-> <title
                             // regex>: the fake forge answers that pull request; the chat is shown, so the window's
                             // watch reads it, as it does for a chat the user opens
