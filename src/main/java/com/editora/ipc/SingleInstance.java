@@ -2,8 +2,11 @@ package com.editora.ipc;
 
 import java.io.BufferedReader;
 import java.io.BufferedWriter;
+import java.io.Closeable;
 import java.io.IOException;
+import java.io.InputStream;
 import java.io.InputStreamReader;
+import java.io.OutputStream;
 import java.io.OutputStreamWriter;
 import java.net.InetAddress;
 import java.net.InetSocketAddress;
@@ -19,6 +22,8 @@ import java.util.ArrayList;
 import java.util.HexFormat;
 import java.util.List;
 import java.util.Properties;
+import java.util.Set;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
 import java.util.logging.Level;
@@ -57,6 +62,22 @@ public final class SingleInstance implements AutoCloseable {
     static final String MAGIC = "EDITORA-INSTANCE-1";
 
     private static final String ACK_OK = MAGIC + " OK";
+
+    /** What ends a held launch ({@link HeldLaunch}): answered as asked, or the editor could not do it. */
+    static final String DONE = MAGIC + " DONE";
+
+    static final String FAILED = MAGIC + " FAILED";
+
+    /**
+     * First argument on the wire of a launch that stays connected ({@link #hold}). Taken off before the launch is
+     * delivered; no file can be mistaken for it, since a forwarded file is an absolute path.
+     */
+    private static final String HOLD = "--hold";
+
+    /** Endpoint-file key and value: this instance answers a held launch when it is over. */
+    private static final String HOLDS = "holds";
+
+    private static final String HOLDS_LAUNCHES = "launches";
 
     /** Endpoint-file value: this instance handles launches with nothing to open and {@code --project} ones. */
     private static final String ACCEPTS_ANY = "any";
@@ -114,12 +135,22 @@ public final class SingleInstance implements AutoCloseable {
         void onLaunch(List<String> args);
     }
 
+    /** As {@link Listener}, told also of the connection of a launch that waits for an answer (else null). */
+    public interface HeldListener {
+        void onLaunch(List<String> args, @Nullable HeldLaunch held);
+    }
+
+    private record Launch(List<String> args, @Nullable HeldLaunch held) {}
+
     private final Path endpoint;
     /** The endpoint {@link #start} found and judged dead, or null. The only one {@link #claim} may remove. */
     private final @Nullable Endpoint stale;
 
-    private final List<List<String>> pending = new ArrayList<>();
-    private @Nullable Listener listener;
+    private final List<Launch> pending = new ArrayList<>();
+    private @Nullable HeldListener listener;
+    /** The launches still waiting for their answer: dropped when this process ends. */
+    private final Set<HeldLaunch> held = ConcurrentHashMap.newKeySet();
+
     private volatile boolean closed;
     /** Set by {@link #claimAsync}'s thread once the port is bound; null until then, and if the claim lost. */
     private volatile @Nullable ServerSocket server;
@@ -272,6 +303,7 @@ public final class SingleInstance implements AutoCloseable {
             props.setProperty("accepts", ACCEPTS_ANY); // see start(…, filesOnly)
             props.setProperty(OPENS, OPENS_NEW_WINDOWS); // see start(…, Needs)
             props.setProperty(WINDOWS, WINDOWS_ADE); // see start(…, Needs)
+            props.setProperty(HOLDS, HOLDS_LAUNCHES); // see hold
             // The token is a credential for "make this editor open files", so it gets the same owner-only
             // treatment as everything else derived from the config dir.
             ConfigWriter.createOwnerOnly(tmp);
@@ -304,15 +336,22 @@ public final class SingleInstance implements AutoCloseable {
         Thread t = new Thread(
                 () -> {
                     while (!closed) {
-                        try (Socket client = bound.accept()) {
+                        Socket client = null;
+                        boolean kept = false;
+                        try {
+                            client = bound.accept();
                             client.setSoTimeout(READ_TIMEOUT_MS);
-                            serve(client);
+                            kept = serve(client);
                         } catch (IOException e) {
                             if (!closed) {
                                 LOG.log(Level.FINE, "single-instance accept failed", e);
                             }
                         } catch (RuntimeException e) {
                             LOG.log(Level.FINE, "single-instance request failed", e);
+                        } finally {
+                            if (!kept) {
+                                closeQuietly(client);
+                            }
                         }
                     }
                 },
@@ -321,8 +360,11 @@ public final class SingleInstance implements AutoCloseable {
         t.start();
     }
 
-    /** Reads one request line, authenticates it, and acks. The wire format is one line: MAGIC TOKEN ARGS… */
-    private void serve(Socket client) throws IOException {
+    /**
+     * Reads one request line, authenticates it, and acks. The wire format is one line: MAGIC TOKEN ARGS… True when
+     * the connection stays open for a held launch, which then owns it.
+     */
+    private boolean serve(Socket client) throws IOException {
         BufferedReader in = new BufferedReader(new InputStreamReader(client.getInputStream(), StandardCharsets.UTF_8));
         BufferedWriter out =
                 new BufferedWriter(new OutputStreamWriter(client.getOutputStream(), StandardCharsets.UTF_8));
@@ -332,38 +374,57 @@ public final class SingleInstance implements AutoCloseable {
             out.write(MAGIC + " ERR");
             out.write('\n'); // the wire format's terminator, not the platform's line separator
             out.flush();
-            return;
+            return false;
         }
         out.write(ACK_OK);
         out.write('\n'); // the wire format's terminator, not the platform's line separator
         out.flush();
-        deliver(args);
+        if (args.isEmpty() || !HOLD.equals(args.get(0))) {
+            deliver(new Launch(args, null));
+            return false;
+        }
+        HeldLaunch launch = new HeldLaunch(client, held::remove);
+        held.add(launch);
+        if (closed) {
+            launch.drop(); // the app exited while this launch was being read
+            return true;
+        }
+        deliver(new Launch(args.subList(1, args.size()), launch));
+        return true;
     }
 
     /** Buffers until the UI is ready — a launch can arrive while this process is still building its window. */
-    private void deliver(List<String> args) {
-        Listener target;
+    private void deliver(Launch launch) {
+        HeldListener target;
         synchronized (this) {
             if (listener == null) {
-                pending.add(args);
+                pending.add(launch);
                 return;
             }
             target = listener;
         }
-        target.onLaunch(args);
+        target.onLaunch(launch.args(), launch.held());
     }
 
     /** Installs the handler and drains anything that arrived before the UI existed. */
     public void setListener(Listener listener) {
-        List<List<String>> queued;
+        setHeldListener((args, launch) -> {
+            listener.onLaunch(args);
+            if (launch != null) {
+                launch.done(false); // a listener that knows nothing of waiting: never leave the launch hanging
+            }
+        });
+    }
+
+    /** As {@link #setListener}, for an app that answers held launches. */
+    public void setHeldListener(HeldListener listener) {
+        List<Launch> queued;
         synchronized (this) {
             this.listener = listener;
             queued = List.copyOf(pending);
             pending.clear();
         }
-        if (listener != null) {
-            queued.forEach(listener::onLaunch);
-        }
+        queued.forEach(launch -> listener.onLaunch(launch.args(), launch.held()));
     }
 
     /**
@@ -428,6 +489,69 @@ public final class SingleInstance implements AutoCloseable {
         }
     }
 
+    /** How a held launch ended ({@link #hold}). */
+    public enum HoldResult {
+        /** Nothing answers for this configuration. */
+        NOT_RUNNING,
+        /** An editor from before held launches is running: it would open the files and never answer. */
+        TOO_OLD,
+        /** The editor answered: what the launch waited for is over. */
+        DONE,
+        /** The editor answered that it could not do it. */
+        FAILED,
+        /** The editor went away without answering. */
+        LOST
+    }
+
+    /**
+     * Hands {@code args} to the running instance and waits until it answers ({@link HeldLaunch#done}), sending it
+     * {@code input} meanwhile when given. Blocks for as long as the user takes.
+     */
+    public static HoldResult hold(Path configDir, List<String> args, @Nullable InputStream input) {
+        Endpoint endpoint = read(configDir.resolve(ENDPOINT_FILE));
+        if (endpoint == null) {
+            return HoldResult.NOT_RUNNING;
+        }
+        if (!endpoint.holdsLaunches) {
+            return reachable(endpoint) ? HoldResult.TOO_OLD : HoldResult.NOT_RUNNING;
+        }
+        List<String> request = new ArrayList<>(args);
+        request.add(0, HOLD);
+        boolean accepted = false;
+        try (Socket socket = new Socket()) {
+            socket.connect(new InetSocketAddress(InetAddress.getLoopbackAddress(), endpoint.port), CONNECT_TIMEOUT_MS);
+            socket.setSoTimeout(READ_TIMEOUT_MS);
+            OutputStream out = socket.getOutputStream();
+            out.write((buildRequest(endpoint.token, request) + "\n").getBytes(StandardCharsets.UTF_8));
+            out.flush();
+            var in = new BufferedReader(new InputStreamReader(socket.getInputStream(), StandardCharsets.UTF_8));
+            if (!ACK_OK.equals(readBounded(in))) {
+                return HoldResult.NOT_RUNNING;
+            }
+            accepted = true;
+            socket.setSoTimeout(0); // from here on it takes as long as the user does
+            if (input != null) {
+                Thread pump = new Thread(() -> pump(input, socket), "editora-stdin");
+                pump.setDaemon(true); // a read of a terminal or an idle pipe cannot be interrupted
+                pump.start();
+            }
+            String answer = readBounded(in);
+            return DONE.equals(answer) ? HoldResult.DONE : FAILED.equals(answer) ? HoldResult.FAILED : HoldResult.LOST;
+        } catch (IOException e) {
+            return accepted ? HoldResult.LOST : HoldResult.NOT_RUNNING;
+        }
+    }
+
+    /** Copies {@code input} to the editor as it arrives, then says there is no more. */
+    private static void pump(InputStream input, Socket socket) {
+        try {
+            input.transferTo(socket.getOutputStream());
+            socket.shutdownOutput();
+        } catch (IOException e) {
+            LOG.log(Level.FINE, "Standard input is no longer read", e); // the tab was closed
+        }
+    }
+
     /** Whether something is listening on the endpoint at all (used to tell "busy" from "crashed"). */
     private static boolean reachable(Endpoint endpoint) {
         try (Socket socket = new Socket()) {
@@ -464,7 +588,12 @@ public final class SingleInstance implements AutoCloseable {
 
     /** The endpoint file's contents; {@code null} from {@link #read} when absent or unusable. */
     private record Endpoint(
-            int port, String token, boolean acceptsAnyLaunch, boolean opensNewWindows, boolean opensAde) {
+            int port,
+            String token,
+            boolean acceptsAnyLaunch,
+            boolean opensNewWindows,
+            boolean opensAde,
+            boolean holdsLaunches) {
 
         /** Whether the instance behind this endpoint understands a launch that needs {@code needs}. */
         boolean handles(Needs needs) {
@@ -501,7 +630,8 @@ public final class SingleInstance implements AutoCloseable {
                     token,
                     ACCEPTS_ANY.equals(props.getProperty("accepts")),
                     OPENS_NEW_WINDOWS.equals(props.getProperty(OPENS)),
-                    WINDOWS_ADE.equals(props.getProperty(WINDOWS)));
+                    WINDOWS_ADE.equals(props.getProperty(WINDOWS)),
+                    HOLDS_LAUNCHES.equals(props.getProperty(HOLDS)));
         } catch (NumberFormatException e) {
             return null;
         }
@@ -522,8 +652,7 @@ public final class SingleInstance implements AutoCloseable {
         }
     }
 
-    private static void closeQuietly(@Nullable ServerSocket socket) {
-
+    private static void closeQuietly(@Nullable Closeable socket) {
         if (socket != null) {
             try {
                 socket.close();
@@ -549,6 +678,7 @@ public final class SingleInstance implements AutoCloseable {
         // after publishing, so a claim that lands after this tears itself down rather than leaking a socket
         // and a stale endpoint file.
         closeQuietly(server);
+        List.copyOf(held).forEach(HeldLaunch::drop); // whoever still waits learns now that nobody will answer
         if (server != null) {
             deleteIfOwned(token);
         }

@@ -1,13 +1,18 @@
 package com.editora.process;
 
 import java.io.IOException;
+import java.nio.file.Files;
+import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Locale;
 import java.util.Optional;
+import java.util.Set;
 import java.util.concurrent.TimeUnit;
 import java.util.logging.Level;
 import java.util.logging.Logger;
 
+import com.editora.base.Os;
 import org.jspecify.annotations.Nullable;
 
 /**
@@ -39,13 +44,85 @@ public final class Relaunch {
         }
         List<String> line = new ArrayList<>();
         line.add(command.get());
-        info.arguments().ifPresent(args -> line.addAll(List.of(args)));
+        info.arguments().ifPresentOrElse(args -> line.addAll(List.of(args)), () -> line.addAll(procArguments()));
         return Optional.of(line);
+    }
+
+    /**
+     * This process's arguments as Linux keeps them, for a command line over 4 KB (a long class path), whose
+     * arguments {@link ProcessHandle.Info} leaves out. Empty elsewhere, or when there are none.
+     */
+    static List<String> procArguments() {
+        try {
+            String all = Files.readString(Path.of("/proc/self/cmdline"));
+            List<String> line = List.of(all.split("\0", -1)); // each argument ends with a NUL, the last one too
+            return line.size() < 3 ? List.of() : line.subList(1, line.size() - 1);
+        } catch (IOException | RuntimeException notLinux) {
+            return List.of();
+        }
     }
 
     /** Whether a restart can be offered: the command line of this process is known. */
     public static boolean available() {
         return commandLine().isPresent();
+    }
+
+    /**
+     * Starts another Editora with {@code args} that outlives this process and its terminal ({@code editora --wait}
+     * with no editor running). {@code given} is what this process was started with, which its command line ends with.
+     * False when the command line is not known or the process could not start.
+     */
+    public static boolean startSeparate(List<String> given, List<String> args) {
+        Optional<List<String>> line = commandLine().flatMap(l -> separateCommand(l, given, args));
+        if (line.isEmpty()) {
+            return false;
+        }
+        List<String> command = line.get();
+        if (!Os.isWindows()) {
+            // In a process group of its own (-m), so Ctrl+C in the terminal ends the wait and not the editor, and
+            // deaf to the hang-up a closing terminal sends.
+            command = new ArrayList<>(List.of("sh", "-m", "-c", "nohup \"$@\" </dev/null >/dev/null 2>&1 &", "sh"));
+            command.addAll(line.get());
+        }
+        try {
+            ProcessBuilder pb = new ProcessBuilder(command)
+                    .redirectOutput(ProcessBuilder.Redirect.DISCARD)
+                    .redirectError(ProcessBuilder.Redirect.DISCARD);
+            ProcessRunner.applyUserEnv(pb);
+            Process started = pb.start();
+            started.getOutputStream().close(); // the pipe this process reads stays its own
+            return true;
+        } catch (IOException | RuntimeException e) {
+            LOG.log(Level.WARNING, "Could not start Editora", e);
+            return false;
+        }
+    }
+
+    /**
+     * {@code line} with its own arguments {@code given} replaced by {@code args}. A packaged launcher is its first
+     * element alone (on Windows the window program rather than the console one, which would hold the console); under
+     * {@code java} the JVM's options stay, and an unknown tail gives empty rather than a guess. Pure.
+     */
+    static Optional<List<String>> separateCommand(List<String> line, List<String> given, List<String> args) {
+        String program = line.get(0);
+        String name = program.substring(Math.max(program.lastIndexOf('/'), program.lastIndexOf('\\')) + 1)
+                .toLowerCase(Locale.ROOT);
+        List<String> out;
+        if (Set.of("java", "java.exe", "javaw.exe").contains(name)) {
+            int own = line.size() - given.size();
+            if (own < 2 || !line.subList(own, line.size()).equals(given)) {
+                return Optional.empty();
+            }
+            out = new ArrayList<>(line.subList(0, own));
+        } else {
+            out = new ArrayList<>();
+            out.add(
+                    name.equals("editora-cli.exe")
+                            ? program.substring(0, program.length() - name.length()) + "Editora.exe"
+                            : program);
+        }
+        out.addAll(args);
+        return Optional.of(out);
     }
 
     /** Starts this command line again once the JVM exits. False (and nothing armed) when it is not known. */

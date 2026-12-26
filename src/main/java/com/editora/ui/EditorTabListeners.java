@@ -180,6 +180,9 @@ final class EditorTabListeners {
                     }
                 }
             }
+            if (membershipChanged && mc.windowManager != null) {
+                mc.windowManager.launchWaits.changed(); // a terminal may be waiting for this tab to close
+            }
             if (membershipChanged && mc.projectPanel != null) {
                 mc.projectPanel.refreshOpenFiles();
             }

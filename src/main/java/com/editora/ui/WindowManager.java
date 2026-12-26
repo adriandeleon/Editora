@@ -27,6 +27,7 @@ import java.util.concurrent.Executor;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.BiConsumer;
+import java.util.function.BooleanSupplier;
 import java.util.function.Consumer;
 import java.util.function.Predicate;
 import java.util.logging.Level;
@@ -677,6 +678,7 @@ public class WindowManager {
      * (#2255 review, P4), as the ADE's sidebar lets go of its own. At the app's stop.
      */
     public void dispose() {
+        launchWaits.releaseAll(); // before the process ends: a terminal still waiting gets its answer
         unlistenProjects.run();
         WindowMcpSupport.stopUnowned(shared.getSettings(), true); // the ADE's MCP server ends with the app
     }
@@ -1552,12 +1554,17 @@ public class WindowManager {
      * primary stage or on how the session is saved.
      */
     public void openExternalDiffUi(DiffUiRequest request) {
+        openExternalDiffUi(
+                request,
+                WindowKeys.UNTITLED_PREFIX + "diff-"
+                        + UUID.randomUUID().toString().substring(0, 8));
+    }
+
+    private void openExternalDiffUi(DiffUiRequest request, String key) {
         if (restorePending()) {
-            deferredExternalLaunches.add(() -> openExternalDiffUi(request));
+            deferredExternalLaunches.add(() -> openExternalDiffUi(request, key));
             return;
         }
-        String key = WindowKeys.UNTITLED_PREFIX + "diff-"
-                + UUID.randomUUID().toString().substring(0, 8);
         boolean restoreNoSession = noSession;
         noSession = true; // the diff and nothing else: no saved tabs restored into it, no session written
         try {
@@ -1572,6 +1579,93 @@ public class WindowManager {
         } finally {
             readForBuild = null;
             noSession = restoreNoSession;
+        }
+    }
+
+    /** Launches whose terminal waits for what they opened to be closed. */
+    final LaunchWaits launchWaits = new LaunchWaits();
+
+    /** {@code --wait} on files: {@code done} once none of them is open in any window. Call before opening them. */
+    public void whenClosed(List<MainController.OpenTarget> files, Consumer<Boolean> done) {
+        List<BooleanSupplier> parts = new ArrayList<>();
+        for (MainController.OpenTarget t : files) {
+            Path file = t.file().toAbsolutePath().normalize();
+            parts.add(() -> windows.stream().anyMatch(h -> h.controller().hasFileOpen(file)));
+        }
+        launchWaits.add(parts, ok -> {
+            done.accept(ok);
+            closeEmptyLaunchWindows();
+        });
+    }
+
+    /** {@code --wait --diff-ui}: opens the diff as {@link #openExternalDiffUi}; {@code done} when its window closes. */
+    public void openExternalDiffUi(DiffUiRequest request, Consumer<Boolean> done) {
+        String key = WindowKeys.UNTITLED_PREFIX + "diff-"
+                + UUID.randomUUID().toString().substring(0, 8);
+        whenWindowCloses(key, done);
+        openExternalDiffUi(request, key);
+    }
+
+    private void whenWindowCloses(String key, Consumer<Boolean> done) {
+        launchWaits.add(List.of(() -> findHolder(key) != null), done);
+    }
+
+    /**
+     * {@code command | editora -}: the input in a window of its own, as text to edit when the command has ended, else
+     * as a log that follows it. {@code done} answers the terminal: when the input has all been read, or with
+     * {@code untilClosed} ({@code --wait}) when its tab is closed; closing the tab ends it either way.
+     */
+    public void openExternalInput(PipedInput input, boolean untilClosed, Consumer<Boolean> done) {
+        if (restorePending()) {
+            deferredExternalLaunches.add(() -> openExternalInput(input, untilClosed, done));
+            return;
+        }
+        openExternalLaunchInNewWindow(List.of(), false, false, false, INPUT_NAME);
+        Holder holder = windows.isEmpty() ? null : windows.get(windows.size() - 1);
+        EditorBuffer buffer = holder == null ? null : holder.controller().activeBuffer();
+        if (holder == null || buffer == null || !INPUT_NAME.equals(buffer.getDisplayName())) {
+            done.accept(false);
+            return;
+        }
+        MainController controller = holder.controller();
+        String text = input.text();
+        InputStream rest = input.rest();
+        if (rest != null) {
+            controller.logViewer.followInput(buffer, rest, () -> {
+                if (!untilClosed) {
+                    done.accept(true);
+                }
+            });
+        } else if (text != null && !text.isEmpty()) {
+            // An edit, not the buffer's first content: it is saved nowhere, so closing the tab has to ask.
+            buffer.getArea().replaceText(text);
+            buffer.goToStart();
+        }
+        if (rest == null && !untilClosed) {
+            done.accept(true);
+            return;
+        }
+        launchWaits.add(
+                List.of(() -> windows.stream().anyMatch(h -> h.controller().tabForBuffer(buffer) != null)), ok -> {
+                    done.accept(ok);
+                    closeEmptyLaunchWindows();
+                });
+    }
+
+    /** The name of the tab that shows piped input. */
+    private static final String INPUT_NAME = "stdin";
+
+    /**
+     * Closes the windows opened for a launch whose last tab was the one a terminal waited for, so a day of
+     * {@code git commit} leaves none behind. Never the last window, which would quit the app.
+     */
+    private void closeEmptyLaunchWindows() {
+        for (Holder h : List.copyOf(windows)) {
+            if (windows.size() > 1
+                    && transientWindows.contains(h.key())
+                    && h.controller().editorArea.isEmpty()) {
+                requestClose(h.controller());
+            }
         }
     }
 
@@ -2057,6 +2151,7 @@ public class WindowManager {
         }
         controller.disposePlugins(); // stop() the window's plugins
         windows.remove(holder);
+        launchWaits.changed();
         transientWindows.remove(holder.key);
         ProjectManager pm = projects();
         Project temporary = pm.isTemporary(holder.key) ? pm.byId(holder.key) : null;
@@ -3446,6 +3541,7 @@ public class WindowManager {
             focus(stage);
 
             windows.add(new Holder(key, stage, controller, config));
+            launchWaits.changed(); // a tab it was built with may be what a terminal waits for
             AdeWindows adeOpen = adeWindows;
             if (adeOpen != null) {
                 adeOpen.ideWindowsChanged(); // the ADE's sidebar shows this window's project in use (P7)

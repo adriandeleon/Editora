@@ -168,6 +168,7 @@ are covered in [`docs/building-and-packaging.md`](docs/building-and-packaging.md
 ```
 editora [options] [FILE[:LINE[:COLUMN]] ...]
 editora --diff-ui LEFT RIGHT
+command | editora -
 
   --config-dir <path>   Use <path> as the config directory (or set EDITORA_CONFIG_DIR)
   --dev                 Dev mode: use ~/.editora-dev (separate from production config)
@@ -179,6 +180,7 @@ editora --diff-ui LEFT RIGHT
   --new-instance        Start a separate editor process instead of handing this launch
                         to the one already running with the same config directory
   --diff-ui LEFT RIGHT  Compare two files or directories in a standalone diff window
+  --wait, -w            Return only when the files given are closed, for git's core.editor and $EDITOR
   --zen                 Start in Zen (distraction-free) mode (session only)
   --expert              Start in Expert mode: like Zen, but keeps the editor view (session only)
   --simple              Start in Simple UI mode (minimal chrome; session only)

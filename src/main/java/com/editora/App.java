@@ -15,6 +15,7 @@ import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.ExecutionException;
 import java.util.concurrent.Future;
 import java.util.concurrent.FutureTask;
+import java.util.concurrent.atomic.AtomicInteger;
 import java.util.function.Consumer;
 import java.util.function.Predicate;
 import java.util.logging.Level;
@@ -46,6 +47,7 @@ import com.editora.editor.UiZoom;
 import com.editora.http.HttpCli;
 import com.editora.http.HttpClientService;
 import com.editora.i18n.Messages;
+import com.editora.ipc.HeldLaunch;
 import com.editora.ipc.SingleInstance;
 import com.editora.mcp.McpStdio;
 import com.editora.perf.AfterFirstPaint;
@@ -65,6 +67,7 @@ import com.editora.ui.Fonts;
 import com.editora.ui.MacAppMenu;
 import com.editora.ui.MainController;
 import com.editora.ui.MenuRowLayout;
+import com.editora.ui.PipedInput;
 import com.editora.ui.SaveBackupRecovery;
 import com.editora.ui.SystemTheme;
 import com.editora.ui.Themes;
@@ -367,9 +370,7 @@ public class App extends Application {
         // starting, and SingleInstance buffers those until now rather than dropping them. The request lands
         // on the accept thread, so hop to the FX thread before touching any window.
         if (singleInstance != null && singleInstance.instance() != null) {
-            singleInstance
-                    .instance()
-                    .setListener(args -> Platform.runLater(() -> openForwardedLaunch(windows, shared, args)));
+            singleInstance.instance().setHeldListener((args, held) -> receiveLaunch(windows, shared, args, held));
         }
     }
 
@@ -389,6 +390,73 @@ public class App extends Application {
         }
         // The last of the session log, written by its own thread (PERF-01 allows this wait at the quit).
         DebugLog.flushWrites(1000);
+    }
+
+    /**
+     * A launch from another process, on the thread it arrived on. One that is {@code held} waits for an answer
+     * ({@link HeldCommand}); its piped input is read before anything opens, off the FX thread.
+     */
+    private static void receiveLaunch(
+            WindowManager windows, SharedConfig shared, List<String> args, @Nullable HeldLaunch held) {
+        if (held == null) {
+            Platform.runLater(() -> openForwardedLaunch(windows, shared, args));
+            return;
+        }
+        if (!args.contains(FORWARDED_STDIN)) {
+            Platform.runLater(() -> openHeldLaunch(windows, shared, args, held));
+            return;
+        }
+        Thread.ofVirtual().name("piped-input").start(() -> {
+            try {
+                PipedInput input = PipedInput.read(held);
+                Platform.runLater(() -> openHeldInput(windows, shared, args, input, held));
+            } catch (IOException e) {
+                LOG.log(Level.FINE, "The piped input ended early", e);
+                held.done(false);
+            }
+        });
+    }
+
+    /** {@code --wait}: opens the launch as any other and answers it once what it opened is closed. */
+    private static void openHeldLaunch(WindowManager windows, SharedConfig shared, List<String> args, HeldLaunch held) {
+        try {
+            WindowManager.DiffUiRequest diff = diffUiArg(args);
+            if (diff != null) {
+                windows.openExternalDiffUi(diff, held::done);
+                return;
+            }
+            windows.whenClosed(fileTargets(args), held::done);
+            openForwardedLaunch(windows, shared, args);
+        } catch (RuntimeException e) {
+            LOG.log(Level.WARNING, "Could not open a launch that waits", e);
+            held.done(false);
+        }
+    }
+
+    /** {@code -}, alone or beside files: the files as any launch's, then the input in a window of its own. */
+    private static void openHeldInput(
+            WindowManager windows, SharedConfig shared, List<String> args, PipedInput input, HeldLaunch held) {
+        try {
+            boolean wait = waitFlag(args);
+            List<MainController.OpenTarget> files = fileTargets(args);
+            // Answered when both are over; without --wait only the input counts.
+            AtomicInteger left = new AtomicInteger(wait && !files.isEmpty() ? 2 : 1);
+            Consumer<Boolean> done = ok -> {
+                if (!ok || left.decrementAndGet() == 0) {
+                    held.done(ok);
+                }
+            };
+            if (!files.isEmpty()) {
+                if (wait) {
+                    windows.whenClosed(files, done);
+                }
+                openForwardedLaunch(windows, shared, args);
+            }
+            windows.openExternalInput(input, wait, done);
+        } catch (RuntimeException e) {
+            LOG.log(Level.WARNING, "Could not open the piped input", e);
+            held.done(false);
+        }
     }
 
     /**
@@ -639,7 +707,8 @@ public class App extends Application {
         // routing is done by the OS (Finder's openFiles Apple Event → MacOpenFiles), so this covers the
         // platforms where a file manager can only pass argv.
         // `editora DIR` opens DIR as a project: rewritten once here, so the hand-off and the window see the same.
-        args = folderAsProject(List.of(args), Files::isDirectory).toArray(String[]::new);
+        List<String> given = List.of(args);
+        args = folderAsProject(given, Files::isDirectory).toArray(String[]::new);
         List<String> argList = List.of(args);
         if (disablePluginsFlag(argList)) {
             PluginManager.disableForSession(); // before the prefetch thread discovers them
@@ -652,6 +721,17 @@ public class App extends Application {
             System.exit(2);
         }
         Path configDir = ConfigManager.configDirFor(configDirArg(argList), devFlag(argList));
+        // --wait and - (standard input): this process stays connected to an editor, started when none runs.
+        if (HeldCommand.asked(argList)) {
+            String problem = HeldCommand.problem(argList);
+            if (problem != null) {
+                System.err.println(AppInfo.NAME + ": " + problem);
+                System.err.println("Run 'editora --help' for usage.");
+                System.exit(2);
+            }
+            System.exit(
+                    HeldCommand.run(given, argList, configDir, Path.of("").toAbsolutePath(), System.in, System.err));
+        }
         boolean forward = shouldForwardLaunch(argList);
         // What is sent is not argv: a relative FILE means "relative to where I was run", and the running
         // editor has a working directory of its own. See forwardArgs.
@@ -977,6 +1057,7 @@ public class App extends Application {
 
                 Usage: editora [options] [FILE[:LINE[:COLUMN]] ...]
                        editora --diff-ui LEFT RIGHT
+                       command | editora -
                        editora http [options] FILE.http ...   (run requests; see 'editora http --help')
                        editora mcp [--config-dir <path>] [--dev]   (MCP over stdio for an agent; see 'editora mcp --help')
 
@@ -991,6 +1072,8 @@ public class App extends Application {
                   --new-instance        Start a separate editor process instead of handing this launch
                                         to the one already running with the same config directory
                   --diff-ui LEFT RIGHT  Compare two files or directories in a standalone diff window
+                  --wait, -w            Return only when the files given are closed (with --diff-ui, its
+                                        window), for git's core.editor and $EDITOR
                   --zen                 Start in Zen (distraction-free) mode (session only)
                   --expert              Start in Expert mode: like Zen, but keeps the editor
                                         view (line numbers, status bar) (session only)
@@ -1017,6 +1100,8 @@ public class App extends Application {
                   FILE                  Open FILE (a folder opens as a project, like --project)
                   FILE:LINE             Open FILE and jump to LINE
                   FILE:LINE:COLUMN      Open FILE and jump to LINE and COLUMN
+                  -                     Read standard input into a new tab; a command that keeps running
+                                        is followed as a log (a file called - is ./-)
                   -- FILE ...           Every argument after -- is a file, also one whose name starts
                                         with a dash""".formatted(AppInfo.NAME);
     }
@@ -1070,6 +1155,33 @@ public class App extends Application {
     /** True if {@code --new-instance} is present: start a separate editor rather than reusing a running one. */
     static boolean newInstanceFlag(List<String> args) {
         return args != null && options(args).contains("--new-instance");
+    }
+
+    /** {@code --wait} or {@code -w}: the launch ends when what it opened is closed ({@link HeldCommand}). */
+    static boolean waitFlag(List<String> args) {
+        return options(args).contains("--wait") || options(args).contains("-w");
+    }
+
+    /** The argument that stands for standard input. After {@code --}, or as {@code ./-}, it is a file's name. */
+    static final String STDIN = "-";
+
+    /** How a forwarded launch says that its standard input follows; refused on a command line, like any unknown one. */
+    static final String FORWARDED_STDIN = "--stdin";
+
+    /** Whether {@code -} is among the files: read standard input. */
+    static boolean stdinArg(List<String> args) {
+        List<String> options = options(args);
+        for (int i = 0; i < options.size(); i++) {
+            String a = options.get(i);
+            if (VALUE_OPTIONS.contains(a)) {
+                i++;
+            } else if ("--diff-ui".equals(a)) {
+                i += 2;
+            } else if (STDIN.equals(a)) {
+                return true;
+            }
+        }
+        return false;
     }
 
     /**
@@ -1164,6 +1276,12 @@ public class App extends Application {
         for (MainController.OpenTarget t : fileTargets(args, p -> exists.test(cwd.resolve(p)))) {
             String position = t.line() <= 0 ? "" : ":" + t.line() + (t.column() > 0 ? ":" + t.column() : "");
             out.add(cwd.resolve(t.file()).normalize() + position);
+        }
+        if (waitFlag(args)) {
+            out.add("--wait");
+        }
+        if (stdinArg(args)) {
+            out.add(FORWARDED_STDIN);
         }
         return out;
     }
@@ -1462,8 +1580,8 @@ public class App extends Application {
      * The first option Editora does not define, or {@code null} when every argument is an option it knows, a
      * launcher's JVM option, or a file. {@link #main} refuses such a launch before the GUI starts: a mistyped
      * {@code --config-dir} that is ignored starts the editor on the real settings, which is the one thing the
-     * flag was typed to avoid. One dash or two makes no difference. A lone {@code -} and everything after
-     * {@code --} are files.
+     * flag was typed to avoid. One dash or two makes no difference. A lone {@code -} is standard input, and
+     * everything after {@code --} is a file.
      */
     static @Nullable String unknownOption(List<String> args) {
         if (args == null) {
@@ -1472,7 +1590,7 @@ public class App extends Application {
         List<String> options = options(args);
         for (int i = 0; i < options.size(); i++) {
             String a = options.get(i);
-            if (a == null || !a.startsWith("-") || a.equals("-")) {
+            if (a == null || !a.startsWith("-") || a.equals(STDIN)) {
                 continue;
             }
             if (VALUE_OPTIONS.contains(a)) {
@@ -1510,6 +1628,8 @@ public class App extends Application {
             "--no-session",
             "--new-file",
             "--new-instance",
+            "--wait",
+            "-w",
             "--single-window",
             "--report",
             "--check-terminal",
@@ -1562,8 +1682,8 @@ public class App extends Application {
      * ({@link #unknownOption}), so the foreign-option test above only still matters for arguments that reach
      * this method some other way.
      *
-     * <p>After {@code --} every argument is a file, and a lone {@code -} is one anywhere: that is how a file
-     * whose name starts with a dash is opened at all. The option scanners all stop at {@code --}
+     * <p>After {@code --} every argument is a file: that is how a file whose name starts with a dash is opened at
+     * all. Before it a lone {@code -} is standard input ({@link #stdinArg}), never a file. The option scanners all stop at {@code --}
      * ({@link #options}), so {@code editora -- --zen} opens a file and does not enter Zen mode.
      */
     static List<MainController.OpenTarget> fileTargets(List<String> args) {
@@ -1607,8 +1727,8 @@ public class App extends Application {
                 afterForeignOption = false;
                 continue;
             }
-            if (!filesOnly && a.startsWith("-") && !a.equals("-")) { // a lone "-" is a file's name
-                afterForeignOption = !isEditoraOption(a);
+            if (!filesOnly && a.startsWith("-")) {
+                afterForeignOption = !a.equals(STDIN) && !isEditoraOption(a);
                 continue;
             }
             MainController.OpenTarget target;

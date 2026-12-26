@@ -1,11 +1,19 @@
 package com.editora.ui;
 
+import java.io.IOException;
+import java.io.PipedInputStream;
+import java.io.PipedOutputStream;
+import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.List;
+import java.util.concurrent.Callable;
+import java.util.concurrent.CopyOnWriteArrayList;
+import java.util.concurrent.atomic.AtomicBoolean;
 
 import com.editora.config.Project;
 import com.editora.editor.EditorBuffer;
+import com.editora.testkit.Await;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
@@ -145,6 +153,125 @@ class ExternalLaunchWindowFxTest {
         } finally {
             fx.dispose();
         }
+    }
+
+    /** {@code editora --wait FILE}: answered when the tab is closed, not before, and no empty window is left. */
+    @Test
+    void aWaitEndsWhenItsFileIsClosedAndItsEmptyWindowGoes() throws Exception {
+        Path dir = Files.createTempDirectory("editora-external-window");
+        Path working = Files.writeString(dir.resolve("working-on.txt"), "in progress\n");
+        Path message = Files.writeString(dir.resolve("COMMIT_EDITMSG"), "\n");
+        FxWindowFixture fx = FxWindowFixture.create(
+                dir, false, false, false, List.of(new MainController.OpenTarget(working, 0, 0)), true, c -> {});
+        try {
+            List<Boolean> answers = new CopyOnWriteArrayList<>();
+            List<MainController.OpenTarget> files = List.of(new MainController.OpenTarget(message, 0, 0));
+            FxTestSupport.runOnFx(() -> {
+                fx.windowManager.whenClosed(files, answers::add);
+                fx.windowManager.openExternalLaunchInNewWindow(files, false, false, false);
+            });
+            FxTestSupport.drainFx();
+            assertTrue(hasFileOpen(fx, message));
+            assertEquals(List.of(), answers, "the file is open: the terminal waits");
+
+            FxTestSupport.runOnFx(() -> {
+                MainController c = lastController(fx);
+                c.editorArea.remove(c.tabForPath(message));
+            });
+            await(() -> !answers.isEmpty() && windowCount(fx) == 1, "the answer, and the empty window gone");
+            assertEquals(List.of(true), answers);
+            assertTrue(hasFileOpen(fx, working), "the window in use stays");
+        } finally {
+            fx.dispose();
+        }
+    }
+
+    @Test
+    void aQuitAnswersWhoeverStillWaits() throws Exception {
+        Path dir = Files.createTempDirectory("editora-external-window");
+        Path file = Files.writeString(dir.resolve("a.txt"), "x\n");
+        List<Boolean> answers = new CopyOnWriteArrayList<>();
+        List<MainController.OpenTarget> files = List.of(new MainController.OpenTarget(file, 0, 0));
+        FxWindowFixture fx = FxWindowFixture.create(dir, false, false, false, files, true, c -> {});
+        try {
+            FxTestSupport.runOnFx(() -> fx.windowManager.whenClosed(files, answers::add));
+            FxTestSupport.drainFx();
+            assertEquals(List.of(), answers);
+            FxTestSupport.runOnFx(fx.windowManager.launchWaits::releaseAll);
+            assertEquals(List.of(true), answers);
+        } finally {
+            fx.dispose();
+        }
+    }
+
+    /** {@code git diff | editora -}: text to edit, unsaved, so closing it asks. */
+    @Test
+    void pipedTextOpensAsAnUnsavedBufferAndARunningCommandAsALog() throws Exception {
+        Path dir = Files.createTempDirectory("editora-external-window");
+        FxWindowFixture fx = FxWindowFixture.create(dir, false, false, false, List.of(), true, c -> {});
+        try {
+            List<Boolean> answers = new CopyOnWriteArrayList<>();
+            FxTestSupport.runOnFx(
+                    () -> fx.windowManager.openExternalInput(new PipedInput("one\ntwo\n", null), false, answers::add));
+            assertEquals(List.of(true), answers, "all of it was read: the command is over");
+            assertTrue(FxTestSupport.callOnFx(() -> {
+                EditorBuffer b = lastController(fx).activeBuffer();
+                return b.isDirty() && b.getPath() == null && "one\ntwo\n".equals(b.getContent());
+            }));
+
+            PipedOutputStream command = new PipedOutputStream();
+            PipedInputStream output = new PipedInputStream(command);
+            command.write("first\n".getBytes(StandardCharsets.UTF_8));
+            command.flush();
+            List<Boolean> followed = new CopyOnWriteArrayList<>();
+            FxTestSupport.runOnFx(
+                    () -> fx.windowManager.openExternalInput(new PipedInput(null, output), false, followed::add));
+            EditorBuffer log = FxTestSupport.callOnFx(() -> lastController(fx).activeBuffer());
+            await(() -> FxTestSupport.callOnFx(() -> log.getContent().contains("first")), "the first line");
+            assertTrue(FxTestSupport.callOnFx(() -> log.isLog() && log.isReadOnly()));
+            assertEquals(List.of(), followed, "the command is still running");
+            command.write("last\n".getBytes(StandardCharsets.UTF_8));
+            command.close();
+            await(() -> !followed.isEmpty(), "the end of the input");
+            assertEquals(List.of(true), followed);
+            assertTrue(FxTestSupport.callOnFx(() -> log.getContent().contains("last")));
+
+            // Closed while the command runs: answered, over a connection the closing tab has not dropped.
+            AtomicBoolean closed = new AtomicBoolean();
+            PipedInputStream running = new PipedInputStream(new PipedOutputStream()) {
+                @Override
+                public void close() throws IOException {
+                    closed.set(true);
+                    super.close();
+                }
+            };
+            List<Boolean> connected = new CopyOnWriteArrayList<>();
+            FxTestSupport.runOnFx(() -> {
+                fx.windowManager.openExternalInput(
+                        new PipedInput(null, running), false, ok -> connected.add(ok && !closed.get()));
+            });
+            FxTestSupport.drainFx();
+            FxTestSupport.runOnFx(() -> {
+                MainController c = lastController(fx);
+                c.editorArea.remove(c.tabForBuffer(c.activeBuffer()));
+            });
+            await(() -> !connected.isEmpty(), "the answer to a closed tab");
+            assertEquals(List.of(true), connected);
+        } finally {
+            fx.dispose();
+        }
+    }
+
+    private static void await(Callable<Boolean> condition, String what) throws InterruptedException {
+        Await.until(
+                () -> {
+                    try {
+                        return condition.call();
+                    } catch (Exception e) {
+                        throw new AssertionError(e);
+                    }
+                },
+                what);
     }
 
     private static MainController controllerFor(FxWindowFixture fx, String key) {

@@ -214,12 +214,13 @@ class AppArgsTest {
     }
 
     @Test
-    void aLoneDashAndEverythingAfterDoubleDashAreFiles() {
+    void everythingAfterDoubleDashIsAFileAndALoneDashBeforeItIsNot() {
         assertNull(App.unknownOption(List.of("-", "--", "--zen", "-x")));
         assertEquals(
                 List.of(
-                        new OpenTarget(Path.of("-"), 0, 0), new OpenTarget(Path.of("--zen"), 0, 0),
-                        new OpenTarget(Path.of("-x"), 0, 0), new OpenTarget(Path.of("--config-dir"), 0, 0)),
+                        new OpenTarget(Path.of("--zen"), 0, 0),
+                        new OpenTarget(Path.of("-x"), 0, 0),
+                        new OpenTarget(Path.of("--config-dir"), 0, 0)),
                 App.fileTargets(List.of("-", "--", "--zen", "-x", "--config-dir"), NOTHING_EXISTS));
         // No option is read after "--": the scanners all stop there.
         List<String> args = List.of("a.txt", "--", "--zen", "--dev", "--new-file", "--diff-ui", "--config-dir", "/x");

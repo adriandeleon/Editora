@@ -62,6 +62,8 @@ print: `editora-cli --version`, `editora-cli --help` and
 | `--no-session` | Open only the files given here; don't restore the saved session |
 | `--new-instance` | Start a separate editor process instead of handing the launch to the one already running on the same config folder |
 | `--diff-ui LEFT RIGHT` | Open files or folders in an isolated comparison workspace |
+| `--wait`, `-w` | Return only when the files given are closed (see [Editora as git's editor](#editora-as-gits-editor)) |
+| `-` | Read standard input into a new tab (see [Piping into Editora](#piping-into-editora)) |
 | `--report` | Write a redacted problem report (system details and the last two session logs) to the current folder and open a GitHub issue for it, without starting the editor (see [Reporting a problem](/docs/troubleshooting#reporting-a-problem)) |
 | `--` | Every argument after it is a file (see [Opening files](#opening-files)) |
 
@@ -90,6 +92,53 @@ left as they were and are not replaced by the files you opened.
 breaks Editora at startup. Settings → Plugins and the Doctor say when it is on.
 Switch the plugin off or remove it there; **Restart Now** starts Editora again
 without the flag. See [Plugins](/docs/plugins#if-a-plugin-breaks-startup).
+
+## Editora as git's editor
+
+With `--wait` (or `-w`) the command returns only when the files it opened are
+closed, which is what git and other tools expect of an editor:
+
+```bash
+git config --global core.editor "editora --wait"
+export EDITOR="editora --wait"
+```
+
+`git commit` then opens the message in Editora: write it, save, and close the
+tab to go on. The files open where any launch's do, in the running editor. If
+none is running, one is started, and it stays open afterwards. With several
+files, the command waits for all of them. Quitting Editora ends the wait too.
+
+With `--diff-ui` it waits until the diff window is closed, for `git difftool`:
+
+```bash
+git config --global diff.tool editora
+git config --global difftool.editora.cmd 'editora --wait --diff-ui "$LOCAL" "$REMOTE"'
+```
+
+The exit status is 0 once everything is closed, 1 when the editor could not
+start or ended without closing the files (a crash, say), and 2 for a usage
+error, such as `--wait` with nothing to wait for. Ctrl+C ends the wait and
+leaves the tab open. `--wait` cannot be combined with `--new-instance` or
+`--disable-plugins`. On Windows, use `editora-cli` in place of `editora`.
+
+## Piping into Editora
+
+`-` reads standard input:
+
+```bash
+git diff | editora -
+kubectl logs -f deploy/api | editora -
+```
+
+- When the command ends within a second, its output opens in a new tab named
+  *stdin*, to edit and save like any unsaved text.
+- When it is still running, or prints more than 16 MB, the tab is read-only and
+  follows it as a [log](/docs/log-viewer): levels are coloured, and the filter
+  and Follow work. As with any log stream, a very long one keeps only its end.
+  Closing the tab ends the command.
+
+The input is read as UTF-8. Add `--wait` to have the command return only when
+the tab is closed. A file that is really called `-` opens with `editora ./-`.
 
 ## Running .http files
 
