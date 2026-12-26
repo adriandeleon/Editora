@@ -10,9 +10,8 @@ import java.util.Map;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
 
-import javafx.application.Platform;
-
 import com.editora.perf.BlockingSites;
+import com.editora.perf.Looked;
 import com.editora.perf.OffFx;
 import com.editora.vfs.Vfs;
 import org.jspecify.annotations.Nullable;
@@ -138,7 +137,7 @@ public final class PathKeys {
         if (hit != null) {
             return hit;
         }
-        if (onFx()) {
+        if (Looked.onFx()) {
             // Never resolved on the FX thread (PERF-01, Pauta 6.2.0): what was known before the last invalidation,
             // else the plain absolute form (a real path, as a server reports it, is its own), resolved behind.
             Path before = STALE.get(cacheKey);
@@ -209,14 +208,6 @@ public final class PathKeys {
         Path parent = p.toAbsolutePath().getParent();
         if (parent != null && !CANONICAL_CACHE.containsKey(parent.toString())) {
             resolveNow(parent.toString(), parent);
-        }
-    }
-
-    private static boolean onFx() {
-        try {
-            return Platform.isFxApplicationThread();
-        } catch (RuntimeException | LinkageError e) {
-            return false;
         }
     }
 

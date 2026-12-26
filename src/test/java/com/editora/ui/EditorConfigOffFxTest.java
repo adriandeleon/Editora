@@ -9,12 +9,14 @@ import java.util.Collections;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.Callable;
+import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.Consumer;
 
 import javafx.application.Platform;
 
 import com.editora.editorconfig.EditorConfig;
 import com.editora.perf.BlockingSites;
+import com.editora.perf.OffFx;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Tag;
@@ -72,6 +74,31 @@ class EditorConfigOffFxTest {
         Map<String, String> onFx = FxTestSupport.callOnFx(() -> EditorConfig.rawFor(file));
         assertEquals("crlf", onFx.get("end_of_line"));
         assertEquals(List.of(), heardOnFx, "no stat, read or parse on the FX thread");
+    }
+
+    /**
+     * {@link OffFx} work a test runs in place on the FX thread ({@link OffFxInPlace}) looks for real, as it does on
+     * the app's own thread. It was answered as an FX ask, "no rules", until some look behind had landed.
+     */
+    @Test
+    void offFxWorkRunInPlaceLooksAtAColdFile(@TempDir Path dir) throws Exception {
+        EditorConfig.clearCache();
+        Files.writeString(dir.resolve(".editorconfig"), "root = true\n[*]\nend_of_line = crlf\n");
+        Path file = Files.writeString(dir.resolve("a.txt"), "x\n");
+        List<Runnable> held = new ArrayList<>();
+        EditorConfig.lookerForTest(held::add); // a look behind, were one started, lands too late
+        OffFx.runnerForTest((name, task) -> task.run());
+        try {
+            Map<String, String> rules = FxTestSupport.callOnFx(() -> {
+                AtomicReference<Map<String, String>> answer = new AtomicReference<>();
+                OffFx.then("editorconfig-test", () -> EditorConfig.rawFor(file), a -> answer.set(a.value()));
+                return answer.get();
+            });
+            assertEquals(Map.of("end_of_line", "crlf"), rules);
+            assertEquals(List.of(), held, "looked at in place, not behind");
+        } finally {
+            OffFx.runnerForTest(null);
+        }
     }
 
     @Test

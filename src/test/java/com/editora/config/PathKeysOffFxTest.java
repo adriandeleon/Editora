@@ -147,4 +147,35 @@ class PathKeysOffFxTest {
             OffFx.runnerForTest(null);
         }
     }
+
+    /** {@link OffFx} work run in place resolves for itself, also while a look behind for the same path is out. */
+    @Test
+    void offFxWorkRunInPlaceResolvesWhileALookBehindIsOut() throws Exception {
+        Path base = dir.toRealPath();
+        Path real = Files.createDirectories(base.resolve("real"));
+        Path link;
+        try {
+            link = Files.createSymbolicLink(base.resolve("link"), real);
+        } catch (UnsupportedOperationException | IOException | SecurityException noLinks) {
+            Assumptions.abort("no symbolic links here");
+            return;
+        }
+        Path file = Files.writeString(real.resolve("c.txt"), "x");
+        Path viaLink = link.resolve("c.txt");
+        List<Runnable> held = new CopyOnWriteArrayList<>();
+        OffFx.runnerForTest((name, task) -> held.add(task));
+        try {
+            onFx(() -> PathKeys.canonical(viaLink)); // its look behind is out, and stays out
+            OffFx.runnerForTest((name, task) -> task.run());
+            AtomicReference<Path> found = new AtomicReference<>();
+            onFx(() -> {
+                OffFx.then("path-keys-test", () -> PathKeys.canonical(viaLink), a -> found.set(a.value()));
+                return null;
+            });
+            assertEquals(file.toRealPath(), found.get());
+        } finally {
+            OffFx.runnerForTest(null);
+            held.forEach(Runnable::run);
+        }
+    }
 }
