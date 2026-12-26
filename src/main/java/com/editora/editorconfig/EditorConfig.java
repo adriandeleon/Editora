@@ -19,6 +19,7 @@ import java.util.function.Consumer;
 import javafx.application.Platform;
 
 import com.editora.perf.BlockingSites;
+import com.editora.perf.Looked;
 import org.jspecify.annotations.Nullable;
 
 /**
@@ -72,7 +73,7 @@ public final class EditorConfig {
         } catch (RuntimeException e) {
             return Map.of();
         }
-        if (!onFx()) {
+        if (!Looked.onFx()) {
             return rawNow(abs);
         }
         Kept kept = RESOLVED.get(abs);
@@ -297,14 +298,6 @@ public final class EditorConfig {
             }
         }
         return merged;
-    }
-
-    private static boolean onFx() {
-        try {
-            return Platform.isFxApplicationThread();
-        } catch (RuntimeException | LinkageError e) {
-            return false;
-        }
     }
 
     /**
