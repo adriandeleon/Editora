@@ -5,12 +5,14 @@ import java.nio.file.Path;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicReference;
 
 import javafx.application.Platform;
 
 import com.editora.config.Settings;
 import com.editora.editor.markdown.MarkdownPreview;
 import com.editora.editor.markdown.WikiLinkTargets;
+import com.editora.perf.OffFx;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Tag;
@@ -144,6 +146,34 @@ class WikiLinksFxTest {
             assertEquals(note, FxTestSupport.callOnFx(() -> WikiLinkTargets.resolve(folder, "note")));
         } finally {
             WikiLinkTargets.setResolver(null);
+        }
+    }
+
+    /**
+     * Following a link resolves it in {@link OffFx} work. Run in place on the FX thread ({@link OffFxInPlace}), that
+     * work still lists a folder nobody listed before. It used to answer "unresolved" and list the folder behind, so
+     * {@code MarkdownAnchorLinkFxTest} passed only when an earlier test's listing had landed.
+     */
+    @Test
+    void offFxWorkRunInPlaceListsAFolderNeverListedBefore(@TempDir Path dir) throws Exception {
+        Path folder = dir.toRealPath();
+        Path note = Files.writeString(folder.resolve("note.md"), "x");
+        Path doc = folder.resolve("doc.md");
+        Path other = Files.createDirectories(folder.resolve("other"));
+        Files.writeString(other.resolve("note.md"), "x");
+        OffFx.runnerForTest((name, task) -> task.run());
+        try {
+            Path found = FxTestSupport.callOnFx(() -> {
+                AtomicReference<Path> answer = new AtomicReference<>();
+                OffFx.then("wiki-link-resolve", () -> WikiLinks.resolve(doc, "note"), a -> answer.set(a.value()));
+                return answer.get();
+            });
+            assertEquals(note, found);
+            assertNull(
+                    FxTestSupport.callOnFx(() -> WikiLinks.resolve(other.resolve("doc.md"), "note")),
+                    "a plain ask on the FX thread never lists the folder itself");
+        } finally {
+            OffFx.runnerForTest(null);
         }
     }
 

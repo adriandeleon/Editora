@@ -954,6 +954,9 @@ Each item below caused flakes that were fixed in this repository.
 - **Read JavaFX state after layout.** A Scene that is not in a shown Stage gets no layout pulses, so cell bounds
   read there are a race; show a Stage. Caret and character bounds are cached and can be empty or stale until
   the next layout. Click and read in one FX turn.
+- **Ask `Looked.onFx()`, not the toolkit**, in code that looks at the disk off the FX thread and answers from memory
+  on it. A test may run `OffFx` work in place on the FX thread (`OffFxInPlace`); only `Looked.onFx()` knows it
+  counts as off the thread. `WikiLinks` asked the toolkit, so a test passed only after another had filled its memory.
 - **Leave nothing behind for the next test.** Tests share a reused surefire fork, so a test that passes alone
   and fails after its neighbours depends on state they left: static maps and buffers, language-server
   watchers (close managers, see `ClosedLspManagers`), windows that are never released, the common pool used
