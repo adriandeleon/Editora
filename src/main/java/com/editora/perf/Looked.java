@@ -313,7 +313,11 @@ public final class Looked<K, V> {
         }
     }
 
-    private static boolean onFx() {
+    /**
+     * Whether the asker is on the FX thread and not in work the app does off it ({@link #asOffFxWork}). Code that
+     * answers differently on the FX thread asks this, not the toolkit: a test may run {@link OffFx} work in place.
+     */
+    public static boolean onFx() {
         if (OFF_FX_WORK.get() != null) {
             return false;
         }

@@ -10,11 +10,10 @@ import java.util.Map;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
 
-import javafx.application.Platform;
-
 import com.editora.editor.markdown.WikiLinkTargets;
 import com.editora.markdown.WikiTargets;
 import com.editora.perf.BlockingSites;
+import com.editora.perf.Looked;
 import com.editora.vfs.Vfs;
 import org.jspecify.annotations.Nullable;
 
@@ -138,13 +137,7 @@ final class WikiLinks {
      * until the listing lands (PERF-01, Pauta 6.2.0). Following a link lists off the thread first.
      */
     private static @Nullable List<Path> filesIn(Path folder) {
-        boolean fx;
-        try {
-            fx = Platform.isFxApplicationThread();
-        } catch (RuntimeException | LinkageError e) {
-            fx = false;
-        }
-        if (!fx) {
+        if (!Looked.onFx()) {
             return listNow(folder);
         }
         Listed known = LISTED.get(folder);
@@ -170,12 +163,8 @@ final class WikiLinks {
         if (!enabled || folder == null || !Vfs.isLocal(folder)) {
             return;
         }
-        try {
-            if (Platform.isFxApplicationThread()) {
-                return; // never a walk on the FX thread: filesIn lists behind it
-            }
-        } catch (RuntimeException | LinkageError e) {
-            // no toolkit: off the FX thread
+        if (Looked.onFx()) {
+            return; // never a walk on the FX thread: filesIn lists behind it
         }
         Path dir = folder.toAbsolutePath().normalize();
         if (targets(dir.resolve("-")).size() > 0) {
