@@ -517,6 +517,8 @@ findings land as review threads under their lines.
   reported (`usage_update`).
 - **Shown under their lines.** Both panes now show the open threads under their lines (the narrow pane did not
   before). A finding's head says its severity and category; every thread has **Fix**, a finding has **Dismiss**.
+  The card (and review mode's comment field) is held by an `InViewCard`: as wide as what the list shows, not as the
+  hunk's longest line, and in place while the code scrolls sideways, so its buttons are always in view.
   **Fix** sends that thread alone, as its fix prompt (`ReviewCoordinator.fixPrompt`), through the composer, and marks
   it sent, as Send all review comments does. **Dismiss** sets it `DISMISSED` with no reason.
 - **Cost and cancelling.** It runs only on request, one at a time per chat (the window's `AdeAiReview`, in
