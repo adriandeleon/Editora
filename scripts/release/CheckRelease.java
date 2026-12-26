@@ -44,7 +44,8 @@ import lib.Proc;
  * Preflight: every check that the master branch's ruleset requires must have passed on the commit being
  * released. A tag can be pushed on any commit, and the build legs run no tests, so without this a release
  * could be cut from code CI never passed (or failed). When CI is still running on the commit (a tag pushed
- * straight after a merge), it waits up to N minutes. Asks GitHub with {@code gh}.
+ * straight after a merge), it waits up to N minutes. {@code Risk review} runs on pull requests only, so it is
+ * read from the pull request whose merge made the commit. Asks GitHub with {@code gh}.
  *
  * <pre>
  *   java scripts/release/CheckRelease.java full &lt;owner/repo&gt; &lt;commit-sha&gt; &lt;ref&gt; [--mode enforce|report] [--wait-minutes N]
@@ -99,6 +100,12 @@ public final class CheckRelease {
 
     /** The workflow whose green run on the tagged commit a release needs (see {@code full}). */
     static final String FULL_WORKFLOW = "full-tests.yml";
+
+    /**
+     * The required checks that run on pull requests only ({@code risk-review.yml}): a merge commit never has one, so
+     * they are read from the pull request that was merged. Waiting for one on the commit stopped v0.32.0.
+     */
+    static final List<String> PULL_REQUEST_CHECKS = List.of("Risk review");
 
     /** {@code pass}, {@code pending} or {@code fail}, and one line per required check. */
     record Verdict(String verdict, List<String> lines) {}
@@ -218,6 +225,44 @@ public final class CheckRelease {
                 .toList();
     }
 
+    /** The last commit of the pull request whose merge into {@code master} made {@code sha}, or "" when none did. */
+    static String mergedHead(String repo, String sha, Function<List<String>, String> gh) {
+        String out = gh.apply(List.of("api", "repos/" + repo + "/commits/" + sha + "/pulls",
+                "--jq", ".[] | {merge_commit_sha, merged_at, base: .base.ref, head: .head.sha}"));
+        return out.lines()
+                .filter(line -> !line.isBlank())
+                .map(line -> Json.object(Json.parse(line)))
+                .filter(pr -> sha.equals(pr.get("merge_commit_sha")) && pr.get("merged_at") != null
+                        && "master".equals(pr.get("base")))
+                .map(pr -> (String) pr.get("head"))
+                .findFirst()
+                .orElse("");
+    }
+
+    /**
+     * The {@link #PULL_REQUEST_CHECKS} among {@code required} as they ended on the pull request that made
+     * {@code sha}. One that is on neither the commit nor a merged pull request counts as failed: it will never
+     * start, so there is nothing to wait for.
+     */
+    static List<CheckRun> pullRequestRuns(String repo, String sha, List<String> required,
+            Function<List<String>, String> gh) {
+        var names = required.stream().filter(PULL_REQUEST_CHECKS::contains).toList();
+        if (names.isEmpty()) {
+            return List.of();
+        }
+        String head = mergedHead(repo, sha, gh);
+        var runs = new ArrayList<CheckRun>();
+        if (!head.isEmpty()) {
+            checkRuns(repo, head, gh).stream().filter(run -> names.contains(run.name())).forEach(runs::add);
+        }
+        for (String name : names) {
+            if (runs.stream().noneMatch(run -> run.name().equals(name))) {
+                runs.add(new CheckRun(name, "completed", "not run on a pull request merged as this commit", ""));
+            }
+        }
+        return runs;
+    }
+
     /**
      * The verdict on the required checks.
      *
@@ -269,10 +314,13 @@ public final class CheckRelease {
                     + "nothing to tell whether CI passed on this commit");
             return mode.equals("enforce") ? 1 : 0;
         }
+        var reviewed = pullRequestRuns(repo, sha, required, gh);
         double deadline = clockSeconds.getAsDouble() + waitMinutes * 60;
         Verdict verdict;
         while (true) {
-            verdict = ciVerdict(checkRuns(repo, sha, gh), required);
+            var runs = new ArrayList<>(reviewed);
+            runs.addAll(checkRuns(repo, sha, gh));
+            verdict = ciVerdict(runs, required);
             out.println("CI on " + sha.substring(0, Math.min(12, sha.length())) + ": " + verdict.verdict());
             out.println(String.join("\n", verdict.lines()));
             out.flush();

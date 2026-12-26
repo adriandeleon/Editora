@@ -12,6 +12,7 @@ import org.junit.jupiter.api.io.TempDir;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /** Unit tests for the trusted-workspace-root store. */
@@ -125,6 +126,97 @@ class TrustStoreTest {
         assertTrue(store.isTrusted(venv), "the folder the trusted spelling resolves to is trusted");
         assertTrue(store.isTrusted(link.resolve("proj/.venv")));
         assertFalse(store.isTrusted(real), "not its parent");
+    }
+
+    /**
+     * Regression (AdeWorktreeSessionsFxTest on Windows CI, 2026-12-24: no trust prompt after a revoke): a folder stored
+     * as it was spelled (there {@code RUNNER~1} for {@code runneradmin}) was revoked under its resolved name only, so
+     * the entry stayed and the folder was still trusted.
+     */
+    @Test
+    void revokeDropsAnEntryStoredUnderALinkedSpelling(@TempDir Path dir) throws Exception {
+        Path real = Files.createDirectories(dir.resolve("real/proj"));
+        Path link = dir.resolve("link");
+        try {
+            Files.createSymbolicLink(link, real.getParent());
+        } catch (UnsupportedOperationException | IOException e) {
+            return; // no symlink support (e.g. Windows without privilege) — nothing to assert
+        }
+        Path spelled = link.resolve("proj");
+        for (Path asked : List.of(real, spelled)) { // Settings revokes the stored spelling, the window its project
+            TrustStore store = new TrustStore();
+            store.roots.put(spelled.toString(), true); // what trust() stores on a cold FX thread
+            store.worktreeSetups.put(spelled.toString(), "sha");
+            store.trust(dir.resolve("other"));
+
+            store.revoke(asked);
+
+            assertFalse(store.isTrusted(real), "still trusted after revoking " + asked);
+            assertFalse(store.isTrusted(spelled));
+            assertTrue(store.worktreeSetups.isEmpty(), "its approved worktree setup goes with it");
+            assertEquals(1, store.trustedRoots().size(), "another folder's trust stays");
+        }
+    }
+
+    /**
+     * Regression: a worktree setup approved on the FX thread before the project's real path was known is stored as the
+     * project was spelled. It was looked up under the resolved key only, so an approved file was asked about again, and
+     * off the FX thread its port and its teardown were skipped.
+     */
+    @Test
+    void aWorktreeSetupApprovedUnderALinkedSpellingIsFound(@TempDir Path dir) throws Exception {
+        Path real = Files.createDirectories(dir.resolve("real/proj"));
+        Path link = dir.resolve("link");
+        try {
+            Files.createSymbolicLink(link, real.getParent());
+        } catch (UnsupportedOperationException | IOException e) {
+            return; // no symlink support (e.g. Windows without privilege) — nothing to assert
+        }
+        Path spelled = link.resolve("proj");
+        TrustStore store = new TrustStore();
+        store.worktreeSetups.put(spelled.toString(), "sha"); // what approving stores on a cold FX thread
+
+        assertEquals("sha", store.approvedWorktreeSetup(spelled));
+        assertEquals("sha", store.approvedWorktreeSetup(real));
+        assertNull(store.approvedWorktreeSetup(real.getParent()), "not the folder above it");
+        assertNull(store.approvedWorktreeSetup(real.resolve("sub")), "nor one inside it");
+        try {
+            TrustStore.publish(store);
+            assertEquals("sha", TrustStore.approvedWorktreeSetupNow(spelled), "as the teardown's thread asks");
+        } finally {
+            TrustStore.publish(new TrustStore());
+        }
+
+        store.approveWorktreeSetup(real, "changed");
+        assertEquals("changed", store.approvedWorktreeSetup(spelled), "the last approval counts");
+        assertEquals(1, store.worktreeSetups.size(), "and replaces the one stored under the other spelling");
+    }
+
+    /** Two spellings approved before either was resolved: the later approval is the one that counts. */
+    @Test
+    void theLastApprovalOfAWorktreeSetupCountsWhicheverSpellingItHas(@TempDir Path dir) throws Exception {
+        Path real = Files.createDirectories(dir.resolve("real/proj"));
+        Path link = dir.resolve("link");
+        try {
+            Files.createSymbolicLink(link, real.getParent());
+        } catch (UnsupportedOperationException | IOException e) {
+            return; // no symlink support (e.g. Windows without privilege) — nothing to assert
+        }
+        TrustStore store = new TrustStore();
+        store.worktreeSetups.put(PathKeys.canonical(real).toString(), "old");
+        store.worktreeSetups.put(link.resolve("proj").toString(), "new");
+        assertEquals("new", store.approvedWorktreeSetup(real));
+    }
+
+    @Test
+    void revokingAFolderLeavesTheTrustOfTheFolderAboveIt(@TempDir Path dir) throws Exception {
+        Path child = Files.createDirectories(dir.resolve("child"));
+        TrustStore store = new TrustStore();
+        store.trust(dir);
+        store.trust(child);
+        store.revoke(child);
+        assertEquals(1, store.trustedRoots().size());
+        assertTrue(store.isTrusted(child), "inherited still");
     }
 
     @Test

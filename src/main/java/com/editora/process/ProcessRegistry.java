@@ -119,7 +119,11 @@ public final class ProcessRegistry {
 
     private static final AtomicBoolean HOOK_INSTALLED = new AtomicBoolean();
 
-    /** A single daemon scheduler for the delayed force-kill in {@link #killTree}. */
+    /**
+     * A single daemon scheduler for the delayed force-kill in {@link #killTree}, and for every kill asked for on the
+     * FX thread. Nothing that can wait on another process runs here ({@link #aside}): one task that blocks stops
+     * every later one, so no program or terminal could be ended until Editora was restarted.
+     */
     private static final ScheduledExecutorService SCHEDULER = Executors.newSingleThreadScheduledExecutor(r -> {
         Thread t = new Thread(r, "editora-process-reaper");
         t.setDaemon(true);
@@ -136,7 +140,7 @@ public final class ProcessRegistry {
      * grace period.
      */
     public interface HangsUp {
-        /** Hangs the terminal up. Must not block. */
+        /** Hangs the terminal up. May block (it closes the terminal): called on a thread of its own. */
         void hangUp();
     }
 
@@ -384,11 +388,7 @@ public final class ProcessRegistry {
 
     /** {@link #killTree} for a {@link HangsUp}: the hang-up now, and only the root forced after the grace period. */
     private static void hangUpThenKill(Process p, HangsUp shell) {
-        try {
-            shell.hangUp();
-        } catch (RuntimeException ignored) {
-            // best effort: the force below still ends the shell
-        }
+        hangUpAside(shell);
         try {
             SCHEDULER.schedule(
                     () -> {
@@ -401,6 +401,25 @@ public final class ProcessRegistry {
             destroyRoot(p, true);
             untrack(p);
         }
+    }
+
+    /** Hangs {@code shell} up on a thread of its own; when that fails, the force that follows still ends it. */
+    private static void hangUpAside(HangsUp shell) {
+        aside("process-hang-up", () -> {
+            try {
+                shell.hangUp();
+            } catch (RuntimeException ignored) {
+                // best effort: the force-kill ends the shell
+            }
+        });
+    }
+
+    /**
+     * Runs {@code work}, which may block for as long as some other process likes, on a daemon thread of its own. A
+     * platform thread, not a virtual one: a close that waits in native code would hold a carrier thread all along.
+     */
+    private static void aside(String name, Runnable work) {
+        Thread.ofPlatform().daemon().name(name).start(work);
     }
 
     /**
@@ -841,8 +860,17 @@ public final class ProcessRegistry {
         handle.destroy();
     }
 
-    /** Closes Editora's ends of {@code process}'s pipes, as {@link Process#destroy} does. */
+    /**
+     * Closes Editora's ends of {@code process}'s pipes, as {@link Process#destroy} does, on a thread of its own: on
+     * Windows the close of a pipe another thread is reading waits until that read ends, which is when the last
+     * process holding the other end (a grandchild that outlived the kill) lets go of it. Measured on Windows Server
+     * 2025 with JDK 25: over 40 s, in {@code FileDescriptor.close0}; on Linux, 0 ms.
+     */
     private static void closeStreams(Process process) {
+        aside("process-pipe-close", () -> closeStreamsNow(process));
+    }
+
+    private static void closeStreamsNow(Process process) {
         try {
             process.getOutputStream().close();
         } catch (IOException | RuntimeException ignored) {
@@ -891,11 +919,7 @@ public final class ProcessRegistry {
             }
             if (p instanceof HangsUp shell) {
                 // A shell: its jobs get the hang-up from it, and what the user detached keeps running.
-                try {
-                    shell.hangUp();
-                } catch (RuntimeException ignored) {
-                    // the root is forced below
-                }
+                hangUpAside(shell); // the wait below gives it the grace period; then the root is forced
                 handleOf(p).ifPresent(asked::add);
                 continue;
             }

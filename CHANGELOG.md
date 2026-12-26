@@ -12,6 +12,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **The ADE sees what a turn changed in a folder reached through a link.** In a project opened through a symbolic
   link (or under one, as `/var` is on macOS), a file an agent changed with a command was missing from the turn's
   **Diff** and from **Rewind**, because Git names the folder by its real path and the two were compared as text.
+- **A review finding's Fix and Dismiss stay in view in the ADE's Diff pane and Review mode.** Under a hunk with a long
+  code line, the finding's card was as wide as that line, so its buttons and the end of its text were off the pane. The
+  card, and Review mode's comment field, are now as wide as what shows, wrap their text, and stay in place while the
+  code scrolls sideways.
+- **The buttons on hunks and files stay in view in the ADE's Diff pane and Review mode.** With a long code line in
+  sight, a hunk's Keep, Undo and Comment and a file's Keep, Undo, History and Mark as Reviewed were at the right end of
+  that line, off the pane. They now stay in place while the code scrolls sideways, a long file path is cut before
+  they are, and in a very narrow pane a file's buttons go on a line under its path.
 
 ## [0.32.0] - 2026-12-23
 
@@ -801,6 +809,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   environment could show as "could not be resolved": one Pyright served both folders and checked the inner one's files
   with the outer interpreter too. The inner folder now has a Pyright of its own, which takes some more memory; Python
   projects side by side still share one.
+- **Revoking a folder's trust always revokes it.** A folder reached through a symbolic link (on a Mac, any folder under
+  `/tmp` or `/var`; on Windows, one reached by its short name) could be remembered as it was typed, and then stayed
+  trusted after you revoked it in Settings or with **Stop Trusting This Folder**. Both now remove it.
+- **A trusted folder on a remote host can be removed in Settings.** Selecting one under **Trusted Folders** and pressing
+  **Remove** did nothing. It is now removed, whether or not the host is connected.
+- **An approved worktree setup is remembered for a project reached through a symbolic link.** The ADE could ask about
+  the same `.editora/worktree.json` again, and skip its teardown commands and its port.
 - **The ADE opens a file in the IDE where you asked.** A chat's file link, an agent's location, or a side pane's or
   the PR pane's **Open in IDE** opened the file in the IDE window used last when no window was open on its project
   yet, rather than in the project's window it opened, and put the caret one line below the one asked for (the

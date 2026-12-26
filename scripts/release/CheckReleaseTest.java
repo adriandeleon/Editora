@@ -296,6 +296,10 @@ class CheckReleaseTest implements AutoCloseable {
         private final List<String> required;
         private final List<List<CheckRelease.CheckRun>> states;
         int polls;
+        /** What {@code commits/<sha>/pulls} answers, and the check runs on that pull request's last commit. */
+        String pulls = "";
+
+        List<CheckRelease.CheckRun> onHead = List.of();
 
         @SafeVarargs
         FakeGitHub(List<String> required, List<CheckRelease.CheckRun>... states) {
@@ -308,8 +312,12 @@ class CheckReleaseTest implements AutoCloseable {
             if (args.get(1).endsWith("/rules/branches/master")) {
                 return required.stream().map(name -> name + "\n").collect(Collectors.joining());
             }
-            var state = states.get(Math.min(polls, states.size() - 1));
-            polls++;
+            if (args.get(1).endsWith("/commits/abc123/pulls")) {
+                return pulls;
+            }
+            boolean head = args.stream().anyMatch(arg -> arg.contains("/commits/head456/check-runs"));
+            var state = head ? onHead : states.get(Math.min(polls, states.size() - 1));
+            polls += head ? 0 : 1;
             var out = new StringBuilder();
             for (var run : state) {
                 Map<String, Object> json = new LinkedHashMap<>();
@@ -365,6 +373,58 @@ class CheckReleaseTest implements AutoCloseable {
         Run run = runCheck(gh, "report", 0);
         assertEquals(0, run.code());
         assertContains(run.out(), "::warning");
+    }
+
+    private static final List<String> WITH_REVIEW = List.of(REQUIRED.get(0), REQUIRED.get(1), "Risk review");
+
+    private static final String MERGED = "{\"merge_commit_sha\":\"abc123\",\"merged_at\":\"2026-12-24T02:22:35Z\","
+            + "\"base\":\"master\",\"head\":\"head456\"}\n";
+
+    private static FakeGitHub withReview(String pulls, CheckRelease.CheckRun... onHead) {
+        var gh = new FakeGitHub(WITH_REVIEW, REQUIRED.stream().map(CheckReleaseTest::checkRun).toList());
+        gh.pulls = pulls;
+        gh.onHead = List.of(onHead);
+        return gh;
+    }
+
+    /** Regression (v0.32.0): the review runs on pull requests only, so waiting for it on the merge commit never ends. */
+    @Test
+    void theRiskReviewIsReadFromThePullRequestThatWasMerged() {
+        var gh = withReview(MERGED, checkRun("Risk review"));
+        Run run = runCheck(gh, "enforce", 30);
+        assertEquals(0, run.code(), run.out());
+        assertEquals(1, gh.polls);
+    }
+
+    @Test
+    void aMergeWhoseRiskReviewFailedStopsTheRelease() {
+        Run run = runCheck(withReview(MERGED, checkRun("Risk review", "completed", "failure")), "enforce", 30);
+        assertEquals(1, run.code());
+        assertContains(run.out(), "FAILED   Risk review: failure");
+    }
+
+    @Test
+    void aCommitNoPullRequestMadeStopsAtOnceForItsMissingReview() {
+        String open = MERGED.replace("\"2026-12-24T02:22:35Z\"", "null");
+        String other = MERGED.replace("abc123", "def789");
+        for (String pulls : List.of("", open, other)) {
+            var gh = withReview(pulls, checkRun("Risk review"));
+            Run run = runCheck(gh, "enforce", 30);
+            assertEquals(1, run.code(), run.out());
+            assertEquals(1, gh.polls);
+            assertContains(run.out(), "not run on a pull request merged as this commit");
+        }
+    }
+
+    /** The checks CI itself runs still have to pass on the commit, whatever the pull request had. */
+    @Test
+    void aCiCheckIsNeverTakenFromThePullRequest() {
+        var gh = new FakeGitHub(WITH_REVIEW, NONE);
+        gh.pulls = MERGED;
+        gh.onHead = WITH_REVIEW.stream().map(CheckReleaseTest::checkRun).toList();
+        Run run = runCheck(gh, "enforce", 0);
+        assertEquals(1, run.code());
+        assertContains(run.out(), "has not finished");
     }
 
     @Test

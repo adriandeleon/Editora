@@ -1,6 +1,5 @@
 package com.editora.ui;
 
-import java.nio.file.Path;
 import java.util.List;
 
 import com.editora.command.KeybindingEdits;
@@ -64,7 +63,7 @@ final class SettingsWindowWiring {
 
             @Override
             public void revoke(String root) {
-                mc.config.getTrustStore().revoke(Path.of(root));
+                mc.config.getTrustStore().revokeStored(root);
                 mc.saveTrustDecision();
             }
 

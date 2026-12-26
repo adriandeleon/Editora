@@ -103,6 +103,30 @@ class ReleaseSupplyChainTest {
         }
     }
 
+    /**
+     * Regression (v0.32.0's release run): the preflight waited for {@code Risk review} on the merge commit, where a
+     * check that runs on pull requests only never starts.
+     */
+    @Test
+    void thePreflightReadsPullRequestOnlyChecksFromThePullRequest() throws IOException {
+        Matcher names = Pattern.compile("PULL_REQUEST_CHECKS = List\\.of\\(([^)]*)\\)")
+                .matcher(read(REPO.resolve(Path.of("scripts", "release", "CheckRelease.java"))));
+        assertTrue(names.find(), "CheckRelease.java names no check it reads from the merged pull request");
+        assertEquals(
+                "\"Risk review\"",
+                names.group(1),
+                "a check listed here is not looked for on the released commit, so list only one that cannot run there");
+        String review = read(WORKFLOWS.resolve("risk-review.yml"));
+        assertTrue(review.contains("\n    name: Risk review\n"), "the check is named after this job");
+        String triggers = review.substring(review.indexOf("\non:\n"), review.indexOf("\npermissions:\n"));
+        assertTrue(triggers.contains("\n  pull_request:\n"), triggers);
+        assertFalse(
+                triggers.contains("\n  push:"), "it runs on master too now: the preflight can want it on the commit");
+        assertTrue(
+                jobs(read(WORKFLOWS.resolve("release.yml"))).get("preflight").contains("\n      pull-requests: read"),
+                "the preflight's token must be able to read the merged pull request");
+    }
+
     @Test
     void onlyTheJobThatPushesKeepsItsCheckoutCredentials() throws IOException {
         for (Path workflow : workflows()) {

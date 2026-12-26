@@ -114,7 +114,8 @@ it, so a second press starts nothing; a Stop, typed input or End Input meanwhile
 program has started; `onStart` is queued on the pump before the first line (`OutputPump.postStart`, after which a
 drop notice comes) and a failure comes back as `onError` on the FX thread. The debugged program's start
 (`Debuggee.start`) answers with a future. Lower down, a ledger write asked on the FX thread is queued on the
-`editora-process-reaper` thread, and so is `killTree`'s walk of the process table; `augmentedPath()` is never built on
+`editora-process-reaper` thread, and so is `killTree`'s walk of the process table (that one thread ends every program,
+so what may wait on another process, a pipe's close or a terminal's hang-up, runs on a thread of its own); `augmentedPath()` is never built on
 the FX thread (a cold one answers with the inherited PATH and the extra folders, and starts the warm-up, which the
 launch's config-prefetch thread also starts); `GitService.gitAvailable()` never probed answers true there and probes
 on `git-version-probe`; a local Run in Terminal opens through `Factory.background`; the MCP endpoint file is written
