@@ -13,6 +13,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   code line, the finding's card was as wide as that line, so its buttons and the end of its text were off the pane. The
   card, and Review mode's comment field, are now as wide as what shows, wrap their text, and stay in place while the
   code scrolls sideways.
+- **The buttons on hunks and files stay in view in the ADE's Diff pane and Review mode.** With a long code line in
+  sight, a hunk's Keep, Undo and Comment and a file's Keep, Undo, History and Mark as Reviewed were at the right end of
+  that line, off the pane. They now stay in place while the code scrolls sideways, a long file path is cut before
+  they are, and in a very narrow pane a file's buttons go on a line under its path.
 
 ## [0.32.0] - 2026-12-23
 

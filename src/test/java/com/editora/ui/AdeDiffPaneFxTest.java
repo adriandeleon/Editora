@@ -973,8 +973,7 @@ class AdeDiffPaneFxTest {
 
     /** As {@link #styledWorktreePane(double)}, {@code more} added to the changed line; {@code wide}: review mode's. */
     private AdeDiffPane styledWorktreePane(double width, String more, boolean wide) throws Exception {
-        Files.createDirectories(dir.resolve(".git")); // every scope offered
-        host.result = new GitChanges.Result(GitChanges.parse("""
+        return styledPane(width, wide, """
                         diff --git a/a.txt b/a.txt
                         --- a/a.txt
                         +++ b/a.txt
@@ -983,7 +982,13 @@ class AdeDiffPaneFxTest {
                         -two
                         +TWO%s
                          three
-                        """.formatted(more)), false, "");
+                        """.formatted(more), 1);
+    }
+
+    /** As {@link #styledWorktreePane(double)}, the branch's changes being {@code diff}, which has {@code count} hunks. */
+    private AdeDiffPane styledPane(double width, boolean wide, String diff, int count) throws Exception {
+        Files.createDirectories(dir.resolve(".git")); // every scope offered
+        host.result = new GitChanges.Result(GitChanges.parse(diff), false, "");
         SessionRecord record =
                 SessionRecord.create("claude", dir.toString(), "x", 1L).withWorktree(dir.toString(), "agent/x", "main");
         AdeDiffPane pane = FxTestSupport.callOnFx(() -> {
@@ -1001,7 +1006,7 @@ class AdeDiffPaneFxTest {
             p.followChat(context(record));
             return p;
         });
-        FxTestSupport.awaitFxCondition(() -> hunks(pane) == 1, "the branch's hunk listed");
+        FxTestSupport.awaitFxCondition(() -> hunks(pane) == count, "the branch's hunks listed");
         return pane;
     }
 
@@ -1360,6 +1365,189 @@ class AdeDiffPaneFxTest {
         });
     }
 
+    private static final String LONG_PATH =
+            "modules/shelf/src/main/java/com/example/shelf/inventory/reports/Shelf.java";
+
+    /** Two hunks of {@code path}: the first with a line far wider than any pane, the second short. */
+    private static String aLongAndAShortHunk(String path) {
+        return """
+                diff --git a/%1$s b/%1$s
+                --- a/%1$s
+                +++ b/%1$s
+                @@ -1,3 +1,3 @@
+                 one
+                -two
+                +TWO%2$s
+                 three
+                @@ -6,3 +6,3 @@
+                 six
+                -seven
+                +SEVEN
+                 eight
+                """.formatted(path, " and a long tail".repeat(40));
+    }
+
+    /** The buttons that show in the rows of the kind {@code row}. */
+    private static List<Labeled> rowButtons(AdeDiffPane pane, Class<?> row) {
+        List<Labeled> out = new ArrayList<>();
+        for (Node n : pane.list().lookupAll(".list-cell")) {
+            if (n instanceof javafx.scene.control.ListCell<?> cell
+                    && cell.isVisible()
+                    && row.isInstance(cell.getItem())) {
+                for (Node b : cell.lookupAll(".button")) {
+                    if (b.isVisible()) {
+                        out.add((Labeled) b);
+                    }
+                }
+            }
+        }
+        return out;
+    }
+
+    private static List<String> texts(List<Labeled> labels) {
+        return labels.stream().map(Labeled::getText).sorted().toList();
+    }
+
+    private static void assertWhole(Labeled l, String what) {
+        assertTrue(
+                l.getWidth() >= l.prefWidth(-1) - 0.5,
+                what + " is cut short: " + l.getWidth() + " < " + l.prefWidth(-1));
+    }
+
+    /** Every button of the file rows and hunk heads is in view and whole, and so is where each hunk is. */
+    private static void assertHeadsInView(AdeDiffPane pane, List<String> file, List<String> hunk, String when) {
+        List<Labeled> ofFile = rowButtons(pane, AdeDiffPane.FileRow.class);
+        List<Labeled> ofHunk = rowButtons(pane, AdeDiffPane.HunkRow.class);
+        assertEquals(file, texts(ofFile), when + ": the file row's buttons");
+        assertEquals(hunk, texts(ofHunk), when + ": the hunks' buttons");
+        List<Labeled> all = new ArrayList<>(ofFile);
+        all.addAll(ofHunk);
+        for (Labeled b : all) {
+            assertInView(pane, b, when + ": " + b.getText());
+            // At the least width four buttons do not fit even on a line of their own: the longest is cut, not pushed
+            // out.
+            if (!b.getText().equals(tr("ade.diff.markReviewed"))
+                    || pane.list().getWidth() > AdeWindowState.MIN_PANE_WIDTH) {
+                assertWhole(b, when + ": " + b.getText());
+            }
+        }
+        for (Node n : pane.list().lookupAll(".ade-diff-hunk-line")) {
+            assertInView(pane, n, when + ": the hunk's line number");
+            assertWhole((Labeled) n, when + ": the hunk's line number");
+        }
+        Labeled name = (Labeled) pane.list().lookup(".ade-diff-file");
+        assertInView(pane, name, when + ": the file's name");
+        assertTrue(name.getWidth() > 20, when + ": some of the file's name shows: " + name.getWidth());
+    }
+
+    private static List<String> sorted(String... keys) {
+        return java.util.Arrays.stream(keys)
+                .map(com.editora.i18n.Messages::tr)
+                .sorted()
+                .toList();
+    }
+
+    /**
+     * 0.32.0 screenshots, 2026-12-25: Keep, Undo and Comment on a hunk's head, and Keep, Undo, History and Mark as
+     * Reviewed on a file's row, sat at the right end of the longest line shown, off the pane.
+     */
+    @Test
+    void theButtonsOfHunksAndFilesStayInViewUnderALongLine() throws Exception {
+        for (boolean wide : List.of(false, true)) {
+            AdeDiffPane pane = styledPane(AdeWindowState.DEFAULT_PANE_WIDTH, wide, aLongAndAShortHunk("a.txt"), 2);
+            String which = wide ? "review mode" : "the pane";
+            List<String> file = sorted("ade.diff.keep", "ade.diff.undo", "ade.diff.history", "ade.diff.markReviewed");
+            List<String> hunk = wide
+                    ? sorted(
+                            "ade.diff.keep",
+                            "ade.diff.undo",
+                            "ade.review.comment.button",
+                            "ade.diff.keep",
+                            "ade.diff.undo",
+                            "ade.review.comment.button")
+                    : sorted("ade.diff.keep", "ade.diff.undo", "ade.diff.keep", "ade.diff.undo");
+            for (double width : List.of(AdeWindowState.DEFAULT_PANE_WIDTH, AdeWindowState.MIN_PANE_WIDTH, 900.0)) {
+                FxTestSupport.runOnFx(() -> pane.view().resize(width, 640));
+                FxTestSupport.runOnFx(() -> {
+                    layOut(pane);
+                    ScrollBar bar = sideways(pane);
+                    assertTrue(bar.isVisible() && bar.getMax() > 0, "the code scrolls sideways");
+                    for (double at : List.of(0.0, bar.getMax() / 2, bar.getMax())) {
+                        bar.setValue(at);
+                        layOut(pane);
+                        assertHeadsInView(pane, file, hunk, which + ", " + width + " wide, scrolled to " + at);
+                    }
+                    pane.list().refresh(); // rows redrawn while scrolled
+                    layOut(pane);
+                    assertHeadsInView(pane, file, hunk, which + ", " + width + " wide, redrawn");
+                    bar.setValue(0);
+                });
+            }
+        }
+    }
+
+    /** A deep path is cut before any of its row's buttons is, with and without a long line below it. */
+    @Test
+    void aLongFilePathIsCutBeforeItsButtons() throws Exception {
+        AdeDiffPane pane = styledPane(AdeWindowState.DEFAULT_PANE_WIDTH, false, aLongAndAShortHunk(LONG_PATH), 2);
+        FxTestSupport.runOnFx(() -> {
+            layOut(pane);
+            Labeled name = (Labeled) pane.list().lookup(".ade-diff-file");
+            assertTrue(name.getWidth() < name.prefWidth(-1), "the path does not fit, so it is cut");
+            assertHeadsInView(
+                    pane,
+                    sorted("ade.diff.keep", "ade.diff.undo", "ade.diff.markReviewed"),
+                    sorted("ade.diff.keep", "ade.diff.undo", "ade.diff.keep", "ade.diff.undo"),
+                    "a long path");
+            for (String count : List.of(".agent-diff-added", ".agent-diff-removed")) {
+                assertWhole((Labeled) pane.list().lookup(count), count);
+            }
+        });
+    }
+
+    /** A kept hunk, folded to its head, under a long line: Kept, Unkeep and Undo in view; the selected one is ringed. */
+    @Test
+    void aFoldedHunksHeadStaysInViewUnderALongLine() throws Exception {
+        AdeDiffPane pane = styledPane(AdeWindowState.DEFAULT_PANE_WIDTH, false, aLongAndAShortHunk("a.txt"), 2);
+        FxTestSupport.runOnFx(() -> {
+            pane.list().getSelectionModel().select(2);
+            press(pane, KeyCode.K, false);
+            layOut(pane);
+            assertTrue(((AdeDiffPane.HunkRow) pane.rows().get(2)).kept(), "folded as kept");
+            ScrollBar bar = sideways(pane);
+            for (double at : List.of(0.0, bar.getMax())) {
+                bar.setValue(at);
+                layOut(pane);
+                assertHeadsInView(
+                        pane,
+                        sorted("ade.diff.keep", "ade.diff.undo", "ade.diff.history", "ade.diff.markReviewed"),
+                        sorted("ade.diff.keep", "ade.diff.undo", "ade.diff.unkeep", "ade.diff.undo"),
+                        "folded, scrolled to " + at);
+                Labeled kept = (Labeled) pane.list().lookup(".ade-diff-kept");
+                assertInView(pane, kept, "Kept at " + at);
+                assertWhole(kept, "Kept at " + at);
+            }
+        });
+    }
+
+    /** A commit's rows have no buttons; its file names and line numbers stay in view while the code scrolls. */
+    @Test
+    void aCommitsHeadsStayInViewAndHaveNoButtons() throws Exception {
+        AdeDiffPane pane = styledPane(900, true, aLongAndAShortHunk("a.txt"), 2);
+        FxTestSupport.runOnFx(() -> pane.reviewCommit(dir, "1a2b3c4d", "1a2b3c4", "Shout"));
+        FxTestSupport.awaitFxCondition(
+                () -> pane.scope().kind() == AdeDiffPane.Kind.COMMIT && hunks(pane) == 2, "the commit's hunks listed");
+        FxTestSupport.runOnFx(() -> {
+            layOut(pane);
+            ScrollBar bar = sideways(pane);
+            for (double at : List.of(0.0, bar.getMax())) {
+                bar.setValue(at);
+                layOut(pane);
+                assertHeadsInView(pane, List.of(), List.of(), "a commit, scrolled to " + at);
+            }
+        });
+    }
+
     /** The window's side, as the pane sees it. FX thread. */
     private static final class FakeHost implements AdeDiffPane.Host, AdeWindow.Echo {
         @Nullable
@@ -1437,6 +1625,11 @@ class AdeDiffPaneFxTest {
                 pending = done;
                 return;
             }
+            done.accept(result);
+        }
+
+        @Override
+        public void commitChanges(Path folder, String commit, Consumer<GitChanges.Result> done) {
             done.accept(result);
         }
 
