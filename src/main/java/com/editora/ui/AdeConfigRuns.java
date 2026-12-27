@@ -184,15 +184,41 @@ final class AdeConfigRuns {
         }
     }
 
-    /** One run started here: its configuration's name, the folder it runs for, its process and log, and when. */
-    record Run(String name, Path folder, Process process, Path log, Instant started) {}
+    /**
+     * One run started here: its configuration's name, the folder it runs for, its process and log, when, and what starts
+     * it again (null for one the debugger waits on and for a worktree's setup or teardown).
+     */
+    record Run(
+            String name,
+            Path folder,
+            Process process,
+            Path log,
+            Instant started,
+            @Nullable Again again) {}
+
+    /** What Restart starts again: the configuration as it was started, and its project. */
+    record Again(RunConfiguration config, Path project) {}
+
+    /** Stops a run and starts it again: {@code AdePaneServices} tells the chats too. */
+    interface Restarter {
+        void restart(Run run, Again again, java.util.function.Consumer<@Nullable String> done);
+    }
+
+    private final Restarter restarter;
+
+    /** The window closed: nothing starts any more. */
+    private volatile boolean closed;
 
     private final Path logs;
     private final BiConsumer<Path, Path> showLog;
     private final List<Run> runs = new CopyOnWriteArrayList<>();
 
-    /** Runs whose logs go in {@code logs}, and whose Log button shows a log with {@code showLog(folder, file)}. */
-    AdeConfigRuns(Path logs, BiConsumer<Path, Path> showLog) {
+    /**
+     * Runs whose logs go in {@code logs}, whose Log button shows a log with {@code showLog(folder, file)}, and whose
+     * Restart is {@code restarter}'s.
+     */
+    AdeConfigRuns(Path logs, BiConsumer<Path, Path> showLog, Restarter restarter) {
+        this.restarter = restarter;
         this.logs = logs;
         this.showLog = showLog;
     }
@@ -551,7 +577,7 @@ final class AdeConfigRuns {
         // configuration sets EDITORA_PORT itself.
         Map<String, String> env = new LinkedHashMap<>(AdeWorktreeSetup.env(AdeWorktreeSetup.PORTS.leased(folder)));
         env.putAll(plan.env());
-        return launch(cfg.name(), plan.argv(), plan.dir(), env, folder);
+        return launch(cfg.name(), plan.argv(), plan.dir(), env, folder, new Again(cfg, project));
     }
 
     /**
@@ -576,7 +602,7 @@ final class AdeConfigRuns {
         Plan plan = debugPlan(cfg, project, folder, machine, port, wrapper);
         Map<String, String> env = new LinkedHashMap<>(AdeWorktreeSetup.env(AdeWorktreeSetup.PORTS.leased(folder)));
         env.putAll(plan.env());
-        return launch(cfg.name(), plan.argv(), plan.dir(), env, folder);
+        return launch(cfg.name(), plan.argv(), plan.dir(), env, folder, null);
     }
 
     /**
@@ -587,11 +613,15 @@ final class AdeConfigRuns {
      * @throws IOException when the log cannot be written or the program not started
      */
     Run startCommand(String name, List<String> argv, Path folder, Map<String, String> env) throws IOException {
-        return launch(name, argv, folder, env, folder);
+        return launch(name, argv, folder, env, folder, null);
     }
 
-    private Run launch(String name, List<String> argv, Path dir, Map<String, String> env, Path folder)
+    private Run launch(
+            String name, List<String> argv, Path dir, Map<String, String> env, Path folder, @Nullable Again again)
             throws IOException {
+        if (closed) {
+            throw new IOException("the window is closed"); // a Restart whose app took its time to end
+        }
         Files.createDirectories(logs);
         Path log = logs.resolve(logName(folder, name));
         Files.writeString(
@@ -607,8 +637,11 @@ final class AdeConfigRuns {
         Process p = pb.start();
         p.getOutputStream().close(); // no input: a program that reads it sees its end
         ProcessRegistry.track(p, ProcessLabel.of(ProcessKind.RUN, name, folder));
-        Run run = new Run(name, folder.toAbsolutePath().normalize(), p, log, Instant.now());
+        Run run = new Run(name, folder.toAbsolutePath().normalize(), p, log, Instant.now(), again);
         runs.add(run);
+        if (closed) {
+            stop(run); // closed while it started: stopAll did not see it
+        }
         p.onExit().thenRun(() -> {
             runs.remove(run);
             ProcessRegistry.untrack(p);
@@ -630,12 +663,18 @@ final class AdeConfigRuns {
         List<AdeRunningApps.IdeRun> out = new ArrayList<>();
         for (Run r : runs) {
             if (r.folder().equals(key) && r.process().isAlive()) {
+                Again again = r.again();
                 out.add(new AdeRunningApps.IdeRun(
                         r.process().pid(),
                         r.folder(),
                         () -> stop(r),
                         () -> showLog.accept(r.folder(), r.log()),
-                        r.name()));
+                        r.name(),
+                        again == null
+                                ? null
+                                : (java.util.function.Consumer<@Nullable String> done) ->
+                                        restarter.restart(r, again, done),
+                        again == null ? null : r.started()));
             }
         }
         return out;
@@ -661,8 +700,37 @@ final class AdeConfigRuns {
                 });
     }
 
-    /** Ends every run (the window closed). */
+    /** How long {@link #end} waits past the registry's grace period, once what is left was forced. */
+    private static final long FORCED_MS = 3000;
+
+    /**
+     * Ends {@code run} and what it started, and waits until all of it is gone, so what starts next finds its ports
+     * free. False when something is still alive after the grace period and a force. Blocking: off the FX thread.
+     */
+    static boolean end(Run run) {
+        List<ProcessHandle> all = new ArrayList<>(run.process().descendants().toList());
+        all.add(run.process().toHandle());
+        ProcessRegistry.killTree(run.process());
+        long deadline = System.nanoTime()
+                + java.util.concurrent.TimeUnit.MILLISECONDS.toNanos(ProcessRegistry.GRACE_MS + FORCED_MS);
+        for (ProcessHandle h : all) {
+            try {
+                h.onExit().get(Math.max(0, deadline - System.nanoTime()), java.util.concurrent.TimeUnit.NANOSECONDS);
+            } catch (java.util.concurrent.TimeoutException | java.util.concurrent.ExecutionException e) {
+                if (h.isAlive()) {
+                    return false;
+                }
+            } catch (InterruptedException e) {
+                Thread.currentThread().interrupt();
+                return false;
+            }
+        }
+        return true;
+    }
+
+    /** Ends every run, and starts none from now on (the window closed). */
     void stopAll() {
+        closed = true;
         for (Run r : runs) {
             stop(r);
         }

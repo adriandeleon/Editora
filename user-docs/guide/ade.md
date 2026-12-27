@@ -2204,14 +2204,27 @@ every few seconds while the pane shows, and stops when you hide it.
   agent started, the file its command sent the output to (`> app.log`,
   `| tee app.log`), right under the app's row. With neither, there is no Log
   button.
+- **Restart** stops the app, waits until it has ended, and starts it again the
+  same way. It is there for an app started from this pane or by an IDE window;
+  Editora does not know how to start one from a terminal or the agent's shell
+  again. The agent hears of the new process with your next prompt.
 - **Stop** ends the app. An IDE run stops as its own Stop button would. Any
   other process is stopped only after you say yes; it gets a few seconds to
   shut down cleanly, then it is ended. Editora never stops another user's
   process.
 
+When source files changed after an app started, its row says so: *3 files
+changed since it started*. Point at the line for the names of the latest ones.
+It counts the files of the session's folder, not only those the app uses, and
+leaves out tests, documentation, lock files, hidden folders and what Git
+ignores. An app that reloads its source by itself gets no such line: Vite,
+`next dev`, nodemon, `node --watch`, Uvicorn or Flask with reloading on, and
+servers of plain files. Nor does one that runs under the debugger.
+
 Tab moves through a row's buttons, Enter on a row opens it, and Shift+F10 or
 the Menu key opens its menu. The commands are **Run: Open App in Preview**,
-**Run: Open App in System Browser**, **Run: Show App Log** and **Run: Stop App**.
+**Run: Open App in System Browser**, **Run: Show App Log**, **Run: Restart App**
+and **Run: Stop App**.
 
 An agent-started app's output under its row follows the file while the pane
 shows: new lines appear as the app writes them, and a log that is rotated or

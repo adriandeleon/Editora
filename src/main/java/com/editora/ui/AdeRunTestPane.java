@@ -49,7 +49,7 @@ import static com.editora.i18n.Messages.tr;
 /**
  * The ADE's Run pane (docs/ade-side-panes.md). At the top, the apps that run from the shown chat's folder ({@link
  * AdeRunningSection}): what the agent started from its shell, what the IDE runs there, and what listens on a port from
- * the folder otherwise, each with Open, Show Log and Stop. Under it, the last test run in the folder, from the folder's
+ * the folder otherwise, each with Open, Show Log, Restart and Stop. Under it, the last test run in the folder, from the folder's
  * windowless runs ({@link TestRunTracker}, ADE M2) — the runs the agent starts with {@code run_tests} when no IDE window
  * has the folder. A head line says how it went, in words and a glyph of its own shape; one row per test, failures
  * first, each with its status as a glyph and a word; the selected failure's message and stack under the list.
@@ -761,6 +761,7 @@ final class AdeRunTestPane extends AdeFolderPane {
         registry.register(Command.of(
                 AdeRunningSection.OPEN_IN_BROWSER, () -> on(shown, s -> s.openInBrowser(s.target()))));
         registry.register(Command.of(AdeRunningSection.SHOW_LOG, () -> on(shown, s -> s.showLog(s.target()))));
+        registry.register(Command.of(AdeRunningSection.RESTART, () -> on(shown, s -> s.restartApp(s.target()))));
         registry.register(Command.of(AdeRunningSection.STOP, () -> on(shown, s -> s.stopApp(s.target()))));
     }
 

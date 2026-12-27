@@ -16,6 +16,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   command that is still running after a second is followed as a log instead, as in `kubectl logs -f api | editora -`.
   A file that is really called `-` now opens with `editora ./-`.
 
+- **The ADE's Run pane says when a running app is behind its source, and restarts it.** An app's row now says how many
+  source files changed since it started (*3 files changed since it started*; the tooltip names the latest), for every
+  language. **Restart** stops an app started from the Run pane or by an IDE window, waits until it has ended, and starts
+  it again the same way. A server that reloads itself, such as Vite, `next dev` or Uvicorn with `--reload`, gets no such
+  line.
+
 ### Fixed
 
 - **The ADE sees what a turn changed in a folder reached through a link.** In a project opened through a symbolic

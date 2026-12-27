@@ -444,6 +444,22 @@ class AdeSidePanesFxTest {
         Await.until(() -> heard.size() == 2, "the second start is answered");
         assertEquals(tr("ade.configs.ideBusy", "demo"), heard.get(1), "the console already runs it");
 
+        // Restart: the same configuration again in the same window, before-launch step and all.
+        FxTestSupport.runOnFx(() -> java.util.Objects.requireNonNull(
+                        host.ideRuns(folder).getFirst().restart())
+                .run(why -> heard.add(String.valueOf(why))));
+        Await.until(() -> heard.size() == 3, "the restart is answered");
+        assertEquals("null", heard.get(2), "restarted");
+        Await.until(
+                () -> onFx(() -> !host.ideRuns(folder).isEmpty()
+                        && host.ideRuns(folder).getFirst().pid() != pid),
+                "a new process runs it");
+        long again =
+                FxTestSupport.callOnFx(() -> host.ideRuns(folder).getFirst().pid());
+        String restarted = FxTestSupport.callOnFx(() -> sessions.runNotes().noteFor(id, folder));
+        assertNotNull(restarted);
+        assertTrue(restarted.contains(Long.toString(again)), "the agent hears the new pid: " + restarted);
+
         FxTestSupport.runOnFx(() -> host.ideRuns(folder).getFirst().stop().run());
         Await.until(() -> onFx(() -> host.ideRuns(folder).isEmpty()), "stopped");
         String after = FxTestSupport.callOnFx(() -> sessions.runNotes().noteFor(id, folder));
@@ -452,6 +468,87 @@ class AdeSidePanesFxTest {
         stopped = stopped.substring(0, stopped.length() - 1); // with or without its exit code
         assertTrue(after.contains(stopped), "the agent hears it stopped: " + after);
         assertFalse(after.contains(Long.toString(pid)), "no longer said to run: " + after);
+    }
+
+    /**
+     * The Run pane's Restart on a run it started itself: a source the agent changed shows on the app's row, Restart ends
+     * the program and starts it again from the files as they are now, the row says nothing of changes any more, and the
+     * agent hears of the new process.
+     */
+    @Test
+    void restartRunsTheChangedSourceAndTheRowForgetsTheChange() throws Exception {
+        org.junit.jupiter.api.Assumptions.assumeFalse(
+                System.getProperty("os.name", "")
+                        .toLowerCase(java.util.Locale.ROOT)
+                        .contains("win"),
+                "the script needs a POSIX sh");
+        AdeSessions sessions = openAde();
+        String id = startChat(sessions, "look");
+        Path folder = project.toAbsolutePath().normalize();
+        Path script = folder.resolve("serve.sh");
+        Files.writeString(script, "#!/bin/sh\necho version one\nexec sleep 120\n");
+        var cfg = new com.editora.config.RunConfiguration(
+                "demo", "shell", "serve.sh", "", "", "", "", "", "", "", "", "", "", false, "");
+        AdePaneHost host = FxTestSupport.callOnFx(() -> sessions.sidePanes().host());
+        List<String> heard = new java.util.concurrent.CopyOnWriteArrayList<>();
+        FxTestSupport.runOnFx(() -> ade().registry().run("tool.adeRunTest"));
+        AdeRunningSection section = FxTestSupport.callOnFx(
+                () -> ((AdeRunTestPane) sessions.sidePanes().pane("runTest")).apps());
+        FxTestSupport.runOnFx(
+                () -> host.startConfiguration(cfg, folder, folder, why -> heard.add(String.valueOf(why))));
+        Await.until(() -> heard.equals(List.of("null")), "started");
+        long first =
+                FxTestSupport.callOnFx(() -> host.ideRuns(folder).getFirst().pid());
+        Await.until(
+                () -> {
+                    FxTestSupport.runOnFxUnchecked(section::tick);
+                    return onFx(() -> section.restartButton(first) != null
+                            && section.changedText(first).isEmpty());
+                },
+                "its row shows, with nothing changed");
+
+        Files.writeString(script, "#!/bin/sh\necho version two\nexec sleep 120\n");
+        Await.until(
+                () -> {
+                    FxTestSupport.runOnFxUnchecked(section::tick);
+                    return onFx(() -> tr("ade.running.changed", 1).equals(section.changedText(first)));
+                },
+                "the row says a file changed");
+
+        FxTestSupport.runOnFx(() ->
+                java.util.Objects.requireNonNull(section.restartButton(first)).fire());
+        Await.until(
+                () -> onFx(() -> !host.ideRuns(folder).isEmpty()
+                        && host.ideRuns(folder).getFirst().pid() != first),
+                "it runs again");
+        long second =
+                FxTestSupport.callOnFx(() -> host.ideRuns(folder).getFirst().pid());
+        assertFalse(ProcessHandle.of(first).map(ProcessHandle::isAlive).orElse(false), "the old one ended");
+        Await.until(
+                () -> onFx(() -> section.restartButton(second) != null
+                        && section.restartButton(first) == null
+                        && section.noteText().isEmpty()),
+                "its new row shows and the restart is over");
+        assertEquals("", FxTestSupport.callOnFx(() -> section.changedText(second)), "it runs what is there now");
+        try (var logs = Files.list(dir.resolve("config").resolve("ade-runs"))) {
+            Path log = logs.filter(f -> f.toString().endsWith("-demo.log"))
+                    .findFirst()
+                    .orElseThrow();
+            Await.until(() -> read(log).contains("version two"), "the changed script ran");
+        }
+        String note = FxTestSupport.callOnFx(() -> sessions.runNotes().noteFor(id, folder));
+        assertNotNull(note);
+        assertTrue(note.contains(Long.toString(second)), "the agent hears of the new process: " + note);
+        FxTestSupport.runOnFx(() -> host.ideRuns(folder).getFirst().stop().run());
+        Await.until(() -> onFx(() -> host.ideRuns(folder).isEmpty()), "stopped");
+    }
+
+    private static String read(Path file) {
+        try {
+            return Files.readString(file);
+        } catch (java.io.IOException e) {
+            return "";
+        }
     }
 
     /**

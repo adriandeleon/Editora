@@ -803,6 +803,8 @@
 .ade-running-scroll { -fx-padding: 0; -fx-background-insets: 0; -fx-border-width: 0; }
 .ade-running-glyph { -fx-text-fill: -state-accent; }
 .ade-running-name { -fx-font-weight: bold; -fx-text-fill: -color-fg-default; }
+/* Files changed since the app started: words in the ink, over the muted detail; no warning, so no amber (ICON-18). */
+.ade-running-changed { -fx-text-fill: -color-fg-default; -fx-font-size: 12px; }
 /* An agent-started app's output under its row (docs/ade-ide-tools.md, T9): monospaced lines coloured by level, as the log
    viewer colours them; a line that names a source location is underlined, as a link. Every level is a word in the line
    too, so colour is never the only sign (ACC-05). */

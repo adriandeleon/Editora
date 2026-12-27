@@ -191,7 +191,9 @@ on top.
 | `AdeTerminalPane` | `com.editora.ui` | A terminal per chat folder, made of the IDE's `TerminalPanel` |
 | `AdeFilesPane` | `com.editora.ui` | A read-only tree of the folder and a read-only viewer |
 | `AdeRunTestPane` | `com.editora.ui` | The Run pane: the apps that run from the folder, then its last test run, live |
-| `AdeRunningSection` | `com.editora.ui` | The Run pane's Running section: its rows, Open, Show Log and Stop, and the scan loop |
+| `AdeRunningSection` | `com.editora.ui` | The Run pane's Running section: its rows, Open, Show Log, Restart and Stop, and the scan loop |
+| `AdeSourceChanges` | `com.editora.ui` | How many source files changed since each running app started |
+| `AdeReloaders` | `com.editora.ui` | Pure: which programs take a changed source by themselves, by their command line |
 | `AdeRunLog` | `com.editora.ui` | An agent-started app's output under its row (T9 of `ade-ide-tools.md`): the tail, followed, filtered by level, frames linked, Ask the Agent |
 | `AdeRunLogLines` | `com.editora.ui` | Pure: each output line's level, the Java or Python trace it belongs to, the source location it names; finding that file in the folder |
 | `AdeRunningApps` | `com.editora.ui` | Pure: the scan and the IDE's runs merged by process id, and where each came from |
@@ -887,10 +889,43 @@ reachable too (Enter opens it), and Shift+F10 or the Menu key opens the row's me
 | --- | --- |
 | `ade.run.openApp` | **Open**: `http://localhost:<first port>` in the system browser (`AdePaneHost.openUrl`). Hidden for an app with no port. |
 | `ade.run.showAppLog` | **Log**: an IDE run's Run tool window, in front. For the agent's app, the file its command sent the output to (`> file`, `>> file`, `&> file`, `1> file`, or `tee file` in the pipeline; never `/dev/null`), shown under the app's row ([An app's output](#an-apps-output)), when the file is there. Hidden otherwise. |
+| `ade.run.restartApp` | **Restart**: stops the app and starts it again ([Restart](#restart)). Hidden for an app Editora did not start. |
 | `ade.run.stopApp` | **Stop**: an IDE run with that window's own Stop. Any other process only after a question ("Stop java (pid 2716091) on :8080? It wasn't started by Editora."; for an app the chat's agent started, "… The chat's agent started it."), then SIGTERM to it and its descendants, and a force after 5 s (`ProcessRegistry.stopHandleTree`). A process another user owns is never stopped (`ListeningScan.ownedByMe`). |
 
 Each command acts on the row the keyboard is in, else the first row. With nothing running the section says so in one
 sentence.
+
+#### Changed since it started
+
+A row says how many source files of the folder changed since its app started (*3 files changed since it started*,
+`ade.running.changed`), in its spoken text too; the tooltip names the latest five. It is step 2 of what we took from
+Vaadin's Dev Loop: it works for every language and claims only what was seen. It does not say the app uses those files.
+
+- **What counts** (`AdeSourceChanges.counts`): what Git tracks or would track in the folder (`git ls-files`, as a
+  hardened background command), else a walk that skips build folders; without tests, documentation, lock files, logs
+  and hidden folders. A file counts when its modification time is after the start. A deleted file Git still lists
+  counts by its folder's time.
+- **From when.** The ADE's own runs by the time it started them; any other process by the system's start time plus one
+  second, as Linux keeps its boot time in whole seconds and a file saved just before a start would look newer.
+- **For which apps.** Not one that reloads itself (`AdeReloaders`, by its command line or that of what started it, up to
+  the agent): a development server, a watcher, a server of plain files. Not one under the debugger, which takes edits by
+  hot code replace, and not a worktree's setup command (`IdeRun.started` is null for both).
+- **Cost.** Part of the pane's scan, so off the FX thread and only while the pane shows; it reads nothing when no app
+  asks for it, rests 20 times as long as the last count took, and gives up past 50,000 files.
+
+#### Restart
+
+Restart is there when Editora started the app (`IdeRun.restart`), and asks nothing: the user pressed it here.
+
+- **A run the ADE started** (`AdePaneServices.restart`): `AdeConfigRuns.end` ends it and what it started and waits until
+  all of it is gone, forced after the registry's grace period, so its port is free; then the configuration starts again
+  as Start does, with a new log. If something still lives after that, nothing is started and the section says so.
+- **An IDE window's run** (`RunCoordinator.restartRun`): stopped as its Stop does and, once it has ended, started again:
+  the configuration, when the Run pane started it there, else as the window's own Rerun. A Stop in between wins.
+
+The section says *Restarting …* until the app's new row shows, or why it did not start. The keyboard waits on that line
+when it was in the row, and goes to the new row. The chats hear of the new process as after a Start (`AdeRunNotes`), but
+for an IDE run the Run pane did not start, which they were never told of.
 
 #### An app's output
 
