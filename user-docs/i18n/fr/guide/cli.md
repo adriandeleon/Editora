@@ -1,7 +1,7 @@
 ---
 title: Ligne de commande
 description: "Les options de ligne de commande pour ouvrir des fichiers, des projets, des dossiers de configuration et les modes de concentration, et exécuter des fichiers .http depuis la ligne de commande."
-source: f7ac243d86ef
+source: 073a67f7f622
 ---
 
 Editora accepte quelques arguments en ligne de commande. Avec les installateurs
@@ -59,11 +59,14 @@ terminal ne l’attend pas. À côté se trouve un lanceur console,
 | `--prompt <text>`, `--prompt=<text>` | Envoie `<text>` à l’Agent IA une fois la fenêtre ouverte, comme dans `editora --agent . --prompt "Fix the failing tests"` (implique `--agent`) |
 | `--resume` | Rouvre la dernière conversation de l’Agent IA du projet (implique `--agent`) ; avec `--prompt`, l’invite va à cette conversation |
 | `--ade` | Ouvre l’ADE, la fenêtre des sessions d’agent (alpha), au lieu de l’IDE ; avec `--project <dir>`, sur ce dossier. Les fichiers nommés avec elle s’ouvrent quand même dans l’IDE. Paramètres → Espace de travail → **Démarrer avec** choisit la fenêtre qu’ouvre un lancement simple |
+| `--minimized` | Démarre l’ADE derrière son [icône de la zone de notification](/docs/ade#the-tray-icon), ou réduite quand l’icône est désactivée ou qu’aucune n’apparaît (implique `--ade`). C’est ce qu’exécute le [démarrage à l’ouverture de session](/docs/ade#starting-at-login) |
 | `--disable-plugins` | Démarre sans charger aucune extension (pour la session seulement) |
 | `--single-window[=project]` | N’ouvre qu’une fenêtre, pas tout l’ensemble enregistré (pour la session seulement) |
 | `--no-session` | N’ouvre que les fichiers donnés ici ; ne restaure pas la session enregistrée |
 | `--new-instance` | Démarre un processus d’éditeur séparé au lieu de confier le lancement à celui qui tourne déjà sur le même dossier de configuration |
 | `--diff-ui LEFT RIGHT` | Ouvre des fichiers ou dossiers dans un espace de comparaison isolé |
+| `--wait`, `-w` | Ne rend la main que lorsque les fichiers donnés sont fermés (voir [Editora comme éditeur de Git](#editora-as-gits-editor)) |
+| `-` | Lit l’entrée standard dans un nouvel onglet (voir [Envoyer la sortie d’une commande à Editora](#piping-into-editora)) |
 | `--report` | Écrit un rapport de problème caviardé (détails du système et les deux derniers journaux de session) dans le dossier courant et ouvre un ticket GitHub pour lui, sans démarrer l’éditeur (voir [Signaler un problème](/docs/troubleshooting#reporting-a-problem)) |
 | `--` | Chaque argument qui suit est un fichier (voir [Ouvrir des fichiers](#opening-files)) |
 
@@ -97,6 +100,54 @@ une extension qui bloque ou casse Editora au démarrage. Paramètres → Extensi
 et Doctor indiquent quand il est actif. Désactivez l’extension ou supprimez-la
 là ; **Redémarrer maintenant** relance Editora sans l’option. Voir
 [Extensions](/docs/plugins#if-a-plugin-breaks-startup).
+
+## Editora comme éditeur de Git
+
+Avec `--wait` (ou `-w`), la commande ne rend la main que lorsque les fichiers qu’elle a
+ouverts sont fermés, ce que Git et d’autres outils attendent d’un éditeur :
+
+```bash
+git config --global core.editor "editora --wait"
+export EDITOR="editora --wait"
+```
+
+`git commit` ouvre alors le message dans Editora : écrivez-le, enregistrez, puis fermez
+l’onglet pour continuer. Les fichiers s’ouvrent là où s’ouvrent ceux de tout lancement,
+dans l’éditeur en cours d’exécution. S’il n’y en a pas, un éditeur est démarré, et il
+reste ouvert ensuite. Avec plusieurs fichiers, la commande les attend tous. Quitter
+Editora met aussi fin à l’attente.
+
+Avec `--diff-ui`, elle attend que la fenêtre de diff soit fermée, pour `git difftool` :
+
+```bash
+git config --global diff.tool editora
+git config --global difftool.editora.cmd 'editora --wait --diff-ui "$LOCAL" "$REMOTE"'
+```
+
+Le code de sortie est 0 une fois que tout est fermé, 1 quand l’éditeur n’a pas pu démarrer
+ou s’est arrêté sans fermer les fichiers (un plantage, par exemple), et 2 pour une erreur
+d’utilisation, comme `--wait` sans rien à attendre. Ctrl+C met fin à l’attente et laisse
+l’onglet ouvert. `--wait` ne peut pas être combiné avec `--new-instance` ni avec
+`--disable-plugins`. Sous Windows, utilisez `editora-cli` à la place de `editora`.
+
+## Envoyer la sortie d’une commande à Editora
+
+`-` lit l’entrée standard :
+
+```bash
+git diff | editora -
+kubectl logs -f deploy/api | editora -
+```
+
+- Quand la commande se termine en moins d’une seconde, sa sortie s’ouvre dans un nouvel
+  onglet nommé *stdin*, à modifier et à enregistrer comme tout texte non enregistré.
+- Quand elle tourne encore, ou écrit plus de 16 Mo, l’onglet est en lecture seule et la
+  suit comme un [journal](/docs/log-viewer) : les niveaux sont colorés, et le filtre et
+  « Suivre » fonctionnent. Comme pour tout flux de journal, seule la fin d’un flux très
+  long est conservée. Fermer l’onglet met fin à la commande.
+
+L’entrée est lue en UTF-8. Ajoutez `--wait` pour que la commande ne rende la main que
+lorsque l’onglet est fermé. Un fichier réellement nommé `-` s’ouvre avec `editora ./-`.
 
 ## Exécuter des fichiers .http
 
@@ -178,7 +229,7 @@ combinent, donc vous pouvez ouvrir un projet et sauter dans un fichier en une
 seule commande.
 
 Chaque argument après `--` est un fichier, donc `editora -- -notes.txt` ouvre un
-fichier dont le nom commence par un tiret. Un `-` seul est aussi un nom de
+fichier dont le nom commence par un tiret. Là, un `-` seul est aussi un nom de
 fichier.
 
 ## Un seul éditeur, pas deux
@@ -195,7 +246,8 @@ demandé :
 | `--project <dir>` | La fenêtre de ce projet s’ouvre, ou passe au premier plan si elle est déjà ouverte ; les fichiers nommés avec elle s’ouvrent comme onglets dans cette fenêtre |
 | `--new-file` | Le nouveau tampon s’ouvre dans une nouvelle fenêtre |
 | `--diff-ui LEFT RIGHT` | La comparaison s’ouvre dans sa propre fenêtre |
-| `--ade` | La fenêtre ADE s’ouvre, ou passe au premier plan si elle est déjà ouverte |
+| `--ade` | La fenêtre ADE s’ouvre, ou passe au premier plan si elle est déjà ouverte (même derrière son icône de la zone de notification) |
+| `--minimized` | La fenêtre ADE s’ouvre derrière son icône de la zone de notification ; une fenêtre déjà ouverte reste où elle est |
 | Rien à ouvrir (`editora`, ou l’icône de l’application) | La fenêtre actuelle de l’éditeur passe au premier plan |
 
 Les fichiers s’ouvrent dans une **nouvelle fenêtre**, mise au premier plan, avec

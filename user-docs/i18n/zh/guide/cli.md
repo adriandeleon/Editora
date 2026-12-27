@@ -1,7 +1,7 @@
 ---
 title: 命令行
 description: "用于打开文件、项目、配置文件夹和专注模式的命令行参数，以及从命令行运行 .http 文件。"
-source: f7ac243d86ef
+source: 073a67f7f622
 ---
 
 Editora 接受少量命令行参数。使用原生安装包时，由启动器二进制文件接收这些参数；从源代码运行时，先构建 jar，再把参数传给它：
@@ -47,11 +47,14 @@ Editora 接受少量命令行参数。使用原生安装包时，由启动器二
 | `--prompt <text>`、`--prompt=<text>` | 窗口打开后把 `<text>` 发送给 AI 智能体，例如 `editora --agent . --prompt "Fix the failing tests"`（隐含 `--agent`） |
 | `--resume` | 重新打开该项目上一次的 AI 智能体聊天（隐含 `--agent`）；与 `--prompt` 一起使用时，提示会发送到该聊天 |
 | `--ade` | 打开 ADE（智能体会话窗口，alpha），而不是 IDE；与 `--project <dir>` 一起使用时，打开该文件夹。与之一起指定的文件仍在 IDE 中打开。设置 → 工作区 → **启动时打开**选择普通启动时打开哪个窗口 |
+| `--minimized` | 在 ADE 的[托盘图标](/docs/ade#the-tray-icon)后启动 ADE；图标已关闭或没有出现时，则以最小化方式启动（隐含 `--ade`）。[登录时启动](/docs/ade#starting-at-login)运行的就是它 |
 | `--disable-plugins` | 不加载任何插件启动（仅限本次会话） |
 | `--single-window[=project]` | 只打开一个窗口，而不是整组已保存的窗口（仅限本次会话） |
 | `--no-session` | 只打开这里给出的文件；不恢复已保存的会话 |
 | `--new-instance` | 启动一个独立的编辑器进程，而不是把本次启动交给已在同一配置文件夹上运行的编辑器 |
 | `--diff-ui LEFT RIGHT` | 在隔离的比较工作区中打开文件或文件夹 |
+| `--wait`, `-w` | 仅在指定的文件都关闭后才返回（请参阅[将 Editora 用作 Git 的编辑器](#editora-as-gits-editor)） |
+| `-` | 将标准输入读入新标签页（请参阅[将命令输出传给 Editora](#piping-into-editora)） |
 | `--report` | 在当前文件夹中写入一份已脱敏的问题报告（系统详细信息和最近两次会话的日志），并为其创建一个 GitHub issue，不启动编辑器（请参阅[报告问题](/docs/troubleshooting#reporting-a-problem)） |
 | `--` | 它之后的每个参数都是文件（请参阅[打开文件](#opening-files)） |
 
@@ -63,6 +66,40 @@ Editora 未定义的选项会中止启动：`editora --config-dri /tmp/x`
 `--no-session` 完全跳过已保存会话中的文件，只打开你在命令行上指定的内容。它适用于从文件管理器或脚本启动的场景，在这些场景中恢复上一次会话只会浪费时间：每一个恢复的文件都是一个需要加载的缓冲区，一旦显示出来，还需要高亮这个文件并运行语言服务器，而这些文件你并没有要求查看。它同样仅限本次会话，因此你保存的标签页保持原样，不会被你打开的文件所取代。
 
 `--disable-plugins` 在本次会话中不加载任何插件，无论“设置 → 插件”中如何设置，并且不保存任何东西：当某个插件在启动时挂起或破坏 Editora 时，这就是出路。“设置 → 插件”和“诊断”会提示它处于开启状态。在那里关闭或移除该插件；**立即重启**会不带该参数重新启动 Editora。请参阅[插件](/docs/plugins#if-a-plugin-breaks-startup)。
+
+## 将 Editora 用作 Git 的编辑器
+
+使用 `--wait`（或 `-w`）时，命令仅在它打开的文件都关闭后才返回，这正是 Git 和其他工具对编辑器的要求：
+
+```bash
+git config --global core.editor "editora --wait"
+export EDITOR="editora --wait"
+```
+
+之后 `git commit` 会在 Editora 中打开提交消息：写好、保存，然后关闭标签页即可继续。文件的打开位置与任何启动相同，即在正在运行的编辑器中。如果没有正在运行的编辑器，则会启动一个，并在之后保持打开。有多个文件时，命令会等待所有文件。退出 Editora 也会结束等待。
+
+与 `--diff-ui` 一起使用时，它会等到差异窗口关闭，适用于 `git difftool`：
+
+```bash
+git config --global diff.tool editora
+git config --global difftool.editora.cmd 'editora --wait --diff-ui "$LOCAL" "$REMOTE"'
+```
+
+全部关闭后，退出状态为 0；编辑器无法启动，或未关闭文件就已结束（例如崩溃）时为 1；用法错误时为 2，例如使用了 `--wait` 却没有可等待的内容。Ctrl+C 会结束等待，并让标签页保持打开。`--wait` 不能与 `--new-instance` 或 `--disable-plugins` 一起使用。在 Windows 上，请用 `editora-cli` 代替 `editora`。
+
+## 将命令输出传给 Editora
+
+`-` 读取标准输入：
+
+```bash
+git diff | editora -
+kubectl logs -f deploy/api | editora -
+```
+
+- 命令在一秒内结束时，其输出会在名为 *stdin* 的新标签页中打开，可以像任何未保存的文本一样编辑和保存。
+- 命令仍在运行，或输出超过 16 MB 时，标签页为只读，并像[日志](/docs/log-viewer)一样跟随它：级别会着色，筛选和“跟随”均可使用。与任何日志流一样，很长的流只保留末尾部分。关闭标签页会结束该命令。
+
+输入按 UTF-8 读取。加上 `--wait` 可让命令仅在标签页关闭后才返回。名称确实为 `-` 的文件可用 `editora ./-` 打开。
 
 ## 运行 .http 文件
 
@@ -115,7 +152,7 @@ editora notes.md:10:5
 
 每个目标都在自己的标签页中打开并获得焦点，然后跳转到指定位置。文件目标、`--project` 和 `--new-file` 可以组合使用，因此你可以用一条命令打开项目并跳转到某个文件中。
 
-`--` 之后的每个参数都是文件，因此 `editora -- -notes.txt` 会打开一个名称以短横线开头的文件。单独的 `-` 也是文件名。
+`--` 之后的每个参数都是文件，因此 `editora -- -notes.txt` 会打开一个名称以短横线开头的文件。在那里，单独的 `-` 也是文件名。
 
 ## 一个编辑器，而不是两个
 
@@ -127,7 +164,8 @@ editora notes.md:10:5
 | `--project <dir>` | 打开该项目的窗口，如果已经打开则将其提到前面；与之一起指定的文件在该窗口中以标签页打开 |
 | `--new-file` | 新缓冲区在新窗口中打开 |
 | `--diff-ui LEFT RIGHT` | 比较在其自己的窗口中打开 |
-| `--ade` | 打开 ADE 窗口，如果已经打开则将其提到前面 |
+| `--ade` | 打开 ADE 窗口，如果已经打开则将其提到前面（包括从其托盘图标后） |
+| `--minimized` | ADE 窗口在其托盘图标后打开；已经打开的窗口保持原样 |
 | 没有要打开的东西（`editora` 或应用程序图标） | 将编辑器当前的窗口提到最前面 |
 
 文件在一个提到最前面的**新窗口**中打开，并应用你请求的专注模式（例如 `--expert`），因此像“Editora Expert Mode”这样的桌面项仍会以专家模式打开。你正在使用的窗口不受影响：文件不会作为标签页出现在其中，其界面外观也不会改变。

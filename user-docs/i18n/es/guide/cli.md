@@ -1,7 +1,7 @@
 ---
 title: Línea de comandos
 description: "Opciones de línea de comandos para abrir archivos, proyectos, carpetas de configuración y los modos de enfoque, y para ejecutar archivos .http desde la línea de comandos."
-source: f7ac243d86ef
+source: 073a67f7f622
 ---
 
 Editora acepta unos pocos argumentos de línea de comandos. Con los instaladores
@@ -57,11 +57,14 @@ salida.
 | `--prompt <text>`, `--prompt=<text>` | Envía `<text>` al Agente de IA cuando la ventana se abre, como en `editora --agent . --prompt "Fix the failing tests"` (implica `--agent`) |
 | `--resume` | Vuelve a abrir el último chat del Agente de IA del proyecto (implica `--agent`); con `--prompt`, el mensaje va a ese chat |
 | `--ade` | Abre el ADE, la ventana de sesiones de agente (alfa), en lugar del IDE; con `--project <dir>`, sobre esa carpeta. Los archivos nombrados con él se siguen abriendo en el IDE. Ajustes → Espacio de trabajo → **Iniciar con** elige la ventana que abre un inicio sin opciones |
+| `--minimized` | Inicia el ADE detrás de su [icono de la bandeja](/docs/ade#the-tray-icon), o minimizado cuando el icono está desactivado o no aparece ninguno (implica `--ade`). Es lo que ejecuta el [inicio al iniciar sesión](/docs/ade#starting-at-login) |
 | `--disable-plugins` | Arranca sin cargar ningún complemento (solo para la sesión) |
 | `--single-window[=project]` | Abre una sola ventana, no todo el conjunto guardado (solo para la sesión) |
 | `--no-session` | Abre solo los archivos indicados aquí; no restaura la sesión guardada |
 | `--new-instance` | Inicia un proceso de editor aparte en lugar de pasar el arranque al que ya se está ejecutando con la misma carpeta de configuración |
 | `--diff-ui LEFT RIGHT` | Abre archivos o carpetas en un espacio de comparación aislado |
+| `--wait`, `-w` | Vuelve solo cuando los archivos indicados están cerrados (consulta [Editora como editor de Git](#editora-as-gits-editor)) |
+| `-` | Lee la entrada estándar en una pestaña nueva (consulta [Enviar la salida de un comando a Editora](#piping-into-editora)) |
 | `--report` | Escribe un informe de problema con los datos sensibles ocultos (detalles del sistema y los registros de las dos últimas sesiones) en la carpeta actual y abre una incidencia de GitHub para él, sin iniciar el editor (consulta [Informar de un problema](/docs/troubleshooting#reporting-a-problem)) |
 | `--` | Todos los argumentos que vienen detrás son archivos (consulta [Abrir archivos](#opening-files)) |
 
@@ -93,6 +96,54 @@ complemento cuelga o rompe Editora al arrancar. Ajustes → Complementos y Docto
 indican cuándo está activo. Desactiva o quita allí el complemento; **Reiniciar
 ahora** vuelve a iniciar Editora sin la opción. Consulta
 [Complementos](/docs/plugins#if-a-plugin-breaks-startup).
+
+## Editora como editor de Git
+
+Con `--wait` (o `-w`) el comando vuelve solo cuando los archivos que abrió están
+cerrados, que es lo que Git y otras herramientas esperan de un editor:
+
+```bash
+git config --global core.editor "editora --wait"
+export EDITOR="editora --wait"
+```
+
+`git commit` abre entonces el mensaje en Editora: escríbelo, guárdalo y cierra la
+pestaña para continuar. Los archivos se abren donde los de cualquier arranque, en el
+editor en ejecución. Si no hay ninguno, se inicia uno, y queda abierto después. Con
+varios archivos, el comando los espera a todos. Salir de Editora también termina la
+espera.
+
+Con `--diff-ui` espera hasta que se cierra la ventana de diferencias, para `git difftool`:
+
+```bash
+git config --global diff.tool editora
+git config --global difftool.editora.cmd 'editora --wait --diff-ui "$LOCAL" "$REMOTE"'
+```
+
+El estado de salida es 0 cuando todo está cerrado, 1 cuando el editor no pudo iniciarse o
+terminó sin cerrar los archivos (por un fallo, por ejemplo) y 2 para un error de uso, como
+`--wait` sin nada que esperar. Ctrl+C termina la espera y deja la pestaña abierta.
+`--wait` no se puede combinar con `--new-instance` ni con `--disable-plugins`. En Windows,
+usa `editora-cli` en lugar de `editora`.
+
+## Enviar la salida de un comando a Editora
+
+`-` lee la entrada estándar:
+
+```bash
+git diff | editora -
+kubectl logs -f deploy/api | editora -
+```
+
+- Cuando el comando termina en menos de un segundo, su salida se abre en una pestaña nueva
+  llamada *stdin*, para editarla y guardarla como cualquier texto sin guardar.
+- Cuando sigue en ejecución, o escribe más de 16 MB, la pestaña es de solo lectura y lo
+  sigue como un [registro](/docs/log-viewer): los niveles aparecen en color, y el filtro y
+  «Seguir» funcionan. Como en cualquier flujo de registro, de uno muy largo solo se
+  conserva el final. Al cerrar la pestaña, termina el comando.
+
+La entrada se lee como UTF-8. Añade `--wait` para que el comando vuelva solo cuando se
+cierre la pestaña. Un archivo que de verdad se llama `-` se abre con `editora ./-`.
 
 ## Ejecutar archivos .http
 
@@ -172,7 +223,7 @@ indicada. Los archivos de destino, `--project` y `--new-file` se combinan, así
 que puedes abrir un proyecto y saltar a un archivo con un solo comando.
 
 Todos los argumentos que van detrás de `--` son archivos, así que
-`editora -- -notes.txt` abre un archivo cuyo nombre empieza por guion. Un `-`
+`editora -- -notes.txt` abre un archivo cuyo nombre empieza por guion. Ahí, un `-`
 suelto también es un nombre de archivo.
 
 ## Un editor, no dos
@@ -189,7 +240,8 @@ arranque:
 | `--project <dir>` | Se abre la ventana de ese proyecto, o pasa al frente si ya está abierta; los archivos indicados con ella se abren como pestañas en esa ventana |
 | `--new-file` | El búfer nuevo se abre en una ventana nueva |
 | `--diff-ui LEFT RIGHT` | La comparación se abre en su propia ventana |
-| `--ade` | Se abre la ventana del ADE, o pasa al frente si ya está abierta |
+| `--ade` | Se abre la ventana del ADE, o pasa al frente si ya está abierta (también desde detrás de su icono de la bandeja) |
+| `--minimized` | La ventana del ADE se abre detrás de su icono de la bandeja; una ya abierta se queda donde está |
 | Nada que abrir (`editora`, o el icono de la aplicación) | La ventana actual del editor pasa al frente |
 
 Los archivos se abren en una **ventana nueva**, traída al frente, con el modo de
