@@ -59,6 +59,15 @@ in-project `m2-repo/`** (source: github.com/adriandeleon/RichTextFX). It adds VS
   out the flow's caret and selection shapes and leaves the cell's size alone. `LongLineCaretLayoutFxTest` holds it.
   Source: branch `perf/caret-layout-local`, cut from `perf/bounds-off-scene` (`inlay.4`).
 
+- **0.11.8-inlay.1** is `0.11.7-inlay.5` merged with upstream 0.11.8 (Flowless 0.7.5). Upstream fixed the paste of
+  `inlay.3` its own way (it copies a `ByteBuffer`, and still reads the older forms), so the fork uses upstream's code.
+  One fix on top: 0.11.8's `Paragraph.concat` took the styles after a merged span from the left paragraph instead of
+  the appended one, which gives a wrong style length. Only segment ops that merge equal styles reach it, and
+  `CodeArea`'s do not (sent upstream, FXMisc/RichTextFX#1330). And one upstream change is reverted: #1318 takes
+  folded paragraphs out of the virtual flow, so whatever asks for a hidden paragraph's cell throws (the line highlighter
+  while folding, the split's other view), and a reload with a fold above the view lost its place. Look at #1318 again
+  at the next update. Source: branch `upgrade/0.11.8`.
+
 **To update the fork:** rebuild it (**with JDK 21** — see
 [packaging-notes.md](reference/packaging-notes.md); `./gradlew :richtextfx:test` then
 `./gradlew :richtextfx:publishToMavenLocal`, which writes the jar and pom under
@@ -77,30 +86,13 @@ at `package`; the `dist` profile only consumes its output) injects explicit `mod
 you may need to adjust those descriptors' `requires` (several need `javafx.controls` for
 `IndexRange`).
 
-## Flowless — a personal fork (`m2-repo/`)
+## Flowless
 
-RichTextFX lays its paragraphs out in a Flowless `VirtualFlow`. Editora uses a fork,
-`io.github.adriandeleon:flowless`, **vendored in `m2-repo/`** beside the RichTextFX fork; `pom.xml` excludes
-upstream `org.fxmisc.flowless:flowless` from RichTextFX so only the fork is on the path. The module name
-(`org.fxmisc.flowless`) and packages are unchanged.
-
-- **0.7.4-editora.1** is upstream 0.7.4 plus one performance change. `Navigator.layoutChildren` calls
-  `SizeTracker.forgetSizeOf` for every displayed cell whose layout is dirty, and each forget spliced the sparse size
-  lists and their ReactFX finger-tree reductions, then invalidated the average cell length, whose recomputation
-  forced the length of every displayed cell again. Most of what dirties a cell's layout (a restyled span, a moved caret,
-  a repainted selection) leaves its size alone, and while typing this was about two thirds of what the FX thread
-  allocated per keystroke (2,000-line Java file: 6,760–7,230 → 2,362–2,366 KB per key, frames per key unchanged). `forgetSizeOf`
-  now measures the cell again and keeps its memoized breadth and length when neither changed; a changed size is
-  forgotten as before (word wrap's re-measure in `EditorBuffer.startWrapRemeasure` relies on that).
-
-**To update the fork:** the source is github.com/adriandeleon/Flowless, branch `editora` (upstream tag `v0.7.4`
-plus our commits); the `-sources.jar` beside the jar holds exactly what was compiled. Build it with
-`scripts/build-jar.sh <version>` in the fork (javac against ReactFX 2.0-M5 and JavaFX 13 from `~/.m2`, Java 21
-bytecode; the build is reproducible, so a rebuild gives the same SHA-256). JavaFX 13 is deliberate: from 19 on,
-`ObservableValue.flatMap` clashes with ReactFX's `Val.flatMap` at compile time, though the bytecode runs on any
-JavaFX. Gradle's upstream build is not used. Copy `flowless-<version>{.jar,.pom,-sources.jar}` into
-`m2-repo/io/github/adriandeleon/flowless/<version>/`, record each SHA-256 beside it as for RichTextFX, delete the
-previous version's directory and bump `<flowless.version>`; `BuildHygieneTest` checks all of it.
+RichTextFX lays its paragraphs out in a Flowless `VirtualFlow`, and Editora uses it directly too. It is upstream
+`org.fxmisc.flowless:flowless` from Maven Central. Until 0.7.5 Editora vendored a fork (`0.7.4-editora.1`) that kept a
+cell's memoized size when a dirty cell measured the same, about two thirds of what the FX thread allocated per
+keystroke; 0.7.5 took that change in ([FXMisc/Flowless#139](https://github.com/FXMisc/Flowless/pull/139)). Do not go
+below 0.7.5.
 
 ## editora-http — the `.http` engine, shared with Arana (`m2-repo/`)
 

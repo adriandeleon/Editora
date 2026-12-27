@@ -32,6 +32,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **A wide badge no longer covers its icon on the ADE's rail.** The Plan button's *2/4*, and any count of more than one
   digit, sits under the icon instead of over it. The rail is a little wider, so *10/12* fits on it too.
 
+### Changed
+
+- **Internal: RichTextFX 0.11.8 (fork 0.11.8-inlay.1) and Flowless 0.7.5.** The editor control takes in upstream's
+  fixes, among them empty lines that picked up the style before them, and null characters at the end of pasted text.
+  Flowless 0.7.5 includes the typing change Editora kept a fork for, so that fork is gone.
+
 ## [0.32.0] - 2026-12-23
 
 ### Added
