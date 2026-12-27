@@ -5,8 +5,8 @@
  * index and an append-only, sequenced event log per objective ({@link com.editora.objective.ObjectiveStore}).
  *
  * <p>Pure: no JavaFX and no other Editora package but {@code io}, {@code config} and {@code process}. Chats are named
- * by id only; {@code com.editora.ui} maps their status onto {@link com.editora.objective.RunStatus}. An experiment on
- * branch {@code exp/ade-objectives}, reached only from the ADE when {@code -Deditora.adeObjectives=true}.
+ * by id only; {@code com.editora.ui} maps their status onto {@link com.editora.objective.RunStatus}. An experiment,
+ * off by default: reached only from the ADE when {@code -Deditora.adeObjectives=true}.
  */
 @NullMarked
 package com.editora.objective;

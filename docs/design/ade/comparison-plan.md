@@ -1,11 +1,13 @@
 # Closing the blueprint comparison: plan (C1–C14)
 
-Status: plan, 2026-12-18; E1–E8 taken as recommended; C1 to C14 built (see [objectives.md](objectives.md#c1-the-objectives-own-views)). Source: [blueprint-comparison.md](blueprint-comparison.md) at `6ebfdfc2e`.
+Status: plan, 2026-12-18; E1–E8 taken as recommended; C1 to C14 built (see
+[objectives.md](objectives.md#c1-the-objectives-own-views)) and merged to `master` on 2026-12-26
+([#2517](https://github.com/adriandeleon/Editora/pull/2517)), off by default. Source: [blueprint-comparison.md](blueprint-comparison.md) at `6ebfdfc2e`.
 Problems 1 and 2 are fixed (`73800b670`). This plan covers everything else the comparison lists: problem 3, every
 **Partly** and **Not built** row of the section table, the phase gates not met, and each mockup gap.
 
 Order follows the blueprint's own priority: a reliable single agent first, then control, then orchestration, then
-the features D8 held until the dogfood verdict. Each step is one commit on `exp/ade-objectives`, behind
+the features D8 held until the dogfood verdict. Each step was one commit on `exp/ade-objectives`, behind
 `-Deditora.adeObjectives=true`, with the same rules as O1–O10 (tests that fail before, strings in all 11 catalogs,
 no paid agent in tests, push only on your word). Rough size: O-steps averaged about 2,500 lines; this is 14 more.
 
