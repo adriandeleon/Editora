@@ -225,7 +225,8 @@ final class AgentCoordinator implements AcpClient.Host {
 
         /**
          * Reloads the open buffer of {@code file} (in any window) from disk when it has no unsaved text, after an
-         * agent that writes the disk itself changed it, instead of leaving it to the external-change check. FX thread.
+         * agent changed it on disk, instead of leaving it to the external-change check. Called for every such change, open
+         * file or not: an ADE chat's place also tells the folder's debugger. FX thread.
          */
         default void reloadUnmodified(Path file) {}
 

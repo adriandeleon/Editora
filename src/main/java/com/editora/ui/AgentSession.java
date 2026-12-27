@@ -2728,6 +2728,7 @@ final class AgentSession implements AcpClient.Host {
         // No buffer held this path (a brand-new file, or one with no tab) — open it as a background tab so
         // the user actually sees what the agent wrote, instead of it only landing on disk with no visible tab.
         Platform.runLater(() -> {
+            ops.reloadUnmodified(file); // no buffer to reload: a program running from the folder hears of the edit
             ops.refreshProjectTree();
             ops.openBackgroundBuffer(file);
         });

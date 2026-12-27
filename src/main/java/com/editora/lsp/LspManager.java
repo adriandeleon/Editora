@@ -6088,6 +6088,11 @@ public final class LspManager {
         UNAVAILABLE
     }
 
+    /** See {@link JavaBuilds#sourceWritten}. */
+    public void javaSourceWritten(Path file, String text, Runnable then) {
+        builds.sourceWritten(file, text, then);
+    }
+
     /** See {@link JavaBuilds#buildJavaWorkspace}. */
     public void buildJavaWorkspace(Path file, boolean full, Consumer<BuildOutcome> cb) {
         builds.buildJavaWorkspace(file, full, cb);
