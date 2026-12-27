@@ -24,6 +24,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- **Clearing a breakpoint and pressing Continue no longer ends an Electron app.** With the breakpoint on a `return`,
+  the app could die on the spot with exit code 133: vscode-js-debug resumed it before it removed the breakpoint, which
+  crashes the V8 of Electron 45. Continue and the steps now wait until breakpoints you just changed are in place, in
+  every language, so a program no longer runs past one added right before Continue either.
 - **An agent's edits reach the Java program it debugs in the ADE.** With a Java session running, only edits made with
   Editora's own tools were loaded into the program. Files changed by Claude Code, Codex, OpenCode or a shell command
   were not, so the agent went on debugging the old code and nothing said so. An edit made while an earlier one was

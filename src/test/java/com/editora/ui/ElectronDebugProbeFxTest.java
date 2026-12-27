@@ -53,7 +53,11 @@ class ElectronDebugProbeFxTest {
             app.on('window-all-closed', () => app.quit());
             """;
 
-    /** {@code return width;}, 0-based. */
+    /**
+     * {@code return width;}, 0-based. A {@code return} on purpose: clearing the breakpoint there and resuming at once
+     * ended Electron (SIGTRAP, exit code 133, nothing on the console) when V8 was told to resume before it was told to
+     * remove the breakpoint, about one run in 200. {@code DapClient} now waits for the breakpoint's answer first.
+     */
     private static final int MAIN_LINE = 3;
 
     private static final String RENDERER = """
@@ -69,10 +73,10 @@ class ElectronDebugProbeFxTest {
     private static final int RENDERER_LINE = 2;
 
     /**
-     * Electron without a display, without the sandbox a CI runner's kernel refuses it, and without the GPU. Headless,
-     * the GPU process fails to open EGL on every start and exits twice before Chromium falls back to software; on a
-     * slow runner a third exit makes Chromium give up on the GPU and end the whole app (SIGTRAP, exit code 133), so the
-     * window's breakpoint was never reached. With {@code --disable-gpu} no GPU process fails at all.
+     * Electron without a display, without the sandbox a CI runner's kernel refuses it, and without the GPU: headless,
+     * its GPU process fails to open EGL on every start, and Chromium ends the app when it fails too often (with "GPU
+     * process isn't usable. Goodbye." on the console and exit code 133). The same exit code <em>without</em> that line
+     * was V8 ending the main process: {@link #MAIN_LINE}.
      */
     private static final String HEADLESS = "--ozone-platform=headless --no-sandbox --disable-gpu";
 
@@ -223,25 +227,38 @@ class ElectronDebugProbeFxTest {
         Await.until(condition, what, Duration.ofSeconds(seconds));
     }
 
-    /** A stop at {@code line} of {@code file} in the session shown. */
+    private static String console(DebugCoordinator debug) {
+        return call(
+                () -> FxTestSupport.<CodeArea>field(debug.panel(), "console").getText());
+    }
+
+    /** Whether the debug console says the app's process ended (and with which exit code). */
+    private static boolean appEnded(DebugCoordinator debug) {
+        return console(debug).contains("Process finished with exit code");
+    }
+
+    /** A stop at {@code line} of {@code file} in the session shown; fails at once when the app ends before it. */
     private static void awaitStop(DebugCoordinator debug, int line, String file) throws InterruptedException {
         try {
             await(
                     "a stop at " + file + ":" + (line + 1),
                     120,
-                    () -> call(() -> debug.dap().state() == DapManager.State.SUSPENDED
-                            && !debug.panel().callStack().isEmpty()
-                            && debug.panel().callStack().get(0).line() == line
-                            && debug.panel().callStack().get(0).file() != null
-                            && debug.panel().callStack().get(0).file().endsWith(file)));
+                    () -> appEnded(debug)
+                            || call(() -> debug.dap().state() == DapManager.State.SUSPENDED
+                                    && !debug.panel().callStack().isEmpty()
+                                    && debug.panel().callStack().get(0).line() == line
+                                    && debug.panel().callStack().get(0).file() != null
+                                    && debug.panel().callStack().get(0).file().endsWith(file)));
+            if (appEnded(debug)) {
+                throw new AssertionError("The app ended before a stop at " + file + ":" + (line + 1));
+            }
         } catch (AssertionError e) {
             String top = call(() -> debug.panel().callStack().isEmpty()
                     ? "no frames"
                     : debug.panel().callStack().get(0).name() + " at "
                             + debug.panel().callStack().get(0).file() + ":"
                             + (debug.panel().callStack().get(0).line() + 1));
-            String console = call(() ->
-                    FxTestSupport.<CodeArea>field(debug.panel(), "console").getText());
+            String console = console(debug);
             throw new AssertionError(
                     e.getMessage() + " (" + call(() -> debug.dap().state()) + ", " + top + ")\n" + console, e);
         }
