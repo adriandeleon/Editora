@@ -34,6 +34,7 @@ import javafx.stage.Window;
 import javafx.util.Duration;
 
 import com.editora.agent.AcpJson;
+import com.editora.editor.ControlNames;
 import com.editora.editor.UiZoom;
 import com.editora.session.TranscriptEvent;
 import com.editora.session.TranscriptModel;
@@ -689,7 +690,7 @@ final class AdeRunningSection {
         final Label name = new Label();
         final Label detail = new Label();
         final Label newer = new Label();
-        final Tooltip changedTip = new Tooltip();
+        final Tooltip changedTip = ControlNames.tooltip();
         final Button open = new Button(tr("ade.running.open"));
         final Button log = new Button(tr("ade.running.log"));
         final Button restart = new Button(tr("ade.running.restart"));
