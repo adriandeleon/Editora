@@ -680,7 +680,7 @@ final class AdeConfigRuns {
         return out;
     }
 
-    /** The runs started here, alive or not yet heard to end (tests). */
+    /** The runs started here, alive or not yet heard to end. */
     List<Run> all() {
         return List.copyOf(runs);
     }

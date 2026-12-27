@@ -317,6 +317,21 @@ final class AdePaneServices implements AdePaneHost {
         return lastStarted.get(new StartedAs(folder.toAbsolutePath().normalize(), name));
     }
 
+    /** The folders, as they were opened, that a run started here or an IDE window's run can be in. FX thread. */
+    Set<Path> runFolders() {
+        Set<Path> out = new HashSet<>();
+        for (AdeConfigRuns.Run run : configRuns.all()) {
+            out.add(run.folder());
+        }
+        for (MainController c : windows.liveControllers()) {
+            Path root = c.windowProjectRoot();
+            if (root != null) {
+                out.add(root.toAbsolutePath().normalize());
+            }
+        }
+        return out;
+    }
+
     /** Whether {@code c}'s window is still open. FX thread. */
     boolean open(MainController c) {
         return windows.liveControllers().contains(c);

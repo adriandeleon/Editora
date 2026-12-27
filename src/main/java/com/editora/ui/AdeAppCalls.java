@@ -5,13 +5,18 @@ import java.io.RandomAccessFile;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Path;
 import java.util.ArrayList;
+import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Map;
+import java.util.Set;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ExecutionException;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.TimeoutException;
 import java.util.function.Supplier;
 
+import com.editora.io.PathKeys;
 import com.editora.mcp.McpBridge;
 import org.jspecify.annotations.Nullable;
 
@@ -63,8 +68,36 @@ final class AdeAppCalls {
 
     private List<AdeRunningApps.App> probe(Path folder) {
         AdePaneServices host = WindowMcpBridge.mcpOnFx(services);
-        List<AdeRunningApps.IdeRun> runs = WindowMcpBridge.mcpOnFx(() -> host.ideRuns(folder));
+        Set<Path> spelled = spellings(folder);
+        List<AdeRunningApps.IdeRun> runs = WindowMcpBridge.mcpOnFx(() -> runsIn(host, spelled));
         return AdeRunningApps.probe(host, new AdeRunningApps.Ask(folder, runs, List.of()));
+    }
+
+    /**
+     * {@code folder} and every other path the runs and windows know the same folder by. An agent's bridge has its real
+     * path, while a run has the one its project was opened by, which may lead through a link. Reads the disk.
+     */
+    private Set<Path> spellings(Path folder) {
+        Set<Path> out = new LinkedHashSet<>();
+        out.add(folder);
+        String same = PathKeys.key(folder);
+        for (Path known : WindowMcpBridge.mcpOnFx(() -> services.get().runFolders())) {
+            if (PathKeys.key(known).equals(same)) {
+                out.add(known);
+            }
+        }
+        return out;
+    }
+
+    /** The runs of a folder known by {@code spelled}, each once. FX thread. */
+    private static List<AdeRunningApps.IdeRun> runsIn(AdePaneServices host, Set<Path> spelled) {
+        Map<Long, AdeRunningApps.IdeRun> byPid = new LinkedHashMap<>();
+        for (Path folder : spelled) {
+            for (AdeRunningApps.IdeRun run : host.ideRuns(folder)) {
+                byPid.putIfAbsent(run.pid(), run);
+            }
+        }
+        return List.copyOf(byPid.values());
     }
 
     /** What to ask of a run started again: its state, and the end of its output (read on the caller's thread). */
@@ -72,9 +105,10 @@ final class AdeAppCalls {
 
     McpBridge.RestartedApp restart(Path folder, long pid) {
         CompletableFuture<Started> started = new CompletableFuture<>();
+        Set<Path> spelled = spellings(folder);
         WindowMcpBridge.mcpOnFx(() -> {
             AdePaneServices host = services.get();
-            AdeRunningApps.IdeRun run = host.ideRuns(folder).stream()
+            AdeRunningApps.IdeRun run = runsIn(host, spelled).stream()
                     .filter(r -> r.pid() == pid)
                     .findFirst()
                     .orElse(null);
@@ -86,11 +120,12 @@ final class AdeAppCalls {
             }
             MainController window = host.windowRunning(pid);
             String name = run.ade();
+            Path ran = run.dir() == null ? folder : run.dir(); // as the run spells it
             restart.run((@Nullable String why) -> {
                 if (why != null) {
                     started.completeExceptionally(new IllegalStateException(why));
                 } else {
-                    Started again = window != null ? inWindow(host, window) : here(host, folder, name);
+                    Started again = window != null ? inWindow(host, window) : here(host, ran, name);
                     if (again == null) {
                         started.completeExceptionally(new IllegalStateException("it was not found after its start."));
                     } else {

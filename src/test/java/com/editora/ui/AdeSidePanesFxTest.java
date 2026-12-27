@@ -582,7 +582,8 @@ class AdeSidePanesFxTest {
 
         try (var lease = fx.windowManager.projectServices().acquire(folder, "test")) {
             WindowlessMcpBridge bridge = fx.windowManager.windowlessBridge(lease.services());
-            assertTrue(applyChanges(bridge).contains("no source file changed since it started"));
+            String nothing = applyChanges(bridge);
+            assertTrue(nothing.contains("no source file changed since it started"), nothing);
             assertTrue(ProcessHandle.of(first).map(ProcessHandle::isAlive).orElse(false), "left alone");
 
             Files.writeString(script, "#!/bin/sh\necho version two\nexec sleep 120\n");
@@ -609,8 +610,24 @@ class AdeSidePanesFxTest {
             assertTrue(broken.startsWith("demo was restarted and ended with exit code 3"), broken);
             assertTrue(broken.contains("it is broken"), "with its output: " + broken);
             assertFalse(broken.contains("version two"), "and not the run's before: " + broken);
-            assertTrue(applyChanges(bridge).startsWith("No app runs from this folder"));
+            String gone = applyChanges(bridge);
+            assertTrue(gone.startsWith("No app runs from this folder"), gone);
         }
+    }
+
+    /**
+     * The same in a project opened through a symbolic link, as macOS's temporary folder is one: the agent's bridge knows
+     * the folder by its real path and the Run pane by the link, and the tool said that no app runs there.
+     */
+    @Test
+    void applyChangesFindsTheAppOfAProjectOpenedThroughALink() throws Exception {
+        org.junit.jupiter.api.Assumptions.assumeFalse(
+                System.getProperty("os.name", "")
+                        .toLowerCase(java.util.Locale.ROOT)
+                        .contains("win"),
+                "a symbolic link needs a right on Windows, and the script a POSIX sh");
+        Files.createSymbolicLink(dir.resolve("project"), Files.createDirectories(dir.resolve("real")));
+        applyChangesRestartsTheAppThatIsBehindAndTellsOfOneThatDoesNotComeUp();
     }
 
     /** The tool's answer, or why it refused, as an agent's worker thread hears it. */
