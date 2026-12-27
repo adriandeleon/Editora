@@ -691,7 +691,7 @@ no test notices "survives", and every survivor is a line whose behaviour nothing
 It runs on the packages where a bug loses or corrupts text, the `mutation` profile in `pom.xml`: `editops`,
 `text`, `diff`, `config.migration`, `io`, `history`, `recovery` and `sync`, with their pure tests only (no `fx`
 group). `.github/workflows/mutation-nightly.yml` runs it every night on master; it is far too slow for a pull
-request (18,597 mutants, about 90 minutes on 2 threads, under an hour on a 4-core runner).
+request (18,322 mutants, 25 minutes on 4 threads of a developer's machine on 27 December 2026).
 `scripts/ci/MutationFloors.java` then holds each package's **test strength** (caught mutants over the ones a test
 runs) to its floor in `scripts/ci/mutation-floors.txt`. A night below a floor fails, GitHub mails it, and the
 `pit-report` artifact's HTML names each survivor by file and line.
@@ -718,6 +718,19 @@ never lower one without the reason in the pull request. To run it on one package
 
 and open `target/pit-reports/index.html`. A survivor is worth a test when the behaviour it changes matters; some
 are equivalent (the change cannot be observed) and stay.
+
+(`-Dpit.dryRun=true` stops after the coverage stage, in under a minute: enough to check a change to the profile.)
+
+PIT starts JVMs of its own, with the `jvmArgs` of the profile and nothing of surefire's `argLine`
+(`parseSurefireArgLine` is off). The run stops at `test-compile`, so a file a later phase builds, such as the test
+agent's jar, is not there: from 15 to 27 December 2026 every night failed on that with `MINION_DIED`.
+`BuildHygieneTest` holds it.
+
+**Keep a slow test out with `@Tag("no-mutation")`.** PIT runs a test again for every mutant it covers that no quicker
+test catches, so one long test over much-used code can cost more than all the others: `IndentWindowTest`'s 25-second
+comparison covered 1,850 mutants and made up three quarters of the worst-case time, and most nights were cancelled at
+the job's two-hour limit. The tag leaves the test in every other run. Use it only for a test that catches little
+here, and check the package's strength before and after.
 
 ## Packaged-app smoke test
 

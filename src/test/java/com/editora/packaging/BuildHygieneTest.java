@@ -36,6 +36,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
  *       clean, which would delete the installers the release workflow has just built.
  *   <li>The fat jar's licence handling (shade transformers).
  *   <li>The vendored RichTextFX and JediTerm jars against their recorded checksums.
+ *   <li>The nightly mutation run's JVMs, which must start without what only surefire's need.
  *   <li>The coverage floors quoted in {@code docs/testing.md} against the ones the build enforces.
  * </ul>
  */
@@ -160,6 +161,29 @@ class BuildHygieneTest {
                             || directory.endsWith("/dist")
                             || directory.endsWith("/aot-image"),
                     "fatjar's clean would delete the installers the release has just built: " + directory);
+        }
+    }
+
+    // ---- the mutation profile ---------------------------------------------------------------------------
+
+    /**
+     * PIT adds surefire's {@code argLine} to its own JVMs unless told not to. That line got a {@code -javaagent} jar
+     * built at {@code process-test-classes}; the nightly run stops at {@code test-compile}, so every JVM died at
+     * start (MINION_DIED) and the run failed for two weeks.
+     */
+    @Test
+    void theMutationRunDoesNotTakeSurefiresArgLine() {
+        Element pit = plugin(profile("mutation"), "pitest-maven");
+        assertNotNull(pit, "the mutation profile no longer configures pitest-maven");
+        Element configuration = child(pit, "configuration");
+        assertEquals(
+                "false",
+                text(configuration, "parseSurefireArgLine"),
+                "PIT must not inherit surefire's argLine: its -javaagent jar does not exist at test-compile");
+        for (Element value : children(child(configuration, "jvmArgs"), "value")) {
+            assertFalse(
+                    value.getTextContent().contains("${project.build"),
+                    "a PIT JVM must not need a file a later phase builds: " + value.getTextContent());
         }
     }
 

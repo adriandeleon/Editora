@@ -2940,8 +2940,11 @@
                                 <param>com.editora.recovery.*</param>
                                 <param>com.editora.sync.*</param>
                             </targetTests>
+                            <!-- no-mutation: a long test that catches next to nothing here; PIT runs a test again for
+                                 every mutant it covers that no quicker one catches (docs/testing.md). -->
                             <excludedGroups>
                                 <param>fx</param>
+                                <param>no-mutation</param>
                             </excludedGroups>
                             <!-- STRONGER adds the remove-conditional mutants to the defaults. -->
                             <mutators>
@@ -2953,6 +2956,11 @@
                                 <param>XML</param>
                                 <param>HTML</param>
                             </outputFormats>
+                            <!-- The minions' whole command line is <jvmArgs> below. By default PIT also takes surefire's
+                                 argLine, whose -javaagent jar is built at process-test-classes, after the test-compile
+                                 this runs at: every minion died at start for want of it, and it only serves the fx
+                                 tests excluded above. Not a PIT property, so it cannot be set with -D. -->
+                            <parseSurefireArgLine>false</parseSurefireArgLine>
                             <!-- As surefire runs them (systemPropertyVariables there): headless, no trash, no keychain. -->
                             <jvmArgs>
                                 <value>--enable-native-access=ALL-UNNAMED</value>

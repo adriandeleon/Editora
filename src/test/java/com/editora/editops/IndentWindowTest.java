@@ -11,6 +11,7 @@ import java.util.Random;
 import java.util.Set;
 import java.util.stream.Stream;
 
+import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -39,7 +40,13 @@ class IndentWindowTest {
         assertTrue(compared > 20_000, "compared " + compared + " edits");
     }
 
+    /**
+     * Not in the mutation run: both sides share the {@link Indenter} code, so a mutant there changes them alike and
+     * goes unseen, and PIT ran these 25 seconds again for each of the 1,850 mutants they cover: three quarters of
+     * the worst-case time of a run that kept hitting its two-hour limit.
+     */
     @Test
+    @Tag("no-mutation")
     void everyEditMatchesTheWholeTextWhereTheScansReachTheirBounds() {
         Random random = new Random(20261005);
         long compared = 0;
