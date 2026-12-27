@@ -106,13 +106,11 @@ final class WindowlessWriters implements ProjectServices.WriterFactory {
             if (lsp != null && lsp.isManaged(file)) {
                 lsp.changeDocument(file, LineEndings.toLf(text)); // the folder's server answers for the new text
             }
-            com.editora.project.FolderDebugger debugger = services.debuggerIfBuilt();
-            if (debugger != null) { // a running Java program takes the edit as Settings say (docs/ade-debugger.md §2h)
-                debugger.sourceWritten(
-                        file,
-                        com.editora.dap.DapManager.CodeReplaceMode.of(
-                                shared.getSettings().getDebugHotCodeReplace()));
-            }
+            services.javaSourceWritten( // a running Java program takes the edit as Settings say (§2h)
+                    file,
+                    LineEndings.toLf(text),
+                    com.editora.dap.DapManager.CodeReplaceMode.of(
+                            shared.getSettings().getDebugHotCodeReplace()));
         }
     }
 

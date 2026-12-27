@@ -591,8 +591,27 @@ public final class DebugModel implements DapManager.Listener {
     /** A replace is under way. */
     private boolean replacing;
 
+    /** An edit came in {@code AUTO} while a replace ran: one more replace follows it. */
+    private boolean replaceAgain;
+
     /** What the last replace did, in a line, until a debug tool reads it ({@link #takeCodeReplaceNote}). */
     private @Nullable String codeReplaceNote;
+
+    /** The files the program took since a debug tool last read {@link #codeReplaceNote}. */
+    private final java.util.Set<Path> loadedUnread = new java.util.LinkedHashSet<>();
+
+    /** The files the program refused and has not taken since, and what was said; until a debug tool reads it. */
+    private java.util.List<Path> refusedFiles = java.util.List.of();
+
+    private String refusedLine = "";
+
+    /** Files that did not compile: the replace that follows builds them too, and speaks for them. */
+    private final java.util.Set<Path> uncompiled = new java.util.LinkedHashSet<>();
+
+    /** Whether this is a running Java program, which can take an edit of its source. FX thread. */
+    boolean takesJavaEdits() {
+        return !ended && dap.canReplaceCode();
+    }
 
     /**
      * {@code file} was written through the folder's writer (the agent's edit): a Java session that can take changed
@@ -615,6 +634,7 @@ public final class DebugModel implements DapManager.Listener {
             }
             case AUTO -> {
                 unreplaced.add(file);
+                replaceAgain = replacing;
                 applyCodeChanges();
             }
         }
@@ -634,7 +654,9 @@ public final class DebugModel implements DapManager.Listener {
         if (ended || unreplaced.isEmpty() || replacing || !dap.canReplaceCode()) {
             return false;
         }
-        java.util.List<Path> files = java.util.List.copyOf(unreplaced);
+        uncompiled.addAll(unreplaced);
+        java.util.List<Path> files = java.util.List.copyOf(uncompiled);
+        uncompiled.clear();
         unreplaced.clear();
         replacing = true;
         changed.accept(this);
@@ -645,10 +667,53 @@ public final class DebugModel implements DapManager.Listener {
             }
             String said = codeReplaceLine(outcome, files);
             line(said);
-            codeReplaceNote = said;
+            noteReplace(outcome, files, said);
             changed.accept(this);
+            if (replaceAgain) {
+                replaceAgain = false;
+                applyCodeChanges(); // what was written while this one was built
+            }
         });
         return true;
+    }
+
+    /**
+     * Keeps what a replace of {@code files} did, {@code said}, for the agent. Several edits may go by before it asks, so
+     * the note covers all it has not read: every file the program took, and in front of them a refusal, as long as the
+     * program lacks that edit. "Nothing changed" right after a replace that worked means its build had these files too
+     * (two edits at once): the program has them.
+     */
+    private void noteReplace(DapManager.CodeReplaceOutcome outcome, java.util.List<Path> files, String said) {
+        String now = said;
+        switch (outcome.result()) {
+            case APPLIED -> {
+                loadedUnread.addAll(files);
+                now = codeReplaceLine(outcome, java.util.List.copyOf(loadedUnread));
+                if (files.containsAll(refusedFiles)) {
+                    refusedFiles = java.util.List.of();
+                    refusedLine = "";
+                }
+            }
+            case NOTHING_CHANGED -> {
+                if (!loadedUnread.isEmpty()) {
+                    loadedUnread.addAll(files);
+                    now = codeReplaceLine(
+                            new DapManager.CodeReplaceOutcome(
+                                    DapManager.CodeReplaceResult.APPLIED, java.util.List.of(), ""),
+                            java.util.List.copyOf(loadedUnread));
+                }
+            }
+            case COMPILE_ERRORS -> uncompiled.addAll(files);
+            case FAILED -> {
+                refusedFiles = files;
+                refusedLine = said;
+                files.forEach(loadedUnread::remove); // it has an earlier edit of them, not this one
+            }
+            default -> {
+                // said as it is
+            }
+        }
+        codeReplaceNote = refusedLine.isEmpty() || refusedLine.equals(now) ? now : refusedLine + "\n" + now;
     }
 
     /** What a replace of {@code files} did, in a line for the console and the agent. Pure. */
@@ -678,6 +743,9 @@ public final class DebugModel implements DapManager.Listener {
     public @Nullable String takeCodeReplaceNote() {
         String note = codeReplaceNote;
         codeReplaceNote = null;
+        loadedUnread.clear();
+        refusedFiles = java.util.List.of();
+        refusedLine = "";
         return note;
     }
 
