@@ -26,7 +26,7 @@ these tools, in four groups:
 | --- | --- |
 | **Reads** | `list_open_files`, `list_tabs`, `read_buffer`, `get_selection`, `get_diagnostics`, `document_symbols`, `lsp_definition`, `lsp_references`, `lsp_hover`, `workspace_symbols`, `lsp_implementations`, `lsp_type_definition`, `call_hierarchy`, `type_hierarchy`, `code_actions`, `local_history`, `test_results`, `debug_state`, `spring_beans`, `spring_mappings`, `spring_live`, `git_status`, `todo_scan`, `find_in_files`, `list_commands` |
 | **Writes** | `edit_buffer` (undoable str-replace edits), `propose_edit` (the same edit, shown to you to accept or reject first), `save_buffer`, [`rename_symbol`, `apply_code_action`, `format_buffer`](#changes-by-structure) |
-| **Actions** | `open_file`, `execute_command`, [`debug_test`, `debug_step`, `evaluate`, `debug_stop`, `breakpoints`](#debugging) |
+| **Actions** | `open_file`, `execute_command`, [`debug_test`, `debug_step`, `evaluate`, `debug_stop`, `breakpoints`](#debugging), [`apply_changes`](#running-apps) |
 | **Review** | `list_review_comments`, `add_review_comment`, `reply_to_review_comment`, `resolve_review_comment` |
 
 A chat the ADE runs also gets `start_session`, `send_to_session` and
@@ -257,6 +257,25 @@ session works in, the folder's own debugger runs it, for Java (Maven, Gradle),
 Python and Node tests. `debug_test`, `debug_step`, `evaluate` and `debug_stop`
 are marked as tools that run code, so your agent asks you before them, as it
 does before any such tool.
+
+### Running apps
+
+`apply_changes` makes what runs from the project run the agent's edits, so it
+does not test old code, kill a process or start a second copy:
+
+- A Java program under the [ADE](/docs/ade)'s debugger loads the Java files
+  that changed, as your **Hot code replace** setting says.
+- An app started from the ADE's Run pane or by an IDE window's Run, whose
+  source files changed since it started, is restarted the same way. The answer
+  comes once it listens on its ports again, or, when it ends instead, with its
+  exit code and the end of its output. A server that reloads itself is left
+  alone, and so is an app Editora did not start: the answer names it.
+
+When several apps are behind, the agent names one with `app` (its name or
+process id). `force` restarts an app although no source changed, for a changed
+`.env` or dependency. `timeout` is how many seconds it waits (60 by default, at
+most 600). It is marked as a tool that runs code, so your agent asks you before
+it.
 
 ### Review comments
 

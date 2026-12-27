@@ -387,7 +387,7 @@ public final class DebugCalls {
         return s.length() <= max ? s : s.substring(0, max) + "…";
     }
 
-    private static void pause(long millis) throws Refused {
+    static void pause(long millis) throws Refused {
         try {
             Thread.sleep(millis);
         } catch (InterruptedException e) {

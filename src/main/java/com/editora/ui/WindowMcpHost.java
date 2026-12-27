@@ -26,6 +26,12 @@ final class WindowMcpHost implements WindowMcpBridge.Host {
     }
 
     @Override
+    public @Nullable AdeAppCalls apps() {
+        WindowManager windows = mc.windowManager;
+        return windows == null ? null : windows.appCalls;
+    }
+
+    @Override
     public OverlayHost overlayHost() {
         return mc.overlayHost;
     }

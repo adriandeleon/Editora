@@ -2839,6 +2839,18 @@ them built in; Claude Code, Codex and other agents get them from Editora's
 
 You follow and steer the agent's session in the [Debug pane](#debug).
 
+## The agent applies its edits
+
+After it changed code, a session's agent can call **apply_changes** to make
+what runs from the session's folder run it. A Java program under the debugger
+loads the edits, as your **Hot code replace** setting says. An app you started
+from the [Run pane](#run) that is behind its source is restarted, as its
+**Restart** does, and the agent hears when it is up again or why it is not.
+The Editora Agent asks you before a restart, and **Allow for this chat** covers
+that app only; other agents ask as they do for any tool that runs code. An app
+that Editora did not start is never stopped. See
+[Running apps](/docs/mcp#running-apps).
+
 ## Not there yet
 
 The ADE is alpha. These are coming:

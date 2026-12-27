@@ -337,7 +337,31 @@ public class WindowManager {
     /** A new windowless bridge on {@code set}, whose debug calls go to an IDE window open on its folder (§2d). */
     WindowlessMcpBridge windowlessBridgeOf(ProjectServices set) {
         Path root = set.root();
-        return new WindowlessMcpBridge(set, shared, shared::getSettings, () -> windowBridgeOn(root));
+        WindowlessMcpBridge made =
+                new WindowlessMcpBridge(set, shared, shared::getSettings, () -> windowBridgeOn(root));
+        made.setApps(appCalls);
+        return made;
+    }
+
+    /** The running apps of any folder, for the agents' {@code apply_changes} (docs/ade-apply-changes.md). */
+    final AdeAppCalls appCalls = new AdeAppCalls(this::appServices);
+
+    /** What knows the apps while no ADE window is open: the IDE windows' runs only. Made on first use. */
+    private @Nullable AdePaneServices windowRuns;
+
+    /** The open ADE window's services, which know the runs it started too, else {@link #windowRuns}. FX thread. */
+    private AdePaneServices appServices() {
+        AdeWindows a = adeWindows;
+        AdePaneServices ade = a == null ? null : a.paneServices();
+        if (ade != null) {
+            return ade;
+        }
+        AdePaneServices own = windowRuns;
+        if (own == null) {
+            own = new AdePaneServices(this, shared, java.util.Set::of, () -> null);
+            windowRuns = own;
+        }
+        return own;
     }
 
     /** The bridge of the IDE window whose project is {@code folder}, or null when none is open on it. Any thread. */

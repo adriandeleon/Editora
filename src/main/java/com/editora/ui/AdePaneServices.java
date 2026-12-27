@@ -274,9 +274,14 @@ final class AdePaneServices implements AdePaneHost {
      */
     private void restart(
             AdeConfigRuns.Run run, AdeConfigRuns.Again again, java.util.function.Consumer<@Nullable String> done) {
+        if (!restarting.add(run)) {
+            done.accept(tr("ade.running.restarting", run.name())); // the user's and an agent's at once: one start
+            return;
+        }
         BlockingTasks.named("ade-run-restart").execute(() -> {
             boolean ended = AdeConfigRuns.end(run);
             javafx.application.Platform.runLater(() -> {
+                restarting.remove(run);
                 if (ended) {
                     startConfiguration(again.config(), again.project(), run.folder(), done);
                 } else {
@@ -284,6 +289,37 @@ final class AdePaneServices implements AdePaneHost {
                 }
             });
         });
+    }
+
+    /** The runs a Restart is ending. FX thread. */
+    private final Set<AdeConfigRuns.Run> restarting = new HashSet<>();
+
+    /** The IDE window whose Run console runs process {@code pid}; null when none does. FX thread. */
+    @Nullable
+    MainController windowRunning(long pid) {
+        for (MainController c : windows.liveControllers()) {
+            Process p = c.runCoordinator.runningProcess();
+            if (p != null && p.pid() == pid) {
+                return c;
+            }
+        }
+        return null;
+    }
+
+    /** A configuration the Run pane started here: its folder and name. */
+    private record StartedAs(Path folder, @Nullable String name) {}
+
+    /** The last run of each, kept after it ended: a Restart asks how it went. FX thread. */
+    private final java.util.Map<StartedAs, AdeConfigRuns.Run> lastStarted = new java.util.HashMap<>();
+
+    /** The last run of configuration {@code name} started here in {@code folder}, ended or not. FX thread. */
+    AdeConfigRuns.@Nullable Run lastStarted(Path folder, @Nullable String name) {
+        return lastStarted.get(new StartedAs(folder.toAbsolutePath().normalize(), name));
+    }
+
+    /** Whether {@code c}'s window is still open. FX thread. */
+    boolean open(MainController c) {
+        return windows.liveControllers().contains(c);
     }
 
     /** What {@link #startInIde} started last in each IDE window: Restart starts the same configuration again. */
@@ -359,6 +395,7 @@ final class AdePaneServices implements AdePaneHost {
             AdeConfigRuns.Run started = run;
             javafx.application.Platform.runLater(() -> {
                 if (started != null) {
+                    lastStarted.put(new StartedAs(started.folder(), started.name()), started);
                     runNotes.started(new AdeRunNotes.Entry(
                             config.name(),
                             kind,

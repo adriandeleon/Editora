@@ -133,6 +133,47 @@ class AdeAgentEditCodeReplaceFxTest {
         assertFalse(note.contains("App.java"), note);
     }
 
+    /**
+     * {@code apply_changes} (docs/ade-apply-changes.md): a file a shell command changed in the middle of a turn, which
+     * no chat has reported, is loaded by the call, and the answer says so. A second call has nothing more to load.
+     */
+    @Test
+    void applyChangesLoadsAFileNobodyReportedAndSaysSo() throws Exception {
+        FakeDebugAdapter.Session session = debugging();
+        WindowlessMcpBridge bridge = fx.windowManager.windowlessBridge(lease.services());
+        Files.writeString(file, "public class App { int edited; }\n");
+        Files.setLastModifiedTime(
+                file,
+                java.nio.file.attribute.FileTime.from(java.time.Instant.now().plusSeconds(1)));
+
+        String said = bridge.applyToDebugged(30, () -> false);
+
+        assertTrue(session.requests.contains("redefineClasses"), session.requests.toString());
+        assertTrue(said.contains("App.java") && said.contains("now has the edits"), said);
+
+        Files.setLastModifiedTime(file, java.nio.file.attribute.FileTime.from(java.time.Instant.EPOCH));
+        long loads = session.requests.stream().filter("redefineClasses"::equals).count();
+        assertEquals(
+                "The debugged program (App) already runs every Java edit.", bridge.applyToDebugged(30, () -> false));
+        assertEquals(
+                loads,
+                session.requests.stream().filter("redefineClasses"::equals).count(),
+                "nothing was loaded again");
+    }
+
+    /** The user's setting stands: with hot code replace manual or off, {@code apply_changes} loads nothing. */
+    @Test
+    void applyChangesLeavesTheProgramToTheUsersSetting() throws Exception {
+        FakeDebugAdapter.Session session = debugging();
+        WindowlessMcpBridge bridge = fx.windowManager.windowlessBridge(lease.services());
+        Files.writeString(file, "public class App { int edited; }\n");
+        FxTestSupport.runOnFx(() -> fx.shared.getSettings().setDebugHotCodeReplace("off"));
+        assertTrue(bridge.applyToDebugged(30, () -> false).contains("turned hot code replace off"));
+        FxTestSupport.runOnFx(() -> fx.shared.getSettings().setDebugHotCodeReplace("manual"));
+        assertTrue(bridge.applyToDebugged(30, () -> false).contains("Ask them to press Apply Code Changes"));
+        assertFalse(session.requests.contains("redefineClasses"));
+    }
+
     // --- harness --------------------------------------------------------------------------------------
 
     private void assertAgentIsTold() throws Exception {

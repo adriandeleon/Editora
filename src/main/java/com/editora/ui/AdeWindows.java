@@ -202,6 +202,15 @@ final class AdeWindows {
                 : java.util.List.of();
     }
 
+    /** The open window's folder services, its Run pane's runs among them; null when none is open. FX thread. */
+    @Nullable
+    AdePaneServices paneServices() {
+        AdeWindow open = window;
+        return open != null && !open.isClosed() && open.content() instanceof AdeSessions sessions
+                ? sessions.paneServices()
+                : null;
+    }
+
     /** How many of the open window's chats have a turn running, which a quit stops (ADE full review, L7). */
     int working() {
         AdeWindow open = window;

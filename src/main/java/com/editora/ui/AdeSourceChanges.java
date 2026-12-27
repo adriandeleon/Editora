@@ -156,6 +156,25 @@ final class AdeSourceChanges {
         }
     }
 
+    /** The Java files of {@code folder}, tests too, changed after {@code since}: a debugged program may lack them. */
+    static List<Path> javaChangedSince(Path folder, Instant since) {
+        List<String> files = list(folder);
+        if (files == null) {
+            return List.of();
+        }
+        List<Path> out = new ArrayList<>();
+        for (String file : files) {
+            if (file.endsWith(".java")) {
+                Path path = folder.resolve(file);
+                Instant when = changedAt(folder, file);
+                if (when != null && when.isAfter(since) && Files.isRegularFile(path)) {
+                    out.add(path);
+                }
+            }
+        }
+        return out;
+    }
+
     private static final Set<String> NOT_SOURCE = Set.of(
             "md",
             "markdown",

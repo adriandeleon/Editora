@@ -36,6 +36,7 @@ class WindowlessToolsTest {
                 "evaluate",
                 "debug_step",
                 "debug_stop",
+                "apply_changes",
                 "breakpoints",
                 "read_file",
                 "edit_file",
@@ -66,7 +67,8 @@ class WindowlessToolsTest {
         assertFalse(windowless.contains("<editor_state>"), "no editor, no editor state");
         assertTrue(windowless.contains("written to disk at once"));
         assertTrue(windowless.contains("open_project"));
-        for (String named : List.of("debug_test", "evaluate", "debug_step", "debug_stop", "breakpoints")) {
+        for (String named :
+                List.of("debug_test", "evaluate", "debug_step", "debug_stop", "breakpoints", "apply_changes")) {
             assertTrue(windowless.contains(named), "the folder's own debugger: " + named);
         }
 

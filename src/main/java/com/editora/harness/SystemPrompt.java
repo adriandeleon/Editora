@@ -90,6 +90,10 @@ final class SystemPrompt {
                 + " run_shell runs a command line (a build, a script, git) in the project folder. The user is asked"
                 + " before anything runs, and your unsaved edits are saved first. After fixing a failing test, run"
                 + " it again.\n");
+        sb.append(
+                "When an app or a debugged program runs from the project and you changed its code, apply_changes makes"
+                        + " it run your edits (it restarts the app when it must) and says when it is up again. Do not start a"
+                        + " second copy.\n");
         if (!hasWindow) {
             sb.append("To find out why a test fails when reading the code does not tell you: debug_test runs it under"
                     + " the debugger with breakpoints (put them where the wrong value is made) and returns the stack"

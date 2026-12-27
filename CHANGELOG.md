@@ -16,6 +16,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   command that is still running after a second is followed as a log instead, as in `kubectl logs -f api | editora -`.
   A file that is really called `-` now opens with `editora ./-`.
 
+- **Agents can have the running app take their edits: `apply_changes`.** An agent that edited code can now ask Editora
+  to make what runs from the project run it. A Java program under the debugger loads the edits; an app started from the
+  Run pane or an IDE window that is behind its source is restarted, and the agent hears when it listens on its port
+  again, or gets its exit code and output when it does not come up. The Editora Agent asks you before a restart; Claude
+  Code, Codex and other agents get the tool from Editora's MCP server.
 - **The ADE's Run pane says when a running app is behind its source, and restarts it.** An app's row now says how many
   source files changed since it started (*3 files changed since it started*; the tooltip names the latest), for every
   language. **Restart** stops an app started from the Run pane or by an IDE window, waits until it has ended, and starts

@@ -915,6 +915,8 @@ Vaadin's Dev Loop: it works for every language and claims only what was seen. It
 
 #### Restart
 
+An agent restarts an app the same way with `apply_changes` ([ade-apply-changes.md](ade-apply-changes.md)).
+
 Restart is there when Editora started the app (`IdeRun.restart`), and asks nothing: the user pressed it here.
 
 - **A run the ADE started** (`AdePaneServices.restart`): `AdeConfigRuns.end` ends it and what it started and waits until

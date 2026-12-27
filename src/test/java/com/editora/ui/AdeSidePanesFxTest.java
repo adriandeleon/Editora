@@ -460,6 +460,16 @@ class AdeSidePanesFxTest {
         assertNotNull(restarted);
         assertTrue(restarted.contains(Long.toString(again)), "the agent hears the new pid: " + restarted);
 
+        // apply_changes through that window's own bridge: its console's run, before-launch step and all.
+        Files.writeString(folder.resolve("serve.sh"), "#!/bin/sh\necho changed\nexec sleep 120\n");
+        Files.setLastModifiedTime(
+                folder.resolve("serve.sh"),
+                java.nio.file.attribute.FileTime.from(java.time.Instant.now().plusSeconds(2)));
+        var window = java.util.Objects.requireNonNull(fx.windowManager.windowBridgeOn(folder));
+        String applied = applyChanges(window);
+        assertTrue(applied.startsWith("Restarted ") && applied.contains(", before " + again + ")"), applied);
+        assertTrue(applied.contains("the Run console of its IDE window"), applied);
+
         FxTestSupport.runOnFx(() -> host.ideRuns(folder).getFirst().stop().run());
         Await.until(() -> onFx(() -> host.ideRuns(folder).isEmpty()), "stopped");
         String after = FxTestSupport.callOnFx(() -> sessions.runNotes().noteFor(id, folder));
@@ -541,6 +551,96 @@ class AdeSidePanesFxTest {
         assertTrue(note.contains(Long.toString(second)), "the agent hears of the new process: " + note);
         FxTestSupport.runOnFx(() -> host.ideRuns(folder).getFirst().stop().run());
         Await.until(() -> onFx(() -> host.ideRuns(folder).isEmpty()), "stopped");
+    }
+
+    /**
+     * {@code apply_changes} on the folder's own bridge, as an ADE chat's agent calls it (docs/ade-apply-changes.md): an
+     * app started from the Run pane that is not behind is left alone; once its script changed it is restarted and runs
+     * the new script; and one that no longer comes up is an error with its exit code and output.
+     */
+    @Test
+    void applyChangesRestartsTheAppThatIsBehindAndTellsOfOneThatDoesNotComeUp() throws Exception {
+        org.junit.jupiter.api.Assumptions.assumeFalse(
+                System.getProperty("os.name", "")
+                        .toLowerCase(java.util.Locale.ROOT)
+                        .contains("win"),
+                "the script needs a POSIX sh");
+        AdeSessions sessions = openAde();
+        startChat(sessions, "look");
+        Path folder = project.toAbsolutePath().normalize();
+        Path script = folder.resolve("serve.sh");
+        Files.writeString(script, "#!/bin/sh\necho version one\nexec sleep 120\n");
+        var cfg = new com.editora.config.RunConfiguration(
+                "demo", "shell", "serve.sh", "", "", "", "", "", "", "", "", "", "", false, "");
+        AdePaneHost host = FxTestSupport.callOnFx(() -> sessions.sidePanes().host());
+        List<String> heard = new java.util.concurrent.CopyOnWriteArrayList<>();
+        FxTestSupport.runOnFx(
+                () -> host.startConfiguration(cfg, folder, folder, why -> heard.add(String.valueOf(why))));
+        Await.until(() -> heard.equals(List.of("null")), "started");
+        long first =
+                FxTestSupport.callOnFx(() -> host.ideRuns(folder).getFirst().pid());
+
+        try (var lease = fx.windowManager.projectServices().acquire(folder, "test")) {
+            WindowlessMcpBridge bridge = fx.windowManager.windowlessBridge(lease.services());
+            assertTrue(applyChanges(bridge).contains("no source file changed since it started"));
+            assertTrue(ProcessHandle.of(first).map(ProcessHandle::isAlive).orElse(false), "left alone");
+
+            Files.writeString(script, "#!/bin/sh\necho version two\nexec sleep 120\n");
+            String said = applyChanges(bridge);
+            long second =
+                    FxTestSupport.callOnFx(() -> host.ideRuns(folder).getFirst().pid());
+            assertTrue(said.startsWith("Restarted demo (process " + second + ", before " + first + ")"), said);
+            assertFalse(ProcessHandle.of(first).map(ProcessHandle::isAlive).orElse(false), "the old one ended");
+
+            // The user's Restart and an agent's at once: one of them restarts it, the other is told so.
+            heard.clear();
+            FxTestSupport.runOnFx(() -> {
+                var run = host.ideRuns(folder).getFirst();
+                var restart = java.util.Objects.requireNonNull(run.restart());
+                restart.run(why -> heard.add(String.valueOf(why)));
+                restart.run(why -> heard.add(String.valueOf(why)));
+            });
+            Await.until(() -> heard.size() == 2, "both are answered");
+            assertEquals(List.of(tr("ade.running.restarting", "demo"), "null"), heard);
+            assertEquals(1, FxTestSupport.callOnFx(() -> host.ideRuns(folder).size()), "one copy runs");
+
+            Files.writeString(script, "#!/bin/sh\necho it is broken\nexit 3\n");
+            String broken = applyChanges(bridge);
+            assertTrue(broken.startsWith("demo was restarted and ended with exit code 3"), broken);
+            assertTrue(broken.contains("it is broken"), "with its output: " + broken);
+            assertFalse(broken.contains("version two"), "and not the run's before: " + broken);
+            assertTrue(applyChanges(bridge).startsWith("No app runs from this folder"));
+        }
+    }
+
+    /** The tool's answer, or why it refused, as an agent's worker thread hears it. */
+    private static String applyChanges(com.editora.mcp.McpBridge bridge) {
+        try {
+            return com.editora.mcp.AppCalls.apply(
+                    bridge,
+                    null,
+                    false,
+                    30,
+                    new com.editora.mcp.DebugCalls.Caller() {
+                        @Override
+                        public boolean stopped() {
+                            return false;
+                        }
+
+                        @Override
+                        public String relative(String path) {
+                            return path;
+                        }
+
+                        @Override
+                        public String testRun(com.editora.mcp.McpBridge.TestSummary run) {
+                            return "";
+                        }
+                    },
+                    app -> {});
+        } catch (com.editora.mcp.DebugCalls.Refused e) {
+            return e.why();
+        }
     }
 
     private static String read(Path file) {

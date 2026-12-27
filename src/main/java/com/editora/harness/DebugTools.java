@@ -214,7 +214,7 @@ final class DebugTools {
     }
 
     /** The calls' view of this chat: paths relative to its folder, its Stop, its test-run text. */
-    private static DebugCalls.Caller caller(Tool.Context ctx) {
+    static DebugCalls.Caller caller(Tool.Context ctx) {
         Path root = ctx.root();
         return new DebugCalls.Caller() {
             @Override
@@ -287,7 +287,7 @@ final class DebugTools {
         });
     }
 
-    private static McpBridge bridge(Tool.Context ctx) throws Tool.Failure {
+    static McpBridge bridge(Tool.Context ctx) throws Tool.Failure {
         McpBridge b = ctx.bridge();
         if (b == null) {
             throw new Tool.Failure("The editor is not reachable from here.");
