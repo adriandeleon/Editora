@@ -449,6 +449,101 @@ class AdeRunningSectionFxTest {
      * first scan drew) went nowhere, and {@link #theCommandsActOnTheRowTheKeyboardIsInElseTheFirst} timed out on every
      * CI try. Taking the skin away puts the scroller back in that state.
      */
+    private AdeRunningApps.IdeRun adeRun(long pid, AdeRunningApps.Restart restart, java.time.Instant started) {
+        return new AdeRunningApps.IdeRun(pid, folder, () -> host.stopped.add(pid), () -> {}, "Serve", restart, started);
+    }
+
+    /** Runs the scan the section asked for and waits until it is drawn. */
+    private void rescan(AdeRunningSection section) throws Exception {
+        FxTestSupport.runOnFx(section::tick);
+        FxTestSupport.awaitFxCondition(() -> !host.queued.isEmpty(), "a scan");
+        host.runQueued();
+        FxTestSupport.awaitFxCondition(() -> !section.inFlight(), "the scan drawn");
+    }
+
+    @Test
+    void aRowSaysHowManyFilesChangedSinceItsAppStarted() throws Exception {
+        java.time.Instant start = java.time.Instant.now().minusSeconds(60);
+        host.ide.add(adeRun(700, done -> {}, start));
+        host.found = List.of(new ListeningProcess(11, List.of(8000), List.of("node", "a.js"), folder));
+        AdePanes panes = FxTestSupport.callOnFx(this::panes);
+        AdeRunningSection section = shown(panes, new TranscriptModel());
+        assertEquals("", FxTestSupport.callOnFx(() -> section.changedText(700)), "nothing changed");
+        String before = FxTestSupport.callOnFx(() -> section.rowText(700));
+
+        for (int i = 0; i < 7; i++) {
+            Files.writeString(folder.resolve("F" + i + ".java"), "x");
+        }
+        FxTestSupport.runOnFx(() -> section.countWith(new AdeSourceChanges()));
+        rescan(section);
+        FxTestSupport.runOnFx(() -> {
+            String said = tr("ade.running.changed", 7);
+            assertEquals(said, section.changedText(700));
+            assertEquals(tr("ade.running.rowChanged", before, said), section.rowText(700), "spoken too");
+            assertEquals(said, section.changedText(11), "an app from elsewhere says it too");
+            AdeRunningApps.App app = Objects.requireNonNull(section.apps()).stream()
+                    .filter(a -> a.pid() == 700)
+                    .findFirst()
+                    .orElseThrow();
+            assertTrue(AdeRunningSection.changedTip(app.changes()).endsWith(tr("ade.running.changedMore", 2)));
+            assertTrue(Objects.requireNonNull(section.restartButton(700)).isVisible());
+            assertFalse(
+                    Objects.requireNonNull(section.restartButton(11)).isVisible(),
+                    "Editora does not know how it was started");
+            assertFalse(section.restartApp(Objects.requireNonNull(section.apps()).stream()
+                    .filter(a -> a.pid() == 11)
+                    .findFirst()
+                    .orElseThrow()));
+        });
+    }
+
+    @Test
+    void restartSaysWhatItDoesAndGivesTheKeyboardBackToTheAppsNewRow() throws Exception {
+        List<java.util.function.Consumer<@Nullable String>> asked = new ArrayList<>();
+        host.ide.add(adeRun(700, asked::add, java.time.Instant.now()));
+        AdePanes panes = FxTestSupport.callOnFx(this::panes);
+        AdeRunningSection section = shown(panes, new TranscriptModel());
+        FxTestSupport.runOnFx(() -> {
+            section.focus();
+            Button restart = Objects.requireNonNull(section.restartButton(700));
+            restart.requestFocus();
+            restart.fire();
+            restart.fire();
+            assertEquals(1, asked.size(), "a second press while it restarts does nothing");
+            assertEquals(tr("ade.running.restarting", "Serve"), section.noteText());
+            assertTrue(section.note().isFocused(), "the row goes with its process: the keyboard waits here");
+        });
+        host.ide.clear();
+        rescan(section);
+        assertEquals(
+                tr("ade.running.restarting", "Serve"), FxTestSupport.callOnFx(section::noteText), "gone, not back yet");
+
+        host.ide.add(adeRun(701, asked::add, java.time.Instant.now()));
+        FxTestSupport.runOnFx(() -> asked.getFirst().accept(null));
+        rescan(section);
+        FxTestSupport.runOnFx(() -> {
+            assertEquals("", section.noteText());
+            assertTrue(Objects.requireNonNull(section.rowName(701)).isFocused(), "the keyboard is on the app again");
+        });
+    }
+
+    @Test
+    void aRestartThatFailsSaysWhyAndCanBeTriedAgain() throws Exception {
+        List<java.util.function.Consumer<@Nullable String>> asked = new ArrayList<>();
+        host.ide.add(adeRun(700, asked::add, java.time.Instant.now()));
+        AdePanes panes = FxTestSupport.callOnFx(this::panes);
+        AdeRunningSection section = shown(panes, new TranscriptModel());
+        FxTestSupport.runOnFx(() -> {
+            AdeRunningApps.App app = section.target();
+            assertTrue(section.restartApp(app));
+            asked.getFirst().accept("no such program");
+            assertEquals("no such program", section.noteText());
+            assertFalse(section.note().isFocused(), "the keyboard was elsewhere: it stays there");
+            assertTrue(section.restartApp(app), "again");
+            assertEquals(2, asked.size());
+        });
+    }
+
     @Test
     void theFirstRowTakesTheKeyboardBeforeItsScrollerHasItsSkin() throws Exception {
         host.found = List.of(new ListeningProcess(1, List.of(3000), List.of("node", "a.js"), folder));

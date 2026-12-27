@@ -23,6 +23,7 @@ import javafx.scene.control.ContextMenu;
 import javafx.scene.control.Label;
 import javafx.scene.control.MenuItem;
 import javafx.scene.control.ScrollPane;
+import javafx.scene.control.Tooltip;
 import javafx.scene.input.KeyCode;
 import javafx.scene.layout.HBox;
 import javafx.scene.layout.Priority;
@@ -33,6 +34,7 @@ import javafx.stage.Window;
 import javafx.util.Duration;
 
 import com.editora.agent.AcpJson;
+import com.editora.editor.ControlNames;
 import com.editora.editor.UiZoom;
 import com.editora.session.TranscriptEvent;
 import com.editora.session.TranscriptModel;
@@ -75,6 +77,7 @@ final class AdeRunningSection {
 
     static final String SHOW_LOG = "ade.run.showAppLog";
     static final String STOP = "ade.run.stopApp";
+    static final String RESTART = "ade.run.restartApp";
 
     private final AdePaneHost host;
     final VBox view;
@@ -106,6 +109,26 @@ final class AdeRunningSection {
     private final ScrollPane scroller = new ScrollPane(rows);
 
     private final Label empty = new Label();
+
+    /** What a Restart is doing, or why it did not: reachable, so a screen reader reads it. */
+    private final Label note = new Label();
+
+    /** The Restart under way, null when none is. */
+    private @Nullable Restarting restarting;
+
+    /** How many source files changed since each app started. Used by one scan at a time. */
+    private AdeSourceChanges changes = new AdeSourceChanges();
+
+    /** A Restart under way: the app it stops, and the scan that shows how it went (0 until it started again). */
+    private static final class Restarting {
+        final AdeRunningApps.App app;
+        int settledBy;
+
+        Restarting(AdeRunningApps.App app) {
+            this.app = app;
+        }
+    }
+
     private final Map<Long, Row> shown = new LinkedHashMap<>();
     private final PauseTransition next = new PauseTransition(EVERY);
     private final Commands commands = new Commands();
@@ -128,6 +151,11 @@ final class AdeRunningSection {
         empty.setWrapText(true);
         empty.setFocusTraversable(true); // reachable, so a screen reader reads that nothing runs
         empty.setAccessibleRole(AccessibleRole.TEXT);
+        note.getStyleClass().add("ade-placeholder");
+        note.setWrapText(true);
+        note.setFocusTraversable(true);
+        note.setAccessibleRole(AccessibleRole.TEXT);
+        AdeFolderPane.shown(note, false);
         rows.getStyleClass().add("ade-running-rows");
         rows.setAccessibleRole(AccessibleRole.PARENT);
         rows.setAccessibleText(tr("ade.running.list"));
@@ -135,7 +163,7 @@ final class AdeRunningSection {
         scroller.setHbarPolicy(ScrollPane.ScrollBarPolicy.NEVER);
         scroller.setFocusTraversable(false); // the rows are the stops; the scroller only moves them into view
         scroller.getStyleClass().add("ade-running-scroll");
-        view = UiZoom.spacing(new VBox(heading, scroller, empty), 4);
+        view = UiZoom.spacing(new VBox(heading, scroller, note, empty), 4);
         view.getStyleClass().add("ade-running");
         next.setOnFinished(e -> tick());
         // A pane shown for the first time joins its window after enter(): scan once it is there.
@@ -184,6 +212,8 @@ final class AdeRunningSection {
         commands.clear();
         folder = null;
         apps = null;
+        restarting = null;
+        say("");
         shown.clear();
         rows.getChildren().clear();
         drawEmpty();
@@ -210,12 +240,13 @@ final class AdeRunningSection {
         inFlight = true;
         scans++;
         long gen = generation;
+        AdeSourceChanges counter = changes;
         AdeRunningApps.Ask ask = new AdeRunningApps.Ask(f, host.ideRuns(f), commands.list());
         try {
             host.scans().execute(() -> {
                 List<AdeRunningApps.App> found;
                 try {
-                    found = AdeRunningApps.probe(host, ask);
+                    found = counter.stamp(ask.folder(), AdeRunningApps.probe(host, ask));
                 } catch (RuntimeException e) {
                     found = List.of();
                 }
@@ -280,6 +311,39 @@ final class AdeRunningSection {
             rows.getChildren().setAll(order); // a row kept keeps its focus
         }
         drawEmpty();
+        settle();
+    }
+
+    /** Ends the Restart under way once its app shows again, or once a scan after its start does not find it. */
+    private void settle() {
+        Restarting r = restarting;
+        if (r == null || r.settledBy == 0) {
+            return;
+        }
+        Row again = null;
+        for (Row row : shown.values()) {
+            if (row.app.pid() != r.app.pid()
+                    && row.app.name().equals(r.app.name())
+                    && row.app.source() == r.app.source()) {
+                again = row;
+            }
+        }
+        if (again == null && scans < r.settledBy) {
+            return;
+        }
+        restarting = null;
+        boolean keyboard = note.isFocused();
+        if (keyboard && again != null) {
+            again.name.requestFocus(); // back in the row the keyboard was in when it pressed Restart
+        } else if (keyboard) {
+            focus();
+        }
+        say("");
+    }
+
+    private void say(String text) {
+        note.setText(text);
+        AdeFolderPane.shown(note, !text.isEmpty());
     }
 
     private void drawEmpty() {
@@ -525,6 +589,56 @@ final class AdeRunningSection {
         return true;
     }
 
+    /**
+     * Restarts {@code app}, one the ADE or an IDE window started: stops it, then starts it again as it was started, and
+     * says so under the rows. False for an app Editora cannot start again (the agent's, a terminal's), and while a
+     * Restart of it is under way.
+     */
+    boolean restartApp(AdeRunningApps.@Nullable App app) {
+        AdeRunningApps.IdeRun run = app == null ? null : app.ide();
+        AdeRunningApps.Restart restart = run == null ? null : run.restart();
+        Restarting before = restarting;
+        if (app == null || restart == null || (before != null && before.app.pid() == app.pid())) {
+            return false;
+        }
+        Row row = shown.get(app.pid());
+        boolean keyboard = row != null && row.box.isFocusWithin();
+        Restarting now = new Restarting(app);
+        restarting = now;
+        say(tr("ade.running.restarting", app.name()));
+        if (keyboard) {
+            note.requestFocus(); // the row goes with its process
+        }
+        restart.run(failed -> {
+            if (restarting != now) {
+                return; // the pane moved to another chat, or another Restart followed
+            }
+            if (failed != null) {
+                restarting = null;
+                say(failed);
+            } else {
+                now.settledBy = scans + 1; // the next scan to start: one under way may have looked too early
+            }
+            tick();
+        });
+        return true;
+    }
+
+    /** The words for {@code changes}: {@code 3 files changed since it started}; empty for none. */
+    static String changedWords(AdeSourceChanges.@Nullable Changes changes) {
+        return changes == null ? "" : tr("ade.running.changed", changes.count());
+    }
+
+    /** The changed files' names, for the tooltip: the latest few, and how many more there are. */
+    static String changedTip(AdeSourceChanges.@Nullable Changes changes) {
+        if (changes == null) {
+            return "";
+        }
+        String names = String.join("\n", changes.latest());
+        int more = changes.count() - changes.latest().size();
+        return more == 0 ? names : names + "\n" + tr("ade.running.changedMore", more);
+    }
+
     /** The words of {@code source}, as the row says them. */
     static String sourceWords(AdeRunningApps.Source source) {
         return switch (source) {
@@ -556,18 +670,30 @@ final class AdeRunningSection {
         return true;
     }
 
+    /** Whether Editora can start {@code app} again: it, or an IDE window, started it. */
+    static boolean canRestart(AdeRunningApps.App app) {
+        AdeRunningApps.IdeRun run = app.ide();
+        return run != null && run.restart() != null;
+    }
+
     /** What a row shows before its first app. */
     private static final AdeRunningApps.App NOTHING =
             new AdeRunningApps.App(0, "", "", List.of(), AdeRunningApps.Source.OUTSIDE, null, null);
 
-    /** One app's row: its name and detail, then Open, Show Log and Stop, each named after its command. */
+    /**
+     * One app's row: its name and detail, and how many files changed since it started; then Open, Show Log, Restart and
+     * Stop, each named after its command.
+     */
     private final class Row {
         final HBox box;
         final Label glyph = new Label("●");
         final Label name = new Label();
         final Label detail = new Label();
+        final Label newer = new Label();
+        final Tooltip changedTip = ControlNames.tooltip();
         final Button open = new Button(tr("ade.running.open"));
         final Button log = new Button(tr("ade.running.log"));
+        final Button restart = new Button(tr("ade.running.restart"));
         final Button stop = new Button(tr("ade.running.stop"));
         AdeRunningApps.App app = NOTHING;
 
@@ -588,11 +714,15 @@ final class AdeRunningSection {
             });
             detail.getStyleClass().add("ade-placeholder");
             detail.setMinWidth(0);
-            VBox text = new VBox(name, detail);
+            newer.getStyleClass().add("ade-running-changed");
+            newer.setMinWidth(0);
+            Tooltip.install(newer, changedTip);
+            AdeFolderPane.shown(newer, false);
+            VBox text = new VBox(name, detail, newer);
             text.setMinWidth(0);
             text.setMaxWidth(Double.MAX_VALUE);
             HBox.setHgrow(text, Priority.ALWAYS);
-            for (Button b : List.of(open, log, stop)) {
+            for (Button b : List.of(open, log, restart, stop)) {
                 b.getStyleClass().addAll("flat", "small");
                 b.setMinWidth(Region.USE_PREF_SIZE);
             }
@@ -609,11 +739,13 @@ final class AdeRunningSection {
                 shift[0] = false;
             });
             log.setOnAction(e -> showLog(app));
+            restart.setOnAction(e -> restartApp(app));
             stop.setOnAction(e -> stopApp(app));
             CommandTips.name(open, OPEN, () -> tr("ade.running.openTip", app.name(), url(firstPort())));
             CommandTips.name(log, SHOW_LOG, () -> tr("ade.running.logTip", app.name()));
+            CommandTips.name(restart, RESTART, () -> tr("ade.running.restartTip", app.name()));
             CommandTips.name(stop, STOP, () -> tr("ade.running.stopTip", app.name()));
-            box = UiZoom.spacing(new HBox(glyph, text, open, log, stop), 6);
+            box = UiZoom.spacing(new HBox(glyph, text, open, log, restart, stop), 6);
             box.setAlignment(Pos.CENTER_LEFT);
             box.getStyleClass().add("ade-running-row");
             box.focusWithinProperty().addListener((o, was, now) -> {
@@ -641,10 +773,16 @@ final class AdeRunningSection {
             box.getStyleClass().add("ade-running-by-" + next.source().name().toLowerCase(java.util.Locale.ROOT));
             name.setText(next.name());
             detail.setText(detail(next));
-            name.setAccessibleText(tr("ade.running.row", next.name(), detail(next)));
+            String since = changedWords(next.changes());
+            newer.setText(since);
+            changedTip.setText(changedTip(next.changes()));
+            AdeFolderPane.shown(newer, !since.isEmpty());
+            String spoken = tr("ade.running.row", next.name(), detail(next));
+            name.setAccessibleText(since.isEmpty() ? spoken : tr("ade.running.rowChanged", spoken, since));
+            AdeFolderPane.shown(restart, canRestart(next));
             AdeFolderPane.shown(open, !next.ports().isEmpty());
             AdeFolderPane.shown(log, next.ide() != null || next.log() != null);
-            for (Button b : List.of(open, log, stop)) {
+            for (Button b : List.of(open, log, restart, stop)) {
                 CommandTips.refresh(b);
             }
         }
@@ -658,6 +796,9 @@ final class AdeRunningSection {
             }
             if (log.isVisible()) {
                 items.add(RowMenus.row(SHOW_LOG, Icons.fileSheet(), () -> showLog(app)));
+            }
+            if (restart.isVisible()) {
+                items.add(RowMenus.row(RESTART, Icons.refresh(), () -> restartApp(app)));
             }
             items.add(RowMenus.row(STOP, Icons.stopSquare(), () -> stopApp(app)));
             return new ContextMenu(items.toArray(MenuItem[]::new));
@@ -750,6 +891,34 @@ final class AdeRunningSection {
     List<Button> buttons(long pid) {
         Row row = shown.get(pid);
         return row == null ? null : List.of(row.open, row.log, row.stop);
+    }
+
+    /** The Restart button of {@code pid}'s row, null when it has no row. */
+    @Nullable
+    Button restartButton(long pid) {
+        Row row = shown.get(pid);
+        return row == null ? null : row.restart;
+    }
+
+    /** What {@code pid}'s row says of the files changed since it started, "" for nothing. */
+    String changedText(long pid) {
+        Row row = shown.get(pid);
+        return row == null || !row.newer.isVisible() ? "" : row.newer.getText();
+    }
+
+    /** What the section says of a Restart, "" for nothing. */
+    String noteText() {
+        return note.isVisible() ? note.getText() : "";
+    }
+
+    /** The label {@link #noteText} is in. */
+    Label note() {
+        return note;
+    }
+
+    /** Has {@code next} count the changed files. */
+    void countWith(AdeSourceChanges next) {
+        changes = next;
     }
 
     /** The spoken text of {@code pid}'s row. */

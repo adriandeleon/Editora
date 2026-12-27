@@ -2173,4 +2173,33 @@ class RunCoordinatorFlowsFxTest {
                 statuses());
         assertEquals(List.of("App", "App", "App", "App"), ops.edited, "the form opens every time");
     }
+
+    /** The ADE Run pane's Restart: the program ends, then starts again; a Stop in between leaves it stopped. */
+    @Test
+    void restartRunsAgainOnceTheProgramEnded() throws Exception {
+        Path script = project.resolve("serve.sh");
+        Files.writeString(script, "#!/bin/sh\nexec sleep 60\n");
+        RunConfiguration cfg =
+                new RunConfiguration("Serve", "shell", script.toString(), "", "", "", "", "", "", "", "");
+        FxTestSupport.runOnFx(() -> run.runConfig(cfg));
+        FxTestSupport.awaitFxCondition(() -> run.runningProcess() != null, "it runs");
+        Process first = FxTestSupport.callOnFx(run::runningProcess);
+
+        boolean[] aliveAtRestart = {true};
+        FxTestSupport.runOnFx(() -> run.restartRun(() -> {
+            aliveAtRestart[0] = first.isAlive();
+            run.rerunLast();
+        }));
+        FxTestSupport.awaitFxCondition(
+                () -> run.runningProcess() != null && run.runningProcess() != first, "it runs again");
+        assertFalse(aliveAtRestart[0], "the first one ended before");
+
+        int[] again = {0};
+        FxTestSupport.runOnFx(() -> {
+            run.restartRun(() -> again[0]++);
+            run.stopRun();
+        });
+        FxTestSupport.awaitFxCondition(() -> !run.isRunning(), "stopped");
+        assertEquals(0, again[0], "Stop won");
+    }
 }

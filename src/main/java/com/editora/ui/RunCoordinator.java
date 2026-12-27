@@ -1913,6 +1913,22 @@ final class RunCoordinator {
         return p == null || p instanceof com.editora.process.RemoteProcess || !p.isAlive() ? null : p;
     }
 
+    /** What starts once the program {@link #restartRun} stopped has ended; null for none. */
+    private @Nullable Runnable afterStop;
+
+    /**
+     * The ADE Run pane's Restart: stops the console's program as Stop does and runs {@code again} once it has ended, at
+     * once when none runs. A Stop in between leaves it stopped.
+     */
+    void restartRun(Runnable again) {
+        if (runningProcess() == null) {
+            again.run();
+            return;
+        }
+        stopRun();
+        afterStop = again;
+    }
+
     /** Whether the console is busy: a program, or the build before one. */
     private boolean consoleRunning() {
         return service.isRunning() || beforeLaunch.isActive() || locatingProgram;
@@ -4288,6 +4304,11 @@ final class RunCoordinator {
                     host.setStatus(code == 0 ? tr("status.run.ok") : tr("status.run.exit", code));
                 }
                 ops.onRunStateChanged();
+                Runnable next = afterStop;
+                afterStop = null;
+                if (next != null) {
+                    next.run();
+                }
             }
 
             @Override
@@ -4666,6 +4687,7 @@ final class RunCoordinator {
 
     /** Stops the currently running program (Run tool window Stop button / {@code run.stop} command). */
     void stopRun() {
+        afterStop = null; // a Restart waiting for the end: the user wants it stopped
         if (deploying) {
             ops.cancelDeploy(); // after the file being sent; the launch it gated never happens
             host.setStatus(tr("status.deploy.stopping"));
@@ -4706,6 +4728,7 @@ final class RunCoordinator {
     }
 
     void shutdown() {
+        afterStop = null;
         service.shutdown();
     }
 }

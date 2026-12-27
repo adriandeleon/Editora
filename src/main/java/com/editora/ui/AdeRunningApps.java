@@ -49,16 +49,20 @@ final class AdeRunningApps {
      * A program an IDE window's Run console runs in the folder: its process, where it runs, and that window's own Stop
      * and log (the Run tool window). Equal by process and folder, so a scan that finds it again changes no row. One
      * the Run pane's Start started ({@link AdeConfigRuns}) names its configuration ({@code ade}); null for the IDE's.
+     * {@code restart} stops it and starts it again, null when it cannot be; {@code started} is when the ADE started it,
+     * null for the IDE's and for a run whose sources the Run pane does not watch (a debugged one takes edits by itself).
      */
     record IdeRun(
             long pid,
             @Nullable Path dir,
             Runnable stop,
             Runnable showLog,
-            @Nullable String ade) {
+            @Nullable String ade,
+            @Nullable Restart restart,
+            @Nullable Instant started) {
 
         IdeRun(long pid, @Nullable Path dir, Runnable stop, Runnable showLog) {
-            this(pid, dir, stop, showLog, null);
+            this(pid, dir, stop, showLog, null, null, null);
         }
 
         @Override
@@ -72,6 +76,11 @@ final class AdeRunningApps {
         }
     }
 
+    /** Stops a run and starts it again; {@code done} hears null once it was started, else why not. FX thread. */
+    interface Restart {
+        void run(java.util.function.Consumer<@Nullable String> done);
+    }
+
     /** An ancestor of a process: its id and command line. */
     record Parent(long pid, List<String> argv) {}
 
@@ -79,7 +88,9 @@ final class AdeRunningApps {
      * One row of the section: the app's process, its short name, the program it runs ({@code java}), the ports it
      * listens on, where it came from, the file its output goes to when a shell command of the chat said so, and the
      * IDE run it is, and when the process started, as the scan saw it: a Stop ends that process, never a later one
-     * given the same id (null when the system does not say).
+     * given the same id (null when the system does not say). {@code reloads} says it takes changed sources by itself
+     * ({@link AdeReloaders}); {@code changes} are the source files changed since it started ({@link AdeSourceChanges}),
+     * null when none did or nothing looked.
      */
     record App(
             long pid,
@@ -89,7 +100,9 @@ final class AdeRunningApps {
             Source source,
             @Nullable Path log,
             @Nullable IdeRun ide,
-            @Nullable Instant started) {
+            @Nullable Instant started,
+            boolean reloads,
+            AdeSourceChanges.@Nullable Changes changes) {
 
         App {
             ports = List.copyOf(ports);
@@ -103,21 +116,31 @@ final class AdeRunningApps {
                 Source source,
                 @Nullable Path log,
                 @Nullable IdeRun ide) {
-            this(pid, name, program, ports, source, log, ide, null);
+            this(pid, name, program, ports, source, log, ide, null, false, null);
         }
 
         App withPorts(List<Integer> more) {
             TreeSet<Integer> all = new TreeSet<>(ports);
             all.addAll(more);
-            return new App(pid, name, program, List.copyOf(all), source, log, ide, started);
+            return new App(pid, name, program, List.copyOf(all), source, log, ide, started, reloads, changes);
         }
 
         App withLog(@Nullable Path file) {
-            return new App(pid, name, program, ports, source, file, ide, started);
+            return new App(pid, name, program, ports, source, file, ide, started, reloads, changes);
         }
 
         App withStarted(@Nullable Instant when) {
-            return new App(pid, name, program, ports, source, log, ide, when);
+            return new App(pid, name, program, ports, source, log, ide, when, reloads, changes);
+        }
+
+        App withReloads(boolean does) {
+            return does == reloads
+                    ? this
+                    : new App(pid, name, program, ports, source, log, ide, started, does, changes);
+        }
+
+        App withChanges(AdeSourceChanges.@Nullable Changes since) {
+            return new App(pid, name, program, ports, source, log, ide, started, reloads, since);
         }
     }
 
@@ -151,7 +174,9 @@ final class AdeRunningApps {
         for (App a : apps) {
             Path log = a.log();
             App kept = log == null || Files.isRegularFile(log) ? a : a.withLog(null);
-            out.add(kept.ide() == null ? kept.withStarted(host.startOf(a.pid())) : kept);
+            IdeRun run = kept.ide();
+            out.add(kept.withStarted(
+                    run != null && kept.source() == Source.ADE ? run.started() : host.startOf(a.pid())));
         }
         return out;
     }
@@ -179,19 +204,21 @@ final class AdeRunningApps {
             byPid.putIfAbsent(
                     run.pid(),
                     new App(
-                            run.pid(),
-                            ade != null ? ade : AdeAppLabels.label(argv),
-                            program(argv),
-                            List.of(),
-                            ade != null ? Source.ADE : Source.IDE,
-                            null,
-                            run));
+                                    run.pid(),
+                                    ade != null ? ade : AdeAppLabels.label(argv),
+                                    program(argv),
+                                    List.of(),
+                                    ade != null ? Source.ADE : Source.IDE,
+                                    null,
+                                    run)
+                            .withReloads(AdeReloaders.reloads(argv)));
         }
         for (ListeningProcess p : found) {
             if (internal.contains(p.pid()) || agents.contains(p.pid()) || notAnApp(p.argv())) {
                 continue;
             }
             List<Parent> chain = parents.getOrDefault(p.pid(), List.of());
+            boolean reloads = reloads(p, chain, agents, internal);
             App owner = byPid.get(p.pid());
             if (owner == null) {
                 for (Parent parent : chain) {
@@ -203,7 +230,7 @@ final class AdeRunningApps {
                 }
             }
             if (owner != null) {
-                byPid.put(owner.pid(), owner.withPorts(p.ports()));
+                byPid.put(owner.pid(), owner.withPorts(p.ports()).withReloads(owner.reloads() || reloads));
                 continue;
             }
             List<List<String>> argvChain = new ArrayList<>();
@@ -219,19 +246,39 @@ final class AdeRunningApps {
             byPid.put(
                     p.pid(),
                     new App(
-                            p.pid(),
-                            AdeAppLabels.label(p.argv(), above),
-                            program(p.argv()),
-                            p.ports(),
-                            byAgent ? Source.AGENT : Source.OUTSIDE,
-                            log == null ? null : resolve(folder, log),
-                            null));
+                                    p.pid(),
+                                    AdeAppLabels.label(p.argv(), above),
+                                    program(p.argv()),
+                                    p.ports(),
+                                    byAgent ? Source.AGENT : Source.OUTSIDE,
+                                    log == null ? null : resolve(folder, log),
+                                    null)
+                            .withReloads(reloads));
         }
         List<App> out = new ArrayList<>(byPid.values());
         out.sort(Comparator.comparingInt((App a) ->
                         a.ports().isEmpty() ? Integer.MAX_VALUE : a.ports().getFirst())
                 .thenComparingLong(App::pid));
         return out;
+    }
+
+    /**
+     * Whether {@code p} takes changed sources by itself: its command line says so, or that of what started it
+     * ({@code nodemon} runs {@code node}), up to the agent or Editora. Pure.
+     */
+    private static boolean reloads(ListeningProcess p, List<Parent> chain, Set<Long> agents, Set<Long> internal) {
+        if (AdeReloaders.reloads(p.argv())) {
+            return true;
+        }
+        for (Parent parent : chain) {
+            if (agents.contains(parent.pid()) || internal.contains(parent.pid()) || notAnApp(parent.argv())) {
+                return false;
+            }
+            if (AdeReloaders.reloads(parent.argv())) {
+                return true;
+            }
+        }
+        return false;
     }
 
     /**

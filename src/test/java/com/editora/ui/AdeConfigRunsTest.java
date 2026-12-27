@@ -200,7 +200,8 @@ class AdeConfigRunsTest {
         Path folder = Files.createDirectories(tmp.resolve("proj")).toRealPath();
         Files.writeString(folder.resolve("serve.sh"), "#!/bin/sh\necho \"serving $GREETING\"\nexec sleep 60\n");
         List<Path> shownLogs = new ArrayList<>();
-        AdeConfigRuns runs = new AdeConfigRuns(tmp.resolve("logs"), (f, log) -> shownLogs.add(log));
+        AdeConfigRuns runs =
+                new AdeConfigRuns(tmp.resolve("logs"), (f, log) -> shownLogs.add(log), (r, again, done) -> {});
         AdeConfigRuns.Run run =
                 runs.start(with(config("Serve", "shell", "serve.sh"), "", "GREETING=ada", ""), folder, folder);
         try {
@@ -224,6 +225,66 @@ class AdeConfigRunsTest {
             ide.stop().run();
             assertTrue(run.process().waitFor(10, TimeUnit.SECONDS), "Stop ended it");
             Await.until(() -> runs.runs(folder).isEmpty(), "gone from Running");
+        } finally {
+            run.process().destroyForcibly();
+        }
+    }
+
+    /**
+     * Restart: a run knows what starts it again, and its end is waited for with what it started, even a child that
+     * ignores a polite stop: the next start needs its port. Nothing starts once the window closed.
+     */
+    @Test
+    @DisabledOnOs(OS.WINDOWS)
+    void aRunEndsWithItsChildrenBeforeItStartsAgain() throws Exception {
+        Path folder = Files.createDirectories(tmp.resolve("proj")).toRealPath();
+        Files.writeString(
+                folder.resolve("serve.sh"),
+                "#!/bin/sh\nsh -c 'trap \"\" TERM; echo child $$; while :; do sleep 0.1; done' &\necho up\nwait\n");
+        List<AdeConfigRuns.Again> asked = new ArrayList<>();
+        AdeConfigRuns runs =
+                new AdeConfigRuns(tmp.resolve("logs"), (f, log) -> {}, (r, again, done) -> asked.add(again));
+        RunConfiguration cfg = config("Serve", "shell", "serve.sh");
+        AdeConfigRuns.Run run = runs.start(cfg, folder, folder);
+        List<ProcessHandle> children = new ArrayList<>();
+        try {
+            Await.until(() -> read(run.log()).matches("(?s).*child \\d+.*"), "the child runs");
+            children.addAll(run.process().descendants().toList());
+            assertFalse(children.isEmpty());
+
+            AdeRunningApps.IdeRun listed = runs.runs(folder).getFirst();
+            assertEquals(run.started(), listed.started());
+            AdeRunningApps.Restart restart = listed.restart();
+            assertNotNull(restart);
+            restart.run(failed -> {});
+            assertEquals(List.of(new AdeConfigRuns.Again(cfg, folder)), asked);
+
+            assertTrue(AdeConfigRuns.end(run), "all of it ended");
+            assertFalse(run.process().isAlive());
+            assertTrue(children.stream().noneMatch(ProcessHandle::isAlive), "the child too");
+
+            AdeConfigRuns.Run second = runs.start(cfg, folder, folder);
+            runs.stopAll();
+            children.addAll(second.process().descendants().toList());
+            assertTrue(second.process().waitFor(10, TimeUnit.SECONDS));
+            assertThrows(IOException.class, () -> runs.start(cfg, folder, folder), "the window closed");
+        } finally {
+            children.forEach(ProcessHandle::destroyForcibly);
+            run.process().destroyForcibly();
+        }
+    }
+
+    /** A worktree's setup command has no Restart, and its row says nothing of changed files. */
+    @Test
+    @DisabledOnOs(OS.WINDOWS)
+    void aSetupCommandHasNoRestart() throws Exception {
+        Path folder = Files.createDirectories(tmp.resolve("proj")).toRealPath();
+        AdeConfigRuns runs = new AdeConfigRuns(tmp.resolve("logs"), (f, log) -> {}, (r, again, done) -> {});
+        AdeConfigRuns.Run run = runs.startCommand("Setup", List.of("sleep", "60"), folder, Map.of());
+        try {
+            AdeRunningApps.IdeRun listed = runs.runs(folder).getFirst();
+            assertNull(listed.restart());
+            assertNull(listed.started());
         } finally {
             run.process().destroyForcibly();
         }

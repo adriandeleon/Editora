@@ -67,7 +67,7 @@ final class AdePaneServices implements AdePaneHost {
         this.liveFolders = liveFolders;
         this.window = window;
         this.configRuns = new AdeConfigRuns(
-                shared.getConfigDir().resolve("ade-runs"), (folder, log) -> openInIde(folder, log, 0));
+                shared.getConfigDir().resolve("ade-runs"), (folder, log) -> openInIde(folder, log, 0), this::restart);
     }
 
     /** The runs the Run pane's Start began, and a worktree's setup and teardown. */
@@ -254,11 +254,60 @@ final class AdePaneServices implements AdePaneHost {
             boolean here = (dir != null && dir.toAbsolutePath().normalize().startsWith(key))
                     || (root != null && PathKeys.samePath(root.toAbsolutePath().normalize(), key));
             if (here) {
-                out.add(new AdeRunningApps.IdeRun(p.pid(), dir, c.runCoordinator::stopRun, () -> showRun(c)));
+                out.add(new AdeRunningApps.IdeRun(
+                        p.pid(),
+                        dir,
+                        c.runCoordinator::stopRun,
+                        () -> showRun(c),
+                        null,
+                        (java.util.function.Consumer<@Nullable String> done) -> restartInIde(c, p, done),
+                        null));
             }
         }
         out.addAll(configRuns.runs(key)); // started from the ADE (G13)
         return out;
+    }
+
+    /**
+     * Restarts {@code run}, one the ADE started: ends it and what it started, then starts its configuration again, as
+     * Start does, so the chats hear of it too. FX thread.
+     */
+    private void restart(
+            AdeConfigRuns.Run run, AdeConfigRuns.Again again, java.util.function.Consumer<@Nullable String> done) {
+        BlockingTasks.named("ade-run-restart").execute(() -> {
+            boolean ended = AdeConfigRuns.end(run);
+            javafx.application.Platform.runLater(() -> {
+                if (ended) {
+                    startConfiguration(again.config(), again.project(), run.folder(), done);
+                } else {
+                    done.accept(tr("ade.running.stillRuns", run.name()));
+                }
+            });
+        });
+    }
+
+    /** What {@link #startInIde} started last in each IDE window: Restart starts the same configuration again. */
+    private final java.util.Map<MainController, IdeStart> ideStarts = new java.util.WeakHashMap<>();
+
+    /** A configuration started in an IDE window: how it was asked for, and how its run is doing. */
+    private record IdeStart(
+            com.editora.config.RunConfiguration config, Path project, Path folder, Supplier<AdeRunNotes.State> state) {}
+
+    /**
+     * Restarts {@code program}, which {@code c}'s Run console runs: the configuration again when the Run pane started
+     * it there, else as the window's own Rerun does. FX thread.
+     */
+    private void restartInIde(MainController c, Process program, java.util.function.Consumer<@Nullable String> done) {
+        IdeStart start = ideStarts.get(c);
+        AdeRunNotes.State now = start == null ? null : start.state().get();
+        if (start != null && now != null && now.phase() == AdeRunNotes.Phase.RUNNING && now.pid() == program.pid()) {
+            c.runCoordinator.restartRun(() -> startInIde(start.config(), start.project(), start.folder(), done));
+            return;
+        }
+        c.runCoordinator.restartRun(() -> {
+            c.runCoordinator.rerunLast();
+            done.accept(null);
+        });
     }
 
     @Override
@@ -344,18 +393,20 @@ final class AdePaneServices implements AdePaneHost {
                 return;
             }
             c.runCoordinator.runConfig(cfg);
+            Supplier<AdeRunNotes.State> state = AdeRunNotes.ofIdeRun(
+                    c.runCoordinator::runningProcess,
+                    c.runCoordinator::runsInTerminal,
+                    c.runCoordinator::isRunning,
+                    () -> !windows.liveControllers().contains(c),
+                    System::nanoTime,
+                    IDE_START_GRACE_NANOS);
+            ideStarts.put(c, new IdeStart(config, project, folder, state));
             runNotes.started(new AdeRunNotes.Entry(
                     config.name(),
                     AdeConfigRuns.kindName(config.type()),
                     where,
                     tr(cfg.runInTerminal() ? "ade.runNotes.whereTerminal" : "ade.runNotes.whereIde", where.toString()),
-                    AdeRunNotes.ofIdeRun(
-                            c.runCoordinator::runningProcess,
-                            c.runCoordinator::runsInTerminal,
-                            c.runCoordinator::isRunning,
-                            () -> !windows.liveControllers().contains(c),
-                            System::nanoTime,
-                            IDE_START_GRACE_NANOS)));
+                    state));
             done.accept(null);
         };
         MainController open = windows.ideControllerOn(where);
