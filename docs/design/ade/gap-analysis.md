@@ -1,9 +1,9 @@
 # Objective-centric ADE: gap analysis, architecture and first slice
 
 Status: **adl took D1–D10 as recommended on 2026-12-16; O1 built the same day, O2–O9 on 2026-12-17, O10 on
-2026-12-18 (O1–O9 pushed for review, no PR). As built: [objectives.md](objectives.md), which wins where the two differ.** Branch `exp/ade-objectives` (worktree
-`../Editora-worktrees/ade-objectives`, cut from `origin/master` at `ff3afb797`). It is an experiment: it may never
-merge. Input: [BLUEPRINT.md](BLUEPRINT.md) and its mock-ups in [assets/](assets/).
+2026-12-18; merged to `master` on 2026-12-26 ([#2517](https://github.com/adriandeleon/Editora/pull/2517)), off by default. As
+built: [objectives.md](objectives.md), which wins where the two differ.** Written for the branch `exp/ade-objectives`,
+cut from `origin/master` at `ff3afb797`, and kept as it was decided then. Input: [BLUEPRINT.md](BLUEPRINT.md) and its mock-ups in [assets/](assets/).
 
 Paths below are under `src/main/java/com/editora/` unless they say otherwise. Line numbers are as of `ff3afb797`.
 
@@ -302,7 +302,8 @@ path is touched: no settings migration, no new MCP tool, no trust change.
 
 ## 9. Roadmap after the slice
 
-Each step is one PR on `exp/ade-objectives` (or a branch off it), never `master`. Gate each step on adl's review.
+The plan was one PR a step on `exp/ade-objectives`, never `master`, each gated on adl's review. In the end the steps were
+commits on that branch, and one PR ([#2517](https://github.com/adriandeleon/Editora/pull/2517)) brought them all to `master`.
 
 | Step | Scope | Key classes | Exit gate |
 | --- | --- | --- | --- |

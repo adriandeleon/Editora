@@ -2,7 +2,9 @@
 
 Status: review of `exp/ade-objectives` at `8eefe9ff7`, 2026-12-18. Compares [BLUEPRINT.md](BLUEPRINT.md) and its
 mockups with the branch, section by section and screen by screen. What was built is described in
-[objectives.md](objectives.md); the plan and decisions D1–D10 are in [gap-analysis.md](gap-analysis.md).
+[objectives.md](objectives.md); the plan and decisions D1–D10 are in [gap-analysis.md](gap-analysis.md). A dated review:
+what it lists was then taken up in C1–C14 ([comparison-plan.md](comparison-plan.md)), and all of it merged to `master` on
+2026-12-26 ([#2517](https://github.com/adriandeleon/Editora/pull/2517)), off by default.
 
 **How the screens were taken.** The branch's build, `-Deditora.adeObjectives=true`, on Xvfb at 1280×990 (one at
 1280×800), the fake agent, and a scratch store seeded with one objective that has everything at once: four criteria

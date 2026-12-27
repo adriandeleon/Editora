@@ -54,6 +54,10 @@ architecture and contributor guidance; the exhaustive historical notes are prese
   with, `AdeController`/`AdeWindows`, where sessions run, the shared catalog, per-folder project services, side
   panes, the quit rule, threading, and the invariants and their tests.
 
+- [design/ade/objectives.md](design/ade/objectives.md) — objectives in the ADE, an experiment off unless
+  `-Deditora.adeObjectives=true`: what is built and why. Beside it, the blueprint it follows, the gap analysis with the
+  decisions taken, and the comparison with the blueprint and its plan.
+
 - [subsystems/window-coordinators.md](subsystems/window-coordinators.md) — window workflow owners,
   buffer completion, lifecycle boundaries and the production source-size ceiling.
 

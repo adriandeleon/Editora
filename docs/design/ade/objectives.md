@@ -1,9 +1,12 @@
-# Objectives in the ADE: as built (O1–O10)
+# Objectives in the ADE: as built (O1–O10, C1–C14)
 
-Status: **experiment on `exp/ade-objectives`: O1 built 2026-12-16, O2–O9 2026-12-17, O10 2026-12-18; O1–O9
-pushed for review, O10 local; not merged.**
-Plan and reasoning:
-[gap-analysis.md](gap-analysis.md) (sections 7 and 8). Where the two differ, this page says what was built and why.
+Status: **on `master` since 2026-12-26 ([#2517](https://github.com/adriandeleon/Editora/pull/2517)), still an experiment and
+off by default** (see [Switch](#switch)). O1–O10 were built 2026-12-16 to 2026-12-18, C1–C14 2026-12-18 to 2026-12-20.
+When it merged it had run only with the test suite's fake agent. Whether it gets a setting, or goes, is still open.
+
+Plan and reasoning: [gap-analysis.md](gap-analysis.md) (sections 7 and 8) for O1–O10,
+[comparison-plan.md](comparison-plan.md) for C1–C14. Where they differ, this page says what was built and why. "The
+branch" on these pages is `exp/ade-objectives`, where it was built.
 
 An **objective** is an outcome to reach, the criteria that say it is reached, and a state that outlives the app. It
 wraps one or more ADE sessions (its *runs*); a session with no objective behaves exactly as before.
