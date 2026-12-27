@@ -333,12 +333,18 @@ default List<BreakpointInfo> breakpoints(@Nullable Path file) { return List.of()
 
 ### 2h. Hot code replace, data and exception breakpoints
 
-- **Hot code replace.** In the ADE nothing saves a buffer. Java files change when the agent writes them through
-  the folder's writer (`ProjectFileWriter`), which already tells the folder's language server
-  (`ui/WindowlessWriters.java:104-108`). The writer also tells the folder's debugger, which treats the write as
-  `sourceSaved` (`ui/JavaCodeChanges.java:52`) and follows the user's setting: `AUTO` applies it, `MANUAL` shows
-  **Apply code changes** in the pane, `OFF` does nothing. The outcome is a console line and goes into the next
-  tool result, so the agent knows whether the running program has its edit (decision 10).
+- **Hot code replace.** In the ADE nothing saves a buffer. Java files change when the agent writes them, in one of
+  two ways: with Editora's MCP tools, through the folder's writer (`ProjectFileWriter`, `WindowlessWriters.written`);
+  or on disk without them, as Claude Code, Codex and OpenCode do with their own tools and a shell command does, and
+  as `fs/write_text_file` does. The chat hears of those last ones (`AgentSession`: the CLI's hook, the announced tool
+  calls, the turn's Git baseline) and its place tells the folder (`AdeChatPlace.Owner.agentWrote`). Both ways end in
+  `ProjectServices.javaSourceWritten`, which does nothing unless a Java program runs under the folder's debugger. It
+  tells jdtls first (the new text and a save for a file open there, else a watched-file change), waits
+  `FreshJavaSources.SETTLE_MS` so the build compiles the new text, then hands the edit to each session, which follows
+  the user's setting: `AUTO` applies it, `MANUAL` shows **Apply code changes** in the pane, `OFF` does nothing. An
+  edit made while a replace runs is loaded by one more replace after it. The outcome is a console line and goes into
+  the next tool result, so the agent knows whether the running program has its edit (decision 10); a refusal it has
+  not read yet stays in front of a later edit's outcome.
 - **Exception breakpoints.** The folder's stored exception breakpoints and the language's filters apply, as in a
   window. The pane shows which are on. Changing them stays in the IDE in v1.
 - **Data breakpoints (field watchpoints), method breakpoints, logpoints, conditions.** Those already in the store

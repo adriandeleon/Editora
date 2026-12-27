@@ -83,6 +83,23 @@ final class JavaBuilds {
                 });
     }
 
+    /**
+     * {@code file}, a Java source, now holds {@code text} on disk: jdtls is told, and {@code then} runs once it has had
+     * time to take that in, so a build asked for there compiles the new text (docs/ade-debugger.md §2h). An open
+     * document gets the text and a save, as jdtls does not read an open file from the disk; any other file is told as
+     * changed, sooner than its watcher would. FX thread, as {@code then}.
+     */
+    void sourceWritten(Path file, String text, Runnable then) {
+        if (m.isManaged(file)) {
+            m.changeDocument(file, text);
+            m.saveDocument(file, text);
+        }
+        m.notifyWatchedFiles(List.of(new WatchedFile(file, LspManager.WatchedKind.CHANGED)));
+        PauseTransition settle = new PauseTransition(javafx.util.Duration.millis(FreshJavaSources.SETTLE_MS));
+        settle.setOnFinished(e -> then.run());
+        settle.play();
+    }
+
     /** Pure: jdtls's {@code BuildWorkspaceStatus} — an ordinal (0 FAILED, 1 SUCCEED, 2 WITH_ERROR, 3 CANCELLED)
      *  or its name, possibly as a gson primitive. */
     static BuildOutcome buildOutcome(Object reply) {

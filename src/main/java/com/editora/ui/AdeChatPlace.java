@@ -73,6 +73,12 @@ final class AdeChatPlace implements AgentSession.Place {
         /** {@code file} changed on disk: a clean IDE buffer of it reloads. */
         void reloadUnmodified(Path file);
 
+        /**
+         * The agent of a chat in {@code folder} changed {@code file} on disk without Editora's MCP tools, whose own
+         * writer says so itself: the folder's running Java program takes the edit (docs/ade-debugger.md §2h). FX thread.
+         */
+        default void agentWrote(Path folder, Path file) {}
+
         /** Opens {@code file} in an IDE window, at {@code line} (1-based, 0 for none). */
         void openInIde(Path file, int line);
 
@@ -574,6 +580,10 @@ final class AdeChatPlace implements AgentSession.Place {
         @Override
         public void reloadUnmodified(Path file) {
             owner.reloadUnmodified(file);
+            Path in = folder;
+            if (in != null) {
+                owner.agentWrote(in, file);
+            }
         }
 
         @Override

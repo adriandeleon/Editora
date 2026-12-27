@@ -1,12 +1,21 @@
 package com.editora.project;
 
+import java.io.IOException;
+import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.List;
+import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CopyOnWriteArrayList;
+import java.util.function.Function;
 import java.util.function.Supplier;
 
+import javafx.application.Platform;
+
+import com.editora.dap.DapManager;
+import com.editora.editops.LineEndings;
 import com.editora.git.GitService;
 import com.editora.lsp.LspManager;
+import com.editora.process.BlockingTasks;
 import com.editora.process.CommandLog;
 import org.jspecify.annotations.Nullable;
 
@@ -274,6 +283,63 @@ public final class ProjectServices {
     /** The debugger if it was built, without building it: what a badge reads (§3a). */
     public synchronized @Nullable FolderDebugger debuggerIfBuilt() {
         return debugger;
+    }
+
+    /** The reads of files an agent wrote itself, one after another: an older text never lands after a newer one. */
+    private CompletableFuture<Void> writtenReads = CompletableFuture.completedFuture(null);
+
+    /**
+     * An agent changed {@code file} on disk by itself, as Claude Code, Codex and OpenCode do: read here, then as {@link
+     * #javaSourceWritten(Path, String, DapManager.CodeReplaceMode)}. Nothing is read unless a Java program runs under
+     * the folder's debugger. FX thread.
+     *
+     * @param editorConfigCharset the {@code .editorconfig} charset the editor would read the file with, or null
+     */
+    public void javaSourceWritten(
+            Path file, DapManager.CodeReplaceMode mode, Function<Path, @Nullable String> editorConfigCharset) {
+        if (!javaProgramTakes(file, mode)) {
+            return;
+        }
+        writtenReads = writtenReads.thenRunAsync(
+                () -> {
+                    Path at = file;
+                    String text;
+                    try {
+                        if (!at.startsWith(root)) {
+                            at = at.toRealPath(); // the chat's folder was reached through a link
+                        }
+                        text = LineEndings.toLf(
+                                AgentFileWrites.decode(Files.readAllBytes(at), editorConfigCharset.apply(at)));
+                    } catch (IOException | RuntimeException gone) {
+                        return; // deleted or unreadable: the running program has nothing to load
+                    }
+                    Path where = at;
+                    Platform.runLater(() -> javaSourceWritten(where, text, mode));
+                },
+                BlockingTasks.named("agent-edit-read"));
+    }
+
+    /**
+     * {@code file} now holds {@code text} on disk, an agent's edit: with a Java program running under the folder's
+     * debugger, jdtls is told of the text, then each session takes it as {@code mode} says (docs/ade-debugger.md §2h).
+     * Any other file, or with no such program, nothing. FX thread.
+     */
+    public void javaSourceWritten(Path file, String text, DapManager.CodeReplaceMode mode) {
+        LspManager servers = lspIfBuilt();
+        FolderDebugger live = debuggerIfBuilt();
+        if (servers == null || live == null || !javaProgramTakes(file, mode)) {
+            return;
+        }
+        servers.javaSourceWritten(file, text, () -> live.sourceWritten(file, mode));
+    }
+
+    /** Whether {@code file} is a Java source, a Java program runs under the folder's debugger, and {@code mode} is on. */
+    private boolean javaProgramTakes(Path file, DapManager.CodeReplaceMode mode) {
+        FolderDebugger live = debuggerIfBuilt();
+        return mode != DapManager.CodeReplaceMode.OFF
+                && file.toString().endsWith(".java")
+                && live != null
+                && live.takesJavaEdits();
     }
 
     /** What the headless manager's servers last said about each file. */

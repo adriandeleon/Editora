@@ -19,10 +19,12 @@ import com.editora.agent.AcpJson;
 import com.editora.config.Project;
 import com.editora.config.Settings;
 import com.editora.config.SharedConfig;
+import com.editora.dap.DapManager;
 import com.editora.editor.EditorBuffer;
 import com.editora.history.HistoryRevision;
 import com.editora.io.DocumentWriteSequencer;
 import com.editora.io.PathKeys;
+import com.editora.project.ProjectServices;
 import com.editora.project.ProjectServicesRegistry;
 import org.jspecify.annotations.Nullable;
 
@@ -279,6 +281,20 @@ final class AdeChatOwner implements AdeChatPlace.Owner {
     @Override
     public void reloadUnmodified(Path file) {
         windows.reloadUnmodifiedAnywhere(file);
+    }
+
+    @Override
+    public void agentWrote(Path folder, Path file) {
+        ProjectServices live = windows.projectServices().live(folder);
+        if (live != null) { // a Java program running under the folder's debugger takes the edit as Settings say
+            live.javaSourceWritten(
+                    file,
+                    DapManager.CodeReplaceMode.of(shared.getSettings().getDebugHotCodeReplace()),
+                    at -> settings().isEditorConfigSupport()
+                            ? com.editora.editorconfig.EditorConfig.resolveFor(at)
+                                    .charset()
+                            : null);
+        }
     }
 
     @Override

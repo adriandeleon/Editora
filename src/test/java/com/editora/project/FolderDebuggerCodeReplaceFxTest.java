@@ -178,6 +178,113 @@ class FolderDebuggerCodeReplaceFxTest {
         assertFalse(onFx(model::applyCodeChanges), "nothing left to apply");
     }
 
+    /** An edit made while the one before it was being built was kept as waiting, and nothing ever loaded it. */
+    @Test
+    void anEditMadeWhileAReplaceRunsIsLoadedAfterIt() throws Exception {
+        FakeDebugAdapter.Session session = launch();
+        session.redefineAnswer = Map.of("changedClasses", List.of("App"));
+        DebugModel model = onFx(() -> debugger.sessions().get(0));
+        CompletableFuture<Object> slowBuild = new CompletableFuture<>();
+        for (FakeLanguageServer fake : fakes) {
+            fake.rawHandler = raw -> "java/buildWorkspace".equals(raw.method()) ? slowBuild : null;
+        }
+
+        onFx(() -> {
+            debugger.sourceWritten(file, DapManager.CodeReplaceMode.AUTO);
+            debugger.sourceWritten(root.resolve("src/main/java/Second.java"), DapManager.CodeReplaceMode.AUTO);
+            return null;
+        });
+        slowBuild.complete(1);
+
+        session.awaitRequests("redefineClasses", 2);
+        await(
+                "the second edit's outcome is said",
+                () -> model.console().stream()
+                        .anyMatch(l -> l.contains("now has the edits") && l.contains("Second.java")));
+        String note = onFx(model::takeCodeReplaceNote);
+        assertNotNull(note);
+        assertTrue(note.contains("App.java, Second.java"), "the agent hears of both edits: " + note);
+        assertFalse(onFx(model::codeChangesWaiting), "nothing is left waiting");
+    }
+
+    /** Several edits go by before the agent asks: it must not read "now has the edits" alone after a refusal. */
+    @Test
+    void aRefusedEditIsStillToldAfterALaterOneWasLoaded() throws Exception {
+        FakeDebugAdapter.Session session = launch();
+        DebugModel model = onFx(() -> debugger.sessions().get(0));
+        session.redefineAnswer = Map.of("changedClasses", List.of("App"));
+        write(file);
+        awaitLine(model, "now has the edits to App.java"); // an earlier edit of the file, loaded and not yet told
+        session.redefineAnswer = Map.of("changedClasses", List.of(), "errorMessage", "add method not implemented");
+        write(file);
+        await(
+                "refused",
+                () -> model.console().stream().anyMatch(l -> l.contains("could not take the edits to App.java")));
+
+        session.redefineAnswer = Map.of("changedClasses", List.of("Second"));
+        write(root.resolve("src/main/java/Second.java"));
+        await(
+                "loaded",
+                () -> model.console().stream()
+                        .anyMatch(l -> l.contains("now has the edits") && l.contains("Second.java")));
+
+        String note = onFx(model::takeCodeReplaceNote);
+        assertNotNull(note);
+        assertTrue(note.contains("could not take the edits to App.java"), note);
+        assertTrue(note.contains("now has the edits to Second.java"), note);
+
+        session.redefineAnswer = Map.of("changedClasses", List.of("App"));
+        write(file);
+        String[] next = {null};
+        await("the later outcome kept for the agent", () -> (next[0] = model.takeCodeReplaceNote()) != null);
+        assertFalse(next[0].contains("could not take"), "a refusal is told once: " + next[0]);
+    }
+
+    /** The first replace's build has both files, so the second finds nothing new: the program has both all the same. */
+    @Test
+    void twoEditsLoadedByOneBuildAreBothTold() throws Exception {
+        FakeDebugAdapter.Session session = launch();
+        DebugModel model = onFx(() -> debugger.sessions().get(0));
+        session.redefineAnswer = Map.of("changedClasses", List.of("App", "Second"));
+        write(file);
+        awaitLine(model, "now has the edits");
+        session.redefineAnswer = Map.of("changedClasses", List.of());
+        write(root.resolve("src/main/java/Second.java"));
+        awaitLine(model, "nothing the running program");
+
+        String note = onFx(model::takeCodeReplaceNote);
+        assertNotNull(note);
+        assertTrue(note.contains("now has the edits to App.java, Second.java"), note);
+    }
+
+    /** A file that did not compile is loaded with the one that mends it, and that replace speaks for both. */
+    @Test
+    void anEditThatDidNotCompileIsToldOnceAnotherMendsIt() throws Exception {
+        FakeDebugAdapter.Session session = launch();
+        DebugModel model = onFx(() -> debugger.sessions().get(0));
+        session.redefineAnswer = Map.of("changedClasses", List.of("App", "Second"));
+        fakes.forEach(fake -> fake.rawHandler = raw -> "java/buildWorkspace".equals(raw.method()) ? 2 : null);
+        write(file);
+        awaitLine(model, "does not compile");
+        assertFalse(session.requests.contains("redefineClasses"));
+
+        fakes.forEach(fake -> fake.rawHandler = raw -> "java/buildWorkspace".equals(raw.method()) ? 1 : null);
+        write(root.resolve("src/main/java/Second.java"));
+        session.awaitRequest("redefineClasses");
+        awaitLine(model, "now has the edits to App.java, Second.java");
+    }
+
+    private static void awaitLine(DebugModel model, String text) throws InterruptedException {
+        await(text, () -> model.console().stream().anyMatch(l -> l.contains(text)));
+    }
+
+    private void write(Path source) throws Exception {
+        onFx(() -> {
+            debugger.sourceWritten(source, DapManager.CodeReplaceMode.AUTO);
+            return null;
+        });
+    }
+
     @Test
     void eachOutcomeIsSaidInALine() {
         List<Path> files = List.of(Path.of("App.java"));

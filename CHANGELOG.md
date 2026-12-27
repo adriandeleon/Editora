@@ -24,6 +24,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- **An agent's edits reach the Java program it debugs in the ADE.** With a Java session running, only edits made with
+  Editora's own tools were loaded into the program. Files changed by Claude Code, Codex, OpenCode or a shell command
+  were not, so the agent went on debugging the old code and nothing said so. An edit made while an earlier one was
+  still being loaded was also left out.
 - **The ADE sees what a turn changed in a folder reached through a link.** In a project opened through a symbolic
   link (or under one, as `/var` is on macOS), a file an agent changed with a command was missing from the turn's
   **Diff** and from **Rewind**, because Git names the folder by its real path and the two were compared as text.
@@ -37,6 +41,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   they are, and in a very narrow pane a file's buttons go on a line under its path.
 - **A wide badge no longer covers its icon on the ADE's rail.** The Plan button's *2/4*, and any count of more than one
   digit, sits under the icon instead of over it. The rail is a little wider, so *10/12* fits on it too.
+
+### Changed
+
+- **Internal: RichTextFX 0.11.8 (fork 0.11.8-inlay.1) and Flowless 0.7.5.** The editor control takes in upstream's
+  fixes, among them empty lines that picked up the style before them, and null characters at the end of pasted text.
+  Flowless 0.7.5 includes the typing change Editora kept a fork for, so that fork is gone.
 
 ## [0.32.0] - 2026-12-23
 

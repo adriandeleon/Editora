@@ -368,8 +368,13 @@ public final class FolderDebugger {
 
     // --- hot code replace (§2h) -----------------------------------------------------------------------
 
+    /** Whether a live session is a running Java program, which can take an edit of its source. FX thread. */
+    boolean takesJavaEdits() {
+        return sessions.stream().anyMatch(DebugModel::takesJavaEdits);
+    }
+
     /**
-     * {@code file} was written through the folder's writer (the agent's edit): each live session takes it as {@code
+     * {@code file} was written by the agent, and jdtls knows it ({@link ProjectServices#javaSourceWritten}): each live session takes it as {@code
      * mode} says ({@link DebugModel#sourceWritten}). FX thread.
      */
     public void sourceWritten(Path file, DapManager.CodeReplaceMode mode) {
