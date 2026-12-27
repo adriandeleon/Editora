@@ -204,11 +204,6 @@ class BuildHygieneTest {
     }
 
     @Test
-    void theVendoredFlowlessJarMatchesItsRecordedChecksumAndIsTheOnlyVersion() throws Exception {
-        assertVendored(Path.of("io", "github", "adriandeleon", "flowless"), "flowless.version", "Flowless");
-    }
-
-    @Test
     void theVendoredHttpEngineJarMatchesItsRecordedChecksumAndIsTheOnlyVersion() throws Exception {
         assertVendored(Path.of("io", "github", "adriandeleon", "editora-http"), "editora-http.version", "editora-http");
     }

@@ -863,7 +863,7 @@ diagnostics, …) follows one discipline:
   (an unmanaged node or the scene root) for a layout pass, size change or not, and JavaFX's `Label.setText` always
   calls it (its skin re-sets its children). Typing lays out the editor once per key, Navigator to tab content: the
   edited line's cell is replaced, so that pass is needed, and it stops at the `TabPane`'s content region, which is
-  unmanaged. The RichTextFX and Flowless forks' own `requestLayout()` calls all stay inside it. Above it, the window
+  unmanaged. RichTextFX's and Flowless's own `requestLayout()` calls all stay inside it. Above it, the window
   root is laid out 0 times a key: a label whose text changes per key goes in a `SteadyLabelBox`, which keeps the
   label unmanaged (a layout root of its own) and sizes itself to the text with every digit made the widest one, so
   it asks its parent for a layout only when the text gains or loses a character. The caret position did lay out the

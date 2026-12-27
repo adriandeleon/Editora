@@ -95,7 +95,7 @@ These are proposed for 1.x, so they cannot hold the release:
 
 - **Go to Symbol in Project on remote hosts**: needs remote source streaming.
 - **Live collaboration over an SSH relay**: v1 uses a direct TLS WebSocket and an invite link.
-- **JNA to FFM migration and upstreaming the vendored forks** (Flowless, RichTextFX): no user-visible change.
+- **JNA to FFM migration and upstreaming the vendored RichTextFX fork**: no user-visible change.
 - **Translations shipped by plugins**, and CJK and right-to-left font support.
 - **New languages, forges or AI providers** beyond those in 0.31.
 - **ADE cloud sessions, remote control, scheduled tasks and a web UI**: left out of the ADE plan on purpose; the ADE
