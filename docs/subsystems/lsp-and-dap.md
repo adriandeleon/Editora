@@ -2151,6 +2151,13 @@ in the probe) are read anywhere on the command line. Run File (`RunCoordinator.p
 app's folder. `ElectronDebugProbeFxTest` (opt-in) drives a headless Electron 45: a stop in the main process, then in
 the window's script, Stop leaving no Electron, and Run File.
 
+**Breakpoint changes before the program runs on.** `DapClient.afterBreakpoints` holds Continue, the steps and Restart
+Frame until the `setBreakpoints` sent before them are answered (at most 2 s; at once when none is pending). js-debug
+handles requests concurrently: given a cleared breakpoint and then Continue, it sends V8 `Debugger.resume` before
+`Debugger.removeBreakpoint`. V8 15.6 (Electron 45.4.1) swaps a function that stopped on a `return` back to its original
+bytecode as it resumes, and a removal handled at that moment fails a check that the frame still runs the debug
+bytecode: the program ends with SIGTRAP (exit code 133) and no message. Node.js 24 (V8 13.6) did not fail this way.
+
 **Deno.** A JS/TS file of a Deno project — [`run/DenoRun`](../../src/main/java/com/editora/run/DenoRun.java):
 the nearest folder above it with a `deno.json(c)`, before any with a `package.json`, inside the project (a loose
 file: up to eight folders, not past home) — is planned by `NodeRunLauncher.denoReady` instead of `NodeRunPlan`,

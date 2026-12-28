@@ -509,6 +509,9 @@ public final class FakeDebugAdapter implements AutoCloseable {
          */
         public volatile Function<SetBreakpointsArguments, List<Breakpoint>> breakpointAnswer;
 
+        /** Every {@code setBreakpoints} is answered once this completes, as an adapter still working on it. */
+        public volatile CompletableFuture<Void> breakpointAnswerHeld = CompletableFuture.completedFuture(null);
+
         /** When set, every {@code setBreakpoints} is refused with this message. */
         public volatile String breakpointFailure;
 
@@ -966,7 +969,7 @@ public final class FakeDebugAdapter implements AutoCloseable {
             if (answer != null) {
                 response.setBreakpoints(answer.apply(args).toArray(new Breakpoint[0]));
             }
-            return CompletableFuture.completedFuture(response);
+            return breakpointAnswerHeld.thenApply(v -> response);
         }
 
         @Override

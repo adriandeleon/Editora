@@ -35,6 +35,7 @@ import java.util.concurrent.TimeUnit;
 import java.util.concurrent.TimeoutException;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.function.Function;
+import java.util.function.Supplier;
 import java.util.function.UnaryOperator;
 import java.util.logging.Level;
 import java.util.logging.Logger;
@@ -2565,12 +2566,51 @@ public final class DapClient implements IDebugProtocolClient {
         a.setSourceModified(false);
         List<DapModels.LineBreakpoint> sent = List.copyOf(fb.breakpoints());
         unansweredBreakpoints.incrementAndGet();
-        return timed(server.setBreakpoints(a))
+        CompletableFuture<Void> answered = timed(server.setBreakpoints(a))
                 .whenComplete((r, e) -> {
                     unansweredBreakpoints.decrementAndGet();
                     reportBreakpoints(fb.file(), sent, r, e);
                 })
                 .thenApply(r -> null);
+        noteBreakpointsSent(answered);
+        return answered;
+    }
+
+    /** Completes, never exceptionally, when the breakpoint changes sent so far are answered (or timed out). */
+    private volatile CompletableFuture<Void> breakpointsAnswered = CompletableFuture.completedFuture(null);
+
+    /** Orders changes to {@link #breakpointsAnswered}. */
+    private final Object breakpointsAnsweredLock = new Object();
+
+    /** How long a request that lets the program run waits for the breakpoint changes sent before it. */
+    static final Duration BREAKPOINTS_BEFORE_RUN_WAIT = Duration.ofSeconds(2);
+
+    private void noteBreakpointsSent(CompletableFuture<?> answer) {
+        CompletableFuture<Void> settled = answer.handle((r, e) -> null);
+        synchronized (breakpointsAnsweredLock) {
+            breakpointsAnswered =
+                    breakpointsAnswered.isDone() ? settled : CompletableFuture.allOf(breakpointsAnswered, settled);
+        }
+    }
+
+    /**
+     * Sends {@code request}, which lets the program run on, once the breakpoint changes sent before it are in place: at
+     * once when none is unanswered, else after their answers, or {@link #BREAKPOINTS_BEFORE_RUN_WAIT} for an adapter
+     * that gives none. An adapter may work on both at the same time: js-debug, given a cleared breakpoint and then
+     * Continue, tells V8 to resume first and to remove the breakpoint second. V8 15.6 (Electron 45) ends the whole
+     * program (SIGTRAP, exit code 133) when that removal reaches a function just resumed from a breakpoint on its
+     * {@code return}; and in any language, the program could run past a breakpoint just added.
+     */
+    private <T> CompletableFuture<T> afterBreakpoints(Supplier<CompletableFuture<T>> request) {
+        CompletableFuture<Void> pending = breakpointsAnswered;
+        if (pending.isDone()) {
+            return request.get();
+        }
+        return pending.copy()
+                .completeOnTimeout(null, BREAKPOINTS_BEFORE_RUN_WAIT.toMillis(), TimeUnit.MILLISECONDS)
+                .thenCompose(v -> disposed
+                        ? CompletableFuture.failedFuture(new CancellationException("The debug session ended"))
+                        : request.get());
     }
 
     /**
@@ -2609,7 +2649,9 @@ public final class DapClient implements IDebugProtocolClient {
         a.setBreakpoints(sourceBreakpoints(lines));
         a.setSourceModified(false);
         List<DapModels.LineBreakpoint> sent = List.copyOf(lines);
-        return timed(s.setBreakpoints(a)).handle((r, e) -> {
+        CompletableFuture<SetBreakpointsResponse> answer = timed(s.setBreakpoints(a));
+        session.noteBreakpointsSent(answer);
+        return answer.handle((r, e) -> {
             List<DapModels.BreakpointStatus> statuses = new ArrayList<>();
             if (e != null) {
                 String message = adapterMessage(e);
@@ -3230,7 +3272,7 @@ public final class DapClient implements IDebugProtocolClient {
         }
         ContinueArguments a = new ContinueArguments();
         a.setThreadId(threadId);
-        return timed(server().continue_(a))
+        return afterBreakpoints(() -> timed(server().continue_(a)))
                 .thenApply(r -> r == null || !Boolean.FALSE.equals(r.getAllThreadsContinued()));
     }
 
@@ -3298,7 +3340,8 @@ public final class DapClient implements IDebugProtocolClient {
         if (ep == null || disposed) {
             return resume(threadId);
         }
-        return timed(ep.request("continueAll", Map.of("threadId", threadId))).thenApply(r -> true);
+        return afterBreakpoints(() -> timed(ep.request("continueAll", Map.of("threadId", threadId))))
+                .thenApply(r -> true);
     }
 
     /** Asks the adapter for the goto targets at {@code line} (0-based) of {@code file}; the first
@@ -3353,7 +3396,7 @@ public final class DapClient implements IDebugProtocolClient {
         if (instruction && supportsInstructionStepping()) {
             a.setGranularity(SteppingGranularity.INSTRUCTION);
         }
-        return timed(server().next(a));
+        return afterBreakpoints(() -> timed(server().next(a)));
     }
 
     public CompletableFuture<Void> stepIn(int threadId) {
@@ -3371,7 +3414,7 @@ public final class DapClient implements IDebugProtocolClient {
         if (instruction && supportsInstructionStepping()) {
             a.setGranularity(SteppingGranularity.INSTRUCTION);
         }
-        return timed(server().stepIn(a));
+        return afterBreakpoints(() -> timed(server().stepIn(a)));
     }
 
     /** Whether the adapter steps one machine instruction at a time when asked ({@code supportsSteppingGranularity}). */
@@ -3657,7 +3700,7 @@ public final class DapClient implements IDebugProtocolClient {
         }
         StepOutArguments a = new StepOutArguments();
         a.setThreadId(threadId);
-        return timed(server().stepOut(a));
+        return afterBreakpoints(() -> timed(server().stepOut(a)));
     }
 
     /**
@@ -4011,7 +4054,7 @@ public final class DapClient implements IDebugProtocolClient {
         }
         RestartFrameArguments a = new RestartFrameArguments();
         a.setFrameId(frameId);
-        return timed(server().restartFrame(a));
+        return afterBreakpoints(() -> timed(server().restartFrame(a)));
     }
 
     /**
@@ -4128,7 +4171,7 @@ public final class DapClient implements IDebugProtocolClient {
         StepInArguments a = new StepInArguments();
         a.setThreadId(threadId);
         a.setTargetId(targetId);
-        return timed(server().stepIn(a));
+        return afterBreakpoints(() -> timed(server().stepIn(a)));
     }
 
     // --- completions (follow-up 5: completion in the evaluate field, watch prompt and breakpoint condition) ----
