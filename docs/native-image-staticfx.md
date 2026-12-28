@@ -21,6 +21,10 @@ The profile also sets its own `javafx.version`: `jfx-static-libs` works only wit
 from (the feature aborts the build otherwise), and is not published for every hotfix. The app is on 27.0.1.1, the
 profile on 27.0.1 with `jfx-static-libs` 27.0.1-1. When a newer one comes out, move `javafx.version` and
 `jfx-static-libs.version` in the profile together.
+
+**State on 2026-12-28:** the image builds on Linux x64 (GraalVM 25.0.5.1), but the app does not start. The reviewed
+metadata below is behind the code: JNA's `libjnidispatch.so`, JDK map types and many of the config stores are not
+registered, so `SmokeRelease.java` fails. Bring the metadata up to date before turning the release job back on.
 Always use a **clean build when changing profiles**: Maven does not remove stale optional classes or
 resources from an earlier profile automatically. Do not combine `native` with `dist` or `fatjar`.
 
