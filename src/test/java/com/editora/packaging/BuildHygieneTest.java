@@ -38,6 +38,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
  *   <li>The vendored RichTextFX and JediTerm jars against their recorded checksums.
  *   <li>The nightly mutation run's JVMs, which must start without what only surefire's need.
  *   <li>The coverage floors quoted in {@code docs/testing.md} against the ones the build enforces.
+ *   <li>The native profile's JavaFX and its static libraries, which must be one release.
  * </ul>
  */
 @Tag("guard")
@@ -269,6 +270,31 @@ class BuildHygieneTest {
     }
 
     // ---- docs that quote the build ----------------------------------------------------------------------
+
+    /**
+     * StaticFX's feature aborts the image build when its static libraries and the JavaFX jars are not the same release
+     * (up to a {@code -patch} suffix), and publishes no libraries for some JavaFX hotfixes. The profile followed the
+     * app's own version to 27.0.1.1, for which there are none, so {@code -Pnative} could not resolve.
+     */
+    @Test
+    void theNativeProfilePinsJavaFxToTheReleaseItsStaticLibrariesWereBuiltFrom() {
+        Element profile = profile("native");
+        String libs = null;
+        for (Element dependency : children(child(profile, "dependencies"), "dependency")) {
+            if ("jfx-static-libs".equals(text(dependency, "artifactId"))) {
+                libs = text(dependency, "version");
+            }
+        }
+        assertEquals("${jfx-static-libs.version}", libs, "the static libraries have a version of their own");
+        Element properties = child(profile, "properties");
+        String libsVersion = text(properties, "jfx-static-libs.version");
+        assertNotNull(libsVersion, "the native profile sets jfx-static-libs.version");
+        assertEquals(
+                libsVersion.replaceFirst("-.*", ""),
+                text(properties, "javafx.version"),
+                "the native profile's javafx.version must be the release jfx-static-libs " + libsVersion
+                        + " was built from: move both together");
+    }
 
     /** {@code short package or class name -> minimum line coverage}, straight from the jacoco-check rules. */
     private static Map<String, String> enforcedCoverageFloors() {

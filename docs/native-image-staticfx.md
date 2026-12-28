@@ -3,7 +3,7 @@
 This is an opt-in feasibility experiment, **not a replacement for the JVM/AOT distribution**.
 The question is whether the actual Editora editor can retain its behavior and responsiveness as a
 closed-world executable. Opening a window is not the acceptance gate. The normal build, `dist`,
-AOT trainer, editor source, and dependency versions are unchanged. Tagged releases attempt
+AOT trainer, editor source, and their dependency versions are unchanged. Tagged releases attempt
 separately labelled experimental Linux x64, macOS x64/arm64, and Windows x64 archives;
 see [the release guide](release.md).
 
@@ -17,6 +17,10 @@ GC, reflection and class-loading tradeoffs; it is not another way to package the
 `src/native/resources`. `-Peditor-probe` adds only `src/experiment/java`; it is independent of Native
 Image so exactly the same workload runs on HotSpot. No production Java source is modified, no native
 conditionals are introduced, no compiler exclusions remove features, and the existing fork is unchanged.
+The profile also sets its own `javafx.version`: `jfx-static-libs` works only with the JavaFX release it was built
+from (the feature aborts the build otherwise), and is not published for every hotfix. The app is on 27.0.1.1, the
+profile on 27.0.1 with `jfx-static-libs` 27.0.1-1. When a newer one comes out, move `javafx.version` and
+`jfx-static-libs.version` in the profile together.
 Always use a **clean build when changing profiles**: Maven does not remove stale optional classes or
 resources from an earlier profile automatically. Do not combine `native` with `dist` or `fatjar`.
 
