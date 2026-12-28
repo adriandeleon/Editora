@@ -955,6 +955,10 @@ Each item below caused flakes that were fixed in this repository.
 - **Wait for the event, not for time.** The rules are in [Waiting: tests do not sleep](#waiting-tests-do-not-sleep).
   A long deadline on a wait is the same guess as a sleep: if the test can only pass by waiting for it to run
   out, wait for something else. A bounded wait whose answer is thrown away is a sleep too (guarded).
+- **Do not wait for a state that passes.** A wait only sees what is true when it looks, and a loaded runner looks
+  late. A `.` that accepts a completion closes the list and, as a trigger character, opens the next one: a wait for
+  "no list" passed only when it looked in between. Check a synchronous effect in the FX turn that caused it, and wait
+  for the state things settle in.
 - **Use a test clock for time-dependent code.** "Today", throttles, "settled for 2 s" and deadlines measured on
   the wall clock break when a test is slow or runs at midnight; inject the clock (`ListingService`'s clocks,
   `FileHistoryPanel`'s clock, `ProjectPanel.externalThrottleClockForTest`).
