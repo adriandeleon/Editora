@@ -903,7 +903,8 @@ Vaadin's Dev Loop: it works for every language and claims only what was seen. It
 
 - **What counts** (`AdeSourceChanges.counts`): what Git tracks or would track in the folder (`git ls-files`, as a
   hardened background command), else a walk that skips build folders; without tests, documentation, lock files, logs
-  and hidden folders. A file counts when its modification time is after the start. A deleted file Git still lists
+  and hidden folders. A file counts when its modification time is after the start (for an app the Run pane
+  started, the moment before its process was made, so a file saved while it starts counts). A deleted file Git still lists
   counts by its folder's time.
 - **From when.** The ADE's own runs by the time it started them; any other process by the system's start time plus one
   second, as Linux keeps its boot time in whole seconds and a file saved just before a start would look newer.

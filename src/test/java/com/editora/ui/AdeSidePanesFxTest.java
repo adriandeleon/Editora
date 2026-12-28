@@ -586,7 +586,7 @@ class AdeSidePanesFxTest {
             assertTrue(nothing.contains("no source file changed since it started"), nothing);
             assertTrue(ProcessHandle.of(first).map(ProcessHandle::isAlive).orElse(false), "left alone");
 
-            Files.writeString(script, "#!/bin/sh\necho version two\nexec sleep 120\n");
+            edit(script, "#!/bin/sh\necho version two\nexec sleep 120\n");
             String said = applyChanges(bridge);
             long second =
                     FxTestSupport.callOnFx(() -> host.ideRuns(folder).getFirst().pid());
@@ -605,7 +605,10 @@ class AdeSidePanesFxTest {
             assertEquals(List.of(tr("ade.running.restarting", "demo"), "null"), heard);
             assertEquals(1, FxTestSupport.callOnFx(() -> host.ideRuns(folder).size()), "one copy runs");
 
-            Files.writeString(script, "#!/bin/sh\necho it is broken\nexit 3\n");
+            // The new copy's sh may not have read the script yet: it would run the broken one and end by itself.
+            Path log = Path.of(said.substring(said.lastIndexOf(" to ") + 4, said.length() - 1));
+            Await.until(() -> read(log).contains("version two"), "the copy started last runs its script");
+            edit(script, "#!/bin/sh\necho it is broken\nexit 3\n");
             String broken = applyChanges(bridge);
             assertTrue(broken.startsWith("demo was restarted and ended with exit code 3"), broken);
             assertTrue(broken.contains("it is broken"), "with its output: " + broken);
@@ -628,6 +631,15 @@ class AdeSidePanesFxTest {
                 "a symbolic link needs a right on Windows, and the script a POSIX sh");
         Files.createSymbolicLink(dir.resolve("project"), Files.createDirectories(dir.resolve("real")));
         applyChangesRestartsTheAppThatIsBehindAndTellsOfOneThatDoesNotComeUp();
+    }
+
+    /**
+     * Saves {@code script}, its time read from the clock: Linux gives a written file the time of the last timer tick,
+     * up to 4 ms ago, which can be before the start of an app that was started just now.
+     */
+    private static void edit(Path script, String text) throws Exception {
+        Files.writeString(script, text);
+        Files.setLastModifiedTime(script, java.nio.file.attribute.FileTime.from(java.time.Instant.now()));
     }
 
     /** The tool's answer, or why it refused, as an agent's worker thread hears it. */
