@@ -92,7 +92,8 @@ RichTextFX lays its paragraphs out in a Flowless `VirtualFlow`, and Editora uses
 `org.fxmisc.flowless:flowless` from Maven Central. Until 0.7.5 Editora vendored a fork (`0.7.4-editora.1`) that kept a
 cell's memoized size when a dirty cell measured the same, about two thirds of what the FX thread allocated per
 keystroke; 0.7.5 took that change in ([FXMisc/Flowless#139](https://github.com/FXMisc/Flowless/pull/139)). Do not go
-below 0.7.5.
+below 0.7.5. 0.7.6 fixes `VirtualFlow.hit()` throwing when the items changed during a layout pass, seen while
+dragging a selection ([FXMisc/Flowless#140](https://github.com/FXMisc/Flowless/pull/140)).
 
 ## editora-http — the `.http` engine, shared with Arana (`m2-repo/`)
 
