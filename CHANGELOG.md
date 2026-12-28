@@ -56,6 +56,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Internal: RichTextFX 0.11.8 (fork 0.11.8-inlay.1) and Flowless 0.7.5.** The editor control takes in upstream's
   fixes, among them empty lines that picked up the style before them, and null characters at the end of pasted text.
   Flowless 0.7.5 includes the typing change Editora kept a fork for, so that fork is gone.
+- **Internal: Flowless 0.7.6, JediTerm 3.76 and Palantir Java Format 2.103.0.** Flowless no longer throws when the
+  text changes under the pointer while a selection is dragged; JediTerm finds a character's width faster.
 
 ## [0.32.0] - 2026-12-23
 
