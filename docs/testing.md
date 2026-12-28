@@ -106,6 +106,8 @@ on the base commit's code in a scratch worktree, without what the change added t
 is `src/main`, `scripts`, `.github` and `user-docs` (`FailBefore.CODE_ROOTS`): a fix to a screenshot script, a
 workflow or the guide is tested by a test that reads that file, and with only `src/main` rolled back it ran against
 the fixed file and passed (#1963). The tests, their resources and the build files stay as the change has them.
+When every test passes and the change edits `pom.xml`, they run once more with the old `pom.xml` as well, so a test
+that reads the pom can show a build fix (#2557); only a test that fails there changes the verdict.
 
 | Result | Meaning | Job |
 |---|---|---|

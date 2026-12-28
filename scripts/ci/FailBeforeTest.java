@@ -80,6 +80,13 @@ class FailBeforeTest implements AutoCloseable {
         assertFalse(FailBefore.CODE_ROOTS.stream().anyMatch("pom.xml"::startsWith), "the build stays");
     }
 
+    /** #2557 fixed a version in pom.xml; its test read the fixed pom and "passed before". */
+    @Test
+    void anEditedRootPomIsRolledBackForASecondRun() {
+        assertTrue(FailBefore.editsBuild(List.of("M\tdocs/a.md", "M\tpom.xml")), "edited pom");
+        assertFalse(FailBefore.editsBuild(List.of("M\tm2-repo/a/b/pom.xml", "M\tsrc/main/A.java")), "another pom");
+    }
+
     @Test
     void filesTheChangeAddsInTheCodeRootsAreRemoved() {
         var lines = List.of(
