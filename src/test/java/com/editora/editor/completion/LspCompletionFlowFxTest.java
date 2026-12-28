@@ -369,20 +369,23 @@ class LspCompletionFlowFxTest {
                 .withProtocol(new Completion.Protocol(label, null, List.of(commit)));
     }
 
-    /** Opens the list on {@code text}, types {@code typed} and returns the text after it. */
+    /**
+     * Opens the list on {@code text}, types {@code typed} and returns the text after it. The accept is over when the key
+     * event is, so the list is looked at in the same FX turn: a typed {@code .} is a trigger character too and opens
+     * the next list straight away, so a wait for "no list" that looked a moment later never saw one.
+     */
     private String commit(String text, Completion item, String typed) throws Exception {
-        EditorBuffer b = lspBuffer(text, List.of(item));
+        return commit(lspBuffer(text, List.of(item)), item, typed);
+    }
+
+    private static String commit(EditorBuffer b, Completion item, String typed) throws Exception {
         open(b);
-        // The popup can be showing before the item is: the "waiting for the server" list (the buffer's own words) comes
-        // up when the answer is filtered late, and a character typed at that list has no selected item to commit.
-        await("the item selected", () -> {
-            CompletionPopup popup = EditorFx.field(completion(b), "completionPopup");
-            Completion selected = popup == null ? null : popup.selected();
-            return selected != null && selected.label().equals(item.label()) && selected.protocol() != null;
+        return EditorFx.callFx(() -> {
+            assertEquals(item, completion(b).completionPopup().selected(), "the item is selected");
+            b.getArea().fireEvent(EditorFx.typed(typed));
+            assertFalse(completion(b).completionPopupShowing(), "the commit character accepts and closes the list");
+            return b.getArea().getText();
         });
-        EditorFx.onFx(() -> b.getArea().fireEvent(EditorFx.typed(typed)));
-        await("the commit character to accept", () -> !completion(b).completionPopupShowing());
-        return EditorFx.callFx(() -> b.getArea().getText());
     }
 
     @Test
@@ -402,6 +405,24 @@ class LspCompletionFlowFxTest {
                 "out.next.;",
                 commit("out.ne", committing("next", "next;", "."), "."),
                 "a . after an item that ended the statement goes before its ;");
+    }
+
+    /** A {@code .} that accepts an item starts a member access: the server is asked again and its list opens. */
+    @Test
+    void aCommittedTriggerCharacterOpensTheNextList() throws Exception {
+        Completion item = committing("next", "next", ".");
+        EditorBuffer b = lspBuffer("out.ne", List.of(item));
+        List<Integer> askedAt = new CopyOnWriteArrayList<>();
+        EditorFx.onFx(() -> b.setLspCompletionProvider((position, answer) -> {
+            askedAt.add(position[1]);
+            answer.accept(List.of(item));
+        }));
+        assertEquals("out.next.", commit(b, item, "."));
+        await("the list after the .", () -> completion(b).completionPopupShowing());
+        EditorFx.awaitEditsSettled(b); // the typing pause keeps it open
+        assertTrue(EditorFx.callFx(() -> completion(b).completionPopupShowing()), "the next list stays open");
+        assertEquals("out.next.".length(), askedAt.getLast(), "asked after the .");
+        assertEquals("out.next.", EditorFx.callFx(() -> b.getArea().getText()));
     }
 
     @Test
