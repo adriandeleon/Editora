@@ -3,6 +3,7 @@ package com.editora.ui;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
@@ -57,6 +58,31 @@ class AdeConfigRunsTest {
         }
         assertFalse(AdeConfigRuns.debuggable(config("Serve", "shell", "serve.sh")));
         assertFalse(AdeConfigRuns.debuggable(config("Build", "make", "all")));
+    }
+
+    /**
+     * A run's start time is read before its process is there. Read after, a source saved while the app started had an
+     * earlier time than the run and did not count as changed, though the app might have read the old one.
+     */
+    @Test
+    @DisabledOnOs(OS.WINDOWS) // the script needs a POSIX sh
+    void aRunsStartTimeIsFromBeforeItsProcess() throws Exception {
+        Path folder = Files.createDirectories(tmp.resolve("app")).toRealPath();
+        Files.writeString(folder.resolve("serve.sh"), "#!/bin/sh\nexec sleep 60\n");
+        Path logs = tmp.resolve("logs");
+        Instant time = Instant.parse("2026-12-28T10:00:00Z");
+        List<Boolean> logThere = new ArrayList<>(); // the log is written before the process starts
+        AdeConfigRuns runs = new AdeConfigRuns(logs, (f, log) -> {}, (r, again, done) -> {}, () -> {
+            logThere.add(Files.exists(logs.resolve(AdeConfigRuns.logName(folder, "Serve"))));
+            return time;
+        });
+        try {
+            AdeConfigRuns.Run run = runs.start(config("Serve", "shell", "serve.sh"), folder, folder);
+            assertEquals(time, run.started());
+            assertEquals(List.of(false), logThere, "read once, before anything of the run is there");
+        } finally {
+            runs.stopAll();
+        }
     }
 
     private static RunConfiguration with(RunConfiguration c, String args, String env, String dir) {

@@ -16,6 +16,7 @@ import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.function.BiConsumer;
 import java.util.function.Function;
 import java.util.function.Predicate;
+import java.util.function.Supplier;
 
 import com.editora.build.NpmPackageManager;
 import com.editora.config.RunConfiguration;
@@ -185,8 +186,9 @@ final class AdeConfigRuns {
     }
 
     /**
-     * One run started here: its configuration's name, the folder it runs for, its process and log, when, and what starts
-     * it again (null for one the debugger waits on and for a worktree's setup or teardown).
+     * One run started here: its configuration's name, the folder it runs for, its process and log, when its start began
+     * (a source changed from then on may be newer than what it runs), and what starts it again (null for one the
+     * debugger waits on and for a worktree's setup or teardown).
      */
     record Run(
             String name,
@@ -212,12 +214,19 @@ final class AdeConfigRuns {
     private final Path logs;
     private final BiConsumer<Path, Path> showLog;
     private final List<Run> runs = new CopyOnWriteArrayList<>();
+    private final Supplier<Instant> clock;
 
     /**
      * Runs whose logs go in {@code logs}, whose Log button shows a log with {@code showLog(folder, file)}, and whose
      * Restart is {@code restarter}'s.
      */
     AdeConfigRuns(Path logs, BiConsumer<Path, Path> showLog, Restarter restarter) {
+        this(logs, showLog, restarter, Instant::now);
+    }
+
+    /** As above, with the time read from {@code clock} (tests). */
+    AdeConfigRuns(Path logs, BiConsumer<Path, Path> showLog, Restarter restarter, Supplier<Instant> clock) {
+        this.clock = clock;
         this.restarter = restarter;
         this.logs = logs;
         this.showLog = showLog;
@@ -622,6 +631,9 @@ final class AdeConfigRuns {
         if (closed) {
             throw new IOException("the window is closed"); // a Restart whose app took its time to end
         }
+        // Before the process is there: a file saved while it starts counts as changed, for it may have read the old
+        // one.
+        Instant started = clock.get();
         Files.createDirectories(logs);
         Path log = logs.resolve(logName(folder, name));
         Files.writeString(
@@ -637,7 +649,7 @@ final class AdeConfigRuns {
         Process p = pb.start();
         p.getOutputStream().close(); // no input: a program that reads it sees its end
         ProcessRegistry.track(p, ProcessLabel.of(ProcessKind.RUN, name, folder));
-        Run run = new Run(name, folder.toAbsolutePath().normalize(), p, log, Instant.now(), again);
+        Run run = new Run(name, folder.toAbsolutePath().normalize(), p, log, started, again);
         runs.add(run);
         if (closed) {
             stop(run); // closed while it started: stopAll did not see it
