@@ -373,6 +373,11 @@ public final class FolderDebugger {
         return sessions.stream().anyMatch(DebugModel::takesJavaEdits);
     }
 
+    /** Whether a live session is loading an edit now. FX thread. */
+    boolean replacing() {
+        return sessions.stream().anyMatch(DebugModel::replacing);
+    }
+
     /**
      * {@code file} was written by the agent, and jdtls knows it ({@link ProjectServices#javaSourceWritten}): each live session takes it as {@code
      * mode} says ({@link DebugModel#sourceWritten}). FX thread.

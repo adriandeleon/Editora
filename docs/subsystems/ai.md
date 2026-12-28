@@ -95,6 +95,9 @@ panel, `AcpFsGuard`, permissions and change sets are the ones every agent uses.
   windowless bridge hands its debug calls to an IDE window open on its folder (`WindowManager.windowBridgeOn`),
   unless the chat's own ADE session still lives. `breakpoints` (kind `edit`, so Plan mode leaves it out, no
   question) lists, sets and removes line breakpoints in the shared store.
+- Running apps (`docs/ade-apply-changes.md`): `AppTools` (`apply_changes`) and the MCP catalog's tool share
+  `mcp.AppCalls`, which picks the app, asks (key `restart=<app>`), restarts it through `McpBridge.restartApp` and waits.
+  `ui.AdeAppCalls` answers the bridges; a debugged program takes the edits through `McpBridge.applyToDebugged`.
 - Spring Boot (Spring Boot plan, M6): `SpringTools` (`spring_beans`, `spring_mappings`, `spring_live`), kinds
   `search`/`read`, so Plan mode keeps them. They render `McpBridge.springBeans` / `springMappings` / `springLive` as
   text (the MCP tools of the same names answer JSON); a bridge refusal (no Spring Boot project, server off or

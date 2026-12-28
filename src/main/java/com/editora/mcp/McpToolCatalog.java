@@ -483,6 +483,11 @@ final class McpToolCatalog {
                 "End the debug session. Do it once you know what you needed, before you change code and run the"
                         + " tests again.",
                 obj()));
+        ObjectNode applyChanges = obj();
+        applyChanges.set("app", strProp(AppCalls.APP));
+        applyChanges.set("force", boolProp(AppCalls.FORCE));
+        applyChanges.set("timeout", intProp(AppCalls.TIMEOUT));
+        tools.add(tool("apply_changes", AppCalls.DESCRIPTION, applyChanges)); // docs/ade-apply-changes.md
         ObjectNode breakpoints = obj();
         breakpoints.set("action", strProp("list, set or remove."));
         breakpoints.set(
@@ -883,8 +888,13 @@ final class McpToolCatalog {
         return switch (name) {
             case "edit_buffer", "propose_edit", "save_buffer", "format_buffer", "rename_symbol", "apply_code_action" ->
                 com.editora.agent.AgentLimits.Tool.EDIT;
-            case "execute_command", "debug_test", "debug_step", "evaluate", "start_session", "send_to_session" ->
-                com.editora.agent.AgentLimits.Tool.RUN;
+            case "execute_command",
+                    "debug_test",
+                    "debug_step",
+                    "evaluate",
+                    "apply_changes",
+                    "start_session",
+                    "send_to_session" -> com.editora.agent.AgentLimits.Tool.RUN;
             default -> null;
         };
     }
@@ -947,6 +957,7 @@ final class McpToolCatalog {
             case "debug_step" -> new Info("Debug Step", Kind.COMMAND);
             case "evaluate" -> new Info("Evaluate in Debugger", Kind.COMMAND);
             case "debug_stop" -> new Info("Stop Debugging", Kind.COMMAND);
+            case "apply_changes" -> new Info("Apply Changes", Kind.COMMAND);
             case "breakpoints" -> new Info("Breakpoints", Kind.VIEW);
             case "spring_beans" -> new Info("Spring Beans", Kind.READ);
             case "spring_mappings" -> new Info("Spring Request Mappings", Kind.READ);

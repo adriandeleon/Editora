@@ -556,6 +556,71 @@ public interface McpBridge {
         return null;
     }
 
+    // --- running apps (docs/ade-apply-changes.md) ----------------------------------------------------------
+
+    /**
+     * An app that runs from the folder, as the ADE's Run pane lists it: its process, name and ports, where it came from
+     * in words, whether Editora can restart it, whether it takes changed sources by itself, and how many source files
+     * changed since it started (with the latest few names; 0 when none did or it is not known).
+     */
+    record RunningApp(
+            long pid,
+            String name,
+            String from,
+            List<Integer> ports,
+            boolean restartable,
+            boolean reloads,
+            int changed,
+            List<String> latest) {
+        public RunningApp {
+            ports = List.copyOf(ports);
+            latest = List.copyOf(latest);
+        }
+    }
+
+    /**
+     * How a restarted app is doing: still starting (a build before it runs), or ended (with its exit code when known),
+     * or running as {@code pid} on {@code ports}; where its output goes, in words, and the end of that output.
+     */
+    record AppRun(
+            boolean starting,
+            boolean ended,
+            long pid,
+            @Nullable Integer exit,
+            List<Integer> ports,
+            String where,
+            String tail) {
+        public AppRun {
+            ports = List.copyOf(ports);
+        }
+    }
+
+    /** An app {@link #restartApp} started again: each {@link #look} says how it is doing now. Blocking. */
+    interface RestartedApp {
+        AppRun look();
+    }
+
+    /** The apps that run from the folder now. Blocking. */
+    default List<RunningApp> runningApps() {
+        throw new IllegalStateException("Running apps are not known here.");
+    }
+
+    /**
+     * Ends the app of process {@code pid} (one of {@link #runningApps}) with all it started, and starts it again the
+     * same way. Returns once it was started; throws {@link IllegalStateException} with why it was not. Blocking.
+     */
+    default RestartedApp restartApp(long pid) {
+        throw new IllegalStateException("Editora cannot restart an app here.");
+    }
+
+    /**
+     * Has the program under the debugger load the Java files changed since it last did, waits up to {@code
+     * timeoutSeconds} (or until {@code stopped}), and says what came of it; null when nothing is debugged. Blocking.
+     */
+    default @Nullable String applyToDebugged(int timeoutSeconds, java.util.function.BooleanSupplier stopped) {
+        return null;
+    }
+
     /** The line breakpoints of {@code file}, or of the whole folder with null, by file then line. */
     default List<BreakpointInfo> breakpoints(@Nullable Path file) {
         return List.of();

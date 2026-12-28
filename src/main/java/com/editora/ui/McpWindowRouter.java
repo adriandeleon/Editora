@@ -670,6 +670,21 @@ final class McpWindowRouter implements McpBridge {
     }
 
     @Override
+    public List<RunningApp> runningApps() {
+        return windows.home().runningApps();
+    }
+
+    @Override
+    public RestartedApp restartApp(long pid) {
+        return windows.home().restartApp(pid);
+    }
+
+    @Override
+    public @Nullable String applyToDebugged(int timeoutSeconds, java.util.function.BooleanSupplier stopped) {
+        return windows.home().applyToDebugged(timeoutSeconds, stopped);
+    }
+
+    @Override
     public List<BreakpointInfo> breakpoints(@Nullable Path file) {
         return windows.home().breakpoints(file);
     }

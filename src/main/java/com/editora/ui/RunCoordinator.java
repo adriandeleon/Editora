@@ -1913,6 +1913,12 @@ final class RunCoordinator {
         return p == null || p instanceof com.editora.process.RemoteProcess || !p.isAlive() ? null : p;
     }
 
+    /** The last {@code chars} characters of the Run console; "" before its first run. */
+    String consoleTail(int chars) {
+        RunPanel p = panel;
+        return p == null ? "" : p.tail(chars);
+    }
+
     /** What starts once the program {@link #restartRun} stopped has ended; null for none. */
     private @Nullable Runnable afterStop;
 

@@ -476,6 +476,10 @@ provider's key to another:
   for you or clear its own. In an [ADE](/docs/ade#the-agent-debugs-a-test)
   session with no IDE window on its folder, the folder's own debugger runs the
   test instead.
+- **It applies its edits to what runs:** **apply_changes** has a Java program
+  under the ADE's debugger load them, and restarts an app started from Editora
+  that is behind its source, then waits until it is up again. It asks before a
+  restart; **Allow for this chat** covers that app only.
 - **It knows a Spring Boot project:** **spring_mappings** finds the handler of
   a URL, **spring_beans** shows how the beans are wired (and an injection no
   bean answers), and **spring_live** reads the running app's mappings, beans or

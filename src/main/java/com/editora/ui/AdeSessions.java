@@ -6068,6 +6068,11 @@ final class AdeSessions implements AdeWindow.Content, AdeChatOwner.Events {
         return chats.get(id);
     }
 
+    /** The side panes' folder services: the Run pane's runs, for the agents' {@code apply_changes}. */
+    AdePaneServices paneServices() {
+        return paneServices;
+    }
+
     /** What the agents are told of the configurations the Run pane started (tests). */
     AdeRunNotes runNotes() {
         return paneServices.runNotes;

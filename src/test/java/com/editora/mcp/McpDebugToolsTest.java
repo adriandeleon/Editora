@@ -23,7 +23,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 class McpDebugToolsTest {
 
     private static final List<String> DEBUG_TOOLS =
-            List.of("debug_test", "debug_step", "evaluate", "debug_stop", "breakpoints");
+            List.of("debug_test", "debug_step", "evaluate", "debug_stop", "apply_changes", "breakpoints");
 
     @TempDir
     Path root;

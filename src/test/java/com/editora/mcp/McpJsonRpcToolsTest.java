@@ -459,6 +459,7 @@ class McpJsonRpcToolsTest {
                         "debug_step",
                         "evaluate",
                         "debug_stop",
+                        "apply_changes",
                         "breakpoints",
                         "spring_beans",
                         "spring_mappings",
@@ -474,7 +475,7 @@ class McpJsonRpcToolsTest {
 
         for (JsonNode tool : tools) {
             String name = tool.get("name").asText();
-            if (List.of("debug_test", "debug_step", "evaluate", "debug_stop", "breakpoints")
+            if (List.of("debug_test", "debug_step", "evaluate", "debug_stop", "breakpoints", "apply_changes")
                     .contains(name)) {
                 continue; // several reads and a wait for the stop: McpDebugToolsTest covers them
             }

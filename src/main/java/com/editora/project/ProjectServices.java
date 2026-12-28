@@ -300,6 +300,7 @@ public final class ProjectServices {
         if (!javaProgramTakes(file, mode)) {
             return;
         }
+        landing++;
         writtenReads = writtenReads.thenRunAsync(
                 () -> {
                     Path at = file;
@@ -311,10 +312,14 @@ public final class ProjectServices {
                         text = LineEndings.toLf(
                                 AgentFileWrites.decode(Files.readAllBytes(at), editorConfigCharset.apply(at)));
                     } catch (IOException | RuntimeException gone) {
+                        Platform.runLater(() -> landing--);
                         return; // deleted or unreadable: the running program has nothing to load
                     }
                     Path where = at;
-                    Platform.runLater(() -> javaSourceWritten(where, text, mode));
+                    Platform.runLater(() -> {
+                        landing--;
+                        javaSourceWritten(where, text, mode);
+                    });
                 },
                 BlockingTasks.named("agent-edit-read"));
     }
@@ -330,7 +335,20 @@ public final class ProjectServices {
         if (servers == null || live == null || !javaProgramTakes(file, mode)) {
             return;
         }
-        servers.javaSourceWritten(file, text, () -> live.sourceWritten(file, mode));
+        landing++;
+        servers.javaSourceWritten(file, text, () -> {
+            landing--;
+            live.sourceWritten(file, mode);
+        });
+    }
+
+    /** The written Java sources on their way to the debugged program: read, or told to jdtls. FX thread. */
+    private int landing;
+
+    /** Whether a written Java source is still on its way into a program debugged here. FX thread. */
+    public boolean javaEditsUnderWay() {
+        FolderDebugger live = debuggerIfBuilt();
+        return live != null && (landing > 0 || live.replacing());
     }
 
     /** Whether {@code file} is a Java source, a Java program runs under the folder's debugger, and {@code mode} is on. */

@@ -122,6 +122,11 @@ final class WindowMcpBridge implements McpBridge {
 
         Path canonicalPath(Path p);
 
+        /** The app's running apps, for {@code apply_changes}; null when there is no window manager. */
+        default @Nullable AdeAppCalls apps() {
+            return null;
+        }
+
         /** Opens {@code file} in a background (non-selected) tab; null when it cannot be opened. FX thread. */
         default @Nullable EditorBuffer openBackgroundBuffer(Path file) {
             return null;
@@ -1304,6 +1309,44 @@ final class WindowMcpBridge implements McpBridge {
                     : "The program is not paused. debug_state says where it is.";
         }
         return executeCommand(command) ? null : "The debugger did not take " + action + ".";
+    }
+
+    // --- running apps (docs/ade-apply-changes.md) ----------------------------------------------------------
+
+    /** The app's running apps; throws when this window has none to tell of. */
+    private AdeAppCalls apps() {
+        AdeAppCalls apps = host.apps();
+        if (apps == null) {
+            throw new IllegalStateException("Running apps are not known here.");
+        }
+        return apps;
+    }
+
+    private Path appFolder() {
+        Path root = mcpOnFx(host::projectRoot);
+        if (root == null) {
+            throw new IllegalStateException("No project is open in this window.");
+        }
+        return root.toAbsolutePath().normalize();
+    }
+
+    @Override
+    public List<RunningApp> runningApps() {
+        return apps().running(appFolder());
+    }
+
+    @Override
+    public RestartedApp restartApp(long pid) {
+        return apps().restart(appFolder(), pid);
+    }
+
+    /** This window's debugger loads Java edits as files are saved in it, so a call only says so. */
+    @Override
+    public @Nullable String applyToDebugged(int timeoutSeconds, java.util.function.BooleanSupplier stopped) {
+        return com.editora.mcp.DebugCalls.LIVE.contains(debugState().state())
+                ? "The program debugged in the IDE window takes a Java edit when the file is saved there, as its"
+                        + " settings say. For any other edit, end it with debug_stop and debug it again."
+                : null;
     }
 
     @Override

@@ -609,8 +609,31 @@ public final class DebugModel implements DapManager.Listener {
     private final java.util.Set<Path> uncompiled = new java.util.LinkedHashSet<>();
 
     /** Whether this is a running Java program, which can take an edit of its source. FX thread. */
-    boolean takesJavaEdits() {
+    public boolean takesJavaEdits() {
         return !ended && dap.canReplaceCode();
+    }
+
+    /** Whether a replace is under way. FX thread. */
+    boolean replacing() {
+        return replacing && !ended;
+    }
+
+    /** Java files changed after this moment may not be in the program ({@code apply_changes}). */
+    private java.time.Instant codeAsOf = java.time.Instant.now();
+
+    /** The moment after which a changed Java file may not be in the program. FX thread. */
+    public java.time.Instant codeAsOf() {
+        return codeAsOf;
+    }
+
+    /**
+     * Every Java file changed up to {@code when} was offered to the program. Moves {@link #codeAsOf} there, unless the
+     * program refused one or one did not compile: the next look finds those again. FX thread.
+     */
+    public void offeredUpTo(java.time.Instant when) {
+        if (refusedFiles.isEmpty() && uncompiled.isEmpty()) {
+            codeAsOf = when;
+        }
     }
 
     /**

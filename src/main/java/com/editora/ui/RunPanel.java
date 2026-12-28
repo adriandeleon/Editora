@@ -298,6 +298,12 @@ public final class RunPanel extends VBox implements ToolWindowContent {
         filtered.setStyle(style);
     }
 
+    /** The last {@code chars} characters of the output. */
+    String tail(int chars) {
+        int end = output.getLength();
+        return output.getText(Math.max(0, end - chars), end);
+    }
+
     /** Double-clicking a console line that holds a stack-trace location jumps to it. Shared with the
      *  Debug console (see {@link DebugPanel}). */
     static void installLinkClicks(TextArea console, Supplier<Consumer<StackTraceLinks.Link>> handler) {

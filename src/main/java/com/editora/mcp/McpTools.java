@@ -700,6 +700,9 @@ final class McpTools {
                 debugCall(() ->
                         DebugCalls.evaluate(bridge, req(args, "expression").strip()));
             case "debug_stop" -> debugCall(() -> DebugCalls.stop(bridge));
+            case "apply_changes" ->
+                debugCall(() -> AppCalls.apply(
+                        bridge, text(args, "app"), bool(args, "force"), intArg(args, "timeout"), DEBUG, app -> {}));
             case "breakpoints" -> debugCall(() -> breakpointsText(args));
             case "spring_beans" -> reviewTool(() -> springBeansResult(text(args, "query")));
             case "spring_mappings" -> reviewTool(() -> springMappingsResult(text(args, "query")));

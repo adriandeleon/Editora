@@ -527,6 +527,95 @@ public final class WindowlessMcpBridge implements McpBridge {
         });
     }
 
+    // --- running apps (docs/ade-apply-changes.md) ----------------------------------------------------------
+
+    private volatile @Nullable AdeAppCalls apps;
+
+    /** What knows the folder's running apps. */
+    void setApps(AdeAppCalls apps) {
+        this.apps = apps;
+    }
+
+    private AdeAppCalls apps() {
+        AdeAppCalls a = apps;
+        if (a == null) {
+            throw new IllegalStateException("Running apps are not known here.");
+        }
+        return a;
+    }
+
+    @Override
+    public List<RunningApp> runningApps() {
+        return apps().running(root());
+    }
+
+    @Override
+    public RestartedApp restartApp(long pid) {
+        return apps().restart(root(), pid);
+    }
+
+    /** How often {@link #applyToDebugged} looks whether the edits have landed. */
+    private static final long LANDING_POLL_MILLIS = 100;
+
+    @Override
+    public @Nullable String applyToDebugged(int timeoutSeconds, java.util.function.BooleanSupplier stopped) {
+        McpBridge window = debugOwner();
+        if (window != null) {
+            return window.applyToDebugged(timeoutSeconds, stopped);
+        }
+        record Now(DebugModel model, boolean takes, java.time.Instant asOf) {}
+        Now now = onFx(() -> {
+            DebugModel m = session();
+            return m == null || m.ended() ? null : new Now(m, m.takesJavaEdits(), m.codeAsOf());
+        });
+        if (now == null) {
+            return null;
+        }
+        String label = now.model().label();
+        if (!now.takes()) {
+            return "The debugged program (" + label + ") cannot take edits while it runs: end it with debug_stop and"
+                    + " debug it again to run them.";
+        }
+        com.editora.dap.DapManager.CodeReplaceMode mode =
+                com.editora.dap.DapManager.CodeReplaceMode.of(settings.get().getDebugHotCodeReplace());
+        switch (mode) {
+            case OFF -> {
+                return "The debugged program (" + label + ") keeps the code it started with: the user turned hot code"
+                        + " replace off (Settings → Debugging).";
+            }
+            case MANUAL -> {
+                return "The debugged program (" + label + ") takes edits only when the user applies them (Settings →"
+                        + " Debugging → Hot code replace: manual). Ask them to press Apply Code Changes.";
+            }
+            case AUTO -> {
+                // below
+            }
+        }
+        java.time.Instant looked = java.time.Instant.now();
+        List<Path> changed = AdeSourceChanges.javaChangedSince(root(), now.asOf());
+        onFx(() -> {
+            changed.forEach(f -> services.javaSourceWritten(f, mode, this::editorConfigCharset));
+            return true;
+        });
+        long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(timeoutSeconds);
+        while (onFx(services::javaEditsUnderWay)) {
+            if (stopped.getAsBoolean() || System.nanoTime() > deadline) {
+                return "The edits are still being loaded into the debugged program (" + label
+                        + "); debug_state says later what came of it.";
+            }
+            sleep(LANDING_POLL_MILLIS);
+        }
+        return onFx(() -> {
+            now.model().offeredUpTo(looked);
+            String note = now.model().takeCodeReplaceNote();
+            return note != null
+                    ? note
+                    : now.model().ended()
+                            ? "The debugged program (" + label + ") ended."
+                            : "The debugged program (" + label + ") already runs every Java edit.";
+        });
+    }
+
     /** Who this bridge's debug sessions were started by ({@link FolderDebugger#startedBy}): its chat's id there. */
     public String debugStarter() {
         return starter;
