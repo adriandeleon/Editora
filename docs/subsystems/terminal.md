@@ -432,7 +432,7 @@ theme. Published values are kept as they are (Solarized's bright black is its ow
 - Search matches within a row: text a soft wrap split across two rows is not found as one.
 - JediTerm's history listener fires only on resizes and clears; `TerminalView` derives the history shift on
   every model change instead (`pushedLines`, a scrolled-back view, the selection).
-- Not done: strikethrough and curly underline (JediTerm 3.74 has no such style),
+- Not done: strikethrough and curly underline (JediTerm 3.76 has no such style),
   `PIPESTATUS` for a user's own `PROMPT_COMMAND` after ours (bash cannot rebuild it at the top level), box-drawing
   glyphs drawn as shapes.
 - The scrollbar is coloured through the looked-up colours `-terminal-thumb` and `-terminal-thumb-hover`
