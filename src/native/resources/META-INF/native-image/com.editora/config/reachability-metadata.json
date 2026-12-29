@@ -2,78 +2,6 @@
   "reflection": [
     {
       "condition": {
-        "typeReached": "com.editora.config.SharedConfig"
-      },
-      "type": "com.editora.config.Settings",
-      "allDeclaredConstructors": true,
-      "allPublicMethods": true,
-      "allDeclaredFields": true
-    },
-    {
-      "condition": {
-        "typeReached": "com.editora.config.SharedConfig"
-      },
-      "type": "com.editora.config.WorkspaceState",
-      "allDeclaredConstructors": true,
-      "allPublicMethods": true,
-      "allDeclaredFields": true
-    },
-    {
-      "condition": {
-        "typeReached": "com.editora.config.SharedConfig"
-      },
-      "type": "com.editora.config.BookmarkStore",
-      "allDeclaredConstructors": true,
-      "allPublicMethods": true,
-      "allDeclaredFields": true
-    },
-    {
-      "condition": {
-        "typeReached": "com.editora.config.SharedConfig"
-      },
-      "type": "com.editora.config.ProjectManager$Index",
-      "allDeclaredConstructors": true,
-      "allPublicMethods": true,
-      "allDeclaredFields": true
-    },
-    {
-      "condition": {
-        "typeReached": "com.editora.config.SharedConfig"
-      },
-      "type": "com.editora.config.Project",
-      "allDeclaredConstructors": true,
-      "allPublicMethods": true,
-      "allDeclaredFields": true
-    },
-    {
-      "condition": {
-        "typeReached": "com.editora.config.SharedConfig"
-      },
-      "type": "com.editora.config.RecentFiles$Stored",
-      "allDeclaredConstructors": true,
-      "allPublicMethods": true,
-      "allDeclaredFields": true
-    },
-    {
-      "condition": {
-        "typeReached": "com.editora.config.SharedConfig"
-      },
-      "type": "com.editora.config.RunConfiguration",
-      "allDeclaredConstructors": true,
-      "allPublicMethods": true,
-      "allDeclaredFields": true
-    },
-    {
-      "condition": {
-        "typeReached": "com.editora.config.SharedConfig"
-      },
-      "type": "com.editora.todo.TodoPattern",
-      "allDeclaredConstructors": true,
-      "allPublicMethods": true,
-      "allDeclaredFields": true
-    },
-    {
-      "condition": {
         "typeReached": "com.fasterxml.jackson.databind.ObjectMapper"
       },
       "type": "com.fasterxml.jackson.databind.ext.Java7SupportImpl",
@@ -83,60 +11,6 @@
           "parameterTypes": []
         }
       ]
-    },
-    {
-      "condition": {
-        "typeReached": "com.editora.config.SharedConfig"
-      },
-      "type": "com.editora.config.Bookmark",
-      "allDeclaredConstructors": true,
-      "allPublicMethods": true,
-      "allDeclaredFields": true
-    },
-    {
-      "condition": {
-        "typeReached": "com.editora.config.SharedConfig"
-      },
-      "type": "com.editora.config.EditorGroupLayout",
-      "allDeclaredConstructors": true,
-      "allPublicMethods": true,
-      "allDeclaredFields": true
-    },
-    {
-      "condition": {
-        "typeReached": "com.editora.config.SharedConfig"
-      },
-      "type": "com.editora.config.WorkspaceState$OpenFile",
-      "allDeclaredConstructors": true,
-      "allPublicMethods": true,
-      "allDeclaredFields": true
-    },
-    {
-      "condition": {
-        "typeReached": "com.editora.config.SharedConfig"
-      },
-      "type": "com.editora.externaltool.ExternalTool",
-      "allDeclaredConstructors": true,
-      "allPublicMethods": true,
-      "allDeclaredFields": true
-    },
-    {
-      "condition": {
-        "typeReached": "com.editora.config.SharedConfig"
-      },
-      "type": "com.editora.externaltool.ExternalTool$StdinSource",
-      "allDeclaredConstructors": true,
-      "allPublicMethods": true,
-      "allDeclaredFields": true
-    },
-    {
-      "condition": {
-        "typeReached": "com.editora.config.SharedConfig"
-      },
-      "type": "com.editora.externaltool.ExternalTool$OutputTarget",
-      "allDeclaredConstructors": true,
-      "allPublicMethods": true,
-      "allDeclaredFields": true
     },
     {
       "condition": {
@@ -243,27 +117,57 @@
     },
     {
       "condition": {
-        "typeReached": "com.editora.config.HistoryStore"
+        "typeReached": "com.fasterxml.jackson.databind.ObjectMapper"
       },
-      "type": "com.editora.config.HistoryStore",
-      "allDeclaredConstructors": true,
-      "allPublicMethods": true,
-      "allDeclaredFields": true
-    },
-    {
-      "condition": {
-        "typeReached": "com.editora.config.HistoryStore"
-      },
-      "type": "com.editora.history.HistoryRevision",
-      "allDeclaredConstructors": true,
-      "allPublicMethods": true,
-      "allDeclaredFields": true
+      "type": "java.util.ImmutableCollections$List12"
     },
     {
       "condition": {
         "typeReached": "com.fasterxml.jackson.databind.ObjectMapper"
       },
-      "type": "java.util.ImmutableCollections$List12"
+      "type": "java.util.AbstractMap"
+    },
+    {
+      "condition": {
+        "typeReached": "com.fasterxml.jackson.databind.ObjectMapper"
+      },
+      "type": "java.util.Map"
+    },
+    {
+      "condition": {
+        "typeReached": "com.fasterxml.jackson.databind.ObjectMapper"
+      },
+      "type": "java.util.Collections$UnmodifiableMap"
+    },
+    {
+      "condition": {
+        "typeReached": "com.fasterxml.jackson.databind.ObjectMapper"
+      },
+      "type": "java.util.ImmutableCollections$AbstractImmutableMap"
+    },
+    {
+      "condition": {
+        "typeReached": "com.fasterxml.jackson.databind.ObjectMapper"
+      },
+      "type": "java.util.ImmutableCollections$MapN"
+    },
+    {
+      "condition": {
+        "typeReached": "com.fasterxml.jackson.databind.ObjectMapper"
+      },
+      "type": "java.util.ImmutableCollections$Map1"
+    },
+    {
+      "condition": {
+        "typeReached": "com.fasterxml.jackson.databind.ObjectMapper"
+      },
+      "type": "java.lang.Object"
+    },
+    {
+      "condition": {
+        "typeReached": "com.fasterxml.jackson.databind.ObjectMapper"
+      },
+      "type": "java.sql.Date"
     }
   ],
   "resources": [

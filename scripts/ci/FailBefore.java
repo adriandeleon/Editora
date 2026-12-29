@@ -44,11 +44,12 @@ public final class FailBefore {
      * What "the code before the fix" is: every folder a fix can change and a test can read, taken from the base
      * commit. Not only {@code src/main}: a fix to a screenshot script, a workflow or the user guide is tested by a
      * test that reads that file (ShotScriptTest, ReleaseSupplyChainTest, the guide guards), and with only
-     * {@code src/main} rolled back that test ran against the fixed file and passed (#1963). The tests, their
+     * {@code src/main} rolled back that test ran against the fixed file and passed (#1963; the native image's
+     * metadata, #2558). The tests, their
      * resources and the build files stay as the change has them; when every test passes that way and the change
      * edits pom.xml ({@link #editsBuild}), the shell script runs them once more with the old one.
      */
-    static final List<String> CODE_ROOTS = List.of("src/main/", "scripts/", ".github/", "user-docs/");
+    static final List<String> CODE_ROOTS = List.of("src/main/", "src/native/", "scripts/", ".github/", "user-docs/");
 
     /** What running the pull request's tests on the old code showed. */
     enum Verdict {

@@ -34,7 +34,8 @@ from the state tokens, no fixed colour in a component rule and no contrast ratio
 `Os` reading `os.name` or guessing the system from a path separator (`OsTest`), no new dependency
 cycle between packages and no Gson outside LSP and DAP (`ArchitectureTest`, see
 [architecture](architecture.md)), no moditect module whose dependency tree needs Maven Central during `-Pdist`
-(`ModitectResolutionTest`). A change anywhere can
+(`ModitectResolutionTest`), the native image's metadata in step with the classes the app reflects on
+(`NativeMetadataTest`, see [the native image](native-image-staticfx.md#reviewed-metadata)). A change anywhere can
 break one, and the narrow tests for the change never run them, so they failed first in CI: in the week to
 12 November 2026 they were the only failure in 17 of the 35 pull-request runs that failed, each a
 fifteen-minute run spent on something that takes seconds to check.
@@ -103,7 +104,7 @@ Every bug fix ships a test that fails before the fix and passes after it ([AGENT
 `fail-before` job in `ci.yml` checks the first half on every pull request that is a fix (its title starts `fix:` or
 `fix(scope):`, or its branch `fix/`): `scripts/ci/fail-before.sh` puts the test classes the change adds or edits
 on the base commit's code in a scratch worktree, without what the change added there, and runs them. "The code"
-is `src/main`, `scripts`, `.github` and `user-docs` (`FailBefore.CODE_ROOTS`): a fix to a screenshot script, a
+is `src/main`, `src/native`, `scripts`, `.github` and `user-docs` (`FailBefore.CODE_ROOTS`): a fix to a screenshot script, a
 workflow or the guide is tested by a test that reads that file, and with only `src/main` rolled back it ran against
 the fixed file and passed (#1963). The tests, their resources and the build files stay as the change has them.
 When every test passes and the change edits `pom.xml`, they run once more with the old `pom.xml` as well, so a test

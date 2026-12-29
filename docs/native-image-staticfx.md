@@ -22,9 +22,11 @@ from (the feature aborts the build otherwise), and is not published for every ho
 profile on 27.0.1 with `jfx-static-libs` 27.0.1-1. When a newer one comes out, move `javafx.version` and
 `jfx-static-libs.version` in the profile together.
 
-**State on 2026-12-28:** the image builds on Linux x64 (GraalVM 25.0.5.1), but the app does not start. The reviewed
-metadata below is behind the code: JNA's `libjnidispatch.so`, JDK map types and many of the config stores are not
-registered, so `SmokeRelease.java` fails. Bring the metadata up to date before turning the release job back on.
+**State on 2026-12-28:** the image builds and runs on Linux x64 (GraalVM 25.0.5.1). `SmokeRelease.java` passes, and
+in strict mode so do the Settings window, the ADE window with its tray icon, the integrated terminal, the Markdown
+preview with math, the Activity and Doctor pages and the project map. macOS and Windows have not been built with this
+metadata: their foreign-function calls (menu bar and tray icon, badges, sleep locks, memory figures) and pty4j
+libraries are not registered.
 Always use a **clean build when changing profiles**: Maven does not remove stale optional classes or
 resources from an earlier profile automatically. Do not combine `native` with `dist` or `fatjar`.
 
@@ -61,21 +63,25 @@ Under `src/native/resources/META-INF/native-image/com.editora/`:
   handlers from `main.fxml`, plus imported JavaFX element constructors/bean methods and query-only
   entries for the layout/control superclasses that FXML's `BeanAdapter` inspects. Regenerate with `java scripts/nativeimage/FxmlMetadata.java`; `--check`
   detects drift and changed signatures. No whole-controller/package registration.
-- `config/reachability-metadata.json`: explicitly named persistence DTOs and Jackson's Java7 support
-  constructor, record-base introspection, and the XML factory service-resource lookup. These DTOs use bean/field introspection; registering their public methods, constructors
-  and fields supports both read and write, unlike a first-launch trace containing only getters.
+- `generated/reachability-metadata.json`: what the app's own code reflects on, read out of the source by
+  `NativeMetadataTest`, a guard test that fails when the file is behind: every class Jackson binds with the app types
+  inside it, the JNA interfaces and structures, the Settings pages and the C signatures of the Linux bindings. Listed
+  by hand, it fell a dozen stores behind and the app no longer started. Write it again with
+  `mvn test -Dtest=NativeMetadataTest -Deditora.writeNativeMetadata=true`; never edit it.
+- `jna/`, `awt/` and `pty4j/reachability-metadata.json`: what those libraries look up from native code, taken from the
+  agent's trace. LaTeXMath draws with AWT at startup and the ADE's tray icon goes through ImageIO, so AWT is needed even
+  though the window is JavaFX. `pty4j/` is Linux x64 only.
+- `config/reachability-metadata.json`: Jackson's Java7 support
+  constructor, record-base introspection, and the XML factory service-resource lookup.
   Named JDK scalar/collection supertypes, including `Iterable` on the Intel macOS JDK 25 build,
   need query metadata during Jackson introspection.
-  `HistoryStore`/`HistoryRevision` cover the real save workflow's local history persistence.
-  Snippet files need no entry: `SnippetManager` reads them as a JSON tree and writes plain maps, with
-  no data-bound class (it had a `Dto` until the load became per-entry).
 - `lucene/reachability-metadata.json`: conditional, query-only entries for the concrete structures
   inspected by `RamUsageEstimator` while Hunspell loads. The agent and strict startup both exposed
   these. Lucene still warns that size estimation/optimizations are unavailable on non-HotSpot VMs;
   registering queries does not establish accurate native object sizing or certify spell checking.
 
-StaticFX supplies JavaFX reflection/JNI and platform library integration. No additional app JNI or
-proxy entry was needed for the editor gate; live LSP/DAP proxy/DTO coverage is a separate, unproven gate.
+StaticFX supplies JavaFX reflection/JNI and platform library integration. Live LSP/DAP proxy/DTO coverage is a
+separate, unproven gate.
 The external reachability metadata repository is disabled for reproducibility, not missing-metadata
 reporting. All native acceptance runs use `-XX:MissingRegistrationReportingMode=Exit`: existing
 application fallback catches must not hide missing native registrations.
@@ -342,7 +348,7 @@ process boundary.
 | Git diff UI/history | Not qualified. External Git status success does not certify these UIs. |
 | DAP/debugging | Not qualified; DTO/proxy coverage and actual debugger startup remain. |
 | SSH/remote editing | Not qualified. Runtime filesystem-provider discovery fixes image construction, not SSH behavior. |
-| Terminal integration | Not qualified; external process-launch integration remains a platform test. The integrated terminal's JNA and pty4j natives (ADR 0014) are not configured for the native image. |
+| Terminal integration | Linux x64: the tool window opens and starts shells in strict mode. Typing, resizing and long sessions are not qualified; macOS and Windows pty4j natives are not registered. |
 | HTTP client | Not qualified. MCP's loopback HTTP **server** works; it does not certify HTTP editor requests. |
 | Spell checking | Startup reaches Hunspell/Lucene; spelling/suggestions not qualified. Non-HotSpot size/optimization warning remains visible. |
 | AI integrations | Not qualified; no provider credentials or external agent workflows exercised. |

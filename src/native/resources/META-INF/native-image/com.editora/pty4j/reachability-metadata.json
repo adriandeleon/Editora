@@ -1,0 +1,106 @@
+{
+  "reflection": [
+    {
+      "condition": {
+        "typeReached": "com.pty4j.PtyProcessBuilder"
+      },
+      "type": {
+        "proxy": [
+          "com.pty4j.unix.CLibraryNative"
+        ]
+      }
+    },
+    {
+      "condition": {
+        "typeReached": "com.pty4j.PtyProcessBuilder"
+      },
+      "type": {
+        "proxy": [
+          "com.pty4j.unix.NativePtyExecutor$Pty4J"
+        ]
+      }
+    },
+    {
+      "condition": {
+        "typeReached": "com.pty4j.PtyProcessBuilder"
+      },
+      "type": {
+        "proxy": [
+          "com.pty4j.unix.linux.OSFacadeImpl$C_lib"
+        ]
+      }
+    },
+    {
+      "condition": {
+        "typeReached": "com.pty4j.PtyProcessBuilder"
+      },
+      "type": {
+        "proxy": [
+          "com.pty4j.unix.linux.OSFacadeImpl$Linux_Util_lib"
+        ]
+      }
+    },
+    {
+      "condition": {
+        "typeReached": "com.pty4j.PtyProcessBuilder"
+      },
+      "type": "com.pty4j.unix.NativePtyExecutor$WinSizeStructure",
+      "allDeclaredFields": true,
+      "allDeclaredConstructors": true
+    },
+    {
+      "condition": {
+        "typeReached": "com.pty4j.PtyProcessBuilder"
+      },
+      "type": "com.pty4j.unix.PollfdStructure",
+      "allDeclaredFields": true,
+      "allDeclaredConstructors": true
+    },
+    {
+      "condition": {
+        "typeReached": "com.pty4j.PtyProcessBuilder"
+      },
+      "type": "com.pty4j.unix.PollfdStructureByReference",
+      "allDeclaredFields": true,
+      "allDeclaredConstructors": true
+    },
+    {
+      "condition": {
+        "typeReached": "com.pty4j.PtyProcessBuilder"
+      },
+      "type": "com.pty4j.unix.PollfdStructureByReference[]"
+    },
+    {
+      "condition": {
+        "typeReached": "com.pty4j.PtyProcessBuilder"
+      },
+      "type": "com.sun.jna.platform.unix.LibCAPI$size_t",
+      "methods": [
+        {
+          "name": "<init>",
+          "parameterTypes": []
+        }
+      ]
+    },
+    {
+      "condition": {
+        "typeReached": "com.pty4j.PtyProcessBuilder"
+      },
+      "type": "com.sun.jna.platform.unix.LibCAPI$ssize_t",
+      "methods": [
+        {
+          "name": "<init>",
+          "parameterTypes": []
+        }
+      ]
+    }
+  ],
+  "resources": [
+    {
+      "condition": {
+        "typeReached": "com.pty4j.PtyProcessBuilder"
+      },
+      "glob": "resources/com/pty4j/native/linux/x86-64/libpty.so"
+    }
+  ]
+}

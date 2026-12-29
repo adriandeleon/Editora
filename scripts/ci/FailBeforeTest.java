@@ -73,7 +73,8 @@ class FailBeforeTest implements AutoCloseable {
      */
     @Test
     void scriptsWorkflowsAndTheGuideGoBackToTheBaseCommitToo() {
-        for (String root : List.of("src/main/", "scripts/", ".github/", "user-docs/")) {
+        // src/native: #2558 fixed the native image's metadata, and its test read the fixed file
+        for (String root : List.of("src/main/", "src/native/", "scripts/", ".github/", "user-docs/")) {
             assertTrue(FailBefore.CODE_ROOTS.contains(root), root + " is rolled back");
         }
         assertFalse(FailBefore.CODE_ROOTS.stream().anyMatch("src/test/java/a/BTest.java"::startsWith), "tests stay");
