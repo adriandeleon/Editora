@@ -1,0 +1,1167 @@
+{
+  "reflection" : [ {
+    "condition" : {
+      "typeReached" : "com.fasterxml.jackson.databind.ObjectMapper"
+    },
+    "type" : "com.editora.config.AbbrevStore",
+    "allDeclaredConstructors" : true,
+    "allPublicMethods" : true,
+    "allDeclaredFields" : true
+  }, {
+    "condition" : {
+      "typeReached" : "com.fasterxml.jackson.databind.ObjectMapper"
+    },
+    "type" : "com.editora.config.Abbreviation",
+    "allDeclaredConstructors" : true,
+    "allPublicMethods" : true,
+    "allDeclaredFields" : true
+  }, {
+    "condition" : {
+      "typeReached" : "com.fasterxml.jackson.databind.ObjectMapper"
+    },
+    "type" : "com.editora.config.AdeWindowState",
+    "allDeclaredConstructors" : true,
+    "allPublicMethods" : true,
+    "allDeclaredFields" : true
+  }, {
+    "condition" : {
+      "typeReached" : "com.fasterxml.jackson.databind.ObjectMapper"
+    },
+    "type" : "com.editora.config.AdeWindowState$SessionPane",
+    "allDeclaredConstructors" : true,
+    "allPublicMethods" : true,
+    "allDeclaredFields" : true
+  }, {
+    "condition" : {
+      "typeReached" : "com.fasterxml.jackson.databind.ObjectMapper"
+    },
+    "type" : "com.editora.config.AgentSessionHistory$Entry",
+    "allDeclaredConstructors" : true,
+    "allPublicMethods" : true,
+    "allDeclaredFields" : true
+  }, {
+    "condition" : {
+      "typeReached" : "com.fasterxml.jackson.databind.ObjectMapper"
+    },
+    "type" : "com.editora.config.AgentSessionHistory$Stored",
+    "allDeclaredConstructors" : true,
+    "allPublicMethods" : true,
+    "allDeclaredFields" : true
+  }, {
+    "condition" : {
+      "typeReached" : "com.fasterxml.jackson.databind.ObjectMapper"
+    },
+    "type" : "com.editora.config.Bookmark",
+    "allDeclaredConstructors" : true,
+    "allPublicMethods" : true,
+    "allDeclaredFields" : true
+  }, {
+    "condition" : {
+      "typeReached" : "com.fasterxml.jackson.databind.ObjectMapper"
+    },
+    "type" : "com.editora.config.BookmarkStore",
+    "allDeclaredConstructors" : true,
+    "allPublicMethods" : true,
+    "allDeclaredFields" : true
+  }, {
+    "condition" : {
+      "typeReached" : "com.fasterxml.jackson.databind.ObjectMapper"
+    },
+    "type" : "com.editora.config.Breakpoint",
+    "allDeclaredConstructors" : true,
+    "allPublicMethods" : true,
+    "allDeclaredFields" : true
+  }, {
+    "condition" : {
+      "typeReached" : "com.fasterxml.jackson.databind.ObjectMapper"
+    },
+    "type" : "com.editora.config.BreakpointExport$Document",
+    "allDeclaredConstructors" : true,
+    "allPublicMethods" : true,
+    "allDeclaredFields" : true
+  }, {
+    "condition" : {
+      "typeReached" : "com.fasterxml.jackson.databind.ObjectMapper"
+    },
+    "type" : "com.editora.config.BreakpointExport$FileBreakpoint",
+    "allDeclaredConstructors" : true,
+    "allPublicMethods" : true,
+    "allDeclaredFields" : true
+  }, {
+    "condition" : {
+      "typeReached" : "com.fasterxml.jackson.databind.ObjectMapper"
+    },
+    "type" : "com.editora.config.BreakpointStore",
+    "allDeclaredConstructors" : true,
+    "allPublicMethods" : true,
+    "allDeclaredFields" : true
+  }, {
+    "condition" : {
+      "typeReached" : "com.fasterxml.jackson.databind.ObjectMapper"
+    },
+    "type" : "com.editora.config.CollabKeyStore",
+    "allDeclaredConstructors" : true,
+    "allPublicMethods" : true,
+    "allDeclaredFields" : true
+  }, {
+    "condition" : {
+      "typeReached" : "com.fasterxml.jackson.databind.ObjectMapper"
+    },
+    "type" : "com.editora.config.CollabKeyStore$Key",
+    "allDeclaredConstructors" : true,
+    "allPublicMethods" : true,
+    "allDeclaredFields" : true
+  }, {
+    "condition" : {
+      "typeReached" : "com.fasterxml.jackson.databind.ObjectMapper"
+    },
+    "type" : "com.editora.config.ConnectionStore",
+    "allDeclaredConstructors" : true,
+    "allPublicMethods" : true,
+    "allDeclaredFields" : true
+  }, {
+    "condition" : {
+      "typeReached" : "com.fasterxml.jackson.databind.ObjectMapper"
+    },
+    "type" : "com.editora.config.ConnectionStore$HostExec",
+    "allDeclaredConstructors" : true,
+    "allPublicMethods" : true,
+    "allDeclaredFields" : true
+  }, {
+    "condition" : {
+      "typeReached" : "com.fasterxml.jackson.databind.ObjectMapper"
+    },
+    "type" : "com.editora.config.Deployment",
+    "allDeclaredConstructors" : true,
+    "allPublicMethods" : true,
+    "allDeclaredFields" : true
+  }, {
+    "condition" : {
+      "typeReached" : "com.fasterxml.jackson.databind.ObjectMapper"
+    },
+    "type" : "com.editora.config.EditorGroupLayout",
+    "allDeclaredConstructors" : true,
+    "allPublicMethods" : true,
+    "allDeclaredFields" : true
+  }, {
+    "condition" : {
+      "typeReached" : "com.fasterxml.jackson.databind.ObjectMapper"
+    },
+    "type" : "com.editora.config.ExceptionBreakpoint",
+    "allDeclaredConstructors" : true,
+    "allPublicMethods" : true,
+    "allDeclaredFields" : true
+  }, {
+    "condition" : {
+      "typeReached" : "com.fasterxml.jackson.databind.ObjectMapper"
+    },
+    "type" : "com.editora.config.HistoryHashLedger",
+    "allDeclaredConstructors" : true,
+    "allPublicMethods" : true,
+    "allDeclaredFields" : true
+  }, {
+    "condition" : {
+      "typeReached" : "com.fasterxml.jackson.databind.ObjectMapper"
+    },
+    "type" : "com.editora.config.HistoryStore",
+    "allDeclaredConstructors" : true,
+    "allPublicMethods" : true,
+    "allDeclaredFields" : true
+  }, {
+    "condition" : {
+      "typeReached" : "com.fasterxml.jackson.databind.ObjectMapper"
+    },
+    "type" : "com.editora.config.HistoryStore$Limits",
+    "allDeclaredConstructors" : true,
+    "allPublicMethods" : true,
+    "allDeclaredFields" : true
+  }, {
+    "condition" : {
+      "typeReached" : "com.fasterxml.jackson.databind.ObjectMapper"
+    },
+    "type" : "com.editora.config.HistoryStore$Projects",
+    "allDeclaredConstructors" : true,
+    "allPublicMethods" : true,
+    "allDeclaredFields" : true
+  }, {
+    "condition" : {
+      "typeReached" : "com.fasterxml.jackson.databind.ObjectMapper"
+    },
+    "type" : "com.editora.config.HistoryStore$Snapshot",
+    "allDeclaredConstructors" : true,
+    "allPublicMethods" : true,
+    "allDeclaredFields" : true
+  }, {
+    "condition" : {
+      "typeReached" : "com.fasterxml.jackson.databind.ObjectMapper"
+    },
+    "type" : "com.editora.config.HistoryStore$Tracked",
+    "allDeclaredConstructors" : true,
+    "allPublicMethods" : true,
+    "allDeclaredFields" : true
+  }, {
+    "condition" : {
+      "typeReached" : "com.fasterxml.jackson.databind.ObjectMapper"
+    },
+    "type" : "com.editora.config.HttpResponseHistory$FormField",
+    "allDeclaredConstructors" : true,
+    "allPublicMethods" : true,
+    "allDeclaredFields" : true
+  }, {
+    "condition" : {
+      "typeReached" : "com.fasterxml.jackson.databind.ObjectMapper"
+    },
+    "type" : "com.editora.config.HttpResponseHistory$Header",
+    "allDeclaredConstructors" : true,
+    "allPublicMethods" : true,
+    "allDeclaredFields" : true
+  }, {
+    "condition" : {
+      "typeReached" : "com.fasterxml.jackson.databind.ObjectMapper"
+    },
+    "type" : "com.editora.config.HttpResponseHistory$Response",
+    "allDeclaredConstructors" : true,
+    "allPublicMethods" : true,
+    "allDeclaredFields" : true
+  }, {
+    "condition" : {
+      "typeReached" : "com.fasterxml.jackson.databind.ObjectMapper"
+    },
+    "type" : "com.editora.config.HttpResponseHistory$Sent",
+    "allDeclaredConstructors" : true,
+    "allPublicMethods" : true,
+    "allDeclaredFields" : true
+  }, {
+    "condition" : {
+      "typeReached" : "com.fasterxml.jackson.databind.ObjectMapper"
+    },
+    "type" : "com.editora.config.HttpResponseHistory$Stored",
+    "allDeclaredConstructors" : true,
+    "allPublicMethods" : true,
+    "allDeclaredFields" : true
+  }, {
+    "condition" : {
+      "typeReached" : "com.fasterxml.jackson.databind.ObjectMapper"
+    },
+    "type" : "com.editora.config.HttpResponseHistory$TestResult",
+    "allDeclaredConstructors" : true,
+    "allPublicMethods" : true,
+    "allDeclaredFields" : true
+  }, {
+    "condition" : {
+      "typeReached" : "com.fasterxml.jackson.databind.ObjectMapper"
+    },
+    "type" : "com.editora.config.HttpResponseHistory$Tests",
+    "allDeclaredConstructors" : true,
+    "allPublicMethods" : true,
+    "allDeclaredFields" : true
+  }, {
+    "condition" : {
+      "typeReached" : "com.fasterxml.jackson.databind.ObjectMapper"
+    },
+    "type" : "com.editora.config.MapTrails$Stop",
+    "allDeclaredConstructors" : true,
+    "allPublicMethods" : true,
+    "allDeclaredFields" : true
+  }, {
+    "condition" : {
+      "typeReached" : "com.fasterxml.jackson.databind.ObjectMapper"
+    },
+    "type" : "com.editora.config.MapTrails$Trail",
+    "allDeclaredConstructors" : true,
+    "allPublicMethods" : true,
+    "allDeclaredFields" : true
+  }, {
+    "condition" : {
+      "typeReached" : "com.fasterxml.jackson.databind.ObjectMapper"
+    },
+    "type" : "com.editora.config.MemberBreakpoint",
+    "allDeclaredConstructors" : true,
+    "allPublicMethods" : true,
+    "allDeclaredFields" : true
+  }, {
+    "condition" : {
+      "typeReached" : "com.fasterxml.jackson.databind.ObjectMapper"
+    },
+    "type" : "com.editora.config.MemberBreakpoint$Kind",
+    "allDeclaredConstructors" : true,
+    "allPublicMethods" : true,
+    "allDeclaredFields" : true
+  }, {
+    "condition" : {
+      "typeReached" : "com.fasterxml.jackson.databind.ObjectMapper"
+    },
+    "type" : "com.editora.config.NoteScope",
+    "allDeclaredConstructors" : true,
+    "allPublicMethods" : true,
+    "allDeclaredFields" : true
+  }, {
+    "condition" : {
+      "typeReached" : "com.fasterxml.jackson.databind.ObjectMapper"
+    },
+    "type" : "com.editora.config.NoteStatus",
+    "allDeclaredConstructors" : true,
+    "allPublicMethods" : true,
+    "allDeclaredFields" : true
+  }, {
+    "condition" : {
+      "typeReached" : "com.fasterxml.jackson.databind.ObjectMapper"
+    },
+    "type" : "com.editora.config.NoteStore",
+    "allDeclaredConstructors" : true,
+    "allPublicMethods" : true,
+    "allDeclaredFields" : true
+  }, {
+    "condition" : {
+      "typeReached" : "com.fasterxml.jackson.databind.ObjectMapper"
+    },
+    "type" : "com.editora.config.PersonalNote",
+    "allDeclaredConstructors" : true,
+    "allPublicMethods" : true,
+    "allDeclaredFields" : true
+  }, {
+    "condition" : {
+      "typeReached" : "com.fasterxml.jackson.databind.ObjectMapper"
+    },
+    "type" : "com.editora.config.PinnedLine",
+    "allDeclaredConstructors" : true,
+    "allPublicMethods" : true,
+    "allDeclaredFields" : true
+  }, {
+    "condition" : {
+      "typeReached" : "com.fasterxml.jackson.databind.ObjectMapper"
+    },
+    "type" : "com.editora.config.PluginStore",
+    "allDeclaredConstructors" : true,
+    "allPublicMethods" : true,
+    "allDeclaredFields" : true
+  }, {
+    "condition" : {
+      "typeReached" : "com.fasterxml.jackson.databind.ObjectMapper"
+    },
+    "type" : "com.editora.config.Project",
+    "allDeclaredConstructors" : true,
+    "allPublicMethods" : true,
+    "allDeclaredFields" : true
+  }, {
+    "condition" : {
+      "typeReached" : "com.fasterxml.jackson.databind.ObjectMapper"
+    },
+    "type" : "com.editora.config.ProjectManager$Index",
+    "allDeclaredConstructors" : true,
+    "allPublicMethods" : true,
+    "allDeclaredFields" : true
+  }, {
+    "condition" : {
+      "typeReached" : "com.fasterxml.jackson.databind.ObjectMapper"
+    },
+    "type" : "com.editora.config.ProjectMapState",
+    "allDeclaredConstructors" : true,
+    "allPublicMethods" : true,
+    "allDeclaredFields" : true
+  }, {
+    "condition" : {
+      "typeReached" : "com.fasterxml.jackson.databind.ObjectMapper"
+    },
+    "type" : "com.editora.config.ProjectMapState$Answer",
+    "allDeclaredConstructors" : true,
+    "allPublicMethods" : true,
+    "allDeclaredFields" : true
+  }, {
+    "condition" : {
+      "typeReached" : "com.fasterxml.jackson.databind.ObjectMapper"
+    },
+    "type" : "com.editora.config.ProjectMapState$Card",
+    "allDeclaredConstructors" : true,
+    "allPublicMethods" : true,
+    "allDeclaredFields" : true
+  }, {
+    "condition" : {
+      "typeReached" : "com.fasterxml.jackson.databind.ObjectMapper"
+    },
+    "type" : "com.editora.config.ProjectMapState$Group",
+    "allDeclaredConstructors" : true,
+    "allPublicMethods" : true,
+    "allDeclaredFields" : true
+  }, {
+    "condition" : {
+      "typeReached" : "com.fasterxml.jackson.databind.ObjectMapper"
+    },
+    "type" : "com.editora.config.ProjectMapState$Place",
+    "allDeclaredConstructors" : true,
+    "allPublicMethods" : true,
+    "allDeclaredFields" : true
+  }, {
+    "condition" : {
+      "typeReached" : "com.fasterxml.jackson.databind.ObjectMapper"
+    },
+    "type" : "com.editora.config.ProjectMapWorkingSet",
+    "allDeclaredConstructors" : true,
+    "allPublicMethods" : true,
+    "allDeclaredFields" : true
+  }, {
+    "condition" : {
+      "typeReached" : "com.fasterxml.jackson.databind.ObjectMapper"
+    },
+    "type" : "com.editora.config.ProjectSettings",
+    "allDeclaredConstructors" : true,
+    "allPublicMethods" : true,
+    "allDeclaredFields" : true
+  }, {
+    "condition" : {
+      "typeReached" : "com.fasterxml.jackson.databind.ObjectMapper"
+    },
+    "type" : "com.editora.config.ProjectSettings$Editor",
+    "allDeclaredConstructors" : true,
+    "allPublicMethods" : true,
+    "allDeclaredFields" : true
+  }, {
+    "condition" : {
+      "typeReached" : "com.fasterxml.jackson.databind.ObjectMapper"
+    },
+    "type" : "com.editora.config.RecentFiles$Stored",
+    "allDeclaredConstructors" : true,
+    "allPublicMethods" : true,
+    "allDeclaredFields" : true
+  }, {
+    "condition" : {
+      "typeReached" : "com.fasterxml.jackson.databind.ObjectMapper"
+    },
+    "type" : "com.editora.config.ReviewAuthor",
+    "allDeclaredConstructors" : true,
+    "allPublicMethods" : true,
+    "allDeclaredFields" : true
+  }, {
+    "condition" : {
+      "typeReached" : "com.fasterxml.jackson.databind.ObjectMapper"
+    },
+    "type" : "com.editora.config.ReviewAuthor$Kind",
+    "allDeclaredConstructors" : true,
+    "allPublicMethods" : true,
+    "allDeclaredFields" : true
+  }, {
+    "condition" : {
+      "typeReached" : "com.fasterxml.jackson.databind.ObjectMapper"
+    },
+    "type" : "com.editora.config.ReviewComment",
+    "allDeclaredConstructors" : true,
+    "allPublicMethods" : true,
+    "allDeclaredFields" : true
+  }, {
+    "condition" : {
+      "typeReached" : "com.fasterxml.jackson.databind.ObjectMapper"
+    },
+    "type" : "com.editora.config.ReviewStore",
+    "allDeclaredConstructors" : true,
+    "allPublicMethods" : true,
+    "allDeclaredFields" : true
+  }, {
+    "condition" : {
+      "typeReached" : "com.fasterxml.jackson.databind.ObjectMapper"
+    },
+    "type" : "com.editora.config.ReviewThread",
+    "allDeclaredConstructors" : true,
+    "allPublicMethods" : true,
+    "allDeclaredFields" : true
+  }, {
+    "condition" : {
+      "typeReached" : "com.fasterxml.jackson.databind.ObjectMapper"
+    },
+    "type" : "com.editora.config.ReviewThread$Severity",
+    "allDeclaredConstructors" : true,
+    "allPublicMethods" : true,
+    "allDeclaredFields" : true
+  }, {
+    "condition" : {
+      "typeReached" : "com.fasterxml.jackson.databind.ObjectMapper"
+    },
+    "type" : "com.editora.config.ReviewThread$Side",
+    "allDeclaredConstructors" : true,
+    "allPublicMethods" : true,
+    "allDeclaredFields" : true
+  }, {
+    "condition" : {
+      "typeReached" : "com.fasterxml.jackson.databind.ObjectMapper"
+    },
+    "type" : "com.editora.config.ReviewThread$State",
+    "allDeclaredConstructors" : true,
+    "allPublicMethods" : true,
+    "allDeclaredFields" : true
+  }, {
+    "condition" : {
+      "typeReached" : "com.fasterxml.jackson.databind.ObjectMapper"
+    },
+    "type" : "com.editora.config.RunCompound",
+    "allDeclaredConstructors" : true,
+    "allPublicMethods" : true,
+    "allDeclaredFields" : true
+  }, {
+    "condition" : {
+      "typeReached" : "com.fasterxml.jackson.databind.ObjectMapper"
+    },
+    "type" : "com.editora.config.RunConfiguration",
+    "allDeclaredConstructors" : true,
+    "allPublicMethods" : true,
+    "allDeclaredFields" : true
+  }, {
+    "condition" : {
+      "typeReached" : "com.fasterxml.jackson.databind.ObjectMapper"
+    },
+    "type" : "com.editora.config.SearchHistory$Stored",
+    "allDeclaredConstructors" : true,
+    "allPublicMethods" : true,
+    "allDeclaredFields" : true
+  }, {
+    "condition" : {
+      "typeReached" : "com.fasterxml.jackson.databind.ObjectMapper"
+    },
+    "type" : "com.editora.config.Settings",
+    "allDeclaredConstructors" : true,
+    "allPublicMethods" : true,
+    "allDeclaredFields" : true
+  }, {
+    "condition" : {
+      "typeReached" : "com.fasterxml.jackson.databind.ObjectMapper"
+    },
+    "type" : "com.editora.config.SharedRunConfigs$Stored",
+    "allDeclaredConstructors" : true,
+    "allPublicMethods" : true,
+    "allDeclaredFields" : true
+  }, {
+    "condition" : {
+      "typeReached" : "com.fasterxml.jackson.databind.ObjectMapper"
+    },
+    "type" : "com.editora.config.StopFilters",
+    "allDeclaredConstructors" : true,
+    "allPublicMethods" : true,
+    "allDeclaredFields" : true
+  }, {
+    "condition" : {
+      "typeReached" : "com.fasterxml.jackson.databind.ObjectMapper"
+    },
+    "type" : "com.editora.config.StoredPrDrafts",
+    "allDeclaredConstructors" : true,
+    "allPublicMethods" : true,
+    "allDeclaredFields" : true
+  }, {
+    "condition" : {
+      "typeReached" : "com.fasterxml.jackson.databind.ObjectMapper"
+    },
+    "type" : "com.editora.config.StoredPrDrafts$Draft",
+    "allDeclaredConstructors" : true,
+    "allPublicMethods" : true,
+    "allDeclaredFields" : true
+  }, {
+    "condition" : {
+      "typeReached" : "com.fasterxml.jackson.databind.ObjectMapper"
+    },
+    "type" : "com.editora.config.TextAnchor",
+    "allDeclaredConstructors" : true,
+    "allPublicMethods" : true,
+    "allDeclaredFields" : true
+  }, {
+    "condition" : {
+      "typeReached" : "com.fasterxml.jackson.databind.ObjectMapper"
+    },
+    "type" : "com.editora.config.TrustStore",
+    "allDeclaredConstructors" : true,
+    "allPublicMethods" : true,
+    "allDeclaredFields" : true
+  }, {
+    "condition" : {
+      "typeReached" : "com.fasterxml.jackson.databind.ObjectMapper"
+    },
+    "type" : "com.editora.config.WorkspaceState",
+    "allDeclaredConstructors" : true,
+    "allPublicMethods" : true,
+    "allDeclaredFields" : true
+  }, {
+    "condition" : {
+      "typeReached" : "com.fasterxml.jackson.databind.ObjectMapper"
+    },
+    "type" : "com.editora.config.WorkspaceState$LogViewState",
+    "allDeclaredConstructors" : true,
+    "allPublicMethods" : true,
+    "allDeclaredFields" : true
+  }, {
+    "condition" : {
+      "typeReached" : "com.fasterxml.jackson.databind.ObjectMapper"
+    },
+    "type" : "com.editora.config.WorkspaceState$OpenFile",
+    "allDeclaredConstructors" : true,
+    "allPublicMethods" : true,
+    "allDeclaredFields" : true
+  }, {
+    "condition" : {
+      "typeReached" : "com.fasterxml.jackson.databind.ObjectMapper"
+    },
+    "type" : "com.editora.config.migration.ConfigLoadProblem",
+    "allDeclaredConstructors" : true,
+    "allPublicMethods" : true,
+    "allDeclaredFields" : true
+  }, {
+    "condition" : {
+      "typeReached" : "com.fasterxml.jackson.databind.ObjectMapper"
+    },
+    "type" : "com.editora.config.migration.ConfigLoadProblem$Kind",
+    "allDeclaredConstructors" : true,
+    "allPublicMethods" : true,
+    "allDeclaredFields" : true
+  }, {
+    "condition" : {
+      "typeReached" : "com.fasterxml.jackson.databind.ObjectMapper"
+    },
+    "type" : "com.editora.dap.StepFilter",
+    "allDeclaredConstructors" : true,
+    "allPublicMethods" : true,
+    "allDeclaredFields" : true
+  }, {
+    "condition" : {
+      "typeReached" : "com.fasterxml.jackson.databind.ObjectMapper"
+    },
+    "type" : "com.editora.dap.TypeRenderer",
+    "allDeclaredConstructors" : true,
+    "allPublicMethods" : true,
+    "allDeclaredFields" : true
+  }, {
+    "condition" : {
+      "typeReached" : "com.fasterxml.jackson.databind.ObjectMapper"
+    },
+    "type" : "com.editora.externaltool.ExternalTool",
+    "allDeclaredConstructors" : true,
+    "allPublicMethods" : true,
+    "allDeclaredFields" : true
+  }, {
+    "condition" : {
+      "typeReached" : "com.fasterxml.jackson.databind.ObjectMapper"
+    },
+    "type" : "com.editora.externaltool.ExternalTool$OutputTarget",
+    "allDeclaredConstructors" : true,
+    "allPublicMethods" : true,
+    "allDeclaredFields" : true
+  }, {
+    "condition" : {
+      "typeReached" : "com.fasterxml.jackson.databind.ObjectMapper"
+    },
+    "type" : "com.editora.externaltool.ExternalTool$StdinSource",
+    "allDeclaredConstructors" : true,
+    "allPublicMethods" : true,
+    "allDeclaredFields" : true
+  }, {
+    "condition" : {
+      "typeReached" : "com.fasterxml.jackson.databind.ObjectMapper"
+    },
+    "type" : "com.editora.history.HistoryRevision",
+    "allDeclaredConstructors" : true,
+    "allPublicMethods" : true,
+    "allDeclaredFields" : true
+  }, {
+    "condition" : {
+      "typeReached" : "com.fasterxml.jackson.databind.ObjectMapper"
+    },
+    "type" : "com.editora.http.history.HttpHistory$FormField",
+    "allDeclaredConstructors" : true,
+    "allPublicMethods" : true,
+    "allDeclaredFields" : true
+  }, {
+    "condition" : {
+      "typeReached" : "com.fasterxml.jackson.databind.ObjectMapper"
+    },
+    "type" : "com.editora.http.history.HttpHistory$Header",
+    "allDeclaredConstructors" : true,
+    "allPublicMethods" : true,
+    "allDeclaredFields" : true
+  }, {
+    "condition" : {
+      "typeReached" : "com.fasterxml.jackson.databind.ObjectMapper"
+    },
+    "type" : "com.editora.http.history.HttpHistory$Response",
+    "allDeclaredConstructors" : true,
+    "allPublicMethods" : true,
+    "allDeclaredFields" : true
+  }, {
+    "condition" : {
+      "typeReached" : "com.fasterxml.jackson.databind.ObjectMapper"
+    },
+    "type" : "com.editora.http.history.HttpHistory$Sent",
+    "allDeclaredConstructors" : true,
+    "allPublicMethods" : true,
+    "allDeclaredFields" : true
+  }, {
+    "condition" : {
+      "typeReached" : "com.fasterxml.jackson.databind.ObjectMapper"
+    },
+    "type" : "com.editora.http.history.HttpHistory$Stored",
+    "allDeclaredConstructors" : true,
+    "allPublicMethods" : true,
+    "allDeclaredFields" : true
+  }, {
+    "condition" : {
+      "typeReached" : "com.fasterxml.jackson.databind.ObjectMapper"
+    },
+    "type" : "com.editora.http.history.HttpHistory$TestResult",
+    "allDeclaredConstructors" : true,
+    "allPublicMethods" : true,
+    "allDeclaredFields" : true
+  }, {
+    "condition" : {
+      "typeReached" : "com.fasterxml.jackson.databind.ObjectMapper"
+    },
+    "type" : "com.editora.http.history.HttpHistory$Tests",
+    "allDeclaredConstructors" : true,
+    "allPublicMethods" : true,
+    "allDeclaredFields" : true
+  }, {
+    "condition" : {
+      "typeReached" : "com.fasterxml.jackson.databind.ObjectMapper"
+    },
+    "type" : "com.editora.io.FileIdentity",
+    "allDeclaredConstructors" : true,
+    "allPublicMethods" : true,
+    "allDeclaredFields" : true
+  }, {
+    "condition" : {
+      "typeReached" : "com.fasterxml.jackson.databind.ObjectMapper"
+    },
+    "type" : "com.editora.macro.Macro",
+    "allDeclaredConstructors" : true,
+    "allPublicMethods" : true,
+    "allDeclaredFields" : true
+  }, {
+    "condition" : {
+      "typeReached" : "com.fasterxml.jackson.databind.ObjectMapper"
+    },
+    "type" : "com.editora.macro.MacroStep",
+    "allDeclaredConstructors" : true,
+    "allPublicMethods" : true,
+    "allDeclaredFields" : true
+  }, {
+    "condition" : {
+      "typeReached" : "com.fasterxml.jackson.databind.ObjectMapper"
+    },
+    "type" : "com.editora.macro.MacroStore",
+    "allDeclaredConstructors" : true,
+    "allPublicMethods" : true,
+    "allDeclaredFields" : true
+  }, {
+    "condition" : {
+      "typeReached" : "com.fasterxml.jackson.databind.ObjectMapper"
+    },
+    "type" : "com.editora.plugin.PluginManifest",
+    "allDeclaredConstructors" : true,
+    "allPublicMethods" : true,
+    "allDeclaredFields" : true
+  }, {
+    "condition" : {
+      "typeReached" : "com.fasterxml.jackson.databind.ObjectMapper"
+    },
+    "type" : "com.editora.plugin.PluginManifest$DeclaredCommand",
+    "allDeclaredConstructors" : true,
+    "allPublicMethods" : true,
+    "allDeclaredFields" : true
+  }, {
+    "condition" : {
+      "typeReached" : "com.fasterxml.jackson.databind.ObjectMapper"
+    },
+    "type" : "com.editora.plugin.RegistryEntry",
+    "allDeclaredConstructors" : true,
+    "allPublicMethods" : true,
+    "allDeclaredFields" : true
+  }, {
+    "condition" : {
+      "typeReached" : "com.fasterxml.jackson.databind.ObjectMapper"
+    },
+    "type" : "com.editora.plugin.RegistryIndex",
+    "allDeclaredConstructors" : true,
+    "allPublicMethods" : true,
+    "allDeclaredFields" : true
+  }, {
+    "condition" : {
+      "typeReached" : "com.fasterxml.jackson.databind.ObjectMapper"
+    },
+    "type" : "com.editora.snippet.SnippetJson",
+    "allDeclaredConstructors" : true,
+    "allPublicMethods" : true,
+    "allDeclaredFields" : true
+  }, {
+    "condition" : {
+      "typeReached" : "com.fasterxml.jackson.databind.ObjectMapper"
+    },
+    "type" : "com.editora.snippet.UserSnippetFile",
+    "allDeclaredConstructors" : true,
+    "allPublicMethods" : true,
+    "allDeclaredFields" : true
+  }, {
+    "condition" : {
+      "typeReached" : "com.fasterxml.jackson.databind.ObjectMapper"
+    },
+    "type" : "com.editora.snippet.UserSnippetFile$Reader",
+    "allDeclaredConstructors" : true,
+    "allPublicMethods" : true,
+    "allDeclaredFields" : true
+  }, {
+    "condition" : {
+      "typeReached" : "com.fasterxml.jackson.databind.ObjectMapper"
+    },
+    "type" : "com.editora.todo.TodoPattern",
+    "allDeclaredConstructors" : true,
+    "allPublicMethods" : true,
+    "allDeclaredFields" : true
+  }, {
+    "condition" : {
+      "typeReached" : "com.fasterxml.jackson.databind.ObjectMapper"
+    },
+    "type" : "com.editora.vfs.RemoteConnection",
+    "allDeclaredConstructors" : true,
+    "allPublicMethods" : true,
+    "allDeclaredFields" : true
+  }, {
+    "condition" : {
+      "typeReached" : "com.fasterxml.jackson.databind.ObjectMapper"
+    },
+    "type" : "com.editora.vfs.RemoteConnection$AuthMethod",
+    "allDeclaredConstructors" : true,
+    "allPublicMethods" : true,
+    "allDeclaredFields" : true
+  }, {
+    "condition" : {
+      "typeReached" : "com.editora.ui.SettingsWindow"
+    },
+    "type" : "com.editora.ui.SettingsAiPages",
+    "allDeclaredFields" : true
+  }, {
+    "condition" : {
+      "typeReached" : "com.editora.ui.SettingsWindow"
+    },
+    "type" : "com.editora.ui.SettingsCollabPage",
+    "allDeclaredFields" : true
+  }, {
+    "condition" : {
+      "typeReached" : "com.editora.ui.SettingsWindow"
+    },
+    "type" : "com.editora.ui.SettingsDebugPage",
+    "allDeclaredFields" : true
+  }, {
+    "condition" : {
+      "typeReached" : "com.editora.ui.SettingsWindow"
+    },
+    "type" : "com.editora.ui.SettingsGitPages",
+    "allDeclaredFields" : true
+  }, {
+    "condition" : {
+      "typeReached" : "com.editora.ui.SettingsWindow"
+    },
+    "type" : "com.editora.ui.SettingsKeymapsPage",
+    "allDeclaredFields" : true
+  }, {
+    "condition" : {
+      "typeReached" : "com.editora.ui.SettingsWindow"
+    },
+    "type" : "com.editora.ui.SettingsLspPage",
+    "allDeclaredFields" : true
+  }, {
+    "condition" : {
+      "typeReached" : "com.editora.ui.SettingsWindow"
+    },
+    "type" : "com.editora.ui.SettingsMarkdownPage",
+    "allDeclaredFields" : true
+  }, {
+    "condition" : {
+      "typeReached" : "com.editora.ui.SettingsWindow"
+    },
+    "type" : "com.editora.ui.SettingsPluginsPage",
+    "allDeclaredFields" : true
+  }, {
+    "condition" : {
+      "typeReached" : "com.editora.ui.SettingsWindow"
+    },
+    "type" : "com.editora.ui.SettingsRenderToolPages",
+    "allDeclaredFields" : true
+  }, {
+    "condition" : {
+      "typeReached" : "com.editora.ui.SettingsWindow"
+    },
+    "type" : "com.editora.ui.SettingsSnippetPages",
+    "allDeclaredFields" : true
+  }, {
+    "condition" : {
+      "typeReached" : "com.editora.ui.SettingsWindow"
+    },
+    "type" : "com.editora.ui.SettingsSpellPage",
+    "allDeclaredFields" : true
+  }, {
+    "condition" : {
+      "typeReached" : "com.editora.ui.SettingsWindow"
+    },
+    "type" : "com.editora.ui.SettingsSyncPage",
+    "allDeclaredFields" : true
+  }, {
+    "condition" : {
+      "typeReached" : "com.editora.ui.SettingsWindow"
+    },
+    "type" : "com.editora.ui.SettingsWebPage",
+    "allDeclaredFields" : true
+  }, {
+    "condition" : {
+      "typeReached" : "com.editora.ui.SettingsWindow"
+    },
+    "type" : "com.editora.ui.SettingsWindow",
+    "allDeclaredFields" : true
+  }, {
+    "condition" : {
+      "typeReached" : "com.editora.io.WindowsRecycleBin"
+    },
+    "type" : {
+      "proxy" : [ "com.editora.io.WindowsRecycleBin$Kernel32" ]
+    }
+  }, {
+    "condition" : {
+      "typeReached" : "com.editora.io.WindowsRecycleBin"
+    },
+    "type" : "com.editora.io.WindowsRecycleBin$Kernel32",
+    "allPublicMethods" : true
+  }, {
+    "condition" : {
+      "typeReached" : "com.editora.io.WindowsRecycleBin"
+    },
+    "type" : {
+      "proxy" : [ "com.editora.io.WindowsRecycleBin$Shell32" ]
+    }
+  }, {
+    "condition" : {
+      "typeReached" : "com.editora.io.WindowsRecycleBin"
+    },
+    "type" : "com.editora.io.WindowsRecycleBin$Shell32",
+    "allPublicMethods" : true
+  }, {
+    "condition" : {
+      "typeReached" : "com.editora.secrets.LinuxSecretServiceStore"
+    },
+    "type" : {
+      "proxy" : [ "com.editora.secrets.LinuxSecretServiceStore$GLib" ]
+    }
+  }, {
+    "condition" : {
+      "typeReached" : "com.editora.secrets.LinuxSecretServiceStore"
+    },
+    "type" : "com.editora.secrets.LinuxSecretServiceStore$GLib",
+    "allPublicMethods" : true
+  }, {
+    "condition" : {
+      "typeReached" : "com.editora.secrets.LinuxSecretServiceStore"
+    },
+    "type" : {
+      "proxy" : [ "com.editora.secrets.LinuxSecretServiceStore$LibSecret" ]
+    }
+  }, {
+    "condition" : {
+      "typeReached" : "com.editora.secrets.LinuxSecretServiceStore"
+    },
+    "type" : "com.editora.secrets.LinuxSecretServiceStore$LibSecret",
+    "allPublicMethods" : true
+  }, {
+    "condition" : {
+      "typeReached" : "com.editora.secrets.MacKeychainStore"
+    },
+    "type" : {
+      "proxy" : [ "com.editora.secrets.MacKeychainStore$CoreFoundation" ]
+    }
+  }, {
+    "condition" : {
+      "typeReached" : "com.editora.secrets.MacKeychainStore"
+    },
+    "type" : "com.editora.secrets.MacKeychainStore$CoreFoundation",
+    "allPublicMethods" : true
+  }, {
+    "condition" : {
+      "typeReached" : "com.editora.secrets.MacKeychainStore"
+    },
+    "type" : {
+      "proxy" : [ "com.editora.secrets.MacKeychainStore$Security" ]
+    }
+  }, {
+    "condition" : {
+      "typeReached" : "com.editora.secrets.MacKeychainStore"
+    },
+    "type" : "com.editora.secrets.MacKeychainStore$Security",
+    "allPublicMethods" : true
+  }, {
+    "condition" : {
+      "typeReached" : "com.editora.secrets.WindowsCredentialStore"
+    },
+    "type" : {
+      "proxy" : [ "com.editora.secrets.WindowsCredentialStore$Advapi32" ]
+    }
+  }, {
+    "condition" : {
+      "typeReached" : "com.editora.secrets.WindowsCredentialStore"
+    },
+    "type" : "com.editora.secrets.WindowsCredentialStore$Advapi32",
+    "allPublicMethods" : true
+  }, {
+    "condition" : {
+      "typeReached" : "com.editora.terminal.ChildProcesses"
+    },
+    "type" : {
+      "proxy" : [ "com.editora.terminal.ChildProcesses$LibProc" ]
+    }
+  }, {
+    "condition" : {
+      "typeReached" : "com.editora.terminal.ChildProcesses"
+    },
+    "type" : "com.editora.terminal.ChildProcesses$LibProc",
+    "allPublicMethods" : true
+  }, {
+    "condition" : {
+      "typeReached" : "com.editora.terminal.ProcessCwd"
+    },
+    "type" : {
+      "proxy" : [ "com.editora.terminal.ProcessCwd$LibProc" ]
+    }
+  }, {
+    "condition" : {
+      "typeReached" : "com.editora.terminal.ProcessCwd"
+    },
+    "type" : "com.editora.terminal.ProcessCwd$LibProc",
+    "allPublicMethods" : true
+  }, {
+    "condition" : {
+      "typeReached" : "com.editora.io.WindowsRecycleBin"
+    },
+    "type" : "com.editora.io.WindowsRecycleBin$FileOperation",
+    "allDeclaredConstructors" : true,
+    "allDeclaredFields" : true
+  }, {
+    "condition" : {
+      "typeReached" : "com.editora.io.WindowsRecycleBin"
+    },
+    "type" : "com.editora.io.WindowsRecycleBin$FileOperation[]"
+  }, {
+    "condition" : {
+      "typeReached" : "com.editora.secrets.LinuxSecretServiceStore"
+    },
+    "type" : "com.editora.secrets.LinuxSecretServiceStore$Schema",
+    "allDeclaredConstructors" : true,
+    "allDeclaredFields" : true
+  }, {
+    "condition" : {
+      "typeReached" : "com.editora.secrets.LinuxSecretServiceStore"
+    },
+    "type" : "com.editora.secrets.LinuxSecretServiceStore$Schema[]"
+  }, {
+    "condition" : {
+      "typeReached" : "com.editora.secrets.LinuxSecretServiceStore"
+    },
+    "type" : "com.editora.secrets.LinuxSecretServiceStore$SchemaAttribute",
+    "allDeclaredConstructors" : true,
+    "allDeclaredFields" : true
+  }, {
+    "condition" : {
+      "typeReached" : "com.editora.secrets.LinuxSecretServiceStore"
+    },
+    "type" : "com.editora.secrets.LinuxSecretServiceStore$SchemaAttribute[]"
+  }, {
+    "condition" : {
+      "typeReached" : "com.editora.secrets.WindowsCredentialStore"
+    },
+    "type" : "com.editora.secrets.WindowsCredentialStore$Credential",
+    "allDeclaredConstructors" : true,
+    "allDeclaredFields" : true
+  }, {
+    "condition" : {
+      "typeReached" : "com.editora.secrets.WindowsCredentialStore"
+    },
+    "type" : "com.editora.secrets.WindowsCredentialStore$Credential[]"
+  }, {
+    "condition" : {
+      "typeReached" : "com.editora.secrets.WindowsCredentialStore"
+    },
+    "type" : "com.editora.secrets.WindowsCredentialStore$FileTime",
+    "allDeclaredConstructors" : true,
+    "allDeclaredFields" : true
+  }, {
+    "condition" : {
+      "typeReached" : "com.editora.secrets.WindowsCredentialStore"
+    },
+    "type" : "com.editora.secrets.WindowsCredentialStore$FileTime[]"
+  } ],
+  "foreign" : {
+    "downcalls" : [ {
+      "returnType" : "jint",
+      "parameterTypes" : [ "jint", "jint", "jint" ],
+      "options" : {
+        "firstVariadicArg" : 2
+      }
+    }, {
+      "returnType" : "jint",
+      "parameterTypes" : [ "jint", "jint" ]
+    }, {
+      "returnType" : "jint",
+      "parameterTypes" : [ "jint", "void*" ]
+    }, {
+      "returnType" : "jint",
+      "parameterTypes" : [ "jint" ]
+    }, {
+      "returnType" : "jint",
+      "parameterTypes" : [ "void*", "jbyte", "void*", "jlong" ]
+    }, {
+      "returnType" : "jint",
+      "parameterTypes" : [ "void*", "jbyte", "void*", "void*" ]
+    }, {
+      "returnType" : "jint",
+      "parameterTypes" : [ "void*", "jbyte", "void*" ]
+    }, {
+      "returnType" : "jint",
+      "parameterTypes" : [ "void*", "jint" ]
+    }, {
+      "returnType" : "jint",
+      "parameterTypes" : [ "void*", "jlong", "jint" ]
+    }, {
+      "returnType" : "jint",
+      "parameterTypes" : [ "void*", "jlong" ]
+    }, {
+      "returnType" : "jint",
+      "parameterTypes" : [ "void*", "void*", "jlong", "void*", "void*" ]
+    }, {
+      "returnType" : "jint",
+      "parameterTypes" : [ "void*", "void*", "jlong" ]
+    }, {
+      "returnType" : "jint",
+      "parameterTypes" : [ "void*", "void*", "void*", "void*", "void*", "jlong" ]
+    }, {
+      "returnType" : "jint",
+      "parameterTypes" : [ "void*", "void*", "void*", "void*", "void*", "void*", "void*", "void*", "void*", "void*", "void*", "void*" ],
+      "options" : {
+        "firstVariadicArg" : 8
+      }
+    }, {
+      "returnType" : "jint",
+      "parameterTypes" : [ "void*", "void*", "void*", "void*", "void*", "void*" ]
+    }, {
+      "returnType" : "jint",
+      "parameterTypes" : [ "void*", "void*", "void*", "void*", "void*" ]
+    }, {
+      "returnType" : "jint",
+      "parameterTypes" : [ "void*", "void*", "void*" ]
+    }, {
+      "returnType" : "jint",
+      "parameterTypes" : [ "void*", "void*" ]
+    }, {
+      "returnType" : "jint",
+      "parameterTypes" : [ "void*" ]
+    }, {
+      "returnType" : "jlong",
+      "parameterTypes" : [ "jint", "void*", "jlong" ]
+    }, {
+      "returnType" : "void*",
+      "parameterTypes" : [ "void*" ]
+    }, {
+      "returnType" : "void",
+      "parameterTypes" : [ "void*" ]
+    } ],
+    "upcalls" : [ {
+      "returnType" : "jint",
+      "parameterTypes" : [ "void*", "void*", "void*" ]
+    } ]
+  }
+}

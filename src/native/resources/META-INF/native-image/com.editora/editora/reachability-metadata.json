@@ -39,6 +39,12 @@
         "typeReached": "com.sun.net.httpserver.HttpServer"
       },
       "glob": "META-INF/services/com.sun.net.httpserver.spi.HttpServerProvider"
+    },
+    {
+      "condition": {
+        "typeReached": "org.scilab.forge.jlatexmath.TeXFormula"
+      },
+      "glob": "org/scilab/forge/jlatexmath/**"
     }
   ],
   "reflection": [
@@ -122,6 +128,152 @@
           ]
         }
       ]
+    },
+    {
+      "condition": {
+        "typeReached": "com.editora.dap.DapManager"
+      },
+      "type": {
+        "proxy": [
+          "com.editora.dap.DapManager$Listener"
+        ]
+      }
+    },
+    {
+      "condition": {
+        "typeReached": "com.editora.dap.DapManager"
+      },
+      "type": "com.editora.dap.DapManager$Listener",
+      "allPublicMethods": true
+    },
+    {
+      "condition": {
+        "typeReached": "org.eclipse.tm4e.core.registry.Registry"
+      },
+      "type": "org.eclipse.tm4e.core.internal.grammar.raw.RawCaptures"
+    },
+    {
+      "condition": {
+        "typeReached": "org.eclipse.tm4e.core.registry.Registry"
+      },
+      "type": "org.eclipse.tm4e.core.internal.grammar.raw.RawGrammar"
+    },
+    {
+      "condition": {
+        "typeReached": "org.eclipse.tm4e.core.registry.Registry"
+      },
+      "type": "org.eclipse.tm4e.core.internal.grammar.raw.RawRepository"
+    },
+    {
+      "condition": {
+        "typeReached": "org.eclipse.tm4e.core.registry.Registry"
+      },
+      "type": "org.eclipse.tm4e.core.internal.grammar.raw.RawRule"
+    },
+    {
+      "condition": {
+        "typeReached": "org.eclipse.tm4e.core.registry.Registry"
+      },
+      "type": "org.eclipse.tm4e.core.internal.parser.PropertySettable$ArrayList"
+    },
+    {
+      "condition": {
+        "typeReached": "org.scilab.forge.jlatexmath.TeXFormula"
+      },
+      "type": "org.scilab.forge.jlatexmath.NewCommandMacro",
+      "methods": [
+        {
+          "name": "<init>",
+          "parameterTypes": []
+        }
+      ]
+    },
+    {
+      "condition": {
+        "typeReached": "org.scilab.forge.jlatexmath.TeXFormula"
+      },
+      "type": "org.scilab.forge.jlatexmath.cyrillic.CyrillicRegistration",
+      "methods": [
+        {
+          "name": "<init>",
+          "parameterTypes": []
+        }
+      ]
+    },
+    {
+      "condition": {
+        "typeReached": "org.scilab.forge.jlatexmath.TeXFormula"
+      },
+      "type": "org.scilab.forge.jlatexmath.greek.GreekRegistration",
+      "methods": [
+        {
+          "name": "<init>",
+          "parameterTypes": []
+        }
+      ]
+    },
+    {
+      "type": "java.lang.invoke.VarHandleSegmentAsBooleans",
+      "allDeclaredMethods": true
+    },
+    {
+      "type": "java.lang.invoke.VarHandleSegmentAsBytes",
+      "allDeclaredMethods": true
+    },
+    {
+      "type": "java.lang.invoke.VarHandleSegmentAsChars",
+      "allDeclaredMethods": true
+    },
+    {
+      "type": "java.lang.invoke.VarHandleSegmentAsCharsAligned",
+      "allDeclaredMethods": true
+    },
+    {
+      "type": "java.lang.invoke.VarHandleSegmentAsDoubles",
+      "allDeclaredMethods": true
+    },
+    {
+      "type": "java.lang.invoke.VarHandleSegmentAsDoublesAligned",
+      "allDeclaredMethods": true
+    },
+    {
+      "type": "java.lang.invoke.VarHandleSegmentAsFloats",
+      "allDeclaredMethods": true
+    },
+    {
+      "type": "java.lang.invoke.VarHandleSegmentAsFloatsAligned",
+      "allDeclaredMethods": true
+    },
+    {
+      "type": "java.lang.invoke.VarHandleSegmentAsInts",
+      "allDeclaredMethods": true
+    },
+    {
+      "type": "java.lang.invoke.VarHandleSegmentAsIntsAligned",
+      "allDeclaredMethods": true
+    },
+    {
+      "type": "java.lang.invoke.VarHandleSegmentAsLongs",
+      "allDeclaredMethods": true
+    },
+    {
+      "type": "java.lang.invoke.VarHandleSegmentAsLongsAligned",
+      "allDeclaredMethods": true
+    },
+    {
+      "type": "java.lang.invoke.VarHandleSegmentAsShorts",
+      "allDeclaredMethods": true
+    },
+    {
+      "type": "java.lang.invoke.VarHandleSegmentAsShortsAligned",
+      "allDeclaredMethods": true
+    },
+    {
+      "condition": {
+        "typeReached": "com.editora.tray.LinuxStatusNotifier"
+      },
+      "type": "com.editora.tray.LinuxStatusNotifier",
+      "allDeclaredMethods": true
     }
   ]
 }

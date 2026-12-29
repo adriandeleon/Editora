@@ -34,7 +34,8 @@ from the state tokens, no fixed colour in a component rule and no contrast ratio
 `Os` reading `os.name` or guessing the system from a path separator (`OsTest`), no new dependency
 cycle between packages and no Gson outside LSP and DAP (`ArchitectureTest`, see
 [architecture](architecture.md)), no moditect module whose dependency tree needs Maven Central during `-Pdist`
-(`ModitectResolutionTest`). A change anywhere can
+(`ModitectResolutionTest`), the native image's metadata in step with the classes the app reflects on
+(`NativeMetadataTest`, see [the native image](native-image-staticfx.md#reviewed-metadata)). A change anywhere can
 break one, and the narrow tests for the change never run them, so they failed first in CI: in the week to
 12 November 2026 they were the only failure in 17 of the 35 pull-request runs that failed, each a
 fifteen-minute run spent on something that takes seconds to check.
