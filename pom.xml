@@ -2057,6 +2057,11 @@
             <properties>
                 <native.mainClass>com.editora.Launcher</native.mainClass>
                 <native.imageName>editora-native</native.imageName>
+                <!-- StaticFX's libraries work only with the JavaFX release they were built from; its feature checks
+                     that and aborts the image build. They come out later than JavaFX and skip some hotfixes (none for
+                     27.0.1.1), so this profile takes the newest JavaFX that has them. Move both together. -->
+                <javafx.version>27.0.1</javafx.version>
+                <jfx-static-libs.version>27.0.1-1</jfx-static-libs.version>
             </properties>
             <dependencies>
                 <dependency>
@@ -2068,7 +2073,7 @@
                 <dependency>
                     <groupId>us.hebi.graalvm</groupId>
                     <artifactId>jfx-static-libs</artifactId>
-                    <version>${javafx.version}</version>
+                    <version>${jfx-static-libs.version}</version>
                     <scope>runtime</scope>
                 </dependency>
             </dependencies>

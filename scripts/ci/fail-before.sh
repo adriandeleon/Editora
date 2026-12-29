@@ -13,6 +13,10 @@
 # Fails when the change has no test, or when every one of its tests passes on the old code. A test that does not
 # compile against the old code (it calls a helper the fix adds) is left out while another of the change's tests
 # remains; when none can run, or the rest all pass, the result is inconclusive: a warning, not a failure.
+# When they all pass and the change edits pom.xml, they run once more with the base commit's pom.xml too: a fix to
+# the build is tested by a test that reads the pom. The new pom comes first because the tests may need what it adds;
+# only a test that fails with the old one changes the verdict.
+#
 # The verdict is ci.FailBefore's; CI runs this on pull requests that are fixes (the `fail-before` job in ci.yml).
 #
 set -euo pipefail
@@ -98,4 +102,23 @@ else
     -Dtest="$(paste -sd, "$work/tests.txt")" test > "$work/test.log" 2>&1 || true
 fi
 
-java "$repo/scripts/ci/FailBefore.java" verdict "$tree/target/surefire-reports" "$compiled"
+status=0
+java "$repo/scripts/ci/FailBefore.java" verdict "$tree/target/surefire-reports" "$compiled" > "$work/verdict.txt" \
+  || status=$?
+if [ "$status" = 1 ] && [ "$(java "$repo/scripts/ci/FailBefore.java" build "$work/changes.txt")" = yes ]; then
+  echo "All of them pass, and the change edits pom.xml: running them again with the pom.xml before it"
+  git checkout --quiet "$base" -- pom.xml
+  rm -rf target/surefire-reports
+  if ./mvnw "${mvn_args[@]}" -q test-compile > "$work/compile.log" 2>&1; then
+    ./mvnw "${mvn_args[@]}" -Dsurefire.rerunFailingTestsCount=0 -Dsurefire.failIfNoSpecifiedTests=false \
+      -Dtest="$(paste -sd, "$work/tests.txt")" test > "$work/test.log" 2>&1 || true
+    # Only a test that failed counts: no report, or every test skipped, leaves the first verdict standing.
+    if java "$repo/scripts/ci/FailBefore.java" verdict "$tree/target/surefire-reports" true > "$work/pom-verdict.txt" \
+      && grep -q '^Fails before the fix' "$work/pom-verdict.txt"; then
+      cat "$work/pom-verdict.txt"
+      exit 0
+    fi
+  fi
+fi
+cat "$work/verdict.txt"
+exit "$status"

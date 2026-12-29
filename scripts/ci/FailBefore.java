@@ -23,6 +23,7 @@ import org.w3c.dom.Element;
  *   java scripts/ci/FailBefore.java tests &lt;name-status.txt&gt;     the test classes the change adds or edits
  *   java scripts/ci/FailBefore.java roots                         the folders that go back to the base commit
  *   java scripts/ci/FailBefore.java added &lt;name-status.txt&gt;     the files the change added in those folders
+ *   java scripts/ci/FailBefore.java build &lt;name-status.txt&gt;     yes | no: does the change edit pom.xml
  *   java scripts/ci/FailBefore.java verdict &lt;surefire-reports&gt; &lt;compiled: true|partial|false&gt;
  * </pre>
  *
@@ -44,7 +45,8 @@ public final class FailBefore {
      * commit. Not only {@code src/main}: a fix to a screenshot script, a workflow or the user guide is tested by a
      * test that reads that file (ShotScriptTest, ReleaseSupplyChainTest, the guide guards), and with only
      * {@code src/main} rolled back that test ran against the fixed file and passed (#1963). The tests, their
-     * resources and the build files stay as the change has them.
+     * resources and the build files stay as the change has them; when every test passes that way and the change
+     * edits pom.xml ({@link #editsBuild}), the shell script runs them once more with the old one.
      */
     static final List<String> CODE_ROOTS = List.of("src/main/", "scripts/", ".github/", "user-docs/");
 
@@ -107,6 +109,14 @@ public final class FailBefore {
             }
         }
         return List.copyOf(added);
+    }
+
+    /**
+     * Whether the change edits the root {@code pom.xml}. A fix to the build is tested by a test that reads the pom
+     * (BuildHygieneTest), which passes "before" as long as the fixed pom is there (#2557).
+     */
+    static boolean editsBuild(List<String> nameStatus) {
+        return nameStatus.stream().anyMatch(line -> line.strip().matches("M\\s+pom\\.xml"));
     }
 
     /** {@code partial}: some of the change's test classes did not compile on the old code and were left out. */
@@ -204,6 +214,16 @@ public final class FailBefore {
                     throw new UncheckedIOException(e);
                 }
             }
+            case "build" -> {
+                if (args.length != 2) {
+                    usage();
+                }
+                try {
+                    System.out.println(editsBuild(Files.readAllLines(Path.of(args[1]))) ? "yes" : "no");
+                } catch (IOException e) {
+                    throw new UncheckedIOException(e);
+                }
+            }
             case "verdict" -> {
                 if (args.length != 3) {
                     usage();
@@ -221,7 +241,7 @@ public final class FailBefore {
 
     private static void usage() {
         System.err.println("usage: FailBefore applies <title> <branch> <labels> | tests <name-status.txt> | roots"
-                + " | added <name-status.txt>"
+                + " | added <name-status.txt> | build <name-status.txt>"
                 + " | verdict <surefire-reports> <compiled>");
         System.exit(2);
     }
