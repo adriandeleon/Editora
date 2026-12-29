@@ -6,7 +6,7 @@
 #   scripts/ci/fail-before.sh [base]      base defaults to origin/master
 #
 # Takes the test classes the change adds or edits (src/test/java/**/*Test.java), puts them in a scratch worktree
-# on top of the base commit's code (src/main, scripts, .github and user-docs: FailBefore.CODE_ROOTS; files the
+# on top of the base commit's code (src/main, src/native, scripts, .github and user-docs: FailBefore.CODE_ROOTS; files the
 # change added there are removed), and runs them there.
 # The other test classes are left out of that tree: they may use code the change adds and would stop the compile.
 #
@@ -47,7 +47,7 @@ sed 's/^/  /' "$work/tests.txt"
 git -C "$repo" worktree add --detach --quiet "$tree" HEAD
 cd "$tree"
 
-# The code before the fix: the base commit's src/main, scripts, workflows and guide, without what the change added
+# The code before the fix: the base commit's src/main, src/native, scripts, workflows and guide, without what the change added
 # there. Not only src/main: a test that reads a script (ShotScriptTest) ran on the fixed script and passed (#1963).
 while IFS= read -r root; do
   if git cat-file -e "$base:${root%/}" 2> /dev/null; then

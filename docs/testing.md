@@ -104,7 +104,7 @@ Every bug fix ships a test that fails before the fix and passes after it ([AGENT
 `fail-before` job in `ci.yml` checks the first half on every pull request that is a fix (its title starts `fix:` or
 `fix(scope):`, or its branch `fix/`): `scripts/ci/fail-before.sh` puts the test classes the change adds or edits
 on the base commit's code in a scratch worktree, without what the change added there, and runs them. "The code"
-is `src/main`, `scripts`, `.github` and `user-docs` (`FailBefore.CODE_ROOTS`): a fix to a screenshot script, a
+is `src/main`, `src/native`, `scripts`, `.github` and `user-docs` (`FailBefore.CODE_ROOTS`): a fix to a screenshot script, a
 workflow or the guide is tested by a test that reads that file, and with only `src/main` rolled back it ran against
 the fixed file and passed (#1963). The tests, their resources and the build files stay as the change has them.
 When every test passes and the change edits `pom.xml`, they run once more with the old `pom.xml` as well, so a test
