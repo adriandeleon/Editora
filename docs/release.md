@@ -333,7 +333,11 @@ exactly one file:
   alone, so a rerun is safe. `winget install AdrianDeLeon.Editora` works once Microsoft merges the
   pull request; the first submission for a publisher is reviewed by a person. The manifest's
   `ProductCode` is the MSI's own: the **Read the MSI's ProductCode** step reads it with `msiinfo`
-  (jpackage makes a new one for every version).
+  (jpackage makes a new one for every version). The manifest templates are
+  [ours](../src/jreleaser/README.md), for the 1.28.0 schema and the `PrivacyUrl` that winget's
+  moderators require. The [privacy policy](https://editora-project.dev/privacy/) is
+  `src/pages/privacy.md` in the website repository: update it when Editora stores something new or
+  sends something somewhere new.
 
 Neither file is in `files.globs`: a distribution's file is attached to the release anyway, and listed
 in both it would appear twice in `checksums_sha256.txt`.

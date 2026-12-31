@@ -692,6 +692,25 @@ class ReleaseSupplyChainTest {
     }
 
     @Test
+    void theWingetManifestsUseTheSchemaAndPrivacyUrlTheModeratorsRequire() throws IOException {
+        // JReleaser's own templates write schema 1.9.0 and no PrivacyUrl, which held up every Editora
+        // submission (microsoft/winget-pkgs#516019); it has a setting for neither, so the templates are ours.
+        Path templates = REPO.resolve("src/jreleaser/distributions/editora-windows/winget");
+        assertTrue(
+                read(REPO.resolve("jreleaser.yml")).contains("\n  editora-windows:\n"),
+                "JReleaser finds the templates by the distribution's name");
+        for (String name : List.of("installer", "locale", "version")) {
+            String template = read(templates.resolve(name + ".yaml.tpl"));
+            assertTrue(template.contains(".1.28.0.schema.json\n"), name + ": the $schema line");
+            assertTrue(template.contains("\nManifestVersion: 1.28.0\n"), name + ": ManifestVersion");
+        }
+        assertTrue(
+                read(templates.resolve("locale.yaml.tpl"))
+                        .contains("\nPrivacyUrl: https://editora-project.dev/privacy/\n"),
+                "winget policy 1.5.1 requires the product's privacy policy");
+    }
+
+    @Test
     void everyBuildLegStartsThePackagedAppBeforeItIsUploaded() throws IOException {
         String build = jobs(read(WORKFLOWS.resolve("release.yml"))).get("build");
         int tarball = build.indexOf("- name: Build install tarball (Linux)");
