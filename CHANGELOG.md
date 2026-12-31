@@ -29,6 +29,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- **Stop ends a remote program debugged with GDB.** With a program under `gdbserver`, Stop could leave both the program
+  and the server running: always when the program was running rather than paused, and now and then at a breakpoint on a
+  busy machine. Editora now pauses the program first and lets GDB end it before closing GDB. A program that `gdbserver`
+  had attached to (`--attach`) is let go and runs on.
 - **Clearing a breakpoint and pressing Continue no longer ends an Electron app.** With the breakpoint on a `return`,
   the app could die on the spot with exit code 133: vscode-js-debug resumed it before it removed the breakpoint, which
   crashes the V8 of Electron 45. Continue and the steps now wait until breakpoints you just changed are in place, in
