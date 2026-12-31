@@ -19,6 +19,7 @@ import com.editora.config.SharedConfig;
 import com.editora.dap.DapManager;
 import com.editora.dap.DebugLanguages;
 import com.editora.dap.LaunchJson;
+import com.editora.dap.RemoteNativeAttach;
 import com.editora.editor.EditorBuffer;
 import com.editora.process.ProcessRegistry;
 import com.editora.process.ProcessRunner;
@@ -81,8 +82,13 @@ class RemoteNativeAttachProbeFxTest {
 
     /** {@code tally.c} built with its debug symbols in {@code dir/folder}. */
     private static Program build(Path dir, String folderName) throws Exception {
+        return build(dir, folderName, SOURCE);
+    }
+
+    /** {@code text} built as {@code tally.c} with its debug symbols in {@code dir/folder}. */
+    private static Program build(Path dir, String folderName, String text) throws Exception {
         Path folder = Files.createDirectory(dir.resolve(folderName)).toRealPath();
-        Path source = Files.writeString(folder.resolve("tally.c"), SOURCE);
+        Path source = Files.writeString(folder.resolve("tally.c"), text);
         Path binary = folder.resolve("tally");
         Process cc = new ProcessBuilder(ProcessRunner.resolveExecutable(
                         List.of("cc", "-g", "-O0", "-o", binary.toString(), source.toString())))
@@ -185,6 +191,34 @@ class RemoteNativeAttachProbeFxTest {
             awaitStop(w, LINE);
             stopAndAwaitEnd(w, server.process());
         } finally {
+            server.process().destroyForcibly();
+            fx.dispose();
+        }
+    }
+
+    /** GDB cannot quit while the program runs: Stop then left it and gdbserver behind. */
+    @Test
+    void stopEndsAProgramThatIsRunningOnGdb(@TempDir Path dir) throws Exception {
+        assumeTrue(Boolean.getBoolean("lsp.probe"), "opt-in: -Dlsp.probe=true");
+        assumeTrue(onPath("cc") && onPath("gdbserver") && onPath("gdb"), "needs cc, gdbserver and gdb");
+        Program p = build(dir, "tally", SOURCE.replace("return 0;", "for (;;) total++;"));
+        Server server = gdbserver(dir, p.binary());
+        FxWindowFixture fx = window(dir, p.source(), s -> s.setCppDebugger("gdb"));
+        try {
+            Window w = Window.of(fx);
+            await("GDB found", 60, () -> call(() -> w.dap.isExternalLocated(DebugLanguages.GDB)));
+            FxTestSupport.runOnFx(() -> w.b.toggleBreakpoint(LINE));
+            FxTestSupport.runOnFx(() -> w.dap.startExternal(
+                    p.source(),
+                    DebugLanguages.GDB,
+                    RemoteNativeAttach.gdb(p.binary().toString(), "127.0.0.1:" + server.port())));
+            awaitStop(w, LINE);
+            FxTestSupport.runOnFx(() -> w.b.toggleBreakpoint(LINE)); // cleared: it runs on for good
+            FxTestSupport.runOnFx(() -> ((CommandRegistry) FxTestSupport.field(w.c, "registry")).run("debug.continue"));
+            await("the program to run", 30, () -> call(w.dap::state) == DapManager.State.RUNNING);
+            stopAndAwaitEnd(w, server.process());
+        } finally {
+            server.process().descendants().forEach(ProcessHandle::destroyForcibly);
             server.process().destroyForcibly();
             fx.dispose();
         }

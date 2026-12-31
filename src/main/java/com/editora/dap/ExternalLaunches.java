@@ -353,6 +353,7 @@ final class ExternalLaunches {
         if (attach) {
             c.setTerminateOnDisconnect(false); // Stop detaches; the program runs on
         }
+        c.setEndsProgramByQuitting(attach && RemoteNativeAttach.isRemote(launch)); // GDB on a debug server
         c.setTerminateFirst(DebugLanguages.FLUTTER.equals(language) && !attach); // else the app outlives Stop
         c.setLaunchWait(launchWait(language));
         AdapterStderr stderr = null;

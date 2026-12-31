@@ -2967,6 +2967,11 @@ program runs on to its breakpoints as a launched one does. Only those holds are 
 reason `attach`, `entry`, `exception` or `signal`, a known stack without a source on top, at most three times
 (`REMOTE_ENTRY_PASSES`); a Pause, a stop whose stack failed, and any later stop are shown, so Pause works on a program
 without debug information and a crash is shown instead of looping stop → resume. Stop ends the program, and gdbserver with it.
+GDB does that by quitting, after it has answered `disconnect`, and cannot quit while the program runs (probed with GDB
+16.3: killed before that, gdbserver and the program both stay). So for a GDB session on a debug server
+(`DapClient.setEndsProgramByQuitting`) Stop pauses a running program first and lets GDB exit by itself, five seconds in
+all, before it is killed. It is not told to `terminate`: under `gdbserver --attach` quitting lets the program go, and a
+`kill` would end one that was running before. `RemoteGdbStopFxTest` checks both with a stand-in GDB.
 Source maps (round 6 item 8): the command's third prompt (the folder the program was built in over there) and
 launch.json's `sourceFileMap` (`cppdbg`, and kept on a `gdb` configuration) become one map,
 `RemoteNativeAttach.sourceFileMap` (a string or `{editorPath}` per compiled path). CodeLLDB gets it as its own `sourceMap`;

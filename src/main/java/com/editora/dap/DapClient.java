@@ -795,6 +795,77 @@ public final class DapClient implements IDebugProtocolClient {
     static final long TERMINATE_WAIT_MILLIS = 5_000;
 
     /**
+     * Whether the adapter ends its program by quitting, after it has answered {@code disconnect}: GDB on a debug server
+     * ({@code target remote}) tells the server to end the program it started (or to let go of one it attached to) as
+     * the last thing it does. Killed before that, it left gdbserver and the program behind, and it cannot quit at all
+     * while the program runs. So Stop pauses a running program first, and lets the adapter exit by itself (bounded).
+     */
+    private volatile boolean endsProgramByQuitting;
+
+    /** See {@link #endsProgramByQuitting}; call before the session ends. */
+    public void setEndsProgramByQuitting(boolean quits) {
+        this.endsProgramByQuitting = quits;
+    }
+
+    /** When the adapter is killed though it has not quit yet ({@link System#nanoTime}); 0 before the session ends. */
+    private volatile long quitDeadline;
+
+    /** Completed by the next stop, while {@link #awaitPause} waits for one. */
+    private volatile @Nullable CompletableFuture<Void> stopAwaited;
+
+    /** What is left of the time the adapter has to quit, at least a millisecond. */
+    private long quitMillisLeft() {
+        return Math.max(1, TimeUnit.NANOSECONDS.toMillis(quitDeadline - System.nanoTime()));
+    }
+
+    /**
+     * Starts the time the adapter has to quit, and pauses the program unless it is stopped already (it has a stack), has
+     * ended, or was never reached: GDB reports a stop as soon as it has attached to a debug server.
+     */
+    private void awaitPause(IDebugProtocolServer s) {
+        quitDeadline = System.nanoTime() + TimeUnit.MILLISECONDS.toNanos(TERMINATE_WAIT_MILLIS);
+        CompletableFuture<Void> stop = new CompletableFuture<>();
+        stopAwaited = stop; // before asking: a stop that arrives in between counts
+        int thread = lastStoppedThread;
+        if (thread <= 0 || end.ended()) {
+            stopAwaited = null;
+            return;
+        }
+        try {
+            StackTraceArguments top = new StackTraceArguments();
+            top.setThreadId(thread);
+            top.setLevels(1);
+            boolean stopped =
+                    s.stackTrace(top).handle((r, e) -> e == null).get(quitMillisLeft(), TimeUnit.MILLISECONDS);
+            if (!stopped) {
+                PauseArguments a = new PauseArguments();
+                a.setThreadId(thread);
+                s.pause(a).thenCompose(v -> stop).get(quitMillisLeft(), TimeUnit.MILLISECONDS);
+            }
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+        } catch (ExecutionException | TimeoutException | RuntimeException e) {
+            // refused (it has ended), or not stopped in time: disconnect anyway
+        } finally {
+            stopAwaited = null;
+        }
+    }
+
+    /** Lets the adapter quit by itself until {@link #quitDeadline}. */
+    private void awaitQuit(@Nullable Process adapter) {
+        if (adapter == null) {
+            return;
+        }
+        try {
+            if (!adapter.waitFor(quitMillisLeft(), TimeUnit.MILLISECONDS)) {
+                LOG.log(Level.WARNING, "the debugger did not quit in time; its remote program may still run");
+            }
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+        }
+    }
+
+    /**
      * Whether Stop first takes this session's breakpoints out of the program and resumes it, then detaches: Delve's
      * multi-client headless server keeps a client's breakpoints, and its halt, after that client leaves, so a program
      * only detached from stops at its next breakpoint with nobody there to resume it (probed with Delve 1.27).
@@ -1674,7 +1745,16 @@ public final class DapClient implements IDebugProtocolClient {
     /** The thread the last stop that named one was of (0: none yet). */
     private volatile int lastStoppedThread;
 
+    /** The program is no longer running: it stopped, or the session ended. */
+    private void releaseAwaitedStop() {
+        CompletableFuture<Void> awaited = stopAwaited;
+        if (awaited != null) {
+            awaited.complete(null);
+        }
+    }
+
     private void stoppedOn(int threadId, StoppedEventArguments args) {
+        releaseAwaitedStop();
         if (threadId > 0) {
             lastStoppedThread = threadId;
         }
@@ -2126,6 +2206,7 @@ public final class DapClient implements IDebugProtocolClient {
      * within that wait used to read as the adapter lost (LSP/DAP review 2026-12-06, D8).
      */
     private void endWith(SessionEnd.Reason reason, @Nullable Throwable error) {
+        releaseAwaitedStop();
         if (!end.record(reason, error)) {
             return;
         }
@@ -3717,6 +3798,9 @@ public final class DapClient implements IDebugProtocolClient {
             terminateFirst = false; // once: the disconnect that follows ends the session (D13: was skipped here)
             awaitTerminate(s);
         }
+        if (endsProgramByQuitting && quitDeadline == 0 && !disposed && s != null) {
+            awaitPause(s);
+        }
         CompletableFuture<Void> disconnect = beginDispose(false);
         if (disconnect != null) {
             finishDispose(disconnect);
@@ -3745,6 +3829,13 @@ public final class DapClient implements IDebugProtocolClient {
             terminateFirst = false; // once: the dispose that follows disconnects
             inBackground("dap-terminate", () -> {
                 awaitTerminate(s);
+                disposeInBackground();
+            });
+            return;
+        }
+        if (endsProgramByQuitting && quitDeadline == 0 && !disposed && s != null) {
+            inBackground("dap-pause", () -> {
+                awaitPause(s);
                 disposeInBackground();
             });
             return;
@@ -3827,7 +3918,7 @@ public final class DapClient implements IDebugProtocolClient {
             // the bytes to leave matters on Windows: closing a socket that still has unread input resets the
             // connection, and a reset discards what the adapter has not read yet — the disconnect itself.
             try {
-                disconnect.get(DISCONNECT_FLUSH_MILLIS, TimeUnit.MILLISECONDS);
+                disconnect.get(quitDeadline == 0 ? DISCONNECT_FLUSH_MILLIS : quitMillisLeft(), TimeUnit.MILLISECONDS);
             } catch (InterruptedException e) {
                 Thread.currentThread().interrupt();
             } catch (ExecutionException | TimeoutException e) {
@@ -3837,6 +3928,9 @@ public final class DapClient implements IDebugProtocolClient {
         closeSocket(socket);
         if (out != null) {
             out.close();
+        }
+        if (quitDeadline != 0) {
+            awaitQuit(adapterProcess);
         }
         // Kill the adapter subprocess and its descendants (debugpy stdio, or a node js-debug server). Like
         // LanguageServerSession: ProcessRegistry.killTree destroys the descendant tree first (a wrapper
