@@ -6692,6 +6692,16 @@
 }
 
 /* Find in Files: bold file-header rows + the ripgrep backend badge. */
+.search-panel .tree-cell:left-out {
+    -fx-opacity: 0.5;
+}
+.search-panel .search-replaced > .text {
+    -fx-strikethrough: true;
+}
+.search-panel .search-replacement {
+    -fx-text-fill: -color-accent-fg;
+    -fx-font-weight: bold;
+}
 .search-panel .tree-cell.search-file-row {
     -fx-font-weight: bold;
 }

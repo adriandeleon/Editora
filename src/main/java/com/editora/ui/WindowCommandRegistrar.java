@@ -4493,6 +4493,13 @@ final class WindowCommandRegistrar {
                 () -> host.searchCoordinator().panel().copySelected());
         row(
                 host,
+                "searchResults.leaveOut",
+                "toolwindow.search",
+                () -> host.searchCoordinator().panel().toggleLeftOut());
+        host.registry().register(Command.of("searchResults.next", () -> stepMatch(host, 1)));
+        host.registry().register(Command.of("searchResults.previous", () -> stepMatch(host, -1)));
+        row(
+                host,
                 "undoHistory.restoreSelected",
                 "toolwindow.undoHistory",
                 () -> host.undoHistoryPanel().restoreSelected());
@@ -4512,6 +4519,12 @@ final class WindowCommandRegistrar {
     }
 
     /** Registers {@code id}: {@code action} on a panel's selected row, which answers false when it has none. */
+    private static void stepMatch(Host host, int delta) {
+        if (!host.searchCoordinator().panel().stepMatch(delta)) {
+            host.setStatus(tr("search.none"));
+        }
+    }
+
     private static void row(Host host, String id, String panelNameKey, BooleanSupplier action) {
         host.registry().register(Command.of(id, () -> {
             if (!action.getAsBoolean()) {

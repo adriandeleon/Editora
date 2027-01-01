@@ -3,8 +3,8 @@ package com.editora.ui;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.Duration;
-import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
 import java.util.concurrent.Callable;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.CountDownLatch;
@@ -17,6 +17,7 @@ import javafx.scene.control.Label;
 
 import com.editora.config.Settings;
 import com.editora.io.DocumentWriteSequencer;
+import com.editora.search.LineMatch;
 import com.editora.search.Ripgrep;
 import com.editora.search.SearchQuery;
 import com.editora.testkit.Await;
@@ -101,7 +102,9 @@ class SearchCoordinatorSnapshotFxTest {
 
     private static List<Path> shownFiles(SearchCoordinator coordinator) throws Exception {
         return FxTestSupport.callOnFx(
-                () -> new ArrayList<>(FxTestSupport.<List<Path>>field(coordinator.panel(), "lastFiles")));
+                () -> FxTestSupport.<List<com.editora.search.FileResult>>field(coordinator.panel(), "results").stream()
+                        .map(com.editora.search.FileResult::file)
+                        .toList());
     }
 
     // --- B6: the background-task handle of a superseded search ------------------------------------------
@@ -189,6 +192,37 @@ class SearchCoordinatorSnapshotFxTest {
             assertEquals(2, applied.count());
             assertFalse(applied.cancelled());
             assertEquals("X X\n", Files.readString(file));
+        }
+    }
+
+    @Test
+    void aMatchLeftOutStaysOnDiskAndAFileWhereItMovedIsReported(@TempDir Path dir) throws Exception {
+        Path kept = Files.writeString(dir.resolve("a.txt"), "old old\n");
+        Path moved = Files.writeString(dir.resolve("b.txt"), "old\nold\n");
+        RecordingHost host = new RecordingHost();
+        try (AsyncTestScope async = new AsyncTestScope()) {
+            SearchCoordinator coordinator = coordinator(host, dir);
+            async.onClose(coordinator::shutdown);
+            SearchQuery query = new SearchQuery("old", true, false, false);
+            CountDownLatch first = host.expectResult();
+            FxTestSupport.runOnFx(() -> search(coordinator, query, "", ""));
+            async.await(first, "the search");
+            async.awaitFx();
+            Files.writeString(moved, "new line\nold\nold\n");
+
+            SearchCoordinator.ReplaceResult result =
+                    async.await(FxTestSupport.callOnFx(() -> coordinator.replaceShownResults(
+                            query,
+                            "",
+                            "",
+                            "new",
+                            shownFiles(coordinator),
+                            Map.of(
+                                    kept, List.of(new LineMatch(1, 1, 3, "old old")),
+                                    moved, List.of(new LineMatch(1, 1, 3, "old"))))));
+            assertEquals("old new\n", Files.readString(kept));
+            assertEquals("new line\nold\nold\n", Files.readString(moved));
+            assertEquals(List.of(moved), result.failedFiles());
         }
     }
 

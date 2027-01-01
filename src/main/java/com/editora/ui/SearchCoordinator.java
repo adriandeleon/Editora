@@ -44,6 +44,7 @@ import com.editora.perf.AfterFirstPaint;
 import com.editora.perf.BlockingSites;
 import com.editora.perf.OffFx;
 import com.editora.search.Globs;
+import com.editora.search.LineMatch;
 import com.editora.search.MultiFileSearch;
 import com.editora.search.Ripgrep;
 import com.editora.search.SearchQuery;
@@ -267,8 +268,13 @@ final class SearchCoordinator {
 
             @Override
             public void replaceAll(
-                    SearchQuery query, String includeGlobs, String excludeGlobs, String replacement, List<Path> files) {
-                replaceShownResults(query, includeGlobs, excludeGlobs, replacement, files);
+                    SearchQuery query,
+                    String includeGlobs,
+                    String excludeGlobs,
+                    String replacement,
+                    List<Path> files,
+                    Map<Path, List<LineMatch>> leftOut) {
+                replaceShownResults(query, includeGlobs, excludeGlobs, replacement, files, leftOut);
             }
 
             @Override
@@ -493,11 +499,22 @@ final class SearchCoordinator {
      */
     CompletableFuture<ReplaceResult> replaceShownResults(
             SearchQuery liveQuery, String includeGlobs, String excludeGlobs, String replacement, List<Path> files) {
+        return replaceShownResults(liveQuery, includeGlobs, excludeGlobs, replacement, files, Map.of());
+    }
+
+    /** As above, leaving alone the matches in {@code leftOut}, which the user took out of the results. */
+    CompletableFuture<ReplaceResult> replaceShownResults(
+            SearchQuery liveQuery,
+            String includeGlobs,
+            String excludeGlobs,
+            String replacement,
+            List<Path> files,
+            Map<Path, List<LineMatch>> leftOut) {
         if (shown == null || !shown.matches(liveQuery, includeGlobs, excludeGlobs)) {
             runFileSearch(liveQuery, includeGlobs, excludeGlobs, true);
             return CompletableFuture.completedFuture(new ReplaceResult(0, 0, List.of(), true));
         }
-        return replaceInFiles(shown.query(), replacement, files);
+        return replaceInFiles(new Change(shown.query(), replacement, leftOut), files);
     }
 
     /** Closes a background-task handle; a bookkeeping slip must never break the callback around it. */
@@ -652,6 +669,23 @@ final class SearchCoordinator {
      * {@link #OPEN_REPLACE_TRIES} times, when it was typed into meanwhile).
      */
     CompletableFuture<ReplaceResult> replaceInFiles(SearchQuery query, String replacement, List<Path> files) {
+        return replaceInFiles(new Change(query, replacement, Map.of()), files);
+    }
+
+    /** What a Replace All does to each file: the matches of {@code query} but {@code leftOut} become the replacement. */
+    record Change(SearchQuery query, String replacement, Map<Path, List<LineMatch>> leftOut) {
+
+        /** {@code file}'s text with the matches replaced; null when one to leave alone is not where it was. */
+        MultiFileSearch.@Nullable ReplaceResult of(Path file, String text) {
+            MultiFileSearch.ReplaceResult result = MultiFileSearch.replaceAllBut(
+                    text, query, replacement, MultiFileSearch.UNICODE_CLASSES, leftOut.getOrDefault(file, List.of()));
+            return result.count() == MultiFileSearch.MOVED ? null : result;
+        }
+    }
+
+    private CompletableFuture<ReplaceResult> replaceInFiles(Change change, List<Path> files) {
+        SearchQuery query = change.query();
+        String replacement = change.replacement();
         if (query == null || query.text() == null || query.text().isEmpty() || files.isEmpty()) {
             return CompletableFuture.completedFuture(new ReplaceResult(0, 0, List.of(), false));
         }
@@ -674,7 +708,7 @@ final class SearchCoordinator {
                         completion.complete(new ReplaceResult(0, 0, List.of(), true));
                         return;
                     }
-                    startReplace(query, replacement, files, completion);
+                    startReplace(change, files, completion);
                 });
         return completion;
     }
@@ -688,8 +722,7 @@ final class SearchCoordinator {
     static final int OPEN_REPLACE_TRIES = 3;
 
     /** Sorts the files into open buffers (snapshotted here, on the FX thread) and closed files, then queues the job. */
-    private void startReplace(
-            SearchQuery query, String replacement, List<Path> files, CompletableFuture<ReplaceResult> completion) {
+    private void startReplace(Change change, List<Path> files, CompletableFuture<ReplaceResult> completion) {
         List<Path> failedFiles = new ArrayList<>();
         List<OpenSnapshot> open = new ArrayList<>();
         List<Path> closed = new ArrayList<>();
@@ -714,7 +747,7 @@ final class SearchCoordinator {
             completion.complete(finishReplace(0, 0, failedFiles));
             return;
         }
-        ReplaceJob job = new ReplaceJob(query, replacement, open, closed, failedFiles, completion);
+        ReplaceJob job = new ReplaceJob(change, open, closed, failedFiles, completion);
         queuedReplaces.add(job);
         try {
             replaceExecutor.execute(job);
@@ -741,22 +774,19 @@ final class SearchCoordinator {
 
     private final class ReplaceJob implements Runnable {
 
-        private final SearchQuery query;
-        private final String replacement;
+        private final Change change;
         private final List<OpenSnapshot> open;
         private final List<Path> closed;
         private final List<Path> openFailed;
         private final CompletableFuture<ReplaceResult> completion;
 
         private ReplaceJob(
-                SearchQuery query,
-                String replacement,
+                Change change,
                 List<OpenSnapshot> open,
                 List<Path> closed,
                 List<Path> openFailed,
                 CompletableFuture<ReplaceResult> completion) {
-            this.query = query;
-            this.replacement = replacement;
+            this.change = change;
             this.open = List.copyOf(open);
             this.closed = List.copyOf(closed);
             this.openFailed = List.copyOf(openFailed);
@@ -772,9 +802,8 @@ final class SearchCoordinator {
             int openChanged = 0;
             List<Path> failed = new ArrayList<>(openFailed);
             for (OpenSnapshot snapshot : open) {
-                ClosedReplace result = shutdown.get()
-                        ? new ClosedReplace(0, false, true)
-                        : replaceOpenOffFx(snapshot, query, replacement);
+                ClosedReplace result =
+                        shutdown.get() ? new ClosedReplace(0, false, true) : replaceOpenOffFx(snapshot, change);
                 openTotal += result.count();
                 if (result.changed()) {
                     openChanged++;
@@ -783,7 +812,7 @@ final class SearchCoordinator {
                     failed.add(snapshot.file());
                 }
             }
-            runClosedReplacements(query, replacement, closed, openTotal, openChanged, failed, completion);
+            runClosedReplacements(change, closed, openTotal, openChanged, failed, completion);
         }
 
         /** Every file of the job, as failed: what a job that never ran reports. */
@@ -807,13 +836,15 @@ final class SearchCoordinator {
      * thread if the buffer is still at that version; if it was typed into meanwhile, takes a new snapshot there and
      * works them out again, up to {@link #OPEN_REPLACE_TRIES} times, then reports the file as failed.
      */
-    private static ClosedReplace replaceOpenOffFx(OpenSnapshot snapshot, SearchQuery query, String replacement) {
+    private static ClosedReplace replaceOpenOffFx(OpenSnapshot snapshot, Change change) {
         OpenSnapshot current = snapshot;
         try {
             for (int tries = OPEN_REPLACE_TRIES; tries > 0 && current != null; tries--) {
                 BlockingSites.enter(OPEN_REPLACE_SITE);
-                MultiFileSearch.ReplaceResult worked =
-                        MultiFileSearch.replaceAll(current.text(), query, replacement, MultiFileSearch.UNICODE_CLASSES);
+                MultiFileSearch.ReplaceResult worked = change.of(current.file(), current.text());
+                if (worked == null) {
+                    break; // a match to leave alone moved: nothing in this file is replaced
+                }
                 OpenSnapshot asked = current;
                 // The span that differs, worked out here too: the FX thread only applies it.
                 EditorBuffer.PreparedEdit prepared =
@@ -887,8 +918,7 @@ final class SearchCoordinator {
     }
 
     private void runClosedReplacements(
-            SearchQuery query,
-            String replacement,
+            Change change,
             List<Path> closed,
             int openTotal,
             int openChanged,
@@ -902,7 +932,7 @@ final class SearchCoordinator {
                 diskFailed.add(file);
                 continue;
             }
-            ClosedReplace result = replaceClosedCandidate(file, query, replacement);
+            ClosedReplace result = replaceClosedCandidate(file, change);
             diskTotal += result.count();
             if (result.changed()) {
                 diskChanged++;
@@ -918,7 +948,7 @@ final class SearchCoordinator {
         completeReplace(completion, finalTotal, finalChanged, finalFailed);
     }
 
-    private ClosedReplace replaceClosedCandidate(Path file, SearchQuery query, String replacement) {
+    private ClosedReplace replaceClosedCandidate(Path file, Change change) {
         try {
             // A file opened since the files were sorted: replaced in its buffer, worked out here (off the FX thread).
             OpenCheck newlyOpened = callOnFx(() -> {
@@ -929,15 +959,12 @@ final class SearchCoordinator {
             });
             if (newlyOpened.open()) {
                 OpenSnapshot snapshot = newlyOpened.snapshot();
-                return snapshot == null
-                        ? new ClosedReplace(0, false, true)
-                        : replaceOpenOffFx(snapshot, query, replacement);
+                return snapshot == null ? new ClosedReplace(0, false, true) : replaceOpenOffFx(snapshot, change);
             }
             try (DocumentWriteSequencer.Ticket ticket = ops.beginDocumentWrite(file)) {
                 var outcome = ticket.runIfCurrent(() -> replaceClosedFile(
                         file,
-                        query,
-                        replacement,
+                        change,
                         original -> recordBeforeWrite(file, original),
                         () -> ticket.isCurrent() && noOpenBuffer(file)));
                 ClosedReplace replaced = outcome.value(); // set whenever the write ran
@@ -1072,13 +1099,21 @@ final class SearchCoordinator {
 
     static ClosedReplace replaceClosedFile(
             Path file, SearchQuery query, String replacement, Consumer<String> beforeWrite, BooleanSupplier commit) {
+        return replaceClosedFile(file, new Change(query, replacement, Map.of()), beforeWrite, commit);
+    }
+
+    private static ClosedReplace replaceClosedFile(
+            Path file, Change change, Consumer<String> beforeWrite, BooleanSupplier commit) {
         if (EncryptedNames.extensionOf(String.valueOf(file.getFileName())) != null) {
             // Its text on disk is ciphertext (or a key's armor): a rewrite would corrupt it, never edit it.
             return new ClosedReplace(0, false, true);
         }
         try {
             String original = Files.readString(file);
-            var result = MultiFileSearch.replaceAll(original, query, replacement, MultiFileSearch.UNICODE_CLASSES);
+            MultiFileSearch.ReplaceResult result = change.of(file, original);
+            if (result == null) {
+                return new ClosedReplace(0, false, true); // a match to leave alone moved
+            }
             if (result.count() == 0) {
                 return new ClosedReplace(0, false, false);
             }

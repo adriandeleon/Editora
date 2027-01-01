@@ -74,9 +74,15 @@ class SearchPanelKeysFxTest {
 
             @Override
             public void replaceAll(
-                    SearchQuery query, String includeGlobs, String excludeGlobs, String replacement, List<Path> files) {
+                    SearchQuery query,
+                    String includeGlobs,
+                    String excludeGlobs,
+                    String replacement,
+                    List<Path> files,
+                    java.util.Map<Path, List<LineMatch>> leftOut) {
                 calls.add("replace " + query.text() + " -> " + replacement + " in "
-                        + files.stream().map(f -> f.getFileName().toString()).toList());
+                        + files.stream().map(f -> f.getFileName().toString()).toList()
+                        + (leftOut.isEmpty() ? "" : " but " + leftOut.get(A).size()));
             }
 
             @Override
@@ -284,6 +290,69 @@ class SearchPanelKeysFxTest {
             Event.fireEvent(tree, click(MouseButton.PRIMARY, 2));
             assertEquals(List.of("activate Beta.java:1:2"), calls);
         });
+    }
+
+    @Test
+    void deleteLeavesAMatchOrAFileOutOfReplaceAllAndTakesItBack() throws Exception {
+        FxTestSupport.runOnFx(() -> {
+            query().getEditor().setText("foo");
+            FxTestSupport.<TextField>field(panel, "replaceField").setText("bar");
+            panel.setResults(outcome(false));
+            TreeView<Object> tree = tree();
+            Button replace = button(tr("search.replaceAll"));
+            Label summary = FxTestSupport.field(panel, "summary");
+
+            tree.getSelectionModel().select(1);
+            press(tree, KeyCode.DELETE, false);
+            assertEquals(tr("search.summaryLeftOut", tr("search.summary", 3, 2), 1), summary.getText());
+            replace.fire();
+            assertEquals("replace foo -> bar in [Alpha.java, Beta.java] but 1", calls.getLast());
+
+            tree.getSelectionModel().select(3); // Beta.java's heading
+            press(tree, KeyCode.DELETE, false);
+            replace.fire();
+            assertEquals("replace foo -> bar in [Alpha.java] but 1", calls.getLast());
+
+            press(tree, KeyCode.DELETE, false);
+            tree.getSelectionModel().select(1);
+            press(tree, KeyCode.DELETE, false);
+            replace.fire();
+            assertEquals("replace foo -> bar in [Alpha.java, Beta.java]", calls.getLast());
+        });
+    }
+
+    @Test
+    void nextAndPreviousMatchGoThroughTheFilesAndRound() throws Exception {
+        FxTestSupport.runOnFx(() -> {
+            assertFalse(panel.stepMatch(1), "no results yet");
+            query().getEditor().setText("foo");
+            panel.setResults(outcome(false));
+            tree().getRoot().getChildren().get(1).setExpanded(false);
+            for (int i = 0; i < 4; i++) {
+                assertTrue(panel.stepMatch(1));
+            }
+            panel.stepMatch(-1);
+            assertEquals(
+                    List.of(
+                            "activate Alpha.java:3:4",
+                            "activate Alpha.java:8:0",
+                            "activate Beta.java:1:2",
+                            "activate Alpha.java:3:4",
+                            "activate Beta.java:1:2"),
+                    calls);
+        });
+    }
+
+    @Test
+    void aTypedReplacementIsShownInTheRows() throws Exception {
+        FxTestSupport.runOnFx(() -> {
+            panel.setQuery("foo");
+            panel.setResults(new SearchService.Outcome(
+                    List.of(new FileResult(A, List.of(new LineMatch(3, 7, 3, "  the foo();")))), 1, 1, false));
+            FxTestSupport.<TextField>field(panel, "replaceField").setText("bar");
+        });
+        FxTestSupport.awaitFxCondition(() -> cell(1).getGraphic() != null, "the replacement in the row");
+        assertEquals("3:  the foo → bar", FxTestSupport.callOnFx(() -> cell(1).getAccessibleText()));
     }
 
     @Test

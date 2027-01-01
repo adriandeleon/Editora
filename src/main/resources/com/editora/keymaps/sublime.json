@@ -26,6 +26,8 @@
   "C-S-f6": "spell.previousMisspelling",
   "C-h": "find.replace",
   "C-S-f": "search.inFiles",
+  "F4": "searchResults.next",
+  "S-F4": "searchResults.previous",
   "C-p": "nav.gotoFile",
   "C-S-p": "palette.show",
   "C-S-q": "macro.replayLast",

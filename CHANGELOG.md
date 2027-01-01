@@ -9,6 +9,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- **Replace in Files shows what it will do, and leaves out what you tell it to.** With a replacement typed, each match in
+  Find in Files shows its new text, regex groups filled in. Delete on a match or a file leaves it out of Replace All.
+- **Step through Find in Files results from the editor.** *Next Match* and *Previous Match* open the matches one after
+  the other, file after file: `M-g C-n` / `M-g C-p` in the Emacs keymap, `F4` / `Shift+F4` in VS Code and Sublime Text.
 - **`editora --wait` works as git's editor.** `--wait` (`-w`) keeps the command running until the files it opened are
   closed, so `git config --global core.editor "editora --wait"` and `EDITOR="editora --wait"` work; with `--diff-ui`
   it waits for the diff window, for `git difftool`. When no editor is running, one is started and stays open.

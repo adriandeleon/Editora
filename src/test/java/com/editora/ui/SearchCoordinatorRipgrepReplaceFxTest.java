@@ -115,7 +115,9 @@ class SearchCoordinatorRipgrepReplaceFxTest {
 
     private static List<Path> shownFiles(SearchCoordinator coordinator) throws Exception {
         return FxTestSupport.callOnFx(
-                () -> new ArrayList<>(FxTestSupport.<List<Path>>field(coordinator.panel(), "lastFiles")));
+                () -> FxTestSupport.<List<com.editora.search.FileResult>>field(coordinator.panel(), "results").stream()
+                        .map(com.editora.search.FileResult::file)
+                        .toList());
     }
 
     private static SearchCoordinator.ReplaceResult replaceAll(
